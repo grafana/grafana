@@ -47,7 +47,12 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
     },
     {
       path: '/alerting/list',
-      roles: evaluateAccess([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingRuleExternalRead]),
+      // With the GMA-only flag on this route redirects to /alerting/rules/alert, which requires
+      // Grafana-managed read only. Tighten the guard to match so a user with only external-read
+      // isn't admitted here and redirected to a page they can't open.
+      roles: shouldUseGmaOnlyListView()
+        ? evaluateAccess([AccessControlAction.AlertingRuleRead])
+        : evaluateAccess([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingRuleExternalRead]),
       component: shouldUseGmaOnlyListView()
         ? importAlertingComponent(() =>
             import(

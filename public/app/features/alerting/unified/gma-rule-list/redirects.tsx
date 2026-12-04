@@ -1,171 +1,252 @@
 import { Navigate, useLocation } from 'react-router-dom-v5-compat';
 
 import { AppEvents } from '@grafana/data';
+import { t } from '@grafana/i18n';
+import { useDataSourceInstanceList } from '@grafana/runtime';
 import { appEvents } from 'app/core/app_events';
-import { type Matcher } from 'app/plugins/datasource/alertmanager/types';
 
-import { getDataSourceByName } from '../utils/datasource';
+import { RuleSource, type RulesFilter, getSearchFilterFromQuery } from '../search/rulesSearchParser';
 import { parsePromQLStyleMatcherLooseSafe } from '../utils/matchers';
 
-import { STATE_API_VALUES } from './alert-rules/alertRuleFilters';
-import { tokenize } from './rule-search/tokenizer';
+import {
+  type AlertFilterKey,
+  type AlertRuleFilter,
+  STATE_API_VALUES,
+  alertRuleSearchSchema,
+} from './alert-rules/alertRuleFilters';
+import {
+  type RecordingFilterKey,
+  type RecordingRuleFilter,
+  recordingRuleSearchSchema,
+} from './recording-rules/recordingRuleFilters';
+import { setFilters } from './rule-search/setFilterValues';
+import { type SharedFilterKey } from './rule-search/sharedFilters';
+
+const ALERT_TARGET = '/alerting/rules/alert';
+const RECORDING_TARGET = '/alerting/rules/recording';
 
 /**
  * Redirect /alerting/list to the GMA alert or recording rules page, migrating legacy URL params.
  *
  * Decisions:
- *   - Target page is recording when ?ruleType=recording OR search contains a `type:recording` token.
- *   - Legacy standalone params (dataSource, alertState, queryString) are translated into the
- *     new tokenized search grammar.
- *   - Forwarded `search` is re-tokenized so unsupported old-format keys
- *     (namespace, group, type, source) are stripped — the new parser would otherwise treat
- *     them as free text and change the result set silently.
- *   - Dropped filters raise a one-shot warning naming them, per the ticket.
- *   - `view` is dropped silently (the new page has its own list/folders toggle).
+ *   - Target page is recording when ?ruleType=recording OR the ?search= has a `type:recording` token.
+ *   - Legacy standalone params (dataSource, alertState, queryString) and old search tokens
+ *     are mapped onto the typed filter each target page accepts, via `setFilters` + its schema.
+ *     Filters the target page has no slot for are dropped with one warning that lists the keys only.
+ *   - Search tokens win over standalone params for the same filter.
+ *   - Data source names resolve to UIDs through the loaded data source list; unresolved names warn.
+ *   - view=list is forwarded (bookmarked list mode); view=groups is dropped.
  */
 export function RedirectOldListPage() {
   const { search, hash } = useLocation();
-  return <Navigate replace to={`${buildListRedirectUrl(search)}${hash}`} />;
+  const { items, isLoading } = useDataSourceInstanceList();
+
+  if (isLoading) {
+    return null;
+  }
+
+  const nameToUid = new Map<string, string>();
+  for (const item of items) {
+    nameToUid.set(item.name, item.uid);
+  }
+  return <Navigate replace to={`${buildListRedirectUrl(search, nameToUid)}${hash}`} />;
 }
 
-/**
- * Redirect /alerting/recently-deleted to the GMA alert rules recently-deleted page.
- */
 export function RedirectOldRecentlyDeletedPage() {
   return <Navigate replace to="/alerting/rules/alert/deleted" />;
 }
 
 // Exported for testing.
-export function buildListRedirectUrl(locationSearch: string): string {
-  const params = new URLSearchParams(locationSearch);
-  const warnings: string[] = [];
+export function buildListRedirectUrl(locationSearch: string, dataSourceNameToUid: ReadonlyMap<string, string>): string {
+  const urlParams = new URLSearchParams(locationSearch);
+  const warnings = new Set<string>();
 
-  const { tokens: migratedSearchTokens, routeByType } = migrateSearchParam(params.get('search') ?? '', warnings);
-  const target = pickTarget(params, routeByType);
-  const legacyTokens = migrateLegacyParams(params, warnings);
+  const legacyFilter = getSearchFilterFromQuery(urlParams.get('search') ?? '');
 
-  if (warnings.length > 0) {
+  const target = pickTarget(urlParams, legacyFilter);
+  const isRecording = target === RECORDING_TARGET;
+
+  const shared = buildSharedChanges(legacyFilter, urlParams, dataSourceNameToUid, warnings);
+  const alertOnly = buildAlertOnlyChanges(legacyFilter, urlParams, warnings, isRecording);
+
+  if (legacyFilter.ruleSource === RuleSource.DataSource) {
+    warnings.add('source');
+  }
+  if (legacyFilter.groupName) {
+    warnings.add('group');
+  }
+
+  const searchString = isRecording
+    ? setFilters<RecordingRuleFilter, RecordingFilterKey>('', recordingRuleSearchSchema, shared)
+    : setFilters<AlertRuleFilter, AlertFilterKey>('', alertRuleSearchSchema, { ...shared, ...alertOnly });
+
+  if (warnings.size > 0) {
     appEvents.publish({
       type: AppEvents.alertWarning.name,
-      payload: [`The following filters are no longer supported and were removed: ${warnings.join(', ')}`],
+      payload: [
+        t(
+          'alerting.gma-rule-list.redirect.dropped-filters',
+          'The following filters are no longer supported and were removed: {{keys}}',
+          { keys: [...warnings].join(', ') }
+        ),
+      ],
     });
   }
 
-  const newSearch = [...migratedSearchTokens, ...legacyTokens].join(' ');
-  if (!newSearch) {
-    return target;
+  const outParams = new URLSearchParams();
+  if (searchString) {
+    outParams.set('search', searchString);
   }
-
-  const newParams = new URLSearchParams({ search: newSearch });
-  return `${target}?${newParams.toString()}`;
+  if (urlParams.get('view') === 'list') {
+    outParams.set('view', 'list');
+  }
+  const qs = outParams.toString();
+  return qs ? `${target}?${qs}` : target;
 }
 
-// Keys recognised by the old parser but not by the new one. Dropped with a warning.
-const UNSUPPORTED_SEARCH_KEYS: ReadonlySet<string> = new Set(['namespace', 'group', 'source']);
-
-/**
- * Re-tokenizes a legacy search string, keeping only tokens the new parser understands and
- * extracting the `type:recording` hint for routing. Unsupported keys are dropped with a warning.
- */
-function migrateSearchParam(
-  search: string,
-  warnings: string[]
-): { tokens: string[]; routeByType: 'alert' | 'recording' | undefined } {
-  const tokens: string[] = [];
-  let routeByType: 'alert' | 'recording' | undefined;
-
-  for (const token of tokenize(search)) {
-    // The `type:` token is consumed for routing but not forwarded — the new pages are route-scoped.
-    if (token.key === 'type') {
-      if (token.value === 'recording' || token.value === 'alerting') {
-        routeByType = token.value === 'recording' ? 'recording' : 'alert';
-      }
-      continue;
-    }
-    if (token.key !== null && UNSUPPORTED_SEARCH_KEYS.has(token.key)) {
-      warnings.push(token.key);
-      continue;
-    }
-    tokens.push(reemitToken(token.key, token.value));
+function pickTarget(urlParams: URLSearchParams, legacyFilter: RulesFilter): string {
+  if (urlParams.get('ruleType') === 'recording' || legacyFilter.ruleType === 'recording') {
+    return RECORDING_TARGET;
   }
-
-  return { tokens, routeByType };
+  return ALERT_TARGET;
 }
 
-function pickTarget(params: URLSearchParams, routeByType: 'alert' | 'recording' | undefined): string {
-  const explicit = params.get('ruleType');
-  if (explicit === 'recording' || routeByType === 'recording') {
-    return '/alerting/rules/recording';
-  }
-  return '/alerting/rules/alert';
-}
-
-function migrateLegacyParams(params: URLSearchParams, warnings: string[]): string[] {
-  const tokens: string[] = [];
-
-  const dataSourceName = params.get('dataSource');
-  if (dataSourceName) {
-    const uid = getDataSourceByName(dataSourceName)?.uid;
+function buildSharedChanges(
+  legacyFilter: RulesFilter,
+  urlParams: URLSearchParams,
+  dsMap: ReadonlyMap<string, string>,
+  warnings: Set<string>
+): Partial<Record<SharedFilterKey, string[]>> {
+  const dsUids: string[] = [];
+  for (const name of legacyFilter.dataSourceNames) {
+    const uid = dsMap.get(name);
     if (uid) {
-      tokens.push(`datasource:${uid}`);
+      dsUids.push(uid);
     } else {
-      warnings.push(`dataSource (unknown datasource "${dataSourceName}")`);
+      warnings.add('datasource');
+    }
+  }
+  // Standalone dataSource param applies only when the search didn't set one (search wins).
+  const standaloneDs = urlParams.get('dataSource');
+  if (standaloneDs && legacyFilter.dataSourceNames.length === 0) {
+    const uid = dsMap.get(standaloneDs);
+    if (uid) {
+      dsUids.push(uid);
+    } else {
+      warnings.add('datasource');
     }
   }
 
-  const alertState = params.get('alertState');
-  if (alertState) {
-    const mapped = mapLegacyState(alertState);
-    if (mapped) {
-      tokens.push(`state:${mapped}`);
-    } else {
-      warnings.push(`alertState (unsupported value "${alertState}")`);
-    }
-  }
-
-  const queryString = params.get('queryString');
+  const labels: string[] = [...legacyFilter.labels];
+  const queryString = urlParams.get('queryString');
   if (queryString) {
     for (const matcher of parsePromQLStyleMatcherLooseSafe(queryString)) {
-      tokens.push(`label:${matcher.name}${matcherOperator(matcher)}${quoteIfNeeded(matcher.value)}`);
+      labels.push(`${matcher.name}${matcherOp(matcher.isEqual, matcher.isRegex)}${matcher.value}`);
     }
   }
 
-  return tokens;
+  const rule: string[] = [...legacyFilter.freeFormWords];
+  if (legacyFilter.ruleName) {
+    rule.push(legacyFilter.ruleName);
+  }
+
+  const changes: Partial<Record<SharedFilterKey, string[]>> = {};
+  if (rule.length) {
+    changes.rule = rule;
+  }
+  if (labels.length) {
+    changes.label = labels;
+  }
+  if (dsUids.length) {
+    changes.datasource = dsUids;
+  }
+  if (legacyFilter.namespace) {
+    changes.folder = [legacyFilter.namespace];
+  }
+  if (legacyFilter.ruleHealth) {
+    changes.health = [legacyFilter.ruleHealth];
+  }
+  if (legacyFilter.plugins === 'hide') {
+    changes.plugins = ['hide'];
+  }
+  return changes;
 }
 
-/**
- * Maps a legacy `alertState` URL value to a value the new parser accepts.
- * Prometheus's `alerting` state corresponds to the new `firing`; `inactive` to `normal`.
- * Unknown values return undefined (caller drops them with a warning).
- */
+type AlertOnlyKey = 'state' | 'dashboard' | 'contactPoint' | 'policy';
+
+function buildAlertOnlyChanges(
+  legacyFilter: RulesFilter,
+  urlParams: URLSearchParams,
+  warnings: Set<string>,
+  isRecording: boolean
+): Partial<Record<AlertOnlyKey, string[]>> {
+  const changes: Partial<Record<AlertOnlyKey, string[]>> = {};
+
+  // state: search token wins over the standalone alertState param.
+  const stateFromSearch = legacyFilter.ruleState ? mapLegacyState(legacyFilter.ruleState) : undefined;
+  if (stateFromSearch) {
+    if (isRecording) {
+      warnings.add('state');
+    } else {
+      changes.state = [stateFromSearch];
+    }
+  } else {
+    const alertState = urlParams.get('alertState');
+    if (alertState) {
+      if (isRecording) {
+        warnings.add('alertState');
+      } else {
+        const mapped = mapLegacyState(alertState);
+        if (mapped) {
+          changes.state = [mapped];
+        } else {
+          warnings.add('alertState');
+        }
+      }
+    }
+  }
+
+  if (legacyFilter.dashboardUid) {
+    if (isRecording) {
+      warnings.add('dashboard');
+    } else {
+      changes.dashboard = [legacyFilter.dashboardUid];
+    }
+  }
+  if (legacyFilter.contactPoint) {
+    if (isRecording) {
+      warnings.add('contactPoint');
+    } else {
+      changes.contactPoint = [legacyFilter.contactPoint];
+    }
+  }
+  if (legacyFilter.policy) {
+    if (isRecording) {
+      warnings.add('policy');
+    } else {
+      changes.policy = [legacyFilter.policy];
+    }
+  }
+
+  return changes;
+}
+
+// Handles both legacy Prometheus-style `alerting` (`alertState=alerting`) and the old parser's
+// `inactive` enum value, which the new schema calls `normal`.
 function mapLegacyState(raw: string): string | undefined {
-  const normalised = raw.toLowerCase();
-  if (normalised === 'alerting') {
+  const value = raw.toLowerCase();
+  if (value === 'alerting') {
     return 'firing';
   }
-  if (normalised === 'inactive') {
+  if (value === 'inactive') {
     return 'normal';
   }
-  if (Object.hasOwn(STATE_API_VALUES, normalised)) {
-    return normalised;
-  }
-  return undefined;
+  return Object.hasOwn(STATE_API_VALUES, value) ? value : undefined;
 }
 
-function matcherOperator({ isEqual, isRegex }: Matcher): string {
+function matcherOp(isEqual: boolean, isRegex: boolean): string {
   if (isRegex) {
     return isEqual ? '=~' : '!~';
   }
   return isEqual ? '=' : '!=';
-}
-
-// Values with whitespace or quotes must be wrapped so the new tokenizer reads them as one token.
-function quoteIfNeeded(value: string): string {
-  return /[\s"]/.test(value) ? `"${value.replace(/"/g, '')}"` : value;
-}
-
-// Preserves quoting around values that contained whitespace in the original search.
-function reemitToken(key: string | null, value: string): string {
-  const quoted = quoteIfNeeded(value);
-  return key === null ? quoted : `${key}:${quoted}`;
 }
