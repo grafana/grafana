@@ -10,8 +10,8 @@ export interface StarredResourceRef {
 /**
  * Stars objects for the signed-in user and reads back what they starred.
  *
- * Grafana stores a star of any kind. It lists the stars of dashboards and folders, and of the app
- * plugin kinds that have a page, in its Starred navigation and on Home.
+ * Grafana stores a star of any kind. It lists the stars of dashboards, folders and notebooks, and of
+ * the app plugin kinds that have a page, in its Starred navigation and on Home.
  * {@link StarsSrv.canShowStarsOf} tells whether it can list a kind.
  *
  * The lists follow every star change. Grafana cannot see a plugin save or delete an object, so the
@@ -25,8 +25,8 @@ export interface StarsSrv {
    */
   canStar(): boolean;
   /**
-   * Whether Grafana can list starred objects of the kind: the kind is a dashboard or folder, or a
-   * plugin added it to the kind registry with a page. Grafana finds a starred object through its
+   * Whether Grafana can list starred objects of the kind: the kind is a dashboard, folder or notebook,
+   * or a plugin added it to the kind registry with a page. Grafana finds a starred object through its
    * kind's search endpoint, so the objects of a kind served without one are still not listed. A star
    * of any kind is stored all the same. A plugin adds its kinds when its module loads, so the answer
    * can change.

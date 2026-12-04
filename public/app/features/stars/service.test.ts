@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { sendWindowFocus } from 'test/helpers/sendWindowFocus';
 import { testWithAppKind } from 'test/helpers/testWithAppKind';
+import { testWithNotebooks } from 'test/helpers/testWithNotebooks';
 import { STARS_USER_UID, testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
@@ -23,7 +24,7 @@ import { dispatch, store } from 'app/store/store';
 import { itemStarred } from './analytics/main';
 import { invalidateStarredSearch } from './api';
 import { useStarredSearch } from './hooks';
-import { refetchStarredAppKinds } from './kindSearch';
+import { refetchStarredKindSearch } from './kindSearch';
 import { starsSrv } from './service';
 import { userStarsFieldSelector } from './utils';
 
@@ -257,8 +258,11 @@ describe('starsSrv error handling', () => {
 
 describe('starsSrv.resourceUpdated and resourceDeleted', () => {
   const DASHBOARD = { group: DASHBOARD_GROUP, kind: 'Dashboard', name: 'dash-one' };
+  const NOTEBOOK = { group: DASHBOARD_GROUP, kind: 'Notebook', name: 'nb-one' };
   const THING = { group: THING_GROUP, kind: THING_KIND, name: 't1' };
   const UNLISTED = { group: 'gone.ext.grafana.app', kind: 'Ghost', name: 'g1' };
+
+  testWithNotebooks();
 
   it.each([
     {
@@ -268,10 +272,16 @@ describe('starsSrv.resourceUpdated and resourceDeleted', () => {
       searches: [invalidateStarredSearch()],
     },
     {
-      effect: 'searches the app kinds again',
+      effect: 'searches the notebooks and app kinds again',
+      desc: 'a starred notebook',
+      ref: NOTEBOOK,
+      searches: [refetchStarredKindSearch()],
+    },
+    {
+      effect: 'searches the notebooks and app kinds again',
       desc: 'a starred app object',
       ref: THING,
-      searches: [refetchStarredAppKinds()],
+      searches: [refetchStarredKindSearch()],
     },
     { effect: 'searches nothing', desc: 'an object that is not starred', ref: { ...THING, name: 't2' }, searches: [] },
     {
@@ -288,6 +298,7 @@ describe('starsSrv.resourceUpdated and resourceDeleted', () => {
     },
   ])('$effect after a write to $desc', async ({ ref, searches }) => {
     setMockStarredDashboards([DASHBOARD.name]);
+    setMockStarred(NOTEBOOK.group, NOTEBOOK.kind, [NOTEBOOK.name]);
     setMockStarred(THING.group, THING.kind, [THING.name]);
     setMockStarred(UNLISTED.group, UNLISTED.kind, [UNLISTED.name]);
     // The star set as a mounted view would have cached it

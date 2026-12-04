@@ -7,8 +7,8 @@ import { type DashboardQueryResult, type SearchRow } from 'app/features/search/s
 import { useDispatch } from 'app/types/store';
 
 import { refetchStarred, useSearchStarredQuery } from './api';
-import { refetchStarredAppKinds, useSearchStarredAppKindsQuery } from './kindSearch';
-import { getStarredAppKinds, STARRED_INDEX_KINDS, type StarredKind } from './kinds';
+import { refetchStarredKindSearch, useStarredKindSearchQuery } from './kindSearch';
+import { getKindSearchStarredKinds, STARRED_INDEX_KINDS, type StarredKind } from './kinds';
 import { byTitle, canUseStars, findStarredNames, STAR_SET_SUBSCRIPTION, userStarsFieldSelector } from './utils';
 
 /**
@@ -107,38 +107,39 @@ export const useStarredDashboardsAndFolders = ({
 
 /**
  * Every starred object Grafana shows, as one list in title order: the starred dashboards and folders, with the
- * starred objects of app kinds added. The app rows are searched apart, each kind through its plugin's API; a view
- * of dashboards or folders alone has `useStarredDashboardsAndFolders`, which asks no plugin. Neither search waits
- * for the other: `rows` holds what has answered so far. With `error` set the search of the dashboards and folders
- * failed, so the rows are not all of the stars. A kind whose plugin cannot be searched is left out, not reported
- * as an error.
+ * starred notebooks and app objects added. Those rows are searched apart, each kind through its own API; a view
+ * of dashboards or folders alone has `useStarredDashboardsAndFolders`, which asks no other kind. Neither search
+ * waits for the other: `rows` holds what has answered so far. With `error` set the search of the dashboards and
+ * folders failed, so the rows are not all of the stars. A kind whose API cannot be searched is left out, not
+ * reported as an error.
  */
 export const useStarredSearch = ({ refetchOnMountOrArgChange }: { refetchOnMountOrArgChange?: boolean } = {}) => {
   const indexed = useStarredDashboardsAndFolders({ refetchOnMountOrArgChange });
   // A plugin adds its kinds when its module loads, which may be after this view rendered, so they are followed
-  const appKinds = useSyncExternalStore(subscribeToAppKinds, getStarredAppKinds);
-  // A set without an app object is searched too, with no request: its empty rows replace those of the set before
-  const { names } = useStarredNames(appKinds);
-  const apps = useSearchStarredAppKindsQuery(names ?? skipToken, { refetchOnMountOrArgChange, refetchOnFocus: true });
+  const kinds = useSyncExternalStore(subscribeToAppKinds, getKindSearchStarredKinds);
+  // A set without an object of these kinds is searched too, with no request: its empty rows replace those of the
+  // set before
+  const { names } = useStarredNames(kinds);
+  const kindSearch = useStarredKindSearchQuery(names ?? skipToken, { refetchOnMountOrArgChange, refetchOnFocus: true });
 
   const rows = useMemo((): SearchRow[] | undefined => {
-    if (!apps.data?.length) {
+    if (!kindSearch.data?.length) {
       return indexed.rows;
     }
     // Each search answers in its own order; sorted together, every kind reads as one list
-    return [...(indexed.rows ?? []), ...apps.data].sort(byTitle);
-  }, [indexed.rows, apps.data]);
+    return [...(indexed.rows ?? []), ...kindSearch.data].sort(byTitle);
+  }, [indexed.rows, kindSearch.data]);
   const dispatch = useDispatch();
   const { refetch: refetchIndexed } = indexed;
   const refetch = useCallback(() => {
     refetchIndexed();
-    dispatch(refetchStarredAppKinds());
+    dispatch(refetchStarredKindSearch());
   }, [refetchIndexed, dispatch]);
 
   return {
     rows,
     // Until there is a row to show or both searches have answered
-    loading: !rows?.length && (indexed.loading || apps.isLoading),
+    loading: !rows?.length && (indexed.loading || kindSearch.isLoading),
     error: indexed.error,
     refetch,
   };

@@ -12,7 +12,7 @@ import { getAPIBaseURL } from 'app/api/utils';
 import { getAPIGroupVersions } from 'app/features/apiserver/discovery';
 import { type SearchRow } from 'app/features/search/service/types';
 
-import { getStarredAppKinds, type StarredAppKind } from './kinds';
+import { getKindSearchStarredKinds, type KindSearchStarredKind } from './kinds';
 import { type StarredNames } from './utils';
 
 /**
@@ -20,11 +20,11 @@ import { type StarredNames } from './utils';
  * kinds then answers for all of them, where this takes a request per kind. It is off by default
  * on the server for now.
  *
- * Resolves starred names of an app kind to titles and folders through the kind's own search
- * endpoint, `POST /apis/{group}/{version}/namespaces/{ns}/{plural}/search`, which the app platform
- * mounts for every served namespaced kind whose manifest does not opt out of search. No client is
- * generated for an app kind, so the request is built here. Every kind's search takes the same query
- * and answers with the same results, so the types are those generated for the dashboard kind's.
+ * Resolves starred names of a kind to titles and folders through the kind's own search endpoint,
+ * `POST /apis/{group}/{version}/namespaces/{ns}/{plural}/search`, which the app platform mounts for
+ * every served namespaced kind whose manifest does not opt out of search. No client is generated for
+ * an app kind, so the request is built here, for every kind alike. Every kind's search takes the same
+ * query and answers with the same results, so the types are those generated for the dashboard kind's.
  */
 
 const SEARCH_API_VERSION = `${SEARCH_GROUP}/${SEARCH_VERSION}`;
@@ -32,18 +32,20 @@ const SEARCH_API_VERSION = `${SEARCH_GROUP}/${SEARCH_VERSION}`;
 // Server page-size cap for a single search request
 const MAX_SEARCH_LIMIT = 500;
 
-/** Tag for the starred rows of app kinds, which are searched apart from the dashboards and folders. */
-const STARRED_APP_SEARCH_TAG = 'StarredAppSearch';
+/** Tag for the starred rows searched through a kind's own endpoint, apart from the dashboards and folders. */
+const STARRED_KIND_SEARCH_TAG = 'StarredKindSearch';
 
 /**
- * The search endpoint of a kind; undefined when the instance names no preferred version of the kind's group, as
- * when the plugin that serves it is not installed.
+ * The search endpoint of a kind; undefined when no served version of its group can be found, as when the plugin
+ * that serves it is not installed.
  */
-async function resolveSearchURL(kind: StarredAppKind): Promise<string | undefined> {
-  // TODO: Resolve the version through the shared API discovery service once there is one. Until then the kind
-  // is taken to be served at its group's preferred version, which is asked for with every search, not kept:
-  // an update of the plugin may change it
-  const version = (await getAPIGroupVersions(kind.group))?.preferred;
+async function resolveSearchURL(kind: KindSearchStarredKind): Promise<string | undefined> {
+  // A kind names its version when the version its group prefers does not serve it: notebooks live in the
+  // dashboard group, whose preferred version serves dashboards only.
+  // TODO: Resolve an app kind's version through the shared API discovery service once there is one. Until then it
+  // is taken to be served at its group's preferred version, which is asked for with every search, not kept: an
+  // update of the plugin may change it
+  const version = kind.version ?? (await getAPIGroupVersions(kind.group))?.preferred;
   return version ? `${getAPIBaseURL(kind.group, version)}/${kind.resource}/search` : undefined;
 }
 
@@ -82,7 +84,7 @@ async function searchNames(url: string, names: string[]): Promise<ResultItem[]> 
 }
 
 /** A hit of a kind's search as a starred row, which carries the kind and links to the page of the object. */
-function toRow(kind: StarredAppKind, item: ResultItem): SearchRow {
+function toRow(kind: KindSearchStarredKind, item: ResultItem): SearchRow {
   // The generated type leaves the values unchecked
   const fields: Record<string, unknown> = item.fields ?? {};
   const { name } = item.resource;
@@ -99,7 +101,7 @@ function toRow(kind: StarredAppKind, item: ResultItem): SearchRow {
 }
 
 /** The starred objects of a kind that the user may read, as rows. Rejects when the kind's search fails. */
-async function searchStarredRows(kind: StarredAppKind, names: string[]): Promise<SearchRow[]> {
+async function searchStarredRows(kind: KindSearchStarredKind, names: string[]): Promise<SearchRow[]> {
   const url = await resolveSearchURL(kind);
   if (!url) {
     return [];
@@ -116,7 +118,7 @@ async function searchStarredRows(kind: StarredAppKind, names: string[]): Promise
  * search opted out of): its stars go unshown rather than failing the list around them.
  */
 async function searchStarredKind({ kind: searchKind, names }: StarredNames): Promise<SearchRow[]> {
-  const kind = getStarredAppKinds().find((candidate) => candidate.searchKind === searchKind);
+  const kind = getKindSearchStarredKinds().find((candidate) => candidate.searchKind === searchKind);
   if (!kind) {
     return [];
   }
@@ -137,11 +139,11 @@ async function searchStarredKind({ kind: searchKind, names }: StarredNames): Pro
 
 // An endpoint of the search client, not of the stars client: a request that is still out holds back every
 // invalidation in the client it belongs to, and a star toggle must not wait for a plugin's API
-const kindSearchAPI = searchAPI.enhanceEndpoints({ addTagTypes: [STARRED_APP_SEARCH_TAG] }).injectEndpoints({
+const kindSearchAPI = searchAPI.enhanceEndpoints({ addTagTypes: [STARRED_KIND_SEARCH_TAG] }).injectEndpoints({
   endpoints: (build) => ({
-    /** Starred objects of app kinds as rows, each kind through its own search endpoint, in no order. */
-    searchStarredAppKinds: build.query<SearchRow[], StarredNames[]>({
-      providesTags: [STARRED_APP_SEARCH_TAG],
+    /** Starred objects as rows, each kind through its own search endpoint, in no order. */
+    starredKindSearch: build.query<SearchRow[], StarredNames[]>({
+      providesTags: [STARRED_KIND_SEARCH_TAG],
       // Dropped once no view shows it, like the search of the dashboards and folders: an object starred again is
       // searched again, as it may have changed while no star set held it
       keepUnusedDataFor: 0,
@@ -153,7 +155,7 @@ const kindSearchAPI = searchAPI.enhanceEndpoints({ addTagTypes: [STARRED_APP_SEA
   }),
 });
 
-/** Re-searches the starred rows of app kinds, for a view that refreshes on its own schedule. */
-export const refetchStarredAppKinds = () => kindSearchAPI.util.invalidateTags([STARRED_APP_SEARCH_TAG]);
+/** Re-searches the starred rows of the kinds with their own search, for a view that refreshes on its own schedule. */
+export const refetchStarredKindSearch = () => kindSearchAPI.util.invalidateTags([STARRED_KIND_SEARCH_TAG]);
 
-export const { useSearchStarredAppKindsQuery } = kindSearchAPI;
+export const { useStarredKindSearchQuery } = kindSearchAPI;

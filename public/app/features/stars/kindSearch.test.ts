@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { testWithAppKind } from 'test/helpers/testWithAppKind';
+import { testWithNotebooks } from 'test/helpers/testWithNotebooks';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
 import { type SearchQuery } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
@@ -17,7 +18,7 @@ import { appEvents } from 'app/core/app_events';
 import { addKinds } from 'app/core/kinds/coreKinds';
 import { backendSrv } from 'app/core/services/backend_srv';
 
-import { useSearchStarredAppKindsQuery } from './kindSearch';
+import { useStarredKindSearchQuery } from './kindSearch';
 
 const { group: GROUP, kind: KIND, version: VERSION, resource: RESOURCE } = MOCK_APP_KIND;
 const THING = 't1';
@@ -31,7 +32,7 @@ testWithAppKind();
 
 /** Searches for the starred objects of the test app kind that have these names. */
 const searchStarred = (names: string[]) =>
-  renderHook(() => useSearchStarredAppKindsQuery([{ kind: 'things.ext.grafana.app/Thing', names }]), {
+  renderHook(() => useStarredKindSearchQuery([{ kind: 'things.ext.grafana.app/Thing', names }]), {
     wrapper: getWrapper({}),
   });
 
@@ -41,7 +42,7 @@ const hit = (name: string, title: string) => ({
   fields: { title },
 });
 
-describe('useSearchStarredAppKindsQuery', () => {
+describe('useStarredKindSearchQuery', () => {
   beforeEach(() => {
     server.use(getAPIGroupHandler(GROUP, VERSION));
   });
@@ -126,7 +127,7 @@ describe('useSearchStarredAppKindsQuery', () => {
     server.use(...getAppKindHandlers(titled, [{ name: 'x1', title: 'report' }]));
 
     const { result } = renderHook(
-      () => useSearchStarredAppKindsQuery([{ kind: 'titled.ext.grafana.app/Titled', names: ['x1'] }]),
+      () => useStarredKindSearchQuery([{ kind: 'titled.ext.grafana.app/Titled', names: ['x1'] }]),
       { wrapper: getWrapper({}) }
     );
 
@@ -270,6 +271,38 @@ describe('useSearchStarredAppKindsQuery', () => {
     });
     expect(result.current.data).toEqual([]);
     expect(asked).not.toHaveBeenCalled();
+  });
+
+  describe('for a notebook', () => {
+    testWithNotebooks();
+
+    it('searches at the version its search is served at, without asking its group', async () => {
+      const notebook = { group: 'dashboard.grafana.app', version: 'v2beta1', kind: 'Notebook', resource: 'notebooks' };
+      // The dashboard group prefers a version that serves dashboards but no notebooks
+      const group = jest.fn(() => new HttpResponse(null, { status: 404 }));
+      server.use(
+        http.get(`/apis/${notebook.group}/`, group),
+        getKindSearchHandler(notebook, [{ name: 'nb-1', title: 'Checkout latency' }])
+      );
+
+      const { result } = renderHook(() => useStarredKindSearchQuery([{ kind: 'notebook', names: ['nb-1'] }]), {
+        wrapper: getWrapper({}),
+      });
+
+      await waitFor(() => {
+        expect(result.current.data).toEqual([
+          {
+            kind: 'notebook',
+            uid: 'nb-1',
+            name: 'Checkout latency',
+            url: '/notebooks/nb-1',
+            description: '',
+            location: '',
+          },
+        ]);
+      });
+      expect(group).not.toHaveBeenCalled();
+    });
   });
 
   it('raises no toast when the search fails', async () => {

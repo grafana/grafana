@@ -1,5 +1,5 @@
-import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { contextSrv } from 'app/core/services/context_srv';
+import { notebooksAvailable } from 'app/features/notebook/permissions';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { NavID, NavWeight } from '../constants';
@@ -22,10 +22,7 @@ const NOTEBOOKS_CHILDREN: NavEntryBuilder[] = [
 // An unscoped notebooks:read grants the list page, and the apiserver filters the list down to
 // what the user may see.
 export const notebooksNavEntry: NavEntryBuilder = {
-  when: () =>
-    isSignedIn() &&
-    contextSrv.hasPermission(AccessControlAction.NotebooksRead) &&
-    getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebooks, false),
+  when: () => isSignedIn() && notebooksAvailable(),
   build: () => ({
     text: 'Notebooks',
     id: NavID.notebooks,

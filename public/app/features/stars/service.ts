@@ -7,7 +7,7 @@ import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { dispatch, getState, store } from 'app/store/store';
 
 import { invalidateStarredSearch, selectUserStars, setStarred } from './api';
-import { refetchStarredAppKinds } from './kindSearch';
+import { refetchStarredKindSearch } from './kindSearch';
 import { findStarredKind, STARRED_INDEX_KINDS } from './kinds';
 import { canUseStars, findStarredNames, STAR_SET_SUBSCRIPTION, userStarsFieldSelector } from './utils';
 
@@ -47,8 +47,8 @@ function searchAgain({ group, kind, name }: StarredResourceRef): void {
   if (!starredKind || !findStarredNames(selectUserStars(getState()), group, kind).includes(name)) {
     return;
   }
-  // The dashboard index lists its own kinds; an app kind is searched through its plugin's API
-  dispatch(STARRED_INDEX_KINDS.includes(starredKind) ? invalidateStarredSearch() : refetchStarredAppKinds());
+  // The dashboard index lists its own kinds; every other kind is searched through its own API
+  dispatch(STARRED_INDEX_KINDS.includes(starredKind) ? invalidateStarredSearch() : refetchStarredKindSearch());
 }
 
 /**
