@@ -10,6 +10,7 @@
  *
  */
 
+export { restorePanelOptions, serializePanelOptions } from '../panel/panelOptions';
 export {
   actionsOverrideProcessor,
   getVarMappingKind,
