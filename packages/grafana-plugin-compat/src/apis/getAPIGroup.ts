@@ -22,7 +22,8 @@ export async function getAPIGroup(group: string): Promise<APIGroupInfo | undefin
     return stableGetAPIGroup(group);
   }
 
-  return backwardsCompatibleGetAPIGroup(group);
+  // A copy, so a caller changing it can't change the answer for callers sharing the request.
+  return structuredClone(await backwardsCompatibleGetAPIGroup(group));
 }
 
 // Unlike the host service, this caches nothing: without the host there is nothing to invalidate it
