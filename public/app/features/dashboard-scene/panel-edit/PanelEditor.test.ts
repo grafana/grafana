@@ -695,6 +695,118 @@ describe('PanelEditor', () => {
       expect(panel.getPlugin()?.meta.id).toBe(OTHER_HISTORY_VIZ);
     });
 
+    it('restores layout options changed in the editor from the snapshot without running their edits again', () => {
+      const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) => new DashboardGridItem({ body })
+      );
+      const perform = jest.fn(() => layoutItem.setMaxPerRow(2));
+      const undo = jest.fn(() => layoutItem.setMaxPerRow(undefined));
+      openEditor();
+      edit({
+        meta: { actionId: 'panel.changeMaxPerRow' },
+        description: 'Max per row',
+        source: layoutItem,
+        perform,
+        undo,
+      });
+      panel.setState({ title: 'CPU edited' });
+      backToDashboard();
+
+      dashboard.state.sidebar.undoAction();
+      expect(layoutItem.state.maxPerRow).toBeUndefined();
+      dashboard.state.sidebar.redoAction();
+
+      expect(layoutItem.state.maxPerRow).toBe(2);
+      expect(perform).toHaveBeenCalledTimes(1);
+      expect(undo).not.toHaveBeenCalled();
+    });
+
+    it('redoes a repeat direction changed in the editor at the size it had after going back', () => {
+      const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) => new DashboardGridItem({ body, x: 0, y: 0, width: 12, height: 8 })
+      );
+      openEditor();
+      setRepeat(layoutItem, 'server');
+      layoutItem.setRepeatDirection('v');
+      panel.setState({ title: 'CPU edited' });
+      backToDashboard();
+      expect([layoutItem.state.height, layoutItem.state.itemHeight]).toEqual([30, 10]);
+
+      dashboard.state.sidebar.undoAction();
+      dashboard.state.sidebar.redoAction();
+
+      expect([layoutItem.state.height, layoutItem.state.itemHeight]).toEqual([30, 10]);
+    });
+
+    it('removes a repeat added in the editor when the panel changes are undone', () => {
+      const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) => new DashboardGridItem({ body, x: 0, y: 0, width: 12, height: 8, itemHeight: 8, repeatDirection: 'v' })
+      );
+      openEditor();
+      setRepeat(layoutItem, 'server');
+      panel.setState({ title: 'CPU edited' });
+      backToDashboard();
+      expect(layoutItem.state.repeatedPanels).toHaveLength(2);
+
+      dashboard.state.sidebar.undoAction();
+
+      expect(layoutItem.state.variableName).toBeUndefined();
+      expect(layoutItem.state.repeatedPanels).toBeUndefined();
+      expect(layoutItem.state.height).toBe(8);
+    });
+
+    it.each([
+      { name: 'grows in the editor', initialDirection: 'v' as const },
+      { name: 'grows after going back', initialDirection: undefined },
+    ])('moves the panels below along with a repeat that $name on undo and redo', ({ initialDirection }) => {
+      const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) =>
+          new DashboardGridItem({
+            body,
+            x: 0,
+            y: 0,
+            width: 12,
+            height: 8,
+            itemHeight: 8,
+            repeatDirection: initialDirection,
+          })
+      );
+      const below = new DashboardGridItem({
+        body: new VizPanel({ key: 'panel-2', pluginId: HISTORY_VIZ, title: 'Below' }),
+        x: 0,
+        y: 8,
+        width: 12,
+        height: 8,
+      });
+      const grid = layoutItem.parent;
+      if (!(grid instanceof SceneGridLayout)) {
+        throw new Error('Expected a grid layout');
+      }
+      grid.setState({ children: [...grid.state.children, below] });
+      openEditor();
+      setRepeat(layoutItem, 'server');
+      layoutItem.setRepeatDirection('v');
+      panel.setState({ title: 'CPU edited' });
+      backToDashboard();
+      expect([layoutItem.state.height, below.state.y]).toEqual([24, 24]);
+      const { sidebar } = dashboard.state;
+
+      const steps: Array<[number | undefined, number | undefined]> = [];
+      for (let cycle = 0; cycle < 2; cycle++) {
+        sidebar.undoAction();
+        steps.push([layoutItem.state.height, below.state.y]);
+        sidebar.redoAction();
+        steps.push([layoutItem.state.height, below.state.y]);
+      }
+
+      expect(steps).toEqual([
+        [8, 8],
+        [24, 24],
+        [8, 8],
+        [24, 24],
+      ]);
+    });
+
     it('keeps the show/hide rules of an auto grid panel so earlier changes to them can still be undone', () => {
       const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
         (body) => new AutoGridItem({ body })
@@ -1528,6 +1640,9 @@ function setupHistory<T extends DashboardGridItem | AutoGridItem>(createLayoutIt
   const dashboard = new DashboardScene({
     isEditing: true,
     $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now' }),
+    $variables: new SceneVariableSet({
+      variables: [new CustomVariable({ name: 'server', query: 'A,B,C', isMulti: true, value: ['A', 'B', 'C'] })],
+    }),
     body:
       item instanceof AutoGridItem
         ? new AutoGridLayoutManager({ layout: new AutoGridLayout({ children: [item] }) })
@@ -1564,6 +1679,21 @@ function renamePanel(panel: VizPanel, title: string) {
     element: new VizPanelEditableElement(panel),
     oldName: panel.state.title,
     newName: title,
+  });
+}
+
+function setRepeat(gridItem: DashboardGridItem, variableName: string) {
+  const previous = gridItem.state.variableName;
+  const repeatBy = (value?: string) => {
+    gridItem.setRepeatByVariable(value);
+    gridItem.handleVariableName();
+  };
+  edit({
+    meta: { actionId: 'panel.changeRepeat', scope: 'custom-grid' },
+    description: 'Panel repeat by',
+    source: gridItem,
+    perform: () => repeatBy(variableName),
+    undo: () => repeatBy(previous),
   });
 }
 

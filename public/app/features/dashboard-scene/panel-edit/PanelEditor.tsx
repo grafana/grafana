@@ -12,6 +12,8 @@ import {
   type SceneComponentProps,
   type SceneObject,
   SceneDataTransformer,
+  sceneGraph,
+  SceneGridLayout,
   SceneObjectBase,
   type SceneObjectRef,
   type SceneObjectState,
@@ -28,7 +30,7 @@ import { saveLibPanel } from 'app/features/library-panels/state/api';
 import { vizSuggestionsTracker } from 'app/features/panel/components/VizTypePicker/interactions';
 import { createDefaultQuery } from 'app/features/query/state/queryDefaults';
 
-import { type ConditionalRenderingGroup } from '../conditional-rendering/group/ConditionalRenderingGroup';
+import { ConditionalRenderingGroup } from '../conditional-rendering/group/ConditionalRenderingGroup';
 import { DashboardSceneChangeTracker } from '../saving/DashboardSceneChangeTracker';
 import { type LibraryPanelBehavior } from '../scene/LibraryPanelBehavior';
 import { UNCONFIGURED_PANEL_PLUGIN_ID } from '../scene/UnconfiguredPanel';
@@ -193,7 +195,9 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
       this._layoutItem.subscribeToEvent(DashboardEditActionEvent, ({ payload }) => {
         // TODO add support for undo/redo within panel edit
         payload.perform();
-        this._editActions.push(payload);
+        if (isInConditionalRendering(payload.source)) {
+          this._editActions.push(payload);
+        }
       })
     );
 
@@ -270,9 +274,12 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
 
     const layoutItem = this._layoutItem;
 
+    if (layoutItem instanceof DashboardGridItem) {
+      layoutItem.handleEditChange();
+    }
+
     // Temp fix for old edit mode
     if (layoutItem instanceof DashboardGridItem && !isDashboardNewLayoutsEnabled()) {
-      layoutItem.handleEditChange();
       return;
     }
 
@@ -756,6 +763,10 @@ function setLayoutItemState(
     // Start repeat sizing from the live height so variable expansion does not move neighbours twice.
     layoutItem.setState({ ...state, height: layoutItem.state.height });
     layoutItem.handleEditChange();
+  } else if (layoutItem instanceof DashboardGridItem) {
+    const previousHeight = layoutItem.state.height ?? 0;
+    layoutItem.setState(state);
+    moveItemsBelow(layoutItem, (layoutItem.state.height ?? 0) - previousHeight);
   } else {
     layoutItem.setState(state);
   }
@@ -766,6 +777,14 @@ function setLayoutItemState(
     repeatedConditionalRendering?.forEach((group, index) => group.setTarget(repeatedPanels?.[index]));
   }
   restoreAdHocTransformations(layoutItem, adHocTransformations, baseline);
+}
+
+function moveItemsBelow(gridItem: DashboardGridItem, amount: number) {
+  const layout = sceneGraph.getLayout(gridItem);
+  if (amount !== 0 && layout instanceof SceneGridLayout) {
+    layout.adjustYPositions(gridItem.state.y ?? 0, amount);
+    layout.forceRender();
+  }
 }
 
 function getRestoredLayoutItemState(layoutItem: DashboardLayoutItem, snapshot: PanelLayoutSnapshot) {
@@ -782,19 +801,15 @@ function getRestoredLayoutItemState(layoutItem: DashboardLayoutItem, snapshot: P
     kept.conditionalRendering = conditionalRendering;
   }
 
-  return sceneUtils.cloneSceneObjectState(snapshot, kept);
+  const state = sceneUtils.cloneSceneObjectState(snapshot, kept);
+  return { ...getRemovedKeys(layoutItem.state, state), ...state };
 }
 
 function restoreVizPanelState(panel: VizPanel, snapshot: VizPanel) {
   const { menu } = panel.state;
   const state = sceneUtils.cloneSceneObjectState(snapshot.state, menu ? { menu } : undefined);
-  const removed = Object.fromEntries(
-    Object.keys(panel.state)
-      .filter((key) => !(key in state))
-      .map((key) => [key, undefined])
-  );
 
-  panel.setState({ ...removed, ...state });
+  panel.setState({ ...getRemovedKeys(panel.state, state), ...state });
 
   const plugin = panel.getPlugin();
   if (plugin && plugin.meta.id !== state.pluginId) {
@@ -802,8 +817,25 @@ function restoreVizPanelState(panel: VizPanel, snapshot: VizPanel) {
   }
 }
 
+function getRemovedKeys(current: SceneObjectState, next: SceneObjectState) {
+  return Object.fromEntries(
+    Object.keys(current)
+      .filter((key) => !(key in next))
+      .map((key) => [key, undefined])
+  );
+}
+
 function undoEditActions(actions: DashboardEditActionEventPayload[]) {
   [...actions].reverse().forEach((action) => action.undo());
+}
+
+function isInConditionalRendering(object: SceneObject) {
+  for (let current: SceneObject | undefined = object; current; current = current.parent) {
+    if (current instanceof ConditionalRenderingGroup) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function buildPanelEditScene(panel: VizPanel, isNewPanel = false): PanelEditor {
