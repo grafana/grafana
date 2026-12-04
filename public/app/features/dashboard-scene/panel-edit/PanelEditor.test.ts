@@ -20,6 +20,7 @@ import {
   type CancelActivationHandler,
   CustomVariable,
   registerRuntimeDataSource,
+  registerRuntimePanelPlugin,
   RuntimeDataSource,
   SceneDataNode,
   SceneDataTransformer,
@@ -28,7 +29,9 @@ import {
   SceneQueryRunner,
   SceneTimeRange,
   SceneVariableSet,
+  UserActionEvent,
   VizPanel,
+  VizPanelMenu,
 } from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { setupDataSources } from 'app/features/alerting/unified/testSetup/datasources';
@@ -38,14 +41,22 @@ import * as libAPI from 'app/features/library-panels/state/api';
 import { TABLE_TRANSFORMATIONS_OWNER } from 'app/features/table/constants';
 import { getStandardTransformers } from 'app/features/transformers/standardTransformers';
 
+import { renameElement } from '../actions/element/renameElement';
 import { edit } from '../actions/utils/edit';
+import { type ConditionalRenderingGroup } from '../conditional-rendering/group/ConditionalRenderingGroup';
+import { type GroupConditionVisibility } from '../conditional-rendering/group/types';
 import { DashboardScene } from '../scene/DashboardScene';
 import { LibraryPanelBehavior } from '../scene/LibraryPanelBehavior';
 import { UNCONFIGURED_PANEL_PLUGIN_ID } from '../scene/UnconfiguredPanel';
+import { AutoGridItem } from '../scene/layout-auto-grid/AutoGridItem';
+import { AutoGridLayout } from '../scene/layout-auto-grid/AutoGridLayout';
+import { AutoGridLayoutManager } from '../scene/layout-auto-grid/AutoGridLayoutManager';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLayoutManager';
+import { PanelTimeRange } from '../scene/panel-timerange/PanelTimeRange';
 import { setupPanelNotices } from '../scene/setupPanelNotices';
 import { vizPanelToPanel } from '../serialization/transformSceneToSaveModel';
+import { VizPanelEditableElement } from '../sidebar/VizPanelEditableElement';
 import { findVizPanelByKey } from '../utils/findVizPanel';
 import { getQueryRunnerFor } from '../utils/getQueryRunnerFor';
 import { DashboardInteractions } from '../utils/interactions';
@@ -121,6 +132,12 @@ class RuntimeTestDataSource extends RuntimeDataSource {
 
 // Runtime datasources skip plugin loading, so query runners reach the mocked runRequest.
 registerRuntimeDataSource({ dataSource: new RuntimeTestDataSource('panel-editor-runtime-ds', RUNTIME_DS_UID) });
+
+const HISTORY_VIZ = 'panel-edit-history-viz';
+const OTHER_HISTORY_VIZ = 'panel-edit-history-other-viz';
+
+registerRuntimePanelPlugin({ pluginId: HISTORY_VIZ, plugin: getPanelPlugin({ skipDataQuery: true }) });
+registerRuntimePanelPlugin({ pluginId: OTHER_HISTORY_VIZ, plugin: getPanelPlugin({ skipDataQuery: true }) });
 
 let deactivate: CancelActivationHandler | undefined;
 
@@ -392,6 +409,8 @@ describe('PanelEditor', () => {
   );
 
   describe('When discarding', () => {
+    afterEach(() => setTestFlags({}));
+
     it('should discard changes revert all changes', async () => {
       const { panelEditor, panel, dashboard } = await setup();
 
@@ -455,6 +474,119 @@ describe('PanelEditor', () => {
       expect(restoredQueryRunner?.state.maxDataPoints).toBe(500);
       expect(restoredQueryRunner?.state.queries.length).toBe(1);
     });
+
+    it('keeps the panel on the dashboard so changes made before the panel edit can still be undone', () => {
+      const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) => new DashboardGridItem({ body })
+      );
+      renamePanel(panel, 'CPU usage');
+      const panelEditor = openEditor();
+      panel.setState({ title: 'CPU edited' });
+      panelEditor.onDiscard();
+      backToDashboard();
+
+      dashboard.state.sidebar.undoAction();
+
+      expect(layoutItem.state.body === panel).toBe(true);
+      expect(panel.state.title).toBe('CPU');
+    });
+
+    it('reverts show/hide changes made in the panel editor on the same rules', () => {
+      const { layoutItem, openEditor } = setupHistory((body) => new AutoGridItem({ body }));
+      const group = layoutItem.state.conditionalRendering!;
+      const panelEditor = openEditor();
+      setVisibility(group, 'hide');
+
+      panelEditor.onDiscard();
+
+      expect(layoutItem.state.conditionalRendering === group).toBe(true);
+      expect(group.state.visibility).toBe('show');
+    });
+
+    it('keeps show/hide changes saved from the panel editor when later changes are discarded', () => {
+      const { panel, layoutItem, openEditor } = setupHistory((body) => new AutoGridItem({ body }));
+      const group = layoutItem.state.conditionalRendering!;
+      const panelEditor = openEditor();
+      setVisibility(group, 'hide');
+      panelEditor.dashboardSaved();
+      panel.setState({ title: 'CPU edited' });
+
+      panelEditor.onDiscard();
+
+      expect(layoutItem.state.conditionalRendering === group).toBe(true);
+      expect(group.state.visibility).toBe('hide');
+      expect(panel.state.title).toBe('CPU');
+    });
+
+    it('goes back to the dashboard time range when a panel time override added in the editor is discarded', async () => {
+      const { panelEditor, panel, dashboard } = await setup();
+      panel.setState({ $timeRange: new PanelTimeRange({ timeFrom: '2h' }) });
+
+      panelEditor.onDiscard();
+
+      expect(sceneGraph.getTimeRange(panel) === dashboard.state.$timeRange).toBe(true);
+    });
+
+    it('still reports the panel menu being shown after changes are discarded', () => {
+      const { panel, openEditor } = setupHistory((body) => new DashboardGridItem({ body }));
+      const panelEditor = openEditor();
+      panel.setState({ title: 'CPU edited' });
+      panelEditor.onDiscard();
+      const interactions: string[] = [];
+      panel.subscribeToEvent(UserActionEvent, ({ payload }) => interactions.push(payload.interaction));
+
+      const closeMenu = panel.state.menu!.activate();
+      closeMenu();
+
+      expect(interactions).toEqual(['panel-menu-shown']);
+    });
+
+    it('drops the data pane before restoring a panel that had no data', async () => {
+      const { panelEditor, panel } = await setup({ withoutData: true });
+      expect(getQueryRunnerFor(panel)?.state.queries).toHaveLength(1);
+      let dataPaneWithoutData = false;
+      const subscription = panel.subscribeToState(({ $data }) => {
+        dataPaneWithoutData ||= !$data && panelEditor.state.dataPane !== undefined;
+      });
+
+      panelEditor.onDiscard();
+      subscription.unsubscribe();
+
+      expect(getQueryRunnerFor(panel)).toBeUndefined();
+      expect(dataPaneWithoutData).toBe(false);
+    });
+
+    it('does not report unsaved library panel changes once they are discarded', async () => {
+      const libraryPanel = new LibraryPanelBehavior({
+        uid: 'lib-uid',
+        name: 'Library panel',
+        isLoaded: true,
+        _loadedPanel: { uid: 'lib-uid', name: 'Library panel', type: 'panel', version: 1, model: { type: 'text' } },
+      });
+      const { panelEditor, panel } = await setup({ libraryPanel, withoutData: true });
+      panel.setState({ title: 'changed title' });
+      expect(panelEditor.hasUnsavedLibraryPanelChanges()).toBe(true);
+
+      panelEditor.onDiscard();
+
+      expect(panelEditor.hasUnsavedLibraryPanelChanges()).toBe(false);
+    });
+
+    it('does not record panel changes when the changes made after a save in the editor are discarded', async () => {
+      setTestFlags({ dashboardNewLayouts: true });
+      const { dashboard, panel, panelEditor } = await setup();
+      const setPanelEditAction = jest.spyOn(dashboard.state.sidebar, 'setPanelEditAction');
+      panel.setState({ title: 'saved title' });
+      panelEditor.dashboardSaved();
+      panel.setState({ title: 'unsaved title' });
+
+      panelEditor.onDiscard();
+      deactivate!();
+      deactivate = undefined;
+
+      expect(panel.state.title).toBe('saved title');
+      expect(setPanelEditAction).not.toHaveBeenCalled();
+    });
   });
 
   describe('When panel changes are undone', () => {
@@ -478,6 +610,124 @@ describe('PanelEditor', () => {
       dashboard.state.sidebar.redoAction();
       expect(gridItem.state.body.state.title).toBe('changed title');
       expect(gridItem.state.body.getRuntimeTransformations().get(TABLE_TRANSFORMATIONS_OWNER)).toEqual(hideB);
+    });
+
+    it('leaves the edited panel as it is when going back to the dashboard', async () => {
+      setTestFlags({ dashboardNewLayouts: true });
+      const { dashboard, panel } = await setup();
+      const data = panel.state.$data;
+      panel.setState({ title: 'changed title' });
+
+      deactivate!();
+      dashboard.setState({ editPanel: undefined });
+      deactivate = activateFullSceneTree(dashboard);
+
+      expect(dashboard.state.sidebar.state.undoStack).toHaveLength(1);
+      expect(panel.state.$data === data).toBe(true);
+    });
+
+    it('keeps the panel on the dashboard so changes made before the panel edit can still be undone', () => {
+      const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) => new DashboardGridItem({ body })
+      );
+      renamePanel(panel, 'CPU usage');
+      openEditor();
+      panel.setState({ title: 'CPU edited' });
+      backToDashboard();
+
+      dashboard.state.sidebar.undoAction();
+      dashboard.state.sidebar.undoAction();
+
+      expect(layoutItem.state.body === panel).toBe(true);
+      expect(panel.state.title).toBe('CPU');
+    });
+
+    it('redoes the panel changes as they were made after earlier changes are undone and redone', () => {
+      const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) => new DashboardGridItem({ body })
+      );
+      renamePanel(panel, 'CPU usage');
+      openEditor();
+      panel.setState({ title: 'CPU usage 2' });
+      backToDashboard();
+      const { sidebar } = dashboard.state;
+
+      sidebar.undoAction();
+      sidebar.undoAction();
+      sidebar.redoAction();
+      sidebar.redoAction();
+
+      expect(layoutItem.state.body.state.title).toBe('CPU usage 2');
+    });
+
+    it('redoes each panel editor visit with the changes made in that visit', () => {
+      const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) => new DashboardGridItem({ body })
+      );
+      openEditor();
+      panel.setState({ title: 'T1' });
+      backToDashboard();
+      openEditor();
+      panel.setState({ title: 'T2' });
+      backToDashboard();
+      const { sidebar } = dashboard.state;
+
+      sidebar.undoAction();
+      sidebar.undoAction();
+      sidebar.redoAction();
+
+      expect(layoutItem.state.body.state.title).toBe('T1');
+    });
+
+    it('shows the visualization each step had when undoing and redoing a visualization change', async () => {
+      const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) => new DashboardGridItem({ body })
+      );
+      openEditor();
+      await panel.changePluginType(OTHER_HISTORY_VIZ);
+      backToDashboard();
+
+      dashboard.state.sidebar.undoAction();
+      expect(layoutItem.state.body === panel).toBe(true);
+      expect(panel.getPlugin()?.meta.id).toBe(HISTORY_VIZ);
+
+      dashboard.state.sidebar.redoAction();
+      expect(panel.getPlugin()?.meta.id).toBe(OTHER_HISTORY_VIZ);
+    });
+
+    it('keeps the show/hide rules of an auto grid panel so earlier changes to them can still be undone', () => {
+      const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) => new AutoGridItem({ body })
+      );
+      const group = layoutItem.state.conditionalRendering!;
+      setVisibility(group, 'hide');
+      openEditor();
+      panel.setState({ title: 'CPU edited' });
+      backToDashboard();
+
+      dashboard.state.sidebar.undoAction();
+      dashboard.state.sidebar.undoAction();
+
+      expect(layoutItem.state.conditionalRendering === group).toBe(true);
+      expect(group.state.visibility).toBe('show');
+    });
+
+    it('undoes and redoes show/hide changes made in the panel editor on the same rules', () => {
+      const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) => new AutoGridItem({ body })
+      );
+      const group = layoutItem.state.conditionalRendering!;
+      openEditor();
+      setVisibility(group, 'hide');
+      panel.setState({ title: 'CPU edited' });
+      backToDashboard();
+
+      dashboard.state.sidebar.undoAction();
+      expect(layoutItem.state.conditionalRendering === group).toBe(true);
+      expect(group.state.visibility).toBe('show');
+
+      dashboard.state.sidebar.redoAction();
+      expect(group.state.visibility).toBe('hide');
     });
   });
 
@@ -1268,6 +1518,64 @@ async function setup(options: SetupOptions = {}) {
   }
 
   return { dashboard, panel, gridItem, panelEditor, pluginResolve, deactivatePanel, deactivateNotices };
+}
+
+function setupHistory<T extends DashboardGridItem | AutoGridItem>(createLayoutItem: (body: VizPanel) => T) {
+  setTestFlags({ dashboardNewLayouts: true });
+  const panel = new VizPanel({ key: 'panel-1', pluginId: HISTORY_VIZ, title: 'CPU', menu: new VizPanelMenu({}) });
+  const layoutItem = createLayoutItem(panel);
+  const item: DashboardGridItem | AutoGridItem = layoutItem;
+  const dashboard = new DashboardScene({
+    isEditing: true,
+    $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now' }),
+    body:
+      item instanceof AutoGridItem
+        ? new AutoGridLayoutManager({ layout: new AutoGridLayout({ children: [item] }) })
+        : new DefaultGridLayoutManager({ grid: new SceneGridLayout({ children: [item] }) }),
+  });
+  deactivate = activateFullSceneTree(dashboard);
+
+  const openEditor = () => {
+    deactivate?.();
+    const panelEditor = buildPanelEditScene(panel);
+    panelEditor.debounceSaveModelDiff = false;
+    dashboard.setState({ editPanel: panelEditor });
+    const deactivateDashboard = dashboard.activate();
+    const deactivateEditor = panelEditor.activate();
+    deactivate = () => {
+      deactivateEditor();
+      deactivateDashboard();
+    };
+    return panelEditor;
+  };
+
+  const backToDashboard = () => {
+    deactivate?.();
+    dashboard.setState({ editPanel: undefined });
+    deactivate = activateFullSceneTree(dashboard);
+  };
+
+  return { dashboard, panel, layoutItem, openEditor, backToDashboard };
+}
+
+function renamePanel(panel: VizPanel, title: string) {
+  renameElement({
+    source: panel,
+    element: new VizPanelEditableElement(panel),
+    oldName: panel.state.title,
+    newName: title,
+  });
+}
+
+function setVisibility(group: ConditionalRenderingGroup, visibility: GroupConditionVisibility) {
+  const previous = group.state.visibility;
+  edit({
+    meta: { actionId: 'conditional-rendering.changeVisibility' },
+    description: 'Panel visibility',
+    source: group,
+    perform: () => group.changeVisibility(visibility),
+    undo: () => group.changeVisibility(previous),
+  });
 }
 
 function MountedTransformationEditor() {
