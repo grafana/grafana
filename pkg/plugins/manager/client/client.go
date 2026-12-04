@@ -61,7 +61,7 @@ func (s *Service) QueryData(ctx context.Context, req *backend.QueryDataRequest) 
 
 	resp, err := p.QueryData(ctx, req)
 	if err != nil {
-		return nil, handleQueryError(ctx, err, "client: query data request canceled", "client: failed to query data")
+		return nil, HandleQueryError(ctx, err, "client: query data request canceled", "client: failed to query data")
 	}
 
 	for refID, res := range resp.Responses {
@@ -91,12 +91,14 @@ func (s *Service) QueryChunkedData(ctx context.Context, req *backend.QueryChunke
 	}
 
 	if err := p.QueryChunkedData(ctx, req, w); err != nil {
-		return handleQueryError(ctx, err, "client: query chunked data request canceled", "client: failed to query chunked data")
+		return HandleQueryError(ctx, err, "client: query chunked data request canceled", "client: failed to query chunked data")
 	}
 	return nil
 }
 
-func handleQueryError(ctx context.Context, err error, canceledMsg, failureMsg string) error {
+// HandleQueryError classifies plugin query errors into passthrough errors, request cancellations,
+// or generic plugin request failures.
+func HandleQueryError(ctx context.Context, err error, canceledMsg, failureMsg string) error {
 	for _, e := range passthroughErrors {
 		if errors.Is(err, e) {
 			return err

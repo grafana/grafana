@@ -16,6 +16,8 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
+
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 )
 
 func TestIsRequestingChunkedResponse(t *testing.T) {
@@ -755,4 +757,24 @@ func TestProcessRawResponse(t *testing.T) {
 	require.Equal(t, backend.StatusBadRequest, got.Responses["D"].Status)
 	require.EqualError(t, got.Responses["D"].Error, "bad query")
 	require.Equal(t, backend.ErrorSourceDownstream, got.Responses["D"].ErrorSource)
+
+	t.Run("corrupt arrow frame returns ErrFrameConversion with safe public status", func(t *testing.T) {
+		corruptRsp := &pluginv2.QueryDataResponse{
+			Responses: map[string]*pluginv2.DataResponse{
+				"A": {Frames: [][]byte{[]byte("corrupt arrow")}, Status: http.StatusOK},
+			},
+		}
+		errRecorder := httptest.NewRecorder()
+		err := ProcessRawResponse(t.Context(), backend.DataFrameFormat_JSON, corruptRsp, NewChunkedHTTPWriter(errRecorder))
+		require.ErrorIs(t, err, ErrFrameConversion)
+		require.Empty(t, errRecorder.Body.String())
+
+		var grafanaErr errutil.Error
+		require.ErrorAs(t, err, &grafanaErr)
+		apiStatus := grafanaErr.Status()
+		assert.Equal(t, int32(http.StatusInternalServerError), apiStatus.Code)
+		assert.Equal(t, "InternalError", string(apiStatus.Reason))
+		assert.Equal(t, "Failed to encode query response", apiStatus.Message)
+		assert.NotContains(t, apiStatus.Message, "corrupt arrow")
+	})
 }

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -13,13 +12,17 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
+
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 )
 
 const CONTENT_TYPE = "text/jsonl"
 
-// ErrFrameConversion is wrapped on errors converting or compacting a plugin frame into JSONL.
-// Plugin clients pass this error through so encoding bugs are not attributed as downstream user errors.
-var ErrFrameConversion = errors.New("chunked frame conversion failed")
+// ErrFrameConversion is returned when converting or compacting a plugin frame into JSONL fails.
+// Plugin clients pass this error through so encoding bugs are reported as server 500 errors with a
+// safe public message rather than downstream user errors.
+var ErrFrameConversion = errutil.Internal("plugin.chunkedFrameConversion",
+	errutil.WithPublicMessage("Failed to encode query response"))
 
 func IsRequestingChunkedResponse(accept string) bool {
 	return slices.Contains(strings.FieldsFunc(accept, func(r rune) bool {
@@ -81,8 +84,9 @@ func (r *rawChunkWriter) WriteJSONLine(v any) error {
 }
 
 // OnChunk implements [RawChunkReceiver].
-// Each chunk is assembled completely in memory and written as one '\n'-terminated JSON line
-// before flushing, so a conversion failure never leaves a partial line in the response body.
+// Frame conversion and compaction complete before any bytes are written so a conversion error
+// never leaves a partial line in the response body. Prefix and suffix are buffered while the
+// frame payload is written directly to avoid copying large frames.
 func (r *rawChunkWriter) OnChunk(chunk *pluginv2.QueryChunkedDataResponse) error {
 	var frameBytes []byte
 	var markFrameStarted bool
@@ -92,7 +96,7 @@ func (r *rawChunkWriter) OnChunk(chunk *pluginv2.QueryChunkedDataResponse) error
 		if chunk.Format != pluginv2.DataFrameFormat_JSON {
 			tmp, err := data.UnmarshalArrowFrame(chunk.Frame)
 			if err != nil {
-				return fmt.Errorf("%w: failed to unmarshal frame: %w", ErrFrameConversion, err)
+				return ErrFrameConversion.Errorf("failed to unmarshal frame: %w", err)
 			}
 			// Each Arrow chunk has the schema, but receivers append a later JSON chunk of the
 			// same frame with data.AppendJSONData, which rejects a schema. A chunk without a
@@ -108,51 +112,63 @@ func (r *rawChunkWriter) OnChunk(chunk *pluginv2.QueryChunkedDataResponse) error
 			}
 			frameBytes, err = data.FrameToJSON(tmp, include)
 			if err != nil {
-				return fmt.Errorf("%w: failed to marshal frame to JSON: %w", ErrFrameConversion, err)
+				return ErrFrameConversion.Errorf("failed to marshal frame to JSON: %w", err)
 			}
-		} else if bytes.IndexByte(frameBytes, '\n') >= 0 || bytes.IndexByte(frameBytes, '\r') >= 0 {
+		} else if bytes.ContainsAny(frameBytes, "\r\n") {
 			var compact bytes.Buffer
 			compact.Grow(len(frameBytes))
 			if err := json.Compact(&compact, frameBytes); err != nil {
-				return fmt.Errorf("%w: invalid JSON frame: %w", ErrFrameConversion, err)
+				return ErrFrameConversion.Errorf("invalid JSON frame: %w", err)
 			}
 			frameBytes = compact.Bytes()
 		}
 	}
 
-	var buf bytes.Buffer
-	buf.Grow(len(frameBytes) + 128)
+	var prefix bytes.Buffer
 	b, _ := json.Marshal(chunk.RefId)
-	buf.WriteString(`{"refId":`)
-	buf.Write(b) // escaped RefID
+	prefix.WriteString(`{"refId":`)
+	prefix.Write(b) // escaped RefID
 
 	if chunk.FrameId != "" {
-		writeJSONField(&buf, "frameId", chunk.FrameId)
+		writeJSONField(&prefix, "frameId", chunk.FrameId)
 	}
 
+	var suffix bytes.Buffer
 	if len(frameBytes) > 0 {
-		buf.WriteString(`,"frame":`)
-		buf.Write(frameBytes) // raw compact JSON bytes
+		prefix.WriteString(`,"frame":`)
 	}
 
 	if chunk.Status != 0 {
-		_, _ = fmt.Fprintf(&buf, `,"status":%d`, chunk.Status)
+		_, _ = fmt.Fprintf(&suffix, `,"status":%d`, chunk.Status)
 	}
 
 	if chunk.Error != "" {
-		writeJSONField(&buf, "error", chunk.Error)
+		writeJSONField(&suffix, "error", chunk.Error)
 
 		if chunk.ErrorSource != "" {
-			writeJSONField(&buf, "errorSource", chunk.ErrorSource)
+			writeJSONField(&suffix, "errorSource", chunk.ErrorSource)
 		}
 	}
 
-	buf.WriteString("}\n")
+	suffix.WriteString("}\n")
 
 	// Calling Write commits HTTP 200 headers even if the write returns (0, err) on a reset stream.
 	r.startedStream = true
-	if _, err := r.w.Write(buf.Bytes()); err != nil {
-		return err
+	if len(frameBytes) == 0 {
+		prefix.Write(suffix.Bytes())
+		if _, err := r.w.Write(prefix.Bytes()); err != nil {
+			return err
+		}
+	} else {
+		if _, err := r.w.Write(prefix.Bytes()); err != nil {
+			return err
+		}
+		if _, err := r.w.Write(frameBytes); err != nil {
+			return err
+		}
+		if _, err := r.w.Write(suffix.Bytes()); err != nil {
+			return err
+		}
 	}
 	if markFrameStarted {
 		r.started[frameKey{refID: chunk.RefId, frameID: chunk.FrameId}] = true

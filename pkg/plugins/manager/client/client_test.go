@@ -157,7 +157,7 @@ func TestQueryChunkedData(t *testing.T) {
 			},
 			{
 				name:              "chunked frame conversion error",
-				err:               fmt.Errorf("%w: invalid arrow", chunked.ErrFrameConversion),
+				err:               chunked.ErrFrameConversion.Errorf("invalid arrow"),
 				expectedError:     chunked.ErrFrameConversion,
 				shouldPassThrough: true,
 			},

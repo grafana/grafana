@@ -56,11 +56,11 @@ func ProcessRawResponse(ctx context.Context, format backend.DataFrameFormat, rsp
 			if format == backend.DataFrameFormat_JSON && frame[0] != '{' {
 				f, err := data.UnmarshalArrowFrame(frame)
 				if err != nil {
-					return err
+					return ErrFrameConversion.Errorf("failed to unmarshal frame: %w", err)
 				}
 				frame, err = f.MarshalJSON()
 				if err != nil {
-					return err
+					return ErrFrameConversion.Errorf("failed to marshal frame to JSON: %w", err)
 				}
 			}
 

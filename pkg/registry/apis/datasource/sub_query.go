@@ -169,7 +169,7 @@ func (r *subQueryREST) Connect(ctx context.Context, name string, opts runtime.Ob
 				}
 
 				w.Header().Del("Content-Type")
-				responder.Error(err)
+				responder.Error(&k8serrors.StatusError{ErrStatus: *chunkedErrorStatus(callCtx, err)})
 			}
 			return
 		}

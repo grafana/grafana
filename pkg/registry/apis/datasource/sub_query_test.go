@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	grpccodes "google.golang.org/grpc/codes"
+	grpcstatus "google.golang.org/grpc/status"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -25,6 +27,7 @@ import (
 	"github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
+	pluginclient "github.com/grafana/grafana/pkg/plugins/manager/client"
 	"github.com/grafana/grafana/pkg/services/datasources"
 )
 
@@ -214,28 +217,11 @@ func (m mockClient) QueryChunkedData(ctx context.Context, req *backend.QueryChun
 	return fmt.Errorf("mock error")
 }
 
-// wrapLikePluginManager mirrors pkg/plugins/manager/client.handleQueryError so handler tests
-// exercise production error shapes (passthrough errors stay unwrapped, cancels wrap in
-// ErrPluginRequestCanceledErrorBase, everything else wraps in ErrPluginRequestFailureErrorBase).
-func wrapLikePluginManager(ctx context.Context, err error) error {
+func handleChunkedClientError(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
-	for _, passthrough := range []error{
-		plugins.ErrPluginUnavailable,
-		plugins.ErrMethodNotImplemented,
-		plugins.ErrPluginGrpcResourceExhaustedBase,
-		chunked.ErrFrameConversion,
-		plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx),
-	} {
-		if errors.Is(err, passthrough) {
-			return err
-		}
-	}
-	if errors.Is(err, context.Canceled) {
-		return plugins.ErrPluginRequestCanceledErrorBase.Errorf("client: query chunked data request canceled: %w", err)
-	}
-	return plugins.ErrPluginRequestFailureErrorBase.Errorf("client: failed to query chunked data: %w", err)
+	return pluginclient.HandleQueryError(ctx, err, "client: query chunked data request canceled", "client: failed to query chunked data")
 }
 
 func executeChunkedSubQueryWithContext(t *testing.T, ctx context.Context, enabled bool, fn func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error) (*httptest.ResponseRecorder, *recordingResponder) {
@@ -294,12 +280,11 @@ func TestSubQueryConnectChunkedPreStreamErrors(t *testing.T) {
 	t.Run("plugin errutil error preserves public status and clears text/jsonl header", func(t *testing.T) {
 		pluginErr := plugins.ErrPluginGrpcConnectionUnavailableBaseFn(t.Context()).Errorf("secret internal dial error")
 		recorder, responder := executeChunkedSubQuery(t, true, func(ctx context.Context, _ *backend.QueryChunkedDataRequest, _ backend.ChunkedDataWriter) error {
-			return wrapLikePluginManager(ctx, pluginErr)
+			return handleChunkedClientError(ctx, pluginErr)
 		})
 
 		require.Empty(t, recorder.Body.String())
 		require.Empty(t, recorder.Header().Get("Content-Type"))
-		require.ErrorIs(t, responder.err, pluginErr)
 
 		apiStatus := responsewriters.ErrorToAPIStatus(responder.err)
 		require.Equal(t, int32(http.StatusInternalServerError), apiStatus.Code)
@@ -310,7 +295,7 @@ func TestSubQueryConnectChunkedPreStreamErrors(t *testing.T) {
 
 	t.Run("wrapped deadline exceeded before first chunk returns 504 Timeout status", func(t *testing.T) {
 		recorder, responder := executeChunkedSubQuery(t, true, func(ctx context.Context, _ *backend.QueryChunkedDataRequest, _ backend.ChunkedDataWriter) error {
-			return wrapLikePluginManager(ctx, context.DeadlineExceeded)
+			return handleChunkedClientError(ctx, context.DeadlineExceeded)
 		})
 
 		require.Empty(t, recorder.Body.String())
@@ -319,6 +304,34 @@ func TestSubQueryConnectChunkedPreStreamErrors(t *testing.T) {
 		require.Equal(t, int32(http.StatusGatewayTimeout), apiStatus.Code)
 		require.Equal(t, metav1.StatusReasonTimeout, apiStatus.Reason)
 		require.Equal(t, "request timed out", apiStatus.Message)
+	})
+
+	t.Run("context canceled before first chunk emits per-query 499 JSONL lines", func(t *testing.T) {
+		recorder, responder := executeChunkedSubQuery(t, true, func(ctx context.Context, _ *backend.QueryChunkedDataRequest, _ backend.ChunkedDataWriter) error {
+			return handleChunkedClientError(ctx, context.Canceled)
+		})
+
+		require.NoError(t, responder.err)
+		require.Equal(t, chunked.CONTENT_TYPE, recorder.Header().Get("Content-Type"))
+		rsp, err := chunked.AccumulateJSONLines(recorder.Body)
+		require.NoError(t, err)
+		for _, refID := range []string{"A", "B"} {
+			require.Equal(t, backend.Status(499), rsp.Responses[refID].Status)
+			require.Equal(t, backend.ErrorSourceDownstream, rsp.Responses[refID].ErrorSource)
+		}
+	})
+
+	t.Run("gRPC canceled before first chunk returns 499 Status with public message", func(t *testing.T) {
+		recorder, responder := executeChunkedSubQuery(t, true, func(ctx context.Context, _ *backend.QueryChunkedDataRequest, _ backend.ChunkedDataWriter) error {
+			return handleChunkedClientError(ctx, grpcstatus.Error(grpccodes.Canceled, "secret grpc detail"))
+		})
+
+		require.Empty(t, recorder.Body.String())
+		require.Empty(t, recorder.Header().Get("Content-Type"))
+		apiStatus := responsewriters.ErrorToAPIStatus(responder.err)
+		require.Equal(t, int32(499), apiStatus.Code)
+		require.NotContains(t, apiStatus.Message, "secret grpc detail")
+		require.Contains(t, apiStatus.Message, "Plugin request canceled")
 	})
 
 	t.Run("downstream error before first chunk emits per-query JSONL error lines", func(t *testing.T) {
@@ -337,7 +350,7 @@ func TestSubQueryConnectChunkedPreStreamErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("corrupt arrow on first chunk passes through manager client to responder.Error", func(t *testing.T) {
+	t.Run("corrupt arrow on first chunk passes through manager client to responder.Error with public message", func(t *testing.T) {
 		recorder, responder := executeChunkedSubQuery(t, true, func(ctx context.Context, _ *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
 			raw, ok := w.(chunked.RawChunkReceiver)
 			require.True(t, ok)
@@ -348,14 +361,16 @@ func TestSubQueryConnectChunkedPreStreamErrors(t *testing.T) {
 				Format:  pluginv2.DataFrameFormat_ARROW,
 				Status:  http.StatusOK,
 			})
-			return wrapLikePluginManager(ctx, err)
+			return handleChunkedClientError(ctx, err)
 		})
 
 		require.Empty(t, recorder.Body.String())
 		require.Empty(t, recorder.Header().Get("Content-Type"))
-		require.ErrorIs(t, responder.err, chunked.ErrFrameConversion)
 		apiStatus := responsewriters.ErrorToAPIStatus(responder.err)
 		require.Equal(t, int32(http.StatusInternalServerError), apiStatus.Code)
+		require.Equal(t, metav1.StatusReasonInternalError, apiStatus.Reason)
+		require.Equal(t, "Failed to encode query response", apiStatus.Message)
+		require.NotContains(t, apiStatus.Message, "corrupt arrow")
 	})
 }
 
@@ -371,7 +386,7 @@ func TestSubQueryConnectChunkedMidStreamStatusLine(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
 		makeCtx        func(t *testing.T) (context.Context, context.CancelFunc)
-		errFn          func(ctx context.Context) error
+		errFn          func(ctx context.Context, w backend.ChunkedDataWriter) error
 		wantCode       int32
 		wantReason     metav1.StatusReason
 		wantMsgContain string
@@ -379,8 +394,8 @@ func TestSubQueryConnectChunkedMidStreamStatusLine(t *testing.T) {
 	}{
 		{
 			name: "errutil plugin unavailable keeps code reason and public message",
-			errFn: func(ctx context.Context) error {
-				return wrapLikePluginManager(ctx, plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx).Errorf("internal transport detail"))
+			errFn: func(ctx context.Context, _ backend.ChunkedDataWriter) error {
+				return handleChunkedClientError(ctx, plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx).Errorf("internal transport detail"))
 			},
 			wantCode:       http.StatusInternalServerError,
 			wantReason:     metav1.StatusReasonInternalError,
@@ -389,8 +404,8 @@ func TestSubQueryConnectChunkedMidStreamStatusLine(t *testing.T) {
 		},
 		{
 			name: "manager-wrapped generic failure emits 500 Status line with public message",
-			errFn: func(ctx context.Context) error {
-				return wrapLikePluginManager(ctx, errors.New("secret upstream socket detail"))
+			errFn: func(ctx context.Context, _ backend.ChunkedDataWriter) error {
+				return handleChunkedClientError(ctx, errors.New("secret upstream socket detail"))
 			},
 			wantCode:       http.StatusInternalServerError,
 			wantReason:     metav1.StatusReasonInternalError,
@@ -398,9 +413,27 @@ func TestSubQueryConnectChunkedMidStreamStatusLine(t *testing.T) {
 			wantMsgExclude: "secret upstream socket detail",
 		},
 		{
+			name: "corrupt arrow after first chunk emits 500 Status line with safe public message",
+			errFn: func(ctx context.Context, w backend.ChunkedDataWriter) error {
+				raw := w.(chunked.RawChunkReceiver)
+				err := raw.OnChunk(&pluginv2.QueryChunkedDataResponse{
+					RefId:   "A",
+					FrameId: "1",
+					Frame:   []byte("corrupt arrow payload"),
+					Format:  pluginv2.DataFrameFormat_ARROW,
+					Status:  http.StatusOK,
+				})
+				return handleChunkedClientError(ctx, err)
+			},
+			wantCode:       http.StatusInternalServerError,
+			wantReason:     metav1.StatusReasonInternalError,
+			wantMsgContain: "Failed to encode query response",
+			wantMsgExclude: "failed to unmarshal frame",
+		},
+		{
 			name: "manager-wrapped context canceled produces 499 status line with fixed message",
-			errFn: func(ctx context.Context) error {
-				return wrapLikePluginManager(ctx, context.Canceled)
+			errFn: func(ctx context.Context, _ backend.ChunkedDataWriter) error {
+				return handleChunkedClientError(ctx, context.Canceled)
 			},
 			wantCode:       499,
 			wantMsgContain: "request canceled",
@@ -408,8 +441,8 @@ func TestSubQueryConnectChunkedMidStreamStatusLine(t *testing.T) {
 		},
 		{
 			name: "manager-wrapped context deadline exceeded produces 504 Timeout status line",
-			errFn: func(ctx context.Context) error {
-				return plugins.ErrPluginRequestFailureErrorBase.Errorf("client: failed to query chunked data: %w", context.DeadlineExceeded)
+			errFn: func(ctx context.Context, _ backend.ChunkedDataWriter) error {
+				return handleChunkedClientError(ctx, context.DeadlineExceeded)
 			},
 			wantCode:       http.StatusGatewayTimeout,
 			wantReason:     metav1.StatusReasonTimeout,
@@ -421,8 +454,8 @@ func TestSubQueryConnectChunkedMidStreamStatusLine(t *testing.T) {
 			makeCtx: func(t *testing.T) (context.Context, context.CancelFunc) {
 				return context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 			},
-			errFn: func(ctx context.Context) error {
-				return plugins.ErrPluginRequestFailureErrorBase.Errorf("client: failed to query chunked data: rpc error: code = DeadlineExceeded")
+			errFn: func(ctx context.Context, _ backend.ChunkedDataWriter) error {
+				return handleChunkedClientError(ctx, grpcstatus.Error(grpccodes.DeadlineExceeded, "deadline exceeded"))
 			},
 			wantCode:       http.StatusGatewayTimeout,
 			wantReason:     metav1.StatusReasonTimeout,
@@ -439,7 +472,7 @@ func TestSubQueryConnectChunkedMidStreamStatusLine(t *testing.T) {
 			}
 			recorder, responder := executeChunkedSubQueryWithContext(t, ctx, true, func(callCtx context.Context, _ *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
 				writeOneFrame(t, callCtx, w)
-				return tc.errFn(callCtx)
+				return tc.errFn(callCtx, w)
 			})
 
 			require.NoError(t, responder.err)
