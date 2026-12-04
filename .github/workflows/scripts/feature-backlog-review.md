@@ -6,6 +6,14 @@ code from `main` and posts one reminder comment on the PR. It tags the author an
 asks them to run `/find-resolved-issues` for related GitHub issues and community
 conversations. It does not run the skill or close issues.
 
+## Scope
+
+Only internal PRs whose head branch is in `grafana/grafana` are supported. Fork
+PRs are excluded from both preview and delivery. The source job skips them before
+allocating a runner, and the helper independently skips them before any registry
+or comment reads. Both registry snapshots are read from the base repository at
+their verified commit SHAs. Cross-repository token access is not part of this PR.
+
 ## Detection
 
 - Compare the generated feature registry at the PR branch point with the PR head.
@@ -90,7 +98,7 @@ This local replay verifies detection, not a notification delivery.
 
 ## Validation
 
-The 24 Node 24 tests cover detection, comment creation/update/withdrawal, unchanged
+The 25 Node 24 tests cover detection, comment creation/update/withdrawal, unchanged
 reruns, source-run validation, manual/automatic target resolution, fork/draft/bot
 rejection, stale-head checks and API errors. Workflow configuration checks verify
 read-only PR jobs, main-only checkout in the delivery workflow, and the shared

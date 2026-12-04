@@ -91,7 +91,7 @@ function harness({ files = [{ filename: 'pkg/services/featuremgmt/toggles_gen.js
     state: 'open',
     draft: false,
     base: { ref: target, sha: 'target-tip' },
-    head: { sha: 'head', repo: { owner: { login: 'contributor' }, name: 'fork' } },
+    head: { sha: 'head', repo: { full_name: 'grafana/grafana', owner: { login: 'grafana' }, name: 'grafana' } },
     user: { login: 'author', type: 'User' },
   };
   const summary = {
@@ -147,20 +147,37 @@ function harness({ files = [{ filename: 'pkg/services/featuremgmt/toggles_gen.js
   return { github, context, core: { summary }, reads, pr, comments, writes, report: () => report };
 }
 
-test('reports the transition and author using immutable branch-point/head snapshots, including forks', async () => {
+test('reports the transition and author using immutable snapshots from the base repository', async () => {
   const h = harness();
   assert.equal((await run(h)).length, 1);
   assert.deepEqual(
     h.reads.map(({ owner, repo, ref }) => [owner, repo, ref]),
     [
       ['grafana', 'grafana', 'branch-point'],
-      ['contributor', 'fork', 'head'],
+      ['grafana', 'grafana', 'head'],
     ]
   );
   assert.match(h.report(), /preview → GA/);
   assert.match(h.report(), /Intended recipient: @author/);
   assert.match(h.report(), /no comments or notifications are sent/);
   assert.deepEqual(h.writes, []);
+});
+
+test('forks skip both preview and delivery before reading registries or comments', async () => {
+  for (const sendMessage of [false, true]) {
+    const h = harness();
+    h.pr.head.repo = { full_name: 'contributor/fork', owner: { login: 'contributor' }, name: 'fork' };
+    h.github.paginate = async () => {
+      throw new Error('Forks must skip before listing files or comments');
+    };
+    h.github.rest.repos.getContent = async () => {
+      throw new Error('Forks must not read registry or skill contents');
+    };
+    assert.deepEqual(await run({ ...h, sendMessage }), []);
+    assert.deepEqual(h.reads, []);
+    assert.deepEqual(h.writes, []);
+    assert.match(h.report(), /fork PRs are outside the scope/);
+  }
 });
 
 test('supports manual replay against an existing PR', async () => {

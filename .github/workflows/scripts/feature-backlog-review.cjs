@@ -203,6 +203,10 @@ async function run({
   const { owner, repo } = context.repo;
   const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
   const summary = core.summary.addHeading('Dashboards feature backlog review');
+  if (pr.head.repo?.full_name !== `${owner}/${repo}`) {
+    await summary.addRaw('Skipped: fork PRs are outside the scope of this workflow.\n').write();
+    return [];
+  }
   if (expectedHeadSha && pr.head.sha !== expectedHeadSha) {
     await summary.addRaw('Skipped: the PR changed while this delivery was waiting.\n').write();
     return [];
@@ -236,7 +240,7 @@ async function run({
   }
   const [baseList, headList] = await Promise.all([
     readRegistry(github, owner, repo, mergeBase),
-    readRegistry(github, pr.head.repo.owner.login, pr.head.repo.name, pr.head.sha),
+    readRegistry(github, owner, repo, pr.head.sha),
   ]);
   const matches = detectPromotions(baseList, headList);
   if (!matches.length) {

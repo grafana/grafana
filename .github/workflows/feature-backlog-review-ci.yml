@@ -27,7 +27,9 @@ concurrency:
 jobs:
   check:
     name: Test and preview feature backlog review
-    if: github.repository == 'grafana/grafana'
+    if: >-
+      github.repository == 'grafana/grafana' &&
+      (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-arm64-small
     permissions:
       contents: read
