@@ -1308,11 +1308,6 @@
       "count": 1
     }
   },
-  "public/app/features/alerting/unified/components/rule-list/extensions/EnrichmentDrawerExtension.tsx": {
-    "react-hooks/static-components": {
-      "count": 1
-    }
-  },
   "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx": {
     "@grafana/no-config-feature-toggles": {
       "count": 1
@@ -1325,11 +1320,6 @@
   },
   "public/app/features/alerting/unified/components/rule-viewer/tabs/QueryAndCondition.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/rule-viewer/tabs/extensions/RuleViewerExtension.tsx": {
-    "react-hooks/static-components": {
       "count": 1
     }
   },
