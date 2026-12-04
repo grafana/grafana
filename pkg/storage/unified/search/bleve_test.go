@@ -3945,3 +3945,14 @@ func TestScopeQueryKeepsScores(t *testing.T) {
 		id("trashed-2"): unscoped[id("trashed-2")],
 	}, scores(scopeQuery(textQuery, true, 0)))
 }
+
+func TestBleveLoadFields(t *testing.T) {
+	withVerbs := &resourcepb.ResourceSearchRequest{AccessVerbs: []string{"get"}}
+	require.Equal(t, []string{"*"}, bleveLoadFields([]string{resource.SEARCH_FIELD_TITLE, resource.SEARCH_FIELD_ALL_FIELDS}, withVerbs))
+	require.Equal(t,
+		[]string{resource.SEARCH_FIELD_TITLE, resource.SEARCH_FIELD_RV_STRING, resource.SEARCH_FIELD_FOLDER},
+		bleveLoadFields([]string{resource.SEARCH_FIELD_TITLE}, withVerbs))
+	require.Equal(t,
+		[]string{resource.SEARCH_FIELD_TITLE, resource.SEARCH_FIELD_RV_STRING},
+		bleveLoadFields([]string{resource.SEARCH_FIELD_TITLE}, &resourcepb.ResourceSearchRequest{}))
+}
