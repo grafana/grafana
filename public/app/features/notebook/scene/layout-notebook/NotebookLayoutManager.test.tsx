@@ -92,7 +92,10 @@ jest.mock('@grafana/ui/internal', () => {
     }) => {
       const ref = useRef(null);
       const stableExtensions = useStableExtensions(extensions);
-      const focusThreshold = ariaLabel === 'Markdown' ? 6 : 3;
+      // One more than each cell's baseline: markdown cells pass live preview, scroll margin, and the
+      // Enter, arrow-key, and backspace keymaps (their placeholder is a prop); code cells pass scroll
+      // margin and the arrow-key and backspace keymaps. The extra entry is the focus request.
+      const focusThreshold = ariaLabel === 'Markdown' ? 6 : 4;
 
       useEffect(() => {
         if (!stableExtensions || stableExtensions.length < focusThreshold) {
@@ -113,6 +116,28 @@ jest.mock('@grafana/ui/internal', () => {
           value={value}
           readOnly={readOnly}
           onChange={(event) => onChange?.(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (
+              event.key === 'Backspace' &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.altKey &&
+              !event.shiftKey &&
+              extensions
+            ) {
+              const { EditorState } = require('@codemirror/state');
+              const { keymap } = require('@codemirror/view');
+              const state = EditorState.create({ doc: value, extensions });
+              for (const bindings of state.facet(keymap)) {
+                for (const binding of bindings) {
+                  if (binding.key === 'Backspace' && binding.run?.({ state })) {
+                    event.preventDefault();
+                    return;
+                  }
+                }
+              }
+            }
+          }}
         />
       );
     },
@@ -128,6 +153,7 @@ jest.mock('./PanelQueryEditor', () => ({
 
 import { NotebookCellItem } from './NotebookCellItem';
 import { NotebookLayoutManager, splitSeed } from './NotebookLayoutManager';
+import { deserializeFrozenAnnotations, freezeAnnotation, serializeFrozenAnnotations } from './frozenAnnotations';
 import { setQueryRunnerQueries } from './setQueryRunnerQueries';
 
 const DRAG_HANDLE_SELECTOR = '[data-rfd-drag-handle-draggable-id]';
@@ -889,6 +915,19 @@ describe('NotebookLayoutManager', () => {
 
       copy.state.$timeRange?.setState({ from: 'now-1h' });
       expect(original.state.$timeRange?.state.from).toBe('now-24h');
+    });
+
+    it("keeps a panel cell's frozen annotations on the copy", () => {
+      const { cell } = panelCell('latency');
+      const annotations = [freezeAnnotation({ name: 'Deploys', iconColor: 'blue' }, [])];
+      cell.setState({ $data: deserializeFrozenAnnotations(annotations) });
+      const manager = buildManager([cell]);
+
+      manager.duplicateCell(manager.state.cells[0]);
+
+      const [original, copy] = manager.state.cells;
+      expect(serializeFrozenAnnotations(copy.state.$data)).toEqual(annotations);
+      expect(copy.state.$data).not.toBe(original.state.$data);
     });
   });
 
@@ -2738,6 +2777,95 @@ describe('NotebookLayoutManager', () => {
         expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: expectedBlock }));
       }
     );
+  });
+
+  describe('backspace on an empty cell', () => {
+    function emptyCell(elementName: string) {
+      return new NotebookCellItem({
+        elementName,
+        source: 'user',
+        content: { kind: 'Markdown', spec: { text: '' } },
+      });
+    }
+
+    it('removes an empty cell and puts the caret back in the one above', async () => {
+      const cells = buildNarrativeCells(['a', 'b']);
+      cells.push(emptyCell('blank'), ...buildNarrativeCells(['c']));
+      const { manager, user } = renderManager(buildManager(cells, true));
+
+      const editors = await screen.findAllByLabelText('Markdown');
+      await user.click(editors[2]);
+      await user.keyboard('{Backspace}');
+
+      expect(cellNames(manager)).toEqual(['a', 'b', 'c', 'paragraph-1']);
+      await waitFor(() => expect(editors[1]).toHaveFocus());
+    });
+
+    it('removes an empty code cell without asking for confirmation', async () => {
+      const cells = buildNarrativeCells(['a']);
+      cells.push(
+        new NotebookCellItem({
+          elementName: 'blank',
+          source: 'user',
+          content: { kind: 'Code', spec: { code: '', language: 'sql' } },
+        }),
+        ...buildNarrativeCells(['b'])
+      );
+      const publish = jest.spyOn(appEvents, 'publish');
+      const { manager, user } = renderManager(buildManager(cells, true));
+
+      await user.click(await screen.findByLabelText('Code'));
+      await user.keyboard('{Backspace}');
+
+      expect(publish).not.toHaveBeenCalled();
+      expect(cellNames(manager)).toEqual(['a', 'b', 'paragraph-1']);
+      await waitFor(() => expect(screen.getByDisplayValue('Cell a')).toHaveFocus());
+    });
+
+    it('hands the caret to the next cell when the first cell is empty', async () => {
+      const { manager, user } = renderManager(buildManager([emptyCell('blank'), ...buildNarrativeCells(['a'])], true));
+
+      await user.click((await screen.findAllByLabelText('Markdown'))[0]);
+      await user.keyboard('{Backspace}');
+
+      expect(cellNames(manager)).toEqual(['a', 'paragraph-1']);
+      await waitFor(() => expect(screen.getByDisplayValue('Cell a')).toHaveFocus());
+    });
+
+    it('keeps a cell that still has text', async () => {
+      const { manager, user } = renderManager(buildManager(buildNarrativeCells(['a']), true));
+
+      await user.click(await screen.findByDisplayValue('Cell a'));
+      await user.keyboard('{Backspace}');
+
+      expect(cellNames(manager)).toEqual(['a', 'paragraph-1']);
+      expect(manager.state.cells[0].state.content).toEqual({ kind: 'Markdown', spec: { text: 'Cell ' } });
+    });
+
+    it('keeps the only cell so the notebook still has a place to type', async () => {
+      const { manager, user } = renderManager(buildManager([], true));
+
+      const editor = await screen.findByLabelText('Markdown');
+      await user.click(editor);
+      await user.keyboard('{Backspace}');
+
+      expect(cellNames(manager)).toEqual(['paragraph-1']);
+      expect(editor).toHaveFocus();
+    });
+
+    it('moves focus up from the trailing empty slot without deleting or recording undo history', async () => {
+      const manager = buildManager(buildNarrativeCells(['a']), true);
+      const history = attachHistory(manager);
+      const { user } = renderManager(manager);
+
+      const editors = await screen.findAllByLabelText('Markdown');
+      await user.click(editors[1]);
+      await user.keyboard('{Backspace}');
+
+      expect(cellNames(manager)).toEqual(['a', 'paragraph-1']);
+      expect(history.state.canUndo).toBe(false);
+      await waitFor(() => expect(editors[0]).toHaveFocus());
+    });
   });
 });
 

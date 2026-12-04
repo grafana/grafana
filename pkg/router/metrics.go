@@ -70,7 +70,7 @@ func newRouterMetrics(reg prometheus.Registerer) *routerMetrics {
 			Namespace: "grafana",
 			Subsystem: "router",
 			Name:      "backend_failures_total",
-			Help:      "Requests whose backend could not be reached or answered, by group, plugin ID (empty for other backends) and reason: breaker_open, timeout, transport, redirect_rejected, stack_origin_mismatch or auth.",
+			Help:      "Requests whose backend could not be reached or answered, by group, plugin ID (empty for other backends) and reason: breaker_open, timeout, transport, redirect_rejected, stack_origin_mismatch, auth or loop.",
 		}, []string{"group", "plugin_id", "reason"}),
 		breakerTransitions: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Namespace: "grafana",
@@ -256,7 +256,9 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 	}
 	group := requestGroup(req.URL.Path, apiGroup)
 	metricGroup := group
-	if group != "" && !gr.KnownGroup(group) || group == "" && namesGroup(req.URL.Path) {
+	if label, ok := gr.customAPIMetricGroup(group); ok {
+		metricGroup = label
+	} else if group != "" && !gr.KnownGroup(group) || group == "" && namesGroup(req.URL.Path) {
 		metricGroup = unknownGroupLabel
 	}
 	route := func() string {

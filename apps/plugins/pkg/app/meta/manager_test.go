@@ -37,7 +37,7 @@ func TestNewProviderManager(t *testing.T) {
 }
 
 func TestProviderManager_GetMeta(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("returns cached result when available and not expired", func(t *testing.T) {
 		cachedMeta := pluginsv0alpha1.MetaSpec{
@@ -323,7 +323,7 @@ func TestProviderManager_Run(t *testing.T) {
 	t.Run("runs cleanup loop until context cancelled", func(t *testing.T) {
 		pm := NewProviderManager(&mockProvider{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 
 		done := make(chan error, 1)
 		go func() {
@@ -359,7 +359,7 @@ func TestProviderManager_cleanupExpired(t *testing.T) {
 		}
 
 		pm := NewProviderManager(provider)
-		ctx := context.Background()
+		ctx := t.Context()
 
 		_, err := pm.GetMeta(ctx, PluginRef{ID: "expired1", Version: "1.0.0"})
 		require.NoError(t, err)
@@ -453,12 +453,12 @@ func ptr(s string) *string {
 
 func TestCallerIdentity(t *testing.T) {
 	t.Run("returns unknown when context has no auth info", func(t *testing.T) {
-		assert.Equal(t, "unknown", callerIdentity(context.Background()))
+		assert.Equal(t, "unknown", callerIdentity(t.Context()))
 	})
 
 	t.Run("returns unknown when auth info has no service identity", func(t *testing.T) {
 		authInfo := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{})
-		ctx := authtypes.WithAuthInfo(context.Background(), authInfo)
+		ctx := authtypes.WithAuthInfo(t.Context(), authInfo)
 
 		assert.Equal(t, "unknown", callerIdentity(ctx))
 	})
@@ -467,7 +467,7 @@ func TestCallerIdentity(t *testing.T) {
 		authInfo := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 			Rest: authn.AccessTokenClaims{ServiceIdentity: "advisor"},
 		})
-		ctx := authtypes.WithAuthInfo(context.Background(), authInfo)
+		ctx := authtypes.WithAuthInfo(t.Context(), authInfo)
 
 		assert.Equal(t, "advisor", callerIdentity(ctx))
 	})
@@ -483,11 +483,11 @@ func (a extraOnlyAuthInfo) GetExtra() map[string][]string { return a.extra }
 
 func TestOriginCallerIdentity(t *testing.T) {
 	t.Run("returns unknown when context has no auth info", func(t *testing.T) {
-		assert.Equal(t, "unknown", originCallerIdentity(context.Background()))
+		assert.Equal(t, "unknown", originCallerIdentity(t.Context()))
 	})
 
 	t.Run("returns the innermost service identity when present", func(t *testing.T) {
-		ctx := authtypes.WithAuthInfo(context.Background(), extraOnlyAuthInfo{extra: map[string][]string{
+		ctx := authtypes.WithAuthInfo(t.Context(), extraOnlyAuthInfo{extra: map[string][]string{
 			authn.ServiceIdentityKey:          {"hosted-grafana-api"},
 			authn.InnermostServiceIdentityKey: {"stack-state-service"},
 		}})
@@ -497,7 +497,7 @@ func TestOriginCallerIdentity(t *testing.T) {
 	})
 
 	t.Run("falls back to the caller when the innermost key is not set", func(t *testing.T) {
-		ctx := authtypes.WithAuthInfo(context.Background(), extraOnlyAuthInfo{extra: map[string][]string{
+		ctx := authtypes.WithAuthInfo(t.Context(), extraOnlyAuthInfo{extra: map[string][]string{
 			authn.ServiceIdentityKey: {"stack-state-service"},
 		}})
 
@@ -517,7 +517,7 @@ func TestProviderManager_GetMeta_RecordsFetchErrors(t *testing.T) {
 		}})
 		before := counter("timeout")
 
-		_, err := pm.GetMeta(context.Background(), ref)
+		_, err := pm.GetMeta(t.Context(), ref)
 
 		require.ErrorIs(t, err, ErrMetaNotFound)
 		assert.Equal(t, before+1, counter("timeout"))
@@ -529,7 +529,7 @@ func TestProviderManager_GetMeta_RecordsFetchErrors(t *testing.T) {
 		}})
 		before := counter("missing_cdn_url")
 
-		_, err := pm.GetMeta(context.Background(), ref)
+		_, err := pm.GetMeta(t.Context(), ref)
 
 		require.ErrorIs(t, err, ErrMissingCDNURL)
 		assert.Equal(t, before+1, counter("missing_cdn_url"))
@@ -539,7 +539,7 @@ func TestProviderManager_GetMeta_RecordsFetchErrors(t *testing.T) {
 		pm := NewProviderManager(&mockProvider{getMetaFunc: func(context.Context, PluginRef) (*Result, error) {
 			return nil, &FetchError{Reason: "missing_cdn_url", Err: ErrMissingCDNURL}
 		}})
-		ctx := authtypes.WithAuthInfo(context.Background(), extraOnlyAuthInfo{extra: map[string][]string{
+		ctx := authtypes.WithAuthInfo(t.Context(), extraOnlyAuthInfo{extra: map[string][]string{
 			authn.ServiceIdentityKey:          {"hosted-grafana-api"},
 			authn.InnermostServiceIdentityKey: {"advisor.grafana.app"},
 		}})
@@ -558,7 +558,7 @@ func TestProviderManager_GetMeta_RecordsFetchErrors(t *testing.T) {
 		pm := NewProviderManager(&mockProvider{})
 		before := counter("not found")
 
-		_, err := pm.GetMeta(context.Background(), ref)
+		_, err := pm.GetMeta(t.Context(), ref)
 
 		require.ErrorIs(t, err, ErrMetaNotFound)
 		assert.Equal(t, before, counter("not found"))
@@ -580,7 +580,7 @@ func TestProviderManager_GetMeta_RecordsResolutions(t *testing.T) {
 		ref := PluginRef{ID: "resolutions-plugin", Version: "1.0.0"}
 
 		for range 3 {
-			_, err := pm.GetMeta(context.Background(), ref)
+			_, err := pm.GetMeta(t.Context(), ref)
 			require.NoError(t, err)
 		}
 
@@ -595,7 +595,7 @@ func TestProviderManager_GetMeta_RecordsResolutions(t *testing.T) {
 		ref := PluginRef{ID: "uncached-plugin", Version: "1.0.0"}
 
 		for range 2 {
-			_, err := pm.GetMeta(context.Background(), ref)
+			_, err := pm.GetMeta(t.Context(), ref)
 			require.NoError(t, err)
 		}
 

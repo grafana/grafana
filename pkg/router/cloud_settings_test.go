@@ -31,7 +31,6 @@ import (
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute/appsettings"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
 	"github.com/grafana/grafana/pkg/setting"
@@ -45,9 +44,25 @@ func (f settingsLegacyCheckFunc) LegacyCheck(ctx context.Context, req legacyclie
 	return f(ctx, req)
 }
 
+// settingsAccessClient answers app-access checks with check; nothing else is called.
+type settingsAccessClient struct {
+	types.AccessClient
+	check func(types.AuthInfo, types.CheckRequest) (bool, error)
+}
+
+func newSettingsAccessClient(check func(types.AuthInfo, types.CheckRequest) (bool, error)) *settingsAccessClient {
+	return &settingsAccessClient{AccessClient: types.FixedAccessClient(false), check: check}
+}
+
+func (c *settingsAccessClient) Check(_ context.Context, info types.AuthInfo, req types.CheckRequest, _ string) (types.CheckResponse, error) {
+	allowed, err := c.check(info, req)
+	return types.CheckResponse{Allowed: allowed}, err
+}
+
 func settingsRequester(ns string) *identity.StaticRequester {
+	// No delegated permissions: users are authorized by app access alone.
 	return &identity.StaticRequester{Type: types.TypeUser, UserUID: "reader", Namespace: ns, OrgID: 1, IDToken: "id-" + ns,
-		AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{DelegatedPermissions: []string{"*-app:get"}}},
+		AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{},
 	}
 }
 
@@ -91,29 +106,32 @@ func TestCloudSettingsRoutes(t *testing.T) {
 				w.WriteHeader(http.StatusAccepted)
 			}))
 			defer fallbackServer.Close()
-			cfg := cfgWithCloudRouterSection(t, map[string]string{"plugins_url": manifestServer.URL, "app_settings_enabled": "true"})
+			cfg := cfgWithCloudRouterSection(t, map[string]string{"plugins_url": manifestServer.URL, "app_settings_plugins": "example-app"})
 			if withFallback {
 				addAggregateSection(t, cfg, "v2", map[string]string{"url": fallbackServer.URL, "discovery_auth": "none"})
 			}
 			var checks []legacyclient.LegacyCheckRequest
+			var appChecks []types.CheckRequest
 			allowed := true
 			routeAllowed := true
 			checkErr := error(nil)
+			// App access goes through AuthZ Check; route actions through the legacy check.
+			access := newSettingsAccessClient(func(info types.AuthInfo, req types.CheckRequest) (bool, error) {
+				appChecks = append(appChecks, req)
+				// Handlers may run off the test goroutine, so a wrong subject denies rather than fails.
+				return allowed && info.GetUID() == "user:reader", checkErr
+			})
 			legacy := settingsLegacyCheckFunc(func(_ context.Context, req legacyclient.LegacyCheckRequest) (bool, error) {
 				checks = append(checks, req)
-				permissions := map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:example-app"}}
-				if routeAllowed {
-					permissions["example-app.remote:read"] = []string{"plugins:id:example-app"}
-				}
-				return allowed && req.Evaluator.Evaluate(permissions), checkErr
+				return routeAllowed && req.Evaluator.Evaluate(map[string][]string{"example-app.remote:read": {"plugins:id:example-app"}}), nil
 			})
-			settings := &cloudSettingsTestService{FakePluginSettings: &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{"example-app": {Enabled: true, Pinned: true, JSONData: map[string]any{"origin": "cloudconfig"}, SecureJSONData: map[string][]byte{"token": []byte("encrypted")}}}}}
+			settings := &cloudSettingsTestService{FakePluginSettings: &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{"example-app": {Enabled: true, JSONData: map[string]any{"origin": "cloudconfig"}, SecureJSONData: map[string][]byte{"token": []byte("encrypted")}}}}}
 			factoryCalls := 0
 			provider := func(_ context.Context, id string) (grafanarest.Storage, error) {
 				factoryCalls++
 				return appsettings.NewLegacySettingsStore(id, id, settings), nil
 			}
-			loader, err := ProvideCloudRoutesLoader(cfg, RoutesLoaderClients{Resource: &resource.MockResourceClient{}, LegacyAccess: legacy}, CloudSettingsDependencies{LegacyStore: provider}, tracing.InitializeTracerForTest(), featuremgmt.WithFeatures(), prometheus.NewRegistry())
+			loader, err := ProvideCloudRoutesLoader(cfg, RoutesLoaderClients{Resource: &resource.MockResourceClient{}, Access: access, LegacyAccess: legacy}, CloudSettingsDependencies{LegacyStore: provider}, tracing.InitializeTracerForTest(), featuremgmt.WithFeatures(), prometheus.NewRegistry())
 			require.NoError(t, err)
 			cloud := loader.(*cloudLoader)
 			defer func() { require.NoError(t, cloud.stopping(nil)) }()
@@ -149,19 +167,16 @@ func TestCloudSettingsRoutes(t *testing.T) {
 			root := "/apis/example-app/v0alpha1"
 			item := root + "/namespaces/stacks-1/app/instance"
 			for _, ns := range []string{"stacks-1", "stacks-2"} {
-				res := serve("GET", root+"/namespaces/"+ns+"/app/instance", settingsRequester(ns))
+				requester := settingsRequester(ns)
+				requester.Groups = []string{"team:example"}
+				res := serve("GET", root+"/namespaces/"+ns+"/app/instance", requester)
 				require.Equal(t, 200, res.Code, res.Body.String())
 				var obj appv0.Settings
 				require.NoError(t, json.Unmarshal(res.Body.Bytes(), &obj))
 				require.Equal(t, ns, obj.Namespace)
-				require.True(t, obj.Spec.Pinned)
 				require.NotContains(t, res.Body.String(), "read-secret")
-				last := checks[len(checks)-1]
-				require.Equal(t, ns, last.Namespace)
-				require.Equal(t, "user:reader", last.Subject)
-				require.NotNil(t, last.RequesterOrgID)
-				ok := last.Evaluator.Evaluate(map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:example-app"}})
-				require.True(t, ok)
+				last := appChecks[len(appChecks)-1]
+				require.Equal(t, types.CheckRequest{Verb: "get", Group: appv0.GROUP, Resource: appv0.APP_RESOURCE_NAME, Namespace: ns, Name: "example-app"}, last)
 			}
 			res := serve("GET", root+"/namespaces/stacks-1/app", settingsRequester("stacks-1"))
 			require.Equal(t, 200, res.Code, res.Body.String())
@@ -179,10 +194,7 @@ func TestCloudSettingsRoutes(t *testing.T) {
 			checkErr = nil
 			require.Equal(t, 403, serve("GET", item, settingsRequester("stacks-2")).Code)
 			require.Equal(t, 401, serve("GET", item, nil).Code)
-			user := settingsRequester("stacks-1")
-			user.AccessTokenClaims = nil
-			require.Equal(t, 403, serve("GET", item, user).Code)
-			user = &identity.StaticRequester{Type: types.TypeAccessPolicy, Namespace: "*", AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{Permissions: []string{"*-app:get"}}}}
+			user := &identity.StaticRequester{Type: types.TypeAccessPolicy, Namespace: "*", AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{Permissions: []string{"*-app:get"}}}}
 			require.Equal(t, 200, serve("GET", item, user).Code)
 			user.AccessTokenClaims.Rest.Permissions = nil
 			require.Equal(t, 403, serve("GET", item, user).Code)
@@ -196,10 +208,11 @@ func TestCloudSettingsRoutes(t *testing.T) {
 			require.Equal(t, 200, res.Code, res.Body.String())
 			var doc spec3.OpenAPI
 			require.NoError(t, json.Unmarshal(res.Body.Bytes(), &doc))
-			path := root + "/namespaces/{namespace}/app/{name}"
+			path := root + "/namespaces/{namespace}/app/instance"
 			require.NotNil(t, doc.Paths.Paths[path])
 			require.NotNil(t, doc.Paths.Paths[path].Get)
 			require.Nil(t, doc.Paths.Paths[path].Put)
+			require.Nil(t, doc.Paths.Paths[path].Patch)
 			require.Nil(t, doc.Paths.Paths[path].Delete)
 			for _, ns := range []string{"stacks-1", "stacks-2"} {
 				for _, sub := range []string{"health", "resources"} {
@@ -216,10 +229,7 @@ func TestCloudSettingsRoutes(t *testing.T) {
 					require.JSONEq(t, `{"origin":"cloudconfig"}`, string(call.AppInstanceSettings.JsonData))
 				}
 			}
-			require.Equal(t, 403, serve("POST", item+"/resources", settingsRequester("stacks-1")).Code)
-			writer := settingsRequester("stacks-1")
-			writer.AccessTokenClaims.Rest.DelegatedPermissions = append(writer.AccessTokenClaims.Rest.DelegatedPermissions, "example-app:create")
-			res = serve("POST", item+"/resources", writer)
+			res = serve("POST", item+"/resources", settingsRequester("stacks-1"))
 			require.Equal(t, 200, res.Code, res.Body.String())
 			require.Equal(t, "stacks-1", (<-v2.calls).Namespace)
 			require.Equal(t, "id-stacks-1", <-v2.headers)
@@ -249,9 +259,17 @@ func TestCloudSettingsRoutes(t *testing.T) {
 }
 
 func TestCloudSettingsEnablementRequiresDependencies(t *testing.T) {
-	cfg := cfgWithCloudRouterSection(t, map[string]string{"plugins_url": "https://plugins.invalid", "app_settings_enabled": "true"})
+	cfg := cfgWithCloudRouterSection(t, map[string]string{"plugins_url": "https://plugins.invalid", "app_settings_plugins": "example-app"})
 	_, err := NewCloudRoutesLoader(cfg, PluginDependencies{})
 	require.ErrorContains(t, err, "legacy settings provider")
+
+	// Without plugins to serve, settings are off and need no dependencies.
+	for _, plugins := range []string{"", " , ", "\t,\n,\u00a0"} {
+		cfg := cfgWithCloudRouterSection(t, map[string]string{"plugins_url": "https://plugins.invalid", "app_settings_plugins": plugins})
+		require.False(t, cloudAppSettingsEnabled(cfg))
+		_, err := NewCloudRoutesLoader(cfg, PluginDependencies{})
+		require.NoError(t, err)
+	}
 }
 
 type settingsDestroyStore struct {
@@ -291,14 +309,26 @@ func TestCloudSettingsSourceGateAndFilter(t *testing.T) {
 	defer srv.Close()
 	for _, tc := range []struct {
 		source  string
-		enabled bool
+		plugins string
 		pattern string
-		want    int
+		want    []string
 	}{
-		{sourcePlugins, false, "", 0}, {sourcePlugins, true, "", 2}, {sourceCore, true, "", 0}, {sourceBridge, true, "", 0}, {sourcePlugins, true, "example-app", 1},
+		{sourcePlugins, "", "", nil},
+		{sourcePlugins, "\t,\n,\u00a0", "", nil},
+		{sourcePlugins, "*", "", []string{"example-app", "other-app"}},
+		{sourcePlugins, "example-app", "", []string{"example-app"}},
+		{sourcePlugins, "example-app, other-app", "", []string{"example-app", "other-app"}},
+		{sourcePlugins, " , example-app,\t,", "", []string{"example-app"}},
+		{sourcePlugins, "example-app,example-app", "", []string{"example-app"}},
+		{sourcePlugins, "*-app", "other-app", []string{"other-app"}},
+		{sourcePlugins, "example-app", "other-app", nil},
+		{sourcePlugins, "example-.*", "", nil},
+		{sourcePlugins, "example", "", nil},
+		{sourceCore, "*", "", nil},
+		{sourceBridge, "*", "", nil},
 	} {
 		cfg := setting.NewCfg()
-		cfg.Raw.Section(cloudRouterSection).Key("app_settings_enabled").SetValue(map[bool]string{true: "true", false: "false"}[tc.enabled])
+		cfg.Raw.Section(cloudRouterSection).Key("app_settings_plugins").SetValue(tc.plugins)
 		var patterns []string
 		if tc.pattern != "" {
 			patterns = []string{tc.pattern}
@@ -308,8 +338,42 @@ func TestCloudSettingsSourceGateAndFilter(t *testing.T) {
 		backends, skipped, err := target.fetch(t.Context())
 		require.NoError(t, err)
 		require.Zero(t, skipped)
-		require.Len(t, backends, tc.want)
+		var groups []string
+		for _, b := range backends {
+			groups = append(groups, b.Group().Name)
+		}
+		require.ElementsMatch(t, tc.want, groups, "source=%s plugins=%q pattern=%q", tc.source, tc.plugins, tc.pattern)
 		target.close()
+	}
+}
+
+func TestCloudSettingsAllowlistPreservesManifestRoutes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(pluginManifestsFixture))
+	}))
+	defer srv.Close()
+	for _, tc := range []struct {
+		plugins string
+		want    []string
+	}{
+		{"", []string{"appsdktest.ext.grafana.app"}},
+		{"no-manifest-plugin", []string{"appsdktest.ext.grafana.app", "no-manifest-plugin"}},
+		{"grafana-appsdktest-app", []string{"appsdktest.ext.grafana.app", "grafana-appsdktest-app"}},
+	} {
+		t.Run(tc.plugins, func(t *testing.T) {
+			cfg := cfgWithCloudRouterSection(t, map[string]string{"app_settings_plugins": tc.plugins})
+			target, err := newPluginManifestsTarget(sourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{Cfg: cfg})
+			require.NoError(t, err)
+			t.Cleanup(target.close)
+			backends, skipped, err := target.fetch(t.Context())
+			require.NoError(t, err)
+			require.Zero(t, skipped)
+			var groups []string
+			for _, b := range backends {
+				groups = append(groups, b.Group().Name)
+			}
+			require.ElementsMatch(t, tc.want, groups)
+		})
 	}
 }
 

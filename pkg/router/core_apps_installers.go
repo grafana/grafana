@@ -193,6 +193,7 @@ func withOwnAccessKinds(manifest *app.ManifestData) *app.ManifestData {
 	perms := app.Permissions{}
 	if manifest.ExtraPermissions != nil {
 		perms.AccessKinds = slices.Clone(manifest.ExtraPermissions.AccessKinds)
+		perms.DelegatedAccessKinds = slices.Clone(manifest.ExtraPermissions.DelegatedAccessKinds)
 	}
 	for _, resource := range slices.Sorted(maps.Values(manifestroles.ResourceNames(manifest))) {
 		if slices.ContainsFunc(perms.AccessKinds, func(k app.KindPermission) bool {

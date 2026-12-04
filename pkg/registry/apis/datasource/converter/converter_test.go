@@ -100,7 +100,7 @@ func TestConverter(t *testing.T) {
 				require.NoError(t, err)
 				raw, _ = os.ReadFile(fpath) // nolint:gosec
 				if !assert.JSONEq(t, string(raw), string(out)) {
-					_ = os.WriteFile(fpath, out, 0600)
+					_ = os.WriteFile(fpath, out, 0o600)
 				}
 
 				// The update command
@@ -112,7 +112,7 @@ func TestConverter(t *testing.T) {
 				require.NoError(t, err)
 				raw, _ = os.ReadFile(fpath) // nolint:gosec
 				if !assert.JSONEq(t, string(raw), string(out)) {
-					_ = os.WriteFile(fpath, out, 0600)
+					_ = os.WriteFile(fpath, out, 0o600)
 				}
 
 				// Round trip the update (NOTE, not all properties will be included)
@@ -128,7 +128,7 @@ func TestConverter(t *testing.T) {
 				require.NoError(t, err)
 				raw, _ = os.ReadFile(fpath) // nolint:gosec
 				if !assert.JSONEq(t, string(raw), string(out)) {
-					_ = os.WriteFile(fpath, out, 0600)
+					_ = os.WriteFile(fpath, out, 0o600)
 				}
 			})
 		}
@@ -185,7 +185,7 @@ func TestConverter(t *testing.T) {
 					require.NoError(t, err)
 					raw, _ = os.ReadFile(fpath) // nolint:gosec
 					if !assert.JSONEq(t, string(raw), string(out)) {
-						_ = os.WriteFile(fpath, out, 0600)
+						_ = os.WriteFile(fpath, out, 0o600)
 					}
 				}
 			})
@@ -236,7 +236,7 @@ func TestConverter(t *testing.T) {
 					require.NoError(t, err)
 					raw, _ = os.ReadFile(fpath) // nolint:gosec
 					if !assert.JSONEq(t, string(raw), string(out)) {
-						_ = os.WriteFile(fpath, out, 0600)
+						_ = os.WriteFile(fpath, out, 0o600)
 					}
 				}
 			})

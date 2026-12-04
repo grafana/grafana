@@ -19,7 +19,7 @@ import { getRegisteredAuthProviders } from './index';
 
 interface OwnProps {}
 
-export type Props = OwnProps & ConnectedProps<typeof connector>;
+type Props = OwnProps & ConnectedProps<typeof connector>;
 
 function mapStateToProps(state: StoreState) {
   const { isLoading, providerStatuses, providers } = state.authConfig;
@@ -36,12 +36,7 @@ const mapDispatchToProps = {
 
 const connector = connect(mapStateToProps, mapDispatchToProps);
 
-export const AuthConfigPageUnconnected = ({
-  providerStatuses,
-  isLoading,
-  loadSettings,
-  providers,
-}: Props): JSX.Element => {
+const AuthConfigPageUnconnected = ({ providerStatuses, isLoading, loadSettings, providers }: Props): JSX.Element => {
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);

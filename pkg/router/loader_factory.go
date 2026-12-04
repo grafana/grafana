@@ -54,11 +54,13 @@ func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps [
 			// A bad remote services config must not stop Grafana from starting;
 			// the base groups keep serving without the remote ones.
 			logging.DefaultLogger.Warn("router: remote services not mounted", "err", err)
-			return loader, nil
+		} else {
+			loader = remote
 		}
-		return remote, nil
 	}
-	return loader, nil
+	// Outermost, so ProvideService finds the runtime groups on the loader it
+	// is given.
+	return withCustomAPIs(context.Background(), cfg, deps.PluginDependencies, deps.ACService, loader)
 }
 
 // ProvideStandaloneRoutesLoader is ProvideRoutesLoader for the standalone
@@ -66,7 +68,11 @@ func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps [
 // from constructing every installer (and their storage, NATS and so on) only
 // to discard them.
 func ProvideStandaloneRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies) (RoutesLoader, error) {
-	return provideBaseRoutesLoader(cfg, deps)
+	loader, err := provideBaseRoutesLoader(cfg, deps)
+	if err != nil {
+		return nil, err
+	}
+	return withCustomAPIs(context.Background(), cfg, deps.PluginDependencies, nil, loader)
 }
 
 func provideBaseRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies) (RoutesLoader, error) {
@@ -105,7 +111,7 @@ func (noRoutesLoader) Notify(context.Context) (<-chan struct{}, error) {
 // returns (nil, nil) when [cloud_router] configures no source.
 //
 // The edition-specific Wire graph supplies the remote legacy settings provider.
-// Settings routes require app_settings_enabled; this constructs no local SQL services.
+// Settings routes require app_settings_plugins; this constructs no local SQL services.
 func ProvideCloudRoutesLoader(
 	cfg *setting.Cfg,
 	clients RoutesLoaderClients,
@@ -128,7 +134,7 @@ func ProvideCloudRoutesLoader(
 		}
 		builderMetrics = builder.ProvideBuilderMetrics(reg)
 	}
-	return NewCloudRoutesLoader(cfg, PluginDependencies{
+	deps := PluginDependencies{
 		DualWrite:       clients.DualWrite,
 		BuilderMetrics:  builderMetrics,
 		ContextProvider: cloudPluginContext{},
@@ -136,7 +142,7 @@ func ProvideCloudRoutesLoader(
 		Settings: SettingsDependencies{
 			LegacyStore:         settings.LegacyStore,
 			ReadOnly:            true,
-			AccessChecker:       cloudSettingsAccessChecker(clients.LegacyAccess),
+			AuthenticateV2:      true,
 			NamespaceAuthorizer: authorizer.AuthorizerFunc(cloudSettingsNamespaceAuthorizer),
 			Middleware: append([]backend.HandlerMiddleware{
 				clientmiddleware.NewTracingHeaderMiddleware(),
@@ -153,7 +159,12 @@ func ProvideCloudRoutesLoader(
 		Tracer:             tracer,
 		Features:           features,
 		Cfg:                cfg,
-	})
+	}
+	loader, err := NewCloudRoutesLoader(cfg, deps)
+	if err != nil || loader == nil {
+		return loader, err
+	}
+	return withCustomAPIs(context.Background(), cfg, deps, nil, loader)
 }
 
 // CloudSettingsDependencies supplies edition-specific storage and plugin credentials.

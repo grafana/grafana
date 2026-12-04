@@ -41,7 +41,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 		orgFake := &orgtest.FakeOrgService{ExpectedOrg: &org.Org{ID: 1}}
 		correlationsStore := &mockCorrelationsStore{}
 		dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-		err := dc.applyChanges(context.Background(), withoutDefaults)
+		err := dc.applyChanges(t.Context(), withoutDefaults)
 		if err != nil {
 			t.Fatalf("applyChanges return an error %v", err)
 		}
@@ -60,7 +60,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 		orgFake := &orgtest.FakeOrgService{}
 		correlationsStore := &mockCorrelationsStore{}
 		dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-		err := dc.applyChanges(context.Background(), withoutDefaults)
+		err := dc.applyChanges(t.Context(), withoutDefaults)
 		if err != nil {
 			t.Fatalf("applyChanges return an error %v", err)
 		}
@@ -76,7 +76,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 		orgFake := &orgtest.FakeOrgService{}
 		correlationsStore := &mockCorrelationsStore{}
 		dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-		err := dc.applyChanges(context.Background(), twoDatasourcesConfig)
+		err := dc.applyChanges(t.Context(), twoDatasourcesConfig)
 		if err != nil {
 			t.Fatalf("applyChanges return an error %v", err)
 		}
@@ -91,7 +91,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 		orgFake := &orgtest.FakeOrgService{}
 		correlationsStore := &mockCorrelationsStore{}
 		dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-		err := dc.applyChanges(context.Background(), twoDatasourcesConfig)
+		err := dc.applyChanges(t.Context(), twoDatasourcesConfig)
 		if err != nil {
 			t.Fatalf("applyChanges return an error %v", err)
 		}
@@ -106,7 +106,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 		orgFake := &orgtest.FakeOrgService{}
 		correlationsStore := &mockCorrelationsStore{}
 		dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-		err := dc.applyChanges(context.Background(), doubleDatasourcesConfig)
+		err := dc.applyChanges(t.Context(), doubleDatasourcesConfig)
 		require.Equal(t, err, ErrInvalidConfigToManyDefault)
 	})
 
@@ -115,7 +115,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 		orgFake := &orgtest.FakeOrgService{}
 		correlationsStore := &mockCorrelationsStore{}
 		dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-		err := dc.applyChanges(context.Background(), multipleOrgsWithDefault)
+		err := dc.applyChanges(t.Context(), multipleOrgsWithDefault)
 		require.NoError(t, err)
 		require.Equal(t, len(store.inserted), 4)
 		require.True(t, store.inserted[0].IsDefault)
@@ -129,7 +129,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 		orgFake := &orgtest.FakeOrgService{}
 		correlationsStore := &mockCorrelationsStore{}
 		dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-		err := dc.applyChanges(context.Background(), deleteOneDatasource)
+		err := dc.applyChanges(t.Context(), deleteOneDatasource)
 		if err != nil {
 			t.Fatalf("applyChanges return an error %v", err)
 		}
@@ -146,7 +146,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 		orgFake := &orgtest.FakeOrgService{}
 		correlationsStore := &mockCorrelationsStore{}
 		dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-		err := dc.applyChanges(context.Background(), twoDatasourcesConfigPurgeOthers)
+		err := dc.applyChanges(t.Context(), twoDatasourcesConfigPurgeOthers)
 		if err != nil {
 			t.Fatalf("applyChanges return an error %v", err)
 		}
@@ -161,7 +161,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 		orgFake := &orgtest.FakeOrgService{}
 		correlationsStore := &mockCorrelationsStore{}
 		dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-		err := dc.applyChanges(context.Background(), twoDatasourcesConfig)
+		err := dc.applyChanges(t.Context(), twoDatasourcesConfig)
 		if err != nil {
 			t.Fatalf("applyChanges return an error %v", err)
 		}
@@ -176,7 +176,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 		orgFake := &orgtest.FakeOrgService{}
 		correlationsStore := &mockCorrelationsStore{}
 		dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-		if err := dc.applyChanges(context.Background(), beforeAutoDeletion); err != nil {
+		if err := dc.applyChanges(t.Context(), beforeAutoDeletion); err != nil {
 			t.Fatalf("applyChanges return an error %v", err)
 		}
 
@@ -184,7 +184,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 		require.Equal(t, len(store.inserted), 5)
 		require.Equal(t, len(store.updated), 0)
 
-		if err := dc.applyChanges(context.Background(), afterAutoDeletion); err != nil {
+		if err := dc.applyChanges(t.Context(), afterAutoDeletion); err != nil {
 			t.Fatalf("applyChanges return an error %v", err)
 		}
 
@@ -206,20 +206,20 @@ func TestDatasourceAsConfig(t *testing.T) {
 
 	t.Run("broken yaml should return error", func(t *testing.T) {
 		reader := &configReader{}
-		_, err := reader.readConfig(context.Background(), brokenYaml)
+		_, err := reader.readConfig(t.Context(), brokenYaml)
 		require.NotNil(t, err)
 	})
 
 	t.Run("invalid access should warn about invalid value and return 'proxy'", func(t *testing.T) {
 		reader := &configReader{log: logger, orgService: &orgtest.FakeOrgService{}}
-		configs, err := reader.readConfig(context.Background(), invalidAccess)
+		configs, err := reader.readConfig(t.Context(), invalidAccess)
 		require.NoError(t, err)
 		require.Equal(t, configs[0].Datasources[0].Access, datasources.DS_ACCESS_PROXY)
 	})
 
 	t.Run("skip invalid directory", func(t *testing.T) {
 		cfgProvider := &configReader{log: log.New("test logger"), orgService: &orgtest.FakeOrgService{}}
-		cfg, err := cfgProvider.readConfig(context.Background(), "./invalid-directory")
+		cfg, err := cfgProvider.readConfig(t.Context(), "./invalid-directory")
 		if err != nil {
 			t.Fatalf("readConfig return an error %v", err)
 		}
@@ -230,7 +230,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 	t.Run("can read all properties from version 1", func(t *testing.T) {
 		t.Setenv("TEST_VAR", "name")
 		cfgProvider := &configReader{log: log.New("test logger"), orgService: &orgtest.FakeOrgService{}}
-		cfg, err := cfgProvider.readConfig(context.Background(), allProperties)
+		cfg, err := cfgProvider.readConfig(t.Context(), allProperties)
 		if err != nil {
 			t.Fatalf("readConfig return an error %v", err)
 		}
@@ -261,7 +261,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 
 	t.Run("can read all properties from version 0", func(t *testing.T) {
 		cfgProvider := &configReader{log: log.New("test logger"), orgService: &orgtest.FakeOrgService{}}
-		cfg, err := cfgProvider.readConfig(context.Background(), versionZero)
+		cfg, err := cfgProvider.readConfig(t.Context(), versionZero)
 		if err != nil {
 			t.Fatalf("readConfig return an error %v", err)
 		}
@@ -283,7 +283,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 			orgFake := &orgtest.FakeOrgService{}
 			correlationsStore := &mockCorrelationsStore{}
 			dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-			err := dc.applyChanges(context.Background(), oneDatasourceWithTwoCorrelations)
+			err := dc.applyChanges(t.Context(), oneDatasourceWithTwoCorrelations)
 			if err != nil {
 				t.Fatalf("applyChanges return an error %v", err)
 			}
@@ -300,7 +300,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 			orgFake := &orgtest.FakeOrgService{}
 			correlationsStore := &mockCorrelationsStore{}
 			dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-			err := dc.applyChanges(context.Background(), oneDatasourceWithTwoCorrelations)
+			err := dc.applyChanges(t.Context(), oneDatasourceWithTwoCorrelations)
 			if err != nil {
 				t.Fatalf("applyChanges return an error %v", err)
 			}
@@ -318,7 +318,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 			targetUid := "target-uid"
 			correlationsStore := &mockCorrelationsStore{items: []correlations.Correlation{{UID: "some-uid", SourceUID: "some-uid", TargetUID: &targetUid}}}
 			dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-			err := dc.applyChanges(context.Background(), deleteOneDatasource)
+			err := dc.applyChanges(t.Context(), deleteOneDatasource)
 			if err != nil {
 				t.Fatalf("applyChanges return an error %v", err)
 			}
@@ -336,7 +336,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 			correlationsStore := &mockCorrelationsStore{items: []correlations.Correlation{{UID: "some-uid", SourceUID: "some-uid", TargetUID: &targetUid}}}
 
 			dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-			err := dc.applyChanges(context.Background(), recreateOneDatasource)
+			err := dc.applyChanges(t.Context(), recreateOneDatasource)
 			if err != nil {
 				t.Fatalf("applyChanges return an error %v", err)
 			}
@@ -359,7 +359,7 @@ func TestDatasourceAsConfig(t *testing.T) {
 			orgFake := &orgtest.FakeOrgService{}
 			correlationsStore := &mockCorrelationsStore{}
 			dc := newDatasourceProvisioner(logger, store, correlationsStore, orgFake)
-			err := dc.applyChanges(context.Background(), correlationsDifferentOrganizations)
+			err := dc.applyChanges(t.Context(), correlationsDifferentOrganizations)
 			if err != nil {
 				t.Fatalf("applyChanges return an error %v", err)
 			}

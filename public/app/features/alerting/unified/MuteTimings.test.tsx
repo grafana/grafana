@@ -28,7 +28,7 @@ import { defaultConfig, muteTimeInterval } from './components/mute-timings/mocks
 import { grantUserPermissions, mockDataSource } from './mocks';
 import { DataSourceType, GRAFANA_RULES_SOURCE_NAME } from './utils/datasource';
 
-const indexPageText = 'redirected routes page';
+const indexPageText = 'redirected time intervals page';
 const Index = () => {
   return <div>{indexPageText}</div>;
 };
@@ -37,7 +37,7 @@ const renderMuteTimings = (location?: InitialEntry) => {
     <>
       <AppNotificationList />
       <Routes>
-        <Route path={'/alerting/routes'} element={<Index />} />
+        <Route path={'/alerting/routes/mute-timing'} element={<Index />} />
         <Route path={'/alerting/routes/new'} element={<NewMuteTimingPage />} />
         <Route path={'/alerting/routes/edit'} element={<EditMuteTimingPage />} />
         <Route path={'/alerting/routes/mute-timing/:name/edit'} element={<EditMuteTimingByPathPage />} />
@@ -126,7 +126,7 @@ const defaultConfigWithBothTimeIntervalsField: AlertManagerCortexConfig = {
   template_files: {},
 };
 
-const expectToHaveRedirectedToRoutesRoute = async () =>
+const expectToHaveRedirectedToTimeIntervalsRoute = async () =>
   expect(await screen.findByText(indexPageText)).toBeInTheDocument();
 
 const fillOutForm = async ({
@@ -199,7 +199,7 @@ describe('Mute timings', () => {
 
     await saveMuteTiming();
 
-    await expectToHaveRedirectedToRoutesRoute();
+    await expectToHaveRedirectedToTimeIntervalsRoute();
 
     const requests = await capture;
     const alertmanagerUpdate = await getAlertmanagerConfigUpdate(requests);
@@ -223,7 +223,7 @@ describe('Mute timings', () => {
     });
 
     await saveMuteTiming();
-    await expectToHaveRedirectedToRoutesRoute();
+    await expectToHaveRedirectedToTimeIntervalsRoute();
 
     const requests = await capture;
     const alertmanagerUpdate = await getAlertmanagerConfigUpdate(requests);
@@ -247,7 +247,7 @@ describe('Mute timings', () => {
     });
 
     await saveMuteTiming();
-    await expectToHaveRedirectedToRoutesRoute();
+    await expectToHaveRedirectedToTimeIntervalsRoute();
   });
 
   it('prepopulates the form when editing a mute timing', async () => {
@@ -279,7 +279,7 @@ describe('Mute timings', () => {
     await fillOutForm(formValues);
 
     await saveMuteTiming();
-    await expectToHaveRedirectedToRoutesRoute();
+    await expectToHaveRedirectedToTimeIntervalsRoute();
 
     const requests = await capture;
     const alertmanagerUpdate = await getAlertmanagerConfigUpdate(requests);
@@ -315,7 +315,7 @@ describe('Mute timings', () => {
     await fillOutForm({ name: 'Lunch breaks' });
     await saveMuteTiming();
 
-    await expectToHaveRedirectedToRoutesRoute();
+    await expectToHaveRedirectedToTimeIntervalsRoute();
   });
 
   it('shows error when mute timing does not exist', async () => {
@@ -333,7 +333,7 @@ describe('Mute timings', () => {
     await fillOutForm({ name: 'a new time interval' });
 
     await saveMuteTiming();
-    await expectToHaveRedirectedToRoutesRoute();
+    await expectToHaveRedirectedToTimeIntervalsRoute();
   });
 
   it('shows an error notification when creating a mute timing fails', async () => {
@@ -399,7 +399,7 @@ describe('Mute timings', () => {
     await userEvent.setup().clear(nameInput);
     await userEvent.setup().type(nameInput, 'Renamed interval');
     await saveMuteTiming();
-    await expectToHaveRedirectedToRoutesRoute();
+    await expectToHaveRedirectedToTimeIntervalsRoute();
 
     const [putRequest] = await capture;
     expect(putRequest.url).toContain(`timeintervals/${TIME_INTERVAL_RESOURCE_NAME_HAPPY_PATH}`);
@@ -417,7 +417,7 @@ describe('Mute timings', () => {
 
     expect(await screen.findByDisplayValue(TIME_INTERVAL_NAME_HAPPY_PATH)).toBeInTheDocument();
     await saveMuteTiming();
-    await expectToHaveRedirectedToRoutesRoute();
+    await expectToHaveRedirectedToTimeIntervalsRoute();
 
     const [putRequest] = await capture;
     expect(putRequest.url).toContain(`timeintervals/${TIME_INTERVAL_RESOURCE_NAME_HAPPY_PATH}`);
@@ -430,7 +430,7 @@ describe('Mute timings', () => {
     });
 
     await saveMuteTiming();
-    await expectToHaveRedirectedToRoutesRoute();
+    await expectToHaveRedirectedToTimeIntervalsRoute();
   });
 
   it('loads view form for provisioned interval', async () => {
