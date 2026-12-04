@@ -1,5 +1,5 @@
 import { type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
-import { type Variable, type VariableSpec } from 'app/api/clients/dashboard/v2beta1';
+import { type Variable, type VariableSpec } from 'app/api/clients/dashboard/v2';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 
 import { bulkDeleteVariables, bulkMoveVariables, recreateVariable } from './api';

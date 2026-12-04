@@ -5,21 +5,19 @@ import { setBackendSrv } from '@grafana/runtime';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { backendSrv } from 'app/core/services/backend_srv';
 
-import { dashboardAPIv2beta1 } from './index';
+import { dashboardAPIv2 } from './index';
 
 setBackendSrv(backendSrv);
 setupMockServer();
 
-describe('dashboardAPIv2beta1 variable cache invalidation', () => {
+describe('dashboardAPIv2 variable cache invalidation', () => {
   const createTestStore = () =>
     configureStore({
       reducer: {
-        [dashboardAPIv2beta1.reducerPath]: dashboardAPIv2beta1.reducer,
+        [dashboardAPIv2.reducerPath]: dashboardAPIv2.reducer,
       },
       middleware: (getDefaultMiddleware) =>
-        getDefaultMiddleware({ serializableCheck: false, immutableCheck: false }).concat(
-          dashboardAPIv2beta1.middleware
-        ),
+        getDefaultMiddleware({ serializableCheck: false, immutableCheck: false }).concat(dashboardAPIv2.middleware),
     });
 
   it('does not refetch an active getVariable subscription after deleting that variable', async () => {
@@ -29,19 +27,19 @@ describe('dashboardAPIv2beta1 variable cache invalidation', () => {
     const getVariableSpy = jest.fn();
     const deleteVariableSpy = jest.fn();
     server.use(
-      http.get('/apis/dashboard.grafana.app/v2beta1/namespaces/:namespace/variables/region', () => {
+      http.get('/apis/dashboard.grafana.app/v2/namespaces/:namespace/variables/region', () => {
         getVariableSpy();
         return HttpResponse.json({ metadata: { name: 'region' } });
       }),
-      http.delete('/apis/dashboard.grafana.app/v2beta1/namespaces/:namespace/variables/region', () => {
+      http.delete('/apis/dashboard.grafana.app/v2/namespaces/:namespace/variables/region', () => {
         deleteVariableSpy();
         return HttpResponse.json({});
       })
     );
 
-    const subscription = store.dispatch(dashboardAPIv2beta1.endpoints.getVariable.initiate(variableQueryArg));
+    const subscription = store.dispatch(dashboardAPIv2.endpoints.getVariable.initiate(variableQueryArg));
     await subscription;
-    await store.dispatch(dashboardAPIv2beta1.endpoints.deleteVariable.initiate({ name: 'region' }));
+    await store.dispatch(dashboardAPIv2.endpoints.deleteVariable.initiate({ name: 'region' }));
 
     expect(getVariableSpy).toHaveBeenCalledTimes(1);
     expect(deleteVariableSpy).toHaveBeenCalledTimes(1);

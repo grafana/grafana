@@ -1,6 +1,6 @@
 import { config } from '@grafana/runtime';
 import { type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
-import { type Variable, type VariableSpec } from 'app/api/clients/dashboard/v2beta1';
+import { type Variable, type VariableSpec } from 'app/api/clients/dashboard/v2';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { type EditableVariableType } from 'app/features/dashboard-scene/settings/variables/utils';
@@ -73,9 +73,8 @@ const KIND_TO_EDITABLE_TYPE: Record<VariableKind['kind'], EditableVariableType> 
  * The generated `VariableSpec` type represents the OpenAPI encoding of the variable
  * union (a struct of optional per-kind fields), but the wire format produced by the
  * backend is the discriminated `VariableKind` union (`{ kind, spec }`) — see the
- * custom MarshalJSON on `VariableSpec` in apps/dashboard. The v2 and v2beta1
- * variable schemas are wire-compatible, so we treat the spec as the v2 stable
- * `VariableKind` used by the scene serializers.
+ * custom MarshalJSON on `VariableSpec` in apps/dashboard. So we treat the spec as
+ * the `VariableKind` used by the scene serializers.
  */
 export function getVariableKind(variable: Variable): VariableKind {
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions

@@ -1,5 +1,5 @@
 import { config } from '@grafana/runtime';
-import { type Variable, type VariableSpec } from 'app/api/clients/dashboard/v2beta1';
+import { type Variable, type VariableSpec } from 'app/api/clients/dashboard/v2';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 

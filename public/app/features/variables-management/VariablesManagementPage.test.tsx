@@ -7,7 +7,7 @@ import { render, screen, waitFor } from 'test/test-utils';
 import { locationService, setBackendSrv } from '@grafana/runtime';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { folderHandlers, setTestFlags } from '@grafana/test-utils/unstable';
-import { type VariableSpec } from 'app/api/clients/dashboard/v2beta1';
+import { type VariableSpec } from 'app/api/clients/dashboard/v2';
 import { buildBreadcrumbs } from 'app/core/components/Breadcrumbs/utils';
 import { GrafanaContext } from 'app/core/context/GrafanaContext';
 import { backendSrv } from 'app/core/services/backend_srv';
@@ -86,10 +86,10 @@ describe('VariablesManagementPage editor navigation', () => {
           items: [{ name: folderUid, title: folderTitle }],
         })
       ),
-      http.get('/apis/dashboard.grafana.app/v2beta1/namespaces/:namespace/variables', () =>
+      http.get('/apis/dashboard.grafana.app/v2/namespaces/:namespace/variables', () =>
         HttpResponse.json({
           kind: 'VariableList',
-          apiVersion: 'dashboard.grafana.app/v2beta1',
+          apiVersion: 'dashboard.grafana.app/v2',
           metadata: {},
           items: [folderVariable],
         })
@@ -152,8 +152,8 @@ describe('VariablesManagementPage shared variables entry point', () => {
 
   function serveVariables(items: unknown[]) {
     server.use(
-      http.get('/apis/dashboard.grafana.app/v2beta1/namespaces/:namespace/variables', () =>
-        HttpResponse.json({ kind: 'VariableList', apiVersion: 'dashboard.grafana.app/v2beta1', metadata: {}, items })
+      http.get('/apis/dashboard.grafana.app/v2/namespaces/:namespace/variables', () =>
+        HttpResponse.json({ kind: 'VariableList', apiVersion: 'dashboard.grafana.app/v2', metadata: {}, items })
       )
     );
   }
