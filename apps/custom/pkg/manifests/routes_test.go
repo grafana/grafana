@@ -1,6 +1,7 @@
 package manifests
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/grafana/grafana-app-sdk/app"
@@ -17,10 +18,18 @@ func pluginAPI(namespace, name, plugin string) customv0alpha1.CustomAPI {
 	return api
 }
 
-func routeDef(namespace, api, route, path string, methods ...customv0alpha1.CustomRouteRouteMethod) customv0alpha1.CustomRoute {
-	return customv0alpha1.CustomRoute{
-		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: RouteName(route, api)},
-		Spec:       customv0alpha1.CustomRouteSpec{Api: api, Path: path, Methods: methods},
+func routeDef(namespace, api, route, path string, methods ...string) customv0alpha1.CustomPath {
+	openapi := map[string]any{}
+	for _, method := range methods {
+		openapi[strings.ToLower(method)] = map[string]any{
+			"operationId": strings.ToLower(method) + strings.ToUpper(route[:1]) + route[1:],
+			"responses":   map[string]any{"200": map[string]any{"description": "OK"}},
+		}
+	}
+
+	return customv0alpha1.CustomPath{
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: PathName(api, Version, route)},
+		Spec:       customv0alpha1.CustomPathSpec{Api: api, Version: Version, Path: NamespacePathPrefix + path, Openapi: openapi},
 	}
 }
 
@@ -32,12 +41,12 @@ func TestBuildAPIsDelegatesToThePlugin(t *testing.T) {
 	}
 	summary := "Counts the widgets"
 	route := routeDef("stacks-1", "inventory", "summary", "summary", "GET", "POST")
-	route.Spec.Summary = &summary
+	route.Spec.Openapi["get"].(map[string]any)["summary"] = summary
 
 	got, errs := BuildAPIs(Definitions{
-		APIs:   []customv0alpha1.CustomAPI{pluginAPI("stacks-1", "inventory", "test-delegate-app")},
-		Kinds:  []customv0alpha1.CustomKind{widgets},
-		Routes: []customv0alpha1.CustomRoute{route, routeDef("stacks-1", "inventory", "count", "widgets/{name}/count", "GET")},
+		APIs:  []customv0alpha1.CustomAPI{pluginAPI("stacks-1", "inventory", "test-delegate-app")},
+		Kinds: []customv0alpha1.CustomKind{widgets},
+		Paths: []customv0alpha1.CustomPath{route, routeDef("stacks-1", "inventory", "count", "widgets/{name}/count", "GET")},
 	})
 	require.Empty(t, errs)
 	require.Len(t, got, 1)
@@ -64,8 +73,8 @@ func TestBuildAPIsDelegatesToThePlugin(t *testing.T) {
 
 func TestBuildAPIsServesARouteOnlyAPI(t *testing.T) {
 	got, errs := BuildAPIs(Definitions{
-		APIs:   []customv0alpha1.CustomAPI{pluginAPI("stacks-1", "tools", "test-delegate-app")},
-		Routes: []customv0alpha1.CustomRoute{routeDef("stacks-1", "tools", "ping", "ping", "GET")},
+		APIs:  []customv0alpha1.CustomAPI{pluginAPI("stacks-1", "tools", "test-delegate-app")},
+		Paths: []customv0alpha1.CustomPath{routeDef("stacks-1", "tools", "ping", "ping", "GET")},
 	})
 	require.Empty(t, errs)
 	require.Len(t, got, 1, "an API with routes and no kinds is served")
@@ -77,9 +86,9 @@ func TestBuildAPIsWithoutAPluginServesNoHooksOrRoutes(t *testing.T) {
 	hooked.Spec.Admission = &customv0alpha1.CustomKindKindAdmission{Validation: []customv0alpha1.CustomKindAdmissionOperation{"CREATE"}}
 
 	got, errs := BuildAPIs(Definitions{
-		APIs:   []customv0alpha1.CustomAPI{customAPI("stacks-1", "inventory", "")},
-		Kinds:  []customv0alpha1.CustomKind{kindDef("stacks-1", "inventory", "Widget", "widgets"), hooked},
-		Routes: []customv0alpha1.CustomRoute{routeDef("stacks-1", "inventory", "summary", "summary", "GET")},
+		APIs:  []customv0alpha1.CustomAPI{customAPI("stacks-1", "inventory", "")},
+		Kinds: []customv0alpha1.CustomKind{kindDef("stacks-1", "inventory", "Widget", "widgets"), hooked},
+		Paths: []customv0alpha1.CustomPath{routeDef("stacks-1", "inventory", "summary", "summary", "GET")},
 	})
 	require.Len(t, got, 1)
 	assert.Empty(t, got[0].Plugin)
@@ -87,11 +96,11 @@ func TestBuildAPIsWithoutAPluginServesNoHooksOrRoutes(t *testing.T) {
 	assert.Empty(t, got[0].Manifest.Versions[0].OpenAPI.Paths)
 	require.Len(t, errs, 2)
 	assert.ErrorContains(t, errs[0], "admission hooks need a custom API with a plugin")
-	assert.ErrorIs(t, errs[1], ErrRouteNeedsPlugin)
+	assert.ErrorIs(t, errs[1], ErrPathNeedsPlugin)
 }
 
 func TestBuildAPIsSkipsUnservableRoutes(t *testing.T) {
-	routes := []customv0alpha1.CustomRoute{
+	routes := []customv0alpha1.CustomPath{
 		routeDef("stacks-1", "inventory", "a-summary", "summary", "GET"),
 		routeDef("stacks-1", "inventory", "b-summary", "summary", "POST"),
 		routeDef("stacks-1", "inventory", "list", "widgets", "GET"),
@@ -100,11 +109,11 @@ func TestBuildAPIsSkipsUnservableRoutes(t *testing.T) {
 	}
 	routes[4].Spec.Api = "missing"
 	// Sorted by name before they're checked, so the input order doesn't decide.
-	for _, order := range [][]customv0alpha1.CustomRoute{routes, {routes[4], routes[3], routes[2], routes[1], routes[0]}} {
+	for _, order := range [][]customv0alpha1.CustomPath{routes, {routes[4], routes[3], routes[2], routes[1], routes[0]}} {
 		got, errs := BuildAPIs(Definitions{
-			APIs:   []customv0alpha1.CustomAPI{pluginAPI("stacks-1", "inventory", "test-delegate-app")},
-			Kinds:  []customv0alpha1.CustomKind{kindDef("stacks-1", "inventory", "Widget", "widgets")},
-			Routes: order,
+			APIs:  []customv0alpha1.CustomAPI{pluginAPI("stacks-1", "inventory", "test-delegate-app")},
+			Kinds: []customv0alpha1.CustomKind{kindDef("stacks-1", "inventory", "Widget", "widgets")},
+			Paths: order,
 		})
 		require.Len(t, got, 1)
 		paths := got[0].Manifest.Versions[0].OpenAPI.Paths

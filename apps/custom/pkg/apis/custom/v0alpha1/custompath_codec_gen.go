@@ -11,18 +11,18 @@ import (
 	"github.com/grafana/grafana-app-sdk/resource"
 )
 
-// CustomRouteJSONCodec is an implementation of resource.Codec for kubernetes JSON encoding
-type CustomRouteJSONCodec struct{}
+// CustomPathJSONCodec is an implementation of resource.Codec for kubernetes JSON encoding
+type CustomPathJSONCodec struct{}
 
 // Read reads JSON-encoded bytes from `reader` and unmarshals them into `into`
-func (*CustomRouteJSONCodec) Read(reader io.Reader, into resource.Object) error {
+func (*CustomPathJSONCodec) Read(reader io.Reader, into resource.Object) error {
 	return json.NewDecoder(reader).Decode(into)
 }
 
 // Write writes JSON-encoded bytes into `writer` marshaled from `from`
-func (*CustomRouteJSONCodec) Write(writer io.Writer, from resource.Object) error {
+func (*CustomPathJSONCodec) Write(writer io.Writer, from resource.Object) error {
 	return json.NewEncoder(writer).Encode(from)
 }
 
 // Interface compliance checks
-var _ resource.Codec = &CustomRouteJSONCodec{}
+var _ resource.Codec = &CustomPathJSONCodec{}

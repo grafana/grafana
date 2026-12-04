@@ -1,7 +1,7 @@
 package kinds
 
 // A CustomKind declares a kind in the runtime API group of the CustomAPI it names.
-// Its name must be <resource>.<api>, so a resource is unique within its API.
+// Its name must be <api>.<resource>, so a resource is unique within its API.
 // Declared kinds are always namespaced.
 customKindKind: {
 	kind:         "CustomKind"

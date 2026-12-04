@@ -272,7 +272,7 @@ func (c *storedCustomAPIs) backend(api manifests.API) (*customAPIBackend, error)
 }
 
 // readStoredDefinitions reads namespace's CustomAPIs, CustomKinds and
-// CustomRoutes from unified storage, as the router's service identity in that
+// CustomPaths and CustomComponents from unified storage, as the router's service identity in that
 // namespace.
 func (c *storedCustomAPIs) readStoredDefinitions(ctx context.Context, namespace string) (manifests.Definitions, error) {
 	var defs manifests.Definitions
@@ -287,7 +287,10 @@ func (c *storedCustomAPIs) readStoredDefinitions(ctx context.Context, namespace 
 	if defs.Kinds, err = listStored[customv0alpha1.CustomKind](ctx, c.deps.Unified, namespace, customv0alpha1.CustomKindKind()); err != nil {
 		return defs, err
 	}
-	if defs.Routes, err = listStored[customv0alpha1.CustomRoute](ctx, c.deps.Unified, namespace, customv0alpha1.CustomRouteKind()); err != nil {
+	if defs.Paths, err = listStored[customv0alpha1.CustomPath](ctx, c.deps.Unified, namespace, customv0alpha1.CustomPathKind()); err != nil {
+		return defs, err
+	}
+	if defs.Components, err = listStored[customv0alpha1.CustomComponents](ctx, c.deps.Unified, namespace, customv0alpha1.CustomComponentsKind()); err != nil {
 		return defs, err
 	}
 	return defs, nil

@@ -35,7 +35,7 @@ import (
 )
 
 // definitionsBackend serves custom.grafana.app itself, the CustomAPI,
-// CustomKind and CustomRoute objects. The router hosts it rather than the embedded API server,
+// CustomKind, CustomPath and CustomComponents objects. The router hosts it rather than the embedded API server,
 // so the definitions and the groups they declare are enabled together, by
 // custom_apis_enabled, and read the same storage.
 type definitionsBackend struct {
@@ -266,10 +266,18 @@ func (s storedDefinitions) ListCustomKinds(ctx context.Context, namespace string
 	return listStored[customv0alpha1.CustomKind](ctx, s.client, namespace, customv0alpha1.CustomKindKind())
 }
 
-func (s storedDefinitions) ListCustomRoutes(ctx context.Context, namespace string) ([]customv0alpha1.CustomRoute, error) {
+func (s storedDefinitions) ListCustomPaths(ctx context.Context, namespace string) ([]customv0alpha1.CustomPath, error) {
 	if s.client == nil {
 		return nil, fmt.Errorf("no unified storage client")
 	}
 	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
-	return listStored[customv0alpha1.CustomRoute](ctx, s.client, namespace, customv0alpha1.CustomRouteKind())
+	return listStored[customv0alpha1.CustomPath](ctx, s.client, namespace, customv0alpha1.CustomPathKind())
+}
+
+func (s storedDefinitions) ListCustomComponents(ctx context.Context, namespace string) ([]customv0alpha1.CustomComponents, error) {
+	if s.client == nil {
+		return nil, fmt.Errorf("no unified storage client")
+	}
+	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
+	return listStored[customv0alpha1.CustomComponents](ctx, s.client, namespace, customv0alpha1.CustomComponentsKind())
 }

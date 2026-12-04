@@ -10,11 +10,13 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/grafana/authlib/authn"
 	authlibtypes "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apiserver/pkg/endpoints/request"
 
 	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
@@ -24,6 +26,7 @@ import (
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/plugins"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -113,11 +116,11 @@ func delegatedDefinitions(namespace string) manifests.Definitions {
 	return manifests.Definitions{
 		APIs:  []customv0alpha1.CustomAPI{api},
 		Kinds: []customv0alpha1.CustomKind{widgets},
-		Routes: []customv0alpha1.CustomRoute{{
-			ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: manifests.RouteName("summary", "inventory")},
-			Spec: customv0alpha1.CustomRouteSpec{
-				Api: "inventory", Path: "summary",
-				Methods: []customv0alpha1.CustomRouteRouteMethod{customv0alpha1.CustomRouteRouteMethodGET},
+		Paths: []customv0alpha1.CustomPath{{
+			ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: manifests.PathName("inventory", manifests.Version, "summary")},
+			Spec: customv0alpha1.CustomPathSpec{
+				Api: "inventory", Version: manifests.Version, Path: manifests.NamespacePathPrefix + "summary",
+				Openapi: map[string]any{"get": map[string]any{"responses": map[string]any{"200": map[string]any{"description": "OK"}}}},
 			},
 		}},
 	}
@@ -153,7 +156,12 @@ func serveCustomAPIOverHTTP(t *testing.T, backend Backend, user identity.Request
 		t.Cleanup(d.Destroy)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.ServeHTTP(w, r.WithContext(identity.WithRequester(r.Context(), user)))
+		info, err := utils.NewRequestInfo(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		h.ServeHTTP(w, r.WithContext(request.WithRequestInfo(identity.WithRequester(r.Context(), user), info)))
 	}))
 	t.Cleanup(srv.Close)
 	req, err := http.NewRequestWithContext(t.Context(), method, srv.URL+path, nil)
@@ -234,4 +242,41 @@ func TestCustomAPIWithAnUnreachablePluginFailsItsHooks(t *testing.T) {
 
 	rec = serveCustomAPI(t, group, editor, http.MethodGet, base+"widgets", nil)
 	require.Equal(t, http.StatusOK, rec.Code, "stored objects are still read: %s", rec.Body.String())
+}
+
+func TestCustomAPIDelegatedRouteAuthorization(t *testing.T) {
+	plugin := &fakeDelegatePlugin{}
+	client := plugin.client(t)
+	group := delegatedGroup(t, func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+		return nil, client, nil
+	})
+	path := fmt.Sprintf("/apis/%s/%s/namespaces/stacks-1/summary", manifests.GroupName("inventory", "stacks-1"), manifests.Version)
+	for _, tc := range []struct {
+		name      string
+		plugin    string
+		identity  authlibtypes.IdentityType
+		namespace string
+		want      int
+	}{
+		{"owner", testDelegatePlugin, authlibtypes.TypeAccessPolicy, "stacks-1", http.StatusOK},
+		{"other plugin", "other-app", authlibtypes.TypeAccessPolicy, "stacks-1", http.StatusForbidden},
+		{"owner in another namespace", testDelegatePlugin, authlibtypes.TypeAccessPolicy, "stacks-2", http.StatusForbidden},
+		{"owner on behalf of a user without a delegated grant", testDelegatePlugin, authlibtypes.TypeUser, "stacks-1", http.StatusForbidden},
+		{"owner on behalf of a service account without a delegated grant", testDelegatePlugin, authlibtypes.TypeServiceAccount, "stacks-1", http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := &identity.StaticRequester{
+				Type: tc.identity, UserUID: "caller", OrgID: 1, OrgRole: authlibtypes.RoleViewer, Namespace: tc.namespace,
+				AccessToken: "verified-token",
+				AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{
+					ServiceIdentity: v3.LocalServiceIdentity(tc.plugin),
+				}},
+			}
+			code, body := serveCustomAPIOverHTTP(t, group, caller, http.MethodGet, path)
+			require.Equal(t, tc.want, code, body)
+		})
+	}
+	plugin.mu.Lock()
+	defer plugin.mu.Unlock()
+	require.Equal(t, []string{"GET summary"}, plugin.routes, "only the owner's request reaches the plugin")
 }

@@ -39,7 +39,7 @@ func testCustomAPI(namespace, name string) customv0alpha1.CustomAPI {
 
 func testCustomKind(namespace, api, kind, resource string) customv0alpha1.CustomKind {
 	return customv0alpha1.CustomKind{
-		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: manifests.KindName(resource, api)},
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: manifests.KindName(api, resource)},
 		Spec: customv0alpha1.CustomKindSpec{
 			Api: api, Kind: kind, Resource: resource,
 			Versions: []customv0alpha1.CustomKindKindVersion{{

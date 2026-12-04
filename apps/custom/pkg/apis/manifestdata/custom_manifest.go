@@ -18,15 +18,18 @@ import (
 )
 
 var (
-	rawSchemaCustomAPIv0alpha1       = []byte(`{"CustomAPI":{"properties":{"spec":{"$ref":"#/components/schemas/spec"},"status":{"$ref":"#/components/schemas/status"}},"required":["spec"]},"OperatorState":{"additionalProperties":false,"properties":{"descriptiveState":{"description":"descriptiveState is an optional more descriptive state field which has no requirements on format","type":"string"},"details":{"additionalProperties":true,"description":"details contains any extra information that is operator-specific","type":"object"},"lastEvaluation":{"description":"lastEvaluation is the ResourceVersion last evaluated","type":"string"},"state":{"description":"state describes the state of the lastEvaluation.\nIt is limited to three possible states for machine evaluation.","enum":["success","in_progress","failed"],"type":"string"}},"required":["lastEvaluation","state"],"type":"object"},"spec":{"additionalProperties":false,"properties":{"description":{"type":"string"},"plugin":{"description":"plugin is the ID of the plugin that owns the API, and that the router\nsends its kinds' admission hooks and its routes to. Fixed once created.","type":"string"},"title":{"description":"title is the human-readable name of the API.","type":"string"}},"required":["title"],"type":"object"},"status":{"additionalProperties":false,"properties":{"additionalFields":{"additionalProperties":true,"description":"additionalFields is reserved for future use","type":"object"},"operatorStates":{"additionalProperties":{"$ref":"#/components/schemas/OperatorState"},"description":"operatorStates is a map of operator ID to operator state evaluations.\nAny operator which consumes this kind SHOULD add its state evaluation information to this field.","type":"object"}},"type":"object"}}`)
-	versionSchemaCustomAPIv0alpha1   app.VersionSchema
-	_                                = json.Unmarshal(rawSchemaCustomAPIv0alpha1, &versionSchemaCustomAPIv0alpha1)
-	rawSchemaCustomKindv0alpha1      = []byte(`{"AdmissionOperation":{"enum":["CREATE","UPDATE","DELETE"],"type":"string"},"CustomKind":{"properties":{"spec":{"$ref":"#/components/schemas/spec"},"status":{"$ref":"#/components/schemas/status"}},"required":["spec"]},"KindAdmission":{"additionalProperties":false,"properties":{"mutation":{"description":"mutation is the operations the plugin mutates.","items":{"$ref":"#/components/schemas/AdmissionOperation"},"type":"array"},"validation":{"description":"validation is the operations the plugin validates.","items":{"$ref":"#/components/schemas/AdmissionOperation"},"type":"array"}},"type":"object"},"KindVersion":{"additionalProperties":false,"properties":{"name":{"description":"name is the version name. Only v0alpha1 is supported for now.","type":"string"},"schema":{"additionalProperties":true,"description":"schema is the OpenAPI v3 schema of the declared kind's spec.","type":"object"}},"required":["name","schema"],"type":"object"},"OperatorState":{"additionalProperties":false,"properties":{"descriptiveState":{"description":"descriptiveState is an optional more descriptive state field which has no requirements on format","type":"string"},"details":{"additionalProperties":true,"description":"details contains any extra information that is operator-specific","type":"object"},"lastEvaluation":{"description":"lastEvaluation is the ResourceVersion last evaluated","type":"string"},"state":{"description":"state describes the state of the lastEvaluation.\nIt is limited to three possible states for machine evaluation.","enum":["success","in_progress","failed"],"type":"string"}},"required":["lastEvaluation","state"],"type":"object"},"spec":{"additionalProperties":false,"properties":{"admission":{"$ref":"#/components/schemas/KindAdmission","description":"admission declares the hooks the router sends to the plugin of the\nCustomAPI, for writes of the declared kind's objects. Only allowed when\nthe CustomAPI has a plugin."},"api":{"description":"api is the name of a CustomAPI in the same namespace.\nIt is a DNS label of at most 15 characters. Fixed once created.","type":"string"},"folderScoped":{"description":"folderScoped places objects of the declared kind in folders. Not\nsupported yet: admission refuses true.","type":"boolean"},"kind":{"description":"kind is the declared kind's name, such as Widget. At most 31 characters.\nFixed once created.","type":"string"},"resource":{"description":"resource is the lowercase plural name in the API path, such as widgets.\nIt is a DNS label of at most 31 characters. Fixed once created.","type":"string"},"versions":{"description":"versions the declared kind serves. Only v0alpha1 is supported for now.","items":{"$ref":"#/components/schemas/KindVersion"},"type":"array"}},"required":["api","kind","resource","versions"],"type":"object"},"status":{"additionalProperties":false,"properties":{"additionalFields":{"additionalProperties":true,"description":"additionalFields is reserved for future use","type":"object"},"operatorStates":{"additionalProperties":{"$ref":"#/components/schemas/OperatorState"},"description":"operatorStates is a map of operator ID to operator state evaluations.\nAny operator which consumes this kind SHOULD add its state evaluation information to this field.","type":"object"}},"type":"object"}}`)
-	versionSchemaCustomKindv0alpha1  app.VersionSchema
-	_                                = json.Unmarshal(rawSchemaCustomKindv0alpha1, &versionSchemaCustomKindv0alpha1)
-	rawSchemaCustomRoutev0alpha1     = []byte(`{"CustomRoute":{"properties":{"spec":{"$ref":"#/components/schemas/spec"},"status":{"$ref":"#/components/schemas/status"}},"required":["spec"]},"OperatorState":{"additionalProperties":false,"properties":{"descriptiveState":{"description":"descriptiveState is an optional more descriptive state field which has no requirements on format","type":"string"},"details":{"additionalProperties":true,"description":"details contains any extra information that is operator-specific","type":"object"},"lastEvaluation":{"description":"lastEvaluation is the ResourceVersion last evaluated","type":"string"},"state":{"description":"state describes the state of the lastEvaluation.\nIt is limited to three possible states for machine evaluation.","enum":["success","in_progress","failed"],"type":"string"}},"required":["lastEvaluation","state"],"type":"object"},"RouteMethod":{"enum":["GET","POST","PUT","PATCH","DELETE"],"type":"string"},"spec":{"additionalProperties":false,"properties":{"api":{"description":"api is the name of a CustomAPI in the same namespace, which must have a\nplugin. Fixed once created.","type":"string"},"methods":{"description":"methods are the HTTP methods the route serves.","items":{"$ref":"#/components/schemas/RouteMethod"},"type":"array"},"path":{"description":"path is the route's path in the namespace, relative to\n/apis/\u003cgroup\u003e/\u003cversion\u003e/namespaces/\u003cnamespace\u003e/, such as summary.\n\u003cresource\u003e/{name}/\u003csubresource\u003e declares a subresource of a CustomKind\nof the same API. Fixed once created.","type":"string"},"summary":{"description":"summary describes the route in the API's OpenAPI document.","type":"string"}},"required":["api","path","methods"],"type":"object"},"status":{"additionalProperties":false,"properties":{"additionalFields":{"additionalProperties":true,"description":"additionalFields is reserved for future use","type":"object"},"operatorStates":{"additionalProperties":{"$ref":"#/components/schemas/OperatorState"},"description":"operatorStates is a map of operator ID to operator state evaluations.\nAny operator which consumes this kind SHOULD add its state evaluation information to this field.","type":"object"}},"type":"object"}}`)
-	versionSchemaCustomRoutev0alpha1 app.VersionSchema
-	_                                = json.Unmarshal(rawSchemaCustomRoutev0alpha1, &versionSchemaCustomRoutev0alpha1)
+	rawSchemaCustomAPIv0alpha1            = []byte(`{"CustomAPI":{"properties":{"spec":{"$ref":"#/components/schemas/spec"},"status":{"$ref":"#/components/schemas/status"}},"required":["spec"]},"OperatorState":{"additionalProperties":false,"properties":{"descriptiveState":{"description":"descriptiveState is an optional more descriptive state field which has no requirements on format","type":"string"},"details":{"additionalProperties":true,"description":"details contains any extra information that is operator-specific","type":"object"},"lastEvaluation":{"description":"lastEvaluation is the ResourceVersion last evaluated","type":"string"},"state":{"description":"state describes the state of the lastEvaluation.\nIt is limited to three possible states for machine evaluation.","enum":["success","in_progress","failed"],"type":"string"}},"required":["lastEvaluation","state"],"type":"object"},"spec":{"additionalProperties":false,"properties":{"description":{"type":"string"},"plugin":{"description":"plugin is the ID of the plugin that owns the API, and that the router\nsends its kinds' admission hooks and its routes to. Fixed once created.","type":"string"},"title":{"description":"title is the human-readable name of the API.","type":"string"}},"required":["title"],"type":"object"},"status":{"additionalProperties":false,"properties":{"additionalFields":{"additionalProperties":true,"description":"additionalFields is reserved for future use","type":"object"},"operatorStates":{"additionalProperties":{"$ref":"#/components/schemas/OperatorState"},"description":"operatorStates is a map of operator ID to operator state evaluations.\nAny operator which consumes this kind SHOULD add its state evaluation information to this field.","type":"object"}},"type":"object"}}`)
+	versionSchemaCustomAPIv0alpha1        app.VersionSchema
+	_                                     = json.Unmarshal(rawSchemaCustomAPIv0alpha1, &versionSchemaCustomAPIv0alpha1)
+	rawSchemaCustomKindv0alpha1           = []byte(`{"AdmissionOperation":{"enum":["CREATE","UPDATE","DELETE"],"type":"string"},"CustomKind":{"properties":{"spec":{"$ref":"#/components/schemas/spec"},"status":{"$ref":"#/components/schemas/status"}},"required":["spec"]},"KindAdmission":{"additionalProperties":false,"properties":{"mutation":{"description":"mutation is the operations the plugin mutates.","items":{"$ref":"#/components/schemas/AdmissionOperation"},"type":"array"},"validation":{"description":"validation is the operations the plugin validates.","items":{"$ref":"#/components/schemas/AdmissionOperation"},"type":"array"}},"type":"object"},"KindVersion":{"additionalProperties":false,"properties":{"name":{"description":"name is the version name. Only v0alpha1 is supported for now.","type":"string"},"schema":{"additionalProperties":true,"description":"schema is the OpenAPI v3 schema of the declared kind's spec.","type":"object"}},"required":["name","schema"],"type":"object"},"OperatorState":{"additionalProperties":false,"properties":{"descriptiveState":{"description":"descriptiveState is an optional more descriptive state field which has no requirements on format","type":"string"},"details":{"additionalProperties":true,"description":"details contains any extra information that is operator-specific","type":"object"},"lastEvaluation":{"description":"lastEvaluation is the ResourceVersion last evaluated","type":"string"},"state":{"description":"state describes the state of the lastEvaluation.\nIt is limited to three possible states for machine evaluation.","enum":["success","in_progress","failed"],"type":"string"}},"required":["lastEvaluation","state"],"type":"object"},"spec":{"additionalProperties":false,"properties":{"admission":{"$ref":"#/components/schemas/KindAdmission","description":"admission declares the hooks the router sends to the plugin of the\nCustomAPI, for writes of the declared kind's objects. Only allowed when\nthe CustomAPI has a plugin."},"api":{"description":"api is the name of a CustomAPI in the same namespace.\nIt is a DNS label of at most 15 characters. Fixed once created.","type":"string"},"folderScoped":{"description":"folderScoped places objects of the declared kind in folders. Not\nsupported yet: admission refuses true.","type":"boolean"},"kind":{"description":"kind is the declared kind's name, such as Widget. At most 31 characters.\nFixed once created.","type":"string"},"resource":{"description":"resource is the lowercase plural name in the API path, such as widgets.\nIt is a DNS label of at most 31 characters. Fixed once created.","type":"string"},"versions":{"description":"versions the declared kind serves. Only v0alpha1 is supported for now.","items":{"$ref":"#/components/schemas/KindVersion"},"type":"array"}},"required":["api","kind","resource","versions"],"type":"object"},"status":{"additionalProperties":false,"properties":{"additionalFields":{"additionalProperties":true,"description":"additionalFields is reserved for future use","type":"object"},"operatorStates":{"additionalProperties":{"$ref":"#/components/schemas/OperatorState"},"description":"operatorStates is a map of operator ID to operator state evaluations.\nAny operator which consumes this kind SHOULD add its state evaluation information to this field.","type":"object"}},"type":"object"}}`)
+	versionSchemaCustomKindv0alpha1       app.VersionSchema
+	_                                     = json.Unmarshal(rawSchemaCustomKindv0alpha1, &versionSchemaCustomKindv0alpha1)
+	rawSchemaCustomPathv0alpha1           = []byte(`{"CustomPath":{"properties":{"spec":{"$ref":"#/components/schemas/spec"},"status":{"$ref":"#/components/schemas/status"}},"required":["spec"]},"OperatorState":{"additionalProperties":false,"properties":{"descriptiveState":{"description":"descriptiveState is an optional more descriptive state field which has no requirements on format","type":"string"},"details":{"additionalProperties":true,"description":"details contains any extra information that is operator-specific","type":"object"},"lastEvaluation":{"description":"lastEvaluation is the ResourceVersion last evaluated","type":"string"},"state":{"description":"state describes the state of the lastEvaluation.\nIt is limited to three possible states for machine evaluation.","enum":["success","in_progress","failed"],"type":"string"}},"required":["lastEvaluation","state"],"type":"object"},"spec":{"additionalProperties":false,"properties":{"api":{"type":"string"},"openapi":{"additionalProperties":true,"description":"An OpenAPI 3.0 Path Item, including its HTTP operations.","type":"object"},"path":{"description":"Relative to the version root, including /namespaces/{namespace}/.","type":"string"},"version":{"type":"string"}},"required":["api","version","path","openapi"],"type":"object"},"status":{"additionalProperties":false,"properties":{"additionalFields":{"additionalProperties":true,"description":"additionalFields is reserved for future use","type":"object"},"operatorStates":{"additionalProperties":{"$ref":"#/components/schemas/OperatorState"},"description":"operatorStates is a map of operator ID to operator state evaluations.\nAny operator which consumes this kind SHOULD add its state evaluation information to this field.","type":"object"}},"type":"object"}}`)
+	versionSchemaCustomPathv0alpha1       app.VersionSchema
+	_                                     = json.Unmarshal(rawSchemaCustomPathv0alpha1, &versionSchemaCustomPathv0alpha1)
+	rawSchemaCustomComponentsv0alpha1     = []byte(`{"CustomComponents":{"properties":{"spec":{"$ref":"#/components/schemas/spec"},"status":{"$ref":"#/components/schemas/status"}},"required":["spec"]},"OperatorState":{"additionalProperties":false,"properties":{"descriptiveState":{"description":"descriptiveState is an optional more descriptive state field which has no requirements on format","type":"string"},"details":{"additionalProperties":true,"description":"details contains any extra information that is operator-specific","type":"object"},"lastEvaluation":{"description":"lastEvaluation is the ResourceVersion last evaluated","type":"string"},"state":{"description":"state describes the state of the lastEvaluation.\nIt is limited to three possible states for machine evaluation.","enum":["success","in_progress","failed"],"type":"string"}},"required":["lastEvaluation","state"],"type":"object"},"spec":{"additionalProperties":false,"properties":{"api":{"type":"string"},"examples":{"additionalProperties":true,"type":"object"},"responses":{"additionalProperties":true,"type":"object"},"schemas":{"additionalProperties":true,"type":"object"},"version":{"type":"string"}},"required":["api","version"],"type":"object"},"status":{"additionalProperties":false,"properties":{"additionalFields":{"additionalProperties":true,"description":"additionalFields is reserved for future use","type":"object"},"operatorStates":{"additionalProperties":{"$ref":"#/components/schemas/OperatorState"},"description":"operatorStates is a map of operator ID to operator state evaluations.\nAny operator which consumes this kind SHOULD add its state evaluation information to this field.","type":"object"}},"type":"object"}}`)
+	versionSchemaCustomComponentsv0alpha1 app.VersionSchema
+	_                                     = json.Unmarshal(rawSchemaCustomComponentsv0alpha1, &versionSchemaCustomComponentsv0alpha1)
 )
 
 var appManifestData = app.ManifestData{
@@ -78,9 +81,9 @@ var appManifestData = app.ManifestData{
 				},
 
 				{
-					Kind:         "CustomRoute",
-					Plural:       "CustomRoutes",
-					Resource:     "customroutes",
+					Kind:         "CustomPath",
+					Plural:       "CustomPaths",
+					Resource:     "custompaths",
 					Scope:        "Namespaced",
 					Conversion:   false,
 					FolderScoped: new(false),
@@ -93,7 +96,26 @@ var appManifestData = app.ManifestData{
 							},
 						},
 					},
-					Schema: &versionSchemaCustomRoutev0alpha1,
+					Schema: &versionSchemaCustomPathv0alpha1,
+				},
+
+				{
+					Kind:         "CustomComponents",
+					Plural:       "CustomComponents",
+					Resource:     "customcomponents",
+					Scope:        "Namespaced",
+					Conversion:   false,
+					FolderScoped: new(false),
+					Admission: &app.AdmissionCapabilities{
+						Validation: &app.ValidationCapability{
+							Operations: []app.AdmissionOperation{
+								app.AdmissionOperationCreate,
+								app.AdmissionOperationUpdate,
+								app.AdmissionOperationDelete,
+							},
+						},
+					},
+					Schema: &versionSchemaCustomComponentsv0alpha1,
 				},
 			},
 		},
@@ -101,7 +123,7 @@ var appManifestData = app.ManifestData{
 	Roles: map[string]app.ManifestRole{
 		"custom:reader": {
 			Title:       "Custom APIs reader",
-			Description: "Read the CustomAPI, CustomKind and CustomRoute definitions",
+			Description: "Read the CustomAPI, CustomKind, CustomPath and CustomComponents definitions",
 			Kinds: []app.ManifestRoleKind{
 				{
 					Kind:          "CustomAPI",
@@ -112,7 +134,11 @@ var appManifestData = app.ManifestData{
 					PermissionSet: new("viewer"),
 				},
 				{
-					Kind:          "CustomRoute",
+					Kind:          "CustomPath",
+					PermissionSet: new("viewer"),
+				},
+				{
+					Kind:          "CustomComponents",
 					PermissionSet: new("viewer"),
 				},
 			},
@@ -120,7 +146,7 @@ var appManifestData = app.ManifestData{
 		},
 		"custom:writer": {
 			Title:       "Custom APIs writer",
-			Description: "Define custom APIs and the kinds and routes they serve",
+			Description: "Define custom APIs and the kinds, paths and components they serve",
 			Kinds: []app.ManifestRoleKind{
 				{
 					Kind:          "CustomAPI",
@@ -131,7 +157,11 @@ var appManifestData = app.ManifestData{
 					PermissionSet: new("editor"),
 				},
 				{
-					Kind:          "CustomRoute",
+					Kind:          "CustomPath",
+					PermissionSet: new("editor"),
+				},
+				{
+					Kind:          "CustomComponents",
 					PermissionSet: new("editor"),
 				},
 			},
@@ -158,9 +188,10 @@ func RemoteManifest() app.Manifest {
 }
 
 var kindVersionToGoType = map[string]resource.Kind{
-	"CustomAPI/v0alpha1":   v0alpha1.CustomAPIKind(),
-	"CustomKind/v0alpha1":  v0alpha1.CustomKindKind(),
-	"CustomRoute/v0alpha1": v0alpha1.CustomRouteKind(),
+	"CustomAPI/v0alpha1":        v0alpha1.CustomAPIKind(),
+	"CustomKind/v0alpha1":       v0alpha1.CustomKindKind(),
+	"CustomPath/v0alpha1":       v0alpha1.CustomPathKind(),
+	"CustomComponents/v0alpha1": v0alpha1.CustomComponentsKind(),
 }
 
 // ManifestGoTypeAssociator returns the associated resource.Kind instance for a given Kind and Version, if one exists.

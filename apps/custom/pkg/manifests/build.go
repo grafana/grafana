@@ -59,9 +59,9 @@ func capitalize(resource string) string {
 	return strings.ToUpper(resource[:1]) + resource[1:]
 }
 
-// KindName is the name a CustomKind must have: <resource>.<api>.
-func KindName(resource, api string) string {
-	return resource + "." + api
+// KindName is the name a CustomKind must have: <api>.<resource>.
+func KindName(api, resource string) string {
+	return api + "." + resource
 }
 
 // API is a runtime API group as the router serves it: its manifest, and the
@@ -75,9 +75,10 @@ type API struct {
 
 // Definitions are a namespace's stored definitions.
 type Definitions struct {
-	APIs   []customv0alpha1.CustomAPI
-	Kinds  []customv0alpha1.CustomKind
-	Routes []customv0alpha1.CustomRoute
+	APIs       []customv0alpha1.CustomAPI
+	Kinds      []customv0alpha1.CustomKind
+	Paths      []customv0alpha1.CustomPath
+	Components []customv0alpha1.CustomComponents
 }
 
 // Build joins apis and kinds into one manifest per CustomAPI that has at least
@@ -96,17 +97,15 @@ func Build(apis []customv0alpha1.CustomAPI, kinds []customv0alpha1.CustomKind) (
 // kind name.
 //
 // Objects that can't be served are left out, and each is reported in the returned
-// errors: a CustomKind or CustomRoute naming a missing CustomAPI, a kind
-// another CustomKind of its API already declares, one that fails KindManifest,
-// one with admission hooks or a route on an API without a plugin, and a route
-// the router can't serve.
+// errors. This includes missing parent APIs, duplicate kinds, invalid OpenAPI
+// declarations, and hooks or paths without a plugin to serve them.
 func BuildAPIs(defs Definitions) ([]API, []error) {
 	type apiRef struct{ namespace, name string }
 	type apiManifest struct {
 		manifest *app.ManifestData
 		plugin   string
 		names    *kindNameRegistry
-		routes   []*customv0alpha1.CustomRoute
+		routes   []*customv0alpha1.CustomPath
 	}
 
 	var errs []error
@@ -166,17 +165,32 @@ func BuildAPIs(defs Definitions) ([]API, []error) {
 		version.Kinds = append(version.Kinds, kind)
 	}
 
-	for i := range defs.Routes {
-		def := &defs.Routes[i]
+	for i := range defs.Paths {
+		def := &defs.Paths[i]
 		api, ok := byAPI[apiRef{def.Namespace, def.Spec.Api}]
 		switch {
 		case !ok:
-			errs = append(errs, fmt.Errorf("custom route %s/%s: custom API %q not found", def.Namespace, def.Name, def.Spec.Api))
+			errs = append(errs, fmt.Errorf("custom path %s/%s: custom API %q not found", def.Namespace, def.Name, def.Spec.Api))
 		case api.plugin == "":
-			errs = append(errs, fmt.Errorf("custom route %s/%s: %w", def.Namespace, def.Name, ErrRouteNeedsPlugin))
+			errs = append(errs, fmt.Errorf("custom path %s/%s: %w", def.Namespace, def.Name, ErrPathNeedsPlugin))
 		default:
 			api.routes = append(api.routes, def)
 		}
+	}
+
+	for i := range defs.Components {
+		def := &defs.Components[i]
+		api, ok := byAPI[apiRef{def.Namespace, def.Spec.Api}]
+		if !ok {
+			errs = append(errs, fmt.Errorf("custom components %s/%s: custom API %q not found", def.Namespace, def.Name, def.Spec.Api))
+			continue
+		}
+		components, err := Components(def)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("custom components %s/%s: %w", def.Namespace, def.Name, err))
+			continue
+		}
+		api.manifest.Versions[0].OpenAPI.Components = components
 	}
 
 	apis := make([]API, 0, len(byAPI))
@@ -185,7 +199,7 @@ func BuildAPIs(defs Definitions) ([]API, []error) {
 		version := &manifest.Versions[0]
 		slices.SortFunc(version.Kinds, func(a, b app.ManifestVersionKind) int { return cmp.Compare(a.Kind, b.Kind) })
 		// After the kinds, since a route may be one of a kind's objects.
-		errs = append(errs, addRoutes(version, api.routes)...)
+		errs = append(errs, addPaths(version, api.routes)...)
 		if len(version.Kinds) == 0 && len(version.OpenAPI.Paths) == 0 {
 			continue
 		}

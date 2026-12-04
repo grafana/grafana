@@ -175,4 +175,9 @@ func requireDefinitionRolesDeclared(t *testing.T, features featuremgmt.FeatureTo
 	require.Contains(t, actions["fixed:custom.grafana.app:custom:reader"], "custom.grafana.app/customapis:get")
 	require.NotContains(t, actions["fixed:custom.grafana.app:custom:reader"], "custom.grafana.app/customapis:create")
 	require.Contains(t, actions["fixed:custom.grafana.app:custom:writer"], "custom.grafana.app/customkinds:create")
+	for _, resource := range []string{"custompaths", "customcomponents"} {
+		require.Contains(t, actions["fixed:custom.grafana.app:custom:reader"], "custom.grafana.app/"+resource+":get")
+		require.NotContains(t, actions["fixed:custom.grafana.app:custom:reader"], "custom.grafana.app/"+resource+":create")
+		require.Contains(t, actions["fixed:custom.grafana.app:custom:writer"], "custom.grafana.app/"+resource+":create")
+	}
 }

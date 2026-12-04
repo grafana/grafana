@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/grafana/grafana-app-sdk/app"
@@ -22,13 +23,21 @@ func pluginAPI(namespace, name, plugin string) *customv0alpha1.CustomAPI {
 	return api
 }
 
-func routeDef(namespace, api, route, path string, methods ...customv0alpha1.CustomRouteRouteMethod) *customv0alpha1.CustomRoute {
+func routeDef(namespace, api, route, path string, methods ...string) *customv0alpha1.CustomPath {
 	if len(methods) == 0 {
-		methods = []customv0alpha1.CustomRouteRouteMethod{customv0alpha1.CustomRouteRouteMethodGET}
+		methods = []string{"GET"}
 	}
-	return &customv0alpha1.CustomRoute{
-		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: manifests.RouteName(route, api)},
-		Spec:       customv0alpha1.CustomRouteSpec{Api: api, Path: path, Methods: methods},
+	openapi := map[string]any{}
+	for _, method := range methods {
+		openapi[strings.ToLower(method)] = map[string]any{
+			"operationId": strings.ToLower(method) + strings.ToUpper(route[:1]) + route[1:],
+			"responses":   map[string]any{"200": map[string]any{"description": "OK"}},
+		}
+	}
+
+	return &customv0alpha1.CustomPath{
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: manifests.PathName(api, manifests.Version, route)},
+		Spec:       customv0alpha1.CustomPathSpec{Api: api, Version: manifests.Version, Path: manifests.NamespacePathPrefix + path, Openapi: openapi},
 	}
 }
 
@@ -143,17 +152,17 @@ func TestValidateCustomKindAdmissionNeedsPlugin(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestValidateCustomRouteNeedsPlugin(t *testing.T) {
+func TestValidateCustomPathNeedsPlugin(t *testing.T) {
 	for name, caller := range map[string]Caller{"grafana": {Grafana: true}, "a user": {}, "a plugin": {Plugin: ownerPlugin}} {
 		t.Run(name, func(t *testing.T) {
 			v := newValidator(pluginStore(caller))
-			err := v.validateCustomRoute(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: routeDef("stacks-1", "plain", "summary", "summary")})
-			require.ErrorIs(t, err, manifests.ErrRouteNeedsPlugin)
+			err := v.validateCustomPath(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: routeDef("stacks-1", "plain", "summary", "summary")})
+			require.ErrorIs(t, err, manifests.ErrPathNeedsPlugin)
 		})
 	}
 }
 
-func TestValidateCustomRouteOwner(t *testing.T) {
+func TestValidateCustomPathOwner(t *testing.T) {
 	for name, tc := range callers {
 		t.Run(name, func(t *testing.T) {
 			v := newValidator(pluginStore(tc.caller))
@@ -163,7 +172,7 @@ func TestValidateCustomRouteOwner(t *testing.T) {
 				{Action: resource.AdmissionActionUpdate, Object: def, OldObject: def},
 				{Action: resource.AdmissionActionDelete, OldObject: def},
 			} {
-				err := v.validateCustomRoute(t.Context(), req)
+				err := v.validateCustomPath(t.Context(), req)
 				if tc.owner {
 					require.NoError(t, err, req.Action)
 				} else {
@@ -174,34 +183,31 @@ func TestValidateCustomRouteOwner(t *testing.T) {
 	}
 }
 
-func TestValidateCustomRoute(t *testing.T) {
+func TestValidateCustomPath(t *testing.T) {
 	widgets := *kindDef("stacks-1", "inventory", "Widget", "widgets")
 	summary := *routeDef("stacks-1", "inventory", "summary", "summary")
 	for name, tc := range map[string]struct {
-		route   *customv0alpha1.CustomRoute
+		route   *customv0alpha1.CustomPath
 		wantErr string
 	}{
 		"valid":            {route: routeDef("stacks-1", "inventory", "report", "report", "GET", "POST")},
 		"kind subresource": {route: routeDef("stacks-1", "inventory", "count", "widgets/{name}/count")},
 		"catch-all":        {route: routeDef("stacks-1", "inventory", "files", "files/{path}")},
 		"bad name": {
-			route:   &customv0alpha1.CustomRoute{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1", Name: "summary"}, Spec: summary.Spec},
-			wantErr: "name must be <route>.inventory",
+			route:   &customv0alpha1.CustomPath{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1", Name: "summary"}, Spec: summary.Spec},
+			wantErr: "name must be inventory.v0alpha1.<path-name>",
 		},
-		"absolute path":        {route: routeDef("stacks-1", "inventory", "abs", "/abs"), wantErr: "must be relative"},
-		"namespace parameter":  {route: routeDef("stacks-1", "inventory", "ns", "x/{namespace}"), wantErr: "can't have a namespace parameter"},
-		"duplicate method":     {route: routeDef("stacks-1", "inventory", "twice", "twice", "GET", "GET"), wantErr: "GET is listed twice"},
 		"shadows a kind":       {route: routeDef("stacks-1", "inventory", "list", "widgets"), wantErr: "shadows the widgets resource"},
 		"status subresource":   {route: routeDef("stacks-1", "inventory", "status", "widgets/{name}/status"), wantErr: "shadows the status subresource"},
 		"settings resource":    {route: routeDef("stacks-1", "inventory", "settings", "app"), wantErr: "shadows the app resource"},
 		"parameter root":       {route: routeDef("stacks-1", "inventory", "param", "{id}"), wantErr: "must start with a literal segment"},
-		"same path as another": {route: routeDef("stacks-1", "inventory", "again", "summary"), wantErr: `path "summary" is already declared`},
+		"same path as another": {route: routeDef("stacks-1", "inventory", "again", "summary"), wantErr: `path "/namespaces/{namespace}/summary" is already declared`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := pluginStore(Caller{Plugin: ownerPlugin})
 			store.kinds = []customv0alpha1.CustomKind{widgets}
-			store.routes = []customv0alpha1.CustomRoute{summary}
-			err := newValidator(store).validateCustomRoute(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: tc.route})
+			store.routes = []customv0alpha1.CustomPath{summary}
+			err := newValidator(store).validateCustomPath(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: tc.route})
 			if tc.wantErr == "" {
 				require.NoError(t, err)
 			} else {
@@ -211,22 +217,22 @@ func TestValidateCustomRoute(t *testing.T) {
 	}
 }
 
-func TestValidateCustomRouteNeedsAMethod(t *testing.T) {
+func TestValidateCustomPathNeedsAMethod(t *testing.T) {
 	route := routeDef("stacks-1", "inventory", "none", "none")
-	route.Spec.Methods = nil
-	err := newValidator(pluginStore(Caller{Plugin: ownerPlugin})).validateCustomRoute(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: route})
+	route.Spec.Openapi = nil
+	err := newValidator(pluginStore(Caller{Plugin: ownerPlugin})).validateCustomPath(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: route})
 	require.ErrorContains(t, err, "at least one method")
 }
 
-func TestValidateCustomRouteUpdate(t *testing.T) {
+func TestValidateCustomPathUpdate(t *testing.T) {
 	v := newValidator(pluginStore(Caller{Plugin: ownerPlugin}))
 	old := routeDef("stacks-1", "inventory", "summary", "summary")
 	moved := routeDef("stacks-1", "inventory", "summary", "elsewhere")
-	err := v.validateCustomRoute(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionUpdate, Object: moved, OldObject: old})
-	require.ErrorContains(t, err, "spec.api and spec.path can't be changed")
+	err := v.validateCustomPath(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionUpdate, Object: moved, OldObject: old})
+	require.ErrorContains(t, err, "spec.api, spec.version and spec.path can't be changed")
 
 	more := routeDef("stacks-1", "inventory", "summary", "summary", "GET", "POST")
-	err = v.validateCustomRoute(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionUpdate, Object: more, OldObject: old})
+	err = v.validateCustomPath(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionUpdate, Object: more, OldObject: old})
 	require.NoError(t, err, "methods can change")
 }
 
@@ -234,15 +240,15 @@ func TestValidateDeletesWithRoutes(t *testing.T) {
 	store := pluginStore(Caller{Plugin: ownerPlugin})
 	widgets := *kindDef("stacks-1", "inventory", "Widget", "widgets")
 	store.kinds = []customv0alpha1.CustomKind{widgets}
-	store.routes = []customv0alpha1.CustomRoute{*routeDef("stacks-1", "inventory", "count", "widgets/{name}/count")}
+	store.routes = []customv0alpha1.CustomPath{*routeDef("stacks-1", "inventory", "count", "widgets/{name}/count")}
 	v := newValidator(store)
 
 	err := v.validateCustomKind(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionDelete, OldObject: &widgets})
-	require.ErrorContains(t, err, "has custom routes count.inventory; delete them first")
+	require.ErrorContains(t, err, "has custom paths inventory.v0alpha1.count; delete them first")
 
 	store.kinds = nil
 	err = v.validateCustomAPI(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionDelete, OldObject: pluginAPI("stacks-1", "inventory", ownerPlugin)})
-	require.ErrorContains(t, err, "is used by custom routes count.inventory; delete them first")
+	require.ErrorContains(t, err, "is used by custom paths inventory.v0alpha1.count; delete them first")
 }
 
 func TestValidateCustomKindDeleteWithEscapedRoute(t *testing.T) {
@@ -253,18 +259,18 @@ func TestValidateCustomKindDeleteWithEscapedRoute(t *testing.T) {
 			store.kinds = []customv0alpha1.CustomKind{*widgets}
 			route := routeDef("stacks-1", "inventory", "count", path)
 			v := newValidator(store)
-			require.NoError(t, v.validateCustomRoute(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: route}))
-			store.routes = []customv0alpha1.CustomRoute{*route}
+			require.NoError(t, v.validateCustomPath(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: route}))
+			store.routes = []customv0alpha1.CustomPath{*route}
 
 			err := v.validateCustomKind(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionDelete, OldObject: widgets})
-			require.ErrorContains(t, err, "has custom routes count.inventory; delete them first")
+			require.ErrorContains(t, err, "has custom paths inventory.v0alpha1.count; delete them first")
 		})
 	}
 }
 
 func TestValidateCustomKindCannotTakeARoutePath(t *testing.T) {
 	store := pluginStore(Caller{Plugin: ownerPlugin})
-	store.routes = []customv0alpha1.CustomRoute{*routeDef("stacks-1", "inventory", "summary", "summary")}
+	store.routes = []customv0alpha1.CustomPath{*routeDef("stacks-1", "inventory", "summary", "summary")}
 	err := newValidator(store).validateCustomKind(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: kindDef("stacks-1", "inventory", "Summary", "summary")})
 	require.ErrorContains(t, err, "shadows the summary resource")
 }
@@ -273,5 +279,34 @@ func TestValidateDeletesOfMissingAPIs(t *testing.T) {
 	// A definition whose API is gone can always be cleaned up.
 	v := newValidator(&fakeStore{})
 	require.NoError(t, v.validateCustomKind(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionDelete, OldObject: kindDef("stacks-1", "gone", "Widget", "widgets")}))
-	require.NoError(t, v.validateCustomRoute(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionDelete, OldObject: routeDef("stacks-1", "gone", "summary", "summary")}))
+	require.NoError(t, v.validateCustomPath(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionDelete, OldObject: routeDef("stacks-1", "gone", "summary", "summary")}))
+}
+
+func TestValidateCustomPathOpenAPI(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(*customv0alpha1.CustomPath)
+		want   string
+	}{
+		"wrong version":                           {func(d *customv0alpha1.CustomPath) { d.Spec.Version = "v2"; d.Name = "inventory.v2.summary" }, "spec.version must be"},
+		"old name order":                          {func(d *customv0alpha1.CustomPath) { d.Name = "summary.inventory" }, "name must be inventory.v0alpha1.<path-name>"},
+		"URL in name":                             {func(d *customv0alpha1.CustomPath) { d.Name = "inventory.v0alpha1.widgets/{name}/count" }, "name must be"},
+		"namespace-relative path":                 {func(d *customv0alpha1.CustomPath) { d.Spec.Path = "summary" }, "spec.path must start with"},
+		"cluster path":                            {func(d *customv0alpha1.CustomPath) { d.Spec.Path = "/summary" }, "spec.path must start with"},
+		"fixed namespace":                         {func(d *customv0alpha1.CustomPath) { d.Spec.Path = "/namespaces/stacks-2/summary" }, "spec.path must start with"},
+		"uppercase method":                        {func(d *customv0alpha1.CustomPath) { d.Spec.Openapi["GET"] = d.Spec.Openapi["get"] }, "unsupported Path Item field"},
+		"malformed operation":                     {func(d *customv0alpha1.CustomPath) { d.Spec.Openapi["get"] = "invalid" }, "spec.openapi:"},
+		"null operation alongside a valid method": {func(d *customv0alpha1.CustomPath) { d.Spec.Openapi["post"] = nil }, "post must be an operation object"},
+		"no responses":                            {func(d *customv0alpha1.CustomPath) { d.Spec.Openapi["get"] = map[string]any{} }, "responses needs at least one response"},
+		"unsupported method":                      {func(d *customv0alpha1.CustomPath) { d.Spec.Openapi["trace"] = d.Spec.Openapi["get"] }, "method is not served"},
+		"proxy": {func(d *customv0alpha1.CustomPath) {
+			d.Spec.Openapi["get"].(map[string]any)["x-grafana-proxy"] = map[string]any{}
+		}, "proxy operations"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			def := routeDef("stacks-1", "inventory", "summary", "summary")
+			tc.change(def)
+			err := newValidator(pluginStore(Caller{Plugin: ownerPlugin})).validateCustomPath(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: def})
+			require.ErrorContains(t, err, tc.want)
+		})
+	}
 }

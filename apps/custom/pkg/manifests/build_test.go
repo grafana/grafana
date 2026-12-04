@@ -20,7 +20,7 @@ func customAPI(namespace, name, title string) customv0alpha1.CustomAPI {
 
 func kindDef(namespace, api, kind, resource string) customv0alpha1.CustomKind {
 	return customv0alpha1.CustomKind{
-		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: KindName(resource, api)},
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: KindName(api, resource)},
 		Spec: customv0alpha1.CustomKindSpec{
 			Api:      api,
 			Kind:     kind,
@@ -80,8 +80,8 @@ func TestBuild(t *testing.T) {
 	}
 
 	require.Len(t, errs, 2)
-	assert.ErrorContains(t, errs[0], `stacks-1/orphans.missing: custom API "missing" not found`)
-	assert.ErrorContains(t, errs[1], `stacks-3/strays.inventory: custom API "inventory" not found`)
+	assert.ErrorContains(t, errs[0], `stacks-1/missing.orphans: custom API "missing" not found`)
+	assert.ErrorContains(t, errs[1], `stacks-3/inventory.strays: custom API "inventory" not found`)
 }
 
 func TestBuildSkipsUnservableKinds(t *testing.T) {
@@ -113,7 +113,7 @@ func TestBuildDuplicateKind(t *testing.T) {
 		require.Len(t, got[0].Versions[0].Kinds, 1)
 		assert.Equal(t, "awidgets", got[0].Versions[0].Kinds[0].Resource)
 		require.Len(t, errs, 1)
-		assert.ErrorContains(t, errs[0], `default/widgets.inventory: kind "Widget" is already declared`)
+		assert.ErrorContains(t, errs[0], `default/inventory.widgets: kind "Widget" is already declared`)
 	}
 }
 

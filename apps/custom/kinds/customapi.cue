@@ -6,7 +6,7 @@ package kinds
 // Its name is a DNS label of at most 15 characters.
 //
 // A CustomAPI with a plugin is owned by that plugin: only the plugin's own
-// identity may write it, its CustomKinds and its CustomRoutes, and the router
+// identity may write it, its CustomKinds, CustomPaths and CustomComponents, and the router
 // sends their admission hooks and routes to the plugin.
 customAPIKind: {
 	kind:         "CustomAPI"
