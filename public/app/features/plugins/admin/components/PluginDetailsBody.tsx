@@ -13,6 +13,7 @@ import { AssistantOverview } from '../components/AssistantOverview/AssistantOver
 import { Changelog } from '../components/Changelog';
 import { PluginDetailsPanel } from '../components/PluginDetailsPanel';
 import { VersionList } from '../components/VersionList';
+import { resolveReadmeLinks } from '../helpers';
 import { usePluginConfig } from '../hooks/usePluginConfig';
 import { type CatalogPlugin, type Permission, PluginTabIds, type Screenshots } from '../types';
 
@@ -34,6 +35,17 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
   const styles = useStyles2(getStyles);
   const { value: pluginConfig, loading: pluginConfigLoading } = usePluginConfig(plugin);
   const isDatasourceConnectionsTabEnabled = useFlagDatasourceConnectionsTab();
+  const readmeSource = plugin.details?.readme;
+  const readmeHtml = useMemo(
+    () =>
+      readmeSource &&
+      resolveReadmeLinks(readmeSource, {
+        id: plugin.id,
+        hasChangelog: Boolean(plugin.details?.changelog),
+        links: plugin.details?.links,
+      }),
+    [readmeSource, plugin.id, plugin.details?.changelog, plugin.details?.links]
+  );
   const columns: Array<Column<Permission>> = useMemo(
     () => [
       {
@@ -59,7 +71,7 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
       <div
         className={styles.readme}
         dangerouslySetInnerHTML={{
-          __html: plugin.details?.readme ?? 'No plugin help or readme markdown file was found',
+          __html: readmeHtml ?? 'No plugin help or readme markdown file was found',
         }}
       />
     );

@@ -22,6 +22,7 @@ const defaultProps: Props = {
     orgId: 0,
     authLabels: ['github'],
   },
+  hasNavEntry: true,
   loadUser: jest.fn(),
   changePassword: jest.fn(),
 };
@@ -51,6 +52,13 @@ async function getTestContext(overrides: Partial<Props> = {}) {
 }
 
 describe('ChangePasswordPage', () => {
+  it('titles the page Change password when the stack has no menu entry for it', async () => {
+    await getTestContext({ hasNavEntry: false });
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Change password' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /not found/i })).not.toBeInTheDocument();
+  });
+
   it('should show loading placeholder', async () => {
     await getTestContext({ user: null });
 

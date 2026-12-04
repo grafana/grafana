@@ -1,13 +1,15 @@
 import { css } from '@emotion/css';
 import * as React from 'react';
 import { useLocation } from 'react-router-dom-v5-compat';
-import { useMedia } from 'react-use';
+import { useAsync, useMedia } from 'react-use';
 
-import { type GrafanaTheme2, type NavModelItem } from '@grafana/data';
+import { type GrafanaTheme2, type NavModelItem, type PluginMeta } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Alert, Box, Stack, TabContent, TextLink, useStyles2 } from '@grafana/ui';
+import { getBackendSrv, useAppPluginInstalled } from '@grafana/runtime';
+import { Alert, Box, LinkButton, Stack, TabContent, TextLink, useStyles2 } from '@grafana/ui';
 import { Page } from 'app/core/components/Page/Page';
 import { AppNotificationSeverity } from 'app/types/appNotifications';
+import { useSelector } from 'app/types/store';
 
 import { Loader } from '../components/Loader';
 import { PluginDetailsBody } from '../components/PluginDetailsBody';
@@ -76,10 +78,15 @@ export function PluginDetailsPage({
   }
 
   if (!plugin) {
-    return (
+    const notFound = (
       <Page navId={navId} pageNav={notFoundModel}>
         {notFoundComponent}
       </Page>
+    );
+    return notFoundNavModel ? (
+      notFound
+    ) : (
+      <InstalledAppOrNotFound pluginId={pluginId} navId={navId} notFound={notFound} />
     );
   }
 
@@ -124,6 +131,75 @@ const getStyles = (theme: GrafanaTheme2) => {
     }),
   };
 };
+
+// An installed app's name: its menu entry's, or else the name its settings give (some apps sit in the
+// menu under other entries). Fetched only for an app the catalog doesn't list.
+function useInstalledAppName(pluginId: string, enabled: boolean): string {
+  const navText = useSelector((state) => state.navIndex[`plugin-page-${pluginId}`]?.text);
+  const { value: settingsName } = useAsync(async () => {
+    if (!enabled || navText) {
+      return undefined;
+    }
+    const settings = await getBackendSrv().get<PluginMeta>(`/api/plugins/${pluginId}/settings`, undefined, undefined, {
+      showErrorAlert: false,
+    });
+    return settings.name;
+  }, [pluginId, enabled, navText]);
+  return navText ?? settingsName ?? pluginId;
+}
+
+// The catalog has no entry for this plugin. A stack can keep an installed app out of its catalog
+// (plugin_catalog_hidden_plugins), as Grafana Cloud does with its own apps: then say so and open the
+// app, instead of saying the plugin doesn't exist. Asked only here, so a listed plugin's page doesn't
+// wait on it.
+function InstalledAppOrNotFound({
+  pluginId,
+  navId,
+  notFound,
+}: {
+  pluginId: string;
+  navId: string | undefined;
+  notFound: React.ReactNode;
+}) {
+  const { loading, value: isInstalled } = useAppPluginInstalled(pluginId);
+  const appName = useInstalledAppName(pluginId, isInstalled === true);
+  if (loading) {
+    return (
+      <Page navId={navId} pageNav={{ text: '', active: true }}>
+        <Loader />
+      </Page>
+    );
+  }
+  if (!isInstalled) {
+    return notFound;
+  }
+  return (
+    <Page navId={navId} pageNav={{ text: appName, active: true }}>
+      <AppNotInCatalog pluginId={pluginId} appName={appName} />
+    </Page>
+  );
+}
+
+function AppNotInCatalog({ pluginId, appName }: { pluginId: string; appName: string }) {
+  return (
+    <Alert
+      severity="info"
+      title={t('plugins.app-not-in-catalog.title', "{{appName}} isn't listed in the plugin catalog", {
+        appName,
+      })}
+    >
+      <Stack direction="column" alignItems="flex-start" gap={2}>
+        {t(
+          'plugins.app-not-in-catalog.body',
+          "It's installed on this stack, but the catalog has no details page for it."
+        )}
+        <LinkButton href={`/a/${pluginId}`} variant="secondary">
+          {t('plugins.app-not-in-catalog.open', 'Open {{appName}}', { appName })}
+        </LinkButton>
+      </Stack>
+    </Alert>
+  );
+}
 
 function NotFoundPlugin() {
   return (

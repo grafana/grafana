@@ -909,7 +909,7 @@ export class NotebookLayoutManager
     return built.cell;
   };
 
-  /** "+" → "New from Saved Queries". Only called once a query is picked, so cancelling leaves nothing to undo. */
+  /** "+" → "New from saved queries". Only called once a query is picked, so cancelling leaves nothing to undo. */
   public addCellFromSavedQuery = async (
     index: number,
     query: DataQuery,

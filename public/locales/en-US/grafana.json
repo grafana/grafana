@@ -231,7 +231,8 @@
       "year-round-support": "24 × 7 × 365 support via"
     },
     "settings": {
-      "info-description": "These system settings are defined in grafana.ini or custom.ini (or overridden in ENV variables). To change these you currently need to restart Grafana."
+      "info-description": "These system settings are defined in grafana.ini or custom.ini (or overridden in ENV variables). To change these you currently need to restart Grafana.",
+      "title": "Settings"
     },
     "un-themed-org-row": {
       "confirmText-confirm-removal": "Confirm removal"
@@ -2329,6 +2330,10 @@
       "notes": "Notes",
       "returns": "Returns"
     },
+    "label-sources": {
+      "from-label-management": "From Label management",
+      "used-by-alert-rules": "Used by other alert rules"
+    },
     "labels-editor-modal": {
       "title-edit-labels": "Edit labels"
     },
@@ -2345,6 +2350,7 @@
     },
     "labels-sub-form": {
       "description": "Select a label key/value from the options below, or type a new one and press Enter.",
+      "label-management": "Need something else? Curate the labels everyone picks from in <2>Label management</2>.",
       "save": "Save"
     },
     "labels-without-suggestions": {
@@ -3776,6 +3782,10 @@
       "other-alertmanagers": "Other Alertmanagers",
       "title-alerting-settings": "Alerting settings"
     },
+    "silence-alternatives": {
+      "time-interval": "Need something else? A <1>time interval</1> mutes notifications on a schedule.",
+      "with-maintenance-windows": "Need something else? A <1>time interval</1> mutes notifications on a schedule, and a <3>maintenance window</3> stops SLOs from burning error budget or sending alerts during planned work."
+    },
     "silence-details": {
       "affected-alerts": "Affected alerts",
       "comment": "Comment",
@@ -3903,6 +3913,11 @@
         "title": "Notification"
       },
       "rule-definition": "Rule Definition"
+    },
+    "slack-alternatives": {
+      "assistant": "Need something else? The <1>Assistant's Slack app</1> lets your team ask Grafana Assistant from Slack.",
+      "irm": "Need something else? The <1>IRM app for Slack</1> sends on-call notifications and runs incidents in Slack.",
+      "irm-and-assistant": "Need something else? The <1>IRM app for Slack</1> sends on-call notifications and runs incidents in Slack, and the <4>Assistant's Slack app</4> lets your team ask Grafana Assistant from Slack."
     },
     "smart-alert-type-detector": {
       "data-source-managed": "Data source-managed",
@@ -4059,6 +4074,10 @@
       "add-time-interval": "New time interval",
       "save": "Save time interval",
       "saving": "Saving time interval"
+    },
+    "time-interval-alternatives": {
+      "silence": "Need something else? A <1>silence</1> mutes notifications for a set time.",
+      "with-maintenance-windows": "Need something else? A <1>silence</1> mutes notifications for a set time, and a <3>maintenance window</3> stops SLOs from burning error budget or sending alerts during planned work."
     },
     "time-interval-form": {
       "description-unique-time-interval": "A unique name for the time interval",
@@ -4229,14 +4248,6 @@
       "title-recreate": "Recreate",
       "title-unsilence": "Unsilence",
       "title-view": "View"
-    },
-    "use-combined-labels": {
-      "grouped-options": {
-        "label": {
-          "from-alerts": "From alerts",
-          "from-system": "From system"
-        }
-      }
     },
     "use-create-dropdown-menu-actions": {
       "label-delete": "Delete",
@@ -4837,9 +4848,11 @@
   },
   "bookmarks-page": {
     "empty": {
-      "message": "It looks like you haven’t created any bookmarks yet",
-      "tip": "Hover over any item in the nav menu and click on the bookmark icon to add it here."
-    }
+      "message": "It looks like you haven’t bookmarked or starred anything yet",
+      "tip": "Hover over any item in the nav menu and click on the bookmark icon, or star a dashboard or folder, to add it here."
+    },
+    "starred-dashboard": "Starred dashboard",
+    "starred-folder": "Starred folder"
   },
   "browse-dashboards": {
     "action": {
@@ -8961,6 +8974,7 @@
       "plugin-state": "Plugin state"
     },
     "data-source-read-only-message": {
+      "configured-elsewhere": "This data source was added by config, so its settings can’t be changed here. They’re managed in:",
       "title-provisioned-data-source": "Provisioned data source"
     },
     "data-source-settings-reducer": {
@@ -13511,7 +13525,7 @@
       "title": "Bookmarks"
     },
     "bookmarks-empty": {
-      "title": "Bookmark pages for them to appear here"
+      "title": "Bookmark pages or star dashboards for them to appear here"
     },
     "collector": {
       "title": "Collector"
@@ -13761,7 +13775,7 @@
       "title": "SLO"
     },
     "snapshots": {
-      "subtitle": "Interactive, publically available, point-in-time representations of dashboards and panels",
+      "subtitle": "Interactive, publicly available, point-in-time representations of dashboards and panels",
       "title": "Snapshots"
     },
     "starred": {
@@ -14015,7 +14029,7 @@
       "heading": "Heading",
       "label": "Click to add above",
       "more-visualization-options": "More visualization options",
-      "new-from-saved-queries": "New from Saved Queries",
+      "new-from-saved-queries": "New from saved queries",
       "paragraph": "Paragraph",
       "prompt": "Type to start writing — press / for blocks",
       "saved-query-no-suggestion": "No visualization found",
@@ -14390,7 +14404,7 @@
   "org": {
     "new-org-page": {
       "create": "Create",
-      "description": "Each organization contains their own dashboards, data sources, and configuration, which cannot be shared shared between organizations. While users might belong to more than one organization, multiple organizations are most frequently used in multi-tenant deployments.",
+      "description": "Each organization contains their own dashboards, data sources, and configuration, which cannot be shared between organizations. While users might belong to more than one organization, multiple organizations are most frequently used in multi-tenant deployments.",
       "label-organization-name": "Organization name",
       "placeholder-org-name": "Org name"
     },
@@ -14440,6 +14454,11 @@
       "required": "Please enter a title",
       "save-tooltip": "Save"
     }
+  },
+  "page-access-denied": {
+    "alert-title": "Access denied",
+    "permission": "You do not have permission to see this page.",
+    "title": "Access denied"
   },
   "page-fallback-loader": {
     "aria-label": "Page loading progress",
@@ -14714,8 +14733,16 @@
     }
   },
   "plugins": {
+    "app-not-in-catalog": {
+      "body": "It's installed on this stack, but the catalog has no details page for it.",
+      "open": "Open {{appName}}",
+      "title": "{{appName}} isn't listed in the plugin catalog"
+    },
     "app-root-page": {
       "access-denied": {
+        "ask-admin": "An administrator of this organization can give you access.",
+        "needs-permission": "It needs the <1>{{action}}</1> permission, which an administrator of this organization can grant.",
+        "needs-role": "It needs the {{role}} role, and yours is {{currentRole}}. An administrator of this organization can change your role.",
         "permission": "You do not have permission to see this page.",
         "title-access-denied": "Access denied"
       },
@@ -15912,7 +15939,7 @@
       "tab-overview-title": "Repository overview",
       "tab-resources": "Resources",
       "tab-resources-title": "Repository files and resources",
-      "title": "Repository Status",
+      "title": "Repository status",
       "title-queued-for-deletion": "Queued for deletion"
     },
     "repository-type-cards": {
@@ -17019,6 +17046,7 @@
       "confirmText-disable-service-account": "Disable service account",
       "placeholder-search-service-account-by-name": "Search service account by name",
       "sub-title": "Service accounts and their tokens can be used to authenticate against the Grafana API. Find out more in our <2>documentation.</2>",
+      "sub-title-cloud-access-policies": "To send metrics, logs, traces or profiles to Grafana Cloud, use <2>Cloud access policies</2> instead.",
       "title-delete-service-account": "Delete service account",
       "title-disable-service-account": "Disable service account"
     },

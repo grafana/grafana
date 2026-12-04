@@ -27,6 +27,7 @@ import { OnCallIntegrationType } from '../grafanaAppReceivers/onCall/useOnCallIn
 
 import { ChannelOptions } from './ChannelOptions';
 import { CollapsibleSection } from './CollapsibleSection';
+import { SlackAlternatives } from './SlackAlternatives';
 import { type Notifier } from './notifiers';
 
 interface Props<R extends ChannelValues> {
@@ -337,6 +338,7 @@ export function ChannelSubForm<R extends ChannelValues>({
         </Stack>
         {notifier && (
           <Box width="100%" maxWidth={67}>
+            {selectedType === 'slack' && <SlackAlternatives />}
             {showTelegramWarning && (
               <Alert
                 title={t(

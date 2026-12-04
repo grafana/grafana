@@ -60,7 +60,7 @@ interface Props {
   dropIndicator?: NotebookCellDropIndicator;
   /** Forwarded to this cell's add button, which passes this cell's own `index` — an insert above it. */
   onAdd?: (type: NotebookBlockType, index: number) => void;
-  /** "New from Saved Queries": forwarded to this cell's add button, offset the same way as `onAdd`. */
+  /** "New from saved queries": forwarded to this cell's add button, offset the same way as `onAdd`. */
   onAddSavedQuery?: (index: number) => void;
   /**
    * Supplied by the layout, which owns the cells list. Optional so the frame stays renderable on its
