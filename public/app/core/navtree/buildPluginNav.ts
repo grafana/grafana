@@ -160,10 +160,7 @@ interface CollectedIncludes {
   appUrl: string;
   pending: PendingInclude[];
   standalonePages: StandalonePage[];
-  /**
-   * The section shell placing this app would create. Judged before nesting, so
-   * an app whose every page nests away still counts.
-   */
+  /** The section shell placing this app is sure to create */
   createsSection?: string;
 }
 
@@ -289,9 +286,14 @@ function collectIncludes(app: AppPluginConfig): CollectedIncludes {
     pending.push({ link, isPage: true });
   }
 
+  // Only an item outside the app's relocated pages is sure to stay with the app.
+  // Guessing low just keeps a page from nesting; guessing high would lose it.
+  const relocatedPaths = standalonePages.map(({ link }) => cleanNavUrl(link.url));
+  const keepsAnItem = pending.some(
+    ({ link }) => !relocatedPaths.some((parent) => isPathAncestor(parent, cleanNavUrl(link.url)))
+  );
   const sectionId = navConfig?.sectionId ?? NavID.apps;
-  const createsSection =
-    !navConfig?.hidden && pending.length > 0 && PLUGIN_SECTION_SHELLS[sectionId] ? sectionId : undefined;
+  const createsSection = !navConfig?.hidden && keepsAnItem && PLUGIN_SECTION_SHELLS[sectionId] ? sectionId : undefined;
 
   return { appUrl, pending, standalonePages, createsSection };
 }
@@ -341,9 +343,7 @@ function nearestAncestorByPath(link: NavModelItem, candidates: NavModelItem[]): 
       continue;
     }
     const parent = cleanNavUrl(candidate.url);
-    // Segment boundaries only, so /settings does not capture /settings-advanced
-    // An include path that cleans to nothing is no ancestor of anything
-    if (!parent || parent === child || !child.startsWith(`${parent}/`)) {
+    if (!isPathAncestor(parent, child)) {
       continue;
     }
     if (!best || parent.length > cleanNavUrl(best.url).length) {
@@ -351,6 +351,12 @@ function nearestAncestorByPath(link: NavModelItem, candidates: NavModelItem[]): 
     }
   }
   return best;
+}
+
+/** Segment boundaries only, so /settings is not an ancestor of /settings-advanced */
+function isPathAncestor(parent: string, child: string): boolean {
+  // An include path that cleans to nothing is no ancestor of anything
+  return Boolean(parent) && child.startsWith(`${parent}/`);
 }
 
 /** Strips query, fragment and trailing slash so urls compare on segment boundaries */

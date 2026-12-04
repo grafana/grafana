@@ -876,6 +876,32 @@ describe('applyPluginNav', () => {
       expect(findById(merged, 'plugin-page-some-app')).toBeUndefined();
     });
 
+    // The app is the only one building Observability. Were Lab to nest under the
+    // relocated Pages, the app would be left empty, never build the section, and
+    // Pages and Lab would both be lost.
+    it('does not nest under a relocated page whose section only its own emptied app would build', () => {
+      nesting(true);
+      jest
+        .spyOn(appNavConfig, 'appNavConfigFor')
+        .mockImplementation((appId) =>
+          appId === 'some-app' ? { sectionId: NavID.observability, sortWeight: 0 } : undefined
+        );
+      jest
+        .spyOn(appNavConfig, 'appNavPathConfigFor')
+        .mockImplementation((includePath) =>
+          includePath === '/a/some-app/pages' ? { sectionId: NavID.observability, sortWeight: 0 } : undefined
+        );
+
+      const merged = merge(
+        app('some-app', 'Some app', [page('Pages', '/a/some-app/pages'), page('Lab', '/a/some-app/pages/lab')])
+      );
+
+      expect(childTexts(merged, 'some-app')).toEqual(['Lab']);
+      expect(ids(findById(merged, NavID.observability)?.children ?? [])).toEqual(
+        expect.arrayContaining(['plugin-page-some-app', 'standalone-plugin-page-/a/some-app/pages'])
+      );
+    });
+
     it('does not repeat the default nav page under an ancestor', () => {
       nesting(true);
 
