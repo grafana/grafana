@@ -580,4 +580,85 @@ describe('SearchResultsTable', () => {
     expect(await screen.findByText('Dashboard')).toBeInTheDocument();
     expect(screen.getByText('Folder')).toBeInTheDocument();
   });
+
+  describe('when a row has no UID', () => {
+    /** One dashboard row per UID. A row with no UID stands for a panel, or for a placeholder of a search still loading. */
+    function rowsOf(uids: Array<string | null>, overrides: Partial<QueryResponse> = {}): QueryResponse {
+      const frame = toDataFrame({
+        fields: [
+          { name: 'kind', values: uids.map(() => 'dashboard') },
+          { name: 'uid', values: uids },
+          { name: 'name', values: uids.map((uid) => uid ?? '') },
+          { name: 'url', values: uids.map(() => '/d/dash') },
+          { name: 'tags', type: FieldType.other, values: uids.map(() => []) },
+          { name: 'location', values: uids.map(() => '') },
+        ],
+      });
+      const [dataFrame] = applyFieldOverrides({
+        data: [frame],
+        fieldConfig: { defaults: {}, overrides: [] },
+        replaceVariables: (value) => value,
+        theme: createTheme(),
+      });
+
+      return {
+        view: new DataFrameView<DashboardQueryResult>(dataFrame),
+        totalRows: frame.length,
+        isItemLoaded: () => true,
+        loadMoreItems: jest.fn(),
+        ...overrides,
+      };
+    }
+
+    it('selects only the rows that have a UID from the header checkbox', async () => {
+      const toggle = jest.fn();
+      render(
+        <SearchResultsTable
+          response={rowsOf(['dash', null])}
+          selection={{ ...mockSelection, isSelected: () => false, toggle }}
+          onTagSelected={mockOnTagSelected}
+          keyboardEvents={mockKeyboardEvents}
+          height={1000}
+          width={1000}
+        />
+      );
+
+      await userEvent.click((await screen.findAllByRole('checkbox'))[0]);
+
+      expect(toggle.mock.calls).toEqual([['dashboard', 'dash']]);
+    });
+
+    it('shows the header checkbox as checked once every row that has a UID is selected', async () => {
+      render(
+        <SearchResultsTable
+          response={rowsOf(['dash', null])}
+          selection={{ ...mockSelection, isSelected: (kind, uid) => kind === '*' || uid === 'dash' }}
+          onTagSelected={mockOnTagSelected}
+          keyboardEvents={mockKeyboardEvents}
+          height={1000}
+          width={1000}
+        />
+      );
+
+      expect((await screen.findAllByRole('checkbox'))[0]).toBeChecked();
+    });
+
+    it('skips a row that has no UID when it selects rows as they load', async () => {
+      const toggle = jest.fn();
+      render(
+        <SearchResultsTable
+          response={rowsOf(['dash', null], { isItemLoaded: () => false, loadMoreItems: async () => {} })}
+          // Answers yes only to the probe that makes the table select rows as they load
+          selection={{ ...mockSelection, isSelected: (kind) => kind === '*', toggle }}
+          onTagSelected={mockOnTagSelected}
+          keyboardEvents={mockKeyboardEvents}
+          height={1000}
+          width={1000}
+        />
+      );
+
+      await waitFor(() => expect(toggle).toHaveBeenCalledWith('dashboard', 'dash'));
+      expect(toggle).not.toHaveBeenCalledWith('dashboard', null);
+    });
+  });
 });
