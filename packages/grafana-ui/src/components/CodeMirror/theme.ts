@@ -15,9 +15,8 @@ export function createCodeEditorTheme(theme: GrafanaTheme2, overrides?: CodeMirr
   const buttonHover = button['&:hover'];
   const checkbox = theme.components.checkbox;
   const visualRefresh = theme.flags.visualDesignRefresh;
-  const selectionState = EditorView.editorAttributes.compute(
-    ['selection'],
-    (state): Record<string, string> => (state.selection.main.empty ? {} : { class: 'cm-hasSelection' })
+  const selectionState = EditorView.editorAttributes.compute(['selection'], (state): Record<string, string> =>
+    state.selection.main.empty ? {} : { class: 'cm-hasSelection' }
   );
   const editorTheme = createViewTheme(
     {
