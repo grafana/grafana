@@ -17451,6 +17451,8 @@
     },
     "description-color-palette": "Colors used for thresholds and value mappings",
     "description-graph-mode": "Stat panel graph / sparkline mode",
+    "description-label-text": "Replaces the name from the data. Leave empty to use the name.",
+    "description-show-label": "Show the name above the value",
     "description-text-mode": "Control if name and value is displayed or just name",
     "graph-mode": {
       "options": {
@@ -17471,7 +17473,9 @@
     "name-comparison-value": "Comparison value",
     "name-fixed-color": "Fixed color",
     "name-graph-mode": "Graph mode",
+    "name-label-text": "Label text",
     "name-layout": "Layout",
+    "name-show-label": "Show label",
     "name-show-percent-change": "Show percent change",
     "name-size": "Size",
     "name-text-alignment": "Text alignment",
@@ -17483,6 +17487,7 @@
       "label-same-as-value": "Same as Value",
       "label-standard": "Standard"
     },
+    "placeholder-label-text": "From data",
     "presets": {
       "horizontal-threshold-value": "Horizontal threshold value",
       "horizontal-threshold-value-desc": "Horizontal, value color from thresholds, no sparkline",

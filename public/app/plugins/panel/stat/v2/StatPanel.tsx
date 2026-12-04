@@ -25,6 +25,7 @@ import { ComparisonBadge } from './comparison/ComparisonBadge';
 import { getComparisonContent, resolveComparison } from './comparison/comparison';
 import { getComparisonColor, getComparisonLabels } from './comparison/comparisonLabels';
 import { getComparisonInput } from './comparison/getComparisonInput';
+import { resolveLabel } from './label';
 import { StatLayout } from './layout/StatLayout';
 import { getSeriesLayout } from './layout/seriesLayout';
 import { resolveLayout, resolveSize } from './layout/typeSpec';
@@ -71,7 +72,7 @@ export const StatPanel = memo(
 
         return (
           <StatLayout
-            value={value.display}
+            value={{ ...value.display, title: resolveLabel(options, value.display.title, replaceVariables) }}
             size={size}
             format={series.format}
             chartPlacement={series.chartPlacement}
@@ -113,7 +114,7 @@ export const StatPanel = memo(
           />
         );
       },
-      [options, theme, timeZone, timeRange, experimentalPalettes]
+      [options, theme, timeZone, timeRange, experimentalPalettes, replaceVariables]
     );
 
     const renderValue = useCallback(
