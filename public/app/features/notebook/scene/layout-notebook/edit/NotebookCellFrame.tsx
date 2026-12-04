@@ -90,6 +90,12 @@ interface Props {
    * own to ask.
    */
   onNavigate?: (direction: 'up' | 'down') => void;
+  /**
+   * Backspace on an empty editor. The editor decides whether its document is empty (it knows the
+   * live caret and text before the next React render); the layout decides which cell gets the caret
+   * once the empty one is gone.
+   */
+  onBackspace?: () => void;
 }
 
 /**
@@ -134,6 +140,7 @@ export function NotebookCellFrame({
   onAdvance,
   onFocusRequest,
   onNavigate,
+  onBackspace,
 }: Props) {
   const styles = useStyles2(getStyles);
   // Every cell with comments shows its box, so the cell says which comments are its own: lightly while it
@@ -318,6 +325,7 @@ export function NotebookCellFrame({
               onAdvance={onAdvance}
               onFocusRequest={onFocusRequest}
               onNavigate={onNavigate}
+              onBackspace={onBackspace}
               onDuplicate={onDuplicate}
               onDelete={onDelete}
             />
