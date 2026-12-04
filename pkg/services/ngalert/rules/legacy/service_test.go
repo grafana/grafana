@@ -121,6 +121,41 @@ func TestUpdateAlertRulePersistencePreconditions(t *testing.T) {
 	})
 }
 
+// rejectWithRuleUID rejects the rule, reporting the UID it was given.
+type rejectWithRuleUID struct{}
+
+func (rejectWithRuleUID) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, _ utils.ManagerProperties) error {
+	return &models.RuleRejection{
+		Message: "rejected",
+		Details: []models.RuleRejectionDetail{{Index: 0, RuleUID: rules[0].UID, Title: rules[0].Title}},
+	}
+}
+
+func TestCreateAlertRuleRejectionRuleUID(t *testing.T) {
+	create := func(t *testing.T, uid string) *models.RuleRejection {
+		t.Helper()
+		store := fakes.NewRuleStore(t)
+		service := &legacyRuleService{
+			ruleStore: store, provenanceStore: fakes.NewFakeProvisioningStore(),
+			xact: store, authz: fakeUpdateAuthz{}, ruleValidator: rejectWithRuleUID{},
+		}
+		rule := models.RuleGen.With(models.RuleGen.WithUID(uid)).Generate()
+		_, err := service.CreateAlertRule(t.Context(), &user.SignedInUser{OrgID: rule.OrgID}, rule, utils.ManagerProperties{}, false)
+		var rejection *models.RuleRejection
+		require.ErrorAs(t, err, &rejection)
+		require.Len(t, rejection.Details, 1)
+		return rejection
+	}
+
+	t.Run("a generated UID is not returned", func(t *testing.T) {
+		require.Empty(t, create(t, "").Details[0].RuleUID)
+	})
+
+	t.Run("a client-supplied UID is kept", func(t *testing.T) {
+		require.Equal(t, "client-uid", create(t, "client-uid").Details[0].RuleUID)
+	})
+}
+
 func TestListAlertRules(t *testing.T) {
 	orgID := rand.Int63()
 	u := &user.SignedInUser{OrgID: orgID}

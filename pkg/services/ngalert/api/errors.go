@@ -55,7 +55,7 @@ func errorToResponse(err error) response.Response {
 	}
 	var rejection *models.RuleRejection
 	if errors.As(err, &rejection) {
-		return validationErrResp(err, "")
+		return validationErrResp(err)
 	}
 	return ErrResp(http.StatusInternalServerError, err, "")
 }

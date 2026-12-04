@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
@@ -452,7 +451,7 @@ func (service *AlertRuleService) ReplaceRuleGroup(ctx context.Context, user iden
 		}
 	}
 
-	delta, positions, err := service.calcDelta(ctx, user, group)
+	delta, submitted, err := service.calcDelta(ctx, user, group)
 	if err != nil {
 		return err
 	}
@@ -493,7 +492,12 @@ func (service *AlertRuleService) ReplaceRuleGroup(ctx context.Context, user iden
 		}
 	}
 
-	return service.persistDelta(ctx, user, delta, positions, manager, versionMessage)
+	// Group replace does not flow through CreateAlertRule/UpdateAlertRule.
+	if err := service.validateRuleMutations(ctx, submitted, manager); err != nil {
+		return err
+	}
+
+	return service.persistDelta(ctx, user, delta, manager, versionMessage)
 }
 
 func (service *AlertRuleService) ReplaceRuleGroups(ctx context.Context, user identity.Requester, groups []*models.AlertRuleGroup, manager utils.ManagerProperties, versionMessage string) error {
@@ -540,7 +544,7 @@ func (service *AlertRuleService) DeleteRuleGroups(ctx context.Context, user iden
 					return err
 				}
 			}
-			err = service.persistDelta(ctx, user, delta, nil, manager, "") // Message not used for deletes.
+			err = service.persistDelta(ctx, user, delta, manager, "") // Message not used for deletes.
 			if err != nil {
 				return err
 			}
@@ -549,27 +553,8 @@ func (service *AlertRuleService) DeleteRuleGroups(ctx context.Context, user iden
 	})
 }
 
-// requestPositions maps submitted rules to their position in the request.
-type requestPositions struct {
-	byUID  map[string]int
-	byRule map[*models.AlertRule]int
-}
-
-// of returns the request position of a rule, or -1 if the request did not contain it.
-func (p *requestPositions) of(rule *models.AlertRule) int {
-	if p == nil {
-		return -1
-	}
-	if i, ok := p.byUID[rule.UID]; ok && rule.UID != "" {
-		return i
-	}
-	if i, ok := p.byRule[rule]; ok {
-		return i
-	}
-	return -1
-}
-
-func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Requester, group models.AlertRuleGroup) (*ngrulesvc.GroupDelta, *requestPositions, error) {
+func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Requester, group models.AlertRuleGroup) (*ngrulesvc.GroupDelta, []*models.AlertRule, error) {
+	sent := group.Rules != nil
 	// If the provided request did not provide the rules list at all, treat it as though it does not wish to change rules.
 	// This is done for backwards compatibility. Requests which specify only the interval must update only the interval.
 	if group.Rules == nil {
@@ -600,53 +585,29 @@ func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Re
 		RuleGroup:    group.Title,
 	}
 	rules := make([]*models.AlertRuleWithOptionals, 0, len(group.Rules))
-	// Where each submitted rule sits in the request, for reporting rejections.
-	positions := &requestPositions{
-		byUID:  make(map[string]int, len(group.Rules)),
-		byRule: make(map[*models.AlertRule]int, len(group.Rules)),
-	}
+	submitted := make([]*models.AlertRule, 0, len(group.Rules))
 	group = *syncGroupRuleFields(&group, user.GetOrgID())
 	for i := range group.Rules {
 		if err := group.Rules[i].SetDashboardAndPanelFromAnnotations(); err != nil {
 			return nil, nil, err
 		}
 		rules = append(rules, &models.AlertRuleWithOptionals{AlertRule: group.Rules[i], HasPause: true})
-		positions.byRule[&rules[len(rules)-1].AlertRule] = i
-		if group.Rules[i].UID != "" {
-			positions.byUID[group.Rules[i].UID] = i
-		}
+		submitted = append(submitted, &rules[len(rules)-1].AlertRule)
 	}
 	delta, err := service.ruleStore.CalculateChanges(ctx, key, rules)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to calculate diff for alert rules: %w", err)
 	}
 
+	if !sent {
+		// Rules read from the store were not sent by the client.
+		submitted = nil
+	}
 	// Refresh all calculated fields across all rules.
-	return ngrulesvc.UpdateCalculatedRuleFields(delta), positions, nil
+	return ngrulesvc.UpdateCalculatedRuleFields(delta), submitted, nil
 }
 
-func (service *AlertRuleService) persistDelta(ctx context.Context, user identity.Requester, delta *ngrulesvc.GroupDelta, positions *requestPositions, manager utils.ManagerProperties, versionMessage string) error {
-	// Group replace does not flow through CreateAlertRule/UpdateAlertRule.
-	mutated := make([]*models.AlertRule, 0, len(delta.New)+len(delta.Update))
-	mutated = append(mutated, delta.New...)
-	for _, update := range delta.Update {
-		mutated = append(mutated, update.New)
-	}
-	if positions != nil {
-		// Skip rules the client did not send, such as siblings only re-indexed.
-		mutated = slices.DeleteFunc(mutated, func(r *models.AlertRule) bool { return positions.of(r) < 0 })
-	}
-	if err := service.validateRuleMutations(ctx, mutated, manager); err != nil {
-		var rejection *models.RuleRejection
-		if errors.As(err, &rejection) {
-			// The validator indexes the rules as it got them, which is not the request order.
-			for i, detail := range rejection.Details {
-				rejection.Details[i].Index = positions.of(mutated[detail.Index])
-			}
-		}
-		return err
-	}
-
+func (service *AlertRuleService) persistDelta(ctx context.Context, user identity.Requester, delta *ngrulesvc.GroupDelta, manager utils.ManagerProperties, versionMessage string) error {
 	return service.xact.InTransaction(ctx, func(ctx context.Context) error {
 		// Delete first as this could prevent future unique constraint violations.
 		if len(delta.Delete) > 0 {

@@ -162,28 +162,23 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 		assert.Equal(t, [][]string{{replacement.Title}}, validator.batches)
 	})
 
-	t.Run("ReplaceRuleGroup sends added and updated rules as a single batch", func(t *testing.T) {
+	t.Run("ReplaceRuleGroup with an interval-only change validates nothing", func(t *testing.T) {
 		service, validator := initWithData(t)
-		updated := models.CopyRule(stored[0])
-		updated.Title = updated.Title + "_updated"
-		added := gen.With(gen.WithGroupKey(groupKey), gen.WithIntervalSeconds(30)).Generate()
-		added.UID = ""
 		group := models.AlertRuleGroup{
 			Title:      groupKey.RuleGroup,
 			FolderUID:  groupKey.NamespaceUID,
-			Interval:   30,
+			Interval:   60,
 			Provenance: models.ProvenanceAPI,
-			Rules:      []models.AlertRule{*updated, added},
+			Rules:      nil,
 		}
 
 		err := service.ReplaceRuleGroup(t.Context(), u, group, manager, "")
 
 		require.NoError(t, err)
-		require.Len(t, validator.batches, 1)
-		assert.ElementsMatch(t, []string{updated.Title, added.Title}, validator.batches[0])
+		assert.Empty(t, validator.batches)
 	})
 
-	t.Run("ReplaceRuleGroup reports a rejection by request position", func(t *testing.T) {
+	t.Run("ReplaceRuleGroup validates the rules of the request, in request order", func(t *testing.T) {
 		service, _ := initWithData(t)
 		service.ruleValidator = rejectEveryRule{}
 		updated := models.CopyRule(stored[0])
@@ -202,14 +197,13 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 
 		var rejection *models.RuleRejection
 		require.ErrorAs(t, err, &rejection)
-		// The validator got the added rule first, but the request had it second.
 		assert.Equal(t, []models.RuleRejectionDetail{
-			{Index: 1, Title: added.Title},
 			{Index: 0, RuleUID: updated.UID, Title: updated.Title},
+			{Index: 1, Title: added.Title},
 		}, rejection.Details)
 	})
 
-	t.Run("ReplaceRuleGroup validates only the rules of the request, an unchanged one included", func(t *testing.T) {
+	t.Run("ReplaceRuleGroup does not validate a rule that was only re-indexed", func(t *testing.T) {
 		service, ruleStore, provenanceStore, ac := initService(t)
 		g1 := models.GenerateGroupKey(orgID)
 		g2 := models.AlertRuleGroupKey{OrgID: orgID, NamespaceUID: g1.NamespaceUID, RuleGroup: "other_group"}
@@ -236,7 +230,7 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 
 		var rejection *models.RuleRejection
 		require.ErrorAs(t, err, &rejection)
-		assert.ElementsMatch(t, []models.RuleRejectionDetail{
+		assert.Equal(t, []models.RuleRejectionDetail{
 			{Index: 0, RuleUID: y.UID, Title: y.Title},
 			{Index: 1, RuleUID: x.UID, Title: x.Title},
 		}, rejection.Details)
