@@ -22,6 +22,7 @@ import { BarGaugeDisplayMode, TableCellBackgroundDisplayMode, TableCellHeight } 
 
 import { TableCellDisplayMode, type TableCellOptions } from '../types';
 
+import { buildCellHeightMeasurers } from './cellHeightMeasurers';
 import { COLUMN, FIRST_COLUMN_CLASS, LAST_COLUMN_CLASS, NESTED_ROW_CLASS, STRIPED_ROW_CLASS, TABLE } from './constants';
 import { getJustifyContent } from './styles';
 import { type GetActionsFunctionLocal, type MeasureCellHeightEntry, type TableColumn, type TableRow } from './types';
@@ -51,6 +52,7 @@ import {
   getDisplayName,
   getHeaderAffordanceWidth,
   getPillCellHeightMeasurer,
+  getPillTypographyContext,
   getRowHeight,
   getTextHeightEstimator,
   getTextHeightMeasurerFromUwrapCount,
@@ -1387,6 +1389,20 @@ describe('TableNG utils', () => {
       const measurer = getDataLinksHeightMeasurer();
       expect(measurer('my value', 100, field, 0, 20)).toBe(40);
     });
+  });
+
+  it('rebuilds pill typography when font size or table typography changes', () => {
+    const body = createTypographyContext(14, 'sans-serif', 0.15);
+    const first = getPillTypographyContext(body, 12);
+    expect(getPillTypographyContext(body, 12)).toBe(first);
+    const larger = getPillTypographyContext(body, 16);
+    expect(larger).not.toBe(first);
+    expect(larger.ctx.font).toBe('16px sans-serif');
+    const changedBody = createTypographyContext(14, 'serif', 0.5);
+    const changed = getPillTypographyContext(changedBody, 16);
+    expect(changed).not.toBe(larger);
+    expect(changed.ctx.font).toBe('16px serif');
+    expect(changed.ctx.letterSpacing).toBe('0.5px');
   });
 
   describe('getPillCellHeightMeasurer', () => {
@@ -2806,6 +2822,24 @@ describe('TableNG utils', () => {
             theme: pillTheme,
           })
         ).toEqual([refresh ? 89 : 85]);
+      });
+
+      it('shares one pill canvas across columns, resizes, and row-height builders', () => {
+        const typographyCtx = makeTypographyCtx();
+        const headerTypographyCtx = makeTypographyCtx();
+        const fields = [pillField('a', [['one', 'two']]), pillField('b', [['three']])];
+        fields.forEach((field) => {
+          field.config.custom.wrapText = true;
+        });
+        const createElement = jest.spyOn(document, 'createElement');
+        const options = { typographyCtx, headerTypographyCtx, theme };
+
+        computeContentAwareColWidths(fields, 400, options);
+        buildCellHeightMeasurers(fields, typographyCtx, theme);
+        computeContentAwareColWidths(fields, 300, options);
+        buildCellHeightMeasurers(fields.slice(1), typographyCtx, theme);
+
+        expect(createElement.mock.calls.filter(([tag]) => tag === 'canvas')).toHaveLength(1);
       });
 
       it('uses the active theme to measure pill padding', () => {

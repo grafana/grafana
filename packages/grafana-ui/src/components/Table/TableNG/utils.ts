@@ -323,6 +323,23 @@ export const getPillMetrics = (theme?: GrafanaTheme2) => {
   };
 };
 
+const pillTypographyContexts = new WeakMap<TypographyCtx, { fontSize: number; context: TypographyCtx }>();
+
+/**
+ * Share one lazy pill context across width and height measurement for the lifetime of the table's
+ * memoized typography context. Weak keys let unmounted tables release their canvases.
+ */
+export function getPillTypographyContext(typographyCtx: TypographyCtx, fontSize: number): TypographyCtx {
+  const cached = pillTypographyContexts.get(typographyCtx);
+  if (cached?.fontSize === fontSize) {
+    return cached.context;
+  }
+
+  const context = createTypographyContext(fontSize, typographyCtx.fontFamily, typographyCtx.letterSpacing);
+  pillTypographyContexts.set(typographyCtx, { fontSize, context });
+  return context;
+}
+
 // Fuzzy chrome estimates for the other inline-run cell types (see measureInlineRunWidth). Used only
 // for auto-width sizing, so approximate values that slightly over-reserve are fine.
 const LINK_SPACING = 8; // paddingInline (~4px each side) when data links sit inline
@@ -1412,7 +1429,7 @@ const measureImageColWidth: MeasureColWidth = () => COLUMN.IMAGE_WIDTH;
 
 const measurePillColWidth: MeasureColWidth = (field, sampleSize, { typographyCtx, theme }) => {
   const { fontSize, spacing, gap } = getPillMetrics(theme);
-  const pillTypographyCtx = createTypographyContext(fontSize, typographyCtx.fontFamily, typographyCtx.letterSpacing);
+  const pillTypographyCtx = getPillTypographyContext(typographyCtx, fontSize);
   return (
     measureInlineRunWidth(
       sampleIndices(field.values.length, sampleSize),
