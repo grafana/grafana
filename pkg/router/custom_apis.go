@@ -1,0 +1,497 @@
+package router
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	authlibtypes "github.com/grafana/authlib/types"
+	"github.com/grafana/dskit/services"
+	lru "github.com/hashicorp/golang-lru/v2"
+	"golang.org/x/sync/singleflight"
+	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/endpoints/request"
+
+	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-app-sdk/logging"
+	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	"github.com/grafana/grafana-app-sdk/resource"
+
+	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
+	"github.com/grafana/grafana/apps/custom/pkg/manifests"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/plugins"
+	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"github.com/grafana/grafana/pkg/util/errhttp"
+)
+
+const (
+	// customAPIsEnabledKey turns on serving the runtime API groups the
+	// custom.grafana.app app declares: [router] custom_apis_enabled.
+	customAPIsEnabledKey = "custom_apis_enabled"
+	// customAPIsTTLKey is how long a namespace's groups are read from
+	// storage before they are read again: [router] custom_apis_ttl.
+	customAPIsTTLKey = "custom_apis_ttl"
+
+	defaultCustomAPIsTTL = 30 * time.Second
+	// customAPIsNamespaces is how many namespaces' groups are cached.
+	customAPIsNamespaces = 10000
+	// customAPIsPageSize is the page size of the definitions read.
+	customAPIsPageSize = 500
+
+	// customAPIPluginID is the plugin ID every runtime group is served under.
+	// The groups have no plugin, and one ID keeps the plugin_id metric label
+	// bounded.
+	customAPIPluginID = "custom"
+)
+
+// storedCustomAPIs serves the runtime API groups that CustomAPI and CustomKind
+// objects declare, <name>.<namespace>.x.grafana.app. A namespace's groups are
+// read from unified storage when one of its callers needs them, and cached
+// for a TTL, so nothing holds every namespace's groups.
+type storedCustomAPIs struct {
+	deps PluginDependencies
+	ttl  time.Duration
+	now  func() time.Time
+	// read reads a namespace's definitions. It is readStoredDefinitions,
+	// replaced in tests.
+	read func(ctx context.Context, namespace string) ([]customv0alpha1.CustomAPI, []customv0alpha1.CustomKind, error)
+
+	cache    *lru.Cache[string, *storedNamespace]
+	reads    singleflight.Group
+	onChange func(context.Context, string, []Backend)
+}
+
+// storedNamespace is one namespace's groups, as last read.
+type storedNamespace struct {
+	backends   []Backend
+	readAt     time.Time
+	refreshing atomic.Bool
+	retryAt    atomic.Int64
+}
+
+var (
+	_ CustomAPIs         = (*storedCustomAPIs)(nil)
+	_ customAPISnapshots = (*storedCustomAPIs)(nil)
+)
+
+func newStoredCustomAPIs(deps PluginDependencies, ttl time.Duration) (*storedCustomAPIs, error) {
+	cache, err := lru.New[string, *storedNamespace](customAPIsNamespaces)
+	if err != nil {
+		return nil, err
+	}
+	// The groups have no plugin settings for the legacy app-access check.
+	// The router has authenticated the caller, and the kind authorizer and
+	// storage decide the rest.
+	deps.AccessControl = pluginManifestAccessControl{}
+	c := &storedCustomAPIs{deps: deps, ttl: ttl, now: time.Now, cache: cache}
+	c.read = c.readStoredDefinitions
+	return c, nil
+}
+
+// Namespace owns every name ending in manifests.GroupSuffix, so a malformed
+// one is a 404 here rather than an unregistered group.
+func (c *storedCustomAPIs) Namespace(group string) (string, bool) {
+	if !strings.HasSuffix(group, manifests.GroupSuffix) {
+		return "", false
+	}
+	_, namespace, _ := manifests.ParseGroupName(group)
+	return namespace, true
+}
+
+func (c *storedCustomAPIs) MetricGroup() string { return customv0alpha1.APIGroup }
+
+func (c *storedCustomAPIs) SetOnChange(observer func(context.Context, string, []Backend)) {
+	c.onChange = observer
+}
+
+func (c *storedCustomAPIs) IsCurrent(namespace, group, key string) bool {
+	entry, ok := c.cache.Peek(namespace)
+	if !ok {
+		return false
+	}
+	// Build sorts manifests by group, and refresh preserves that order.
+	i, found := slices.BinarySearchFunc(entry.backends, group, func(b Backend, group string) int {
+		return strings.Compare(b.Group().Name, group)
+	})
+	return found && entry.backends[i].Key() == key
+}
+
+// Backends returns namespace's groups. A result older than the TTL is
+// refreshed in the background while it keeps being served; a failed refresh
+// keeps it. Without one, the caller waits for the read.
+func (c *storedCustomAPIs) Backends(ctx context.Context, namespace string) ([]Backend, error) {
+	cached, ok := c.cache.Get(namespace)
+	if ok {
+		c.refreshCached(ctx, namespace, cached)
+		return cached.backends, nil
+	}
+	v, err, _ := c.reads.Do(namespace, func() (any, error) {
+		return c.refresh(context.WithoutCancel(ctx), namespace)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(*storedNamespace).backends, nil
+}
+
+// refreshCached starts at most one background waiter per cached snapshot. Failed
+// reads wait a TTL before retrying, so an outage cannot turn request rate into
+// storage read and log volume.
+func (c *storedCustomAPIs) refreshCached(ctx context.Context, namespace string, cached *storedNamespace) {
+	now := c.now()
+	if now.Sub(cached.readAt) < c.ttl || now.UnixNano() < cached.retryAt.Load() || !cached.refreshing.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer cached.refreshing.Store(false)
+		_, err, _ := c.reads.Do(namespace, func() (any, error) {
+			// A previous refresh may have finished since this caller read the cache.
+			if latest, ok := c.cache.Peek(namespace); ok && (latest != cached || c.now().UnixNano() < cached.retryAt.Load()) {
+				return latest, nil
+			}
+			return c.refresh(context.WithoutCancel(ctx), namespace)
+		})
+		if err != nil {
+			cached.retryAt.Store(c.now().Add(c.ttl).UnixNano())
+			logging.FromContext(ctx).Warn("router: could not refresh a namespace's custom APIs, serving the last ones read", "namespace", namespace, "err", err)
+		}
+	}()
+}
+
+// refresh reads namespace's definitions and caches its groups.
+func (c *storedCustomAPIs) refresh(ctx context.Context, namespace string) (*storedNamespace, error) {
+	apis, kinds, err := c.read(ctx, namespace)
+	if err != nil {
+		return nil, err
+	}
+	built, errs := manifests.Build(apis, kinds)
+	for _, err := range errs {
+		logging.FromContext(ctx).Warn("router: skipping a custom kind", "namespace", namespace, "err", err)
+	}
+	entry := &storedNamespace{backends: make([]Backend, 0, len(built)), readAt: c.now()}
+	for _, manifest := range built {
+		backend, err := c.backend(manifest)
+		if err != nil {
+			logging.FromContext(ctx).Warn("router: skipping a custom API", "group", manifest.Group, "err", err)
+			continue
+		}
+		entry.backends = append(entry.backends, backend)
+	}
+	c.cache.Add(namespace, entry)
+	if c.onChange != nil {
+		c.onChange(ctx, namespace, entry.backends)
+	}
+	return entry, nil
+}
+
+// noPluginClient is the client provider of a runtime group: it has no plugin
+// process, so only its storage-backed kinds are served.
+func noPluginClient(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	return nil, nil, nil
+}
+
+// backend builds the backend of one runtime group. Its key is derived from
+// the manifest, so it changes exactly when the group does.
+func (c *storedCustomAPIs) backend(manifest *app.ManifestData) (*customAPIBackend, error) {
+	key, err := json.Marshal(manifest)
+	if err != nil {
+		return nil, err
+	}
+	// Runtime groups are not plugin groups, and their names are checked by
+	// the custom.grafana.app app's admission and by manifests.Build.
+	b, err := buildPluginBackend(customAPIPluginID, manifest, noPluginClient, c.deps, key, true)
+	if err != nil {
+		return nil, err
+	}
+	b.source = sourceCustomAPIs
+	return &customAPIBackend{PluginBackend: b, discovery: manifestDiscovery(manifest, b.Group())}, nil
+}
+
+// readStoredDefinitions reads namespace's CustomAPIs and CustomKinds from
+// unified storage, as the router's service identity in that namespace.
+func (c *storedCustomAPIs) readStoredDefinitions(ctx context.Context, namespace string) ([]customv0alpha1.CustomAPI, []customv0alpha1.CustomKind, error) {
+	if c.deps.Unified == nil {
+		return nil, nil, fmt.Errorf("no unified storage client")
+	}
+	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
+	apis, err := listStored[customv0alpha1.CustomAPI](ctx, c.deps.Unified, namespace, customv0alpha1.CustomAPIKind())
+	if err != nil {
+		return nil, nil, err
+	}
+	kinds, err := listStored[customv0alpha1.CustomKind](ctx, c.deps.Unified, namespace, customv0alpha1.CustomKindKind())
+	if err != nil {
+		return nil, nil, err
+	}
+	return apis, kinds, nil
+}
+
+// listStored lists every object of kind in namespace.
+func listStored[T any](ctx context.Context, client resourcepb.ResourceStoreClient, namespace string, kind resource.Kind) ([]T, error) {
+	req := &resourcepb.ListRequest{
+		Limit: customAPIsPageSize,
+		Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
+			Namespace: namespace,
+			Group:     kind.Group(),
+			Resource:  kind.Plural(),
+		}},
+	}
+	var out []T
+	for {
+		res, err := client.List(ctx, req)
+		if err != nil {
+			return nil, fmt.Errorf("listing %s in %s: %w", kind.Plural(), namespace, err)
+		}
+		for _, item := range res.Items {
+			var obj T
+			if err := json.Unmarshal(item.Value, &obj); err != nil {
+				return nil, fmt.Errorf("decoding %s in %s: %w", kind.Plural(), namespace, err)
+			}
+			out = append(out, obj)
+		}
+		if res.NextPageToken == "" {
+			return out, nil
+		}
+		req.NextPageToken = res.NextPageToken
+	}
+}
+
+// customAPIBackend is a runtime group's backend: a trusted plugin backend
+// without a plugin, whose aggregated discovery comes from its manifest so
+// that root discovery never builds its handler.
+type customAPIBackend struct {
+	*PluginBackend
+	discovery apidiscoveryv2.APIGroupDiscovery
+}
+
+var _ DiscoveryProvider = (*customAPIBackend)(nil)
+
+func (b *customAPIBackend) Discovery() (apidiscoveryv2.APIGroupDiscovery, bool) {
+	return b.discovery, true
+}
+
+// Load loads the group's handler behind customAPIAuthorizer.
+func (b *customAPIBackend) Load(ctx context.Context) (http.Handler, error) {
+	handler, err := b.PluginBackend.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &customAPIAuthorizedHandler{Handler: handler, writeRole: authlibtypes.RoleEditor}, nil
+}
+
+// customAPIAuthorizedHandler authorizes each request by basic role before its
+// handler serves it: viewers read, and writeRole writes.
+type customAPIAuthorizedHandler struct {
+	http.Handler
+	writeRole authlibtypes.RoleType
+}
+
+// Destroy releases the group's API server.
+func (h *customAPIAuthorizedHandler) Destroy() {
+	if d, ok := h.Handler.(destroyer); ok {
+		d.Destroy()
+	}
+}
+
+func (h *customAPIAuthorizedHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	if allowed, reason := authorizeCustomAPI(req, h.writeRole); !allowed {
+		info, _ := request.RequestInfoFrom(req.Context())
+		var gr schema.GroupResource
+		var name string
+		if info != nil {
+			gr, name = schema.GroupResource{Group: info.APIGroup, Resource: info.Resource}, info.Name
+		}
+		_ = errhttp.Write(req.Context(), apierrors.NewForbidden(gr, name, errors.New(reason)), w)
+		return
+	}
+	h.Handler.ServeHTTP(w, req)
+}
+
+var (
+	customAPIReadVerbs  = []string{"get", "list", "watch"}
+	customAPIWriteVerbs = []string{"create", "update", "patch", "delete", "deletecollection"}
+)
+
+// authorizeCustomAPI decides a request by the requester's basic role:
+// viewers read objects, and writeRole writes them. Unified storage doesn't
+// check custom.grafana.app or the runtime groups, so this is their only RBAC
+// check, and it applies to every object in the namespace: the kinds aren't in
+// folders. Discovery and OpenAPI need no role.
+func authorizeCustomAPI(req *http.Request, writeRole authlibtypes.RoleType) (bool, string) {
+	info, ok := request.RequestInfoFrom(req.Context())
+	if !ok || info == nil || !info.IsResourceRequest {
+		return true, ""
+	}
+	requester, err := identity.GetRequester(req.Context())
+	if err != nil || requester == nil {
+		return false, "a requester is required"
+	}
+	if identity.IsServiceIdentityAuth(requester) {
+		return true, ""
+	}
+	if requester.IsIdentityType(authlibtypes.TypeAccessPolicy) {
+		return false, "access policies can't use custom APIs yet"
+	}
+	role := authlibtypes.RoleViewer
+	switch {
+	case slices.Contains(customAPIReadVerbs, info.Verb):
+	case slices.Contains(customAPIWriteVerbs, info.Verb):
+		role = writeRole
+	default:
+		return false, fmt.Sprintf("verb %q is not supported", info.Verb)
+	}
+	if requester.HasRole(role) {
+		return true, ""
+	}
+	return false, fmt.Sprintf("the %s role is required", strings.ToLower(string(role)))
+}
+
+// customKindVerbs are the verbs every stored kind serves.
+var customKindVerbs = []string{"create", "delete", "deletecollection", "get", "list", "patch", "update", "watch"}
+
+// manifestDiscovery is the aggregated discovery the group's handler serves,
+// built from its manifest. TestCustomAPIDiscoveryMatchesHandler checks the
+// two agree.
+func manifestDiscovery(manifest *app.ManifestData, group metav1.APIGroup) apidiscoveryv2.APIGroupDiscovery {
+	d := apidiscoveryv2.APIGroupDiscovery{ObjectMeta: metav1.ObjectMeta{Name: manifest.Group}}
+	for _, gv := range group.Versions {
+		i := slices.IndexFunc(manifest.Versions, func(v app.ManifestVersion) bool { return v.Name == gv.Version })
+		if i < 0 {
+			continue
+		}
+		version := apidiscoveryv2.APIVersionDiscovery{Version: gv.Version, Freshness: apidiscoveryv2.DiscoveryFreshnessCurrent}
+		for _, kind := range manifest.Versions[i].Kinds {
+			scope := apidiscoveryv2.ScopeNamespace
+			if kind.Scope == string(resource.ClusterScope) {
+				scope = apidiscoveryv2.ScopeCluster
+			}
+			version.Resources = append(version.Resources, apidiscoveryv2.APIResourceDiscovery{
+				Resource: kind.Resource,
+				// As the API server does, the response kind names only the kind, since
+				// its group and version are the resource's own.
+				ResponseKind:     &metav1.GroupVersionKind{Kind: kind.Kind},
+				Scope:            scope,
+				SingularResource: strings.ToLower(kind.Kind),
+				Verbs:            slices.Clone(customKindVerbs),
+			})
+		}
+		slices.SortFunc(version.Resources, func(a, b apidiscoveryv2.APIResourceDiscovery) int { return strings.Compare(a.Resource, b.Resource) })
+		d.Versions = append(d.Versions, version)
+	}
+	return d
+}
+
+// customAPIsLoader is the routes loader with the runtime groups alongside:
+// ProvideService finds them through customAPIsSource and gives them to the
+// router.
+type customAPIsLoader struct {
+	RoutesLoader
+	apis        *storedCustomAPIs
+	definitions Backend
+}
+
+// Load adds custom.grafana.app to the base loader's groups.
+func (l *customAPIsLoader) Load(ctx context.Context) ([]Backend, error) {
+	backends, err := l.RoutesLoader.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return append(backends, l.definitions), nil
+}
+
+type customAPIsServiceLoader struct {
+	*customAPIsLoader
+	services.Service
+}
+
+func (l *customAPIsLoader) sourceStatuses() []sourceStatus {
+	if s, ok := l.RoutesLoader.(loaderStatus); ok {
+		return s.sourceStatuses()
+	}
+	return nil
+}
+
+func (l *customAPIsLoader) counters() []loaderCounter {
+	if s, ok := l.RoutesLoader.(loaderStatus); ok {
+		return s.counters()
+	}
+	return nil
+}
+
+func (l *customAPIsLoader) shadowedGroups() []shadowedGroup {
+	if s, ok := l.RoutesLoader.(loaderStatus); ok {
+		return s.shadowedGroups()
+	}
+	return nil
+}
+
+func (l *customAPIsLoader) durations() []loaderDuration {
+	if s, ok := l.RoutesLoader.(loaderDurations); ok {
+		return s.durations()
+	}
+	return nil
+}
+
+func (l *customAPIsLoader) UnregisteredGroupHandler() http.Handler {
+	if s, ok := l.RoutesLoader.(unregisteredGroupLoader); ok {
+		return s.UnregisteredGroupHandler()
+	}
+	return nil
+}
+
+// customAPIsSource is implemented by a loader that also supplies
+// CustomAPIs groups.
+type customAPIsSource interface {
+	CustomAPIs() CustomAPIs
+}
+
+func (l *customAPIsLoader) CustomAPIs() CustomAPIs { return l.apis }
+
+// withCustomAPIs wraps loader to serve the runtime groups when [router]
+// custom_apis_enabled is set. They are read from Grafana's own storage, so
+// they are served only in middleware mode for now.
+func withCustomAPIs(ctx context.Context, cfg *setting.Cfg, deps PluginDependencies, roles ac.Service, loader RoutesLoader) (RoutesLoader, error) {
+	section := cfg.SectionWithEnvOverrides(routerSection)
+	if !section.Key(customAPIsEnabledKey).MustBool(false) {
+		return loader, nil
+	}
+	if standaloneRouter(cfg) || !MiddlewareEnabled(cfg, deps.Features) {
+		logging.FromContext(ctx).Warn("router: custom APIs are served only in middleware mode for now; not serving them", "key", customAPIsEnabledKey)
+		return loader, nil
+	}
+	ttl := section.Key(customAPIsTTLKey).MustDuration(defaultCustomAPIsTTL)
+	if ttl <= 0 {
+		return nil, fmt.Errorf("%s: %s must be positive", routerSection, customAPIsTTLKey)
+	}
+	apis, err := newStoredCustomAPIs(deps, ttl)
+	if err != nil {
+		return nil, err
+	}
+	definitions, err := newDefinitionsBackend(apis.deps)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", customv0alpha1.APIGroup, err)
+	}
+	// The definitions' roles are declared like a local plugin's, before
+	// Grafana registers its fixed roles at startup.
+	if roles != nil {
+		if err := declareManifestRoles(roles, definitions.group.Name, customAPIPluginID, definitions.manifest); err != nil {
+			return nil, fmt.Errorf("%s: declaring roles: %w", customv0alpha1.APIGroup, err)
+		}
+	}
+	wrapped := &customAPIsLoader{RoutesLoader: loader, apis: apis, definitions: definitions}
+	if lifecycle, ok := loader.(services.Service); ok {
+		return &customAPIsServiceLoader{customAPIsLoader: wrapped, Service: lifecycle}, nil
+	}
+	return wrapped, nil
+}

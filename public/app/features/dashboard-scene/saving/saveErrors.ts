@@ -4,12 +4,7 @@ import { type FetchError, isFetchError } from '@grafana/runtime';
 import { isApiMachineryError, type MetaStatus, type MetaStatusCause } from '../../apiserver/types';
 
 type SaveDashboardErrorKind =
-  | 'version-mismatch'
-  | 'already-exists'
-  | 'forbidden'
-  | 'invalid'
-  | 'plugin-dashboard'
-  | 'unknown';
+  'version-mismatch' | 'already-exists' | 'forbidden' | 'invalid' | 'plugin-dashboard' | 'unknown';
 
 export interface SaveDashboardErrorInfo {
   kind: SaveDashboardErrorKind;

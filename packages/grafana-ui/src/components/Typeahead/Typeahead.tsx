@@ -161,7 +161,11 @@ export function Typeahead({ prefix, isOpen = false, groupedItems, menuRef, onSel
  * pattern used by other caret-anchored menus (e.g. DataLinkInput).
  */
 function TypeaheadPortal({ isOpen, children }: PropsWithChildren<{ isOpen: boolean }>) {
-  const { refs, floatingStyles, update } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+    update,
+  } = useFloating({
     open: isOpen,
     placement: 'bottom-start',
     strategy: 'fixed',
@@ -173,8 +177,8 @@ function TypeaheadPortal({ isOpen, children }: PropsWithChildren<{ isOpen: boole
   // Anchor positioning to the current text selection (the caret). Set once; the virtual element
   // reads the live selection rect on every reposition.
   useEffect(() => {
-    refs.setReference(new SelectionReference());
-  }, [refs]);
+    setReference(new SelectionReference());
+  }, [setReference]);
 
   // The caret moves as the user types or navigates, so reposition on selection changes while open.
   useEffect(() => {
@@ -194,7 +198,7 @@ function TypeaheadPortal({ isOpen, children }: PropsWithChildren<{ isOpen: boole
   return (
     <Portal>
       {/* display: flex lays the suggestion list and the documentation panel out side by side. */}
-      <div ref={refs.setFloating} style={{ ...floatingStyles, display: 'flex' }} className="slate-typeahead--open">
+      <div ref={setFloating} style={{ ...floatingStyles, display: 'flex' }} className="slate-typeahead--open">
         {children}
       </div>
     </Portal>

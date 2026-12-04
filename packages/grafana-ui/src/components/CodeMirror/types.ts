@@ -349,8 +349,10 @@ type EditModeProps = EditableProps | ReadOnlyProps;
 
 export type CodeMirrorEditorProps = EditModeProps & CodeMirrorEditorStaticProps;
 
-interface InternalCodeMirrorEditorStaticProps
-  extends Omit<CodeMirrorEditorStaticProps, 'theme' | 'basicSetup' | 'completionSources' | 'signatureHelp'> {
+interface InternalCodeMirrorEditorStaticProps extends Omit<
+  CodeMirrorEditorStaticProps,
+  'theme' | 'basicSetup' | 'completionSources' | 'signatureHelp'
+> {
   /** Extensions layered on top of the editor's defaults. */
   extensions?: CodeMirrorExtension[];
   /** Style overrides merged into Grafana's theme, or a theme extension that replaces it. */

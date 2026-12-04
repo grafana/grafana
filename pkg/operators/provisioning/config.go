@@ -8,6 +8,8 @@ import (
 
 	"github.com/grafana/authlib/authn"
 	"github.com/grafana/dskit/services"
+	"github.com/grafana/grafana-app-sdk/operator"
+	"github.com/grafana/grafana-app-sdk/simple"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/scheme"
@@ -230,11 +232,11 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 	}
 
 	dashboardsServerURL := operatorSec.Key("dashboards_server_url").String()
-	if dashboardsServerURL == "" {
+	if dashboardsServerURL == "" && !c.Cfg.ProvisioningRouterClient {
 		return nil, fmt.Errorf("dashboards_server_url is required in [operator] section")
 	}
 	foldersServerURL := operatorSec.Key("folders_server_url").String()
-	if foldersServerURL == "" {
+	if foldersServerURL == "" && !c.Cfg.ProvisioningRouterClient {
 		return nil, fmt.Errorf("folders_server_url is required in [operator] section")
 	}
 	provisioningServerURL := operatorSec.Key("provisioning_server_url").String()
@@ -350,6 +352,22 @@ func (c *ProvisioningRunner) ControllerDeps() (controller.Deps, error) {
 	return controller.Deps{Client: provisioningClient, Subscriber: c.Subscriber, Registry: c.Registerer, Tracer: c.Tracer}, nil
 }
 
+var sdkInformerSupplier = operator.NewSelectingInformerSupplier(
+	simple.DefaultInformerSupplier,
+	operator.NewPeriodicList(operator.PeriodicListOptions{}),
+)
+
+// sdkAppConfig uses the same API configuration as the generated provisioning
+// client. Call it after ControllerDeps has built that client.
+func (c *ProvisioningRunner) sdkAppConfig() simple.AppConfig {
+	cfg := *c.provisioningRESTCfg
+	cfg.APIPath = "/apis"
+	return simple.AppConfig{
+		KubeConfig:     cfg,
+		InformerConfig: simple.AppInformerConfig{InformerSupplier: sdkInformerSupplier},
+	}
+}
+
 // ControllerInformer returns the delta source and queue settings of the
 // controller for gvr.
 func (c *ProvisioningRunner) ControllerInformer(gvr schema.GroupVersionResource) (controller.Informer, error) {
@@ -375,7 +393,11 @@ func (c *ProvisioningRunner) ProvisioningClient() (*client.Clientset, error) {
 		return c.provisioningClient, nil
 	}
 
-	config, err := c.Clients.RESTConfig("provisioning_server_url", provisioning.GROUP)
+	serverURLKey := "provisioning_server_url"
+	if c.Cfg.ProvisioningRouterClient {
+		serverURLKey = "aggregated_server_url"
+	}
+	config, err := c.Clients.RESTConfig(serverURLKey, provisioning.GROUP)
 	if err != nil {
 		return nil, err
 	}

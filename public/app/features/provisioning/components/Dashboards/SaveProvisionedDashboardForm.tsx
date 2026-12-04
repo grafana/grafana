@@ -133,6 +133,8 @@ export function SaveProvisionedDashboardForm({
   // branch is a form default (never dirty), so the flag itself has to enable Save.
   const rawDashboardJSON = dashboard.getRawJsonFromEditor();
   const isDirtyState =
+    // A new file is written, so there is nothing to compare against. Save as copy needs no edit first.
+    isNew ||
     Boolean(dirtyFields.comment) ||
     Boolean(dirtyFields.path) ||
     Boolean(dirtyFields.ref) ||
@@ -172,7 +174,7 @@ export function SaveProvisionedDashboardForm({
 
   const templateVars: CommitTemplateVars = {
     action: createsFile ? 'create' : 'update',
-    resourceKind: 'dashboard',
+    resourceKind: CORE_KINDS.dashboard.kind.toLowerCase(),
     resourceID: dashboard.state.meta.uid ?? dashboard.state.meta.k8s?.name ?? '',
     title: title ?? '',
     ...getCurrentCommitUser(),
@@ -344,7 +346,7 @@ export function SaveProvisionedDashboardForm({
           comment: '',
           repository,
           action: 'create',
-          resourceKind: 'folder',
+          resourceKind: CORE_KINDS.folder.kind.toLowerCase(),
           resourceID: '',
           title: folderName,
           ...getCurrentCommitUser(),
@@ -391,7 +393,6 @@ export function SaveProvisionedDashboardForm({
 
   const { handleSuccess } = useProvisionedRequestHandler<Dashboard>({
     folderUID: defaultValues.folder?.uid,
-    resourceType: 'dashboard',
     repository,
     isNewBranch,
     handlers: {
@@ -599,7 +600,7 @@ export function SaveProvisionedDashboardForm({
           {!isNew && !readOnly && <SaveDashboardFormCommonOptions drawer={drawer} changeInfo={changeInfo} />}
 
           <ResourceEditFormSharedFields
-            resourceType="dashboard"
+            kind={CORE_KINDS.dashboard}
             readOnly={readOnly}
             canPushToConfiguredBranch={canPushToConfiguredBranch}
             repository={repository}

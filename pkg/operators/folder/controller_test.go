@@ -21,12 +21,21 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/modules"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/operators/standalone"
 	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 )
 
+func unusedLegacyDB(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
+	return func(context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+		return nil, errors.New("unexpected tenant database access")
+	}, nil, nil
+}
+
 func TestFolderControllerOwnsNATSSubscriber(t *testing.T) {
+	withFactory(t, unusedLegacyDB)
 	for _, tc := range []struct {
 		name               string
 		recovery, resource bool
@@ -122,6 +131,7 @@ func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource boo
 }
 
 func TestFolderControllerCacheSyncFailureCause(t *testing.T) {
+	withFactory(t, unusedLegacyDB)
 	srv := natstest.RunServer(&natsserver.Options{Host: "127.0.0.1", Port: -1})
 	t.Cleanup(func() { srv.Shutdown(); srv.WaitForShutdown() })
 	listing := make(chan struct{}, 1)

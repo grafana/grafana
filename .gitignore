@@ -86,6 +86,7 @@ CLAUDE.local.md
 !.claude/skills/add-e2e-selectors/
 !.claude/skills/frontend-testing-strategy/
 !.claude/skills/panel-testing-strategy/
+!.claude/skills/find-resolved-issues/
 
 .eslintcache
 .stylelintcache
@@ -144,6 +145,8 @@ profile.cov
 !/pkg/extensions/enterprise_imports.go
 /public/app/extensions
 !/public/app/extensions/.keep
+# so knip can analyse linked enterprise code (see `pnpm run knip`)
+!/public/app/extensions/**
 
 # Enterprise operators
 /pkg/operators/enterprise_*
@@ -213,6 +216,8 @@ compilation-stats.json
 !/e2e/extensions/.keep
 /e2e-playwright/extensions
 !/e2e-playwright/extensions/.keep
+# so knip can analyse linked enterprise code (see `pnpm run knip`)
+!/e2e-playwright/extensions/**
 /e2e/extensions-suite
 /test-results/
 /playwright-report/

@@ -20,6 +20,7 @@ const (
 	sourceBridge        = "bridge"
 	sourceLocalPlugin   = "local-plugin"
 	sourceDev           = "dev"
+	sourceCustomAPIs    = "custom-apis"
 	aggregateSourceName = "aggregate:"
 )
 
