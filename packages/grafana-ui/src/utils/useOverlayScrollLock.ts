@@ -8,6 +8,7 @@ import { useLayoutEffect } from 'react';
 // still open. Both axes, because a hidden `overflow-x` turns a visible
 // `overflow-y` into `auto`, and the body would take the page's overflow after all.
 const keepOverflowOnRoot = css({
+  label: 'overlay-scroll-lock',
   overflow: 'visible !important',
 });
 
@@ -30,13 +31,14 @@ interface OverlayScrollLockOptions {
  * page behind the overlay to the top. Keeping the body's overflow visible for
  * as long as the lock is on leaves that overflow on the root, where hiding it
  * stops scrolling without moving the reader.
+ *
+ * Lock the page through this hook rather than calling `usePreventScroll`
+ * directly: a lock this hook doesn't count can outlast the last overlay's, and
+ * the page jumps to the top when the body is released under it.
  */
 export function useOverlayScrollLock({ isDisabled = false }: OverlayScrollLockOptions = {}) {
   usePreventScroll({ isDisabled });
 
-  // Declared after `usePreventScroll` so the body keeps its overflow until the
-  // lock is gone: releasing it first would clamp the page to the top before the
-  // root can scroll again.
   useLayoutEffect(() => {
     if (isDisabled) {
       return;
