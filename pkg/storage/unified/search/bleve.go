@@ -2604,14 +2604,14 @@ func (b *bleveIndex) search(
 		return nil, resource.GRPCStatusError(e)
 	}
 
-	// Keep the response fields before ensureSearchFields expands the Bleve load
+	// Keep the response fields before bleveLoadFields expands the Bleve load
 	// list. The query conversion may have added _score, which is part of the
 	// response shape but is not a stored index field.
 	selectFields := slices.Clone(searchrequest.Fields)
 	if len(req.Fields) < 1 && req.Limit > 0 {
 		selectFields = append(selectFields, resource.SEARCH_FIELD_ALL_FIELDS)
 	}
-	b.ensureSearchFields(searchrequest, req)
+	searchrequest.Fields = bleveLoadFields(selectFields, req)
 
 	// PostRank appends a document-ID tie-breaker. Reject a cursor whose shape
 	// does not match the current sort before Bleve's collector indexes into it.
@@ -3166,6 +3166,27 @@ func (b *bleveIndex) validateSearchRequest(req *resourcepb.ResourceSearchRequest
 		return err
 	}
 	return b.rejectUnmappedSelectableFields(req)
+}
+
+// bleveLoadFields returns the stored fields Bleve loads for each hit. The
+// all-columns sentinel in selectFields becomes the wildcard, so the response
+// schema and the loaded fields come from the same decision. Fields needed only
+// to authorize hits are added separately and never reach the response.
+func bleveLoadFields(selectFields []string, req *resourcepb.ResourceSearchRequest) []string {
+	if slices.Contains(selectFields, resource.SEARCH_FIELD_ALL_FIELDS) {
+		// bleve walks a hit's stored document once per name in the load list,
+		// so naming every field costs a pass per field for each hit. The
+		// wildcard loads the same fields in one pass.
+		return []string{bleveAllStoredFields}
+	}
+	fields := slices.Clone(selectFields)
+	if !slices.Contains(fields, resource.SEARCH_FIELD_RV_STRING) {
+		fields = append(fields, resource.SEARCH_FIELD_RV_STRING)
+	}
+	if len(req.AccessVerbs) > 0 && !slices.Contains(fields, resource.SEARCH_FIELD_FOLDER) {
+		fields = append(fields, resource.SEARCH_FIELD_FOLDER)
+	}
+	return fields
 }
 
 func (b *bleveIndex) toBleveSearchRequest(ctx context.Context, req *resourcepb.ResourceSearchRequest, postRankAuthz bool, filters []query.Query) (*bleve.SearchRequest, *resourcepb.ErrorResult) {

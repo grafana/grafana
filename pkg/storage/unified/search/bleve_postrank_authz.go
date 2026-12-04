@@ -14,30 +14,6 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
-// Load internal fields after snapshotting the requested columns, so they cannot
-// become part of the public response just because authorization needs them.
-func (b *bleveIndex) ensureSearchFields(searchrequest *bleve.SearchRequest, req *resourcepb.ResourceSearchRequest) {
-	allFields := len(req.Fields) < 1 && req.Limit > 0
-	if slices.Contains(searchrequest.Fields, resource.SEARCH_FIELD_ALL_FIELDS) {
-		// The sentinel is not a stored field name; bleve needs the wildcard.
-		allFields = true
-	}
-	if allFields {
-		// bleve walks a hit's stored document once per name in the load list, so
-		// listing every field of the index costs a pass per field for each hit.
-		// The wildcard loads the same fields in one pass. The response columns
-		// come from selectFields, not from this list.
-		searchrequest.Fields = []string{bleveAllStoredFields}
-		return
-	}
-	if !slices.Contains(searchrequest.Fields, resource.SEARCH_FIELD_RV_STRING) {
-		searchrequest.Fields = append(searchrequest.Fields, resource.SEARCH_FIELD_RV_STRING)
-	}
-	if len(req.AccessVerbs) > 0 && !slices.Contains(searchrequest.Fields, resource.SEARCH_FIELD_FOLDER) {
-		searchrequest.Fields = append(searchrequest.Fields, resource.SEARCH_FIELD_FOLDER)
-	}
-}
-
 // bleveAllStoredFields makes bleve load every stored field of a hit.
 const bleveAllStoredFields = "*"
 
