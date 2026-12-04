@@ -1,11 +1,15 @@
 # Chunked Query Response Protocol
 
-This document specifies the wire protocol for chunked datasource query responses across its two hops:
+This document specifies the wire protocol for chunked datasource query responses across its two wire hops:
 
 1. **Plugin to Grafana (gRPC):** `pluginv2.Data.QueryChunkedData` server-streaming RPC defined in `proto/backend.proto` (`grafana-plugin-sdk-go`).
-2. **Datasource API server to streaming consumer (HTTP `text/jsonl`):** Newline-delimited JSON stream produced by `pkg/plugins/backendplugin/chunked/writer.go` and `pkg/registry/apis/datasource/sub_query.go` in Grafana.
+2. **Datasource API server to streaming consumer (HTTP `text/jsonl`):** Newline-delimited JSON stream served by the Grafana Datasource API server.
 
-In single-tenant Grafana (behind the `datasources.chunkedQueries` feature toggle), `ClientV2` consumes Hop 1 directly into `pkg/plugins/backendplugin/chunked/collector.go` without Hop 2.
+Built-in (in-process) plugins and single-tenant Grafana use the same logical frame, continuation, and error rules without gRPC or HTTP `text/jsonl`; see [Grafana Implementation Notes](#grafana-implementation-notes).
+
+### Conventions
+
+The key words **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, and **MAY** in this document are to be interpreted as described in RFC 2119.
 
 ---
 
@@ -61,10 +65,9 @@ message QueryChunkedDataRequest {
 
 #### Format Selection and `Unimplemented` Fallback
 
-- **Raw streaming receivers** (implementing `chunked.RawChunkReceiver`, such as the Datasource API server's HTTP writer) preserve the caller's requested `format` (`DataFrameFormat_JSON` on the JSONL path) so plugins encode JSON directly without a Grafana decode/re-encode step.
-- **Typed receivers** (implementing only `backend.ChunkedDataWriter`, such as single-tenant Grafana's `ResponseCollector`) force `format = DataFrameFormat_ARROW` in `ClientV2.QueryChunkedData` so Grafana can decode full `*data.Frame` values via `data.UnmarshalArrowFrame`.
-- **Fallback on `codes.Unimplemented`:** A gRPC server stream reports `codes.Unimplemented` either when opening the stream or on the first `stream.Recv()`. If `codes.Unimplemented` arrives **before any chunk has been received**, `ClientV2` caches that the plugin does not implement `QueryChunkedData` and transparently falls back to unary `QueryData` (converting the response via `ProcessRawResponse` for raw receivers or `ProcessTypedResponse` for typed receivers). Once at least one chunk has arrived, `ClientV2` never falls back to `QueryData`.
-- **Early cancellation:** If a receiver's writer returns an error while consuming chunks, `ClientV2` cancels the stream's child context immediately so the plugin stops executing and does not leak the gRPC stream.
+- **Format negotiation:** Callers requesting `DataFrameFormat_JSON` allow plugins to encode JSON directly for downstream JSONL forwarding without an intermediate decode/re-encode step. Callers decoding typed frames in memory request `DataFrameFormat_ARROW`.
+- **Fallback on `codes.Unimplemented`:** A gRPC server stream MAY report `codes.Unimplemented` either when opening the stream or on the first `Recv()`. If `codes.Unimplemented` arrives **before any chunk has been received**, the client MAY fall back to unary `QueryData` and cache that capability. Once at least one chunk has arrived, the client **MUST NOT** fall back to `QueryData`.
+- **Early cancellation:** If a receiver fails while consuming chunks, it **MUST** cancel the stream context so the plugin stops executing and does not leak the gRPC stream.
 
 ### Response Message (`QueryChunkedDataResponse`)
 
@@ -82,32 +85,31 @@ message QueryChunkedDataResponse {
 
 | Field | Type | Rules |
 |---|---|---|
-| `refId` | `string` | Required. Identifies the query within the request. |
-| `frameId` | `string` | Logical frame identifier within `refId`. Producers must set a non-empty `frameId` on every frame chunk (`backend.NewChunkedDataWriter` rejects empty `frameId`). Omitted (`""`) on error/status-only chunks. If a receiver sees a frame chunk with empty `frameId`, it treats it as a standalone frame that no later chunk can extend or continue. |
+| `refId` | `string` | **MUST** be non-empty. Identifies the query within the request. |
+| `frameId` | `string` | Logical frame identifier within `refId`. Producers **MUST** set a non-empty `frameId` on every frame chunk and **MUST** omit it (`""`) on error/status-only chunks. If a receiver sees a frame chunk with empty `frameId`, it **MUST** treat it as a standalone frame that no later chunk can extend or continue. |
 | `frame` | `bytes` | Encoded frame payload in `format`. Empty (`len == 0`) on error-only or status-only chunks. |
 | `error` | `string` | Per-query error message for `refId`. Empty on normal data chunks. |
-| `status` | `int32` | HTTP-equivalent status code (`200` on normal frame chunks from the SDK writer; `0` means unset). See [Per-Query Status and Error Precedence](#per-query-status-and-error-precedence). |
+| `status` | `int32` | HTTP-equivalent status code (`200` on normal frame chunks; `0` means unset). See [Per-Query Status and Error Precedence](#per-query-status-and-error-precedence). |
 | `errorSource` | `string` | Error attribution (`"downstream"`, `"plugin"`, or `""`). Meaningful when `error` is non-empty. |
-| `format` | `DataFrameFormat` | Encoding of `frame`: `ARROW` (`0`, default) or `JSON` (`1`). Unset (`0`) when `frame` is empty. |
+| `format` | `DataFrameFormat` | Encoding of `frame`: `ARROW` (`0`, default) or `JSON` (`1`). Left unset (`0`) on chunks without a frame. |
 
 ### First Chunk vs. Later Chunk on Hop 1
 
 #### `DataFrameFormat_ARROW` (`format = 0`)
 
-- **First chunk of `(refId, frameId)`:** Complete Arrow IPC file (`frame.MarshalArrow()`) containing schema, frame name, `FrameMeta`, field labels/config, and zero or more rows.
-- **Later chunk of the same `(refId, frameId)`:** Complete Arrow IPC file with the exact same field count and field types as the first chunk. Receivers append rows in place and **ignore the later chunk's frame name and `FrameMeta`**.
+- **First chunk of `(refId, frameId)`:** Complete Arrow IPC file containing schema, frame name, `FrameMeta`, field labels/config, and zero or more rows.
+- **Later chunk of the same `(refId, frameId)`:** Complete Arrow IPC file with the exact same field count and field types as the first chunk. Receivers append rows in place and **MUST** ignore the later chunk's frame name and `FrameMeta`.
 
 #### `DataFrameFormat_JSON` (`format = 1`)
 
-- **First chunk of `(refId, frameId)`:** Compact single-line JSON object produced with `data.FrameToJSON(f, data.IncludeAll)` containing both `"schema"` and `"data"`:
+- **First chunk of `(refId, frameId)`:** Compact single-line JSON object containing both `"schema"` and `"data"`:
   ```json
   {"schema":{"name":"table","refId":"A","fields":[{"name":"id","type":"number","typeInfo":{"frame":"int64"}}]},"data":{"values":[[1,2]]}}
   ```
-- **Later chunk of the same `(refId, frameId)`:** Compact single-line JSON object produced with `data.FrameToJSON(f, data.IncludeDataOnly)` containing `"data"` only (no `"schema"`):
+- **Later chunk of the same `(refId, frameId)`:** Compact single-line JSON object containing `"data"` only (**MUST NOT** include `"schema"`):
   ```json
   {"data":{"values":[[3,4]]}}
   ```
-  Receivers append these rows with `data.AppendJSONData`, which rejects payloads containing `"schema"`.
 
 ---
 
@@ -115,38 +117,35 @@ message QueryChunkedDataResponse {
 
 ### Content Negotiation and HTTP Headers
 
-- **Request:** The consumer sends `Accept: text/jsonl` on `POST /apis/{plugin}.datasource.grafana.app/v0alpha1/namespaces/{namespace}/datasources/{name}/query`. The server checks `Accept` with `chunked.IsRequestingChunkedResponse` (case-sensitive token match for `text/jsonl` after splitting on `;`, `,`, and spaces).
-- **Server toggle:** The Datasource API server enables streaming only when the `datasources.chunkedQueryStreaming` feature toggle is on. If off, the server rejects `Accept: text/jsonl` with an HTTP `500` error before streaming begins (it does not fall back to a unary `application/json` response).
+- **Request:** A consumer opts into chunked streaming by sending `Accept: text/jsonl` on `POST /apis/{plugin}.datasource.grafana.app/v0alpha1/namespaces/{namespace}/datasources/{name}/query` (case-sensitive media type token match after splitting on `;`, `,`, and spaces).
 - **Response `Content-Type`:**
-  - When streaming, `chunked.NewChunkedHTTPWriter` sets `Content-Type: text/jsonl`. HTTP status `200 OK` and response headers are committed on the first `Write` to the response body (or when the handler returns cleanly with zero chunks).
-  - Consumers must inspect the response `Content-Type` header: if a server ignores `Accept: text/jsonl` and responds with `application/json`, the consumer decodes a standard unary `QueryDataResponse`.
-- **Single-line framing and flushing:** Each record is assembled completely in memory, written in a single `Write` terminated by `\n` (LF), and flushed immediately (`http.Flusher.Flush()`). String fields (`refId`, `frameId`, `error`, `errorSource`) are escaped with `encoding/json`, so quotes or newlines inside those fields never split a record across lines. For `DataFrameFormat_JSON`, `rawChunkWriter` forwards compact single-line `chunk.Frame` bytes verbatim; if raw `\n` or `\r` bytes are present, it compacts the JSON with `json.Compact` before writing and fails with `ErrFrameConversion` on invalid JSON without writing any bytes. Producers sending `DataFrameFormat_JSON` should emit one compact JSON object without embedded raw newlines (as `data.FrameToJSON` does). Any malformed JSON frame bytes that reach a consumer fail the entire stream, not just one `refId`.
+  - When streaming, the server responds with `Content-Type: text/jsonl`. HTTP status `200 OK` and response headers are committed on the first write to the response body (or when the handler returns cleanly with zero chunks).
+  - Consumers **MUST** inspect the response `Content-Type` header: if a server ignores `Accept: text/jsonl` and returns `application/json`, the consumer **MUST** decode a standard unary `QueryDataResponse`.
+- **Single-line framing and flushing:** Each record **MUST** be a single compact JSON object terminated by `\n` (LF) and flushed immediately. Frame conversion and validation **MUST** complete before any bytes of a record are written, so a conversion failure never leaves a truncated line in the response body. Producers sending `DataFrameFormat_JSON` **SHOULD** emit one compact JSON object without embedded raw newlines; if raw `\r` or `\n` bytes are present, the server compacts the JSON before writing and aborts on invalid JSON without writing partial bytes.
 
 ### JSONL Record Schema
 
-Each line is a single compact JSON object representing one `QueryChunkedDataResponse` (or a terminal Kubernetes `Status` object; see [Whole-Request Failure](#2-whole-request-failure)).
+Each line is either one `QueryChunkedDataResponse` record or a terminal Kubernetes `Status` object (see [Whole-Request Failure](#2-whole-request-failure)).
 
 | Property | JSON Type | Presence Rule | Semantics |
 |---|---|---|---|
-| `refId` | `string` | Always present on query records (must be non-empty). | Query reference ID. |
-| `frameId` | `string` | Omitted when `chunk.FrameId == ""`. | Logical frame ID within `refId`. |
-| `frame` | `object` | Omitted when `len(chunk.Frame) == 0` (never emitted as `null`; consumers reject `"frame": null`). | Raw compact JSON-encoded DataFrame (`schema`+`data` on first chunk, `data` only on later chunks). |
-| `status` | `integer` | Omitted when `chunk.Status == 0`. | HTTP-equivalent status code for `refId` (distinguished from Kubernetes `Status`, where `"status"` is the string `"Failure"`). |
-| `error` | `string` | Omitted when `chunk.Error == ""`. | Per-query error message for `refId`. |
-| `errorSource` | `string` | Emitted only when both `chunk.Error != ""` and `chunk.ErrorSource != ""`. | Error source (`"downstream"` or `"plugin"`). |
+| `refId` | `string` | **MUST** be present and non-empty on query records. | Query reference ID. |
+| `frameId` | `string` | Omitted when empty. | Logical frame ID within `refId`. |
+| `frame` | `object` | Omitted when absent (**MUST NOT** be `null`; consumers **MUST** reject `"frame": null`). | Raw compact JSON-encoded DataFrame (`schema`+`data` on first chunk, `data` only on later chunks). |
+| `status` | `integer` | Omitted when `0`. | HTTP-equivalent status code for `refId` (distinguished from Kubernetes `Status`, where `"status"` is the string `"Failure"`). |
+| `error` | `string` | Omitted when empty. | Per-query error message for `refId`. |
+| `errorSource` | `string` | Emitted only when both `error` and `errorSource` are non-empty. | Error source (`"downstream"` or `"plugin"`). |
 
-### Arrow-to-JSON Conversion in `rawChunkWriter`
+### Arrow-to-JSON Transcoding
 
-The Datasource API server requests `Format: JSON` from the plugin, and `rawChunkWriter.OnChunk` forwards `DataFrameFormat_JSON` payloads verbatim as raw JSON bytes.
+When a plugin returns `DataFrameFormat_ARROW` to a JSONL server:
 
-If a plugin still sends `DataFrameFormat_ARROW` (for example, older SDK versions before JSON support):
-
-1. `rawChunkWriter` decodes the Arrow payload via `data.UnmarshalArrowFrame` **before** writing any bytes to the HTTP response, so a corrupt Arrow payload never leaves a partial line in the body or commits HTTP `200` headers.
-2. For a non-empty `frameId`, `rawChunkWriter` tracks seen `(refId, frameId)` pairs (updated only after the write succeeds):
-   - **First chunk:** encodes with `data.IncludeAll` (`"schema"` + `"data"`).
-   - **Later chunks:** encodes with `data.IncludeDataOnly` (`"data"` only, stripping `"schema"`, frame name, and `meta`).
-3. For an empty `frameId`, `rawChunkWriter` always encodes with `data.IncludeAll` because every chunk without a `frameId` is a standalone frame.
-4. `rawChunkWriter` is a forwarding writer: it **does not join** frames with `meta.continues`.
+1. The server decodes the Arrow payload **before** writing any bytes to the HTTP response, so a corrupt Arrow payload never leaves a partial line in the body or commits HTTP `200` headers.
+2. For a non-empty `frameId`, the server tracks seen `(refId, frameId)` pairs (updated only after the write succeeds):
+   - **First chunk:** encodes `"schema"` and `"data"`.
+   - **Later chunks:** encodes `"data"` only (stripping `"schema"`, frame name, and `meta`).
+3. For an empty `frameId`, the server always encodes `"schema"` and `"data"` because every chunk without a `frameId` is a standalone frame.
+4. Forwarding servers **MUST NOT** join frames with `meta.continues`; they forward those chunks intact.
 
 ### First Chunk vs. Later Chunk on Hop 2
 
@@ -167,11 +166,11 @@ If a plugin still sends `DataFrameFormat_ARROW` (for example, older SDK versions
 
 1. **Composite key:** Logical frame identity is the pair `(refId, frameId)`. The same `frameId` under two different `refId`s (for example `("A", "1")` and `("B", "1")`) identifies two independent frames.
 2. **Distinct IDs stay separate:** Two different `frameId`s under the same `refId` (for example `("A", "1")` and `("A", "2")`) always create separate frames even if their schemas are identical, unless the second frame explicitly continues the first via `meta.continues`.
-3. **Frame order:** Within each `refId`, assembled frames appear in the order of their **first** chunk.
-4. **Empty `frameId`:** Producers must supply a non-empty `frameId` for every frame chunk. If a receiver encounters a frame chunk with `frameId == ""`, it treats that chunk as a standalone frame that no later chunk can append to or continue, and it ignores any `meta.continues` on that chunk.
-5. **Schema consistency:** Later chunks of `(refId, frameId)` must have the exact same column count and field types as the first chunk, and every chunk must have equal-length columns (`frame.RowLen()` must succeed). Mismatched or ragged chunks fail the stream.
-6. **Metadata on later chunks:** Receivers keep the frame name and `FrameMeta` from the first chunk only and ignore them on later chunks. Adding notices discovered after the first chunk is not currently supported by this protocol.
-7. **Empty initial chunk:** The first chunk of `(refId, frameId)` may carry a schema with zero rows (`values: [[], ...]`), followed by later chunks carrying rows.
+3. **Frame order:** Within each `refId`, assembled frames **MUST** appear in the order of their **first** chunk.
+4. **Empty `frameId`:** Producers **MUST** supply a non-empty `frameId` for every frame chunk. If a receiver encounters a frame chunk with `frameId == ""`, it **MUST** treat that chunk as a standalone frame that no later chunk can append to or continue, and **MUST** ignore any `meta.continues` on that chunk.
+5. **Schema consistency:** Later chunks of `(refId, frameId)` **MUST** have the exact same column count and field types as the first chunk, and every chunk **MUST** have equal-length columns. Mismatched or ragged chunks **MUST** fail the stream.
+6. **Metadata on later chunks:** Receivers **MUST** keep the frame name and `FrameMeta` from the first chunk only and ignore them on later chunks. Adding notices discovered after the first chunk is not currently supported by this protocol.
+7. **Empty initial chunk:** The first chunk of `(refId, frameId)` **MAY** carry a schema with zero rows (`values: [[], ...]`), followed by later chunks carrying rows.
 
 ### Frame Continuation (`meta.continues`)
 
@@ -192,20 +191,20 @@ To handle schema expansion without breaking parity with `QueryData`, the produce
 | Field | JSON Type | Rules |
 |---|---|---|
 | `frameId` | `string` | Required. The earlier `frameId` within the same `refId` being continued. |
-| `fields` | `int[]` | Required. Length must equal the field count of the continuing frame. Entry `i` is either the 0-based index of the matching field (with identical `FieldType`) in the earlier frame, or `-1` for a newly added field. Every field of the earlier frame must appear exactly once. |
-| `fillValue` | `number` | Optional (`omitempty`). Value used to backfill newly added fields across the rows of the earlier frame. When omitted (`null`), earlier rows receive the zero value of the field type (`null` for nullable fields), matching `data.LongToWide`. |
+| `fields` | `int[]` | Required. Length **MUST** equal the field count of the continuing frame. Entry `i` is either the 0-based index of the matching field (with identical `FieldType`) in the earlier frame, or `-1` for a newly added field. Every field of the earlier frame **MUST** appear exactly once. |
+| `fillValue` | `number` | Optional (`omitempty`). Value used to backfill newly added fields across the rows of the earlier frame. When omitted (`null`), earlier rows receive the zero value of the field type (`null` for nullable fields). |
 
 #### Continuation Invariants
 
 1. **Joining vs. forwarding receivers:**
-   - **Buffering/joining receivers** (such as a buffering query service consumer, single-tenant `ResponseCollector`, and `datasourcetest.Accumulate*`) join the continuing frame into the earlier frame in place using `data.JoinContinuation` or `data.JoinContinuationWithLimit`. The joined frame keeps the **position**, **name**, and **`FrameMeta`** of the earlier frame (with `Meta.UniqueRowIDFields` remapped to the new field indices) and adopts the field order of the continuing frame.
-   - **Forwarding receivers** (`rawChunkWriter`) do **not** join; they forward the continuing frame's chunks with `meta.continues` intact on the first chunk of the new `frameId` and data-only payloads on later chunks of that new `frameId`.
-2. **At-most-once and retirement:** A frame can be continued at most once. Once frame `B` continues frame `A`, frame `A`'s `frameId` is retired: any later chunk for `A` or any second continuation targeting `A` is rejected as an error.
-3. **Chaining:** Later chunks of `B` append rows to the joined frame. A subsequent frame `C` may continue `B` (`1 -> 2 -> 3`).
-4. **Same `refId` and known target:** `continues.frameId` must reference an already-seen frame in the same `refId`; unknown targets are rejected.
-5. **Non-empty `frameId` required:** A chunk with `frameId == ""` cannot continue an earlier frame and cannot be continued.
-6. **Memory / cell limit:** Buffering consumers that enforce a maximum response size can bound continuation backfill with `data.JoinContinuationWithLimit` (for example, `max(1, maxResponseSizeBytes / 8)` cells) before allocating new fields. Exceeding the limit returns `data.ErrorWideFrameTooLarge`, which aborts and discards the stream.
-7. **Producer retry safety:** `backend.NewChunkedDataWriter` validates continuation state before writing and commits `sent`/`continued` state only after the write callback succeeds, so a failed write does not retire the earlier frame and can be retried with its schema.
+   - **Buffering/joining receivers** **MUST** join the continuing frame into the earlier frame in place. The joined frame keeps the **position**, **name**, and **`FrameMeta`** of the earlier frame (with `Meta.UniqueRowIDFields` remapped to the new field indices) and adopts the field order of the continuing frame.
+   - **Forwarding receivers** **MUST NOT** join; they forward the continuing frame's chunks with `meta.continues` intact on the first chunk of the new `frameId` and data-only payloads on later chunks of that new `frameId`.
+2. **At-most-once and retirement:** A frame **MUST** be continued at most once. Once frame `B` continues frame `A`, frame `A`'s `frameId` is retired: any later chunk for `A` or any second continuation targeting `A` **MUST** be rejected as an error.
+3. **Chaining:** Later chunks of `B` append rows to the joined frame. A subsequent frame `C` **MAY** continue `B` (`1 -> 2 -> 3`).
+4. **Same `refId` and known target:** `continues.frameId` **MUST** reference an already-seen frame in the same `refId`; unknown targets **MUST** be rejected.
+5. **Non-empty `frameId` required:** A chunk with `frameId == ""` **MUST NOT** continue an earlier frame and cannot be continued.
+6. **Memory / cell limit (Consumer Requirement):** Buffering consumers enforcing a maximum response size **SHOULD** bound continuation backfill (for example, `max(1, maxResponseSizeBytes / 8)` cells) before allocating new fields and abort the stream if exceeded.
+7. **Producer retry safety:** Producers **SHOULD** commit sent/continued state only after a write succeeds, so a failed write does not retire the earlier frame and can be retried with its schema.
 
 ---
 
@@ -213,13 +212,14 @@ To handle schema expansion without breaking parity with `QueryData`, the produce
 
 ### Interleaving
 
-Chunks for different `refId`s and different `frameId`s within the same request may arrive in any order (for example, when queries execute concurrently or multiple time series flush incrementally). Producers using `backend.NewChunkedDataWriter` and buffering collectors (`ResponseCollector`) are safe for concurrent writes.
+Chunks for different `refId`s and different `frameId`s within the same request **MAY** arrive in any order (for example, when queries execute concurrently or multiple time series flush incrementally).
 
 ### Queries Without Chunks (Silent Queries)
 
-A query that returns no frames and no errors is not required to emit a chunk on the wire (for example, `ProcessRawResponse` omits silent `200` queries on the JSONL fallback path, while `ProcessTypedResponse` emits a status-only chunk on the typed fallback path).
+A query that returns no frames and no errors is not required to emit a chunk on the wire (producers and fallback converters **MAY** either omit it or emit a status-only chunk `{"refId":"A","status":200}`).
 
-Buffering receivers **pre-seed** every requested `refId` from the incoming request with `status: 200` and no frames. As a result, a silent query still appears in the assembled `QueryDataResponse` with status `200` and no frames.
+- **Request-aware buffering consumers** (consumers that see the original query request, such as a query service or single-tenant collector) **MUST** pre-seed every requested `refId` with `status: 200` and no frames so silent queries still appear in the assembled `QueryDataResponse`.
+- **Stream-only accumulators** (utilities that read only the chunk stream without the original request) cannot synthesize entries for unmentioned `refId`s and only include `refId`s that emitted at least one chunk.
 
 ---
 
@@ -237,47 +237,50 @@ A plugin or middleware (such as a request guardrail rejecting one query in a mul
 
 - **Isolation:** Other `refId`s in the same request are unaffected and continue streaming normally.
 - **Partial frames preserved:** Frames already emitted for that `refId` remain in its `DataResponse.Frames`. A frame emitted after an error is also kept without clearing the error.
-- **HTTP transport stays 200:** On Hop 2, per-query errors travel inside the HTTP `200 OK` `text/jsonl` stream. After clean EOF, a buffering consumer derives the effective HTTP status of the assembled `QueryDataResponse` via `GetResponseCode` (matching unary `QueryData`).
+- **HTTP transport stays 200:** On Hop 2, per-query errors travel inside the HTTP `200 OK` `text/jsonl` stream. After clean EOF, a buffering consumer derives the effective HTTP status of the assembled `QueryDataResponse` (matching unary `QueryData`).
 
 #### Per-Query Status and Error Precedence
 
 When multiple chunks arrive for the same `refId`:
 
-1. **Initial default:** A `refId` starts at `status: 200` (`StatusOK`) with no error.
-2. **Error chunk (`error != ""`):** Replaces any previous `error`, `errorSource`, and `status` for that `refId`.
-   - If `status == 0` on the error chunk, JSONL and SDK accumulators default it to `500` (`StatusInternal`). Single-tenant `ResponseCollector.WriteError` classifies unclassified errors using the SDK unwrap rules (`os.IsTimeout` -> `504`, `os.IsPermission` -> `401`, `syscall.ECONNREFUSED` -> `502`, otherwise `500`).
-3. **Non-error chunk (`error == ""`) with `status != 0`:** Updates `status` **only** if the `refId`'s current status is unset (`0`) or `2xx` (`200 <= status < 300`). Once a `refId` has a non-`2xx` status (whether from an earlier error chunk or a status-only failure chunk such as `401`), a subsequent `status: 200` frame chunk or another status-only chunk does **not** overwrite it. Only a subsequent chunk with a non-empty `error` can replace a non-`2xx` status.
+1. **Initial default:** A `refId` starts at `status: 200` with no error.
+2. **Error chunk (`error != ""`):** Replaces any previous `error`, `errorSource`, and `status` for that `refId`. If `status == 0` on the error chunk, wire accumulators default it to `500`.
+3. **Non-error chunk (`error == ""`) with `status != 0`:** Updates `status` **only** if the `refId`'s current status is unset (`0`) or `2xx` (`200 <= status < 300`). Once a `refId` has a non-`2xx` status (whether from an earlier error chunk or a status-only failure chunk such as `401`), a subsequent `status: 200` frame chunk or another status-only chunk **MUST NOT** overwrite it. Only a subsequent chunk with a non-empty `error` can replace a non-`2xx` status.
 
 ### 2. Whole-Request Failure
 
-A failure affecting the entire request (plugin crash, gRPC transport error, authentication failure, server-side timeout, or unrecoverable server error) aborts the entire response:
+A failure affecting the entire request (plugin crash, gRPC transport error, frame conversion failure, authentication failure, server-side timeout, or unrecoverable server error) aborts the entire response:
 
-- **Hop 1 (gRPC):** `QueryChunkedData` returns a non-nil gRPC error (classified by `ClientV2` via `classifyGrpcQueryError`: `Unavailable`, `ResourceExhausted`, or gRPC error-source status details). Callers discard all partial data.
-- **Hop 2 (HTTP) before the first chunk (`!cw.Started()`):** No `text/jsonl` bytes have been written yet.
-  - Request deadlines (`context.DeadlineExceeded` on either the returned error or the request context) clear `Content-Type` and return an HTTP `504` Kubernetes `metav1.Status` (`reason: "Timeout"`, `message: "request timed out"`), matching mid-stream deadlines.
-  - Frame conversion failures (`chunked.ErrFrameConversion`) pass through the plugin manager client without downstream wrapping, clear `Content-Type`, and return an HTTP `500` server error via `responder.Error`.
-  - Other downstream and cancellation errors matching `downstreamDataResponse` (for example, `backend.DownstreamError` or downstream `errutil.Error`) are emitted as per-query JSONL error lines for each requested `refId` so downstream error attribution matches the unary path.
-  - All other errors clear `Content-Type` and pass the unwrapped error to Kubernetes `responder.Error(err)`, returning a standard HTTP 4xx/5xx `Content-Type: application/json` Kubernetes `metav1.Status` response with the error's status code, reason, details, and public message.
-- **Hop 2 (HTTP) after the first chunk (`cw.Started()`):** HTTP `200 OK` and `Content-Type: text/jsonl` have already been committed. **All** mid-stream whole-request failures—including errors wrapped with downstream attribution by the plugin manager client—are emitted via `WriteJSONLine` as a **single compact `\n`-terminated Kubernetes `Status` line** so consumers always discard partial frames rather than returning a truncated dataset as a per-query error:
-  - Request cancellation (`context.Canceled` on either the error or request context) produces `code: 499`, `message: "request canceled"`.
-  - Request deadlines (`context.DeadlineExceeded` on either the error or request context) produce `code: 504`, `reason: "Timeout"`, `message: "request timed out"`.
-  - Other errors unwrap any `APIStatus` / `errutil.Error` to preserve HTTP `code`, `reason`, `details`, and public `message` (without carrying a per-query `errorSource`, so consumers attribute non-499/non-Timeout aborted streams as server/plugin errors):
+- **Hop 1 (gRPC):** `QueryChunkedData` returns a non-nil gRPC error. Callers **MUST** discard all partial data.
+- **Hop 2 (HTTP) before the first chunk:** No `text/jsonl` bytes have been written yet.
+  - Request deadlines (`context.DeadlineExceeded`) return an HTTP `504` Kubernetes `metav1.Status` (`reason: "Timeout"`, `message: "request timed out"`).
+  - Frame conversion/compaction failures return an HTTP `500` Kubernetes `metav1.Status` (`reason: "InternalError"`, `message: "Failed to encode query response"`).
+  - Other downstream and cancellation errors MAY be emitted as per-query JSONL error lines for each requested `refId` to preserve downstream error attribution.
+  - All other errors return a standard HTTP 4xx/5xx `Content-Type: application/json` Kubernetes `metav1.Status` response with the error's status code, reason, details, and public message.
+- **Hop 2 (HTTP) after the first chunk:** HTTP `200 OK` and `Content-Type: text/jsonl` have already been committed. **All** mid-stream whole-request failures are emitted as a **single compact `\n`-terminated Kubernetes `Status` line** so consumers always discard partial frames rather than returning a truncated dataset as a per-query error:
+  - Request cancellation produces `code: 499`, `message: "request canceled"`.
+  - Request deadlines produce `code: 504`, `reason: "Timeout"`, `message: "request timed out"`.
+  - Frame conversion/compaction failures produce `code: 500`, `reason: "InternalError"`, `message: "Failed to encode query response"`.
+  - Other errors preserve their `APIStatus` HTTP `code`, `reason`, `details`, and public `message`:
   ```json
   {"kind":"Status","apiVersion":"v1","metadata":{},"status":"Failure","message":"Data source became unavailable during request. Please try again.","reason":"InternalError","details":{"uid":"plugin.connectionUnavailable"},"code":500}
   ```
-- **Consumer handling:** A streaming consumer recognizes a Kubernetes `Status` line when `kind == "Status"` OR (`kind == "" && refId == "" && status == "Failure"`). Because query records always have a numeric `status` (or omit it) and a non-empty `refId`, the two shapes are unambiguous:
-  - A `Status` object whose `status` field is not `"Failure"` is rejected as a parse error.
-  - On `status == "Failure"`, the consumer **discards all buffered frames**, surfaces the status error (`code == 499` as cancellation, `reason == "Timeout"` as timeout, all others as `*apierrors.StatusError`), and **never retries** an already-started stream.
+- **Intentional SLO and timeout differences from unary `QueryData`:**
+  - Chunked request deadlines intentionally return a whole-request `504 Timeout` Kubernetes `Status` both pre-stream and mid-stream (whereas the unary path returns a per-query `408` marked downstream), so chunked timeouts are classified consistently regardless of whether chunks were already flushed.
+  - Mid-stream whole-request failures intentionally emit a `Status` line without per-query `errorSource` (so consumers discard partial frames and attribute non-`499`/non-`Timeout` aborted streams as server/plugin errors rather than returning truncated data).
 
-### 3. Early / Interrupted Stream and Malformed Records
+#### Consumer Requirements for `Status` Lines
+
+- A consumer **MUST** recognize a Kubernetes `Status` line when `kind == "Status"` OR (`kind == "" && refId == "" && status == "Failure"`). Because query records always have a numeric `status` (or omit it) and a non-empty `refId`, the two shapes are unambiguous.
+- A `Status` object whose `status` field is not `"Failure"` **MUST** be rejected as a parse error.
+- On `status == "Failure"`, the consumer **MUST** discard all buffered frames, surface the error (`code == 499` as cancellation, `reason == "Timeout"` as timeout, all others as a status error), and **MUST NOT** retry an already-started stream.
+
+### 3. Early / Interrupted Stream and Malformed Records (Consumer Requirements)
 
 - **Stream completion semantics:** The JSONL protocol has no explicit end-of-stream marker; clean HTTP chunked transfer EOF terminates the stream successfully.
-- **Interrupted stream:** If the connection drops, resets, or times out mid-stream (for example, a proxy or timeout filter closing the socket after headers were committed—even right after a complete `\n`-terminated JSONL line—or an incomplete JSON record at EOF), the HTTP body reader returns an I/O error (`io.ErrUnexpectedEOF`, `context.Canceled`, `context.DeadlineExceeded`, etc.).
-  - Context cancellation maps to HTTP `499`; deadline exceeded maps to HTTP `504`.
-  - Other mid-stream read errors fail the request as an interrupted stream (HTTP `502 Bad Gateway`).
-  - In all cases, **partial frames are discarded** and an already-started stream is **never retried** (retries apply only to connection failures before any response is received).
-- **Malformed records and limits:** Any of the following fails the entire request and discards all buffered frames:
-  - Invalid JSON syntax (including invalid bytes forwarded in `"frame"`), wrong field types (for example numeric `refId` or string `status` on a query record), or a top-level `null` line.
+- **Interrupted stream:** If the connection drops, resets, or times out mid-stream (even right after a complete `\n`-terminated JSONL line when HTTP chunked transfer framing is not cleanly closed, or on an incomplete JSON record at EOF), the consumer **MUST** discard all partial frames, **MUST NOT** retry an already-started stream (retries apply only to connection failures before any response is received), and **SHOULD** map cancellation to `499`, deadline exceeded to `504`, and other unexpected stream interruptions to `502 Bad Gateway`.
+- **Malformed records and limits:** Consumers **MUST** fail the entire request and discard all buffered frames on any of the following:
+  - Invalid JSON syntax, wrong field types (for example numeric `refId` or string `status` on a query record), or a top-level `null` line.
   - Missing or empty `refId` on a non-`Status` record.
   - Explicit `"frame": null`.
   - A first JSON chunk missing `"schema"` (or otherwise invalid frame), or a later JSON chunk that includes `"schema"`.
@@ -343,7 +346,7 @@ Request contains queries `"A"`, `"B"`, and `"C"`. A request guardrail blocks `"B
 **Assembled `QueryDataResponse`:**
 - `"A"`: 1 frame `[1, 2]`, `status: 400`, `error: "ORA-01013: user requested cancel"`, `errorSource: "downstream"`.
 - `"B"`: no frames, `status: 403`, `error: "query exceeds maximum time range"`, `errorSource: "downstream"`.
-- `"C"`: no frames, `status: 200`, no error (pre-seeded from the request).
+- `"C"`: present with no frames and `status: 200` on **request-aware** buffering consumers (which pre-seed requested `refId`s); omitted by stream-only accumulators such as `AccumulateJSONLines` and `datasourcetest.AccumulateJSON`.
 
 ### Example 5: Mid-Stream Whole-Request Failure
 
@@ -358,11 +361,19 @@ After `"A"` emits one batch (committing HTTP `200 OK`), the plugin connection fa
 
 ---
 
-## Reference Test Suites
+## Grafana Implementation Notes
 
-The protocol rules in this document are exercised by the following public test suites:
+The details below describe Grafana's current implementation and are informational rather than normative wire requirements:
 
-- **Grafana (`pkg/plugins/backendplugin/chunked/`):** `writer_test.go`, `accumulator_test.go`, `collector_test.go` (JSONL encoding, Arrow-to-JSON conversion, `ProcessRawResponse`/`ProcessTypedResponse` fallbacks, corrupt-Arrow handling, `WriteJSONLine`, frame identity, continuations, and error/status precedence).
-- **Grafana (`pkg/registry/apis/datasource/`):** `sub_query_test.go` (HTTP `text/jsonl` endpoint negotiation, pre-stream error handling, downstream attribution, and mid-stream compact Kubernetes `Status` lines).
-- **Grafana (`pkg/plugins/backendplugin/grpcplugin/`):** `client_v2_test.go` (`QueryChunkedData` gRPC client, `Unimplemented` fallback, and stream cancellation on writer errors).
-- **Plugin SDK (`grafana-plugin-sdk-go`):** `backend/chunked_test.go`, `data/frame_continuation_test.go`, and `experimental/datasourcetest/chunking_test.go` (SDK writer state, `JoinContinuation`/`JoinContinuationWithLimit`, and Arrow/JSON frame assembly parity).
+- **Feature toggles:**
+  - Single-tenant Grafana enables `QueryChunkedData` behind the `datasources.chunkedQueries` feature toggle, buffering chunks in memory via `chunked.ResponseCollector` (`pkg/plugins/backendplugin/chunked/collector.go`) over Hop 1 (`DataFrameFormat_ARROW`).
+  - The Datasource API server (`pkg/registry/apis/datasource/sub_query.go`) enables HTTP `text/jsonl` streaming when `EnableChunkedQueryStreaming` (`datasources.chunkedQueryStreaming` feature toggle) is enabled. When disabled, it **currently** rejects `Accept: text/jsonl` with an HTTP `500` error before streaming begins.
+- **Built-in (in-process) plugins:** Built-in plugins run inside the Grafana process without gRPC (`pkg/plugins/backendplugin/coreplugin/core_plugin.go`). When invoked with a raw HTTP writer (`chunked.RawChunkReceiver`), `corePlugin.QueryChunkedData` wraps it in `backend.NewChunkedDataWriter(req.Format, raw.OnChunk)`. If the built-in plugin does not implement `QueryChunkedDataHandler`, `corePlugin` falls back to `QueryData` via `chunked.ProcessTypedResponse` (unlike external gRPC plugins, whose raw fallback uses `chunked.ProcessRawResponse`). Because `ProcessTypedResponse` emits status-only chunks for empty responses, a built-in plugin on the JSONL path emits `{"refId":"C","status":200}` for a silent query, whereas an external plugin's `ProcessRawResponse` fallback omits silent `200` queries.
+- **Concurrency:** `backend.NewChunkedDataWriter` (SDK) and `chunked.ResponseCollector` are safe for concurrent writes. `rawChunkWriter` (`pkg/plugins/backendplugin/chunked/writer.go`) is **not** safe for concurrent use—it relies on serialized calls from `ClientV2`'s receive loop or through `backend.NewChunkedDataWriter`'s mutex. Middlewares **MUST NOT** call `rawChunkWriter.WriteError` concurrently from another goroutine while streaming chunks.
+- **Error conversion and passthrough:** Arrow/JSON conversion errors in both `rawChunkWriter` and `ProcessRawResponse` return `chunked.ErrFrameConversion` (`errutil.Internal` with a safe public message), which `pkg/plugins/manager/client` passes through unchanged so encoding bugs are not wrapped as downstream user errors. In single-tenant `ResponseCollector.WriteError`, an error arriving with `status == 0` derives a fallback status via SDK unwrap rules (`os.IsTimeout` -> `504`, `os.IsPermission` -> `401`, `syscall.ECONNREFUSED` -> `502`, otherwise `500`).
+- **Reference test suites:**
+  - `pkg/plugins/backendplugin/chunked/` (`writer_test.go`, `accumulator_test.go`, `collector_test.go`): JSONL encoding, zero-copy framing, Arrow-to-JSON transcoding, newline compaction, `ProcessRawResponse`/`ProcessTypedResponse` fallbacks, `WriteJSONLine`, `Status` lines in `AccumulateJSONLines`, frame identity, continuations, and error/status precedence.
+  - `pkg/registry/apis/datasource/sub_query_test.go`: HTTP `text/jsonl` negotiation, production error-wrapping shapes, pre-stream errors/timeouts/cancellations, downstream attribution, and mid-stream compact Kubernetes `Status` lines.
+  - `pkg/plugins/manager/client/client_test.go`: `HandleQueryError` passthrough and classification (`ErrFrameConversion`, cancellations, gRPC errors).
+  - `pkg/plugins/backendplugin/grpcplugin/client_v2_test.go`: gRPC `QueryChunkedData` client, `Unimplemented` fallback, and stream cancellation on writer errors.
+  - `grafana-plugin-sdk-go` (`backend/chunked_test.go`, `data/frame_continuation_test.go`, `experimental/datasourcetest/chunking_test.go`): SDK writer state, `JoinContinuation`/`JoinContinuationWithLimit`, and Arrow/JSON frame assembly parity.
