@@ -1411,14 +1411,15 @@ const measureGraphicalColWidth: MeasureColWidth = () => COLUMN.DEFAULT_WIDTH;
 const measureImageColWidth: MeasureColWidth = () => COLUMN.IMAGE_WIDTH;
 
 const measurePillColWidth: MeasureColWidth = (field, sampleSize, { typographyCtx, theme }) => {
-  const { spacing, gap } = getPillMetrics(theme);
+  const { fontSize, spacing, gap } = getPillMetrics(theme);
+  const pillTypographyCtx = createTypographyContext(fontSize, typographyCtx.fontFamily, typographyCtx.letterSpacing);
   return (
     measureInlineRunWidth(
       sampleIndices(field.values.length, sampleSize),
       // PillCell renders formattedValueToString(field.display(pill)); estimate from that same text so
       // value mappings/units are reflected. formatCellValue falls back to String() with no display.
       (i) => inferPills(field.values[i]).map((pill) => formatCellValue(field, pill)),
-      typographyCtx.avgCharWidth,
+      pillTypographyCtx.avgCharWidth,
       spacing,
       gap
     ) + CELL_HORIZONTAL_CHROME
