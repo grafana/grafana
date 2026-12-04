@@ -19,6 +19,15 @@ async function scrollToOpener(page: Page, opener: Locator) {
   return offset;
 }
 
+// The top-left corner is over the drawer's mask and the modal's backdrop rather
+// than the dialog. Wheel up from there, since the opener sits near the bottom of
+// the page, and give the page two frames to scroll.
+async function wheelUpFromCorner(page: Page) {
+  await page.mouse.move(5, 5);
+  await page.mouse.wheel(0, -500);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
 test.describe('Overlay scroll lock', () => {
   for (const { overlay, story, open, close } of [
     { overlay: 'drawer', story: 'overlays-drawer--global', open: 'Open drawer', close: 'Close' },
@@ -31,6 +40,10 @@ test.describe('Overlay scroll lock', () => {
 
       await opener.click();
       await expect(page.getByRole('dialog')).toBeVisible();
+      expect(await pageOffset(page)).toBe(offset);
+
+      // The page behind the overlay doesn't scroll.
+      await wheelUpFromCorner(page);
       expect(await pageOffset(page)).toBe(offset);
 
       // A Select's menu locks scrolling its own way, by writing the body's inline
@@ -48,6 +61,11 @@ test.describe('Overlay scroll lock', () => {
       await page.getByRole('dialog').getByRole('button', { name: close }).click();
       await expect(page.getByRole('dialog')).toBeHidden();
       expect(await pageOffset(page)).toBe(offset);
+
+      // Once the overlay closes, the same wheel scrolls the page, so the check
+      // above saw a lock rather than a wheel that never reached the page.
+      await wheelUpFromCorner(page);
+      await expect.poll(() => pageOffset(page)).toBeLessThan(offset);
     });
   }
 });
