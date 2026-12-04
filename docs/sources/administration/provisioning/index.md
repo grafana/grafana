@@ -80,7 +80,7 @@ datasources:
   - name: Graphite
     secureJsonData:
       password1: $PASSWORD # Resolved as Pa$sw0rd
-      password2: ${PASSWORD} # Resolved as Pa
+      password2: ${PASSWORD} # Resolved as Pa$sw0rd
       password3: 'Pa$$sw0rd' # Resolved as Pa$sw0rd
       password4: 'Pa$sw0rd' # Resolved as Pa
 ```
