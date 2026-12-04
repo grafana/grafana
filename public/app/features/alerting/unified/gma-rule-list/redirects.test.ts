@@ -128,6 +128,15 @@ describe('buildListRedirectUrl — search param migration', () => {
     expect(emit).not.toHaveBeenCalled();
   });
 
+  it('prefers name lookup over UID passthrough when a value matches both', () => {
+    // dsA is NAMED 'collision'; dsB has UID 'collision'. The old URL writes names, so the token means dsA.
+    const collisionMap = new Map<string, string>([
+      ['collision', 'dsA-uid'],
+      ['dsB-name', 'collision'],
+    ]);
+    expect(searchOf(buildListRedirectUrl('?search=datasource%3Acollision', collisionMap))).toBe('datasource:dsA-uid');
+  });
+
   it('resolves a mix of names and known UIDs in search', () => {
     expect(searchOf(buildListRedirectUrl('?search=datasource%3Aprometheus%20datasource%3Aloki-uid', dsMap))).toBe(
       'datasource:prom-uid datasource:loki-uid'

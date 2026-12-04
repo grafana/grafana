@@ -66,10 +66,13 @@ export function buildListRedirectUrl(locationSearch: string, dataSourceNameToUid
   const target = pickTarget(urlParams, legacyFilter);
   const isRecording = target === RECORDING_TARGET;
 
-  // The old UI writes datasource names, but a hand-edited URL (or one shared from a new page) can carry a UID.
-  // Pass a known UID through unchanged; otherwise try the name lookup.
+  // The old UI writes datasource names, so try the name lookup first. Fall back to passing a known UID
+  // through unchanged, for hand-edited URLs or URLs shared from a new page.
+  // Name wins when a value could be either: a datasource named `X` and a different one with UID `X` can
+  // coexist, and the legacy URL meant the name.
   const knownUids = new Set(dataSourceNameToUid.values());
-  const resolveDs = (ref: string): string | undefined => (knownUids.has(ref) ? ref : dataSourceNameToUid.get(ref));
+  const resolveDs = (ref: string): string | undefined =>
+    dataSourceNameToUid.get(ref) ?? (knownUids.has(ref) ? ref : undefined);
 
   const shared = buildSharedChanges(legacyFilter, urlParams, resolveDs, warnings);
   const alertOnly = buildAlertOnlyChanges(legacyFilter, urlParams, warnings, isRecording);
