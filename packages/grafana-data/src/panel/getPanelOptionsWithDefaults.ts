@@ -13,6 +13,7 @@ import {
 import { type ThresholdsConfig, ThresholdsMode } from '../types/thresholds';
 
 import { type PanelPlugin } from './PanelPlugin';
+import { restorePanelOptions } from './panelOptions';
 
 interface Props {
   plugin: PanelPlugin;
@@ -37,12 +38,21 @@ export function getPanelOptionsWithDefaults({
   currentFieldConfig,
   isAfterPluginChange,
 }: Props): OptionDefaults {
-  const optionsWithDefaults = mergeWith({}, plugin.defaults, currentOptions || {}, (objValue, srcValue) => {
-    if (isArray(srcValue)) {
-      return srcValue;
+  const optionsWithDefaults = mergeWith(
+    {},
+    plugin.defaults,
+    restorePanelOptions(currentOptions || {}),
+    (objValue, srcValue, key, object) => {
+      if (isArray(srcValue)) {
+        return srcValue;
+      }
+      // Lodash otherwise ignores an explicit undefined and restores the default of a cleared option.
+      if (srcValue === undefined) {
+        object[key] = undefined;
+      }
+      return;
     }
-    return;
-  });
+  );
 
   const fieldConfigWithDefaults = applyFieldConfigDefaults(currentFieldConfig, plugin);
   const fieldConfigWithOptimalColorMode = adaptFieldColorMode(plugin, fieldConfigWithDefaults, isAfterPluginChange);

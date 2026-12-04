@@ -7,6 +7,7 @@ import {
   type DataSourceApi,
   dateTime,
   FieldType,
+  getPanelOptionsWithDefaults,
   type PanelData,
   type PanelPluginMeta,
   type StandardVariableQuery,
@@ -32,6 +33,7 @@ import { SHARED_DASHBOARD_QUERY } from 'app/plugins/datasource/dashboard/constan
 import { type DashboardDataDTO } from 'app/types/dashboard';
 
 import { type DashboardDataLayerSet } from '../scene/DashboardDataLayerSet';
+import { DashboardScene } from '../scene/DashboardScene';
 import { LibraryPanelBehavior } from '../scene/LibraryPanelBehavior';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLayoutManager';
@@ -374,6 +376,34 @@ describe('transformSceneToSaveModel', () => {
   });
 
   describe('Panel options', () => {
+    it('when defaulted options are cleared, V1 save and load preserve the explicit clears', () => {
+      const options = { limit: undefined, filterValues: { le: undefined, ge: 0 } };
+      const gridItem = buildGridItemFromPanelSchema({ options });
+      const scene = new DashboardScene({
+        body: new DefaultGridLayoutManager({ grid: new SceneGridLayout({ children: [gridItem] }) }),
+      });
+
+      const saved = JSON.parse(JSON.stringify(transformSceneToSaveModel(scene)));
+      const reloaded = buildGridItemFromPanelSchema(saved.panels[0]);
+      const result = getPanelOptionsWithDefaults({
+        plugin: getPanelPlugin({}).setPanelOptions((builder) => {
+          builder.addNumberInput({ name: 'Limit', path: 'limit', defaultValue: 10 });
+          builder.addNumberInput({ name: 'Lower filter', path: 'filterValues.le', defaultValue: 1e-9 });
+          builder.addNumberInput({ name: 'Upper filter', path: 'filterValues.ge', defaultValue: 100 });
+        }),
+        currentOptions: reloaded.state.body.state.options,
+        currentFieldConfig: { defaults: {}, overrides: [] },
+        isAfterPluginChange: false,
+      });
+
+      expect(saved.panels[0].options).toEqual({
+        filterValues: { ge: 0 },
+        __grafanaUnsetOptions: [['filterValues', 'le'], ['limit']],
+      });
+      expect(result.options).toEqual(options);
+      expect(gridItem.state.body.state.options).toEqual(options);
+    });
+
     it('Given panel with time override', () => {
       const gridItem = buildGridItemFromPanelSchema({
         timeFrom: '2h',
