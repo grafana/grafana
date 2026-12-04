@@ -618,7 +618,7 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 
 			require.Equal(t, 400, response.Status())
 			require.JSONEq(t, `{
-				"message": "1 of 1 alert rules do not meet an alert rule quality policy",
+				"message": "invalid alert rule: 1 of 1 alert rules do not meet an alert rule quality policy",
 				"details": [{
 					"ruleUID": "",
 					"folderUID": "folder-uid",

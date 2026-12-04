@@ -28,6 +28,7 @@ func TestToAPIErrorRuleRejection(t *testing.T) {
 	var statusErr *apierrors.StatusError
 	require.ErrorAs(t, err, &statusErr)
 	require.Equal(t, int32(400), statusErr.Status().Code)
+	require.Equal(t, "create failed: invalid alert rule: 1 of 1 alert rules do not meet an alert rule quality policy", statusErr.Status().Message)
 	causes := statusErr.Status().Details.Causes
 	require.Len(t, causes, 2)
 	for _, cause := range causes {

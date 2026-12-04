@@ -1,10 +1,14 @@
 package models
 
+import "fmt"
+
 // RuleRejection is a write rejected because rules do not meet a quality policy.
 // It is an ErrAlertRuleFailedValidation.
+// Message is the full human-readable text, so clients that only read it keep the detail.
+// Details carries the same information as data.
 type RuleRejection struct {
-	Message string                `json:"message"`
-	Details []RuleRejectionDetail `json:"details"`
+	Message string
+	Details []RuleRejectionDetail
 }
 
 // RuleRejectionDetail is one rejected rule and the policy it failed.
@@ -25,7 +29,7 @@ type RuleRejectionPolicy struct {
 }
 
 func (e *RuleRejection) Error() string {
-	return e.Message
+	return fmt.Sprintf("%s: %s", ErrAlertRuleFailedValidation, e.Message)
 }
 
 func (e *RuleRejection) Unwrap() error {
