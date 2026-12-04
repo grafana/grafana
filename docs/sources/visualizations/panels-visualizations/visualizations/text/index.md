@@ -189,7 +189,7 @@ The character limit applies to Markdown and HTML modes, after Grafana replaces v
 When content goes over a limit, Grafana cuts off the rest and shows a **Content truncated** notice in the panel footer.
 To show more rows, set **Render mode** to **Per row** and use [pagination](#page-size).
 
-The character limit includes base64-encoded `data:` images, s, so a large embedded image can push the content over the limit and fail to display.
+The character limit includes base64-encoded `data:` images, so a large embedded image can push the content over the limit and fail to display.
 To show a larger image, either:
 
 - **Compress it**: Convert it to JPEG or WebP, or reduce its dimensions.
