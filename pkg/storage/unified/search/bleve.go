@@ -2611,9 +2611,7 @@ func (b *bleveIndex) search(
 	if len(req.Fields) < 1 && req.Limit > 0 {
 		selectFields = append(selectFields, resource.SEARCH_FIELD_ALL_FIELDS)
 	}
-	if err := b.ensureSearchFields(searchrequest, req); err != nil {
-		return nil, err
-	}
+	b.ensureSearchFields(searchrequest, req)
 
 	// PostRank appends a document-ID tie-breaker. Reject a cursor whose shape
 	// does not match the current sort before Bleve's collector indexes into it.
