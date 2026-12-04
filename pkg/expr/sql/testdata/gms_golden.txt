@@ -1,0 +1,1091 @@
+### SELECT 1 + 1 AS x
+COLS: x:int64
+ROW: 2(int64)
+### SELECT 7 / 2 AS x
+COLS: x:*float64?
+ROW: 3.5(*float64)
+### SELECT 7 DIV 2 AS x
+COLS: x:*int64?
+ROW: 3(*int64)
+### SELECT 7 % 3 AS x, MOD(-7, 3) AS y
+COLS: x:*float64? | y:*float64?
+ROW: 1(*float64) | -1(*float64)
+### SELECT 1 / 3 AS x
+COLS: x:*float64?
+ROW: 0.3333(*float64)
+### SELECT 10 / 4 * 4 AS x
+COLS: x:*float64?
+ROW: 10(*float64)
+### SELECT 1.0 / 3 AS x
+COLS: x:*float64?
+ROW: 0.33333(*float64)
+### SELECT 0.1 + 0.2 AS x
+COLS: x:*float64?
+ROW: 0.3(*float64)
+### SELECT 1e0 / 3 AS x
+COLS: x:*float64?
+ROW: 0.3333333333333333(*float64)
+### SELECT 2.675 * 100 AS x
+ERROR: Out of range value for column of Decimal type 
+### SELECT 9223372036854775807 + 0 AS x
+COLS: x:int64
+ROW: 9223372036854775807(int64)
+### SELECT 18446744073709551615 AS x
+COLS: x:uint64
+ROW: 18446744073709551615(uint64)
+### SELECT -5 DIV 2 AS x
+COLS: x:*int64?
+ROW: -2(*int64)
+### SELECT value / count AS r FROM A ORDER BY time
+COLS: r:*float64?
+ROW: 0.15(*float64)
+ROW: 0.1125(*float64)
+ROW: NULL(*float64)
+ROW: 1.4285714285714286(*float64)
+ROW: 1.111111111(*float64)
+ROW: 7(*float64)
+### SELECT count / small AS r FROM A ORDER BY time
+COLS: r:*float64?
+ROW: 10(*float64)
+ROW: 10(*float64)
+ROW: 0(*float64)
+ROW: 1.75(*float64)
+ROW: 0.6(*float64)
+ROW: 0.1667(*float64)
+### SELECT count DIV small AS r FROM A ORDER BY time
+COLS: r:*int64?
+ROW: 10(*int64)
+ROW: 10(*int64)
+ROW: 0(*int64)
+ROW: 1(*int64)
+ROW: 0(*int64)
+ROW: 0(*int64)
+### SELECT qty * 2 AS r FROM B ORDER BY name
+ERROR: error reading row: BIGINT value is out of range in '(b.qty * 2)'
+### SELECT uqty + 1 AS r FROM B ORDER BY name
+ERROR: error reading row: BIGINT UNSIGNED value is out of range in '(b.uqty + 1)'
+### SELECT price * qty AS r FROM B ORDER BY name
+COLS: r:*float64?
+ROW: 0(*float64)
+ROW: 59.97(*float64)
+ROW: 7(*float64)
+ROW: 1e+10(*float64)
+ROW: 0(*float64)
+ROW: 0.7000000000000001(*float64)
+### SELECT POW(2, 10) AS p, SQRT(2) AS s, EXP(1) AS e, LN(10) AS l, LOG10(1000) AS l10, LOG2(8) AS l2
+COLS: p:*float64? | s:*float64? | e:*float64? | l:*float64? | l10:*float64? | l2:*float64?
+ROW: 1024(*float64) | 1.4142135623730951(*float64) | 2.718281828459045(*float64) | 2.302585092994046(*float64) | 3(*float64) | 3(*float64)
+### SELECT ABS(-3) AS a, SIGN(-2.5) AS s, PI() AS pi
+COLS: a:int8 | s:int8 | pi:*float64?
+ROW: 3(int8) | -1(int8) | 3.141592653589793(*float64)
+### SELECT CONV('ff', 16, 10) AS c, DEGREES(PI()) AS d, RADIANS(180) AS r
+COLS: c:*string? | d:*float64? | r:*float64?
+ROW: "255"(*string) | 180(*float64) | 3.141592653589793(*float64)
+### SELECT 1 / 0 AS x
+COLS: x:*float64?
+ROW: NULL(*float64)
+### SELECT 1 DIV 0 AS x
+COLS: x:*int64?
+ROW: NULL(*int64)
+### SELECT 5 % 0 AS x
+COLS: x:*float64?
+ROW: NULL(*float64)
+### SELECT value / 0 AS x FROM A ORDER BY time LIMIT 2
+COLS: x:*float64?
+ROW: NULL(*float64)
+ROW: NULL(*float64)
+### SELECT count / (count - count) AS x FROM A ORDER BY time LIMIT 2
+COLS: x:*float64?
+ROW: NULL(*float64)
+ROW: NULL(*float64)
+### SELECT ROUND(2.5) AS a, ROUND(3.5) AS b, ROUND(-2.5) AS c
+COLS: a:*float64? | b:*float64? | c:*float64?
+ROW: 3(*float64) | 4(*float64) | -3(*float64)
+### SELECT ROUND(2.675, 2) AS a, ROUND(1.005, 2) AS b
+COLS: a:*float64? | b:*float64?
+ROW: 2.68(*float64) | 1.01(*float64)
+### SELECT ROUND(price, 1) AS r FROM B ORDER BY name
+COLS: r:*float64?
+ROW: 0(*float64)
+ROW: 20(*float64)
+ROW: -3.5(*float64)
+ROW: 1e+10(*float64)
+ROW: 2.7(*float64)
+ROW: 0.1(*float64)
+### SELECT ROUND(price32, 2) AS r FROM B ORDER BY name
+COLS: r:*float64?
+ROW: 0(*float64)
+ROW: 19.99(*float64)
+ROW: -3.5(*float64)
+ROW: 1e+10(*float64)
+ROW: 2.67(*float64)
+ROW: 0.1(*float64)
+### SELECT ROUND(value) AS r, ROUND(value, 2) AS r2 FROM A ORDER BY time
+COLS: r:*float64? | r2:*float64?
+ROW: 2(*float64) | 1.5(*float64)
+ROW: 2(*float64) | 2.25(*float64)
+ROW: -1(*float64) | -0.5(*float64)
+ROW: 10(*float64) | 10(*float64)
+ROW: 3(*float64) | 3.33(*float64)
+ROW: 7(*float64) | 7(*float64)
+### SELECT ROUND(1234.5678, -2) AS r
+COLS: r:*float64?
+ROW: 1200(*float64)
+### SELECT TRUNCATE(2.675, 2) AS a, TRUNCATE(-1.999, 0) AS b, TRUNCATE(1234.5, -2) AS c
+COLS: a:*float64? | b:*float64? | c:*float64?
+ROW: 2.67(*float64) | -1(*float64) | 1200(*float64)
+### SELECT FLOOR(-1.5) AS a, CEIL(-1.5) AS b, CEILING(1.2) AS c, FLOOR(value) AS d FROM A ORDER BY time LIMIT 3
+COLS: a:int64 | b:int64 | c:int64 | d:int64
+ROW: -2(int64) | -1(int64) | 2(int64) | 1(int64)
+ROW: -2(int64) | -1(int64) | 2(int64) | 2(int64)
+ROW: -2(int64) | -1(int64) | 2(int64) | -1(int64)
+### SELECT FLOOR(count / 3) AS f FROM A ORDER BY time
+COLS: f:*int64?
+ROW: 3(*int64)
+ROW: 6(*int64)
+ROW: 0(*int64)
+ROW: 2(*int64)
+ROW: 1(*int64)
+ROW: 0(*int64)
+### SELECT SUM(count) AS s, AVG(count) AS a, COUNT(*) AS c, MIN(count) AS mn, MAX(count) AS mx FROM A
+COLS: s:*float64? | a:*float64? | c:int64 | mn:*int64? | mx:*int64?
+ROW: 41(*float64) | 6.833333333333333(*float64) | 6(int64) | 0(*int64) | 20(*int64)
+### SELECT SUM(value) AS s, AVG(value) AS a FROM A
+COLS: s:*float64? | a:*float64?
+ROW: 23.583333333(*float64) | 3.9305555555(*float64)
+### SELECT SUM(value_n) AS s, AVG(value_n) AS a, COUNT(value_n) AS c FROM A
+COLS: s:*float64? | a:*float64? | c:int64
+ROW: 2.5(*float64) | 0.625(*float64) | 4(int64)
+### SELECT SUM(count_n) AS s, AVG(count_n) AS a, COUNT(count_n) AS c FROM A
+COLS: s:*float64? | a:*float64? | c:int64
+ROW: 11(*float64) | 2.75(*float64) | 4(int64)
+### SELECT SUM(small) AS s, AVG(small) AS a FROM A
+COLS: s:*float64? | a:*float64?
+ROW: 21(*float64) | 3.5(*float64)
+### SELECT SUM(up) AS s, AVG(up) AS a FROM A
+COLS: s:*float64? | a:*float64?
+ROW: 4(*float64) | 0.6666666666666666(*float64)
+### SELECT SUM(qty) AS s FROM B
+COLS: s:*float64?
+ROW: 9.223372036854776e+18(*float64)
+### SELECT SUM(uqty) AS s FROM B
+COLS: s:*float64?
+ROW: 1.8446744073709552e+19(*float64)
+### SELECT AVG(price) AS a, STDDEV(price) AS sd, VARIANCE(price) AS v FROM B
+COLS: a:*float64? | sd:*float64? | v:*float64?
+ROW: 1.6666666698774998e+09(*float64) | 3.726779961063721e+09(*float64) | 1.388888887818611e+19(*float64)
+### SELECT STD(value) AS a, STDDEV_POP(value) AS b, VAR_POP(value) AS c, VAR_SAMP(value) AS d FROM A
+COLS: a:*float64? | b:*float64? | c:*float64? | d:*float64?
+ROW: 3.5350155412118864(*float64) | 3.5350155412118864(*float64) | 12.496334876609566(*float64) | 14.995601851931479(*float64)
+### SELECT SUM(value) AS s FROM A WHERE 1 = 0
+COLS: s:*float64?
+ROW: NULL(*float64)
+### SELECT COUNT(*) AS c FROM A WHERE 1 = 0
+COLS: c:int64
+ROW: 0(int64)
+### SELECT COUNT(DISTINCT host) AS c FROM A
+COLS: c:int64
+ROW: 3(int64)
+### SELECT GROUP_CONCAT(host ORDER BY host SEPARATOR ',') AS g FROM A
+COLS: g:string
+ROW: "db-1,db-1,web-1,web-1,web-2,web-2"(string)
+### SELECT GROUP_CONCAT(DISTINCT region) AS g FROM A
+COLS: g:*string?
+ROW: "eu,us,ap"(*string)
+### SELECT SUM(1.5) AS s, AVG(2) AS a
+COLS: s:*float64? | a:*float64?
+ROW: 1.5(*float64) | 2(*float64)
+### SELECT CAST('42' AS SIGNED) AS a, CAST('42.7' AS SIGNED) AS b, CAST('abc' AS SIGNED) AS c
+COLS: a:int64 | b:int64 | c:int64
+ROW: 42(int64) | 42(int64) | 0(int64)
+### SELECT CAST(42.7 AS SIGNED) AS a, CAST(-1 AS UNSIGNED) AS b
+COLS: a:int64 | b:uint64
+ROW: 43(int64) | 18446744073709551615(uint64)
+### SELECT CAST('3.14159' AS DECIMAL(10,2)) AS a, CAST(2.675 AS DECIMAL(10,2)) AS b
+COLS: a:*float64? | b:*float64?
+ROW: 3.14(*float64) | 2.68(*float64)
+### SELECT CAST(value AS DECIMAL(10,1)) AS d FROM A ORDER BY time
+COLS: d:*float64?
+ROW: 1.5(*float64)
+ROW: 2.3(*float64)
+ROW: -0.5(*float64)
+ROW: 10(*float64)
+ROW: 3.3(*float64)
+ROW: 7(*float64)
+### SELECT CAST(value AS SIGNED) AS i FROM A ORDER BY time
+COLS: i:int64
+ROW: 2(int64)
+ROW: 2(int64)
+ROW: -1(int64)
+ROW: 10(int64)
+ROW: 3(int64)
+ROW: 7(int64)
+### SELECT CAST(count AS CHAR) AS s FROM A ORDER BY time LIMIT 2
+COLS: s:*string?
+ROW: "10"(*string)
+ROW: "20"(*string)
+### SELECT CAST(price AS CHAR) AS s FROM B ORDER BY name
+COLS: s:*string?
+ROW: "0"(*string)
+ROW: "19.99"(*string)
+ROW: "-3.5"(*string)
+ROW: "10000000000"(*string)
+ROW: "2.675"(*string)
+ROW: "0.1"(*string)
+### SELECT CAST(price32 AS CHAR) AS s FROM B ORDER BY name
+COLS: s:*string?
+ROW: "0"(*string)
+ROW: "19.99"(*string)
+ROW: "-3.5"(*string)
+ROW: "10000000000"(*string)
+ROW: "2.675"(*string)
+ROW: "0.1"(*string)
+### SELECT CAST('2025-01-02 03:04:05' AS DATETIME) AS d, CAST('2025-01-02' AS DATE) AS d2
+ERROR: unsupported type for column d2 of type date
+### SELECT CAST(time AS DATE) AS d FROM A ORDER BY time
+ERROR: unsupported type for column d of type date
+### SELECT CAST(1.5 AS DOUBLE) AS d, CAST('1e3' AS DOUBLE) AS e, CAST('1.5' AS FLOAT) AS f
+COLS: d:*float64? | e:*float64? | f:*float32?
+ROW: 1.5(*float64) | 1000(*float64) | 1.5(*float32)
+### SELECT CONVERT('123', SIGNED) AS a, CONVERT(3.9, SIGNED) AS b
+COLS: a:int64 | b:int64
+ROW: 123(int64) | 4(int64)
+### SELECT CONVERT('abc' USING utf8mb4) AS a
+ERROR: [sse.sql.blocked_node_or_func] did not execute the SQL expression out because the sql keyword '*sqlparser.ConvertUsingExpr' is not in the allowed list of keywords
+### SELECT CAST(time AS SIGNED) AS t FROM A ORDER BY time LIMIT 1
+COLS: t:int64
+ROW: 20250330235830(int64)
+### SELECT CAST(up AS CHAR) AS u FROM A ORDER BY time LIMIT 2
+COLS: u:*string?
+ROW: "1"(*string)
+ROW: "1"(*string)
+### SELECT CONCAT(host, '-', region) AS c FROM A ORDER BY time
+COLS: c:*string?
+ROW: "web-1-eu"(*string)
+ROW: "web-2-us"(*string)
+ROW: NULL(*string)
+ROW: "db-1-eu"(*string)
+ROW: "web-2-ap"(*string)
+ROW: NULL(*string)
+### SELECT CONCAT(host, count) AS c, CONCAT(value, '') AS v FROM A ORDER BY time
+COLS: c:string | v:string
+ROW: "web-110"(string) | "1.5"(string)
+ROW: "web-220"(string) | "2.25"(string)
+ROW: "web-10"(string) | "-0.5"(string)
+ROW: "db-17"(string) | "10"(string)
+ROW: "web-23"(string) | "3.333333333"(string)
+ROW: "db-11"(string) | "7"(string)
+### SELECT CONCAT('a', NULL) AS c
+COLS: c:*string?
+ROW: NULL(*string)
+### SELECT SUBSTRING(name, 2, 3) AS s, LENGTH(name) AS l, CHAR_LENGTH(name) AS cl FROM B ORDER BY name
+COLS: s:string | l:int32 | cl:int32
+ROW: ""(string) | 0(int32) | 0(int32)
+ROW: "afé"(string) | 5(int32) | 4(int32)
+ROW: "moj"(string) | 10(int32) | 7(int32)
+ROW: "lai"(string) | 5(int32) | 5(int32)
+ROW: "nïc"(string) | 11(int32) | 7(int32)
+ROW: "本語"(string) | 9(int32) | 3(int32)
+### SELECT SUBSTRING('hello', -3) AS a, SUBSTRING('hello' FROM 2) AS b, MID('hello', 2, 2) AS c
+ERROR: [sse.sql.blocked_node_or_func] did not execute the SQL expression out because the sql keyword '*sqlparser.SubstrExpr' is not in the allowed list of keywords
+### SELECT SUBSTRING_INDEX('a.b.c', '.', 2) AS a, SUBSTRING_INDEX('a.b.c', '.', -1) AS b
+COLS: a:string | b:string
+ROW: "a.b"(string) | "c"(string)
+### SELECT LPAD(host, 8, '*') AS p FROM A LIMIT 1
+ERROR: [sse.sql.blocked_node_or_func] did not execute the SQL expression out because the sql function 'LPAD' is not in the allowed list of functions
+### SELECT UPPER(name) AS u, LOWER(name) AS l FROM B ORDER BY name
+COLS: u:string | l:string
+ROW: ""(string) | ""(string)
+ROW: "CAFÉ"(string) | "café"(string)
+ROW: "EMOJI 🚀"(string) | "emoji 🚀"(string)
+ROW: "PLAIN"(string) | "plain"(string)
+ROW: "ÜNÏCÖDÉ"(string) | "ünïcödé"(string)
+ROW: "日本語"(string) | "日本語"(string)
+### SELECT UCASE('abc') AS u, LCASE('ÀÉ') AS l
+COLS: u:string | l:string
+ROW: "ABC"(string) | "àé"(string)
+### SELECT REPLACE(host, 'web', 'www') AS r FROM A ORDER BY time
+COLS: r:string
+ROW: "www-1"(string)
+ROW: "www-2"(string)
+ROW: "www-1"(string)
+ROW: "db-1"(string)
+ROW: "www-2"(string)
+ROW: "db-1"(string)
+### SELECT LOCATE('-', host) AS a, INSTR(host, 'b') AS b, POSITION('1' IN host) AS c FROM A ORDER BY time LIMIT 3
+COLS: a:int32 | b:int64 | c:int32
+ROW: 4(int32) | 3(int64) | 5(int32)
+ROW: 4(int32) | 3(int64) | 0(int32)
+ROW: 4(int32) | 3(int64) | 5(int32)
+### SELECT LOCATE('語', name) AS l FROM B ORDER BY name
+COLS: l:int32
+ROW: 0(int32)
+ROW: 0(int32)
+ROW: 0(int32)
+ROW: 0(int32)
+ROW: 0(int32)
+ROW: 7(int32)
+### SELECT LEFT(name, 2) AS l, RIGHT(name, 2) AS r, REVERSE(name) AS rv FROM B ORDER BY name
+COLS: l:string | r:string | rv:string
+ROW: ""(string) | ""(string) | ""(string)
+ROW: "ca"(string) | "fé"(string) | "éfac"(string)
+ROW: "em"(string) | " 🚀"(string) | "🚀 ijome"(string)
+ROW: "pl"(string) | "in"(string) | "nialp"(string)
+ROW: "Ün"(string) | "dé"(string) | "édöcïnÜ"(string)
+ROW: "日本"(string) | "本語"(string) | "語本日"(string)
+### SELECT LTRIM(' x ') AS a, RTRIM(' x ') AS b, TRIM(' x ') AS c, TRIM(BOTH 'x' FROM 'xxaxx') AS d
+COLS: a:string | b:string | c:string | d:string
+ROW: "x "(string) | " x"(string) | "x"(string) | "a"(string)
+### SELECT REPEAT('ab', 3) AS r, ASCII('A') AS a, ORD('é') AS o, CHAR(72, 105) AS c
+ERROR: unexpected type for column c: unexpected value type [72 105] of type []uint8, expected string
+### SELECT ELT(2, 'a', 'b', 'c') AS e, QUOTE('it''s') AS q, FROM_BASE64('aGVsbG8=') AS b
+ERROR: unexpected type for column b: unexpected value type [104 101 108 108 111] of type []uint8, expected string
+### SELECT FORMAT(1234567.891, 2) AS f, FORMAT(0.5, 0) AS g
+COLS: f:string | g:string
+ROW: "1,234,567.89"(string) | "1"(string)
+### SELECT name FROM B WHERE name LIKE '%é%' ORDER BY name
+COLS: name:string
+ROW: "café"(string)
+ROW: "Ünïcödé"(string)
+### SELECT name FROM B WHERE name = 'CAFÉ'
+COLS: name:string
+### SELECT name FROM B ORDER BY name COLLATE utf8mb4_bin
+COLS: name:string
+ROW: ""(string)
+ROW: "café"(string)
+ROW: "emoji 🚀"(string)
+ROW: "plain"(string)
+ROW: "Ünïcödé"(string)
+ROW: "日本語"(string)
+### SELECT 'abc' < 'abd' AS a, 'a' = 'A' AS b, 'a ' = 'a' AS c
+COLS: a:bool | b:bool | c:bool
+ROW: true(bool) | false(bool) | false(bool)
+### SELECT LEAST(3, 1, 2) AS l, LEAST('b', 'a') AS s
+COLS: l:int32 | s:string
+ROW: 1(int32) | "a"(string)
+### SELECT host FROM A WHERE host REGEXP '^web-[0-9]$' ORDER BY time
+COLS: host:string
+ROW: "web-1"(string)
+ROW: "web-2"(string)
+ROW: "web-1"(string)
+ROW: "web-2"(string)
+### SELECT REGEXP_LIKE(host, 'WEB') AS ci, REGEXP_LIKE(host, 'WEB', 'c') AS cs FROM A ORDER BY time LIMIT 2
+COLS: ci:*bool? | cs:*bool?
+ROW: false(*bool) | false(*bool)
+ROW: false(*bool) | false(*bool)
+### SELECT REGEXP_REPLACE(host, '[0-9]+', 'N') AS r FROM A ORDER BY time
+COLS: r:*string?
+ROW: "web-N"(*string)
+ROW: "web-N"(*string)
+ROW: "web-N"(*string)
+ROW: "db-N"(*string)
+ROW: "web-N"(*string)
+ROW: "db-N"(*string)
+### SELECT REGEXP_REPLACE('a1b22c333', '[0-9]+', '#', 1, 2) AS r
+COLS: r:*string?
+ROW: "a1b#c333"(*string)
+### SELECT REGEXP_SUBSTR(host, '[a-z]+') AS s FROM A ORDER BY time LIMIT 2
+COLS: s:*string?
+ROW: "web"(*string)
+ROW: "web"(*string)
+### SELECT REGEXP_SUBSTR('abc123def456', '[0-9]+', 1, 2) AS s
+COLS: s:*string?
+ROW: "456"(*string)
+### SELECT REGEXP_INSTR('abc123', '[0-9]') AS i
+COLS: i:*int32?
+ROW: 4(*int32)
+### SELECT REGEXP_LIKE(name, '^\\p{L}+$') AS l FROM B ORDER BY name
+COLS: l:*bool?
+ROW: false(*bool)
+ROW: true(*bool)
+ROW: false(*bool)
+ROW: true(*bool)
+ROW: true(*bool)
+ROW: true(*bool)
+### SELECT REGEXP_LIKE('abc', '(?i)ABC') AS l
+COLS: l:*bool?
+ROW: true(*bool)
+### SELECT REGEXP_LIKE('abc', '[') AS l
+ERROR: error reading row: the given regular expression is invalid
+### SELECT REGEXP_REPLACE('foo bar', '(\\w+) (\\w+)', '$2 $1') AS r
+COLS: r:*string?
+ROW: "$2 $1"(*string)
+### SELECT REGEXP_LIKE('aaa', 'a{2,}') AS l, REGEXP_LIKE('x', '\\bx\\b') AS b
+COLS: l:*bool? | b:*bool?
+ROW: true(*bool) | true(*bool)
+### SELECT host NOT REGEXP 'db' AS r FROM A ORDER BY time LIMIT 4
+COLS: r:*bool?
+ROW: true(*bool)
+ROW: true(*bool)
+ROW: true(*bool)
+ROW: false(*bool)
+### SELECT time FROM A ORDER BY time
+COLS: time:time.Time
+ROW: 2025-03-30T23:58:30Z(time.Time)
+ROW: 2025-03-30T23:59:15Z(time.Time)
+ROW: 2025-03-31T00:00:00Z(time.Time)
+ROW: 2025-03-31T00:00:45Z(time.Time)
+ROW: 2025-03-31T00:01:30Z(time.Time)
+ROW: 2025-03-31T00:02:15Z(time.Time)
+### SELECT DATE_FORMAT(time, '%Y-%m-%d %H:%i:%s') AS f FROM A ORDER BY time
+COLS: f:string
+ROW: "2025-03-30 23:58:30"(string)
+ROW: "2025-03-30 23:59:15"(string)
+ROW: "2025-03-31 00:00:00"(string)
+ROW: "2025-03-31 00:00:45"(string)
+ROW: "2025-03-31 00:01:30"(string)
+ROW: "2025-03-31 00:02:15"(string)
+### SELECT DATE_FORMAT(time, '%a %b %e %W %M %j %U %u %p %f') AS f FROM A ORDER BY time LIMIT 1
+COLS: f:string
+ROW: "Sun Mar 30 Sunday March 089 13 13 PM 000000"(string)
+### SELECT STR_TO_DATE('2025-01-02 03:04:05', '%Y-%m-%d %H:%i:%s') AS d
+COLS: d:*time.Time?
+ROW: 2025-01-02T03:04:05Z(*time.Time)
+### SELECT STR_TO_DATE(dt, '%Y-%m-%d %H:%i:%s') AS d FROM B ORDER BY name
+COLS: d:*time.Time?
+ROW: 2038-01-19T03:14:08Z(*time.Time)
+ROW: 2025-03-30T01:30:00Z(*time.Time)
+ROW: NULL(*time.Time)
+ROW: 1970-01-01T00:00:00Z(*time.Time)
+ROW: NULL(*time.Time)
+ROW: NULL(*time.Time)
+### SELECT STR_TO_DATE(dt, '%d/%m/%Y') AS d FROM B ORDER BY name
+ERROR: unsupported type for column d of type date
+### SELECT STR_TO_DATE('2025-02-30', '%Y-%m-%d') AS d
+ERROR: unsupported type for column d of type date
+### SELECT UNIX_TIMESTAMP(time) AS u FROM A ORDER BY time
+COLS: u:*float64?
+ROW: 1.74337911e+09(*float64)
+ROW: 1.743379155e+09(*float64)
+ROW: 1.7433792e+09(*float64)
+ROW: 1.743379245e+09(*float64)
+ROW: 1.74337929e+09(*float64)
+ROW: 1.743379335e+09(*float64)
+### SELECT UNIX_TIMESTAMP('2025-01-01 00:00:00') AS u, UNIX_TIMESTAMP('2025-01-01 00:00:00.123') AS u2
+COLS: u:int64 | u2:*float64?
+ROW: 1735689600(int64) | 1.735689600123e+09(*float64)
+### SELECT FROM_UNIXTIME(1735689600) AS f, FROM_UNIXTIME(1735689600.5) AS g, FROM_UNIXTIME(1735689600, '%Y %H') AS h
+ERROR: unsupported type for column f of type datetime(6)
+### SELECT FROM_UNIXTIME(UNIX_TIMESTAMP(time) - MOD(UNIX_TIMESTAMP(time), 60)) AS bucket, COUNT(*) AS c FROM A GROUP BY bucket ORDER BY bucket
+ERROR: unsupported type for column bucket of type datetime(6)
+### SELECT FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(time) / 120) * 120) AS bucket, AVG(value) AS v FROM A GROUP BY bucket ORDER BY bucket
+ERROR: unsupported type for column bucket of type datetime(6)
+### SELECT DATE_FORMAT(time, '%Y-%m-%d %H:%i:00') AS m, SUM(count) AS s FROM A GROUP BY m ORDER BY m
+COLS: m:string | s:*float64?
+ROW: "2025-03-30 23:58:00"(string) | 10(*float64)
+ROW: "2025-03-30 23:59:00"(string) | 20(*float64)
+ROW: "2025-03-31 00:00:00"(string) | 7(*float64)
+ROW: "2025-03-31 00:01:00"(string) | 3(*float64)
+ROW: "2025-03-31 00:02:00"(string) | 1(*float64)
+### SELECT DATE_ADD(time, INTERVAL 1 DAY) AS d, DATE_SUB(time, INTERVAL 90 MINUTE) AS s FROM A ORDER BY time LIMIT 2
+ERROR: unsupported type for column d of type datetime(6)
+### SELECT DATE_ADD('2025-01-31', INTERVAL 1 MONTH) AS d, ADDDATE('2024-02-29', INTERVAL 1 YEAR) AS e, SUBDATE('2025-03-01', 1) AS f
+COLS: d:*string? | e:*string? | f:*string?
+ROW: "2025-02-28"(*string) | "2025-02-28"(*string) | "2025-02-28"(*string)
+### SELECT time + INTERVAL 30 SECOND AS t FROM A ORDER BY time LIMIT 1
+COLS: t:*time.Time?
+ROW: 2025-03-30T23:59:00Z(*time.Time)
+### SELECT TIMESTAMPDIFF(SECOND, MIN(time), MAX(time)) AS s, TIMESTAMPDIFF(MINUTE, MIN(time), MAX(time)) AS m FROM A
+COLS: s:*int64? | m:*int64?
+ROW: 225(*int64) | 3(*int64)
+### SELECT TIMESTAMPDIFF(MONTH, '2025-01-31', '2025-02-28') AS m, TIMESTAMPDIFF(DAY, '2025-01-01', '2024-12-01') AS d
+COLS: m:*int64? | d:*int64?
+ROW: 0(*int64) | -31(*int64)
+### SELECT TIMESTAMPADD(HOUR, 2, '2025-01-01 23:00:00') AS t
+COLS: t:*string?
+ROW: "2025-01-02 01:00:00"(*string)
+### SELECT DATEDIFF('2025-03-01', '2025-02-01') AS d, TIMEDIFF('10:00:00', '08:30:15') AS t
+ERROR: unsupported type for column t of type time(6)
+### SELECT YEAR(time) AS y, MONTH(time) AS m, DAY(time) AS d, HOUR(time) AS h, MINUTE(time) AS mi, SECOND(time) AS s FROM A ORDER BY time LIMIT 3
+COLS: y:*int32? | m:*int32? | d:*int32? | h:int32 | mi:int32 | s:int32
+ROW: 2025(*int32) | 3(*int32) | 30(*int32) | 23(int32) | 58(int32) | 30(int32)
+ROW: 2025(*int32) | 3(*int32) | 30(*int32) | 23(int32) | 59(int32) | 15(int32)
+ROW: 2025(*int32) | 3(*int32) | 31(*int32) | 0(int32) | 0(int32) | 0(int32)
+### SELECT WEEKDAY(time) AS wd, DAYNAME(time) AS dn, MONTHNAME(time) AS mn, DAYOFWEEK(time) AS dw, DAYOFYEAR(time) AS dy, QUARTER(time) AS q FROM A ORDER BY time LIMIT 1
+COLS: wd:*int32? | dn:*string? | mn:*string? | dw:*int32? | dy:*int32? | q:*int32?
+ROW: 6(*int32) | "Sunday"(*string) | "March"(*string) | 1(*int32) | 89(*int32) | 1(*int32)
+### SELECT WEEK('2025-12-31') AS w, WEEK('2025-12-31', 3) AS w3, YEARWEEK('2025-12-31') AS yw, WEEKOFYEAR('2025-12-31') AS woy
+COLS: w:*int32? | w3:*int32? | yw:*int32? | woy:*uint64?
+ROW: 52(*int32) | 53(*int32) | 202552(*int32) | 1(*uint64)
+### SELECT LAST_DAY('2024-02-10') AS l, TO_DAYS('2025-01-01') AS t, FROM_DAYS(739617) AS f
+ERROR: unsupported type for column l of type date
+### SELECT EXTRACT(YEAR_MONTH FROM time) AS ym, EXTRACT(EPOCH FROM time) AS e FROM A LIMIT 1
+ERROR: error parsing sql: syntax error at position 58 near 'EPOCH'
+### SELECT EXTRACT(HOUR FROM time) AS h FROM A ORDER BY time LIMIT 1
+COLS: h:*int64?
+ROW: 23(*int64)
+### SELECT TIME_TO_SEC('01:00:01') AS a, SEC_TO_TIME(3661) AS b, TIME_FORMAT('13:05:00', '%h:%i %p') AS c, TIME('2025-01-01 12:34:56.789') AS d
+ERROR: [sse.sql.general_gms_error] sql expression failed due to error from the sql expression engine: function: 'sec_to_time' not found
+### SELECT MICROSECOND('2025-01-01 00:00:00.123456') AS m
+COLS: m:*uint64?
+ROW: 123456(*uint64)
+### SELECT GET_FORMAT(DATE, 'ISO') AS g
+COLS: g:*string?
+ROW: "%Y-%m-%d"(*string)
+### SELECT time FROM A WHERE time >= '2025-03-31 00:00:00' ORDER BY time
+COLS: time:time.Time
+ROW: 2025-03-31T00:00:00Z(time.Time)
+ROW: 2025-03-31T00:00:45Z(time.Time)
+ROW: 2025-03-31T00:01:30Z(time.Time)
+ROW: 2025-03-31T00:02:15Z(time.Time)
+### SELECT time FROM A WHERE time BETWEEN '2025-03-30 23:59:00' AND '2025-03-31 00:01:00' ORDER BY time
+COLS: time:time.Time
+ROW: 2025-03-30T23:59:15Z(time.Time)
+ROW: 2025-03-31T00:00:00Z(time.Time)
+ROW: 2025-03-31T00:00:45Z(time.Time)
+### SELECT MAX(time) AS mx, MIN(time) AS mn FROM A
+COLS: mx:*time.Time? | mn:*time.Time?
+ROW: 2025-03-31T00:02:15Z(*time.Time) | 2025-03-30T23:58:30Z(*time.Time)
+### SELECT DATE_FORMAT('2025-13-45', '%Y') AS bad
+ERROR: error reading row: Incorrect datetime(6) value: '2025-13-45'
+### SELECT '2025-01-02' + INTERVAL 1 DAY AS d
+COLS: d:*time.Time?
+ROW: 2025-01-03T00:00:00Z(*time.Time)
+### SELECT JSON_EXTRACT(attrs, '$.a') AS a FROM B ORDER BY name
+ERROR: error reading row: Invalid JSON text in argument 1 to function json_extract: "not json"
+### SELECT JSON_EXTRACT(attrs, '$.b.c') AS c FROM B WHERE JSON_VALID(attrs) ORDER BY name
+COLS: c:*json.RawMessage?
+ROW: "x"(*jsontext.Value)
+ROW: null(*jsontext.Value)
+ROW: null(*jsontext.Value)
+ROW: null(*jsontext.Value)
+ROW: "日本"(*jsontext.Value)
+### SELECT attrs->>'$.b.c' AS c FROM B WHERE JSON_VALID(attrs) ORDER BY name
+COLS: c:*string?
+ROW: "x"(*string)
+ROW: NULL(*string)
+ROW: NULL(*string)
+ROW: NULL(*string)
+ROW: "日本"(*string)
+### SELECT attrs->'$.arr' AS arr FROM B WHERE JSON_VALID(attrs) ORDER BY name
+COLS: arr:*json.RawMessage?
+ROW: [1, 2, 3](*jsontext.Value)
+ROW: null(*jsontext.Value)
+ROW: null(*jsontext.Value)
+ROW: null(*jsontext.Value)
+ROW: [](*jsontext.Value)
+### SELECT JSON_OBJECT('host', host, 'v', value, 'n', value_n) AS o FROM A ORDER BY time LIMIT 3
+COLS: o:json.RawMessage
+ROW: {"n": 1, "v": 1.5, "host": "web-1"}(jsontext.Value)
+ROW: {"n": null, "v": 2.25, "host": "web-2"}(jsontext.Value)
+ROW: {"n": 3.5, "v": -0.5, "host": "web-1"}(jsontext.Value)
+### SELECT JSON_ARRAY(1, 'a', NULL, 2.5, TRUE) AS a
+COLS: a:*json.RawMessage?
+ROW: [1, "a", null, 2.5, true](*jsontext.Value)
+### SELECT JSON_LENGTH(attrs) AS l, JSON_TYPE(attrs) AS t, JSON_DEPTH(attrs) AS d FROM B WHERE JSON_VALID(attrs) ORDER BY name
+COLS: l:int64 | t:string | d:int64
+ROW: 3(int64) | "OBJECT"(string) | 3(int64)
+ROW: 2(int64) | "OBJECT"(string) | 2(int64)
+ROW: 3(int64) | "ARRAY"(string) | 2(int64)
+ROW: 1(int64) | "OBJECT"(string) | 2(int64)
+ROW: 3(int64) | "OBJECT"(string) | 3(int64)
+### SELECT JSON_KEYS(attrs) AS k FROM B WHERE JSON_VALID(attrs) ORDER BY name
+COLS: k:*json.RawMessage?
+ROW: ["a", "b", "arr"](*jsontext.Value)
+ROW: ["a", "flag"](*jsontext.Value)
+ROW: null(*jsontext.Value)
+ROW: ["a"](*jsontext.Value)
+ROW: ["a", "b", "arr"](*jsontext.Value)
+### SELECT JSON_UNQUOTE(JSON_EXTRACT(attrs, '$.a')) AS a FROM B WHERE JSON_VALID(attrs) ORDER BY name
+COLS: a:*string?
+ROW: "1"(*string)
+ROW: "str"(*string)
+ROW: NULL(*string)
+ROW: "null"(*string)
+ROW: "2.5"(*string)
+### SELECT JSON_VALUE(attrs, '$.a') AS a FROM B WHERE JSON_VALID(attrs) ORDER BY name
+COLS: a:*string?
+ROW: "1"(*string)
+ROW: "\"str\""(*string)
+ROW: NULL(*string)
+ROW: "null"(*string)
+ROW: "2.5"(*string)
+### SELECT JSON_EXTRACT(attrs, '$.a') + 1 AS a FROM B WHERE JSON_VALID(attrs) ORDER BY name
+COLS: a:*float64?
+ROW: 2(*float64)
+ROW: 1(*float64)
+ROW: NULL(*float64)
+ROW: 1(*float64)
+ROW: 3.5(*float64)
+### SELECT JSON_EXTRACT('not json', '$.a') AS bad
+ERROR: error reading row: Invalid JSON text in argument 1 to function json_extract: "not json"
+### SELECT JSON_SET('{"a":1}', '$.b', 2) AS s, JSON_REMOVE('{"a":1,"b":2}', '$.a') AS r, JSON_MERGE_PATCH('{"a":1}', '{"a":null,"c":3}') AS m
+COLS: s:json.RawMessage | r:json.RawMessage | m:json.RawMessage
+ROW: {"a": 1, "b": 2}(jsontext.Value) | {"b": 2}(jsontext.Value) | {"c": 3}(jsontext.Value)
+### SELECT JSON_CONTAINS('[1,2,3]', '2') AS c, JSON_CONTAINS_PATH('{"a":1}', 'one', '$.a', '$.z') AS p, JSON_SEARCH('{"a":"x"}', 'one', 'x') AS s
+COLS: c:bool | p:bool | s:json.RawMessage
+ROW: true(bool) | true(bool) | "$.a"(jsontext.Value)
+### SELECT JSON_ARRAYAGG(host) AS a, JSON_OBJECTAGG(host, count) AS o FROM A WHERE region = 'eu'
+COLS: a:json.RawMessage | o:*json.RawMessage?
+ROW: ["web-1", "db-1"](jsontext.Value) | {"db-1": 7, "web-1": 10}(*jsontext.Value)
+### SELECT JSON_PRETTY('{"a":[1,2]}') AS p, JSON_QUOTE('a"b') AS q, JSON_OVERLAPS('[1,2]', '[2,3]') AS o
+COLS: p:string | q:string | o:bool
+ROW: "{\n  \"a\": [\n    1,\n    2\n  ]\n}"(string) | "\"a\\\"b\""(string) | true(bool)
+### SELECT JSON_ARRAY_APPEND('[1]', '$', 2) AS a, JSON_ARRAY_INSERT('[1,3]', '$[1]', 2) AS b, JSON_INSERT('{}', '$.x', 'y') AS c, JSON_REPLACE('{"x":1}', '$.x', 2) AS d
+COLS: a:json.RawMessage | b:json.RawMessage | c:json.RawMessage | d:json.RawMessage
+ROW: [1, 2](jsontext.Value) | [1, 2, 3](jsontext.Value) | {"x": "y"}(jsontext.Value) | {"x": 2}(jsontext.Value)
+### SELECT * FROM JSON_TABLE('[{"x":1},{"x":2}]', '$[*]' COLUMNS (x INT PATH '$.x')) AS jt
+COLS: x:int32
+ROW: 1(int32)
+ROW: 2(int32)
+### SELECT time, ROW_NUMBER() OVER (ORDER BY time) AS rn FROM A ORDER BY time
+COLS: time:time.Time | rn:int64
+ROW: 2025-03-30T23:58:30Z(time.Time) | 1(int64)
+ROW: 2025-03-30T23:59:15Z(time.Time) | 2(int64)
+ROW: 2025-03-31T00:00:00Z(time.Time) | 3(int64)
+ROW: 2025-03-31T00:00:45Z(time.Time) | 4(int64)
+ROW: 2025-03-31T00:01:30Z(time.Time) | 5(int64)
+ROW: 2025-03-31T00:02:15Z(time.Time) | 6(int64)
+### SELECT host, value, ROW_NUMBER() OVER (PARTITION BY host ORDER BY time) AS rn FROM A ORDER BY host, time
+COLS: host:string | value:*float64? | rn:int64
+ROW: "db-1"(string) | 10(*float64) | 1(int64)
+ROW: "db-1"(string) | 7(*float64) | 2(int64)
+ROW: "web-1"(string) | 1.5(*float64) | 1(int64)
+ROW: "web-1"(string) | -0.5(*float64) | 2(int64)
+ROW: "web-2"(string) | 2.25(*float64) | 1(int64)
+ROW: "web-2"(string) | 3.333333333(*float64) | 2(int64)
+### SELECT time, LAG(value) OVER (ORDER BY time) AS prev, LEAD(value, 1, 0) OVER (ORDER BY time) AS nxt FROM A ORDER BY time
+COLS: time:time.Time | prev:*float64? | nxt:*float64?
+ROW: 2025-03-30T23:58:30Z(time.Time) | NULL(*float64) | 2.25(*float64)
+ROW: 2025-03-30T23:59:15Z(time.Time) | 1.5(*float64) | -0.5(*float64)
+ROW: 2025-03-31T00:00:00Z(time.Time) | 2.25(*float64) | 10(*float64)
+ROW: 2025-03-31T00:00:45Z(time.Time) | -0.5(*float64) | 3.333333333(*float64)
+ROW: 2025-03-31T00:01:30Z(time.Time) | 10(*float64) | 7(*float64)
+ROW: 2025-03-31T00:02:15Z(time.Time) | 3.333333333(*float64) | 0(*float64)
+### SELECT time, value - LAG(value) OVER (ORDER BY time) AS delta FROM A ORDER BY time
+COLS: time:time.Time | delta:*float64?
+ROW: 2025-03-30T23:58:30Z(time.Time) | NULL(*float64)
+ROW: 2025-03-30T23:59:15Z(time.Time) | 0.75(*float64)
+ROW: 2025-03-31T00:00:00Z(time.Time) | -2.75(*float64)
+ROW: 2025-03-31T00:00:45Z(time.Time) | 10.5(*float64)
+ROW: 2025-03-31T00:01:30Z(time.Time) | -6.666666666999999(*float64)
+ROW: 2025-03-31T00:02:15Z(time.Time) | 3.666666667(*float64)
+### SELECT time, AVG(value) OVER (ORDER BY time ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS ma FROM A ORDER BY time
+COLS: time:time.Time | ma:*float64?
+ROW: 2025-03-30T23:58:30Z(time.Time) | 1.5(*float64)
+ROW: 2025-03-30T23:59:15Z(time.Time) | 1.875(*float64)
+ROW: 2025-03-31T00:00:00Z(time.Time) | 1.0833333333333333(*float64)
+ROW: 2025-03-31T00:00:45Z(time.Time) | 3.9166666666666665(*float64)
+ROW: 2025-03-31T00:01:30Z(time.Time) | 4.277777777666667(*float64)
+ROW: 2025-03-31T00:02:15Z(time.Time) | 6.777777777666667(*float64)
+### SELECT time, SUM(count) OVER (ORDER BY time) AS running FROM A ORDER BY time
+COLS: time:time.Time | running:*float64?
+ROW: 2025-03-30T23:58:30Z(time.Time) | 10(*float64)
+ROW: 2025-03-30T23:59:15Z(time.Time) | 30(*float64)
+ROW: 2025-03-31T00:00:00Z(time.Time) | 30(*float64)
+ROW: 2025-03-31T00:00:45Z(time.Time) | 37(*float64)
+ROW: 2025-03-31T00:01:30Z(time.Time) | 40(*float64)
+ROW: 2025-03-31T00:02:15Z(time.Time) | 41(*float64)
+### SELECT host, RANK() OVER (ORDER BY host) AS r, DENSE_RANK() OVER (ORDER BY host) AS dr, PERCENT_RANK() OVER (ORDER BY host) AS pr FROM A ORDER BY host, time
+COLS: host:string | r:uint64 | dr:uint64 | pr:*float64?
+ROW: "db-1"(string) | 1(uint64) | 1(uint64) | 0(*float64)
+ROW: "db-1"(string) | 1(uint64) | 1(uint64) | 0(*float64)
+ROW: "web-1"(string) | 3(uint64) | 2(uint64) | 0.4(*float64)
+ROW: "web-1"(string) | 3(uint64) | 2(uint64) | 0.4(*float64)
+ROW: "web-2"(string) | 5(uint64) | 3(uint64) | 0.8(*float64)
+ROW: "web-2"(string) | 5(uint64) | 3(uint64) | 0.8(*float64)
+### SELECT time, FIRST_VALUE(value) OVER w AS fv, LAST_VALUE(value) OVER w AS lv, NTILE(2) OVER w AS nt FROM A WINDOW w AS (ORDER BY time) ORDER BY time
+COLS: time:time.Time | fv:*float64? | lv:*float64? | nt:*float64?
+ROW: 2025-03-30T23:58:30Z(time.Time) | 1.5(*float64) | 1.5(*float64) | 1(*float64)
+ROW: 2025-03-30T23:59:15Z(time.Time) | 1.5(*float64) | 2.25(*float64) | 1(*float64)
+ROW: 2025-03-31T00:00:00Z(time.Time) | 1.5(*float64) | -0.5(*float64) | 1(*float64)
+ROW: 2025-03-31T00:00:45Z(time.Time) | 1.5(*float64) | 10(*float64) | 2(*float64)
+ROW: 2025-03-31T00:01:30Z(time.Time) | 1.5(*float64) | 3.333333333(*float64) | 2(*float64)
+ROW: 2025-03-31T00:02:15Z(time.Time) | 1.5(*float64) | 7(*float64) | 2(*float64)
+### SELECT time, COUNT(*) OVER (PARTITION BY host) AS c FROM A ORDER BY time
+COLS: time:time.Time | c:int64
+ROW: 2025-03-30T23:58:30Z(time.Time) | 2(int64)
+ROW: 2025-03-30T23:59:15Z(time.Time) | 2(int64)
+ROW: 2025-03-31T00:00:00Z(time.Time) | 2(int64)
+ROW: 2025-03-31T00:00:45Z(time.Time) | 2(int64)
+ROW: 2025-03-31T00:01:30Z(time.Time) | 2(int64)
+ROW: 2025-03-31T00:02:15Z(time.Time) | 2(int64)
+### SELECT host, COUNT(*) AS c, SUM(value) AS s FROM A GROUP BY host ORDER BY host
+COLS: host:string | c:int64 | s:*float64?
+ROW: "db-1"(string) | 2(int64) | 17(*float64)
+ROW: "web-1"(string) | 2(int64) | 1(*float64)
+ROW: "web-2"(string) | 2(int64) | 5.583333333000001(*float64)
+### SELECT host, AVG(count) AS a FROM A GROUP BY host HAVING AVG(count) > 4 ORDER BY a DESC
+COLS: host:string | a:*float64?
+ROW: "web-2"(string) | 11.5(*float64)
+ROW: "web-1"(string) | 5(*float64)
+### SELECT region, COUNT(*) AS c FROM A GROUP BY region ORDER BY region
+COLS: region:*string? | c:int64
+ROW: NULL(*string) | 2(int64)
+ROW: "ap"(*string) | 1(int64)
+ROW: "eu"(*string) | 2(int64)
+ROW: "us"(*string) | 1(int64)
+### SELECT region, COUNT(*) AS c FROM A GROUP BY region ORDER BY region DESC
+COLS: region:*string? | c:int64
+ROW: "us"(*string) | 1(int64)
+ROW: "eu"(*string) | 2(int64)
+ROW: "ap"(*string) | 1(int64)
+ROW: NULL(*string) | 2(int64)
+### SELECT value_n FROM A ORDER BY value_n
+COLS: value_n:*float64?
+ROW: NULL(*float64)
+ROW: NULL(*float64)
+ROW: -2(*float64)
+ROW: 0(*float64)
+ROW: 1(*float64)
+ROW: 3.5(*float64)
+### SELECT host, value FROM A ORDER BY 2 DESC LIMIT 3
+COLS: host:string | value:*float64?
+ROW: "db-1"(string) | 10(*float64)
+ROW: "db-1"(string) | 7(*float64)
+ROW: "web-2"(string) | 3.333333333(*float64)
+### SELECT host, value FROM A GROUP BY host
+ERROR: [sse.sql.general_gms_error] sql expression failed due to error from the sql expression engine: Expression #2 of SELECT list is not in GROUP BY clause and contains nonaggregated column 'a.value' which is not functionally dependent on columns in GROUP BY clause; this is incompatible with sql_mode=only_full_group_by
+### SELECT DISTINCT host FROM A ORDER BY host
+COLS: host:string
+ROW: "db-1"(string)
+ROW: "web-1"(string)
+ROW: "web-2"(string)
+### SELECT host, MAX(value) AS m FROM A GROUP BY 1 ORDER BY 1 LIMIT 2 OFFSET 1
+COLS: host:string | m:*float64?
+ROW: "web-1"(string) | 1.5(*float64)
+ROW: "web-2"(string) | 3.333333333(*float64)
+### WITH x AS (SELECT host, SUM(count) AS s FROM A GROUP BY host) SELECT * FROM x ORDER BY s DESC
+COLS: host:string | s:*float64?
+ROW: "web-2"(string) | 23(*float64)
+ROW: "web-1"(string) | 10(*float64)
+ROW: "db-1"(string) | 8(*float64)
+### WITH RECURSIVE n AS (SELECT 1 AS i UNION ALL SELECT i + 1 FROM n WHERE i < 5) SELECT * FROM n
+COLS: i:int64
+ROW: 1(int64)
+ROW: 2(int64)
+ROW: 3(int64)
+ROW: 4(int64)
+ROW: 5(int64)
+### SELECT 1 AS a UNION ALL SELECT 2.5 UNION ALL SELECT 'x'
+COLS: a:*string?
+ROW: "1"(*string)
+ROW: "2.5"(*string)
+ROW: "x"(*string)
+### SELECT count AS v FROM A UNION ALL SELECT qty FROM B UNION ALL SELECT value FROM A ORDER BY v LIMIT 5
+COLS: v:*string?
+ROW: "-2"(*string)
+ROW: "-0.5"(*string)
+ROW: "0"(*string)
+ROW: "0"(*string)
+ROW: "1"(*string)
+### SELECT host FROM A UNION SELECT host FROM C ORDER BY host
+COLS: host:string
+ROW: "db-1"(string)
+ROW: "web-1"(string)
+ROW: "web-2"(string)
+### SELECT NULL AS a UNION ALL SELECT 1
+COLS: a:*int64?
+ROW: NULL(*int64)
+ROW: 1(*int64)
+### SELECT * FROM (SELECT host, value FROM A WHERE up) AS t ORDER BY value
+COLS: host:string | value:*float64?
+ROW: "web-1"(string) | 1.5(*float64)
+ROW: "web-2"(string) | 2.25(*float64)
+ROW: "db-1"(string) | 7(*float64)
+ROW: "db-1"(string) | 10(*float64)
+### SELECT host FROM C WHERE host IN (SELECT host FROM A WHERE count > 5) ORDER BY host, dc
+COLS: host:string
+ROW: "db-1"(string)
+ROW: "db-1"(string)
+ROW: "web-1"(string)
+ROW: "web-2"(string)
+### SELECT (SELECT MAX(count) FROM A) AS m
+COLS: m:*int64?
+ROW: 20(*int64)
+### SELECT host, (SELECT COUNT(*) FROM C WHERE C.host = A.host) AS n FROM A ORDER BY time
+COLS: host:string | n:*int64?
+ROW: "web-1"(string) | 1(*int64)
+ROW: "web-2"(string) | 1(*int64)
+ROW: "web-1"(string) | 1(*int64)
+ROW: "db-1"(string) | 2(*int64)
+ROW: "web-2"(string) | 1(*int64)
+ROW: "db-1"(string) | 2(*int64)
+### SELECT A.time, A.host, C.dc FROM A JOIN C ON A.host = C.host ORDER BY A.time, C.dc
+COLS: time:time.Time | host:string | dc:string
+ROW: 2025-03-30T23:58:30Z(time.Time) | "web-1"(string) | "fra"(string)
+ROW: 2025-03-30T23:59:15Z(time.Time) | "web-2"(string) | "iad"(string)
+ROW: 2025-03-31T00:00:00Z(time.Time) | "web-1"(string) | "fra"(string)
+ROW: 2025-03-31T00:00:45Z(time.Time) | "db-1"(string) | "ams"(string)
+ROW: 2025-03-31T00:00:45Z(time.Time) | "db-1"(string) | "fra"(string)
+ROW: 2025-03-31T00:01:30Z(time.Time) | "web-2"(string) | "iad"(string)
+ROW: 2025-03-31T00:02:15Z(time.Time) | "db-1"(string) | "ams"(string)
+ROW: 2025-03-31T00:02:15Z(time.Time) | "db-1"(string) | "fra"(string)
+### SELECT B.name, C.dc FROM B LEFT JOIN C ON B.host = C.host ORDER BY B.name, C.dc
+COLS: name:string | dc:*string?
+ROW: ""(string) | "iad"(*string)
+ROW: "café"(string) | "fra"(*string)
+ROW: "emoji 🚀"(string) | "fra"(*string)
+ROW: "plain"(string) | NULL(*string)
+ROW: "Ünïcödé"(string) | "ams"(*string)
+ROW: "Ünïcödé"(string) | "fra"(*string)
+ROW: "日本語"(string) | "iad"(*string)
+### SELECT C.host, C.dc, SUM(A.value * C.weight) AS w FROM A INNER JOIN C ON A.host = C.host GROUP BY C.host, C.dc ORDER BY C.host, C.dc
+COLS: host:string | dc:string | w:*float64?
+ROW: "db-1"(string) | "ams"(string) | 8.5(*float64)
+ROW: "db-1"(string) | "fra"(string) | NULL(*float64)
+ROW: "web-1"(string) | "fra"(string) | 1(*float64)
+ROW: "web-2"(string) | "iad"(string) | 11.166666666000001(*float64)
+### SELECT a1.time, a2.time AS t2 FROM A a1 JOIN A a2 ON a2.time > a1.time AND a2.host = a1.host ORDER BY a1.time, a2.time
+COLS: time:time.Time | t2:time.Time
+ROW: 2025-03-30T23:58:30Z(time.Time) | 2025-03-31T00:00:00Z(time.Time)
+ROW: 2025-03-30T23:59:15Z(time.Time) | 2025-03-31T00:01:30Z(time.Time)
+ROW: 2025-03-31T00:00:45Z(time.Time) | 2025-03-31T00:02:15Z(time.Time)
+### SELECT COUNT(*) AS c FROM A, C
+COLS: c:int64
+ROW: 24(int64)
+### SELECT host FROM A JOIN C USING (host) ORDER BY host, dc
+COLS: host:string
+ROW: "db-1"(string)
+ROW: "db-1"(string)
+ROW: "db-1"(string)
+ROW: "db-1"(string)
+ROW: "web-1"(string)
+ROW: "web-1"(string)
+ROW: "web-2"(string)
+ROW: "web-2"(string)
+### SELECT A.host, C.dc FROM A RIGHT JOIN C ON A.host = C.host AND A.count > 100 ORDER BY C.host, C.dc
+COLS: host:*string? | dc:string
+ROW: NULL(*string) | "ams"(string)
+ROW: NULL(*string) | "fra"(string)
+ROW: NULL(*string) | "fra"(string)
+ROW: NULL(*string) | "iad"(string)
+### SELECT CASE WHEN value > 5 THEN 'high' WHEN value > 1 THEN 'mid' ELSE 'low' END AS b FROM A ORDER BY time
+COLS: b:string
+ROW: "mid"(string)
+ROW: "mid"(string)
+ROW: "low"(string)
+ROW: "high"(string)
+ROW: "mid"(string)
+ROW: "high"(string)
+### SELECT CASE WHEN up THEN 1 ELSE 0.5 END AS c FROM A ORDER BY time
+COLS: c:*float64?
+ROW: 1(*float64)
+ROW: 1(*float64)
+ROW: 0.5(*float64)
+ROW: 1(*float64)
+ROW: 0.5(*float64)
+ROW: 1(*float64)
+### SELECT CASE host WHEN 'web-1' THEN count ELSE NULL END AS c FROM A ORDER BY time
+COLS: c:*int64?
+ROW: 10(*int64)
+ROW: NULL(*int64)
+ROW: 0(*int64)
+ROW: NULL(*int64)
+ROW: NULL(*int64)
+ROW: NULL(*int64)
+### SELECT COALESCE(value_n, 0) AS c, IFNULL(count_n, -1) AS i, NULLIF(count, 0) AS n FROM A ORDER BY time
+COLS: c:*float64? | i:int64 | n:*int64?
+ROW: 1(*float64) | 5(int64) | 10(*int64)
+ROW: 0(*float64) | -1(int64) | 20(*int64)
+ROW: 3.5(*float64) | 0(int64) | NULL(*int64)
+ROW: 0(*float64) | -3(int64) | 7(*int64)
+ROW: -2(*float64) | -1(int64) | 3(*int64)
+ROW: 0(*float64) | 9(int64) | 1(*int64)
+### SELECT COALESCE(region, 'unknown') AS r FROM A ORDER BY time
+COLS: r:string
+ROW: "eu"(string)
+ROW: "us"(string)
+ROW: "unknown"(string)
+ROW: "eu"(string)
+ROW: "ap"(string)
+ROW: "unknown"(string)
+### SELECT IF(value_n IS NULL, 'missing', 'present') AS p FROM A ORDER BY time
+COLS: p:string
+ROW: "present"(string)
+ROW: "missing"(string)
+ROW: "present"(string)
+ROW: "missing"(string)
+ROW: "present"(string)
+ROW: "present"(string)
+### SELECT value_n + 1 AS x, value_n = NULL AS eq, value_n <=> NULL AS ns FROM A ORDER BY time
+COLS: x:*float64? | eq:*bool? | ns:bool
+ROW: 2(*float64) | NULL(*bool) | false(bool)
+ROW: NULL(*float64) | NULL(*bool) | true(bool)
+ROW: 4.5(*float64) | NULL(*bool) | false(bool)
+ROW: NULL(*float64) | NULL(*bool) | true(bool)
+ROW: -1(*float64) | NULL(*bool) | false(bool)
+ROW: 1(*float64) | NULL(*bool) | false(bool)
+### SELECT NULL + 1 AS a, NULL = NULL AS b, NULL IS NULL AS c
+COLS: a:*float64? | b:*bool? | c:bool
+ROW: NULL(*float64) | NULL(*bool) | true(bool)
+### SELECT COUNT(*) AS c FROM A WHERE region IS NULL
+COLS: c:int64
+ROW: 2(int64)
+### SELECT COUNT(*) AS c FROM A WHERE region != 'eu'
+COLS: c:int64
+ROW: 2(int64)
+### SELECT up, NOT up AS n, up AND TRUE AS a FROM A ORDER BY time LIMIT 2
+COLS: up:bool | n:bool | a:bool
+ROW: true(bool) | false(bool) | true(bool)
+ROW: true(bool) | false(bool) | true(bool)
+### SELECT TRUE AS t, FALSE AS f, 1 = 1 AS e
+COLS: t:bool | f:bool | e:bool
+ROW: true(bool) | false(bool) | true(bool)
+### SELECT value_n FROM A WHERE value_n > 0 OR value_n IS NULL ORDER BY time
+COLS: value_n:*float64?
+ROW: 1(*float64)
+ROW: NULL(*float64)
+ROW: 3.5(*float64)
+ROW: NULL(*float64)
+### SELECT '10' > 9 AS a, '10' > '9' AS b, '1e2' = 100 AS c, 'abc' = 0 AS d
+COLS: a:bool | b:bool | c:bool | d:bool
+ROW: true(bool) | false(bool) | true(bool) | true(bool)
+### SELECT host FROM A WHERE count = '10'
+COLS: host:string
+ROW: "web-1"(string)
+### SELECT count FROM A WHERE count BETWEEN 3 AND 10 ORDER BY count
+COLS: count:int64
+ROW: 3(int64)
+ROW: 7(int64)
+ROW: 10(int64)
+### SELECT 0.1 + 0.2 = 0.3 AS a, 1e0 * 0.1 + 0.2 = 0.3 AS b
+COLS: a:bool | b:bool
+ROW: true(bool) | false(bool)
+### SELECT -0.0 AS z, 1e308 * 10 AS big
+COLS: z:*float64? | big:*float64?
+ROW: 0(*float64) | +Inf(*float64)
+### SELECT nope FROM A
+ERROR: [sse.sql.column_not_found] sql expression [out] failed because it selects from a column (refId/query) that does not exist: column "nope" could not be found in any table in scope.\nIf this happens on a previously working query, it might mean that the query has returned no data, or the resulting schema of the query has changed.
+### SELECT * FROM missing_table
+ERROR: [sse.sql.general_gms_error] sql expression failed due to error from the sql expression engine: table not found: missing_table
+### SELECT NOT_A_FUNCTION(1)
+ERROR: [sse.sql.blocked_node_or_func] did not execute the SQL expression out because the sql function 'NOT_A_FUNCTION' is not in the allowed list of functions
+### SELECT SLEEP(1)
+ERROR: [sse.sql.blocked_node_or_func] did not execute the SQL expression out because the sql function 'SLEEP' is not in the allowed list of functions
+### SELECT @@version
+ERROR: [sse.sql.blocked_node_or_func] did not execute the SQL expression out because the sql keyword '*sqlparser.ColName' is not in the allowed list of keywords
+### SELECT host, COUNT(*) FROM A GROUP BY
+ERROR: error parsing sql: syntax error at position 38 near 'BY'
+### SELECT 1 FROM A WHERE value = (SELECT value FROM A)
+ERROR: [sse.sql.general_gms_error] sql expression failed due to error from the sql expression engine: the subquery returned more than 1 row
+### SELECT CAST('2025-99-99' AS DATETIME) AS d
+COLS: d:*time.Time?
+ROW: NULL(*time.Time)
+### SELECT DATE_ADD('not a date', INTERVAL 1 DAY) AS d
+COLS: d:*string?
+ROW: NULL(*string)
+### SELECT 'a' + 1 AS x
+COLS: x:*float64?
+ROW: 1(*float64)
+### SELECT 18446744073709551615 + 1 AS x
+ERROR: error reading row: BIGINT UNSIGNED value is out of range in '(18446744073709551615 + 1)'
+### SELECT 9223372036854775807 * 2 AS x
+ERROR: error reading row: BIGINT value is out of range in '(9223372036854775807 * 2)'
+### SELECT ROW_NUMBER() AS x
+ERROR: error parsing sql: syntax error at position 23 near 'AS'
+### SELECT host FROM A JOIN C ON A.host = C.host
+ERROR: [sse.sql.general_gms_error] sql expression failed due to error from the sql expression engine: ambiguous column name "host", it's present in all these tables: [c a]
+### INSERT INTO A VALUES (1)
+ERROR: [sse.sql.blocked_node_or_func] did not execute the SQL expression out because the sql keyword '*sqlparser.Insert' is not in the allowed list of keywords
+### SHOW TABLES
+ERROR: [sse.sql.blocked_node_or_func] did not execute the SQL expression out because the sql keyword '*sqlparser.Show' is not in the allowed list of keywords
+### SELECT CONCAT_WS(',', 'a', 'b') AS c
+ERROR: [sse.sql.blocked_node_or_func] did not execute the SQL expression out because the sql function 'CONCAT_WS' is not in the allowed list of functions
+### SELECT NOW() IS NOT NULL AS n
+ERROR: [sse.sql.blocked_node_or_func] did not execute the SQL expression out because the sql function 'NOW' is not in the allowed list of functions
+### SELECT USER()
+ERROR: [sse.sql.blocked_node_or_func] did not execute the SQL expression out because the sql function 'USER' is not in the allowed list of functions
+### SELECT value FROM A LIMIT 0
+COLS: value:*float64?
+### SELECT * FROM A WHERE time > NOW() - INTERVAL 100 YEAR LIMIT 1
+ERROR: [sse.sql.blocked_node_or_func] did not execute the SQL expression out because the sql function 'NOW' is not in the allowed list of functions
+### SELECT SUBSTRING('hello', -3) AS a, SUBSTRING('hello', 2) AS b
+COLS: a:string | b:string
+ROW: "llo"(string) | "ello"(string)
+### SELECT CAST(CAST('2025-01-02' AS DATE) AS CHAR) AS d
+COLS: d:*string?
+ROW: "2025-01-02"(*string)
+### SELECT CAST(CAST(time AS DATE) AS CHAR) AS d FROM A ORDER BY time
+COLS: d:*string?
+ROW: "2025-03-30"(*string)
+ROW: "2025-03-30"(*string)
+ROW: "2025-03-31"(*string)
+ROW: "2025-03-31"(*string)
+ROW: "2025-03-31"(*string)
+ROW: "2025-03-31"(*string)
+### SELECT CAST(STR_TO_DATE(dt, '%d/%m/%Y') AS CHAR) AS d FROM B ORDER BY name
+COLS: d:*string?
+ROW: NULL(*string)
+ROW: NULL(*string)
+ROW: NULL(*string)
+ROW: NULL(*string)
+ROW: NULL(*string)
+ROW: "2024-12-31"(*string)
+### SELECT CAST(STR_TO_DATE('2025-02-30', '%Y-%m-%d') AS CHAR) AS d
+COLS: d:*string?
+ROW: "2025-03-02"(*string)
+### SELECT CAST(FROM_UNIXTIME(1735689600) AS CHAR) AS f, CAST(FROM_UNIXTIME(1735689600.5) AS CHAR) AS g, FROM_UNIXTIME(1735689600, '%Y %H') AS h
+COLS: f:*string? | g:*string? | h:*string?
+ROW: "2025-01-01 00:00:00.000000"(*string) | "2025-01-01 00:00:01.000000"(*string) | "2025 00"(*string)
+### SELECT CAST(FROM_UNIXTIME(1735689600) AS DATETIME) AS f
+COLS: f:*time.Time?
+ROW: 2025-01-01T00:00:00Z(*time.Time)
+### SELECT DATE_FORMAT(FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(time) / 120) * 120), '%Y-%m-%d %H:%i:%s') AS bucket, AVG(value) AS v FROM A GROUP BY bucket ORDER BY bucket
+COLS: bucket:*string? | v:*float64?
+ROW: "2025-03-30 23:58:00"(*string) | 1.875(*float64)
+ROW: "2025-03-31 00:00:00"(*string) | 4.277777777666667(*float64)
+ROW: "2025-03-31 00:02:00"(*string) | 7(*float64)
+### SELECT CAST(FROM_UNIXTIME(UNIX_TIMESTAMP(time) - MOD(UNIX_TIMESTAMP(time), 60)) AS DATETIME) AS bucket, COUNT(*) AS c FROM A GROUP BY bucket ORDER BY bucket
+COLS: bucket:*time.Time? | c:int64
+ROW: 2025-03-30T23:58:00Z(*time.Time) | 1(int64)
+ROW: 2025-03-30T23:59:00Z(*time.Time) | 1(int64)
+ROW: 2025-03-31T00:00:00Z(*time.Time) | 2(int64)
+ROW: 2025-03-31T00:01:00Z(*time.Time) | 1(int64)
+ROW: 2025-03-31T00:02:00Z(*time.Time) | 1(int64)
+### SELECT CAST(DATE_ADD(time, INTERVAL 1 DAY) AS DATETIME) AS d, CAST(DATE_SUB(time, INTERVAL 90 MINUTE) AS CHAR) AS s FROM A ORDER BY time LIMIT 2
+COLS: d:*time.Time? | s:*string?
+ROW: 2025-03-31T23:58:30Z(*time.Time) | "2025-03-30 22:28:30.000000"(*string)
+ROW: 2025-03-31T23:59:15Z(*time.Time) | "2025-03-30 22:29:15.000000"(*string)
+### SELECT DATEDIFF('2025-03-01', '2025-02-01') AS d, CAST(TIMEDIFF('10:00:00', '08:30:15') AS CHAR) AS t
+COLS: d:*int64? | t:*string?
+ROW: 28(*int64) | "01:29:45.000000"(*string)
+### SELECT CAST(LAST_DAY('2024-02-10') AS CHAR) AS l, TO_DAYS('2025-01-01') AS t, CAST(FROM_DAYS(739617) AS CHAR) AS f
+COLS: l:*string? | t:*int64? | f:*string?
+ROW: "2024-02-29"(*string) | 739617(*int64) | "2025-01-01"(*string)
+### SELECT EXTRACT(YEAR_MONTH FROM time) AS ym FROM A LIMIT 1
+COLS: ym:*int64?
+ROW: 202503(*int64)
+### SELECT TIME_TO_SEC('01:00:01') AS a, TIME_FORMAT('13:05:00', '%h:%i %p') AS c, CAST(TIME('2025-01-01 12:34:56.789') AS CHAR) AS d
+COLS: a:int64 | c:string | d:*string?
+ROW: 3601(int64) | "01:05 PM"(string) | "12:34:56.789"(*string)
+### SELECT CAST(SEC_TO_TIME(3661) AS CHAR) AS b
+ERROR: [sse.sql.general_gms_error] sql expression failed due to error from the sql expression engine: function: 'sec_to_time' not found
+### SELECT REPEAT('ab', 3) AS r, ASCII('A') AS a, ORD('é') AS o
+COLS: r:string | a:uint8 | o:int64
+ROW: "ababab"(string) | 65(uint8) | 50089(int64)
+### SELECT CAST(CHAR(72, 105) AS CHAR) AS c, CAST(FROM_BASE64('aGVsbG8=') AS CHAR) AS b
+COLS: c:*string? | b:*string?
+ROW: "Hi"(*string) | "hello"(*string)
+### SELECT ELT(2, 'a', 'b', 'c') AS e, QUOTE('it''s') AS q
+COLS: e:*string? | q:string
+ROW: "b"(*string) | "'it\\'s'"(string)
+### SELECT JSON_EXTRACT(attrs, '$.a') AS a FROM B WHERE JSON_VALID(attrs) ORDER BY name
+COLS: a:*json.RawMessage?
+ROW: 1(*jsontext.Value)
+ROW: "str"(*jsontext.Value)
+ROW: null(*jsontext.Value)
+ROW: null(*jsontext.Value)
+ROW: 2.5(*jsontext.Value)
+### SELECT CAST('2025-01-02 03:04:05' AS DATETIME) AS d
+COLS: d:*time.Time?
+ROW: 2025-01-02T03:04:05Z(*time.Time)
+### SELECT -0.0 AS z
+COLS: z:*float64?
+ROW: 0(*float64)
+### SELECT 2.675 * 10 AS x, 1.5 * 2 AS y
+ERROR: Out of range value for column of Decimal type 
+### SELECT time, value FROM A WHERE time > '2025-03-31' ORDER BY time
+COLS: time:time.Time | value:*float64?
+ROW: 2025-03-31T00:00:45Z(time.Time) | 10(*float64)
+ROW: 2025-03-31T00:01:30Z(time.Time) | 3.333333333(*float64)
+ROW: 2025-03-31T00:02:15Z(time.Time) | 7(*float64)
+### SELECT UNIX_TIMESTAMP(time) * 1000 AS ms, value FROM A ORDER BY time LIMIT 2
+COLS: ms:*float64? | value:*float64?
+ROW: 1.74337911e+12(*float64) | 1.5(*float64)
+ROW: 1.743379155e+12(*float64) | 2.25(*float64)
+### SELECT host, ROUND(AVG(value), 2) AS a, MAX(time) AS last FROM A GROUP BY host ORDER BY host
+COLS: host:string | a:*float64? | last:*time.Time?
+ROW: "db-1"(string) | 8.5(*float64) | 2025-03-31T00:02:15Z(*time.Time)
+ROW: "web-1"(string) | 0.5(*float64) | 2025-03-31T00:00:00Z(*time.Time)
+ROW: "web-2"(string) | 2.79(*float64) | 2025-03-31T00:01:30Z(*time.Time)

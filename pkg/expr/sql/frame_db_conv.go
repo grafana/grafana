@@ -9,10 +9,10 @@ import (
 	"io"
 	"time"
 
+	"github.com/cockroachdb/apd/v3"
 	mysql "github.com/dolthub/go-mysql-server/sql"
 	"github.com/dolthub/go-mysql-server/sql/types"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
-	"github.com/shopspring/decimal"
 )
 
 // TODO: Should this accept a row limit and converters, like sqlutil.FrameFromRows?
@@ -234,15 +234,19 @@ func parseVal[T any](val interface{}, typeName string, isNullable bool) (interfa
 	return ptrIfNull(v, isNullable), nil
 }
 
-// parseFloat64OrDecimal handles the special case where val can be float64 or decimal.Decimal.
+// parseFloat64OrDecimal handles the special case where val can be float64 or *apd.Decimal.
 func parseFloat64OrDecimal(val interface{}, isNullable bool) (interface{}, error) {
 	if fv, ok := val.(float64); ok {
 		return ptrIfNull(fv, isNullable), nil
 	}
-	if d, ok := val.(decimal.Decimal); ok {
-		return ptrIfNull(d.InexactFloat64(), isNullable), nil
+	if d, ok := val.(*apd.Decimal); ok && d != nil {
+		fv, err := d.Float64()
+		if err != nil {
+			return nil, fmt.Errorf("failed to convert decimal %s to float64: %w", d, err)
+		}
+		return ptrIfNull(fv, isNullable), nil
 	}
-	return nil, fmt.Errorf("unexpected value type %v of type %T, expected float64 or decimal.Decimal", val, val)
+	return nil, fmt.Errorf("unexpected value type %v of type %T, expected float64 or *apd.Decimal", val, val)
 }
 
 // parseBoolFromInt8 asserts val as an int8, converts non-zero to true.

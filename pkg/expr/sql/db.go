@@ -16,6 +16,13 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 )
 
+func init() {
+	// Grafana builds without cgo, so the ICU regex engine is never compiled in. Go's
+	// regexp has no back-references or lookaround, but it runs in linear time, which
+	// matters because users supply the patterns.
+	sqle.AllowGoRegexWithoutCgo()
+}
+
 // DB is a database that can execute SQL queries against a set of Frames.
 type DB struct {
 	// queryGuard is an optional function that validates SQL queries before execution.
@@ -74,16 +81,6 @@ func (db *DB) QueryFrames(ctx context.Context, tracer tracing.Tracer, name strin
 	defer span.End()
 
 	pro := NewFramesDBProvider(frames)
-	session := mysql.NewBaseSession()
-
-	// Create a new context with the session and tracer
-	mCtx := mysql.NewContext(ctx, mysql.WithSession(session), mysql.WithTracer(tracer), mysql.WithDisableFileWrites(true), mysql.WithDisableFileReads(true), mysql.WithTraceRedaction(true))
-
-	// Select the database in the context
-	mCtx.SetCurrentDatabase(dbName)
-
-	// Empty dir does not disable secure_file_priv
-	//ctx.SetSessionVariable(ctx, "secure_file_priv", "")
 
 	// TODO: Check if it's wise to reuse the existing provider, rather than creating a new one
 	a := analyzer.NewDefault(pro)
@@ -91,6 +88,13 @@ func (db *DB) QueryFrames(ctx context.Context, tracer tracing.Tracer, name strin
 	engine := sqle.New(a, &sqle.Config{
 		IsReadOnly: true,
 	})
+
+	// The engine rejects contexts and sessions that were not created from its own variables.
+	session := mysql.NewBaseSessionWithVariables(engine.Variables())
+	mCtx := engine.NewContext(ctx, mysql.WithSession(session), mysql.WithTracer(tracer), mysql.WithTraceRedaction(true))
+
+	// Select the database in the context
+	mCtx.SetCurrentDatabase(dbName)
 
 	contextErr := func(err error) error {
 		switch {

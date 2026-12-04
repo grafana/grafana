@@ -79,7 +79,7 @@ func uniqueColumnNames(fields []*data.Field) []string {
 }
 
 // Schema implements the mysql.Table interface
-func (ft *FrameTable) Schema() mysql.Schema {
+func (ft *FrameTable) Schema(_ *mysql.Context) mysql.Schema {
 	if ft.schema == nil {
 		ft.schema = SchemaFromFrame(ft.Frame)
 	}
