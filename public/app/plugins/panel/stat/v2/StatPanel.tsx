@@ -107,7 +107,7 @@ export const StatPanel = memo(
                   appearance={colors.filled ? colors.badge : undefined}
                   size={size}
                   showBasis={comparison.form === 'full'}
-                  inline={size === 'small'}
+                  inline={size !== 'large'}
                 />
               )
             }
