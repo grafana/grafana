@@ -21,7 +21,10 @@ import { trace } from '../mocks';
 import TracePageSearchBar from './TracePageSearchBar';
 
 describe('<TracePageSearchBar>', () => {
-  const TracePageSearchBarWithProps = (props: { matches: string[] | undefined }) => {
+  const TracePageSearchBarWithProps = (props: {
+    matches: string[] | undefined;
+    clockSkewAdjustmentAvailable?: boolean;
+  }) => {
     const searchBarProps = {
       trace: trace,
       search: DEFAULT_SPAN_FILTERS,
@@ -32,6 +35,7 @@ describe('<TracePageSearchBar>', () => {
       setFocusedSpanIndexForSearch: jest.fn(),
       datasourceType: '',
       showSpanFilters: true,
+      clockSkewAdjustmentAvailable: props.clockSkewAdjustmentAvailable,
     };
 
     return <TracePageSearchBar {...searchBarProps} />;
@@ -45,5 +49,20 @@ describe('<TracePageSearchBar>', () => {
     render(<TracePageSearchBarWithProps matches={['span1']} />);
     const matchesSwitch = await screen.findByRole('switch', { name: 'Show all spans' });
     expect(matchesSwitch).toBeInTheDocument();
+  });
+
+  it('renders the clock-skew switch in the same control row as show all spans', () => {
+    render(<TracePageSearchBarWithProps matches={['span1']} clockSkewAdjustmentAvailable />);
+
+    const showAll = screen.getByRole('switch', { name: 'Show all spans' });
+    const clockSkew = screen.getByRole('switch', { name: 'Adjust clock skew' });
+    expect(clockSkew.parentElement?.parentElement?.parentElement).toBe(
+      showAll.parentElement?.parentElement?.parentElement
+    );
+  });
+
+  it('does not render the clock-skew switch when no correction is available', () => {
+    render(<TracePageSearchBarWithProps matches={['span1']} />);
+    expect(screen.queryByRole('switch', { name: 'Adjust clock skew' })).not.toBeInTheDocument();
   });
 });
