@@ -12,7 +12,7 @@ const DASHBOARD_PAGE_ORIGIN = 'grafana/dashboard-create-page';
  * What the Assistant opens with. The dashboard item lets its dashboard tools find the saved dashboard; the structured
  * item is the dashboard as it is on screen, with unsaved edits, the time range and the variable values.
  */
-export function dashboardPageContext(dashboard: DashboardScene): ChatContextItem[] {
+function dashboardPageContext(dashboard: DashboardScene): ChatContextItem[] {
   const source = buildDashboardPageSource(dashboard);
 
   return [
