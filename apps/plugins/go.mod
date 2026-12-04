@@ -23,8 +23,8 @@ require (
 	github.com/grafana/authlib v0.0.0-20261123164828-55facb65d32c
 	github.com/grafana/authlib/types v0.0.0-20261123164828-55facb65d32c
 	github.com/grafana/grafana v0.0.0-00010101000000-000000000000
-	github.com/grafana/grafana-app-sdk v0.63.7
-	github.com/grafana/grafana-app-sdk/logging v0.63.7
+	github.com/grafana/grafana-app-sdk v0.63.8
+	github.com/grafana/grafana-app-sdk/logging v0.63.8
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0
 	github.com/grafana/grafana/pkg/apiserver v0.0.0
 	github.com/grafana/grafana/pkg/plugins v0.0.0
@@ -34,7 +34,7 @@ require (
 	go.opentelemetry.io/otel/trace v1.47.0
 	golang.org/x/sync v0.25.0
 	k8s.io/apimachinery v0.37.3
-	k8s.io/apiserver v0.37.2
+	k8s.io/apiserver v0.37.3
 	k8s.io/client-go v0.37.3
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2
 )
@@ -274,8 +274,8 @@ require (
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	k8s.io/api v0.37.3 // indirect
-	k8s.io/apiextensions-apiserver v0.37.2 // indirect
-	k8s.io/component-base v0.37.2 // indirect
+	k8s.io/apiextensions-apiserver v0.37.3 // indirect
+	k8s.io/component-base v0.37.3 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 	k8s.io/kube-openapi v0.0.0-20260821135717-be32def86098 // indirect
 	k8s.io/streaming v0.37.3 // indirect

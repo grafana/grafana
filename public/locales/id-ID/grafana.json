@@ -979,10 +979,6 @@
       "label-search-by-name-or-type": "Cari berdasarkan nama atau jenis",
       "placeholder-search": "Cari"
     },
-    "contact-points-page-contents": {
-      "label-contact-points": "Titik Kontak",
-      "label-notification-templates": "Templat Pemberitahuan"
-    },
     "contact-points-tab": {
       "aria-label-add-contact-point": "tambah titik kontak",
       "aria-label-export-all": "ekspor semua",
@@ -1490,6 +1486,62 @@
         "view-instances": ""
       },
       "interval": "Dievaluasi setiap {{interval}}",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_other": "",
+        "converted_other": "",
+        "folder-group-count_other": "",
+        "recording-count_other": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "Rekaman",
         "to": "ke"
@@ -2484,6 +2536,7 @@
       "alert-rules": "Aturan peringatan",
       "alerts": "Peringatan",
       "contact-points": "Titik kontak",
+      "legacy-groups": "",
       "notification-policies": "Kebijakan notifikasi",
       "recently-deleted": "Baru dihapus",
       "recording-rules": "",
@@ -2604,10 +2657,6 @@
       "title-error-loading-alertmanager-config": "Kesalahan saat memuat konfigurasi Alertmanager",
       "title-notification-policies-have-changed": "Kebijakan pemberitahuan telah berubah"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Kebijakan Pemberitahuan",
-      "label-time-intervals": "Interval waktu"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "Lihat pohon kebijakan notifikasi"
     },
@@ -2653,10 +2702,6 @@
       },
       "text-loading-notification-templates": "Memuat templat pemberitahuan",
       "title-failed-to-fetch-notification-templates": "Gagal mengambil templat pemberitahuan"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "Templat notifikasi baru",
-      "create-notification-templates-customize-notifications": "Buat templat pemberitahuan untuk menyesuaikan pemberitahuan Anda."
     },
     "notifications-list": {
       "error-fetching": "Terjadi kendala saat mengambil notifikasi",
@@ -3002,20 +3047,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -4392,6 +4428,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "Lewati ke konten utama",
     "st-loading": {
       "background-tooltip": "Menyiapkan {{itemName}}",
@@ -5007,6 +5054,13 @@
       "all-failed_other": "Gagal memulihkan {{count}} dasbor.",
       "failed-count_other": "{{count}} dasbor gagal",
       "success-count_other": "{{count}} dasbor berhasil dipulihkan"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_other": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Dibagikan kepada saya",
     "starred-folders": "Folder yang dibintangi",
@@ -13640,12 +13694,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -15421,9 +15469,16 @@
     },
     "migrate": {
       "all-resources": "Semua sumber daya",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana membuat cabang ini dan mengajukan pull request untuk Anda. Edit nama untuk menggunakan cabang lain.",
       "branch-label": "Cabang target",
       "branch-must-differ": "Pilih cabang selain cabang yang dikonfigurasi ({{branch}})",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "Batalkan",
       "drawer-description": "Semua sumber daya yang belum dikelola oleh Git akan dimigrasikan ke repositori yang dipilih. Ini adalah operasi satu kali.",
       "drawer-title": "Bermigrasi ke GitOps",
@@ -15451,6 +15506,7 @@
       "migrate-button-selected": "Migrasikan yang dipilih",
       "migrate-everything": "Migrasikan semuanya",
       "n-of-m-managed": "{{managed}} dari {{total}} yang dikelola",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} tidak ditampilkan di bawah ini, jadi daftar ini tidak lengkap. Memilih semua di sini hanya akan memigrasikan sumber daya yang terdaftar; gunakan Migrasikan semuanya untuk menyertakan semua sumber daya yang tidak dikelola, atau muat ulang untuk menampilkan daftar lengkap.",
       "partial-error-title": "Beberapa jenis sumber daya tidak dapat dimuat",
       "repo-description": "Repositori tujuan migrasi sumber daya Anda.",
@@ -15471,7 +15527,7 @@
       "resources-to-migrate-empty": "Tidak ada folder atau sumber daya yang cocok dengan pencarian saat ini.",
       "resources-to-migrate-heading": "Sumber daya untuk dimigrasikan",
       "resources-to-migrate-search": "Cari folder dan sumber daya",
-      "resources-to-migrate-subtitle": "Pilih seluruh folder, atau sumber daya secara satu per satu di dalamnya. Memilih folder juga akan memilih semua yang ada di subfoldernya.",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "Simpan sumber daya yang dimigrasikan pada instans ini selagi pull request terbuka, sehingga sumber daya tersebut tetap aktif hingga cabang digabungkan. Sumber daya ini harus dihapus secara manual sebelum pull request digabungkan atau akan terjadi kesalahan selama sinkronisasi karena sumber daya yang saling bertentangan.",
       "retain-resources-label": "Pertahankan sumber daya yang ada selama peninjauan",
       "retain-resources-warning-body": "Anda harus menghapus sumber daya yang Anda migrasikan sendiri sebelum menggabungkan pull request. Jika masih ada saat cabang digabungkan, sumber daya tersebut akan bertentangan dengan sumber daya terkelola yang masuk dan tidak akan direkonsiliasi.",
@@ -15481,11 +15537,16 @@
       "workflow-label": "Bagaimana seharusnya perubahan diterapkan?",
       "workflow-write-description": "Tulis sumber daya yang dimigrasikan langsung ke cabang repositori yang dikonfigurasi.",
       "workflow-write-title": "Commit ke cabang yang dikonfigurasi",
+      "counts-error-more_other": "",
       "drawer-description-selective_other": "{{count}} sumber daya yang dipilih (dan folder yang berisi sumber daya tersebut) akan dimigrasikan ke repositori yang dipilih. Ini adalah operasi satu kali.",
       "resources-folder-summary_other": "{{count}} sumber daya",
       "resources-to-migrate-footer_other": "Menampilkan {{from}}–{{to}} dari {{count}} folder",
       "resources-to-migrate-migrate-all_other": "Migrasikan semua ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "Migrasikan yang dipilih ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "Migrasikan yang dipilih ({{count}})",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "Tidak dapat memverifikasi apakah folder ini memiliki file metadata. Coba lagi nanti.",
@@ -15749,6 +15810,7 @@
       "status-filter-warning": "Himbauan",
       "status-pending": "Tertunda",
       "status-synced": "Disinkronkan",
+      "type-file": "",
       "view": "Lihat"
     },
     "resource-view": {
@@ -16641,6 +16703,7 @@
     },
     "actions": {
       "created-by-me": "Dibuat oleh saya",
+      "drafts-only": "",
       "include-panels": "Sertakan panel",
       "remove-datasource-filter": "Sumber data: {{datasource}}",
       "sort-placeholder": "Urutkan",

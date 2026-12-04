@@ -1,7 +1,6 @@
 import { Meta, ArgTypes } from '@storybook/addon-docs/blocks';
 import { IconButton } from './IconButton';
 import { Icon } from '../Icon/Icon';
-import { Alert } from '../Alert/Alert';
 
 <Meta title="MDX|IconButton" component={IconButton} />
 
@@ -40,139 +39,45 @@ The IconButton used to have a property called `ariaLabel` which got deprecated. 
 
 ### Variants
 
+Use `primary` to emphasize the main icon-only action.
+Use `secondary`, the default, for other icon-only actions. See the [Button guide on primary actions](?path=/docs/inputs-button--docs#primary).
+
 <table>
   <thead>
     <tr>
       <th scope="col">Type</th>
-      <th scope="col">Style</th>
       <th scope="col">Purpose</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <th scope="row">Primary</th>
-      <td>Ghost</td>
-      <td>
-        Used for primary-based actions. Only use one per section. If there is no primary action, all Button components
-        should be secondary.
-      </td>
+      <td>The main icon-only action.</td>
     </tr>
     <tr>
       <th scope="row">Secondary</th>
-      <td>Ghost</td>
-      <td>
-        This is the default-styling for buttons. It is used most frequently within Grafana and can trigger a variety of
-        actions.
-      </td>
-    </tr>
-    <tr>
-      <th scope="row">Destructive</th>
-      <td>Ghost</td>
-      <td>This is used for delete actions.</td>
-    </tr>
-    <tr>
-      <th scope="row">Warning</th>
-      <td>Ghost</td>
-      <td>
-        Use this when the icon opens or points to something that needs attention, for example a warning next to a log
-        source. For a risky action, use Destructive instead.
-      </td>
-    </tr>
-    <tr>
-      <th scope="row">Disabled</th>
-      <td>Ghost</td>
-      <td>
-        Use this if the functionality the IconButton provides is not currently available, but the IconButton needs to
-        indicate that this function exists.
-      </td>
+      <td>Other icon-only actions. This is the default variant.</td>
     </tr>
   </tbody>
 </table>
 
-### Anatomy
-
-- Icon
-- Container (on hover)
+The `variant` prop also accepts `destructive` and `warning`.
 
 ### Placement
 
 `IconButton`s are best used in areas that are limited in space and are action-heavy. These could be toolbars or in areas that provide inline editing such as tables or cards.
 
-### Button sizes
+### Icon sizes
 
-<table>
-  <thead>
-    <tr>
-      <th scope="col">Icon size</th>
-      <th scope="col">Name and size in Figma</th>
-      <th scope="col">Name and size in code</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <th scope="row">12px</th>
-      <td>
-        <strong>small:</strong> 20px
-      </td>
-      <td>
-        <strong>xs:</strong> 20px
-      </td>
-    </tr>
-    <tr>
-      <th scope="row">14px</th>
-      <td></td>
-      <td>
-        <strong>sm:</strong> 22px
-      </td>
-    </tr>
-    <tr>
-      <th scope="row">16px</th>
-      <td>
-        <strong>medium:</strong> 28px
-      </td>
-      <td>
-        <strong>md:</strong> 24px
-      </td>
-    </tr>
-    <tr>
-      <th scope="row">18px</th>
-      <td></td>
-      <td>
-        <strong>lg:</strong> 26px
-      </td>
-    </tr>
-    <tr>
-      <th scope="row">24px</th>
-      <td>
-        <strong>large:</strong> 48px
-      </td>
-      <td>
-        <strong>xl:</strong> 32px
-      </td>
-    </tr>
-    <tr>
-      <th scope="row">24px</th>
-      <td></td>
-      <td>
-        <strong>xxl:</strong> 32px
-      </td>
-    </tr>
-    <tr>
-      <th scope="row">24px</th>
-      <td></td>
-      <td>
-        <strong>xxxl:</strong> 32px
-      </td>
-    </tr>
-  </tbody>
-</table>
-
-<Alert severity="warning" title={'Please note:'}>
-  After reviewing this component we would like you to know that there are only 5 sizes available (sizes xs to xl). Sizes
-  xxl and xxxl are now shown in size xl as well and will be deprecated in the future.
-</Alert>
+The `size` prop sets the icon size. Use `xs`, `sm`, `md` (the default), `lg`, or `xl`.
+`xxl` and `xxxl` are deprecated values, and render at `xl`.
 
 ### Behaviors
+
+#### Disabled
+
+Set `disabled` when the action is unavailable but the button needs to indicate that the action exists.
+Disabled is a state, not a `variant` value.
 
 #### Hover
 
