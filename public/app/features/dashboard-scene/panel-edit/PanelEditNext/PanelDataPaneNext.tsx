@@ -99,6 +99,38 @@ function getUniformDatasource(queries: DataQuery[]): DataSourceRef | undefined {
   return allSame ? { ...firstDs } : undefined;
 }
 
+function getPanelDatasourceUpdate(
+  queries: DataQuery[],
+  currentDatasource: DataSourceRef | undefined,
+  inheritedDatasource: DataSourceRef | undefined
+): { queries: DataQuery[]; datasource: DataSourceRef } | undefined {
+  if (currentDatasource?.uid === MIXED_DATASOURCE_NAME) {
+    const datasource = getUniformDatasource(queries);
+    return datasource && { queries, datasource };
+  }
+
+  const uids = new Set(
+    queries
+      .filter((query) => !isExpressionReference(query.datasource))
+      .map((query) => query.datasource?.uid ?? currentDatasource?.uid)
+  );
+  if (uids.size === 0 || (uids.size === 1 && uids.has(currentDatasource?.uid))) {
+    return undefined;
+  }
+
+  const datasource = getUniformDatasource(queries);
+  if (datasource) {
+    return { queries, datasource };
+  }
+
+  return {
+    queries: queries.map((query) =>
+      query.datasource?.uid || !inheritedDatasource ? query : { ...query, datasource: inheritedDatasource }
+    ),
+    datasource: { type: 'mixed', uid: MIXED_DATASOURCE_NAME },
+  };
+}
+
 export interface PanelDataPaneNextState extends SceneObjectState {
   panelRef: SceneObjectRef<VizPanel>;
   datasource?: DataSourceApi;
@@ -309,6 +341,20 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
     return updatedQueries;
   }
 
+  private setQueriesWithPanelDatasource(
+    queryRunner: SceneQueryRunner,
+    queries: DataQuery[],
+    previousQueries: DataQuery[]
+  ) {
+    const panelDatasource = queryRunner.state.datasource;
+    const update = getPanelDatasourceUpdate(
+      queries,
+      panelDatasource ?? previousQueries[0]?.datasource ?? undefined,
+      panelDatasource ?? this.state.defaultDatasourceRef
+    );
+    setQueryRunnerQueries(queryRunner, update?.queries ?? queries, update && { datasource: update.datasource });
+  }
+
   // Query Operations
   public updateQueries = (queries: DataQuery[]) => {
     const queryRunner = getQueryRunnerFor(this.state.panelRef.resolve());
@@ -319,10 +365,20 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
   };
 
   public updateSelectedQuery = (updatedQuery: DataQuery, originalRefId: string) => {
-    this.mutateQuery(originalRefId, (_query, index, queries) => {
-      queries[index] = updatedQuery;
-      return queries;
-    });
+    const queryRunner = getQueryRunnerFor(this.state.panelRef.resolve());
+    const previousQueries = queryRunner?.state.queries ?? [];
+    const previousQuery = previousQueries.find((query) => query.refId === originalRefId);
+    if (!queryRunner || !previousQuery) {
+      return;
+    }
+
+    const queries = previousQueries.map((query) => (query === previousQuery ? updatedQuery : query));
+    if (updatedQuery.datasource?.uid === previousQuery.datasource?.uid) {
+      setQueryRunnerQueries(queryRunner, queries);
+      return;
+    }
+
+    this.setQueriesWithPanelDatasource(queryRunner, queries, previousQueries);
   };
 
   public addQuery = (query?: Partial<DataQuery>, afterRefId?: string): string | undefined => {
@@ -333,10 +389,15 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
 
     const { datasource, dsSettings } = this.state;
     const currentQueries = queryRunner.state.queries;
+    const callerDatasource = query?.datasource ?? undefined;
+    const defaultQuery =
+      !callerDatasource || callerDatasource.uid === dsSettings?.uid
+        ? datasource?.getDefaultQuery?.(CoreApp.PanelEditor)
+        : undefined;
 
     // Build new query with defaults.
     const newQuery: Partial<DataQuery> = {
-      ...datasource?.getDefaultQuery?.(CoreApp.PanelEditor),
+      ...defaultQuery,
       ...query,
     };
 
@@ -367,7 +428,11 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
       }
     }
 
-    setQueryRunnerQueries(queryRunner, updatedQueries);
+    if (callerDatasource && !isExpressionReference(callerDatasource)) {
+      this.setQueriesWithPanelDatasource(queryRunner, updatedQueries, currentQueries);
+    } else {
+      setQueryRunnerQueries(queryRunner, updatedQueries);
+    }
     if (currentQueries.length === 0) {
       queryRunner.runQueries();
     }
