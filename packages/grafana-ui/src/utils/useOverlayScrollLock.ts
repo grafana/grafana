@@ -15,6 +15,11 @@ const keepOverflowOnRoot = css({
 // the body is released with the last of them, whatever order they close in.
 let activeLocks = 0;
 
+interface OverlayScrollLockOptions {
+  /** Leaves the page unlocked, for example while the overlay is closed. */
+  isDisabled?: boolean;
+}
+
 /**
  * Locks page scrolling while an overlay is open, keeping the page's scroll
  * position.
@@ -26,7 +31,7 @@ let activeLocks = 0;
  * as long as the lock is on leaves that overflow on the root, where hiding it
  * stops scrolling without moving the reader.
  */
-export function useLockBodyScroll(isDisabled = false) {
+export function useOverlayScrollLock({ isDisabled = false }: OverlayScrollLockOptions = {}) {
   usePreventScroll({ isDisabled });
 
   // Declared after `usePreventScroll` so the body keeps its overflow until the

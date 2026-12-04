@@ -9,7 +9,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 
 import { useStyles2, useTheme2 } from '../../themes/ThemeContext';
-import { useLockBodyScroll } from '../../utils/useLockBodyScroll';
+import { useOverlayScrollLock } from '../../utils/useOverlayScrollLock';
 import { Button } from '../Button/Button';
 import { getDragStyles } from '../DragHandle/DragHandle';
 import { Stack } from '../Layout/Stack/Stack';
@@ -109,7 +109,7 @@ export function Drawer({
 
   // Adds body class while open so the toolbar nav can hide some actions while drawer is open
   useBodyClassWhileOpen();
-  useLockBodyScroll();
+  useOverlayScrollLock();
 
   const content = <div className={styles.content}>{children}</div>;
   const overrideWidth = drawerWidth ?? width ?? drawerSizes[size].width;

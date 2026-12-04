@@ -7,7 +7,7 @@ import { CSSTransition } from 'react-transition-group';
 
 import { useStyles2, useTheme2 } from '../../themes/ThemeContext';
 import { pickDataAttributes } from '../../utils/dataAttributes';
-import { useLockBodyScroll } from '../../utils/useLockBodyScroll';
+import { useOverlayScrollLock } from '../../utils/useOverlayScrollLock';
 import { getPortalContainer, ParentPortalProvider, useParentPortal } from '../Portal/Portal';
 
 import { getModalStyles } from './getModalStyles';
@@ -64,7 +64,7 @@ export function ModalBase({
   const [nestedPortals, setNestedPortals] = useState<HTMLDivElement | null>(null);
 
   // It locks this window's page, which isn't the one behind a modal in another window.
-  useLockBodyScroll(!isOpen || otherWindowPortal != null);
+  useOverlayScrollLock({ isDisabled: !isOpen || otherWindowPortal != null });
 
   const {
     context,

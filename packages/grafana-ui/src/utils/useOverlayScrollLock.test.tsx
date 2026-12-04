@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 
-import { useLockBodyScroll } from './useLockBodyScroll';
+import { useOverlayScrollLock } from './useOverlayScrollLock';
 
 jest.mock('@react-aria/overlays', () => ({
   ...jest.requireActual('@react-aria/overlays'),
@@ -20,14 +20,14 @@ const ruleFor = (className: string) =>
     .flatMap((sheet) => Array.from(sheet.cssRules))
     .find((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.selectorText === `.${className}`);
 
-describe('useLockBodyScroll', () => {
+describe('useOverlayScrollLock', () => {
   beforeEach(() => {
     bodyClassesBeforeTest = [...document.body.classList];
   });
 
   it('keeps the body from taking the page while the lock is on', () => {
     const { rerender, unmount } = renderHook(
-      ({ isDisabled }: { isDisabled: boolean }) => useLockBodyScroll(isDisabled),
+      ({ isDisabled }: { isDisabled: boolean }) => useOverlayScrollLock({ isDisabled }),
       { initialProps: { isDisabled: true } }
     );
 
@@ -43,7 +43,7 @@ describe('useLockBodyScroll', () => {
   });
 
   it('releases the lock when it is disabled again while still mounted', () => {
-    const { rerender } = renderHook(({ isDisabled }: { isDisabled: boolean }) => useLockBodyScroll(isDisabled), {
+    const { rerender } = renderHook(({ isDisabled }: { isDisabled: boolean }) => useOverlayScrollLock({ isDisabled }), {
       initialProps: { isDisabled: false },
     });
 
@@ -58,8 +58,8 @@ describe('useLockBodyScroll', () => {
     { order: 'the first one opened closes first', closeFirstOpenedFirst: true },
     { order: 'the last one opened closes first', closeFirstOpenedFirst: false },
   ])('holds the lock until the last overlay releases it when $order', ({ closeFirstOpenedFirst }) => {
-    const { unmount: closeFirstOpened } = renderHook(() => useLockBodyScroll());
-    const { unmount: closeLastOpened } = renderHook(() => useLockBodyScroll());
+    const { unmount: closeFirstOpened } = renderHook(() => useOverlayScrollLock());
+    const { unmount: closeLastOpened } = renderHook(() => useOverlayScrollLock());
     const [closeEarlier, closeLater] = closeFirstOpenedFirst
       ? [closeFirstOpened, closeLastOpened]
       : [closeLastOpened, closeFirstOpened];
@@ -74,7 +74,7 @@ describe('useLockBodyScroll', () => {
   });
 
   it("makes the body's overflow visible on both axes, over any other rule or inline style", () => {
-    renderHook(() => useLockBodyScroll());
+    renderHook(() => useOverlayScrollLock());
 
     // The body's global rule is `overflow-y: auto !important`, and a Select's
     // scroll lock writes an inline `overflow: hidden` while its menu is open.
