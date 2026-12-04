@@ -59,16 +59,12 @@ func (p *filesAuthorizerProvider) FilesAuthorizer(ctx context.Context, cfg *prov
 	authorizer := resources.NewFilesAuthorizer(cfg, reader, p.access, p.fallback, clients, folders)
 	switch changeSetAuthzModeFor(ctx, cfg.Namespace) {
 	case changeSetAuthzShadow:
-		// Without an access client there is no change set authorizer, so the existing
-		// authorizer decides alone, as with disabled.
 		if p.changeSets == nil {
 			return authorizer
 		}
 		producer := resources.NewChangeSetProducer(reader, clients)
 		return resources.NewChangeSetShadow(p.changeSets.authorizer, producer, p.changeSets.metrics, p.changeSets.timeout).Authorizer(authorizer)
 	case changeSetAuthzEnabled:
-		// The files API does not enforce the change set authorizer yet, so enabled uses
-		// the existing authorizer, as disabled does.
 		fallthrough
 	default:
 		return authorizer

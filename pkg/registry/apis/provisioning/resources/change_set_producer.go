@@ -21,8 +21,7 @@ import (
 )
 
 // ErrNoStoredLocation is returned for a delete of a resource that is not in
-// storage, when the directory that holds it has no folder either: the change
-// has no current location to check.
+// storage, when the directory that holds it has no folder either.
 var ErrNoStoredLocation = errors.New("no stored location")
 
 // ChangeSetProducer derives the change set of a files API write for the change
@@ -334,8 +333,7 @@ func (b *changeSetBuilder) displaced(ctx context.Context, path string, res *file
 	return nil
 }
 
-// deleteResource adds the delete of res. A resource that is not in storage is
-// checked in the folder of the directory that holds it.
+// deleteResource adds the delete of res.
 func (b *changeSetBuilder) deleteResource(ctx context.Context, id, path string, res *fileResource) error {
 	var from *authz.Location
 	var err error
@@ -494,7 +492,6 @@ func (p *ChangeSetProducer) parseResource(ctx context.Context, path string, data
 		folderScoped: supportsFolderAnnotation(p.clients.SupportedResources(), *gvk),
 	}
 	if res.name == "" {
-		// The write generates a new name, so nothing is stored under it.
 		res.name = obj.GetGenerateName()
 		if res.name == "" {
 			return nil, fmt.Errorf("%q: %w", path, ErrMissingName)
