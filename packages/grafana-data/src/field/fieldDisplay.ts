@@ -3,7 +3,7 @@ import { isEmpty, toNumber } from 'lodash';
 import { DataFrameView } from '../dataframe/DataFrameView';
 import { getTimeField } from '../dataframe/processDataFrame';
 import { type GrafanaTheme2 } from '../themes/types';
-import { isReducerID, reduceField, ReducerID } from '../transformations/fieldReducer';
+import { fieldReducers, isReducerID, reduceField, ReducerID } from '../transformations/fieldReducer';
 import { getFieldMatcher } from '../transformations/matchers';
 import { FieldMatcherID } from '../transformations/matchers/ids';
 import { type ScopedVars } from '../types/ScopedVars';
@@ -75,22 +75,6 @@ export interface GetFieldDisplayValuesOptions {
 }
 
 export const DEFAULT_FIELD_DISPLAY_VALUES_LIMIT = 25;
-
-// These reducers can produce values outside the range of the input samples.
-const reducersWithOwnRange = new Set<string>([
-  ReducerID.delta,
-  ReducerID.diff,
-  ReducerID.range,
-  ReducerID.step,
-  ReducerID.sum,
-  ReducerID.count,
-  ReducerID.countAll,
-  ReducerID.distinctCount,
-  ReducerID.changeCount,
-  ReducerID.diffperc,
-  ReducerID.stdDev,
-  ReducerID.variance,
-]);
 
 interface ReducedRangeValue {
   value: FieldDisplay;
@@ -341,7 +325,7 @@ export const getFieldDisplayValues = (options: GetFieldDisplayValuesOptions): Fi
 
           if (
             field.type === FieldType.number &&
-            reducersWithOwnRange.has(calc) &&
+            !fieldReducers.getIfExists(calc)?.preservesRange &&
             typeof rawValue === 'number' &&
             Number.isFinite(rawValue)
           ) {

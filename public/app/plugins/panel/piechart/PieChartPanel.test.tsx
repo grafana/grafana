@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { type ComponentProps } from 'react';
 
 import {
+  createTheme,
   type FieldConfig,
   type FieldConfigSource,
   type FieldDisplay,
@@ -13,6 +14,8 @@ import {
   LoadingState,
   getDefaultTimeRange,
   EventBusSrv,
+  ReducerID,
+  ThresholdsMode,
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { LegendDisplayMode, SortOrder, TooltipDisplayMode } from '@grafana/schema';
@@ -43,6 +46,39 @@ describe('PieChartPanel', () => {
         disconnect: jest.fn(),
       })),
     });
+  });
+
+  it('colors counter delta slices using their shared reduced range', () => {
+    const config = {
+      thresholds: {
+        mode: ThresholdsMode.Percentage,
+        steps: [
+          { color: 'green', value: -Infinity },
+          { color: 'red', value: 75 },
+        ],
+      },
+    };
+    const frame = toDataFrame({
+      fields: [
+        { name: 'Requests', type: FieldType.number, values: [990, 1000], config },
+        { name: 'Jobs', type: FieldType.number, values: [980, 1000], config },
+      ],
+    });
+    setup({
+      options: buildOptions({ reduceOptions: { calcs: [ReducerID.delta], values: false } }),
+      data: { series: [frame] },
+    });
+
+    const [jobs, requests] = screen.getAllByTestId(selectors.components.Panels.Visualization.PieChart.svgSlice);
+    const { getColorByName } = createTheme().visualization;
+    expect(jobs.querySelector('path')).toHaveAttribute(
+      'fill',
+      expect.stringContaining(`-${getColorByName('red').slice(1).toLowerCase()})`)
+    );
+    expect(requests.querySelector('path')).toHaveAttribute(
+      'fill',
+      expect.stringContaining(`-${getColorByName('green').slice(1).toLowerCase()})`)
+    );
   });
 
   describe('series overrides - Hide in area', () => {
