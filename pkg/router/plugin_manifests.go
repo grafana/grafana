@@ -36,6 +36,9 @@ type pluginManifestsTarget struct {
 	client    *http.Client
 	patterns  []*regexp.Regexp
 	deps      PluginDependencies
+	// trusted is set for the operator-configured core sources, which may
+	// serve core groups.
+	trusted bool
 	// settingsPlugins selects the app plugins whose settings are served. None
 	// are served when it is empty.
 	settingsPlugins []*regexp.Regexp
@@ -125,7 +128,7 @@ func newPluginManifestsTarget(
 // have no ID, and so may bridge entries; their tokens name their API group instead.
 func (t *pluginManifestsTarget) validatePluginID(id string) error {
 	if id == "" {
-		if t.source == sourceCore || t.source == sourceBridge {
+		if t.trusted || t.source == sourceBridge {
 			return nil
 		}
 		return errors.New("missing plugin ID")
@@ -187,8 +190,7 @@ func (t *pluginManifestsTarget) fetch(ctx context.Context) ([]Backend, int, erro
 			// follow-up in the router specs' MT app settings plan.
 			manifestDeps := t.deps
 			manifestDeps.AccessControl = pluginManifestAccessControl{}
-			// Only the operator-configured core source may serve core groups.
-			backend, err := buildPluginBackend(entry.Definition.JSONData.ID, manifest, clients, manifestDeps, nil, t.source == sourceCore)
+			backend, err := buildPluginBackend(entry.Definition.JSONData.ID, manifest, clients, manifestDeps, nil, t.trusted)
 
 			if entry.Definition.JSONData.ID == "" && errors.Is(err, errNoServedVersions) {
 				// A core or bridge entry has no plugin ID, and one with no served
