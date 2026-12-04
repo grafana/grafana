@@ -15,4 +15,13 @@ describe('EmailIntegrationBannerComponent', () => {
     render(<EmailIntegrationBannerComponent />);
     expect(screen.getByText('banner')).toBeInTheDocument();
   });
+
+  it('renders a fallback when the registered banner throws', () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    addEmailIntegrationBanner(() => {
+      throw new Error('boom');
+    });
+    render(<EmailIntegrationBannerComponent />);
+    expect(screen.getByText('Email integration banner failed to load')).toBeInTheDocument();
+  });
 });
