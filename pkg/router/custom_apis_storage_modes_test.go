@@ -55,7 +55,7 @@ type customAPIsMode struct {
 
 func newCustomAPIsMode(t *testing.T, name string, standalone bool, store resource.ResourceClient) customAPIsMode {
 	t.Helper()
-	cfg, err := setting.NewCfgFromBytes([]byte("[router]\ncustom_apis_enabled = true\ncustom_apis_ttl = 1ms"))
+	cfg, err := setting.NewCfgFromBytes([]byte("[router]\ncustom_apis_enabled = true"))
 	require.NoError(t, err)
 	features := featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware) //nolint:staticcheck
 	if standalone {
@@ -107,29 +107,23 @@ func (m customAPIsMode) definitions(t *testing.T) Backend {
 
 func (m customAPIsMode) runtimeGroup(t *testing.T, namespace, group string) Backend {
 	t.Helper()
-	var found Backend
-	require.Eventually(t, func() bool {
-		backends, err := m.apis.Backends(t.Context(), namespace)
-		require.NoError(t, err)
-		for _, b := range backends {
-			if b.Group().Name == group {
-				found = b
-				return true
-			}
+	// Each scenario has fresh caches, so the first read loads the group synchronously.
+	// TTL expiry and background refresh are covered by TestStoredCustomAPIsCacheANamespaceForTheTTL.
+	backends, err := m.apis.Backends(t.Context(), namespace)
+	require.NoError(t, err)
+	for _, b := range backends {
+		if b.Group().Name == group {
+			return b
 		}
-		return false
-	}, 5*time.Second, 5*time.Millisecond, "%s finds %s", m.name, group)
-	return found
+	}
+	require.FailNow(t, fmt.Sprintf("%s did not find %s", m.name, group))
+	return nil
 }
 
 // Grafana's middleware and the standalone router keep the definitions and
 // the runtime groups' objects in the same place in unified storage, under the
 // same keys, so a stack can move between them without losing either.
 func TestCustomAPIsStorageIsTheSameStandaloneAndMiddleware(t *testing.T) {
-	store := newTestUnifiedStorage(t)
-	middleware := newCustomAPIsMode(t, "middleware", false, store)
-	standalone := newCustomAPIsMode(t, "standalone", true, store)
-
 	const namespace = "stacks-1"
 	admin := &identity.StaticRequester{Type: authlibtypes.TypeUser, UserID: 1, UserUID: "admin", OrgID: 1, OrgRole: authlibtypes.RoleAdmin, Namespace: namespace}
 	editor := &identity.StaticRequester{Type: authlibtypes.TypeUser, UserID: 2, UserUID: "editor", OrgID: 1, OrgRole: authlibtypes.RoleEditor, Namespace: namespace}
@@ -137,20 +131,23 @@ func TestCustomAPIsStorageIsTheSameStandaloneAndMiddleware(t *testing.T) {
 	group := manifests.GroupName("inventory", namespace)
 	widgets := fmt.Sprintf("/apis/%s/%s/namespaces/%s/widgets", group, manifests.Version, namespace)
 
-	for _, tc := range []struct {
-		writer, reader customAPIsMode
-	}{
-		{writer: middleware, reader: standalone},
-		{writer: standalone, reader: middleware},
-	} {
-		t.Run(tc.writer.name+" writes, "+tc.reader.name+" reads", func(t *testing.T) {
-			rec := serveCustomAPI(t, tc.writer.definitions(t), admin, http.MethodPost, definitions+"customapis", map[string]any{
+	for _, writerStandalone := range []bool{false, true} {
+		writerName, readerName := "middleware", "standalone"
+		if writerStandalone {
+			writerName, readerName = readerName, writerName
+		}
+		t.Run(writerName+" writes, "+readerName+" reads", func(t *testing.T) {
+			store := newTestUnifiedStorage(t)
+			writerMode := newCustomAPIsMode(t, writerName, writerStandalone, store)
+			readerMode := newCustomAPIsMode(t, readerName, !writerStandalone, store)
+
+			rec := serveCustomAPI(t, writerMode.definitions(t), admin, http.MethodPost, definitions+"customapis", map[string]any{
 				"apiVersion": customv0alpha1.GroupVersion.String(), "kind": "CustomAPI",
 				"metadata": map[string]any{"name": "inventory"},
 				"spec":     map[string]any{"title": "Inventory"},
 			})
 			require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-			rec = serveCustomAPI(t, tc.writer.definitions(t), admin, http.MethodPost, definitions+"customkinds", map[string]any{
+			rec = serveCustomAPI(t, writerMode.definitions(t), admin, http.MethodPost, definitions+"customkinds", map[string]any{
 				"apiVersion": customv0alpha1.GroupVersion.String(), "kind": "CustomKind",
 				"metadata": map[string]any{"name": manifests.KindName("widgets", "inventory")},
 				"spec": map[string]any{
@@ -163,19 +160,19 @@ func TestCustomAPIsStorageIsTheSameStandaloneAndMiddleware(t *testing.T) {
 			})
 			require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 
-			rec = serveCustomAPI(t, tc.reader.definitions(t), admin, http.MethodGet, definitions+"customapis/inventory", nil)
-			require.Equal(t, http.StatusOK, rec.Code, "definitions written by %s are read by %s: %s", tc.writer.name, tc.reader.name, rec.Body.String())
+			rec = serveCustomAPI(t, readerMode.definitions(t), admin, http.MethodGet, definitions+"customapis/inventory", nil)
+			require.Equal(t, http.StatusOK, rec.Code, "definitions written by %s are read by %s: %s", writerMode.name, readerMode.name, rec.Body.String())
 
-			rec = serveCustomAPI(t, tc.writer.runtimeGroup(t, namespace, group), editor, http.MethodPost, widgets, map[string]any{
+			rec = serveCustomAPI(t, writerMode.runtimeGroup(t, namespace, group), editor, http.MethodPost, widgets, map[string]any{
 				"apiVersion": group + "/" + manifests.Version, "kind": "Widget",
 				"metadata": map[string]any{"name": "first"},
 				"spec":     map[string]any{"title": "first"},
 			})
 			require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 
-			reader := tc.reader.runtimeGroup(t, namespace, group)
+			reader := readerMode.runtimeGroup(t, namespace, group)
 			rec = serveCustomAPI(t, reader, editor, http.MethodGet, widgets+"/first", nil)
-			require.Equal(t, http.StatusOK, rec.Code, "objects written by %s are read by %s: %s", tc.writer.name, tc.reader.name, rec.Body.String())
+			require.Equal(t, http.StatusOK, rec.Code, "objects written by %s are read by %s: %s", writerMode.name, readerMode.name, rec.Body.String())
 			var widget unstructured.Unstructured
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &widget.Object))
 			meta, err := utils.MetaAccessor(&widget)
@@ -189,11 +186,11 @@ func TestCustomAPIsStorageIsTheSameStandaloneAndMiddleware(t *testing.T) {
 			require.NoError(t, err)
 			require.NotEmpty(t, stored.GetValue())
 
-			// Clean up through the reader, so the next case starts empty.
+			// Verify deletes through the reader use the same storage too.
 			rec = serveCustomAPI(t, reader, editor, http.MethodDelete, widgets+"/first", nil)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			for _, path := range []string{definitions + "customkinds/" + manifests.KindName("widgets", "inventory"), definitions + "customapis/inventory"} {
-				rec = serveCustomAPI(t, tc.reader.definitions(t), admin, http.MethodDelete, path, nil)
+				rec = serveCustomAPI(t, readerMode.definitions(t), admin, http.MethodDelete, path, nil)
 				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			}
 		})
