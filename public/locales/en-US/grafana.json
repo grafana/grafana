@@ -4951,6 +4951,22 @@
       "success-single": "Dashboard deleted",
       "view-recently-deleted": "View deleted dashboards"
     },
+    "delete-counts": {
+      "alert-rules_one": "{{count}} alert rule",
+      "alert-rules_other": "{{count}} alert rules",
+      "caption": "Direct contents: {{resources}}.",
+      "caption-with-subfolders": "Direct contents: {{resources}}. Resources inside subfolders will also be deleted.",
+      "dashboards_one": "{{count}} dashboard",
+      "dashboards_other": "{{count}} dashboards",
+      "library-panels_one": "{{count}} library panel",
+      "library-panels_other": "{{count}} library panels",
+      "recording-rules_one": "{{count}} recording rule",
+      "recording-rules_other": "{{count}} recording rules",
+      "subfolders_one": "{{count}} subfolder",
+      "subfolders_other": "{{count}} subfolders",
+      "variables_one": "{{count}} variable",
+      "variables_other": "{{count}} variables"
+    },
     "delete-folder": {
       "read-only-message": "To delete this folder, please remove the folder from your repository."
     },
