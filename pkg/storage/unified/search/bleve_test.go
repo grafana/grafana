@@ -3955,4 +3955,13 @@ func TestBleveLoadFields(t *testing.T) {
 	require.Equal(t,
 		[]string{resource.SEARCH_FIELD_TITLE, resource.SEARCH_FIELD_RV_STRING},
 		bleveLoadFields([]string{resource.SEARCH_FIELD_TITLE}, &resourcepb.ResourceSearchRequest{}))
+
+	// Appending internal load fields must not modify the caller's projection,
+	// even when its backing array has spare capacity.
+	selectFields := make([]string, 1, 4)
+	selectFields[0] = resource.SEARCH_FIELD_TITLE
+	got := bleveLoadFields(selectFields, withVerbs)
+	require.Equal(t, []string{resource.SEARCH_FIELD_TITLE, resource.SEARCH_FIELD_RV_STRING, resource.SEARCH_FIELD_FOLDER}, got)
+	require.Equal(t, []string{resource.SEARCH_FIELD_TITLE}, selectFields)
+	require.Empty(t, selectFields[1:4][0])
 }

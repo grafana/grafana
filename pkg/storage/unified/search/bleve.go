@@ -2606,8 +2606,9 @@ func (b *bleveIndex) search(
 
 	// Keep the response fields before bleveLoadFields expands the Bleve load
 	// list. The query conversion may have added _score, which is part of the
-	// response shape but is not a stored index field.
-	selectFields := slices.Clone(searchrequest.Fields)
+	// response shape but is not a stored index field. bleveLoadFields copies
+	// the list, so the projection stays intact when load fields are added.
+	selectFields := searchrequest.Fields
 	if len(req.Fields) < 1 && req.Limit > 0 {
 		selectFields = append(selectFields, resource.SEARCH_FIELD_ALL_FIELDS)
 	}
@@ -3167,6 +3168,12 @@ func (b *bleveIndex) validateSearchRequest(req *resourcepb.ResourceSearchRequest
 	}
 	return b.rejectUnmappedSelectableFields(req)
 }
+
+// bleveAllStoredFields goes in bleve.SearchRequest.Fields to load every stored
+// field of a hit. It is not a response projection: resource.SEARCH_FIELD_ALL_FIELDS
+// goes in the resource request or response projection to select the configured
+// result columns, and bleveLoadFields translates it to this wildcard.
+const bleveAllStoredFields = "*"
 
 // bleveLoadFields returns the stored fields Bleve loads for each hit. The
 // all-columns sentinel in selectFields becomes the wildcard, so the response
