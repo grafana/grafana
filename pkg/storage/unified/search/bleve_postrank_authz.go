@@ -18,11 +18,11 @@ import (
 // become part of the public response just because authorization needs them.
 func (b *bleveIndex) ensureSearchFields(searchrequest *bleve.SearchRequest, req *resourcepb.ResourceSearchRequest) error {
 	if len(req.Fields) < 1 && req.Limit > 0 {
-		f, err := b.index.Fields()
-		if err != nil {
-			return err
-		}
-		searchrequest.Fields = append(f, resource.SEARCH_FIELD_ALL_FIELDS)
+		// bleve walks a hit's stored document once per name in the load list, so
+		// listing every field of the index costs a pass per field for each hit.
+		// The wildcard loads the same fields in one pass. The response columns
+		// come from selectFields, not from this list.
+		searchrequest.Fields = []string{bleveAllStoredFields}
 		return nil
 	}
 	if !slices.Contains(searchrequest.Fields, resource.SEARCH_FIELD_RV_STRING) {
@@ -34,10 +34,13 @@ func (b *bleveIndex) ensureSearchFields(searchrequest *bleve.SearchRequest, req 
 	return nil
 }
 
+// bleveAllStoredFields makes bleve load every stored field of a hit.
+const bleveAllStoredFields = "*"
+
 func (b *bleveIndex) ensureAuthzFields(searchrequest *bleve.SearchRequest, trash bool) {
 	for _, f := range authzLoadFields(trash) {
 		if !slices.Contains(searchrequest.Fields, f) &&
-			!slices.Contains(searchrequest.Fields, resource.SEARCH_FIELD_ALL_FIELDS) {
+			!slices.Contains(searchrequest.Fields, bleveAllStoredFields) {
 			searchrequest.Fields = append(searchrequest.Fields, f)
 		}
 	}
