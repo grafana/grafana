@@ -3539,6 +3539,15 @@ var (
 			Expression:  "false",
 		},
 		{
+			Name:         "grafana.searchAndNewInMegaMenu",
+			Description:  "Moves the command palette search and the New menu to the top of the mega menu, and removes them from the top bar",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaFrontendNavigation,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
+		{
 			Name:        "grafana.assistantPageCanvas",
 			Description: "Lets Grafana Assistant show a conversation's canvas as tabs above the page",
 			Stage:       FeatureStageExperimental,

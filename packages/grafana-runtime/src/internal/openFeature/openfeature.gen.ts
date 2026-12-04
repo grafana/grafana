@@ -306,6 +306,8 @@ export const FlagKeys = {
   GrafanaScenesFlickeringFix: "grafana.scenesFlickeringFix",
   /** Renders the scopes-suggested dashboards tree inside the navigation mega menu instead of the standalone docked drawer */
   GrafanaScopesDashboardsMegaMenu: "grafana.scopesDashboardsMegaMenu",
+  /** Moves the command palette search and the New menu to the top of the mega menu, and removes them from the top bar */
+  GrafanaSearchAndNewInMegaMenu: "grafana.searchAndNewInMegaMenu",
   /** Enable referencing an existing secret in an active keeper when creating a secure value */
   GrafanaSecretsReferenceValueUI: "grafana.secretsReferenceValueUI",
   /** Enables the SMTP settings admin page, which edits a stack's SMTP config through the settings service */
@@ -2052,6 +2054,17 @@ export const useFlagGrafanaScenesFlickeringFix = (options?: ReactFlagEvaluationO
  */
 export const useFlagGrafanaScopesDashboardsMegaMenu = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.scopesDashboardsMegaMenu", false, options).value;
+};
+
+/**
+ * Moves the command palette search and the New menu to the top of the mega menu, and removes them from the top bar
+ *
+ * **Details:**
+ * - flag key: `grafana.searchAndNewInMegaMenu`
+ * - default value: `false`
+ */
+export const useFlagGrafanaSearchAndNewInMegaMenu = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.searchAndNewInMegaMenu", false, options).value;
 };
 
 /**

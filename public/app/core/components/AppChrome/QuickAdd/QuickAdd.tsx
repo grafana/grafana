@@ -26,9 +26,12 @@ import {
   ITEM_ICONS,
 } from './utils';
 
-export interface Props {}
+export interface Props {
+  /** Omits the trailing toolbar separator, for use outside the top bar. */
+  inMenu?: boolean;
+}
 
-export const QuickAdd = ({}: Props) => {
+export const QuickAdd = ({ inMenu }: Props) => {
   const navBarTree = useNavTree();
   const [isOpen, setIsOpen] = useState(false);
   const isAnalyticsFrameworkEnabled = useBooleanFlagValue('analyticsFramework', true);
@@ -154,10 +157,11 @@ export const QuickAdd = ({}: Props) => {
           icon={'plus'}
           isOpen={isOpen}
           aria-label={t('navigation.quick-add.aria-label', 'New')}
+          tooltip={inMenu ? t('navigation.quick-add.tooltip', 'New...') : undefined}
           data-testid={selectors.components.NavToolbar.quickAddButton}
         />
       </Dropdown>
-      <NavToolbarSeparator />
+      {!inMenu && <NavToolbarSeparator />}
     </>
   );
 };

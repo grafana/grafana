@@ -5,7 +5,11 @@ import { type GrafanaTheme2, type NavModelItem } from '@grafana/data';
 import { Components } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { type ScopesContextValue } from '@grafana/runtime';
-import { useFlagGrafanaMegaMenuPeekAndDock, useFlagGrafanaVisualDesignRefresh } from '@grafana/runtime/internal';
+import {
+  useFlagGrafanaMegaMenuPeekAndDock,
+  useFlagGrafanaSearchAndNewInMegaMenu,
+  useFlagGrafanaVisualDesignRefresh,
+} from '@grafana/runtime/internal';
 import { Icon, Stack, ToolbarButton, useStyles2 } from '@grafana/ui';
 import { MEGA_MENU_TOGGLE_ID } from 'app/core/constants';
 import { useGrafana } from 'app/core/context/GrafanaContext';
@@ -68,6 +72,7 @@ export const SingleTopBar = memo(function SingleTopBar({
   // Below this width the docked menu is hidden, so it is never docked.
   const canDockMenu = useMediaQueryMinWidth('xl');
   const peekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
+  const searchAndNewInMegaMenu = useFlagGrafanaSearchAndNewInMegaMenu();
   const topLevelScopes = !showToolbarLevel && isLargeScreen && scopes?.state.enabled;
 
   const onMenuToggleClick = () => {
@@ -143,8 +148,12 @@ export const SingleTopBar = memo(function SingleTopBar({
           data-testid={!showToolbarLevel ? Components.NavToolbar.container : undefined}
         >
           <TopBarExtensionPoint />
-          <TopSearchBarCommandPaletteTrigger />
-          {!isSmallScreen && <QuickAdd />}
+          {!searchAndNewInMegaMenu && (
+            <>
+              <TopSearchBarCommandPaletteTrigger />
+              {!isSmallScreen && <QuickAdd />}
+            </>
+          )}
           <LazyFeatureControlButton />
           <HelpTopBarButton isSmallScreen={isSmallScreen} />
           <NavToolbarSeparator />

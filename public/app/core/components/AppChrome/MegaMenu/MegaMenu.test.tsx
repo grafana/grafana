@@ -48,6 +48,12 @@ jest.mock('./MegaMenuExtensionPoint', () => ({
     mockMenuAction ? jest.requireActual('react').createElement('button', { type: 'button' }, 'Pro plan') : null,
 }));
 
+// The top actions host the command palette trigger and New menu, which need providers that are not under test.
+jest.mock('../TopBar/TopSearchBarCommandPaletteTrigger', () => ({
+  TopSearchBarCommandPaletteTrigger: () => <div data-testid="command-palette-trigger" />,
+}));
+jest.mock('../QuickAdd/QuickAdd', () => ({ QuickAdd: () => <button>New</button> }));
+
 // The searcher resolves starred UIDs to nav rows but has no MSW path, so stub it.
 jest.mock('app/features/search/service/searcher');
 
@@ -228,6 +234,23 @@ describe('MegaMenu', () => {
         expect(screen.queryByRole('link', { name: 'Home' })).not.toBeInTheDocument();
       }
     );
+  });
+
+  describe('search and New in the mega menu', () => {
+    it('shows the command palette trigger and New at the top when the flag is on', async () => {
+      setTestFlags({ 'grafana.searchAndNewInMegaMenu': true });
+      renderMegaMenu();
+
+      expect(await screen.findByTestId('command-palette-trigger')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'New' })).toBeInTheDocument();
+    });
+
+    it('leaves them to the top bar when the flag is off', async () => {
+      renderMegaMenu();
+
+      expect(await screen.findByRole('link', { name: 'Dashboards' })).toBeInTheDocument();
+      expect(screen.queryByTestId('command-palette-trigger')).not.toBeInTheDocument();
+    });
   });
 
   describe('administration section nav', () => {
