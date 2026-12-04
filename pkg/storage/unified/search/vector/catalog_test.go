@@ -1,6 +1,7 @@
 package vector
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -12,39 +13,20 @@ import (
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
-func TestInternalPartitionKey(t *testing.T) {
-	for _, tc := range []struct {
-		resource, want string
-		wantErr        bool
-	}{
-		{resource: "dashboards", want: "dashboards"},
-		{resource: "Article-Tags", want: "article_tags"},
-		{resource: "article_tags", want: "article_tags"},
-		{resource: strings.Repeat("a", 39), want: strings.Repeat("a", 39)},
-		{resource: strings.Repeat("a", 40), wantErr: true},
-		{resource: "foo_external", wantErr: true},
-		{resource: "foo-external", wantErr: true},
-		{resource: "", wantErr: true},
-	} {
-		t.Run(tc.resource, func(t *testing.T) {
-			got, err := InternalPartitionKey(tc.resource)
-			if tc.wantErr {
-				require.Error(t, err)
-				return
-			}
-			require.NoError(t, err)
-			require.Equal(t, tc.want, got)
-		})
+func TestInternalPartitionKeyBoundsAndValidation(t *testing.T) {
+	for _, resource := range []string{"widgets", "foo_external", "foo-external", strings.Repeat("a", 100), "雪🌨️"} {
+		key, err := InternalPartitionKey("a.example", resource)
+		require.NoError(t, err)
+		require.LessOrEqual(t, len(key), 30)
+		require.NotEqual(t, "_external", key[len(key)-len("_external"):])
 	}
-}
-
-func TestEnsureCollection_RejectsReservedInternalPartition(t *testing.T) {
-	rdb := test.NewDBProviderNopSQL(t)
-	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
-	_, err := b.EnsureCollection(t.Context(), "example.test", "foo-external", false)
-	require.ErrorContains(t, err, "reserved partition key")
-	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+	for _, pair := range [][2]string{{"", "widgets"}, {"a.example", ""}, {strings.Repeat("a", 257), "widgets"}, {"a.example", strings.Repeat("雪", 257)}} {
+		_, err := InternalPartitionKey(pair[0], pair[1])
+		require.Error(t, err)
+	}
+	key, err := InternalPartitionKey("a.example", strings.Repeat("雪", 256))
+	require.NoError(t, err)
+	require.LessOrEqual(t, len(key), 30)
 }
 
 func TestResolveCollection_CatalogRows(t *testing.T) {
@@ -141,4 +123,135 @@ func TestEnsureCollectionRejectsConcurrentDifferentScope(t *testing.T) {
 func TestClusterCollectionScope(t *testing.T) {
 	require.NoError(t, validateCollectionScope(CollectionScope("cluster"), false))
 	require.Error(t, validateCollectionScope(CollectionScope("cluster"), true))
+}
+
+func TestInternalPartitionKeyUsesFullCollectionIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		group, resource, want string
+	}{
+		{"a.example", "widgets", "v2_widget_f76373f1b9b422200a51"},
+		{"b.example", "widgets", "v2_widget_be206da4eb58a3bbeacb"},
+		{"a", "bc", "v2_bc_b534ce16ac9c8b36823f"},
+		{"ab", "c", "v2_c_f2939f903016e5bb29b1"},
+		{"A.example", "Foo-Bar", "v2_foo_ba_f161413de89c80af6547"},
+		{"a.example", "foo_bar", "v2_foo_ba_c44f630b55cbb55ef0f2"},
+		{"例子.test", "雪🌨️", "v2_____4b6502c39eae6a5a2823"},
+	} {
+		got, err := InternalPartitionKey(tc.group, tc.resource)
+		require.NoError(t, err)
+		require.Equal(t, tc.want, got)
+	}
+}
+
+func TestEnsureCollectionUsesConcurrentWinnersStoredKey(t *testing.T) {
+	rdb := test.NewDBProviderNopSQL(t)
+	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+	rdb.SQLMock.ExpectExec("INSERT INTO embedding_collections").WillReturnResult(sqlmock.NewResult(0, 0))
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows().AddRow("a.example", "widgets", "legacy_alias", false, "tenant"))
+	rdb.SQLMock.ExpectQuery("SELECT").WithArgs("embeddings", "embeddings_legacy_alias", "embeddings_legacy_alias_metadata_idx", "").WillReturnRows(sqlmock.NewRows([]string{"ready"}).AddRow(true))
+	got, err := b.EnsureCollection(t.Context(), "a.example", "widgets", false)
+	require.NoError(t, err)
+	require.Equal(t, "legacy_alias", got.PartitionKey)
+	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+}
+
+func TestEnsureCollectionRetriesOccupiedCandidate(t *testing.T) {
+	rdb := test.NewDBProviderNopSQL(t)
+	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
+	first := "v2_widget_f76373f1b9b422200a51"
+	second := "v2_widget_150dd0f7aa8c46b4b2a1"
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+	rdb.SQLMock.ExpectExec("INSERT INTO embedding_collections").WithArgs("a.example", "widgets", first, false, ScopeTenant).WillReturnResult(sqlmock.NewResult(0, 0))
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows().AddRow("other.example", "alias", first, false, "tenant"))
+	rdb.SQLMock.ExpectExec("INSERT INTO embedding_collections").WithArgs("a.example", "widgets", second, false, ScopeTenant).WillReturnResult(sqlmock.NewResult(0, 1))
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows().AddRow("a.example", "widgets", second, false, "tenant"))
+	rdb.SQLMock.ExpectQuery("SELECT").WithArgs("embeddings", "embeddings_"+second, "embeddings_"+second+"_metadata_idx", "").WillReturnRows(sqlmock.NewRows([]string{"ready"}).AddRow(true))
+	got, err := b.EnsureCollection(t.Context(), "a.example", "widgets", false)
+	require.NoError(t, err)
+	require.Equal(t, second, got.PartitionKey)
+	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+}
+
+func TestEnsureCollectionPreservesInsertError(t *testing.T) {
+	rdb := test.NewDBProviderNopSQL(t)
+	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
+	failure := errors.New("insert unavailable")
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+	rdb.SQLMock.ExpectExec("INSERT INTO embedding_collections").WillReturnError(failure)
+	_, err := b.EnsureCollection(t.Context(), "a.example", "widgets", false)
+	require.ErrorIs(t, err, failure)
+	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+}
+
+func TestEnsureCollectionPreservesConcurrentKindMismatch(t *testing.T) {
+	rdb := test.NewDBProviderNopSQL(t)
+	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+	rdb.SQLMock.ExpectExec("INSERT INTO embedding_collections").WillReturnResult(sqlmock.NewResult(0, 0))
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows().AddRow("a.example", "widgets", "legacy_alias", true, "tenant"))
+	_, err := b.EnsureCollection(t.Context(), "a.example", "widgets", false)
+	require.ErrorIs(t, err, ErrCollectionKindMismatch)
+	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+}
+
+func TestEnsureCollectionExhaustsOccupiedCandidates(t *testing.T) {
+	rdb := test.NewDBProviderNopSQL(t)
+	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+	for i := uint32(0); i < maxCollectionKeyCandidates; i++ {
+		key, err := collectionPartitionKey("a.example", "widgets", false, i)
+		require.NoError(t, err)
+		rdb.SQLMock.ExpectExec("INSERT INTO embedding_collections").WithArgs("a.example", "widgets", key, false, ScopeTenant).WillReturnResult(sqlmock.NewResult(0, 0))
+		rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+		rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows().AddRow("other.example", "alias", key, false, "tenant"))
+	}
+	_, err := b.EnsureCollection(t.Context(), "a.example", "widgets", false)
+	require.ErrorContains(t, err, "exhausted 16 partition key candidates")
+	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+}
+
+func TestEnsureCollectionPreservesCollisionLookupError(t *testing.T) {
+	rdb := test.NewDBProviderNopSQL(t)
+	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
+	failure := errors.New("catalog unavailable")
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+	rdb.SQLMock.ExpectExec("INSERT INTO embedding_collections").WillReturnResult(sqlmock.NewResult(0, 0))
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnError(failure)
+	_, err := b.EnsureCollection(t.Context(), "a.example", "widgets", false)
+	require.ErrorIs(t, err, failure)
+	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+}
+
+func TestEnsureCollectionRejectsMissingOwnerAfterInsert(t *testing.T) {
+	rdb := test.NewDBProviderNopSQL(t)
+	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+	rdb.SQLMock.ExpectExec("INSERT INTO embedding_collections").WillReturnResult(sqlmock.NewResult(0, 0))
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+	_, err := b.EnsureCollection(t.Context(), "a.example", "widgets", false)
+	require.ErrorContains(t, err, "catalog row missing after insert")
+	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+}
+
+func TestCollectionPartitionKeyFitsDerivedIdentifiers(t *testing.T) {
+	key, err := collectionPartitionKey("a.example", strings.Repeat("r", 100), true, 0)
+	require.NoError(t, err)
+	require.Len(t, key, maxPartitionKeyLen)
+	require.LessOrEqual(t, len(subtreeName(key)+"_metadata_idx"), pgMaxIdentifierLen)
+	require.LessOrEqual(t, len(subtreeName(key)+"_ts_idx"), pgMaxIdentifierLen)
+	require.LessOrEqual(t, len(partialHNSWName(key, strings.Repeat("namespace", 20))), pgMaxIdentifierLen)
+}
+
+func TestEnsureCollectionHonorsCancellation(t *testing.T) {
+	rdb := test.NewDBProviderNopSQL(t)
+	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := b.EnsureCollection(ctx, "a.example", "widgets", false)
+	require.ErrorIs(t, err, context.Canceled)
+	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
 }

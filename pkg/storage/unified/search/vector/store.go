@@ -32,8 +32,8 @@ type VectorBackend interface {
 	ResolveCollection(ctx context.Context, group, resource string) (c Collection, found bool, err error)
 
 	// EnsureCollection resolves (group, resource), provisioning the catalog
-	// row and partition on first use. isExternal appends "_external" to the
-	// derived partition key. Only upsert paths may call this.
+	// row and partition on first use. The stored key may differ from the
+	// initial candidate after a collision. Only upsert paths may call this.
 	EnsureCollection(ctx context.Context, group, resource string, isExternal bool) (Collection, error)
 	EnsureCollectionWithScope(ctx context.Context, group, resource string, isExternal bool, scope CollectionScope) (Collection, error)
 

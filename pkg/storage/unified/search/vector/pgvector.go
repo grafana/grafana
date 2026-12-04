@@ -770,8 +770,9 @@ func (b *pgvectorBackend) ensureResourcePartition(ctx context.Context, resource 
 	return nil
 }
 
-// isExternalPartitionKey relies on EnsureCollection: external keys always
-// get the suffix, internal keys carrying it are rejected.
+// isExternalPartitionKey identifies keys reserved for external collections.
+// Newly generated internal keys end in a digest, and existing keys retain
+// their catalog-stored kind.
 func isExternalPartitionKey(resource string) bool {
 	return strings.HasSuffix(resource, "_external")
 }

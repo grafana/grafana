@@ -174,12 +174,9 @@ END $$;`))
 				ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP;
 		`))
 
-	// Catalog of provisioned collections. Two purposes:
-	// (1) map resource names to the value stored in embeddings.resource (the LIST partition key), since resource names
-	// may contain chars a table name can't (e.g. hyphens);
-	// (2) disambiguate same-named resources across groups, since the partition name doesn't encode the group.
-	// External collections get "_external" appended to their partition_key, so an internal
-	// resource can never conflict with an external one.
+	// The catalog maps each group/resource pair to its stored LIST partition
+	// key. Existing keys remain authoritative; new keys encode the pair in a
+	// bounded digest. External keys carry an "_external" suffix.
 	embeddingCollections := migrator.Table{
 		Name: "embedding_collections",
 		Columns: []*migrator.Column{

@@ -2,8 +2,12 @@ package vector
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/grafana/grafana/pkg/storage/unified/sql/dbutil"
 	"github.com/grafana/grafana/pkg/storage/unified/sql/sqltemplate"
@@ -26,32 +30,51 @@ const (
 
 var ErrCollectionScopeMismatch = errors.New("collection scope mismatch")
 
-// Collection is one row of the embedding_collections catalog: a (group,
-// resource) pair provisioned for vector storage. The catalog does two
-// things: maps resource names to partition keys (resource names may contain
-// chars a table name can't, e.g. hyphens), and disambiguates same-named
-// resources across groups (the partition name doesn't encode the group).
+// Collection is one row of the embedding_collections catalog. Its stored
+// partition key remains authoritative, including for collections created
+// before pair-aware keys were introduced.
 type Collection struct {
-	Group        string // e.g. "dashboard.grafana.app"
-	Resource     string // resource name as callers send it, e.g. "dashboards"
+	Group        string
+	Resource     string
 	PartitionKey string // value stored in embeddings.resource (LIST partition key)
-	IsExternal   bool   // externally-pushed rows
+	IsExternal   bool
 	Scope        CollectionScope
 }
 
-// InternalPartitionKey lets enrollment validate partition names before any
-// catalog or schema changes. Distinct resources may derive the same key;
-// callers must also reject conflicting ownership.
-func InternalPartitionKey(resource string) (string, error) {
-	if resource == "" {
-		return "", fmt.Errorf("internal resource must not be empty")
+const maxCollectionKeyCandidates = 16
+
+// InternalPartitionKey validates an enrolled pair and returns its initial
+// candidate. The catalog may allocate a different candidate if it is owned.
+func InternalPartitionKey(group, resource string) (string, error) {
+	return collectionPartitionKey(group, resource, false, 0)
+}
+
+func collectionPartitionKey(group, resource string, external bool, candidate uint32) (string, error) {
+	if group == "" || resource == "" {
+		return "", fmt.Errorf("group and resource must not be empty")
 	}
-	key := sanitizeIdentifier(resource)
-	if isExternalPartitionKey(key) {
-		return "", fmt.Errorf("internal resource %q derives reserved partition key %q (suffix _external); rename the resource", resource, key)
+	if utf8.RuneCountInString(group) > 256 || utf8.RuneCountInString(resource) > 256 {
+		return "", fmt.Errorf("group and resource must each be at most 256 characters")
 	}
-	if len(key) > maxPartitionKeyLen {
-		return "", fmt.Errorf("resource name %q too long: derived partition key %q exceeds %d chars", resource, key, maxPartitionKeyLen)
+	encoded := make([]byte, 8+len(group)+len(resource))
+	binary.BigEndian.PutUint32(encoded, uint32(len(group)))
+	copy(encoded[4:], group)
+	offset := 4 + len(group)
+	binary.BigEndian.PutUint32(encoded[offset:], uint32(len(resource)))
+	copy(encoded[offset+4:], resource)
+	if candidate != 0 {
+		var suffix [4]byte
+		binary.BigEndian.PutUint32(suffix[:], candidate)
+		encoded = append(encoded, suffix[:]...)
+	}
+	digest := sha256.Sum256(encoded)
+	stem := sanitizeIdentifier(resource)
+	if len(stem) > 6 {
+		stem = stem[:6]
+	}
+	key := "v2_" + stem + "_" + hex.EncodeToString(digest[:10])
+	if external {
+		key += "_external"
 	}
 	return key, nil
 }
@@ -69,14 +92,8 @@ func (b *pgvectorBackend) ResolveCollection(ctx context.Context, group, resource
 	return Collection{}, false, nil
 }
 
-// EnsureCollection resolves (group, resource), provisioning it on first use:
-// derive the partition key, insert the catalog row (race-safe), and create
-// the partition leaf. External keys get "_external" appended so an internal
-// resource can never share a partition with an external one. A resolve hit
-// whose IsExternal disagrees with the caller's isExternal is rejected — a
-// misconfigured allowlist entry must not let an external writer touch an
-// internal collection. Only upsert paths call this — deletes resolve only,
-// so they can't create empty collections.
+// EnsureCollection resolves a stored key or provisions a new catalog row.
+// Delete paths only resolve; repeated ensures repair a prior failed DDL.
 func (b *pgvectorBackend) EnsureCollection(ctx context.Context, group, resource string, isExternal bool) (Collection, error) {
 	return b.EnsureCollectionWithScope(ctx, group, resource, isExternal, ScopeTenant)
 }
@@ -93,76 +110,59 @@ func (b *pgvectorBackend) EnsureCollectionWithScope(ctx context.Context, group, 
 		return Collection{}, err
 	}
 	if found {
-		if c.Scope != scope {
-			return Collection{}, fmt.Errorf("collection %s/%s has scope %q, requested %q: %w", group, resource, c.Scope, scope, ErrCollectionScopeMismatch)
-		}
-		if c.IsExternal != isExternal {
-			if isExternal {
-				return Collection{}, fmt.Errorf("collection %s/%s is internal, not writable through the external API: %w", group, resource, ErrCollectionKindMismatch)
-			}
-			return Collection{}, fmt.Errorf("collection %s/%s is external, not writable through the internal API: %w", group, resource, ErrCollectionKindMismatch)
-		}
-		// Re-check on every call, not just first provision: a prior insert may
-		// have committed while the partition DDL failed transiently, which
-		// would otherwise wedge the collection forever (resolve keeps
-		// succeeding, DDL never runs again). Cheap once the partition exists.
-		if err := b.ensureResourcePartition(ctx, c.PartitionKey, c.usesPostgresLexicalSearch()); err != nil {
-			return Collection{}, err
-		}
-		return c, nil
+		return b.ensureStoredCollection(ctx, c, isExternal, scope)
 	}
 
-	key := sanitizeIdentifier(resource)
-	if isExternal {
-		key += "_external"
-		if len(key) > maxPartitionKeyLen {
-			return Collection{}, fmt.Errorf("resource name %q too long: derived partition key %q exceeds %d chars", resource, key, maxPartitionKeyLen)
+	for candidate := uint32(0); candidate < maxCollectionKeyCandidates; candidate++ {
+		if err := ctx.Err(); err != nil {
+			return Collection{}, fmt.Errorf("provision collection %s/%s: %w", group, resource, err)
 		}
-	} else {
-		key, err = InternalPartitionKey(resource)
+		key, err := collectionPartitionKey(group, resource, isExternal, candidate)
 		if err != nil {
 			return Collection{}, err
 		}
-	}
-
-	_, err = dbutil.Exec(ctx, b.db, sqlVectorCatalogInsert, &sqlVectorCatalogInsertRequest{
-		SQLTemplate:  sqltemplate.New(b.dialect),
-		GroupName:    group,
-		Resource:     resource,
-		PartitionKey: key,
-		IsExternal:   isExternal,
-		Scope:        scope,
-	})
-	if err != nil {
-		// UNIQUE(partition_key) may race with another provisioner. An exact
-		// owner is safe to re-resolve; a different owner needs an explicit
-		// error because partition keys cannot be shared.
-		owner, ok, oerr := b.collectionByPartitionKey(ctx, key)
-		if oerr == nil && ok && owner.Group == group && owner.Resource == resource {
-			// A concurrent provisioner won this exact catalog row. The
-			// re-resolve below still checks scope before creating its leaf.
-		} else if oerr == nil && ok {
-			return Collection{}, fmt.Errorf(
-				"provision collection %s/%s: derived partition key %q is already owned by %s/%s; the new collection needs a manually assigned partition key",
-				group, resource, key, owner.Group, owner.Resource)
-		} else {
+		_, err = dbutil.Exec(ctx, b.db, sqlVectorCatalogInsert, &sqlVectorCatalogInsertRequest{
+			SQLTemplate:  sqltemplate.New(b.dialect),
+			GroupName:    group,
+			Resource:     resource,
+			PartitionKey: key,
+			IsExternal:   isExternal,
+			Scope:        scope,
+		})
+		if err != nil {
 			return Collection{}, fmt.Errorf("provision collection %s/%s: %w", group, resource, err)
 		}
-	}
 
-	// Re-resolve: ON CONFLICT DO NOTHING means a concurrent provisioner may
-	// have won the insert — either way the row exists now.
-	c, found, err = b.ResolveCollection(ctx, group, resource)
-	if err != nil {
-		return Collection{}, err
+		// A concurrent provisioner may have won with any key, including a
+		// legacy one. Always inspect the requested pair first.
+		c, found, err = b.ResolveCollection(ctx, group, resource)
+		if err != nil {
+			return Collection{}, err
+		}
+		if found {
+			return b.ensureStoredCollection(ctx, c, isExternal, scope)
+		}
+		owner, owned, err := b.collectionByPartitionKey(ctx, key)
+		if err != nil {
+			return Collection{}, err
+		}
+		if !owned || (owner.Group == group && owner.Resource == resource) {
+			return Collection{}, fmt.Errorf("provision collection %s/%s: catalog row missing after insert of partition key %q", group, resource, key)
+		}
 	}
-	if !found {
-		return Collection{}, fmt.Errorf("provision collection %s/%s: catalog row missing after insert (partition key %q taken?)", group, resource, key)
-	}
-	if c.Scope != scope || c.IsExternal != isExternal {
-		return Collection{}, fmt.Errorf("collection %s/%s changed kind or scope during provisioning: %w", group, resource, ErrCollectionScopeMismatch)
-	}
+	return Collection{}, fmt.Errorf("provision collection %s/%s: exhausted %d partition key candidates", group, resource, maxCollectionKeyCandidates)
+}
 
+func (b *pgvectorBackend) ensureStoredCollection(ctx context.Context, c Collection, isExternal bool, scope CollectionScope) (Collection, error) {
+	if c.Scope != scope {
+		return Collection{}, fmt.Errorf("collection %s/%s has scope %q, requested %q: %w", c.Group, c.Resource, c.Scope, scope, ErrCollectionScopeMismatch)
+	}
+	if c.IsExternal != isExternal {
+		if isExternal {
+			return Collection{}, fmt.Errorf("collection %s/%s is internal, not writable through the external API: %w", c.Group, c.Resource, ErrCollectionKindMismatch)
+		}
+		return Collection{}, fmt.Errorf("collection %s/%s is external, not writable through the internal API: %w", c.Group, c.Resource, ErrCollectionKindMismatch)
+	}
 	if err := b.ensureResourcePartition(ctx, c.PartitionKey, c.usesPostgresLexicalSearch()); err != nil {
 		return Collection{}, err
 	}
