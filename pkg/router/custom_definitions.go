@@ -35,9 +35,9 @@ import (
 )
 
 // definitionsBackend serves custom.grafana.app itself, the CustomAPI,
-// CustomKind and CustomRoutes objects. The router hosts it rather than the embedded API server,
-// so the definitions and the groups they declare are enabled together, by
-// custom_apis_enabled, and read the same storage.
+// CustomKind and CustomRoutes objects. The router hosts it rather than the
+// embedded API server, so the definitions and the groups they declare are
+// enabled together, by custom_apis_enabled, and read the same storage.
 type definitionsBackend struct {
 	*PluginBackend
 }

@@ -22,8 +22,9 @@ type Config struct {
 }
 
 // New builds the custom.grafana.app app, which stores the CustomAPI,
-// CustomKind and CustomRoutes objects that declare runtime API groups. The router serves it,
-// and builds the runtime groups from these objects with manifests.Build.
+// CustomKind and CustomRoutes objects that declare runtime API groups. The
+// router serves it, and builds the runtime groups from these objects with
+// manifests.BuildAPIs.
 func New(cfg app.Config) (app.App, error) {
 	specific, ok := cfg.SpecificConfig.(*Config)
 	if !ok || specific == nil || specific.Store == nil || specific.Caller == nil {

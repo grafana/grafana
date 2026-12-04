@@ -62,18 +62,10 @@ var _ resource.AdmissionError = forbiddenError{}
 func (forbiddenError) StatusCode() int { return http.StatusForbidden }
 func (forbiddenError) Reason() string  { return "Forbidden" }
 
-// pluginOf is the plugin a CustomAPI delegates to, or "".
-func pluginOf(api *customv0alpha1.CustomAPI) string {
-	if api == nil || api.Spec.Plugin == nil {
-		return ""
-	}
-	return *api.Spec.Plugin
-}
-
 // requireOwner refuses a write to an API or its definitions unless
 // the caller is the plugin that owns it. An API without a plugin has no owner.
 func (v *validator) requireOwner(ctx context.Context, api *customv0alpha1.CustomAPI) error {
-	plugin := pluginOf(api)
+	plugin := manifests.APIPlugin(api)
 	if plugin == "" {
 		return nil
 	}
@@ -135,7 +127,7 @@ func (v *validator) validateCustomAPI(ctx context.Context, req *app.AdmissionReq
 		}
 		// The plugin's hooks and routes are its own: another plugin, or none,
 		// would serve them differently.
-		if pluginOf(old) != pluginOf(obj) {
+		if manifests.APIPlugin(old) != manifests.APIPlugin(obj) {
 			return errors.New("spec.plugin can't be changed")
 		}
 		owner = old
@@ -261,7 +253,7 @@ func (v *validator) validateCustomKind(ctx context.Context, req *app.AdmissionRe
 	if api == nil {
 		return fmt.Errorf("custom API %q not found", obj.Spec.Api)
 	}
-	if manifests.HasAdmission(obj) && pluginOf(api) == "" {
+	if manifests.HasAdmission(obj) && manifests.APIPlugin(api) == "" {
 		return fmt.Errorf("spec.admission needs a custom API with a plugin to send the hooks to; custom API %q has none", api.Name)
 	}
 	if err := v.requireOwner(ctx, api); err != nil {
@@ -282,7 +274,7 @@ func (v *validator) validateCustomKind(ctx context.Context, req *app.AdmissionRe
 	if err := manifests.ValidateKinds(kinds); err != nil {
 		return err
 	}
-	if pluginOf(api) == "" {
+	if manifests.APIPlugin(api) == "" {
 		return nil
 	}
 	// A new kind must not take a path one of the API's routes serves.
@@ -395,7 +387,7 @@ func (v *validator) validateCustomRoutes(ctx context.Context, req *app.Admission
 		return fmt.Errorf("custom API %q not found", obj.Spec.Api)
 	}
 	// Before the owner rule: no caller can add routes nothing would serve.
-	if pluginOf(api) == "" {
+	if manifests.APIPlugin(api) == "" {
 		return fmt.Errorf("custom API %q has no plugin: %w", api.Name, manifests.ErrRoutesNeedPlugin)
 	}
 	if err := v.requireOwner(ctx, api); err != nil {

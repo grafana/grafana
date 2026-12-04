@@ -114,7 +114,7 @@ func BuildAPIs(defs Definitions) ([]API, []error) {
 		g := &defs.APIs[i]
 		byAPI[apiRef{g.Namespace, g.Name}] = &apiManifest{
 			names:  newKindNameRegistry(0),
-			plugin: apiPlugin(g),
+			plugin: APIPlugin(g),
 			manifest: &app.ManifestData{
 				AppName:          g.Name,
 				AppDisplayName:   cmp.Or(g.Spec.Title, g.Name),
@@ -199,8 +199,9 @@ func BuildAPIs(defs Definitions) ([]API, []error) {
 	return apis, errs
 }
 
-func apiPlugin(api *customv0alpha1.CustomAPI) string {
-	if api.Spec.Plugin == nil {
+// APIPlugin is the plugin a CustomAPI delegates to, or "".
+func APIPlugin(api *customv0alpha1.CustomAPI) string {
+	if api == nil || api.Spec.Plugin == nil {
 		return ""
 	}
 	return *api.Spec.Plugin
