@@ -182,3 +182,52 @@ func TestSwaggerServiceRoutesRouterProxy(t *testing.T) {
 		require.Len(t, *seen, 1)
 	})
 }
+
+func TestSwaggerServiceRoot(t *testing.T) {
+	get := func(mux http.Handler, path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec
+	}
+	const meta = `<meta name="swagger-default-view" content="status"`
+
+	t.Run("nothing at / by default", func(t *testing.T) {
+		mux := newTestMux(t, createTestService(t, newTestCfg(t)))
+		require.Equal(t, http.StatusNotFound, get(mux, "/").Code)
+	})
+
+	t.Run("default_view = status opens the page on the status, and only at /", func(t *testing.T) {
+		svc := createTestService(t, newTestCfg(t))
+		svc.defaultView = defaultViewStatus
+		mux := newTestMux(t, svc)
+
+		root := get(mux, "/")
+		require.Equal(t, http.StatusOK, root.Code, root.Body.String())
+		require.Contains(t, root.Body.String(), meta)
+		require.NotContains(t, get(mux, "/swagger").Body.String(), "swagger-default-view", "the API navigator keeps its own page")
+	})
+
+	t.Run("a pod's directory opens on the status, and / lists the pods", func(t *testing.T) {
+		port, _ := startPods(t, "127.0.0.1", "127.0.0.2")
+		svc := createTestService(t, newTestCfg(t))
+		svc.routerProxy = newTestPodProxy(t, port, "127.0.0.1", "127.0.0.2")
+		mux := svc.routerProxy.withPods(newTestMux(t, svc))
+
+		pods := get(mux, "/")
+		require.Equal(t, http.StatusOK, pods.Code, pods.Body.String())
+		require.Contains(t, pods.Body.String(), "<h1>Router pods</h1>")
+		require.NotContains(t, pods.Body.String(), "swagger-default-view")
+
+		pod := get(mux, "/pods/127.0.0.1/")
+		require.Equal(t, http.StatusOK, pod.Code, pod.Body.String())
+		require.Contains(t, pod.Body.String(), meta)
+		require.Equal(t, http.StatusOK, get(mux, "/pods").Code)
+	})
+
+	t.Run("an unknown default_view stops the service from starting", func(t *testing.T) {
+		cfg := newTestCfg(t)
+		_, err := cfg.Raw.Section(routerProxySection).NewKey("default_view", "dashboards")
+		require.NoError(t, err)
+		require.Error(t, createTestService(t, cfg).start(t.Context()))
+	})
+}
