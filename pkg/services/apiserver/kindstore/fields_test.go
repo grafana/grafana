@@ -12,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/app"
+	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 )
 
@@ -102,70 +103,59 @@ func TestSelectableAttrs(t *testing.T) {
 }
 
 func TestNewSelectsBySelectableFields(t *testing.T) {
-	t.Run("a dotted declaration selects by the undotted field", func(t *testing.T) {
-		gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1alpha1", Kind: "TestKind"}
-		opts, _ := newStoreOpts(t, gvk)
-		s, err := New(gvk, app.ManifestVersionKind{
+	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1alpha1", Kind: "TestKind"}
+	kindWith := func(selectable ...string) app.ManifestVersionKind {
+		return app.ManifestVersionKind{
 			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
-			SelectableFields: []string{".spec.foo"},
-		}, nil, nil, opts, nil)
+			SelectableFields: selectable,
+		}
+	}
+	matches := func(t *testing.T, kind app.ManifestVersionKind, selector fields.Selector) bool {
+		t.Helper()
+		opts, _ := newStoreOpts(t, gvk)
+		s, err := New(gvk, kind, nil, nil, opts, nil)
 		require.NoError(t, err)
 		obj := &unstructured.Unstructured{Object: map[string]any{
-			"metadata": map[string]any{"name": "a"}, "spec": map[string]any{"foo": "bar"},
+			"metadata": map[string]any{"name": "a", "namespace": "default"},
+			"spec":     map[string]any{"foo": "bar"},
 		}}
-		predicate := s.PredicateFunc(labels.Everything(), fields.OneTermEqualSelector("spec.foo", "bar"))
+		predicate := s.PredicateFunc(labels.Everything(), selector)
 		matched, err := predicate.Matches(obj)
 		require.NoError(t, err)
-		require.True(t, matched)
+		return matched
+	}
+	sel := fields.OneTermEqualSelector("spec.foo", "bar")
+
+	t.Run("a declared field selects", func(t *testing.T) {
+		require.True(t, matches(t, kindWith("spec.foo"), sel))
+	})
+
+	t.Run("a dotted declaration selects by the undotted field", func(t *testing.T) {
+		require.True(t, matches(t, kindWith(".spec.foo"), sel))
+	})
+
+	t.Run("a kind without selectable fields exposes no spec fields", func(t *testing.T) {
+		require.False(t, matches(t, kindWith(), sel))
 	})
 
 	t.Run("a converted kind's fields are matched only once decoded", func(t *testing.T) {
-		gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1alpha1", Kind: "TestKind"}
 		convert := conversionClientFunc(func(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
 			return nil, nil
 		})
 		for name, tc := range map[string]struct {
-			kind app.ManifestVersionKind
-			want bool
+			kind    app.ManifestVersionKind
+			convert appclientv3.ConversionClient
+			want    bool
 		}{
-			"conversion and selectable fields": {app.ManifestVersionKind{Conversion: true, SelectableFields: []string{"spec.foo"}}, true},
-			"conversion only":                  {app.ManifestVersionKind{Conversion: true}, false},
-			"selectable fields only":           {app.ManifestVersionKind{SelectableFields: []string{"spec.foo"}}, false},
+			"conversion and selectable fields": {kindWith("spec.foo"), convert, true},
+			"conversion only":                  {kindWith(), convert, false},
+			"selectable fields only":           {kindWith("spec.foo"), nil, false},
 		} {
 			opts, scoped := newStoreOpts(t, gvk)
-			kind := tc.kind
-			kind.Kind, kind.Plural, kind.Resource, kind.Scope = "TestKind", "TestKinds", "testkinds", "Namespaced"
-			_, err := New(gvk, kind, nil, convert, opts, nil)
+			tc.kind.Conversion = tc.convert != nil
+			_, err := New(gvk, tc.kind, nil, tc.convert, opts, nil)
 			require.NoError(t, err, name)
 			require.Equal(t, tc.want, scoped.FieldSelectorsAfterDecode, name)
 		}
 	})
-
-	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1alpha1", Kind: "TestKind"}
-	obj := &unstructured.Unstructured{Object: map[string]any{
-		"metadata": map[string]any{"name": "a", "namespace": "default"},
-		"spec":     map[string]any{"foo": "bar"},
-	}}
-	sel := fields.OneTermEqualSelector("spec.foo", "bar")
-
-	opts, _ := newStoreOpts(t, gvk)
-	s, err := New(gvk, app.ManifestVersionKind{
-		Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
-		SelectableFields: []string{"spec.foo"},
-	}, nil, nil, opts, nil)
-	require.NoError(t, err)
-	predicate := s.PredicateFunc(labels.Everything(), sel)
-	matched, err := predicate.Matches(obj)
-	require.NoError(t, err)
-	require.True(t, matched)
-
-	opts, _ = newStoreOpts(t, gvk)
-	plain, err := New(gvk, app.ManifestVersionKind{
-		Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
-	}, nil, nil, opts, nil)
-	require.NoError(t, err)
-	predicate = plain.PredicateFunc(labels.Everything(), sel)
-	matched, err = predicate.Matches(obj)
-	require.NoError(t, err)
-	require.False(t, matched, "a kind without selectable fields exposes no spec fields")
 }

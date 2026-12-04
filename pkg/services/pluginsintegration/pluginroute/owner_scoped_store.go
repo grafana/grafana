@@ -144,7 +144,7 @@ func (s *ownerScopedStore) selectedObjects(ctx context.Context, selector fields.
 	for _, obj := range candidates {
 		ok, err := predicate.Matches(obj)
 		if err != nil {
-			return nil, apierrors.NewBadRequest(err.Error())
+			return nil, err
 		}
 		if ok {
 			selected = append(selected, obj)
