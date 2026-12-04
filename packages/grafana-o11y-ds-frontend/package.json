@@ -48,7 +48,7 @@
     "@grafana/plugin-compat": "workspace:^",
     "@grafana/plugin-ui": "^0.18.0",
     "@grafana/runtime": "workspace:*",
-    "@grafana/ui": "workspace:*",
+    "@grafana/ui": "workspace:^",
     "react-use": "^17.6.1"
   },
   "devDependencies": {

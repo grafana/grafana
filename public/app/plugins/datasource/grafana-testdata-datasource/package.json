@@ -8,7 +8,7 @@
     "@grafana/data": "workspace:*",
     "@grafana/runtime": "workspace:*",
     "@grafana/schema": "workspace:*",
-    "@grafana/ui": "workspace:*",
+    "@grafana/ui": "workspace:^",
     "d3-random": "^3.0.1",
     "lodash": "^4.17.23",
     "react": "19.2.8",

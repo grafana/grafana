@@ -1699,7 +1699,7 @@ importers:
         specifier: workspace:*
         version: link:../grafana-data
       '@grafana/ui':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../grafana-ui
       '@leeoniya/ufuzzy':
         specifier: ^1.0.19
@@ -1866,7 +1866,7 @@ importers:
         specifier: workspace:*
         version: link:../grafana-runtime
       '@grafana/ui':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../grafana-ui
       react-dom:
         specifier: '>=19'
@@ -2067,7 +2067,7 @@ importers:
         specifier: workspace:*
         version: link:../grafana-schema
       '@grafana/ui':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../grafana-ui
       '@openfeature/core':
         specifier: ^1.12.0
@@ -2191,7 +2191,7 @@ importers:
         specifier: workspace:*
         version: link:../grafana-runtime
       '@grafana/ui':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../grafana-ui
       '@react-awesome-query-builder/ui':
         specifier: ^6.6.15
@@ -2718,7 +2718,7 @@ importers:
         specifier: workspace:*
         version: link:../../../../../packages/grafana-schema
       '@grafana/ui':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../../../../../packages/grafana-ui
       d3-random:
         specifier: ^3.0.1
@@ -2803,7 +2803,7 @@ importers:
         specifier: workspace:*
         version: link:../../../../../packages/grafana-schema
       '@grafana/ui':
-        specifier: workspace:*
+        specifier: workspace:^
         version: link:../../../../../packages/grafana-ui
       '@reduxjs/toolkit':
         specifier: 2.16.0

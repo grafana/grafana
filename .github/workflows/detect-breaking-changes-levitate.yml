@@ -46,8 +46,11 @@ jobs:
       - name: Build packages
         run: pnpm run packages:build
 
+      # Independently released packages, such as @grafana/ui, are packed separately from the grafana release group.
       - name: Pack packages
-        run: pnpm run packages:pack
+        run: |
+          pnpm run packages:pack
+          pnpm run packages:pack:independent
 
       - name: Zip built tarballed packages
         run: zip -r ./pr_built_packages.zip ./npm-artifacts/*.tgz
@@ -93,8 +96,11 @@ jobs:
       - name: Build packages
         run: pnpm run packages:build
 
+      # Independently released packages, such as @grafana/ui, are packed separately from the grafana release group.
       - name: Pack packages
-        run: pnpm run packages:pack
+        run: |
+          pnpm run packages:pack
+          pnpm run packages:pack:independent
 
       - name: Zip built tarballed packages
         run: zip -r ./base_built_packages.zip ./npm-artifacts/*.tgz
