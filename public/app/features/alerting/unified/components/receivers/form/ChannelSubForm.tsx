@@ -7,6 +7,7 @@ import { type SelectableValue } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { Alert, Badge, Box, Button, Field, Select, Stack, Text } from '@grafana/ui';
+import { EmailIntegrationBannerComponent } from 'app/features/alerting/unified/enterprise-components/EmailIntegrationBanner/addEmailIntegrationBanner';
 import { type NotificationChannelOption } from 'app/features/alerting/unified/types/alerting';
 
 import {
@@ -337,6 +338,7 @@ export function ChannelSubForm<R extends ChannelValues>({
         </Stack>
         {notifier && (
           <Box width="100%" maxWidth={67}>
+            {selectedType === 'email' && isEditable && <EmailIntegrationBannerComponent />}
             {showTelegramWarning && (
               <Alert
                 title={t(
