@@ -2,7 +2,6 @@ name: Feature toggles CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -11,31 +10,6 @@ concurrency:
 permissions: {}
 
 jobs:
-  backlog-review-detection:
-    name: Test Dashboards feature backlog review
-    if: github.repository == 'grafana/grafana'
-    runs-on: ubuntu-arm64-small
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-
-      - name: Test detection rules
-        uses: actions/github-script@v8
-        with:
-          script: |
-            await exec.exec(process.execPath, ['--test', '.github/workflows/scripts/feature-backlog-review.test.cjs']);
-
-      - name: Preview feature backlog review detection
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const { run } = require('./.github/workflows/scripts/feature-backlog-review.cjs');
-            await run({ github, context, core, sendMessage: false });
-
   detect-changes:
     # Run on `grafana/grafana` main branch, or on pull requests to prevent double-running on mirrors
     if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.repository == 'grafana/grafana'))

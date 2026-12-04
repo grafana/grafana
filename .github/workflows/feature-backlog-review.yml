@@ -2,7 +2,7 @@ name: Dashboards feature backlog review reminder
 
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] Only main code runs; PR registries are API data, with no artifacts consumed.
-    workflows: ['Feature toggles CI']
+    workflows: ['Dashboards feature backlog review checks']
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -21,7 +21,12 @@ permissions: {}
 jobs:
   resolve:
     name: Validate the reminder target
-    if: github.repository == 'grafana/grafana' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'grafana/grafana' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+         (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'push') &&
+         github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-arm64-small
     permissions:
       contents: read

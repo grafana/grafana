@@ -144,10 +144,10 @@ async function resolvePullRequest({ github, context, prNumber = process.env.REVI
     }
     const { data: source } = await github.rest.actions.getWorkflowRun({ owner, repo, run_id: runId });
     if (
-      source.event !== 'pull_request' ||
+      !['pull_request', 'push'].includes(source.event) ||
       source.status !== 'completed' ||
       source.conclusion !== 'success' ||
-      source.path !== '.github/workflows/feature-toggles-ci.yml' ||
+      source.path !== '.github/workflows/feature-backlog-review-ci.yml' ||
       source.repository?.full_name !== fullName ||
       source.head_repository?.full_name !== fullName
     ) {

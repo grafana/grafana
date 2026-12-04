@@ -289,7 +289,7 @@ function resolutionHarness() {
     event: 'pull_request',
     status: 'completed',
     conclusion: 'success',
-    path: '.github/workflows/feature-toggles-ci.yml',
+    path: '.github/workflows/feature-backlog-review-ci.yml',
     repository: { full_name: 'grafana/grafana' },
     head_repository: { full_name: 'grafana/grafana' },
     head_sha: 'head',
@@ -311,7 +311,7 @@ test('automatic and manual delivery resolve the same PR number and current head'
 
 test('rejects unexpected, failed, forked or stale workflow runs', async () => {
   for (const change of [
-    { event: 'push' },
+    { event: 'workflow_dispatch' },
     { status: 'in_progress' },
     { conclusion: 'failure' },
     { path: '.github/workflows/other.yml' },
@@ -367,4 +367,33 @@ test('a PR push while delivery is queued causes a skip without comment writes', 
   assert.deepEqual(h.writes, []);
   assert.deepEqual(h.reads, []);
   assert.match(h.report(), /changed while this delivery was waiting/);
+});
+
+test('a path-matched push can withdraw a reminder after a full registry revert', async () => {
+  const h = resolutionHarness();
+  h.source.event = 'push';
+  h.source.pull_requests = [];
+  const paginate = h.github.paginate;
+  h.github.paginate = async (method, args) => {
+    if (method === h.github.rest.repos.listPullRequestsAssociatedWithCommit) {
+      assert.equal(args.commit_sha, 'head');
+      return [{ number: 42, head: { sha: 'head' }, base: { ref: 'main' } }];
+    }
+    if (method === h.github.rest.pulls.listFiles) {
+      return [];
+    }
+    return paginate(method, args);
+  };
+  h.comments.push({
+    id: 2,
+    body: '<!-- dashboards-feature-backlog-review:v1 -->',
+    user: { login: 'github-actions[bot]', type: 'Bot' },
+  });
+  const target = await resolvePullRequest(h);
+  assert.deepEqual(target, { number: 42, headSha: 'head' });
+  await run({ ...h, prNumber: String(target.number), expectedHeadSha: target.headSha, sendMessage: true });
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.writes[0].action, 'update');
+  assert.equal(h.writes[0].comment_id, 2);
+  assert.match(h.writes[0].body, /reminder is withdrawn/);
 });

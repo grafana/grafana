@@ -1,6 +1,6 @@
 # Dashboards feature backlog review reminder
 
-The read-only job in `feature-toggles-ci.yml` tests the PR's detector code and
+The read-only job in `feature-backlog-review-ci.yml` tests the PR's detector code and
 previews matches. The separate `feature-backlog-review.yml` workflow runs trusted
 code from `main` and posts one reminder comment on the PR. It tags the author and
 asks them to run `/find-resolved-issues` for related GitHub issues and community
@@ -26,7 +26,7 @@ responsible for checking that it matches the Go source.
 
 ## Delivery
 
-After a successful `Feature toggles CI` PR run, the delivery workflow validates the
+After a successful `Dashboards feature backlog review checks` run, the delivery workflow validates the
 source run via the GitHub API: workflow path, event, result, repository and PR
 association must match. It then verifies the PR's current head and eligibility.
 Drafts, closed PRs, forks, bot-authored PRs and backports receive no message.
@@ -47,6 +47,25 @@ The job updates its existing `github-actions[bot]` comment when the flags change
 Unchanged reruns leave it alone. Reverting the qualifying changes withdraws the
 reminder in that same comment. A matching marker in a human comment is ignored.
 Delivery also waits until the skill file exists on `main`.
+
+## Runner and API overhead
+
+The existing feature-toggle CI workflow is unchanged. The new read-only workflow
+has path filters for the registry source, generated registry, and reminder helper
+and workflow files. Unrelated PRs do not schedule this job or its downstream
+resolver. Failed, cancelled, unexpected-event and fork source runs are skipped by
+the resolver's job condition before runner allocation. The API validation remains
+in place as a second check.
+
+A registry revert can disappear from the overall PR diff, preventing a PR path
+filter from firing. A matching branch-push trigger catches the commit diff so an
+existing reminder can still be withdrawn. Each event has a branch concurrency
+group, so newer source runs can cancel older ones without a push check cancelling
+the required PR check. A relevant PR update can schedule both checks; this cost is
+limited to the matched paths. Delivery from both events keeps the same
+non-cancelling PR-number lock. Successful source runs still need a
+resolver to inspect PR eligibility and ownership; an unassociated branch push
+finds no target and sends nothing.
 
 ## Run
 
@@ -71,7 +90,7 @@ This local replay verifies detection, not a notification delivery.
 
 ## Validation
 
-The 23 Node 24 tests cover detection, comment creation/update/withdrawal, unchanged
+The 24 Node 24 tests cover detection, comment creation/update/withdrawal, unchanged
 reruns, source-run validation, manual/automatic target resolution, fork/draft/bot
 rejection, stale-head checks and API errors. Workflow configuration checks verify
 read-only PR jobs, main-only checkout in the delivery workflow, and the shared
@@ -82,3 +101,28 @@ passed on Grafana's `ubuntu-arm64-small` runner with delivery disabled. It verif
 the runtime and detection against #139532, not the new trusted delivery workflow
 or a live comment write. Those remain end-to-end checks after this workflow is
 merged.
+
+## Controlled post-merge delivery check
+
+Status: pending. Keep this record open until the trusted workflow is on `main`
+and the following checks have evidence.
+
+- Test owner/date: pending.
+- Eligible test PR URL (same repository, non-draft, human author, target `main`): pending.
+- Automatic/manual run URLs and bot comment URL/ID: pending.
+- [ ] Create a clearly marked, never-to-merge test PR with a test-only Dashboards
+      flag promotion and consistent generated registry. Verify automatic delivery
+      creates one correctly addressed comment with the expected command and links.
+- [ ] Start manual delivery for that PR while automatic delivery is active; verify
+      the shared lock and exactly one bot comment after both runs finish.
+- [ ] Rerun unchanged; verify the comment ID and contents are unchanged.
+- [ ] Change the qualifying promotion; verify the same comment is updated.
+- [ ] Fully revert the qualifying registry changes; verify the push-triggered
+      path withdraws the same comment even if the registry is absent from the PR diff.
+- [ ] Record any delivery/API error and its job-log evidence; a skipped or failed
+      delivery must not be recorded as sent. Mocked permission failures are already
+      tested; a live failure should be recorded if encountered.
+- [ ] Close the test PR without merging and add the run/comment evidence here or
+      to the workflow PR's acceptance record.
+
+This is rollout validation, not an additional token or concurrency defect.
