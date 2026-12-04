@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { useStyles2, Input, FieldValidationMessage, Icon, Text } from '@grafana/ui';
@@ -18,10 +18,18 @@ interface EditableNameProps {
   onCommit: (name: string) => void;
   /** Labels the button and the edit affordance for screen readers. */
   label: string;
+  /** Accessible name of the rename input. */
+  inputLabel: string;
   onEditStart?: () => void;
   'data-testid'?: string;
   inputTestId?: string;
 }
+
+/**
+ * Committing a query rename changes the refId that keys this component (and the stacked section around it),
+ * so the instance that should get focus back may be a fresh mount. It claims the hand-off by label and value.
+ */
+let pendingFocus: { label: string; value: string } | null = null;
 
 /**
  * Click-to-rename used by the query and transformation headers. Blur commits, Escape abandons.
@@ -32,16 +40,29 @@ export function EditableName({
   validate,
   onCommit,
   label,
+  inputLabel,
   onEditStart,
   'data-testid': testId,
   inputTestId,
 }: EditableNameProps) {
   const styles = useStyles2(getStyles);
+  const validationMessageId = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   const [isEditing, setIsEditing] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (isEditing || pendingFocus?.label !== label || pendingFocus.value !== value) {
+      return;
+    }
+
+    pendingFocus = null;
+    buttonRef.current?.focus();
+  }, [isEditing, label, value]);
+
   const onEditStarted = () => {
+    pendingFocus = null;
     onEditStart?.();
     setIsEditing(true);
     setValidationError(null);
@@ -87,9 +108,14 @@ export function EditableName({
         return;
       }
 
+      // Keyboard endings hand focus back to the button; a blur means the user already moved focus elsewhere.
+      // Without preventDefault the Enter keypress lands on the refocused button and reopens the editor.
+      event.preventDefault();
+      pendingFocus = { label, value: trimmed };
       onEndEdit(event.currentTarget.value);
     } else if (event.key === 'Escape') {
       event.stopPropagation(); // Prevent going all the way back to the dashboard scene
+      pendingFocus = { label, value };
       setIsEditing(false);
       setValidationError(null);
     }
@@ -111,11 +137,15 @@ export function EditableName({
           onFocus={onFocus}
           onChange={onInputChange}
           invalid={validationError !== null}
+          aria-label={inputLabel}
+          aria-describedby={validationError ? validationMessageId : undefined}
           className={styles.nameInput}
           data-testid={inputTestId}
         />
         {validationError && (
-          <FieldValidationMessage className={styles.validationMessage}>{validationError}</FieldValidationMessage>
+          <FieldValidationMessage id={validationMessageId} className={styles.validationMessage}>
+            {validationError}
+          </FieldValidationMessage>
         )}
       </div>
     );
@@ -123,6 +153,7 @@ export function EditableName({
 
   return (
     <button
+      ref={buttonRef}
       className={styles.nameWrapper}
       onClick={onEditStarted}
       type="button"
