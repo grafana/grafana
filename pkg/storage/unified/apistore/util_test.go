@@ -273,3 +273,16 @@ func TestToListRequestEmptyFieldValues(t *testing.T) {
 		})
 	}
 }
+
+func TestToListRequestWhitespaceFieldValues(t *testing.T) {
+	field := fields.AndSelectors(
+		fields.OneTermEqualSelector("metadata.name", "a "),
+		fields.OneTermEqualSelector("spec.foo", "bar "),
+	)
+	opts := storage.ListOptions{Predicate: storage.SelectionPredicate{Label: labels.Everything(), Field: field}}
+	req, predicate, err := toListRequest(&resourcepb.ResourceKey{}, opts, false)
+	require.NoError(t, err)
+	require.Equal(t, []*resourcepb.Requirement{{Key: "metadata.name", Operator: "=", Values: []string{"a "}}}, req.Options.Fields,
+		"a value the search adapters would trim is left to the decoded predicate")
+	require.Equal(t, field, predicate.Field)
+}

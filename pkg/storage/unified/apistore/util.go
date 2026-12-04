@@ -8,6 +8,7 @@ package apistore
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -121,7 +122,14 @@ func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions, fieldsAf
 			if r.Value == "" {
 				continue
 			}
-			if fieldsAfterDecode && r.Field != "metadata.name" && r.Field != "metadata.namespace" {
+			custom := r.Field != "metadata.name" && r.Field != "metadata.namespace"
+			if fieldsAfterDecode && custom {
+				continue
+			}
+			// The search adapters trim the term, so a value with surrounding
+			// whitespace would miss objects stored with it. The decoded predicate
+			// compares the literal value instead.
+			if custom && r.Value != strings.TrimSpace(r.Value) {
 				continue
 			}
 			req.Options.Fields = append(req.Options.Fields, &resourcepb.Requirement{
