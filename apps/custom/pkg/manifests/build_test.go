@@ -247,3 +247,48 @@ func TestValidateKinds(t *testing.T) {
 		})
 	}
 }
+
+// A mutating hook is also a validating one: its one review carries the
+// plugin's decision too.
+func TestKindManifestAdmission(t *testing.T) {
+	validate, mutate := customv0alpha1.CustomKindAdmissionHookValidate, customv0alpha1.CustomKindAdmissionHookMutate
+	for name, tc := range map[string]struct {
+		admission *customv0alpha1.CustomKindKindAdmission
+		want      *app.AdmissionCapabilities
+		wantErr   string
+	}{
+		"none":  {admission: nil},
+		"empty": {admission: &customv0alpha1.CustomKindKindAdmission{}},
+		"validate only": {
+			admission: &customv0alpha1.CustomKindKindAdmission{Update: new(validate), Delete: new(validate)},
+			want:      &app.AdmissionCapabilities{Validation: &app.ValidationCapability{Operations: []app.AdmissionOperation{"UPDATE", "DELETE"}}},
+		},
+		"mutate and validate": {
+			admission: &customv0alpha1.CustomKindKindAdmission{Create: new(mutate), Update: new(mutate), Delete: new(validate)},
+			want: &app.AdmissionCapabilities{
+				Validation: &app.ValidationCapability{Operations: []app.AdmissionOperation{"CREATE", "UPDATE", "DELETE"}},
+				Mutation:   &app.MutationCapability{Operations: []app.AdmissionOperation{"CREATE", "UPDATE"}},
+			},
+		},
+		"mutate on delete": {
+			admission: &customv0alpha1.CustomKindKindAdmission{Delete: new(mutate)},
+			wantErr:   "spec.admission.delete can only be validate",
+		},
+		"unknown hook": {
+			admission: &customv0alpha1.CustomKindKindAdmission{Create: new(customv0alpha1.CustomKindAdmissionHook("audit"))},
+			wantErr:   `spec.admission.create must be validate or mutate, not "audit"`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			def := kindDef("stacks-1", "inventory", "Widget", "widgets")
+			def.Spec.Admission = tc.admission
+			kind, err := KindManifest(&def)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, kind.Admission)
+		})
+	}
+}

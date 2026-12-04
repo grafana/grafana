@@ -4,6 +4,7 @@ package manifests
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -148,7 +149,7 @@ func BuildAPIs(defs Definitions) ([]API, []error) {
 		}
 		// Without a plugin there is nothing to send the hooks to, and serving the
 		// kind without them would admit what they would refuse.
-		if hasAdmission(def) && api.plugin == "" {
+		if HasAdmission(def) && api.plugin == "" {
 			errs = append(errs, fmt.Errorf("custom kind %s/%s: admission hooks need a custom API with a plugin", def.Namespace, def.Name))
 			continue
 		}
@@ -205,9 +206,10 @@ func apiPlugin(api *customv0alpha1.CustomAPI) string {
 	return *api.Spec.Plugin
 }
 
-func hasAdmission(def *customv0alpha1.CustomKind) bool {
+// HasAdmission reports whether def declares any admission hook.
+func HasAdmission(def *customv0alpha1.CustomKind) bool {
 	a := def.Spec.Admission
-	return a != nil && (len(a.Validation) > 0 || len(a.Mutation) > 0)
+	return a != nil && (a.Create != nil || a.Update != nil || a.Delete != nil)
 }
 
 // KindManifest is the manifest kind a CustomKind declares, at Version. It is
@@ -239,6 +241,10 @@ func KindManifest(def *customv0alpha1.CustomKind) (app.ManifestVersionKind, erro
 		return app.ManifestVersionKind{}, fmt.Errorf("invalid schema: %w", err)
 	}
 
+	admission, err := kindAdmission(def.Spec.Admission)
+	if err != nil {
+		return app.ManifestVersionKind{}, err
+	}
 	folderScoped := def.Spec.FolderScoped != nil && *def.Spec.FolderScoped
 	return app.ManifestVersionKind{
 		Kind:         def.Spec.Kind,
@@ -247,31 +253,51 @@ func KindManifest(def *customv0alpha1.CustomKind) (app.ManifestVersionKind, erro
 		Scope:        string(resource.NamespacedScope),
 		FolderScoped: &folderScoped,
 		Schema:       schema,
-		Admission:    kindAdmission(def.Spec.Admission),
+		Admission:    admission,
 	}, nil
 }
 
 // kindAdmission is the admission capabilities a CustomKind declares, or nil
-// for none: a kind with capabilities needs a plugin to call.
-func kindAdmission(a *customv0alpha1.CustomKindKindAdmission) *app.AdmissionCapabilities {
-	if a == nil || (len(a.Validation) == 0 && len(a.Mutation) == 0) {
-		return nil
+// for none: a kind with capabilities needs a plugin to call. A mutating hook is
+// also listed as validating, since its one review carries the plugin's
+// decision too.
+func kindAdmission(a *customv0alpha1.CustomKindKindAdmission) (*app.AdmissionCapabilities, error) {
+	if a == nil {
+		return nil, nil
 	}
-	operations := func(ops []customv0alpha1.CustomKindAdmissionOperation) []app.AdmissionOperation {
-		out := make([]app.AdmissionOperation, len(ops))
-		for i, op := range ops {
-			out[i] = app.AdmissionOperation(op)
+	var validation, mutation []app.AdmissionOperation
+	for _, hook := range []struct {
+		field string
+		op    app.AdmissionOperation
+		hook  *customv0alpha1.CustomKindAdmissionHook
+	}{
+		{"create", app.AdmissionOperationCreate, a.Create},
+		{"update", app.AdmissionOperationUpdate, a.Update},
+		{"delete", app.AdmissionOperationDelete, a.Delete},
+	} {
+		if hook.hook == nil {
+			continue
 		}
-		return out
+		switch *hook.hook {
+		case customv0alpha1.CustomKindAdmissionHookValidate:
+		case customv0alpha1.CustomKindAdmissionHookMutate:
+			if hook.op == app.AdmissionOperationDelete {
+				return nil, errors.New("spec.admission.delete can only be validate: a delete has no object to change")
+			}
+			mutation = append(mutation, hook.op)
+		default:
+			return nil, fmt.Errorf("spec.admission.%s must be validate or mutate, not %q", hook.field, *hook.hook)
+		}
+		validation = append(validation, hook.op)
 	}
-	caps := &app.AdmissionCapabilities{}
-	if len(a.Validation) > 0 {
-		caps.Validation = &app.ValidationCapability{Operations: operations(a.Validation)}
+	if len(validation) == 0 {
+		return nil, nil
 	}
-	if len(a.Mutation) > 0 {
-		caps.Mutation = &app.MutationCapability{Operations: operations(a.Mutation)}
+	caps := &app.AdmissionCapabilities{Validation: &app.ValidationCapability{Operations: validation}}
+	if len(mutation) > 0 {
+		caps.Mutation = &app.MutationCapability{Operations: mutation}
 	}
-	return caps
+	return caps, nil
 }
 
 // reservedKinds are the kind names a manifest kind may not take: the API

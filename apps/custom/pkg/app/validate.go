@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 
@@ -217,8 +216,7 @@ func (v *validator) validateCustomKindDelete(ctx context.Context, old *customv0a
 	var used []string
 	for _, path := range manifests.RoutePaths(routes) {
 		root, _, _ := strings.Cut(strings.TrimPrefix(path, manifests.NamespacePathPrefix), "/")
-		// The route parser unescapes resource names before resolving subresources.
-		if root, err := url.PathUnescape(root); err == nil && root == old.Spec.Resource {
+		if root == old.Spec.Resource {
 			used = append(used, path)
 		}
 	}
@@ -263,7 +261,7 @@ func (v *validator) validateCustomKind(ctx context.Context, req *app.AdmissionRe
 	if api == nil {
 		return fmt.Errorf("custom API %q not found", obj.Spec.Api)
 	}
-	if admission := obj.Spec.Admission; admission != nil && (len(admission.Validation) > 0 || len(admission.Mutation) > 0) && pluginOf(api) == "" {
+	if manifests.HasAdmission(obj) && pluginOf(api) == "" {
 		return fmt.Errorf("spec.admission needs a custom API with a plugin to send the hooks to; custom API %q has none", api.Name)
 	}
 	if err := v.requireOwner(ctx, api); err != nil {

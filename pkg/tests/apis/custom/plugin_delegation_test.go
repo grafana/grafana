@@ -409,10 +409,7 @@ func hookedKindObject(api, kind, resource string) *unstructured.Unstructured {
 	spec := def.Object["spec"].(map[string]any)
 	schema := spec["versions"].([]any)[0].(map[string]any)["schema"].(map[string]any)
 	schema["properties"].(map[string]any)["stamp"] = map[string]any{"type": "string"}
-	spec["admission"] = map[string]any{
-		"validation": []any{"CREATE", "UPDATE"},
-		"mutation":   []any{"CREATE"},
-	}
+	spec["admission"] = map[string]any{"create": "mutate", "update": "validate"}
 	return def
 }
 

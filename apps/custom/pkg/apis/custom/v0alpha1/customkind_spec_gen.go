@@ -22,12 +22,16 @@ func (CustomKindKindVersion) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomKindKindVersion"
 }
 
+// The hook the plugin runs for each operation on the kind's objects. Every hook
+// is one admission review, whose answer accepts or refuses the write: validate
+// runs it once the object is final, and mutate runs it earlier and also applies
+// the object the plugin returns. An unset operation isn't sent to the plugin.
 // +k8s:openapi-gen=true
 type CustomKindKindAdmission struct {
-	// validation is the operations the plugin validates.
-	Validation []CustomKindAdmissionOperation `json:"validation,omitempty"`
-	// mutation is the operations the plugin mutates.
-	Mutation []CustomKindAdmissionOperation `json:"mutation,omitempty"`
+	Create *CustomKindAdmissionHook `json:"create,omitempty"`
+	Update *CustomKindAdmissionHook `json:"update,omitempty"`
+	// A delete has no incoming object to change, so admission refuses mutate.
+	Delete *CustomKindAdmissionHook `json:"delete,omitempty"`
 }
 
 // NewCustomKindKindAdmission creates a new CustomKindKindAdmission object.
@@ -41,17 +45,16 @@ func (CustomKindKindAdmission) OpenAPIModelName() string {
 }
 
 // +k8s:openapi-gen=true
-type CustomKindAdmissionOperation string
+type CustomKindAdmissionHook string
 
 const (
-	CustomKindAdmissionOperationCREATE CustomKindAdmissionOperation = "CREATE"
-	CustomKindAdmissionOperationUPDATE CustomKindAdmissionOperation = "UPDATE"
-	CustomKindAdmissionOperationDELETE CustomKindAdmissionOperation = "DELETE"
+	CustomKindAdmissionHookValidate CustomKindAdmissionHook = "validate"
+	CustomKindAdmissionHookMutate   CustomKindAdmissionHook = "mutate"
 )
 
-// OpenAPIModelName returns the OpenAPI model name for CustomKindAdmissionOperation.
-func (CustomKindAdmissionOperation) OpenAPIModelName() string {
-	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomKindAdmissionOperation"
+// OpenAPIModelName returns the OpenAPI model name for CustomKindAdmissionHook.
+func (CustomKindAdmissionHook) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomKindAdmissionHook"
 }
 
 // +k8s:openapi-gen=true

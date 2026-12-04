@@ -15,11 +15,20 @@ A plugin can now own a CustomAPI. The router then sends the API's admission hook
 
 ## Model
 
-| Object         | Fields                                                      | Meaning                                                                                                                                                 |
-| -------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CustomAPI`    | `spec.plugin`                                               | The ID of the plugin that owns the API. Fixed once created.                                                                                             |
-| `CustomKind`   | `spec.admission.validation`, `spec.admission.mutation`      | The operations (`CREATE`, `UPDATE`, `DELETE`) the plugin validates or mutates for the kind's objects.                                                   |
-| `CustomRoutes` | `spec.api`, `spec.version`, `spec.paths`, `spec.components` | All the routes of one API version, in the shape of an app manifest version's `openapi` section (`app.ManifestVersionOpenAPI`). Named `<api>.<version>`. |
+| Object         | Fields                                                                    | Meaning                                                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CustomAPI`    | `spec.plugin`                                                             | The ID of the plugin that owns the API. Fixed once created.                                                                                             |
+| `CustomKind`   | `spec.admission.create`, `spec.admission.update`, `spec.admission.delete` | The hook the plugin runs on each operation on the kind's objects: `validate` or `mutate`. An unset operation isn't sent to the plugin.                  |
+| `CustomRoutes` | `spec.api`, `spec.version`, `spec.paths`, `spec.components`               | All the routes of one API version, in the shape of an app manifest version's `openapi` section (`app.ManifestVersionOpenAPI`). Named `<api>.<version>`. |
+
+Every hook is the same call, one `AdmissionReview`, whose answer both accepts or refuses the write and
+can carry a changed object:
+
+- `validate` sends it once the object is final, after schema validation, and ignores any object the plugin
+  returns.
+- `mutate` sends it earlier, before schema validation, applies the object the plugin returns and enforces its
+  decision. That one call is also the validation, so a mutated write isn't reviewed twice.
+- A delete review carries only the stored object, so `delete` can only be `validate`.
 
 A version has one CustomRoutes, so the router and admission read an API's routes by name rather than
 by listing. `spec.api` and `spec.version` are fixed once created; the paths and components can be
@@ -93,7 +102,8 @@ representation.
 
 `manifests.BuildAPIs` builds each runtime group's manifest from the stored definitions, along with the API's plugin ID:
 
-- Kind admission becomes the kind's `Admission` capabilities.
+- Kind admission becomes the kind's `Admission` capabilities: every hooked operation is a `Validation`
+  operation, and a `mutate` one is a `Mutation` operation too, as kindstore expects.
 - The CustomRoutes named for the version becomes the version's `openapi` section, preserving each Path Item.
 - Paths are checked by the same app-sdk `routes` rules the router serves them by. Admission refuses the
   whole object if any path can't be served; `BuildAPIs` leaves out only that path, so the API's other

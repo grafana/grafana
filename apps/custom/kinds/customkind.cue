@@ -43,11 +43,15 @@ customKindv0alpha1: customKindKind & {
 	schema: {...}
 }
 
+// The hook the plugin runs for each operation on the kind's objects. Every hook
+// is one admission review, whose answer accepts or refuses the write: validate
+// runs it once the object is final, and mutate runs it earlier and also applies
+// the object the plugin returns. An unset operation isn't sent to the plugin.
 #KindAdmission: {
-	// validation is the operations the plugin validates.
-	validation?: [...#AdmissionOperation]
-	// mutation is the operations the plugin mutates.
-	mutation?: [...#AdmissionOperation]
+	create?: #AdmissionHook
+	update?: #AdmissionHook
+	// A delete has no incoming object to change, so admission refuses mutate.
+	delete?: #AdmissionHook
 }
 
-#AdmissionOperation: "CREATE" | "UPDATE" | "DELETE"
+#AdmissionHook: "validate" | "mutate"

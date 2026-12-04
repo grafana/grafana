@@ -46,8 +46,8 @@ func routesDef(namespace, api string, paths map[string]any) customv0alpha1.Custo
 func TestBuildAPIsDelegatesToThePlugin(t *testing.T) {
 	widgets := kindDef("stacks-1", "inventory", "Widget", "widgets")
 	widgets.Spec.Admission = &customv0alpha1.CustomKindKindAdmission{
-		Validation: []customv0alpha1.CustomKindAdmissionOperation{"CREATE", "UPDATE"},
-		Mutation:   []customv0alpha1.CustomKindAdmissionOperation{"CREATE"},
+		Create: new(customv0alpha1.CustomKindAdmissionHookMutate),
+		Update: new(customv0alpha1.CustomKindAdmissionHookValidate),
 	}
 	summary := operations("summary", "GET", "POST")
 	summary["get"].(map[string]any)["summary"] = "Counts the widgets"
@@ -95,7 +95,7 @@ func TestBuildAPIsServesARouteOnlyAPI(t *testing.T) {
 
 func TestBuildAPIsWithoutAPluginServesNoHooksOrRoutes(t *testing.T) {
 	hooked := kindDef("stacks-1", "inventory", "Gadget", "gadgets")
-	hooked.Spec.Admission = &customv0alpha1.CustomKindKindAdmission{Validation: []customv0alpha1.CustomKindAdmissionOperation{"CREATE"}}
+	hooked.Spec.Admission = &customv0alpha1.CustomKindKindAdmission{Create: new(customv0alpha1.CustomKindAdmissionHookValidate)}
 
 	got, errs := BuildAPIs(Definitions{
 		APIs:   []customv0alpha1.CustomAPI{customAPI("stacks-1", "inventory", "")},

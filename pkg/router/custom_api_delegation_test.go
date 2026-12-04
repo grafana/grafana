@@ -110,8 +110,9 @@ func delegatedDefinitions(namespace string) manifests.Definitions {
 	widgets := testCustomKind(namespace, "inventory", "Widget", "widgets")
 	widgets.Spec.Versions[0].Schema["properties"].(map[string]any)["stamp"] = map[string]any{"type": "string"}
 	widgets.Spec.Admission = &customv0alpha1.CustomKindKindAdmission{
-		Validation: []customv0alpha1.CustomKindAdmissionOperation{customv0alpha1.CustomKindAdmissionOperationCREATE, customv0alpha1.CustomKindAdmissionOperationUPDATE, customv0alpha1.CustomKindAdmissionOperationDELETE},
-		Mutation:   []customv0alpha1.CustomKindAdmissionOperation{customv0alpha1.CustomKindAdmissionOperationCREATE},
+		Create: new(customv0alpha1.CustomKindAdmissionHookMutate),
+		Update: new(customv0alpha1.CustomKindAdmissionHookValidate),
+		Delete: new(customv0alpha1.CustomKindAdmissionHookValidate),
 	}
 	return manifests.Definitions{
 		APIs:  []customv0alpha1.CustomAPI{api},

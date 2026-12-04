@@ -59,9 +59,7 @@ func summaryRoutes(api string) *customv0alpha1.CustomRoutes {
 
 func hookedKind(namespace, api, kind, resource string) *customv0alpha1.CustomKind {
 	def := kindDef(namespace, api, kind, resource)
-	def.Spec.Admission = &customv0alpha1.CustomKindKindAdmission{
-		Validation: []customv0alpha1.CustomKindAdmissionOperation{customv0alpha1.CustomKindAdmissionOperationCREATE},
-	}
+	def.Spec.Admission = &customv0alpha1.CustomKindKindAdmission{Create: new(customv0alpha1.CustomKindAdmissionHookValidate)}
 	return def
 }
 
@@ -168,6 +166,13 @@ func TestValidateCustomKindAdmissionNeedsPlugin(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestValidateCustomKindDeleteCanOnlyBeValidated(t *testing.T) {
+	def := kindDef("stacks-1", "inventory", "Widget", "widgets")
+	def.Spec.Admission = &customv0alpha1.CustomKindKindAdmission{Delete: new(customv0alpha1.CustomKindAdmissionHookMutate)}
+	err := newValidator(pluginStore(Caller{Plugin: ownerPlugin})).validateCustomKind(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: def})
+	require.ErrorContains(t, err, "spec.admission.delete can only be validate")
+}
+
 func TestValidateCustomRoutesNeedsPlugin(t *testing.T) {
 	for name, caller := range map[string]Caller{"grafana": {Grafana: true}, "a user": {}, "a plugin": {Plugin: ownerPlugin}} {
 		t.Run(name, func(t *testing.T) {
@@ -272,19 +277,14 @@ func TestValidateDeletesWithRoutes(t *testing.T) {
 	require.ErrorContains(t, err, "is used by custom routes inventory.v0alpha1; delete them first")
 }
 
-func TestValidateCustomKindDeleteWithEscapedRoute(t *testing.T) {
-	for _, path := range []string{"widgets/{name}/count", "%77idgets/{name}/count", "widget%73/{name}/count"} {
+func TestValidateCustomRoutesRefusePercentEncoding(t *testing.T) {
+	for _, path := range []string{"%77idgets/{name}/count", "widgets%2F{name}/count", "widgets/{name}/c%6Funt"} {
 		t.Run(path, func(t *testing.T) {
 			store := pluginStore(Caller{Plugin: ownerPlugin})
-			widgets := kindDef("stacks-1", "inventory", "Widget", "widgets")
-			store.kinds = []customv0alpha1.CustomKind{*widgets}
+			store.kinds = []customv0alpha1.CustomKind{*kindDef("stacks-1", "inventory", "Widget", "widgets")}
 			routes := routesDef("stacks-1", "inventory", map[string]any{path: operations("count")})
-			v := newValidator(store)
-			require.NoError(t, v.validateCustomRoutes(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: routes}))
-			store.routes = []customv0alpha1.CustomRoutes{*routes}
-
-			err := v.validateCustomKind(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionDelete, OldObject: widgets})
-			require.ErrorContains(t, err, "in custom routes inventory.v0alpha1; remove them first")
+			err := newValidator(store).validateCustomRoutes(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: routes})
+			require.ErrorContains(t, err, "cannot contain percent encoding")
 		})
 	}
 }

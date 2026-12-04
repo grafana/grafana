@@ -104,6 +104,11 @@ func pathItem(path string, value any) (spec3.PathProps, error) {
 	if !strings.HasPrefix(path, NamespacePathPrefix) {
 		return props, fmt.Errorf("the path must start with %s", NamespacePathPrefix)
 	}
+	// The route parser and the server's mux each decode escapes, so an encoded
+	// path could name a resource that the checks on the plain path miss.
+	if strings.Contains(path, "%") {
+		return props, errors.New("the path cannot contain percent encoding")
+	}
 	item, ok := value.(map[string]any)
 	if !ok {
 		return props, errors.New("must be a Path Item object")
