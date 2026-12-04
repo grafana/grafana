@@ -101,7 +101,8 @@ func (p *routerProxy) podURL(ip string) *url.URL {
 // withPods serves /pods/<ip>/... as the swagger server's own routes, reading
 // from that pod's router: the prefix is stripped, and the pod is carried in
 // the request context for the proxy. The page's URLs are all relative, so it
-// works unchanged under the prefix. It is a no-op without router_pods_dns.
+// works unchanged under the prefix, and /pods/<ip>/ is that pod's status page.
+// It is a no-op without router_pods_dns.
 func (p *routerProxy) withPods(next http.Handler) http.Handler {
 	if p == nil || p.pods == nil {
 		return next
@@ -116,9 +117,17 @@ func (p *routerProxy) withPods(next http.Handler) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		ip, rest, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, podsPathPrefix), "/")
-		if rest == "" || !p.pods.has(r.Context(), ip) {
+		ip, rest, found := strings.Cut(strings.TrimPrefix(r.URL.Path, podsPathPrefix), "/")
+		if !p.pods.has(r.Context(), ip) {
 			http.NotFound(w, r)
+			return
+		}
+		if !found {
+			// The page's URLs are relative to the pod's directory. The
+			// redirect is relative too, so it stays under whatever prefix
+			// a proxy in front mounts this at.
+			w.Header().Set("Location", ip+"/")
+			w.WriteHeader(http.StatusMovedPermanently)
 			return
 		}
 		r2 := r.Clone(context.WithValue(r.Context(), podTargetKey{}, p.podURL(ip)))
@@ -128,21 +137,48 @@ func (p *routerProxy) withPods(next http.Handler) http.Handler {
 	})
 }
 
-// podState is what one pod reported, for the pod page.
+// podState is what one pod reported, for the pods page.
 type podState struct {
-	IP     string
-	Err    string
-	Ready  bool
+	IP  string
+	Pod string
+	Err string
+
+	Ready      bool
+	Phase      string
+	LastFailed bool
+	Last       *time.Time
+	// LoadFailures counts the groups whose backend keeps failing to load.
+	LoadFailures int
+	// Unhealthy lists the groups whose breaker is not ok.
+	Unhealthy []string
+	// Groups is each group's source and key, to compare between pods.
 	Groups map[string]string
 }
 
+// Name is the pod's name when it reports one, which routers before the status
+// named their pod don't, and its address otherwise.
+func (s podState) Name() string {
+	if s.Pod != "" {
+		return s.Pod
+	}
+	return s.IP
+}
+
 type statusDoc struct {
-	Ready  bool `json:"ready"`
+	Pod        string `json:"pod"`
+	Ready      bool   `json:"ready"`
+	Reconciler struct {
+		Phase      string     `json:"phase"`
+		Last       *time.Time `json:"last"`
+		LastFailed bool       `json:"lastFailed"`
+	} `json:"reconciler"`
 	Groups []struct {
 		Group  string `json:"group"`
 		Source string `json:"source"`
 		Key    string `json:"key"`
+		Health string `json:"health"`
 	} `json:"groups"`
+	LoadFailures []json.RawMessage `json:"loadFailures"`
 }
 
 func (p *routerProxy) fetchPod(ctx context.Context, ip string) podState {
@@ -173,11 +209,21 @@ func (p *routerProxy) fetchPod(ctx context.Context, ip string) podState {
 		st.Err = "unreadable status"
 		return st
 	}
+	st.Pod = doc.Pod
 	st.Ready = doc.Ready
+	st.Phase = doc.Reconciler.Phase
+	st.LastFailed = doc.Reconciler.LastFailed
+	st.Last = doc.Reconciler.Last
+	st.LoadFailures = len(doc.LoadFailures)
 	st.Groups = make(map[string]string, len(doc.Groups))
 	for _, g := range doc.Groups {
 		st.Groups[g.Group] = g.Source + " " + g.Key
+		// unknown is a group with no breaker of its own, and not a problem.
+		if g.Health != "ok" && g.Health != "unknown" {
+			st.Unhealthy = append(st.Unhealthy, g.Group+" ("+g.Health+")")
+		}
 	}
+	sort.Strings(st.Unhealthy)
 	return st
 }
 
@@ -209,34 +255,74 @@ func divergedGroups(pods []podState) []string {
 	return out
 }
 
-var podsPage = template.Must(template.New("pods").Parse(`<!doctype html>
+// divergedRow is one group the pods disagree on, with what each pod serves it
+// from, in the order of the pods.
+type divergedRow struct {
+	Group string
+	Cells []string
+}
+
+func divergedRows(pods []podState) []divergedRow {
+	diverged := divergedGroups(pods)
+	rows := make([]divergedRow, 0, len(diverged))
+	for _, g := range diverged {
+		row := divergedRow{Group: g, Cells: make([]string, len(pods))}
+		for i, st := range pods {
+			switch v, ok := st.Groups[g]; {
+			case st.Err != "":
+				row.Cells[i] = "?"
+			case !ok:
+				row.Cells[i] = "not served"
+			default:
+				row.Cells[i] = v
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+var podsPage = template.Must(template.New("pods").Funcs(template.FuncMap{
+	"since": func(t *time.Time) string { return time.Since(*t).Round(time.Second).String() + " ago" },
+}).Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Router pods</title></head>
 <body>
 <h1>Router pods</h1>
 {{if .Err}}<p>Could not list the pods: {{.Err}}</p>{{end}}
-<table>
-<tr><th>Pod</th><th>Ready</th><th>Groups</th><th>Status</th></tr>
+<p>Each pod reports its own status. The links open that pod's status page, and are relative, so they work behind a prefix.</p>
+<table border="1" cellpadding="4">
+<tr><th>Pod</th><th>Address</th><th>Ready</th><th>Reconciler</th><th>Last reconcile</th><th>Load failures</th><th>Groups not ok</th><th>Groups</th><th></th></tr>
 {{range .Pods}}<tr>
-<td><a href="/pods/{{.IP}}/swagger?router=status">{{.IP}}</a></td>
-<td>{{if .Err}}{{.Err}}{{else}}{{.Ready}}{{end}}</td>
+<td><a href="pods/{{.IP}}/">{{.Name}}</a></td>
+<td>{{.IP}}</td>
+{{if .Err}}<td colspan="6">{{.Err}}</td>
+{{else}}<td>{{.Ready}}</td>
+<td>{{.Phase}}{{if .LastFailed}} (last reconcile failed){{end}}</td>
+<td>{{if .Last}}{{since .Last}}{{else}}never{{end}}</td>
+<td>{{.LoadFailures}}</td>
+<td>{{if .Unhealthy}}{{range $i, $g := .Unhealthy}}{{if $i}}, {{end}}{{$g}}{{end}}{{else}}none{{end}}</td>
 <td>{{len .Groups}}</td>
-<td><a href="/pods/{{.IP}}/swagger?router=manifests">manifests</a></td>
+{{end}}
+<td><a href="pods/{{.IP}}/swagger?router=manifests">manifests</a></td>
 </tr>{{end}}
 </table>
 <h2>Groups that differ between pods</h2>
-{{if .Diverged}}<ul>{{range .Diverged}}<li>{{.}}</li>{{end}}</ul>
+{{if .Diverged}}<table border="1" cellpadding="4">
+<tr><th>Group</th>{{range .Pods}}<th>{{.Name}}</th>{{end}}</tr>
+{{range .Diverged}}<tr><td>{{.Group}}</td>{{range .Cells}}<td>{{.}}</td>{{end}}</tr>{{end}}
+</table>
 {{else}}<p>None.</p>{{end}}
 </body></html>
 `))
 
-// servePods lists the router pods with their readiness, and the groups that
+// servePods lists the router pods with how each is doing, and the groups that
 // differ between them, which is what a pod that has drifted from the others
 // looks like.
 func (p *routerProxy) servePods(w http.ResponseWriter, r *http.Request) {
 	data := struct {
 		Err      string
 		Pods     []podState
-		Diverged []string
+		Diverged []divergedRow
 	}{}
 	ips, err := p.pods.list(r.Context())
 	if err != nil {
@@ -254,8 +340,9 @@ func (p *routerProxy) servePods(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 	wg.Wait()
+	sort.SliceStable(data.Pods, func(i, j int) bool { return data.Pods[i].Name() < data.Pods[j].Name() })
 	if len(data.Pods) > 0 {
-		data.Diverged = divergedGroups(data.Pods)
+		data.Diverged = divergedRows(data.Pods)
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=UTF-8")
