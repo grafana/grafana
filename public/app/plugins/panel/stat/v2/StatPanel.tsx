@@ -16,7 +16,154 @@ import { DataLinksContextMenu, useTheme2 } from '@grafana/ui';
 import { type DataLinksContextMenuApi } from '@grafana/ui/internal';
 
 import { VizRepeater, type VizRepeaterRenderValueProps } from './VizRepeater/VizRepeater';
+import { StatChart } from './chart/StatChart';
 import { ComparisonBadge } from './comparison/ComparisonBadge';
 import { getComparisonContent, resolveComparison } from './comparison/comparison';
 import { getComparisonColor, getComparisonLabels } from './comparison/comparisonLabels';
 import { getComparisonInput } from './comparison/getComparisonInput';
+import { StatLayout } from './layout/StatLayout';
+import { resolveLayout, resolveSize } from './layout/typeSpec';
+import { type StatV2Options } from './types';
+
+export const StatPanel = memo(
+  ({
+    timeRange,
+    options,
+    fieldConfig,
+    data,
+    replaceVariables,
+    timeZone,
+    height,
+    width,
+    renderCounter,
+  }: PanelProps<StatV2Options>) => {
+    const theme = useTheme2();
+
+    const renderComponent = useCallback(
+      (
+        valueProps: VizRepeaterRenderValueProps<FieldDisplay, DisplayValueAlignmentFactors>,
+        menuProps: DataLinksContextMenuApi
+      ): JSX.Element => {
+        const { value, width, height } = valueProps;
+        const { openMenu, targetClassName } = menuProps;
+        const size = resolveSize(options.size);
+        const comparison = resolveComparison(options, size);
+        const sparkline = value.sparkline?.y.type === FieldType.number ? { ...value.sparkline, timeRange } : undefined;
+        const chartColor = value.display.color
+          ? theme.visualization.getColorByName(value.display.color)
+          : theme.colors.text.primary;
+        const input = comparison.form === 'off' ? undefined : getComparisonInput(value, theme, timeZone, timeRange);
+
+        return (
+          <StatLayout
+            value={value.display}
+            size={size}
+            format={resolveLayout(size, options.layout)}
+            width={width}
+            height={height}
+            onClick={openMenu}
+            className={targetClassName}
+            renderChart={
+              sparkline &&
+              ((box) => (
+                <StatChart
+                  sparkline={sparkline}
+                  width={box.width}
+                  height={box.height}
+                  color={chartColor}
+                  showArea={options.graphMode === BigValueGraphMode.Area}
+                  showAxes={size === 'large'}
+                  bleed={box.placement === 'backdrop' || box.placement === 'below-bleed'}
+                  timeZone={timeZone}
+                />
+              ))
+            }
+            comparison={
+              input && (
+                <ComparisonBadge
+                  content={getComparisonContent(input, comparison.value, getComparisonLabels())}
+                  color={getComparisonColor(input.percentChange, options.percentChangeColorMode, value, theme)}
+                  size={size}
+                  showBasis={comparison.form === 'full'}
+                  inline={size === 'small'}
+                />
+              )
+            }
+          />
+        );
+      },
+      [options, theme, timeZone, timeRange]
+    );
+
+    const renderValue = useCallback(
+      (valueProps: VizRepeaterRenderValueProps<FieldDisplay, DisplayValueAlignmentFactors>): JSX.Element => {
+        const { value } = valueProps;
+        const { getLinks, hasLinks } = value;
+
+        if (hasLinks && getLinks) {
+          return (
+            <DataLinksContextMenu links={getLinks}>
+              {(api) => {
+                return renderComponent(valueProps, api);
+              }}
+            </DataLinksContextMenu>
+          );
+        }
+
+        return renderComponent(valueProps, {});
+      },
+      [renderComponent]
+    );
+
+    const getValues = useCallback((): FieldDisplay[] => {
+      let globalRange: NumericRange | undefined = undefined;
+
+      for (let frame of data.series) {
+        for (let field of frame.fields) {
+          let { config } = field;
+          // mostly copied from fieldOverrides, since they are skipped during streaming
+          // Set the Min/Max value automatically
+          if (field.type === FieldType.number) {
+            if (field.state?.range) {
+              continue;
+            }
+            if (!globalRange && (!isNumber(config.min) || !isNumber(config.max))) {
+              globalRange = findNumericFieldMinMax(data.series);
+            }
+            const min = config.min ?? globalRange!.min;
+            const max = config.max ?? globalRange!.max;
+            field.state = field.state ?? {};
+            field.state.range = { min, max, delta: max! - min! };
+          }
+        }
+      }
+
+      return getFieldDisplayValues({
+        fieldConfig,
+        reduceOptions: options.reduceOptions,
+        replaceVariables,
+        theme,
+        data: data.series,
+        sparkline: options.graphMode !== BigValueGraphMode.None,
+        percentChange: resolveComparison(options, resolveSize(options.size)).form !== 'off',
+        timeZone,
+      });
+    }, [data, fieldConfig, theme, options, replaceVariables, timeZone]);
+
+    return (
+      <VizRepeater
+        getValues={getValues}
+        getAlignmentFactors={getDisplayValueAlignmentFactors}
+        renderValue={renderValue}
+        width={width}
+        height={height}
+        source={data}
+        itemSpacing={3}
+        renderCounter={renderCounter}
+        autoGrid={true}
+        orientation={options.orientation}
+      />
+    );
+  }
+);
+StatPanel.displayName = 'StatPanel';

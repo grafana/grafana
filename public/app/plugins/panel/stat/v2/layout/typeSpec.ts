@@ -1,7 +1,9 @@
 import { INTER_TIGHT_FONT_FAMILY } from '../fonts';
 import { type StatLayoutFormat, type StatSize } from '../types';
 
-export const DEFAULT_SIZE: StatSize = 'small';
+// New panels start medium. Panels saved before the size option existed are small, which keeps their footprint.
+export const DEFAULT_SIZE: StatSize = 'medium';
+export const LEGACY_SIZE: StatSize = 'small';
 export const DEFAULT_LAYOUT: StatLayoutFormat = 'wide';
 
 export interface StatTypeSpec {
@@ -49,7 +51,7 @@ export function getTypeSpec(size: StatSize): StatTypeSpec {
 }
 
 export function resolveSize(size: StatSize | undefined): StatSize {
-  return size && size in TYPE_SPECS ? size : DEFAULT_SIZE;
+  return size && size in TYPE_SPECS ? size : LEGACY_SIZE;
 }
 
 // Tall exists only for medium and large; small always renders wide.
