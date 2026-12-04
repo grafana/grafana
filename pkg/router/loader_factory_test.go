@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/grafana/dskit/services"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
@@ -125,4 +126,22 @@ func TestProvideCloudRoutesLoader_StandaloneIgnoresMiddlewareFlag(t *testing.T) 
 	require.NoError(t, err)
 	require.IsType(t, &cloudLoader{}, loader)
 	require.False(t, MiddlewareEnabled(cfg, features))
+}
+
+// With [router] custom_apis_enabled, the standalone router serves
+// custom.grafana.app and the runtime groups next to its cloud sources.
+func TestProvideCloudRoutesLoader_CustomAPIs(t *testing.T) {
+	cfg := cfgWithCloudRouterSection(t, map[string]string{"plugins_url": "https://plugins.invalid/plugins"})
+	cfg.Target = []string{"router"}
+	_, err := cfg.Raw.Section(routerSection).NewKey(customAPIsEnabledKey, "true")
+	require.NoError(t, err)
+	loader, err := provideTestCloudRoutesLoader(cfg, prometheus.NewRegistry())
+	require.NoError(t, err)
+	source, ok := loader.(customAPIsSource)
+	require.True(t, ok)
+	require.NotNil(t, source.CustomAPIs())
+	_, ok = loader.(services.Service)
+	require.True(t, ok, "the cloud loader's lifecycle is kept")
+	_, ok = loader.(unregisteredGroupLoader)
+	require.True(t, ok, "the single-tenant fallback is kept")
 }

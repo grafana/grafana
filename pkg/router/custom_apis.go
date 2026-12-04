@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/grafana/authlib/authz"
 	authlibtypes "github.com/grafana/authlib/types"
 	"github.com/grafana/dskit/services"
 	lru "github.com/hashicorp/golang-lru/v2"
@@ -31,6 +32,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/authz/rbac"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/util/errhttp"
@@ -211,7 +213,11 @@ func (c *storedCustomAPIs) backend(manifest *app.ManifestData) (*customAPIBacken
 	}
 	// Runtime groups are not plugin groups, and their names are checked by
 	// the custom.grafana.app app's admission and by manifests.Build.
-	b, err := buildPluginBackend(customAPIPluginID, manifest, noPluginClient, c.deps, key, true)
+	deps := c.deps
+	if deps.Unified != nil {
+		deps.Unified = customAPIStore{ResourceClient: deps.Unified}
+	}
+	b, err := buildPluginBackend(customAPIPluginID, manifest, noPluginClient, deps, key, true)
 	if err != nil {
 		return nil, err
 	}
@@ -324,10 +330,10 @@ var (
 )
 
 // authorizeCustomAPI decides a request by the requester's basic role:
-// viewers read objects, and writeRole writes them. Unified storage doesn't
-// check custom.grafana.app or the runtime groups, so this is their only RBAC
-// check, and it applies to every object in the namespace: the kinds aren't in
-// folders. Discovery and OpenAPI need no role.
+// viewers read objects, and writeRole writes them. No role grants the runtime
+// groups' actions, so this is their only RBAC check: storage is called as the
+// router (customAPIStore). It applies to every object in the namespace, since
+// the kinds aren't in folders. Discovery and OpenAPI need no role.
 func authorizeCustomAPI(req *http.Request, writeRole authlibtypes.RoleType) (bool, string) {
 	info, ok := request.RequestInfoFrom(req.Context())
 	if !ok || info == nil || !info.IsResourceRequest {
@@ -350,6 +356,15 @@ func authorizeCustomAPI(req *http.Request, writeRole authlibtypes.RoleType) (boo
 		role = writeRole
 	default:
 		return false, fmt.Sprintf("verb %q is not supported", info.Verb)
+	}
+	// Token-authenticated calls must stay within the calling service's delegated
+	// grants before storage replaces the caller with the router's identity.
+	// Session-authenticated middleware calls have no access token to check.
+	if requester.GetAccessToken() != "" {
+		verb, ok := rbac.ActionVerb(info.Verb)
+		if !ok || !authz.CheckServicePermissions(requester, info.APIGroup, info.Resource, verb).Allowed {
+			return false, "the calling service lacks delegated permission for this action"
+		}
 	}
 	if requester.HasRole(role) {
 		return true, ""
@@ -458,16 +473,30 @@ type customAPIsSource interface {
 
 func (l *customAPIsLoader) CustomAPIs() CustomAPIs { return l.apis }
 
-// withCustomAPIs wraps loader to serve the runtime groups when [router]
-// custom_apis_enabled is set. They are read from Grafana's own storage, so
-// they are served only in middleware mode for now.
+// withCustomAPIs wraps loader to serve custom.grafana.app and the runtime
+// groups when [router] custom_apis_enabled is set: by the standalone router,
+// or by the router in Grafana's middleware mode. Grafana declares the
+// definitions' roles either way, since the standalone router authorizes the
+// definitions through the AuthZ service, which reads the stack's roles from
+// Grafana's database. roles is nil in the standalone router.
 func withCustomAPIs(ctx context.Context, cfg *setting.Cfg, deps PluginDependencies, roles ac.Service, loader RoutesLoader) (RoutesLoader, error) {
 	section := cfg.SectionWithEnvOverrides(routerSection)
 	if !section.Key(customAPIsEnabledKey).MustBool(false) {
 		return loader, nil
 	}
-	if standaloneRouter(cfg) || !MiddlewareEnabled(cfg, deps.Features) {
-		logging.FromContext(ctx).Warn("router: custom APIs are served only in middleware mode for now; not serving them", "key", customAPIsEnabledKey)
+	// The definitions' roles are declared like a local plugin's, before
+	// Grafana registers its fixed roles at startup.
+	if roles != nil {
+		manifest, err := definitionsManifest()
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", customv0alpha1.APIGroup, err)
+		}
+		if err := declareManifestRoles(roles, manifest.Group, customAPIPluginID, manifest); err != nil {
+			return nil, fmt.Errorf("%s: declaring roles: %w", customv0alpha1.APIGroup, err)
+		}
+	}
+	if !standaloneRouter(cfg) && !MiddlewareEnabled(cfg, deps.Features) {
+		logging.FromContext(ctx).Info("router: custom APIs are served by the standalone router or in middleware mode; only declaring their roles", "key", customAPIsEnabledKey)
 		return loader, nil
 	}
 	ttl := section.Key(customAPIsTTLKey).MustDuration(defaultCustomAPIsTTL)
@@ -481,13 +510,6 @@ func withCustomAPIs(ctx context.Context, cfg *setting.Cfg, deps PluginDependenci
 	definitions, err := newDefinitionsBackend(apis.deps)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", customv0alpha1.APIGroup, err)
-	}
-	// The definitions' roles are declared like a local plugin's, before
-	// Grafana registers its fixed roles at startup.
-	if roles != nil {
-		if err := declareManifestRoles(roles, definitions.group.Name, customAPIPluginID, definitions.manifest); err != nil {
-			return nil, fmt.Errorf("%s: declaring roles: %w", customv0alpha1.APIGroup, err)
-		}
 	}
 	wrapped := &customAPIsLoader{RoutesLoader: loader, apis: apis, definitions: definitions}
 	if lifecycle, ok := loader.(services.Service); ok {

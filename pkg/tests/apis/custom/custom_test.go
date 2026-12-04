@@ -19,6 +19,7 @@ import (
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
@@ -162,6 +163,9 @@ func TestIntegrationCustomApp(t *testing.T) {
 		created, err := client.Resource.Create(ctx, widgetObject(group, "first"), metav1.CreateOptions{})
 		require.NoError(t, err)
 		require.Equal(t, "first", created.GetName())
+		meta, err := utils.MetaAccessor(created)
+		require.NoError(t, err)
+		require.Equal(t, admin.Identity.GetUID(), meta.GetCreatedBy(), "the caller is recorded, not the router that stored it")
 
 		got, err := client.Resource.Get(ctx, "first", metav1.GetOptions{})
 		require.NoError(t, err)
