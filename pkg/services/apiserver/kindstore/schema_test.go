@@ -145,6 +145,7 @@ func TestStoreValidatesOpenMapWrites(t *testing.T) {
 	require.NoError(t, unstructured.SetNestedField(updated.Object, "invalid", "spec", "typed", "a"))
 	require.ErrorContains(t, store.ValidateUpdate(t.Context(), updated, obj).ToAggregate(), "spec.typed.a")
 	open := defs[OpenAPIName(gvk)].Schema.Properties["spec"].Properties["open"]
+	require.Equal(t, true, open.Extensions[preserveUnknownFields], "the SDK marks the inline map as open")
 	require.NotNil(t, open.AdditionalProperties)
 	require.NotNil(t, open.AdditionalProperties.Schema)
 	require.Equal(t, spec.StringOrArray{"object"}, open.AdditionalProperties.Schema.Type)
