@@ -83,6 +83,13 @@ describe('buildCellHeightMeasurers', () => {
     expect(measurers[0].measure('tag1,tag2', 1, field, 0, 22)).toBe(wrappedHeight);
   });
 
+  it('uses theme tag typography for refreshed pill measurements', () => {
+    const pillTheme = createTheme();
+    pillTheme.flags.visualDesignRefresh = true;
+    pillTheme.typography.size.sm = '16px';
+    expect(getPillMetrics(pillTheme)).toEqual({ fontSize: 16, height: 30, spacing: 16, gap: 4 });
+  });
+
   it('sets up line counting for datalinks if present and wrapping is on', () => {
     const fields: Field[] = [
       {

@@ -33,6 +33,7 @@ import {
 } from '@grafana/schema';
 
 import { getTextColorForAlphaBackground } from '../../../utils/colors';
+import { getTagDimensions } from '../../Tags/Tag';
 import { TableCellInspectorMode } from '../TableCellInspector';
 import { type OpenLayersContextValue, isGeometry } from '../geo';
 import { type TableCellOptions } from '../types';
@@ -308,12 +309,15 @@ export const getPillMetrics = (theme?: GrafanaTheme2) => {
   }
 
   const refreshed = theme.flags.visualDesignRefresh;
-  const fontSize = theme.typography.size.sm;
-  const horizontalPadding = refreshed ? theme.spacing.x1 : theme.spacing(0.75);
+  const tagDimensions = getTagDimensions(theme);
+  const fontSize = refreshed ? tagDimensions.fontSize : theme.typography.size.sm;
+  const lineHeight = refreshed ? tagDimensions.lineHeight : theme.typography.bodySmall.lineHeight;
+  const horizontalPadding = refreshed ? tagDimensions.paddingInline : theme.spacing(0.75);
+  const verticalPadding = refreshed ? tagDimensions.paddingBlock : extractPixelValue(theme.spacing(0.25));
 
   return {
     fontSize: extractPixelValue(fontSize),
-    height: extractPixelValue(fontSize) * theme.typography.bodySmall.lineHeight + (refreshed ? 6 : 4),
+    height: extractPixelValue(fontSize) * lineHeight + 2 * verticalPadding,
     spacing: 2 * extractPixelValue(horizontalPadding),
     gap: extractPixelValue(theme.spacing(0.5)),
   };
