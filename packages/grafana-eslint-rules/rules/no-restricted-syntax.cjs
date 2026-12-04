@@ -4,6 +4,22 @@ const createNoRestrictedSyntax = require('eslint-no-restricted/syntax');
 // eslint-no-restricted to turn no-restricted-syntax config into actual eslint rules.
 // This gives them individual rule names for suppression and reporting.
 
+const monacoModule = String.raw`/^(?:@[^\x2f]+\x2f)?(?:[^\x2f.@][^\x2f]*-)?monaco(?:-|\x2f|$)|^@monaco-editor\x2f|(?:^|\x2f)(?:Monaco\x2f|(?:React)?Monaco[^\x2f]*$)/`;
+const grafanaUiMonacoExport = `/^(?:${[
+  'CodeEditor',
+  'CodeEditorMonacoOptions',
+  'CodeEditorSuggestionItem',
+  'CodeEditorSuggestionItemKind',
+  'Monaco',
+  'MonacoEditor',
+  'ReactMonacoDiffEditor',
+  'ReactMonacoDiffEditorProps',
+  'ReactMonacoEditor',
+  'monacoTypes',
+  'variableSuggestionToCodeEditorSuggestion',
+].join('|')})$/`;
+const grafanaUiNamespaceImport = 'ImportDeclaration[source.value="@grafana/ui"] > ImportNamespaceSpecifier';
+
 /** @type {NonNullable<import('eslint').Linter.Plugin['rules']>} */
 module.exports = createNoRestrictedSyntax(
   {
@@ -95,5 +111,28 @@ module.exports = createNoRestrictedSyntax(
     ].join(', '),
     message:
       'getDataSourceSrv is being phased out in Grafana core. Use the async data source APIs from @grafana/runtime instead (getDataSourceInstance, getDataSourceInstanceSettings, getDataSourceInstanceList). See the migration guide https://github.com/grafana/grafana/issues/125083.',
+  },
+  {
+    name: 'no-monaco',
+    selector: [
+      `ImportDeclaration[source.value=${monacoModule}]`,
+      `ExportNamedDeclaration[source.value=${monacoModule}]`,
+      `ExportAllDeclaration[source.value=${monacoModule}]`,
+      `ImportExpression[source.value=${monacoModule}]`,
+      `ImportExpression[source.quasis.0.value.cooked=${monacoModule}]`,
+      `CallExpression[callee.name="require"][arguments.0.value=${monacoModule}]`,
+      `NewExpression[callee.name="URL"][arguments.1.object.meta.name="import"][arguments.1.property.name="url"][arguments.0.value=${monacoModule}]`,
+      `TSImportType[source.value=${monacoModule}]`,
+      `TSExternalModuleReference[expression.value=${monacoModule}]`,
+      `TSModuleDeclaration[id.value=${monacoModule}]`,
+      `ImportDeclaration[source.value="@grafana/ui"] > ImportSpecifier[imported.name=${grafanaUiMonacoExport}]`,
+      `ExportNamedDeclaration[source.value="@grafana/ui"] > ExportSpecifier[local.name=${grafanaUiMonacoExport}]`,
+      'ImportDeclaration[source.value="@grafana/ui/internal"] > ImportSpecifier[imported.name="CodeEditorProps"]',
+      `Program:has(${grafanaUiNamespaceImport}) MemberExpression[property.name=${grafanaUiMonacoExport}]`,
+      `Program:has(${grafanaUiNamespaceImport}) JSXOpeningElement > JSXMemberExpression[property.name=${grafanaUiMonacoExport}]`,
+      `Program:has(${grafanaUiNamespaceImport}) TSQualifiedName[right.name=${grafanaUiMonacoExport}]`,
+    ].join(', '),
+    message:
+      'Monaco is being phased out of Grafana, including CodeEditor, ReactMonacoEditor and ReactMonacoDiffEditor from @grafana/ui. Use CodeMirrorEditor or CodeMirrorDiffEditor from @grafana/ui/unstable instead.',
   }
 );

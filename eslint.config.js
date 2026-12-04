@@ -649,6 +649,7 @@ module.exports = [
       '@grafana/no-config-panels': 'error',
       '@grafana/no-config-datasources': 'error',
       '@grafana/no-config-feature-toggles': 'error',
+      '@grafana/no-monaco': 'error',
     },
   },
   {

@@ -388,3 +388,30 @@ const enabled = getFeatureFlagClient().getBooleanValue(FlagKeys.MyFeatureFlag, f
 ```
 
 If the flag has no OpenFeature target yet, add `React: true` alongside its existing `LegacyFrontend` in `pkg/services/featuremgmt/registry.go` — do not rename it, since the name is the OFREP key — then run `make gen-feature-toggles`. New flags should use `Generate{React: true}` with a `component.flagName` name and no legacy target. See [the feature flags guide](../../contribute/feature-toggles.md).
+
+### `no-monaco`
+
+Disallow new first-party Monaco usage. Monaco is being phased out of Grafana, so new editors should use `CodeMirrorEditor` or `CodeMirrorDiffEditor` from `@grafana/ui/unstable` instead.
+
+The rule reports:
+
+- Monaco packages such as `monaco-editor`, `@monaco-editor/react`, `react-monaco-editor` and language packages like `@kusto/monaco-kusto`, whether they are imported normally, as types, with `import()` (interpolated paths included), with `require()`, as bundled workers through `new URL(..., import.meta.url)`, through `declare module` or re-exported
+- the Monaco editor API exported by `@grafana/ui`: `CodeEditor`, `ReactMonacoEditor`, `ReactMonacoDiffEditor`, the Monaco types and the code editor suggestion helpers, plus `CodeEditorProps` from `@grafana/ui/internal`. Members read through a namespace import of `@grafana/ui` are reported too.
+- first-party Monaco modules, meaning the `Monaco` folder in `@grafana/ui` and modules named `Monaco*` or `ReactMonaco*` such as the core `MonacoDiffEditor` wrapper
+
+Existing usage, including the compatibility layer kept for external plugins and the runtime code that sets Monaco up for plugins, is suppressed in `eslint-suppressions.json`. Once a file stops using Monaco, run `pnpm lint:prune` to drop its suppression. Test files and Enterprise extensions are not checked. Reads of the `window.monaco` global and whole-package re-exports like `export * from '@grafana/ui'` aren't reported either: the global is only read by the plugin sandbox and e2e helpers, and `no-barrel-files` already blocks such re-exports in `public/app`.
+
+#### Examples
+
+```tsx
+// Bad ❌
+import { CodeEditor } from '@grafana/ui';
+<CodeEditor value={json} language="json" onBlur={setJson} />;
+
+// Bad ❌
+import * as monaco from 'monaco-editor';
+
+// Good ✅
+import { CodeMirrorEditor } from '@grafana/ui/unstable';
+<CodeMirrorEditor value={json} language="json" onChange={setJson} />;
+```
