@@ -1,119 +1,135 @@
+import { omit, partition } from 'lodash';
+
 import { getDataSourceInstanceList } from '@grafana/runtime';
 import { UserStorage } from '@grafana/runtime/internal';
 
-import { logWarning } from '../../Analytics';
+import { PromAlertingRuleState, PromRuleType } from '../../../../../types/unified-alerting-dto';
+import { logInfo } from '../../Analytics';
 import { type SavedSearch } from '../../components/saved-searches/savedSearchesSchema';
-import { validateSavedSearches } from '../../hooks/useGenericSavedSearches';
-import { formatToken } from '../rule-search/setFilterValues';
-import { type RawToken, tokenize } from '../rule-search/tokenizer';
+import { readSavedSearches } from '../../components/saved-searches/savedSearchesStorage';
+import { RuleSource, type RulesFilter, getSearchFilterFromQuery } from '../../search/rulesSearchParser';
+import { type AlertFilterKey, alertRuleSearchSchema } from '../alert-rules/alertRuleFilters';
+import { recordingRuleSearchSchema } from '../recording-rules/recordingRuleFilters';
+import { type RuleSearchSchema } from '../rule-search/filterDefinitions';
+import { parse } from '../rule-search/parser';
+import { setFilters } from '../rule-search/setFilterValues';
+import { type SharedFilterKey } from '../rule-search/sharedFilters';
+import { type SharedRuleFilter } from '../rule-search/sharedRuleFilter';
 import { type RuleKind } from '../shared/ruleKind';
 
-import { savedSearchesStorageKey } from './useRuleListSavedSearches';
+import { addRuleListSavedSearches } from './useRuleListSavedSearches';
 
-// The old rule list's single collection; it is read, never written.
-const LEGACY_STORAGE_KEY = 'savedSearches';
+const LEGACY_CONFIG = { storageKey: 'savedSearches' };
 const COPIED_MARKER_KEY = 'gmaRuleListSavedSearchesCopied';
-const KINDS: RuleKind[] = ['alert', 'recording'];
 
 /**
- * Copies the old rule list's saved searches into the Alert and Recording collections, once.
- * Throws when storage fails, leaving the marker unset so the next visit tries again; copies already made are skipped
- * by id, so a retry adds no duplicates. Once the marker is set, searches the user deletes or edits stay that way.
+ * Throws when storage fails, leaving the copy unmarked so the next visit tries again; copies already made are skipped
+ * by id, so a retry adds no duplicates. Once marked, searches the user deletes or edits stay that way.
  */
 export async function copyLegacySavedSearches(): Promise<void> {
   const storage = new UserStorage('alerting');
-  if ((await storage.getItem(COPIED_MARKER_KEY)) === 'true') {
+  if (await isCopyDone(storage)) {
     return;
   }
 
-  // getItem answers a failed read from browser storage, which would look like no searches at all and overwrite the
-  // collection with the copies alone. updateItem reads fresh, throws on failure, and writes nothing when given back
-  // undefined.
-  let legacyRaw: string | null = null;
-  await storage.updateItem(LEGACY_STORAGE_KEY, (raw) => {
-    legacyRaw = raw;
-    return undefined;
+  const legacySearches = await readSavedSearches(LEGACY_CONFIG);
+  const { alert, recording } = await convertLegacySearches(legacySearches);
+
+  await addRuleListSavedSearches('alert', alert);
+  await addRuleListSavedSearches('recording', recording);
+  await markCopyDone(storage);
+  logInfo('Copied the old rule list saved searches', {
+    legacy: String(legacySearches.length),
+    alert: String(alert.length),
+    recording: String(recording.length),
   });
-  const legacy = parseSavedSearches(legacyRaw, LEGACY_STORAGE_KEY);
-  const dataSourceUidsByName = new Map(
-    (await getDataSourceInstanceList({ all: true })).map(({ name, uid }) => [name, uid])
+}
+
+async function isCopyDone(storage: UserStorage): Promise<boolean> {
+  return (await storage.getItem(COPIED_MARKER_KEY)) === 'true';
+}
+
+export async function convertLegacySearches(searches: SavedSearch[]): Promise<Record<RuleKind, SavedSearch[]>> {
+  const dataSourceUids = await getQueryDataSourceUidsByName();
+  const grafanaRuleSearches = searches
+    .map((search) => ({ search, filter: getSearchFilterFromQuery(search.query) }))
+    .filter(({ filter }) => filter.ruleSource !== RuleSource.DataSource);
+  const [recording, alert] = partition(grafanaRuleSearches, ({ filter }) => filter.ruleType === PromRuleType.Recording);
+  return {
+    alert: withConvertedQuery(alert, alertRuleSearchSchema, (filter) => alertRulesFilterValues(filter, dataSourceUids)),
+    recording: withConvertedQuery(recording, recordingRuleSearchSchema, (filter) =>
+      sharedFilterValues(filter, dataSourceUids)
+    ),
+  };
+}
+
+/** Only the data sources a Grafana-managed rule can query, as in the rule editor. */
+async function getQueryDataSourceUidsByName(): Promise<Map<string, string>> {
+  const dataSources = await getDataSourceInstanceList({ alerting: true });
+  return new Map(dataSources.map(({ name, uid }) => [name, uid]));
+}
+
+interface ParsedLegacySearch {
+  search: SavedSearch;
+  filter: RulesFilter;
+}
+
+type FilterValues<Key extends string> = Partial<Record<Key, Array<string | undefined>>>;
+
+function withConvertedQuery<Filter extends SharedRuleFilter, Key extends string>(
+  searches: ParsedLegacySearch[],
+  schema: RuleSearchSchema<Filter, Key>,
+  toFilterValues: (filter: RulesFilter) => FilterValues<NoInfer<Key>>
+): SavedSearch[] {
+  return (
+    searches
+      .map(({ search, filter }) => ({ ...search, query: toPageQuery(schema, toFilterValues(filter)) }))
+      // With no filter left, a copy would list every rule under a name that says otherwise.
+      .filter(({ query }) => query !== '')
   );
-
-  for (const kind of KINDS) {
-    const storageKey = savedSearchesStorageKey(kind);
-    await storage.updateItem(storageKey, (raw) => {
-      const destination = parseSavedSearches(raw, storageKey);
-      const ids = new Set(destination.map(({ id }) => id));
-      // A copied default stays the default only when the collection has none, so a default set on the new page wins.
-      let hasDefault = destination.some(({ isDefault }) => isDefault);
-      const copies: SavedSearch[] = [];
-      for (const search of legacy) {
-        if (legacyKind(search.query) !== kind || ids.has(search.id) || isDataSourceRulesOnly(search.query)) {
-          continue;
-        }
-        const query = convertLegacyQuery(search.query, kind, dataSourceUidsByName);
-        // Nothing left of it would filter, so it would list every rule under a name that says otherwise.
-        if (query === '') {
-          continue;
-        }
-        const isDefault = search.isDefault && !hasDefault;
-        hasDefault = hasDefault || isDefault;
-        copies.push({ ...search, query, isDefault });
-      }
-      return copies.length > 0 ? JSON.stringify([...destination, ...copies]) : undefined;
-    });
-  }
-  await storage.setItem(COPIED_MARKER_KEY, 'true');
 }
 
-/** Rewrites an old rule list query in the GMA rule list syntax. Unknown data-source names stay as typed. */
-export function convertLegacyQuery(query: string, kind: RuleKind, dataSourceUidsByName: Map<string, string>): string {
-  const dropped = new Set<string>();
-
-  const tokens = tokenize(query).flatMap((token): RawToken[] => {
-    const { key, value } = token;
-    if (key === null) {
-      return [token];
-    }
-    // Kept, these would read as rule title text on the new pages.
-    if (DROPPED_KEYS.has(key) || (kind === 'recording' && ALERT_ONLY_KEYS.has(key))) {
-      dropped.add(key);
-      return [];
-    }
-    if (key === 'namespace') {
-      return [{ ...token, key: 'folder' }];
-    }
-    if (key === 'datasource') {
-      return [{ ...token, value: dataSourceUidsByName.get(value) ?? value }];
-    }
-    return [{ ...token, value: RENAMED_VALUES[key]?.[value] ?? value }];
-  });
-
-  if (dropped.size > 0) {
-    logWarning('Removed filters from a copied saved search', { keys: [...dropped].sort().join(',') });
-  }
-  return tokens.map(formatToken).join(' ');
+/**
+ * The old list accepts values the page refuses, such as `policy:default` or `*` in title text, and a refused search
+ * sends no request, so a copied default would open on an error. The page's own parser finds them, and the query is
+ * written again without them. A refused title word removes all the title text.
+ */
+function toPageQuery<Filter extends SharedRuleFilter, Key extends string>(
+  schema: RuleSearchSchema<Filter, Key>,
+  values: FilterValues<Key>
+): string {
+  const query = setFilters('', schema, values);
+  const refusedKeys = parse(query, schema).issues.map(({ key }) => key ?? 'rule');
+  return refusedKeys.length === 0 ? query : setFilters('', schema, omit(values, refusedKeys));
 }
 
-const DROPPED_KEYS = new Set(['group', 'type', 'source']);
-const ALERT_ONLY_KEYS = new Set(['state', 'dashboard', 'contactPoint', 'policy']);
-// The old list saves `state:normal` as `state:inactive`.
-const RENAMED_VALUES: Record<string, Record<string, string>> = {
-  state: { inactive: 'normal' },
-  health: { err: 'error' },
-};
-
-/** The old list has no GMA/DMA split: only `type:recording` goes to Recording rules. */
-function legacyKind(query: string): RuleKind {
-  return tokenize(query).some(({ key, value }) => key === 'type' && value === 'recording') ? 'recording' : 'alert';
+function alertRulesFilterValues(
+  filter: RulesFilter,
+  dataSourceUids: Map<string, string>
+): FilterValues<AlertFilterKey> {
+  return {
+    ...sharedFilterValues(filter, dataSourceUids),
+    // The new page calls `inactive` normal.
+    state: [filter.ruleState === PromAlertingRuleState.Inactive ? 'normal' : filter.ruleState],
+    dashboard: [filter.dashboardUid],
+    contactPoint: [filter.contactPoint ?? undefined],
+    policy: [filter.policy ?? undefined],
+  };
 }
 
-/** `source:datasource` lists only data-source-managed rules, which the GMA pages never show. */
-function isDataSourceRulesOnly(query: string): boolean {
-  return tokenize(query).some(({ key, value }) => key === 'source' && value === 'datasource');
+function sharedFilterValues(filter: RulesFilter, dataSourceUids: Map<string, string>): FilterValues<SharedFilterKey> {
+  return {
+    rule: [...filter.freeFormWords, filter.ruleName],
+    folder: [filter.namespace],
+    // A name that matches no data source, such as a deleted one, is dropped.
+    datasource: filter.dataSourceNames.map((name) => dataSourceUids.get(name)),
+    label: filter.labels,
+    health: [filter.ruleHealth],
+    plugins: [filter.plugins],
+  };
 }
 
-/** Throws on malformed JSON, so a collection that can't be read is never overwritten. */
-function parseSavedSearches(raw: string | null, storageKey: string): SavedSearch[] {
-  return raw === null ? [] : validateSavedSearches(JSON.parse(raw), storageKey);
+// `setItem` would answer a failed write from browser storage, which `isCopyDone` doesn't read while the server has a copy.
+function markCopyDone(storage: UserStorage): Promise<void> {
+  return storage.updateItem(COPIED_MARKER_KEY, () => 'true');
 }

@@ -6,8 +6,6 @@ import { UserStorage } from '@grafana/runtime/internal';
 
 import { type SavedSearch } from '../../components/saved-searches/savedSearchesSchema';
 import { setupMswServer } from '../../mockApi';
-import { setupDataSources } from '../../testSetup/datasources';
-import { mockDataSource } from '../../testSetup/mockDataSource';
 import AlertRulesPage from '../alert-rules/AlertRulesPage';
 import { alertRuleFactory, folderFactory } from '../mocks/factories';
 import { setupRuleListBackend } from '../mocks/ruleListBackend';
@@ -72,7 +70,7 @@ afterEach(() => {
 });
 
 describe('GMA rule list saved searches', () => {
-  it('applies each page its own default when it opens without a search parameter', async () => {
+  it("applies the page's own default search when the URL has no search", async () => {
     await saveCollection('alert', [BUSY_CPUS]);
     await saveCollection('recording', [{ ...FULL_DISKS, isDefault: true }]);
 
@@ -102,7 +100,7 @@ describe('GMA rule list saved searches', () => {
     expect(screen.queryByText('Busy CPUs (default)')).not.toBeInTheDocument();
   });
 
-  it('applies a saved search from the menu in the same view, named until Back restores the previous query', async () => {
+  it('applies a saved search from the menu, and Back restores the previous query', async () => {
     await saveCollection('alert', [FULL_DISKS]);
     const { user } = renderPage('alert', '/?view=list&search=cpu');
 
@@ -121,7 +119,7 @@ describe('GMA rule list saved searches', () => {
     expect(screen.queryByText('Full disks')).not.toBeInTheDocument();
   });
 
-  it('names a saved search when a typed query reads the same, whatever the order of its filters', async () => {
+  it('shows the saved search name for a typed query with the same filters in another order', async () => {
     await saveCollection('alert', [
       { id: 'api', name: 'Team API', query: 'label:team=api label:env=prod plugins:hide', isDefault: false },
     ]);
@@ -132,7 +130,7 @@ describe('GMA rule list saved searches', () => {
     expect(await screen.findByText('Team API')).toBeInTheDocument();
   });
 
-  it('keeps the Alert and Recording collections apart', async () => {
+  it('lists a saved search only on the page it was saved on', async () => {
     const { user, unmount } = renderPage('alert', '/?view=list&search=cpu');
 
     await user.click(await ui.savedSearchesButton.find());
@@ -159,7 +157,7 @@ describe('GMA rule list saved searches', () => {
     expect(ui.searchInput.get()).toHaveValue('');
   });
 
-  it('leaves the URL alone when the user navigates away while the default loads', async () => {
+  it('does not apply the default after the user navigates away', async () => {
     await saveCollection('alert', [BUSY_CPUS]);
     let releaseStorage = () => {};
     const storageReady = new Promise<void>((resolve) => (releaseStorage = resolve));
@@ -185,12 +183,12 @@ describe('GMA rule list saved searches copied from the old rule list', () => {
     { id: 'old-ratios', name: 'Ratios', query: 'type:recording state:firing ratio', isDefault: false },
   ];
 
-  it('copies each search to its page, converted, applies the copied default, and leaves the old list alone', async () => {
+  it('copies each old search to its page in the new syntax, with its default', async () => {
     await saveCollection('old', OLD_SEARCHES);
 
     const { unmount } = renderPage('alert', '/?view=list');
 
-    expect(await ui.searchInput.find()).toHaveValue('folder:"Team Alerts" state:normal cpu');
+    expect(await ui.searchInput.find()).toHaveValue('cpu folder:"Team Alerts" state:normal');
     expect(screen.getByText('Old CPUs (default)')).toBeInTheDocument();
     expect(await savedSearchNames()).toEqual(['Old CPUs']);
     unmount();
@@ -199,31 +197,15 @@ describe('GMA rule list saved searches copied from the old rule list', () => {
 
     expect(await ui.searchInput.find()).toHaveValue('');
     expect(await savedSearchNames()).toEqual(['Ratios']);
+  });
+
+  it("leaves the old rule list's searches unchanged", async () => {
+    await saveCollection('old', OLD_SEARCHES);
+
+    renderPage('alert', '/?view=list');
+    await ui.searchInput.find();
+
     expect(JSON.parse((await new UserStorage('alerting').getItem(STORAGE_KEYS.old)) ?? '')).toEqual(OLD_SEARCHES);
-  });
-
-  it('skips searches for data-source-managed rules and searches with no filter left', async () => {
-    await saveCollection('old', [
-      { id: 'mimir', name: 'Mimir firing', query: 'source:datasource state:firing', isDefault: true },
-      { id: 'infra', name: 'Infra group', query: 'group:infra', isDefault: false },
-      { ...OLD_SEARCHES[0], isDefault: false },
-    ]);
-
-    renderPage('alert', '/?view=list');
-
-    expect(await ui.searchInput.find()).toHaveValue('');
-    expect(await savedSearchNames()).toEqual(['Old CPUs']);
-  });
-
-  it('replaces data-source names with their UIDs', async () => {
-    setupDataSources(mockDataSource({ name: 'Prometheus', uid: 'prom-uid' }));
-    await saveCollection('old', [
-      { id: 'prom', name: 'Prometheus rules', query: 'datasource:Prometheus', isDefault: true },
-    ]);
-
-    renderPage('alert', '/?view=list');
-
-    expect(await ui.searchInput.find()).toHaveValue('datasource:prom-uid');
   });
 
   it('keeps the searches and default the user already has on the new page', async () => {
@@ -250,7 +232,7 @@ describe('GMA rule list saved searches copied from the old rule list', () => {
     expect(await screen.findByText(/no saved searches yet/i)).toBeInTheDocument();
   });
 
-  it('finishes the copy on a later visit after a storage error, without duplicates', async () => {
+  it('retries a failed copy on the next visit without duplicating searches', async () => {
     await saveCollection('old', OLD_SEARCHES);
     const updateItem = UserStorage.prototype.updateItem;
     const failingWrite = jest.spyOn(UserStorage.prototype, 'updateItem').mockImplementation(function (

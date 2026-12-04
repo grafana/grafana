@@ -1,4 +1,5 @@
 import { type SavedSearch } from '../../components/saved-searches/savedSearchesSchema';
+import { addSavedSearches } from '../../components/saved-searches/savedSearchesStorage';
 import {
   type SavedSearchesConfig,
   type UseGenericSavedSearchesResult,
@@ -20,8 +21,8 @@ export function useRuleListSavedSearches(kind: RuleKind): UseGenericSavedSearche
   return useGenericSavedSearches(CONFIGS[kind]);
 }
 
-export function savedSearchesStorageKey(kind: RuleKind): string {
-  return CONFIGS[kind].storageKey;
+export function addRuleListSavedSearches(kind: RuleKind, searches: SavedSearch[]): Promise<void> {
+  return addSavedSearches(CONFIGS[kind], searches);
 }
 
 export function loadDefaultSavedSearch(kind: RuleKind): Promise<SavedSearch | null> {
