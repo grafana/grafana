@@ -436,6 +436,7 @@ approval_rules:
       changed_files:
         paths:
           - ^packages\/grafana-plugin-compat\/(?:(?:[^/]*(?:/|$))*)$
+          - ^packages\/grafana-ui\/(?:(?:[^/]*(?:/|$))*)$
           - ^\.github\/workflows\/pr-check-conventional-commits-title\.yml$
       file_not_deleted:
         paths:
