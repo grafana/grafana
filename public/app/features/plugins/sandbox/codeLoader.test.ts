@@ -1,11 +1,15 @@
 import { PluginType } from '@grafana/data';
 import { config } from '@grafana/runtime';
 
+import { isPluginBuildError, isRecoverableBuildError } from 'app/core/navigation/GrafanaRouteError';
+
+import { resolvePluginUrlWithBuildHash } from '../loader/pluginInfoCache';
+
 import { getPluginCode } from './codeLoader';
 
 jest.mock('../loader/pluginInfoCache', () => ({
   ...jest.requireActual('../loader/pluginInfoCache'),
-  resolvePluginUrlWithCache: jest.fn((url: string) => `http://localhost:3000${url}?_cache=abc`),
+  resolvePluginUrlWithBuildHash: jest.fn((url: string) => `http://localhost:3000${url}?_cache=abc`),
 }));
 
 const CDN_BASE_URL = 'https://cdn.example.com/plugins';
@@ -18,9 +22,10 @@ describe('getPluginCode SRI verification', () => {
   let digest: jest.Mock;
 
   beforeEach(() => {
+    jest.mocked(resolvePluginUrlWithBuildHash).mockClear();
     digest = jest.fn().mockResolvedValue(new Uint8Array(32).buffer);
     Object.defineProperty(globalThis, 'crypto', { value: { subtle: { digest } }, configurable: true });
-    global.fetch = jest.fn().mockResolvedValue({ text: () => Promise.resolve(SOURCE) });
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(SOURCE) });
     config.pluginsCDNBaseURL = CDN_BASE_URL;
   });
 
@@ -74,5 +79,42 @@ describe('getPluginCode SRI verification', () => {
       expect(code).toBe(SOURCE);
       expect(digest).not.toHaveBeenCalled();
     });
+  });
+
+  it('pins a local module through the build-hash resolver', async () => {
+    await getPluginCode({ id: 'test-plugin', type: PluginType.panel, module: 'public/plugins/test-plugin/module.js' });
+
+    expect(resolvePluginUrlWithBuildHash).toHaveBeenCalledWith(
+      expect.stringContaining('public/plugins/test-plugin/module.js')
+    );
+  });
+
+  it('fetches a CDN module as is', async () => {
+    await getPluginCode({
+      id: 'test-plugin',
+      type: PluginType.panel,
+      module: `${CDN_BASE_URL}/test-plugin/1.0.0/public/plugins/test-plugin/module.js`,
+    });
+
+    expect(resolvePluginUrlWithBuildHash).not.toHaveBeenCalled();
+  });
+
+  it('fails a local module whose pinned build is gone with a recoverable error', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 410,
+      statusText: 'Gone',
+      text: () => Promise.resolve('{"message":"Plugin build not available on this replica"}'),
+    });
+
+    const error = await getPluginCode({
+      id: 'test-plugin',
+      type: PluginType.panel,
+      module: 'public/plugins/test-plugin/module.js',
+    }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(isRecoverableBuildError(error)).toBe(true);
+    expect(isPluginBuildError(error)).toBe(true);
   });
 });
