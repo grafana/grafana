@@ -308,11 +308,12 @@ export const getPillMetrics = (theme?: GrafanaTheme2) => {
   }
 
   const refreshed = theme.flags.visualDesignRefresh;
-  const fontSize = refreshed ? theme.typography.size.xs : theme.typography.size.sm;
+  const fontSize = theme.typography.size.sm;
   const horizontalPadding = refreshed ? theme.spacing.x1 : theme.spacing(0.75);
 
   return {
     fontSize: extractPixelValue(fontSize),
+    height: extractPixelValue(fontSize) * theme.typography.bodySmall.lineHeight + (refreshed ? 6 : 4),
     spacing: 2 * extractPixelValue(horizontalPadding),
     gap: extractPixelValue(theme.spacing(0.5)),
   };
@@ -328,7 +329,8 @@ const ACTION_GAP = 6; // theme.spacing(0.75) gap between action buttons
 export function getPillCellHeightMeasurer(
   measureWidth: (value: string) => number,
   spacing: number,
-  gap: number
+  gap: number,
+  pillHeight?: number
 ): MeasureCellHeight {
   // Per-pill intrinsic width, keyed by the pill string — shared across values (e.g. an actor who
   // appears in many rows) and across column widths, so a resize never re-measures pill text.
@@ -377,9 +379,7 @@ export function getPillCellHeightMeasurer(
       }
     }
 
-    // default line height happens to be the height of a pill, but maybe we need a custom
-    // const here to make sure this doesn't get out of sync with the actual pill height.
-    return lines * lineHeight + (lines - 1) * gap;
+    return lines * (pillHeight ?? lineHeight) + (lines - 1) * gap;
   };
 }
 
