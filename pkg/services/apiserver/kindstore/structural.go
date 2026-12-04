@@ -79,8 +79,6 @@ func (s *Store) pruneAndDefault(u *unstructured.Unstructured) {
 	structuraldefaulting.Default(u.Object, s.structural)
 }
 
-const preserveUnknownFields = "x-kubernetes-preserve-unknown-fields"
-
 // normalizeStructuralSchema moves what a structural schema forbids inside allOf -- types,
 // properties, descriptions, defaults and the rest -- out of each branch and into
 // the schema that holds it, the way a CRD author would write the same schema.
@@ -106,10 +104,8 @@ func normalizeStructuralSchema(s *spec.Schema) {
 		s.Properties[k] = v
 	}
 	if ap := s.AdditionalProperties; ap != nil {
-		// The published schema keeps additionalProperties for clients. For pruning,
-		// it would make Kubernetes descend into values we want to preserve whole.
-		preserve, _ := s.Extensions[preserveUnknownFields].(bool)
-		if preserve && hasOpenMapValues(ap) {
+		// An allOf branch may have supplied the preservation marker.
+		if hasOpenMapValues(*s) {
 			s.AdditionalProperties = nil
 		} else if ap.Schema != nil {
 			normalizeStructuralSchema(ap.Schema)
@@ -118,20 +114,6 @@ func normalizeStructuralSchema(s *spec.Schema) {
 	if s.Items != nil && s.Items.Schema != nil {
 		normalizeStructuralSchema(s.Items.Schema)
 	}
-}
-
-// hasOpenMapValues recognizes true, {}, and {"type":"object"} without
-// discarding schemas that constrain map values.
-func hasOpenMapValues(ap *spec.SchemaOrBool) bool {
-	if ap.Schema == nil {
-		return ap.Allows
-	}
-	value := *ap.Schema
-	if len(value.Type) > 0 && !slices.Equal(value.Type, []string{"object"}) {
-		return false
-	}
-	value.Type = nil
-	return isEmptySchema(value)
 }
 
 // mergeStructure moves the structural fields of from into into, leaving behind
