@@ -451,10 +451,38 @@ func TestHandlerResourceStorage(t *testing.T) {
 	require.Contains(t, res.Body.String(), errStubRoute.Error())
 }
 
+func TestHandlerRejectsCustomFieldSelectorsForTrashLists(t *testing.T) {
+	plugin := testPlugin()
+	plugin.Manifests[0].Versions[0].Kinds[0].SelectableFields = []string{".spec.testField"}
+	client := &resourceClient{list: &resourcepb.ListResponse{
+		ResourceVersion: 1,
+		Items:           []*resourcepb.ResourceWrapper{{ResourceVersion: 1, Value: []byte(testObjectJSON)}},
+	}}
+	opts := allowAll(testOptions())
+	opts.Storage = UnifiedStorage(client, nil, nil)
+	handler := withRequester(loadHandler(t, plugin, opts))
+	root := "/apis/example.ext.grafana.app/v1alpha1/namespaces/default/testkinds"
+	const trash = "labelSelector=grafana.app%2Fget-trash%3Dtrue"
+
+	res := get(t, handler, root+"?"+trash)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	require.Contains(t, res.Body.String(), "hello")
+
+	res = get(t, handler, root+"?fieldSelector=spec.testField%3Dhello")
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	require.Contains(t, res.Body.String(), "hello")
+
+	for _, selector := range []string{"spec.testField%3Dother", ".spec.testField%3D"} {
+		res = get(t, handler, root+"?"+trash+"&fieldSelector="+selector)
+		require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+	}
+}
+
 type resourceClient struct {
 	resource.ResourceClient
 	created *resourcepb.CreateRequest
 	read    *resourcepb.ReadRequest
+	list    *resourcepb.ListResponse
 }
 
 func (c *resourceClient) Create(_ context.Context, req *resourcepb.CreateRequest, _ ...grpc.CallOption) (*resourcepb.CreateResponse, error) {
@@ -465,6 +493,10 @@ func (c *resourceClient) Create(_ context.Context, req *resourcepb.CreateRequest
 func (c *resourceClient) Read(_ context.Context, req *resourcepb.ReadRequest, _ ...grpc.CallOption) (*resourcepb.ReadResponse, error) {
 	c.read = req
 	return &resourcepb.ReadResponse{ResourceVersion: 1, Value: c.created.Value}, nil
+}
+
+func (c *resourceClient) List(_ context.Context, _ *resourcepb.ListRequest, _ ...grpc.CallOption) (*resourcepb.ListResponse, error) {
+	return c.list, nil
 }
 
 func TestHandlerAdmission(t *testing.T) {
