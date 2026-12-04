@@ -49,19 +49,13 @@ import { NotebookDocumentHeader } from './NotebookDocumentHeader';
 import { isDiscardableContent, isEmptyMarkdown } from './cellEmptiness';
 import { buildCellSceneTimeRange, type CellTimeRangeSpec } from './cellTimeRange';
 import { type NotebookBlockType } from './edit/NotebookBlockTypeMenu';
-import {
-  getCellDropIndicator,
-  NOTEBOOK_CELL_CONTENT_CLASS,
-  NotebookCellFrame,
-  type NotebookDragState,
-} from './edit/NotebookCellFrame';
+import { getCellDropIndicator, NotebookCellFrame, type NotebookDragState } from './edit/NotebookCellFrame';
 import { NotebookFooterAddCell } from './edit/NotebookFooterAddCell';
 import {
   NOTEBOOK_CELL_CONTROLS_CLASS,
   NOTEBOOK_CELL_CONTROLS_PINNED_CLASS,
   NOTEBOOK_CELL_FRAME_CLASS,
 } from './edit/cellClassNames';
-import { useBlankClickBesideCells } from './edit/useBlankClickBesideCells';
 import { setQueryRunnerQueries } from './setQueryRunnerQueries';
 
 interface NotebookLayoutManagerState extends SceneObjectState {
@@ -1272,7 +1266,6 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
   const styles = useStyles2(getStyles);
   const { cells, title, tags, isEditing, showTimeRange, key } = model.useState();
   const { openDrawer } = useQueryLibraryContext();
-  useBlankClickBesideCells(NOTEBOOK_CELL_CONTENT_CLASS, Boolean(isEditing));
 
   const sceneTimeRange = sceneGraph.getTimeRange(model);
   const { value: timeRange } = sceneTimeRange.useState();
