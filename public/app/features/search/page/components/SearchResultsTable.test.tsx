@@ -628,6 +628,21 @@ describe('SearchResultsTable', () => {
       expect(toggle.mock.calls).toEqual([['dashboard', 'dash']]);
     });
 
+    it('shows the header checkbox as checked once every row that has a UID is selected', async () => {
+      render(
+        <SearchResultsTable
+          response={rowsOf(['dash', null])}
+          selection={{ ...mockSelection, isSelected: (kind, uid) => kind === '*' || uid === 'dash' }}
+          onTagSelected={mockOnTagSelected}
+          keyboardEvents={mockKeyboardEvents}
+          height={1000}
+          width={1000}
+        />
+      );
+
+      expect((await screen.findAllByRole('checkbox'))[0]).toBeChecked();
+    });
+
     it('skips a row that has no UID when it selects rows as they load', async () => {
       const toggle = jest.fn();
       render(

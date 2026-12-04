@@ -18,7 +18,7 @@ import { useCustomFlexLayout } from 'app/features/browse-dashboards/components/c
 
 import { useSearchKeyboardNavigation } from '../../hooks/useSearchKeyboardSelection';
 import { type QueryResponse } from '../../service/types';
-import { type SearchResultsSelection } from '../selection';
+import { type SearchResultsSelection, canSelectRow } from '../selection';
 
 import { generateColumns } from './columns';
 
@@ -124,8 +124,7 @@ export const SearchResultsTable = React.memo(
 
         for (let index = startIndex; index < response.view.length; index++) {
           const item = response.view.get(index);
-          // The placeholder rows shown while a search loads have no UID: there is no item to select
-          if (item.uid == null || selection.disabledReason?.(item)) {
+          if (!canSelectRow(selection, item)) {
             continue;
           }
           const itemIsSelected = selection.isSelected(item.kind, item.uid);
