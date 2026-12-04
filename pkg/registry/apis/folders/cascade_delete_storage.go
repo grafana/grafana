@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -32,9 +31,6 @@ import (
 // childFolderPageSize bounds each search page when enumerating child folders or dashboards.
 var childFolderPageSize int64 = 1000
 
-// requesterCleanupTimeout bounds the best-effort clear of a stamp after a failed delete.
-const requesterCleanupTimeout = 5 * time.Second
-
 var _ grafanarest.Storage = (*cascadeDeleteStorage)(nil)
 
 // FolderContentsDeleter deletes the non-dashboard resources in a folder (alert rules, library
@@ -61,15 +57,13 @@ type cascadeDeleteStorage struct {
 	// accessClient authorizes the requester against contained resources before the cascade; nil skips
 	// the pre-flight (e.g. tests).
 	accessClient authlib.AccessClient
-	// status writes status.cascadeDelete, which the main resource ignores; nil skips recording the requester.
-	status rest.Updater
 }
 
 // newCascadeDeleteStorage wraps store, re-exposing the watch/deletecollection interfaces the wrapper
 // would otherwise hide. The wrapped store implements both (MT generic store) or neither
 // (folderStorage), so one check keeps the advertised verbs unchanged.
-func newCascadeDeleteStorage(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, dashboardClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), contentsDeleter FolderContentsDeleter, accessClient authlib.AccessClient, status rest.Updater) grafanarest.Storage {
-	base := &cascadeDeleteStorage{Storage: store, searcher: searcher, dashboardClient: dashboardClient, variableClient: variableClient, contentsDeleter: contentsDeleter, accessClient: accessClient, status: status}
+func newCascadeDeleteStorage(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, dashboardClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), contentsDeleter FolderContentsDeleter, accessClient authlib.AccessClient) grafanarest.Storage {
+	base := &cascadeDeleteStorage{Storage: store, searcher: searcher, dashboardClient: dashboardClient, variableClient: variableClient, contentsDeleter: contentsDeleter, accessClient: accessClient}
 	watcher, hasWatch := store.(rest.Watcher)
 	collectionDeleter, hasCollectionDelete := store.(rest.CollectionDeleter)
 	if hasWatch && hasCollectionDelete {
@@ -695,8 +689,9 @@ func (s *cascadeDeleteStorage) walkedGone(ctx context.Context, walked *foldersv1
 // cascade folder: the controller carrying out a delete authorized at the root. Only that is exempt
 // from the contents check. A failed parent read is returned so it is not reported as a 403.
 //
-// TODO: this matches any access-policy caller, not the cascade controller itself. Once the requester
-// is recorded on the terminating folder, check subfolder deletes against them and drop this exemption.
+// TODO: this still matches any access-policy caller, not the cascade controller itself. The requester is
+// now recorded on the terminating folder, so a follow-up can check subfolder deletes against it and drop
+// this exemption.
 func (s *cascadeDeleteStorage) isCascadeSubfolderDelete(ctx context.Context, user identity.Requester, parentUID string) (bool, error) {
 	if parentUID == "" || !user.IsIdentityType(authlib.TypeAccessPolicy) {
 		return false, nil
@@ -712,11 +707,12 @@ func (s *cascadeDeleteStorage) isCascadeSubfolderDelete(ctx context.Context, use
 	return ok && parent.DeletionTimestamp != nil && hasCascadeDeleteFinalizer(parent), nil
 }
 
-// deleteAsync hands f to the cascade controller: the store stamps the finalizer in the write that marks
-// the folder terminating. The controller removes the contents as the service identity, so the
-// requester's access to them is checked first, forced or not, and before any write so a rejected
-// delete leaves nothing behind. A terminating folder was already authorized when it was marked. So was
-// a subfolder the controller deletes under a terminating folder, because the root delete was authorized.
+// deleteAsync hands f to the cascade controller: the store stamps the finalizer and records the
+// requester in the write that marks the folder terminating. The controller removes the contents as the
+// service identity, so the requester's access to them is checked first, forced or not, and before any
+// write so a rejected delete leaves nothing behind. A terminating folder was already authorized when it
+// was marked. So was a subfolder the controller deletes under a terminating folder, because the root
+// delete was authorized.
 func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.NamespaceInfo, f *foldersv1.Folder, user identity.Requester, isCascadeSubfolderDelete bool, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {
 	// The store reads nil as an immediate delete; an empty value is equivalent only while the folder strategy ignores the grace period.
 	if options == nil {
@@ -734,64 +730,19 @@ func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.Names
 			return nil, false, err
 		}
 	}
-	base := ctx
 	if !terminating {
-		// TODO: stamping makes the store add the finalizer in the write that starts the delete, which
-		// apistore rejects for an orphaned repository-managed folder without it. A follow-up will make
-		// apistore accept that write.
+		// TODO: the store adds the finalizer in the write that starts the delete, and two cases of a
+		// repository-managed folder fail on it. Without the finalizer, apistore rejects the write for an
+		// orphaned folder. For a folder whose repository still exists, apistore routes the write to the
+		// provisioning files endpoint as a PUT of the folder path, which fails with "unsupported file
+		// extension" (also before the requester was recorded here). Both need apistore support, and the
+		// requester is only recorded once the write goes through.
 		ctx = withCascadeFinalizerOnDelete(ctx, true)
+		// The first delete owns the requester. It is written with the finalizer, replacing a leftover
+		// from before; callers that record none (e.g. an access policy) leave it empty.
+		ctx = withCascadeRequesterOnDelete(ctx, cascadeDeleteRequesterOf(user))
 	}
-	// The requester is stamped first, so a folder this delete marks terminating has one. The first
-	// delete owns it, a leftover from an earlier failed delete is cleared, and callers that record
-	// none (e.g. an access policy) leave it empty.
-	requester := cascadeDeleteRequesterOf(user)
-	leftover := f.Status.CascadeDelete != nil && f.Status.CascadeDelete.Requester != nil
-	// TODO: a repository-managed folder is not stamped because apistore routes a separate status write to the
-	// repository; the proper fix is to write the status in the initial delete, as the store does for the finalizer.
-	if s.status == nil || len(options.DryRun) > 0 || terminating || isRepoManaged(f) || (requester == nil && !leftover) {
-		return s.Storage.Delete(ctx, f.Name, deleteValidation, options)
-	}
-	// Check the caller's preconditions before the stamped version replaces them.
-	if err := checkDeletePreconditions(f, options); err != nil {
-		return nil, false, err
-	}
-	// Validate before stamping so a rejected delete leaves no stamp. The delete that marks the folder
-	// terminating validates again: content added meanwhile does not change the folder's version.
-	if deleteValidation != nil {
-		if err := deleteValidation(ctx, f); err != nil {
-			return nil, false, err
-		}
-	}
-	svcCtx := identity.WithServiceIdentityContext(base, ns.OrgID)
-	stamped, err := s.recordCascadeDeleteRequester(svcCtx, f, requester)
-	if err != nil {
-		// Another identity's leftover would pass for this delete's requester, and a wrong one is worse than none.
-		if leftover && (requester == nil || *requester != *f.Status.CascadeDelete.Requester) {
-			return nil, false, err
-		}
-		// The requester only feeds attribution, so a failed stamp (e.g. an orphaned folder or one above
-		// the version cap) must not block the delete.
-		logging.FromContext(ctx).Warn("Failed to record the cascade-delete requester, deleting without it", "folder", f.Name, "error", err)
-		return s.Storage.Delete(ctx, f.Name, deleteValidation, options)
-	}
-	// Pin the delete to the stamped version, so an edit in between is a conflict.
-	options = options.DeepCopy()
-	if options.Preconditions == nil {
-		options.Preconditions = &metav1.Preconditions{}
-	}
-	uid, rv := stamped.GetUID(), stamped.GetResourceVersion()
-	options.Preconditions.UID, options.Preconditions.ResourceVersion = &uid, &rv
-	res, async, err := s.Storage.Delete(ctx, f.Name, deleteValidation, options)
-	// Best effort: the next delete replaces a leftover stamp.
-	if err != nil && requester != nil {
-		// Detached from the request so its cancellation does not skip the clear, but bounded so a stalled write cannot hold the handler.
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(svcCtx), requesterCleanupTimeout)
-		if cErr := s.clearCascadeDeleteRequester(cleanupCtx, stamped, requester); cErr != nil {
-			logging.FromContext(ctx).Debug("Failed to clear the cascade-delete requester after a failed delete", "folder", f.Name, "error", cErr)
-		}
-		cancel()
-	}
-	return res, async, err
+	return s.Storage.Delete(ctx, f.Name, deleteValidation, options)
 }
 
 // checkFolderDeleteAccess denies the request unless the requester may delete the folder. No-op without
