@@ -2,14 +2,8 @@ package folders
 
 import (
 	"context"
-	"errors"
-	"fmt"
 
 	"k8s.io/apimachinery/pkg/api/equality"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apiserver/pkg/registry/rest"
 
 	authlib "github.com/grafana/authlib/types"
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
@@ -29,50 +23,42 @@ func cascadeDeleteRequesterOf(user identity.Requester) *foldersv1.FolderCascadeD
 	}
 }
 
-// recordCascadeDeleteRequester writes the requester (nil clears it) through the status subresource,
-// pinned to f's version. ctx must carry the service identity.
-func (s *cascadeDeleteStorage) recordCascadeDeleteRequester(ctx context.Context, f *foldersv1.Folder, requester *foldersv1.FolderCascadeDeleteRequester) (*foldersv1.Folder, error) {
-	res, err := s.updateCascadeDeleteRequester(ctx, f, true, func(obj *foldersv1.Folder) {
-		if obj.Status.CascadeDelete == nil {
-			obj.Status.CascadeDelete = &foldersv1.FolderCascadeDeleteStatus{}
-		}
-		obj.Status.CascadeDelete.Requester = requester
-	})
-	if err != nil {
-		return nil, err
-	}
-	stamped, ok := res.(*foldersv1.Folder)
-	if !ok {
-		return nil, fmt.Errorf("unexpected status update result %T", res)
-	}
-	return stamped, nil
+type cascadeRequesterOnDeleteKey struct{}
+
+// cascadeRequesterOnDelete wraps the requester so a nil one (clear any leftover) differs from no decision.
+type cascadeRequesterOnDelete struct {
+	requester *foldersv1.FolderCascadeDeleteRequester
 }
 
-// clearCascadeDeleteRequester undoes a stamp after a failed delete. It is not pinned to the version, so an edit
-// made since the stamp does not leave the requester on a live folder; a terminating folder keeps its requester.
-func (s *cascadeDeleteStorage) clearCascadeDeleteRequester(ctx context.Context, stamped *foldersv1.Folder, requester *foldersv1.FolderCascadeDeleteRequester) error {
-	_, err := s.updateCascadeDeleteRequester(ctx, stamped, false, func(obj *foldersv1.Folder) {
-		if obj.DeletionTimestamp == nil && obj.Status.CascadeDelete != nil && obj.Status.CascadeDelete.Requester != nil && *obj.Status.CascadeDelete.Requester == *requester {
-			obj.Status.CascadeDelete.Requester = nil
-		}
-	})
-	return err
+// withCascadeRequesterOnDelete records the requester the delete stores in status.cascadeDelete, for the
+// store's delete strategy to apply in the same write that marks the folder terminating. A nil requester
+// clears whatever an earlier delete left.
+func withCascadeRequesterOnDelete(ctx context.Context, requester *foldersv1.FolderCascadeDeleteRequester) context.Context {
+	return context.WithValue(ctx, cascadeRequesterOnDeleteKey{}, cascadeRequesterOnDelete{requester: requester})
 }
 
-func (s *cascadeDeleteStorage) updateCascadeDeleteRequester(ctx context.Context, f *foldersv1.Folder, pinVersion bool, mutate func(*foldersv1.Folder)) (runtime.Object, error) {
-	objInfo := rest.DefaultUpdatedObjectInfo(nil, func(_ context.Context, _, oldObj runtime.Object) (runtime.Object, error) {
-		cur, ok := oldObj.(*foldersv1.Folder)
-		if !ok || cur.UID != f.UID || (pinVersion && cur.ResourceVersion != f.ResourceVersion) {
-			return nil, apierrors.NewConflict(foldersv1.FolderResourceInfo.GroupResource(), f.Name, errors.New("the folder changed"))
+func cascadeRequesterFromContext(ctx context.Context) (requester *foldersv1.FolderCascadeDeleteRequester, ok bool) {
+	d, ok := ctx.Value(cascadeRequesterOnDeleteKey{}).(cascadeRequesterOnDelete)
+	return d.requester, ok
+}
+
+// setCascadeDeleteRequester replaces the requester on f (nil clears it). The status is absent until a
+// cascade starts, so clearing the only thing in it removes it.
+func setCascadeDeleteRequester(f *foldersv1.Folder, requester *foldersv1.FolderCascadeDeleteRequester) {
+	if requester != nil {
+		if f.Status.CascadeDelete == nil {
+			f.Status.CascadeDelete = &foldersv1.FolderCascadeDeleteStatus{}
 		}
-		obj := cur.DeepCopy()
-		mutate(obj)
-		// The status is absent until a cascade starts, so a stamp that is cleared leaves none behind.
-		if cd := obj.Status.CascadeDelete; cd != nil && equality.Semantic.DeepEqual(*cd, foldersv1.FolderCascadeDeleteStatus{}) {
-			obj.Status.CascadeDelete = nil
-		}
-		return obj, nil
-	})
-	res, _, err := s.status.Update(ctx, f.Name, objInfo, nil, nil, false, &metav1.UpdateOptions{})
-	return res, err
+		r := *requester
+		f.Status.CascadeDelete.Requester = &r
+		return
+	}
+	cd := f.Status.CascadeDelete
+	if cd == nil {
+		return
+	}
+	cd.Requester = nil
+	if equality.Semantic.DeepEqual(*cd, foldersv1.FolderCascadeDeleteStatus{}) {
+		f.Status.CascadeDelete = nil
+	}
 }
