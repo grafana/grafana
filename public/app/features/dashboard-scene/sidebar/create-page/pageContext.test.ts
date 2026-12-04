@@ -3,6 +3,7 @@ import { config, setPluginImportUtils } from '@grafana/runtime';
 import {
   AdHocFiltersVariable,
   CustomVariable,
+  LocalValueVariable,
   SceneRefreshPicker,
   SceneTimeRange,
   SceneVariableSet,
@@ -213,6 +214,43 @@ describe('buildDashboardPageSource', () => {
       { title: 'Pod CPU', variables: { pod: 'api-1', region: 'eu-west' } },
       { title: 'Logs', variables: undefined },
     ]);
+  });
+
+  it('leaves out the value a repeated row keeps for itself, since its panels stand for every value', () => {
+    const panel = new VizPanel({ key: 'panel-1', title: 'Requests', pluginId: 'timeseries' });
+    const dashboard = new DashboardScene({
+      uid: 'dash-uid',
+      $variables: new SceneVariableSet({
+        variables: [
+          new CustomVariable({
+            name: 'env',
+            query: 'prod,dev',
+            value: ['prod', 'dev'],
+            text: ['prod', 'dev'],
+            isMulti: true,
+          }),
+        ],
+      }),
+      body: new RowsLayoutManager({
+        rows: [
+          new RowItem({
+            key: 'row-env',
+            title: 'Env $env',
+            repeatByVariable: 'env',
+            $variables: new SceneVariableSet({
+              variables: [new LocalValueVariable({ name: 'env', value: 'prod', text: 'prod' })],
+            }),
+            layout: grid(panel),
+          }),
+        ],
+      }),
+    });
+    activateFullSceneTree(dashboard);
+
+    const context = buildDashboardPageSource(dashboard);
+
+    expect(context.variables).toEqual({ env: ['prod', 'dev'] });
+    expect(context.panels[0].variables).toBeUndefined();
   });
 
   it('keeps the open tab and auto-refresh in the link', () => {

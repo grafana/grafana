@@ -2,6 +2,7 @@ import { type DateTime } from '@grafana/data';
 import {
   getUrlState,
   isAdHocVariable,
+  LocalValueVariable,
   SceneGridRow,
   sceneGraph,
   SceneVariableSet,
@@ -112,6 +113,11 @@ function getSectionVariableValues(panel: VizPanel): DashboardPagePanel['variable
       continue;
     }
     for (const variable of set.state.variables) {
+      // A repeat keeps its current value as a local variable. The panel the repeat comes from stands for every
+      // value, so its first one must not narrow the dashboard's variable.
+      if (variable instanceof LocalValueVariable) {
+        continue;
+      }
       if (!seen.has(variable.state.name)) {
         seen.add(variable.state.name);
         variables.push(variable);
