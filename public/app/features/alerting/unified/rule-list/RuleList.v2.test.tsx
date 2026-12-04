@@ -4,7 +4,7 @@ import { byRole, byTestId } from 'testing-library-selector';
 
 import { OrgRole } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { setPluginComponentsHook, setPluginLinksHook, setReturnToPreviousHook } from '@grafana/runtime';
+import { config, setPluginComponentsHook, setPluginLinksHook, setReturnToPreviousHook } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -13,6 +13,7 @@ import { setupMswServer } from '../mockApi';
 import { grantUserPermissions, grantUserRole, mockDataSource } from '../mocks';
 import { setGrafanaRuleGroupExportResolver } from '../mocks/server/configure';
 import { alertingFactory } from '../mocks/server/db';
+import { addAlertRulesTab } from '../navigation/extensions';
 import { type RulesFilter } from '../search/rulesSearchParser';
 import { setupDataSources } from '../testSetup/datasources';
 import { setupPrometheusAlertingPlugin } from '../testSetup/prometheusAlertingPlugin';
@@ -80,6 +81,74 @@ const IMPORT_WIZARD_FLAGS = {
 
 alertingFactory.dataSource.build({ name: 'Mimir', uid: 'mimir' });
 alertingFactory.dataSource.build({ name: 'Prometheus', uid: 'prometheus' });
+
+describe('Alert Optimizer banner', () => {
+  const banner = byRole('status', { name: 'Alert Optimizer is now available to try in preview' });
+  const openButton = byRole('link', { name: 'Try Alert Optimizer' });
+  const dismissedKey = `grafana.alerting.alert_optimizer_banner.dismissed-org-${config.bootData.user.orgId}`;
+  const otherOrgDismissedKey = `grafana.alerting.alert_optimizer_banner.dismissed-org-${config.bootData.user.orgId + 1}`;
+  const originalAppSubUrl = config.appSubUrl;
+  let unregisterTab: () => void;
+
+  beforeEach(() => {
+    unregisterTab = addAlertRulesTab({
+      id: 'alert-rules-quality',
+      text: 'Alert quality',
+      url: '/alerting/list/quality',
+    });
+    localStorage.removeItem(dismissedKey);
+    localStorage.removeItem(otherOrgDismissedKey);
+  });
+
+  afterEach(() => {
+    unregisterTab();
+    localStorage.removeItem(dismissedKey);
+    localStorage.removeItem(otherOrgDismissedKey);
+    config.appSubUrl = originalAppSubUrl;
+  });
+
+  it.each(['', '/grafana'])('links to Alert quality with app subpath "%s"', async (appSubUrl) => {
+    config.appSubUrl = appSubUrl;
+    render(<RuleListPage />);
+
+    expect(await openButton.find()).toHaveAttribute('href', `${appSubUrl}/alerting/list/quality`);
+    expect(banner.get()).toHaveTextContent(
+      'Reduce alert noise: fix noisy rules and add missing labels and annotations for more actionable notifications. ' +
+        'Enforce label and annotation requirements by team or globally to keep future rules compliant.'
+    );
+  });
+
+  it('does not advertise Alert Optimizer when only an unrelated tab is available', async () => {
+    unregisterTab();
+    unregisterTab = addAlertRulesTab({ id: 'other-tab', text: 'Other tab', url: '/alerting/list/other' });
+    render(<RuleListPage />);
+
+    expect(await ui.groupedView.find()).toBeInTheDocument();
+    expect(openButton.query()).not.toBeInTheDocument();
+  });
+
+  it('persists dismissal across page mounts', async () => {
+    const { user, unmount } = render(<RuleListPage />);
+
+    expect(await openButton.find()).toBeInTheDocument();
+    await user.click(byRole('button', { name: 'Close alert' }).get(banner.get()));
+
+    expect(localStorage.getItem(dismissedKey)).toBe('true');
+    expect(banner.query()).not.toBeInTheDocument();
+    unmount();
+    render(<RuleListPage />);
+
+    expect(await ui.groupedView.find()).toBeInTheDocument();
+    expect(openButton.query()).not.toBeInTheDocument();
+  });
+
+  it('does not share dismissal between organizations', async () => {
+    localStorage.setItem(otherOrgDismissedKey, 'true');
+    render(<RuleListPage />);
+
+    expect(await openButton.find()).toBeInTheDocument();
+  });
+});
 
 describe('RuleListPage v2', () => {
   it('should show grouped view by default', async () => {
