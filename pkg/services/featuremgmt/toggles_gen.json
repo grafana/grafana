@@ -995,7 +995,8 @@
       "metadata": {
         "name": "alertmanagerRemotePrimary",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2023-10-30T16:27:08Z"
+        "creationTimestamp": "2023-10-30T16:27:08Z",
+        "deletionTimestamp": "2026-12-04T23:09:12Z"
       },
       "spec": {
         "description": "Enable Grafana to have a remote Alertmanager instance as the primary Alertmanager.",
