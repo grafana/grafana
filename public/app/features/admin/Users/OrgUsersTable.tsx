@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { type OrgRole } from '@grafana/data';
 import { selectors as e2eSelectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
+import { useFlagRolePickerDrawer } from '@grafana/runtime/internal';
 import {
   Avatar,
   Box,
@@ -68,6 +68,7 @@ export const OrgUsersTable = ({
   totalPages,
   rolesLoading,
 }: Props) => {
+  const isRolePickerDrawerEnabled = useFlagRolePickerDrawer();
   const [userToRemove, setUserToRemove] = useState<OrgUser | null>(null);
   const [roleOptions, setRoleOptions] = useState<Role[]>([]);
 
@@ -149,7 +150,7 @@ export const OrgUsersTable = ({
             }
           };
 
-          if (config.featureToggles.rolePickerDrawer) {
+          if (isRolePickerDrawerEnabled) {
             return <RolePickerBadges disabled={basicRoleDisabled} user={original} />;
           }
 
@@ -254,7 +255,7 @@ export const OrgUsersTable = ({
         },
       },
     ],
-    [rolesLoading, orgId, roleOptions, onUserRolesChange, onRoleChange]
+    [rolesLoading, orgId, roleOptions, onUserRolesChange, onRoleChange, isRolePickerDrawerEnabled]
   );
 
   return (

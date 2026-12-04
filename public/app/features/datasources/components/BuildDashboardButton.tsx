@@ -4,6 +4,7 @@ import { locationUtil, type DataSourceSettings, type GrafanaTheme2 } from '@graf
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
+import { useFlagSuggestedDashboards } from '@grafana/runtime/internal';
 import { Button, type ComponentSize, Dropdown, Icon, LinkButton, Menu, useStyles2 } from '@grafana/ui';
 import { createWarningNotification } from 'app/core/copy/appNotification';
 import { notifyApp } from 'app/core/reducers/appNotification';
@@ -28,12 +29,13 @@ export const BuildDashboardButton = ({ dataSource, size, fill, context }: BuildD
   const dispatch = useDispatch();
   const styles = useStyles2(getStyles);
   const isMobileEditDeprecated = useIsMobileEditDeprecated();
+  const isSuggestedDashboardsEnabled = useFlagSuggestedDashboards();
 
   if (isMobileEditDeprecated) {
     return null;
   }
 
-  if (!config.featureToggles.suggestedDashboards) {
+  if (!isSuggestedDashboardsEnabled) {
     return (
       <LinkButton
         size={size}

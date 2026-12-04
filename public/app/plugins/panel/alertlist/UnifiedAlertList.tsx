@@ -4,7 +4,8 @@ import { useEffectOnce, useToggle } from 'react-use';
 
 import { type PanelProps } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { config, TimeRangeUpdatedEvent } from '@grafana/runtime';
+import { TimeRangeUpdatedEvent } from '@grafana/runtime';
+import { useFlagAlertingAlertListPanelEnhancements } from '@grafana/runtime/internal';
 import {
   Alert,
   BigValue,
@@ -314,7 +315,7 @@ function StatView({
   dashboardUid?: string;
   styles: ReturnType<typeof getStyles>;
 }) {
-  const enhancementsEnabled = Boolean(config.featureToggles.alertingAlertListPanelEnhancements);
+  const enhancementsEnabled = useFlagAlertingAlertListPanelEnhancements();
   const theme = useTheme2();
   // Grafana's rule list stops showing data source managed rules once the plugin is installed, so a
   // panel pointed at one of those data sources has to link into the plugin instead.

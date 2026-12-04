@@ -8,7 +8,7 @@ import {
   type DataQueryRequest,
   type Field,
 } from '@grafana/data';
-import { config } from '@grafana/runtime';
+import { useFlagDashboardTemplates } from '@grafana/runtime/internal';
 import { InlineField, Select, Alert, Input, InlineFieldRow, Stack, InlineLabel } from '@grafana/ui';
 import { getManagedChannelInfo } from 'app/features/live/info';
 
@@ -45,6 +45,7 @@ interface ChannelInfo {
 }
 
 export const QueryEditor = memo(function QueryEditor(props: Props) {
+  const isDashboardTemplatesEnabled = useFlagDashboardTemplates();
   const { datasource, onChange, onRunQuery } = props;
   const [channelInfo, setChannelInfo] = useState<ChannelInfo>({ channels: [], channelFields: {} });
   const [folders, setFolders] = useState<Array<SelectableValue<string>>>();
@@ -330,7 +331,7 @@ export const QueryEditor = memo(function QueryEditor(props: Props) {
           />
         </InlineField>
       </InlineFieldRow>
-      {queryType === GrafanaQueryType.RandomWalk && config.featureToggles.dashboardTemplates && renderRandomWalkQuery()}
+      {queryType === GrafanaQueryType.RandomWalk && isDashboardTemplatesEnabled && renderRandomWalkQuery()}
       {queryType === GrafanaQueryType.LiveMeasurements && renderMeasurementsQuery()}
       {queryType === GrafanaQueryType.List && renderListPublicFiles()}
       {queryType === GrafanaQueryType.Snapshot && renderSnapshotQuery()}

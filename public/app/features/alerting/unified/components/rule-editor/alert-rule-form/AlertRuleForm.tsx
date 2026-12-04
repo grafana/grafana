@@ -7,6 +7,7 @@ import { type GrafanaTheme2, store } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { config, locationService } from '@grafana/runtime';
+import { useFlagAlertingBacktesting } from '@grafana/runtime/internal';
 import { Alert, Button, Stack, useStyles2 } from '@grafana/ui';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -89,6 +90,7 @@ type Props = {
 
 export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => {
   const styles = useStyles2(getStyles);
+  const isBacktestingEnabled = useFlagAlertingBacktesting();
   const notifyApp = useAppNotification();
   const dispatch = useDispatch();
 
@@ -344,7 +346,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
                 </Button>
               )}
 
-              {config.featureToggles.alertingBacktesting && <BacktestDropdownButton ruleDefinition={watch()} />}
+              {isBacktestingEnabled && <BacktestDropdownButton ruleDefinition={watch()} />}
             </Stack>
           </Stack>
         </div>

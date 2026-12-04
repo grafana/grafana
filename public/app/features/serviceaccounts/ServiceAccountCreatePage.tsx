@@ -3,7 +3,8 @@ import { FormProvider, useForm } from 'react-hook-form';
 
 import { OrgRole } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { config, getBackendSrv, locationService } from '@grafana/runtime';
+import { getBackendSrv, locationService } from '@grafana/runtime';
+import { useFlagRolePickerDrawer } from '@grafana/runtime/internal';
 import { Button, Input, Field, FieldSet } from '@grafana/ui';
 import { Form } from 'app/core/components/Form/Form';
 import { Page } from 'app/core/components/Page/Page';
@@ -41,6 +42,7 @@ const defaultServiceAccount = {
 };
 
 export const ServiceAccountCreatePage = ({}: Props): JSX.Element => {
+  const isRolePickerDrawerEnabled = useFlagRolePickerDrawer();
   const [roleOptions, setRoleOptions] = useState<Role[]>([]);
   const [pendingRoles, setPendingRoles] = useState<Role[]>([]);
 
@@ -126,7 +128,7 @@ export const ServiceAccountCreatePage = ({}: Props): JSX.Element => {
       pageNav={{ text: t('service-account-create-page.page-nav.label', 'Create service account') }}
     >
       <Page.Contents>
-        {config.featureToggles.rolePickerDrawer && (
+        {isRolePickerDrawerEnabled && (
           <FormProvider {...methods}>
             <form>
               <FieldSet>
@@ -152,7 +154,7 @@ export const ServiceAccountCreatePage = ({}: Props): JSX.Element => {
             </form>
           </FormProvider>
         )}
-        {!config.featureToggles.rolePickerDrawer && (
+        {!isRolePickerDrawerEnabled && (
           <Form onSubmit={onSubmit} validateOn="onSubmit">
             {({ register, errors }) => {
               return (

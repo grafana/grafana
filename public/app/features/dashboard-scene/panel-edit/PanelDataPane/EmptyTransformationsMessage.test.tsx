@@ -1,9 +1,11 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { act, render, screen, waitFor } from 'test/test-utils';
 
 import { type DataSourceInstanceSettings, standardTransformersRegistry } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { getDataSourceInstanceSettings } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import config from 'app/core/config';
 import { getStandardTransformers } from 'app/features/transformers/standardTransformers';
 
@@ -20,6 +22,10 @@ const mockGetDataSourceInstanceSettings = getDataSourceInstanceSettings as jest.
   typeof getDataSourceInstanceSettings
 >;
 
+beforeEach(() => {
+  setTestFlags({});
+});
+
 describe('EmptyTransformationsMessage', () => {
   standardTransformersRegistry.setInit(getStandardTransformers);
 
@@ -32,7 +38,7 @@ describe('EmptyTransformationsMessage', () => {
 
     // Set up feature toggles
     config.featureToggles = config.featureToggles || {};
-    config.featureToggles.transformationsEmptyPlaceholder = false;
+    setTestFlags({ [FlagKeys.TransformationsEmptyPlaceholder]: false });
     config.featureToggles.sqlExpressions = true;
   });
 
@@ -57,7 +63,7 @@ describe('EmptyTransformationsMessage', () => {
 
   describe('EmptyTransformationsMessage (new UI)', () => {
     beforeEach(() => {
-      config.featureToggles.transformationsEmptyPlaceholder = true;
+      setTestFlags({ [FlagKeys.TransformationsEmptyPlaceholder]: true });
 
       mockGetDataSourceInstanceSettings.mockResolvedValue({
         uid: MOCK_DATA_SOURCE_UID,
