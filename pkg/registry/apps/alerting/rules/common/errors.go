@@ -12,7 +12,7 @@ import (
 	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 )
 
-// CauseTypeRuleQualityPolicyViolation is the type of a cause that carries one rule that does not meet an alert rule quality policy.
+// CauseTypeRuleQualityPolicyViolation is used when a rule does not meet an alert rule quality policy.
 // Its message is the JSON of the ngmodels.RuleRejectionDetail.
 const CauseTypeRuleQualityPolicyViolation metav1.CauseType = "RuleQualityPolicyViolation"
 
