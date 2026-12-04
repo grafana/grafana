@@ -9,10 +9,8 @@ import (
 // resolve a path against.
 var ErrUnknownFolder = errors.New("destination folder does not exist")
 
-// ErrFolderConflict is returned when a directory's UID names a folder that is
-// not that directory's folder: it has another owner, another path or another
-// parent. A write to the directory would be refused on that folder or would
-// move it, and the change set has no change for either.
+// ErrFolderConflict is returned when a directory's UID names a folder that
+// another manager owns, or that nobody manages.
 var ErrFolderConflict = errors.New("folder does not match its directory")
 
 // MissingFolder is a directory on a path that has no folder yet. Writing a
@@ -39,9 +37,10 @@ type LocationResolver interface {
 	// yet, top first: writing filePath creates them, so the caller adds a
 	// folder create for each.
 	//
-	// A directory with a folder is ProvenanceObserved. A directory without one
-	// is given as the nearest folder above it, ProvenanceResolved with
-	// Ancestor set. A directory whose UID names another folder is
-	// ErrFolderConflict.
+	// A directory with a folder is ProvenanceObserved, at the folder's stored
+	// location, and the directories above it are not returned as missing. A
+	// directory without one is given as the nearest folder above it,
+	// ProvenanceResolved with Ancestor set. A directory whose UID names a
+	// folder the source does not own is ErrFolderConflict.
 	ResolvePath(ctx context.Context, filePath string) (Location, []MissingFolder, error)
 }

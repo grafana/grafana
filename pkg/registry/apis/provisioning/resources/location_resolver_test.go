@@ -292,11 +292,6 @@ func TestResolvePathMissingFolders(t *testing.T) {
 	})
 }
 
-// A folder with a directory's UID is that directory's folder only when it is
-// this repository's folder for that path, in the parent directory's folder,
-// and the directory is on the configured branch. Any other folder with that
-// UID on a directory of the branch is ErrFolderConflict; off the branch the
-// directory gets a new UID, so the folder plays no part.
 func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 	others := map[string]func(t *testing.T, tt *resolverTest) *unstructured.Unstructured{
 		"folder of another repository": func(t *testing.T, _ *resolverTest) *unstructured.Unstructured {
@@ -307,12 +302,6 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 		},
 		"unmanaged folder": func(t *testing.T, _ *resolverTest) *unstructured.Unstructured {
 			return folderManagedBy(t, newUID, "team/new/", nil)
-		},
-		"folder of this repository for another path": func(t *testing.T, tt *resolverTest) *unstructured.Unstructured {
-			return inFolder(t, newManagedAncestorFolder(t, tt.cfg, newUID, "team/old/"), teamUID)
-		},
-		"folder of this repository in another parent": func(t *testing.T, tt *resolverTest) *unstructured.Unstructured {
-			return inFolder(t, newManagedAncestorFolder(t, tt.cfg, newUID, "team/new/"), "other")
 		},
 	}
 	for name, folder := range others {
@@ -328,12 +317,45 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 		})
 	}
 
+	relocated := map[string]func(t *testing.T, tt *resolverTest) *unstructured.Unstructured{
+		"folder of this repository for another path": func(t *testing.T, tt *resolverTest) *unstructured.Unstructured {
+			return inFolder(t, newManagedAncestorFolder(t, tt.cfg, newUID, "team/old/"), teamUID)
+		},
+		"folder of this repository in another parent": func(t *testing.T, tt *resolverTest) *unstructured.Unstructured {
+			return inFolder(t, newManagedAncestorFolder(t, tt.cfg, newUID, "team/new/"), "other")
+		},
+	}
+	for name, folder := range relocated {
+		t.Run(name+" is the directory's folder", func(t *testing.T) {
+			tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
+			tt.synced(t, teamUID, "team/")
+			tt.folders.folders[newUID] = folder(t, tt)
+
+			loc, missing, err := tt.resolve(t, "team/new/dash.json")
+			require.NoError(t, err)
+			require.Equal(t, observedAt(newUID), loc)
+			require.Empty(t, missing)
+		})
+	}
+
 	t.Run("folder of this repository below a directory that is not synced", func(t *testing.T) {
 		tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
-		tt.folders.folders[newUID] = inFolder(t, newManagedAncestorFolder(t, tt.cfg, newUID, "team/new/"), teamUID)
+		tt.folders.folders[newUID] = inFolder(t, newManagedAncestorFolder(t, tt.cfg, newUID, "team/old/"), "")
 
-		_, _, err := tt.resolve(t, "team/new/dash.json")
-		require.ErrorIs(t, err, authz.ErrFolderConflict)
+		loc, missing, err := tt.resolve(t, "team/new/dash.json")
+		require.NoError(t, err)
+		require.Equal(t, observedAt(newUID), loc)
+		require.Empty(t, missing)
+	})
+
+	t.Run("directory without a folder below a folder of this repository at another path", func(t *testing.T) {
+		tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
+		tt.folders.folders[newUID] = inFolder(t, newManagedAncestorFolder(t, tt.cfg, newUID, "team/old/"), "")
+
+		loc, missing, err := tt.resolve(t, "team/new/sub/dash.json")
+		require.NoError(t, err)
+		require.Equal(t, inMissingFolder(newUID), loc)
+		require.Equal(t, []authz.MissingFolder{{Dir: "team/new/sub/", UID: subUID, To: observedAt(newUID)}}, missing)
 	})
 
 	t.Run("folder of this repository for a directory that is not on the branch", func(t *testing.T) {
