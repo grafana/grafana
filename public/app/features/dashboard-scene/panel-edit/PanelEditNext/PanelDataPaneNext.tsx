@@ -101,10 +101,10 @@ function getUniformDatasource(queries: DataQuery[]): DataSourceRef | undefined {
 
 function getPanelDatasourceUpdate(
   queries: DataQuery[],
-  currentDatasource: DataSourceRef | undefined,
+  panelDatasource: DataSourceRef | undefined,
   inheritedDatasource: DataSourceRef | undefined
 ): { queries: DataQuery[]; datasource: DataSourceRef } | undefined {
-  if (currentDatasource?.uid === MIXED_DATASOURCE_NAME) {
+  if (panelDatasource?.uid === MIXED_DATASOURCE_NAME) {
     const datasource = getUniformDatasource(queries);
     return datasource && { queries, datasource };
   }
@@ -112,9 +112,9 @@ function getPanelDatasourceUpdate(
   const uids = new Set(
     queries
       .filter((query) => !isExpressionReference(query.datasource))
-      .map((query) => query.datasource?.uid ?? currentDatasource?.uid)
+      .map((query) => query.datasource?.uid ?? inheritedDatasource?.uid)
   );
-  if (uids.size === 0 || (uids.size === 1 && uids.has(currentDatasource?.uid))) {
+  if (uids.size === 0 || (uids.size === 1 && uids.has(inheritedDatasource?.uid))) {
     return undefined;
   }
 
@@ -347,10 +347,13 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
     previousQueries: DataQuery[]
   ) {
     const panelDatasource = queryRunner.state.datasource;
+    const firstDatasource = previousQueries.find(
+      (query) => query.datasource !== null && !isExpressionReference(query.datasource)
+    )?.datasource;
     const update = getPanelDatasourceUpdate(
       queries,
-      panelDatasource ?? previousQueries[0]?.datasource ?? undefined,
-      panelDatasource ?? this.state.defaultDatasourceRef
+      panelDatasource,
+      panelDatasource ?? firstDatasource ?? this.state.defaultDatasourceRef
     );
     setQueryRunnerQueries(queryRunner, update?.queries ?? queries, update && { datasource: update.datasource });
   }
@@ -390,10 +393,7 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
     const { datasource, dsSettings } = this.state;
     const currentQueries = queryRunner.state.queries;
     const callerDatasource = query?.datasource ?? undefined;
-    const defaultQuery =
-      !callerDatasource || callerDatasource.uid === dsSettings?.uid
-        ? datasource?.getDefaultQuery?.(CoreApp.PanelEditor)
-        : undefined;
+    const defaultQuery = callerDatasource ? undefined : datasource?.getDefaultQuery?.(CoreApp.PanelEditor);
 
     // Build new query with defaults.
     const newQuery: Partial<DataQuery> = {

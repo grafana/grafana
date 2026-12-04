@@ -163,16 +163,16 @@ flowchart TD
 
 Saved queries (Add saved query and Replace), queries a plugin adds through `onAddQuery`, and anything else that hands over a query with a datasource can bring one that isn't the panel's. A non-Mixed `SceneQueryRunner` sends every non-expression query to the panel datasource, whatever the query says, so the panel datasource has to follow the queries:
 
-| Datasources the queries use afterwards | Panel datasource                                                       |
-| -------------------------------------- | ---------------------------------------------------------------------- |
-| Only the panel's one                   | Unchanged                                                              |
-| One other datasource                   | That datasource                                                        |
-| More than one                          | `-- Mixed --`, orphans get the datasource they inherited, as in Flow 3 |
-| Panel was Mixed, now only one          | That datasource                                                        |
+| Datasources the queries use afterwards | Panel datasource                                               |
+| -------------------------------------- | -------------------------------------------------------------- |
+| Only the panel's one                   | Unchanged                                                      |
+| One other datasource                   | That datasource                                                |
+| More than one                          | `-- Mixed --`, orphans get the datasource they were running on |
+| Panel was Mixed, now only one          | That datasource                                                |
 
-Expressions don't count. On a panel without its own datasource, the panel's one is the first query's datasource, since that is what the runner falls back to. Queries and the panel datasource go out in a single `setState`, so the subscription reloads the datasource once.
+Expressions don't count. On a panel without its own datasource, the panel's one is what the runner falls back to: the datasource of the first query that isn't an expression and doesn't have a `null` ref, or the default when that query has none. Orphans run on it too, so that's the datasource they get when the panel goes Mixed. Queries and the panel datasource go out in a single `setState`, so the subscription reloads the datasource once.
 
-This only runs when `addQuery` gets a query that names a datasource, or when `updateSelectedQuery` changes a query's datasource. Typing, blank queries and expressions leave the panel datasource alone, and the panel datasource's `getDefaultQuery()` is only merged into queries that use it.
+This only runs when `addQuery` gets a query that names a datasource, or when `updateSelectedQuery` changes a query's datasource. Typing, blank queries and expressions leave the panel datasource alone. The panel datasource's `getDefaultQuery()` only goes into new blank queries, a query that comes with its own datasource is added as it is.
 
 ---
 
