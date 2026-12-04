@@ -13,20 +13,17 @@ var ErrUnknownFolder = errors.New("destination folder does not exist")
 // another manager owns, or that nobody manages.
 var ErrFolderConflict = errors.New("folder does not match its directory")
 
-// MissingFolder is a directory on a path that has no folder yet. Writing a
-// file below it creates the folder.
+// MissingFolder is a directory on a path that has no folder yet.
 type MissingFolder struct {
 	// Dir is the directory, with a trailing slash.
 	Dir string
-	// UID is the UID the resolver computes for Dir. The write may give the new
-	// folder another one.
+	// UID is the UID the resolver computes for Dir.
 	UID string
 	// To is the location of the parent directory, where the folder is created.
 	To Location
 }
 
-// LocationResolver returns the destination of a change, read from Grafana
-// storage or from a trusted source; never from the request itself.
+// LocationResolver returns the destination of a change.
 //
 // Only folder-scoped kinds use it. Callers give the destination of any other
 // kind as Location{Provenance: ProvenanceObserved}.
@@ -34,8 +31,7 @@ type LocationResolver interface {
 	// ResolvePath returns the location of the directory that holds filePath, a
 	// file or a directory with a trailing slash, in the source the resolver
 	// reads. It also returns the directories on that path that have no folder
-	// yet, top first: writing filePath creates them, so the caller adds a
-	// folder create for each.
+	// yet, top first.
 	//
 	// A directory with a folder is ProvenanceObserved, at the folder's stored
 	// location, and the directories above it are not returned as missing. A

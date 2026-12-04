@@ -16,8 +16,8 @@ import (
 )
 
 // LocationResolver resolves the destinations of a repository's changes from
-// the repository's configured branch and from Grafana storage. It never reads
-// the ref of a request. Use one SetResolver per change set, from ForSet.
+// the repository's configured branch and from Grafana storage. Use one
+// SetResolver per change set, from ForSet.
 type LocationResolver struct {
 	reader  repository.Reader
 	clients ResourceClients
@@ -33,9 +33,9 @@ func (r *LocationResolver) ForSet() *SetResolver {
 	return &SetResolver{reader: r.reader, clients: r.clients, known: map[string]dirFolder{}}
 }
 
-// SetResolver maps each directory to its folder as sync does: the repository
-// root to RootFolder, any other directory to the UID in its _folder.json, or to
-// the hash of its path.
+// SetResolver maps each directory to its folder: the repository root to
+// RootFolder, any other directory to the UID in its _folder.json, or to the
+// hash of its path.
 //
 // A directory has a folder only when the directory is on the configured
 // branch and its UID names one of this repository's folders, wherever storage
