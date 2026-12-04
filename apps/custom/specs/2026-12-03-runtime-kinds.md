@@ -102,7 +102,7 @@ follow-up.
 
 A CustomAPI owned by a plugin (`spec.plugin`) can have admission hooks on its kinds, and CustomRoutes,
 which the router sends to that plugin. See
-[`pkg/router/specs/2026-12-04-custom-api-plugin-delegation.md`](../../../pkg/router/specs/2026-12-04-custom-api-plugin-delegation.md).
+[`2026-12-04-plugin-delegation.md`](2026-12-04-plugin-delegation.md).
 
 ## Manifest builder (`apps/custom/pkg/manifests`)
 

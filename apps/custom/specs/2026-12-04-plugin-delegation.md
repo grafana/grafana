@@ -5,6 +5,7 @@ Status: built in middleware mode. The standalone router and Grafana Cloud are fo
 ## Context
 
 `[router] custom_apis_enabled` makes the router serve two things:
+
 - `custom.grafana.app`, which holds the definitions;
 - the runtime groups those definitions declare, named `<api>.<namespace>.x.grafana.app`.
 
@@ -14,13 +15,14 @@ A plugin can now own a CustomAPI. The router then sends the API's admission hook
 
 ## Model
 
-| Object | New fields | Meaning |
-| --- | --- | --- |
-| `CustomAPI` | `spec.plugin` | The ID of the plugin that owns the API. Fixed once created. |
-| `CustomKind` | `spec.admission.validation`, `spec.admission.mutation` | The operations (`CREATE`, `UPDATE`, `DELETE`) the plugin validates or mutates for the kind's objects. |
+| Object                   | New fields                                              | Meaning                                                                                                                                                             |
+| ------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CustomAPI`              | `spec.plugin`                                           | The ID of the plugin that owns the API. Fixed once created.                                                                                                         |
+| `CustomKind`             | `spec.admission.validation`, `spec.admission.mutation`  | The operations (`CREATE`, `UPDATE`, `DELETE`) the plugin validates or mutates for the kind's objects.                                                               |
 | `CustomRoute` (new kind) | `spec.api`, `spec.path`, `spec.methods`, `spec.summary` | A route in the API's group, relative to `namespaces/{namespace}/`. A path of the form `<resource>/{name}/<subresource>` is a subresource of one of the API's kinds. |
 
 `manifests.BuildAPIs` builds each runtime group's manifest from the stored definitions, along with the API's plugin ID:
+
 - Kind admission becomes the kind's `Admission` capabilities.
 - Each CustomRoute becomes a path in the version's `openapi` section, with one operation per method.
 - Routes are checked by the same app-sdk `routes` rules the router serves them by.
@@ -44,18 +46,21 @@ The router's `definitionsCaller` identifies the caller, and `pluginServiceIdenti
 ## Serving
 
 `storedCustomAPIs.backend` builds a delegated API's group under the plugin's ID:
+
 - Its admission reviews and routes go to the plugin's v3 client, with tokens whose audience is the plugin ID.
 - Requests are still recorded under the `custom` `plugin_id` metric label.
 - Objects are still stored through `customAPIStore`.
 - Requests are still authorized by basic role through `authorizeCustomAPI`. A route is a resource request: viewers call `GET`, and editors call the write methods.
 
 `PluginDependencies.CustomAPIDelegates` resolves a plugin ID to its clients:
+
 - **Grafana:** `ProvideRoutesLoader` sets it to the plugin store's lazy v3 client, the same client local app plugins use.
 - **Standalone router:** it has none yet. A delegated group's objects are still read from storage, but its hooks and routes answer 503. So no write skips a hook.
 
 ## Test
 
 `TestIntegrationCustomAPIPluginDelegation` in `pkg/tests/apis/custom` runs the whole flow in middleware mode.
+
 - A fake plugin is registered in the running server and served over in-process gRPC (`v3.NewInProcessClient`). It calls Grafana with access tokens signed by a test JWKS.
 - The test checks the following:
   - The ownership rules above.
