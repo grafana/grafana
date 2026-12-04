@@ -152,7 +152,7 @@ func newShadowTest(t *testing.T, allow bool) *shadowTest {
 }
 
 func (tt *shadowTest) shadow(timeout time.Duration) *ChangeSetShadow {
-	return NewChangeSetShadow(authz.NewAuthorizer(tt.client, nil), tt.producer(), tt.metrics, timeout)
+	return NewChangeSetShadow(authz.NewAuthorizer(tt.client, nil), tt.producerOn("", nil), tt.metrics, timeout)
 }
 
 func (tt *shadowTest) decisions(op ChangeSetOperation, current, changeSet string) float64 {
