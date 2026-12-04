@@ -306,6 +306,20 @@ func TestSubQueryConnectChunkedPreStreamErrors(t *testing.T) {
 		require.Equal(t, "request timed out", apiStatus.Message)
 	})
 
+	t.Run("wrapped gRPC deadline exceeded before first chunk on live context returns 504 Timeout status", func(t *testing.T) {
+		recorder, responder := executeChunkedSubQuery(t, true, func(ctx context.Context, _ *backend.QueryChunkedDataRequest, _ backend.ChunkedDataWriter) error {
+			return handleChunkedClientError(ctx, grpcstatus.Error(grpccodes.DeadlineExceeded, "secret deadline detail"))
+		})
+
+		require.Empty(t, recorder.Body.String())
+		require.Empty(t, recorder.Header().Get("Content-Type"))
+		apiStatus := responsewriters.ErrorToAPIStatus(responder.err)
+		require.Equal(t, int32(http.StatusGatewayTimeout), apiStatus.Code)
+		require.Equal(t, metav1.StatusReasonTimeout, apiStatus.Reason)
+		require.Equal(t, "request timed out", apiStatus.Message)
+		require.NotContains(t, apiStatus.Message, "secret deadline detail")
+	})
+
 	t.Run("context canceled before first chunk emits per-query 499 JSONL lines", func(t *testing.T) {
 		recorder, responder := executeChunkedSubQuery(t, true, func(ctx context.Context, _ *backend.QueryChunkedDataRequest, _ backend.ChunkedDataWriter) error {
 			return handleChunkedClientError(ctx, context.Canceled)
@@ -461,6 +475,16 @@ func TestSubQueryConnectChunkedMidStreamStatusLine(t *testing.T) {
 			wantReason:     metav1.StatusReasonTimeout,
 			wantMsgContain: "request timed out",
 			wantMsgExclude: "rpc error",
+		},
+		{
+			name: "live request context with manager-wrapped gRPC deadline error produces 504 Timeout",
+			errFn: func(ctx context.Context, _ backend.ChunkedDataWriter) error {
+				return handleChunkedClientError(ctx, grpcstatus.Error(grpccodes.DeadlineExceeded, "stream terminated by RST_STREAM"))
+			},
+			wantCode:       http.StatusGatewayTimeout,
+			wantReason:     metav1.StatusReasonTimeout,
+			wantMsgContain: "request timed out",
+			wantMsgExclude: "RST_STREAM",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

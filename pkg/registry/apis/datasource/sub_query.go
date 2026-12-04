@@ -7,6 +7,8 @@ import (
 	"net/http"
 
 	"go.opentelemetry.io/otel/attribute"
+	grpccodes "google.golang.org/grpc/codes"
+	grpcstatus "google.golang.org/grpc/status"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -155,7 +157,7 @@ func (r *subQueryREST) Connect(ctx context.Context, name string, opts runtime.Ob
 				}
 
 				// Unify chunked request timeouts to 504 Timeout both pre-stream and mid-stream.
-				if errors.Is(err, context.DeadlineExceeded) || errors.Is(callCtx.Err(), context.DeadlineExceeded) {
+				if isChunkedDeadlineExceeded(callCtx, err) {
 					w.Header().Del("Content-Type")
 					responder.Error(&k8serrors.StatusError{ErrStatus: *chunkedErrorStatus(callCtx, err)})
 					return
@@ -273,6 +275,16 @@ func writeChunkedDownstreamErrors(ctx context.Context, w backend.ChunkedDataWrit
 	}
 }
 
+func isChunkedDeadlineExceeded(ctx context.Context, err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return true
+	}
+	if s, ok := grpcstatus.FromError(err); ok && s.Code() == grpccodes.DeadlineExceeded {
+		return true
+	}
+	return false
+}
+
 func chunkedErrorStatus(ctx context.Context, err error) *metav1.Status {
 	failure := func(code int32, reason metav1.StatusReason, msg string) *metav1.Status {
 		return &metav1.Status{
@@ -285,11 +297,11 @@ func chunkedErrorStatus(ctx context.Context, err error) *metav1.Status {
 	}
 	// Check context cancellation/deadlines before APIStatus unwrapping because the plugin manager
 	// client wraps timeouts in ErrPluginRequestFailureErrorBase (500) and gRPC deadline errors
-	// may not wrap context.DeadlineExceeded.
+	// do not wrap context.DeadlineExceeded (and may arrive slightly before ctx.Err() updates).
 	switch {
 	case errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled):
 		return failure(499, "", "request canceled")
-	case errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded):
+	case isChunkedDeadlineExceeded(ctx, err):
 		return failure(http.StatusGatewayTimeout, metav1.StatusReasonTimeout, "request timed out")
 	}
 	// ErrorToAPIStatus uses a non-unwrapping type switch, so unwrap any APIStatus error first
