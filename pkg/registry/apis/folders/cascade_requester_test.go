@@ -242,23 +242,28 @@ func TestCascadeFinalizerDeleteStrategy_AppliesTheRequesterDecision(t *testing.T
 	user := cascadeDeleteRequesterOf(requesterUser)
 	tests := []struct {
 		name   string
-		ctx    context.Context
+		record bool
+		who    *foldersv1.FolderCascadeDeleteRequester
 		before *foldersv1.FolderCascadeDeleteStatus
 		want   *foldersv1.FolderCascadeDeleteStatus
 	}{
-		{"no decision leaves the status alone", context.Background(), &foldersv1.FolderCascadeDeleteStatus{Requester: leftoverUser}, &foldersv1.FolderCascadeDeleteStatus{Requester: leftoverUser}},
-		{"records on a folder without a status", withCascadeRequesterOnDelete(context.Background(), user), nil, &foldersv1.FolderCascadeDeleteStatus{Requester: user}},
-		{"replaces a leftover", withCascadeRequesterOnDelete(context.Background(), user), &foldersv1.FolderCascadeDeleteStatus{Requester: leftoverUser}, &foldersv1.FolderCascadeDeleteStatus{Requester: user}},
-		{"nil clears the leftover and the empty status", withCascadeRequesterOnDelete(context.Background(), nil), &foldersv1.FolderCascadeDeleteStatus{Requester: leftoverUser}, nil},
-		{"nil keeps the rest of the status", withCascadeRequesterOnDelete(context.Background(), nil), &foldersv1.FolderCascadeDeleteStatus{Requester: leftoverUser, Errors: []string{"e"}}, &foldersv1.FolderCascadeDeleteStatus{Errors: []string{"e"}}},
-		{"nil on a folder without a status adds none", withCascadeRequesterOnDelete(context.Background(), nil), nil, nil},
+		{"no decision leaves the status alone", false, nil, &foldersv1.FolderCascadeDeleteStatus{Requester: leftoverUser}, &foldersv1.FolderCascadeDeleteStatus{Requester: leftoverUser}},
+		{"records on a folder without a status", true, user, nil, &foldersv1.FolderCascadeDeleteStatus{Requester: user}},
+		{"replaces a leftover", true, user, &foldersv1.FolderCascadeDeleteStatus{Requester: leftoverUser}, &foldersv1.FolderCascadeDeleteStatus{Requester: user}},
+		{"nil clears the leftover and the empty status", true, nil, &foldersv1.FolderCascadeDeleteStatus{Requester: leftoverUser}, nil},
+		{"nil keeps the rest of the status", true, nil, &foldersv1.FolderCascadeDeleteStatus{Requester: leftoverUser, Errors: []string{"e"}}, &foldersv1.FolderCascadeDeleteStatus{Errors: []string{"e"}}},
+		{"nil on a folder without a status adds none", true, nil, nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFolder("root")
 			f.Status.CascadeDelete = tt.before
 
-			cascadeFinalizerDeleteStrategy{}.CheckGracefulDelete(tt.ctx, f, nil)
+			ctx := t.Context()
+			if tt.record {
+				ctx = withCascadeRequesterOnDelete(ctx, tt.who)
+			}
+			cascadeFinalizerDeleteStrategy{}.CheckGracefulDelete(ctx, f, nil)
 			require.Equal(t, tt.want, f.Status.CascadeDelete)
 		})
 	}
