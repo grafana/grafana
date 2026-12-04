@@ -952,9 +952,6 @@ importers:
       core-js:
         specifier: 3.51.0
         version: 3.51.0
-      crashme:
-        specifier: 0.0.15
-        version: 0.0.15
       css-loader:
         specifier: 7.1.5
         version: 7.1.5(@rspack/core@2.2.4(@swc/helpers@0.5.17))(webpack@5.105.0)
@@ -2019,8 +2016,8 @@ importers:
         specifier: 5.0.2
         version: 5.0.2(eslint@9.32.0(jiti@2.7.0)(supports-color@7.2.0))(webpack@5.105.0)
       fork-ts-checker-webpack-plugin:
-        specifier: 9.2.0
-        version: 9.2.0(typescript@6.0.2)(webpack@5.105.0)
+        specifier: 9.2.3
+        version: 9.2.3(typescript@6.0.2)(webpack@5.105.0)
       identity-obj-proxy:
         specifier: ^3.0.0
         version: 3.0.0
@@ -8975,9 +8972,6 @@ packages:
       typescript:
         optional: true
 
-  crashme@0.0.15:
-    resolution: {integrity: sha512-oTgz8mil5EImzsM1srZ6ekrLjSgMKwYuEFOoS1LuDeM6QqqOhtkL6bFtfLV99tf47niTVRVUd/Jd0vXcqxcQkQ==}
-
   create-jest@29.7.0:
     resolution: {integrity: sha512-Adz2bdH0Vq3F53KEMJOoftQFutWCukm6J24wbPWRO4k1kMY7gS7ds/uoJkNuV8wDCtWWnuwGcJwpWcih+zEW1Q==}
     engines: {node: ^14.15.0 || ^16.10.0 || >=18.0.0}
@@ -10261,8 +10255,8 @@ packages:
     resolution: {integrity: sha512-gIXjKqtFuWEgzFRJA9WCQeSJLZDjgJUOMCMzxtvFq/37KojM1BFGufqsCy0r4qSQmYLsZYMeyRqzIWOMup03sw==}
     engines: {node: '>=14'}
 
-  fork-ts-checker-webpack-plugin@9.2.0:
-    resolution: {integrity: sha512-twjHKpPoZEpSN7+xDIrJgt7R4uOtUsZySNCYVrQH+rLFbp54f70L/rkMIy4h1IkshTjbpbUKEWHgVzStGqafTw==}
+  fork-ts-checker-webpack-plugin@9.2.3:
+    resolution: {integrity: sha512-MPG77ZesIa1w/Y4860V8zNYWKafNp6zygsa8JlBL1t/pLKSwSWYOi03Ltn9erPL6A+bSjVRijEnQL3lIFFvucA==}
     engines: {node: '>=14.21.3'}
     peerDependencies:
       typescript: '>3.6.0'
@@ -22374,8 +22368,6 @@ snapshots:
     optionalDependencies:
       typescript: 6.0.2
 
-  crashme@0.0.15: {}
-
   create-jest@29.7.0(@types/node@26.6.11)(babel-plugin-macros@3.1.0)(supports-color@7.2.0)(ts-node@10.9.2(@swc/core@1.13.3(@swc/helpers@0.5.17))(@types/node@26.6.11)(@typescript/typescript6@6.0.2)):
     dependencies:
       '@jest/types': 29.6.3
@@ -23928,7 +23920,7 @@ snapshots:
       cross-spawn: 7.0.6
       signal-exit: 4.1.0
 
-  fork-ts-checker-webpack-plugin@9.2.0(typescript@6.0.2)(webpack@5.105.0):
+  fork-ts-checker-webpack-plugin@9.2.3(typescript@6.0.2)(webpack@5.105.0):
     dependencies:
       '@babel/code-frame': 7.29.7
       chalk: 4.1.2

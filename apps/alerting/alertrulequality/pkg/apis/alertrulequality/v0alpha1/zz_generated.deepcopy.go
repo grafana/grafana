@@ -160,6 +160,11 @@ func (in *NonCompliantRuleList) DeepCopyInto(out *NonCompliantRuleList) {
 			(*in)[i].DeepCopyInto(&(*out)[i])
 		}
 	}
+	if in.ComplianceScore != nil {
+		in, out := &in.ComplianceScore, &out.ComplianceScore
+		*out = new(float64)
+		**out = **in
+	}
 	return
 }
 
