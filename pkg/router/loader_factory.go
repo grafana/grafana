@@ -54,11 +54,13 @@ func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps [
 			// A bad remote services config must not stop Grafana from starting;
 			// the base groups keep serving without the remote ones.
 			logging.DefaultLogger.Warn("router: remote services not mounted", "err", err)
-			return loader, nil
+		} else {
+			loader = remote
 		}
-		return remote, nil
 	}
-	return loader, nil
+	// Outermost, so ProvideService finds the runtime groups on the loader it
+	// is given.
+	return withCustomAPIs(context.Background(), cfg, deps.PluginDependencies, deps.ACService, loader)
 }
 
 // ProvideStandaloneRoutesLoader is ProvideRoutesLoader for the standalone
@@ -137,7 +139,6 @@ func ProvideCloudRoutesLoader(
 			LegacyStore:         settings.LegacyStore,
 			ReadOnly:            true,
 			AuthenticateV2:      true,
-			AccessChecker:       cloudSettingsAccessChecker(clients.LegacyAccess),
 			NamespaceAuthorizer: authorizer.AuthorizerFunc(cloudSettingsNamespaceAuthorizer),
 			Middleware: append([]backend.HandlerMiddleware{
 				clientmiddleware.NewTracingHeaderMiddleware(),

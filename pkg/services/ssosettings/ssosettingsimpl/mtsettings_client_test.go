@@ -33,7 +33,7 @@ func TestNamespacedSettingsClient_List(t *testing.T) {
 		svc := &fakeSettingService{}
 		client := &namespacedSettingsClient{svc: svc, namespace: "stacks-42"}
 
-		_, err := client.List(context.Background(), metav1.LabelSelector{})
+		_, err := client.List(t.Context(), metav1.LabelSelector{})
 
 		require.NoError(t, err)
 		require.Equal(t, "stacks-42", svc.gotNamespace)
@@ -45,7 +45,7 @@ func TestNamespacedSettingsClient_List(t *testing.T) {
 		client := &namespacedSettingsClient{svc: svc, namespace: "stacks-42"}
 		selector := metav1.LabelSelector{MatchLabels: map[string]string{"section": "auth.saml"}}
 
-		got, err := client.List(context.Background(), selector)
+		got, err := client.List(t.Context(), selector)
 
 		require.NoError(t, err)
 		require.Equal(t, want, got)
@@ -57,7 +57,7 @@ func TestNamespacedSettingsClient_List(t *testing.T) {
 		svc := &fakeSettingService{err: listErr}
 		client := &namespacedSettingsClient{svc: svc, namespace: "stacks-42"}
 
-		_, err := client.List(context.Background(), metav1.LabelSelector{})
+		_, err := client.List(t.Context(), metav1.LabelSelector{})
 
 		require.ErrorIs(t, err, listErr)
 	})

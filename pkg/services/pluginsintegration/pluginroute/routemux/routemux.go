@@ -69,7 +69,7 @@ func Wrap(group string, versions []Version, handlerFor HandlerFunc, next http.Ha
 	}))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !index.candidate(r.URL.Path) {
+		if !index.candidate(r.URL) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -94,8 +94,7 @@ var servedMethods = []string{
 // wildcard.
 func allowedMethods(mux *http.ServeMux, r *http.Request) []string {
 	var allowed []string
-	// A shallow copy is enough to look up a route, and this runs for every
-	// request the apiserver serves, so the headers are not cloned.
+	// Handler only looks up the route, so the probe can share headers and URL.
 	probe := *r
 	for _, method := range servedMethods {
 		probe.Method = method

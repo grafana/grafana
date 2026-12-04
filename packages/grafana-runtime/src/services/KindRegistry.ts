@@ -1,6 +1,6 @@
 import { upperFirst } from 'lodash';
 
-import { type IconName, type ThemeVizHue } from '@grafana/data';
+import { type IconName, type ThemeVizHue, type WithAccessControlMetadata } from '@grafana/data';
 
 export interface KindLabelOptions {
   /**
@@ -19,6 +19,18 @@ export interface KindLabelOptions {
  */
 export function kindLabel(translate: () => string): (options?: KindLabelOptions) => string {
   return ({ upperFirst: upper = true }: KindLabelOptions = {}) => (upper ? upperFirst(translate()) : translate());
+}
+
+/** What a caller knows about the object it wants to create. */
+export interface KindCreateRouteOptions {
+  /** The folder to create the object in. A kind whose create page takes no folder ignores it. */
+  folderUid?: string;
+  /**
+   * What the current user may do in that folder, as the `access` subresource of the folders API
+   * returns it: `general` names the root. With it the answer is for that folder, and without it for
+   * any folder. A kind whose create page takes no folder ignores it.
+   */
+  folderAccess?: WithAccessControlMetadata;
 }
 
 /** How Grafana names, draws and links one kind of object. */
@@ -55,18 +67,19 @@ export interface KindInfo {
    * Absent when the kind has no page for a single object.
    */
   readonly getRoute?: (name: string, title?: string) => string;
+  /**
+   * Builds the path of the page that creates an object of this kind, without the app sub path.
+   * Undefined when the current user cannot create one: Grafana does not serve the page, or the user
+   * lacks the permission it asks for. A kind created in a folder checks the permission in the
+   * folder whose `folderAccess` the caller passes, and in any folder without it. Absent when the
+   * kind has no such page.
+   */
+  readonly getCreateRoute?: (options?: KindCreateRouteOptions) => string | undefined;
 }
 
 /** The key each of Grafana's own kinds has in {@link KindRegistry.coreKinds}. */
 export type CoreKindKey =
-  | 'folder'
-  | 'dashboard'
-  | 'notebook'
-  | 'playlist'
-  | 'librarypanel'
-  | 'repository'
-  | 'connection'
-  | 'datasource';
+  'folder' | 'dashboard' | 'notebook' | 'playlist' | 'librarypanel' | 'repository' | 'connection' | 'datasource';
 
 /**
  * Grafana's description of the kinds it serves itself, with the lookups over it. A plugin reads it

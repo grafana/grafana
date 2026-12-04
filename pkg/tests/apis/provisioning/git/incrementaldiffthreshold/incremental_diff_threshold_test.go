@@ -1,7 +1,6 @@
 package incrementaldiffthreshold
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -164,7 +163,7 @@ func waitForInitialSyncCompleted(t *testing.T, h *common.GitTestHelper, repoName
 	t.Helper()
 
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		repoObj, err := h.Repositories.Resource.Get(context.Background(), repoName, metav1.GetOptions{})
+		repoObj, err := h.Repositories.Resource.Get(t.Context(), repoName, metav1.GetOptions{})
 		if !assert.NoError(c, err, "failed to get repository") {
 			return
 		}
@@ -186,7 +185,7 @@ func snapshotPullJobNames(t *testing.T, h *common.GitTestHelper, repoName string
 	seen := make(map[string]struct{})
 
 	// Historic jobs.
-	result, err := h.Repositories.Resource.Get(context.Background(), repoName, metav1.GetOptions{}, "jobs")
+	result, err := h.Repositories.Resource.Get(t.Context(), repoName, metav1.GetOptions{}, "jobs")
 	require.NoError(t, err, "failed to list historic jobs")
 	list, err := result.ToList()
 	require.NoError(t, err, "historic jobs result should be a list")
@@ -200,7 +199,7 @@ func snapshotPullJobNames(t *testing.T, h *common.GitTestHelper, repoName string
 
 	// Active jobs (controller-queued jobs live here until the worker picks
 	// them up; they may or may not be in the historic list yet).
-	active, err := h.Jobs.Resource.List(context.Background(), metav1.ListOptions{})
+	active, err := h.Jobs.Resource.List(t.Context(), metav1.ListOptions{})
 	require.NoError(t, err, "failed to list active jobs")
 	for i := range active.Items {
 		item := &active.Items[i]
@@ -238,7 +237,7 @@ func waitForNewPullJob(
 	var lastNudge time.Time
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		// Check active jobs first — the fresh controller-queued job starts here.
-		active, err := h.Jobs.Resource.List(context.Background(), metav1.ListOptions{})
+		active, err := h.Jobs.Resource.List(t.Context(), metav1.ListOptions{})
 		if !assert.NoError(c, err, "failed to list active jobs") {
 			return
 		}
@@ -259,7 +258,7 @@ func waitForNewPullJob(
 		}
 
 		// Fall back to historic jobs (active job may already have been drained).
-		result, err := h.Repositories.Resource.Get(context.Background(), repoName, metav1.GetOptions{}, "jobs")
+		result, err := h.Repositories.Resource.Get(t.Context(), repoName, metav1.GetOptions{}, "jobs")
 		if !assert.NoError(c, err, "failed to list historic jobs") {
 			return
 		}
@@ -310,7 +309,7 @@ func waitForNewPullJob(
 // syncInterval and return without queueing a job.
 func shouldNudgeRepo(t *testing.T, h *common.GitTestHelper, repoName string) bool {
 	t.Helper()
-	repoObj, err := h.Repositories.Resource.Get(context.Background(), repoName, metav1.GetOptions{})
+	repoObj, err := h.Repositories.Resource.Get(t.Context(), repoName, metav1.GetOptions{})
 	if err != nil {
 		return false
 	}

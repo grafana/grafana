@@ -155,7 +155,7 @@ func newTestLegacyStorageWithStores(t *testing.T, validator legacy.RuleMutationV
 // code the caller actually receives when the quality policy rejects the rule.
 func TestCreate_QualityPolicyRejection(t *testing.T) {
 	s := newTestLegacyStorage(t, failingRuleValidator{})
-	ctx := genericapirequest.WithNamespace(context.Background(), "default")
+	ctx := genericapirequest.WithNamespace(t.Context(), "default")
 	ctx = identity.WithRequester(ctx, &user.SignedInUser{OrgID: 1, UserUID: "test-user"})
 
 	rule := &v1beta1.AlertRule{

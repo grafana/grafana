@@ -201,7 +201,7 @@ func legacyStatusHandler(t *testing.T, rule *ngmodels.AlertRule) (*Handler, *log
 		60, logger, nil, statusSearchAccessControl{}, nil, nil)
 	client := NewLegacyClient(service.Searcher())
 	client.logger = logger
-	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{OrgID: 1, UserID: 1})
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{OrgID: 1, UserID: 1})
 	return NewHandler(selectorForBackend(alertrule.ResourceInfo.GroupResource(), client), selectorForBackend(recordingrule.ResourceInfo.GroupResource(), client)), logger, ctx
 }
 

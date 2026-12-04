@@ -281,7 +281,7 @@ export interface FeatureToggles {
   disableScriptedDashboards?: boolean;
   /**
   * Enables undo/redo in dynamic dashboards
-  * @default false
+  * @default true
   */
   dashboardUndoRedo?: boolean;
   /**
@@ -379,16 +379,6 @@ export interface FeatureToggles {
   * @default false
   */
   sqlExpressionsCodeMirror?: boolean;
-  /**
-  * Enable grafana's embedded kube-aggregator
-  * @default false
-  */
-  kubernetesAggregator?: boolean;
-  /**
-  * Enable CAP token based authentication in grafana's embedded kube-aggregator
-  * @default false
-  */
-  kubernetesAggregatorCapTokenAuth?: boolean;
   /**
   * Enables the use of scope filters in Grafana
   * @default false
