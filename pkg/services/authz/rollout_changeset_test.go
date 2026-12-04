@@ -11,8 +11,6 @@ import (
 	changesetauthz "github.com/grafana/grafana/pkg/registry/apis/provisioning/converge/authz"
 )
 
-// The change set authorizer sends one kind per BatchCheck, so the rollout client
-// routes each kind as it routes a Check, instead of sending a mixed batch to RBAC.
 func TestRolloutAccessClient_RoutesChangeSetsPerKind(t *testing.T) {
 	rbacClient := authlib.FixedAccessClient(true)
 	zanzanaClient := authlib.FixedAccessClient(false)
