@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -336,19 +335,19 @@ func pluginFromRuntimeObject(obj runtime.Object) (*pluginsv0alpha1.Plugin, bool)
 // transient meta outage during Update doesn't cause stale cleanup to wipe
 // every child or dependency marker.
 func (h *pluginStorageHookProvider) stampDesiredRelations(ctx context.Context, plugin, previous *pluginsv0alpha1.Plugin) {
-	result, err := h.metaManager.GetMeta(ctx, meta.PluginRef{
+	res := h.metaManager.Resolve(ctx, meta.PluginRef{
 		ID:      plugin.Spec.Id,
 		Version: plugin.Spec.Version,
 	})
-	if err == nil {
+	if res.Outcome == meta.OutcomeFound {
 		if isAppPlugin(plugin) {
-			setAnnotation(plugin, appliedChildrenAnnotation, strings.Join(result.Meta.Children, ","))
+			setAnnotation(plugin, appliedChildrenAnnotation, strings.Join(res.Meta.Children, ","))
 		}
-		stampAppliedDependencies(plugin, previous, pluginDependencyIDs(result.Meta))
+		stampAppliedDependencies(plugin, previous, pluginDependencyIDs(res.Meta))
 		return
 	}
-	if !errors.Is(err, meta.ErrMetaNotFound) {
-		h.logger.WithContext(ctx).Warn("Failed to look up plugin relation metadata; preserving previous applied relation annotations", "error", err, "pluginId", plugin.Spec.Id)
+	if res.Outcome == meta.OutcomeFailed {
+		h.logger.WithContext(ctx).Warn("Failed to look up plugin relation metadata; preserving previous applied relation annotations", "error", res.Failure.Err, "pluginId", plugin.Spec.Id)
 	}
 	if previous == nil {
 		return
