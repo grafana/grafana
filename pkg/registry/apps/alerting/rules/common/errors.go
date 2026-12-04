@@ -13,7 +13,7 @@ import (
 )
 
 // CauseTypeRuleQualityPolicyViolation is used when a rule does not meet an alert rule quality policy.
-// Its message is the JSON of the ngmodels.RuleRejectionDetail.
+// The cause message is that rule's ngmodels.RuleRejectionDetail, encoded as JSON.
 const CauseTypeRuleQualityPolicyViolation metav1.CauseType = "RuleQualityPolicyViolation"
 
 func ToAPIError(resource schema.GroupResource, name string, err error) error {
