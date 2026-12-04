@@ -275,6 +275,14 @@ func writeChunkedDownstreamErrors(ctx context.Context, w backend.ChunkedDataWrit
 	}
 }
 
+// isChunkedDeadlineExceeded matches any deadline error, including a gRPC DeadlineExceeded on a
+// live request context, because a plugin can see the propagated gRPC deadline a little before
+// ctx.Err() reports it. The trade-off: if a plugin returns its own upstream timeout (for example,
+// a database timeout) as a whole-request error, the result is a 504 Timeout without downstream
+// attribution. Per-query errors keep their errorSource, so they are not affected.
+//
+// An expired request context counts as a timeout whatever the error is. This accepts a narrow
+// race where a plugin error arrives just as the deadline passes.
 func isChunkedDeadlineExceeded(ctx context.Context, err error) bool {
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return true
@@ -299,6 +307,8 @@ func chunkedErrorStatus(ctx context.Context, err error) *metav1.Status {
 	// client wraps timeouts in ErrPluginRequestFailureErrorBase (500) and gRPC deadline errors
 	// do not wrap context.DeadlineExceeded (and may arrive slightly before ctx.Err() updates).
 	switch {
+	// A canceled request context wins over the plugin error. This accepts the same narrow race as
+	// the deadline case in isChunkedDeadlineExceeded.
 	case errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled):
 		return failure(499, "", "request canceled")
 	case isChunkedDeadlineExceeded(ctx, err):
