@@ -1,28 +1,23 @@
 import { skipToken } from '@reduxjs/toolkit/query';
 import { useMemo } from 'react';
-import { useAsync } from 'react-use';
+import { useAsyncRetry } from 'react-use';
 
-import { escapeRegex } from '@grafana/data';
 import { getBackendSrv } from '@grafana/runtime';
 import { useFlagGrafanaMultiTenantHomepage } from '@grafana/runtime/internal';
 import { contextSrv } from 'app/core/services/context_srv';
 import { canonicalSeverity } from 'app/features/alerting/unified/triage/scene/filters/severity';
-import { matcherToMatcherField } from 'app/features/alerting/unified/utils/alertmanager';
 import { ALERTMANAGER_NAME_QUERY_KEY, GRAFANA_RULES_SOURCE_NAME } from 'app/features/alerting/unified/utils/constants';
-import { encodeMatcher } from 'app/features/alerting/unified/utils/matchers';
 import { ALERTING_PATHS, alertListPageLink } from 'app/features/alerting/unified/utils/navigation';
 import { createRelativeUrl } from 'app/features/alerting/unified/utils/url';
-import { type AlertmanagerAlert, type Matcher } from 'app/plugins/datasource/alertmanager/types';
+import { type AlertmanagerAlert } from 'app/plugins/datasource/alertmanager/types';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type Team } from 'app/types/teams';
 
-import { ownedNamespaces, ownTeamNames } from '../ownedScope';
-import { teamLabelRegex, tolerantTeamsPattern } from '../teamLabel';
-import { useTeamScope } from '../useTeamScope';
-import { useViewedTeam } from '../useViewedTeam';
+import { type TeamScope } from '../teamScope/teamScope';
 
+import { buildNamespaceMatchers, keepOwnAlerts, ownAlertsFilter, resolveAlertFilter } from './alertFilter';
 import { HOME_CARD_MAX_ITEMS } from './constants';
-import { type FilterScope, type FilterSelection, resolveFilterScope } from './filterSelection';
+import { type FilterSelection, listScopeOf, resolveFilterScope } from './filterSelection';
 import { firingAlertsApi } from './firingAlertsApi';
 import { severityLevelRank } from './severity';
 
@@ -31,122 +26,52 @@ function alertSeverityLevel(alert: AlertmanagerAlert) {
   return canonicalSeverity(alert.labels.severity ?? '');
 }
 
-// Alertmanager takes matchers only in the query string. A matcher of up to this many encoded
-// characters keeps the request line well under proxy limits like nginx's 8 KiB default.
-const MAX_SERVER_FILTER_LENGTH = 4096;
+/** What tells the owners' alerts apart: the names their team label may hold, and the namespaces they own. */
+interface AlertOwnership {
+  teamNames: string[];
+  namespaces: string[];
+}
 
-function fitsRequestLine(matcher: Matcher): boolean {
-  return encodeURIComponent(encodeMatcher(matcherToMatcherField(matcher))).length <= MAX_SERVER_FILTER_LENGTH;
+// Stable, so the memo reading it does not rerun on every render.
+const NO_OWNERSHIP: AlertOwnership = { teamNames: [], namespaces: [] };
+
+async function fetchUserTeamNames(): Promise<string[]> {
+  const result = await getBackendSrv().get<Team[]>('/api/user/teams');
+  // A proxy may answer 200 with an HTML page; don't let the row mapping crash on it.
+  return Array.isArray(result) ? result.map((team) => team.name) : [];
 }
 
 /**
- * Each entry of `requests` is the matchers of one request, and the alerts shown are the ones any
- * of them returns. `clientTeamPattern`, when set, is matched against each fetched alert's team label.
+ * Looks up what tells the owners' alerts apart. The signed-in user's own teams go by their Grafana
+ * names, which take no graph query: the list waits on one fewer. Viewed as a team, the list is that
+ * team's, so the names the graph holds for it stand in.
+ *
+ * Under team scope a failed lookup rejects: a list that holds only the owners' alerts has none to
+ * show for what it could not ask. Otherwise a failed teams fetch toasts like any other API error
+ * and leaves no name, so the list falls back to every alert.
  */
-type AlertFilter = { requests: Matcher[][]; clientTeamPattern?: string };
-
-// One request without a matcher: every firing alert.
-const EVERY_ALERT: Matcher[][] = [[]];
-
-// Alertmanager ANDs the matchers of a request, so matchers that widen each other each go in a
-// request of their own. With nothing to match, the one request is for every alert.
-function requestPerMatcher(matchers: Matcher[]): Matcher[][] {
-  return matchers.length > 0 ? matchers.map((matcher) => [matcher]) : EVERY_ALERT;
-}
-
-/**
- * One regex matcher for the namespaces the user's teams own, split wherever it would outgrow the
- * request line: fetching every alert to filter in the browser is megabytes on a large stack.
- */
-function buildNamespaceMatchers(namespaces: string[]): Matcher[] {
-  const toMatcher = (names: string[]): Matcher => ({
-    name: 'namespace',
-    value: names.map(escapeRegex).join('|'),
-    isRegex: true,
-    isEqual: true,
-  });
-  const matchers: Matcher[] = [];
-  let chunk: string[] = [];
-  for (const namespace of namespaces) {
-    if (chunk.length > 0 && !fitsRequestLine(toMatcher([...chunk, namespace]))) {
-      matchers.push(toMatcher(chunk));
-      chunk = [];
-    }
-    chunk.push(namespace);
+async function fetchAlertOwnership(teamScope: TeamScope): Promise<AlertOwnership> {
+  if (teamScope.status === 'on') {
+    const { owners } = teamScope;
+    const [teamNames, namespaces] = await Promise.all([
+      owners.team === null ? fetchUserTeamNames() : owners.teamNames(),
+      owners.namespaces(),
+    ]);
+    return { teamNames, namespaces };
   }
-  return chunk.length > 0 ? [...matchers, toMatcher(chunk)] : matchers;
-}
-
-// No request at all: no alert can be the user's own.
-const NO_ALERTS: Matcher[][] = [];
-
-/**
- * The user's own alerts: those labelled with one of their teams, and those in a namespace their
- * teams own. With neither to match by that is every alert, unless `ownedOnly`: then it is none.
- */
-function buildOwnScopeFilter(teamNames: string[], namespaceMatchers: Matcher[], ownedOnly: boolean): AlertFilter {
-  const pattern = tolerantTeamsPattern(teamNames);
-  if (pattern === null) {
-    return {
-      requests: ownedOnly && namespaceMatchers.length === 0 ? NO_ALERTS : requestPerMatcher(namespaceMatchers),
-    };
-  }
-  // (?i) (a Go RE2 inline flag): the label's casing is as unpredictable as its separators.
-  const teamMatcher = { name: 'team', value: `(?i)${pattern}`, isRegex: true, isEqual: true };
-  // Past the limit the own-teams filter runs in the browser, on a request for every alert; that
-  // request already holds the alerts in owned namespaces.
-  return fitsRequestLine(teamMatcher)
-    ? { requests: requestPerMatcher([teamMatcher, ...namespaceMatchers]) }
-    : { requests: EVERY_ALERT, clientTeamPattern: pattern };
-}
-
-/**
- * How to filter for the current dropdown selection:
- * an explicit "All" pick means no filter at all, a picked label wins next,
- * and with no selection we fall back to the user's own teams and the namespaces
- * those teams own, when they have any. With `ownedOnly` no selection reaches past the user's own
- * alerts: "All" is those, and a picked label narrows them.
- */
-function resolveAlertFilter(
-  scope: FilterScope,
-  userTeamNames: string[],
-  namespaceMatchers: Matcher[],
-  ownedOnly: boolean
-): AlertFilter {
-  // The `team` alert label is free-form — typically some slugged or re-cased variant
-  // of the Grafana team name — so the own-teams default matches tolerantly.
-  const own = () => buildOwnScopeFilter(userTeamNames, namespaceMatchers, ownedOnly);
-  switch (scope.kind) {
-    case 'all':
-      return ownedOnly ? own() : { requests: EVERY_ALERT };
-    case 'label': {
-      // Picks are labels set on real rules, so they're matched exactly.
-      const picked = { name: scope.label.key, value: scope.label.value, isRegex: false, isEqual: true };
-      if (!ownedOnly) {
-        return { requests: [[picked]] };
-      }
-      // Alertmanager ANDs the matchers of a request, so the pick joins each request for the user's own.
-      const { requests, clientTeamPattern } = own();
-      return { requests: requests.map((matchers) => [...matchers, picked]), clientTeamPattern };
-    }
-    case 'default':
-      return own();
-  }
+  return { teamNames: contextSrv.isSignedIn ? await fetchUserTeamNames().catch(() => []) : [], namespaces: [] };
 }
 
 export type FiringAlertsData = ReturnType<typeof useFiringAlerts>;
 
-// Stable empty lists, so the memos reading the owned scope do not rerun on every render.
-const NO_NAMESPACES: string[] = [];
-const NO_TEAMS: string[] = [];
-
 /**
  * All data fetching and derived state for the homepage Firing alerts view.
  *
- * When `selectedFilter` names a label (from the filter dropdown) it overrides the default
- * filter of the user's own teams.
+ * When `selectedFilter` names a label (from the filter dropdown) it overrides the default filter of
+ * the user's own teams. Under team scope the list holds only the alerts that trace to the owners,
+ * whatever the selection.
  */
-export function useFiringAlerts(selectedFilter: FilterSelection = '') {
+export function useFiringAlerts(selectedFilter: FilterSelection, teamScope: TeamScope) {
   // The hook gates its own fetching so it's safe to call unconditionally, e.g. from the tabs component
   // when only incidents are available. Alert instances (/api/alertmanager) and user teams (/api/user/teams)
   // have no /apis equivalent yet, so on a multi-tenant stack the view has nothing to show and is hidden
@@ -154,77 +79,52 @@ export function useFiringAlerts(selectedFilter: FilterSelection = '') {
   const multiTenant = useFlagGrafanaMultiTenantHomepage();
   const enabled = !multiTenant && contextSrv.hasPermission(AccessControlAction.AlertingInstanceRead);
 
-  // While the homepage keeps to teams, the list holds only the alerts that trace to the user's
-  // teams. That is not known at first, and decides whose alerts to ask for: the list waits for it.
-  const teamScope = useTeamScope();
-  const scopeKnown = teamScope !== undefined;
-  const ownedOnly = teamScope === true;
-  const viewedTeam = useViewedTeam();
+  // Whose alerts to ask for depends on the team scope: the list waits for it.
+  const scopeKnown = teamScope.status !== 'pending';
+  const exclusive = teamScope.status === 'on';
 
-  // Fetched once per viewed team: teams change at login granularity. A failed fetch toasts like any other
-  // API error and leaves the names undefined, so the view falls back to all org alerts unfiltered.
-  const shouldLoadTeams = enabled && contextSrv.isSignedIn;
-
-  const { value: teamNames = NO_TEAMS, loading: teamsLoading } = useAsync(async (): Promise<string[]> => {
-    if (!shouldLoadTeams) {
-      return NO_TEAMS;
-    }
-    // Viewed as a team, the list is that team's: its names stand in for the user's own teams.
-    if (viewedTeam !== '') {
-      return ownTeamNames(viewedTeam);
-    }
-    const result = await getBackendSrv().get<Team[]>('/api/user/teams');
-    // A proxy may answer 200 with an HTML page; don't let the row mapping crash on it.
-    return Array.isArray(result) ? result.map((team) => team.name) : NO_TEAMS;
-  }, [shouldLoadTeams, viewedTeam]);
-
-  // Namespaces the viewed team owns, or the user's teams, per the Knowledge Graph; none on a stack without one.
-  const { value: namespaces = NO_NAMESPACES, loading: namespacesLoading } = useAsync(
-    async () => (enabled ? ownedNamespaces(viewedTeam) : NO_NAMESPACES),
-    [enabled, viewedTeam]
+  // Looked up once per scope: teams change at login granularity.
+  const ownership = useAsyncRetry(
+    async () => (enabled && scopeKnown ? fetchAlertOwnership(teamScope) : NO_OWNERSHIP),
+    [enabled, scopeKnown, teamScope]
   );
-  // Splitting a long list encodes it again for each namespace, too much to redo on every render.
-  const namespaceMatchers = useMemo(() => buildNamespaceMatchers(namespaces), [namespaces]);
+  const ownershipLoading = !scopeKnown || ownership.loading;
+  // A retry keeps the failure it retries until it settles.
+  const ownershipError = ownershipLoading ? undefined : ownership.error;
+  const { teamNames, namespaces } = ownership.value ?? NO_OWNERSHIP;
+  // Splitting a long namespace list encodes it again for each namespace, too much to redo on every render.
+  const own = useMemo(() => ownAlertsFilter(teamNames, buildNamespaceMatchers(namespaces)), [teamNames, namespaces]);
 
-  // Owned namespaces make the default scope the user's own even without a Grafana team.
-  const hasOwnScope = teamNames.length > 0 || namespaces.length > 0;
-  // Whether the default scope is the user's own is unknown until both lookups settle.
-  const ownScopeLoading = !scopeKnown || teamsLoading || namespacesLoading;
-
-  const filterScope = resolveFilterScope(selectedFilter);
+  // Unknown until the lookup settles, and for as long as it has failed. Owned namespaces make the
+  // default scope the owners' own even without a team name.
+  const listScope =
+    ownershipLoading || ownershipError
+      ? undefined
+      : listScopeOf(exclusive, teamNames.length > 0 || namespaces.length > 0);
+  const filterScope = resolveFilterScope(selectedFilter, listScope);
   // No memo needed: RTK Query serializes query args, and the client pattern is a string compared by value.
-  const { requests, clientTeamPattern } = resolveAlertFilter(filterScope, teamNames, namespaceMatchers, ownedOnly);
-  // The default scope needs the owned namespaces before its requests can be built; on an owned-only
-  // list every scope does.
-  const filterLoading =
-    !scopeKnown || teamsLoading || ((ownedOnly || filterScope.kind === 'default') && namespacesLoading);
+  const { requests, clientTeamPattern } = resolveAlertFilter(filterScope, own, exclusive);
 
   // currentData is undefined until the current scope's alerts arrive, so another scope's alerts are
   // never counted as this one's. Without a request there is no alert to ask for: nothing traces to
-  // the user's teams.
+  // the owners.
   const {
     currentData: fetchedAlerts,
     isFetching: alertsLoading,
-    error,
-    refetch,
+    error: alertsError,
+    refetch: refetchAlerts,
   } = firingAlertsApi.useGetHomeFiringAlertsQuery(
-    !enabled || filterLoading || requests.length === 0 ? skipToken : { requests }
+    !enabled || ownershipLoading || ownershipError || requests.length === 0 ? skipToken : { requests }
   );
 
-  const alerts = useMemo(() => {
-    if (!fetchedAlerts || !clientTeamPattern) {
-      return fetchedAlerts;
-    }
-    const teamRegex = teamLabelRegex(clientTeamPattern);
-    // The request for every alert returns the ones in owned namespaces too, so they are kept here.
-    const owned = new Set(namespaces);
-    return fetchedAlerts.filter(
-      (alert) => teamRegex.test(alert.labels.team ?? '') || owned.has(alert.labels.namespace ?? '')
-    );
-  }, [fetchedAlerts, clientTeamPattern, namespaces]);
+  const alerts = useMemo(
+    () =>
+      fetchedAlerts && clientTeamPattern ? keepOwnAlerts(fetchedAlerts, clientTeamPattern, namespaces) : fetchedAlerts,
+    [fetchedAlerts, clientTeamPattern, namespaces]
+  );
 
   // enabled && ... so the useAsync microtask tick doesn't report loading for gated users
-  const loading = enabled && (filterLoading || alertsLoading);
+  const loading = enabled && (ownershipLoading || alertsLoading);
 
   // Severity and timestamp are derived once per alert so the sort comparator,
   // the header's severity counts, and the rows don't recompute them.
@@ -263,15 +163,14 @@ export function useFiringAlerts(selectedFilter: FilterSelection = '') {
     criticalCount,
     highCount,
     hasAlerts,
-    hasOwnScope,
-    ownScopeLoading: enabled && ownScopeLoading,
-    ownedOnly,
+    listScope,
     // Echoed back so the card can scope its empty message to the picked label.
     filterScope,
     enabled,
     loading,
-    error,
-    refetch,
+    error: ownershipError ?? alertsError,
+    // The alerts are not asked for until it is known whose they are, so a failure there is the one to retry.
+    refetch: () => (ownershipError ? ownership.retry() : refetchAlerts()),
     canCreate,
     newRuleHref,
     viewAllHref,

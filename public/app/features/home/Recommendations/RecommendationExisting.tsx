@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
+import { useState } from 'react';
 import Skeleton from 'react-loading-skeleton';
 import { useAsync } from 'react-use';
 
@@ -10,70 +10,65 @@ import { type Solution, type SolutionId } from '../solutions/types';
 import { ExistingSolutionCard } from './ExistingSolutionCard';
 import { NoDataCard } from './NoDataCard';
 
-interface RecommendationExistingProps {
-  /** Selection the card displays: undefined while providers settle, null when none exists, else the id. */
-  onSelectionChange?: (id: SolutionId | null | undefined) => void;
-  /** Order used after filtering to solutions with data; signals decide the no-data copy. */
-  solutions: Solution[];
-  /**
-   * Whether `solutions` holds only what traces to the viewer's teams. With none of it to show the
-   * card renders nothing: what the stack holds is then none of theirs, and no claim about the
-   * stack's data fits.
-   */
-  ownedOnly?: boolean;
+/** The solutions with data to show, and the one the existing-solution card displays. */
+export interface ExistingSolutions {
+  /** True until the facts that choose the card have settled. */
+  loading: boolean;
+  /** Solutions with data to show, in the order they were given. */
+  existing: Solution[];
+  /** The solution displayed: the one picked, else the first. Undefined when none exists. */
+  selected: Solution | undefined;
+  select: (id: SolutionId) => void;
+  /** Every solution's settled signal; they decide the no-data copy. */
+  signals: SignalStatus[];
 }
 
-export function RecommendationExisting({
-  onSelectionChange,
-  solutions,
-  ownedOnly = false,
-}: RecommendationExistingProps) {
-  const [selectedId, setSelectedId] = useState<SolutionId>();
-  // Wait only for the facts that choose this card and its no-data copy.
+/**
+ * Finds which of `solutions` have data to show, and tracks the one displayed. While `enabled` is
+ * off it asks the solutions nothing and stays loading.
+ */
+export function useExistingSolutions(solutions: Solution[], enabled: boolean): ExistingSolutions {
+  const [selectedId, select] = useState<SolutionId>();
+  // Wait only for the facts that choose the card and its no-data copy.
   const resolved = useAsync(
     async () =>
-      Promise.all(
-        solutions.map(async (solution) => {
-          const signal = await solution.signal().catch(() => 'unknown' as const);
-          // A solution the stack has data for may hold none for this viewer. Only an active one is
-          // asked: an inactive solution's datasource must not hold the card back.
-          const shown = signal === 'active' && (await solution.datasource().catch(() => null)) !== null;
-          return { solution, signal, shown };
-        })
-      ),
-    [solutions]
+      enabled
+        ? Promise.all(
+            solutions.map(async (solution) => {
+              const signal = await solution.signal().catch(() => 'unknown' as const);
+              // A solution the stack has data for may hold none for this viewer. Only an active one is
+              // asked: an inactive solution's datasource must not hold the card back.
+              const shown = signal === 'active' && (await solution.datasource().catch(() => null)) !== null;
+              return { solution, signal, shown };
+            })
+          )
+        : undefined,
+    [solutions, enabled]
   );
-  const loading = resolved.value === undefined;
   const existing = (resolved.value ?? []).filter(({ shown }) => shown).map(({ solution }) => solution);
+  return {
+    loading: resolved.value === undefined,
+    existing,
+    selected: existing.find((item) => item.id === selectedId) ?? existing[0],
+    select,
+    signals: (resolved.value ?? []).map(({ signal }) => signal),
+  };
+}
 
-  // The effective selection (explicit pick ?? default) is computed before the early returns so
-  // the report effect runs unconditionally (Rules of Hooks). While loading it reports undefined
-  // (the parent holds the carousel skeleton); settled with no solution it reports null (the
-  // parent shows the global list).
-  const selected: Solution | undefined = existing.find((item) => item.id === selectedId) ?? existing[0];
-  const effectiveId = loading ? undefined : (selected?.id ?? null);
-  // useLayoutEffect: the parent's carousel swap commits before paint, so the list never
-  // flashes the global order once the default selection settles.
-  useLayoutEffect(() => {
-    onSelectionChange?.(effectiveId);
-  }, [effectiveId, onSelectionChange]);
-
+/** The card beside the recommendations: the selected solution, or what stands in while there is none. */
+export function RecommendationExisting({ loading, existing, selected, select, signals }: ExistingSolutions) {
   if (loading) {
     return <RecommendationExistingSkeleton />;
   }
 
   if (!selected) {
-    if (ownedOnly) {
-      return null;
-    }
     // NoDataCard's hard claim is only true when every core signal settled inactive. Anything
     // inconclusive gets neutral copy so the card never overclaims.
-    const core: SignalStatus[] = (resolved.value ?? []).map(({ signal }) => signal);
-    const variant = core.length > 0 && core.every((v) => v === 'inactive') ? 'empty' : 'unknown';
+    const variant = signals.length > 0 && signals.every((v) => v === 'inactive') ? 'empty' : 'unknown';
     return <NoDataCard variant={variant} />;
   }
 
-  return <ExistingSolutionCard key={selected.id} existing={existing} selected={selected} onSelect={setSelectedId} />;
+  return <ExistingSolutionCard key={selected.id} existing={existing} selected={selected} onSelect={select} />;
 }
 
 /**

@@ -9,7 +9,7 @@ import { TimeAgoCell } from '../TimeAgoCell';
 import { ctaClicked } from '../analytics/main';
 
 import { AllClearGrot, SummaryCard } from './SummaryCard';
-import { type FilterScope, formatFilterLabel } from './filterSelection';
+import { type FilterScope, formatFilterLabel, type ListScope } from './filterSelection';
 import { type FiringAlertsData } from './useFiringAlerts';
 
 /** Extract the path (with query string) from an absolute generatorURL, falling back to the raw value. */
@@ -44,34 +44,35 @@ function severityLabel(level?: SeverityLevel): string {
 /**
  * Empty-state copy scoped to the active filter. A picked label overrides the
  * "your teams" default filter, so the copy names the picked label instead
- * of claiming it's the user's own teams. An owned-only list that has nothing to trace alerts by
- * says so: its emptiness is no all-clear.
+ * of claiming it's the user's own teams. A list with nothing to tell its teams' alerts by says so:
+ * its emptiness is no all-clear.
  */
-function emptyMessage(filterScope: FilterScope, hasOwnScope: boolean, ownedOnly: boolean): string {
-  if (ownedOnly && !hasOwnScope) {
+function emptyMessage(filterScope: FilterScope, listScope: ListScope | undefined): string {
+  if (listScope === 'nothing-owned') {
     return t(
       'home.firing-alerts-card.empty-nothing-owned',
       'No alerts are traced to your teams. An alert shows here once it carries a team label naming a team of yours, or a namespace one of them owns.'
     );
   }
-  const ownTeamsClear = t('home.firing-alerts-card.empty-teams', 'All clear! No alerts are firing for your teams.');
+  const allClear = t('home.firing-alerts-card.empty', 'All clear! No alerts are firing.');
   switch (filterScope.kind) {
     case 'all':
-      // An owned-only list has no wider view than the user's own alerts.
-      return ownedOnly ? ownTeamsClear : t('home.firing-alerts-card.empty', 'All clear! No alerts are firing.');
+      return allClear;
     case 'label':
       return t('home.firing-alerts-card.empty-selected-label', 'All clear! No alerts are firing with {{label}}.', {
         label: formatFilterLabel(filterScope.label),
         interpolation: { escapeValue: false },
       });
     case 'default':
-      return hasOwnScope ? ownTeamsClear : t('home.firing-alerts-card.empty', 'All clear! No alerts are firing.');
+      return listScope === 'your-teams' || listScope === 'your-teams-only'
+        ? t('home.firing-alerts-card.empty-teams', 'All clear! No alerts are firing for your teams.')
+        : allClear;
   }
 }
 
 /** Render-only card body; data comes from useFiringAlerts so callers control where the hook runs. */
 export function FiringAlertsCard({ data }: { data: FiringAlertsData }) {
-  const { visibleAlerts, hasOwnScope, ownedOnly, filterScope, loading, error, refetch, canCreate, newRuleHref } = data;
+  const { visibleAlerts, listScope, filterScope, loading, error, refetch, canCreate, newRuleHref } = data;
 
   return (
     <SummaryCard
@@ -106,8 +107,8 @@ export function FiringAlertsCard({ data }: { data: FiringAlertsData }) {
           />
         );
       }}
-      emptyMessage={emptyMessage(filterScope, hasOwnScope, ownedOnly)}
-      emptyImage={ownedOnly && !hasOwnScope ? undefined : <AllClearGrot />}
+      emptyMessage={emptyMessage(filterScope, listScope)}
+      emptyImage={listScope === 'nothing-owned' ? undefined : <AllClearGrot />}
       emptyAction={
         canCreate ? (
           <LinkButton

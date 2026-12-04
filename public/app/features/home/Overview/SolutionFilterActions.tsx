@@ -16,7 +16,7 @@ import { type SolutionId } from '../solutions/types';
 export interface SolutionFilterSpec<TScope extends FieldValues> {
   solution: SolutionId;
   parse: (raw: string | undefined) => (DatasourceBoundFilter & TScope) | null;
-  /** Summary of an applied filter for the gear tooltip. */
+  /** Summary, for the gear tooltip, of what the card applies for a filter stored for its datasource. */
   summarize: (filter: DatasourceBoundFilter & TScope) => string;
   /**
    * Values the dialog starts from: the stored filter's scope, even one saved for another datasource
@@ -30,11 +30,11 @@ export interface SolutionFilterSpec<TScope extends FieldValues> {
   customized: (scope: TScope) => string;
 }
 
-/** A scope the card applies while nothing is stored, e.g. what the user's teams own. */
+/** A scope the card applies while no stored filter does, e.g. what the user's teams own. */
 interface DefaultScope<TScope extends FieldValues> {
   scope: DefaultValues<TScope>;
-  /** Gear tooltip while the default applies. */
-  appliedLabel: string;
+  /** Summary of it for the gear tooltip. */
+  summary: string;
 }
 
 /** Props every card filter control takes; the card renders it once the solution's datasource resolved. */
@@ -50,7 +50,7 @@ interface SolutionFilterActionsProps<TScope extends FieldValues> extends CardFil
   title: string;
   /** The dialog's fields, registered on the form; each field carries its own validation rule. */
   children: (form: UseFormReturn<TScope>) => ReactNode;
-  /** Applied while no filter is stored: saving one replaces it, and clearing that one brings it back. */
+  /** Applied while no stored filter is: saving one replaces it, and clearing that one brings it back. */
   defaultScope?: DefaultScope<TScope> | null;
 }
 
@@ -66,8 +66,9 @@ export function SolutionFilterActions<TScope extends FieldValues>({
   const [raw] = useStoredString(solutionFilterStorageKey(spec.solution), '');
   const filter = useMemo(() => spec.parse(raw), [spec, raw]);
   const applied = scopeFor(filter, datasource);
-  // The default is what the card applies whenever no filter does, a filter saved for another datasource included.
-  const appliedDefault = applied ? null : defaultScope;
+  // What the card applies: the stored filter, or the default whenever no filter does, one saved for
+  // another datasource included. Undefined when it applies nothing.
+  const summary = applied ? spec.summarize(applied) : defaultScope?.summary;
   const [open, setOpen] = useState(false);
 
   return (
@@ -92,18 +93,18 @@ export function SolutionFilterActions<TScope extends FieldValues>({
           }
         />
       )}
-      {/* The highlighted gear is the only sign a filter is applied, so its tooltip carries the selection. */}
+      {/* The highlighted gear is the only sign a scope is applied, so its tooltip carries the selection. */}
       <IconButton
         name="cog"
         tooltip={
-          applied
-            ? t('home.solutions.filter.edit', 'Edit filters ({{summary}})', {
-                summary: spec.summarize(applied),
+          summary === undefined
+            ? openLabel
+            : t('home.solutions.filter.edit', 'Edit filters ({{summary}})', {
+                summary,
                 interpolation: { escapeValue: false },
               })
-            : (appliedDefault?.appliedLabel ?? openLabel)
         }
-        className={applied || appliedDefault ? styles.applied : undefined}
+        className={summary === undefined ? undefined : styles.applied}
         onClick={() => {
           setOpen(true);
           ctaClicked({
@@ -119,7 +120,8 @@ export function SolutionFilterActions<TScope extends FieldValues>({
           spec={spec}
           datasource={datasource}
           filter={filter}
-          defaultScope={defaultScope}
+          // While no filter is stored the default is what the card applies, so the dialog starts from it.
+          initialValues={!filter && defaultScope ? defaultScope.scope : spec.defaultValues(filter)}
           title={title}
           onClose={() => setOpen(false)}
         >
@@ -134,29 +136,24 @@ interface SolutionFilterModalProps<TScope extends FieldValues> {
   spec: SolutionFilterSpec<TScope>;
   datasource: DataSourceInstanceListItem;
   filter: (DatasourceBoundFilter & TScope) | null;
-  defaultScope: DefaultScope<TScope> | null;
+  initialValues: DefaultValues<TScope>;
   title: string;
   onClose: () => void;
   children: (form: UseFormReturn<TScope>) => ReactNode;
 }
 
-// Mounted only while open, so the form starts from the stored filter each time.
+// Mounted only while open, so the form starts from what is stored each time.
 function SolutionFilterModal<TScope extends FieldValues>({
   spec,
   datasource,
   filter,
-  defaultScope,
+  initialValues,
   title,
   onClose,
   children,
 }: SolutionFilterModalProps<TScope>) {
-  // While no filter is stored the default is what the card applies, so the dialog starts from it.
-  const appliedDefault = filter ? null : defaultScope;
   // Fields validate as they change, so a mistake shows where it is made.
-  const form = useForm<TScope>({
-    defaultValues: appliedDefault?.scope ?? spec.defaultValues(filter),
-    mode: 'onChange',
-  });
+  const form = useForm<TScope>({ defaultValues: initialValues, mode: 'onChange' });
   const values = form.watch();
   const [error, setError] = useState<string | null>(null);
 

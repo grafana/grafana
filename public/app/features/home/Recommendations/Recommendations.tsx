@@ -24,14 +24,9 @@ const HOME_RECOMMENDATIONS_EMPTY_LOCAL_STORAGE_KEY = 'grafana.home.recommendatio
 
 interface RecommendationsProps {
   solutions: HomepageSolutions;
-  /**
-   * Whether `solutions` holds only what traces to the viewer's teams. What to recommend still
-   * follows from the stack's signals; only the solution shown beside it is the viewer's.
-   */
-  ownedOnly?: boolean;
 }
 
-export function Recommendations({ solutions, ownedOnly = false }: RecommendationsProps) {
+export function Recommendations({ solutions }: RecommendationsProps) {
   if (isOnPrem()) {
     return null;
   }
@@ -42,12 +37,11 @@ export function Recommendations({ solutions, ownedOnly = false }: Recommendation
   if (!canWriteSome && !canCreateDataSources) {
     return null;
   }
-  return <GatedRecommendations solutions={solutions} ownedOnly={ownedOnly} />;
+  return <GatedRecommendations solutions={solutions} />;
 }
 
 interface GatedRecommendationsProps {
   solutions: HomepageSolutions;
-  ownedOnly: boolean;
 }
 
 function toEnableItem(recommendation: PluginRecommendationCard): RecommendationItem {
@@ -128,7 +122,7 @@ function selectRecommendationState(inventory: LocalPlugin[], signals: SolutionSt
   return { selection, recommendations, recommendationsBySolution, conclusive };
 }
 
-function GatedRecommendations({ solutions, ownedOnly }: GatedRecommendationsProps) {
+function GatedRecommendations({ solutions }: GatedRecommendationsProps) {
   const [collapsed, setCollapsed] = useStoredBoolean(HOME_RECOMMENDATIONS_COLLAPSED_LOCAL_STORAGE_KEY, false);
   // A stored collapsed preference must not start recommendation selection. Monotonic
   // render-time latch: expanding never commits an ungated frame, re-collapsing never reselects.
@@ -184,7 +178,6 @@ function GatedRecommendations({ solutions, ownedOnly }: GatedRecommendationsProp
       collapsed={collapsed}
       setCollapsed={setCollapsed}
       solutions={solutions.solutions}
-      ownedOnly={ownedOnly}
     />
   );
 }

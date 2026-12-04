@@ -53,7 +53,7 @@ const storedFilter = {
 // The card applying no scope: the whole fleet.
 const wholeFleet = async () => null;
 // The scope of a filter stored for the resolved datasource.
-const storedScope = kubernetesScope(JSON.stringify(storedFilter));
+const storedScope = kubernetesScope(JSON.stringify(storedFilter), null);
 
 beforeEach(() => {
   mockFetchCpu.mockReset();
@@ -156,18 +156,6 @@ describe('kubernetesSolution', () => {
     expect(mockFetchHealth).toHaveBeenCalledWith(datasource, scope);
     expect(mockFetchCpu).toHaveBeenCalledWith(datasource, scope);
   });
-
-  it('has no datasource, and queries nothing, when the card is not shown to the viewer', async () => {
-    const solution = kubernetesSolution(wholeFleet, undefined, async () => false);
-
-    await expect(solution.datasource()).resolves.toBeNull();
-    await expect(solution.stats()).resolves.toBeNull();
-    await expect(solution.needsAttention()).resolves.toBe(false);
-    // The stack has Kubernetes data all the same: only this viewer's card is left out.
-    await expect(solution.signal()).resolves.toBe('active');
-    expect(mockFetchInventory).not.toHaveBeenCalled();
-    expect(mockFetchHealth).not.toHaveBeenCalled();
-  });
 });
 
 describe('kubernetesSolution alert', () => {
@@ -221,7 +209,9 @@ describe('kubernetesSolution stats and sparkline', () => {
 
   it('scopes facts to a filter saved for the resolved datasource and ignores one saved for another', async () => {
     await kubernetesSolution(storedScope).stats();
-    await kubernetesSolution(kubernetesScope(JSON.stringify({ ...storedFilter, datasourceUid: 'other-uid' }))).stats();
+    await kubernetesSolution(
+      kubernetesScope(JSON.stringify({ ...storedFilter, datasourceUid: 'other-uid' }), null)
+    ).stats();
 
     expect(mockFetchInventory.mock.calls).toEqual([
       [datasource, expect.objectContaining({ cluster: 'prod' })],

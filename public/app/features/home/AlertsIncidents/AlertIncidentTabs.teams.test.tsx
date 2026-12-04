@@ -1,15 +1,15 @@
+import { http, HttpResponse } from 'msw';
 import { render, screen, waitFor } from 'test/test-utils';
 
-import { getDataSourceInstance, getDataSourceInstanceList, locationService } from '@grafana/runtime';
+import server from '@grafana/test-utils/server';
 import { contextSrv } from 'app/core/services/context_srv';
 
 import {
-  knowledgeGraphDatasource,
-  knowledgeGraphInstance,
+  arrangeKnowledgeGraphStack,
+  CYPHER_PATH,
   mockOwnedNamespaces,
   mockOwnership,
-} from '../mockKnowledgeGraphApi';
-import { resetOwnedScope } from '../ownedScope';
+} from '../knowledgeGraph/mockKnowledgeGraphApi';
 
 import {
   AlertIncidentTabsWithData,
@@ -46,15 +46,12 @@ setupAlertIncidentTabsTests();
 
 // A stack with a Knowledge Graph: the tabs keep to what the user's teams own.
 beforeEach(() => {
-  resetOwnedScope();
-  jest.mocked(getDataSourceInstanceList).mockResolvedValue([knowledgeGraphDatasource]);
-  jest.mocked(getDataSourceInstance).mockImplementation(knowledgeGraphInstance);
+  arrangeKnowledgeGraphStack();
   jest.replaceProperty(contextSrv.user, 'email', 'jo@example.com');
 });
 
-afterEach(() => {
-  locationService.push('/');
-});
+const failGraph = () =>
+  server.use(http.post(CYPHER_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 })));
 
 describe("AlertIncidentTabs kept to the user's teams", () => {
   describe('firing alerts', () => {
@@ -76,6 +73,14 @@ describe("AlertIncidentTabs kept to the user's teams", () => {
       render(<AlertIncidentTabsWithData />);
 
       expect(await screen.findByText(/^No alerts are traced to your teams\./)).toBeInTheDocument();
+    });
+
+    it('says the alerts could not be loaded, not that all is clear, when the graph cannot say what the teams own', async () => {
+      failGraph();
+
+      render(<AlertIncidentTabsWithData />);
+
+      expect(await screen.findByText('Could not load firing alerts')).toBeInTheDocument();
     });
   });
 
@@ -142,12 +147,25 @@ describe("AlertIncidentTabs kept to the user's teams", () => {
       expect(queries).toEqual([]);
     });
 
+    it('says the incidents could not be loaded, not that there are none, when the graph cannot name the teams', async () => {
+      failGraph();
+      const queries = mockIncidents([activeIncident]);
+      const { user } = render(<AlertIncidentTabsWithData />);
+
+      expect(await screen.findByText('Could not load active incidents')).toBeInTheDocument();
+      expect(queries).toEqual([]);
+
+      mockOwnership({ memberships: [{ name: 'loki' }] });
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+      expect(await screen.findByText('Database outage')).toBeInTheDocument();
+    });
+
     it('lists the incidents of the team the homepage is viewed as', async () => {
-      locationService.push('/?team=mimir');
       mockOwnership({ memberships: [{ name: 'loki' }], groups: { mimir: {} } });
       const queries = mockIncidents([activeIncident]);
 
-      render(<AlertIncidentTabsWithData />);
+      render(<AlertIncidentTabsWithData />, { historyOptions: { initialEntries: ['/?team=mimir'] } });
 
       expect(await screen.findByText('Database outage')).toBeInTheDocument();
       expect(queries).toEqual([`${ACTIVE_INCIDENTS_QUERY} or(field:team:"mimir")`]);

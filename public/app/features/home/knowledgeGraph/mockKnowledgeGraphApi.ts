@@ -1,10 +1,11 @@
 import { http, HttpResponse } from 'msw';
 
 import { type DataSourceInstanceListItem } from '@grafana/data';
-import { DataSourceWithBackend } from '@grafana/runtime';
+import { DataSourceWithBackend, getDataSourceInstance, getDataSourceInstanceList } from '@grafana/runtime';
 import server from '@grafana/test-utils/server';
 
-import { stubDatasource } from './solutions/test-utils';
+import { stubDatasource } from '../solutions/test-utils';
+import { resetTeamScope } from '../teamScope/teamScope';
 
 /** The Knowledge Graph datasource of a stack; tests stub the datasource listing with it. */
 export const knowledgeGraphDatasource: DataSourceInstanceListItem = {
@@ -21,6 +22,17 @@ export const knowledgeGraphDatasource: DataSourceInstanceListItem = {
 export async function knowledgeGraphInstance(ref?: { uid?: string } | string | null): Promise<DataSourceWithBackend> {
   const uid = (typeof ref === 'string' ? ref : ref?.uid) ?? knowledgeGraphDatasource.uid;
   return new DataSourceWithBackend({ ...knowledgeGraphDatasource, uid, readOnly: true, jsonData: {}, access: 'proxy' });
+}
+
+/**
+ * Arranges a stack whose data sources are `datasources`, by default the one Knowledge Graph
+ * datasource, with nothing cached from the test before. For a test file that mocks the runtime's
+ * datasource registry, which is not available under Jest.
+ */
+export function arrangeKnowledgeGraphStack(datasources: DataSourceInstanceListItem[] = [knowledgeGraphDatasource]) {
+  resetTeamScope();
+  jest.mocked(getDataSourceInstanceList).mockReset().mockResolvedValue(datasources);
+  jest.mocked(getDataSourceInstance).mockReset().mockImplementation(knowledgeGraphInstance);
 }
 
 export const CYPHER_PATH = '/api/datasources/uid/:uid/resources/api-server/v1/query/cypher';
@@ -102,7 +114,7 @@ interface EntityCountRequestBody {
   items: Array<{
     entityType: string;
     withInsights: { insightSource: string; alertCategories: string[] };
-    groupBy?: string[];
+    groupBy: string[];
   }>;
   timeCriteria: { start: number; end: number };
 }
@@ -112,12 +124,12 @@ interface MockEntityCount {
   withInsights: number;
 }
 
-/** A type's count across the stack, and its count per group for a request that splits it by a property. */
+/** A type's count across the stack, and its count per value of the property a request splits it by. */
 type MockEntityCounts = Record<string, MockEntityCount & { groups?: Record<string, MockEntityCount> }>;
 
 /**
- * Mocks the graph's entity count endpoint with `counts`; a type the request splits by a property
- * also gets a row per entry of its `groups`, under that property. Returns each request received.
+ * Mocks the graph's entity count endpoint with `counts`: a type gets a row per entry of its
+ * `groups`, under the property the request splits it by. Returns each request received.
  */
 export function mockEntityCounts(counts: MockEntityCounts) {
   const requests: EntityCountRequestBody[] = [];
@@ -127,12 +139,8 @@ export function mockEntityCounts(counts: MockEntityCounts) {
       requests.push(body);
       return HttpResponse.json(
         Object.fromEntries(
-          body.items.map(({ entityType, groupBy }) => {
+          body.items.map(({ entityType, groupBy: [property] }) => {
             const { groups = {}, ...count } = counts[entityType] ?? { total: 0, withInsights: 0 };
-            const [property] = groupBy ?? [];
-            if (property === undefined) {
-              return [entityType, count];
-            }
             const rows = Object.entries(groups).map(([value, group]) => ({
               groupedBy: { [property]: value },
               ...group,

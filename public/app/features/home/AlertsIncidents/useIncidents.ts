@@ -1,6 +1,6 @@
 import { skipToken } from '@reduxjs/toolkit/query';
 import { useMemo } from 'react';
-import { useAsync } from 'react-use';
+import { useAsyncRetry } from 'react-use';
 
 import { isFetchError } from '@grafana/runtime';
 import { useFlagGrafanaMultiTenantHomepage } from '@grafana/runtime/internal';
@@ -13,13 +13,11 @@ import { createBridgeURL } from 'app/features/alerting/unified/components/Plugin
 import { canAccessPluginPage, usePluginBridge } from 'app/features/alerting/unified/hooks/usePluginBridge';
 import { SupportedPlugin } from 'app/features/alerting/unified/types/pluginBridges';
 
-import { ownTeamNames } from '../ownedScope';
-import { teamLabelRegex, tolerantTeamsPattern } from '../teamLabel';
-import { useTeamScope } from '../useTeamScope';
-import { useViewedTeam } from '../useViewedTeam';
+import { teamLabelRegex, tolerantTeamsPattern } from '../teamScope/teamLabel';
+import { type TeamScope } from '../teamScope/teamScope';
 
 import { HOME_CARD_MAX_ITEMS } from './constants';
-import { type FilterSelection, resolveFilterScope } from './filterSelection';
+import { type FilterSelection, listScopeOf, resolveFilterScope } from './filterSelection';
 
 export type IncidentsData = ReturnType<typeof useIncidents>;
 
@@ -56,10 +54,10 @@ function isLoadError(error: unknown): boolean {
  * All data fetching and derived state for the homepage Active incidents view.
  *
  * When `selectedFilter` names a label value, incidents are filtered to that value; the default
- * scope fetches every active incident. While the homepage keeps to teams the list holds only the
- * incidents a team label ties to the viewer's teams, whatever the selection.
+ * scope fetches every active incident. Under team scope the list holds only the incidents a team
+ * label ties to the owners, whatever the selection.
  */
-export function useIncidents(selectedFilter: FilterSelection = '') {
+export function useIncidents(selectedFilter: FilterSelection, teamScope: TeamScope) {
   const { installed, loading: probeLoading, settings } = usePluginBridge(SupportedPlugin.Irm);
   // IRM's incidents API is reached through the legacy /api/plugins resources path only; the gate goes
   // once the frontend calls the /apis app resources route instead.
@@ -75,36 +73,38 @@ export function useIncidents(selectedFilter: FilterSelection = '') {
   // /incidents?declare=new (IRM's declare flow), and canAccessPluginPage ignores the query string.
   const canDeclare = settings ? canAccessPluginPage(settings, createBridgeURL(pluginId, '/incidents/declare')) : false;
 
-  // Not known at first, and it decides which incidents to ask for: the list waits for it.
-  const teamScope = useTeamScope();
-  const ownedOnly = teamScope === true;
-  const viewedTeam = useViewedTeam();
-  const scoped = available && ownedOnly;
-  const { value: teamNames = NO_TEAMS, loading: teamNamesLoading } = useAsync(
-    async () => (scoped ? ownTeamNames(viewedTeam) : NO_TEAMS),
-    [scoped, viewedTeam]
-  );
+  // Which incidents to ask for depends on the team scope, and under it on the labels that tie an
+  // incident to the owners: the list waits for both.
+  const owners = available && teamScope.status === 'on' ? teamScope.owners : null;
+  const teamNames = useAsyncRetry(async () => (owners ? owners.teamNames() : NO_TEAMS), [owners]);
   // The same request the filter dropdown lists its options from.
-  const labels = incidentsApi.useGetIncidentFilterOptionsQuery(scoped ? { pluginId } : skipToken);
-  const ownLabels = useMemo(() => ownTeamLabels(labels.data ?? NO_LABELS, teamNames), [labels.data, teamNames]);
-  const hasOwnScope = ownLabels.length > 0;
-  const ownScopeLoading =
-    available && (teamScope === undefined || (ownedOnly && (teamNamesLoading || labels.isLoading)));
-  const labelsError = scoped && isLoadError(labels.error);
+  const labels = incidentsApi.useGetIncidentFilterOptionsQuery(owners ? { pluginId } : skipToken);
+  const ownLabels = useMemo(
+    () => ownTeamLabels(labels.data ?? NO_LABELS, teamNames.value ?? NO_TEAMS),
+    [labels.data, teamNames.value]
+  );
+  const scopeLoading =
+    available && (teamScope.status === 'pending' || (owners !== null && (teamNames.loading || labels.isLoading)));
+  // A retry keeps the failure it retries until it settles.
+  const namesError = owners !== null && !scopeLoading && teamNames.error !== undefined;
+  const labelsError = owners !== null && !scopeLoading && isLoadError(labels.error);
+  const scopeError = namesError || labelsError;
+  // Unknown until the owners' labels are, and for as long as they could not be read.
+  const listScope = scopeLoading || scopeError ? undefined : listScopeOf(owners !== null, ownLabels.length > 0);
 
-  const filterScope = resolveFilterScope(selectedFilter);
+  const filterScope = resolveFilterScope(selectedFilter, listScope);
   // Incident label fields are keyed by slug.
   const filter =
     filterScope.kind === 'label' ? { slug: filterScope.label.key, value: filterScope.label.value } : undefined;
 
   // Skipped until the plugin probe confirms availability, so the hook can run unconditionally
   // in callers that render even when incidents are unavailable. Skipped as well while no team label
-  // names a team of the viewer's: there is then no incident of theirs to ask for.
-  const skip = pluginLoading || !available || ownScopeLoading || (ownedOnly && !hasOwnScope);
+  // names one of the owners: there is then no incident of theirs to ask for.
+  const skip = pluginLoading || !available || scopeLoading || scopeError || listScope === 'nothing-owned';
   // currentData is undefined only until the current filter's list arrives, so a filter switch
   // shows the skeleton while a homepage revisit (refetchOnMountOrArgChange) shows the cached list.
   const { currentData, isFetching, error, refetch } = incidentsApi.useGetActiveIncidentsQuery(
-    skip ? skipToken : { pluginId, filter, anyOf: ownedOnly ? ownLabels : undefined },
+    skip ? skipToken : { pluginId, filter, anyOf: owners ? ownLabels : undefined },
     {
       refetchOnMountOrArgChange: true,
     }
@@ -113,7 +113,7 @@ export function useIncidents(selectedFilter: FilterSelection = '') {
   // True when the server truncated the result at the query limit, i.e. the real total exceeds count.
   const hasMore = currentData?.hasMore ?? false;
 
-  const loading = pluginLoading || ownScopeLoading || (isFetching && currentData === undefined);
+  const loading = pluginLoading || scopeLoading || (isFetching && currentData === undefined);
   const count = incidents.length;
 
   // Most recent incidents first; capped client-side.
@@ -134,13 +134,20 @@ export function useIncidents(selectedFilter: FilterSelection = '') {
     hasMore,
     // Echoed back so the card can scope its empty message to the picked value.
     filterScope,
-    ownedOnly,
-    hasOwnScope,
-    ownScopeLoading,
+    listScope,
     enabled: pluginLoading ? undefined : available,
     loading,
-    error: labelsError || isLoadError(error),
-    // The incidents are not asked for until their team labels are known, so a failure there is the one to retry.
-    refetch: () => (labelsError ? labels.refetch() : refetch()),
+    error: scopeError || isLoadError(error),
+    // The incidents are not asked for until the labels that tie them to the owners are known, so a
+    // failure there is the one to retry.
+    refetch: () => {
+      if (namesError) {
+        teamNames.retry();
+      } else if (labelsError) {
+        labels.refetch();
+      } else {
+        refetch();
+      }
+    },
   };
 }

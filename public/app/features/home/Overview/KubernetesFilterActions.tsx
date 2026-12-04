@@ -9,11 +9,11 @@ import { Combobox, Field, MultiCombobox } from '@grafana/ui';
 import { hasSelection, type KubernetesScope } from '../solutions/kubernetesData';
 import {
   fetchKubernetesLabelValues,
-  ownedKubernetesScope,
   parseKubernetesFilter,
-  summarizeKubernetesFilter,
+  summarizeKubernetesScope,
+  withinOwned,
 } from '../solutions/kubernetesFilter';
-import { useViewedTeam } from '../useViewedTeam';
+import { useTeamScope } from '../teamScope/teamScope';
 
 import {
   type CardFilterActionsProps,
@@ -23,6 +23,8 @@ import {
 } from './SolutionFilterActions';
 
 const NO_SCOPE: KubernetesScope = { cluster: '', namespaces: [], nodes: [] };
+// Stable, so the spec built from it is not rebuilt on every render.
+const NO_NAMESPACES: string[] = [];
 
 /** Names of the dimensions a scope sets, for analytics; the values are customer data and never leave the browser. */
 function customizedDimensions(scope: KubernetesScope): string {
@@ -39,38 +41,40 @@ function customizedDimensions(scope: KubernetesScope): string {
   return dimensions.join(',');
 }
 
-const spec: SolutionFilterSpec<KubernetesScope> = {
-  solution: 'kubernetes',
-  parse: parseKubernetesFilter,
-  summarize: summarizeKubernetesFilter,
-  defaultValues: (filter) =>
-    filter ? { cluster: filter.cluster, namespaces: filter.namespaces, nodes: filter.nodes } : NO_SCOPE,
-  hasSelection,
-  customized: customizedDimensions,
-};
+// What the dialog needs of the card's filter. The card stays within the `owned` namespaces, as its
+// queries do, so the gear summarizes what that leaves of a stored filter.
+function kubernetesSpec(owned: string[]): SolutionFilterSpec<KubernetesScope> {
+  return {
+    solution: 'kubernetes',
+    parse: parseKubernetesFilter,
+    summarize: (filter) => summarizeKubernetesScope(withinOwned(filter, owned), owned),
+    defaultValues: (filter) =>
+      filter ? { cluster: filter.cluster, namespaces: filter.namespaces, nodes: filter.nodes } : NO_SCOPE,
+    hasSelection,
+    customized: customizedDimensions,
+  };
+}
 
 export function KubernetesFilterActions({ datasource }: CardFilterActionsProps) {
-  // The namespaces the viewed team owns, or the user's teams, are the card's scope until a filter is stored.
-  const viewedTeam = useViewedTeam();
-  const { value: owned = null } = useAsync(() => ownedKubernetesScope(viewedTeam), [viewedTeam]);
+  const teamScope = useTeamScope();
+  const owners = teamScope.status === 'on' ? teamScope.owners : null;
+  // The namespaces the owners own are the card's scope until a filter is stored, and what a stored
+  // filter stays within.
+  const { value: owned = NO_NAMESPACES } = useAsync(
+    async () => (owners ? owners.namespaces() : NO_NAMESPACES),
+    [owners]
+  );
+  const spec = useMemo(() => kubernetesSpec(owned), [owned]);
+  const ownedScope = withinOwned(null, owned);
   return (
     <SolutionFilterActions
       spec={spec}
       datasource={datasource}
       openLabel={t('home.solutions.kubernetes.filter.open', 'Filter by cluster, namespace, or node')}
       title={t('home.solutions.kubernetes.filter.title', 'Filter Kubernetes Monitoring')}
-      defaultScope={
-        owned && {
-          scope: owned,
-          appliedLabel: t('home.solutions.kubernetes.filter.owned-applied', '', {
-            count: owned.namespaces.length,
-            defaultValue_one: "Edit filters (your teams' namespace)",
-            defaultValue_other: "Edit filters (your teams' {{count}} namespaces)",
-          }),
-        }
-      }
+      defaultScope={ownedScope && { scope: ownedScope, summary: summarizeKubernetesScope(ownedScope, owned) }}
     >
-      {(form) => <KubernetesFilterFields datasource={datasource} form={form} within={owned?.namespaces} />}
+      {(form) => <KubernetesFilterFields datasource={datasource} form={form} within={ownedScope?.namespaces} />}
     </SolutionFilterActions>
   );
 }

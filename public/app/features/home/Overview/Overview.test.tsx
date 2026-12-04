@@ -4,21 +4,19 @@ import { type DataSourceInstanceListItem } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
 
 import { ctaClicked } from '../analytics/main';
-import { ownershipRead } from '../ownedScope';
 import { deferred, stubDatasource, stubSolution } from '../solutions/test-utils';
-import { type Solution } from '../solutions/types';
+import { type OverviewSolution, type Solution } from '../solutions/types';
+import { TEAM_SCOPE_OFF, TEAM_SCOPE_PENDING, TeamScopeProvider } from '../teamScope/teamScope';
+import { stubTeamScope } from '../teamScope/test-utils';
 
 import { Overview } from './Overview';
 import { useGuides } from './useGuides';
 
 jest.mock('../analytics/main', () => ({ ctaClicked: jest.fn() }));
 jest.mock('./useGuides', () => ({ useGuides: jest.fn() }));
-// The Knowledge Graph lookup is a network call with tests of its own.
-jest.mock('../ownedScope', () => ({ ...jest.requireActual('../ownedScope'), ownershipRead: jest.fn() }));
 
 const mockUseGuides = jest.mocked(useGuides);
 const mockCtaClicked = jest.mocked(ctaClicked);
-const mockOwnershipRead = jest.mocked(ownershipRead);
 const EMPTY_SOLUTIONS: Solution[] = [];
 
 const guide = {
@@ -44,7 +42,6 @@ describe('Overview', () => {
     window.localStorage.clear();
     mockUseGuides.mockReset().mockReturnValue([]);
     mockCtaClicked.mockClear();
-    mockOwnershipRead.mockReset().mockResolvedValue(true);
   });
 
   it('renders only the heading while guides load and omits Get started when they settle empty', async () => {
@@ -122,37 +119,43 @@ describe('Overview', () => {
     expect(screen.getByRole('button', { name: /all solutions/i })).toBeInTheDocument();
   });
 
-  it('places no card, and asks a solution nothing, while what it holds is still being decided', async () => {
+  it('places no card, and asks a solution nothing, while the team scope of the homepage is unknown', async () => {
     const datasource = jest.fn(async () => stubDatasource);
-    const metrics = stubSolution('metrics', { title: 'Metrics & infrastructure', datasource });
+    const solutions = [stubSolution('metrics', { title: 'Metrics & infrastructure', datasource })];
 
-    const { rerender } = render(<Overview solutions={[metrics]} pending />);
+    const { rerender } = render(
+      <TeamScopeProvider value={TEAM_SCOPE_PENDING}>
+        <Overview solutions={solutions} />
+      </TeamScopeProvider>
+    );
 
     expect(screen.getByRole('heading', { name: /your observability stack overview/i })).toBeInTheDocument();
     expect(datasource).not.toHaveBeenCalled();
 
-    rerender(<Overview solutions={[metrics]} />);
+    rerender(
+      <TeamScopeProvider value={TEAM_SCOPE_OFF}>
+        <Overview solutions={solutions} />
+      </TeamScopeProvider>
+    );
 
-    expect(await screen.findByRole('heading', { name: metrics.title })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Metrics & infrastructure' })).toBeInTheDocument();
   });
 
-  describe("holding only what the viewer's teams own", () => {
-    it('offers nothing to set up, and calls every card the viewer has their own', async () => {
+  describe("on a homepage kept to what the viewer's teams own", () => {
+    const renderTeamScoped = (solutions: OverviewSolution[]) =>
+      render(
+        <TeamScopeProvider value={stubTeamScope()}>
+          <Overview solutions={solutions} />
+        </TeamScopeProvider>
+      );
+
+    it('has no view of solutions to set up, and calls every card the viewer has their own', async () => {
       mockUseGuides.mockReturnValue([guide]);
       const kubernetes = liveKubernetes(async () => false);
-      const metrics = stubSolution('metrics', {
-        title: 'Metrics & infrastructure',
-        offer: async () => ({
-          availability: 'enable',
-          description: 'Connect Prometheus-compatible metrics.',
-          cta: { label: 'Enable', href: '/plugins/grafana-metricsdrilldown-app/', action: 'enable' },
-        }),
-      });
 
-      const { user } = render(<Overview solutions={[kubernetes, metrics]} ownedOnly />);
+      const { user } = renderTeamScoped([kubernetes]);
 
       expect(await screen.findByRole('heading', { name: kubernetes.title })).toBeInTheDocument();
-      expect(screen.queryByRole('heading', { name: metrics.title })).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: /your solutions/i }));
       expect(screen.getByRole('menuitem', { name: 'Needs attention' })).toBeInTheDocument();
       expect(screen.queryByRole('menuitem', { name: 'Available solutions' })).not.toBeInTheDocument();
@@ -162,16 +165,16 @@ describe('Overview', () => {
     it("says nothing is traced to the viewer's teams when no card is, even with guides on offer", async () => {
       mockUseGuides.mockReturnValue([guide]);
 
-      render(<Overview solutions={EMPTY_SOLUTIONS} ownedOnly />);
+      renderTeamScoped(EMPTY_SOLUTIONS);
 
       expect(await screen.findByText(/^Nothing on this stack is traced to your teams\./)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /your solutions/i })).toBeInTheDocument();
     });
 
-    it('says the Knowledge Graph could not tell, when it could not, and stays without guides to fall back on', async () => {
-      mockOwnershipRead.mockResolvedValue(false);
+    it('says the Knowledge Graph could not tell, when a card could not be read, and stays without guides to fall back on', async () => {
+      const unread = stubSolution('kubernetes', { datasource: () => Promise.reject(new Error('graph down')) });
 
-      render(<Overview solutions={EMPTY_SOLUTIONS} ownedOnly />);
+      renderTeamScoped([unread]);
 
       expect(await screen.findByText(/^The Knowledge Graph could not say what your teams own/)).toBeInTheDocument();
     });

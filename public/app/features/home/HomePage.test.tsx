@@ -21,8 +21,8 @@ import { mockCurrentUserEvents, mockSchedules } from './AlertsIncidents/mockOnCa
 import HomePage from './HomePage';
 import { homepageViewed } from './analytics/main';
 import { stubDatasource, stubSolution } from './solutions/test-utils';
+import { type Solution } from './solutions/types';
 import { useHomepageSolutions } from './useHomepageSolutions';
-import { useTeamScope } from './useTeamScope';
 
 jest.mock('app/features/alerting/unified/hooks/usePluginBridge', () => ({
   ...jest.requireActual('app/features/alerting/unified/hooks/usePluginBridge'),
@@ -42,11 +42,6 @@ jest.mock('./useHomepageSolutions', () => ({
   useHomepageSolutions: jest.fn(),
 }));
 
-jest.mock('./useTeamScope', () => ({
-  ...jest.requireActual('./useTeamScope'),
-  useTeamScope: jest.fn(),
-}));
-
 setBackendSrv(backendSrv);
 setupMockServer();
 
@@ -58,7 +53,6 @@ beforeEach(() => {
   jest
     .mocked(useHomepageSolutions)
     .mockImplementation(jest.requireActual('./useHomepageSolutions').useHomepageSolutions);
-  jest.mocked(useTeamScope).mockImplementation(jest.requireActual('./useTeamScope').useTeamScope);
   setPluginComponentsHook(() => ({ components: [], isLoading: false }));
   mockUsePluginBridge.mockReturnValue({ installed: false, loading: false });
 
@@ -101,9 +95,14 @@ const stubMetricsSolution = () => {
     datasource,
     needsAttention,
   });
-  jest.mocked(useHomepageSolutions).mockReturnValue({ solutions: [stub], signals: jest.fn() });
+  jest.mocked(useHomepageSolutions).mockReturnValue(wholeStack([stub]));
   return { datasource, needsAttention };
 };
+
+/** The solution sets of a homepage that shows the whole stack: both sections hold the same solutions. */
+function wholeStack(solutions: Solution[]) {
+  return { solutions, overview: solutions, signals: jest.fn() };
+}
 
 describe('HomePage', () => {
   const originalBuildInfo = { ...config.buildInfo };
@@ -418,7 +417,7 @@ describe('HomePage', () => {
   });
 
   it('hides the overview section when no solution and no guide is available', async () => {
-    jest.mocked(useHomepageSolutions).mockReturnValue({ solutions: [stubSolution('metrics')], signals: jest.fn() });
+    jest.mocked(useHomepageSolutions).mockReturnValue(wholeStack([stubSolution('metrics')]));
 
     render(<HomePage />);
 
@@ -427,21 +426,6 @@ describe('HomePage', () => {
       expect(screen.queryByRole('heading', { name: /your observability stack overview/i })).not.toBeInTheDocument()
     );
     expect(screen.queryByText('No solutions were found.')).not.toBeInTheDocument();
-  });
-
-  it("keeps the solutions that report the whole stack out of an overview that holds only what the viewer's teams own", async () => {
-    jest.mocked(useTeamScope).mockReturnValue(true);
-    const live = (id: 'kubernetes' | 'metrics', title: string) =>
-      stubSolution(id, { title, signal: async () => 'active', datasource: async () => stubDatasource });
-    jest.mocked(useHomepageSolutions).mockReturnValue({
-      solutions: [live('kubernetes', 'Kubernetes Monitoring'), live('metrics', 'Metrics & infrastructure')],
-      signals: jest.fn(),
-    });
-
-    render(<HomePage />);
-
-    expect(await screen.findByRole('heading', { name: 'Kubernetes Monitoring' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Metrics & infrastructure' })).not.toBeInTheDocument();
   });
 
   describe('solutions gating', () => {

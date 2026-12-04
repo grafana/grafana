@@ -12317,11 +12317,11 @@
           "no-match": "No matching data",
           "nodes": "Nodes",
           "open": "Filter by cluster, namespace, or node",
-          "owned-applied_one": "Edit filters (your teams' namespace)",
-          "owned-applied_other": "Edit filters (your teams' {{count}} namespaces)",
           "summary-cluster": "Cluster: {{cluster}}",
           "summary-namespaces": "Namespaces: {{namespaces}}",
           "summary-nodes": "Nodes: {{nodes}}",
+          "summary-owned-namespaces_one": "your teams' namespace",
+          "summary-owned-namespaces_other": "your teams' {{count}} namespaces",
           "title": "Filter Kubernetes Monitoring"
         },
         "health-nodes_one": "{{count}} node not ready",
@@ -12448,8 +12448,7 @@
       "retry": "Retry"
     },
     "viewed-team": {
-      "label": "View the homepage as a team",
-      "your-teams": "Your teams"
+      "label": "View the homepage as a team"
     }
   },
   "import-overview": {

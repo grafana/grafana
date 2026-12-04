@@ -10,7 +10,7 @@ import { type SignalStatus } from '../solutions/solutionState';
 import { deferred, stubDatasource, stubSolution } from '../solutions/test-utils';
 import { type Solution, type SolutionId } from '../solutions/types';
 
-import { RecommendationExisting } from './RecommendationExisting';
+import { RecommendationExisting as ExistingCard, useExistingSolutions } from './RecommendationExisting';
 
 jest.mock('../analytics/main', () => ({ ctaClicked: jest.fn() }));
 jest.mock('@grafana/runtime/internal', () => ({
@@ -20,6 +20,11 @@ jest.mock('@grafana/runtime/internal', () => ({
 
 const mockCtaClicked = jest.mocked(ctaClicked);
 const mockUseAppPluginMetas = jest.mocked(useAppPluginMetas);
+
+/** The card as the recommendations hold it: fed by the lookup of which solutions have data to show. */
+function RecommendationExisting({ solutions }: { solutions: Solution[] }) {
+  return <ExistingCard {...useExistingSolutions(solutions, true)} />;
+}
 
 function solution(
   id: SolutionId,
@@ -52,7 +57,6 @@ afterEach(() => {
 describe('RecommendationExisting', () => {
   it('does not let an inactive solution datasource block choosing the active solution', async () => {
     const logsDatasource = jest.fn(() => new Promise<DataSourceInstanceListItem | null>(() => {}));
-    const selection = jest.fn();
     const metrics = solution('metrics', { status: 'active', data: stubDatasource, title: 'Metrics' });
     const logs = solution('logs', {
       status: 'inactive',
@@ -60,10 +64,9 @@ describe('RecommendationExisting', () => {
       datasource: logsDatasource,
     });
 
-    render(<RecommendationExisting solutions={[metrics, logs]} onSelectionChange={selection} />);
+    render(<RecommendationExisting solutions={[metrics, logs]} />);
 
     expect(await screen.findByRole('heading', { name: 'Metrics' })).toBeInTheDocument();
-    expect(selection).toHaveBeenLastCalledWith('metrics');
     expect(logsDatasource).not.toHaveBeenCalled();
   });
 
@@ -75,19 +78,6 @@ describe('RecommendationExisting', () => {
 
     expect(await screen.findByRole('heading', { name: 'Metrics' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Kubernetes Monitoring' })).not.toBeInTheDocument();
-  });
-
-  it("renders nothing, and claims nothing about the stack, when kept to the viewer's teams with none of its data theirs", async () => {
-    const selection = jest.fn();
-    const kubernetes = solution('kubernetes', { status: 'active', data: null, title: 'Kubernetes Monitoring' });
-
-    render(<RecommendationExisting solutions={[kubernetes]} onSelectionChange={selection} ownedOnly />);
-
-    // Settled with no solution: the recommendations beside it fall back to their own order.
-    await waitFor(() => expect(selection).toHaveBeenLastCalledWith(null));
-    expect(screen.queryByTestId('recommendation-existing-skeleton')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
-    expect(screen.queryByText("We couldn't confirm your data")).not.toBeInTheDocument();
   });
 
   it('lists only live solutions and lets the user switch between them', async () => {

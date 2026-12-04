@@ -22,6 +22,7 @@ import { useFiringAlerts } from './AlertsIncidents/useFiringAlerts';
 import { useIncidents } from './AlertsIncidents/useIncidents';
 import { HeaderActions } from './HeaderActions';
 import { ctaClicked } from './analytics/main';
+import { TEAM_SCOPE_OFF } from './teamScope/teamScope';
 
 jest.mock('./analytics/main', () => ({
   ctaClicked: jest.fn(),
@@ -40,8 +41,8 @@ function HeaderActionsWithData({
 }: {
   switchRef?: RefObject<AlertIncidentSwitchHandle | null>;
 } = {}) {
-  const alertsData = useFiringAlerts();
-  const incidentsData = useIncidents();
+  const alertsData = useFiringAlerts('', TEAM_SCOPE_OFF);
+  const incidentsData = useIncidents('', TEAM_SCOPE_OFF);
   return <HeaderActions alertsData={alertsData} incidentsData={incidentsData} alertIncidentRef={switchRef} />;
 }
 

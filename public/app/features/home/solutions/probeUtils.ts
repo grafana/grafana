@@ -97,25 +97,51 @@ export async function probeProxyGet<T>(
   );
 }
 
+// A request on the datasource's resource router, deadline-bounded. Null when the datasource has no backend.
+// The instance lookup is an ordinary promise, so a deadline or abort during it must not issue the request
+// afterwards.
+async function probeResource<T>(
+  uid: string,
+  timeoutMs: number,
+  signal: AbortSignal | undefined,
+  request: (instance: DataSourceWithBackend, signal: AbortSignal) => Promise<T>
+): Promise<T | null> {
+  return withDeadline(timeoutMs, signal, async (s) => {
+    const instance = await resolveBackendInstance(uid);
+    return !instance || s.aborted ? null : request(instance, s);
+  });
+}
+
 /**
  * GET on the datasource's resource router, deadline-bounded, never toasts. Null when the datasource
- * has no backend. The instance lookup is an ordinary promise, so a deadline or abort during it must
- * not issue the request afterwards.
+ * has no backend.
  */
-export async function probeResourceGet<T>(
+export function probeResourceGet<T>(
   uid: string,
   path: string,
   params: Record<string, unknown>,
   timeoutMs = PROBE_TIMEOUT_MS,
   signal?: AbortSignal
 ): Promise<T | null> {
-  return withDeadline(timeoutMs, signal, async (s) => {
-    const instance = await resolveBackendInstance(uid);
-    if (!instance || s.aborted) {
-      return null;
-    }
-    return instance.getResource<T>(path, params, { showErrorAlert: false, abortSignal: s });
-  });
+  return probeResource(uid, timeoutMs, signal, (instance, s) =>
+    instance.getResource<T>(path, params, { showErrorAlert: false, abortSignal: s })
+  );
+}
+
+/**
+ * POST on the datasource's resource router, deadline-bounded, never toasts. Null when the datasource
+ * has no backend.
+ */
+export function probeResourcePost<T>(
+  uid: string,
+  path: string,
+  body: object,
+  timeoutMs = PROBE_TIMEOUT_MS,
+  signal?: AbortSignal
+): Promise<T | null> {
+  return probeResource(uid, timeoutMs, signal, (instance, s) =>
+    instance.postResource<T>(path, body, { showErrorAlert: false, abortSignal: s })
+  );
 }
 
 /**
@@ -196,6 +222,48 @@ export function createTtlCachedPromise<T>(fn: () => Promise<T>, ttlMs: number): 
     reset() {
       cached = undefined;
       cachedAt = 0;
+    },
+  };
+}
+
+export interface TtlCachedValue<T> extends TtlCachedPromise<T> {
+  /** What the promise last resolved to; undefined until it first has, and after a reset. */
+  peek(): T | undefined;
+  /** Calls `onChange` whenever `peek()` starts returning another value. Returns the unsubscribe. */
+  subscribe(onChange: () => void): () => void;
+}
+
+/**
+ * A TTL-cached promise whose resolved value can also be read without waiting, e.g. through
+ * useSyncExternalStore: a render that comes after the first answer has it at once. A refresh keeps
+ * the last value until the next one resolves.
+ */
+export function createTtlCachedValue<T>(fn: () => Promise<T>, ttlMs: number): TtlCachedValue<T> {
+  let value: T | undefined;
+  const listeners = new Set<() => void>();
+  const set = (next: T | undefined) => {
+    if (next !== value) {
+      value = next;
+      listeners.forEach((onChange) => onChange());
+    }
+  };
+  const cached = createTtlCachedPromise(async () => {
+    const resolved = await fn();
+    set(resolved);
+    return resolved;
+  }, ttlMs);
+  return {
+    get: cached.get,
+    reset() {
+      cached.reset();
+      set(undefined);
+    },
+    peek: () => value,
+    subscribe(onChange) {
+      listeners.add(onChange);
+      return () => {
+        listeners.delete(onChange);
+      };
     },
   };
 }

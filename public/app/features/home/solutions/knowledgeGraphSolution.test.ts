@@ -1,30 +1,29 @@
 import { http, HttpResponse } from 'msw';
 
-import { getDataSourceInstance, getDataSourceInstanceList, setBackendSrv } from '@grafana/runtime';
+import { getDataSourceInstance, setBackendSrv } from '@grafana/runtime';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 
 import { resolveOverviewCard } from '../Overview/solutionGroups';
 import {
+  CYPHER_PATH,
   ENTITY_COUNT_PATH,
   knowledgeGraphDatasource,
   knowledgeGraphInstance,
   mockEntityCounts,
   mockOwnedNamespaces,
   mockOwnership,
-} from '../mockKnowledgeGraphApi';
-import { resetOwnedScope } from '../ownedScope';
+} from '../knowledgeGraph/mockKnowledgeGraphApi';
+import { ownersFor, resetOwners } from '../teamScope/owners';
 
 import { knowledgeGraphSolutions } from './knowledgeGraphSolution';
 import { accessibleAppPage } from './pluginPages';
 
-// The datasource registry is not available under Jest, so the listing and the instance lookup are stubbed.
+// The datasource registry is not available under Jest, so the instance lookup is stubbed.
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   getDataSourceInstance: jest.fn(),
-  getDataSourceInstanceList: jest.fn(),
-  getDefaultDataSourceInstanceListItem: jest.fn(),
 }));
 
 jest.mock('./pluginPages', () => ({
@@ -64,8 +63,13 @@ const STACK = {
   },
 };
 
-function cards(team?: string) {
-  const byId = Object.fromEntries(knowledgeGraphSolutions(team).map((solution) => [solution.id, solution]));
+const NOT_PLACED = { card: null, unread: false };
+const NOT_READ = { card: null, unread: true };
+
+/** The cards of a homepage viewed as `team`; as the teams of the signed-in user when it names none. */
+function cards(team: string | null = null) {
+  const solutions = knowledgeGraphSolutions(ownersFor(knowledgeGraphDatasource, team));
+  const byId = Object.fromEntries(solutions.map((solution) => [solution.id, solution]));
   return {
     slo: byId['slo'],
     application: byId['application-observability'],
@@ -75,11 +79,8 @@ function cards(team?: string) {
 }
 
 beforeEach(() => {
-  window.localStorage.clear();
-  resetOwnedScope();
-  jest.mocked(getDataSourceInstanceList).mockResolvedValue([knowledgeGraphDatasource]);
+  resetOwners();
   jest.mocked(getDataSourceInstance).mockImplementation(knowledgeGraphInstance);
-  jest.replaceProperty(contextSrv, 'isSignedIn', true);
   jest.replaceProperty(contextSrv.user, 'email', 'jo@example.com');
   mockAccessibleAppPage.mockReset();
   mockAccessibleAppPage.mockImplementation(async (appId, path) => `/a/${appId}${path}`);
@@ -96,10 +97,10 @@ describe('knowledgeGraphSolutions', () => {
     const requests = mockEntityCounts(STACK);
     const { slo, application, database, serviceCenter } = cards();
 
-    await expect(resolveOverviewCard(slo)).resolves.toBeNull();
-    await expect(resolveOverviewCard(application)).resolves.toBeNull();
-    await expect(resolveOverviewCard(database)).resolves.toBeNull();
-    await expect(resolveOverviewCard(serviceCenter)).resolves.toBeNull();
+    await expect(resolveOverviewCard(slo)).resolves.toEqual(NOT_PLACED);
+    await expect(resolveOverviewCard(application)).resolves.toEqual(NOT_PLACED);
+    await expect(resolveOverviewCard(database)).resolves.toEqual(NOT_PLACED);
+    await expect(resolveOverviewCard(serviceCenter)).resolves.toEqual(NOT_PLACED);
     await expect(application.stats()).resolves.toBeNull();
     expect(requests).toEqual([]);
   });
@@ -109,7 +110,9 @@ describe('knowledgeGraphSolutions', () => {
     const requests = mockEntityCounts(STACK);
     const { slo, application, database } = cards();
 
-    await expect(resolveOverviewCard(application)).resolves.toMatchObject({ kind: 'live', needsAttention: true });
+    await expect(resolveOverviewCard(application)).resolves.toMatchObject({
+      card: { kind: 'live', needsAttention: true },
+    });
     await expect(application.datasource()).resolves.toEqual(knowledgeGraphDatasource);
     await expect(application.stats()).resolves.toEqual({
       primary: '38 services',
@@ -118,14 +121,16 @@ describe('knowledgeGraphSolutions', () => {
     await expect(application.alert()).resolves.toEqual({
       primary: '1 with failure, error or saturation insights · last hour',
     });
-    await expect(resolveOverviewCard(database)).resolves.toMatchObject({ kind: 'live', needsAttention: false });
+    await expect(resolveOverviewCard(database)).resolves.toMatchObject({
+      card: { kind: 'live', needsAttention: false },
+    });
     await expect(database.stats()).resolves.toEqual({
       primary: '2 databases',
       secondary: 'In namespaces your teams own',
     });
     await expect(database.alert()).resolves.toBeNull();
     // A namespace traces no SLO to a team, and these teams go by no name to match a label with.
-    await expect(resolveOverviewCard(slo)).resolves.toBeNull();
+    await expect(resolveOverviewCard(slo)).resolves.toEqual(NOT_PLACED);
 
     expect(requests).toHaveLength(1);
     // Only the types something could trace to the teams are counted, each split by what does.
@@ -144,9 +149,8 @@ describe('knowledgeGraphSolutions', () => {
     mockEntityCounts(STACK);
     const { application } = cards();
 
-    await expect(resolveOverviewCard(application)).resolves.toBeNull();
+    await expect(resolveOverviewCard(application)).resolves.toEqual(NOT_PLACED);
     await expect(application.stats()).resolves.toBeNull();
-    await expect(application.signal()).resolves.toBe('inactive');
   });
 
   it("counts what a team the homepage is viewed as owns, in place of the user's teams", async () => {
@@ -163,7 +167,7 @@ describe('knowledgeGraphSolutions', () => {
     });
     // The team's name is what its SLOs are labelled with.
     await expect(slo.stats()).resolves.toEqual({ primary: '18 SLOs', secondary: 'Labelled for your teams' });
-    await expect(serviceCenter.signal()).resolves.toBe('active');
+    await expect(serviceCenter.stats()).resolves.toMatchObject({ primary: '4 systems' });
   });
 
   it.each([
@@ -190,7 +194,7 @@ describe('knowledgeGraphSolutions', () => {
       const requests = mockEntityCounts(STACK);
       const { slo } = cards();
 
-      await expect(resolveOverviewCard(slo)).resolves.toMatchObject({ kind: 'live' });
+      await expect(resolveOverviewCard(slo)).resolves.toMatchObject({ card: { kind: 'live' } });
       await expect(slo.stats()).resolves.toEqual({ primary: slos, secondary: 'Labelled for your teams' });
       expect(requests[0].items).toEqual([expect.objectContaining({ entityType: 'Slo', groupBy: ['team_name'] })]);
     }
@@ -200,29 +204,25 @@ describe('knowledgeGraphSolutions', () => {
     mockOwnership({ memberships: [{ name: 'eerxzqe5', title: 'Grafana Frontend Navigation' }] });
     mockEntityCounts(STACK);
 
-    await expect(resolveOverviewCard(cards().slo)).resolves.toBeNull();
+    await expect(resolveOverviewCard(cards().slo)).resolves.toEqual(NOT_PLACED);
   });
 
-  it('places no card, and asks for no count, on a stack without a Knowledge Graph datasource', async () => {
-    jest.mocked(getDataSourceInstanceList).mockResolvedValue([]);
-    mockOwnership({ namespaces: ['loki-dev'], memberships: [{ name: 'loki' }] });
+  it('places no card, and reports it could not be read, when the count fails', async () => {
+    mockOwnership({ memberships: [{ name: 'loki' }] });
+    server.use(http.post(ENTITY_COUNT_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 })));
+
+    await expect(resolveOverviewCard(cards().slo)).resolves.toEqual(NOT_READ);
+  });
+
+  it('places no card, and reports none could be read, when the graph cannot say what the teams own', async () => {
+    server.use(http.post(CYPHER_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 })));
     const requests = mockEntityCounts(STACK);
     const { slo, application, serviceCenter } = cards();
 
-    await expect(resolveOverviewCard(slo)).resolves.toBeNull();
-    await expect(resolveOverviewCard(application)).resolves.toBeNull();
-    await expect(resolveOverviewCard(serviceCenter)).resolves.toBeNull();
-    await expect(slo.signal()).resolves.toBe('inactive');
+    await expect(resolveOverviewCard(slo)).resolves.toEqual(NOT_READ);
+    await expect(resolveOverviewCard(application)).resolves.toEqual(NOT_READ);
+    await expect(resolveOverviewCard(serviceCenter)).resolves.toEqual(NOT_READ);
     expect(requests).toEqual([]);
-  });
-
-  it('places no card, and reads as unknown, when the count fails', async () => {
-    mockOwnership({ memberships: [{ name: 'loki' }] });
-    server.use(http.post(ENTITY_COUNT_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 })));
-    const { slo } = cards();
-
-    await expect(resolveOverviewCard(slo)).resolves.toBeNull();
-    await expect(slo.signal()).resolves.toBe('unknown');
   });
 
   it("opens the card's app, and offers no action to a user who cannot reach it", async () => {
@@ -243,7 +243,9 @@ describe('knowledgeGraphSolutions', () => {
     mockEntityCounts(STACK);
     const { serviceCenter } = cards();
 
-    await expect(resolveOverviewCard(serviceCenter)).resolves.toMatchObject({ kind: 'live', needsAttention: false });
+    await expect(resolveOverviewCard(serviceCenter)).resolves.toMatchObject({
+      card: { kind: 'live', needsAttention: false },
+    });
     await expect(serviceCenter.stats()).resolves.toEqual({
       primary: '10 systems',
       secondary: 'Owned by your teams · 1 API · 131 resources',
@@ -259,6 +261,6 @@ describe('knowledgeGraphSolutions', () => {
     mockOwnership({ namespaces: ['loki-dev'], entities: { Namespace: 3 } });
     mockEntityCounts(STACK);
 
-    await expect(resolveOverviewCard(cards().serviceCenter)).resolves.toBeNull();
+    await expect(resolveOverviewCard(cards().serviceCenter)).resolves.toEqual(NOT_PLACED);
   });
 });

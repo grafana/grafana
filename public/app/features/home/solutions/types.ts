@@ -34,8 +34,8 @@ interface SolutionAlert {
   details?: string[];
 }
 
-interface SolutionIdentity<TId extends string> {
-  id: TId;
+interface SolutionIdentity {
+  id: SolutionId;
   title: string;
   icon: IconName;
 }
@@ -53,7 +53,7 @@ export interface SolutionOffer {
  * A solution exposes lazy facts and owns any work shared between them. Each homepage section
  * requests only what it needs, derives its own presentation, and decides how rejected facts degrade.
  */
-export type Solution<TId extends string = SolutionId> = SolutionIdentity<TId> & {
+export type Solution = SolutionIdentity & {
   /** Producers settle failures to 'unknown'; consumers guard the boundary anyway. */
   signal: () => Promise<SignalStatus>;
   /** The datasource carrying the data; null when the solution has none to render from. */
@@ -70,8 +70,14 @@ export type Solution<TId extends string = SolutionId> = SolutionIdentity<TId> & 
   offer: () => Promise<SolutionOffer | null>;
 };
 
-/** Overview cards the Knowledge Graph fills in. They are not homepage solutions: only the Overview places them. */
+/** Ids of the Overview cards the Knowledge Graph fills in. */
 export type KnowledgeGraphCardId = 'slo' | 'application-observability' | 'database-observability' | 'service-center';
 
+/**
+ * An Overview card the Knowledge Graph fills in. Not a homepage solution: only the Overview places
+ * it, which reads no signal.
+ */
+export type KnowledgeGraphSolution = Omit<Solution, 'id' | 'signal'> & { id: KnowledgeGraphCardId };
+
 /** What the Overview places: a homepage solution, or a card the Knowledge Graph fills in. */
-export type OverviewSolution = Solution<SolutionId | KnowledgeGraphCardId>;
+export type OverviewSolution = Omit<Solution, 'signal'> | KnowledgeGraphSolution;
