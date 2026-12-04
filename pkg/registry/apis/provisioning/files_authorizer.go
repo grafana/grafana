@@ -21,9 +21,8 @@ type filesAuthorizerProvider struct {
 	fallback auth.AccessChecker
 }
 
-// newFilesAuthorizerProvider authorizes folders and resources with
-// accessWithAdmin, and falls back to fallback where no folder permission can
-// apply (see resources.NewFilesAuthorizer).
+// newFilesAuthorizerProvider returns the provider of the files authorizers,
+// built with accessWithAdmin and fallback.
 func (b *APIBuilder) newFilesAuthorizerProvider(fallback auth.AccessChecker) *filesAuthorizerProvider {
 	return &filesAuthorizerProvider{access: b.accessWithAdmin, fallback: fallback}
 }
