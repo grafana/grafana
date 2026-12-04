@@ -171,6 +171,10 @@ func (r *GrafanaRouter) serveOpenAPIV3(w http.ResponseWriter, req *http.Request)
 // serveOpenAPIGroupVersion proxies one group-version's OpenAPI v3 document
 // from its owning backend, cached and validated against the backend key.
 func (r *GrafanaRouter) serveOpenAPIGroupVersion(w http.ResponseWriter, req *http.Request, group, version string) {
+	if namespace, ok := r.customAPI(group); ok {
+		r.serveCustomAPIOpenAPI(w, req, group, namespace)
+		return
+	}
 	if !r.visible(req.Context(), r.viewFor(req.Context(), nil), group) {
 		serveHidden(w, req)
 		return

@@ -28,19 +28,29 @@ const PAGE_SIZE = 50;
 
 type Kind = 'dashboard' | 'folder';
 
-function makeResult(totalRows: number, initiallyLoaded = PAGE_SIZE, kindOf: (i: number) => Kind = () => 'dashboard') {
+const READ_ONLY_PLUGIN = { kind: 'plugin', id: 'my-app', allowEdits: false };
+
+function makeResult(
+  totalRows: number,
+  initiallyLoaded = PAGE_SIZE,
+  kindOf: (i: number) => Kind = () => 'dashboard',
+  isReadOnlyPluginFolder: (i: number) => boolean = () => false
+) {
   const frame = toDataFrame({
     fields: [
       { name: 'kind', type: FieldType.string, values: [] },
       { name: 'uid', type: FieldType.string, values: [] },
+      { name: 'managedBy', type: FieldType.other, values: [] },
     ],
   });
-  const [kinds, uids] = frame.fields.map((field) => field.values);
+  const [kinds, uids, managers] = frame.fields.map((field) => field.values);
 
   const addUpTo = (count: number) => {
     while (uids.length < Math.min(count, totalRows)) {
-      const kind = kindOf(uids.length);
+      const isLocked = isReadOnlyPluginFolder(uids.length);
+      const kind = isLocked ? 'folder' : kindOf(uids.length);
       kinds.push(kind);
+      managers.push(isLocked ? READ_ONLY_PLUGIN : undefined);
       uids.push(`${kind}-${uids.length}`);
     }
     frame.length = uids.length;
@@ -70,7 +80,10 @@ function setup(result: QueryResponse, { selectedCount = PAGE_SIZE, permissions =
   const dashboard: Record<string, boolean> = {};
   const folder: Record<string, boolean> = {};
   for (let i = 0; i < selectedCount; i++) {
-    const { kind, uid } = result.view.get(i);
+    const { kind, uid, managedBy } = result.view.get(i);
+    if (managedBy) {
+      continue;
+    }
     if (kind === 'folder' && permissions.canEditFolders) {
       folder[uid] = true;
     } else if (kind === 'dashboard') {
@@ -176,6 +189,24 @@ describe('SelectAllMatchingBanner', () => {
 
     await waitFor(() => expect(selected(store, 'dashboard')).toBe(60));
     expect(selected(store, 'folder')).toBe(0);
+  });
+
+  it('offers to select every match when only a read-only plugin folder among the loaded rows is unselected', () => {
+    const { result } = makeResult(120, PAGE_SIZE, undefined, (i) => i === 3);
+    setup(result);
+
+    expect(screen.getByText('49 items selected')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Select all 120 items matching this search' })).toBeInTheDocument();
+  });
+
+  it('does not select a read-only plugin folder among the rows it loads', async () => {
+    const { result } = makeResult(120, PAGE_SIZE, undefined, (i) => i === 80);
+    const { user, store } = setup(result);
+
+    await user.click(screen.getByRole('button', { name: 'Select all 120 items matching this search' }));
+
+    await waitFor(() => expect(selected(store, 'dashboard')).toBe(119));
+    expect(store.getState().browseDashboards.selectedItems.folder).toEqual({});
   });
 
   it('reports a failed load and lets the user try again', async () => {
