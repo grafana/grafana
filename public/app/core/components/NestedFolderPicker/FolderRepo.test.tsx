@@ -90,7 +90,7 @@ describe('FolderRepo', () => {
 
     it.each([
       { name: 'the plugin allows edits', folder: { ...PLUGIN_FOLDER, managerAllowsEdits: true }, canEdit: true },
-      { name: 'the value is unknown, as on search hits', folder: PLUGIN_FOLDER, canEdit: true },
+      { name: 'the value is unknown', folder: PLUGIN_FOLDER, canEdit: true },
       {
         name: 'the user cannot edit the folder',
         folder: { ...PLUGIN_FOLDER, managerAllowsEdits: false },

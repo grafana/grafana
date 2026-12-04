@@ -19,7 +19,6 @@ import (
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/api/routing"
 	"github.com/grafana/grafana/pkg/infra/db"
-	"github.com/grafana/grafana/pkg/infra/fs"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/models/usertoken"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -205,9 +204,7 @@ func setupScenarioContext(t *testing.T, url string) *scenarioContext {
 	}
 	viewsPath, err := filepath.Abs("../../public/views")
 	require.NoError(t, err)
-	exists, err := fs.Exists(viewsPath)
-	require.NoError(t, err)
-	require.Truef(t, exists, "Views should be in %q", viewsPath)
+	require.DirExistsf(t, viewsPath, "Views should be in %q", viewsPath)
 
 	sc.m = web.New()
 	sc.m.UseMiddleware(web.Renderer(viewsPath, "[[", "]]"))
@@ -238,9 +235,7 @@ func setupScenarioContextSamlLogout(t *testing.T, url string) *scenarioContext {
 	}
 	viewsPath, err := filepath.Abs("../../public/views")
 	require.NoError(t, err)
-	exists, err := fs.Exists(viewsPath)
-	require.NoError(t, err)
-	require.Truef(t, exists, "Views should be in %q", viewsPath)
+	require.DirExistsf(t, viewsPath, "Views should be in %q", viewsPath)
 
 	sc.m = web.New()
 	sc.m.UseMiddleware(web.Renderer(viewsPath, "[[", "]]"))
