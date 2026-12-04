@@ -23,6 +23,7 @@ import { MegaMenuItem } from './MegaMenuItem';
 import { MegaMenuPinnedItem } from './MegaMenuPinnedItem';
 import { useMegaMenuSectionExtension } from './MegaMenuSectionExtensionPoint';
 import { MegaMenuSkeleton } from './MegaMenuSkeleton';
+import { MegaMenuUtilityFooter } from './MegaMenuUtilityFooter';
 import { useNavCustomization } from './hooks';
 import { useMegaMenuSectionCollapsed, useMegaMenuSectionSplitter } from './useMegaMenuSectionSplitter';
 
@@ -41,6 +42,7 @@ export const MegaMenu = memo(
     const state = chrome.useState();
     const {
       canCustomise,
+      moveTopNavToMegaMenu,
       isLoading,
       navItems,
       starredItemsLoading,
@@ -77,7 +79,13 @@ export const MegaMenu = memo(
     );
 
     const peekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
-    const showFooter = editMode || (canCustomise && !isLoading) || !peekAndDock;
+    // The footer's account menus take the place of the Customise button
+    const showCustomise = canCustomise && !moveTopNavToMegaMenu;
+    // Below a plugin section the rows sit above its menu action, in their own block; otherwise they end the menu
+    const showUtilityRows = moveTopNavToMegaMenu && !editMode;
+    const utilityRowsFollowSection = showUtilityRows && sectionShown;
+    const showFooter =
+      editMode || (moveTopNavToMegaMenu && !sectionShown) || (showCustomise && !isLoading) || !peekAndDock;
 
     const handleDockedMenu = () => {
       chrome.setMegaMenuDocked(!state.megaMenuDocked);
@@ -310,9 +318,18 @@ export const MegaMenu = memo(
           </div>
           {/* Below a plugin section, as the navigation's end then sits above the section, out of sight. The divider
               marks where the section, which scrolls, ends. */}
+          {utilityRowsFollowSection && (
+            <>
+              <hr className={styles.dividerLine} />
+              <div className={styles.utilityRows}>
+                <MegaMenuUtilityFooter />
+              </div>
+            </>
+          )}
           {sectionShown && (
             <div className={styles.menuAction}>
-              <hr className={cx(styles.dividerLine, styles.menuActionDivider)} />
+              {/* The rows above already end in space, so no divider between them and the action */}
+              {!utilityRowsFollowSection && <hr className={cx(styles.dividerLine, styles.menuActionDivider)} />}
               <div>
                 <MegaMenuExtensionPoint />
               </div>
@@ -330,7 +347,8 @@ export const MegaMenu = memo(
                   saving={isSaving}
                 />
               )}
-              {!editMode && canCustomise && !isLoading && (
+              {showUtilityRows && !sectionShown && <MegaMenuUtilityFooter />}
+              {!editMode && showCustomise && !isLoading && (
                 <Button variant="secondary" onClick={onEnterEditMode} size="sm" icon="sliders-v-alt">
                   <Trans i18nKey="navigation.megamenu.customise">Customise navigation</Trans>
                 </Button>
@@ -394,6 +412,12 @@ const getStyles = (theme: GrafanaTheme2, visualRefreshEnabled: boolean) => {
           marginTop: 0,
         },
       },
+    }),
+    // The top nav rows below a plugin section, tight under its divider. Their bottom padding is the gap above the
+    // action, and the room below them while the action is not there yet.
+    utilityRows: css({
+      flexShrink: 0,
+      padding: theme.spacing(0, 2, 1),
     }),
     // The section above already leaves room below its last row.
     menuActionDivider: css({

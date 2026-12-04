@@ -36,6 +36,19 @@ import {
 } from './useMegaMenuSectionSplitter';
 import { HIDDEN_NAV_ITEMS } from './utils';
 
+// Which plugins serve the sidebar decides whether the Learn menu offers interactive learning.
+let mockSidebarPluginIds: string[] = [];
+jest.mock('../ExtensionSidebar/ExtensionSidebarProvider', () => {
+  const actual = jest.requireActual('../ExtensionSidebar/ExtensionSidebarProvider');
+  return {
+    ...actual,
+    useExtensionSidebarContext: () => ({
+      ...actual.useExtensionSidebarContext(),
+      availableComponents: new Map(mockSidebarPluginIds.map((id) => [id, { addedComponents: [], addedLinks: [] }])),
+    }),
+  };
+});
+
 // The org switcher fetches user orgs on mount when signed in, which is irrelevant here.
 jest.mock('../OrganizationSwitcher/OrganizationSwitcher', () => ({
   OrganizationSwitcher: () => null,
@@ -228,6 +241,98 @@ describe('MegaMenu', () => {
         expect(screen.queryByRole('link', { name: 'Home' })).not.toBeInTheDocument();
       }
     );
+  });
+
+  describe('top nav in the mega menu', () => {
+    const TOP_NAV_FLAG = 'grafana.moveTopNavToMegaMenu';
+    const adminNode = customisableNavTree.find((item) => item.id === 'cfg')!;
+    const knowledgeBase = {
+      id: 'plugin-page-grafana-knowledgebase-app',
+      text: 'Knowledge Base',
+      url: '/a/grafana-knowledgebase-app',
+    };
+
+    const renderWithAdmin = (
+      navBarTree: NavModelItem[] = customisableNavTree,
+      navIndex: Record<string, NavModelItem> = {}
+    ) =>
+      render(<MegaMenu onClose={() => {}} />, {
+        preloadedState: { navBarTree, navIndex: { cfg: adminNode, help: { id: 'help', text: 'Help' }, ...navIndex } },
+      });
+
+    beforeEach(() => {
+      mockSidebarPluginIds = [];
+    });
+
+    it('puts Admin and Learn in the footer, and drops the section and Customise button', async () => {
+      setTestFlags({ [TOP_NAV_FLAG]: true, [CUSTOMISE_FLAG]: true });
+      contextSrv.isSignedIn = true;
+      contextSrv.user.isSignedIn = true;
+      renderWithAdmin();
+
+      expect(await screen.findByRole('button', { name: 'Admin' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Learn' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Administration' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Customise navigation' })).not.toBeInTheDocument();
+
+      contextSrv.isSignedIn = false;
+      contextSrv.user.isSignedIn = false;
+    });
+
+    it('keeps the Administration section in the list when the toggle is off', async () => {
+      renderWithAdmin();
+
+      expect(await screen.findByRole('link', { name: 'Administration' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Admin' })).not.toBeInTheDocument();
+    });
+
+    it('lists learning, documentation and support in the Learn menu when Pathfinder and the Knowledge Base are installed', async () => {
+      setTestFlags({ [TOP_NAV_FLAG]: true });
+      mockSidebarPluginIds = ['grafana-pathfinder-app'];
+      const { user } = renderWithAdmin(customisableNavTree, { [knowledgeBase.id]: knowledgeBase });
+
+      await user.click(await screen.findByRole('button', { name: 'Learn' }));
+
+      expect(await screen.findByRole('menuitem', { name: 'Interactive Learning' })).toHaveAttribute(
+        'href',
+        '/a/grafana-pathfinder-app'
+      );
+      expect(screen.getByRole('menuitem', { name: 'My Learning' })).toHaveAttribute(
+        'href',
+        '/a/grafana-pathfinder-app/browse?view=all'
+      );
+      expect(screen.getByRole('menuitem', { name: 'Knowledge Base' })).toHaveAttribute(
+        'href',
+        '/a/grafana-knowledgebase-app'
+      );
+      expect(screen.getByRole('menuitem', { name: 'Documentation' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Support' })).toBeInTheDocument();
+    });
+
+    it('leaves out the learning items whose plugins are not installed', async () => {
+      setTestFlags({ [TOP_NAV_FLAG]: true });
+      const { user } = renderWithAdmin();
+
+      await user.click(await screen.findByRole('button', { name: 'Learn' }));
+
+      expect(await screen.findByRole('menuitem', { name: 'Documentation' })).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'Interactive Learning' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'My Learning' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'Knowledge Base' })).not.toBeInTheDocument();
+    });
+
+    it('moves the Knowledge Base out of the navigation list', async () => {
+      const tree = [...customisableNavTree, knowledgeBase];
+      setTestFlags({ [TOP_NAV_FLAG]: true });
+      const { unmount } = renderWithAdmin(tree);
+      await screen.findByRole('button', { name: 'Learn' });
+      expect(screen.queryByRole('link', { name: 'Knowledge Base' })).not.toBeInTheDocument();
+      unmount();
+
+      setTestFlags({});
+      renderWithAdmin(tree);
+      expect(await screen.findByRole('link', { name: 'Knowledge Base' })).toBeInTheDocument();
+    });
   });
 
   describe('administration section nav', () => {

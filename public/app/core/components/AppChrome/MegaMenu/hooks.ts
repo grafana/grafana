@@ -11,6 +11,7 @@ import { config, reportInteraction } from '@grafana/runtime';
 import {
   useFlagGrafanaNavigationAdminSubNav,
   useFlagGrafanaNavigationInfoArchRefresh,
+  useFlagGrafanaMoveTopNavToMegaMenu,
 } from '@grafana/runtime/internal';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useAppNotification } from 'app/core/copy/appNotification';
@@ -32,6 +33,7 @@ import {
   hiddenKey,
   hideItem,
   isHideable,
+  KNOWLEDGEBASE_NAV_ID,
   moveItem,
   NON_MENU_NAV_IDS,
   orderTopLevelSections,
@@ -307,6 +309,7 @@ export const useNavCustomization = () => {
   const navigationInfoArchRefresh = useFlagGrafanaNavigationInfoArchRefresh();
   const navigationAdminSubNav = useFlagGrafanaNavigationAdminSubNav();
   const canCustomise = customizableMegaMenu && contextSrv.isSignedIn;
+  const moveTopNavToMegaMenu = useFlagGrafanaMoveTopNavToMegaMenu();
 
   // A/B experiment instrumentation: with a boolean flag, "treatment" = flag on, "control" = flag
   // off. Cache the variant so the KPI interactions can be stamped with it, and fire the exposure
@@ -332,7 +335,13 @@ export const useNavCustomization = () => {
   // Apply hard-coded exclusions before resolving pins or edit-mode items so neither can reveal them.
   // When customisation is on, drop Bookmarks too — pinned items are re-presented in the pinned box.
   const hiddenNavItems = new Set(
-    [...NON_MENU_NAV_IDS, ...(navigationInfoArchRefresh ? HIDDEN_NAV_ITEMS : [])].map((key) =>
+    [
+      ...NON_MENU_NAV_IDS,
+      ...(navigationInfoArchRefresh ? HIDDEN_NAV_ITEMS : []),
+      // Administration moves to the footer
+      // and the Knowledge Base joins the Learn menu
+      ...(moveTopNavToMegaMenu ? ['cfg', KNOWLEDGEBASE_NAV_ID] : []),
+    ].map((key) =>
       // If the key starts with a slash, it means it is a URL so we add the subUrl to it
       key.startsWith('/') ? `${config.appSubUrl}${key}` : key
     )
@@ -484,6 +493,7 @@ export const useNavCustomization = () => {
 
   return {
     canCustomise,
+    moveTopNavToMegaMenu,
     isLoading,
     navItems,
     starredItemsLoading,

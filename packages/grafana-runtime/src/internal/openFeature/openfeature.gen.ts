@@ -256,6 +256,8 @@ export const FlagKeys = {
   GrafanaMegaMenuPeekAndDock: "grafana.megaMenuPeekAndDock",
   /** Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports */
   GrafanaMobileEditDeprecation: "grafana.mobileEditDeprecation",
+  /** Moves the Administration, Help, Feature control and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar */
+  GrafanaMoveTopNavToMegaMenu: "grafana.moveTopNavToMegaMenu",
   /** Enables multi-tenant fallback behavior */
   GrafanaMtFallback: "grafana.mtFallback",
   /** Hides homepage sections whose only backend is a legacy /api endpoint (firing alerts, IRM incidents and on-call, plugin offers) and skips the legacy datasource health probe, for multi-tenant stacks that do not serve /api */
@@ -1777,6 +1779,17 @@ export const useFlagGrafanaMegaMenuPeekAndDock = (options?: ReactFlagEvaluationO
  */
 export const useFlagGrafanaMobileEditDeprecation = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.mobileEditDeprecation", false, options).value;
+};
+
+/**
+ * Moves the Administration, Help, Feature control and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar
+ *
+ * **Details:**
+ * - flag key: `grafana.moveTopNavToMegaMenu`
+ * - default value: `false`
+ */
+export const useFlagGrafanaMoveTopNavToMegaMenu = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.moveTopNavToMegaMenu", false, options).value;
 };
 
 /**
