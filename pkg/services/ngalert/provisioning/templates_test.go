@@ -2188,6 +2188,7 @@ func TestTemplateService_ExternalURLJoin(t *testing.T) {
 				"no path appended":            `{{ define "link" }}{{ .ExternalURL }}{{ end }}`,
 				"space before slash, no trim": `{{ define "link" }}{{ .ExternalURL }} /alerting/list{{ end }}`,
 				"slash unrelated to the URL":  `{{ define "link" }}{{ .Alerts.Firing | len }}/3{{ end }}`,
+				"label named ExternalURL":     `{{ define "link" }}{{ .CommonLabels.ExternalURL }}/path{{ end }}`,
 			} {
 				t.Run(name, func(t *testing.T) {
 					sut, store, prov := createCheckedTemplateServiceSut()
