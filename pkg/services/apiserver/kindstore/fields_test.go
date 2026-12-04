@@ -140,6 +140,11 @@ func TestNewSelectsBySelectableFields(t *testing.T) {
 		require.False(t, matches(t, kindWith(), sel))
 	})
 
+	t.Run("a kind without selectable fields still selects by namespace", func(t *testing.T) {
+		require.True(t, matches(t, kindWith(), fields.OneTermEqualSelector("metadata.namespace", "default")))
+		require.False(t, matches(t, kindWith(), fields.OneTermNotEqualSelector("metadata.namespace", "default")))
+	})
+
 	t.Run("a converted kind's fields are matched only once decoded", func(t *testing.T) {
 		convert := conversionClientFunc(func(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
 			return nil, nil

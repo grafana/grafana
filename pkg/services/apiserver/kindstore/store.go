@@ -10,12 +10,9 @@ import (
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
 	"k8s.io/apiextensions-apiserver/pkg/registry/customresource/tableconvertor"
 	"k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/meta"
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/fields"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/managedfields"
@@ -24,7 +21,6 @@ import (
 	"k8s.io/apiserver/pkg/registry/generic"
 	"k8s.io/apiserver/pkg/registry/generic/registry"
 	"k8s.io/apiserver/pkg/registry/rest"
-	"k8s.io/apiserver/pkg/storage"
 	"k8s.io/apiserver/pkg/storage/names"
 	"k8s.io/kube-openapi/pkg/common"
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
@@ -36,7 +32,6 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
 // ClusterScope is the manifest value for kinds that live outside a namespace.
@@ -224,12 +219,10 @@ func New(
 	}
 	optsGetter := opts.StorageOptsGetter(storageOpts)
 
-	// Kinds without selectable fields keep Grafana's default attributes.
-	predicateFunc, attrFunc := grafanaregistry.Matcher, storage.AttrFunc(grafanaregistry.GetAttrs)
-	if len(kind.SelectableFields) > 0 {
-		attrFunc = selectableAttrs(selectableFields(kind))
-		predicateFunc = selectableMatcher(attrFunc)
-	}
+	// Every kind is selected by its name and namespace, plus any selectable
+	// fields it declares.
+	attrFunc := selectableAttrs(selectableFields(kind))
+	predicateFunc := selectableMatcher(attrFunc)
 
 	store := &registry.Store{
 		NewFunc: func() runtime.Object {
@@ -544,32 +537,5 @@ func (s *statusStrategy) PrepareForUpdate(ctx context.Context, obj, old runtime.
 		u.Object["status"] = runtime.DeepCopyJSONValue(status)
 	} else {
 		unstructured.RemoveNestedField(u.Object, "status")
-	}
-}
-
-// selectableAttrs returns the labels and fields a kind's objects are selected
-// by: their name, namespace and each selectable field. The values are the ones
-// unified storage indexes, so a list answered from the search index and one
-// filtered here match the same objects.
-func selectableAttrs(selectable []string) func(runtime.Object) (labels.Set, fields.Set, error) {
-	return func(obj runtime.Object) (labels.Set, fields.Set, error) {
-		accessor, err := meta.Accessor(obj)
-		if err != nil {
-			return nil, nil, err
-		}
-		set := fields.Set{fieldName: accessor.GetName(), fieldNamespace: accessor.GetNamespace()}
-		if u, ok := obj.(*unstructured.Unstructured); ok {
-			for field, value := range resource.SelectableFieldValues(u, selectable) {
-				set[field] = value
-			}
-		}
-		return labels.Set(accessor.GetLabels()), set, nil
-	}
-}
-
-// selectableMatcher selects objects by selectableAttrs.
-func selectableMatcher(getAttrs storage.AttrFunc) func(labels.Selector, fields.Selector) storage.SelectionPredicate {
-	return func(label labels.Selector, field fields.Selector) storage.SelectionPredicate {
-		return storage.SelectionPredicate{Label: label, Field: field, GetAttrs: getAttrs}
 	}
 }

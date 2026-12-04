@@ -4,8 +4,13 @@ import (
 	"fmt"
 	"slices"
 
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/storage"
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -45,4 +50,31 @@ func selectableFields(kind app.ManifestVersionKind) []string {
 		fields = append(fields, resource.SelectableFieldPath(f))
 	}
 	return fields
+}
+
+// selectableAttrs returns the labels and fields a kind's objects are selected
+// by: their name, namespace and each selectable field. The values are the ones
+// unified storage indexes, so a list answered from the search index and one
+// filtered here match the same objects.
+func selectableAttrs(selectable []string) func(runtime.Object) (labels.Set, fields.Set, error) {
+	return func(obj runtime.Object) (labels.Set, fields.Set, error) {
+		accessor, err := meta.Accessor(obj)
+		if err != nil {
+			return nil, nil, err
+		}
+		set := fields.Set{fieldName: accessor.GetName(), fieldNamespace: accessor.GetNamespace()}
+		if u, ok := obj.(*unstructured.Unstructured); ok {
+			for field, value := range resource.SelectableFieldValues(u, selectable) {
+				set[field] = value
+			}
+		}
+		return labels.Set(accessor.GetLabels()), set, nil
+	}
+}
+
+// selectableMatcher selects objects by selectableAttrs.
+func selectableMatcher(getAttrs storage.AttrFunc) func(labels.Selector, fields.Selector) storage.SelectionPredicate {
+	return func(label labels.Selector, field fields.Selector) storage.SelectionPredicate {
+		return storage.SelectionPredicate{Label: label, Field: field, GetAttrs: getAttrs}
+	}
 }
