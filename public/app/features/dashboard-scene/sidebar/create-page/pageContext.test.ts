@@ -1,6 +1,6 @@
 import { getPanelPlugin } from '@grafana/data/test';
 import { config, setPluginImportUtils } from '@grafana/runtime';
-import { CustomVariable, SceneTimeRange, SceneVariableSet, VizPanel } from '@grafana/scenes';
+import { AdHocFiltersVariable, CustomVariable, SceneTimeRange, SceneVariableSet, VizPanel } from '@grafana/scenes';
 
 import { DashboardScene } from '../../scene/DashboardScene';
 import { AutoGridItem } from '../../scene/layout-auto-grid/AutoGridItem';
@@ -135,6 +135,36 @@ describe('buildDashboardPageSource', () => {
       { id: 1, type: 'timeseries', section: 'Overview / Latency prod' },
       { id: 2, type: 'stat', section: 'Overview / Latency prod' },
       { id: 3, type: 'logs', section: 'Logs' },
+    ]);
+  });
+
+  it('keeps ad hoc filters on screen, as text and in the link that reopens them', () => {
+    const dashboard = new DashboardScene({
+      uid: 'dash-uid',
+      title: 'Checkout',
+      $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now', timeZone: 'utc' }),
+      $variables: new SceneVariableSet({
+        variables: [
+          new AdHocFiltersVariable({
+            name: 'filters',
+            datasource: { uid: 'prom' },
+            filters: [
+              { key: 'region', operator: '=', value: 'eu-west' },
+              { key: 'status', operator: '=|', value: '500', values: ['500', '503'] },
+            ],
+          }),
+        ],
+      }),
+      body: grid(new VizPanel({ key: 'panel-1', title: 'Errors', pluginId: 'stat' })),
+    });
+    activateFullSceneTree(dashboard);
+
+    const context = buildDashboardPageSource(dashboard);
+
+    expect(context.variables).toEqual({ filters: ['region = eu-west', 'status =| 500, 503'] });
+    expect(new URL(context.url).searchParams.getAll('var-filters')).toEqual([
+      'region|=|eu-west',
+      'status|=__gfp__|500|503',
     ]);
   });
 

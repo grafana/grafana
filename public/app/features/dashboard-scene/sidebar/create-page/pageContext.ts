@@ -1,5 +1,14 @@
 import { type DateTime } from '@grafana/data';
-import { SceneGridRow, sceneGraph, type SceneObject, type SceneVariable, type VizPanel } from '@grafana/scenes';
+import {
+  getUrlState,
+  isAdHocVariable,
+  SceneGridRow,
+  sceneGraph,
+  type SceneObject,
+  type SceneObjectUrlValues,
+  type SceneVariable,
+  type VizPanel,
+} from '@grafana/scenes';
 
 import { type DashboardScene } from '../../scene/DashboardScene';
 import { isRowItem, isTabItem } from '../../scene/types/LayoutItemTypeGuards';
@@ -65,12 +74,7 @@ export function buildDashboardPageSource(dashboard: DashboardScene): DashboardPa
       uid,
       slug: meta.slug,
       currentQueryParams: '',
-      updateQuery: {
-        from: timeRange.from,
-        to: timeRange.to,
-        timezone: timeRange.timezone,
-        ...toVariableParams(variables),
-      },
+      updateQuery: getViewParams(dashboard),
       absolute: true,
     }),
     folderUid: meta.folderUid,
@@ -146,6 +150,12 @@ function getVariableValues(dashboard: DashboardScene): Record<string, string | s
   const values: Record<string, string | string[]> = {};
 
   for (const variable of sceneGraph.getVariables(dashboard)?.state.variables ?? []) {
+    if (isAdHocVariable(variable)) {
+      values[variable.state.name] = variable.state.filters.map(
+        ({ key, operator, value, values: multiValues }) => `${key} ${operator} ${multiValues?.join(', ') ?? value}`
+      );
+      continue;
+    }
     const value = variable.getValue();
     if (value === undefined || value === null) {
       continue;
@@ -158,8 +168,14 @@ function getVariableValues(dashboard: DashboardScene): Record<string, string | s
   return values;
 }
 
-function toVariableParams(variables: DashboardPageSource['variables']): Record<string, string | string[]> {
-  return Object.fromEntries(Object.entries(variables).map(([name, value]) => [`var-${name}`, value]));
+// The variables write their own URL values, so a filter keeps the key|operator|value form the link restores it from.
+// Only the time range and the variables are kept: the rest describes the editor, not the view.
+function getViewParams(dashboard: DashboardScene): SceneObjectUrlValues {
+  return Object.fromEntries(
+    Object.entries(getUrlState(dashboard)).filter(
+      ([key]) => key === 'from' || key === 'to' || key === 'timezone' || key.startsWith('var-')
+    )
+  );
 }
 
 function toText(variable: SceneVariable, value: unknown): string {
