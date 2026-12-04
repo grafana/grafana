@@ -172,7 +172,7 @@ func TestDeleteCollectionRefusesSelectableFields(t *testing.T) {
 	s, err := New(gvk, kind, nil, nil, opts, nil)
 	require.NoError(t, err)
 
-	_, err = s.DeleteCollection(context.Background(), nil, nil, &metainternalversion.ListOptions{
+	_, err = s.DeleteCollection(t.Context(), nil, nil, &metainternalversion.ListOptions{
 		FieldSelector: fields.OneTermEqualSelector("spec.foo", "bar"),
 	})
 	require.True(t, apierrors.IsBadRequest(err), "got %v", err)
