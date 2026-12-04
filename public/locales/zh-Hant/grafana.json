@@ -4252,11 +4252,6 @@
     "viz-wrapper": {
       "table": "表格"
     },
-    "watchers-banner": {
-      "description": "建立經過校準的主動式代理程式，該代理程式會按照排程檢查遙測資料，並向您報告潛在問題。",
-      "open-button": "建立 Watcher",
-      "title": "助理 Watcher 現已正式推出"
-    },
     "welcome-header": {
       "description-alert-activity": "查看目前的警示，並探索歷史資料以調查目前或過去的問題。",
       "description-alert-rules": "定義警報規則觸發前必須滿足的條件",

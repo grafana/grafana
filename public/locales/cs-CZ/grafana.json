@@ -4387,11 +4387,6 @@
     "viz-wrapper": {
       "table": "Tabulka"
     },
-    "watchers-banner": {
-      "description": "Vytvořte kalibrovaného proaktivního agenta, který bude podle plánu kontrolovat telemetrii a upozorní vás na potenciální problémy.",
-      "open-button": "Vytvořit sledovatele",
-      "title": "Sledovací asistenti jsou nyní obecně k dispozici"
-    },
     "welcome-header": {
       "description-alert-activity": "Podívejte se na aktuální výstrahy a historická data, abyste prozkoumali aktuální nebo minulé problémy.",
       "description-alert-rules": "Definujte podmínku, která musí být splněna před spuštěním pravidla výstrahy",

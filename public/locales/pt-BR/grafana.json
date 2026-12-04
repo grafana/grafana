@@ -4297,11 +4297,6 @@
     "viz-wrapper": {
       "table": "Tabela"
     },
-    "watchers-banner": {
-      "description": "Crie um agente proativo calibrado que inspecione a telemetria de acordo com um cronograma e apresente possíveis problemas a você.",
-      "open-button": "Criar um Observador",
-      "title": "Os Observadores do Assistente agora estão disponíveis para o público geral"
-    },
     "welcome-header": {
       "description-alert-activity": "Veja o que está enviando alertas no momento e analise dados históricos para investigar problemas que estão ocorrendo ou já ocorreram.",
       "description-alert-rules": "Defina a condição que deve ser atendida antes que uma regra de alerta seja acionada",

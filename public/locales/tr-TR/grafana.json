@@ -4297,11 +4297,6 @@
     "viz-wrapper": {
       "table": "Tablo"
     },
-    "watchers-banner": {
-      "description": "Telemetriyi belirli aralıklarla inceleyen ve olası sorunları size bildiren, ayarlanmış proaktif bir ajan oluşturun.",
-      "open-button": "İzleyici oluştur",
-      "title": "Asistan İzleyiciler artık genel kullanıma sunuldu"
-    },
     "welcome-header": {
       "description-alert-activity": "Şu anda hangi uyarıların aktif olduğunu görün ve mevcut ya da geçmiş sorunları incelemek için geçmiş verilere göz atın.",
       "description-alert-rules": "Bir uyarı kuralının tetiklenmesi için karşılanması gereken koşulu tanımlayın",

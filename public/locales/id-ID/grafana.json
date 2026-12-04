@@ -4252,11 +4252,6 @@
     "viz-wrapper": {
       "table": "Tabel"
     },
-    "watchers-banner": {
-      "description": "Buat agen proaktif yang dikalibrasi yang memeriksa telemetri sesuai jadwal dan menampilkan potensi masalah kepada Anda.",
-      "open-button": "Buat Watcher",
-      "title": "Assistant Watcher kini tersedia secara umum"
-    },
     "welcome-header": {
       "description-alert-activity": "Lihat apa yang sedang mengirimkan peringatan dan telusuri data historis untuk menyelidiki masalah saat ini atau sebelumnya.",
       "description-alert-rules": "Tentukan syarat yang harus dipenuhi sebelum aturan peringatan menyala",
