@@ -1194,7 +1194,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "A group evaluates all its rules over the same evaluation interval.",
-      "description-often-rules-group-evaluated": "How often all rules in the group are evaluated.",
+      "description-often-rules-group-evaluated": "How often all rules in the group are evaluated. Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.",
       "message": {
         "required": "Required."
       },
@@ -1331,7 +1331,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Period during which the threshold condition must be met to trigger an alert. Selecting \"None\" triggers the alert immediately once the condition is met."
+      "description-pending": "Period during which the threshold condition must be met to trigger an alert. Selecting \"None\" triggers the alert immediately once the condition is met. You can also type a custom duration such as 2m30s."
     },
     "for-validation-options": {
       "message": {
@@ -1886,7 +1886,7 @@
         "folder-label": "Folder",
         "group-name-label": "Evaluation group name",
         "group-name-required": "Group name is required",
-        "interval-description": "How often is the group evaluated",
+        "interval-description": "How often is the group evaluated. Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.",
         "interval-label": "Evaluation interval",
         "namespace-label": "Namespace",
         "namespace-required": "Namespace is required",
@@ -3236,6 +3236,7 @@
         "group-name": "Evaluation group name",
         "group-text": "All rules in the selected group are evaluated every {{evaluateEvery}}.",
         "grouped-rule-description": "This rule is in an evaluation group, which sets the interval for every rule in it. Evaluation groups are being retired: new rules get their own interval.",
+        "interval-description": "Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.",
         "interval-label": "Evaluation interval",
         "new-group": "New evaluation group",
         "pause": {
@@ -3260,7 +3261,7 @@
           "link-title": "Alert rule evaluation"
         },
         "keep-firing-for": {
-          "label-description": "Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting \"None\" means the alert will be back to normal immediately.",
+          "label-description": "Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting \"None\" means the alert will be back to normal immediately. You can also type a custom duration such as 2m30s.",
           "label-text": "Keep firing for"
         },
         "pending-period": "Pending period"
