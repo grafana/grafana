@@ -184,25 +184,16 @@ For example, use `{{#if}}` to choose a success or error color for each row.
 
 ## Content size limits
 
-To keep large content from slowing down or freezing the dashboard, Grafana limits how much content a text visualization renders at once:
+To keep dashboards responsive, a text visualization renders at most 100,000 characters and 1,000 rows of query data.
+The character limit applies to Markdown and HTML modes, after Grafana replaces variables and runs Handlebars templates.
+When content goes over a limit, Grafana cuts off the rest and shows a **Content truncated** notice in the panel footer.
+To show more rows, set **Render mode** to **Per row** and use [pagination](#page-size).
 
-- **Characters**: In Markdown and HTML modes, a text visualization renders up to 100,000 characters. Grafana counts the content after it replaces variables and runs Handlebars templates, so the limit applies to the output, not only to what you enter in the editor. Code mode doesn't have this limit.
-- **Rows**: A single render uses up to 1,000 rows of query data. To show more rows, set **Render mode** to **Per row** and use [pagination](#page-size).
+The character limit includes base64-encoded `data:` images, so an image file larger than about 73 KB doesn't fit and doesn't appear.
+To show a larger image, either:
 
-When the content goes over a limit, Grafana drops the rest and shows a **Content truncated** badge on the panel and in the panel editor.
-
-### Embedded images
-
-The character limit includes images that you embed in the content as base64-encoded `data:` URIs.
-Base64 encoding makes an image about a third larger than its file, so an image over about 73 KB is longer than 100,000 characters on its own.
-When Grafana cuts the content, it cuts the image data too, and the image doesn't appear.
-
-For example, a 1 MB PNG logo becomes about 1.4 million characters of base64 data, which is far over the limit.
-
-To show a large image, use one of the following options:
-
-- **Compress the image**: Convert it to a compressed format such as JPEG or WebP, or reduce its dimensions, until the encoded image fits within the limit along with the rest of the content.
-- **Host the image externally**: Upload the image to a web server or object storage and reference it by URL, for example `<img src="https://example.com/logo.png" alt="Company logo">`. When the visualization has query data, you must allow the image source before it loads. For more information, refer to [Review blocked resources](#review-blocked-resources).
+- **Compress it**: Convert it to JPEG or WebP, or reduce its dimensions.
+- **Host it**: Reference the image by URL. When the visualization has query data, you must [allow the image source](#review-blocked-resources) before it loads.
 
 ## Security and external content
 
