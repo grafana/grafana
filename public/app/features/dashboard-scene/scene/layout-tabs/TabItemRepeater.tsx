@@ -44,7 +44,7 @@ export function TabItemRepeater({ tab, manager, variable }: Props) {
       performTabRepeats(variable, tab, false);
       // getCurrentTab() selects no tab while the repeat variable loads. A load that ends with unchanged values
       // skips the repeat (and its re-render), so the layout must re-render here to pick a tab.
-      if (state.loading !== prevState.loading) {
+      if (prevState.loading && !state.loading) {
         manager.forceRender();
       }
     });
