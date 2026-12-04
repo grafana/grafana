@@ -1,8 +1,8 @@
 import { css } from '@emotion/css';
-import { type FocusEvent, type ReactNode } from 'react';
+import { type FocusEvent, type ReactNode, useId } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
-import { Icon, Input, Tooltip, useStyles2 } from '@grafana/ui';
+import { FieldValidationMessage, Icon, Input, Tooltip, useStyles2 } from '@grafana/ui';
 
 import { CONTENT_SIDE_BAR, QUERY_OPTION_FIELD_CONFIG } from '../../constants';
 import { type QueryOptionField } from '../types';
@@ -15,6 +15,8 @@ export interface OptionFieldProps {
   placeholder?: string;
   hint?: string;
   disabled?: boolean;
+  /** Validation message for the input; marks it invalid and describes it */
+  error?: string;
   children?: ReactNode;
 }
 
@@ -26,9 +28,11 @@ export function OptionField({
   placeholder,
   hint,
   disabled,
+  error,
   children,
 }: OptionFieldProps) {
   const styles = useStyles2(getStyles);
+  const errorId = useId();
   const config = QUERY_OPTION_FIELD_CONFIG[field];
   const tooltip = config.getTooltip();
   const label = config.getLabel();
@@ -50,11 +54,18 @@ export function OptionField({
             autoFocus={!disabled && focusedField === field}
             disabled={disabled}
             aria-label={label}
+            invalid={!!error}
+            aria-describedby={error ? errorId : undefined}
             className={styles.fieldInput}
           />
         )}
         {hint && <span className={styles.hint}>{`= ${hint}`}</span>}
       </div>
+      {error && (
+        <FieldValidationMessage id={errorId} className={styles.error}>
+          {error}
+        </FieldValidationMessage>
+      )}
     </div>
   );
 }
@@ -62,9 +73,10 @@ export function OptionField({
 function getStyles(theme: GrafanaTheme2) {
   return {
     field: css({
-      display: 'flex',
+      display: 'grid',
+      gridTemplateColumns: 'auto auto minmax(0, 1fr)',
       alignItems: 'center',
-      gap: theme.spacing(1),
+      columnGap: theme.spacing(1),
       padding: theme.spacing(0.5, 0),
     }),
     fieldLabel: css({
@@ -96,6 +108,10 @@ function getStyles(theme: GrafanaTheme2) {
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap',
       minWidth: 0,
+    }),
+    error: css({
+      gridColumn: 3,
+      justifySelf: 'start',
     }),
   };
 }

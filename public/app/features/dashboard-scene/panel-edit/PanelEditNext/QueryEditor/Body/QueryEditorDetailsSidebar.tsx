@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { type FocusEvent, useCallback, useRef } from 'react';
+import { type FocusEvent, useCallback, useRef, useState } from 'react';
 
 import { type GrafanaTheme2, rangeUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -33,6 +33,8 @@ export function QueryEditorDetailsSidebar() {
   const { options, closeSidebar, focusedField } = queryOptions;
 
   const sidebarRef = useRef<HTMLDivElement>(null);
+  // Invalid values are left in the input and flagged rather than reverted, matching the legacy query options editor.
+  const [invalidFields, setInvalidFields] = useState<Partial<Record<QueryOptionField, boolean>>>({});
 
   const realMaxDataPoints = data?.request?.maxDataPoints;
   const realInterval = data?.request?.interval;
@@ -70,6 +72,7 @@ export function QueryEditorDetailsSidebar() {
       // Handle time range fields
       if (field === QueryOptionField.relativeTime || field === QueryOptionField.timeShift) {
         const isValid = timeRangeValidation(stringValue);
+        setInvalidFields((prev) => ({ ...prev, [field]: !isValid }));
         const timeRangeField = field === QueryOptionField.relativeTime ? 'from' : 'shift';
         if (isValid && stringValue !== options.timeRange?.[timeRangeField]) {
           onQueryOptionsChange({
@@ -83,6 +86,7 @@ export function QueryEditorDetailsSidebar() {
       // Handle min interval (time span validation)
       if (field === QueryOptionField.minInterval) {
         const isValid = timeRangeValidation(stringValue);
+        setInvalidFields((prev) => ({ ...prev, [field]: !isValid }));
         if (isValid && stringValue !== options.minInterval) {
           onQueryOptionsChange({ ...options, minInterval: stringValue });
         }
@@ -109,6 +113,11 @@ export function QueryEditorDetailsSidebar() {
 
   // Shared props for all input-based OptionFields
   const inputProps = { onBlur: handleBlur, focusedField };
+  const timeSpanError = t(
+    'query-editor-next.details-sidebar.invalid-time-span',
+    'Not a valid time span. Use a value such as 5m or 1h.'
+  );
+  const getTimeSpanError = (field: QueryOptionField) => (invalidFields[field] ? timeSpanError : undefined);
 
   return (
     <ClickOutsideWrapper onClick={handleCloseSidebar}>
@@ -132,6 +141,7 @@ export function QueryEditorDetailsSidebar() {
               {...inputProps}
               defaultValue={options.minInterval ?? ''}
               placeholder={String(minIntervalOnDs)}
+              error={getTimeSpanError(QueryOptionField.minInterval)}
             />
 
             <OptionField
@@ -145,12 +155,14 @@ export function QueryEditorDetailsSidebar() {
               field={QueryOptionField.relativeTime}
               {...inputProps}
               defaultValue={options.timeRange?.from ?? ''}
+              error={getTimeSpanError(QueryOptionField.relativeTime)}
             />
 
             <OptionField
               field={QueryOptionField.timeShift}
               {...inputProps}
               defaultValue={options.timeRange?.shift ?? ''}
+              error={getTimeSpanError(QueryOptionField.timeShift)}
             />
 
             {showHideTimeOverride && (
