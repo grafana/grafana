@@ -2759,9 +2759,14 @@ describe('TableNG utils', () => {
     });
 
     describe('pill columns', () => {
-      // Pill chip text is estimated from character count using the body ctx's avgCharWidth (no
-      // separate pill-font measurement), which makeTypographyCtx pins to CHAR_W. Pill geometry:
-      // 12px chip padding + 4px inter-pill gap (see the per-case comments below).
+      beforeEach(() => {
+        jest.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(
+          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+          ((text: string) => ({
+            width: text.length * (CHAR_W - 0.15),
+          })) as typeof CanvasRenderingContext2D.prototype.measureText
+        );
+      });
       const pillField = (name: string, values: unknown[]): Field => ({
         name,
         type: FieldType.other,
@@ -2780,6 +2785,27 @@ describe('TableNG utils', () => {
         // one row: "AB" (2*8+12=28) + gap 4 + "CDE" (3*8+12=36) => rowTotal 68; +CELL_CHROME 13 = 81.
         const [width] = computeWithPills([pillField('a', [['AB', 'CDE']])], 81);
         expect(width).toBe(81);
+      });
+
+      it.each([false, true])('uses pill font metrics instead of table metrics with refresh %s', (refresh) => {
+        const pillTheme = createTheme();
+        pillTheme.flags.visualDesignRefresh = refresh;
+        jest.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(function (
+          this: CanvasRenderingContext2D,
+          text: string
+        ) {
+          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+          return { width: text.length * (this.font.startsWith('12px ') ? 5.85 : 9.85) } as TextMetrics;
+        });
+        const typographyCtx = makeTypographyCtx();
+        typographyCtx.avgCharWidth = 20;
+        expect(
+          computeContentAwareColWidths([pillField('a', [['abcdefghij']])], 0, {
+            typographyCtx,
+            headerTypographyCtx: typographyCtx,
+            theme: pillTheme,
+          })
+        ).toEqual([refresh ? 89 : 85]);
       });
 
       it('uses the active theme to measure pill padding', () => {
