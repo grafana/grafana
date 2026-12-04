@@ -71,11 +71,12 @@ type bleveQueryBackend struct {
 // authzMetadataWindowShare is how small a share of the matches a window may be
 // and still read authorization metadata with its ranking. bleve reads the extra
 // sort keys for every match it collects, not only for the hits it returns, so
-// this only pays off when the window returns a large share of them.
+// this only pays off when the window returns a large share of them. A cursor
+// window may return far fewer hits than its size, so it reads them separately.
 const authzMetadataWindowShare = 4
 
 func (b *bleveQueryBackend) readAuthzMetadataWithRanking(req queryRequest, order search.SortOrder) bool {
-	if !req.AuthzMetadata || !endsWithDocID(order) {
+	if !req.AuthzMetadata || len(req.SearchAfter) > 0 || !endsWithDocID(order) {
 		return false
 	}
 	if b.matches == 0 {

@@ -141,6 +141,21 @@ func windowDocInfo(hit *queryHit, resources map[string]string, metadata map[stri
 	return info, ok
 }
 
+// authzMetadataWithRanking reports whether the first window may read
+// authorization metadata with its ranking. A hit removed since is then
+// authorized as ranked, which validation corrects only for hits it returns:
+// windows that skip an offset or count every hit read it separately instead,
+// and so do cursor windows, which rank more matches than they return.
+func authzMetadataWithRanking(offset int, countEveryHit bool, req queryRequest) bool {
+	return offset == 0 && !countEveryHit && len(req.SearchAfter) == 0
+}
+
+func clearAuthzMetadata(hits []*queryHit) {
+	for _, hit := range hits {
+		hit.Authz = nil
+	}
+}
+
 // readAuthzMetadata reads the metadata of the hits whose window did not return
 // it. Such a hit removed since ranking has no metadata and is skipped. A hit
 // whose window returned its metadata is authorized as it was ranked, even if it
@@ -435,7 +450,7 @@ func (s *postRankSearch) run(
 	// after authorization.
 	windowReq := firstReq
 	windowReq.Fields = nil
-	windowReq.AuthzMetadata = true
+	windowReq.AuthzMetadata = authzMetadataWithRanking(offset, countEveryHit, firstReq)
 	// Existing callers treat a short page as exhaustion. Only count-only scans
 	// and counting beyond a full page may stop at the budget.
 	budgetSpent := func() bool { return candidates >= maxCandidates && page.full() }
@@ -455,6 +470,8 @@ windows:
 				countEveryHit = true
 				// This budget is independent of count-only and trash scans.
 				maxCandidates = int64(cfg.ExactCountThreshold)
+				// Exact counts read metadata separately, as above.
+				clearAuthzMetadata(res.Hits)
 			}
 		}
 
@@ -532,6 +549,7 @@ windows:
 		// (already reversed once for SearchBefore), and fields are identical.
 		// Page-fill windows grow geometrically (capped at MaxWindow).
 		windowReq.SearchAfter = cursor
+		windowReq.AuthzMetadata = false
 		windowReq.DeletedResourceVersionLowerBound = nil
 		windowReq.Size = cfg.growWindow(baseWindow, window+1)
 	}

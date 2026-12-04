@@ -171,8 +171,9 @@ func TestBatchCheckItem(t *testing.T) {
 }
 
 // A window that reads authorization metadata with its ranking returns the same
-// hits, cursors and sort keys as one that does not, in both directions and
-// after a cursor, with each hit's folder from the same search.
+// hits, cursors and sort keys as one that does not, in both directions, with
+// each hit's folder from the same search. A window after a cursor reads it
+// separately, since it may return far fewer hits than its size.
 func TestBleveQueryBackendSearchWithAuthzMetadata(t *testing.T) {
 	mappings, err := GetBleveMappings(nil, "dashboard.grafana.app", "dashboards", nil)
 	require.NoError(t, err)
@@ -211,6 +212,10 @@ func TestBleveQueryBackendSearchWithAuthzMetadata(t *testing.T) {
 				require.Equal(t, want.Hits[i].ID, hit.ID)
 				require.Equal(t, want.Hits[i].Cursor, hit.Cursor)
 				require.Equal(t, want.Hits[i].StableSortKey, hit.StableSortKey)
+				if len(cursor) > 0 {
+					require.Nil(t, hit.Authz)
+					continue
+				}
 				require.NotNil(t, hit.Authz)
 				require.Equal(t, authzMetadata{Folder: folders[hit.ID]}, *hit.Authz)
 			}
