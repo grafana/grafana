@@ -27,8 +27,6 @@ import (
 
 // TestIntegrationFolderCascadeControllerInProcess checks that a server with async cascade delete on
 // cascades a folder delete itself, with no controller started by the test.
-// TODO: add a restart case: with only async cascade delete on, a folder left terminating before the
-// server stopped is released after it starts, with no further change. It needs a restartable test server.
 func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
