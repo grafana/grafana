@@ -135,8 +135,8 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 // @grafana/grafana-app-platform-squad
 	github.com/grafana/alerting v0.0.0-20261127163509-742fb7f49c95 // @grafana/alerting-backend
 	github.com/grafana/alerting/apps/historian v0.0.0-20261124162315-60774c99f9aa // @grafana/alerting-backend
-	github.com/grafana/authlib v0.0.0-20261123164828-55facb65d32c // @grafana/identity-access-team
-	github.com/grafana/authlib/types v0.0.0-20261123164828-55facb65d32c // @grafana/identity-access-team
+	github.com/grafana/authlib v0.0.0-20261204053249-8baa975e9fc9 // @grafana/identity-access-team
+	github.com/grafana/authlib/types v0.0.0-20261204053249-8baa975e9fc9 // @grafana/identity-access-team
 	github.com/grafana/dataplane/examples v0.0.1 // @grafana/observability-metrics
 	github.com/grafana/dataplane/sdata v0.0.10 // @grafana/observability-metrics
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // @grafana/grafana-backend-group
@@ -289,7 +289,7 @@ require (
 	golang.org/x/time v0.16.0 // @grafana/grafana-backend-group
 	gonum.org/v1/gonum v0.17.0 // @grafana/data-sources-plugins
 	google.golang.org/api v0.297.0 // @grafana/grafana-backend-group
-	google.golang.org/genproto/googleapis/api v0.0.0-20261118221215-c8830f628b3f // @grafana/identity-access-team
+	google.golang.org/genproto/googleapis/api v0.0.0-20261123191846-1e707ab9fbc2 // @grafana/identity-access-team
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261118221215-c8830f628b3f // @grafana/identity-access-team
 	google.golang.org/grpc v1.85.0 // @grafana/grafana-catalog
 	google.golang.org/protobuf v1.36.12 // @grafana/grafana-catalog
