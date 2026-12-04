@@ -5,12 +5,12 @@ import { TableCellDisplayMode } from '../types';
 import { AutoCellRenderer, getCellRenderer } from './Cells/renderers';
 import type { MeasureCellHeight, MeasureCellHeightEntry, TextWrapFallback, TypographyCtx } from './types';
 import {
+  createTypographyContext,
   getCellOptions,
   getDataLinksHeightMeasurer,
   getDisplayName,
   getPillCellHeightMeasurer,
   getPillMetrics,
-  getPillTypographyContext,
   rendersAsJson,
   shouldTextWrap,
 } from './utils';
@@ -49,7 +49,11 @@ export function buildCellHeightMeasurers(
     // pills use a different font size, so they require their own typography context.
     [TableCellDisplayMode.Pill]: () => {
       const { fontSize, spacing, gap, height } = getPillMetrics(theme);
-      const pillTypographyCtx = getPillTypographyContext(typographyCtx, fontSize);
+      const pillTypographyCtx = createTypographyContext(
+        fontSize,
+        typographyCtx.fontFamily,
+        typographyCtx.letterSpacing
+      );
       return [
         getPillCellHeightMeasurer((value) => pillTypographyCtx.ctx.measureText(value).width, spacing, gap, height),
         undefined,
