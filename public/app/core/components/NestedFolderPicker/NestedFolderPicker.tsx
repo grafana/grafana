@@ -27,7 +27,7 @@ import Trigger from './Trigger';
 import { useFoldersQuery } from './useFoldersQuery';
 import { useGetTeamFolders } from './useTeamOwnedFolder';
 import { useTreeInteractions } from './useTreeInteractions';
-import { getRootFolderItem, getRowKey } from './utils';
+import { getChildSectionPath, getRootFolderItem, getRowKey } from './utils';
 
 export interface NestedFolderPickerProps {
   /* Folder UID to show as selected */
@@ -491,10 +491,10 @@ function useTeamFolders(
           managerId: extractManagerId(folder.managedBy),
         };
         return {
-          isOpen: Boolean(foldersOpenState[getRowKey({ item, sectionUID: TEAM_FOLDERS_UID })]),
+          isOpen: Boolean(foldersOpenState[getRowKey({ item, sectionPath: TEAM_FOLDERS_UID })]),
           level: childLevel,
           parentUID: TEAM_FOLDERS_UID,
-          sectionUID: TEAM_FOLDERS_UID,
+          sectionPath: TEAM_FOLDERS_UID,
           item,
         };
       });
@@ -580,10 +580,10 @@ function useStarredFolders(foldersOpenState: Record<string, boolean>, permission
         managerId: folder.managerId,
       };
       return {
-        isOpen: Boolean(foldersOpenState[getRowKey({ item, sectionUID: STARRED_FOLDERS_UID })]),
+        isOpen: Boolean(foldersOpenState[getRowKey({ item, sectionPath: STARRED_FOLDERS_UID })]),
         level: 1,
         parentUID: STARRED_FOLDERS_UID,
-        sectionUID: STARRED_FOLDERS_UID,
+        sectionPath: STARRED_FOLDERS_UID,
         item,
       };
     });
@@ -601,15 +601,15 @@ function withSectionChildren(
     parentUid: string,
     level: number,
     parentManager?: DashboardViewItem,
-    sectionUID?: string
+    sectionPath?: string
   ) => DashboardsTreeItem[]
 ) {
   return items.flatMap((treeItem) => {
-    const { item, sectionUID } = treeItem;
-    if (!treeItem.isOpen || item.kind !== 'folder' || !sectionUID) {
+    const { item } = treeItem;
+    if (!treeItem.isOpen || item.kind !== 'folder' || !treeItem.sectionPath) {
       return [treeItem];
     }
-    return [treeItem, ...listChildren(item.uid, treeItem.level + 1, item, sectionUID)];
+    return [treeItem, ...listChildren(item.uid, treeItem.level + 1, item, getChildSectionPath(treeItem))];
   });
 }
 

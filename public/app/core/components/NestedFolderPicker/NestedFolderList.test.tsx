@@ -6,11 +6,14 @@ import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { ManagerKind } from 'app/features/apiserver/types';
+import { fullyLoadedViewItemCollection } from 'app/features/browse-dashboards/fixtures/state.fixtures';
 import { type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
 import { setupProvisioningMswServer } from 'app/features/provisioning/mocks/server';
+import { STARRED_FOLDERS_UID } from 'app/features/search/constants';
 import { type DashboardViewItem } from 'app/features/search/types';
 
 import { NestedFolderList, type NestedFolderListProps } from './NestedFolderList';
+import { getChildSectionPath } from './utils';
 
 setupProvisioningMswServer();
 
@@ -50,7 +53,7 @@ const NESTED_PROVISIONED_FOLDER: DashboardsTreeItem<DashboardViewItem> = {
   parentUID: PROVISIONED_FOLDER.item.uid,
 };
 
-function renderList(props: Partial<NestedFolderListProps> = {}) {
+function renderList(props: Partial<NestedFolderListProps> = {}, options?: Parameters<typeof render>[1]) {
   return render(
     <NestedFolderList
       items={[PROVISIONED_FOLDER]}
@@ -64,7 +67,8 @@ function renderList(props: Partial<NestedFolderListProps> = {}) {
       requestLoadMore={jest.fn()}
       emptyFolders={new Set()}
       {...props}
-    />
+    />,
+    options
   );
 }
 
@@ -115,6 +119,43 @@ describe('NestedFolderList', () => {
 
     expect(screen.getByTestId('icon-exchange-alt')).toBeInTheDocument();
     expect(screen.queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
+  });
+
+  it('points a starred row at the subfolders listed under it, not at their copies in the tree', () => {
+    const parent: DashboardViewItem = { kind: 'folder', uid: 'parent', title: 'Parent' };
+    const child: DashboardViewItem = { kind: 'folder', uid: 'child', title: 'Child', parentUID: parent.uid };
+    const starredParentRow: DashboardsTreeItem = {
+      item: parent,
+      level: 1,
+      isOpen: true,
+      parentUID: STARRED_FOLDERS_UID,
+      sectionPath: STARRED_FOLDERS_UID,
+    };
+    renderList(
+      {
+        items: [
+          starredParentRow,
+          { item: child, level: 2, isOpen: false, sectionPath: getChildSectionPath(starredParentRow) },
+          { item: parent, level: 0, isOpen: true },
+          { item: child, level: 1, isOpen: false },
+        ],
+        foldersAreOpenable: true,
+      },
+      {
+        preloadedState: {
+          browseDashboards: {
+            rootItems: undefined,
+            childrenByParentUID: { [parent.uid]: fullyLoadedViewItemCollection([child]) },
+            openFolders: {},
+            selectedItems: { $all: false, dashboard: {}, folder: {}, panel: {} },
+          },
+        },
+      }
+    );
+
+    const [starredParent, starredChild, treeParent, treeChild] = screen.getAllByRole('treeitem');
+    expect(starredParent).toHaveAttribute('aria-owns', starredChild.id);
+    expect(treeParent).toHaveAttribute('aria-owns', treeChild.id);
   });
 
   describe('nested plugin-managed browse row', () => {

@@ -783,6 +783,39 @@ describe('NestedFolderPicker', () => {
       const activeId = screen.getByRole('combobox').getAttribute('aria-activedescendant');
       expect(document.getElementById(activeId ?? '')).toBe(starredChild);
     });
+
+    it('keeps a starred subfolder apart from its copy under its starred parent', async () => {
+      useGetTeamFoldersMock.mockReturnValue({ foldersByTeam: [], isLoading: false, error: undefined });
+      useStarredItemsMock.mockReturnValue({ data: [folderA.item.uid, folderA_folderA.item.uid], error: undefined });
+      resolveStarredFoldersMock.mockResolvedValue([
+        { kind: 'folder', uid: folderA.item.uid, title: folderA.item.title },
+        { kind: 'folder', uid: folderA_folderA.item.uid, title: folderA_folderA.item.title },
+      ]);
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await screen.findByRole('treeitem', { name: folderA_folderA.item.title });
+
+      const [starredParent] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      fireEvent.mouseDown(within(starredParent).getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+      await waitFor(() =>
+        expect(screen.getAllByRole('treeitem', { name: folderA_folderA.item.title })).toHaveLength(2)
+      );
+
+      // The copy under the starred parent comes first.
+      const [nested] = screen.getAllByRole('treeitem', { name: folderA_folderA.item.title });
+      fireEvent.mouseDown(within(nested).getByRole('button', { name: `Expand folder ${folderA_folderA.item.title}` }));
+      await waitFor(() =>
+        expect(screen.getAllByRole('treeitem', { name: folderA_folderA.item.title })[0]).toHaveAttribute(
+          'aria-expanded',
+          'true'
+        )
+      );
+      const [, starredEntry] = screen.getAllByRole('treeitem', { name: folderA_folderA.item.title });
+      expect(starredEntry).toHaveAttribute('aria-expanded', 'false');
+
+      const ids = screen.getAllByRole('treeitem').map((row) => row.id);
+      expect(new Set(ids).size).toBe(ids.length);
+    });
   });
 
   describe('read only folders', () => {

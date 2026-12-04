@@ -16,7 +16,7 @@ import { type ManagerKind } from '../../../features/apiserver/types';
 import { PAGE_SIZE } from '../../../features/browse-dashboards/api/constants';
 import { getPaginationPlaceholders } from '../../../features/browse-dashboards/state/utils';
 
-import { getRootFolderItem, getRowKey } from './utils';
+import { getChildSectionPath, getRootFolderItem, getRowKey } from './utils';
 
 export interface UseFoldersQueryProps {
   isBrowsing: boolean;
@@ -154,7 +154,7 @@ export function useFoldersQuery({
       response: GetFolderChildrenQuery | undefined,
       level: number,
       parentManager?: ManagedResourceItem,
-      sectionUID?: string
+      sectionPath?: string
     ): Array<DashboardsTreeItem<DashboardViewItemWithUIItems>> {
       let folders = response?.data?.hits ? [...response.data.hits] : [];
       folders.sort((a, b) => collator.compare(a.title, b.title));
@@ -181,14 +181,14 @@ export function useFoldersQuery({
           managerId: item.managedBy?.id,
           parentUID: isRootFolderUID(item.folder) ? undefined : item.folder,
         };
-        const folderIsOpen = openFolders[getRowKey({ item: folder, sectionUID })];
+        const folderIsOpen = openFolders[getRowKey({ item: folder, sectionPath })];
         const flatItem: DashboardsTreeItem = {
           isOpen: Boolean(folderIsOpen),
           level: level,
           parentManager,
           disabled: item.name === sharedWithMeFolderToken || readOnly,
           readOnly,
-          sectionUID,
+          sectionPath,
           item: folder,
         };
 
@@ -199,7 +199,7 @@ export function useFoldersQuery({
           if (isEmptyResponse(childResponse)) {
             addEmptyFolder(name);
           }
-          const childFlatItems = createFlatList(name, childResponse, level + 1, folder, sectionUID);
+          const childFlatItems = createFlatList(name, childResponse, level + 1, folder, getChildSectionPath(flatItem));
           return [flatItem, ...childFlatItems];
         }
 
@@ -216,7 +216,7 @@ export function useFoldersQuery({
       return list;
     }
 
-    function listChildren(parentUid: string, level: number, parentManager?: ManagedResourceItem, sectionUID?: string) {
+    function listChildren(parentUid: string, level: number, parentManager?: ManagedResourceItem, sectionPath?: string) {
       const response = state.responseByParent[parentUid];
       if (!response) {
         return [];
@@ -224,7 +224,7 @@ export function useFoldersQuery({
       if (isEmptyResponse(response)) {
         addEmptyFolder(parentUid);
       }
-      return createFlatList(parentUid, response, level, parentManager, sectionUID);
+      return createFlatList(parentUid, response, level, parentManager, sectionPath);
     }
 
     if (!isBrowsing) {
