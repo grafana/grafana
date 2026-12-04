@@ -4,12 +4,26 @@ import { type ComponentProps } from 'react';
 import { type DataFrame, FieldType, LogsSortOrder, toUtc, urlUtil } from '@grafana/data';
 import { mockTransformationsRegistry, organizeFieldsTransformer } from '@grafana/data/internal';
 import { selectors } from '@grafana/e2e-selectors';
+import { type Table } from '@grafana/ui';
 import { extractFieldsTransformer } from 'app/features/transformers/extractFields/extractFields';
 
 import { parseLogsFrame } from '../../logs/logsFrame';
 
 import { LogsTable } from './LogsTable';
 import { getMockElasticFrame, getMockLokiFrame, getMockLokiFrameDataPlane } from './utils/mocks';
+
+let mockUseTableNG = false;
+
+jest.mock('@grafana/ui', () => {
+  const actual = jest.requireActual('@grafana/ui');
+  return {
+    ...actual,
+    Table: (props: ComponentProps<typeof Table>) => {
+      const Component = mockUseTableNG ? jest.requireActual('@grafana/ui/unstable').TableNG : actual.Table;
+      return <Component {...props} enableVirtualization={false} />;
+    },
+  };
+});
 
 jest.mock('@grafana/runtime', () => {
   const actual = jest.requireActual('@grafana/runtime');
@@ -101,14 +115,13 @@ const setup = (partialProps?: Partial<ComponentProps<typeof LogsTable>>, logs?: 
   );
 };
 
+beforeAll(() => {
+  mockTransformationsRegistry([extractFieldsTransformer, organizeFieldsTransformer]);
+});
+
 describe('LogsTable', () => {
   beforeEach(() => {
     setBooleanFlags({});
-  });
-
-  beforeAll(() => {
-    const transformers = [extractFieldsTransformer, organizeFieldsTransformer];
-    mockTransformationsRegistry(transformers);
   });
 
   it('should render 4 table rows', async () => {
@@ -451,5 +464,32 @@ describe('LogsTable', () => {
         expect(firstCell.querySelector('button[aria-label="Copy link to log line"]')).toBeTruthy();
       });
     });
+  });
+});
+
+describe('LogsTable with the TableNG public export', () => {
+  beforeEach(() => {
+    mockUseTableNG = true;
+  });
+
+  afterEach(() => {
+    mockUseTableNG = false;
+  });
+
+  it('applies external sort changes after mount', async () => {
+    const { rerender } = setup({ width: 800 });
+    const lines = () => screen.getAllByText(/^log message [123]$/).map((cell) => cell.textContent);
+    await waitFor(() => expect(lines()).toEqual(['log message 3', 'log message 2', 'log message 1']));
+
+    expect(screen.getByRole('columnheader', { name: /Time/ })).toHaveAttribute('aria-sort', 'descending');
+
+    rerender(getComponent({ width: 800, logsSortOrder: LogsSortOrder.Ascending }));
+    await waitFor(() => expect(lines()).toEqual(['log message 1', 'log message 2', 'log message 3']));
+
+    expect(screen.getByRole('columnheader', { name: /Time/ })).toHaveAttribute('aria-sort', 'ascending');
+
+    rerender(getComponent({ width: 800, tableSortBy: 'line', tableSortDir: 'desc' }));
+    await waitFor(() => expect(lines()).toEqual(['log message 3', 'log message 2', 'log message 1']));
+    expect(screen.getByRole('columnheader', { name: /line/ })).toHaveAttribute('aria-sort', 'descending');
   });
 });

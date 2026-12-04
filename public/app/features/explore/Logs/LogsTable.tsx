@@ -311,6 +311,15 @@ export function LogsTable(props: Props) {
     logsFrame?.idField?.name,
   ]);
 
+  const timeFieldName = logsFrame?.timeField.name || '';
+  const sortBy = useMemo<TableSortByFieldState[]>(
+    () =>
+      tableSortBy && tableSortDir
+        ? [{ displayName: tableSortBy, desc: tableSortDir === 'desc' }]
+        : [{ displayName: timeFieldName, desc: logsSortOrder === LogsSortOrder.Descending }],
+    [tableSortBy, tableSortDir, timeFieldName, logsSortOrder]
+  );
+
   if (!tableFrame) {
     return null;
   }
@@ -330,13 +339,6 @@ export function LogsTable(props: Props) {
     }
   };
 
-  // Use persisted sortBy if available, otherwise default to time field based on logsSortOrder
-  const defaultSortBy: TableSortByFieldState[] = [
-    { displayName: logsFrame?.timeField.name || '', desc: logsSortOrder === LogsSortOrder.Descending },
-  ];
-  const initialSortBy: TableSortByFieldState[] =
-    tableSortBy && tableSortDir ? [{ displayName: tableSortBy, desc: tableSortDir === 'desc' }] : defaultSortBy;
-
   return (
     <Table
       data={tableFrame}
@@ -345,7 +347,8 @@ export function LogsTable(props: Props) {
       onCellFilterAdded={props.onClickFilterLabel && props.onClickFilterOutLabel ? onCellFilterAdded : undefined}
       height={props.height}
       footerOptions={{ show: true, reducer: ['count'], countRows: true }}
-      initialSortBy={initialSortBy}
+      // Pass both APIs until the public Table export switches to TableNG.
+      {...{ initialSortBy: sortBy, sortBy, sortByBehavior: 'managed' as const }}
       onSortByChange={onSortByChange}
       initialRowIndex={initialRowIndex}
     />
