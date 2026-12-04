@@ -772,16 +772,19 @@ func TestClientFactoryUsesProvisionableManifestVersion(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, tt.wantVersion, gvr.Version)
 
-			_, gvk, err := clients.ForResource(t.Context(), gvr.GroupResource().WithVersion(""))
+			// Git Sync uses the file's declared version when parsing and the
+			// old resource's version when deleting it after a replacement.
+			_, declared, err := clients.ForKind(t.Context(), gk.WithVersion("v1"))
 			require.NoError(t, err)
-			require.Equal(t, tt.wantVersion, gvk.Version)
+			require.Equal(t, "v1", declared.Version)
+			_, gvk, err := clients.ForResource(t.Context(), declared)
+			require.NoError(t, err)
+			require.Equal(t, "v1", gvk.Version)
 
-			if tt.wantVersion == "v1beta1" {
-				_, _, err = clients.ForKind(t.Context(), gk.WithVersion("v1"))
-				require.ErrorContains(t, err, "not eligible for provisioning")
-				_, _, err = clients.ForResource(t.Context(), gvr.GroupResource().WithVersion("v1"))
-				require.ErrorContains(t, err, "not eligible for provisioning")
-			}
+			// Delete and release jobs resolve an existing resource by plural name.
+			_, gvk, err = clients.ForResource(t.Context(), declared.GroupResource().WithVersion(""))
+			require.NoError(t, err)
+			require.Equal(t, "v1", gvk.Version)
 		})
 	}
 }

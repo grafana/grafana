@@ -581,7 +581,8 @@ type clientInfo struct {
 }
 
 // ForKind returns a client for a kind.
-// Without a version, it prefers the one advertised by discovery among eligible versions.
+// Explicit versions are resolved directly. Discovery honors manifest eligibility
+// when selecting a version for a kind.
 func (c *resourceClients) ForKind(ctx context.Context, gvk schema.GroupVersionKind) (dynamic.ResourceInterface, schema.GroupVersionResource, error) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
@@ -596,23 +597,28 @@ func (c *resourceClients) ForKind(ctx context.Context, gvk schema.GroupVersionKi
 		return nil, schema.GroupVersionResource{}, fmt.Errorf("get clients for resource %s: %w", gvk.String(), err)
 	}
 
-	requested := gvk
 	var gvr schema.GroupVersionResource
+	var versionless schema.GroupVersionKind
 	if gvk.Version == "" {
+		versionless = gvk
 		gvr, gvk, err = discovery.GetPreferredVersionForKind(ctx, gvk.GroupKind())
+		if err == nil {
+			gvr, gvk, err = c.preferredManifestVersion(ctx, discovery, gvr, gvk)
+		}
+		if err != nil {
+			return nil, schema.GroupVersionResource{}, err
+		}
+
+		info, ok := c.byKind[gvk]
+		if ok && info.client != nil {
+			c.byKind[versionless] = info
+			return info.client, info.gvr, nil
+		}
 	} else {
 		gvr, err = discovery.GetResourceForKind(ctx, gvk)
-	}
-	if err != nil {
-		return nil, schema.GroupVersionResource{}, err
-	}
-	gvr, gvk, err = c.resolveManifestVersion(ctx, discovery, gvr, gvk, requested.Version == "")
-	if err != nil {
-		return nil, schema.GroupVersionResource{}, err
-	}
-	if info, ok := c.byKind[gvk]; ok && info.client != nil {
-		c.byKind[requested] = info
-		return info.client, info.gvr, nil
+		if err != nil {
+			return nil, schema.GroupVersionResource{}, err
+		}
 	}
 	baseClient := dynamic.Resource(gvr).Namespace(c.namespace)
 	info = &clientInfo{
@@ -621,13 +627,16 @@ func (c *resourceClients) ForKind(ctx context.Context, gvk schema.GroupVersionKi
 		client: newRetryResourceInterface(baseClient, defaultRetryBackoff()),
 	}
 	c.byKind[gvk] = info
-	c.byKind[requested] = info
 	c.byResource[gvr] = info
+	if versionless.Group != "" {
+		c.byKind[versionless] = info
+	}
 	return info.client, info.gvr, nil
 }
 
 // ForResource returns a client for a resource.
-// Without a version, it prefers the one advertised by discovery among eligible versions.
+// If the resource has a version, it will be used.
+// If the resource does not have a version, the preferred version will be used.
 func (c *resourceClients) ForResource(ctx context.Context, gvr schema.GroupVersionResource) (dynamic.ResourceInterface, schema.GroupVersionKind, error) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
@@ -642,26 +651,28 @@ func (c *resourceClients) ForResource(ctx context.Context, gvr schema.GroupVersi
 		return nil, schema.GroupVersionKind{}, fmt.Errorf("get clients for kind %s: %w", gvr.String(), err)
 	}
 
-	requested := gvr
 	var gvk schema.GroupVersionKind
+	var versionless schema.GroupVersionResource
 	if gvr.Version == "" {
-		gvr, gvk, err = discovery.GetPreferredVersion(ctx, gvr.GroupResource())
+		versionless = gvr
+		gvr, gvk, err = discovery.GetPreferredVersion(ctx, schema.GroupResource{
+			Group:    gvr.Group,
+			Resource: gvr.Resource,
+		})
 		if err != nil {
-			return nil, schema.GroupVersionKind{}, fmt.Errorf("getting preferred version for %s: %w", requested.String(), err)
+			return nil, schema.GroupVersionKind{}, fmt.Errorf("getting preferred version for %s: %w", versionless.String(), err)
+		}
+
+		info, ok := c.byResource[gvr]
+		if ok && info.client != nil {
+			c.byResource[versionless] = info
+			return info.client, info.gvk, nil
 		}
 	} else {
 		gvk, err = discovery.GetKindForResource(gvr)
 		if err != nil {
 			return nil, schema.GroupVersionKind{}, fmt.Errorf("getting kind for resource for %s: %w", gvr.String(), err)
 		}
-	}
-	gvr, gvk, err = c.resolveManifestVersion(ctx, discovery, gvr, gvk, requested.Version == "")
-	if err != nil {
-		return nil, schema.GroupVersionKind{}, err
-	}
-	if info, ok := c.byResource[gvr]; ok && info.client != nil {
-		c.byResource[requested] = info
-		return info.client, info.gvk, nil
 	}
 	baseClient := dynamic.Resource(gvr).Namespace(c.namespace)
 	info = &clientInfo{
@@ -671,11 +682,13 @@ func (c *resourceClients) ForResource(ctx context.Context, gvr schema.GroupVersi
 	}
 	c.byKind[gvk] = info
 	c.byResource[gvr] = info
-	c.byResource[requested] = info
+	if versionless.Group != "" {
+		c.byResource[versionless] = info
+	}
 	return info.client, info.gvk, nil
 }
 
-func (c *resourceClients) resolveManifestVersion(ctx context.Context, discovery client.DiscoveryClient, gvr schema.GroupVersionResource, gvk schema.GroupVersionKind, allowFallback bool) (schema.GroupVersionResource, schema.GroupVersionKind, error) {
+func (c *resourceClients) preferredManifestVersion(ctx context.Context, discovery client.DiscoveryClient, gvr schema.GroupVersionResource, gvk schema.GroupVersionKind) (schema.GroupVersionResource, schema.GroupVersionKind, error) {
 	gk := gvk.GroupKind()
 	index := slices.IndexFunc(c.supportedResources, func(resource SupportedResource) bool {
 		return resource.GroupKind == gk
@@ -686,9 +699,6 @@ func (c *resourceClients) resolveManifestVersion(ctx context.Context, discovery 
 	versions := c.supportedResources[index].manifestVersions
 	if len(versions) == 0 || slices.Contains(versions, gvk.Version) {
 		return gvr, gvk, nil
-	}
-	if !allowFallback {
-		return schema.GroupVersionResource{}, schema.GroupVersionKind{}, fmt.Errorf("%s is not eligible for provisioning", gvk)
 	}
 	var errs []error
 	for _, version := range versions {
@@ -739,7 +749,8 @@ func (c *multiResourceClients) ForKind(ctx context.Context, gvk schema.GroupVers
 }
 
 // ForResource returns a client for a resource.
-// Without a version, it prefers the one advertised by discovery among eligible versions.
+// If the resource has a version, it will be used.
+// If the resource does not have a version, the preferred version will be used.
 func (c *multiResourceClients) ForResource(ctx context.Context, gvr schema.GroupVersionResource) (dynamic.ResourceInterface, schema.GroupVersionKind, error) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
