@@ -102,6 +102,54 @@ func TestMigrateLibraryPanelPagesRejectsInvalidCursor(t *testing.T) {
 	require.ErrorContains(t, err, "invalid library panel continuation token")
 }
 
+func TestMigrateLibraryPanelPagesCrossesDefaultPageBoundary(t *testing.T) {
+	const pageSize = 1000
+	stream := &recordingLibraryPanelStream{}
+	var cursors []int64
+	err := migrateLibraryPanelPages(t.Context(), 7, migrations.MigrateOptions{
+		Namespace: "org-7",
+		Progress:  func(int, string) {},
+	}, stream, func(_ context.Context, query LibraryPanelQuery) (*dashboardV0.LibraryPanelList, error) {
+		cursors = append(cursors, query.LastID)
+		require.Equal(t, int64(pageSize), query.Limit)
+		list := &dashboardV0.LibraryPanelList{}
+		first := query.LastID - 1
+		last := int64(1)
+		if query.LastID == 0 {
+			first = pageSize + 1
+			last = 2
+			list.Continue = "2"
+		}
+		for id := first; id >= last; id-- {
+			item, err := parseLibraryPanelRow(panel{
+				ID:   id,
+				UID:  fmt.Sprintf("panel-%d", id),
+				Name: fmt.Sprintf("Library title %d", id),
+				Type: "text",
+				Model: json.RawMessage(`{
+					"type":"text","title":"Display title","options":{"content":"hello"},
+					"transformations":[{"id":"organize","options":{}}]
+				}`),
+			})
+			require.NoError(t, err)
+			list.Items = append(list.Items, item)
+		}
+		return list, nil
+	}, pageSize)
+	require.NoError(t, err)
+	require.Equal(t, []int64{0, 2}, cursors)
+	require.Len(t, stream.requests, pageSize+1)
+	for i, request := range stream.requests {
+		require.Equal(t, fmt.Sprintf("panel-%d", pageSize+1-i), request.Key.Name)
+	}
+	var lastPanel dashboardV0.LibraryPanel
+	require.NoError(t, json.Unmarshal(stream.requests[pageSize].Value, &lastPanel))
+	require.Equal(t, "Library title 1", lastPanel.Spec.Title)
+	require.Equal(t, "Display title", lastPanel.Spec.PanelTitle)
+	require.Contains(t, lastPanel.Status.Missing.Object, "transformations")
+	require.Equal(t, lastPanel.Status.Missing, *lastPanel.Spec.AdditionalProperties)
+}
+
 func TestMigrateLibraryPanelPagesEmpty(t *testing.T) {
 	stream := &recordingLibraryPanelStream{}
 	queries := 0

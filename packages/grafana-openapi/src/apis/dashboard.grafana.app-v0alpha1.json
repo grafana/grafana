@@ -2649,6 +2649,14 @@
         "type": "object",
         "required": ["type", "options", "fieldConfig"],
         "properties": {
+          "additionalProperties": {
+            "description": "Panel settings not represented by the typed fields above.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Unstructured"
+              }
+            ]
+          },
           "datasource": {
             "description": "The default datasource type",
             "allOf": [

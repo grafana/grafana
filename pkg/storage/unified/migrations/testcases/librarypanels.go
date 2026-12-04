@@ -10,6 +10,7 @@ import (
 
 	authlib "github.com/grafana/authlib/types"
 	dashV0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	dashV1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/libraryelements"
 	"github.com/grafana/grafana/pkg/services/libraryelements/model"
@@ -129,4 +130,22 @@ func (tc *libraryPanelsTestCase) Verify(t *testing.T, helper *apis.K8sTestHelper
 		"id":      "organize",
 		"options": map[string]any{"excludeByName": map[string]any{"hidden": true}},
 	}}, panel.Status.Missing.Object["transformations"])
+
+	// Exercise the proposed schema against the actual API response both before
+	// migration and after reading from unified storage.
+	nested, err := libraryelements.ToCanonicalLibraryPanelSpec(&panel)
+	require.NoError(t, err)
+	require.Equal(t, panel.Spec.Title, nested.Title)
+	require.Equal(t, panel.Spec.PanelTitle, nested.Panel["title"])
+	require.Equal(t, panel.Status.Missing.Object["transformations"], nested.Panel["transformations"])
+	nestedJSON, err := json.Marshal(nested)
+	require.NoError(t, err)
+	require.NoError(t, dashV1.ValidateLibraryPanelSpec(nestedJSON))
+	roundTrip, err := nested.ToV0Alpha1(&panel)
+	require.NoError(t, err)
+	require.Equal(t, panel.Spec.Title, roundTrip.Spec.Title)
+	require.Equal(t, panel.Spec.PanelTitle, roundTrip.Spec.PanelTitle)
+	require.Equal(t, panel.Spec.Options, roundTrip.Spec.Options)
+	require.Equal(t, panel.Status.Missing, roundTrip.Status.Missing)
+	require.Equal(t, panel.ObjectMeta, roundTrip.ObjectMeta)
 }

@@ -1,20 +1,94 @@
 package export
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	mock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
 	provisioningV0 "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 )
+
+func TestLibraryPanelExportResolvesAvailableVersion(t *testing.T) {
+	alpha := dashv0.LibraryPanelResourceInfo
+	beta := dashv1beta1.LibraryPanelResourceInfo
+	for _, group := range []string{alpha.GroupVersionResource().Group, ""} {
+		t.Run("group="+group, func(t *testing.T) {
+			kind := schema.GroupKind{Group: group, Kind: "LibraryPanel"}
+			t.Run("beta available", func(t *testing.T) {
+				clients := resources.NewMockResourceClients(t)
+				alphaClient, betaClient := &mockDynamicInterface{}, &mockDynamicInterface{}
+				clients.EXPECT().ForKind(t.Context(), kind.WithVersion("")).Return(alphaClient, alpha.GroupVersionResource(), nil).Once()
+				clients.EXPECT().ForKind(t.Context(), beta.GroupVersionKind()).Return(betaClient, beta.GroupVersionResource(), nil).Once()
+				client, gvr, err := clientForExport(t.Context(), clients, kind)
+				require.NoError(t, err)
+				require.Same(t, betaClient, client)
+				require.Equal(t, beta.GroupVersionResource(), gvr)
+			})
+			t.Run("alpha only", func(t *testing.T) {
+				clients := resources.NewMockResourceClients(t)
+				alphaClient := &mockDynamicInterface{}
+				clients.EXPECT().ForKind(t.Context(), kind.WithVersion("")).Return(alphaClient, alpha.GroupVersionResource(), nil).Once()
+				clients.EXPECT().ForKind(t.Context(), beta.GroupVersionKind()).Return(nil, schema.GroupVersionResource{},
+					&meta.NoKindMatchError{GroupKind: beta.GroupVersionKind().GroupKind(), SearchedVersions: []string{dashv1beta1.VERSION}}).Once()
+				client, gvr, err := clientForExport(t.Context(), clients, kind)
+				require.NoError(t, err)
+				require.Same(t, alphaClient, client)
+				require.Equal(t, alpha.GroupVersionResource(), gvr)
+			})
+			t.Run("discovery failure", func(t *testing.T) {
+				clients := resources.NewMockResourceClients(t)
+				discoveryErr := errors.New("discovery request failed")
+				clients.EXPECT().ForKind(t.Context(), kind.WithVersion("")).Return(&mockDynamicInterface{}, alpha.GroupVersionResource(), nil).Once()
+				clients.EXPECT().ForKind(t.Context(), beta.GroupVersionKind()).Return(nil, schema.GroupVersionResource{}, discoveryErr).Once()
+				_, _, err := clientForExport(t.Context(), clients, kind)
+				require.ErrorIs(t, err, discoveryErr)
+			})
+		})
+	}
+}
+
+func TestAlphaLibraryPanelExportKeepsSettingsWithoutStatus(t *testing.T) {
+	var alpha unstructured.Unstructured
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"apiVersion":"dashboard.grafana.app/v0alpha1","kind":"LibraryPanel",
+		"metadata":{"name":"panel"},
+		"spec":{"title":"Panel","type":"text"},
+		"status":{"missing":{"maxDataPoints":200,"aliasColors":{"series":"red"}}}
+	}`), &alpha))
+	shim := conversionForExport(dashv0.LibraryPanelResourceInfo.GroupVersionResource(), nil)
+	require.NotNil(t, shim)
+	converted, err := shim(t.Context(), &alpha)
+	require.NoError(t, err)
+	parsed := resources.ParsedResource{Obj: converted, Info: &repository.FileInfo{Path: "panel.json"}}
+	file, err := parsed.ToSaveBytes()
+	require.NoError(t, err)
+	require.JSONEq(t, `{
+		"apiVersion":"dashboard.grafana.app/v0alpha1","kind":"LibraryPanel",
+		"metadata":{"name":"panel"},
+		"spec":{"title":"Panel","type":"text","additionalProperties":{"maxDataPoints":200,"aliasColors":{"series":"red"}}}
+	}`, string(file))
+	_, found, err := unstructured.NestedMap(alpha.Object, "spec", "additionalProperties")
+	require.NoError(t, err)
+	require.False(t, found, "the source object must not change")
+
+	require.NoError(t, unstructured.SetNestedField(alpha.Object, nil, "status", "missing"))
+	unchanged, err := shim(t.Context(), &alpha)
+	require.NoError(t, err)
+	require.Same(t, &alpha, unchanged)
+}
 
 // Helper function to create dashboard objects
 func createDashboardObject(name string) unstructured.Unstructured {

@@ -7,11 +7,14 @@ import (
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -25,6 +28,48 @@ import (
 // The response status indicates the original stored version, so we can then request it in an un-converted form
 type conversionShim = func(ctx context.Context, item *unstructured.Unstructured) (*unstructured.Unstructured, error)
 
+func clientForExport(ctx context.Context, clients resources.ResourceClients, kind schema.GroupKind) (dynamic.ResourceInterface, schema.GroupVersionResource, error) {
+	client, gvr, err := clients.ForKind(ctx, kind.WithVersion(""))
+	beta := dashv1beta1.LibraryPanelResourceInfo
+	if err != nil || gvr.GroupResource() != beta.GroupResource() || gvr.Version == dashv1beta1.VERSION {
+		return client, gvr, err
+	}
+	// Export has no input file declaring an apiVersion. Prefer the beta
+	// representation when served, but do not require it during rollout.
+	betaClient, betaGVR, err := clients.ForKind(ctx, beta.GroupVersionKind())
+	if meta.IsNoMatchError(err) || apierrors.IsNotFound(err) {
+		return client, gvr, nil
+	}
+	return betaClient, betaGVR, err
+}
+
+func conversionForExport(gvr schema.GroupVersionResource, clients resources.ResourceClients) conversionShim {
+	if gvr.GroupResource() == resources.DashboardResource.GroupResource() {
+		return newDashboardConversionShim(gvr, clients)
+	}
+	if gvr == dashv0.LibraryPanelResourceInfo.GroupVersionResource() {
+		return preserveAlphaLibraryPanelSettings
+	}
+	return nil
+}
+
+func preserveAlphaLibraryPanelSettings(_ context.Context, item *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	value, _, err := unstructured.NestedFieldNoCopy(item.Object, "status", "missing")
+	if err != nil || value == nil {
+		return item, err
+	}
+	missing, ok := value.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("library panel %q status.missing must be an object", item.GetName())
+	}
+	// The writer strips status. Preserve settings-only data in the alpha spec.
+	copy := item.DeepCopy()
+	if err := unstructured.SetNestedMap(copy.Object, missing, "spec", "additionalProperties"); err != nil {
+		return nil, err
+	}
+	return copy, nil
+}
+
 func ExportResources(ctx context.Context, options provisioning.ExportJobOptions, clients resources.ResourceClients, repositoryResources resources.RepositoryResources, progress jobs.JobProgressRecorder, generateNewUIDs bool) error {
 	progress.SetMessage(ctx, "start resource export")
 	for _, supported := range clients.SupportedResources() {
@@ -33,21 +78,14 @@ func ExportResources(ctx context.Context, options provisioning.ExportJobOptions,
 			continue
 		}
 
-		// Resolve the preferred version + plural resource via discovery.
-		client, gvr, err := clients.ForKind(ctx, schema.GroupVersionKind{Group: supported.Group, Kind: supported.Kind})
+		client, gvr, err := clientForExport(ctx, clients, supported.GroupKind)
 		if err != nil {
 			return fmt.Errorf("get client for %s: %w", supported.Kind, err)
 		}
 
 		progress.SetMessage(ctx, fmt.Sprintf("export %s", gvr.Resource))
 
-		// When requesting dashboards over the v1 api, we want to keep the original apiVersion if conversion fails
-		var shim conversionShim
-		if gvr.GroupResource() == resources.DashboardResource.GroupResource() {
-			shim = newDashboardConversionShim(gvr, clients)
-		}
-
-		if err := exportResource(ctx, options, client, shim, repositoryResources, progress, generateNewUIDs); err != nil {
+		if err := exportResource(ctx, options, client, conversionForExport(gvr, clients), repositoryResources, progress, generateNewUIDs); err != nil {
 			return fmt.Errorf("export %s: %w", gvr.Resource, err)
 		}
 	}
@@ -62,10 +100,8 @@ func ExportResources(ctx context.Context, options provisioning.ExportJobOptions,
 //
 // Each reference is resolved against its own kind/group via discovery, so any
 // kind the admission validator accepts can be selectively exported. The
-// dashboard conversion shim is applied only to dashboards; other kinds are
-// written as returned. A reference whose kind cannot be resolved is recorded as
-// a failed item so a misconfigured caller surfaces in the job summary rather
-// than silently failing.
+// same conversion shims as a bulk export are applied. A reference whose kind
+// cannot be resolved is recorded as a failed item in the job summary.
 //
 // Unlike the full export, this does not write the entire instance folder tree.
 // Only the folders the requested resources need are exported: an explicitly
@@ -83,7 +119,7 @@ func ExportSpecificResources(ctx context.Context, options provisioning.ExportJob
 		gvr    schema.GroupVersionResource
 		shim   conversionShim
 	}
-	resolved := make(map[schema.GroupVersionKind]resolvedKind)
+	resolved := make(map[schema.GroupKind]resolvedKind)
 
 	// pendingResource pairs a fetched, non-folder resource with the shim needed
 	// to write it. Resources are written only after their folder ancestry has
@@ -100,17 +136,16 @@ func ExportSpecificResources(ctx context.Context, options provisioning.ExportJob
 	var folderUIDs []string
 
 	for _, ref := range options.Resources {
-		// ForKind resolves the preferred version when Version is empty.
-		gvk := schema.GroupVersionKind{Group: ref.Group, Kind: ref.Kind}
+		kind := schema.GroupKind{Group: ref.Group, Kind: ref.Kind}
 
 		// Leave the action unset on the error paths below: the recorder treats
 		// FileActionIgnored results as non-fatal, and we want the caller's
 		// bad/unresolvable reference to escalate the job state.
 		result := jobs.NewGroupKindResult(ref.Name, ref.Group, ref.Kind)
 
-		rk, ok := resolved[gvk]
+		rk, ok := resolved[kind]
 		if !ok {
-			client, gvr, err := clients.ForKind(ctx, gvk)
+			client, gvr, err := clientForExport(ctx, clients, kind)
 			if err != nil {
 				result.WithError(fmt.Errorf("resolve client for kind %q: %w", kindLabel(ref.Kind), err))
 				progress.Record(ctx, result.Build())
@@ -120,12 +155,8 @@ func ExportSpecificResources(ctx context.Context, options provisioning.ExportJob
 				continue
 			}
 
-			rk = resolvedKind{client: client, gvr: gvr}
-			// Dashboards may need their original apiVersion preserved on export.
-			if gvr.GroupResource() == resources.DashboardResource.GroupResource() {
-				rk.shim = newDashboardConversionShim(gvr, clients)
-			}
-			resolved[gvk] = rk
+			rk = resolvedKind{client: client, gvr: gvr, shim: conversionForExport(gvr, clients)}
+			resolved[kind] = rk
 		}
 
 		// An explicitly named folder is exported as part of the folder tree

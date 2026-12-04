@@ -15,6 +15,38 @@ description: "A Grafana dashboard."
 
 crd: dummySchema: true
 
+// A library panel has its own title and shares the dashboard panel schema.
+#LibraryPanelValidation: {
+	spec: {
+		title: string & strings.MinRunes(1)
+		panel: {
+			datasource?: {
+				lineage.schemas[0].schema.#DataSourceRef
+				apiVersion?: string
+			}
+
+			// Library panels use data links, not dashboard navigation links.
+			links?: [...{
+				title:        string
+				url?:         string
+				targetBlank?: bool
+				...
+			}]
+
+			// Keep legacy fields that beta reads from alpha's status.missing importable.
+			...
+		}
+	}
+	// Validate the remaining fields without changing the generated dashboard types.
+	panel: {
+		lineage.schemas[0].schema.#Panel
+		for key, value in spec.panel if key != "datasource" && key != "links" {
+			"\(key)": value
+		}
+		...
+	}
+}
+
 lineage: schemas: [{
 	version: [0, 0]
 	schema: {
