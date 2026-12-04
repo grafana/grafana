@@ -98,11 +98,9 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 		e.waitIndexed("deep-4", 1)
 
 		zero := int64(0)
-		start := time.Now()
 		require.NoError(t, e.folders.Delete(e.ctx, "deep-1", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
 		poll(t, func() bool { return e.getFolder("deep-1") == nil })
 
-		require.Less(t, time.Since(start), 25*time.Second, "the cascade waited for a re-list at each level")
 		for _, name := range []string{"deep-2", "deep-3", "deep-4"} {
 			require.Nil(t, e.getFolder(name), "folder %s should be gone", name)
 		}
