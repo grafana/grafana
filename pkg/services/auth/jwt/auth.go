@@ -48,6 +48,15 @@ func (s *AuthService) init() error {
 	return nil
 }
 
+var supportedSignatureAlgorithms = []jose.SignatureAlgorithm{
+	jose.EdDSA,
+	jose.HS256, jose.HS384, jose.HS512,
+	jose.RS256, jose.RS512,
+	jose.ES256, jose.ES384, jose.ES512,
+	jose.PS256, jose.PS384, jose.PS512,
+	jose.MLDSA44, jose.MLDSA65, jose.MLDSA87,
+}
+
 type AuthService struct {
 	Cfg         *setting.Cfg
 	RemoteCache *remotecache.RemoteCache
@@ -70,8 +79,7 @@ func (s *AuthService) Verify(ctx context.Context, strToken string) (map[string]a
 	s.log.Debug("Parsing JSON Web Token")
 
 	strToken = sanitizeJWT(strToken)
-	token, err := jwt.ParseSigned(strToken, []jose.SignatureAlgorithm{jose.EdDSA, jose.HS256, jose.HS384,
-		jose.HS512, jose.RS512, jose.RS256, jose.ES256, jose.ES384, jose.ES512, jose.PS256, jose.PS384, jose.PS512})
+	token, err := jwt.ParseSigned(strToken, supportedSignatureAlgorithms)
 	if err != nil {
 		return nil, err
 	}
@@ -108,8 +116,7 @@ func (s *AuthService) Verify(ctx context.Context, strToken string) (map[string]a
 // HasSubClaim checks if the provided JWT token contains a non-empty "sub" claim.
 // Returns true if it contains, otherwise returns false.
 func HasSubClaim(jwtToken string) bool {
-	parsed, err := jwt.ParseSigned(sanitizeJWT(jwtToken), []jose.SignatureAlgorithm{jose.EdDSA, jose.HS256, jose.HS384,
-		jose.HS512, jose.RS512, jose.RS256, jose.ES256, jose.ES384, jose.ES512, jose.PS256, jose.PS384, jose.PS512})
+	parsed, err := jwt.ParseSigned(sanitizeJWT(jwtToken), supportedSignatureAlgorithms)
 	if err != nil {
 		return false
 	}
