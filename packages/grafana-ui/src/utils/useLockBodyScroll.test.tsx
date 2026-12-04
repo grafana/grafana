@@ -8,12 +8,17 @@ jest.mock('@react-aria/overlays', () => ({
 }));
 
 // jsdom doesn't cascade the `overflow` shorthand from a stylesheet, so these check
-// that the body carries the lock's class. The Storybook e2e test checks what the
-// browser does with it.
+// that the body carries the lock's class and what that class's rule says. The
+// Storybook e2e test checks what the browser does with it.
 let bodyClassesBeforeTest: string[] = [];
 
 // Emotion names the class, so these look for whatever the hook added to the body.
 const lockClasses = () => [...document.body.classList].filter((name) => !bodyClassesBeforeTest.includes(name));
+
+const ruleFor = (className: string) =>
+  Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .find((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.selectorText === `.${className}`);
 
 describe('useLockBodyScroll', () => {
   beforeEach(() => {
@@ -37,34 +42,47 @@ describe('useLockBodyScroll', () => {
     expect(lockClasses()).toEqual([]);
   });
 
-  it('holds the lock until the last overlay releases it, whatever order they close in', () => {
-    const { unmount: closeFirst } = renderHook(() => useLockBodyScroll());
-    const { unmount: closeSecond } = renderHook(() => useLockBodyScroll());
-
-    closeFirst();
+  it('releases the lock when it is disabled again while still mounted', () => {
+    const { rerender } = renderHook(({ isDisabled }: { isDisabled: boolean }) => useLockBodyScroll(isDisabled), {
+      initialProps: { isDisabled: false },
+    });
 
     expect(lockClasses()).toHaveLength(1);
 
-    closeSecond();
+    rerender({ isDisabled: true });
 
     expect(lockClasses()).toEqual([]);
   });
 
-  it("keeps the lock while a Select's own scroll lock writes to the body", () => {
-    const { unmount } = renderHook(() => useLockBodyScroll());
+  it.each([
+    { order: 'the first one opened closes first', closeFirstOpenedFirst: true },
+    { order: 'the last one opened closes first', closeFirstOpenedFirst: false },
+  ])('holds the lock until the last overlay releases it when $order', ({ closeFirstOpenedFirst }) => {
+    const { unmount: closeFirstOpened } = renderHook(() => useLockBodyScroll());
+    const { unmount: closeLastOpened } = renderHook(() => useLockBodyScroll());
+    const [closeEarlier, closeLater] = closeFirstOpenedFirst
+      ? [closeFirstOpened, closeLastOpened]
+      : [closeLastOpened, closeFirstOpened];
 
-    // In the browser, a Select's scroll lock replaces the body's inline overflow
-    // while its menu is open and clears it once the menu closes.
-    document.body.style.cssText = 'overflow: hidden;';
+    closeEarlier();
 
     expect(lockClasses()).toHaveLength(1);
 
-    document.body.style.cssText = '';
-
-    expect(lockClasses()).toHaveLength(1);
-
-    unmount();
+    closeLater();
 
     expect(lockClasses()).toEqual([]);
+  });
+
+  it("makes the body's overflow visible on both axes, over any other rule or inline style", () => {
+    renderHook(() => useLockBodyScroll());
+
+    // The body's global rule is `overflow-y: auto !important`, and a Select's
+    // scroll lock writes an inline `overflow: hidden` while its menu is open.
+    // Only an important rule on both axes wins over both.
+    const [lockClass] = lockClasses();
+    const rule = ruleFor(lockClass);
+
+    expect(rule?.style.getPropertyValue('overflow')).toBe('visible');
+    expect(rule?.style.getPropertyPriority('overflow')).toBe('important');
   });
 });
