@@ -355,24 +355,8 @@ func schema_pkg_apis_alertrulequality_v0alpha1_NonCompliantRuleList(ref common.R
 							Format:      "double",
 						},
 					},
-					"hasRequirements": {
-						SchemaProps: spec.SchemaProps{
-							Description: "HasRequirements tells whether anything is required of the rules in scope.",
-							Default:     false,
-							Type:        []string{"boolean"},
-							Format:      "",
-						},
-					},
-					"hasEnforcedRequirements": {
-						SchemaProps: spec.SchemaProps{
-							Description: "HasEnforcedRequirements tells whether any requirement is enforced.",
-							Default:     false,
-							Type:        []string{"boolean"},
-							Format:      "",
-						},
-					},
 				},
-				Required: []string{"rules", "nonCompliant", "total", "hasRequirements", "hasEnforcedRequirements"},
+				Required: []string{"rules", "nonCompliant", "total"},
 			},
 		},
 		Dependencies: []string{
