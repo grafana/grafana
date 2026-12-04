@@ -27,7 +27,7 @@ function makeFrame(name: string, color: string, values: number[]): DataFrame {
 
 const series = [makeFrame('cpu', 'green', [10, 20, 30]), makeFrame('mem', 'red', [30, 20, 10])];
 
-function renderPanel(options: Partial<StatV2Options>, data: DataFrame[] = series, width = 528) {
+function renderPanel(options: Partial<StatV2Options>, data: DataFrame[] = series, width = 528, height = 260) {
   const props = getPanelProps<StatV2Options>(
     {
       ...defaultOptions,
@@ -39,7 +39,7 @@ function renderPanel(options: Partial<StatV2Options>, data: DataFrame[] = series
     } as StatV2Options,
     {
       width,
-      height: 260,
+      height,
       data: { state: LoadingState.Done, series: data, timeRange: getDefaultTimeRange() },
       fieldConfig: { defaults: {}, overrides: [] } as FieldConfigSource,
       replaceVariables: (v: string) => v,
@@ -63,11 +63,11 @@ describe('StatPanel v2 multiple series', () => {
   });
 
   it('stacks tall series as bands', () => {
-    const { container } = renderPanel({ layout: 'tall' });
+    const { container } = renderPanel({ layout: 'tall' }, series, 528, 400);
     const panels = getPanels(container);
 
     expect(panels.map((p) => p.style.width)).toEqual(['528px', '528px']);
-    expect(panels.map((p) => p.style.height)).toEqual(['130px', '130px']);
+    expect(panels.map((p) => p.style.height)).toEqual(['200px', '200px']);
     expect(panels.every((p) => p.dataset.layout === 'wide')).toBe(true);
   });
 
@@ -75,7 +75,7 @@ describe('StatPanel v2 multiple series', () => {
     const many = ['a', 'b', 'c', 'd', 'e'].map((n) => makeFrame(n, 'green', [1, 2, 3]));
     const { container } = renderPanel({ layout: 'tall' }, many);
 
-    expect(getPanels(container)[0].style.height).toBe('119px');
+    expect(getPanels(container)[0].style.height).toBe('132px');
   });
 
   it.each(['small', 'medium', 'large'] as const)('fits three %s columns in a 660px panel', (size) => {

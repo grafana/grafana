@@ -19,18 +19,18 @@ export interface StatTypeSpec {
 const TYPE_SPECS: Record<StatSize, StatTypeSpec> = {
   small: {
     statFontFamily: INTER_TIGHT_FONT_FAMILY,
-    statFontSize: 28,
+    statFontSize: 44,
     statFontWeight: 400,
-    unitFontSize: 13,
+    unitFontSize: 20,
     labelFontSize: 12,
     labelLineHeight: 16,
     badgeHeight: 16,
   },
   medium: {
     statFontFamily: INTER_TIGHT_FONT_FAMILY,
-    statFontSize: 44,
+    statFontSize: 56,
     statFontWeight: 200,
-    unitFontSize: 20,
+    unitFontSize: 24,
     labelFontSize: 12,
     labelLineHeight: 16,
     badgeHeight: 18,
