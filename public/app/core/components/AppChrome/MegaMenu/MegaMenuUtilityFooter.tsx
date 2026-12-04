@@ -22,28 +22,28 @@ export function MegaMenuUtilityFooter() {
 
   return (
     <div className={styles.container}>
-      {adminNode && (
-        <MegaMenuFooterRow
-          icon="cog"
-          label={t('navigation.megamenu.admin', 'Admin')}
-          onClick={() => locationService.push(locationUtil.stripBaseFromUrl(adminNode.url ?? '/admin'))}
-        />
-      )}
-      <MegaMenuLearnMenu />
-      {/* Feature control, when it shows, is an icon at the end of the Profile row */}
-      <div className={styles.profileRow}>
-        {contextSrv.isSignedIn && profileNode && (
-          <div className={styles.profile}>
-            <ProfileButton
-              profileNode={profileNode}
-              onToggleKioskMode={chrome.onToggleKioskMode}
-              placement="right-end"
-              rowLabel={t('navigation.megamenu.profile', 'Profile')}
+      {/* Feature control, when it shows, is an icon at the end of the Admin row */}
+      <div className={styles.iconRow}>
+        {adminNode && (
+          <div className={styles.rowMain}>
+            <MegaMenuFooterRow
+              icon="cog"
+              label={t('navigation.megamenu.admin', 'Admin')}
+              onClick={() => locationService.push(locationUtil.stripBaseFromUrl(adminNode.url ?? '/admin'))}
             />
           </div>
         )}
         <LazyFeatureControlButton />
       </div>
+      <MegaMenuLearnMenu />
+      {contextSrv.isSignedIn && profileNode && (
+        <ProfileButton
+          profileNode={profileNode}
+          onToggleKioskMode={chrome.onToggleKioskMode}
+          placement="right-end"
+          rowLabel={t('navigation.megamenu.profile', 'Profile')}
+        />
+      )}
     </div>
   );
 }
@@ -57,13 +57,13 @@ const getStyles = (theme: GrafanaTheme2) => ({
     margin: theme.spacing(0, -1.5),
     width: `calc(100% + ${theme.spacing(3)})`,
   }),
-  profileRow: css({
+  iconRow: css({
     alignItems: 'center',
     display: 'flex',
     // Keeps the icon clear of the footer's edge, which the container's negative margin pulls it towards
     paddingRight: theme.spacing(1.5),
   }),
-  profile: css({
+  rowMain: css({
     flex: 1,
     minWidth: 0,
   }),
