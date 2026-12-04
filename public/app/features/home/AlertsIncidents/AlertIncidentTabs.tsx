@@ -12,6 +12,7 @@ import { FiringAlertsCard } from './FiringAlertsCard';
 import { IncidentsCard } from './IncidentsCard';
 import { LabelFilterCombobox } from './LabelFilterCombobox';
 import { OnCallCard, ViewSchedulesAction } from './OnCallCard';
+import { ServiceProblemsCard } from './ServiceProblemsCard';
 import { ViewAllAlertsAction } from './ViewAllAlertsAction';
 import { ViewAllIncidentsAction } from './ViewAllIncidentsAction';
 import { type FilterSelection } from './filterSelection';
@@ -20,12 +21,14 @@ import { type FiringAlertsData } from './useFiringAlerts';
 import { useIncidentFilterOptions } from './useIncidentFilterOptions';
 import { type IncidentsData } from './useIncidents';
 import { useMyShifts } from './useOnCallSchedules';
+import { useServiceProblemsOffered } from './useServiceProblems';
 
 export const ALERTS_TAB_ID = 'firing-alerts' as const;
 export const INCIDENTS_TAB_ID = 'incidents' as const;
 export const ON_CALL_TAB_ID = 'on-call' as const;
+const SERVICE_PROBLEMS_TAB_ID = 'service-problems' as const;
 
-type TabId = typeof ALERTS_TAB_ID | typeof INCIDENTS_TAB_ID | typeof ON_CALL_TAB_ID;
+type TabId = typeof ALERTS_TAB_ID | typeof INCIDENTS_TAB_ID | typeof ON_CALL_TAB_ID | typeof SERVICE_PROBLEMS_TAB_ID;
 
 // Survives reloads; the filters next to it use the same `grafana.home.*` key convention.
 export const ALERTS_INCIDENTS_TAB_STORAGE_KEY = 'grafana.home.alertsIncidents.tab';
@@ -56,6 +59,7 @@ export function AlertIncidentTabs({
 
   const [storedTab, setActiveTab] = useStoredString(ALERTS_INCIDENTS_TAB_STORAGE_KEY, '');
   const onCall = useMyShifts();
+  const serviceProblemsOffered = useServiceProblemsOffered();
   const { count, hasAlerts, hasOwnScope, ownScopeLoading, loading, viewAllHref, error } = alertsData;
   const {
     loading: incidentsLoading,
@@ -138,6 +142,12 @@ export function AlertIncidentTabs({
       content: <OnCallCard now={onCall.now} />,
       // A static link to the plugin page: it needs no load state, only the page access check.
       footer: onCall.canAccess && <ViewSchedulesAction href={onCall.schedulesHref} />,
+    },
+    isOffered(SERVICE_PROBLEMS_TAB_ID, serviceProblemsOffered) && {
+      id: SERVICE_PROBLEMS_TAB_ID,
+      label: t('home.alerts-incidents.service-problems-tab-label', 'Service problems'),
+      // Mounted only while the tab is open: its search is too heavy to run for a tab nobody looks at.
+      content: <ServiceProblemsCard />,
     },
   ].filter(isTruthy);
 
