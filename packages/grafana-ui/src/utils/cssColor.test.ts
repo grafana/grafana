@@ -1,4 +1,4 @@
-import { darkenColor, emphasizeColor, intensifyColor, lightenColor } from './cssColor';
+import { contrastingOverlay, darkenColor, emphasizeColor, intensifyColor, lightenColor } from './cssColor';
 
 type Channels = { l: number; c: number };
 
@@ -187,6 +187,35 @@ describe('cssColor', () => {
     it('darkens a color at or below lightness 0.7937', () => {
       expectChannels(compute(intensifyColor, darkGray, 0.5), { l: 0.395, c: 0 });
       expectChannels(compute(intensifyColor, orange, 0.25), { l: 0.45, c: 0.15 });
+    });
+  });
+
+  describe('contrastingOverlay', () => {
+    // Splits `oklch(from <color> calc(…) 0 0 / <alpha>)` into its color, its lightness expression and its alpha.
+    const parseOverlay = (css: string) => {
+      const match = css.match(/^oklch\(from (.+) (calc\(.+\)) 0 0 \/ ([\d.]+)\)$/);
+      expect(match).not.toBeNull();
+      const [, color, lightness, alpha] = match ?? [];
+      return { color, lightness, alpha: Number(alpha) };
+    };
+
+    it('builds the overlay from the input color, with no chroma and the given alpha', () => {
+      const { color, alpha } = parseOverlay(contrastingOverlay('rgb(61 113 217)', 0.15));
+      expect(color).toBe('rgb(61 113 217)');
+      expect(alpha).toBe(0.15);
+    });
+
+    it('is black for a color lighter than 0.7937', () => {
+      const { lightness } = parseOverlay(contrastingOverlay('white', 0.15));
+      expect(evaluateExpression(lightness, lightGray)).toBe(0);
+      expect(evaluateExpression(lightness, { l: 1, c: 0 })).toBe(0);
+    });
+
+    it('is white for a color at or below lightness 0.7937', () => {
+      const { lightness } = parseOverlay(contrastingOverlay('black', 0.15));
+      expect(evaluateExpression(lightness, darkGray)).toBe(1);
+      expect(evaluateExpression(lightness, orange)).toBe(1);
+      expect(evaluateExpression(lightness, { l: 0, c: 0 })).toBe(1);
     });
   });
 });

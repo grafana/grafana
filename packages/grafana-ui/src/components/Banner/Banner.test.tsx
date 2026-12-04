@@ -275,6 +275,44 @@ describe('Banner', () => {
       expect(screen.getByRole('button', { name: 'Try it now' })).toHaveStyle({ color: 'rgb(32, 33, 34)' });
     });
 
+    // jsdom doesn't apply :hover, so this reads the background of each button's :hover rule. A prominent banner's
+    // background is saturated, so its action's hover darkens or lightens it instead of tinting it with the label color,
+    // which would lower the label's contrast. BannerActionButton.test.tsx checks the overlay itself.
+    it("gives a prominent banner's action the saturated hover, and a neutral banner's the tinted hover", () => {
+      const hoverBackground = (button: HTMLElement) =>
+        Array.from(document.styleSheets)
+          .flatMap((sheet) => Array.from(sheet.cssRules))
+          .find(
+            (r): r is CSSStyleRule =>
+              r instanceof CSSStyleRule &&
+              r.selectorText.endsWith(':hover') &&
+              button.classList.contains(r.selectorText.replace(/^\./, '').replace(/:hover$/, ''))
+          )?.style.background;
+      const theme = withRefresh(
+        createTheme({
+          components: {
+            banner: {
+              prominent: { error: { text: 'rgb(41, 42, 43)' } },
+              neutral: { tertiary: { icon: 'rgb(44, 45, 46)' } },
+            },
+          },
+        })
+      );
+      renderWithTheme(
+        theme,
+        <>
+          <Banner title="Overdue" variant="error" prominent action={<Button>Pay now</Button>} />
+          <Banner title="Try it" themeColor="tertiary" action={<Button>Try it now</Button>} />
+        </>
+      );
+      expect(hoverBackground(screen.getByRole('button', { name: 'Pay now' }))).toBe(
+        'oklch(from rgb(41, 42, 43) calc(1 - clamp(0, (l - 0.7937) * 1000000, 1)) 0 0 / 0.15)'
+      );
+      expect(hoverBackground(screen.getByRole('button', { name: 'Try it now' }))).toBe(
+        'color-mix(in srgb, rgb(44, 45, 46) 15%, transparent)'
+      );
+    });
+
     it("keeps an action BannerActionButton's own color in a subtle banner, and replaces it in a prominent one", () => {
       const theme = withRefresh(
         createTheme({ components: { banner: { prominent: { error: { text: 'rgb(35, 36, 37)' } } } } })

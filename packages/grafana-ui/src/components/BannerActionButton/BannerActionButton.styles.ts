@@ -3,7 +3,7 @@ import { css } from '@emotion/css';
 import { type GrafanaTheme2 } from '@grafana/data';
 
 import { getButtonFocusStyles, getMouseFocusStyles } from '../../themes/mixins';
-import { emphasizeColor, intensifyColor } from '../../utils/cssColor';
+import { contrastingOverlay, emphasizeColor, intensifyColor } from '../../utils/cssColor';
 import { type BannerSeverity } from '../Banner/types';
 
 // The medium button size, in theme spacing units.
@@ -36,10 +36,16 @@ const getSeverityStyles = (theme: GrafanaTheme2, severity: BannerSeverity) => {
   };
 };
 
-// An outline in a custom color. On hover the background takes a 15% tint of the color, and the border and text move
-// 25% further from mid-tones: a light color gets lighter and a dark one darker, which raises its contrast with the
-// banner behind it. 25% is the step Button takes for its outline border on hover.
-const getCustomColorStyles = (color: string) => {
+// The hover overlay for a saturated background: 15% black behind a light label and 15% white behind a dark one. A tint
+// of the label's own color would move the background towards a label that can't get any lighter or darker, and lower
+// their contrast.
+const getSaturatedHoverBackground = (color: string) => contrastingOverlay(color, 0.15);
+
+// An outline in a custom color. On hover the background takes a 15% tint of the color, or on a saturated background
+// the contrasting overlay, and the border and text move 25% further from mid-tones: a light color gets lighter and a
+// dark one darker, which raises its contrast with the banner behind it. 25% is the step Button takes for its outline
+// border on hover.
+const getCustomColorStyles = (color: string, saturated?: boolean) => {
   const hoverColor = intensifyColor(color, 0.25);
 
   return {
@@ -47,7 +53,7 @@ const getCustomColorStyles = (color: string) => {
     color,
     border: `1px solid ${color}`,
     '&:hover': {
-      background: `color-mix(in srgb, ${color} 15%, transparent)`,
+      background: saturated ? getSaturatedHoverBackground(color) : `color-mix(in srgb, ${color} 15%, transparent)`,
       borderColor: hoverColor,
       color: hoverColor,
     },
@@ -57,12 +63,17 @@ const getCustomColorStyles = (color: string) => {
   };
 };
 
-const getAppearanceStyles = (theme: GrafanaTheme2, severity?: BannerSeverity, customColor?: string) => {
+const getAppearanceStyles = (
+  theme: GrafanaTheme2,
+  severity?: BannerSeverity,
+  customColor?: string,
+  saturated?: boolean
+) => {
   if (severity) {
     return getSeverityStyles(theme, severity);
   }
 
-  return customColor ? getCustomColorStyles(customColor) : getDefaultStyles(theme);
+  return customColor ? getCustomColorStyles(customColor, saturated) : getDefaultStyles(theme);
 };
 
 const getDefaultStyles = (theme: GrafanaTheme2) => {
@@ -73,7 +84,7 @@ const getDefaultStyles = (theme: GrafanaTheme2) => {
     color,
     border: `1px solid ${color}`,
     '&:hover': {
-      background: `color-mix(in srgb, ${color} 15%, transparent)`,
+      background: getSaturatedHoverBackground(color),
       borderColor: color,
       color,
     },
@@ -83,7 +94,13 @@ const getDefaultStyles = (theme: GrafanaTheme2) => {
   };
 };
 
-export const getStyles = (theme: GrafanaTheme2, iconOnly: boolean, severity?: BannerSeverity, customColor?: string) => {
+export const getStyles = (
+  theme: GrafanaTheme2,
+  iconOnly: boolean,
+  severity?: BannerSeverity,
+  customColor?: string,
+  saturated?: boolean
+) => {
   const height = theme.components.height.md;
   const disabledStyles = {
     cursor: 'not-allowed',
@@ -115,7 +132,7 @@ export const getStyles = (theme: GrafanaTheme2, iconOnly: boolean, severity?: Ba
       '&:focus': focusStyle,
       '&:focus-visible': focusStyle,
       '&:focus:not(:focus-visible)': getMouseFocusStyles(theme),
-      ...getAppearanceStyles(theme, severity, customColor),
+      ...getAppearanceStyles(theme, severity, customColor, saturated),
       ':disabled': disabledStyles,
       '&[disabled]': disabledStyles,
 

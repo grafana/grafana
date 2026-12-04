@@ -35,6 +35,10 @@ export const intensifyColor = (color: string, coefficient: number) => {
   );
 };
 
+/** Black for a light color and white for any other, at the given alpha: an overlay that contrasts with the color. */
+export const contrastingOverlay = (color: string, alpha: number) =>
+  `oklch(from ${color} calc(1 - ${isGreaterThan('l', LIGHT_THRESHOLD)}) 0 0 / ${alpha})`;
+
 /** Darkens a light color and lightens any other color, by the coefficient. */
 export const emphasizeColor = (color: string, coefficient: number) => {
   const isLight = isGreaterThan('l', LIGHT_THRESHOLD);

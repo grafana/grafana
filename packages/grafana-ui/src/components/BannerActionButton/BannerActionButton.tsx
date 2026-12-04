@@ -14,6 +14,7 @@ type ColorProps =
       /** Colors the button for a banner of this severity, with the outline styles of the matching Button variant. */
       severity?: BannerSeverity;
       customColor?: never;
+      saturated?: never;
     }
   | {
       /**
@@ -21,6 +22,12 @@ type ColorProps =
        * are derived from it.
        */
       customColor: string;
+      /**
+       * Marks the button as sitting on a saturated background, such as a prominent banner's. On hover, the background
+       * then darkens behind a light customColor and lightens behind a dark one, instead of taking a tint of customColor,
+       * so that the label's contrast rises on hover rather than falling. Only with customColor.
+       */
+      saturated?: boolean;
       severity?: never;
     };
 
@@ -35,9 +42,9 @@ export type BannerActionButtonProps = DistributiveOmit<
  * has a black border and black text in light themes, and white ones in dark themes, for a saturated background. Its
  * styles are its own, so that they can change without affecting Button.
  */
-export const BannerActionButton = ({ severity, customColor, ...props }: BannerActionButtonProps) => {
+export const BannerActionButton = ({ severity, customColor, saturated, ...props }: BannerActionButtonProps) => {
   const theme = useTheme2();
-  const styles = getStyles(theme, !props.children, severity, customColor);
+  const styles = getStyles(theme, !props.children, severity, customColor, saturated);
 
   // A disabled anchor is still clickable, so it also has to ignore pointer events.
   const disabledClassName = props.as === 'a' ? css(styles.disabled, { pointerEvents: 'none' }) : styles.disabled;

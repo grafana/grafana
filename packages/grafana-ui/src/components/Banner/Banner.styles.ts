@@ -47,7 +47,7 @@ export const getBannerColors = (theme: GrafanaTheme2, options: BannerColorOption
         textColor: text,
         emphasisColor: iconBoxBackground,
         dismissIconColor: text,
-        actionColor: { severity: undefined, customColor: text },
+        actionColor: { severity: undefined, customColor: text, saturated: true },
       };
     }
 

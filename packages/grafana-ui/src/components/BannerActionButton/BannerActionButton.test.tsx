@@ -81,4 +81,56 @@ describe('BannerActionButton', () => {
       color: '#ffffff',
     });
   });
+
+  describe('hover background', () => {
+    // jsdom doesn't apply :hover, so these read the background of the button's :hover rule.
+    const hoverBackground = (button: HTMLElement) => {
+      const rule = Array.from(document.styleSheets)
+        .flatMap((sheet) => Array.from(sheet.cssRules))
+        .find(
+          (r): r is CSSStyleRule =>
+            r instanceof CSSStyleRule &&
+            r.selectorText.endsWith(':hover') &&
+            button.classList.contains(r.selectorText.replace(/^\./, '').replace(/:hover$/, ''))
+        );
+      return rule?.style.background;
+    };
+
+    it('takes a 15% tint of customColor on a pale background', () => {
+      render(<BannerActionButton customColor="#ffffff">Request increase</BannerActionButton>);
+      expect(hoverBackground(screen.getByRole('button', { name: 'Request increase' }))).toBe(
+        'color-mix(in srgb, #ffffff 15%, transparent)'
+      );
+    });
+
+    it('takes the contrasting overlay of customColor on a saturated background', () => {
+      render(
+        <BannerActionButton customColor="#ffffff" saturated>
+          Request increase
+        </BannerActionButton>
+      );
+      // cssColor.test.ts checks that this is black at 15% behind a light color.
+      expect(hoverBackground(screen.getByRole('button', { name: 'Request increase' }))).toBe(
+        'oklch(from #ffffff calc(1 - clamp(0, (l - 0.7937) * 1000000, 1)) 0 0 / 0.15)'
+      );
+    });
+
+    it('takes the contrasting overlay without a severity or customColor, as that is for a saturated background', () => {
+      render(
+        <ThemeContext.Provider value={createTheme({ colors: { mode: 'light' } })}>
+          <BannerActionButton>Request increase</BannerActionButton>
+        </ThemeContext.Provider>
+      );
+      expect(hoverBackground(screen.getByRole('button', { name: 'Request increase' }))).toBe(
+        'oklch(from #000000 calc(1 - clamp(0, (l - 0.7937) * 1000000, 1)) 0 0 / 0.15)'
+      );
+    });
+
+    // The check is the @ts-expect-error, which fails type checking if saturated is accepted with a severity.
+    it('takes saturated only with customColor', () => {
+      // @ts-expect-error saturated only applies to customColor.
+      render(<BannerActionButton severity="error" saturated />);
+      expect(screen.getByRole('button')).toBeInTheDocument();
+    });
+  });
 });

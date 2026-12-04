@@ -28,9 +28,13 @@ export const getIconFromSeverity = (severity: BannerSeverity): IconName => {
   }
 };
 
-/** The colors of a banner's action buttons: a severity's outline colors, or a custom color. */
+/**
+ * The colors of a banner's action buttons: a severity's outline colors, or a custom color, which is `saturated` on a
+ * prominent banner's background.
+ */
 export type BannerActionColor =
-  { severity: BannerSeverity; customColor: undefined } | { severity: undefined; customColor: string };
+  | { severity: BannerSeverity; customColor: undefined; saturated?: undefined }
+  | { severity: undefined; customColor: string; saturated?: boolean };
 
 const isButton = (element: ReactElement<unknown>): element is ReactElement<ButtonProps> => element.type === Button;
 
