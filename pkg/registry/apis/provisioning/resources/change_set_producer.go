@@ -250,17 +250,21 @@ func (p *ChangeSetProducer) DeleteFolder(ctx context.Context, dir string) (authz
 	return b.set, nil
 }
 
-// MoveFolder is a move of the directory from to to. A folder whose UID comes
-// from its _folder.json is moved. A folder whose UID is the hash of its path
-// is deleted, and the folder of to is created with the hash of to.
+// MoveFolder is a move of the directory from to to. A folder whose directory
+// has a _folder.json is moved. A folder without one is deleted, and the folder
+// of to is created with the hash of to.
 func (p *ChangeSetProducer) MoveFolder(ctx context.Context, from, to string) (authz.ChangeSet, error) {
 	b := p.newSet()
 	uid, stored, err := p.directoryFolder(ctx, from)
 	if err != nil {
 		return authz.ChangeSet{}, err
 	}
+	hasMetadata, err := p.hasFolderMetadata(ctx, from)
+	if err != nil {
+		return authz.ChangeSet{}, err
+	}
 	movedUID := uid
-	if uid == ParseFolder(from, p.repo.Name).ID {
+	if !hasMetadata {
 		movedUID = ParseFolder(to, p.repo.Name).ID
 	}
 	if stored != nil && movedUID != uid {
@@ -375,12 +379,12 @@ func (b *changeSetBuilder) destination(ctx context.Context, path string, folderS
 		}
 		return &authz.Location{Provenance: authz.ProvenanceObserved}, nil
 	}
-	if loc, err := b.branchDestination(ctx, path); err != nil || loc != nil {
-		return loc, err
-	}
 	loc, missing, err := b.p.resolver.ResolvePath(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("resolve %q: %w", path, err)
+	}
+	if loc, missing, err = b.namedOnBranch(ctx, loc, missing); err != nil {
+		return nil, err
 	}
 	for _, m := range missing {
 		b.addFolderCreate(m)
@@ -388,31 +392,29 @@ func (b *changeSetBuilder) destination(ctx context.Context, path string, folderS
 	return &loc, nil
 }
 
-// branchDestination returns the destination of path on a branch other than
-// the configured one: the stored folder that branchFolder returns for the
-// deepest directory on path, after a folder create for each directory below
-// it. It returns nil when no directory on path has one.
-func (b *changeSetBuilder) branchDestination(ctx context.Context, path string) (*authz.Location, error) {
-	if b.p.onConfiguredBranch() {
-		return nil, nil
-	}
-	dirs := directoriesOf(safepath.Dir(path))
-	for i := len(dirs) - 1; i >= 0; i-- {
-		folder, err := b.p.branchFolder(ctx, dirs[i])
+// namedOnBranch returns loc and missing with the deepest missing directory for
+// which branchFolder returns a folder as the destination: that folder, at its
+// stored location, with only the directories below it still missing. It
+// returns loc and missing unchanged when there is none.
+func (b *changeSetBuilder) namedOnBranch(ctx context.Context, loc authz.Location, missing []authz.MissingFolder) (authz.Location, []authz.MissingFolder, error) {
+	for i := len(missing) - 1; i >= 0; i-- {
+		folder, err := b.p.branchFolder(ctx, missing[i].Dir)
 		if err != nil {
-			return nil, err
+			return authz.Location{}, nil, err
 		}
 		if folder == nil {
 			continue
 		}
-		loc := authz.Location{Folder: folder.GetName(), Provenance: authz.ProvenanceObserved}
-		for _, dir := range dirs[i+1:] {
-			b.addFolderCreate(authz.MissingFolder{Dir: dir, UID: ParseFolder(dir, b.p.repo.Name).ID, To: loc})
-			loc = inMissingFolder(loc.Folder)
+		named := authz.Location{Folder: folder.GetName(), Provenance: authz.ProvenanceObserved}
+		to := named
+		var below []authz.MissingFolder
+		for _, m := range missing[i+1:] {
+			below = append(below, authz.MissingFolder{Dir: m.Dir, UID: m.UID, To: to})
+			to = inMissingFolder(named.Folder)
 		}
-		return &loc, nil
+		return to, below, nil
 	}
-	return nil, nil
+	return loc, missing, nil
 }
 
 // addedDirectories adds a folder create for each directory on path that is
@@ -567,6 +569,19 @@ func (p *ChangeSetProducer) branchFolder(ctx context.Context, dir string) (*unst
 		return nil, nil
 	}
 	return folder, nil
+}
+
+// hasFolderMetadata reports whether dir has a _folder.json on the configured
+// branch.
+func (p *ChangeSetProducer) hasFolderMetadata(ctx context.Context, dir string) (bool, error) {
+	_, _, err := ReadFolderMetadata(ctx, p.reader, dir, "")
+	if isMissing(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read folder metadata of %q: %w", dir, err)
+	}
+	return true, nil
 }
 
 // directoryOnBranch reports whether dir is on the configured branch. A
