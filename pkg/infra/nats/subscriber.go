@@ -2,9 +2,7 @@ package nats
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/grafana/dskit/services"
@@ -43,10 +41,8 @@ type Subscriber interface {
 
 // subscribeConfig holds the resolved options for a Subscribe call.
 type subscribeConfig struct {
-	queue           string
-	onReconnect     func()
-	verifyReady     bool
-	onDeliveryError func(error)
+	queue       string
+	onReconnect func()
 }
 
 // SubscribeOption customises a single Subscribe call.
@@ -66,17 +62,6 @@ func WithQueueGroup(queue string) SubscribeOption {
 // goroutine. The callback is removed when the subscription is unsubscribed.
 func WithOnReconnect(fn func()) SubscribeOption {
 	return func(c *subscribeConfig) { c.onReconnect = fn }
-}
-
-// WithVerifiedReadiness makes WaitReady check the broker's permission result
-// for this subscription. Messages are delivered after WaitReady succeeds.
-// onDeliveryError, when set, is called if delivery or reconnect verification
-// fails. WithOnReconnect also signals when delivery resumes after client drops.
-func WithVerifiedReadiness(onDeliveryError func(error)) SubscribeOption {
-	return func(c *subscribeConfig) {
-		c.verifyReady = true
-		c.onDeliveryError = onDeliveryError
-	}
 }
 
 // SubscriberService owns the subscriber lifecycle and implements Subscriber. It is a dskit service that bridges to the monolith background-service contract via Run.
@@ -127,61 +112,69 @@ func (s *SubscriberService) Health(_ context.Context) error {
 	return s.healthy()
 }
 
+// Connection gives SDK subscribers access to the service-owned connection.
+// The service manages startup, authentication, reconnects and shutdown.
+func (s *SubscriberService) Connection(ctx context.Context) (*natsclient.Conn, error) {
+	return s.get(ctx)
+}
+
 func (s *SubscriberService) Subscribe(ctx context.Context, subject string, handler MessageHandler, opts ...SubscribeOption) (Subscription, error) {
 	var cfg subscribeConfig
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+	var remove func()
+	if cfg.onReconnect != nil {
+		// Register before SUB so a reconnect during subscription setup cannot be lost.
+		remove = s.onReconnect(cfg.onReconnect)
+	}
+	sub, err := s.subscribe(ctx, subject, func(nc *natsclient.Conn, cb natsclient.MsgHandler) (*natsclient.Subscription, error) {
+		if cfg.queue != "" {
+			return nc.QueueSubscribe(subject, cfg.queue, cb)
+		}
+		return nc.Subscribe(subject, cb)
+	}, handler)
+	if err != nil {
+		if remove != nil {
+			remove()
+		}
+		return nil, err
+	}
+	if remove != nil {
+		// Fire the callback on every reconnect, and stop firing it once this
+		// subscription is unsubscribed.
+		sub = &reconnectingSubscription{Subscription: sub, remove: remove}
+	}
+	return sub, nil
+}
+
+// reconnectingSubscription unregisters its reconnect callback when unsubscribed.
+type reconnectingSubscription struct {
+	Subscription
+	remove func()
+}
+
+func (s *reconnectingSubscription) Unsubscribe() error {
+	s.remove()
+	return s.Subscription.Unsubscribe()
+}
+
+// subscribe centralises the connection lookup, the metrics-instrumented handler
+// wrapper, and error accounting shared by Subscribe and QueueSubscribe. The nats
+// client re-establishes the subscription automatically on reconnect.
+func (s *SubscriberService) subscribe(ctx context.Context, subject string, sub func(*natsclient.Conn, natsclient.MsgHandler) (*natsclient.Subscription, error), handler MessageHandler) (Subscription, error) {
 	nc, err := s.get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	deliver := func(msg *natsclient.Msg) {
+	cb := func(msg *natsclient.Msg) {
 		s.metrics.messagesReceived.Inc()
 		start := time.Now()
 		handler(msg.Subject, msg.Data)
 		s.metrics.handlerDuration.Observe(time.Since(start).Seconds())
 	}
-
-	var verified *verifiedSubscription
-	if cfg.verifyReady {
-		deliveryCtx, cancel := context.WithCancel(ctx)
-		verified = &verifiedSubscription{
-			ctx:     deliveryCtx,
-			cancel:  cancel,
-			deliver: deliver,
-			onError: cfg.onDeliveryError,
-			onGap:   cfg.onReconnect,
-		}
-	}
-
-	var removeReconnect func()
-	if cfg.onReconnect != nil {
-		// Register before SUB so a reconnect during subscription setup cannot be lost.
-		onReconnect := cfg.onReconnect
-		if verified != nil {
-			onReconnect = func() { go notifyWhenResubscribed(verified.ctx, nc.FlushWithContext, cfg) }
-		}
-		removeReconnect = s.onReconnect(onReconnect)
-	}
-	var raw *natsclient.Subscription
-	switch {
-	case cfg.verifyReady && cfg.queue != "":
-		raw, err = nc.QueueSubscribeSync(subject, cfg.queue)
-	case cfg.verifyReady:
-		raw, err = nc.SubscribeSync(subject)
-	case cfg.queue != "":
-		raw, err = nc.QueueSubscribe(subject, cfg.queue, deliver)
-	default:
-		raw, err = nc.Subscribe(subject, deliver)
-	}
+	natsSub, err := sub(nc, cb)
 	if err != nil {
-		if verified != nil {
-			verified.cancel()
-		}
-		if removeReconnect != nil {
-			removeReconnect()
-		}
 		s.metrics.subscribeErrors.Inc()
 		if isConnStateErr(err) {
 			return nil, fmt.Errorf("subscribe to %q: nats connection not established (status=%s, last_err=%v): %w", subject, nc.Status(), nc.LastError(), err)
@@ -194,19 +187,7 @@ func (s *SubscriberService) Subscribe(ctx context.Context, subject string, handl
 			"status", nc.Status(),
 			"last_err", nc.LastError())
 	}
-	ready := &readySubscription{Subscription: raw, conn: nc}
-	var sub Subscription = ready
-	if verified != nil {
-		verified.readySubscription = ready
-		verified.close = sync.OnceValue(raw.Unsubscribe)
-		// Unsubscribe wakes the receive loop when the subscription is canceled.
-		context.AfterFunc(verified.ctx, func() { _ = verified.close() })
-		sub = verified
-	}
-	if removeReconnect != nil {
-		sub = &reconnectingSubscription{Subscription: sub, remove: removeReconnect}
-	}
-	return sub, nil
+	return &readySubscription{Subscription: natsSub, conn: nc}, nil
 }
 
 type readySubscription struct {
@@ -214,104 +195,8 @@ type readySubscription struct {
 	conn *natsclient.Conn
 }
 
-// WaitReady waits for the server to process the subscription command.
+// WaitReady lets snapshot-to-live consumers wait until the server has processed
+// SUB. Ordinary subscribers can still queue subscriptions while disconnected.
 func (s *readySubscription) WaitReady(ctx context.Context) error {
 	return s.conn.FlushWithContext(ctx)
-}
-
-type verifiedSubscription struct {
-	*readySubscription
-	ctx     context.Context
-	cancel  context.CancelFunc
-	close   func() error
-	deliver natsclient.MsgHandler
-	onError func(error)
-	onGap   func()
-	mu      sync.Mutex
-	started bool
-}
-
-func (s *verifiedSubscription) WaitReady(ctx context.Context) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.ctx.Err(); err != nil {
-		return err
-	}
-	if s.started {
-		return nil
-	}
-	if err := s.readySubscription.WaitReady(ctx); err != nil {
-		return err
-	}
-	// The server can reply to PING even if it rejected SUB. A nonblocking
-	// read surfaces that subscription's permission error or a queued message.
-	// Subjectless broker-limit errors are logged and counted by the connection.
-	first, err := s.NextMsg(0)
-	if errors.Is(err, natsclient.ErrSlowConsumer) {
-		first, err = s.NextMsg(0)
-	}
-	if err != nil && !errors.Is(err, natsclient.ErrTimeout) {
-		return err
-	}
-	s.started = true
-	go s.run(first)
-	return nil
-}
-
-func (s *verifiedSubscription) Unsubscribe() error {
-	s.cancel()
-	return s.close()
-}
-
-func (s *verifiedSubscription) run(first *natsclient.Msg) {
-	// Msgs wakes on a broker permission error while waiting for messages.
-	if first != nil && s.ctx.Err() == nil {
-		s.deliver(first)
-	}
-	for s.ctx.Err() == nil {
-		for msg, err := range s.Msgs() {
-			if s.ctx.Err() != nil {
-				return
-			}
-			switch {
-			case errors.Is(err, natsclient.ErrSlowConsumer):
-				if s.onGap != nil {
-					s.onGap()
-				}
-			case err != nil:
-				if s.onError != nil {
-					s.onError(err)
-				}
-				return
-			default:
-				s.deliver(msg)
-			}
-		}
-	}
-}
-
-func notifyWhenResubscribed(ctx context.Context, flush func(context.Context) error, cfg subscribeConfig) {
-	readyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	err := flush(readyCtx)
-	if ctx.Err() != nil {
-		return
-	}
-	if err != nil && cfg.onDeliveryError != nil {
-		cfg.onDeliveryError(fmt.Errorf("verify NATS subscription after reconnect: %w", err))
-		return
-	}
-	// Callers without a failure callback can still request catch-up.
-	cfg.onReconnect()
-}
-
-// reconnectingSubscription unregisters its reconnect callback when unsubscribed.
-type reconnectingSubscription struct {
-	Subscription
-	remove func()
-}
-
-func (s *reconnectingSubscription) Unsubscribe() error {
-	s.remove()
-	return s.Subscription.Unsubscribe()
 }

@@ -9,11 +9,13 @@ import (
 	"time"
 
 	"github.com/open-feature/go-sdk/openfeature"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/metrics"
 	"github.com/grafana/grafana-app-sdk/operator"
 	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/grafana/grafana-app-sdk/resourcebus"
+	sdknats "github.com/grafana/grafana-app-sdk/resourcebus/nats"
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/operators/runner"
@@ -71,14 +73,14 @@ func runConnectionController(ctx context.Context, r *ProvisioningRunner, ready f
 		ConnectionFactory: connectionFactory,
 	}
 	if nats.Enabled(common.Subscriber) && openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAppPlatformSdkNatsInformers, false, openfeature.TransactionContext(ctx)) {
-		pilotCtx, cancel := context.WithCancelCause(ctx)
-		defer cancel(nil)
-		bus := natsbus.ProvideSubscriber(common.Subscriber, cancel)
-		err := runSDKConnectionController(pilotCtx, r, deps, bus, ready)
-		if cause := context.Cause(pilotCtx); cause != nil && ctx.Err() == nil {
-			return fmt.Errorf("SDK connection informer lost NATS delivery: %w", cause)
+		// Join the legacy Connection workers' queue during rolling upgrades.
+		bus, err := natsbus.ProvideSubscriber(common.Subscriber, sdknats.WithQueueGroupName(
+			func(group string, _ schema.GroupVersionResource, _ string) string { return group },
+		))
+		if err != nil {
+			return err
 		}
-		return err
+		return runSDKConnectionController(ctx, r, deps, bus, ready)
 	}
 	connController, err := controller.ProvideConnectionController(deps)
 	if err != nil {

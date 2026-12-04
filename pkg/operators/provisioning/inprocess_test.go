@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,27 +16,27 @@ import (
 	"time"
 
 	"github.com/grafana/dskit/services"
+	"github.com/grafana/grafana-app-sdk/resourcebus"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/protobuf/proto"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	clientrest "k8s.io/client-go/rest"
 
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
-	"github.com/grafana/grafana/pkg/infra/nats"
+	"github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/inprocess"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcewatch"
 )
 
 const testTimeout = 10 * time.Second
@@ -187,7 +188,6 @@ func TestConnectionControllerService_Run(t *testing.T) {
 }
 
 func TestConnectionControllerSDKBusPilot(t *testing.T) {
-	featuremgmt.WithFlagValues(t, map[string]any{featuremgmt.FlagAppPlatformSdkNatsInformers: true})
 	for _, tc := range []struct {
 		name       string
 		withKeys   bool
@@ -202,31 +202,34 @@ func TestConnectionControllerSDKBusPilot(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				reg := prometheus.NewRegistry()
 				api := &fakeConnectionsAPI{listed: make(chan string, 1), read: make(chan string, 1)}
-				subscriber := &connectionPilotSubscriber{messages: make(chan nats.MessageHandler, 1), ready: make(chan struct{})}
+				subscriber := &connectionPilotSubscriber{
+					messages: make(chan func(context.Context, resourcebus.Event), 1),
+					ready:    make(chan struct{}),
+				}
 				var keys sdkPilotKeysLister
 				keys.err = tc.keysError
-				op := NewConnectionOperator(
-					WithConnectionFactory(connection.NewMockFactory(t)),
-					WithKeysLister(func(schema.GroupVersionResource) keysapi.Lister {
-						if tc.withKeys {
-							return &keys
-						}
-						return nil
-					}),
-					WithInformerMetrics(informer.NewControllerMetrics(reg)),
-				)
 				const resync = time.Minute
-				cfg := setting.NewCfg()
-				cfg.ProvisioningControllerResyncInterval = resync
-				svc := runInProcess(cfg, reg, provisioningapis.ConnectionControllerServiceName, op,
-					func(context.Context) (*clientrest.Config, error) {
-						return &clientrest.Config{Host: "https://loopback", Transport: api}, nil
-					},
-					inprocess.Options{Tracer: tracing.NewNoopTracerService(), Subscriber: subscriber})
+				config := &clientrest.Config{Host: "https://loopback", Transport: api}
+				client, err := versioned.NewForConfig(config)
+				require.NoError(t, err)
+				_, freshness := informer.NewControllerMetrics(reg).Get()
+				deps := controller.ConnectionControllerDeps{
+					Deps:              controller.Deps{Client: client, Registry: reg, Tracer: tracing.NewNoopTracerService()},
+					Informer:          controller.Informer{FreshnessMetrics: freshness, ResyncInterval: resync},
+					ConnectionFactory: connection.NewMockFactory(t),
+				}
+				if tc.withKeys {
+					deps.Keys = &keys
+				}
+				provisioning := &ProvisioningRunner{
+					Runtime:             &runner.Runtime{Registerer: reg, Options: runner.Options{Workers: 1}},
+					provisioningRESTCfg: config,
+				}
+				ctx, cancel := context.WithCancel(t.Context())
 				done := make(chan error, 1)
-				go func() { done <- svc.Run(t.Context()) }()
+				go func() { done <- runSDKConnectionController(ctx, provisioning, deps, subscriber, func() {}) }()
 				defer func() {
-					svc.StopAsync()
+					cancel()
 					require.NoError(t, <-done)
 				}()
 				synctest.Wait()
@@ -234,8 +237,8 @@ func TestConnectionControllerSDKBusPilot(t *testing.T) {
 				require.Zero(t, keys.calls.Load(), "keys LIST must wait for subscription readiness")
 				require.Len(t, subscriber.messages, 1)
 				handler := <-subscriber.messages
-				subject := resourcewatch.Subject(apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), "")
-				require.Equal(t, subject, subscriber.subject)
+				require.Equal(t, apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), subscriber.gvr)
+				require.Empty(t, subscriber.namespace)
 
 				close(subscriber.ready)
 				synctest.Wait()
@@ -249,12 +252,10 @@ func TestConnectionControllerSDKBusPilot(t *testing.T) {
 					require.Empty(t, api.listed, "supported projection must use the host's keys lister")
 				}
 
-				payload, err := proto.Marshal(&resourcepb.WatchNotification{
-					Type: resourcepb.WatchNotification_ADDED, Namespace: "default", Name: "connection",
-					ResourceVersion: time.Now().Add(-time.Second).UnixMicro(),
+				handler(ctx, resourcebus.Event{
+					Verb: resourcebus.VerbAdded, Namespace: "default", Name: "connection",
+					ResourceVersion: strconv.FormatInt(time.Now().Add(-time.Second).UnixMicro(), 10),
 				})
-				require.NoError(t, err)
-				handler(subject, payload)
 				synctest.Wait()
 				require.Len(t, api.read, 1, "the live event must start reconciliation")
 				require.Equal(t, "connection", <-api.read)
@@ -314,22 +315,19 @@ func (l *sdkPilotKeysLister) ListKeys(context.Context) (int64, iter.Seq2[keysapi
 }
 
 type connectionPilotSubscriber struct {
-	messages chan nats.MessageHandler
-	ready    chan struct{}
-	subject  string
+	messages  chan func(context.Context, resourcebus.Event)
+	ready     chan struct{}
+	gvr       schema.GroupVersionResource
+	namespace string
 }
 
-func (*connectionPilotSubscriber) Enabled() bool { return true }
-func (*connectionPilotSubscriber) Started() <-chan struct{} {
-	started := make(chan struct{})
-	close(started)
-	return started
-}
-func (s *connectionPilotSubscriber) Subscribe(_ context.Context, subject string, handler nats.MessageHandler, _ ...nats.SubscribeOption) (nats.Subscription, error) {
-	s.subject = subject
+func (s *connectionPilotSubscriber) Subscribe(_ context.Context, gvr schema.GroupVersionResource, namespace string,
+	handler func(context.Context, resourcebus.Event), _ ...resourcebus.SubscribeOption) (resourcebus.Subscription, error) {
+	s.gvr, s.namespace = gvr, namespace
 	s.messages <- handler
 	return s, nil
 }
+
 func (s *connectionPilotSubscriber) WaitReady(ctx context.Context) error {
 	select {
 	case <-s.ready:
@@ -338,7 +336,8 @@ func (s *connectionPilotSubscriber) WaitReady(ctx context.Context) error {
 		return ctx.Err()
 	}
 }
-func (*connectionPilotSubscriber) Unsubscribe() error { return nil }
+
+func (*connectionPilotSubscriber) Close() error { return nil }
 
 func newTestConnectionControllerService(t *testing.T, awaitStart func(context.Context) (*clientrest.Config, error)) *inprocess.Service {
 	t.Helper()
