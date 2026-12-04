@@ -42,6 +42,9 @@ const config: KnipConfig = {
     'scripts/grafana-server/tmp/**',
     'devenv/**',
 
+    // first used by the layout in the next PR of the stat v2 stack
+    'public/app/plugins/panel/stat/v2/fonts.ts',
+
     // vendored temporarily
     'packages/grafana-data/src/datetime/easytz.js',
     'packages/grafana-data/src/datetime/luxon_moment_compat/luxon.js',
