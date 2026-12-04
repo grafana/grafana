@@ -1,4 +1,4 @@
-package folder
+package folder_test
 
 import (
 	"context"
@@ -21,6 +21,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/modules"
+	foldercontroller "github.com/grafana/grafana/pkg/operators/folder"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/operators/standalone"
 	"github.com/grafana/grafana/pkg/server"
@@ -35,7 +36,7 @@ func unusedLegacyDB(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseP
 }
 
 func TestFolderControllerOwnsNATSSubscriber(t *testing.T) {
-	withFactory(t, unusedLegacyDB)
+	foldercontroller.WithFactory(t, unusedLegacyDB)
 	for _, tc := range []struct {
 		name               string
 		recovery, resource bool
@@ -97,7 +98,7 @@ func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource boo
 	health := server.NewHealthNotifier()
 	done := make(chan error, 1)
 	go func() {
-		done <- standalone.Run(ctx, Operator, server.OperatorDependencies{
+		done <- standalone.Run(ctx, foldercontroller.Operator, server.OperatorDependencies{
 			Config: cfg, Registerer: prometheus.NewRegistry(), HealthNotifier: health, Tracer: tracing.NewNoopTracerService(),
 		})
 	}()
@@ -131,7 +132,7 @@ func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource boo
 }
 
 func TestFolderControllerCacheSyncFailureCause(t *testing.T) {
-	withFactory(t, unusedLegacyDB)
+	foldercontroller.WithFactory(t, unusedLegacyDB)
 	srv := natstest.RunServer(&natsserver.Options{Host: "127.0.0.1", Port: -1})
 	t.Cleanup(func() { srv.Shutdown(); srv.WaitForShutdown() })
 	listing := make(chan struct{}, 1)
@@ -168,7 +169,7 @@ func TestFolderControllerCacheSyncFailureCause(t *testing.T) {
 		ctx, cancel := context.WithCancelCause(ctx)
 		defer cancel(nil)
 		cancelOperator <- cancel
-		return standalone.Run(ctx, Operator, server.OperatorDependencies{
+		return standalone.Run(ctx, foldercontroller.Operator, server.OperatorDependencies{
 			Config: cfg, Registerer: prometheus.NewRegistry(), HealthNotifier: health, Tracer: tracing.NewNoopTracerService(),
 		})
 	}, nil)

@@ -63,7 +63,7 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
   const { errors, isValid } = formState;
   const formValues = watch();
 
-  const { state, onSaveDashboard } = useSaveDashboard(false);
+  const { state, onSaveDashboard } = useSaveDashboard();
 
   const [contentSent, setContentSent] = useState<{ title?: string; folderUid?: string }>({});
 
