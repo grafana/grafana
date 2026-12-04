@@ -192,6 +192,17 @@ func (d *faultyContents) DeleteInFolder(ctx context.Context, namespace, folderUI
 	return d.FolderContentsDeleter.DeleteInFolder(ctx, namespace, folderUID, user)
 }
 
+// reportsFailure reports whether f's cascade status is Failed with msg among its errors and remaining children left.
+func reportsFailure(f *folders.Folder, msg string, remaining int64) bool {
+	if f == nil || f.Status.CascadeDelete == nil {
+		return false
+	}
+	st := f.Status.CascadeDelete
+	return st.State == folders.FolderCascadeDeleteStatusStateFailed &&
+		strings.Contains(strings.Join(st.Errors, " "), msg) &&
+		st.Remaining != nil && *st.Remaining == remaining
+}
+
 // recordingWriter keeps the cascade states written for each folder, in order and without repeats.
 type recordingWriter struct {
 	cascadedelete.FolderWriter
@@ -628,14 +639,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		deleteForced(e, "e2e-rule-fail")
 
 		require.Eventually(t, func() bool {
-			f := e.getFolder("e2e-rule-fail")
-			if f == nil || f.Status.CascadeDelete == nil {
-				return false
-			}
-			st := f.Status.CascadeDelete
-			return st.State == folders.FolderCascadeDeleteStatusStateFailed &&
-				strings.Contains(strings.Join(st.Errors, " "), "injected rule failure") &&
-				st.Remaining != nil && *st.Remaining == 1
+			return reportsFailure(e.getFolder("e2e-rule-fail"), "injected rule failure", 1)
 		}, 30*time.Second, 50*time.Millisecond, "the rule failure was not reported in status.cascadeDelete")
 		require.Len(t, rulesIn(t, "e2e-rule-fail"), 1, "the rule must stay while the delete fails")
 
