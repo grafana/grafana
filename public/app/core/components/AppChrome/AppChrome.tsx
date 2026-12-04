@@ -1,4 +1,5 @@
 import { css, cx } from '@emotion/css';
+import { Global } from '@emotion/react';
 import { useBooleanFlagValue } from '@openfeature/react-sdk';
 import classNames from 'clsx';
 import { Resizable } from 're-resizable';
@@ -102,6 +103,9 @@ export function AppChrome({ children }: Props) {
   const showSidePanel = Boolean(state.sidePanel && fitsSidePanel && !state.chromeless && !isScopesDashboardsOpen);
   const showCompactSidePanel = Boolean(state.sidePanel && !fitsSidePanel && !state.chromeless);
   const styles = useStyles2(getStyles, headerLevels, getChromeHeaderLevelHeight(), visualRefreshEnabled);
+  // The top bar is fixed over the window, so when the browser scrolls the window to a focused element it must stop
+  // below the bar (WCAG 2.4.11). A contained page area already starts below the bar.
+  const windowScrollPaddingTop = pageAreaContained ? 0 : headerLevels * getChromeHeaderLevelHeight();
   const contentSizeStyles = useStyles2(
     getContentSizeStyles,
     extensionSidebarWidth,
@@ -208,6 +212,7 @@ export function AppChrome({ children }: Props) {
         'main-view--chrome-hidden': state.chromeless,
       })}
     >
+      {windowScrollPaddingTop > 0 && <Global styles={{ html: { scrollPaddingTop: windowScrollPaddingTop } }} />}
       {!state.chromeless && (
         <>
           <LinkButton
