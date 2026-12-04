@@ -494,6 +494,79 @@ describe('DashboardScenePageStateManager v1', () => {
       });
     });
 
+    describe('when captured by the image renderer', () => {
+      let messageChannel: jest.Mock;
+
+      beforeEach(() => {
+        messageChannel = jest.fn();
+        window.__grafanaImageRendererMessageChannel = messageChannel;
+      });
+
+      afterEach(() => {
+        delete (window as Record<string, unknown>).__grafanaImageRendererMessageChannel;
+      });
+
+      it('reports why the dashboard failed to load', async () => {
+        setupLoadDashboardMockReject({
+          status: 403,
+          statusText: 'Forbidden',
+          data: { message: 'Access denied to this dashboard' },
+          config: { method: 'GET', url: 'api/dashboards/uid/denied', retry: 0, headers: {}, hideFromInspector: true },
+          isHandled: true,
+        });
+
+        const loader = new DashboardScenePageStateManager({});
+        await loader.loadDashboard({ uid: 'denied', route: DashboardRoutes.Normal });
+
+        expect(messageChannel).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(messageChannel.mock.calls[0][0])).toEqual({
+          type: 'REPORT_RENDER_COMPLETE',
+          data: { success: false, error: { status: 403, message: 'Access denied to this dashboard' } },
+        });
+      });
+
+      it('reports why a snapshot failed to load', async () => {
+        // Make sure this test uses the loader mock that it configures below.
+        setDashboardLoaderSrv(mockDashboardLoader as unknown as DashboardLoaderSrv);
+        mockDashboardLoader.loadSnapshot.mockRejectedValue({
+          status: 404,
+          statusText: 'Not Found',
+          data: { message: 'Snapshot not found' },
+          config: { method: 'GET', url: 'api/snapshots/gone', retry: 0, headers: {}, hideFromInspector: true },
+          isHandled: true,
+        });
+
+        const loader = new DashboardScenePageStateManager({});
+        await loader.loadSnapshot('gone');
+
+        expect(messageChannel).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(messageChannel.mock.calls[0][0])).toEqual({
+          type: 'REPORT_RENDER_COMPLETE',
+          data: { success: false, error: { status: 404, message: 'Snapshot not found' } },
+        });
+      });
+
+      it('does not report a failure when the dashboard must be loaded as another version', async () => {
+        setupLoadDashboardMockReject(new DashboardVersionError('v2beta1'));
+
+        const loader = new DashboardScenePageStateManager({});
+        await expect(loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal })).rejects.toThrow(
+          DashboardVersionError
+        );
+
+        expect(messageChannel).not.toHaveBeenCalled();
+      });
+
+      it('does not report a failure when the dashboard loads', async () => {
+        setupLoadDashboardMock({ dashboard: { uid: 'fake-dash' }, meta: {} });
+
+        const loader = new DashboardScenePageStateManager({});
+        await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+
+        expect(messageChannel).not.toHaveBeenCalled();
+      });
+    });
+
     it('should load the panel plugin metas as part of loading the dashboard', async () => {
       const loadDashboardMock = setupLoadDashboardMock({ dashboard: { uid: 'fake-dash' }, meta: {} });
       let resolveMetas: () => void = () => {};
@@ -2261,6 +2334,55 @@ describe('UnifiedDashboardScenePageStateManager', () => {
 
       expect(manager['activeManager']).toBeInstanceOf(DashboardScenePageStateManagerV2);
       expect(getDashSpy).toHaveBeenCalledTimes(1);
+    });
+
+    describe('when captured by the image renderer', () => {
+      let messageChannel: jest.Mock;
+
+      beforeEach(() => {
+        messageChannel = jest.fn();
+        window.__grafanaImageRendererMessageChannel = messageChannel;
+      });
+
+      afterEach(() => {
+        delete (window as Record<string, unknown>).__grafanaImageRendererMessageChannel;
+      });
+
+      it('does not report a failure when the v1 attempt only redirects to v2 and v2 loads', async () => {
+        setTestFlags({ dashboardNewLayouts: false });
+        setupV1FailureV2Success();
+
+        const manager = new UnifiedDashboardScenePageStateManager({});
+        await manager.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+
+        expect(manager.state.dashboard).toBeDefined();
+        expect(messageChannel).not.toHaveBeenCalled();
+      });
+
+      it('reports one failure when the v2 load fails after the redirect', async () => {
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        setTestFlags({ dashboardNewLayouts: false });
+        setupLoadDashboardMockReject(new DashboardVersionError('v2beta1'));
+        setupDashboardAPI(undefined, jest.fn(), () => {
+          throw {
+            status: 404,
+            statusText: 'Not Found',
+            data: { message: 'Dashboard not found' },
+            config: { method: 'GET', url: 'x', retry: 0, headers: {}, hideFromInspector: true },
+            isHandled: true,
+          };
+        });
+
+        const manager = new UnifiedDashboardScenePageStateManager({});
+        await manager.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+
+        expect(messageChannel).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(messageChannel.mock.calls[0][0])).toEqual({
+          type: 'REPORT_RENDER_COMPLETE',
+          data: { success: false, error: { status: 404, message: 'Dashboard not found' } },
+        });
+        consoleError.mockRestore();
+      });
     });
 
     it('should resolve legacy datasource names for v1 dashboards only', async () => {
