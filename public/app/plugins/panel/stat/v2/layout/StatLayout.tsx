@@ -56,6 +56,7 @@ export function getChartPlacement(size: StatSize, format: StatLayoutFormat): Cha
 // Share of the panel height the backdrop chart covers.
 const BACKDROP_HEIGHT: Record<StatSize, number> = { small: 0.55, medium: 0.5, large: 0.5 };
 
+const SMALL_BACKDROP_GAP = 4;
 const MIN_CHART_WIDTH = 48;
 const MIN_CHART_HEIGHT = 24;
 
@@ -64,12 +65,20 @@ function getChartBox(
   size: StatSize,
   panel: { width: number; height: number },
   text: { width: number; height: number },
+  head: { height: number },
   padding: number,
   gap: number
 ): ChartBox {
   switch (placement) {
     case 'backdrop':
-      return { placement, width: panel.width - 2 * padding, height: panel.height * BACKDROP_HEIGHT[size] };
+      return {
+        placement,
+        width: panel.width - 2 * padding,
+        height: Math.min(
+          panel.height * BACKDROP_HEIGHT[size],
+          panel.height - padding - head.height - (size === 'small' ? SMALL_BACKDROP_GAP : gap)
+        ),
+      };
     case 'beside':
       return {
         placement,
@@ -109,8 +118,9 @@ export const StatLayout = memo(
     const gap = theme.spacing.gridSize;
     const styles = useStyles2(getStyles, spec, format, placement, padding, colors, divider);
     const [textRef, textSize] = useMeasure<HTMLDivElement>();
+    const [headRef, headSize] = useMeasure<HTMLDivElement>();
 
-    const box = getChartBox(placement, size, { width, height }, textSize, padding, gap);
+    const box = getChartBox(placement, size, { width, height }, textSize, headSize, padding, gap);
     const chart =
       renderChart && box.width >= MIN_CHART_WIDTH && box.height >= MIN_CHART_HEIGHT
         ? renderChart({ ...box, width: Math.floor(box.width), height: Math.floor(box.height) })
@@ -125,22 +135,25 @@ export const StatLayout = memo(
           justifyContent={placement === 'backdrop' || format === 'tall' ? 'flex-start' : 'center'}
           gap={0}
           minWidth={0}
+          flex={placement === 'backdrop' ? '1 1 auto' : undefined}
           maxWidth={placement === 'backdrop' ? '100%' : undefined}
         >
-          {size === 'small' ? (
-            <div className={styles.header}>
-              {value.title && <div className={styles.label}>{value.title}</div>}
-              {comparison}
+          <div className={styles.head} ref={headRef}>
+            {size === 'small' ? (
+              <div className={styles.header}>
+                {value.title && <div className={styles.label}>{value.title}</div>}
+                {comparison}
+              </div>
+            ) : (
+              value.title && <div className={styles.label}>{value.title}</div>
+            )}
+            <div className={cx(styles.stat, !value.title && size !== 'small' && styles.statWithoutLabel)}>
+              <span>
+                {value.prefix}
+                {value.text}
+              </span>
+              {value.suffix && <span className={styles.unit}>{value.suffix}</span>}
             </div>
-          ) : (
-            value.title && <div className={styles.label}>{value.title}</div>
-          )}
-          <div className={styles.stat}>
-            <span>
-              {value.prefix}
-              {value.text}
-            </span>
-            {value.suffix && <span className={styles.unit}>{value.suffix}</span>}
           </div>
           {size !== 'small' && comparison}
         </Stack>
@@ -216,10 +229,17 @@ const getStyles = (
     ...(divider?.left && { '&::before': { ...getDividerStyles(theme, colors), left: 0, top: 0, bottom: 0, width: 1 } }),
     ...(divider?.top && { '&::after': { ...getDividerStyles(theme, colors), left: 0, right: 0, top: 0, height: 1 } }),
   }),
+  head: css({
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    alignSelf: 'stretch',
+    minWidth: 0,
+  }),
   header: css({
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     gap: theme.spacing(1),
     alignSelf: 'stretch',
     minWidth: 0,
@@ -229,6 +249,7 @@ const getStyles = (
     fontSize: spec.labelFontSize,
     lineHeight: `${spec.labelLineHeight}px`,
     color: colors?.label ?? theme.colors.text.secondary,
+    marginRight: 'auto',
     minWidth: 0,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -244,6 +265,9 @@ const getStyles = (
     fontVariantNumeric: 'tabular-nums',
     lineHeight: 1.1,
     whiteSpace: 'nowrap',
+  }),
+  statWithoutLabel: css({
+    marginTop: placement === 'backdrop' || format === 'tall' ? -Math.round(spec.statFontSize * 0.27) : 0,
   }),
   unit: css({
     fontSize: spec.unitFontSize,
