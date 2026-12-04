@@ -40,6 +40,7 @@ func TestIntegrationFolderCascadeRecoversAfterRestart(t *testing.T) {
 	e := newRestartCascadeEnv(t, first)
 	e.createFolder("restart-a", "")
 	e.createFolder("restart-b", "restart-a")
+	e.createFolder("restart-keep", "")
 	e.createDashboards("restart-b", "restart-b1")
 	e.waitIndexed("restart-a", 1)
 	e.waitIndexed("restart-b", 1)
@@ -55,7 +56,9 @@ func TestIntegrationFolderCascadeRecoversAfterRestart(t *testing.T) {
 		OrgBUsers:   &first.OrgB,
 	})
 	e = newRestartCascadeEnv(t, second)
-	require.NotNil(t, e.getFolder("restart-a"), "the folder must survive the restart")
+	// Recovery may finish before this point, so the folder itself cannot prove the data survived. An
+	// unrelated folder can: nothing deletes it.
+	require.NotNil(t, e.getFolder("restart-keep"), "the first server's data must survive the restart")
 
 	// Nothing touches the folder after the restart, so only recovery can release it.
 	poll(t, func() bool { return e.getFolder("restart-a") == nil })
