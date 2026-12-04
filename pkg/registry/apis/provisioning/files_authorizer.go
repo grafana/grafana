@@ -64,8 +64,6 @@ func (p *filesAuthorizerProvider) FilesAuthorizer(ctx context.Context, cfg *prov
 	mode, reason := changeSetAuthzModeFor(ctx, cfg.Namespace)
 	switch mode {
 	case changeSetAuthzShadow:
-		// Without an access client there is no change set authorizer, so the existing
-		// authorizer decides alone, as with disabled.
 		if p.changeSets == nil {
 			p.modes.record(changeSetAuthzFiles, changeSetAuthzDisabled, changeSetAuthzReasonMissingAccessClient)
 			return authorizer

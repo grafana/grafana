@@ -76,15 +76,8 @@ func NewChangeSetShadowMetrics(reg prometheus.Registerer) *ChangeSetShadowMetric
 }
 
 // ChangeSetShadow evaluates the change set authorizer for one files API request
-// next to an Authorizer, which still decides. The DualReadWriter starts the
-// evaluation through the Authorizer before its first permission check, and it
-// runs while the request parses and checks. Where the Authorizer decides, its
-// check waits for the evaluation, at most until its timeout, before returning,
-// so before any write. Disagreements are logged and counted. Errors, timeouts
-// and panics of the evaluation are counted and never reach the response.
-//
-// Only the request's goroutine calls its methods; the evaluation hands its
-// result back through a channel.
+// next to an Authorizer, which still decides, and logs and counts the result.
+// Only the request's goroutine calls its methods.
 type ChangeSetShadow struct {
 	authorizer ChangeSetDecider
 	producer   changeSetSource
@@ -122,10 +115,7 @@ func NewChangeSetShadow(authorizer ChangeSetDecider, producer changeSetSource, m
 }
 
 // Authorizer returns inner with the change set of each files API write
-// evaluated next to its permission checks. A forbidden answer from inner is its
-// decision on the request, and so is the last check of the write passing.
-// AuthorizeWrite is not compared: it checks the repository's workflows, which a
-// change set does not cover.
+// evaluated next to its permission checks.
 func (s *ChangeSetShadow) Authorizer(inner Authorizer) Authorizer {
 	if s == nil {
 		return inner
