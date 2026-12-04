@@ -26,7 +26,10 @@ type SearchRows = QueryResponse['view'];
 type RowAnswer = string | boolean;
 type Answers = Record<SelectedItemRef['kind'], Map<string, RowAnswer>>;
 
-/** The repository that a search row named for an item, while the item has been selected. */
+/**
+ * The repository that a search row names for a selected item: the row on screen, or a row that is
+ * gone when the browse tree does not hold the item either.
+ */
 export type GetRowRepository = (kind: SelectedItemRef['kind'], uid: string) => string | undefined;
 
 /** What the search rows say about the selected items, with the selection and rows it was read from. */
@@ -107,12 +110,22 @@ export function useSelectionProvisioningStatus(selectedItems: SelectedItems, isP
     setRowAnswers(rowAnswers);
   }
 
+  // Read in the same order as the status below, so that a refreshed tree outranks a row that is gone
   const getRowRepository = useCallback<GetRowRepository>(
     (kind, uid) => {
-      const answer = rowAnswers.current[kind].get(uid) ?? rowAnswers.earlier[kind].get(uid);
-      return typeof answer === 'string' ? answer : undefined;
+      const current = rowAnswers.current[kind].get(uid);
+      if (current !== undefined) {
+        return typeof current === 'string' ? current : undefined;
+      }
+
+      const earlier = rowAnswers.earlier[kind].get(uid);
+      const { rootItems, childrenByParentUID } = browseState;
+      if (typeof earlier !== 'string' || findItem(rootItems?.items ?? [], childrenByParentUID, kind, uid)) {
+        return undefined;
+      }
+      return earlier;
     },
-    [rowAnswers]
+    [rowAnswers, browseState]
   );
 
   return useMemo(() => {

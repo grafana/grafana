@@ -211,6 +211,17 @@ describe('useSelectionProvisioningStatus', () => {
       expect(result.current.getRowRepository('folder', 'f-repo')).toBe('my-repo');
     });
 
+    it('leaves an item to the browse tree once its row is gone, as the status does', () => {
+      // The row names a repository for a dashboard that the browse tree holds
+      act(() => searchStateManager.setState({ result: loadedRows([hit('dashboard', 'tree-plain', REPO)]) }));
+      const { result } = renderStatus(select({ dashboard: ['tree-plain'] }));
+      expect(result.current.getRowRepository('dashboard', 'tree-plain')).toBe('my-repo');
+
+      act(() => searchStateManager.setState({ query: '' }));
+
+      expect(result.current.getRowRepository('dashboard', 'tree-plain')).toBeUndefined();
+    });
+
     it('names none for an item that was not selected when its row was on screen', () => {
       const { result, rerender } = renderStatus(select({ folder: ['f-plain'] }));
 
