@@ -65,7 +65,7 @@ export function CellActions({
             onClick={() => {
               if (setInspectCell) {
                 let mode = TableCellInspectorMode.text;
-                let inspectValue = cell.value;
+                const inspectValue = cell.value;
                 try {
                   const parsed = typeof inspectValue === 'string' ? JSON.parse(inspectValue) : inspectValue;
                   const isPlainObj =
@@ -74,7 +74,6 @@ export function CellActions({
                     !Array.isArray(parsed) &&
                     (Object.getPrototypeOf(parsed) === Object.prototype || Object.getPrototypeOf(parsed) === null);
                   if (Array.isArray(parsed) || isPlainObj) {
-                    inspectValue = JSON.stringify(parsed, null, 2);
                     mode = TableCellInspectorMode.code;
                   }
                 } catch {

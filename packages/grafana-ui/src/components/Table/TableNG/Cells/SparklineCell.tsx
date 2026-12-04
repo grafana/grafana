@@ -18,10 +18,11 @@ import {
 import { measureText } from '../../../../utils/measureText';
 import { FormattedValueDisplay } from '../../../FormattedValueDisplay/FormattedValueDisplay';
 import { Sparkline } from '../../../Sparkline/Sparkline';
+import { prepareSparklineValue } from '../../TableCellInspectorFormatters';
 import { MaybeWrapWithLink } from '../components/MaybeWrapWithLink';
 import { isTableCellStylesKeyEqual } from '../styles';
 import { type SparklineCellProps, type TableCellStyles } from '../types';
-import { getAlignmentFactor, getCellOptions, prepareSparklineValue } from '../utils';
+import { getAlignmentFactor, getCellOptions } from '../utils';
 
 const defaultSparklineCellConfig: TableSparklineCellOptions = {
   type: TableCellDisplayMode.Sparkline,

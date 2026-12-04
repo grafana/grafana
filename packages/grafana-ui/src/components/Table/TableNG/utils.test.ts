@@ -1,5 +1,4 @@
-import WKT from 'ol/format/WKT';
-import { type Geometry, Point } from 'ol/geom';
+import { Point } from 'ol/geom';
 import { type uWrap } from 'uwrap';
 
 import {
@@ -20,6 +19,8 @@ import { getPillElements } from '@grafana/data/internal';
 import { type SortColumn } from '@grafana/react-data-grid';
 import { BarGaugeDisplayMode, TableCellBackgroundDisplayMode, TableCellHeight } from '@grafana/schema';
 
+import { TableCellInspectorMode } from '../TableCellInspector';
+import { prepareSparklineValue } from '../TableCellInspectorFormatters';
 import { TableCellDisplayMode, type TableCellOptions } from '../types';
 
 import { COLUMN, FIRST_COLUMN_CLASS, LAST_COLUMN_CLASS, NESTED_ROW_CLASS, STRIPED_ROW_CLASS, TABLE } from './constants';
@@ -63,7 +64,6 @@ import {
   orderFieldsByDisplayNames,
   parseStyleJson,
   predicateByName,
-  prepareSparklineValue,
   rendersAsJson,
   shouldTextOverflow,
   SINGLE_LINE_ESTIMATE_THRESHOLD,
@@ -3367,6 +3367,41 @@ describe('TableNG utils', () => {
   });
 
   describe('buildInspectValue', () => {
+    it.each([
+      {
+        name: 'object',
+        value: '{"region":"eu","count":3}',
+        enabled: true,
+        mode: TableCellInspectorMode.code,
+      },
+      {
+        name: 'array with surrounding whitespace',
+        value: '  [1,2] \n',
+        enabled: true,
+        mode: TableCellInspectorMode.code,
+      },
+      {
+        name: 'disabled detection',
+        value: '{"count":3}',
+        enabled: false,
+        mode: TableCellInspectorMode.text,
+      },
+      {
+        name: 'invalid object',
+        value: '{not JSON}',
+        enabled: true,
+        mode: TableCellInspectorMode.text,
+      },
+      { name: 'invalid array', value: '[1,]', enabled: true, mode: TableCellInspectorMode.text },
+      { name: 'scalar', value: '42', enabled: true, mode: TableCellInspectorMode.text },
+      { name: 'null cell', value: null, enabled: true, mode: TableCellInspectorMode.text },
+      { name: 'ordinary text', value: ' text ', enabled: true, mode: TableCellInspectorMode.text },
+    ])('auto-detects JSON for inspection: $name', ({ value, enabled, mode }) => {
+      const field: Field = { name: 'value', type: FieldType.string, values: [null, value], config: {} };
+      // The value travels untouched; only the mode tells the inspector which tab to open.
+      expect(buildInspectValue(value, field, enabled)).toEqual([value, mode]);
+    });
+
     const numberFieldWithNulls: Field = {
       name: 'numbers-with-nulls',
       type: FieldType.number,
@@ -3442,31 +3477,32 @@ describe('TableNG utils', () => {
       config: {},
     };
 
-    const formatGeometry = (val: Geometry) =>
-      new WKT().writeGeometry(val, {
-        featureProjection: 'EPSG:3857',
-        dataProjection: 'EPSG:4326',
-      });
-
     it.each([
-      { name: 'numbers', input: { valueIdx: 0, field: numberFieldWithNulls } },
-      { name: 'string', input: { valueIdx: 0, field: stringField } },
-      { name: 'string w/ JSON', input: { valueIdx: 0, field: jsonStringField } },
-      { name: 'string w/ JSON (invalid JSON)', input: { valueIdx: 1, field: jsonStringField } },
-      { name: 'boolean', input: { valueIdx: 0, field: booleanField } },
-      { name: 'NaN', input: { valueIdx: 4, field: numberFieldWithNulls } },
-      { name: 'null', input: { valueIdx: 3, field: numberFieldWithNulls } },
-      { name: 'null w/ JSON', input: { valueIdx: 2, field: jsonStringField } },
-      { name: 'undefined', input: { valueIdx: 6, field: numberFieldWithNulls } },
-      { name: 'sparkline', input: { valueIdx: 0, field: sparklineField } },
-      { name: 'sparkline (no x)', input: { valueIdx: 0, field: sparklineFieldNoX } },
-      { name: 'array', input: { valueIdx: 0, field: arrayField } },
-      { name: 'object', input: { valueIdx: 0, field: objectField } },
-      { name: 'geo', input: { valueIdx: 0, field: geoField, formatGeometry } },
-      { name: 'geo w/out formatGeometry', input: { valueIdx: 0, field: geoField } },
-      { name: 'geo w/ invalid format', input: { valueIdx: 0, field: geoFieldInvalid, formatGeometry } },
-    ])('should handle $name', ({ input: { field, valueIdx = 0, formatGeometry } }) => {
-      expect(buildInspectValue(field.values[valueIdx], field, formatGeometry)).toMatchSnapshot();
+      { name: 'numbers', valueIdx: 0, field: numberFieldWithNulls, mode: TableCellInspectorMode.text },
+      { name: 'string', valueIdx: 0, field: stringField, mode: TableCellInspectorMode.text },
+      { name: 'string w/ JSON', valueIdx: 0, field: jsonStringField, mode: TableCellInspectorMode.code },
+      {
+        name: 'string w/ JSON (invalid JSON)',
+        valueIdx: 1,
+        field: jsonStringField,
+        mode: TableCellInspectorMode.code,
+      },
+      { name: 'boolean', valueIdx: 0, field: booleanField, mode: TableCellInspectorMode.text },
+      { name: 'NaN', valueIdx: 4, field: numberFieldWithNulls, mode: TableCellInspectorMode.text },
+      { name: 'null', valueIdx: 3, field: numberFieldWithNulls, mode: TableCellInspectorMode.text },
+      { name: 'null w/ JSON', valueIdx: 2, field: jsonStringField, mode: TableCellInspectorMode.code },
+      { name: 'undefined', valueIdx: 6, field: numberFieldWithNulls, mode: TableCellInspectorMode.text },
+      { name: 'sparkline', valueIdx: 0, field: sparklineField, mode: TableCellInspectorMode.code },
+      { name: 'sparkline (no x)', valueIdx: 0, field: sparklineFieldNoX, mode: TableCellInspectorMode.code },
+      { name: 'array', valueIdx: 0, field: arrayField, mode: TableCellInspectorMode.code },
+      { name: 'object', valueIdx: 0, field: objectField, mode: TableCellInspectorMode.code },
+      { name: 'geo', valueIdx: 0, field: geoField, mode: TableCellInspectorMode.code },
+      { name: 'invalid geo', valueIdx: 0, field: geoFieldInvalid, mode: TableCellInspectorMode.text },
+    ])('returns the raw value and initial mode for $name', ({ field, valueIdx = 0, mode }) => {
+      const value = field.values[valueIdx];
+      const [inspectValue, inspectMode] = buildInspectValue(value, field);
+      expect(inspectValue).toBe(value);
+      expect(inspectMode).toBe(mode);
     });
   });
 });
