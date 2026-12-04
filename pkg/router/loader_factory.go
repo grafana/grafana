@@ -68,7 +68,11 @@ func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps [
 // from constructing every installer (and their storage, NATS and so on) only
 // to discard them.
 func ProvideStandaloneRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies) (RoutesLoader, error) {
-	return provideBaseRoutesLoader(cfg, deps)
+	loader, err := provideBaseRoutesLoader(cfg, deps)
+	if err != nil {
+		return nil, err
+	}
+	return withCustomAPIs(context.Background(), cfg, deps.PluginDependencies, nil, loader)
 }
 
 func provideBaseRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies) (RoutesLoader, error) {
@@ -130,7 +134,7 @@ func ProvideCloudRoutesLoader(
 		}
 		builderMetrics = builder.ProvideBuilderMetrics(reg)
 	}
-	return NewCloudRoutesLoader(cfg, PluginDependencies{
+	deps := PluginDependencies{
 		DualWrite:       clients.DualWrite,
 		BuilderMetrics:  builderMetrics,
 		ContextProvider: cloudPluginContext{},
@@ -155,7 +159,12 @@ func ProvideCloudRoutesLoader(
 		Tracer:             tracer,
 		Features:           features,
 		Cfg:                cfg,
-	})
+	}
+	loader, err := NewCloudRoutesLoader(cfg, deps)
+	if err != nil || loader == nil {
+		return loader, err
+	}
+	return withCustomAPIs(context.Background(), cfg, deps, nil, loader)
 }
 
 // CloudSettingsDependencies supplies edition-specific storage and plugin credentials.

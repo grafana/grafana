@@ -271,7 +271,18 @@ func TestWithCustomAPIs(t *testing.T) {
 	loader, err = withCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true"), PluginDependencies{Features: featuremgmt.WithFeatures()}, nil, base)
 	require.NoError(t, err)
 	_, ok = loader.(customAPIsSource)
-	require.False(t, ok, "only in middleware mode")
+	require.False(t, ok, "Grafana serves them only in middleware mode")
+
+	standalone := cfg("[router]\ncustom_apis_enabled = true")
+	standalone.Target = []string{"router"}
+	loader, err = withCustomAPIs(t.Context(), standalone, PluginDependencies{Features: featuremgmt.WithFeatures()}, nil, base)
+	require.NoError(t, err)
+	_, ok = loader.(customAPIsSource)
+	require.True(t, ok, "the standalone router serves them")
+	backends, err = loader.Load(t.Context())
+	require.NoError(t, err)
+	require.Len(t, backends, 1)
+	require.Equal(t, "custom.grafana.app", backends[0].Group().Name)
 
 	_, err = withCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true\ncustom_apis_ttl = -1s"), middleware, nil, base)
 	require.ErrorContains(t, err, "custom_apis_ttl")

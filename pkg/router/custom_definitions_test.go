@@ -142,10 +142,24 @@ func (s *recordingACService) DeclareFixedRoles(registrations ...ac.RoleRegistrat
 }
 
 func TestWithCustomAPIsDeclaresDefinitionRoles(t *testing.T) {
+	for name, features := range map[string]featuremgmt.FeatureToggles{
+		"middleware": featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware),
+		// The standalone router serves the definitions, and the AuthZ service
+		// reads these roles from Grafana's database.
+		"not middleware": featuremgmt.WithFeatures(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			requireDefinitionRolesDeclared(t, features)
+		})
+	}
+}
+
+func requireDefinitionRolesDeclared(t *testing.T, features featuremgmt.FeatureToggles) {
+	t.Helper()
 	cfg, err := setting.NewCfgFromBytes([]byte("[router]\ncustom_apis_enabled = true"))
 	require.NoError(t, err)
 	roles := &recordingACService{}
-	_, err = withCustomAPIs(t.Context(), cfg, PluginDependencies{Features: featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware)}, roles, noRoutesLoader{})
+	_, err = withCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, roles, noRoutesLoader{})
 	require.NoError(t, err)
 
 	grants := map[string][]string{}

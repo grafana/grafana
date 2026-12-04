@@ -49,8 +49,8 @@ func (b *definitionsBackend) Load(ctx context.Context) (http.Handler, error) {
 }
 
 // definitionsAuthorizedHandler authorizes each request to custom.grafana.app
-// by RBAC before its handler serves it. Unified storage doesn't check the
-// group, so this is its RBAC check. The manifest's roles grant the actions
+// by RBAC before its handler serves it, whether or not unified storage checks
+// the group too, as it does in Grafana Cloud. The manifest's roles grant the actions
 // (custom.grafana.app/customapis:<verb> and customkinds), and any role that
 // includes them does too.
 type definitionsAuthorizedHandler struct {
@@ -130,11 +130,16 @@ func authorizeDefinitions(req *http.Request, access authlibtypes.AccessClient) (
 	return true, "", nil
 }
 
+// definitionsManifest is custom.grafana.app's manifest, as the router serves it.
+func definitionsManifest() (*app.ManifestData, error) {
+	return routerManifest(custommanifest.LocalManifest().ManifestData)
+}
+
 // newDefinitionsBackend builds the custom.grafana.app backend. Its app runs
 // in this process, called directly for admission, and reads the stored
 // definitions it checks against from unified storage.
 func newDefinitionsBackend(deps PluginDependencies) (*definitionsBackend, error) {
-	manifest, err := routerManifest(custommanifest.LocalManifest().ManifestData)
+	manifest, err := definitionsManifest()
 	if err != nil {
 		return nil, err
 	}
