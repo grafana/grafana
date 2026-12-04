@@ -19,8 +19,7 @@ interface ApplyChangesResult {
 }
 
 export type ListItem =
-  | { type: 'group'; group: string }
-  | { type: 'row'; keyOption: SelectableValue<string>; keyValue: string };
+  { type: 'group'; group: string } | { type: 'row'; keyOption: SelectableValue<string>; keyValue: string };
 
 export interface FiltersOverviewState {
   keys: Array<SelectableValue<string>>;
@@ -33,7 +32,7 @@ export interface FiltersOverviewState {
   defaultValuesByKey: Record<string, string>;
 }
 
-export interface FiltersOverviewActions {
+interface FiltersOverviewActions {
   toggleGroup: (group: string, isOpen: boolean) => void;
   setOperator: (key: string, operator: string) => void;
   setSingleValue: (key: string, value: string) => void;
