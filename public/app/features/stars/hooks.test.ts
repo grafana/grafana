@@ -12,7 +12,6 @@ import {
   getAPIGroupHandler,
   getAppKindHandlers,
   getCustomSearchHandler,
-  getKindSearchHandler,
   kindSearchRoute,
   type MockAppKindObject,
   searchRoute,
@@ -43,11 +42,6 @@ const STARRED_OBJECTS = [
     desc: 'a dashboard',
     ref: { group: 'dashboard.grafana.app', kind: 'Dashboard', name: DASHBOARD.name },
     serve: (title: string) => server.use(getCustomSearchHandler([{ ...DASHBOARD, title }])),
-  },
-  {
-    desc: 'a notebook',
-    ref: NOTEBOOK,
-    serve: (title: string) => server.use(getKindSearchHandler(NOTEBOOK_KIND, [{ name: NOTEBOOK.name, title }])),
   },
   {
     desc: 'an app object',

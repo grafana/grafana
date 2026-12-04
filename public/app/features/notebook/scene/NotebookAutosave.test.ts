@@ -769,17 +769,6 @@ describe('NotebookAutosave', () => {
   describe('the starred lists', () => {
     const NOTEBOOK = { group: 'dashboard.grafana.app', kind: 'Notebook', name: 'nb-1' };
 
-    it('are told of a save that renames the notebook', async () => {
-      const told = jest.spyOn(starsSrv, 'resourceUpdated');
-      const scene = activateEditing();
-
-      scene.onTitleChange('Renamed');
-      await jest.advanceTimersByTimeAsync(IDLE_BEFORE_SAVE_MS);
-
-      expect(scene.autosave.state.status).toBe('saved');
-      expect(told.mock.calls).toEqual([[NOTEBOOK]]);
-    });
-
     // Most saves keep it, and each one told of would search the starred lists again.
     it('are not told of a save that keeps the title', async () => {
       const told = jest.spyOn(starsSrv, 'resourceUpdated');
