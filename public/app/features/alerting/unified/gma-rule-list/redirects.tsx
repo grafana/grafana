@@ -66,7 +66,12 @@ export function buildListRedirectUrl(locationSearch: string, dataSourceNameToUid
   const target = pickTarget(urlParams, legacyFilter);
   const isRecording = target === RECORDING_TARGET;
 
-  const shared = buildSharedChanges(legacyFilter, urlParams, dataSourceNameToUid, warnings);
+  // The old UI writes datasource names, but a hand-edited URL (or one shared from a new page) can carry a UID.
+  // Pass a known UID through unchanged; otherwise try the name lookup.
+  const knownUids = new Set(dataSourceNameToUid.values());
+  const resolveDs = (ref: string): string | undefined => (knownUids.has(ref) ? ref : dataSourceNameToUid.get(ref));
+
+  const shared = buildSharedChanges(legacyFilter, urlParams, resolveDs, warnings);
   const alertOnly = buildAlertOnlyChanges(legacyFilter, urlParams, warnings, isRecording);
 
   if (legacyFilter.ruleSource === RuleSource.DataSource) {
@@ -114,12 +119,12 @@ function pickTarget(urlParams: URLSearchParams, legacyFilter: RulesFilter): stri
 function buildSharedChanges(
   legacyFilter: RulesFilter,
   urlParams: URLSearchParams,
-  dsMap: ReadonlyMap<string, string>,
+  resolveDs: (ref: string) => string | undefined,
   warnings: Set<string>
 ): Partial<Record<SharedFilterKey, string[]>> {
   const dsUids: string[] = [];
-  for (const name of legacyFilter.dataSourceNames) {
-    const uid = dsMap.get(name);
+  for (const ref of legacyFilter.dataSourceNames) {
+    const uid = resolveDs(ref);
     if (uid) {
       dsUids.push(uid);
     } else {
@@ -129,7 +134,7 @@ function buildSharedChanges(
   // Standalone dataSource param applies only when the search didn't set one (search wins).
   const standaloneDs = urlParams.get('dataSource');
   if (standaloneDs && legacyFilter.dataSourceNames.length === 0) {
-    const uid = dsMap.get(standaloneDs);
+    const uid = resolveDs(standaloneDs);
     if (uid) {
       dsUids.push(uid);
     } else {

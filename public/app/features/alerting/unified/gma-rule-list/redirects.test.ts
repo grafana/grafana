@@ -48,6 +48,12 @@ describe('buildListRedirectUrl — legacy param migration', () => {
     expect(searchOf(buildListRedirectUrl('?dataSource=prometheus', dsMap))).toBe('datasource:prom-uid');
   });
 
+  it('passes a dataSource param through unchanged when its value is already a known UID', () => {
+    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
+    expect(searchOf(buildListRedirectUrl('?dataSource=prom-uid', dsMap))).toBe('datasource:prom-uid');
+    expect(emit).not.toHaveBeenCalled();
+  });
+
   it('drops dataSource when name does not resolve to a UID, and warns with the key only', () => {
     const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
     expect(buildListRedirectUrl('?dataSource=unknown-ds', dsMap)).toBe('/alerting/rules/alert');
@@ -114,6 +120,18 @@ describe('buildListRedirectUrl — search param migration', () => {
 
   it('resolves datasource:<name> tokens in search to UIDs', () => {
     expect(searchOf(buildListRedirectUrl('?search=datasource%3Aprometheus', dsMap))).toBe('datasource:prom-uid');
+  });
+
+  it('passes a datasource:<uid> token through unchanged when the UID is known', () => {
+    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
+    expect(searchOf(buildListRedirectUrl('?search=datasource%3Aprom-uid', dsMap))).toBe('datasource:prom-uid');
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('resolves a mix of names and known UIDs in search', () => {
+    expect(searchOf(buildListRedirectUrl('?search=datasource%3Aprometheus%20datasource%3Aloki-uid', dsMap))).toBe(
+      'datasource:prom-uid datasource:loki-uid'
+    );
   });
 
   it('warns and drops a datasource:<name> token that does not resolve', () => {
