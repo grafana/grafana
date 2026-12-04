@@ -47,3 +47,15 @@ test('small-screen modal keeps its viewport cap', async ({ page }) => {
   await expect(picker).toBeInViewport({ ratio: 1 });
   await expect.poll(async () => (await picker.boundingBox())!.height).toBe(668);
 });
+
+test('compact picker stays within a very short frame on both tabs', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 200 });
+  await page.goto('/iframe.html?id=date-time-pickers-timerangepicker--compact&viewMode=story');
+  await page.getByTestId(selectors.components.TimePicker.openButton).click();
+  const picker = page.locator('#TimePickerContent');
+  await expect(picker).toBeInViewport({ ratio: 1 });
+  await page.getByRole('tab', { name: 'Absolute', exact: true }).click();
+  await expect(picker).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Apply time range', exact: true }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button', { name: 'Apply time range', exact: true })).toBeInViewport({ ratio: 1 });
+});

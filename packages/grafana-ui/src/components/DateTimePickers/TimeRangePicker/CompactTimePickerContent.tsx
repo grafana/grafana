@@ -150,7 +150,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   container: css({
     width: 300,
     maxWidth: `calc(100vw - ${theme.spacing(2)})`,
-    maxHeight: 'min(500px, var(--time-picker-available-height, calc(100dvh - 32px)))',
+    maxHeight: 'min(500px, calc(100dvh - 32px), var(--time-picker-available-height, 500px))',
     [theme.breakpoints.down('sm')]: {
       maxHeight: `calc(100dvh - ${theme.spacing(4)})`,
     },

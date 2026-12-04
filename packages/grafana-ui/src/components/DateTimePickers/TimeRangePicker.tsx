@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { type MiddlewareState, autoUpdate, detectOverflow, offset, shift, size, useFloating } from '@floating-ui/react';
+import { autoUpdate, flip, offset, shift, size, useFloating } from '@floating-ui/react';
 import { useDialog } from '@react-aria/dialog';
 import { FocusScope } from '@react-aria/focus';
 import { useOverlay } from '@react-aria/overlays';
@@ -170,33 +170,23 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
       offset(4),
       ...(isCompact && !isNarrow
         ? [
-            {
-              name: 'flipWhenShort',
-              async fn(state: MiddlewareState) {
-                if (state.placement !== 'bottom-end') {
-                  return {};
-                }
-                const overflow = await detectOverflow(state, {
-                  padding: 8,
-                  boundary: document.getElementById(BOUNDARY_ELEMENT_ID) ?? undefined,
-                });
-                const below = state.rects.floating.height - overflow.bottom;
-                const above = -overflow.top - state.rects.reference.height - 8;
-                // Use available space so switching tabs does not change placement.
-                return below < 240 && above > below ? { reset: { placement: 'top-end' as const } } : {};
-              },
-            },
-            shift({ padding: 8 }),
             size({
               padding: 8,
               boundary: document.getElementById(BOUNDARY_ELEMENT_ID) ?? undefined,
               apply: ({ availableHeight, elements }) => {
                 elements.floating.style.setProperty(
                   '--time-picker-available-height',
-                  `${Math.max(0, availableHeight)}px`
+                  `${Math.max(240, availableHeight)}px`
                 );
               },
             }),
+            flip({
+              padding: 8,
+              boundary: document.getElementById(BOUNDARY_ELEMENT_ID) ?? undefined,
+              fallbackStrategy: 'initialPlacement',
+              flipAlignment: false,
+            }),
+            shift({ padding: 8, crossAxis: true }),
           ]
         : getPositioningMiddleware(placement)),
     ],
