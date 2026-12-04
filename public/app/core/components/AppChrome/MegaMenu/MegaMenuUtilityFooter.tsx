@@ -6,10 +6,9 @@ import { locationService } from '@grafana/runtime';
 import { useStyles2 } from '@grafana/ui';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { contextSrv } from 'app/core/services/context_srv';
-import { getPreviewAssetsFolder } from 'app/core/utils/previewAssets';
 import { useSelector } from 'app/types/store';
 
-import { useFeatureControlContext } from '../FeatureControl/FeatureControlProvider';
+import { LazyFeatureControlButton } from '../FeatureControl/LazyFeatureControl';
 import { ProfileButton } from '../TopBar/ProfileButton';
 
 import { MegaMenuFooterRow } from './MegaMenuFooterRow';
@@ -20,8 +19,6 @@ export function MegaMenuUtilityFooter() {
   const { chrome } = useGrafana();
   const adminNode = useSelector((state) => state.navIndex['cfg']);
   const profileNode = useSelector((state) => state.navIndex['profile']);
-  const { isAccessible, isOpen, setIsOpen, overrides } = useFeatureControlContext();
-  const featureControlActive = overrides.length > 0 || Boolean(getPreviewAssetsFolder());
 
   return (
     <div className={styles.container}>
@@ -33,23 +30,20 @@ export function MegaMenuUtilityFooter() {
         />
       )}
       <MegaMenuLearnMenu />
-      {isAccessible && (
-        <MegaMenuFooterRow
-          icon={featureControlActive ? 'flask-bubbling' : 'flask'}
-          label={t('navigation.megamenu.feature-control', 'Feature control')}
-          highlighted={featureControlActive}
-          aria-expanded={isOpen}
-          onClick={() => setIsOpen(!isOpen)}
-        />
-      )}
-      {contextSrv.isSignedIn && profileNode && (
-        <ProfileButton
-          profileNode={profileNode}
-          onToggleKioskMode={chrome.onToggleKioskMode}
-          placement="right-end"
-          rowLabel={t('navigation.megamenu.profile', 'Profile')}
-        />
-      )}
+      {/* Feature control, when it shows, is an icon at the end of the Profile row */}
+      <div className={styles.profileRow}>
+        {contextSrv.isSignedIn && profileNode && (
+          <div className={styles.profile}>
+            <ProfileButton
+              profileNode={profileNode}
+              onToggleKioskMode={chrome.onToggleKioskMode}
+              placement="right-end"
+              rowLabel={t('navigation.megamenu.profile', 'Profile')}
+            />
+          </div>
+        )}
+        <LazyFeatureControlButton />
+      </div>
     </div>
   );
 }
@@ -62,5 +56,15 @@ const getStyles = (theme: GrafanaTheme2) => ({
     // Lines the icons and labels up with the navigation rows, inside the footer's own horizontal padding
     margin: theme.spacing(0, -1.5),
     width: `calc(100% + ${theme.spacing(3)})`,
+  }),
+  profileRow: css({
+    alignItems: 'center',
+    display: 'flex',
+    // Keeps the icon clear of the footer's edge, which the container's negative margin pulls it towards
+    paddingRight: theme.spacing(1.5),
+  }),
+  profile: css({
+    flex: 1,
+    minWidth: 0,
   }),
 });

@@ -10,19 +10,17 @@ export interface MegaMenuFooterRowProps extends Omit<ButtonHTMLAttributes<HTMLBu
   icon?: IconName;
   /** An image, such as an avatar, in place of the icon. */
   imgSrc?: string;
-  /** Draws the row in the warning colour, for something switched on that the user should not forget. */
-  highlighted?: boolean;
 }
 
 /** A full-width row for the mega menu footer. It spreads its props so it can trigger a Dropdown. */
 export const MegaMenuFooterRow = forwardRef<HTMLButtonElement, MegaMenuFooterRowProps>(function MegaMenuFooterRow(
-  { label, icon, imgSrc, highlighted, className, ...rest },
+  { label, icon, imgSrc, className, ...rest },
   ref
 ) {
   const styles = useStyles2(getStyles);
 
   return (
-    <button type="button" ref={ref} className={cx(styles.row, highlighted && styles.highlighted, className)} {...rest}>
+    <button type="button" ref={ref} className={cx(styles.row, className)} {...rest}>
       <span className={styles.iconBox}>
         {imgSrc ? <img className={styles.avatar} src={imgSrc} alt="" /> : icon && <Icon name={icon} size="lg" />}
       </span>
@@ -50,9 +48,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
       color: theme.colors.text.primary,
     },
     '&:focus-visible': getFocusStyles(theme),
-  }),
-  highlighted: css({
-    color: theme.colors.warning.text,
   }),
   iconBox: css({
     alignItems: 'center',
