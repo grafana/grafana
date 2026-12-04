@@ -238,6 +238,8 @@ func TestIntegrationFolderStatusSubresource(t *testing.T) {
 		APIServerStorageType: "unified",
 		// The finalizer is server-owned, so it can only get onto a folder through a flag-on create.
 		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
+		// These tests inspect the finalizer, which the in-process controller would release.
+		DisableControllers: true,
 	})
 
 	for _, version := range []string{"v1", "v1beta1"} {
@@ -394,6 +396,7 @@ func TestIntegrationFolderCascadeDeleteFinalizer(t *testing.T) {
 			DisableAnonymous:     true,
 			APIServerStorageType: "unified",
 			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
+			DisableControllers:   true,
 		})
 		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 		expected := []string{folders.CascadeDeleteFinalizer}
@@ -541,6 +544,7 @@ func TestIntegrationFolderCascadeDeleteFinalizer(t *testing.T) {
 			DisableAnonymous:     true,
 			APIServerStorageType: "unified",
 			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, featuremgmt.FlagKubernetesAuthzResourcePermissionApis},
+			DisableControllers:   true,
 		})
 		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 

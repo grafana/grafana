@@ -115,7 +115,7 @@ export const useStarredDashboardsAndFolders = ({
  */
 export const useStarredSearch = ({ refetchOnMountOrArgChange }: { refetchOnMountOrArgChange?: boolean } = {}) => {
   const indexed = useStarredDashboardsAndFolders({ refetchOnMountOrArgChange });
-  // A plugin adds its kinds when its module loads, which may be after this view rendered, so they are followed
+  // App kinds come from the manifests and plugin modules, which can load after this view rendered, so they are followed
   const kinds = useSyncExternalStore(subscribeToAppKinds, getStarredEndpointKinds);
   // A set without an object of these kinds is searched too, with no request: its empty rows replace those of the
   // set before

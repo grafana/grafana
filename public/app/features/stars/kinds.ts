@@ -1,6 +1,6 @@
 import { API_VERSION as NOTEBOOK_API_VERSION } from '@grafana/api-clients/rtkq/dashboard/v2beta1';
 import { type KindInfo } from '@grafana/runtime/unstable';
-import { CORE_KINDS, getAppKinds } from 'app/core/kinds/coreKinds';
+import { appKindKey, CORE_KINDS, getAppKinds } from 'app/core/kinds/coreKinds';
 import { notebooksAvailable } from 'app/features/notebook/permissions';
 
 /**
@@ -60,7 +60,7 @@ function readAppKinds() {
   endpointKinds = [
     NOTEBOOK,
     ...kinds.flatMap(({ group, kind, resource, getLabel, icon, getRoute }) =>
-      getRoute ? [{ group, kind, resource, getLabel, icon, getRoute, searchKind: `${group}/${kind}` }] : []
+      getRoute ? [{ group, kind, resource, getLabel, icon, getRoute, searchKind: appKindKey({ group, kind }) }] : []
     ),
   ];
   allKinds = [...STARRED_INDEX_KINDS, ...endpointKinds];
@@ -68,7 +68,7 @@ function readAppKinds() {
 
 /**
  * The kinds whose stars are searched through their own endpoint: Grafana's own kinds outside the dashboard index,
- * then the app kinds their plugins added with a page, in the order they were added. A kind without a page has
+ * then the app kinds in the kind registry with a page, in the order they were added. A kind without a page has
  * nowhere to link its objects to.
  */
 export function getStarredEndpointKinds(): readonly StarredEndpointKind[] {
