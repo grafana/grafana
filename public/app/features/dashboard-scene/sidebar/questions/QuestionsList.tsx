@@ -80,12 +80,10 @@ export function QuestionsList({ owner, ownerKind }: { owner: QuestionsOwner; own
 
   const items = useMemo(
     () =>
-      (questions ?? []).map(
-        (question, index): QuestionItem => ({
-          ...question,
-          state: { key: String(index), name: getQuestionLabel(question) },
-        })
-      ),
+      (questions ?? []).map((question, index): QuestionItem => ({
+        ...question,
+        state: { key: String(index), name: getQuestionLabel(question) },
+      })),
     [questions]
   );
 

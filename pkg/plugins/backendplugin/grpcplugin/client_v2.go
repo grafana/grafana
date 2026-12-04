@@ -146,15 +146,9 @@ func (c *ClientV2) queryData(ctx context.Context, req *backend.QueryDataRequest)
 		if status.Code(err) == codes.Unimplemented {
 			return nil, plugins.ErrMethodNotImplemented
 		}
-
-		if status.Code(err) == codes.Unavailable {
-			return nil, plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx).Errorf("%v", err)
+		if classified, ok := classifyGrpcQueryError(ctx, err); ok {
+			return nil, classified
 		}
-
-		if status.Code(err) == codes.ResourceExhausted {
-			return nil, plugins.ErrPluginGrpcResourceExhaustedBase.Errorf("%v", err)
-		}
-
 		return nil, pluginRequestError(ctx, "Failed to query data", err)
 	}
 
@@ -175,17 +169,20 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 	}
 
 	protoReq := backend.ToProto().QueryChunkedDataRequest(req)
-	stream, err := c.DataClient.QueryChunkedData(ctx, protoReq)
+	streamCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	stream, err := c.DataClient.QueryChunkedData(streamCtx, protoReq)
 	if err != nil {
 		if status.Code(err) == codes.Unimplemented {
 			// The first query finds out it is unsupported and then tries DataQuery
 			c.chunkUnimplemented.Store(true)
 			return c.queryChunkedDataFacade(ctx, req, w)
 		}
-		if errorSource, ok := backend.ErrorSourceFromGrpcStatusError(ctx, err); ok {
-			return handleGrpcStatusError(ctx, errorSource, err)
+		if classified, ok := classifyGrpcQueryError(ctx, err); ok {
+			return classified
 		}
-		return fmt.Errorf("%v: %w", "Failed to QueryChunkedData", err)
+		return pluginRequestError(ctx, "Failed to QueryChunkedData", err)
 	}
 
 	sizes := responsesize.FromContext(ctx)
@@ -201,6 +198,12 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 			if !received && status.Code(err) == codes.Unimplemented {
 				c.chunkUnimplemented.Store(true)
 				return c.queryChunkedDataFacade(ctx, req, w)
+			}
+			if classified, ok := classifyGrpcQueryError(ctx, err); ok {
+				return classified
+			}
+			if pluginErr, ok := unknownPluginError("error running stream", err); ok {
+				return pluginErr
 			}
 			return err
 		}
@@ -219,6 +222,10 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 			errorSource := backend.ErrorSource(chunk.ErrorSource)
 			chunkErr := backend.NewErrorWithSource(errors.New(chunk.Error), errorSource)
 			if err = w.WriteError(ctx, chunk.RefId, chunkStatus, chunkErr); err != nil {
+				return err
+			}
+		} else if chunkStatus := backend.Status(chunk.Status); chunkStatus.IsValid() && (chunkStatus != backend.StatusOK || len(chunk.Frame) == 0) {
+			if err = w.WriteError(ctx, chunk.RefId, chunkStatus, nil); err != nil {
 				return err
 			}
 		}
@@ -353,6 +360,23 @@ func (c *ClientV2) RunStream(ctx context.Context, req *backend.RunStreamRequest,
 	}
 }
 
+// classifyGrpcQueryError maps common gRPC query status errors to Grafana plugin errors.
+func classifyGrpcQueryError(ctx context.Context, err error) (error, bool) {
+	if status.Code(err) == codes.Unavailable {
+		return plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx).Errorf("%v", err), true
+	}
+
+	if status.Code(err) == codes.ResourceExhausted {
+		return plugins.ErrPluginGrpcResourceExhaustedBase.Errorf("%v", err), true
+	}
+
+	if errorSource, ok := backend.ErrorSourceFromGrpcStatusError(ctx, err); ok {
+		return handleGrpcStatusError(ctx, errorSource, err), true
+	}
+
+	return nil, false
+}
+
 // handleGrpcStatusError sets the error source via context based on the error source provided. Regardless of its value,
 // a plugin downstream error is returned as both plugin and downstream errors are treated the same in Grafana.
 func handleGrpcStatusError(ctx context.Context, errorSource errstatus.Source, err error) error {
@@ -378,8 +402,17 @@ func pluginRequestError(ctx context.Context, msg string, err error) error {
 	if errorSource, ok := backend.ErrorSourceFromGrpcStatusError(ctx, err); ok {
 		return handleGrpcStatusError(ctx, errorSource, err)
 	}
-	if _, isStatus := status.FromError(err); isStatus && status.Code(err) == codes.Unknown {
-		return withPublicPluginMessage(plugins.ErrPluginRequestFailureErrorBase.Errorf("%v: %w", msg, err), err)
+	if pluginErr, ok := unknownPluginError(msg, err); ok {
+		return pluginErr
 	}
 	return fmt.Errorf("%v: %w", msg, err)
+}
+
+// unknownPluginError handles a plain error returned by the plugin, which arrives as a gRPC status
+// with code Unknown. Other codes come from the transport and are not exposed.
+func unknownPluginError(msg string, err error) (error, bool) {
+	if _, isStatus := status.FromError(err); !isStatus || status.Code(err) != codes.Unknown {
+		return nil, false
+	}
+	return withPublicPluginMessage(plugins.ErrPluginRequestFailureErrorBase.Errorf("%v: %w", msg, err), err), true
 }

@@ -384,6 +384,40 @@ describe('SaveProvisionedDashboardForm', () => {
     expect(dashboardWatcher.clearIgnoreSave).toHaveBeenCalled();
   });
 
+  it('completes a new dashboard save with the scene state as the save as source', async () => {
+    server.use(
+      http.post(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
+        const url = new URL(request.url);
+        capturedRequest = { url, body: await request.json() };
+        return saveSuccessResponse(request, 'new-dashboard', 'New Dashboard');
+      })
+    );
+
+    const newDashboard = {
+      apiVersion: 'dashboard.grafana.app/v1alpha1',
+      kind: 'Dashboard',
+      metadata: { generateName: 'p' },
+      spec: { title: 'New Dashboard', panels: [], schemaVersion: 36 },
+    };
+
+    const { user, props } = setup();
+    props.dashboard.getSaveResource = jest.fn().mockReturnValue(newDashboard);
+
+    const titleInput = screen.getByRole('textbox', { name: /title/i });
+    await user.clear(titleInput);
+    await user.type(titleInput, 'New Dashboard');
+    await user.click(screen.getByRole('button', { name: /save/i }));
+
+    await waitFor(() => {
+      expect(props.dashboard.saveCompleted).toHaveBeenCalledWith(
+        newDashboard.spec,
+        expect.anything(),
+        'folder-uid',
+        props.dashboard.state
+      );
+    });
+  });
+
   it('uses the repository commit.singleResourceMessageTemplate when the comment is empty', async () => {
     server.use(
       http.post(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
@@ -587,9 +621,9 @@ describe('SaveProvisionedDashboardForm', () => {
     // saveCompleted must re-baseline against the same trimmed model, not the full
     // scene model — otherwise change detection treats the omitted values as saved.
     await waitFor(() => {
-      expect(saveCompleted).toHaveBeenCalledWith(trimmedSaveModel, expect.anything(), expect.anything());
+      expect(saveCompleted).toHaveBeenCalledWith(trimmedSaveModel, expect.anything(), expect.anything(), undefined);
     });
-    expect(saveCompleted).not.toHaveBeenCalledWith(fullSaveModel, expect.anything(), expect.anything());
+    expect(saveCompleted).not.toHaveBeenCalledWith(fullSaveModel, expect.anything(), expect.anything(), undefined);
   });
 
   it('shows the in-progress state on Save while new dashboard validation is pending', async () => {
@@ -1047,6 +1081,7 @@ describe('SaveProvisionedDashboardForm', () => {
 
   it('should disable save button when dashboard is not dirty', () => {
     setup({
+      isNew: false,
       dashboard: {
         state: {
           meta: {
@@ -1082,7 +1117,7 @@ describe('SaveProvisionedDashboardForm', () => {
   });
 
   it('should enable save when the target branch is changed even if the dashboard is not dirty', async () => {
-    const { user } = setup({ dashboard: makeNotDirtyDashboard() });
+    const { user } = setup({ dashboard: makeNotDirtyDashboard(), isNew: false });
 
     // Baseline: nothing changed yet, so Save is disabled.
     expect(screen.getByRole('button', { name: /save/i })).toBeDisabled();
@@ -1092,6 +1127,12 @@ describe('SaveProvisionedDashboardForm', () => {
     await user.type(branchCombobox, 'brand-new-branch{Enter}');
 
     expect(await screen.findByRole('button', { name: /save/i })).toBeEnabled();
+  });
+
+  it('should enable save for a copy of an unedited dashboard', async () => {
+    setup({ dashboard: makeNotDirtyDashboard(), isNew: true, saveAsCopy: true });
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /save/i })).toBeEnabled());
   });
 
   it('should enable save in the deleted-branch recovery with no other changes', async () => {
