@@ -124,6 +124,7 @@ func TestTemplateGroup_ValidateExternalURLJoin(t *testing.T) {
 		{name: "root variable", content: `{{ $.ExternalURL }}/d/abc`, flagged: true},
 		{name: "trim marker before the path", content: `{{ .ExternalURL -}} /d/abc`, flagged: true},
 		{name: "inside a define", content: `{{ define "link" }}{{ .ExternalURL }}/alerting/list{{ end }}`, flagged: true},
+		{name: "define named like the parse root", content: `{{ define "t" }}x{{ end }}{{ .ExternalURL }}/alerting/list`, flagged: true},
 		{name: "inside an if", content: `{{ if .Alerts }}{{ .ExternalURL }}/alerting/list{{ end }}`, flagged: true},
 		{name: "root variable inside a range", content: `{{ range .Alerts }}{{ $.ExternalURL }}/d/abc{{ end }}`, flagged: true},
 		{name: "dot field in the else of a range", content: `{{ range .Alerts }}x{{ else }}{{ .ExternalURL }}/a{{ end }}`, flagged: true},

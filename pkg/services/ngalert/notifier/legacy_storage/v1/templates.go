@@ -94,7 +94,12 @@ func (t *TemplateGroup) ValidateExternalURLJoin() error {
 // labels, are user data and are not matched.
 func hasExternalURLJoin(content string) bool {
 	trees := map[string]*parse.Tree{}
-	tree := parse.New("t")
+	// The top-level name must not be defined in the content, or Parse fails on the duplicate.
+	name := "t"
+	for strings.Contains(content, name) {
+		name += "_"
+	}
+	tree := parse.New(name)
 	tree.Mode = parse.SkipFuncCheck
 	if _, err := tree.Parse(content, "", "", trees); err != nil {
 		return false // invalid templates are rejected by the other validations
