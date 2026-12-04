@@ -14,7 +14,7 @@ import (
 // Returning an error fails the write, so an implementation should fail open on its own
 // internal errors rather than make rule management unavailable.
 type RuleMutationValidator interface {
-	// rules holds the rules a single write sends, so an implementation can resolve
+	// rules holds every rule a single write persists, so an implementation can resolve
 	// what it validates against once per write.
 	ValidateRuleMutations(ctx context.Context, rules []*models.AlertRule, manager utils.ManagerProperties) error
 }
