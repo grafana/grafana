@@ -25,7 +25,6 @@ import (
 
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -3065,14 +3064,4 @@ func TestEscapeContactPointReturnsErrorOnInvalidSettings(t *testing.T) {
 		_, err := escapeAlertingFileExport(definitions.AlertingFileExport{ContactPoints: []definitions.ContactPointExport{cp}})
 		require.ErrorContains(t, err, "failed to marshal settings to JSON")
 	})
-}
-
-type recordingRuleValidator struct {
-	err   error
-	rules []*models.AlertRule
-}
-
-func (v *recordingRuleValidator) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, _ utils.ManagerProperties) error {
-	v.rules = append(v.rules, rules...)
-	return v.err
 }
