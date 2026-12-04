@@ -276,6 +276,8 @@ func TestIntegrationPluginsOverRouter(t *testing.T) {
 
 			list, err := resource.List(ctx, metav1.ListOptions{})
 			require.NoError(t, err)
+			require.Equal(t, kind.name+"List", list.GetKind())
+			require.Equal(t, group+"/v1", list.GetAPIVersion())
 			require.Len(t, list.Items, 1)
 			require.Equal(t, created.GetUID(), list.Items[0].GetUID())
 
