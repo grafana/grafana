@@ -88,7 +88,9 @@ func (st ProtoInstanceDBStore) DeleteRecordingSeriesForRule(ctx context.Context,
 		if err != nil {
 			return fmt.Errorf("failed to compress alert instances: %w", err)
 		}
-		return st.upsertCompressedAlertInstances(sess, key.OrgID, key.UID, compressed, time.Now())
+		// The row is already locked; an upsert can lock unrelated rows on MySQL.
+		_, err = sess.Exec("UPDATE alert_rule_state SET data = ?, updated_at = ? WHERE org_id = ? AND rule_uid = ?", compressed, time.Now(), key.OrgID, key.UID)
+		return err
 	})
 }
 
