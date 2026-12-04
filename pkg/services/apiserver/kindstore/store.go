@@ -9,9 +9,13 @@ import (
 	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
 	"k8s.io/apiextensions-apiserver/pkg/registry/customresource/tableconvertor"
+	"k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/managedfields"
@@ -32,6 +36,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
 // ClusterScope is the manifest value for kinds that live outside a namespace.
@@ -94,6 +99,10 @@ type Store struct {
 
 	// hasStatus prevents main-resource writes from changing status.
 	hasStatus bool
+
+	// selectable marks a kind that declares selectable fields. Its list and
+	// watch can be narrowed by them; bulk deletion cannot.
+	selectable bool
 
 	// validator is nil when the kind has no schema.
 	validator validation.SchemaValidator
@@ -193,6 +202,7 @@ func New(
 		return nil, fmt.Errorf("kind %s: %w", gvk.Kind, err)
 	}
 	wrap.fieldManager = fieldManager
+	wrap.selectable = len(kind.SelectableFields) > 0
 
 	// Scoped to this group+version+resource, so a kind that changes its folder
 	// scope between versions gets what each version declared.
@@ -290,6 +300,22 @@ func (s *Store) HasStatus() bool {
 
 func (s *Store) Get(ctx context.Context, name string, options *metav1.GetOptions) (runtime.Object, error) {
 	return s.Store.Get(s.readContext(ctx), name, options)
+}
+
+// DeleteCollection refuses field selectors beyond the name and namespace. The
+// selected objects come from the search index, which can still hold a revision
+// that matched before the object changed, and the delete would then remove the
+// current object by name. List and watch tolerate that staleness; a delete does
+// not.
+func (s *Store) DeleteCollection(ctx context.Context, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions, listOptions *metainternalversion.ListOptions) (runtime.Object, error) {
+	if s.selectable && listOptions != nil && listOptions.FieldSelector != nil {
+		for _, r := range listOptions.FieldSelector.Requirements() {
+			if r.Field != fieldName && r.Field != fieldNamespace {
+				return nil, errors.NewBadRequest("field selector " + r.Field + " is not supported when deleting a collection")
+			}
+		}
+	}
+	return s.Store.DeleteCollection(ctx, deleteValidation, options, listOptions)
 }
 
 func (s *Store) List(ctx context.Context, options *metainternalversion.ListOptions) (runtime.Object, error) {
@@ -518,5 +544,32 @@ func (s *statusStrategy) PrepareForUpdate(ctx context.Context, obj, old runtime.
 		u.Object["status"] = runtime.DeepCopyJSONValue(status)
 	} else {
 		unstructured.RemoveNestedField(u.Object, "status")
+	}
+}
+
+// selectableAttrs returns the labels and fields a kind's objects are selected
+// by: their name, namespace and each selectable field. The values are the ones
+// unified storage indexes, so a list answered from the search index and one
+// filtered here match the same objects.
+func selectableAttrs(selectable []string) func(runtime.Object) (labels.Set, fields.Set, error) {
+	return func(obj runtime.Object) (labels.Set, fields.Set, error) {
+		accessor, err := meta.Accessor(obj)
+		if err != nil {
+			return nil, nil, err
+		}
+		set := fields.Set{fieldName: accessor.GetName(), fieldNamespace: accessor.GetNamespace()}
+		if u, ok := obj.(*unstructured.Unstructured); ok {
+			for field, value := range resource.SelectableFieldValues(u, selectable) {
+				set[field] = value
+			}
+		}
+		return labels.Set(accessor.GetLabels()), set, nil
+	}
+}
+
+// selectableMatcher selects objects by selectableAttrs.
+func selectableMatcher(getAttrs storage.AttrFunc) func(labels.Selector, fields.Selector) storage.SelectionPredicate {
+	return func(label labels.Selector, field fields.Selector) storage.SelectionPredicate {
+		return storage.SelectionPredicate{Label: label, Field: field, GetAttrs: getAttrs}
 	}
 }

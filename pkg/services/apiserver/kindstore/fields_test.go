@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/labels"
@@ -158,4 +160,30 @@ func TestNewSelectsBySelectableFields(t *testing.T) {
 			require.Equal(t, tc.want, scoped.FieldSelectorsAfterDecode, name)
 		}
 	})
+}
+
+func TestDeleteCollectionRefusesSelectableFields(t *testing.T) {
+	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1alpha1", Kind: "TestKind"}
+	kind := app.ManifestVersionKind{
+		Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
+		SelectableFields: []string{"spec.foo"},
+	}
+	opts, _ := newStoreOpts(t, gvk)
+	s, err := New(gvk, kind, nil, nil, opts, nil)
+	require.NoError(t, err)
+
+	_, err = s.DeleteCollection(context.Background(), nil, nil, &metainternalversion.ListOptions{
+		FieldSelector: fields.OneTermEqualSelector("spec.foo", "bar"),
+	})
+	require.True(t, apierrors.IsBadRequest(err), "got %v", err)
+}
+
+func TestSelectableAttrsTreatsNullAsUnset(t *testing.T) {
+	obj := &unstructured.Unstructured{Object: map[string]any{
+		"metadata": map[string]any{"name": "a", "namespace": "default"},
+		"spec":     map[string]any{"foo": nil},
+	}}
+	_, flds, err := selectableAttrs([]string{"spec.foo"})(obj)
+	require.NoError(t, err)
+	require.NotContains(t, flds, "spec.foo")
 }

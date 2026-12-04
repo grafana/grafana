@@ -531,7 +531,8 @@ func SelectableFieldValues(tmp *unstructured.Unstructured, fields []string) map[
 		field := SelectableFieldPath(declared)
 		path := strings.Split(field, ".")
 		val, ok, err := unstructured.NestedFieldNoCopy(tmp.Object, path...)
-		if err != nil || !ok {
+		// An explicit null is the same as an absent value.
+		if err != nil || !ok || val == nil {
 			continue
 		}
 
