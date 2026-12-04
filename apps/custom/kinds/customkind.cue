@@ -8,7 +8,7 @@ customKindKind: {
 	pluralName:   "CustomKinds"
 	scope:        "Namespaced"
 	folderScoped: false
-	validation: operations: ["CREATE", "UPDATE"]
+	validation: operations: ["CREATE", "UPDATE", "DELETE"]
 }
 
 customKindv0alpha1: customKindKind & {
@@ -28,6 +28,10 @@ customKindv0alpha1: customKindKind & {
 			folderScoped?: bool
 			// versions the declared kind serves. Only v0alpha1 is supported for now.
 			versions: [...#KindVersion]
+			// admission declares the hooks the router sends to the plugin of the
+			// CustomAPI, for writes of the declared kind's objects. Only allowed when
+			// the CustomAPI has a plugin.
+			admission?: #KindAdmission
 		}
 	}
 }
@@ -38,3 +42,12 @@ customKindv0alpha1: customKindKind & {
 	// schema is the OpenAPI v3 schema of the declared kind's spec.
 	schema: {...}
 }
+
+#KindAdmission: {
+	// validation is the operations the plugin validates.
+	validation?: [...#AdmissionOperation]
+	// mutation is the operations the plugin mutates.
+	mutation?: [...#AdmissionOperation]
+}
+
+#AdmissionOperation: "CREATE" | "UPDATE" | "DELETE"

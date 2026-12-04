@@ -21,7 +21,10 @@ import (
 type fakeStore struct {
 	apis    map[resource.Identifier]*customv0alpha1.CustomAPI
 	kinds   []customv0alpha1.CustomKind
+	routes  []customv0alpha1.CustomRoute
 	listErr error
+	// caller is who the validator sees writing.
+	caller Caller
 }
 
 func (f *fakeStore) GetCustomAPI(_ context.Context, namespace, name string) (*customv0alpha1.CustomAPI, error) {
@@ -44,8 +47,21 @@ func (f *fakeStore) ListCustomKinds(_ context.Context, namespace string) ([]cust
 	return out, nil
 }
 
+func (f *fakeStore) ListCustomRoutes(_ context.Context, namespace string) ([]customv0alpha1.CustomRoute, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
+	var out []customv0alpha1.CustomRoute
+	for _, r := range f.routes {
+		if r.Namespace == namespace {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 func newValidator(store *fakeStore) *validator {
-	return &validator{store: store}
+	return &validator{store: store, caller: func(context.Context) Caller { return store.caller }}
 }
 
 func storeWithAPI(namespace, name string) *fakeStore {

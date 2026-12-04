@@ -64,25 +64,58 @@ func KindName(resource, api string) string {
 	return resource + "." + api
 }
 
-// Build joins apis and kinds into one manifest per CustomAPI that has at least one
-// kind, sorted by API group, with each manifest's kinds sorted by kind name.
+// API is a runtime API group as the router serves it: its manifest, and the
+// plugin the CustomAPI delegates to, if any.
+type API struct {
+	Manifest *app.ManifestData
+	// Plugin is the CustomAPI's spec.plugin: the plugin its kinds' admission
+	// hooks and its routes are sent to. Empty for an API served from storage alone.
+	Plugin string
+}
+
+// Definitions are a namespace's stored definitions.
+type Definitions struct {
+	APIs   []customv0alpha1.CustomAPI
+	Kinds  []customv0alpha1.CustomKind
+	Routes []customv0alpha1.CustomRoute
+}
+
+// Build joins apis and kinds into one manifest per CustomAPI that has at least
+// one kind, as BuildAPIs does for definitions without routes.
+func Build(apis []customv0alpha1.CustomAPI, kinds []customv0alpha1.CustomKind) ([]*app.ManifestData, []error) {
+	built, errs := BuildAPIs(Definitions{APIs: apis, Kinds: kinds})
+	out := make([]*app.ManifestData, len(built))
+	for i, api := range built {
+		out[i] = api.Manifest
+	}
+	return out, errs
+}
+
+// BuildAPIs joins the definitions into one API per CustomAPI that has at least
+// one kind or route, sorted by API group, with each manifest's kinds sorted by
+// kind name.
 //
 // Objects that can't be served are left out, and each is reported in the returned
-// errors: a CustomKind naming a missing CustomAPI, one whose kind another
-// CustomKind of its API already declares, and one that fails KindManifest.
-func Build(apis []customv0alpha1.CustomAPI, kinds []customv0alpha1.CustomKind) ([]*app.ManifestData, []error) {
+// errors: a CustomKind or CustomRoute naming a missing CustomAPI, a kind
+// another CustomKind of its API already declares, one that fails KindManifest,
+// one with admission hooks or a route on an API without a plugin, and a route
+// the router can't serve.
+func BuildAPIs(defs Definitions) ([]API, []error) {
 	type apiRef struct{ namespace, name string }
 	type apiManifest struct {
 		manifest *app.ManifestData
+		plugin   string
 		names    *kindNameRegistry
+		routes   []*customv0alpha1.CustomRoute
 	}
 
 	var errs []error
-	byAPI := make(map[apiRef]apiManifest, len(apis))
-	for i := range apis {
-		g := &apis[i]
-		byAPI[apiRef{g.Namespace, g.Name}] = apiManifest{
-			names: newKindNameRegistry(0),
+	byAPI := make(map[apiRef]*apiManifest, len(defs.APIs))
+	for i := range defs.APIs {
+		g := &defs.APIs[i]
+		byAPI[apiRef{g.Namespace, g.Name}] = &apiManifest{
+			names:  newKindNameRegistry(0),
+			plugin: apiPlugin(g),
 			manifest: &app.ManifestData{
 				AppName:          g.Name,
 				AppDisplayName:   cmp.Or(g.Spec.Title, g.Name),
@@ -95,9 +128,9 @@ func Build(apis []customv0alpha1.CustomAPI, kinds []customv0alpha1.CustomKind) (
 
 	// Sorted by namespace and name, so which of two duplicates wins doesn't depend
 	// on the input order.
-	sorted := make([]*customv0alpha1.CustomKind, len(kinds))
-	for i := range kinds {
-		sorted[i] = &kinds[i]
+	sorted := make([]*customv0alpha1.CustomKind, len(defs.Kinds))
+	for i := range defs.Kinds {
+		sorted[i] = &defs.Kinds[i]
 	}
 	slices.SortFunc(sorted, func(a, b *customv0alpha1.CustomKind) int {
 		return cmp.Or(cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.Name, b.Name))
@@ -115,6 +148,12 @@ func Build(apis []customv0alpha1.CustomAPI, kinds []customv0alpha1.CustomKind) (
 			errs = append(errs, fmt.Errorf("custom kind %s/%s: kind %q is already declared in %s", def.Namespace, def.Name, def.Spec.Kind, manifest.Group))
 			continue
 		}
+		// Without a plugin there is nothing to send the hooks to, and serving the
+		// kind without them would admit what they would refuse.
+		if hasAdmission(def) && api.plugin == "" {
+			errs = append(errs, fmt.Errorf("custom kind %s/%s: admission hooks need a custom API with a plugin", def.Namespace, def.Name))
+			continue
+		}
 		kind, err := KindManifest(def)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("custom kind %s/%s: %w", def.Namespace, def.Name, err))
@@ -127,17 +166,45 @@ func Build(apis []customv0alpha1.CustomAPI, kinds []customv0alpha1.CustomKind) (
 		version.Kinds = append(version.Kinds, kind)
 	}
 
-	manifests := make([]*app.ManifestData, 0, len(byAPI))
+	for i := range defs.Routes {
+		def := &defs.Routes[i]
+		api, ok := byAPI[apiRef{def.Namespace, def.Spec.Api}]
+		switch {
+		case !ok:
+			errs = append(errs, fmt.Errorf("custom route %s/%s: custom API %q not found", def.Namespace, def.Name, def.Spec.Api))
+		case api.plugin == "":
+			errs = append(errs, fmt.Errorf("custom route %s/%s: %w", def.Namespace, def.Name, ErrRouteNeedsPlugin))
+		default:
+			api.routes = append(api.routes, def)
+		}
+	}
+
+	apis := make([]API, 0, len(byAPI))
 	for _, api := range byAPI {
 		manifest := api.manifest
-		if len(manifest.Versions[0].Kinds) == 0 {
+		version := &manifest.Versions[0]
+		slices.SortFunc(version.Kinds, func(a, b app.ManifestVersionKind) int { return cmp.Compare(a.Kind, b.Kind) })
+		// After the kinds, since a route may be one of a kind's objects.
+		errs = append(errs, addRoutes(version, api.routes)...)
+		if len(version.Kinds) == 0 && len(version.OpenAPI.Paths) == 0 {
 			continue
 		}
-		slices.SortFunc(manifest.Versions[0].Kinds, func(a, b app.ManifestVersionKind) int { return cmp.Compare(a.Kind, b.Kind) })
-		manifests = append(manifests, manifest)
+		apis = append(apis, API{Manifest: manifest, Plugin: api.plugin})
 	}
-	slices.SortFunc(manifests, func(a, b *app.ManifestData) int { return cmp.Compare(a.Group, b.Group) })
-	return manifests, errs
+	slices.SortFunc(apis, func(a, b API) int { return cmp.Compare(a.Manifest.Group, b.Manifest.Group) })
+	return apis, errs
+}
+
+func apiPlugin(api *customv0alpha1.CustomAPI) string {
+	if api.Spec.Plugin == nil {
+		return ""
+	}
+	return *api.Spec.Plugin
+}
+
+func hasAdmission(def *customv0alpha1.CustomKind) bool {
+	a := def.Spec.Admission
+	return a != nil && (len(a.Validation) > 0 || len(a.Mutation) > 0)
 }
 
 // KindManifest is the manifest kind a CustomKind declares, at Version. It is
@@ -177,7 +244,31 @@ func KindManifest(def *customv0alpha1.CustomKind) (app.ManifestVersionKind, erro
 		Scope:        string(resource.NamespacedScope),
 		FolderScoped: &folderScoped,
 		Schema:       schema,
+		Admission:    kindAdmission(def.Spec.Admission),
 	}, nil
+}
+
+// kindAdmission is the admission capabilities a CustomKind declares, or nil
+// for none: a kind with capabilities needs a plugin to call.
+func kindAdmission(a *customv0alpha1.CustomKindKindAdmission) *app.AdmissionCapabilities {
+	if a == nil || (len(a.Validation) == 0 && len(a.Mutation) == 0) {
+		return nil
+	}
+	operations := func(ops []customv0alpha1.CustomKindAdmissionOperation) []app.AdmissionOperation {
+		out := make([]app.AdmissionOperation, len(ops))
+		for i, op := range ops {
+			out[i] = app.AdmissionOperation(op)
+		}
+		return out
+	}
+	caps := &app.AdmissionCapabilities{}
+	if len(a.Validation) > 0 {
+		caps.Validation = &app.ValidationCapability{Operations: operations(a.Validation)}
+	}
+	if len(a.Mutation) > 0 {
+		caps.Mutation = &app.MutationCapability{Operations: operations(a.Mutation)}
+	}
+	return caps
 }
 
 // reservedKinds are the kind names a manifest kind may not take: the API

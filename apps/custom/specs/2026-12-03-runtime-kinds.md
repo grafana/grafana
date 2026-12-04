@@ -97,8 +97,12 @@ There is no `spec.scope`: declared kinds are always namespaced.
 
 The POC's plugin owner needed a `_manifests` HTTP route, because the router can reach a plugin only
 through `CallRoute`. The router hosts this app, so it imports its manifest builder and reads
-the two kinds from unified storage. Namespace lookups use a request-driven TTL cache; watching definitions is a
+the definitions from unified storage. Namespace lookups use a request-driven TTL cache; watching definitions is a
 follow-up.
+
+A CustomAPI owned by a plugin (`spec.plugin`) can have admission hooks on its kinds, and CustomRoutes,
+which the router sends to that plugin. See
+[`pkg/router/specs/2026-12-04-custom-api-plugin-delegation.md`](../../../pkg/router/specs/2026-12-04-custom-api-plugin-delegation.md).
 
 ## Manifest builder (`apps/custom/pkg/manifests`)
 

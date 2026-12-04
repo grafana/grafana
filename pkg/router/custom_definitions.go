@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
+	"github.com/grafana/authlib/authn"
 	authzlib "github.com/grafana/authlib/authz"
 	authlibtypes "github.com/grafana/authlib/types"
 	"google.golang.org/grpc"
@@ -26,13 +28,14 @@ import (
 	customapp "github.com/grafana/grafana/apps/custom/pkg/app"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins"
+	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/services/authz/rbac"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
-// definitionsBackend serves custom.grafana.app itself, the CustomAPI and
-// CustomKind objects. The router hosts it rather than the embedded API server,
+// definitionsBackend serves custom.grafana.app itself, the CustomAPI,
+// CustomKind and CustomRoute objects. The router hosts it rather than the embedded API server,
 // so the definitions and the groups they declare are enabled together, by
 // custom_apis_enabled, and read the same storage.
 type definitionsBackend struct {
@@ -145,7 +148,7 @@ func newDefinitionsBackend(deps PluginDependencies) (*definitionsBackend, error)
 	}
 	a, err := customapp.New(app.Config{
 		ManifestData:   *manifest,
-		SpecificConfig: &customapp.Config{Store: storedDefinitions{client: deps.Unified}},
+		SpecificConfig: &customapp.Config{Store: storedDefinitions{client: deps.Unified}, Caller: definitionsCaller},
 	})
 	if err != nil {
 		return nil, err
@@ -168,6 +171,36 @@ func newDefinitionsBackend(deps PluginDependencies) (*definitionsBackend, error)
 	}
 	b.source = sourceCustomAPIs
 	return &definitionsBackend{PluginBackend: b}, nil
+}
+
+// definitionsCaller is who writes a definition, for the definitions app's rule
+// that only a CustomAPI's plugin writes it and its kinds and routes. The app
+// is called directly, so the request's context reaches it.
+func definitionsCaller(ctx context.Context) customapp.Caller {
+	requester, err := identity.GetRequester(ctx)
+	if err != nil || requester == nil {
+		return customapp.Caller{}
+	}
+	if identity.IsServiceIdentityAuth(requester) {
+		return customapp.Caller{Grafana: true}
+	}
+	return customapp.Caller{Plugin: pluginServiceIdentity(requester)}
+}
+
+// pluginServiceIdentity is the ID of the plugin requester is, when the plugin
+// calls as its own access policy: its token's service identity is
+// plugin:<id> (v3.LocalServiceIdentity). A plugin acting on behalf of a user
+// is that user, and is no plugin here.
+func pluginServiceIdentity(requester identity.Requester) string {
+	if !requester.IsIdentityType(authlibtypes.TypeAccessPolicy) {
+		return ""
+	}
+	for _, s := range requester.GetExtra()[authn.ServiceIdentityKey] {
+		if id, ok := strings.CutPrefix(s, v3.LocalServiceIdentity("")); ok && id != "" {
+			return id
+		}
+	}
+	return ""
 }
 
 // directAppClient calls an app in this process directly, as a plugin client
@@ -231,4 +264,12 @@ func (s storedDefinitions) ListCustomKinds(ctx context.Context, namespace string
 	}
 	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
 	return listStored[customv0alpha1.CustomKind](ctx, s.client, namespace, customv0alpha1.CustomKindKind())
+}
+
+func (s storedDefinitions) ListCustomRoutes(ctx context.Context, namespace string) ([]customv0alpha1.CustomRoute, error) {
+	if s.client == nil {
+		return nil, fmt.Errorf("no unified storage client")
+	}
+	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
+	return listStored[customv0alpha1.CustomRoute](ctx, s.client, namespace, customv0alpha1.CustomRouteKind())
 }

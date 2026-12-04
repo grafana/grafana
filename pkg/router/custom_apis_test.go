@@ -55,7 +55,10 @@ func newTestStoredCustomAPIs(t *testing.T, read func(context.Context, string) ([
 	t.Helper()
 	c, err := newStoredCustomAPIs(PluginDependencies{Unified: &resource.MockResourceClient{}}, time.Minute)
 	require.NoError(t, err)
-	c.read = read
+	c.read = func(ctx context.Context, namespace string) (manifests.Definitions, error) {
+		apis, kinds, err := read(ctx, namespace)
+		return manifests.Definitions{APIs: apis, Kinds: kinds}, err
+	}
 	return c
 }
 

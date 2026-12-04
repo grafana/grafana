@@ -16,6 +16,7 @@ import (
 	"github.com/grafana/dskit/services"
 	lru "github.com/hashicorp/golang-lru/v2"
 	"golang.org/x/sync/singleflight"
+	"google.golang.org/grpc"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -25,6 +26,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
 	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	"github.com/grafana/grafana-app-sdk/resource"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
@@ -52,9 +54,9 @@ const (
 	// customAPIsPageSize is the page size of the definitions read.
 	customAPIsPageSize = 500
 
-	// customAPIPluginID is the plugin ID every runtime group is served under.
-	// The groups have no plugin, and one ID keeps the plugin_id metric label
-	// bounded.
+	// customAPIPluginID is the plugin ID a runtime group without a plugin is
+	// served under, and the plugin_id every runtime group's requests are
+	// recorded under, which keeps the metric label bounded.
 	customAPIPluginID = "custom"
 )
 
@@ -68,7 +70,7 @@ type storedCustomAPIs struct {
 	now  func() time.Time
 	// read reads a namespace's definitions. It is readStoredDefinitions,
 	// replaced in tests.
-	read func(ctx context.Context, namespace string) ([]customv0alpha1.CustomAPI, []customv0alpha1.CustomKind, error)
+	read func(ctx context.Context, namespace string) (manifests.Definitions, error)
 
 	cache    *lru.Cache[string, *storedNamespace]
 	reads    singleflight.Group
@@ -174,19 +176,19 @@ func (c *storedCustomAPIs) refreshCached(ctx context.Context, namespace string, 
 
 // refresh reads namespace's definitions and caches its groups.
 func (c *storedCustomAPIs) refresh(ctx context.Context, namespace string) (*storedNamespace, error) {
-	apis, kinds, err := c.read(ctx, namespace)
+	defs, err := c.read(ctx, namespace)
 	if err != nil {
 		return nil, err
 	}
-	built, errs := manifests.Build(apis, kinds)
+	built, errs := manifests.BuildAPIs(defs)
 	for _, err := range errs {
-		logging.FromContext(ctx).Warn("router: skipping a custom kind", "namespace", namespace, "err", err)
+		logging.FromContext(ctx).Warn("router: skipping a custom kind or route", "namespace", namespace, "err", err)
 	}
 	entry := &storedNamespace{backends: make([]Backend, 0, len(built)), readAt: c.now()}
-	for _, manifest := range built {
-		backend, err := c.backend(manifest)
+	for _, api := range built {
+		backend, err := c.backend(api)
 		if err != nil {
-			logging.FromContext(ctx).Warn("router: skipping a custom API", "group", manifest.Group, "err", err)
+			logging.FromContext(ctx).Warn("router: skipping a custom API", "group", api.Manifest.Group, "err", err)
 			continue
 		}
 		entry.backends = append(entry.backends, backend)
@@ -198,49 +200,91 @@ func (c *storedCustomAPIs) refresh(ctx context.Context, namespace string) (*stor
 	return entry, nil
 }
 
-// noPluginClient is the client provider of a runtime group: it has no plugin
-// process, so only its storage-backed kinds are served.
+// noPluginClient is the client provider of a runtime group without a plugin:
+// only its storage-backed kinds are served.
 func noPluginClient(context.Context, string) (plugins.Client, appclientv3.Client, error) {
 	return nil, nil, nil
 }
 
+// unreachablePluginClient is the client provider of a runtime group whose
+// plugin this router can't reach. Its kinds are still served from storage,
+// but every admission hook and route fails, so no write skips its hooks.
+func unreachablePluginClient(_ context.Context, pluginID string) (plugins.Client, appclientv3.Client, error) {
+	return nil, unreachablePlugin{pluginID: pluginID}, nil
+}
+
+type unreachablePlugin struct{ pluginID string }
+
+var _ appclientv3.Client = unreachablePlugin{}
+
+func (p unreachablePlugin) err() error {
+	return apierrors.NewServiceUnavailable(fmt.Sprintf("plugin %q serves this custom API, and this router can't reach plugins yet", p.pluginID))
+}
+
+func (p unreachablePlugin) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+	return nil, p.err()
+}
+
+func (p unreachablePlugin) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+	return nil, p.err()
+}
+
+func (p unreachablePlugin) CallRoute(context.Context, *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+	return nil, p.err()
+}
+
 // backend builds the backend of one runtime group. Its key is derived from
-// the manifest, so it changes exactly when the group does.
-func (c *storedCustomAPIs) backend(manifest *app.ManifestData) (*customAPIBackend, error) {
-	key, err := json.Marshal(manifest)
+// the manifest and plugin, so it changes exactly when the group does.
+func (c *storedCustomAPIs) backend(api manifests.API) (*customAPIBackend, error) {
+	key, err := json.Marshal(api)
 	if err != nil {
 		return nil, err
 	}
 	// Runtime groups are not plugin groups, and their names are checked by
-	// the custom.grafana.app app's admission and by manifests.Build.
+	// the custom.grafana.app app's admission and by manifests.BuildAPIs.
 	deps := c.deps
 	if deps.Unified != nil {
 		deps.Unified = customAPIStore{ResourceClient: deps.Unified}
 	}
-	b, err := buildPluginBackend(customAPIPluginID, manifest, noPluginClient, deps, key, true)
+	clients := noPluginClient
+	pluginID := customAPIPluginID
+	if api.Plugin != "" {
+		// The plugin ID is the audience of the tokens its hooks and routes are
+		// called with.
+		pluginID, clients = api.Plugin, deps.CustomAPIDelegates
+		if clients == nil {
+			clients = unreachablePluginClient
+		}
+	}
+	b, err := buildPluginBackend(pluginID, api.Manifest, clients, deps, key, true)
 	if err != nil {
 		return nil, err
 	}
 	b.source = sourceCustomAPIs
-	return &customAPIBackend{PluginBackend: b, discovery: manifestDiscovery(manifest, b.Group())}, nil
+	b.metricsID = customAPIPluginID
+	return &customAPIBackend{PluginBackend: b, discovery: manifestDiscovery(api.Manifest, b.Group())}, nil
 }
 
-// readStoredDefinitions reads namespace's CustomAPIs and CustomKinds from
-// unified storage, as the router's service identity in that namespace.
-func (c *storedCustomAPIs) readStoredDefinitions(ctx context.Context, namespace string) ([]customv0alpha1.CustomAPI, []customv0alpha1.CustomKind, error) {
+// readStoredDefinitions reads namespace's CustomAPIs, CustomKinds and
+// CustomRoutes from unified storage, as the router's service identity in that
+// namespace.
+func (c *storedCustomAPIs) readStoredDefinitions(ctx context.Context, namespace string) (manifests.Definitions, error) {
+	var defs manifests.Definitions
 	if c.deps.Unified == nil {
-		return nil, nil, fmt.Errorf("no unified storage client")
+		return defs, fmt.Errorf("no unified storage client")
 	}
 	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
-	apis, err := listStored[customv0alpha1.CustomAPI](ctx, c.deps.Unified, namespace, customv0alpha1.CustomAPIKind())
-	if err != nil {
-		return nil, nil, err
+	var err error
+	if defs.APIs, err = listStored[customv0alpha1.CustomAPI](ctx, c.deps.Unified, namespace, customv0alpha1.CustomAPIKind()); err != nil {
+		return defs, err
 	}
-	kinds, err := listStored[customv0alpha1.CustomKind](ctx, c.deps.Unified, namespace, customv0alpha1.CustomKindKind())
-	if err != nil {
-		return nil, nil, err
+	if defs.Kinds, err = listStored[customv0alpha1.CustomKind](ctx, c.deps.Unified, namespace, customv0alpha1.CustomKindKind()); err != nil {
+		return defs, err
 	}
-	return apis, kinds, nil
+	if defs.Routes, err = listStored[customv0alpha1.CustomRoute](ctx, c.deps.Unified, namespace, customv0alpha1.CustomRouteKind()); err != nil {
+		return defs, err
+	}
+	return defs, nil
 }
 
 // listStored lists every object of kind in namespace.

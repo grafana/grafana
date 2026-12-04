@@ -23,6 +23,38 @@ func (CustomKindKindVersion) OpenAPIModelName() string {
 }
 
 // +k8s:openapi-gen=true
+type CustomKindKindAdmission struct {
+	// validation is the operations the plugin validates.
+	Validation []CustomKindAdmissionOperation `json:"validation,omitempty"`
+	// mutation is the operations the plugin mutates.
+	Mutation []CustomKindAdmissionOperation `json:"mutation,omitempty"`
+}
+
+// NewCustomKindKindAdmission creates a new CustomKindKindAdmission object.
+func NewCustomKindKindAdmission() *CustomKindKindAdmission {
+	return &CustomKindKindAdmission{}
+}
+
+// OpenAPIModelName returns the OpenAPI model name for CustomKindKindAdmission.
+func (CustomKindKindAdmission) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomKindKindAdmission"
+}
+
+// +k8s:openapi-gen=true
+type CustomKindAdmissionOperation string
+
+const (
+	CustomKindAdmissionOperationCREATE CustomKindAdmissionOperation = "CREATE"
+	CustomKindAdmissionOperationUPDATE CustomKindAdmissionOperation = "UPDATE"
+	CustomKindAdmissionOperationDELETE CustomKindAdmissionOperation = "DELETE"
+)
+
+// OpenAPIModelName returns the OpenAPI model name for CustomKindAdmissionOperation.
+func (CustomKindAdmissionOperation) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomKindAdmissionOperation"
+}
+
+// +k8s:openapi-gen=true
 type CustomKindSpec struct {
 	// api is the name of a CustomAPI in the same namespace.
 	// It is a DNS label of at most 15 characters. Fixed once created.
@@ -38,6 +70,10 @@ type CustomKindSpec struct {
 	FolderScoped *bool `json:"folderScoped,omitempty"`
 	// versions the declared kind serves. Only v0alpha1 is supported for now.
 	Versions []CustomKindKindVersion `json:"versions"`
+	// admission declares the hooks the router sends to the plugin of the
+	// CustomAPI, for writes of the declared kind's objects. Only allowed when
+	// the CustomAPI has a plugin.
+	Admission *CustomKindKindAdmission `json:"admission,omitempty"`
 }
 
 // NewCustomKindSpec creates a new CustomKindSpec object.

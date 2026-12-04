@@ -93,6 +93,10 @@ type PluginDependencies struct {
 	Tracer             tracing.Tracer             // needed for proxy (legacy)
 	Features           featuremgmt.FeatureToggles // needed for proxy (legacy)
 	Cfg                *setting.Cfg
+	// CustomAPIDelegates returns the clients of the plugin a CustomAPI
+	// delegates to, by plugin ID. It is nil where the router can't reach a
+	// plugin by its ID alone, as in the standalone router.
+	CustomAPIDelegates PluginClientProvider
 }
 
 type PluginLoaderDependencies struct {
