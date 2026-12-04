@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -234,7 +235,9 @@ func (v *validator) validateCustomKindDelete(ctx context.Context, old *customv0a
 	}
 	var used []string
 	for _, r := range routes {
-		if root, _, _ := strings.Cut(r.Spec.Path, "/"); root == old.Spec.Resource {
+		root, _, _ := strings.Cut(r.Spec.Path, "/")
+		// The route parser unescapes resource names before resolving subresources.
+		if root, err := url.PathUnescape(root); err == nil && root == old.Spec.Resource {
 			used = append(used, r.Name)
 		}
 	}

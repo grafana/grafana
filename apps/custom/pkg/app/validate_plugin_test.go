@@ -245,6 +245,23 @@ func TestValidateDeletesWithRoutes(t *testing.T) {
 	require.ErrorContains(t, err, "is used by custom routes count.inventory; delete them first")
 }
 
+func TestValidateCustomKindDeleteWithEscapedRoute(t *testing.T) {
+	for _, path := range []string{"widgets/{name}/count", "%77idgets/{name}/count", "widget%73/{name}/count"} {
+		t.Run(path, func(t *testing.T) {
+			store := pluginStore(Caller{Plugin: ownerPlugin})
+			widgets := kindDef("stacks-1", "inventory", "Widget", "widgets")
+			store.kinds = []customv0alpha1.CustomKind{*widgets}
+			route := routeDef("stacks-1", "inventory", "count", path)
+			v := newValidator(store)
+			require.NoError(t, v.validateCustomRoute(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionCreate, Object: route}))
+			store.routes = []customv0alpha1.CustomRoute{*route}
+
+			err := v.validateCustomKind(t.Context(), &app.AdmissionRequest{Action: resource.AdmissionActionDelete, OldObject: widgets})
+			require.ErrorContains(t, err, "has custom routes count.inventory; delete them first")
+		})
+	}
+}
+
 func TestValidateCustomKindCannotTakeARoutePath(t *testing.T) {
 	store := pluginStore(Caller{Plugin: ownerPlugin})
 	store.routes = []customv0alpha1.CustomRoute{*routeDef("stacks-1", "inventory", "summary", "summary")}

@@ -49,7 +49,11 @@ func (p *fakeDelegatePlugin) AdmissionReview(_ context.Context, req *pluginv3.Ad
 	p.mu.Unlock()
 
 	var obj map[string]any
-	if err := json.Unmarshal(req.GetObjectBytes(), &obj); err != nil {
+	raw := req.GetObjectBytes()
+	if req.GetOperation() == pluginv3.AdmissionReviewRequest_OPERATION_DELETE {
+		raw = req.GetOldObjectBytes()
+	}
+	if err := json.Unmarshal(raw, &obj); err != nil {
 		return nil, err
 	}
 	spec, _ := obj["spec"].(map[string]any)
@@ -103,7 +107,7 @@ func delegatedDefinitions(namespace string) manifests.Definitions {
 	widgets := testCustomKind(namespace, "inventory", "Widget", "widgets")
 	widgets.Spec.Versions[0].Schema["properties"].(map[string]any)["stamp"] = map[string]any{"type": "string"}
 	widgets.Spec.Admission = &customv0alpha1.CustomKindKindAdmission{
-		Validation: []customv0alpha1.CustomKindAdmissionOperation{customv0alpha1.CustomKindAdmissionOperationCREATE, customv0alpha1.CustomKindAdmissionOperationUPDATE},
+		Validation: []customv0alpha1.CustomKindAdmissionOperation{customv0alpha1.CustomKindAdmissionOperationCREATE, customv0alpha1.CustomKindAdmissionOperationUPDATE, customv0alpha1.CustomKindAdmissionOperationDELETE},
 		Mutation:   []customv0alpha1.CustomKindAdmissionOperation{customv0alpha1.CustomKindAdmissionOperationCREATE},
 	}
 	return manifests.Definitions{
@@ -192,6 +196,14 @@ func TestCustomAPIDelegatesHooksAndRoutesToItsPlugin(t *testing.T) {
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
 	require.Contains(t, rec.Body.String(), "the plugin refuses forbidden titles")
 
+	require.NoError(t, unstructured.SetNestedField(widget.Object, "forbidden", "spec", "title"))
+	rec = serveCustomAPI(t, group, editor, http.MethodPut, base+"widgets/first", widget.Object)
+	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), "the plugin refuses forbidden titles", "validation runs without a mutation hook on update")
+
+	rec = serveCustomAPI(t, group, editor, http.MethodDelete, base+"widgets/first", nil)
+	require.Equal(t, http.StatusOK, rec.Code, "delete reviews the old object, which the rejected update left unchanged: %s", rec.Body.String())
+
 	code, body := serveCustomAPIOverHTTP(t, group, editor, http.MethodGet, base+"summary")
 	require.Equal(t, http.StatusOK, code, body)
 	require.JSONEq(t, `{"plugin":"test-delegate-app","namespace":"stacks-1"}`, body)
@@ -202,6 +214,8 @@ func TestCustomAPIDelegatesHooksAndRoutesToItsPlugin(t *testing.T) {
 	require.Equal(t, []string{
 		"OPERATION_CREATE inventory.stacks-1.x.grafana.app/Widget",
 		"OPERATION_CREATE inventory.stacks-1.x.grafana.app/Widget",
+		"OPERATION_UPDATE inventory.stacks-1.x.grafana.app/Widget",
+		"OPERATION_DELETE inventory.stacks-1.x.grafana.app/Widget",
 	}, plugin.reviews)
 	require.Equal(t, []string{"GET summary"}, plugin.routes)
 }
