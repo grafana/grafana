@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/grafana/authlib/authz"
 	authlibtypes "github.com/grafana/authlib/types"
 	"github.com/grafana/dskit/services"
 	lru "github.com/hashicorp/golang-lru/v2"
@@ -31,6 +32,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/authz/rbac"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/util/errhttp"
@@ -354,6 +356,15 @@ func authorizeCustomAPI(req *http.Request, writeRole authlibtypes.RoleType) (boo
 		role = writeRole
 	default:
 		return false, fmt.Sprintf("verb %q is not supported", info.Verb)
+	}
+	// Token-authenticated calls must stay within the calling service's delegated
+	// grants before storage replaces the caller with the router's identity.
+	// Session-authenticated middleware calls have no access token to check.
+	if requester.GetAccessToken() != "" {
+		verb, ok := rbac.ActionVerb(info.Verb)
+		if !ok || !authz.CheckServicePermissions(requester, info.APIGroup, info.Resource, verb).Allowed {
+			return false, "the calling service lacks delegated permission for this action"
+		}
 	}
 	if requester.HasRole(role) {
 		return true, ""

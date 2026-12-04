@@ -313,12 +313,18 @@ adds them to the root discovery it merges from the stack.
   `custom.grafana.app:*` and `*.*.x.grafana.app:*`, in both its permissions and its delegated
   permissions. authlib must allow the `*.*.x.grafana.app` wildcard, which matches a two-segment
   prefix, `<name>.<namespace>`. Grafana, unified storage and the token signer each need that authlib
-  version.
+  version. The auth service and development signer must also use the two-label wildcard
+  matcher when intersecting token permissions; upgrading authlib alone does not update their
+  separate matching code.
 - **Definitions.** They are still authorized by RBAC, now through the AuthZ service, which reads the
   stack's roles from Grafana's database. A Grafana with `custom_apis_enabled` therefore declares
   `custom:reader` and `custom:writer` even when it doesn't serve the groups.
 - **Runtime groups.** They are still authorized by basic role. In the standalone router, the role
   comes from the access token's `role` claim on the user actor. Without it, users are refused.
+  Token-authenticated requests also need the calling service's delegated permission for the
+  group, resource and action before storage switches to the router's identity. The usual RBAC
+  verb mapping applies: list/watch use get, patch uses update, and deletecollection uses delete.
+  Session-authenticated middleware requests still use the basic-role check without a token grant.
   Cloud unified storage enforces RBAC on every group outside its exempt list, and no role grants
   the runtime groups' actions. So their API servers call storage as the router's own service
   identity, after the router's check (`customAPIStore`), and only in the caller's namespace. The
