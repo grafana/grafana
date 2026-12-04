@@ -13,7 +13,6 @@ import {
   type SceneObject,
   SceneDataTransformer,
   sceneGraph,
-  SceneGridLayout,
   SceneObjectBase,
   type SceneObjectRef,
   type SceneObjectState,
@@ -763,12 +762,11 @@ function setLayoutItemState(
     // Start repeat sizing from the live height so variable expansion does not move neighbours twice.
     layoutItem.setState({ ...state, height: layoutItem.state.height });
     layoutItem.handleEditChange();
-  } else if (layoutItem instanceof DashboardGridItem) {
-    const previousHeight = layoutItem.state.height ?? 0;
-    layoutItem.setState(state);
-    moveItemsBelow(layoutItem, (layoutItem.state.height ?? 0) - previousHeight);
   } else {
     layoutItem.setState(state);
+  }
+  if (layoutItem instanceof DashboardGridItem) {
+    sceneGraph.getLayout(layoutItem)?.forceRender();
   }
   if (libraryPanel && layoutItem instanceof AutoGridItem) {
     layoutItem.handleEditChange();
@@ -777,14 +775,6 @@ function setLayoutItemState(
     repeatedConditionalRendering?.forEach((group, index) => group.setTarget(repeatedPanels?.[index]));
   }
   restoreAdHocTransformations(layoutItem, adHocTransformations, baseline);
-}
-
-function moveItemsBelow(gridItem: DashboardGridItem, amount: number) {
-  const layout = sceneGraph.getLayout(gridItem);
-  if (amount !== 0 && layout instanceof SceneGridLayout) {
-    layout.adjustYPositions(gridItem.state.y ?? 0, amount);
-    layout.forceRender();
-  }
 }
 
 function getRestoredLayoutItemState(layoutItem: DashboardLayoutItem, snapshot: PanelLayoutSnapshot) {

@@ -721,6 +721,82 @@ describe('PanelEditor', () => {
       expect(undo).not.toHaveBeenCalled();
     });
 
+    it('leaves the panels below in place on undo and redo of a repeat that shrinks after going back', () => {
+      const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) =>
+          new DashboardGridItem({
+            body,
+            x: 0,
+            y: 0,
+            width: 12,
+            height: 24,
+            itemHeight: 8,
+            variableName: 'server',
+            repeatDirection: 'v',
+          })
+      );
+      const below = new DashboardGridItem({
+        body: new VizPanel({ key: 'panel-2', pluginId: HISTORY_VIZ, title: 'Below' }),
+        x: 0,
+        y: 24,
+        width: 12,
+        height: 8,
+      });
+      const grid = layoutItem.parent;
+      if (!(grid instanceof SceneGridLayout)) {
+        throw new Error('Expected a grid layout');
+      }
+      grid.setState({ children: [...grid.state.children, below] });
+      openEditor();
+      layoutItem.setRepeatDirection('h');
+      panel.setState({ title: 'CPU edited' });
+      backToDashboard();
+      expect([layoutItem.state.height, below.state.y]).toEqual([8, 24]);
+      const { sidebar } = dashboard.state;
+
+      const steps: Array<[number | undefined, number | undefined]> = [];
+      for (let cycle = 0; cycle < 2; cycle++) {
+        sidebar.undoAction();
+        steps.push([layoutItem.state.height, below.state.y]);
+        sidebar.redoAction();
+        steps.push([layoutItem.state.height, below.state.y]);
+      }
+
+      expect(steps).toEqual([
+        [24, 24],
+        [8, 24],
+        [24, 24],
+        [8, 24],
+      ]);
+    });
+
+    it('re-renders the grid on undo and redo so it lays out the restored size', () => {
+      const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) =>
+          new DashboardGridItem({
+            body,
+            x: 0,
+            y: 0,
+            width: 12,
+            height: 24,
+            itemHeight: 8,
+            variableName: 'server',
+            repeatDirection: 'v',
+          })
+      );
+      openEditor();
+      layoutItem.setRepeatDirection('h');
+      panel.setState({ title: 'CPU edited' });
+      backToDashboard();
+      const forceRender = jest.spyOn(layoutItem.parent!, 'forceRender');
+
+      dashboard.state.sidebar.undoAction();
+      const afterUndo = forceRender.mock.calls.length;
+      dashboard.state.sidebar.redoAction();
+
+      expect([afterUndo, forceRender.mock.calls.length]).toEqual([1, 2]);
+    });
+
     it('redoes a repeat direction changed in the editor at the size it had after going back', () => {
       const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
         (body) => new DashboardGridItem({ body, x: 0, y: 0, width: 12, height: 8 })
@@ -758,7 +834,7 @@ describe('PanelEditor', () => {
     it.each([
       { name: 'grows in the editor', initialDirection: 'v' as const },
       { name: 'grows after going back', initialDirection: undefined },
-    ])('moves the panels below along with a repeat that $name on undo and redo', ({ initialDirection }) => {
+    ])('leaves the panels below in place on undo and redo of a repeat that $name', ({ initialDirection }) => {
       const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(
         (body) =>
           new DashboardGridItem({
@@ -800,9 +876,9 @@ describe('PanelEditor', () => {
       }
 
       expect(steps).toEqual([
-        [8, 8],
+        [8, 24],
         [24, 24],
-        [8, 8],
+        [8, 24],
         [24, 24],
       ]);
     });
