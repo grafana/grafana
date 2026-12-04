@@ -309,8 +309,10 @@ func TestRequestConfigMiddleware(t *testing.T) {
 		assert.Equal(t, http.StatusOK, recorder.Code)
 		assert.True(t, mockSettingsService.called)
 
-		require.Len(t, mockSettingsService.capturedSelector.MatchExpressions, 2)
-		sourceFilter := mockSettingsService.capturedSelector.MatchExpressions[1]
+		require.Len(t, mockSettingsService.capturedSelectors, 1)
+		require.Len(t, mockSettingsService.capturedSelectors[0].MatchExpressions, 2)
+		assert.Equal(t, []string{"security", "analytics", "meticulous"}, mockSettingsService.capturedSelectors[0].MatchExpressions[0].Values)
+		sourceFilter := mockSettingsService.capturedSelectors[0].MatchExpressions[1]
 		assert.Equal(t, "source", sourceFilter.Key)
 		assert.Equal(t, metav1.LabelSelectorOpIn, sourceFilter.Operator)
 		assert.Equal(t, []string{"us"}, sourceFilter.Values)
@@ -407,15 +409,19 @@ func TestRequestConfigMiddleware(t *testing.T) {
 
 // mockSettingsService is a simple mock for testing
 type mockSettingsService struct {
-	called           bool
-	capturedSelector metav1.LabelSelector
-	settings         []*settingservice.Setting
-	err              error
+	called            bool
+	capturedSelectors []metav1.LabelSelector
+	listAsIni         func(context.Context, metav1.LabelSelector) (*ini.File, error)
+	settings          []*settingservice.Setting
+	err               error
 }
 
 func (m *mockSettingsService) ListAsIni(ctx context.Context, selector metav1.LabelSelector) (*ini.File, error) {
 	m.called = true
-	m.capturedSelector = selector
+	m.capturedSelectors = append(m.capturedSelectors, selector)
+	if m.listAsIni != nil {
+		return m.listAsIni(ctx, selector)
+	}
 	if m.err != nil {
 		return nil, m.err
 	}

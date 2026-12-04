@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"slices"
 
 	"github.com/open-feature/go-sdk/openfeature"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -83,7 +84,7 @@ func RequestConfigMiddleware(cfg *setting.Cfg, license licensing.Licensing, sett
 						MatchExpressions: []metav1.LabelSelectorRequirement{{
 							Key:      "section",
 							Operator: metav1.LabelSelectorOpIn,
-							Values:   []string{"security", "analytics"},
+							Values:   []string{"security", "analytics", "meticulous"},
 						}, {
 							Key:      "source",
 							Operator: metav1.LabelSelectorOpIn,
@@ -101,7 +102,13 @@ func RequestConfigMiddleware(cfg *setting.Cfg, license licensing.Licensing, sett
 						// Merge tenant overrides with base config
 						requestConfig.ApplyOverrides(settings, logger, fullFrontendSettingsEnabled)
 					}
+
 				}
+			}
+
+			// Shared services require a process-level approval that tenant overrides cannot change.
+			if settingsService != nil && (request.NamespaceValue(ctx) == "" || !slices.Contains(cfg.Meticulous.AllowedNamespaces, request.NamespaceValue(ctx))) {
+				requestConfig.Meticulous.Enabled = false
 			}
 
 			// Store config in context for other middleware/handlers to use

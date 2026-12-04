@@ -878,6 +878,42 @@ Set to `false` to remove all feedback links from the UI. Default is `true`.
 
 <hr />
 
+### `[meticulous]`
+
+Configure Meticulous session recording in the frontend service. Recording is disabled by default.
+Apply these settings to the process serving frontend HTML and restart it after changes.
+
+{{< admonition type="warning" >}}
+Use only synthetic, non-sensitive test data when enabling recording. Recordings are uploaded to Meticulous and can include network requests, responses, and credentials. You and your team are responsible for ensuring the instance and connected data sources contain no customer or sensitive data.
+{{< /admonition >}}
+
+#### `enabled`
+
+Set to `true` to enable recording. Default is `false`. A non-empty `recording_token` is also required.
+Override with `GF_METICULOUS_ENABLED`.
+
+#### `production`
+
+Controls the recorder's production-environment behavior. Default is `true`.
+This setting doesn't control whether recording is enabled or make sensitive data safe to record.
+Override with `GF_METICULOUS_PRODUCTION`.
+
+#### `recording_token`
+
+The Meticulous project's browser-visible recording token, not its secret API token. Default is empty.
+Override with `GF_METICULOUS_RECORDING_TOKEN`.
+This replaces `[analytics] meticulous_ai_recording_token`.
+
+#### `allowed_namespaces`
+
+A space-separated list of tenant namespaces approved for recording in shared frontend services. Empty by default, which disables recording when a settings service is configured. Configure this in the frontend process; tenant overrides cannot change it. Override with `GF_METICULOUS_ALLOWED_NAMESPACES`.
+
+When a settings service is configured, the frontend service applies stored per-tenant overrides from unified storage (`source: us`). Recording also requires an approved namespace, `enabled = true`, and a non-empty token. Missing or unapproved namespaces cannot record. Keep `enabled = false` in shared process configuration and enable recording only through the intended tenant's stored overrides. If fetching overrides fails, process settings apply subject to the namespace allowlist.
+
+Without a settings service, local INI or environment settings apply and the namespace allowlist is not required.
+
+<hr />
+
 ### `[security]`
 
 #### `disable_initial_admin_creation`
