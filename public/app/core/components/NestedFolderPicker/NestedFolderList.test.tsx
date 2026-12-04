@@ -106,6 +106,17 @@ describe('NestedFolderList', () => {
     expect(screen.queryByTestId('icon-exchange-alt')).not.toBeInTheDocument();
   });
 
+  it('shows the plain badge on a plugin folder whose plugin does not allow edits', () => {
+    const item = { kind: 'folder' as const, uid: 'app-root', title: 'App root', managedBy: ManagerKind.Plugin };
+    renderList({
+      items: [{ ...PROVISIONED_FOLDER, item: { ...item, managerId: 'my-app', managerAllowsEdits: false } }],
+      canEdit: true,
+    });
+
+    expect(screen.getByTestId('icon-exchange-alt')).toBeInTheDocument();
+    expect(screen.queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
+  });
+
   describe('nested plugin-managed browse row', () => {
     const pluginFolder: DashboardsTreeItem<DashboardViewItem> = {
       ...NESTED_PROVISIONED_FOLDER,

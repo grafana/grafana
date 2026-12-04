@@ -106,5 +106,4 @@ interface NotificationActionData {
 }
 
 export type RestoreNotificationData =
-  | { kind: 'action'; data: NotificationActionData }
-  | { kind: 'event'; data: NotificationEventData };
+  { kind: 'action'; data: NotificationActionData } | { kind: 'event'; data: NotificationEventData };
