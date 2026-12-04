@@ -8,8 +8,8 @@ type Props = StandardEditorProps<number, SliderFieldConfigSettings>;
 export const SliderValueEditor = ({ value, onChange, item, id }: Props) => {
   // Settings
   const { settings } = item;
-  const min = settings?.min || 0;
-  const max = settings?.max || 100;
+  const min = settings?.min ?? 0;
+  const max = settings?.max ?? 100;
   const step = settings?.step;
   const marks = settings?.marks || { [min]: min, [max]: max };
   const included = settings?.included;
