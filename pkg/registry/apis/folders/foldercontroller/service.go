@@ -7,6 +7,7 @@ import (
 	"context"
 
 	claims "github.com/grafana/authlib/types"
+	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/prometheus/client_golang/prometheus"
 	"google.golang.org/grpc"
 	clientrest "k8s.io/client-go/rest"
@@ -42,7 +43,6 @@ type Service struct {
 // and by disable_controllers. The builder orders it after the folder API is registered.
 func ProvideService(
 	cfg *setting.Cfg,
-	features featuremgmt.FeatureToggles,
 	_ *folders.FolderAPIBuilder,
 	restConfigProvider apiserver.RestConfigProvider,
 	subscriber nats.Subscriber,
@@ -51,8 +51,10 @@ func ProvideService(
 	unified resource.ResourceClient,
 	sqlStore db.DB,
 ) *Service {
+	// Evaluated like the delete API does, so the controller starts whenever finalizers can be stamped.
 	// Only the startup value counts; a later change needs a restart.
-	asyncCascadeDelete := features.IsEnabledGlobally(featuremgmt.FlagFolderAsyncCascadeDeleteThroughController) //nolint:staticcheck
+	ctx := context.Background()
+	asyncCascadeDelete := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, false, openfeature.TransactionContext(ctx))
 	opts := inprocess.Options{
 		Tracer:     tracer,
 		Subscriber: subscriber,
