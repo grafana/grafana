@@ -17,19 +17,53 @@ export interface APIGroupInfo {
   readonly preferredVersion: string;
 }
 
-export interface GroupVersionForDiscovery {
-  version: string;
+/**
+ * An app-sdk `apps.grafana.app/v1alpha2` AppManifest, as returned by {@link getAppManifests}. Only the
+ * fields callers read.
+ *
+ * @alpha
+ */
+export interface AppManifest {
+  readonly spec: AppManifestSpec;
 }
 
-/** The Kubernetes `APIGroup`, served by `GET /apis/<group>/`. Only the fields discovery reads. */
-export interface K8sAPIGroup {
-  name: string;
-  /** `null` when empty, because Go writes an empty list that way. */
-  versions: GroupVersionForDiscovery[] | null;
-  preferredVersion?: GroupVersionForDiscovery;
+/** @alpha */
+export interface AppManifestSpec {
+  readonly appName: string;
+  readonly group: string;
+  readonly versions: readonly AppManifestVersion[];
 }
 
-/** The Kubernetes `APIGroupList`, served by `GET /apis`. */
-export interface K8sAPIGroupList {
-  groups: K8sAPIGroup[];
+/** @alpha */
+export interface AppManifestVersion {
+  readonly name: string;
+  readonly kinds: readonly AppManifestKind[];
+}
+
+/** @alpha */
+export interface AppManifestKind {
+  readonly kind: string;
+  readonly plural?: string;
+  readonly resource?: string;
+  readonly scope: 'Namespaced' | 'Cluster';
+  readonly folderScoped?: boolean;
+  readonly extensions?: { readonly ui?: AppManifestKindUI };
+}
+
+/**
+ * How user interfaces show a kind, from the kind's `extensions.ui` in the manifest.
+ *
+ * @alpha
+ */
+export interface AppManifestKindUI {
+  /** A Grafana UI icon name. */
+  readonly icon?: string;
+  /** Path of the page of one object, with `{name}` in place of its name. */
+  readonly route?: string;
+  /** Path of the page that creates an object of the kind. */
+  readonly createRoute?: string;
+  /** English name as it reads inside a sentence. */
+  readonly label?: string;
+  /** The plural of `label`. */
+  readonly labelPlural?: string;
 }
