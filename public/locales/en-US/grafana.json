@@ -16514,6 +16514,7 @@
       "min-interval": "Min interval",
       "min-interval-tooltip": "A lower limit for the interval. Recommended to be set to write frequency, for example 1m if your data is written every minute.",
       "no-limit": "No limit",
+      "region-label": "Query options",
       "relative-time": "Relative time",
       "relative-time-tooltip": "Overrides the relative time range for individual panels. For example, to configure the Last 5 minutes use now-5m.",
       "time-range-max-data-points": "Time range / max data points",

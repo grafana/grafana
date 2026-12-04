@@ -135,6 +135,8 @@ export const CONTENT_SIDE_BAR = {
   width: 500,
 } as const;
 
+export const QUERY_OPTIONS_SIDEBAR_ID = 'query-editor-next-query-options';
+
 export interface QueryOptionFieldConfig {
   getTooltip: () => string;
   getLabel: () => string;
