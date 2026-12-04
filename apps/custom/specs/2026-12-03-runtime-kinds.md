@@ -100,7 +100,7 @@ through `CallRoute`. The router hosts this app, so it imports its manifest build
 the definitions from unified storage. Namespace lookups use a request-driven TTL cache; watching definitions is a
 follow-up.
 
-A CustomAPI owned by a plugin (`spec.plugin`) can have admission hooks on its kinds, and CustomPaths,
+A CustomAPI owned by a plugin (`spec.plugin`) can have admission hooks on its kinds, and CustomRoutes,
 which the router sends to that plugin. See
 [`2026-12-04-plugin-delegation.md`](2026-12-04-plugin-delegation.md).
 

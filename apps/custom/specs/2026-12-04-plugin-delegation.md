@@ -15,108 +15,103 @@ A plugin can now own a CustomAPI. The router then sends the API's admission hook
 
 ## Model
 
-| Object             | Fields                                                                        | Meaning                                                                                                                 |
-| ------------------ | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `CustomAPI`        | `spec.plugin`                                                                 | The ID of the plugin that owns the API. Fixed once created.                                                             |
-| `CustomKind`       | `spec.admission.validation`, `spec.admission.mutation`                        | The operations (`CREATE`, `UPDATE`, `DELETE`) the plugin validates or mutates for the kind's objects.                   |
-| `CustomPath`       | `spec.api`, `spec.version`, `spec.path`, `spec.openapi`                       | One version-relative path with an OpenAPI Path Item containing all of its methods. Named `<api>.<version>.<path-name>`. |
-| `CustomComponents` | `spec.api`, `spec.version`, `spec.schemas`, `spec.responses`, `spec.examples` | One bundle of reusable OpenAPI components per API version. Named `<api>.<version>`.                                     |
+| Object         | Fields                                                      | Meaning                                                                                                                                                 |
+| -------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CustomAPI`    | `spec.plugin`                                               | The ID of the plugin that owns the API. Fixed once created.                                                                                             |
+| `CustomKind`   | `spec.admission.validation`, `spec.admission.mutation`      | The operations (`CREATE`, `UPDATE`, `DELETE`) the plugin validates or mutates for the kind's objects.                                                   |
+| `CustomRoutes` | `spec.api`, `spec.version`, `spec.paths`, `spec.components` | All the routes of one API version, in the shape of an app manifest version's `openapi` section (`app.ManifestVersionOpenAPI`). Named `<api>.<version>`. |
 
-`path-name` is a DNS label of at most 31 characters, such as `widget-count`. It is a stable
-identifier, not an encoding of the URL. `spec.path` holds the actual URL template, relative
-to the version root, and must start with `/namespaces/{namespace}/`. Only one CustomPath
-may declare a given URL in an API version; declare multiple HTTP methods together under
-`spec.openapi`. The API, version and URL are immutable, while the Path Item can be updated.
-Both CustomPath and CustomComponents currently accept only `v0alpha1`, the runtime version
-served by CustomKind.
+A version has one CustomRoutes, so the router and admission read an API's routes by name rather than
+by listing. `spec.api` and `spec.version` are fixed once created; the paths and components can be
+updated. Only `v0alpha1`, the runtime version CustomKind serves, is accepted.
 
-For example, these definitions publish two methods and reusable response data:
+`spec.paths` maps each path, relative to the version root, to an OpenAPI 3.0 Path Item with all of
+its methods. Every path must start with `/namespaces/{namespace}/`; `<resource>/{name}/<subresource>`
+under it is a subresource of one of the API's kinds. `spec.components` holds the reusable schemas,
+responses and examples the paths reference.
+
+For example, this publishes two methods and reusable response data:
 
 ```yaml
 apiVersion: custom.grafana.app/v0alpha1
-kind: CustomComponents
+kind: CustomRoutes
 metadata:
   name: inventory.v0alpha1
 spec:
   api: inventory
   version: v0alpha1
-  schemas:
-    Count:
-      type: object
-      properties:
-        count:
-          type: integer
-  responses:
-    CountResponse:
-      description: The widget count
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Count'
-          examples:
-            sample:
-              $ref: '#/components/examples/CountExample'
-  examples:
-    CountExample:
-      value:
-        count: 3
----
-apiVersion: custom.grafana.app/v0alpha1
-kind: CustomPath
-metadata:
-  name: inventory.v0alpha1.widget-count
-spec:
-  api: inventory
-  version: v0alpha1
-  path: /namespaces/{namespace}/widgets/{name}/count
-  openapi:
-    get:
-      operationId: getWidgetCount
-      responses:
-        '200':
-          $ref: '#/components/responses/CountResponse'
-    post:
-      operationId: setWidgetCount
-      requestBody:
-        required: true
+  paths:
+    /namespaces/{namespace}/widgets/{name}/count:
+      get:
+        operationId: getWidgetCount
+        responses:
+          '200':
+            $ref: '#/components/responses/CountResponse'
+      post:
+        operationId: setWidgetCount
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Count'
+        responses:
+          '200':
+            $ref: '#/components/responses/CountResponse'
+  components:
+    schemas:
+      Count:
+        type: object
+        properties:
+          count:
+            type: integer
+    responses:
+      CountResponse:
+        description: The widget count
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Count'
-      responses:
-        '200':
-          $ref: '#/components/responses/CountResponse'
+            examples:
+              sample:
+                $ref: '#/components/examples/CountExample'
+    examples:
+      CountExample:
+        value:
+          count: 3
 ```
 
-CustomPath replaces the earlier CustomRoute model. Request bodies, responses, parameters,
-and operation extensions use the SDK's OpenAPI representation. TRACE, OPTIONS and proxy
-operations are refused because the runtime API does not serve them. Long-running operation
-extensions are supported. Declared access checks (`x-grafana-declared-authz-*`) are refused:
-a runtime group has no RBAC roles yet, so a check would refuse every caller. Requests are
-authorized by basic role instead. Components may also be attached to an API
-without a plugin. Component references are preserved without resolving them during admission,
-so paths and components can be written in either order; authors must keep references valid.
+CustomRoutes replaces the earlier CustomRoute, and the CustomPath and CustomComponents kinds that
+followed it. Request bodies, responses, parameters, and operation extensions use the SDK's OpenAPI
+representation.
+
+- TRACE, OPTIONS and proxy operations are refused, because the runtime API does not serve them.
+- Long-running operation extensions are supported.
+- Declared access checks (`x-grafana-declared-authz-*`) are refused: a runtime group has no RBAC
+  roles yet, so a check would refuse every caller. Requests are authorized by basic role instead.
+- Component references aren't resolved at admission; authors must keep them valid.
 
 `manifests.BuildAPIs` builds each runtime group's manifest from the stored definitions, along with the API's plugin ID:
 
 - Kind admission becomes the kind's `Admission` capabilities.
-- Each CustomPath becomes a path in the version's `openapi.paths`, preserving its Path Item.
-- Each CustomComponents supplies that version's `openapi.components` schemas, responses and examples.
-- Routes are checked by the same app-sdk `routes` rules the router serves them by.
+- The CustomRoutes named for the version becomes the version's `openapi` section, preserving each Path Item.
+- Paths are checked by the same app-sdk `routes` rules the router serves them by. Admission refuses the
+  whole object if any path can't be served; `BuildAPIs` leaves out only that path, so the API's other
+  routes still serve.
 
 ## Ownership
 
 The definitions app's admission enforces the following rules.
 
-**Who owns an API.** Only the owning plugin may write a CustomAPI with a `spec.plugin`, or its CustomKinds, CustomPaths and CustomComponents. That covers create, update and delete. Anyone else gets a 403, whatever their role.
+**Who owns an API.** Only the owning plugin may write a CustomAPI with a `spec.plugin`, or its CustomKinds and CustomRoutes. That covers create, update and delete. Anyone else gets a 403, whatever their role.
 
 **Who counts as the plugin.** A caller is the plugin when it calls as its own access policy, with a token whose service identity is `plugin:<id>`. That is the identity the plugin token exchange gives a plugin (`v3.LocalServiceIdentity`). A plugin acting on behalf of a user is that user, so it is not the owner. Grafana's own service identity may write any definition, for cleanup.
 
 **`spec.plugin` can't change.** It can't be added, removed or changed after creation. So an API can't lose the plugin its hooks and routes depend on.
 
-**An API without a plugin has nowhere to send hooks or routes.** For such an API, a CustomPath is refused for every caller, and so is a CustomKind with admission. If one is stored anyway, `BuildAPIs` skips it, so the router never serves a kind without its hooks.
+**An API without a plugin has nowhere to send hooks or routes.** For such an API, a CustomRoutes is refused for every caller, and so is a CustomKind with admission. If one is stored anyway, `BuildAPIs` skips it, so the router never serves a kind without its hooks.
 
-**Delete order.** A CustomAPI can't be deleted while kinds, paths or component bundles name it. A CustomKind can't be deleted while one of its subresource routes exists.
+**Delete order.** A CustomAPI can't be deleted while kinds or a CustomRoutes name it. A CustomKind can't be deleted while a route is one of its subresources.
 
 The router's `definitionsCaller` identifies the caller, and `pluginServiceIdentity` reads the plugin ID. Both stay in the router, which is in the same module as `pkg/apimachinery`, rather than in `apps/custom`.
 

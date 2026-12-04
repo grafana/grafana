@@ -17,6 +17,8 @@ import (
 	lru "github.com/hashicorp/golang-lru/v2"
 	"golang.org/x/sync/singleflight"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -272,7 +274,7 @@ func (c *storedCustomAPIs) backend(api manifests.API) (*customAPIBackend, error)
 }
 
 // readStoredDefinitions reads namespace's CustomAPIs, CustomKinds and
-// CustomPaths and CustomComponents from unified storage, as the router's service identity in that
+// CustomRoutes from unified storage, as the router's service identity in that
 // namespace.
 func (c *storedCustomAPIs) readStoredDefinitions(ctx context.Context, namespace string) (manifests.Definitions, error) {
 	var defs manifests.Definitions
@@ -287,13 +289,38 @@ func (c *storedCustomAPIs) readStoredDefinitions(ctx context.Context, namespace 
 	if defs.Kinds, err = listStored[customv0alpha1.CustomKind](ctx, c.deps.Unified, namespace, customv0alpha1.CustomKindKind()); err != nil {
 		return defs, err
 	}
-	if defs.Paths, err = listStored[customv0alpha1.CustomPath](ctx, c.deps.Unified, namespace, customv0alpha1.CustomPathKind()); err != nil {
-		return defs, err
-	}
-	if defs.Components, err = listStored[customv0alpha1.CustomComponents](ctx, c.deps.Unified, namespace, customv0alpha1.CustomComponentsKind()); err != nil {
+	if defs.Routes, err = listStored[customv0alpha1.CustomRoutes](ctx, c.deps.Unified, namespace, customv0alpha1.CustomRoutesKind()); err != nil {
 		return defs, err
 	}
 	return defs, nil
+}
+
+// getStored reads the definition name in namespace, as the router's service
+// identity in that namespace. It returns an error apierrors.IsNotFound reports
+// when there is none.
+func getStored[T any](ctx context.Context, client resourcepb.ResourceStoreClient, namespace, name string, kind resource.Kind) (*T, error) {
+	if client == nil {
+		return nil, fmt.Errorf("no unified storage client")
+	}
+	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
+	key := &resourcepb.ResourceKey{
+		Namespace: namespace,
+		Group:     kind.Group(),
+		Resource:  kind.Plural(),
+		Name:      name,
+	}
+	res, err := client.Read(ctx, &resourcepb.ReadRequest{Key: key})
+	if err != nil {
+		if status.Code(err) == codes.NotFound {
+			return nil, apierrors.NewNotFound(schema.GroupResource{Group: key.Group, Resource: key.Resource}, name)
+		}
+		return nil, fmt.Errorf("reading %s %s in %s: %w", kind.Kind(), name, namespace, err)
+	}
+	var obj T
+	if err := json.Unmarshal(res.Value, &obj); err != nil {
+		return nil, fmt.Errorf("decoding %s %s in %s: %w", kind.Kind(), name, namespace, err)
+	}
+	return &obj, nil
 }
 
 // listStored lists every object of kind in namespace.

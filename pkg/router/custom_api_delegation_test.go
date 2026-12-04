@@ -116,11 +116,13 @@ func delegatedDefinitions(namespace string) manifests.Definitions {
 	return manifests.Definitions{
 		APIs:  []customv0alpha1.CustomAPI{api},
 		Kinds: []customv0alpha1.CustomKind{widgets},
-		Paths: []customv0alpha1.CustomPath{{
-			ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: manifests.PathName("inventory", manifests.Version, "summary")},
-			Spec: customv0alpha1.CustomPathSpec{
-				Api: "inventory", Version: manifests.Version, Path: manifests.NamespacePathPrefix + "summary",
-				Openapi: map[string]any{"get": map[string]any{"responses": map[string]any{"200": map[string]any{"description": "OK"}}}},
+		Routes: []customv0alpha1.CustomRoutes{{
+			ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: manifests.RoutesName("inventory", manifests.Version)},
+			Spec: customv0alpha1.CustomRoutesSpec{
+				Api: "inventory", Version: manifests.Version,
+				Paths: map[string]any{manifests.NamespacePathPrefix + "summary": map[string]any{
+					"get": map[string]any{"responses": map[string]any{"200": map[string]any{"description": "OK"}}},
+				}},
 			},
 		}},
 	}

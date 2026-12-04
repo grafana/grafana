@@ -35,7 +35,7 @@ import (
 )
 
 // definitionsBackend serves custom.grafana.app itself, the CustomAPI,
-// CustomKind, CustomPath and CustomComponents objects. The router hosts it rather than the embedded API server,
+// CustomKind and CustomRoutes objects. The router hosts it rather than the embedded API server,
 // so the definitions and the groups they declare are enabled together, by
 // custom_apis_enabled, and read the same storage.
 type definitionsBackend struct {
@@ -234,28 +234,11 @@ type storedDefinitions struct {
 var _ customapp.Store = storedDefinitions{}
 
 func (s storedDefinitions) GetCustomAPI(ctx context.Context, namespace, name string) (*customv0alpha1.CustomAPI, error) {
-	if s.client == nil {
-		return nil, fmt.Errorf("no unified storage client")
-	}
-	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
-	key := &resourcepb.ResourceKey{
-		Namespace: namespace,
-		Group:     customv0alpha1.APIGroup,
-		Resource:  customv0alpha1.CustomAPIKind().Plural(),
-		Name:      name,
-	}
-	res, err := s.client.Read(ctx, &resourcepb.ReadRequest{Key: key})
-	if err != nil {
-		if status.Code(err) == codes.NotFound {
-			return nil, apierrors.NewNotFound(schema.GroupResource{Group: key.Group, Resource: key.Resource}, name)
-		}
-		return nil, fmt.Errorf("reading custom API %s in %s: %w", name, namespace, err)
-	}
-	var obj customv0alpha1.CustomAPI
-	if err := json.Unmarshal(res.Value, &obj); err != nil {
-		return nil, fmt.Errorf("decoding custom API %s in %s: %w", name, namespace, err)
-	}
-	return &obj, nil
+	return getStored[customv0alpha1.CustomAPI](ctx, s.client, namespace, name, customv0alpha1.CustomAPIKind())
+}
+
+func (s storedDefinitions) GetCustomRoutes(ctx context.Context, namespace, name string) (*customv0alpha1.CustomRoutes, error) {
+	return getStored[customv0alpha1.CustomRoutes](ctx, s.client, namespace, name, customv0alpha1.CustomRoutesKind())
 }
 
 func (s storedDefinitions) ListCustomKinds(ctx context.Context, namespace string) ([]customv0alpha1.CustomKind, error) {
@@ -264,20 +247,4 @@ func (s storedDefinitions) ListCustomKinds(ctx context.Context, namespace string
 	}
 	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
 	return listStored[customv0alpha1.CustomKind](ctx, s.client, namespace, customv0alpha1.CustomKindKind())
-}
-
-func (s storedDefinitions) ListCustomPaths(ctx context.Context, namespace string) ([]customv0alpha1.CustomPath, error) {
-	if s.client == nil {
-		return nil, fmt.Errorf("no unified storage client")
-	}
-	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
-	return listStored[customv0alpha1.CustomPath](ctx, s.client, namespace, customv0alpha1.CustomPathKind())
-}
-
-func (s storedDefinitions) ListCustomComponents(ctx context.Context, namespace string) ([]customv0alpha1.CustomComponents, error) {
-	if s.client == nil {
-		return nil, fmt.Errorf("no unified storage client")
-	}
-	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
-	return listStored[customv0alpha1.CustomComponents](ctx, s.client, namespace, customv0alpha1.CustomComponentsKind())
 }

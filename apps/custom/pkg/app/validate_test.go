@@ -19,11 +19,10 @@ import (
 )
 
 type fakeStore struct {
-	apis       map[resource.Identifier]*customv0alpha1.CustomAPI
-	kinds      []customv0alpha1.CustomKind
-	routes     []customv0alpha1.CustomPath
-	components []customv0alpha1.CustomComponents
-	listErr    error
+	apis    map[resource.Identifier]*customv0alpha1.CustomAPI
+	kinds   []customv0alpha1.CustomKind
+	routes  []customv0alpha1.CustomRoutes
+	listErr error
 	// caller is who the validator sees writing.
 	caller Caller
 }
@@ -48,17 +47,13 @@ func (f *fakeStore) ListCustomKinds(_ context.Context, namespace string) ([]cust
 	return out, nil
 }
 
-func (f *fakeStore) ListCustomPaths(_ context.Context, namespace string) ([]customv0alpha1.CustomPath, error) {
-	if f.listErr != nil {
-		return nil, f.listErr
-	}
-	var out []customv0alpha1.CustomPath
-	for _, r := range f.routes {
-		if r.Namespace == namespace {
-			out = append(out, r)
+func (f *fakeStore) GetCustomRoutes(_ context.Context, namespace, name string) (*customv0alpha1.CustomRoutes, error) {
+	for i := range f.routes {
+		if f.routes[i].Namespace == namespace && f.routes[i].Name == name {
+			return &f.routes[i], nil
 		}
 	}
-	return out, nil
+	return nil, apierrors.NewNotFound(schema.GroupResource{Group: customv0alpha1.APIGroup, Resource: "customroutes"}, name)
 }
 
 func newValidator(store *fakeStore) *validator {
@@ -396,17 +391,4 @@ func TestValidateCustomKindServingNames(t *testing.T) {
 			require.ErrorContains(t, err, "reserved kind name")
 		})
 	}
-}
-
-func (f *fakeStore) ListCustomComponents(_ context.Context, namespace string) ([]customv0alpha1.CustomComponents, error) {
-	if f.listErr != nil {
-		return nil, f.listErr
-	}
-	var out []customv0alpha1.CustomComponents
-	for _, r := range f.components {
-		if r.Namespace == namespace {
-			out = append(out, r)
-		}
-	}
-	return out, nil
 }

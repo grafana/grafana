@@ -78,8 +78,7 @@ func TestIntegrationCustomAPIPluginDelegation(t *testing.T) {
 	widgets := schema.GroupVersionResource{Group: group, Version: manifests.Version, Resource: "widgets"}
 	apisGVR := customv0alpha1.CustomAPIKind().GroupVersionResource()
 	kindsGVR := customv0alpha1.CustomKindKind().GroupVersionResource()
-	routesGVR := customv0alpha1.CustomPathKind().GroupVersionResource()
-	componentsGVR := customv0alpha1.CustomComponentsKind().GroupVersionResource()
+	routesGVR := customv0alpha1.CustomRoutesKind().GroupVersionResource()
 
 	asPlugin := tokens.client(t, helper, delegatePluginID, namespace)
 	asOtherPlugin := tokens.client(t, helper, "other-app", namespace)
@@ -103,36 +102,29 @@ func TestIntegrationCustomAPIPluginDelegation(t *testing.T) {
 
 		_, err = asPlugin.Resource(kindsGVR).Namespace(namespace).Create(ctx, hookedKindObject("inventory", "Widget", "widgets"), metav1.CreateOptions{})
 		require.NoError(t, err)
-		_, err = asPlugin.Resource(componentsGVR).Namespace(namespace).Create(ctx, &unstructured.Unstructured{Object: map[string]any{
-			"apiVersion": customv0alpha1.GroupVersion.String(), "kind": "CustomComponents",
-			"metadata": map[string]any{"name": "inventory.v0alpha1"},
-			"spec": map[string]any{"api": "inventory", "version": manifests.Version,
-				"schemas":   map[string]any{"Summary": map[string]any{"type": "object", "properties": map[string]any{"count": map[string]any{"type": "integer"}}}},
-				"responses": map[string]any{"SummaryResponse": map[string]any{"description": "Summary", "content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/Summary"}}}}},
-				"examples":  map[string]any{"SummaryExample": map[string]any{"value": map[string]any{"count": int64(3)}}},
-			},
-		}}, metav1.CreateOptions{})
-		require.NoError(t, err)
-		path := customPathObject("inventory", "summary", "summary", "GET", "POST")
-		require.NoError(t, unstructured.SetNestedMap(path.Object, map[string]any{"200": map[string]any{"$ref": "#/components/responses/SummaryResponse"}}, "spec", "openapi", "get", "responses"))
-		require.NoError(t, unstructured.SetNestedMap(path.Object, map[string]any{"content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/Summary"}}}}, "spec", "openapi", "post", "requestBody"))
-		_, err = asPlugin.Resource(routesGVR).Namespace(namespace).Create(ctx, path, metav1.CreateOptions{})
+		routes := customRoutesObject("inventory", map[string][]string{"summary": {"GET", "POST"}})
+		summary := manifests.NamespacePathPrefix + "summary"
+		require.NoError(t, unstructured.SetNestedMap(routes.Object, map[string]any{"200": map[string]any{"$ref": "#/components/responses/SummaryResponse"}}, "spec", "paths", summary, "get", "responses"))
+		require.NoError(t, unstructured.SetNestedMap(routes.Object, map[string]any{"content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/Summary"}}}}, "spec", "paths", summary, "post", "requestBody"))
+		require.NoError(t, unstructured.SetNestedMap(routes.Object, map[string]any{
+			"schemas":   map[string]any{"Summary": map[string]any{"type": "object", "properties": map[string]any{"count": map[string]any{"type": "integer"}}}},
+			"responses": map[string]any{"SummaryResponse": map[string]any{"description": "Summary", "content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/Summary"}}}}},
+			"examples":  map[string]any{"SummaryExample": map[string]any{"value": map[string]any{"count": int64(3)}}},
+		}, "spec", "components"))
+		_, err = asPlugin.Resource(routesGVR).Namespace(namespace).Create(ctx, routes, metav1.CreateOptions{})
 		require.NoError(t, err)
 	})
 
 	t.Run("no one else changes them", func(t *testing.T) {
-		_, err := asAdmin.Resource(componentsGVR).Namespace(namespace).Get(ctx, "inventory.v0alpha1", metav1.GetOptions{})
-		require.NoError(t, err, "the reader role includes components")
+		_, err := asAdmin.Resource(routesGVR).Namespace(namespace).Get(ctx, "inventory.v0alpha1", metav1.GetOptions{})
+		require.NoError(t, err, "the reader role includes routes")
 		kind, err := asAdmin.Resource(kindsGVR).Namespace(namespace).Get(ctx, "inventory.widgets", metav1.GetOptions{})
 		require.NoError(t, err, "anyone with the reader role reads them")
 		require.NoError(t, unstructured.SetNestedField(kind.Object, true, "spec", "folderScoped"))
 		_, err = asAdmin.Resource(kindsGVR).Namespace(namespace).Update(ctx, kind, metav1.UpdateOptions{})
 		require.True(t, apierrors.IsForbidden(err), "got %v", err)
 
-		err = asAdmin.Resource(componentsGVR).Namespace(namespace).Delete(ctx, "inventory.v0alpha1", metav1.DeleteOptions{})
-		require.True(t, apierrors.IsForbidden(err), "got %v", err)
-
-		err = asAdmin.Resource(routesGVR).Namespace(namespace).Delete(ctx, "inventory.v0alpha1.summary", metav1.DeleteOptions{})
+		err = asAdmin.Resource(routesGVR).Namespace(namespace).Delete(ctx, "inventory.v0alpha1", metav1.DeleteOptions{})
 		require.True(t, apierrors.IsForbidden(err), "got %v", err)
 		err = asAdmin.Resource(apisGVR).Namespace(namespace).Delete(ctx, "inventory", metav1.DeleteOptions{})
 		require.True(t, apierrors.IsForbidden(err), "got %v", err)
@@ -150,8 +142,8 @@ func TestIntegrationCustomAPIPluginDelegation(t *testing.T) {
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = plain.Delete(context.WithoutCancel(ctx), "plain", metav1.DeleteOptions{}) })
 
-		_, err = asAdmin.Resource(routesGVR).Namespace(namespace).Create(ctx, customPathObject("plain", "summary", "summary", "GET"), metav1.CreateOptions{})
-		assert.ErrorContains(t, err, manifests.ErrPathNeedsPlugin.Error())
+		_, err = asAdmin.Resource(routesGVR).Namespace(namespace).Create(ctx, customRoutesObject("plain", map[string][]string{"summary": {"GET"}}), metav1.CreateOptions{})
+		assert.ErrorContains(t, err, manifests.ErrRoutesNeedPlugin.Error())
 		_, err = asAdmin.Resource(kindsGVR).Namespace(namespace).Create(ctx, hookedKindObject("plain", "Widget", "widgets"), metav1.CreateOptions{})
 		assert.ErrorContains(t, err, "spec.admission needs a custom API with a plugin")
 	})
@@ -248,9 +240,8 @@ func TestIntegrationCustomAPIPluginDelegation(t *testing.T) {
 
 	t.Run("the plugin removes what it defined", func(t *testing.T) {
 		require.NoError(t, asPlugin.Resource(widgets).Namespace(namespace).Delete(ctx, "first", metav1.DeleteOptions{}))
-		require.NoError(t, asPlugin.Resource(routesGVR).Namespace(namespace).Delete(ctx, "inventory.v0alpha1.summary", metav1.DeleteOptions{}))
+		require.NoError(t, asPlugin.Resource(routesGVR).Namespace(namespace).Delete(ctx, "inventory.v0alpha1", metav1.DeleteOptions{}))
 		require.NoError(t, asPlugin.Resource(kindsGVR).Namespace(namespace).Delete(ctx, "inventory.widgets", metav1.DeleteOptions{}))
-		require.NoError(t, asPlugin.Resource(componentsGVR).Namespace(namespace).Delete(ctx, "inventory.v0alpha1", metav1.DeleteOptions{}))
 		require.NoError(t, asPlugin.Resource(apisGVR).Namespace(namespace).Delete(ctx, "inventory", metav1.DeleteOptions{}))
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
 			rsp := apis.DoRequest(helper, apis.RequestParams{User: admin, Path: "/apis/" + group}, &json.RawMessage{})
@@ -382,7 +373,7 @@ func (s *testTokenSigner) client(t *testing.T, helper *apis.K8sTestHelper, plugi
 			Namespace:       namespace,
 			ServiceIdentity: v3.LocalServiceIdentity(plugin),
 			Permissions: []string{
-				"custom.grafana.app/customapis:*", "custom.grafana.app/customkinds:*", "custom.grafana.app/custompaths:*", "custom.grafana.app/customcomponents:*",
+				"custom.grafana.app/customapis:*", "custom.grafana.app/customkinds:*", "custom.grafana.app/customroutes:*",
 			},
 		},
 	}).Serialize()
@@ -425,15 +416,21 @@ func hookedKindObject(api, kind, resource string) *unstructured.Unstructured {
 	return def
 }
 
-func customPathObject(api, route, path string, methods ...string) *unstructured.Unstructured {
-	openapi := map[string]any{}
-	for _, method := range methods {
-		openapi[strings.ToLower(method)] = map[string]any{"responses": map[string]any{"200": map[string]any{"description": "OK"}}}
+// customRoutesObject is api's CustomRoutes, with an operation per method for
+// each path, given relative to the namespace.
+func customRoutesObject(api string, paths map[string][]string) *unstructured.Unstructured {
+	items := map[string]any{}
+	for path, methods := range paths {
+		item := map[string]any{}
+		for _, method := range methods {
+			item[strings.ToLower(method)] = map[string]any{"responses": map[string]any{"200": map[string]any{"description": "OK"}}}
+		}
+		items[manifests.NamespacePathPrefix+path] = item
 	}
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": customv0alpha1.GroupVersion.String(),
-		"kind":       "CustomPath",
-		"metadata":   map[string]any{"name": manifests.PathName(api, manifests.Version, route)},
-		"spec":       map[string]any{"api": api, "version": manifests.Version, "path": manifests.NamespacePathPrefix + path, "openapi": openapi},
+		"kind":       "CustomRoutes",
+		"metadata":   map[string]any{"name": manifests.RoutesName(api, manifests.Version)},
+		"spec":       map[string]any{"api": api, "version": manifests.Version, "paths": items},
 	}}
 }

@@ -15,29 +15,29 @@ import (
 )
 
 // +k8s:openapi-gen=true
-type CustomPath struct {
+type CustomRoutes struct {
 	metav1.TypeMeta   `json:",inline" yaml:",inline"`
 	metav1.ObjectMeta `json:"metadata" yaml:"metadata"`
 
-	// Spec is the spec of the CustomPath
-	Spec CustomPathSpec `json:"spec" yaml:"spec"`
+	// Spec is the spec of the CustomRoutes
+	Spec CustomRoutesSpec `json:"spec" yaml:"spec"`
 
-	Status CustomPathStatus `json:"status" yaml:"status"`
+	Status CustomRoutesStatus `json:"status" yaml:"status"`
 }
 
-func NewCustomPath() *CustomPath {
-	return &CustomPath{
-		Spec:   *NewCustomPathSpec(),
-		Status: *NewCustomPathStatus(),
+func NewCustomRoutes() *CustomRoutes {
+	return &CustomRoutes{
+		Spec:   *NewCustomRoutesSpec(),
+		Status: *NewCustomRoutesStatus(),
 	}
 }
 
-func (o *CustomPath) GetSpec() any {
+func (o *CustomRoutes) GetSpec() any {
 	return o.Spec
 }
 
-func (o *CustomPath) SetSpec(spec any) error {
-	cast, ok := spec.(CustomPathSpec)
+func (o *CustomRoutes) SetSpec(spec any) error {
+	cast, ok := spec.(CustomRoutesSpec)
 	if !ok {
 		return fmt.Errorf("cannot set spec type %#v, not of type Spec", spec)
 	}
@@ -45,13 +45,13 @@ func (o *CustomPath) SetSpec(spec any) error {
 	return nil
 }
 
-func (o *CustomPath) GetSubresources() map[string]any {
+func (o *CustomRoutes) GetSubresources() map[string]any {
 	return map[string]any{
 		"status": o.Status,
 	}
 }
 
-func (o *CustomPath) GetSubresource(name string) (any, bool) {
+func (o *CustomRoutes) GetSubresource(name string) (any, bool) {
 	switch name {
 	case "status":
 		return o.Status, true
@@ -60,12 +60,12 @@ func (o *CustomPath) GetSubresource(name string) (any, bool) {
 	}
 }
 
-func (o *CustomPath) SetSubresource(name string, value any) error {
+func (o *CustomRoutes) SetSubresource(name string, value any) error {
 	switch name {
 	case "status":
-		cast, ok := value.(CustomPathStatus)
+		cast, ok := value.(CustomRoutesStatus)
 		if !ok {
-			return fmt.Errorf("cannot set status type %#v, not of type CustomPathStatus", value)
+			return fmt.Errorf("cannot set status type %#v, not of type CustomRoutesStatus", value)
 		}
 		o.Status = cast
 		return nil
@@ -74,7 +74,7 @@ func (o *CustomPath) SetSubresource(name string, value any) error {
 	}
 }
 
-func (o *CustomPath) GetStaticMetadata() resource.StaticMetadata {
+func (o *CustomRoutes) GetStaticMetadata() resource.StaticMetadata {
 	gvk := o.GroupVersionKind()
 	return resource.StaticMetadata{
 		Name:      o.ObjectMeta.Name,
@@ -85,7 +85,7 @@ func (o *CustomPath) GetStaticMetadata() resource.StaticMetadata {
 	}
 }
 
-func (o *CustomPath) SetStaticMetadata(metadata resource.StaticMetadata) {
+func (o *CustomRoutes) SetStaticMetadata(metadata resource.StaticMetadata) {
 	o.Name = metadata.Name
 	o.Namespace = metadata.Namespace
 	o.SetGroupVersionKind(schema.GroupVersionKind{
@@ -95,7 +95,7 @@ func (o *CustomPath) SetStaticMetadata(metadata resource.StaticMetadata) {
 	})
 }
 
-func (o *CustomPath) GetCommonMetadata() resource.CommonMetadata {
+func (o *CustomRoutes) GetCommonMetadata() resource.CommonMetadata {
 	dt := o.DeletionTimestamp
 	var deletionTimestamp *time.Time
 	if dt != nil {
@@ -127,7 +127,7 @@ func (o *CustomPath) GetCommonMetadata() resource.CommonMetadata {
 	}
 }
 
-func (o *CustomPath) SetCommonMetadata(metadata resource.CommonMetadata) {
+func (o *CustomRoutes) SetCommonMetadata(metadata resource.CommonMetadata) {
 	o.UID = types.UID(metadata.UID)
 	o.ResourceVersion = metadata.ResourceVersion
 	o.Generation = metadata.Generation
@@ -172,7 +172,7 @@ func (o *CustomPath) SetCommonMetadata(metadata resource.CommonMetadata) {
 	}
 }
 
-func (o *CustomPath) GetCreatedBy() string {
+func (o *CustomRoutes) GetCreatedBy() string {
 	if o.ObjectMeta.Annotations == nil {
 		o.ObjectMeta.Annotations = make(map[string]string)
 	}
@@ -180,7 +180,7 @@ func (o *CustomPath) GetCreatedBy() string {
 	return o.ObjectMeta.Annotations["grafana.com/createdBy"]
 }
 
-func (o *CustomPath) SetCreatedBy(createdBy string) {
+func (o *CustomRoutes) SetCreatedBy(createdBy string) {
 	if o.ObjectMeta.Annotations == nil {
 		o.ObjectMeta.Annotations = make(map[string]string)
 	}
@@ -188,7 +188,7 @@ func (o *CustomPath) SetCreatedBy(createdBy string) {
 	o.ObjectMeta.Annotations["grafana.com/createdBy"] = createdBy
 }
 
-func (o *CustomPath) GetUpdateTimestamp() time.Time {
+func (o *CustomRoutes) GetUpdateTimestamp() time.Time {
 	if o.ObjectMeta.Annotations == nil {
 		o.ObjectMeta.Annotations = make(map[string]string)
 	}
@@ -197,7 +197,7 @@ func (o *CustomPath) GetUpdateTimestamp() time.Time {
 	return parsed
 }
 
-func (o *CustomPath) SetUpdateTimestamp(updateTimestamp time.Time) {
+func (o *CustomRoutes) SetUpdateTimestamp(updateTimestamp time.Time) {
 	if o.ObjectMeta.Annotations == nil {
 		o.ObjectMeta.Annotations = make(map[string]string)
 	}
@@ -205,7 +205,7 @@ func (o *CustomPath) SetUpdateTimestamp(updateTimestamp time.Time) {
 	o.ObjectMeta.Annotations["grafana.com/updateTimestamp"] = updateTimestamp.Format(time.RFC3339)
 }
 
-func (o *CustomPath) GetUpdatedBy() string {
+func (o *CustomRoutes) GetUpdatedBy() string {
 	if o.ObjectMeta.Annotations == nil {
 		o.ObjectMeta.Annotations = make(map[string]string)
 	}
@@ -213,7 +213,7 @@ func (o *CustomPath) GetUpdatedBy() string {
 	return o.ObjectMeta.Annotations["grafana.com/updatedBy"]
 }
 
-func (o *CustomPath) SetUpdatedBy(updatedBy string) {
+func (o *CustomRoutes) SetUpdatedBy(updatedBy string) {
 	if o.ObjectMeta.Annotations == nil {
 		o.ObjectMeta.Annotations = make(map[string]string)
 	}
@@ -221,21 +221,21 @@ func (o *CustomPath) SetUpdatedBy(updatedBy string) {
 	o.ObjectMeta.Annotations["grafana.com/updatedBy"] = updatedBy
 }
 
-func (o *CustomPath) Copy() resource.Object {
+func (o *CustomRoutes) Copy() resource.Object {
 	return resource.CopyObject(o)
 }
 
-func (o *CustomPath) DeepCopyObject() runtime.Object {
+func (o *CustomRoutes) DeepCopyObject() runtime.Object {
 	return o.Copy()
 }
 
-func (o *CustomPath) DeepCopy() *CustomPath {
-	cpy := &CustomPath{}
+func (o *CustomRoutes) DeepCopy() *CustomRoutes {
+	cpy := &CustomRoutes{}
 	o.DeepCopyInto(cpy)
 	return cpy
 }
 
-func (o *CustomPath) DeepCopyInto(dst *CustomPath) {
+func (o *CustomRoutes) DeepCopyInto(dst *CustomRoutes) {
 	dst.TypeMeta.APIVersion = o.TypeMeta.APIVersion
 	dst.TypeMeta.Kind = o.TypeMeta.Kind
 	o.ObjectMeta.DeepCopyInto(&dst.ObjectMeta)
@@ -243,39 +243,39 @@ func (o *CustomPath) DeepCopyInto(dst *CustomPath) {
 	o.Status.DeepCopyInto(&dst.Status)
 }
 
-func (CustomPath) OpenAPIModelName() string {
-	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomPath"
+func (CustomRoutes) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomRoutes"
 }
 
 // Interface compliance compile-time check
-var _ resource.Object = &CustomPath{}
+var _ resource.Object = &CustomRoutes{}
 
 // +k8s:openapi-gen=true
-type CustomPathList struct {
+type CustomRoutesList struct {
 	metav1.TypeMeta `json:",inline" yaml:",inline"`
 	metav1.ListMeta `json:"metadata" yaml:"metadata"`
-	Items           []CustomPath `json:"items" yaml:"items"`
+	Items           []CustomRoutes `json:"items" yaml:"items"`
 }
 
-func (o *CustomPathList) DeepCopyObject() runtime.Object {
+func (o *CustomRoutesList) DeepCopyObject() runtime.Object {
 	return o.Copy()
 }
 
-func (o *CustomPathList) Copy() resource.ListObject {
-	cpy := &CustomPathList{
+func (o *CustomRoutesList) Copy() resource.ListObject {
+	cpy := &CustomRoutesList{
 		TypeMeta: o.TypeMeta,
-		Items:    make([]CustomPath, len(o.Items)),
+		Items:    make([]CustomRoutes, len(o.Items)),
 	}
 	o.ListMeta.DeepCopyInto(&cpy.ListMeta)
 	for i := 0; i < len(o.Items); i++ {
-		if item, ok := o.Items[i].Copy().(*CustomPath); ok {
+		if item, ok := o.Items[i].Copy().(*CustomRoutes); ok {
 			cpy.Items[i] = *item
 		}
 	}
 	return cpy
 }
 
-func (o *CustomPathList) GetItems() []resource.Object {
+func (o *CustomRoutesList) GetItems() []resource.Object {
 	items := make([]resource.Object, len(o.Items))
 	for i := 0; i < len(o.Items); i++ {
 		items[i] = &o.Items[i]
@@ -283,52 +283,52 @@ func (o *CustomPathList) GetItems() []resource.Object {
 	return items
 }
 
-func (o *CustomPathList) SetItems(items []resource.Object) {
-	o.Items = make([]CustomPath, len(items))
+func (o *CustomRoutesList) SetItems(items []resource.Object) {
+	o.Items = make([]CustomRoutes, len(items))
 	for i := 0; i < len(items); i++ {
-		o.Items[i] = *items[i].(*CustomPath)
+		o.Items[i] = *items[i].(*CustomRoutes)
 	}
 }
 
-func (o *CustomPathList) DeepCopy() *CustomPathList {
-	cpy := &CustomPathList{}
+func (o *CustomRoutesList) DeepCopy() *CustomRoutesList {
+	cpy := &CustomRoutesList{}
 	o.DeepCopyInto(cpy)
 	return cpy
 }
 
-func (o *CustomPathList) DeepCopyInto(dst *CustomPathList) {
+func (o *CustomRoutesList) DeepCopyInto(dst *CustomRoutesList) {
 	resource.CopyObjectInto(dst, o)
 }
 
-func (CustomPathList) OpenAPIModelName() string {
-	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomPathList"
+func (CustomRoutesList) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomRoutesList"
 }
 
 // Interface compliance compile-time check
-var _ resource.ListObject = &CustomPathList{}
+var _ resource.ListObject = &CustomRoutesList{}
 
 // Copy methods for all subresource types
 
 // DeepCopy creates a full deep copy of Spec
-func (s *CustomPathSpec) DeepCopy() *CustomPathSpec {
-	cpy := &CustomPathSpec{}
+func (s *CustomRoutesSpec) DeepCopy() *CustomRoutesSpec {
+	cpy := &CustomRoutesSpec{}
 	s.DeepCopyInto(cpy)
 	return cpy
 }
 
 // DeepCopyInto deep copies Spec into another Spec object
-func (s *CustomPathSpec) DeepCopyInto(dst *CustomPathSpec) {
+func (s *CustomRoutesSpec) DeepCopyInto(dst *CustomRoutesSpec) {
 	resource.CopyObjectInto(dst, s)
 }
 
-// DeepCopy creates a full deep copy of CustomPathStatus
-func (s *CustomPathStatus) DeepCopy() *CustomPathStatus {
-	cpy := &CustomPathStatus{}
+// DeepCopy creates a full deep copy of CustomRoutesStatus
+func (s *CustomRoutesStatus) DeepCopy() *CustomRoutesStatus {
+	cpy := &CustomRoutesStatus{}
 	s.DeepCopyInto(cpy)
 	return cpy
 }
 
-// DeepCopyInto deep copies CustomPathStatus into another CustomPathStatus object
-func (s *CustomPathStatus) DeepCopyInto(dst *CustomPathStatus) {
+// DeepCopyInto deep copies CustomRoutesStatus into another CustomRoutesStatus object
+func (s *CustomRoutesStatus) DeepCopyInto(dst *CustomRoutesStatus) {
 	resource.CopyObjectInto(dst, s)
 }

@@ -22,7 +22,7 @@ type Config struct {
 }
 
 // New builds the custom.grafana.app app, which stores the CustomAPI,
-// CustomKind, CustomPath and CustomComponents objects that declare runtime API groups. The router serves it,
+// CustomKind and CustomRoutes objects that declare runtime API groups. The router serves it,
 // and builds the runtime groups from these objects with manifests.Build.
 func New(cfg app.Config) (app.App, error) {
 	specific, ok := cfg.SpecificConfig.(*Config)
@@ -51,12 +51,8 @@ func New(cfg app.Config) (app.App, error) {
 				Validator: &simple.Validator{ValidateFunc: v.validateCustomKind},
 			},
 			{
-				Kind:      customv0alpha1.CustomComponentsKind(),
-				Validator: &simple.Validator{ValidateFunc: v.validateCustomComponents},
-			},
-			{
-				Kind:      customv0alpha1.CustomPathKind(),
-				Validator: &simple.Validator{ValidateFunc: v.validateCustomPath},
+				Kind:      customv0alpha1.CustomRoutesKind(),
+				Validator: &simple.Validator{ValidateFunc: v.validateCustomRoutes},
 			},
 		},
 	})

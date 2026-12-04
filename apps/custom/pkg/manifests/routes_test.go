@@ -1,6 +1,7 @@
 package manifests
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -18,18 +19,27 @@ func pluginAPI(namespace, name, plugin string) customv0alpha1.CustomAPI {
 	return api
 }
 
-func routeDef(namespace, api, route, path string, methods ...string) customv0alpha1.CustomPath {
-	openapi := map[string]any{}
+// operations is a Path Item with an operation for each method.
+func operations(route string, methods ...string) map[string]any {
+	item := map[string]any{}
 	for _, method := range methods {
-		openapi[strings.ToLower(method)] = map[string]any{
+		item[strings.ToLower(method)] = map[string]any{
 			"operationId": strings.ToLower(method) + strings.ToUpper(route[:1]) + route[1:],
 			"responses":   map[string]any{"200": map[string]any{"description": "OK"}},
 		}
 	}
+	return item
+}
 
-	return customv0alpha1.CustomPath{
-		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: PathName(api, Version, route)},
-		Spec:       customv0alpha1.CustomPathSpec{Api: api, Version: Version, Path: NamespacePathPrefix + path, Openapi: openapi},
+// routesDef is api's CustomRoutes, with paths given relative to the namespace.
+func routesDef(namespace, api string, paths map[string]any) customv0alpha1.CustomRoutes {
+	full := make(map[string]any, len(paths))
+	for path, item := range paths {
+		full[NamespacePathPrefix+path] = item
+	}
+	return customv0alpha1.CustomRoutes{
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: RoutesName(api, Version)},
+		Spec:       customv0alpha1.CustomRoutesSpec{Api: api, Version: Version, Paths: full},
 	}
 }
 
@@ -39,14 +49,16 @@ func TestBuildAPIsDelegatesToThePlugin(t *testing.T) {
 		Validation: []customv0alpha1.CustomKindAdmissionOperation{"CREATE", "UPDATE"},
 		Mutation:   []customv0alpha1.CustomKindAdmissionOperation{"CREATE"},
 	}
-	summary := "Counts the widgets"
-	route := routeDef("stacks-1", "inventory", "summary", "summary", "GET", "POST")
-	route.Spec.Openapi["get"].(map[string]any)["summary"] = summary
+	summary := operations("summary", "GET", "POST")
+	summary["get"].(map[string]any)["summary"] = "Counts the widgets"
 
 	got, errs := BuildAPIs(Definitions{
 		APIs:  []customv0alpha1.CustomAPI{pluginAPI("stacks-1", "inventory", "test-delegate-app")},
 		Kinds: []customv0alpha1.CustomKind{widgets},
-		Paths: []customv0alpha1.CustomPath{route, routeDef("stacks-1", "inventory", "count", "widgets/{name}/count", "GET")},
+		Routes: []customv0alpha1.CustomRoutes{routesDef("stacks-1", "inventory", map[string]any{
+			"summary":              summary,
+			"widgets/{name}/count": operations("count", "GET"),
+		})},
 	})
 	require.Empty(t, errs)
 	require.Len(t, got, 1)
@@ -65,7 +77,7 @@ func TestBuildAPIsDelegatesToThePlugin(t *testing.T) {
 	require.NotNil(t, props.Post)
 	assert.Nil(t, props.Put)
 	assert.Equal(t, "getSummary", props.Get.OperationId)
-	assert.Equal(t, summary, props.Get.Summary)
+	assert.Equal(t, "Counts the widgets", props.Get.Summary)
 	assert.Contains(t, version.OpenAPI.Paths, "/namespaces/{namespace}/widgets/{name}/count")
 
 	require.NoError(t, got[0].Manifest.Validate())
@@ -73,8 +85,8 @@ func TestBuildAPIsDelegatesToThePlugin(t *testing.T) {
 
 func TestBuildAPIsServesARouteOnlyAPI(t *testing.T) {
 	got, errs := BuildAPIs(Definitions{
-		APIs:  []customv0alpha1.CustomAPI{pluginAPI("stacks-1", "tools", "test-delegate-app")},
-		Paths: []customv0alpha1.CustomPath{routeDef("stacks-1", "tools", "ping", "ping", "GET")},
+		APIs:   []customv0alpha1.CustomAPI{pluginAPI("stacks-1", "tools", "test-delegate-app")},
+		Routes: []customv0alpha1.CustomRoutes{routesDef("stacks-1", "tools", map[string]any{"ping": operations("ping", "GET")})},
 	})
 	require.Empty(t, errs)
 	require.Len(t, got, 1, "an API with routes and no kinds is served")
@@ -86,9 +98,9 @@ func TestBuildAPIsWithoutAPluginServesNoHooksOrRoutes(t *testing.T) {
 	hooked.Spec.Admission = &customv0alpha1.CustomKindKindAdmission{Validation: []customv0alpha1.CustomKindAdmissionOperation{"CREATE"}}
 
 	got, errs := BuildAPIs(Definitions{
-		APIs:  []customv0alpha1.CustomAPI{customAPI("stacks-1", "inventory", "")},
-		Kinds: []customv0alpha1.CustomKind{kindDef("stacks-1", "inventory", "Widget", "widgets"), hooked},
-		Paths: []customv0alpha1.CustomPath{routeDef("stacks-1", "inventory", "summary", "summary", "GET")},
+		APIs:   []customv0alpha1.CustomAPI{customAPI("stacks-1", "inventory", "")},
+		Kinds:  []customv0alpha1.CustomKind{kindDef("stacks-1", "inventory", "Widget", "widgets"), hooked},
+		Routes: []customv0alpha1.CustomRoutes{routesDef("stacks-1", "inventory", map[string]any{"summary": operations("summary", "GET")})},
 	})
 	require.Len(t, got, 1)
 	assert.Empty(t, got[0].Plugin)
@@ -96,29 +108,90 @@ func TestBuildAPIsWithoutAPluginServesNoHooksOrRoutes(t *testing.T) {
 	assert.Empty(t, got[0].Manifest.Versions[0].OpenAPI.Paths)
 	require.Len(t, errs, 2)
 	assert.ErrorContains(t, errs[0], "admission hooks need a custom API with a plugin")
-	assert.ErrorIs(t, errs[1], ErrPathNeedsPlugin)
+	assert.ErrorIs(t, errs[1], ErrRoutesNeedPlugin)
 }
 
-func TestBuildAPIsSkipsUnservableRoutes(t *testing.T) {
-	routes := []customv0alpha1.CustomPath{
-		routeDef("stacks-1", "inventory", "a-summary", "summary", "GET"),
-		routeDef("stacks-1", "inventory", "b-summary", "summary", "POST"),
-		routeDef("stacks-1", "inventory", "list", "widgets", "GET"),
-		routeDef("stacks-1", "inventory", "none", "none"),
-		routeDef("stacks-1", "inventory", "orphan", "x", "GET"),
+// A path that can't be served is left out, and the API's other paths are
+// still served.
+func TestBuildAPIsSkipsUnservablePaths(t *testing.T) {
+	routes := routesDef("stacks-1", "inventory", map[string]any{
+		"summary": operations("summary", "GET"),
+		"widgets": operations("list", "GET"),
+		"none":    operations("none"),
+	})
+	routes.Spec.Paths["/outside"] = operations("outside", "GET")
+	orphan := routesDef("stacks-1", "missing", map[string]any{"x": operations("x", "GET")})
+	misnamed := routesDef("stacks-1", "inventory", map[string]any{"other": operations("other", "GET")})
+	misnamed.Name = "inventory.other"
+
+	got, errs := BuildAPIs(Definitions{
+		APIs:   []customv0alpha1.CustomAPI{pluginAPI("stacks-1", "inventory", "test-delegate-app")},
+		Kinds:  []customv0alpha1.CustomKind{kindDef("stacks-1", "inventory", "Widget", "widgets")},
+		Routes: []customv0alpha1.CustomRoutes{routes, orphan, misnamed},
+	})
+	require.Len(t, got, 1)
+	paths := got[0].Manifest.Versions[0].OpenAPI.Paths
+	require.Len(t, paths, 1)
+	assert.NotNil(t, paths["/namespaces/{namespace}/summary"].Get)
+
+	msgs := make([]string, 0, len(errs))
+	for _, err := range errs {
+		msgs = append(msgs, err.Error())
 	}
-	routes[4].Spec.Api = "missing"
-	// Sorted by name before they're checked, so the input order doesn't decide.
-	for _, order := range [][]customv0alpha1.CustomPath{routes, {routes[4], routes[3], routes[2], routes[1], routes[0]}} {
-		got, errs := BuildAPIs(Definitions{
-			APIs:  []customv0alpha1.CustomAPI{pluginAPI("stacks-1", "inventory", "test-delegate-app")},
-			Kinds: []customv0alpha1.CustomKind{kindDef("stacks-1", "inventory", "Widget", "widgets")},
-			Paths: order,
-		})
-		require.Len(t, got, 1)
-		paths := got[0].Manifest.Versions[0].OpenAPI.Paths
-		require.Len(t, paths, 1)
-		assert.NotNil(t, paths["/namespaces/{namespace}/summary"].Get, "the first route by name keeps the path")
-		require.Len(t, errs, 4)
+	require.Len(t, errs, 5, msgs)
+	joined := strings.Join(msgs, "\n")
+	assert.Contains(t, joined, `custom API "missing" not found`)
+	assert.Contains(t, joined, `name must be "inventory.v0alpha1"`)
+	assert.Contains(t, joined, `spec.paths["/namespaces/{namespace}/none"]: needs at least one method`)
+	assert.Contains(t, joined, `spec.paths["/namespaces/{namespace}/widgets"]`)
+	assert.Contains(t, joined, `spec.paths["/outside"]: the path must start with /namespaces/{namespace}/`)
+}
+
+func TestBuildAPIsOpenAPIComponents(t *testing.T) {
+	item := operations("summary", "GET", "POST")
+	item["summary"] = "Summary operations"
+	item["parameters"] = []any{map[string]any{"name": "limit", "in": "query", "schema": map[string]any{"type": "integer"}}}
+	item["get"].(map[string]any)["responses"] = map[string]any{"200": map[string]any{"$ref": "#/components/responses/SummaryResponse"}}
+	item["post"].(map[string]any)["requestBody"] = map[string]any{"required": true, "content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/Summary"}}}}
+	routes := routesDef("stacks-1", "inventory", map[string]any{"summary": item})
+	routes.Spec.Components = &customv0alpha1.CustomRoutesRouteComponents{
+		Schemas: map[string]any{"Summary": map[string]any{"type": "object", "properties": map[string]any{"count": map[string]any{"type": "integer"}}}},
+		Responses: map[string]any{"SummaryResponse": map[string]any{"description": "Summary", "content": map[string]any{"application/json": map[string]any{
+			"schema":   map[string]any{"$ref": "#/components/schemas/Summary"},
+			"examples": map[string]any{"sample": map[string]any{"$ref": "#/components/examples/SummaryExample"}},
+		}}}},
+		Examples: map[string]any{"SummaryExample": map[string]any{"value": map[string]any{"count": int64(3)}}},
 	}
+	path := NamespacePathPrefix + "summary"
+	original, err := json.Marshal(item)
+	require.NoError(t, err)
+	defs := Definitions{
+		APIs:   []customv0alpha1.CustomAPI{pluginAPI("stacks-1", "inventory", "test-app"), pluginAPI("stacks-2", "inventory", "test-app")},
+		Routes: []customv0alpha1.CustomRoutes{routes, routesDef("stacks-2", "inventory", map[string]any{"summary": operations("summary", "GET")})},
+	}
+	got, errs := BuildAPIs(defs)
+	require.Empty(t, errs)
+	require.Len(t, got, 2)
+	doc := got[0].Manifest.Versions[0].OpenAPI
+	actual, err := json.Marshal(doc.Paths[path])
+	require.NoError(t, err)
+	require.JSONEq(t, string(original), string(actual), "all Path Item fields survive assembly")
+	require.Contains(t, doc.Components.Schemas, "Summary")
+	require.Equal(t, "#/components/schemas/Summary", doc.Components.Responses["SummaryResponse"].Content["application/json"].Schema.Ref.String())
+	require.Contains(t, doc.Components.Examples, "SummaryExample")
+	require.True(t, got[1].Manifest.Versions[0].OpenAPI.Components.IsZero(), "components stay in their API namespace")
+	// Editing a built manifest must not mutate the stored definitions.
+	doc.Paths[path].Get.OperationId = "changed"
+	actual, err = json.Marshal(item)
+	require.NoError(t, err)
+	require.JSONEq(t, string(original), string(actual))
+
+	// Invalid components are left out, and the paths are still served.
+	routes.Spec.Components.Schemas = map[string]any{"invalid": false}
+	defs.Routes[0] = routes
+	got, errs = BuildAPIs(defs)
+	require.Len(t, errs, 1)
+	require.ErrorContains(t, errs[0], "spec.components: schemas.invalid must be an object")
+	require.Contains(t, got[0].Manifest.Versions[0].OpenAPI.Paths, path)
+	require.True(t, got[0].Manifest.Versions[0].OpenAPI.Components.IsZero())
 }

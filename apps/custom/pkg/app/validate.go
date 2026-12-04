@@ -23,7 +23,6 @@ import (
 const (
 	maxAPINameLength  = 15
 	maxKindNameLength = 31
-	maxPathNameLength = 31
 )
 
 var kindNamePattern = regexp.MustCompile(`^[A-Z][a-zA-Z0-9]*$`)
@@ -35,9 +34,9 @@ type Store interface {
 	GetCustomAPI(ctx context.Context, namespace, name string) (*customv0alpha1.CustomAPI, error)
 	// ListCustomKinds returns every CustomKind in namespace.
 	ListCustomKinds(ctx context.Context, namespace string) ([]customv0alpha1.CustomKind, error)
-	// ListCustomPaths returns every CustomPath in namespace.
-	ListCustomPaths(ctx context.Context, namespace string) ([]customv0alpha1.CustomPath, error)
-	ListCustomComponents(ctx context.Context, namespace string) ([]customv0alpha1.CustomComponents, error)
+	// GetCustomRoutes returns the CustomRoutes name in namespace, or an error
+	// that apierrors.IsNotFound reports when there is none.
+	GetCustomRoutes(ctx context.Context, namespace, name string) (*customv0alpha1.CustomRoutes, error)
 }
 
 // Caller is who writes a definition, as far as the owner rule needs to know.
@@ -83,7 +82,7 @@ func (v *validator) requireOwner(ctx context.Context, api *customv0alpha1.Custom
 	if caller.Grafana || caller.Plugin == plugin {
 		return nil
 	}
-	return forbiddenError{fmt.Errorf("custom API %q is owned by plugin %q: only that plugin can write it, its kinds, paths and components", api.Name, plugin)}
+	return forbiddenError{fmt.Errorf("custom API %q is owned by plugin %q: only that plugin can write it, its kinds and its routes", api.Name, plugin)}
 }
 
 // getCustomAPI returns the CustomAPI name in namespace, or nil when there is
@@ -97,6 +96,20 @@ func (v *validator) getCustomAPI(ctx context.Context, namespace, name string) (*
 		return nil, fmt.Errorf("getting custom API %q: %w", name, err)
 	}
 	return api, nil
+}
+
+// getCustomRoutes returns the CustomRoutes of api's served version, or nil
+// when there is none.
+func (v *validator) getCustomRoutes(ctx context.Context, namespace, api string) (*customv0alpha1.CustomRoutes, error) {
+	name := manifests.RoutesName(api, manifests.Version)
+	routes, err := v.store.GetCustomRoutes(ctx, namespace, name)
+	if apierrors.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("getting custom routes %q: %w", name, err)
+	}
+	return routes, nil
 }
 
 func (v *validator) validateCustomAPI(ctx context.Context, req *app.AdmissionRequest) error {
@@ -167,46 +180,14 @@ func (v *validator) validateCustomAPIDelete(ctx context.Context, old *customv0al
 	if len(used) > 0 {
 		return fmt.Errorf("custom API %q is used by custom kinds %s; delete them first", old.Name, strings.Join(used, ", "))
 	}
-	routes, err := v.apiPaths(ctx, old.Namespace, old.Name, "")
+	routes, err := v.getCustomRoutes(ctx, old.Namespace, old.Name)
 	if err != nil {
 		return err
 	}
-	if len(routes) > 0 {
-		return fmt.Errorf("custom API %q is used by custom paths %s; delete them first", old.Name, strings.Join(pathNames(routes), ", "))
-	}
-	components, err := v.store.ListCustomComponents(ctx, old.Namespace)
-	if err != nil {
-		return fmt.Errorf("listing custom components: %w", err)
-	}
-	for _, def := range components {
-		if def.Spec.Api == old.Name {
-			return fmt.Errorf("custom API %q is used by custom components %s; delete them first", old.Name, def.Name)
-		}
+	if routes != nil {
+		return fmt.Errorf("custom API %q is used by custom routes %s; delete them first", old.Name, routes.Name)
 	}
 	return nil
-}
-
-// apiPaths returns the CustomPaths of api in namespace, but the one named except.
-func (v *validator) apiPaths(ctx context.Context, namespace, api, except string) ([]*customv0alpha1.CustomPath, error) {
-	stored, err := v.store.ListCustomPaths(ctx, namespace)
-	if err != nil {
-		return nil, fmt.Errorf("listing custom paths: %w", err)
-	}
-	var routes []*customv0alpha1.CustomPath
-	for i := range stored {
-		if stored[i].Spec.Api == api && stored[i].Name != except {
-			routes = append(routes, &stored[i])
-		}
-	}
-	return routes, nil
-}
-
-func pathNames(routes []*customv0alpha1.CustomPath) []string {
-	names := make([]string, len(routes))
-	for i, r := range routes {
-		names[i] = r.Name
-	}
-	return names
 }
 
 // apiKinds returns the stored kinds of api as the route rules see them,
@@ -229,20 +210,20 @@ func (v *validator) validateCustomKindDelete(ctx context.Context, old *customv0a
 	if err := v.requireOwner(ctx, api); err != nil {
 		return err
 	}
-	routes, err := v.apiPaths(ctx, old.Namespace, old.Spec.Api, "")
-	if err != nil {
+	routes, err := v.getCustomRoutes(ctx, old.Namespace, old.Spec.Api)
+	if err != nil || routes == nil {
 		return err
 	}
 	var used []string
-	for _, r := range routes {
-		root, _, _ := strings.Cut(strings.TrimPrefix(r.Spec.Path, manifests.NamespacePathPrefix), "/")
+	for _, path := range manifests.RoutePaths(routes) {
+		root, _, _ := strings.Cut(strings.TrimPrefix(path, manifests.NamespacePathPrefix), "/")
 		// The route parser unescapes resource names before resolving subresources.
 		if root, err := url.PathUnescape(root); err == nil && root == old.Spec.Resource {
-			used = append(used, r.Name)
+			used = append(used, path)
 		}
 	}
 	if len(used) > 0 {
-		return fmt.Errorf("custom kind %q has custom paths %s; delete them first", old.Name, strings.Join(used, ", "))
+		return fmt.Errorf("custom kind %q has routes %s in custom routes %s; remove them first", old.Name, strings.Join(used, ", "), routes.Name)
 	}
 	return nil
 }
@@ -307,11 +288,11 @@ func (v *validator) validateCustomKind(ctx context.Context, req *app.AdmissionRe
 		return nil
 	}
 	// A new kind must not take a path one of the API's routes serves.
-	routes, err := v.apiPaths(ctx, obj.Namespace, api.Name, "")
-	if err != nil || len(routes) == 0 {
+	routes, err := v.getCustomRoutes(ctx, obj.Namespace, api.Name)
+	if err != nil || routes == nil {
 		return err
 	}
-	return manifests.ValidatePaths(kinds, routes)
+	return manifests.ValidateRoutes(kinds, routes)
 }
 
 func validateCustomKindFields(obj *customv0alpha1.CustomKind) error {
@@ -378,11 +359,11 @@ func validateAPIName(field, name string) error {
 	return nil
 }
 
-func (v *validator) validateCustomPath(ctx context.Context, req *app.AdmissionRequest) error {
+func (v *validator) validateCustomRoutes(ctx context.Context, req *app.AdmissionRequest) error {
 	if req.Action == resource.AdmissionActionDelete {
-		old, ok := req.OldObject.(*customv0alpha1.CustomPath)
+		old, ok := req.OldObject.(*customv0alpha1.CustomRoutes)
 		if !ok {
-			return fmt.Errorf("expected CustomPath, got %T", req.OldObject)
+			return fmt.Errorf("expected CustomRoutes, got %T", req.OldObject)
 		}
 		api, err := v.getCustomAPI(ctx, old.Namespace, old.Spec.Api)
 		if err != nil || api == nil {
@@ -391,20 +372,20 @@ func (v *validator) validateCustomPath(ctx context.Context, req *app.AdmissionRe
 		return v.requireOwner(ctx, api)
 	}
 
-	obj, ok := req.Object.(*customv0alpha1.CustomPath)
+	obj, ok := req.Object.(*customv0alpha1.CustomRoutes)
 	if !ok {
-		return fmt.Errorf("expected CustomPath, got %T", req.Object)
+		return fmt.Errorf("expected CustomRoutes, got %T", req.Object)
 	}
 	if req.Action == resource.AdmissionActionUpdate {
-		old, ok := req.OldObject.(*customv0alpha1.CustomPath)
+		old, ok := req.OldObject.(*customv0alpha1.CustomRoutes)
 		if !ok {
-			return fmt.Errorf("expected CustomPath, got %T", req.OldObject)
+			return fmt.Errorf("expected CustomRoutes, got %T", req.OldObject)
 		}
-		if old.Spec.Api != obj.Spec.Api || old.Spec.Version != obj.Spec.Version || old.Spec.Path != obj.Spec.Path {
-			return errors.New("spec.api, spec.version and spec.path can't be changed")
+		if old.Spec.Api != obj.Spec.Api || old.Spec.Version != obj.Spec.Version {
+			return errors.New("spec.api and spec.version can't be changed")
 		}
 	}
-	if err := validateCustomPathFields(obj); err != nil {
+	if err := validateAPIName("spec.api", obj.Spec.Api); err != nil {
 		return err
 	}
 
@@ -415,9 +396,9 @@ func (v *validator) validateCustomPath(ctx context.Context, req *app.AdmissionRe
 	if api == nil {
 		return fmt.Errorf("custom API %q not found", obj.Spec.Api)
 	}
-	// Before the owner rule: no caller can add a route nothing would serve.
+	// Before the owner rule: no caller can add routes nothing would serve.
 	if pluginOf(api) == "" {
-		return fmt.Errorf("custom API %q has no plugin: %w", api.Name, manifests.ErrPathNeedsPlugin)
+		return fmt.Errorf("custom API %q has no plugin: %w", api.Name, manifests.ErrRoutesNeedPlugin)
 	}
 	if err := v.requireOwner(ctx, api); err != nil {
 		return err
@@ -427,63 +408,5 @@ func (v *validator) validateCustomPath(ctx context.Context, req *app.AdmissionRe
 	if err != nil {
 		return fmt.Errorf("listing custom kinds: %w", err)
 	}
-	routes, err := v.apiPaths(ctx, obj.Namespace, api.Name, obj.Name)
-	if err != nil {
-		return err
-	}
-	return manifests.ValidatePaths(apiKinds(stored, api.Name, ""), append(routes, obj))
-}
-
-func validateCustomPathFields(obj *customv0alpha1.CustomPath) error {
-	spec := obj.Spec
-	if err := validateAPIName("spec.api", spec.Api); err != nil {
-		return err
-	}
-	name, ok := strings.CutPrefix(obj.Name, spec.Api+"."+spec.Version+".")
-	if !ok || len(validation.IsDNS1123Label(name)) > 0 || len(name) > maxPathNameLength {
-		return fmt.Errorf("name must be %s.%s.<path-name>, where path-name is a DNS label of at most %d characters", spec.Api, spec.Version, maxPathNameLength)
-	}
-	_, err := manifests.PathItem(obj)
-	return err
-}
-
-func (v *validator) validateCustomComponents(ctx context.Context, req *app.AdmissionRequest) error {
-	if req.Action == resource.AdmissionActionDelete {
-		old, ok := req.OldObject.(*customv0alpha1.CustomComponents)
-		if !ok {
-			return fmt.Errorf("expected CustomComponents, got %T", req.OldObject)
-		}
-		api, err := v.getCustomAPI(ctx, old.Namespace, old.Spec.Api)
-		if err != nil || api == nil {
-			return err
-		}
-		return v.requireOwner(ctx, api)
-	}
-	obj, ok := req.Object.(*customv0alpha1.CustomComponents)
-	if !ok {
-		return fmt.Errorf("expected CustomComponents, got %T", req.Object)
-	}
-	if req.Action == resource.AdmissionActionUpdate {
-		old, ok := req.OldObject.(*customv0alpha1.CustomComponents)
-		if !ok {
-			return fmt.Errorf("expected CustomComponents, got %T", req.OldObject)
-		}
-		if old.Spec.Api != obj.Spec.Api || old.Spec.Version != obj.Spec.Version {
-			return errors.New("spec.api and spec.version can't be changed")
-		}
-	}
-	if err := validateAPIName("spec.api", obj.Spec.Api); err != nil {
-		return err
-	}
-	if _, err := manifests.Components(obj); err != nil {
-		return err
-	}
-	api, err := v.getCustomAPI(ctx, obj.Namespace, obj.Spec.Api)
-	if err != nil {
-		return err
-	}
-	if api == nil {
-		return fmt.Errorf("custom API %q not found", obj.Spec.Api)
-	}
-	return v.requireOwner(ctx, api)
+	return manifests.ValidateRoutes(apiKinds(stored, api.Name, ""), obj)
 }
