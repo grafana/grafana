@@ -17,8 +17,8 @@ import { useTableStyles, TableCell } from '@grafana/ui/internal';
 import { useCustomFlexLayout } from 'app/features/browse-dashboards/components/customFlexTableLayout';
 
 import { useSearchKeyboardNavigation } from '../../hooks/useSearchKeyboardSelection';
-import { type DashboardQueryResult, type QueryResponse } from '../../service/types';
-import { type SelectionChecker, type SelectionToggle } from '../selection';
+import { type QueryResponse } from '../../service/types';
+import { type SearchResultsSelection } from '../selection';
 
 import { generateColumns } from './columns';
 
@@ -26,11 +26,8 @@ export type SearchResultsProps = {
   response: QueryResponse;
   width: number;
   height: number;
-  selection?: SelectionChecker;
-  selectionToggle?: SelectionToggle;
-  /** Why an item can't be selected; its checkbox is disabled with this tooltip. Undefined when it can. */
-  selectionDisabledReason?: (item: DashboardQueryResult) => string | undefined;
-  clearSelection: () => void;
+  /** Adds a checkbox column when given. */
+  selection?: SearchResultsSelection;
   onTagSelected: (tag: string) => void;
   onDatasourceChange?: (datasource?: string) => void;
   onClickItem?: (event: React.MouseEvent<HTMLElement>) => void;
@@ -51,9 +48,6 @@ export const SearchResultsTable = React.memo(
     width,
     height,
     selection,
-    selectionToggle,
-    selectionDisabledReason,
-    clearSelection,
     onTagSelected,
     onDatasourceChange,
     onClickItem,
@@ -97,28 +91,13 @@ export const SearchResultsTable = React.memo(
         response,
         width,
         selection,
-        selectionToggle,
-        clearSelection,
         columnStyles,
         onTagSelected,
         onDatasourceChange,
         response.view?.length >= totalRows,
-        panelPluginMetas,
-        selectionDisabledReason
+        panelPluginMetas
       );
-    }, [
-      response,
-      width,
-      columnStyles,
-      selection,
-      selectionToggle,
-      selectionDisabledReason,
-      clearSelection,
-      onTagSelected,
-      onDatasourceChange,
-      panelPluginMetas,
-      totalRows,
-    ]);
+    }, [response, width, columnStyles, selection, onTagSelected, onDatasourceChange, panelPluginMetas, totalRows]);
 
     const options: TableOptions<{}> = useMemo(
       () => ({
@@ -132,31 +111,29 @@ export const SearchResultsTable = React.memo(
 
     const handleLoadMore = useCallback(
       async (startIndex: number, endIndex: number) => {
-        const loadedRows = response.view.length;
         await response.loadMoreItems(endIndex);
-        if (response.totalRows !== totalRows || response.view.length !== loadedRows) {
+        if (response.totalRows !== totalRows) {
           refreshTable();
         }
 
         // After we load more items, select them if the "select all" checkbox
         // is selected
-        const isAllSelected = selection?.('*', '*');
-        if (!selectionToggle || !selection || !isAllSelected) {
+        if (!selection?.isSelected('*', '*')) {
           return;
         }
 
         for (let index = startIndex; index < response.view.length; index++) {
           const item = response.view.get(index);
-          if (selectionDisabledReason?.(item)) {
+          if (selection.disabledReason?.(item)) {
             continue;
           }
-          const itemIsSelected = selection(item.kind, item.uid);
+          const itemIsSelected = selection.isSelected(item.kind, item.uid);
           if (!itemIsSelected) {
-            selectionToggle(item.kind, item.uid);
+            selection.toggle(item.kind, item.uid);
           }
         }
       },
-      [response, totalRows, refreshTable, selection, selectionToggle, selectionDisabledReason]
+      [response, totalRows, refreshTable, selection]
     );
 
     const RenderRow = useCallback(

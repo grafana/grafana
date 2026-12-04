@@ -55,6 +55,16 @@ export default function CheckboxCell({
     return <CheckboxSpacer />;
   }
 
+  if ((permissions && permissions.isReadOnlyRepo) || isItemInReadOnlyRepo(item)) {
+    // When the folder is read-only (inherited from repository), disable checkbox with tooltip
+    return <DisabledCheckbox tooltip={getReadOnlyTooltipText({})} />;
+  }
+
+  // Check if user can edit this specific item type
+  if (permissions && !canEditItemType(item.kind, permissions)) {
+    return <CheckboxSpacer />;
+  }
+
   if (isPluginManagedFolderReadOnly(item)) {
     const state = isSelected(item);
     return (
@@ -64,16 +74,6 @@ export default function CheckboxCell({
         indeterminate={state === SelectionState.Mixed}
       />
     );
-  }
-
-  if ((permissions && permissions.isReadOnlyRepo) || isItemInReadOnlyRepo(item)) {
-    // When the folder is read-only (inherited from repository), disable checkbox with tooltip
-    return <DisabledCheckbox tooltip={getReadOnlyTooltipText({})} />;
-  }
-
-  // Check if user can edit this specific item type
-  if (permissions && !canEditItemType(item.kind, permissions)) {
-    return <CheckboxSpacer />;
   }
 
   // check if current item uid has different repo uid than selected items

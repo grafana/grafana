@@ -7,6 +7,8 @@ import { appendFrame } from 'app/features/search/service/utils';
 import { initialState, SearchStateManager } from 'app/features/search/state/SearchStateManager';
 import { configureStore } from 'app/store/configureStore';
 
+import { type BrowseDashboardsPermissions } from '../types';
+
 import { SearchView } from './SearchView';
 
 type Hit = Pick<DashboardQueryResult, 'kind' | 'uid' | 'managedBy'>;
@@ -33,7 +35,12 @@ function getSelectAll() {
   return within(screen.getByRole('columnheader', { name: '' })).getByRole('checkbox');
 }
 
-async function setup(firstPage: Hit[], nextPage: Hit[] = [], store = configureStore()) {
+async function setup(
+  firstPage: Hit[],
+  nextPage: Hit[] = [],
+  store = configureStore(),
+  permissions: BrowseDashboardsPermissions = { canEditFolders: true, canEditDashboards: true }
+) {
   const frame = resultsFrame(firstPage);
   const totalRows = firstPage.length + nextPage.length;
   let finishLoading!: () => void;
@@ -52,7 +59,7 @@ async function setup(firstPage: Hit[], nextPage: Hit[] = [], store = configureSt
     <SearchView
       width={800}
       height={height}
-      permissions={{ canEditFolders: true, canEditDashboards: true }}
+      permissions={permissions}
       searchState={searchState}
       searchStateManager={searchStateManager}
     />
@@ -84,25 +91,22 @@ describe('filtered dashboard selection', () => {
     expect(await screen.findByText('This resource is managed externally and is read-only')).toBeVisible();
   });
 
-  it('leaves select-all unchecked and disabled when every search result is a locked folder', async () => {
-    await setup([pluginFolder]);
-    const header = getSelectAll();
+  it('keeps select-all enabled but selects nothing when every search result is a locked folder', async () => {
+    const { user, store } = await setup([pluginFolder]);
 
-    expect(header).toBeDisabled();
-    expect(header).not.toBeChecked();
+    await user.click(getSelectAll());
+
+    expect(store.getState().browseDashboards.selectedItems.folder).toEqual({});
+    expect(getSelectAll()).not.toBeChecked();
   });
 
-  it('enables select-all when an editable result loads after a page of locked folders', async () => {
-    const { appendNextPage, finishLoading } = await setup([pluginFolder], [repoFolder]);
-    expect(getSelectAll()).toBeDisabled();
-    expect(getSelectAll()).not.toBeChecked();
+  it('shows a locked folder row like other folder rows to a user who can only edit dashboards', async () => {
+    await setup([pluginFolder, repoFolder], [], configureStore(), { canEditFolders: false, canEditDashboards: true });
 
-    await act(async () => {
-      appendNextPage();
-      finishLoading();
-    });
-
-    expect(getSelectAll()).toBeEnabled();
+    const lockedCheckbox = within(await screen.findByRole('row', { name: /plugin-folder/ })).getByRole('checkbox');
+    const otherCheckbox = within(screen.getByRole('row', { name: /repo-folder/ })).getByRole('checkbox');
+    expect(lockedCheckbox).toBeEnabled();
+    expect(otherCheckbox).toBeEnabled();
   });
 
   it('selects editable results appended since the header rendered', async () => {

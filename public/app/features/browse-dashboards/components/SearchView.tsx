@@ -1,14 +1,13 @@
-import { type ReactNode, useCallback } from 'react';
+import { type ReactNode, useCallback, useMemo } from 'react';
 
 import { DataFrameView, toDataFrame } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { Button, EmptyState } from '@grafana/ui';
-import { isPluginManagedFolderReadOnly } from 'app/features/provisioning/utils/managedResource';
 import { getManagedReadOnlyTooltip } from 'app/features/provisioning/utils/tooltip';
 import { useKeyNavigationListener } from 'app/features/search/hooks/useSearchKeyboardSelection';
 import { type SearchResultsProps, SearchResultsTable } from 'app/features/search/page/components/SearchResultsTable';
+import { type SearchResultsSelection } from 'app/features/search/page/selection';
 import { type DashboardQueryResult } from 'app/features/search/service/types';
-import { extractManagerAllowsEdits, extractManagerKind } from 'app/features/search/service/utils';
 import { type SearchStateManager } from 'app/features/search/state/SearchStateManager';
 import { type DashboardViewItemKind, type SearchState } from 'app/features/search/types';
 import { useDispatch, useSelector } from 'app/types/store';
@@ -17,6 +16,7 @@ import { canEditItemType, canSelectItems } from '../permissions';
 import { useHasSelection } from '../state/hooks';
 import { setAllSelection, setItemSelectionState } from '../state/slice';
 import { type BrowseDashboardsPermissions } from '../types';
+import { isReadOnlyPluginFolderHit } from '../utils/selectAll';
 
 interface SearchViewProps {
   height: number;
@@ -111,6 +111,20 @@ export function SearchView({
     [selectionChecker, dispatch, permissions]
   );
 
+  const selection = useMemo((): SearchResultsSelection | undefined => {
+    if (!canSelectItems(permissions)) {
+      return undefined;
+    }
+
+    // As in the tree, the reason only shows to users who could otherwise select this kind.
+    const disabledReason = (item: DashboardQueryResult) =>
+      canEditItemType(item.kind, permissions) && isReadOnlyPluginFolderHit(item)
+        ? getManagedReadOnlyTooltip()
+        : undefined;
+
+    return { isSelected: selectionChecker, toggle: handleItemSelectionChange, clear: clearSelection, disabledReason };
+  }, [permissions, selectionChecker, handleItemSelectionChange, clearSelection]);
+
   if (value.totalRows === 0) {
     const emptyState = emptyStateProp ?? (
       <EmptyState
@@ -128,13 +142,9 @@ export function SearchView({
     return <div style={{ width }}>{emptyState}</div>;
   }
 
-  const canSelect = canSelectItems(permissions);
   const props: SearchResultsProps = {
     response: value,
-    selection: canSelect ? selectionChecker : undefined,
-    selectionToggle: canSelect ? handleItemSelectionChange : undefined,
-    selectionDisabledReason: canSelect ? getSelectionDisabledReason : undefined,
-    clearSelection,
+    selection,
     width: width,
     height: height,
     onTagSelected: stateManager.onAddTag,
@@ -145,16 +155,6 @@ export function SearchView({
   };
 
   return <SearchResultsTable {...props} />;
-}
-
-/** A plugin-managed folder whose plugin doesn't allow edits can't be selected for bulk actions. */
-function getSelectionDisabledReason({ kind, managedBy }: DashboardQueryResult): string | undefined {
-  const item = {
-    kind,
-    managedBy: extractManagerKind(managedBy),
-    managerAllowsEdits: extractManagerAllowsEdits(managedBy),
-  };
-  return isPluginManagedFolderReadOnly(item) ? getManagedReadOnlyTooltip() : undefined;
 }
 
 function assertDashboardViewItemKind(kind: string): DashboardViewItemKind {

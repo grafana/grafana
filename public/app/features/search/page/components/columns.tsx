@@ -20,9 +20,9 @@ import { PluginIconName } from 'app/features/plugins/admin/types';
 
 import { DescriptionTooltip } from '../../components/DescriptionTooltip';
 import { getIconForKind } from '../../service/icons';
-import { type DashboardQueryResult, type QueryResponse, type SearchResultMeta } from '../../service/types';
+import { type QueryResponse, type SearchResultMeta } from '../../service/types';
 import { DELETED_BY_UNKNOWN, formatDeletedByDisplayValue, parseDeletionTimestamp } from '../../service/utils';
-import { type SelectionChecker, type SelectionToggle } from '../selection';
+import { type SearchResultsSelection } from '../selection';
 
 import { type TableColumn } from './SearchResultsTable';
 
@@ -34,15 +34,12 @@ const DELETED_BY_COLUMN_WIDTH = 200;
 export const generateColumns = (
   response: QueryResponse,
   availableWidth: number,
-  selection: SelectionChecker | undefined,
-  selectionToggle: SelectionToggle | undefined,
-  clearSelection: () => void,
+  selection: SearchResultsSelection | undefined,
   styles: { [key: string]: string },
   onTagSelected: (tag: string) => void,
   onDatasourceChange?: (datasource?: string) => void,
   showingEverything?: boolean,
-  panelPluginMetas: PanelPluginMetas = {},
-  selectionDisabledReason?: (item: DashboardQueryResult) => string | undefined
+  panelPluginMetas: PanelPluginMetas = {}
 ): TableColumn[] => {
   const columns: TableColumn[] = [];
   const access = response.view.fields;
@@ -59,30 +56,29 @@ export const generateColumns = (
   }
 
   let width = 50;
-  if (selection && selectionToggle) {
+  if (selection) {
+    const { isSelected, toggle, clear, disabledReason: getDisabledReason } = selection;
     width = 0;
     columns.push({
       id: `column-checkbox`,
       width,
       Header: () => {
         const { view } = response;
-        const hasSelection = selection('*', '*');
-        const selectableItems = view.toArray().filter((item) => !selectionDisabledReason?.(item));
-        // Newly loaded pages only extend an existing selection, so nothing in view to select means nothing to do
-        const nothingSelectable = view.length > 0 && selectableItems.length === 0;
-        const allSelected = !nothingSelectable && selectableItems.every((item) => selection(item.kind, item.uid));
+        const hasSelection = isSelected('*', '*');
+        const selectable = view.toArray().filter((item) => !getDisabledReason?.(item));
+        const allSelected = selectable.length > 0 && selectable.every((item) => isSelected(item.kind, item.uid));
         return (
           <Checkbox
             indeterminate={!allSelected && hasSelection}
             checked={allSelected}
-            disabled={!response || (nothingSelectable && !hasSelection)}
+            disabled={!response}
             onChange={(e) => {
               if (hasSelection) {
-                clearSelection();
+                clear();
               } else {
                 for (const item of view) {
-                  if (!selectionDisabledReason?.(item)) {
-                    selectionToggle(item.kind, item.uid);
+                  if (!getDisabledReason?.(item)) {
+                    toggle(item.kind, item.uid);
                   }
                 }
               }
@@ -93,10 +89,10 @@ export const generateColumns = (
       Cell: (p) => {
         const uid = uidField.values[p.row.index];
         const kind = kindField ? kindField.values[p.row.index] : 'dashboard'; // HACK for now
-        const selected = selection(kind, uid);
+        const selected = isSelected(kind, uid);
         const hasUID = uid != null; // Panels don't have UID! Likely should not be shown on pages with manage options
         const { key, ...cellProps } = p.cellProps;
-        const disabledReason = selectionDisabledReason?.(response.view.get(p.row.index));
+        const disabledReason = getDisabledReason?.(response.view.get(p.row.index));
         return (
           <div key={key} {...cellProps} className={styles.cell}>
             {disabledReason ? (
@@ -106,7 +102,7 @@ export const generateColumns = (
                 disabled={!hasUID}
                 value={selected && hasUID}
                 onChange={(e) => {
-                  selectionToggle(kind, uid);
+                  toggle(kind, uid);
                 }}
               />
             )}

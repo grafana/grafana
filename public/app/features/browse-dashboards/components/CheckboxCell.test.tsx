@@ -226,6 +226,14 @@ describe('CheckboxCell', () => {
     expect(checkbox).toHaveProperty('indeterminate', mixed);
   });
 
+  it('renders a spacer for a read-only plugin folder when the user cannot edit or delete folders', () => {
+    setup(lockedPluginFolder, {
+      permissions: { ...defaultPermissions, canEditFolders: false, canDeleteFolders: false },
+    });
+
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
   it.each([
     {
       name: 'a plugin-managed folder whose plugin allows edits',

@@ -275,12 +275,7 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
             />
           )}
           {!inheritsRepoBadge && (
-            <FolderRepo
-              // As on the trigger, a plugin's managerAllowsEdits doesn't restrict saving into its folders.
-              folder={{ kind: item.kind, managedBy: item.managedBy, managerId: item.managerId }}
-              parent={parentManager}
-              canEdit={canEdit && !readOnly}
-            />
+            <FolderRepo folder={item} parent={parentManager} canEdit={canEdit && !readOnly} showPluginLock={false} />
           )}
         </label>
         {teamOwner && (

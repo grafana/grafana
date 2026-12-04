@@ -230,18 +230,21 @@ describe('browse-dashboards reducers', () => {
         name: 'select all',
         run: (state: BrowseDashboardsState) =>
           setAllSelection(state, { type: 'setAllSelection', payload: { isSelected: true, folderUID: undefined } }),
+        all: true,
       },
       {
         name: 'selecting the parent',
         run: (state: BrowseDashboardsState, parent: DashboardViewItem) => select(state, parent, true),
+        // Only select all checks the header: by hand, the locked root stays unselected
+        all: false,
       },
-    ])('$name covers a read-only plugin folder below the selected item, but not one in view', ({ run }) => {
+    ])('$name covers a read-only plugin folder below the selected item, but not one in view', ({ run, all }) => {
       const { state, parent, locked, editable, dashboard, otherDashboard } = setupTree();
 
       run(state, parent);
 
       expect(state.selectedItems).toEqual({
-        $all: true,
+        $all: all,
         folder: { [parent.uid]: true, [locked.uid]: true, [editable.uid]: true },
         dashboard: { [dashboard.uid]: true, [otherDashboard.uid]: true },
         panel: {},
@@ -267,14 +270,47 @@ describe('browse-dashboards reducers', () => {
       expect(state.selectedItems.dashboard).toEqual({ [dashboard.uid]: false, [otherDashboard.uid]: true });
     });
 
-    it('unticking a sibling also unselects the read-only plugin folders its parent covered', () => {
+    it('unticking a sibling also unselects the read-only plugin folders its parent covered, not the items in them', () => {
       const { state, parent, locked, editable, dashboard, otherDashboard } = setupTree();
       select(state, parent, true);
 
       select(state, editable, false);
 
       expect(state.selectedItems.folder).toEqual({ [parent.uid]: false, [locked.uid]: false, [editable.uid]: false });
-      expect(state.selectedItems.dashboard).toEqual({ [dashboard.uid]: false, [otherDashboard.uid]: false });
+      expect(state.selectedItems.dashboard).toEqual({ [dashboard.uid]: true, [otherDashboard.uid]: true });
+    });
+
+    it('keeps a dashboard selected in a locked folder when the parent was selected and a sibling is unticked', () => {
+      const { state, parent, locked, editable, dashboard } = setupTree();
+      select(state, dashboard, true);
+      select(state, parent, true);
+
+      select(state, editable, false);
+
+      expect(state.selectedItems.dashboard[dashboard.uid]).toBe(true);
+      expect(state.selectedItems.folder[locked.uid]).toBe(false);
+      expect(state.selectedItems.folder[parent.uid]).toBe(false);
+    });
+
+    it('unselects nested read-only plugin folders through each other, but not an editable folder between them', () => {
+      const { state, parent, locked, editable } = setupTree();
+      const nestedLocked = { ...locked, uid: 'nested-locked', parentUID: locked.uid };
+      const editableInLocked = { ...editable, uid: 'editable-in-locked', parentUID: locked.uid };
+      const lockedInEditable = { ...locked, uid: 'locked-in-editable', parentUID: editableInLocked.uid };
+      state.childrenByParentUID[locked.uid] = fullyLoadedViewItemCollection([nestedLocked, editableInLocked]);
+      state.childrenByParentUID[editableInLocked.uid] = fullyLoadedViewItemCollection([lockedInEditable]);
+      select(state, parent, true);
+
+      select(state, editable, false);
+
+      expect(state.selectedItems.folder).toEqual({
+        [parent.uid]: false,
+        [locked.uid]: false,
+        [editable.uid]: false,
+        [nestedLocked.uid]: false,
+        [editableInLocked.uid]: true,
+        [lockedInEditable.uid]: true,
+      });
     });
 
     it('keeps an individually selected dashboard in a locked folder when an editable sibling is unticked', () => {

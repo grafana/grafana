@@ -104,10 +104,14 @@ export function setFolderOpenState(
 // we're interested in
 type SelectableViewItem = Pick<DashboardViewItem, 'kind' | 'uid' | 'parentUID' | 'managedBy' | 'managerAllowsEdits'>;
 
+/** Virtual folders never take part in bulk actions. A read-only plugin folder only does as part of a selected parent. */
+function canSelect(item: SelectableViewItem): boolean {
+  return !isNonSelectableVirtualFolder(item.uid) && !isPluginManagedFolderReadOnly(item);
+}
+
 function applyItemSelection(state: BrowseDashboardsState, item: SelectableViewItem, isSelected: boolean) {
-  // UI shouldn't allow it, but also prevent sharedwithme/teamfolders from being selected.
-  // A read-only plugin folder can't be selected itself either, only covered by a selected parent.
-  if (isNonSelectableVirtualFolder(item.uid) || isPluginManagedFolderReadOnly(item)) {
+  // UI shouldn't allow it, but also prevent virtual and read-only plugin folders from being selected
+  if (!canSelect(item)) {
     return;
   }
 
@@ -115,36 +119,26 @@ function applyItemSelection(state: BrowseDashboardsState, item: SelectableViewIt
 
   // A folder cannot stay selected once one of its descendants is unselected
   if (!isSelected) {
-    const ancestors = [...ancestorsOf(item, state.rootItems?.items ?? [], state.childrenByParentUID)];
-    const ancestorUIDs = new Set(ancestors.map((ancestor) => ancestor.uid));
-    for (const parent of ancestors) {
-      const wasSelected = state.selectedItems.folder[parent.uid];
+    for (const parent of ancestorsOf(item, state.rootItems?.items ?? [], state.childrenByParentUID)) {
       state.selectedItems.folder[parent.uid] = false;
-      if (!wasSelected) {
-        continue;
-      }
+      unselectReadOnlyChildren(state, parent.uid);
+    }
+  }
+}
 
-      // Only a selected parent covered its read-only plugin children.
-      for (const child of state.childrenByParentUID[parent.uid]?.items ?? []) {
-        if (isPluginManagedFolderReadOnly(child) && !ancestorUIDs.has(child.uid)) {
-          setSubtreeSelection(state, child.kind, child.uid, false);
-        }
-      }
+/** A read-only plugin folder is only ever selected through its parent, so it leaves the selection with it. */
+function unselectReadOnlyChildren(state: BrowseDashboardsState, folderUID: string) {
+  for (const child of state.childrenByParentUID[folderUID]?.items ?? []) {
+    if (isPluginManagedFolderReadOnly(child) && state.selectedItems.folder[child.uid]) {
+      state.selectedItems.folder[child.uid] = false;
+      unselectReadOnlyChildren(state, child.uid);
     }
   }
 }
 
 function updateSelectAllFlag(state: BrowseDashboardsState) {
   // Check to see if we should mark the header checkbox selected if all root items are selected
-  const roots = state.rootItems?.items;
-  state.selectedItems.$all =
-    roots !== undefined &&
-    !hasOnlyLockedPluginFolders(roots) &&
-    roots.every((v) => isPluginManagedFolderReadOnly(v) || state.selectedItems[v.kind][v.uid]);
-}
-
-function hasOnlyLockedPluginFolders(items: DashboardViewItem[]) {
-  return items.length > 0 && items.every(isPluginManagedFolderReadOnly);
+  state.selectedItems.$all = state.rootItems?.items?.every((v) => state.selectedItems[v.kind][v.uid]) ?? false;
 }
 
 /** Selecting or unselecting an item does the same to everything loaded below it. */
@@ -215,13 +209,9 @@ export function setAllSelection(
   //    redux, so we just need to iterate over the selected items to flip them to false
 
   if (isSelected) {
-    // Select the items in view with their subtrees. A read-only plugin folder in view can't be selected itself.
+    // Select the items in view with their subtrees
     for (const item of collectionInView?.items ?? []) {
-      if (
-        isNonSelectableVirtualFolder(item.uid) ||
-        isPluginManagedFolderReadOnly(item) ||
-        (item.kind === 'folder' && excludeFolderUIDs?.includes(item.uid))
-      ) {
+      if (!canSelect(item) || (item.kind === 'folder' && excludeFolderUIDs?.includes(item.uid))) {
         continue;
       }
 
