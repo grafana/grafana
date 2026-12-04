@@ -14,11 +14,10 @@ import (
 
 func TestToAPIErrorRuleRejection(t *testing.T) {
 	detail := ngmodels.RuleRejectionDetail{
+		Index:         1,
 		RuleUID:       "uid",
-		FolderUID:     "folder",
-		Group:         "group",
 		Title:         "title",
-		Policy:        ngmodels.RuleRejectionPolicy{Name: "team a", Team: "team-a"},
+		Policy:        "team a",
 		MissingFields: []string{"annotations.summary"},
 	}
 	rejection := &ngmodels.RuleRejection{Message: "1 of 1 alert rules do not meet an alert rule quality policy", Details: []ngmodels.RuleRejectionDetail{detail, detail}}
@@ -34,11 +33,10 @@ func TestToAPIErrorRuleRejection(t *testing.T) {
 	for _, cause := range causes {
 		require.Equal(t, CauseTypeRuleRejected, cause.Type)
 		require.JSONEq(t, `{
+			"index": 1,
 			"ruleUID": "uid",
-			"folderUID": "folder",
-			"group": "group",
 			"title": "title",
-			"policy": {"name": "team a", "team": "team-a"},
+			"policy": "team a",
 			"missingFields": ["annotations.summary"]
 		}`, cause.Message)
 	}

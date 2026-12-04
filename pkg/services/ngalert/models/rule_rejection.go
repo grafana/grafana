@@ -12,20 +12,13 @@ type RuleRejection struct {
 }
 
 // RuleRejectionDetail is one rejected rule and the policy it failed.
-// RuleUID is empty for a rule being created.
+// Index is the position of the rule in the request. RuleUID is empty for a rule being created.
 type RuleRejectionDetail struct {
-	RuleUID       string              `json:"ruleUID"`
-	FolderUID     string              `json:"folderUID"`
-	Group         string              `json:"group"`
-	Title         string              `json:"title"`
-	Policy        RuleRejectionPolicy `json:"policy"`
-	MissingFields []string            `json:"missingFields"`
-}
-
-// RuleRejectionPolicy names the policy a rule failed. Team is the team UID of a team policy.
-type RuleRejectionPolicy struct {
-	Name string `json:"name"`
-	Team string `json:"team,omitempty"`
+	Index         int      `json:"index"`
+	RuleUID       string   `json:"ruleUID,omitempty"`
+	Title         string   `json:"title"`
+	Policy        string   `json:"policy"`
+	MissingFields []string `json:"missingFields"`
 }
 
 func (e *RuleRejection) Error() string {
