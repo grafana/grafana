@@ -28,20 +28,23 @@ var ErrNoStoredLocation = errors.New("no stored location")
 // set authorizer. Use one producer per request, so that its destinations come
 // from one SetResolver.
 type ChangeSetProducer struct {
-	repo     *provisioning.Repository
-	reader   repository.Reader
-	clients  ResourceClients
-	resolver authz.LocationResolver
+	repo      *provisioning.Repository
+	reader    repository.Reader
+	clients   ResourceClients
+	locations *LocationResolver
+	resolver  authz.LocationResolver
 	// ref is the branch the write goes to; empty for the configured branch.
 	ref string
 }
 
 func NewChangeSetProducer(reader repository.Reader, clients ResourceClients) *ChangeSetProducer {
+	locations := NewLocationResolver(reader, clients)
 	return &ChangeSetProducer{
-		repo:     reader.Config(),
-		reader:   reader,
-		clients:  clients,
-		resolver: NewLocationResolver(reader, clients).ForSet(),
+		repo:      reader.Config(),
+		reader:    reader,
+		clients:   clients,
+		locations: locations,
+		resolver:  locations.ForSet(),
 	}
 }
 
@@ -80,10 +83,15 @@ type changeSetBuilder struct {
 	added map[string]bool
 }
 
-// OnRef returns the producer for a write to ref, with the same resolver.
+// OnRef returns the producer for a write to ref: with the same resolver on
+// the configured branch, and with a resolver from ForWorkingBranch on another
+// branch.
 func (p *ChangeSetProducer) OnRef(ref string) *ChangeSetProducer {
 	onRef := *p
 	onRef.ref = ref
+	if !onRef.onConfiguredBranch() {
+		onRef.resolver = p.locations.ForWorkingBranch()
+	}
 	return &onRef
 }
 
@@ -200,12 +208,29 @@ func (p *ChangeSetProducer) CreateFolder(ctx context.Context, dir string) (authz
 }
 
 // UpdateFolder is an update of the folder metadata of dir, in the folder's
-// stored parent.
+// stored parent. On the configured branch, a stored folder that is not the
+// folder of dir, at its path and in its parent directory's folder, is
+// ErrFolderConflict. On another branch, a stored folder that this repository
+// does not manage is no folder.
 func (p *ChangeSetProducer) UpdateFolder(ctx context.Context, dir string) (authz.ChangeSet, error) {
 	b := p.newSet()
 	uid, stored, err := p.directoryFolder(ctx, dir)
 	if err != nil {
 		return authz.ChangeSet{}, err
+	}
+	if stored != nil && p.onConfiguredBranch() {
+		if err := b.directoryHasFolder(ctx, dir, uid); err != nil {
+			return authz.ChangeSet{}, err
+		}
+	}
+	if stored != nil && !p.onConfiguredBranch() {
+		managed, err := p.managedByRepository(stored)
+		if err != nil {
+			return authz.ChangeSet{}, err
+		}
+		if !managed {
+			stored = nil
+		}
 	}
 	if stored == nil {
 		if stored, err = p.branchFolder(ctx, dir); err != nil {
@@ -561,14 +586,33 @@ func (p *ChangeSetProducer) branchFolder(ctx context.Context, dir string) (*unst
 	if err != nil || folder == nil {
 		return nil, err
 	}
-	accessor, err := utils.MetaAccessor(folder)
-	if err != nil {
-		return nil, fmt.Errorf("get folder metadata: %w", err)
-	}
-	if manager, _ := accessor.GetManagerProperties(); !isManagedByRepository(manager, p.repo.Name) {
-		return nil, nil
+	if managed, err := p.managedByRepository(folder); err != nil || !managed {
+		return nil, err
 	}
 	return folder, nil
+}
+
+// directoryHasFolder returns ErrFolderConflict unless uid is the folder that
+// the producer's resolver gives dir.
+func (b *changeSetBuilder) directoryHasFolder(ctx context.Context, dir, uid string) error {
+	loc, _, err := b.p.resolver.ResolvePath(ctx, safepath.Join(dir, folderMetadataFileName))
+	if err != nil {
+		return fmt.Errorf("resolve %q: %w", dir, err)
+	}
+	if loc.Provenance != authz.ProvenanceObserved || loc.Folder != uid {
+		return fmt.Errorf("%w: %q", authz.ErrFolderConflict, dir)
+	}
+	return nil
+}
+
+// managedByRepository reports whether this repository manages obj.
+func (p *ChangeSetProducer) managedByRepository(obj *unstructured.Unstructured) (bool, error) {
+	meta, err := utils.MetaAccessor(obj)
+	if err != nil {
+		return false, fmt.Errorf("get stored metadata: %w", err)
+	}
+	manager, _ := meta.GetManagerProperties()
+	return isManagedByRepository(manager, p.repo.Name), nil
 }
 
 // hasFolderMetadata reports whether dir has a _folder.json on the configured
