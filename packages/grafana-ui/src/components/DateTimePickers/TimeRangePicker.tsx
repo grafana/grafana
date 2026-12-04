@@ -20,7 +20,7 @@ import { getPortalContainer, Portal } from '../Portal/Portal';
 import { ToolbarButton } from '../ToolbarButton/ToolbarButton';
 import { Tooltip } from '../Tooltip/Tooltip';
 
-import { TimePickerContent } from './TimeRangePicker/TimePickerContent';
+import { TimePickerContent, useIsFullscreen } from './TimeRangePicker/TimePickerContent';
 import { TimeRangePickerContext } from './TimeRangePicker/TimeRangePickerContext';
 import { TimeZoneDescription } from './TimeZonePicker/TimeZoneDescription';
 import { getTimeZoneTitle } from './TimeZonePicker/TimeZoneTitle';
@@ -153,10 +153,8 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
   const theme = useTheme2();
   const isNarrow = useMedia(theme.breakpoints.down('sm').replace('@media ', ''));
   const placement = 'bottom-end';
-  const isCompactViewport = useMedia(theme.breakpoints.down('lg').replace('@media ', ''));
-  const isCompact =
-    (props.compactDesign ?? defaultCompactDesign) === 'tabs' &&
-    (widthOverride ? widthOverride < theme.breakpoints.values.lg : isCompactViewport);
+  const isFullscreen = useIsFullscreen(widthOverride);
+  const isCompact = (props.compactDesign ?? defaultCompactDesign) === 'tabs' && !isFullscreen;
   const {
     refs: { setFloating, setReference },
     floatingStyles,
