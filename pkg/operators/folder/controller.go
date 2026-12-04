@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/dynamic/dynamicinformer"
@@ -143,7 +145,14 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 			if in != nil {
 				keys, resync = in.Keys, inProcessResyncPeriod
 			}
-			inf := newFolderInformer(rt.Subscriber, keys, resync)
+			listFolders := func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
+				list, err := folders.Resource(folderGVR).List(ctx, opts)
+				if err != nil {
+					return nil, err
+				}
+				return list, nil
+			}
+			inf := newFolderInformer(rt.Subscriber, keys, listFolders, resync)
 			reg, err = inf.AddEventHandler(handler)
 			if err != nil {
 				return err

@@ -1,8 +1,11 @@
 package folder
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
@@ -96,7 +100,7 @@ func TestListFolderKeys(t *testing.T) {
 			client, err := runner.RESTClient(runner.NewClients(cfg), "folders_server_url", folderGVR.Group)
 			require.NoError(t, err)
 
-			objs, listRV, err := listFolderKeys(t.Context(), keysapi.NewHTTPLister(client, folderGVR))
+			objs, listRV, err := listFolderKeys(t.Context(), keysapi.NewHTTPLister(client, folderGVR), nil)
 			if len(tc.items) == 1 {
 				require.Equal(t, []string{""}, tokens)
 			} else {
@@ -121,4 +125,48 @@ func TestListFolderKeys(t *testing.T) {
 			require.Equal(t, want, objs)
 		})
 	}
+}
+
+type fakeKeys struct{ err error }
+
+func (f fakeKeys) ListKeys(context.Context) (int64, iter.Seq2[keysapi.Key, error]) {
+	return 0, func(yield func(keysapi.Key, error) bool) { yield(keysapi.Key{}, f.err) }
+}
+
+func TestListFolderKeys_UnsupportedServerIsListedInPages(t *testing.T) {
+	folder := func(name, rv string) unstructured.Unstructured {
+		return unstructured.Unstructured{Object: map[string]any{"metadata": map[string]any{"namespace": "stacks-1", "name": name, "resourceVersion": rv}}}
+	}
+	var continues []string
+	page := func(_ context.Context, opts metav1.ListOptions) (runtime.Object, error) {
+		continues = append(continues, opts.Continue)
+		list := &unstructured.UnstructuredList{}
+		list.SetResourceVersion("100")
+		if opts.Continue == "" {
+			list.Items = []unstructured.Unstructured{folder("a", "1"), folder("b", "2")}
+			list.SetContinue("next")
+		} else {
+			list.Items = []unstructured.Unstructured{folder("c", "3")}
+		}
+		return list, nil
+	}
+
+	objs, listRV, err := listFolderKeys(t.Context(), fakeKeys{err: keysapi.ErrUnsupported}, page)
+	require.NoError(t, err)
+	require.Equal(t, int64(100), listRV)
+	require.Equal(t, []string{"", "next"}, continues)
+	require.Equal(t, []runtime.Object{
+		folderIdentity("stacks-1", "a", "1"), folderIdentity("stacks-1", "b", "2"), folderIdentity("stacks-1", "c", "3"),
+	}, objs)
+}
+
+func TestListFolderKeys_OtherErrorsDoNotFallBack(t *testing.T) {
+	boom := errors.New("boom")
+	page := func(context.Context, metav1.ListOptions) (runtime.Object, error) {
+		t.Fatal("a failed keys list must not be replaced by a full list")
+		return nil, nil
+	}
+	objs, _, err := listFolderKeys(t.Context(), fakeKeys{err: boom}, page)
+	require.ErrorIs(t, err, boom)
+	require.Nil(t, objs)
 }
