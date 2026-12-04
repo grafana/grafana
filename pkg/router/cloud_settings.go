@@ -111,6 +111,32 @@ func cloudAppSettingsPlugins(cfg *setting.Cfg) []*regexp.Regexp {
 	return compileGroupPatterns(patterns)
 }
 
+// cloudAppSettingsWritablePlugins returns the plugin ID patterns whose
+// settings accept writes, from app_settings_writable_plugins. Only plugins that
+// app_settings_plugins also serves are affected. An empty list makes every
+// plugin read-only.
+func cloudAppSettingsWritablePlugins(cfg *setting.Cfg) []*regexp.Regexp {
+	if cfg == nil {
+		return nil
+	}
+	var patterns []string
+	for _, p := range splitGroupPatterns(cfg.SectionWithEnvOverrides(cloudRouterSection).Key("app_settings_writable_plugins").MustString("")) {
+		if p != "" {
+			patterns = append(patterns, p)
+		}
+	}
+	return compileGroupPatterns(patterns)
+}
+
+// cloudAppSettingsWritable reports whether a plugin's settings accept writes.
+func cloudAppSettingsWritable(cfg *setting.Cfg) func(pluginID string) bool {
+	patterns := cloudAppSettingsWritablePlugins(cfg)
+	return func(pluginID string) bool {
+		// matchesAnyPattern matches every ID for an empty list.
+		return len(patterns) > 0 && matchesAnyPattern(pluginID, patterns)
+	}
+}
+
 func cloudSettingsClient(client plugins.Client, middleware []backend.HandlerMiddleware) (plugins.Client, error) {
 	if client == nil {
 		// Frontend-only apps can serve settings and proxy routes without a v2 backend.

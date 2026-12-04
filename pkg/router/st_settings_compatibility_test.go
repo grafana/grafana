@@ -160,7 +160,7 @@ type stCompatibilitySettings struct {
 	*pluginsettings.FakePluginSettings
 }
 
-func (*stCompatibilitySettings) DecryptedValues(*pluginsettings.DTO) map[string]string {
+func (*stCompatibilitySettings) DecryptedValues(context.Context, *pluginsettings.DTO) map[string]string {
 	return map[string]string{"token": "local-secret"}
 }
 

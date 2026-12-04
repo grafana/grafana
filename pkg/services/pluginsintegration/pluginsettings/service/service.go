@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"k8s.io/apiserver/pkg/endpoints/request"
+
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
@@ -29,8 +31,9 @@ func ProvideService(db db.DB,
 	return NewService(legacysql.NewDatabaseProvider(db), secretsService)
 }
 
-// NewService stores plugin settings through dbProvider, which must resolve to
-// one tenant's database: decrypted values are cached by row ID.
+// NewService stores plugin settings through dbProvider. Decrypted values are
+// cached by request namespace and row ID, so dbProvider and secretsService may
+// resolve the tenant from the request context.
 //
 // Updates take no row locks, so they also work where SELECT FOR UPDATE is
 // unavailable. An update applies only if the row is unchanged since the same
@@ -41,7 +44,7 @@ func NewService(dbProvider legacysql.LegacyDatabaseProvider,
 	return &Service{
 		db: dbProvider,
 		decryptionCache: secureJSONDecryptionCache{
-			cache: make(map[int64]cachedDecryptedJSON),
+			cache: make(map[decryptionCacheKey]cachedDecryptedJSON),
 		},
 		secretsService: secretsService,
 		logger:         log.New("pluginsettings"),
@@ -62,8 +65,15 @@ type cachedDecryptedJSON struct {
 	json      map[string]string
 }
 
+// decryptionCacheKey includes the namespace because row IDs repeat across
+// tenants' databases.
+type decryptionCacheKey struct {
+	namespace string
+	id        int64
+}
+
 type secureJSONDecryptionCache struct {
-	cache map[int64]cachedDecryptedJSON
+	cache map[decryptionCacheKey]cachedDecryptedJSON
 	sync.Mutex
 }
 
@@ -151,25 +161,26 @@ func (s *Service) UpdatePluginSettingPluginVersion(ctx context.Context, args *pl
 	})
 }
 
-func (s *Service) DecryptedValues(ps *pluginsettings.DTO) map[string]string {
+func (s *Service) DecryptedValues(ctx context.Context, ps *pluginsettings.DTO) map[string]string {
 	s.decryptionCache.Lock()
 	defer s.decryptionCache.Unlock()
 
+	key := decryptionCacheKey{namespace: request.NamespaceValue(ctx), id: ps.ID}
 	// Updated has second precision in the database, so two writes in the same second
 	// have the same Updated. Encryption is not deterministic, so compare the
 	// ciphertext too.
-	if item, present := s.decryptionCache.cache[ps.ID]; present && ps.Updated.Equal(item.updated) &&
+	if item, present := s.decryptionCache.cache[key]; present && ps.Updated.Equal(item.updated) &&
 		maps.EqualFunc(item.encrypted, ps.SecureJSONData, bytes.Equal) {
 		return item.json
 	}
 
-	json, err := s.secretsService.DecryptJsonData(context.Background(), ps.SecureJSONData)
+	json, err := s.secretsService.DecryptJsonData(ctx, ps.SecureJSONData)
 	if err != nil {
 		s.logger.Error("Failed to decrypt secure json data", "error", err)
 		return map[string]string{}
 	}
 
-	s.decryptionCache.cache[ps.ID] = cachedDecryptedJSON{
+	s.decryptionCache.cache[key] = cachedDecryptedJSON{
 		updated:   ps.Updated,
 		encrypted: maps.Clone(ps.SecureJSONData),
 		json:      json,

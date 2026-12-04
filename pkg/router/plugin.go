@@ -63,6 +63,13 @@ type SettingsDependencies struct {
 	ReadOnly bool
 	// LegacyStore gets the legacy store for a plugin. Without one, settings use unified storage.
 	LegacyStore LegacySettingsStoreProvider
+	// WritableStore gets a writable legacy store for the plugins Writable
+	// selects. Those plugins read from it too, instead of LegacyStore, and accept
+	// writes even when ReadOnly is set.
+	WritableStore LegacySettingsStoreProvider
+	Writable      func(pluginID string) bool
+	// WriteChecker replaces the legacy write permission check for settings writes.
+	WriteChecker pluginaccesscontrol.AppAccessChecker
 	// AccessChecker overrides the shared AuthZ check for ST compatibility.
 	AccessChecker pluginaccesscontrol.AppAccessChecker
 	// NamespaceAuthorizer replaces the default apiserver namespace authorizer.
@@ -616,16 +623,21 @@ func (b *PluginBackend) loadSettings(ctx context.Context, cfg *setting.Cfg, opts
 	}
 	opts.ContextProvider = b.deps.ContextProvider
 	opts.Features = b.deps.Features
+	readOnly, storeFor := b.deps.Settings.ReadOnly, b.deps.Settings.LegacyStore
+	if b.deps.Settings.WritableStore != nil && b.deps.Settings.Writable != nil && b.deps.Settings.Writable(b.pluginID) {
+		readOnly, storeFor = false, b.deps.Settings.WritableStore
+	}
 	opts.Settings = appsettings.Options{
-		ReadOnly:                 b.deps.Settings.ReadOnly,
+		ReadOnly:                 readOnly,
+		WriteChecker:             b.deps.Settings.WriteChecker,
 		RegisterProxy:            openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsHandleProxyRequests, false, openfeature.TransactionContext(ctx)),
 		AccessControl:            b.deps.AccessControl,
 		DataProxyLogging:         cfg.DataProxyLogging,
 		SendUserHeader:           cfg.SendUserHeader,
 		PluginsAppsSkipVerifyTLS: cfg.PluginsAppsSkipVerifyTLS,
 	}
-	if b.deps.Settings.LegacyStore != nil {
-		store, err := b.deps.Settings.LegacyStore(ctx, b.pluginID)
+	if storeFor != nil {
+		store, err := storeFor(ctx, b.pluginID)
 		if err != nil {
 			return nil, fmt.Errorf("plugin %q: legacy settings store: %w", b.pluginID, err)
 		}

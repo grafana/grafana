@@ -381,7 +381,7 @@ type cloudSettingsTestService struct {
 	*pluginsettings.FakePluginSettings
 }
 
-func (*cloudSettingsTestService) DecryptedValues(*pluginsettings.DTO) map[string]string {
+func (*cloudSettingsTestService) DecryptedValues(context.Context, *pluginsettings.DTO) map[string]string {
 	return map[string]string{"token": "read-secret"}
 }
 

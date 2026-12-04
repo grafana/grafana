@@ -444,7 +444,7 @@ func (s *pluginsSettingsServiceMock) UpdatePluginSetting(_ context.Context, _ *p
 	return s.err
 }
 
-func (s *pluginsSettingsServiceMock) DecryptedValues(_ *pluginsettings.DTO) map[string]string {
+func (s *pluginsSettingsServiceMock) DecryptedValues(_ context.Context, _ *pluginsettings.DTO) map[string]string {
 	return nil
 }
 

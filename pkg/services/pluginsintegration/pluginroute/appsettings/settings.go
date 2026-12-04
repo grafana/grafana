@@ -78,7 +78,7 @@ func toSecureJSONData(secure resource.InlineSecureValues) map[string]string {
 // that is not tenant-scoped by org ID can take the namespace from the context.
 type LegacySettingsReader interface {
 	GetPluginSettingByPluginID(ctx context.Context, args *pluginsettings.GetByPluginIDArgs) (*pluginsettings.DTO, error)
-	DecryptedValues(ps *pluginsettings.DTO) map[string]string
+	DecryptedValues(ctx context.Context, ps *pluginsettings.DTO) map[string]string
 }
 
 type legacySettingsWriter interface {
@@ -90,6 +90,8 @@ type settingsStorage struct {
 	// pluginSettings also implements legacySettingsWriter unless the store is read-only.
 	pluginSettings LegacySettingsReader // TODO we may need a caching version
 	resourceInfo   *utils.ResourceInfo
+	// rejectEnabledChanges fails writes that change spec.enabled.
+	rejectEnabledChanges bool
 }
 
 func NewLegacySettingsStore(group string, pluginID string, pluginSettings pluginsettings.Service) grafanarest.Storage {
@@ -206,7 +208,7 @@ func (s *settingsStorage) get(ctx context.Context) (*apppluginV0.Settings, error
 		// Only the settings subresources need the values, so decrypt when they ask.
 		pluginsettings.WithDecryptedValues(ctx, func(ctx context.Context) (map[string]string, error) {
 			values := map[string]string{}
-			for k, v := range s.pluginSettings.DecryptedValues(ps) {
+			for k, v := range s.pluginSettings.DecryptedValues(ctx, ps) {
 				// Secrets removed before removals deleted the key are stored as an
 				// encrypted empty string.
 				if v != "" {
@@ -298,6 +300,16 @@ func (s *settingsStorage) save(ctx context.Context, obj runtime.Object, isDryRun
 	writer, err := s.writer()
 	if err != nil {
 		return nil, err
+	}
+
+	if s.rejectEnabledChanges {
+		current, err := s.get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if current.Spec.Enabled != p.Spec.Enabled {
+			return nil, apierrors.NewBadRequest("spec.enabled cannot be changed through this API")
+		}
 	}
 
 	if isDryRun {

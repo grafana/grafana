@@ -25,6 +25,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/clientmiddleware"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -151,6 +152,9 @@ func ProvideCloudRoutesLoader(
 		Settings: SettingsDependencies{
 			LegacyStore:         settings.LegacyStore,
 			ReadOnly:            true,
+			WritableStore:       settings.WritableStore,
+			Writable:            cloudAppSettingsWritable(cfg),
+			WriteChecker:        pluginaccesscontrol.NewSettingsWriteCheckerWithClient(clients.Access),
 			AuthenticateV2:      true,
 			NamespaceAuthorizer: authorizer.AuthorizerFunc(cloudSettingsNamespaceAuthorizer),
 			Middleware: append([]backend.HandlerMiddleware{
@@ -180,7 +184,10 @@ func ProvideCloudRoutesLoader(
 // ST and MT use the same settings and subresource handlers.
 type CloudSettingsDependencies struct {
 	LegacyStore LegacySettingsStoreProvider
-	Middleware  []backend.HandlerMiddleware
+	// WritableStore serves the plugins in app_settings_writable_plugins, for
+	// reads and writes. Without it, those plugins fail startup.
+	WritableStore LegacySettingsStoreProvider
+	Middleware    []backend.HandlerMiddleware
 }
 
 // remoteDecrypter returns the secrets manager's gRPC client, or nil when it is
