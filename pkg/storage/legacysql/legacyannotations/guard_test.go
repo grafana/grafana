@@ -38,9 +38,9 @@ func TestGuard(t *testing.T) {
 	guard := Guard{Resource: schema.GroupResource{Group: "test.grafana.app", Resource: "things"}}
 	unmanaged := func() metav1.Object { return withAnnotations(nil) }
 
-	provisioningCtx, _, err := identity.WithProvisioningIdentity(context.Background(), "default")
+	provisioningCtx, _, err := identity.WithProvisioningIdentity(t.Context(), "default")
 	require.NoError(t, err)
-	userCtx := identity.WithRequester(context.Background(),
+	userCtx := identity.WithRequester(t.Context(),
 		&identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "uuu"})
 
 	t.Run("a repo-managed write is a 403, not the routing sentinel", func(t *testing.T) {
@@ -63,7 +63,7 @@ func TestGuard(t *testing.T) {
 	})
 
 	t.Run("an unmanaged write needs no identity", func(t *testing.T) {
-		bare := context.Background()
+		bare := t.Context()
 		require.NoError(t, guard.OnCreate(bare, unmanaged()))
 		require.NoError(t, guard.OnUpdate(bare, unmanaged(), unmanaged()))
 		require.NoError(t, guard.OnDelete(bare, unmanaged()))
@@ -88,7 +88,7 @@ func TestGuard(t *testing.T) {
 		locked := managedBy(utils.ManagerKindClassicFP, "prom.yaml") //nolint:staticcheck
 		editable := managedBy(utils.ManagerKindFileProvisioning, "prom.yaml",
 			utils.AnnoKeyManagerAllowsEdits, "true")
-		serviceCtx := identity.WithServiceIdentityContext(context.Background(), 1)
+		serviceCtx := identity.WithServiceIdentityContext(t.Context(), 1)
 
 		require.True(t, apierrors.IsForbidden(guard.OnUpdate(userCtx, locked, locked)))
 		require.True(t, apierrors.IsForbidden(guard.OnDelete(userCtx, locked)))
@@ -110,7 +110,7 @@ func TestGuard(t *testing.T) {
 func TestRetainOnPut(t *testing.T) {
 	stored := func() metav1.Object { return managedBy(utils.ManagerKindTerraform, "tf") }
 	ctxWithVerb := func(verb string) context.Context {
-		return request.WithRequestInfo(context.Background(), &request.RequestInfo{Verb: verb})
+		return request.WithRequestInfo(t.Context(), &request.RequestInfo{Verb: verb})
 	}
 
 	t.Run("a PUT with no annotations keeps the stored ones", func(t *testing.T) {
