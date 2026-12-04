@@ -12413,6 +12413,10 @@
     },
     "summary-card": {
       "retry": "Retry"
+    },
+    "viewed-team": {
+      "label": "View the homepage as a team",
+      "your-teams": "Your teams"
     }
   },
   "import-overview": {

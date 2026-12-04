@@ -13,6 +13,7 @@ import {
   parseKubernetesFilter,
   summarizeKubernetesFilter,
 } from '../solutions/kubernetesFilter';
+import { useViewedTeam } from '../useViewedTeam';
 
 import {
   type CardFilterActionsProps,
@@ -49,8 +50,9 @@ const spec: SolutionFilterSpec<KubernetesScope> = {
 };
 
 export function KubernetesFilterActions({ datasource }: CardFilterActionsProps) {
-  // The namespaces the user's teams own are the card's scope until a filter is stored.
-  const { value: owned = null } = useAsync(ownedKubernetesScope, []);
+  // The namespaces the viewed team owns, or the user's teams, are the card's scope until a filter is stored.
+  const viewedTeam = useViewedTeam();
+  const { value: owned = null } = useAsync(() => ownedKubernetesScope(viewedTeam), [viewedTeam]);
   return (
     <SolutionFilterActions
       spec={spec}

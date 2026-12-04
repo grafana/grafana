@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
-import { getDataSourceInstance, getDataSourceInstanceList, setBackendSrv } from '@grafana/runtime';
+import { getDataSourceInstance, getDataSourceInstanceList, locationService, setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
@@ -10,7 +10,12 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { type AlertmanagerAlert } from 'app/plugins/datasource/alertmanager/types';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { knowledgeGraphDatasource, knowledgeGraphInstance, mockOwnedNamespaces } from '../mockKnowledgeGraphApi';
+import {
+  knowledgeGraphDatasource,
+  knowledgeGraphInstance,
+  mockOwnedNamespaces,
+  mockOwnership,
+} from '../mockKnowledgeGraphApi';
 import { resetOwnedScope } from '../ownedScope';
 
 import { makeAlert, mockAlerts, mockTeams } from './alertIncidentTabsTestUtils';
@@ -292,9 +297,10 @@ describe('useFiringAlerts', () => {
 
     afterEach(async () => {
       // setTestFlags fires OpenFeature events that update React state while the hook is still mounted
-      // (RTL cleanup runs in a later afterEach).
+      // (RTL cleanup runs in a later afterEach); so does leaving the team a test viewed the homepage as.
       await act(async () => {
         setTestFlags({});
+        locationService.push('/');
       });
     });
 
@@ -408,6 +414,44 @@ describe('useFiringAlerts', () => {
 
       await waitFor(() => expect(result.current.count).toBe(1));
       expect(result.current.error).toBeUndefined();
+    });
+
+    it("lists the alerts of a team the homepage is viewed as, without asking for the user's own teams", async () => {
+      let askedForOwnTeams = false;
+      server.use(
+        http.get('/api/user/teams', () => {
+          askedForOwnTeams = true;
+          return HttpResponse.json([{ name: 'platform' }]);
+        })
+      );
+      mockOwnership({ namespaces: ['mine'], groups: { loki: { namespaces: ['loki-dev'] } } });
+      const requests = mockAlertsByLabel({
+        team: [makeAlert({ labels: { alertname: 'Their team', team: 'loki' } })],
+        namespace: [makeAlert({ labels: { alertname: 'Their namespace', namespace: 'loki-dev' } })],
+      });
+      locationService.push('/?team=loki');
+
+      const { result } = renderHook(() => useFiringAlerts(), { wrapper: getWrapper({}) });
+      await waitFor(() => expect(result.current.count).toBe(2));
+
+      expect(askedForOwnTeams).toBe(false);
+      expect(requests).toHaveLength(2);
+      expect(requests).toEqual(
+        expect.arrayContaining([[`team=~"(?i)${WIRE_SEP}loki${WIRE_SEP}"`], ['namespace=~"loki-dev"']])
+      );
+    });
+
+    it('loads the alerts of the team the homepage is switched to', async () => {
+      mockOwnership({ namespaces: ['mine'], groups: { loki: { namespaces: ['loki-dev'] } } });
+      const requests = mockAlertsByLabel({ team: [], namespace: [] });
+
+      const { result } = renderHook(() => useFiringAlerts(), { wrapper: getWrapper({}) });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      expect(requests).toEqual([['namespace=~"mine"']]);
+
+      act(() => locationService.partial({ team: 'loki' }));
+
+      await waitFor(() => expect(requests).toContainEqual(['namespace=~"loki-dev"']));
     });
   });
 });

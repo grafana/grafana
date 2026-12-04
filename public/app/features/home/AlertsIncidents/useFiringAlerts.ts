@@ -16,8 +16,9 @@ import { type AlertmanagerAlert, type Matcher } from 'app/plugins/datasource/ale
 import { AccessControlAction } from 'app/types/accessControl';
 import { type Team } from 'app/types/teams';
 
-import { ownedNamespaces } from '../ownedScope';
+import { ownedNamespaces, ownTeamNames } from '../ownedScope';
 import { teamLabelRegex, tolerantTeamsPattern } from '../teamLabel';
+import { useViewedTeam } from '../useViewedTeam';
 
 import { HOME_CARD_MAX_ITEMS } from './constants';
 import { type FilterScope, type FilterSelection, resolveFilterScope } from './filterSelection';
@@ -114,8 +115,9 @@ function resolveAlertFilter(scope: FilterScope, userTeamNames: string[], namespa
 
 export type FiringAlertsData = ReturnType<typeof useFiringAlerts>;
 
-// A stable empty list, so the memos reading the owned namespaces do not rerun on every render.
+// Stable empty lists, so the memos reading the owned scope do not rerun on every render.
 const NO_NAMESPACES: string[] = [];
+const NO_TEAMS: string[] = [];
 
 /**
  * All data fetching and derived state for the homepage Firing alerts view.
@@ -131,28 +133,33 @@ export function useFiringAlerts(selectedFilter: FilterSelection = '') {
   const multiTenant = useFlagGrafanaMultiTenantHomepage();
   const enabled = !multiTenant && contextSrv.hasPermission(AccessControlAction.AlertingInstanceRead);
 
-  // Fetched once — teams change at login granularity. A failed fetch toasts like any other API error and
-  // leaves teams undefined, so the view falls back to all org alerts unfiltered.
+  const viewedTeam = useViewedTeam();
+
+  // Fetched once per viewed team: teams change at login granularity. A failed fetch toasts like any other
+  // API error and leaves the names undefined, so the view falls back to all org alerts unfiltered.
   const shouldLoadTeams = enabled && contextSrv.isSignedIn;
 
-  const { value: teams, loading: teamsLoading } = useAsync(async (): Promise<Team[]> => {
+  const { value: teamNames = NO_TEAMS, loading: teamsLoading } = useAsync(async (): Promise<string[]> => {
     if (!shouldLoadTeams) {
-      return [];
+      return NO_TEAMS;
+    }
+    // Viewed as a team, the list is that team's: its names stand in for the user's own teams.
+    if (viewedTeam !== '') {
+      return ownTeamNames(viewedTeam);
     }
     const result = await getBackendSrv().get<Team[]>('/api/user/teams');
     // A proxy may answer 200 with an HTML page; don't let the row mapping crash on it.
-    return Array.isArray(result) ? result : [];
-  }, [shouldLoadTeams]);
+    return Array.isArray(result) ? result.map((team) => team.name) : NO_TEAMS;
+  }, [shouldLoadTeams, viewedTeam]);
 
-  // Namespaces the user's teams own, per the Knowledge Graph; none while that scope is off.
+  // Namespaces the viewed team owns, or the user's teams, per the Knowledge Graph; none while that scope is off.
   const { value: namespaces = NO_NAMESPACES, loading: namespacesLoading } = useAsync(
-    async () => (enabled ? ownedNamespaces() : NO_NAMESPACES),
-    [enabled]
+    async () => (enabled ? ownedNamespaces(viewedTeam) : NO_NAMESPACES),
+    [enabled, viewedTeam]
   );
   // Splitting a long list encodes it again for each namespace, too much to redo on every render.
   const namespaceMatchers = useMemo(() => buildNamespaceMatchers(namespaces), [namespaces]);
 
-  const teamNames = (teams ?? []).map((t) => t.name);
   // Owned namespaces make the default scope the user's own even without a Grafana team.
   const hasOwnScope = teamNames.length > 0 || namespaces.length > 0;
   // Whether the default scope is the user's own is unknown until both lookups settle.

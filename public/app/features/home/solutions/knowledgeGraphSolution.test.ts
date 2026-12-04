@@ -69,8 +69,8 @@ const STACK = {
   Frontend: { total: 0, withInsights: 0 },
 };
 
-function cards() {
-  const byId = Object.fromEntries(knowledgeGraphSolutions().map((solution) => [solution.id, solution]));
+function cards(team?: string) {
+  const byId = Object.fromEntries(knowledgeGraphSolutions(team).map((solution) => [solution.id, solution]));
   return {
     slo: byId['slo'],
     application: byId['application-observability'],
@@ -183,6 +183,23 @@ describe('knowledgeGraphSolutions', () => {
     await expect(resolveOverviewCard(database)).resolves.toMatchObject({ kind: 'live', outsideOwnScope: true });
     // SLOs have no namespace, so who owns namespaces says nothing about them.
     await expect(resolveOverviewCard(slo)).resolves.toMatchObject({ kind: 'live', outsideOwnScope: false });
+  });
+
+  it("counts what a team the homepage is viewed as owns, in place of the user's teams", async () => {
+    mockOwnership({
+      namespaces: ['mimir'],
+      groups: { loki: { namespaces: ['loki-dev', 'loki-prod'], entities: { System: 4 } } },
+    });
+    mockEntityCounts(STACK);
+    const { slo, application, serviceCenter } = cards('loki');
+
+    await expect(application.stats()).resolves.toEqual({
+      primary: '38 services',
+      secondary: 'In namespaces your teams own',
+    });
+    // The team's name is what its SLOs are labelled with.
+    await expect(slo.stats()).resolves.toEqual({ primary: '18 SLOs', secondary: 'Labelled for your teams' });
+    await expect(serviceCenter.signal()).resolves.toBe('active');
   });
 
   it.each([

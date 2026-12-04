@@ -31,48 +31,71 @@ interface CypherRequestBody {
   end: number;
 }
 
-interface Ownership {
-  /** Namespaces the user's teams own. */
+/** What a set of owners owns. */
+interface Owned {
+  /** Namespaces the owners own. */
   namespaces?: string[];
+  /** Entities the owners own, counted by type. */
+  entities?: Record<string, number>;
+}
+
+/** What the user's teams own, and what the stack records besides. */
+interface Ownership extends Owned {
   /** Whether any namespace of the stack has an owner; by default, whether the user's teams own one. */
   ownershipRecorded?: boolean;
-  /** Entities the user's teams own, counted by type. */
-  entities?: Record<string, number>;
   /** Teams and groups the user belongs to: a Grafana team has a title, a group may have a display name. */
   memberships?: Array<{ name: string; title?: string; displayName?: string }>;
+  /** The stack's groups that own something, by name: what each owns, and what it is shown as. */
+  groups?: Record<string, Owned & { displayName?: string }>;
 }
 
 /**
- * Mocks the graph's Cypher endpoint for the four things the homepage asks it: the namespaces the
- * user's teams own, whether anyone on the stack owns a namespace, what the teams own by type, and
- * which teams the user belongs to. Returns each request received, with the uid of the datasource
- * it was sent to.
+ * Mocks the graph's Cypher endpoint for what the homepage asks it: the namespaces the owners own,
+ * whether anyone on the stack owns a namespace, what the owners own by type, the names they go
+ * by, and which groups own something. The owners are the user's teams, or the group a query
+ * names. Returns each request received, with the uid of the datasource it was sent to.
  */
 export function mockOwnership({
   namespaces = [],
   ownershipRecorded = namespaces.length > 0,
   entities = {},
   memberships = [],
+  groups = {},
 }: Ownership = {}) {
   const requests: Array<CypherRequestBody & { uid: string }> = [];
   server.use(
     http.post<{ uid: string }, CypherRequestBody>(CYPHER_PATH, async ({ request, params }) => {
       const body = await request.json();
       requests.push({ uid: params.uid, ...body });
+      if (body.query.includes('(owner:Group)-[:OWNS]->(owned)')) {
+        return HttpResponse.json({
+          columns: ['name', 'displayName'],
+          rows: Object.entries(groups).map(([name, { displayName = null }]) => [name, displayName]),
+        });
+      }
+      // A query about one group names it; any other is about the user's teams.
+      const groupName = /\(owner:Group \{name: "([^"]*)"\}\)/.exec(body.query)?.[1];
+      const group = groupName === undefined ? undefined : groups[groupName];
+      const owned: Owned = groupName === undefined ? { namespaces, entities } : (group ?? {});
       if (body.query.includes('labels(owned)')) {
         return HttpResponse.json({
           columns: ['type', 'entities'],
-          rows: Object.entries(entities).map(([type, count]) => [[type], count]),
+          rows: Object.entries(owned.entities ?? {}).map(([type, count]) => [[type], count]),
         });
       }
       if (body.query.includes('owner.title')) {
+        const owners = groupName === undefined ? memberships : group ? [{ name: groupName, ...group }] : [];
         return HttpResponse.json({
           columns: ['name', 'title', 'displayName'],
-          rows: memberships.map(({ name, title = null, displayName = null }) => [name, title, displayName]),
+          rows: owners.map(({ name, title = null, displayName = null }) => [name, title, displayName]),
         });
       }
-      // Of the two namespace lookups, only the one for the user names a user.
-      const rows = body.query.includes('(u:User)') ? namespaces : ownershipRecorded ? ['some-namespace'] : [];
+      // Of the namespace lookups, only the one about the whole stack lists them as they come.
+      const rows = body.query.includes('DISTINCT ns.name')
+        ? (owned.namespaces ?? [])
+        : ownershipRecorded
+          ? ['some-namespace']
+          : [];
       return HttpResponse.json({ columns: ['namespace'], rows: rows.map((namespace) => [namespace]) });
     })
   );

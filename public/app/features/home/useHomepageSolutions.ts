@@ -17,6 +17,7 @@ import { parseSyntheticsFilter } from './solutions/syntheticsFilter';
 import { syntheticsDetection, syntheticsSolution } from './solutions/syntheticsSolution';
 import { tracesSolution } from './solutions/tracesSolution';
 import { type Solution } from './solutions/types';
+import { useViewedTeam } from './useViewedTeam';
 
 export interface HomepageSolutions {
   solutions: Solution[];
@@ -26,13 +27,15 @@ export interface HomepageSolutions {
 
 /**
  * Builds one solution set for both homepage sections. Construction starts no queries, and stable
- * object identity keeps their async effects from restarting. The stored card filters are the only
- * reactive inputs: a change recreates just that filter's solution, so every consumer re-reads its facts.
+ * object identity keeps their async effects from restarting. The stored card filters and the team
+ * the homepage is viewed as are the only reactive inputs: a change recreates just the solutions
+ * that read it, so every consumer re-reads their facts.
  */
 export function useHomepageSolutions(): HomepageSolutions {
   const [rawKubernetesFilter] = useStoredString(solutionFilterStorageKey('kubernetes'), '');
   const [rawMetricsFilter] = useStoredString(solutionFilterStorageKey('metrics'), '');
   const [rawSyntheticsFilter] = useStoredString(solutionFilterStorageKey('synthetics'), '');
+  const viewedTeam = useViewedTeam();
 
   // Built once: the filter-independent solutions, the span-metrics probe, the detections every
   // recreated filtered solution shares, and the signal snapshot read from them.
@@ -66,14 +69,15 @@ export function useHomepageSolutions(): HomepageSolutions {
   }, []);
 
   // Saving or clearing a filter recreates only its solution, so every consumer re-reads its facts.
+  // So does viewing the homepage as another team, for the one solution scoped to what a team owns.
   const kubernetes = useMemo(
     () =>
       kubernetesSolution(
-        kubernetesScope(rawKubernetesFilter),
+        kubernetesScope(rawKubernetesFilter, viewedTeam),
         shared.detectKubernetes,
-        kubernetesOutsideOwnScope(rawKubernetesFilter)
+        kubernetesOutsideOwnScope(rawKubernetesFilter, viewedTeam)
       ),
-    [rawKubernetesFilter, shared]
+    [rawKubernetesFilter, viewedTeam, shared]
   );
   const metrics = useMemo(
     () => metricsSolution(parseMetricsFilter(rawMetricsFilter), shared.detectMetrics),

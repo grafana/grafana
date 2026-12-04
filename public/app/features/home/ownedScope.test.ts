@@ -16,9 +16,9 @@ import {
   mockOwnership,
 } from './mockKnowledgeGraphApi';
 import {
-  OWNED_SCOPE_PREVIEW_EMAIL_STORAGE_KEY,
   ownedEntityCounts,
   ownedNamespaces,
+  ownerTeams,
   ownsNoNamespace,
   ownTeamNames,
   resetOwnedScope,
@@ -40,7 +40,6 @@ setupMockServer();
 const mockLookupReported = jest.mocked(ownedScopeResolved);
 
 beforeEach(() => {
-  window.localStorage.clear();
   resetOwnedScope();
   mockLookupReported.mockClear();
   setTestFlags({ [FlagKeys.GrafanaHomepageKnowledgeGraphScope]: true });
@@ -126,17 +125,6 @@ describe('ownedNamespaces', () => {
 
     expect(requests[0].query).toBe(
       'MATCH (u:User)<-[:HAS_MEMBER]-(owner)-[:OWNS]->(ns:Namespace) WHERE toLower(u.email) = "o\\"brien\\\\@example.com" RETURN DISTINCT ns.name AS namespace ORDER BY namespace LIMIT 300'
-    );
-  });
-
-  it("looks up the preview email in place of the signed-in user's", async () => {
-    window.localStorage.setItem(OWNED_SCOPE_PREVIEW_EMAIL_STORAGE_KEY, 'owner@example.com');
-    const requests = mockOwnedNamespaces(['loki-dev']);
-
-    await ownedNamespaces();
-
-    expect(requests[0].query).toBe(
-      'MATCH (u:User)<-[:HAS_MEMBER]-(owner)-[:OWNS]->(ns:Namespace) WHERE toLower(u.email) = "owner@example.com" RETURN DISTINCT ns.name AS namespace ORDER BY namespace LIMIT 300'
     );
   });
 
@@ -329,6 +317,102 @@ describe('ownTeamNames', () => {
     arrange();
 
     await expect(ownTeamNames()).resolves.toEqual([]);
+  });
+});
+
+describe('for a team the homepage is viewed as', () => {
+  it('asks what that team owns, by name, in place of the signed-in user', async () => {
+    const requests = mockOwnership({
+      namespaces: ['mine'],
+      groups: { 'loki-team': { namespaces: ['loki-dev', 'loki-prod'], entities: { Namespace: 2, System: 1 } } },
+    });
+
+    await expect(ownedNamespaces('loki-team')).resolves.toEqual(['loki-dev', 'loki-prod']);
+    await expect(ownedEntityCounts('loki-team')).resolves.toEqual({ Namespace: 2, System: 1 });
+    expect(requests.map((request) => request.query)).toEqual([
+      'MATCH (owner:Group {name: "loki-team"})-[:OWNS]->(ns:Namespace) RETURN DISTINCT ns.name AS namespace ORDER BY namespace LIMIT 300',
+      'MATCH (owner:Group {name: "loki-team"})-[:OWNS]->(owned) RETURN labels(owned) AS type, count(DISTINCT owned) AS entities ORDER BY entities DESC LIMIT 50',
+    ]);
+  });
+
+  it('splices the team name into the query as an escaped string literal', async () => {
+    const requests = mockOwnership();
+
+    await ownedNamespaces('lo"ki\\team');
+
+    expect(requests[0].query).toContain('(owner:Group {name: "lo\\"ki\\\\team"})');
+  });
+
+  it('keeps what each team owns apart, and asks about none twice within the cache window', async () => {
+    const requests = mockOwnership({ namespaces: ['mine'], groups: { 'loki-team': { namespaces: ['loki-dev'] } } });
+
+    await expect(ownedNamespaces()).resolves.toEqual(['mine']);
+    await expect(ownedNamespaces('loki-team')).resolves.toEqual(['loki-dev']);
+    await expect(ownedNamespaces()).resolves.toEqual(['mine']);
+    await expect(ownedNamespaces('loki-team')).resolves.toEqual(['loki-dev']);
+    expect(requests).toHaveLength(2);
+  });
+
+  it('says a team owns no namespace, on a stack that records who owns namespaces', async () => {
+    mockOwnership({ namespaces: ['mine'], groups: { 'slo-team': {} } });
+
+    await expect(ownsNoNamespace('slo-team')).resolves.toBe(true);
+    await expect(ownsNoNamespace()).resolves.toBe(false);
+  });
+
+  it('names the team by its name and by what the graph shows it as', async () => {
+    const requests = mockOwnership({ groups: { 'loki-team': { displayName: 'Loki' } } });
+
+    await expect(ownTeamNames('loki-team')).resolves.toEqual(['loki-team', 'Loki']);
+    expect(requests.map((request) => request.query)).toEqual([
+      expect.stringContaining('(ns:Namespace)'),
+      'MATCH (owner:Group {name: "loki-team"}) RETURN DISTINCT owner.name AS name, owner.title AS title, owner.displayName AS displayName LIMIT 100',
+    ]);
+  });
+
+  it.each([
+    { name: 'the graph holds no such group', arrange: () => mockOwnership() },
+    {
+      name: 'the lookup fails',
+      arrange: () => server.use(http.post(CYPHER_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 }))),
+    },
+  ])('still names the team as it was given when $name, so its labels match', async ({ arrange }) => {
+    arrange();
+
+    await expect(ownTeamNames('platform')).resolves.toEqual(['platform']);
+  });
+});
+
+describe('ownerTeams', () => {
+  it('lists the groups that own something, with what each is shown as when that is not its name', async () => {
+    const requests = mockOwnership({
+      groups: { 'app-platform': { displayName: 'App Platform' }, 'loki-team': { displayName: 'loki-team' }, mimir: {} },
+    });
+
+    await expect(ownerTeams()).resolves.toEqual([
+      { name: 'app-platform', displayName: 'App Platform' },
+      { name: 'loki-team' },
+      { name: 'mimir' },
+    ]);
+    expect(requests.map((request) => request.query)).toEqual([
+      'MATCH (owner:Group)-[:OWNS]->(owned) RETURN DISTINCT owner.name AS name, owner.displayName AS displayName ORDER BY name LIMIT 300',
+    ]);
+  });
+
+  it('lists none, without asking the graph, while the toggle is off', async () => {
+    const requests = mockOwnership({ groups: { 'loki-team': {} } });
+    setTestFlags({});
+
+    await expect(ownerTeams()).resolves.toEqual([]);
+    expect(requests).toEqual([]);
+  });
+
+  it('rejects when the graph cannot be read, and asks again the next time', async () => {
+    server.use(http.post(CYPHER_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 })));
+    await expect(ownerTeams()).rejects.toBeDefined();
+
+    mockOwnership({ groups: { 'loki-team': {} } });
+    await expect(ownerTeams()).resolves.toEqual([{ name: 'loki-team' }]);
   });
 });
 

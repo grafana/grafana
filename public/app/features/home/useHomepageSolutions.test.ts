@@ -1,6 +1,10 @@
 import { act, renderHook } from '@testing-library/react';
 
 import { type DataSourceInstanceListItem, store } from '@grafana/data';
+import { locationService } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
+import { contextSrv } from 'app/core/services/context_srv';
 
 import { detectIrmSignal } from './solutions/irmSignal';
 import { kubernetesDetection, kubernetesSolution } from './solutions/kubernetesSolution';
@@ -82,6 +86,13 @@ beforeEach(() => {
   jest.mocked(syntheticsDetection).mockReset().mockReturnValue(detectSynthetics);
   mockProbeSpanMetrics.mockReset().mockResolvedValue(datasource);
   mockDetectIrmSignal.mockReset().mockResolvedValue('inactive');
+});
+
+afterEach(() => {
+  // Unmounted by RTL's own afterEach first, so neither reaches a rendered hook.
+  setTestFlags({});
+  locationService.push('/');
+  jest.restoreAllMocks();
 });
 
 describe('useHomepageSolutions', () => {
@@ -241,4 +252,21 @@ describe('useHomepageSolutions', () => {
       }
     }
   );
+
+  it.each([
+    { name: 'recreates only the kubernetes solution when the homepage is viewed as another team', scopeOn: true },
+    { name: 'keeps every solution when a link names a team while the Knowledge Graph scope is off', scopeOn: false },
+  ])('$name', ({ scopeOn }) => {
+    setTestFlags({ [FlagKeys.GrafanaHomepageKnowledgeGraphScope]: scopeOn });
+    jest.replaceProperty(contextSrv, 'isSignedIn', true);
+    const { result } = renderHook(() => useHomepageSolutions());
+    const first = result.current;
+
+    act(() => locationService.partial({ team: 'loki-team' }));
+
+    for (const id of Object.keys(mockFactories) as SolutionId[]) {
+      expect(mockFactories[id]).toHaveBeenCalledTimes(scopeOn && id === 'kubernetes' ? 2 : 1);
+    }
+    expect(result.current.signals).toBe(first.signals);
+  });
 });

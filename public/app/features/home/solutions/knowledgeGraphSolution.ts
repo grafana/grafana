@@ -23,6 +23,7 @@ import {
 
 import { ownedEntityCounts, ownedNamespaces, ownsNoNamespace, ownTeamNames } from '../ownedScope';
 import { teamLabelRegex, tolerantTeamsPattern } from '../teamLabel';
+import { useViewedTeam } from '../useViewedTeam';
 
 import { type EntityCount, type EntityCounts, fetchEntityCounts, knowledgeGraphDatasource } from './knowledgeGraphData';
 import { accessibleAppPage, openAppLabel } from './pluginPages';
@@ -200,16 +201,17 @@ function countWhere(counts: EntityCounts, isOwn: OwnGroup): EntityCount {
 }
 
 /**
- * The Overview cards the Knowledge Graph fills in. Construction starts no request; the cards that
- * count entities share one datasource lookup and one count.
+ * The Overview cards the Knowledge Graph fills in, as `team` owns things: the team the homepage
+ * is viewed as, or for '' the signed-in user's teams. Construction starts no request; the cards
+ * that count entities share one datasource lookup and one count.
  */
-export function knowledgeGraphSolutions(): Array<Solution<KnowledgeGraphCardId>> {
+export function knowledgeGraphSolutions(team = ''): Array<Solution<KnowledgeGraphCardId>> {
   const cards = knowledgeGraphCards();
   const datasource = memoize(knowledgeGraphDatasource);
   // For each kind of ownership, what tells the user's own groups apart; null when the user has
   // nothing to match them with.
   const ownGroups = memoize(async (): Promise<Record<Ownership, OwnGroup | null>> => {
-    const [namespaces, teamNames] = await Promise.all([ownedNamespaces(), ownTeamNames()]);
+    const [namespaces, teamNames] = await Promise.all([ownedNamespaces(team), ownTeamNames(team)]);
     const owned = new Set(namespaces);
     const pattern = tolerantTeamsPattern(teamNames);
     const teamLabel = pattern === null ? null : teamLabelRegex(pattern);
@@ -234,8 +236,8 @@ export function knowledgeGraphSolutions(): Array<Solution<KnowledgeGraphCardId>>
     );
   });
   return [
-    ...cards.map((card) => entityCountSolution(card, datasource, counts, ownGroups)),
-    serviceCenterSolution(datasource),
+    ...cards.map((card) => entityCountSolution(card, datasource, counts, ownGroups, team)),
+    serviceCenterSolution(datasource, team),
   ];
 }
 
@@ -243,7 +245,8 @@ function entityCountSolution(
   card: KnowledgeGraphCard,
   datasource: () => Promise<DataSourceInstanceListItem | null>,
   counts: () => Promise<Record<string, EntityCounts> | null>,
-  ownGroups: () => Promise<Record<Ownership, OwnGroup | null>>
+  ownGroups: () => Promise<Record<Ownership, OwnGroup | null>>,
+  team: string
 ): Solution<KnowledgeGraphCardId> {
   // What the card counts: the user's own entities of the type while there are any, else the
   // stack's. Null when the graph holds none of the type.
@@ -300,7 +303,7 @@ function entityCountSolution(
         }
         // The stack's figures show: the teams own namespaces that hold none of the type, or the
         // graph says they own no namespace.
-        return (await ownedNamespaces()).length > 0 || ownsNoNamespace();
+        return (await ownedNamespaces(team)).length > 0 || ownsNoNamespace(team);
       },
     }),
     stats: async () => {
@@ -335,12 +338,13 @@ function entityCountSolution(
 
 /** The service catalog as the user's teams own it. The card exists only for a user whose teams own something there. */
 function serviceCenterSolution(
-  datasource: () => Promise<DataSourceInstanceListItem | null>
+  datasource: () => Promise<DataSourceInstanceListItem | null>,
+  team: string
 ): Solution<KnowledgeGraphCardId> {
   const title = t('home.solutions.service-center.title', 'Service Center');
   // What the teams own in the catalog, one counted label per type they own any of.
   const owned = memoize(async (): Promise<string[]> => {
-    const counts = await ownedEntityCounts();
+    const counts = await ownedEntityCounts(team);
     return catalogTypes().flatMap(({ type, countLabel }) => {
       const count = counts[type] ?? 0;
       return count > 0 ? [countLabel(count, formatted(count))] : [];
@@ -374,11 +378,15 @@ function serviceCenterSolution(
 
 const NO_CARDS: Array<Solution<KnowledgeGraphCardId>> = [];
 
-/** The Knowledge Graph cards while the graph scope is on; a stable empty list otherwise. */
+/**
+ * The Knowledge Graph cards while the graph scope is on, for the team the homepage is viewed as;
+ * a stable empty list otherwise.
+ */
 export function useKnowledgeGraphSolutions(): Array<Solution<KnowledgeGraphCardId>> {
   const scopeOn = useFlagGrafanaHomepageKnowledgeGraphScope();
   // The Knowledge Graph datasource does not serve multi-tenant stacks yet.
   const multiTenant = useFlagGrafanaMultiTenantHomepage();
   const enabled = scopeOn && !multiTenant;
-  return useMemo(() => (enabled ? knowledgeGraphSolutions() : NO_CARDS), [enabled]);
+  const viewedTeam = useViewedTeam();
+  return useMemo(() => (enabled ? knowledgeGraphSolutions(viewedTeam) : NO_CARDS), [enabled, viewedTeam]);
 }

@@ -28,24 +28,29 @@ export function parseKubernetesFilter(raw: string | undefined): KubernetesFilter
   return parseStoredFilter(raw, KubernetesFilterSchema, (filter) => !hasSelection(filter));
 }
 
-/** The namespaces the user's teams own, as the card's scope while no filter is stored; null when the Knowledge Graph reports none. */
-export async function ownedKubernetesScope(): Promise<KubernetesScope | null> {
-  const namespaces = await ownedNamespaces();
+/**
+ * The namespaces the owners own, as the card's scope while no filter is stored; null when the
+ * Knowledge Graph reports none. The owners are `team`, the team the homepage is viewed as, or
+ * for '' the signed-in user's teams.
+ */
+export async function ownedKubernetesScope(team = ''): Promise<KubernetesScope | null> {
+  const namespaces = await ownedNamespaces(team);
   return namespaces.length > 0 ? { cluster: '', namespaces, nodes: [] } : null;
 }
 
 /**
- * The scope the card applies on a datasource, for what is stored: the namespaces the user's teams
- * own while nothing is, the whole fleet once they cleared the card, and a stored filter on the
- * datasource it was saved for.
+ * The scope the card applies on a datasource, for what is stored: the namespaces `team` owns
+ * while nothing is (the signed-in user's teams for ''), the whole fleet once they cleared the
+ * card, and a stored filter on the datasource it was saved for.
  */
 export function kubernetesScope(
-  raw: string
+  raw: string,
+  team = ''
 ): (ds: Pick<DataSourceInstanceListItem, 'uid'>) => Promise<KubernetesScope | null> {
   const stored = readStoredScope(raw, parseKubernetesFilter);
   switch (stored.kind) {
     case 'default':
-      return ownedKubernetesScope;
+      return () => ownedKubernetesScope(team);
     case 'all':
       return async () => null;
     case 'filter':
@@ -54,12 +59,14 @@ export function kubernetesScope(
 }
 
 /**
- * Whether the card falls outside what the user's teams own: nothing is stored for it, and the
- * Knowledge Graph says they own no namespace. Anything stored is the user's own pick of what the
- * card shows, so it stays theirs.
+ * Whether the card falls outside what the owners own: nothing is stored for it, and the Knowledge
+ * Graph says `team` (the signed-in user's teams for '') owns no namespace. Anything stored is the
+ * user's own pick of what the card shows, so it stays theirs.
  */
-export function kubernetesOutsideOwnScope(raw: string): () => Promise<boolean> {
-  return readStoredScope(raw, parseKubernetesFilter).kind === 'default' ? ownsNoNamespace : async () => false;
+export function kubernetesOutsideOwnScope(raw: string, team = ''): () => Promise<boolean> {
+  return readStoredScope(raw, parseKubernetesFilter).kind === 'default'
+    ? () => ownsNoNamespace(team)
+    : async () => false;
 }
 
 /** Human summary for tooltips: non-empty parts joined with ' · '. */

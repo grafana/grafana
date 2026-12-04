@@ -18,6 +18,7 @@ import { HomeGrid } from './HomeGrid';
 import { HomePageFrame } from './HomePageFrame';
 import { Overview } from './Overview/Overview';
 import { Recommendations } from './Recommendations/Recommendations';
+import { ViewedTeamPicker } from './ViewedTeamPicker';
 import { homepageViewed } from './analytics/main';
 import { useKnowledgeGraphSolutions } from './solutions/knowledgeGraphSolution';
 import { useHomepageSolutions } from './useHomepageSolutions';
@@ -57,7 +58,10 @@ export default function HomePage() {
   return (
     <HomePageFrame
       actions={
-        <HeaderActions alertsData={alertsData} incidentsData={incidentsData} alertIncidentRef={alertIncidentRef} />
+        <>
+          <ViewedTeamPicker />
+          <HeaderActions alertsData={alertsData} incidentsData={incidentsData} alertIncidentRef={alertIncidentRef} />
+        </>
       }
     >
       <Stack direction="column" gap={2}>
