@@ -5,61 +5,46 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/grafana/dskit/services"
 	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/operators/runner"
-	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
-	"github.com/grafana/grafana/pkg/server"
-	"github.com/grafana/grafana/pkg/setting"
-	"github.com/prometheus/client_golang/prometheus"
 	"k8s.io/client-go/tools/cache"
 )
 
-var JobQueueOperator = runner.Operator{
-	Name:        "provisioning-jobqueue",
-	Description: "Pick and execute provisioning jobs using lease-based claiming",
-	Logger:      "provisioning-jobqueue-controller",
-	Build: func(rt *runner.Runtime) (*runner.Parts, error) {
-		controllerCfg, err := setupJobQueueControllerFromConfig(rt.Cfg, rt.Registerer, rt.Subscriber)
-		if err != nil {
-			return nil, err
-		}
-		manifestWatcher, err := controllerCfg.ManifestWatcher()
-		if err != nil {
-			return nil, err
-		}
-		return &runner.Parts{
-			Services: []services.Service{manifestWatcher},
-			Run: func(ctx context.Context, ready func()) error {
-				return runJobQueueController(ctx, rt.Logger, controllerCfg, ready)
-			},
-			// Running jobs get their full timeout to finish before the process exits.
-			ShutdownTimeout: controllerCfg.maxJobTimeout + 30*time.Second,
-		}, nil
-	},
+var JobQueueOperator = NewJobQueueOperator(withRegisteredRunnerOptions())
+
+// NewJobQueueOperator declares the job queue operator with services its host
+// supplies. In the Grafana server it needs [WithRepositoryFactory],
+// [WithResourceClients] and [WithResourceLister], which loopback clients
+// cannot build.
+func NewJobQueueOperator(opts ...Option) runner.Operator {
+	return runner.Operator{
+		Name:        "provisioning-jobqueue",
+		Description: "Pick and execute provisioning jobs using lease-based claiming",
+		Logger:      "provisioning-jobqueue-controller",
+		Defaults:    operatorDefaults,
+		Build: func(rt *runner.Runtime) (*runner.Parts, error) {
+			r, err := newProvisioningRunner(rt, opts...)
+			if err != nil {
+				return nil, err
+			}
+			manifestServices, err := r.manifestServices()
+			if err != nil {
+				return nil, err
+			}
+			return &runner.Parts{
+				Services: manifestServices,
+				Run: func(ctx context.Context, ready func()) error {
+					return runJobQueueController(ctx, rt.Logger, r, ready)
+				},
+				// Running jobs get their full timeout to finish before the process exits.
+				ShutdownTimeout: r.JobQueueConfig().MaxJobTimeout + 30*time.Second,
+			}, nil
+		},
+	}
 }
 
-// RunJobQueueController runs [JobQueueOperator].
-//
-// Deprecated: register [JobQueueOperator] with runner.Register instead.
-func RunJobQueueController(ctx context.Context, deps server.OperatorDependencies) error {
-	return JobQueueOperator.Run(ctx, deps)
-}
-
-func runJobQueueController(ctx context.Context, logger logging.Logger, controllerCfg *jobQueueControllerConfig, ready func()) error {
-	provisioningClient, err := controllerCfg.ProvisioningClient()
-	if err != nil {
-		return fmt.Errorf("failed to create provisioning client: %w", err)
-	}
-
-	jobHistoryWriter := jobs.NewAPIClientHistoryWriter(provisioningClient.ProvisioningV0alpha1())
-	jobStore, err := jobs.NewJobStore(provisioningClient.ProvisioningV0alpha1(), jobs.ClaimExpiry, controllerCfg.Registry())
-	if err != nil {
-		return fmt.Errorf("create API client job store: %w", err)
-	}
-
-	queue, err := buildJobQueue(controllerCfg, controllerCfg.Registry(), jobStore, jobHistoryWriter)
+func runJobQueueController(ctx context.Context, logger logging.Logger, r *ProvisioningRunner, ready func()) error {
+	queue, err := buildJobQueue(r)
 	if err != nil {
 		return fmt.Errorf("build job queue: %w", err)
 	}
@@ -73,46 +58,12 @@ func runJobQueueController(ctx context.Context, logger logging.Logger, controlle
 		logger.Info("job driver stopped")
 	}()
 
+	// The sync only fails once ctx is done, which is a shutdown, not a failure.
 	if !cache.WaitForCacheSync(ctx.Done(), queue.HasSynced) {
-		return fmt.Errorf("failed to sync job informer cache")
+		<-queueDone
+		return context.Cause(ctx)
 	}
 	ready()
 	<-queueDone
 	return nil
-}
-
-type jobQueueControllerConfig struct {
-	ControllerConfig
-	maxJobTimeout        time.Duration
-	jobInterval          time.Duration
-	leaseRenewalInterval time.Duration
-	concurrentDrivers    int
-	maxSyncWorkers       int
-}
-
-func setupJobQueueControllerFromConfig(cfg *setting.Cfg, registry prometheus.Registerer, subscriber *nats.SubscriberService) (*jobQueueControllerConfig, error) {
-	controllerCfg, err := setupFromConfig(cfg, registry, subscriber)
-	if err != nil {
-		return nil, err
-	}
-
-	operatorSec := cfg.SectionWithEnvOverrides("operator")
-
-	// The jobs informer resyncs on jobInterval and that resync is the driver's
-	// only recovery path for unclaimed jobs. A non-positive value would disable
-	// the apiserver informer's resync entirely (and fall back to an unrelated
-	// default under NATS), so clamp it to the default instead.
-	jobInterval := operatorSec.Key("job_interval").MustDuration(30 * time.Second)
-	if jobInterval <= 0 {
-		jobInterval = 30 * time.Second
-	}
-
-	return &jobQueueControllerConfig{
-		ControllerConfig:     *controllerCfg,
-		concurrentDrivers:    operatorSec.Key("concurrent_drivers").MustInt(3),
-		maxSyncWorkers:       operatorSec.Key("max_sync_workers").MustInt(10),
-		maxJobTimeout:        operatorSec.Key("max_job_timeout").MustDuration(20 * time.Minute),
-		jobInterval:          jobInterval,
-		leaseRenewalInterval: operatorSec.Key("lease_renewal_interval").MustDuration(jobs.ClaimExpiry / 3),
-	}, nil
 }

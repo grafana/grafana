@@ -91,6 +91,8 @@ type GrafanaRouter struct {
 	// not only a Grafana admin: [router] status_open_to_admin, on by default
 	// in development.
 	statusOpenToAdmin bool
+	// podName is what the status reports as the pod. Empty outside Kubernetes.
+	podName string
 
 	// served is the desired-state map, keyed by group: the groups actually
 	// installed into the last reconcile's snapshot. Owned by reconcile (single
@@ -123,7 +125,7 @@ type GrafanaRouter struct {
 	// They are the view of callers that are not access policies; the
 	// internal ones are the access policies' view, the same documents when no
 	// group is internal. Callers with a namespace filter get documents built
-	// per request (rootDocsFor).
+	// per request (apiGroupListFor and openAPIIndexFor).
 	apiGroupList         atomic.Pointer[cachedDoc]
 	openapiIndex         atomic.Pointer[cachedDoc]
 	internalAPIGroupList atomic.Pointer[cachedDoc]
@@ -138,6 +140,12 @@ type GrafanaRouter struct {
 	namespaceGroups  NamespaceGroups
 	visibilityScoped bool
 	filterNamespaces bool
+
+	// customAPIs supplies the groups that belong to one namespace each,
+	// served from customAPIHandlers rather than the snapshot
+	// (SetCustomAPIs). Set before the router serves, and never changed.
+	customAPIs        CustomAPIs
+	customAPIHandlers *customAPIHandlers
 
 	// manifestDocs is the /discovery tree, published from served with the
 	// root documents. manifestFingerprint is the group/key set it was built
@@ -287,17 +295,18 @@ func (r *GrafanaRouter) handleAPIs(w http.ResponseWriter, req *http.Request) {
 	// restriction's 403, and not even the unregistered-group handler may
 	// serve it. Root discovery names no group.
 	group := info.APIGroup
+	// A namespace's own group exists only for callers in that namespace, so
+	// its namespace rule comes before any other answer.
+	if namespace, ok := r.customAPI(group); ok {
+		r.serveCustomAPI(w, req, info, group, namespace)
+		return
+	}
 	if group != "" && !r.visible(req.Context(), r.viewFor(req.Context(), info), group) {
 		serveHidden(w, req)
 		return
 	}
-	if info.IsResourceRequest && info.Verb == "watch" {
-		decision, reason, err := r.watchAuthorizer.Authorize(req.Context(), authorizer.AttributesRecord{Verb: info.Verb, ResourceRequest: true})
-		if err != nil || decision == authorizer.DecisionDeny {
-			setRoute(req, routeForbidden)
-			_ = errhttp.Write(req.Context(), apierrors.NewForbidden(schema.GroupResource{Group: info.APIGroup, Resource: info.Resource}, info.Name, errors.New(reason)), w)
-			return
-		}
+	if !r.allowWatch(w, req, info) {
+		return
 	}
 
 	// Built by the router, and checked before group dispatch so the tree is
@@ -342,6 +351,21 @@ func (r *GrafanaRouter) handleAPIs(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	serve(w, req)
+}
+
+// allowWatch applies the watch restriction to a watch request, and answers
+// with a 403 when it refuses one.
+func (r *GrafanaRouter) allowWatch(w http.ResponseWriter, req *http.Request, info *request.RequestInfo) bool {
+	if !info.IsResourceRequest || info.Verb != "watch" {
+		return true
+	}
+	decision, reason, err := r.watchAuthorizer.Authorize(req.Context(), authorizer.AttributesRecord{Verb: info.Verb, ResourceRequest: true})
+	if err != nil || decision == authorizer.DecisionDeny {
+		setRoute(req, routeForbidden)
+		_ = errhttp.Write(req.Context(), apierrors.NewForbidden(schema.GroupResource{Group: info.APIGroup, Resource: info.Resource}, info.Name, errors.New(reason)), w)
+		return false
+	}
+	return true
 }
 
 // pathParts splits path, without its leading "/", into parts, up to the

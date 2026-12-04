@@ -9,7 +9,7 @@ import { textNGPanelOptions } from './module';
 import { MAX_RENDERED_ROWS } from './renderContent';
 
 beforeEach(() => {
-  setTestFlags({ [FlagKeys.TextNewFeatures]: true });
+  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
 });
 
 afterAll(() => {
@@ -88,8 +88,8 @@ describe('textNGPanelOptions', () => {
       expect(getItem(path).showIf?.(perRow, data)).toBe(true);
     });
 
-    it('is hidden when the text.newFeatures flag is off, even with rows', () => {
-      setTestFlags({ [FlagKeys.TextNewFeatures]: false });
+    it('is hidden when the grafana.newTextPanel flag is off, even with rows', () => {
+      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
       const data = [toDataFrame({ fields: [{ name: 'a', values: [1] }] })];
 
       expect(getItem(path).showIf?.(perRow, data)).toBe(false);
@@ -102,7 +102,7 @@ describe('field config', () => {
     let ids: string[] = [];
     await jest.isolateModulesAsync(async () => {
       const { setTestFlags } = await import('@grafana/test-utils/unstable');
-      setTestFlags({ [FlagKeys.TextNewFeatures]: newFeatures });
+      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: newFeatures });
 
       const { standardFieldConfigEditorRegistry } = await import('@grafana/data');
       standardFieldConfigEditorRegistry.setInit(getAllStandardFieldConfigs);
@@ -123,7 +123,7 @@ describe('field config', () => {
     ]);
   });
 
-  it('registers no field config at all when the text.newFeatures flag is off', async () => {
+  it('registers no field config at all when the grafana.newTextPanel flag is off', async () => {
     expect(await getFieldConfigIds(false)).toEqual([]);
   });
 });

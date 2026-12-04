@@ -10,7 +10,7 @@ import (
 
 type AnnotationAppPlatformSettings struct {
 	Enabled      bool
-	StoreBackend string        // "legacy-sql" (default), "grpc", or "postgres"
+	StoreBackend string        // "legacy-sql" (default), "postgres", or "grpc" (deprecated)
 	RetentionTTL time.Duration // Retention TTL for annotations
 	MaxAge       time.Duration // Maximum age allowed when validating annotation times.
 

@@ -42,7 +42,7 @@ standardEditorsRegistry.setInit(getAllOptionEditors);
 standardFieldConfigEditorRegistry.setInit(getAllStandardFieldConfigs);
 
 beforeAll(() => {
-  setTestFlags({ [FlagKeys.TextNewFeatures]: true });
+  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
 });
 
 afterAll(() => {
@@ -52,9 +52,6 @@ afterAll(() => {
 // Stub the lazy CodeMirror bundle used by the inline editor and the read-only code view.
 jest.mock('@grafana/ui/unstable', () => ({
   ...jest.requireActual('@grafana/ui/unstable'),
-  // The stubbed editor never runs completions; the source itself is covered by
-  // editor/variableCompletion.test.ts.
-  createVariableCompletionSource: () => () => null,
   CodeMirrorEditor: ({
     value,
     basicSetup,
@@ -512,7 +509,7 @@ describe('TextNGPanel', () => {
 
     afterEach(() => {
       Object.defineProperty(Element.prototype, 'clientHeight', clientHeight!);
-      setTestFlags({ [FlagKeys.TextNewFeatures]: true });
+      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
     });
 
     const reportRowIndex: InterpolateFunction = (target, scopedVars) => {
@@ -627,9 +624,9 @@ describe('TextNGPanel', () => {
 
     // A panel saved while the flag was on keeps its per-row mode, so the gate has to
     // hold at render time and not only in the options pane.
-    it('renders a saved per-row panel once, unpaged, when the text.newFeatures flag is off', () => {
+    it('renders a saved per-row panel once, unpaged, when the grafana.newTextPanel flag is off', () => {
       act(() => {
-        setTestFlags({ [FlagKeys.TextNewFeatures]: false });
+        setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
       });
 
       setupPaged({ pageSize: 10 });
@@ -643,7 +640,7 @@ describe('TextNGPanel', () => {
 
   describe('frame selector', () => {
     afterEach(() => {
-      setTestFlags({ [FlagKeys.TextNewFeatures]: true });
+      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
     });
 
     const frameA = toDataFrame({ name: 'Frame A', fields: [{ name: 'host', values: ['web-1'] }] });
@@ -701,9 +698,9 @@ describe('TextNGPanel', () => {
       expect(center).toHaveTextContent('1 - 10 of 150 rows');
     });
 
-    it('hides the picker and ignores a saved frame index when the text.newFeatures flag is off', () => {
+    it('hides the picker and ignores a saved frame index when the grafana.newTextPanel flag is off', () => {
       act(() => {
-        setTestFlags({ [FlagKeys.TextNewFeatures]: false });
+        setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
       });
       const props = createProps(reportFrameCount, {
         data: createData([frameA, frameB]),
@@ -1032,7 +1029,7 @@ describe('TextNGPanel', () => {
     const fence = '```mermaid\ngraph TD; A-->B;\n```';
 
     afterEach(() => {
-      setTestFlags({ [FlagKeys.TextNewFeatures]: true });
+      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
     });
 
     it('sends a Mermaid fence and its rendering configuration to the iframe', async () => {
@@ -1050,9 +1047,9 @@ describe('TextNGPanel', () => {
       });
     });
 
-    it('leaves the fence as code when the text.newFeatures flag is off', async () => {
+    it('leaves the fence as code when the grafana.newTextPanel flag is off', async () => {
       act(() => {
-        setTestFlags({ [FlagKeys.TextNewFeatures]: false });
+        setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
       });
       replaceVariablesMock.mockImplementation((str: string) => str);
       setup(

@@ -17,6 +17,7 @@ import { DashboardDataLayerSet } from '../../scene/DashboardDataLayerSet';
 import { DashboardScene } from '../../scene/DashboardScene';
 import { annotationEditActions } from '../../settings/annotations/actions';
 import { partitionAnnotationsByDisplay } from '../../settings/annotations/partitionAnnotations';
+import { DashboardInteractions } from '../../utils/interactions';
 import { activateFullSceneTree } from '../../utils/test-utils';
 
 import { DashboardAnnotationsList } from './DashboardAnnotationsList';
@@ -282,6 +283,65 @@ describe('User interactions', () => {
 
       const aboveNames = Array.from(elements.aboveListItems()).map((item) => item.textContent);
       expect(aboveNames).toEqual(['(Disabled) annotation-visible-disabled', 'annotation-visible-enabled']);
+    });
+
+    describe('reorder tracking', () => {
+      let annotationsReordered: jest.SpyInstance;
+
+      beforeEach(() => {
+        annotationsReordered = jest.spyOn(DashboardInteractions, 'annotationsReordered').mockImplementation();
+      });
+
+      test('reports one edit pane reorder when an annotation is dropped in a new position', async () => {
+        const { visibleEnabled, visibleDisabled } = buildTestAnnotations();
+        const { container, findByText, elements } = await renderAnnotationsList([visibleEnabled, visibleDisabled]);
+
+        await dragItem(container, findByText, 0, 'down');
+
+        expect(elements.dataLayerSet.state.annotationLayers).toEqual([visibleDisabled, visibleEnabled]);
+        expect(annotationsReordered).toHaveBeenCalledTimes(1);
+        expect(annotationsReordered).toHaveBeenCalledWith({ source: 'edit_pane' });
+      });
+
+      test('does not report a reorder when the drag is cancelled or dropped where it started', async () => {
+        const { visibleEnabled, visibleDisabled } = buildTestAnnotations();
+        const { container, findByText, elements } = await renderAnnotationsList([visibleEnabled, visibleDisabled]);
+        await waitFor(() => {
+          expect(container.querySelectorAll('[data-rfd-drag-handle-draggable-id]')).toHaveLength(2);
+        });
+        const handle = container.querySelectorAll<HTMLElement>('[data-rfd-drag-handle-draggable-id]')[0];
+
+        handle.focus();
+        fireEvent.keyDown(handle, { keyCode: 32 });
+        await findByText(/you have lifted an item/i);
+        fireEvent.keyDown(handle, { keyCode: 40 });
+        await findByText(/you have moved the item/i);
+        fireEvent.keyDown(handle, { keyCode: 27 });
+        await findByText(/movement cancelled/i);
+
+        handle.focus();
+        fireEvent.keyDown(handle, { keyCode: 32 });
+        await findByText(/you have lifted an item/i);
+        fireEvent.keyDown(handle, { keyCode: 32 });
+        await findByText(/you have dropped the item/i);
+
+        expect(elements.dataLayerSet.state.annotationLayers).toEqual([visibleEnabled, visibleDisabled]);
+        expect(annotationsReordered).not.toHaveBeenCalled();
+      });
+
+      test('does not report the reorder again when it is undone and redone', async () => {
+        const { visibleEnabled, visibleDisabled } = buildTestAnnotations();
+        const { container, findByText, elements } = await renderAnnotationsList([visibleEnabled, visibleDisabled]);
+        const { sidebar } = elements.dashboardScene.state;
+
+        await dragItem(container, findByText, 0, 'down');
+        act(() => sidebar.undoAction());
+        expect(elements.dataLayerSet.state.annotationLayers).toEqual([visibleEnabled, visibleDisabled]);
+        act(() => sidebar.redoAction());
+        expect(elements.dataLayerSet.state.annotationLayers).toEqual([visibleDisabled, visibleEnabled]);
+
+        expect(annotationsReordered).toHaveBeenCalledTimes(1);
+      });
     });
   });
 });

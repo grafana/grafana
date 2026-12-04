@@ -105,4 +105,37 @@ describe('NestedFolderList', () => {
 
     expect(screen.queryByTestId('icon-exchange-alt')).not.toBeInTheDocument();
   });
+
+  it('shows the plain badge on a plugin folder whose plugin does not allow edits', () => {
+    const item = { kind: 'folder' as const, uid: 'app-root', title: 'App root', managedBy: ManagerKind.Plugin };
+    renderList({
+      items: [{ ...PROVISIONED_FOLDER, item: { ...item, managerId: 'my-app', managerAllowsEdits: false } }],
+      canEdit: true,
+    });
+
+    expect(screen.getByTestId('icon-exchange-alt')).toBeInTheDocument();
+    expect(screen.queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
+  });
+
+  describe('nested plugin-managed browse row', () => {
+    const pluginFolder: DashboardsTreeItem<DashboardViewItem> = {
+      ...NESTED_PROVISIONED_FOLDER,
+      item: { ...NESTED_PROVISIONED_FOLDER.item, managedBy: ManagerKind.Plugin, managerId: 'my-app' },
+    };
+
+    it.each([
+      { name: 'no manager', parentManager: {} },
+      { name: 'another plugin', parentManager: { managedBy: ManagerKind.Plugin, managerId: 'other-app' } },
+    ])('shows the badge when its parent has $name', ({ parentManager }) => {
+      renderList({ items: [{ ...pluginFolder, parentManager }], foldersAreOpenable: true });
+
+      expect(screen.getByTestId(/^icon-exchange-alt/)).toBeInTheDocument();
+    });
+
+    it('hides the badge when its parent is managed by the same plugin', () => {
+      renderList({ items: [{ ...pluginFolder, parentManager: pluginFolder.item }], foldersAreOpenable: true });
+
+      expect(screen.queryByTestId(/^icon-exchange-alt/)).not.toBeInTheDocument();
+    });
+  });
 });
