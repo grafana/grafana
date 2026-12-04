@@ -234,12 +234,14 @@ function FormContent({
 export function BulkMoveProvisionedResource({
   folderUid,
   selectedItems,
+  getRowRepository,
   onDismiss,
   onJobCreated,
 }: BulkActionProvisionResourceProps) {
   const { repository, isReadOnlyRepo, isMissingRepo, isLoading, status } = useBulkActionRepository(
     folderUid,
-    selectedItems
+    selectedItems,
+    getRowRepository
   );
 
   const canPushToConfiguredBranch = getCanPushToConfiguredBranch(repository);

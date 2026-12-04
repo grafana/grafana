@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { config } from '@grafana/runtime';
 import {
@@ -9,7 +9,7 @@ import {
 import { useIsProvisionedInstance } from 'app/features/provisioning/hooks/useIsProvisionedInstance';
 import { isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
 import { type QueryResponse } from 'app/features/search/service/types';
-import { extractManagerKind } from 'app/features/search/service/utils';
+import { extractManagerId, extractManagerKind } from 'app/features/search/service/utils';
 import { useSearchStateManager } from 'app/features/search/state/SearchStateManager';
 import { useSelector } from 'app/types/store';
 
@@ -18,7 +18,16 @@ import { type BrowseDashboardsState, type DashboardTreeSelection } from '../../b
 
 type SelectedItems = Omit<DashboardTreeSelection, 'panel' | '$all'>;
 type SearchRows = QueryResponse['view'];
-type Answers = Record<SelectedItemRef['kind'], Map<string, boolean>>;
+
+/**
+ * What a search row says about an item: the name of the repository that manages it, true when a
+ * repository manages it and the row does not name it (older API shape), false when none does.
+ */
+type RowAnswer = string | boolean;
+type Answers = Record<SelectedItemRef['kind'], Map<string, RowAnswer>>;
+
+/** The repository that a search row named for an item, while the item has been selected. */
+export type GetRowRepository = (kind: SelectedItemRef['kind'], uid: string) => string | undefined;
 
 /** What the search rows say about the selected items, with the selection and rows it was read from. */
 interface RowAnswers {
@@ -45,7 +54,8 @@ function readRowAnswers(
 
   if (searchRows) {
     for (const { kind, uid, managedBy } of getSelectedSearchRows(searchRows, selectedItems)) {
-      current[kind].set(uid, isItemManagedByRepository({ managedBy: extractManagerKind(managedBy) }));
+      const isProvisioned = isItemManagedByRepository({ managedBy: extractManagerKind(managedBy) });
+      current[kind].set(uid, isProvisioned && (extractManagerId(managedBy) || true));
     }
   }
 
@@ -97,14 +107,22 @@ export function useSelectionProvisioningStatus(selectedItems: SelectedItems, isP
     setRowAnswers(rowAnswers);
   }
 
+  const getRowRepository = useCallback<GetRowRepository>(
+    (kind, uid) => {
+      const answer = rowAnswers.current[kind].get(uid) ?? rowAnswers.earlier[kind].get(uid);
+      return typeof answer === 'string' ? answer : undefined;
+    },
+    [rowAnswers]
+  );
+
   return useMemo(() => {
     // Early returns for simple cases
     if (isProvisionedInstance || isParentProvisioned) {
-      return { hasProvisioned: true, hasNonProvisioned: false };
+      return { hasProvisioned: true, hasNonProvisioned: false, getRowRepository };
     }
 
     if (!provisioningEnabled) {
-      return { hasProvisioned: false, hasNonProvisioned: true };
+      return { hasProvisioned: false, hasNonProvisioned: true, getRowRepository };
     }
 
     let hasProvisioned = false;
@@ -130,6 +148,6 @@ export function useSelectionProvisioningStatus(selectedItems: SelectedItems, isP
       }
     }
 
-    return { hasProvisioned, hasNonProvisioned };
-  }, [isProvisionedInstance, isParentProvisioned, provisioningEnabled, rowAnswers, browseState]);
+    return { hasProvisioned, hasNonProvisioned, getRowRepository };
+  }, [isProvisionedInstance, isParentProvisioned, provisioningEnabled, rowAnswers, browseState, getRowRepository]);
 }

@@ -134,7 +134,7 @@ describe('useSelectionProvisioningStatus', () => {
   ])('reports $name', ({ selection, expected }) => {
     const { result } = renderStatus(selection);
 
-    expect(result.current).toEqual(expected);
+    expect(result.current).toMatchObject(expected);
   });
 
   it.each([
@@ -144,51 +144,88 @@ describe('useSelectionProvisioningStatus', () => {
   ])('reads $name from the browse tree when no search row holds it', ({ selection, expected }) => {
     const { result } = renderStatus(selection);
 
-    expect(result.current).toEqual(expected);
+    expect(result.current).toMatchObject(expected);
   });
 
   it('counts an item that neither the search rows nor the browse tree know as not provisioned', () => {
     const { result } = renderStatus(select({ dashboard: ['unknown'] }));
 
-    expect(result.current).toEqual(NOT_PROVISIONED);
+    expect(result.current).toMatchObject(NOT_PROVISIONED);
   });
 
   it('keeps what a search row said about a selected item once a new search no longer holds it', () => {
     const { result, rerender } = renderStatus(select({ dashboard: ['d-repo'] }));
-    expect(result.current).toEqual(PROVISIONED);
+    expect(result.current).toMatchObject(PROVISIONED);
 
     act(() => searchStateManager.setState({ result: loadedRows([hit('folder', 'f-plain')]) }));
     rerender(select({ folder: ['f-plain'], dashboard: ['d-repo'] }));
 
-    expect(result.current).toEqual({ hasProvisioned: true, hasNonProvisioned: true });
+    expect(result.current).toMatchObject({ hasProvisioned: true, hasNonProvisioned: true });
   });
 
   it('keeps what the search said about a selected item once the search is cleared', () => {
     const { result } = renderStatus(select({ dashboard: ['d-repo'] }));
-    expect(result.current).toEqual(PROVISIONED);
+    expect(result.current).toMatchObject(PROVISIONED);
 
     act(() => searchStateManager.setState({ query: '' }));
 
-    expect(result.current).toEqual(PROVISIONED);
+    expect(result.current).toMatchObject(PROVISIONED);
   });
 
   it('does not let a row answer for an item that was not selected when the row was on screen', () => {
     const { result, rerender } = renderStatus(select({ folder: ['f-plain'] }));
-    expect(result.current).toEqual(NOT_PROVISIONED);
+    expect(result.current).toMatchObject(NOT_PROVISIONED);
 
     // `d-repo` was on screen as repository-managed, but nobody had selected it
     act(() => searchStateManager.setState({ result: loadedRows([hit('folder', 'f-plain')]) }));
     rerender(select({ dashboard: ['d-repo'] }));
 
-    expect(result.current).toEqual(NOT_PROVISIONED);
+    expect(result.current).toMatchObject(NOT_PROVISIONED);
   });
 
   it('prefers the browse tree to what a search row said earlier', () => {
     const { result } = renderStatus(select({ dashboard: ['d-plain'] }));
-    expect(result.current).toEqual(NOT_PROVISIONED);
+    expect(result.current).toMatchObject(NOT_PROVISIONED);
 
     act(() => searchStateManager.setState({ result: loadedRows([hit('folder', 'f-plain')]) }));
 
-    expect(result.current).toEqual(PROVISIONED);
+    expect(result.current).toMatchObject(PROVISIONED);
+  });
+
+  describe('the repository that a search row named', () => {
+    it('names the repository of a selected search result, and none for a result that no repository manages', () => {
+      const { result } = renderStatus(select({ folder: ['f-plain'], dashboard: ['d-repo'] }));
+
+      expect(result.current.getRowRepository('dashboard', 'd-repo')).toBe('my-repo');
+      expect(result.current.getRowRepository('folder', 'f-plain')).toBeUndefined();
+    });
+
+    it('still names it once a new search no longer holds the selected item', () => {
+      const { result, rerender } = renderStatus(select({ dashboard: ['d-repo'] }));
+
+      // The user searches again and selects another result
+      act(() => searchStateManager.setState({ result: loadedRows([hit('folder', 'f-repo', REPO)]) }));
+      rerender(select({ folder: ['f-repo'], dashboard: ['d-repo'] }));
+
+      expect(result.current.getRowRepository('dashboard', 'd-repo')).toBe('my-repo');
+      expect(result.current.getRowRepository('folder', 'f-repo')).toBe('my-repo');
+    });
+
+    it('names none for an item that was not selected when its row was on screen', () => {
+      const { result, rerender } = renderStatus(select({ folder: ['f-plain'] }));
+
+      act(() => searchStateManager.setState({ result: loadedRows([hit('folder', 'f-plain')]) }));
+      rerender(select({ dashboard: ['d-repo'] }));
+
+      expect(result.current.getRowRepository('dashboard', 'd-repo')).toBeUndefined();
+    });
+
+    it('reads no row while no search is active', () => {
+      // The rows of the last search stay in the search state
+      act(() => searchStateManager.setState({ query: '' }));
+      const { result } = renderStatus(select({ dashboard: ['d-repo'] }));
+
+      expect(result.current.getRowRepository('dashboard', 'd-repo')).toBeUndefined();
+    });
   });
 });

@@ -3,11 +3,8 @@ import { useState } from 'react';
 import { rootItemsSelector, useChildrenByParentUIDState } from 'app/features/browse-dashboards/state/hooks';
 import { findItem } from 'app/features/browse-dashboards/state/utils';
 import { type BrowseDashboardsState, type DashboardTreeSelection } from 'app/features/browse-dashboards/types';
-import { getSelectedItemRefs, getSelectedSearchRows } from 'app/features/browse-dashboards/utils/dashboards';
+import { getSelectedItemRefs } from 'app/features/browse-dashboards/utils/dashboards';
 import { isRootFolderUID } from 'app/features/search/constants';
-import { type QueryResponse } from 'app/features/search/service/types';
-import { extractManagerId, extractManagerKind } from 'app/features/search/service/utils';
-import { useSearchStateManager } from 'app/features/search/state/SearchStateManager';
 import { type DashboardViewItem } from 'app/features/search/types';
 import { useSelector } from 'app/types/store';
 
@@ -15,12 +12,16 @@ import { isItemManagedByRepository } from '../utils/managedResource';
 import { getItemRootProvisionedFolder } from '../utils/repository';
 
 import { type RepositoryViewData, useGetResourceRepositoryView } from './useGetResourceRepositoryView';
+import { type GetRowRepository } from './useSelectionProvisioningStatus';
 
 type SelectedItems = Omit<DashboardTreeSelection, 'panel' | '$all'>;
 
 /** What the selected items say about the repositories that manage them. */
 interface SelectionRepositories {
-  /** The repositories that items name: by their own manager id, else by the one of their root provisioned folder */
+  /**
+   * The repositories that items name: through their search row or their own manager id, else
+   * through their root provisioned folder
+   */
   names: string[];
   /** The root provisioned folders that stand in for a repository, for the items that name none */
   rootFolders: string[];
@@ -32,31 +33,26 @@ function getSelectionRepositories(
   selectedItems: SelectedItems,
   rootItems: DashboardViewItem[],
   childrenByParentUID: BrowseDashboardsState['childrenByParentUID'],
-  searchRows: QueryResponse['view'] | undefined
+  getRowRepository: GetRowRepository | undefined
 ): SelectionRepositories {
-  const rowRepositories = {
-    folder: new Map<string, string | undefined>(),
-    dashboard: new Map<string, string | undefined>(),
-  };
-  if (searchRows) {
-    for (const { kind, uid, managedBy } of getSelectedSearchRows(searchRows, selectedItems)) {
-      if (isItemManagedByRepository({ managedBy: extractManagerKind(managedBy) })) {
-        rowRepositories[kind].set(uid, extractManagerId(managedBy));
-      }
-    }
-  }
-
   const names = new Set<string>();
   const rootFolders = new Set<string>();
   let hasUnknown = false;
 
   for (const { kind, uid } of getSelectedItemRefs(selectedItems)) {
-    const item = findItem(rootItems, childrenByParentUID, kind, uid);
-    const ownName = rowRepositories[kind].get(uid) ?? (isItemManagedByRepository(item) ? item?.managerId : undefined);
-    // An item that carries no manager id belongs to the repository of its root provisioned folder
-    const rootFolder =
-      !ownName && item ? getItemRootProvisionedFolder(item, rootItems, childrenByParentUID) : undefined;
-    const name = ownName ?? rootFolder?.managerId;
+    let name = getRowRepository?.(kind, uid);
+    let rootFolder: DashboardViewItem | undefined;
+
+    // Only for an item that no search row names: a lookup scans every loaded item of the tree
+    if (!name) {
+      const item = findItem(rootItems, childrenByParentUID, kind, uid);
+      name = isItemManagedByRepository(item) ? item?.managerId : undefined;
+      // An item that carries no manager id belongs to the repository of its root provisioned folder
+      if (!name && item) {
+        rootFolder = getItemRootProvisionedFolder(item, rootItems, childrenByParentUID);
+        name = rootFolder?.managerId;
+      }
+    }
 
     if (name) {
       names.add(name);
@@ -88,25 +84,23 @@ function getSharedRepository({ names, rootFolders, hasUnknown }: SelectionReposi
   return names.length > 0 ? { name: repository } : { folderName: repository };
 }
 
-/** The repository that a bulk action on the selected items is sent to. */
+/**
+ * The repository that a bulk action on the selected items is sent to. `getRowRepository` names the
+ * repository of a selected search result, which the browse tree does not hold.
+ */
 export function useBulkActionRepository(
   folderUid: string | undefined,
-  selectedItems: SelectedItems
+  selectedItems: SelectedItems,
+  getRowRepository: GetRowRepository | undefined
 ): RepositoryViewData {
   // Check if we're on the root browser dashboards page
   const isRootPage = isRootFolderUID(folderUid);
   const rootItems = useSelector(rootItemsSelector)?.items;
   const childrenByParentUID = useChildrenByParentUIDState();
-  const [{ result: searchResult }, searchStateManager] = useSearchStateManager();
 
-  // Read once, as the drawer opens: its job changes the browse tree and re-runs the search
+  // Read once, as the drawer opens: its job changes the browse tree
   const [selectionRepositories] = useState(() =>
-    getSelectionRepositories(
-      selectedItems,
-      rootItems ?? [],
-      childrenByParentUID,
-      searchStateManager.hasSearchFilters() ? searchResult?.view : undefined
-    )
+    getSelectionRepositories(selectedItems, rootItems ?? [], childrenByParentUID, getRowRepository)
   );
 
   // On a folder page, the folder in view names the repository
