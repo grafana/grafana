@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"iter"
 	"math"
 	"strings"
@@ -973,6 +974,11 @@ func (k *gcCycleKV) Keys(_ context.Context, _ string, opts ListOptions) iter.Seq
 			return
 		}
 	}
+}
+
+// Get reports no latest key, so collected objects leave none to delete.
+func (k *gcCycleKV) Get(_ context.Context, _ string, _ string) (io.ReadCloser, error) {
+	return nil, ErrNotFound
 }
 
 func (k *gcCycleKV) BatchDelete(_ context.Context, _ string, _ []string) error {

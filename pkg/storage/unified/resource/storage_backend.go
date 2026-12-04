@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"net/http"
@@ -45,12 +46,13 @@ const (
 	defaultEventRetentionPeriod       = 1 * time.Hour
 	defaultEventPruningInterval       = 5 * time.Minute
 	defaultSearchLookback             = 1 * time.Second
-	defaultResourceVersionMaxWait     = 1 * time.Second
 	defaultGarbageCollectionBatchWait = 1 * time.Second
 	persistDeadline                   = 10 * time.Second
 	eventStoreRetentionMargin         = 2 * time.Minute
 	// Assumed upper bound between a write getting its RV and committing it.
 	maxWriteCommitDelay = 2 * time.Minute
+	// bulkLatestKeysBatchSize bounds the latest keys a bulk import inserts per call.
+	bulkLatestKeysBatchSize = 1000
 )
 
 // IsResourceNameMixedCase reports whether a successful read returned a
@@ -83,14 +85,13 @@ type GarbageCollectionConfig struct {
 
 // kvStorageBackend Unified storage backend based on KV storage.
 type kvStorageBackend struct {
-	resourceVersions       *snowflakeResourceVersionGenerator
-	resourceVersionMaxWait time.Duration
-	kv                     KV
-	bulkLock               *BulkLock
-	dataStore              *dataStore
-	eventStore             *eventStore
-	notifier               notifier
-	watchPublisher         *WatchNotificationPublisher
+	resourceVersions *snowflakeResourceVersionGenerator
+	kv               KV
+	bulkLock         *BulkLock
+	dataStore        *dataStore
+	eventStore       *eventStore
+	notifier         notifier
+	watchPublisher   *WatchNotificationPublisher
 	// watchNotificationMetadata adds object metadata to published notifications.
 	watchNotificationMetadata bool
 	// keysSubscriber lets search watch written keys straight from the bus. Set only
@@ -156,8 +157,7 @@ type kvBackendMetrics struct {
 	GCCycleBatches                    *prometheus.HistogramVec
 	ResourceVersionGenerationFailures *prometheus.CounterVec
 	ResourceVersionClockRegression    prometheus.Gauge
-	ResourceVersionOrderingRejections *prometheus.CounterVec
-	ResourceVersionWaitDuration       *prometheus.HistogramVec
+	ResourceVersionBumps              *prometheus.CounterVec
 }
 
 func newKVBackendMetrics(reg prometheus.Registerer) *kvBackendMetrics {
@@ -165,35 +165,20 @@ func newKVBackendMetrics(reg prometheus.Registerer) *kvBackendMetrics {
 		Name: "grafana_storage_resource_version_generation_failures_total",
 		Help: "Resource version generation failures by reason.",
 	}, []string{"reason"})
-	for _, reason := range []string{resourceVersionClockRegression, resourceVersionTimestampOutOfRange} {
-		failures.WithLabelValues(reason)
-	}
-	orderingRejections := promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
-		Name: "grafana_storage_resource_version_ordering_rejections_total",
-		Help: "Update and delete writes rejected because the generated resource version is not greater than the stored revision, by operation and reason (clock_behind, same_timestamp).",
-	}, []string{"operation", "reason"})
-	for _, operation := range []string{"update", "delete"} {
-		for _, reason := range []string{"clock_behind", "same_timestamp"} {
-			orderingRejections.WithLabelValues(operation, reason)
-		}
-	}
-	waits := promauto.With(reg).NewHistogramVec(prometheus.HistogramOpts{
-		Name:    "grafana_storage_resource_version_wait_duration_seconds",
-		Help:    "Time spent waiting for resource version clock drift or ordering to recover, by reason and outcome (recovered, exhausted, canceled).",
-		Buckets: []float64{0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1},
-	}, []string{"reason", "outcome"})
-	for _, reason := range []string{resourceVersionClockRegression, "clock_behind", "same_timestamp"} {
-		for _, outcome := range []string{"recovered", "exhausted", "canceled"} {
-			waits.WithLabelValues(reason, outcome)
-		}
+	failures.WithLabelValues(resourceVersionTimestampOutOfRange)
+	bumps := promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
+		Name: "grafana_storage_resource_version_bumps_total",
+		Help: "Writes whose resource version was raised above the local clock to sort after the object's latest revision, by operation (create, update, delete).",
+	}, []string{"operation"})
+	for _, operation := range []string{"create", "update", "delete"} {
+		bumps.WithLabelValues(operation)
 	}
 	return &kvBackendMetrics{
-		ResourceVersionWaitDuration:       waits,
 		ResourceVersionGenerationFailures: failures,
-		ResourceVersionOrderingRejections: orderingRejections,
+		ResourceVersionBumps:              bumps,
 		ResourceVersionClockRegression: promauto.With(reg).NewGauge(prometheus.GaugeOpts{
 			Name: "grafana_storage_resource_version_clock_regression_seconds",
-			Help: "Wall-clock regression relative to the last emitted resource version, reset on successful generation.",
+			Help: "How far the wall clock was behind the last resource version this process emitted, as of the latest generation.",
 		}),
 		WriteConflicts: promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
 			Name: "grafana_storage_server_write_conflicts_total",
@@ -243,21 +228,15 @@ func (m *kvBackendMetrics) observeGCGroupResource(group, resource string, d time
 	m.GCGroupResourceDuration.WithLabelValues(group, resource).Observe(d.Seconds())
 }
 
-func (m *kvBackendMetrics) recordResourceVersionOrderingRejection(event WriteEvent, rv int64) {
-	var operation string
+func (m *kvBackendMetrics) recordResourceVersionBump(event WriteEvent) {
 	switch event.Type {
+	case resourcepb.WatchEvent_ADDED:
+		m.ResourceVersionBumps.WithLabelValues("create").Inc()
 	case resourcepb.WatchEvent_MODIFIED:
-		operation = "update"
+		m.ResourceVersionBumps.WithLabelValues("update").Inc()
 	case resourcepb.WatchEvent_DELETED:
-		operation = "delete"
-	default:
-		return
+		m.ResourceVersionBumps.WithLabelValues("delete").Inc()
 	}
-	reason := "same_timestamp"
-	if snowflakeTimestampMillis(rv) < snowflakeTimestampMillis(event.PreviousRV) {
-		reason = "clock_behind"
-	}
-	m.ResourceVersionOrderingRejections.WithLabelValues(operation, reason).Inc()
 }
 
 func (m *kvBackendMetrics) recordConflict(event WriteEvent) {
@@ -366,10 +345,6 @@ type KVBackendOptions struct {
 	// LeaseTTL overrides the per-resource write lease TTL. Zero uses the lease
 	// package default (10s).
 	LeaseTTL time.Duration
-
-	// ResourceVersionMaxWait bounds write latency from recoverable RV drift.
-	// Zero uses the default (1s); a negative value disables waiting.
-	ResourceVersionMaxWait time.Duration
 }
 
 // NewKVBackendOptions returns the options that come from Grafana's config. The
@@ -381,7 +356,6 @@ func NewKVBackendOptions(cfg *setting.Cfg) KVBackendOptions {
 	return KVBackendOptions{
 		Holder:                    newLeaseHolder(cfg.InstanceID),
 		LeaseTTL:                  cfg.KVLeaseTTL,
-		ResourceVersionMaxWait:    cfg.ResourceVersionMaxWait,
 		LastImportTimeMaxAge:      cfg.MaxFileIndexAge,
 		EventRetentionPeriod:      cfg.EventRetentionPeriod,
 		EventPruningInterval:      cfg.EventPruningInterval,
@@ -451,11 +425,6 @@ func NewKVStorageBackend(opts KVBackendOptions) (KVBackend, error) {
 		garbageCollection.BatchWait = defaultGarbageCollectionBatchWait
 	}
 
-	resourceVersionMaxWait := opts.ResourceVersionMaxWait
-	if resourceVersionMaxWait == 0 {
-		resourceVersionMaxWait = defaultResourceVersionMaxWait
-	}
-
 	metrics := newKVBackendMetrics(opts.Reg)
 
 	holder := opts.Holder
@@ -485,7 +454,6 @@ func NewKVStorageBackend(opts KVBackendOptions) (KVBackend, error) {
 		watchOpts:                 kvWatchOptions(opts.WatchOptions, metrics.WatchLateNotifications, logger),
 		watchInvalidator:          opts.WatchInvalidator,
 		resourceVersions:          processResourceVersions,
-		resourceVersionMaxWait:    resourceVersionMaxWait,
 		log:                       logger,
 		eventRetentionPeriod:      eventRetentionPeriod,
 		eventPruningInterval:      eventPruningInterval,
@@ -915,16 +883,11 @@ func (b *kvStorageBackend) garbageCollectGroupResource(ctx context.Context, grou
 	totalDeleted := int64(0)
 	deletedPerNamespace := map[string]int64{}
 
-	// get the start and end keys for the list operation based on the resource prefix
-	// for example, for dashboards, the start key will be "unified/data/dashboard.grafana.app/dashboards/"
-	// and the end key will be "unified/data/dashboard.grafana.app/dashboards0"
 	key := ListRequestKey{
 		Group:    group,
 		Resource: resourceName,
 	}
-	prefix := key.Prefix()
-	startKey := prefix
-	endKey := PrefixRangeEnd(prefix)
+	var after DataKey
 
 	var currentObject ListRequestKey
 	var buffer []DataKey
@@ -947,14 +910,7 @@ func (b *kvStorageBackend) garbageCollectGroupResource(ctx context.Context, grou
 	for {
 		keysProcessed := int64(0)
 
-		it := b.kv.Keys(ctx, kv.DataSection, kv.ListOptions{
-			StartKey: startKey,
-			EndKey:   endKey,
-			Limit:    int64(batchSize),
-			Sort:     kv.SortOrderAsc,
-		})
-
-		for dataKey, err := range it {
+		for dk, err := range b.dataStore.keyPage(ctx, key, after, batchSize) {
 			if err != nil {
 				return batches, fmt.Errorf("failed to list collection before delete: %s", err)
 			}
@@ -964,11 +920,6 @@ func (b *kvStorageBackend) garbageCollectGroupResource(ctx context.Context, grou
 			}
 			keysProcessed++
 
-			dk, err := ParseKey(dataKey)
-			if err != nil {
-				return batches, fmt.Errorf("failed to parse dataKey '%s': %s", dataKey, err)
-			}
-
 			objectKey := ListRequestKey{
 				Group:     dk.Group,
 				Resource:  dk.Resource,
@@ -976,8 +927,8 @@ func (b *kvStorageBackend) garbageCollectGroupResource(ctx context.Context, grou
 				Name:      dk.Name,
 			}
 
-			// advance the start key so the next batch resumes strictly after this key
-			startKey = PrefixRangeEnd(dataKey)
+			// the next batch resumes strictly after this key
+			after = dk
 
 			if objectKey != currentObject {
 				// The previous object's leftover buffer does not have a delete past its retention period.
@@ -995,6 +946,14 @@ func (b *kvStorageBackend) garbageCollectGroupResource(ctx context.Context, grou
 				// Every buffered revision is <= this expired marker's RV, so it is all trash.
 				if err := deleteBuffered(); err != nil {
 					return batches, err
+				}
+				// The latest key goes too unless the object was recreated since.
+				if !b.garbageCollection.DryRun {
+					if err := b.dataStore.deleteLatestIf(ctx, getRequestKey(dk), func(latest latestRecord) bool {
+						return latest.ResourceVersion == dk.ResourceVersion && latest.Action == DataActionDeleted
+					}); err != nil {
+						return batches, fmt.Errorf("failed to delete latest key: %w", err)
+					}
 				}
 			}
 		}
@@ -1191,25 +1150,6 @@ func kvWatchOptions(opts WatchOptions, late prometheus.Counter, log logging.Logg
 	return opts
 }
 
-func (k *kvStorageBackend) generateResourceVersion() (int64, error) {
-	rv, err := k.resourceVersions.Generate()
-	if err == nil {
-		k.metrics.ResourceVersionClockRegression.Set(0)
-		return rv, nil
-	}
-	var failure *resourceVersionGenerationError
-	if errors.As(err, &failure) {
-		k.metrics.ResourceVersionGenerationFailures.WithLabelValues(failure.reason).Inc()
-		if failure.reason == resourceVersionClockRegression {
-			skewSeconds := float64(failure.lastMillis-failure.currentMillis) / 1000
-			k.metrics.ResourceVersionClockRegression.Set(skewSeconds)
-			k.log.Error("Resource version clock moved backwards", "currentTime", failure.currentMillis,
-				"lastEmittedTime", failure.lastMillis, "skewSeconds", skewSeconds, "error", err)
-		}
-	}
-	return 0, err
-}
-
 func (k *kvStorageBackend) FetchLatestRV(ctx context.Context, _, _ string) (int64, error) {
 	return k.latestResourceVersion(ctx)
 }
@@ -1218,7 +1158,8 @@ func (k *kvStorageBackend) latestResourceVersion(ctx context.Context) (int64, er
 	key, err := k.eventStore.LastEventKey(ctx)
 	if errors.Is(err, ErrNotFound) {
 		// An empty store still needs a positive RV for initial watch bookmarks.
-		return k.generateResourceVersion()
+		generated, err := k.generateResourceVersion(0)
+		return generated.rv, err
 	}
 	if err != nil {
 		return 0, err
@@ -1252,54 +1193,55 @@ func (k *kvStorageBackend) WriteEvent(ctx context.Context, event WriteEvent) (rv
 	defer releaseLease()
 
 	namespace := event.Key.Namespace
+	objectKey := GetRequestKey{
+		Group:     event.Key.Group,
+		Resource:  event.Key.Resource,
+		Namespace: namespace,
+		Name:      event.Key.Name,
+	}
+
+	// Every write is based on the object's latest key, deletion tombstones
+	// included, and swaps it in the same batch that stores the revision. That
+	// fences concurrent writers even when the write lease fails to, for example
+	// when a writer stalls past its TTL.
+	var latest *latestState
+	state, err := k.dataStore.getLatest(ctx, objectKey)
+	switch {
+	case errors.Is(err, ErrNotFound):
+	case err != nil:
+		return 0, fmt.Errorf("failed to fetch latest resource: %w", err)
+	default:
+		latest = &state
+	}
+	live := latest != nil && latest.record.Action != DataActionDeleted
 
 	var previousKey DataKey
-	// When PreviousRV is not 0, fetch the latest resource and verify that the RV matches the PreviousRV
 	if event.PreviousRV != 0 {
-		latestKey, err := k.dataStore.GetLatestResourceKey(ctx, GetRequestKey{
-			Group:     event.Key.Group,
-			Resource:  event.Key.Resource,
-			Namespace: namespace,
-			Name:      event.Key.Name,
-		})
-
-		if err != nil {
-			if errors.Is(err, ErrNotFound) {
-				// Resource doesn't exist, but PreviousRV was provided
-				k.metrics.recordConflict(event)
-				return 0, conflictError(event, "resource not found")
-			}
-			return 0, fmt.Errorf("failed to fetch latest resource: %w", err)
+		if !live {
+			k.metrics.recordConflict(event)
+			return 0, conflictError(event, "resource not found")
 		}
-
-		// Verify the current RV matches the PreviousRV
-		if latestKey.ResourceVersion != event.PreviousRV {
+		if latest.record.ResourceVersion != event.PreviousRV {
 			k.metrics.recordConflict(event)
 			return 0, conflictError(event, "requested RV does not match current RV")
 		}
-		previousKey = latestKey
+		previousKey = latest.dataKey(objectKey)
 	}
 
-	minimumRV := previousKey.ResourceVersion
+	// A new revision must sort after the latest one, a recreated resource's
+	// tombstone included, to be visible. The latest key fences the write, so
+	// the version only has to exceed it, whatever this host's clock says.
+	var minimumRV int64
+	if latest != nil {
+		minimumRV = latest.record.ResourceVersion
+	}
 	obj := event.Object
 	var action DataAction
 	switch event.Type {
 	case resourcepb.WatchEvent_ADDED:
 		action = DataActionCreated
-		latestKey, err := k.dataStore.GetResourceKeyAtRevision(ctx, GetRequestKey{
-			Group:     event.Key.Group,
-			Resource:  event.Key.Resource,
-			Namespace: namespace,
-			Name:      event.Key.Name,
-		}, 0, true)
-		if err == nil {
-			if latestKey.Action != DataActionDeleted {
-				return 0, ErrResourceAlreadyExists
-			}
-			// A recreated resource must sort after its tombstone to be visible.
-			minimumRV = latestKey.ResourceVersion
-		} else if !errors.Is(err, ErrNotFound) {
-			return 0, fmt.Errorf("failed to check if resource exists: %w", err)
+		if live {
+			return 0, ErrResourceAlreadyExists
 		}
 	case resourcepb.WatchEvent_MODIFIED:
 		action = DataActionUpdated
@@ -1314,17 +1256,14 @@ func (k *kvStorageBackend) WriteEvent(ctx context.Context, event WriteEvent) (rv
 		return 0, fmt.Errorf("object is nil")
 	}
 
-	rv, err = k.generateResourceVersionWithRetry(ctx, minimumRV)
+	generated, err := k.generateResourceVersion(minimumRV)
 	if err != nil {
-		var ordering *resourceVersionOrderingError
-		if errors.As(err, &ordering) {
-			k.metrics.recordResourceVersionOrderingRejection(event, ordering.rv)
-		}
-		if ctx.Err() != nil {
-			return 0, ctx.Err()
-		}
 		return 0, apierrors.NewServiceUnavailable(err.Error())
 	}
+	if generated.bumped {
+		k.metrics.recordResourceVersionBump(event)
+	}
+	rv = generated.rv
 
 	// Write the data
 	dataKey := DataKey{
@@ -1337,7 +1276,11 @@ func (k *kvStorageBackend) WriteEvent(ctx context.Context, event WriteEvent) (rv
 		Folder:          obj.GetFolder(),
 	}
 
-	if err := k.dataStore.Save(ctx, dataKey, bytes.NewReader(event.Value)); err != nil {
+	if err := k.dataStore.write(ctx, dataKey, event.Value, latest); err != nil {
+		if errors.Is(err, errLatestChanged) {
+			k.metrics.recordConflict(event)
+			return 0, conflictError(event, "concurrent modification on the same resource, please retry")
+		}
 		return 0, fmt.Errorf("failed to write data: %w", err)
 	}
 
@@ -3106,7 +3049,37 @@ func (b *kvStorageBackend) deleteCollectionHistory(ctx context.Context, key *res
 	if err := b.dataStore.BatchDelete(ctx, historyKeys); err != nil {
 		return 0, fmt.Errorf("failed to delete collection: %w", err)
 	}
+	if _, err := b.dataStore.deleteLatestKeys(ctx, ListRequestKey{
+		Namespace: key.Namespace,
+		Group:     key.Group,
+		Resource:  key.Resource,
+	}, false); err != nil {
+		return 0, fmt.Errorf("failed to delete collection latest keys: %w", err)
+	}
 	return int64(len(historyKeys)), nil
+}
+
+// importLatestKeys writes the latest keys of objects a bulk import stored with
+// the batch writer. The import cleared their collections first, so none has one.
+func (b *kvStorageBackend) importLatestKeys(ctx context.Context, latest map[string]DataKey) error {
+	keys := slices.Sorted(maps.Keys(latest))
+	for chunk := range slices.Chunk(keys, bulkLatestKeysBatchSize) {
+		rows := make([]kv.DataImportRow, 0, len(chunk))
+		for _, key := range chunk {
+			value, err := json.Marshal(newLatestRecord(latest[key]))
+			if err != nil {
+				return err
+			}
+			rows = append(rows, kv.DataImportRow{KeyPath: kv.DataSection + "/" + key, Value: value})
+		}
+		if err := b.inBulkStep(ctx, func(ctx context.Context) error {
+			_, err := b.dataStore.insertDataImportBatch(ctx, rows)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // statementTimeoutKV is a KV store that can run a step under a per-transaction statement timeout.
@@ -3189,6 +3162,7 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 	}
 
 	saved := make([]DataKey, 0)
+	updatedResources := make(map[NamespacedResource]bool)
 	rollback := func() {
 		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
@@ -3200,9 +3174,22 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 		if err != nil {
 			b.log.Error("failed to delete during rollback", "error", err)
 		}
+		// The collections were cleared before the import, so every latest key
+		// in them points at an imported revision.
+		for nsr := range updatedResources {
+			if _, err := b.dataStore.deleteLatestKeys(rollbackCtx, ListRequestKey{
+				Namespace: nsr.Namespace,
+				Group:     nsr.Group,
+				Resource:  nsr.Resource,
+			}, false); err != nil {
+				b.log.Error("failed to delete latest keys during rollback", "error", err)
+			}
+		}
 	}
 
-	updatedResources := make(map[NamespacedResource]bool)
+	// The newest revision of each object the batch writer imported, which only
+	// appends history, for the latest keys written once every revision is in.
+	importedLatest := make(map[string]DataKey)
 	recordSavedItem := func(item kvBulkImportItem) {
 		saved = append(saved, item.dataKey)
 		updatedResources[NamespacedResource{
@@ -3225,6 +3212,7 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 		batchIter = &singleBulkRequestBatchIterator{iter: iter}
 	}
 
+	var rolledBack bool
 	for batchIter.NextBatch(ctx) {
 		if err := ctx.Err(); err != nil {
 			rollback()
@@ -3232,6 +3220,7 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 		}
 		if batchIter.RollbackRequested() {
 			rollback()
+			rolledBack = true
 			break
 		}
 
@@ -3356,12 +3345,24 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 
 		for _, item := range batchItems {
 			recordSavedItem(item)
+			key := latestKey(getRequestKey(item.dataKey))
+			if current, ok := importedLatest[key]; !ok || item.dataKey.ResourceVersion > current.ResourceVersion {
+				importedLatest[key] = item.dataKey
+			}
 		}
 	}
 
 	if err := ctx.Err(); err != nil {
 		rollback()
 		return nil, err
+	}
+
+	// Save maintains latest keys as it goes; the batch writer leaves them to here.
+	if !rolledBack {
+		if err := b.importLatestKeys(ctx, importedLatest); err != nil {
+			rollback()
+			return nil, reportError(err, "failed to save latest keys")
+		}
 	}
 
 	var lastImportErr error
