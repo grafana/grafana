@@ -10,7 +10,7 @@
   "type": "module",
   "devDependencies": {
     "@grafana/tsconfig": "^2.0.0",
-    "@rspack/core": "^2.1.7",
+    "@rspack/core": "^2.2.4",
     "@swc/core": "1.13.3",
     "@swc/helpers": "^0.5.0",
     "@swc/jest": "^0.2.26",
