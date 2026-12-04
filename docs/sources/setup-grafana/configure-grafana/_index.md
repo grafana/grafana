@@ -2735,10 +2735,6 @@ Jaeger accepts OTLP natively, so set `address` to the OTLP gRPC port of your Jae
 
 Configure Grafana with a Jaeger client for distributed tracing.
 
-{{< admonition type="note" >}}
-Jaeger text-map propagation (`propagation = jaeger`, `uber-trace-id`) is deprecated and will be removed in Grafana 14. Use `w3c`.
-{{< /admonition >}}
-
 #### `address`
 
 The `<HOST>:<PORT>` destination for reporting spans. For example, `localhost:14268/api/traces`.
