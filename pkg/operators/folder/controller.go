@@ -27,9 +27,18 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
-// inProcessResyncPeriod is how often an in-process controller re-lists folders, since the server
-// serves no folder watch. Without NATS it is how long a delete waits to be seen.
+// inProcessResyncPeriod is how often an in-process controller without NATS re-lists folders, since the
+// server serves no folder watch. It is how long a delete waits to be seen.
 const inProcessResyncPeriod = 10 * time.Second
+
+// inProcessResync is the re-list interval of an in-process controller. With NATS delivering changes
+// the re-list is only a backstop, so it must not scan every folder key on every replica every few seconds.
+func inProcessResync(subscriber nats.Subscriber) time.Duration {
+	if nats.Enabled(subscriber) {
+		return cascadedelete.ResyncPeriod
+	}
+	return inProcessResyncPeriod
+}
 
 var folderGVR = schema.GroupVersionResource{
 	Group:    "folder.grafana.app",
@@ -143,7 +152,7 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 		if in != nil || nats.Enabled(rt.Subscriber) {
 			keys, resync := keysapi.NewHTTPLister(restClient, folderGVR), cascadedelete.ResyncPeriod
 			if in != nil {
-				keys, resync = in.Keys, inProcessResyncPeriod
+				keys, resync = in.Keys, inProcessResync(rt.Subscriber)
 			}
 			listFolders := func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
 				list, err := folders.Resource(folderGVR).List(ctx, opts)

@@ -20,7 +20,7 @@ It differs from the standalone operator in a few ways:
 
 - It reaches the folders and dashboards APIs through the server's loopback config, so `folders_server_url`, `dashboards_server_url` and the `[operator]` token settings do not apply.
 - It uses the server's unified storage client, searching as each namespace's service identity.
-- Without a watch it re-lists folder keys every 10 seconds, so a delete can take that long to be seen. NATS deltas are used instead when `[nats]` is enabled. Subfolders it has just deleted are queued directly, so a nested delete does not wait for a re-list per level.
+- Without a watch it re-lists folder keys every 10 seconds, so a delete can take that long to be seen. When `[nats]` is enabled, NATS deltas deliver changes and the re-list drops to the 10-minute recovery interval. Subfolders it has just deleted are queued directly, so a nested delete does not wait for a re-list per level.
 - Legacy-database kinds such as alert rules and library panels come from the same registered factory, so they are covered only where it is registered and `[legacy_databases]` is configured.
 
 ## Permissions

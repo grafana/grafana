@@ -19,8 +19,10 @@ import (
 
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	storagev0 "github.com/grafana/grafana/pkg/apis/storage/v0alpha1"
+	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
+	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
@@ -169,4 +171,17 @@ func TestListFolderKeys_OtherErrorsDoNotFallBack(t *testing.T) {
 	objs, _, err := listFolderKeys(t.Context(), fakeKeys{err: boom}, page)
 	require.ErrorIs(t, err, boom)
 	require.Nil(t, objs)
+}
+
+type fakeSubscriber struct {
+	nats.Subscriber
+	enabled bool
+}
+
+func (f fakeSubscriber) Enabled() bool { return f.enabled }
+
+func TestInProcessResync(t *testing.T) {
+	require.Equal(t, inProcessResyncPeriod, inProcessResync(nil), "no NATS: the re-list is the only event source")
+	require.Equal(t, inProcessResyncPeriod, inProcessResync(fakeSubscriber{}), "NATS configured off")
+	require.Equal(t, cascadedelete.ResyncPeriod, inProcessResync(fakeSubscriber{enabled: true}), "NATS delivers changes, so the re-list is a backstop")
 }
