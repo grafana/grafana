@@ -513,6 +513,40 @@ describe('backendSrv', () => {
         expect(appEventsMock.emit).toHaveBeenCalledWith(AppEvents.alertError, ['Service unavailable', '', undefined]);
       });
 
+      it('does not emit an alert for the click on the checkbox message', () => {
+        enableMtFallback();
+        const { backendSrv, appEventsMock } = getTestContext({});
+
+        showError(backendSrv, 503, 'Click on the checkbox to continue loading your instance');
+
+        expect(appEventsMock.emit).not.toHaveBeenCalled();
+      });
+
+      it('still emits an alert for the click on the checkbox message with a non-503 status', () => {
+        enableMtFallback();
+        const { backendSrv, appEventsMock } = getTestContext({});
+
+        showError(backendSrv, 403, 'Click on the checkbox to continue loading your instance');
+
+        expect(appEventsMock.emit).toHaveBeenCalledWith(AppEvents.alertWarning, [
+          'Click on the checkbox to continue loading your instance',
+          '',
+          undefined,
+        ]);
+      });
+
+      it('still emits an alert for the click on the checkbox message when MT fallback is not configured', () => {
+        const { backendSrv, appEventsMock } = getTestContext({});
+
+        showError(backendSrv, 503, 'Click on the checkbox to continue loading your instance');
+
+        expect(appEventsMock.emit).toHaveBeenCalledWith(AppEvents.alertError, [
+          'Click on the checkbox to continue loading your instance',
+          '',
+          undefined,
+        ]);
+      });
+
       it('still emits an alert for a non-503 error with the instance loading message', () => {
         enableMtFallback();
         const { backendSrv, appEventsMock } = getTestContext({});
