@@ -13,6 +13,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/converge/authz"
+	foldermodel "github.com/grafana/grafana/pkg/services/folder"
 )
 
 // LocationResolver resolves the destinations of a repository's changes from
@@ -27,10 +28,19 @@ func NewLocationResolver(reader repository.Reader, clients ResourceClients) *Loc
 	return &LocationResolver{reader: reader, clients: clients}
 }
 
-// ForSet returns a resolver for one change set. It reads each directory at
-// most once.
+// ForSet returns a resolver for one change set of a write to the configured
+// branch. It reads each directory at most once.
 func (r *LocationResolver) ForSet() *SetResolver {
 	return &SetResolver{reader: r.reader, clients: r.clients, known: map[string]dirFolder{}}
+}
+
+// ForWorkingBranch returns a resolver for one change set of a write to
+// another branch. It reads each directory at most once, and never returns
+// ErrFolderConflict.
+func (r *LocationResolver) ForWorkingBranch() *SetResolver {
+	set := r.ForSet()
+	set.workingBranch = true
+	return set
 }
 
 // SetResolver maps each directory to its folder: the repository root to
@@ -38,12 +48,14 @@ func (r *LocationResolver) ForSet() *SetResolver {
 // hash of its path.
 //
 // A directory has a folder only when the directory is on the configured
-// branch and its UID names one of this repository's folders, wherever storage
-// keeps it.
+// branch and its UID names one of this repository's folders. For a write to
+// the configured branch, the folder must also be in storage at the
+// directory's path, in the parent directory's folder.
 type SetResolver struct {
-	reader  repository.Reader
-	clients ResourceClients
-	known   map[string]dirFolder
+	reader        repository.Reader
+	clients       ResourceClients
+	known         map[string]dirFolder
+	workingBranch bool
 }
 
 var _ authz.LocationResolver = (*SetResolver)(nil)
@@ -161,8 +173,11 @@ func (s *SetResolver) directoryExists(ctx context.Context, dir string) (bool, er
 
 // repositoryFolderExists reports whether the folder exists and this repository
 // manages it; the root's folder must also be for the root's path. Below the
-// root, a folder that this repository does not manage is ErrFolderConflict.
-// parent is nil for the repository root.
+// root, for a write to the configured branch, a folder that this repository
+// does not manage, or that storage keeps at another path or under another
+// parent, is ErrFolderConflict; for a write to another branch, a folder that
+// this repository does not manage is no folder. parent is nil for the
+// repository root.
 func (s *SetResolver) repositoryFolderExists(ctx context.Context, folderID, dir string, parent *dirFolder) (bool, error) {
 	cfg := s.reader.Config()
 	client, _, err := s.clients.Folder(ctx)
@@ -187,12 +202,15 @@ func (s *SetResolver) repositoryFolderExists(ctx context.Context, folderID, dir 
 		return false, fmt.Errorf("get folder metadata: %w", err)
 	}
 	manager, _ := meta.GetManagerProperties()
+	source, _ := meta.GetSourceProperties()
 	managed := isManagedByRepository(manager, cfg.Name)
 	if parent == nil {
-		source, _ := meta.GetSourceProperties()
 		return managed && safepath.EnsureTrailingSlash(source.Path) == dir, nil
 	}
-	if !managed {
+	if s.workingBranch {
+		return managed, nil
+	}
+	if !managed || safepath.EnsureTrailingSlash(source.Path) != dir || !parent.hasFolder || foldermodel.ToLegacyFolderUID(meta.GetFolder()) != parent.uid {
 		return false, fmt.Errorf("%w: %q", authz.ErrFolderConflict, dir)
 	}
 	return true, nil

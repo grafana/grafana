@@ -110,6 +110,10 @@ func (tt *resolverTest) resolve(t *testing.T, filePath string) (authz.Location, 
 	return NewLocationResolver(tt.repo, tt.clients).ForSet().ResolvePath(callerContext(t), filePath)
 }
 
+func (tt *resolverTest) resolveOnWorkingBranch(t *testing.T, filePath string) (authz.Location, []authz.MissingFolder, error) {
+	return NewLocationResolver(tt.repo, tt.clients).ForWorkingBranch().ResolvePath(callerContext(t), filePath)
+}
+
 // inFolder sets the parent folder of folder.
 func inFolder(t *testing.T, folder *unstructured.Unstructured, parent string) *unstructured.Unstructured {
 	t.Helper()
@@ -304,19 +308,6 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 			return folderManagedBy(t, newUID, "team/new/", nil)
 		},
 	}
-	for name, folder := range others {
-		t.Run(name, func(t *testing.T) {
-			tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
-			tt.synced(t, teamUID, "team/")
-			tt.folders.folders[newUID] = folder(t, tt)
-
-			loc, missing, err := tt.resolve(t, "team/new/dash.json")
-			require.ErrorIs(t, err, authz.ErrFolderConflict)
-			require.Equal(t, authz.Location{}, loc)
-			require.Empty(t, missing)
-		})
-	}
-
 	relocated := map[string]func(t *testing.T, tt *resolverTest) *unstructured.Unstructured{
 		"folder of this repository for another path": func(t *testing.T, tt *resolverTest) *unstructured.Unstructured {
 			return inFolder(t, newManagedAncestorFolder(t, tt.cfg, newUID, "team/old/"), teamUID)
@@ -325,34 +316,61 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 			return inFolder(t, newManagedAncestorFolder(t, tt.cfg, newUID, "team/new/"), "other")
 		},
 	}
-	for name, folder := range relocated {
-		t.Run(name+" is the directory's folder", func(t *testing.T) {
-			tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
-			tt.synced(t, teamUID, "team/")
-			tt.folders.folders[newUID] = folder(t, tt)
+	setup := func(t *testing.T, folder func(t *testing.T, tt *resolverTest) *unstructured.Unstructured) *resolverTest {
+		tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
+		tt.synced(t, teamUID, "team/")
+		tt.folders.folders[newUID] = folder(t, tt)
+		return tt
+	}
 
-			loc, missing, err := tt.resolve(t, "team/new/dash.json")
+	for name, folder := range others {
+		t.Run(name+" is a conflict on the configured branch", func(t *testing.T) {
+			loc, missing, err := setup(t, folder).resolve(t, "team/new/dash.json")
+			require.ErrorIs(t, err, authz.ErrFolderConflict)
+			require.Equal(t, authz.Location{}, loc)
+			require.Empty(t, missing)
+		})
+		t.Run(name+" is no folder on another branch", func(t *testing.T) {
+			loc, missing, err := setup(t, folder).resolveOnWorkingBranch(t, "team/new/dash.json")
+			require.NoError(t, err)
+			require.Equal(t, inMissingFolder(teamUID), loc)
+			require.Equal(t, []authz.MissingFolder{{Dir: "team/new/", UID: newUID, To: observedAt(teamUID)}}, missing)
+		})
+	}
+
+	for name, folder := range relocated {
+		t.Run(name+" is a conflict on the configured branch", func(t *testing.T) {
+			_, _, err := setup(t, folder).resolve(t, "team/new/dash.json")
+			require.ErrorIs(t, err, authz.ErrFolderConflict)
+		})
+		t.Run(name+" is the directory's folder on another branch", func(t *testing.T) {
+			loc, missing, err := setup(t, folder).resolveOnWorkingBranch(t, "team/new/dash.json")
 			require.NoError(t, err)
 			require.Equal(t, observedAt(newUID), loc)
 			require.Empty(t, missing)
 		})
 	}
 
-	t.Run("folder of this repository below a directory that is not synced", func(t *testing.T) {
+	belowUnsynced := func(t *testing.T) *resolverTest {
 		tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
 		tt.folders.folders[newUID] = inFolder(t, newManagedAncestorFolder(t, tt.cfg, newUID, "team/old/"), "")
+		return tt
+	}
 
-		loc, missing, err := tt.resolve(t, "team/new/dash.json")
+	t.Run("folder of this repository below a directory that is not synced is a conflict on the configured branch", func(t *testing.T) {
+		_, _, err := belowUnsynced(t).resolve(t, "team/new/dash.json")
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+	})
+
+	t.Run("folder of this repository below a directory that is not synced is the directory's folder on another branch", func(t *testing.T) {
+		loc, missing, err := belowUnsynced(t).resolveOnWorkingBranch(t, "team/new/dash.json")
 		require.NoError(t, err)
 		require.Equal(t, observedAt(newUID), loc)
 		require.Empty(t, missing)
 	})
 
-	t.Run("directory without a folder below a folder of this repository at another path", func(t *testing.T) {
-		tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
-		tt.folders.folders[newUID] = inFolder(t, newManagedAncestorFolder(t, tt.cfg, newUID, "team/old/"), "")
-
-		loc, missing, err := tt.resolve(t, "team/new/sub/dash.json")
+	t.Run("directory without a folder below a folder of this repository at another path, on another branch", func(t *testing.T) {
+		loc, missing, err := belowUnsynced(t).resolveOnWorkingBranch(t, "team/new/sub/dash.json")
 		require.NoError(t, err)
 		require.Equal(t, inMissingFolder(newUID), loc)
 		require.Equal(t, []authz.MissingFolder{{Dir: "team/new/sub/", UID: subUID, To: observedAt(newUID)}}, missing)
