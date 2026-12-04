@@ -1,8 +1,8 @@
 import { type DashboardQueryResult } from '../service/types';
 
 // Using '*' for uid will return true if anything is selected
-export type SelectionChecker = (kind: string, uid: string) => boolean;
-export type SelectionToggle = (kind: string, uid: string) => void;
+type SelectionChecker = (kind: string, uid: string) => boolean;
+type SelectionToggle = (kind: string, uid: string) => void;
 
 /** Lets the user select rows of a search results table. */
 export interface SearchResultsSelection {
