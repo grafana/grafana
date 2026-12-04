@@ -1,5 +1,19 @@
+import { css } from '@emotion/css';
 import { usePreventScroll } from '@react-aria/overlays';
 import { useLayoutEffect } from 'react';
+
+// A stylesheet rule rather than an inline style: Select's own scroll lock
+// overwrites the body's inline `overflow` while its menu is open and clears it
+// when the menu closes, taking an inline override with it while the overlay is
+// still open. Both axes, because a hidden `overflow-x` turns a visible
+// `overflow-y` into `auto`, and the body would take the page's overflow after all.
+const keepOverflowOnRoot = css({
+  overflow: 'visible !important',
+});
+
+// Counted across overlays, the way `usePreventScroll` counts its own lock, so
+// the body is released with the last of them, whatever order they close in.
+let activeLocks = 0;
 
 /**
  * Locks page scrolling while an overlay is open, keeping the page's scroll
@@ -23,17 +37,13 @@ export function useLockBodyScroll(isDisabled = false) {
       return;
     }
 
-    const { style } = document.body;
-    const previous = style.getPropertyValue('overflow-y');
-    const priority = style.getPropertyPriority('overflow-y');
-
-    style.setProperty('overflow-y', 'visible', 'important');
+    activeLocks++;
+    document.body.classList.add(keepOverflowOnRoot);
 
     return () => {
-      if (previous) {
-        style.setProperty('overflow-y', previous, priority);
-      } else {
-        style.removeProperty('overflow-y');
+      activeLocks--;
+      if (activeLocks === 0) {
+        document.body.classList.remove(keepOverflowOnRoot);
       }
     };
   }, [isDisabled]);
