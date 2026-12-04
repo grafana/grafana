@@ -401,7 +401,7 @@ func (s *standardDocumentBuilder) BuildDocument(ctx context.Context, key *resour
 
 	sfKey := NewLowerGroupResource(key.GetGroup(), key.GetResource())
 	selectable, _, provider := s.registry.For(sfKey)
-	doc.SelectableFields = getSelectableFieldsFromObject(tmp, selectable)
+	doc.SelectableFields = SelectableFieldValues(tmp, selectable)
 
 	if provider != nil {
 		s.extractDeclaredFields(provider, tmp, key, doc)
@@ -520,13 +520,19 @@ func apiVersionOf(tmp *unstructured.Unstructured) string {
 	return av
 }
 
-func getSelectableFieldsFromObject(tmp *unstructured.Unstructured, fields []string) map[string]string {
+// SelectableFieldValues returns obj's value for each of the selectable fields,
+// keyed by SelectableFieldPath, as the search index stores it. A field obj
+// doesn't set is left out. An API server filtering by field selectors in
+// memory uses it too, so both agree on every value.
+func SelectableFieldValues(tmp *unstructured.Unstructured, fields []string) map[string]string {
 	result := map[string]string{}
 
-	for _, field := range fields {
+	for _, declared := range fields {
+		field := SelectableFieldPath(declared)
 		path := strings.Split(field, ".")
 		val, ok, err := unstructured.NestedFieldNoCopy(tmp.Object, path...)
-		if err != nil || !ok {
+		// An explicit null is the same as an absent value.
+		if err != nil || !ok || val == nil {
 			continue
 		}
 
