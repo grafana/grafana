@@ -90,14 +90,12 @@ function getFormatActions(mode: TextMode): FormatAction[] {
     run: (view) => insertAtCursor(view, isHtml ? HTML_TABLE_SNIPPET : MARKDOWN_TABLE_SNIPPET),
   };
 
-  const diagramAction: FormatAction[] = [
-    {
-      key: 'diagram',
-      tooltip: t('textng.editor.tooltip-diagram', 'Mermaid diagram'),
-      icon: 'code-branch',
-      run: (view) => insertAtCursor(view, isHtml ? HTML_DIAGRAM_SNIPPET : MARKDOWN_DIAGRAM_SNIPPET),
-    },
-  ];
+  const diagramAction: FormatAction = {
+    key: 'diagram',
+    tooltip: t('textng.editor.tooltip-diagram', 'Mermaid diagram'),
+    icon: 'code-branch',
+    run: (view) => insertAtCursor(view, isHtml ? HTML_DIAGRAM_SNIPPET : MARKDOWN_DIAGRAM_SNIPPET),
+  };
 
   const insertVariable: FormatAction = {
     key: 'variable',
@@ -107,7 +105,7 @@ function getFormatActions(mode: TextMode): FormatAction[] {
   };
 
   if (isHtml) {
-    return [heading, ...inlineActions, table, ...diagramAction, insertVariable];
+    return [heading, ...inlineActions, table, diagramAction, insertVariable];
   }
 
   // Markdown only
@@ -133,7 +131,7 @@ function getFormatActions(mode: TextMode): FormatAction[] {
       run: (view) => toggleLinePrefix(view, '- [ ] '),
     },
     table,
-    ...diagramAction,
+    diagramAction,
     insertVariable,
   ];
 }
