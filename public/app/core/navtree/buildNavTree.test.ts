@@ -926,6 +926,24 @@ describe('getInitialNavTree', () => {
       expect(ids(findById(getInitialNavTree(), NavID.cfgGeneral)?.children ?? [])).toContain('plugin-page-some-app');
     });
 
+    it('puts a plugin page placed in Administration into General, with the pages nested under it', () => {
+      const tree = administration();
+      tree[0].children = [
+        ...(tree[0].children ?? []),
+        {
+          id: 'standalone-plugin-page-/a/foo/settings',
+          text: 'Settings',
+          url: '/a/foo/settings',
+          children: [{ text: 'Usage', url: '/a/foo/settings/usage' }],
+        },
+      ];
+      withBootdata(tree);
+
+      const general = findById(getInitialNavTree(), NavID.cfgGeneral);
+
+      expect(ids(general?.children ?? [])).toContain('standalone-plugin-page-/a/foo/settings');
+    });
+
     it('leaves the tree as it was when the flag is off', () => {
       withBootdata(administration(), false);
 

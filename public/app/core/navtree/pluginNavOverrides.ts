@@ -65,12 +65,15 @@ export const PLUGIN_NAV_OVERRIDES: PluginNavOverride[] = [
   },
   {
     // When the App Observability plugin is present it owns the "Application"
-    // entry in the Observability section, so hide the asserts equivalent.
+    // entry in the Observability section, so hide the asserts equivalent. Pages
+    // nested under it by path move up into the section rather than going with it.
     when: (tree) => Boolean(findNavById(tree, pluginPageId(APP_OBSERVABILITY_APP_ID))),
     apply: (tree) =>
       updateNavById(tree, NavID.observability, (section) => ({
         ...section,
-        children: (section.children ?? []).filter((child) => child.id !== hoistedPluginPageId(ASSERTS_SERVICES_PATH)),
+        children: (section.children ?? []).flatMap((child) =>
+          child.id === hoistedPluginPageId(ASSERTS_SERVICES_PATH) ? (child.children ?? []) : [child]
+        ),
       })),
   },
   {

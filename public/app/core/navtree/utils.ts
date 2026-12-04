@@ -318,6 +318,9 @@ export const pluginPageId = (pluginId: string) => `plugin-page-${pluginId}`;
 /** Nav id of a plugin page rendered standalone inside a core section */
 export const standalonePluginPageId = (key: string) => `standalone-plugin-page-${key}`;
 
+/** Whether the item is a plugin page placed outside its app */
+export const isStandalonePluginPage = (item: NavModelItem) => Boolean(item.id?.startsWith(standalonePluginPageId('')));
+
 /**
  * Nav id of a page hoisted out of its app. The path is flattened rather than
  * used as-is: an id beginning `standalone-plugin-page-/` tells
