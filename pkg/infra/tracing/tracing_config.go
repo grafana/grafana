@@ -45,7 +45,7 @@ func NewEmptyTracingConfig() *TracingConfig {
 	}
 }
 
-// Deprecated: the Jaeger exporter will be removed in a future release. Use
+// Deprecated: the Jaeger exporter will be removed in Grafana 14. Use
 // [NewOTLPTracingConfig] instead.
 func NewJaegerTracingConfig(address string, propagation string) (*TracingConfig, error) {
 	if address == "" {

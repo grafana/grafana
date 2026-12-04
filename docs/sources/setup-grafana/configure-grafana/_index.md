@@ -2615,7 +2615,7 @@ Set via environment variable: `GF_GRAFANA_COM_PROXY_TOKEN`.
 ### `[tracing.jaeger]`
 
 {{< admonition type="warning" >}}
-This section is deprecated and will be removed in a future release.
+This section is deprecated and will be removed in Grafana 14.
 Use [`[tracing.opentelemetry.otlp]`](#tracingopentelemetryotlp) instead.
 Jaeger accepts OTLP natively, so set `address` to the OTLP gRPC port of your Jaeger collector, by default `4317`.
 {{< /admonition >}}
@@ -2727,7 +2727,7 @@ Use a sampling server that supports the Jaeger remote sampling API, such as `jae
 ### `[tracing.opentelemetry.jaeger]`
 
 {{< admonition type="warning" >}}
-This section is deprecated and will be removed in a future release.
+This section is deprecated and will be removed in Grafana 14.
 Use [`[tracing.opentelemetry.otlp]`](#tracingopentelemetryotlp) instead.
 Jaeger accepts OTLP natively, so set `address` to the OTLP gRPC port of your Jaeger collector, by default `4317`.
 {{< /admonition >}}

@@ -359,6 +359,7 @@ func TestTracingConfig_JaegerDeprecationWarning(t *testing.T) {
 			}
 			assert.Equal(t, 1, logger.WarnLogs.Calls)
 			assert.Contains(t, logger.WarnLogs.Message, "[Deprecated]")
+			assert.Contains(t, logger.WarnLogs.Message, "Grafana 14")
 			assert.Contains(t, logger.WarnLogs.Message, "[tracing.opentelemetry.otlp]")
 			assert.Equal(t, []any{"configuredBy", test.expectedConfigured}, logger.WarnLogs.Ctx)
 		})

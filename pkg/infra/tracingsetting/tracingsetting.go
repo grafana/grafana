@@ -94,7 +94,7 @@ func ParseTracingConfig(cfg *setting.Cfg) (*tracing.TracingConfig, error) {
 	tc.Propagation = section.Key("propagation").MustString("")
 	if tc.Address != "" {
 		tc.Exporter = tracing.JaegerExporter
-		cfg.Logger.Warn("[Deprecated] The Jaeger trace exporter is deprecated and will be removed in a future release. "+
+		cfg.Logger.Warn("[Deprecated] The Jaeger trace exporter is deprecated and will be removed in Grafana 14. "+
 			"Configure [tracing.opentelemetry.otlp] instead. Jaeger accepts OTLP natively.", "configuredBy", jaegerSource)
 		return tc, nil
 	}
