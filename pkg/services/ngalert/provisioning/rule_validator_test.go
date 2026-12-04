@@ -83,6 +83,17 @@ func TestValidateRuleMutations(t *testing.T) {
 	})
 }
 
+// rejectEveryRule rejects each rule, indexing it by its position in the batch it was given.
+type rejectEveryRule struct{}
+
+func (rejectEveryRule) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, _ utils.ManagerProperties) error {
+	rejection := &models.RuleRejection{Message: "rejected"}
+	for i, rule := range rules {
+		rejection.Details = append(rejection.Details, models.RuleRejectionDetail{Index: i, RuleUID: rule.UID, Title: rule.Title})
+	}
+	return rejection
+}
+
 type managerCapturingValidator struct{ got *utils.ManagerProperties }
 
 func (v managerCapturingValidator) ValidateRuleMutations(_ context.Context, _ []*models.AlertRule, manager utils.ManagerProperties) error {
@@ -170,6 +181,32 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, validator.batches, 1)
 		assert.ElementsMatch(t, []string{updated.Title, added.Title}, validator.batches[0])
+	})
+
+	t.Run("ReplaceRuleGroup reports a rejection by request position", func(t *testing.T) {
+		service, _ := initWithData(t)
+		service.ruleValidator = rejectEveryRule{}
+		updated := models.CopyRule(stored[0])
+		updated.Title = updated.Title + "_updated"
+		added := gen.With(gen.WithGroupKey(groupKey), gen.WithIntervalSeconds(30)).Generate()
+		added.UID = ""
+		group := models.AlertRuleGroup{
+			Title:      groupKey.RuleGroup,
+			FolderUID:  groupKey.NamespaceUID,
+			Interval:   30,
+			Provenance: models.ProvenanceAPI,
+			Rules:      []models.AlertRule{*updated, added},
+		}
+
+		err := service.ReplaceRuleGroup(t.Context(), u, group, manager, "")
+
+		var rejection *models.RuleRejection
+		require.ErrorAs(t, err, &rejection)
+		// The validator got the added rule first, but the request had it second.
+		assert.Equal(t, []models.RuleRejectionDetail{
+			{Index: 1, Title: added.Title},
+			{Index: 0, RuleUID: updated.UID, Title: updated.Title},
+		}, rejection.Details)
 	})
 
 	t.Run("a rejection stops the write", func(t *testing.T) {
