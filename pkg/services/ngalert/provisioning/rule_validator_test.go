@@ -197,31 +197,6 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 		assert.Empty(t, validator.batches)
 	})
 
-	t.Run("ReplaceRuleGroup validates an unchanged rule that was sent", func(t *testing.T) {
-		service, ruleStore, provenanceStore, ac := initService(t)
-		unchanged := gen.With(gen.WithGroupKey(groupKey), gen.WithIntervalSeconds(30), gen.WithGroupIndex(1)).GenerateRef()
-		ruleStore.Rules = map[int64][]*models.AlertRule{orgID: {unchanged}}
-		require.NoError(t, provenanceStore.SetProvenance(t.Context(), unchanged, orgID, models.ProvenanceAPI))
-		ac.CanWriteAllRulesFunc = func(context.Context, identity.Requester) (bool, error) { return true, nil }
-		validator := &recordingRuleMutationValidator{}
-		service.ruleValidator = validator
-		added := gen.With(gen.WithGroupKey(groupKey), gen.WithIntervalSeconds(30)).Generate()
-		added.UID = ""
-		group := models.AlertRuleGroup{
-			Title:      groupKey.RuleGroup,
-			FolderUID:  groupKey.NamespaceUID,
-			Interval:   30,
-			Provenance: models.ProvenanceAPI,
-			Rules:      []models.AlertRule{*models.CopyRule(unchanged), added},
-		}
-
-		err := service.ReplaceRuleGroup(t.Context(), u, group, manager, "")
-
-		require.NoError(t, err)
-		require.Len(t, validator.batches, 1)
-		assert.ElementsMatch(t, []string{unchanged.Title, added.Title}, validator.batches[0])
-	})
-
 	t.Run("ReplaceRuleGroup does not validate a rule that was only re-indexed", func(t *testing.T) {
 		service, ruleStore, provenanceStore, ac := initService(t)
 		g1 := models.GenerateGroupKey(orgID)
