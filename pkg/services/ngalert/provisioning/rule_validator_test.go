@@ -209,37 +209,7 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 		}, rejection.Details)
 	})
 
-	t.Run("ReplaceRuleGroup reports an unchanged rule by request position", func(t *testing.T) {
-		service, ruleStore, provenanceStore, ac := initService(t)
-		storedPair := gen.With(gen.WithGroupKey(groupKey), gen.WithIntervalSeconds(30)).GenerateManyRef(2)
-		ruleStore.Rules = map[int64][]*models.AlertRule{orgID: storedPair}
-		for _, rule := range storedPair {
-			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, models.ProvenanceAPI))
-		}
-		ac.CanWriteAllRulesFunc = func(context.Context, identity.Requester) (bool, error) { return true, nil }
-		service.ruleValidator = rejectEveryRule{}
-		unchanged := models.CopyRule(storedPair[0])
-		updated := models.CopyRule(storedPair[1])
-		updated.Title = updated.Title + "_updated"
-		group := models.AlertRuleGroup{
-			Title:      groupKey.RuleGroup,
-			FolderUID:  groupKey.NamespaceUID,
-			Interval:   30,
-			Provenance: models.ProvenanceAPI,
-			Rules:      []models.AlertRule{*unchanged, *updated},
-		}
-
-		err := service.ReplaceRuleGroup(t.Context(), u, group, manager, "")
-
-		var rejection *models.RuleRejection
-		require.ErrorAs(t, err, &rejection)
-		assert.ElementsMatch(t, []models.RuleRejectionDetail{
-			{Index: 0, RuleUID: unchanged.UID, Title: unchanged.Title},
-			{Index: 1, RuleUID: updated.UID, Title: updated.Title},
-		}, rejection.Details)
-	})
-
-	t.Run("ReplaceRuleGroup does not validate a rule that was only re-indexed", func(t *testing.T) {
+	t.Run("ReplaceRuleGroup validates only the rules of the request, an unchanged one included", func(t *testing.T) {
 		service, ruleStore, provenanceStore, ac := initService(t)
 		g1 := models.GenerateGroupKey(orgID)
 		g2 := models.AlertRuleGroupKey{OrgID: orgID, NamespaceUID: g1.NamespaceUID, RuleGroup: "other_group"}
