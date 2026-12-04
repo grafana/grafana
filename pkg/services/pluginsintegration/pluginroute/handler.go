@@ -69,7 +69,11 @@ type Options struct {
 	NamespaceAuthorizer authorizer.Authorizer
 	// AccessClient runs the access checks a manifest declares on its routes.
 	// A route that declares one is refused without it.
-	AccessClient     authlib.AccessChecker
+	AccessClient authlib.AccessChecker
+	// OwnedBy reports whether an access policy owns the group, which grants it
+	// every verb on the group's kinds. Set it for a group made at runtime,
+	// whose name a token's permissions can't hold in advance.
+	OwnedBy          func(identity.Requester) bool
 	HybridAPIEnabled bool
 	KeysAPIEnabled   bool
 	Search           resourcepb.ResourceIndexClient
