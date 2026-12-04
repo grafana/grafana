@@ -147,6 +147,8 @@ at [grafana-iframe-oauth-sample](https://github.com/grafana/grafana-iframe-oauth
 
 JSON web token integrity needs to be verified so cryptographic signature is used for this purpose. So we expect that every token must be signed with some known cryptographic key.
 
+Grafana accepts tokens signed with `EdDSA`, `HS256`, `HS384`, `HS512`, `RS256`, `RS512`, `ES256`, `ES384`, `ES512`, `PS256`, `PS384`, `PS512`, `ML-DSA-44`, `ML-DSA-65`, and `ML-DSA-87`. You can provide ML-DSA public keys as PEM-encoded keys or as JSON Web Keys with key type `AKP`.
+
 You have a variety of options on how to specify where the keys are located.
 
 ### Verify token using a JSON Web Key Set loaded from https endpoint
