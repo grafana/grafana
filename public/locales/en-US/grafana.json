@@ -16551,14 +16551,21 @@
       "message": "Add a query, expression, or transformation to get started"
     },
     "query-options-bar": {
-      "edit-option": "Edit {{label}}",
       "inspect-queries": "Inspect queries",
+      "interval-not-available": "not available",
       "label": {
         "interval": "Interval",
         "max-data-points": "Max data points",
         "min-interval": "Min interval",
         "relative-time": "Relative time",
         "time-shift": "Time shift"
+      },
+      "option-name": {
+        "default": "{{label}} {{value}}, default",
+        "interval-hide": "{{label}} {{value}}, computed, hide query options",
+        "interval-show": "{{label}} {{value}}, computed, show query options",
+        "not-set": "{{label}}, not set",
+        "set": "{{label}} {{value}}"
       },
       "placeholder": {
         "no-limit": "No limit"
