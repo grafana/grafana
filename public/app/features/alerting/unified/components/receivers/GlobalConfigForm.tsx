@@ -7,9 +7,9 @@ import { type AlertManagerCortexConfig } from 'app/plugins/datasource/alertmanag
 import { useDispatch } from 'app/types/store';
 
 import { useUnifiedAlertingSelector } from '../../hooks/useUnifiedAlertingSelector';
+import { useIsVanillaPrometheusAlertmanager } from '../../hooks/useVanillaPrometheusAlertmanagers';
 import { updateAlertManagerConfigAction } from '../../state/actions';
 import { globalConfigOptions } from '../../utils/cloud-alertmanager-notifier-types';
-import { isVanillaPrometheusAlertManagerDataSource } from '../../utils/datasource';
 import { makeAMLink } from '../../utils/misc';
 import { omitEmptyValues } from '../../utils/receiver-form';
 import { initialAsyncRequestState } from '../../utils/redux';
@@ -33,7 +33,9 @@ export const GlobalConfigForm = ({ config, alertManagerSourceName }: Props) => {
   useCleanup((state) => (state.unifiedAlerting.saveAMConfig = initialAsyncRequestState));
 
   const { loading, error } = useUnifiedAlertingSelector((state) => state.saveAMConfig);
-  const readOnly = isVanillaPrometheusAlertManagerDataSource(alertManagerSourceName);
+  const { isVanilla, isLoading: isLoadingAlertmanagerType } =
+    useIsVanillaPrometheusAlertmanager(alertManagerSourceName);
+  const readOnly = isVanilla || isLoadingAlertmanagerType;
 
   const formAPI = useForm<FormValues>({
     // making a copy here beacuse react-hook-form will mutate these, and break if the object is frozen. for real.

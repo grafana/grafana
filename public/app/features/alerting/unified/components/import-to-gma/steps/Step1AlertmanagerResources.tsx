@@ -22,7 +22,7 @@ import {
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { contextSrv } from 'app/core/services/context_srv';
 
-import { isVanillaPrometheusAlertManagerDataSource } from '../../../utils/datasource';
+import { useVanillaPrometheusAlertmanagerNames } from '../../../hooks/useVanillaPrometheusAlertmanagers';
 import {
   AlertmanagerDataSourceOption,
   useAlertmanagerDataSourceOptions,
@@ -323,29 +323,38 @@ function AlertmanagerDataSourceSelect({ autoSyncEligibleAlertmanagers }: Alertma
     annotateAutoSync: shouldAnnotateAutoSync,
   });
 
+  const { names: vanillaAlertmanagerNames, isLoading: isLoadingAlertmanagerTypes } =
+    useVanillaPrometheusAlertmanagerNames();
+
   // A plain Prometheus Alertmanager has no config endpoint. It only shares its configuration through its
   // status page, with every credential replaced by "<secret>", so importing from it would leave contact
   // points that can't send. Its YAML file has the real values.
+  // Until the Alertmanager types load, no option can be selected.
   const options = useMemo(
     () =>
-      alertmanagerOptions.map((option) =>
-        typeof option.label === 'string' && isVanillaPrometheusAlertManagerDataSource(option.label)
-          ? {
-              ...option,
-              isDisabled: true,
-              description: t(
-                'alerting.import-to-gma.step1.datasource-prometheus-unsupported',
-                "Doesn't share its full configuration. Upload its YAML file instead."
-              ),
-            }
-          : option
-      ),
-    [alertmanagerOptions]
+      alertmanagerOptions.map((option) => {
+        if (isLoadingAlertmanagerTypes) {
+          return { ...option, isDisabled: true };
+        }
+        if (typeof option.label === 'string' && vanillaAlertmanagerNames.has(option.label)) {
+          return {
+            ...option,
+            isDisabled: true,
+            description: t(
+              'alerting.import-to-gma.step1.datasource-prometheus-unsupported',
+              "Doesn't share its full configuration. Upload its YAML file instead."
+            ),
+          };
+        }
+        return option;
+      }),
+    [alertmanagerOptions, isLoadingAlertmanagerTypes, vanillaAlertmanagerNames]
   );
 
   return (
     <DataSourceSelectField
       options={options}
+      isLoading={isLoadingAlertmanagerTypes}
       noOptionsMessage={t('alerting.import-to-gma.step1.no-datasources', 'No Alertmanager data sources found')}
     />
   );
@@ -354,10 +363,11 @@ function AlertmanagerDataSourceSelect({ autoSyncEligibleAlertmanagers }: Alertma
 interface DataSourceSelectFieldProps {
   options: Array<SelectableValue<string>>;
   noOptionsMessage: string;
+  isLoading: boolean;
 }
 
 /** Select + autofill logic for the Alertmanager data source picker. */
-function DataSourceSelectField({ options, noOptionsMessage }: DataSourceSelectFieldProps) {
+function DataSourceSelectField({ options, noOptionsMessage, isLoading }: DataSourceSelectFieldProps) {
   const {
     control,
     setValue,
@@ -400,6 +410,7 @@ function DataSourceSelectField({ options, noOptionsMessage }: DataSourceSelectFi
           <Select
             {...field}
             options={options}
+            isLoading={isLoading}
             onChange={(selected) => (selected?.value ? handleSelect(selected.value, onChange) : handleClear(onChange))}
             isClearable
             placeholder={t('alerting.import-to-gma.step1.select-datasource', 'Select data source')}

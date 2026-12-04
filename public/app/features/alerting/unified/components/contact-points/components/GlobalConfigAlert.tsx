@@ -4,7 +4,7 @@ import { Alert, LinkButton } from '@grafana/ui';
 import { isGranted } from '../../../hooks/abilities/abilityUtils';
 import { useExternalAlertmanagerAbility } from '../../../hooks/abilities/alertmanager/useExternalAlertmanagerAbility';
 import { ExternalAlertmanagerAction } from '../../../hooks/abilities/types';
-import { isVanillaPrometheusAlertManagerDataSource } from '../../../utils/datasource';
+import { useIsVanillaPrometheusAlertmanager } from '../../../hooks/useVanillaPrometheusAlertmanagers';
 import { makeAMLink } from '../../../utils/misc';
 
 interface GlobalConfigAlertProps {
@@ -12,10 +12,11 @@ interface GlobalConfigAlertProps {
 }
 
 export const GlobalConfigAlert = ({ alertManagerName }: GlobalConfigAlertProps) => {
-  const isVanillaAM = isVanillaPrometheusAlertManagerDataSource(alertManagerName);
+  const { isVanilla: isVanillaAM, isLoading } = useIsVanillaPrometheusAlertmanager(alertManagerName);
   const canUpdate = isGranted(useExternalAlertmanagerAbility(ExternalAlertmanagerAction.UpdateExternalConfiguration));
 
-  if (!canUpdate) {
+  // The button label depends on the Alertmanager type, so wait for it.
+  if (!canUpdate || isLoading) {
     return null;
   }
 

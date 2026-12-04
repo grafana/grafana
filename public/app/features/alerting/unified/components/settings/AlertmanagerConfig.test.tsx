@@ -54,6 +54,11 @@ const ui = {
   cancelButton: byRole('button', { name: /Cancel/ }),
 };
 
+// The read-only state depends on the async Alertmanager list, so wait for the page to load before checking it.
+const waitForLoadedConfig = async () => {
+  await waitFor(() => expect(ui.editor.get()).toHaveTextContent(/alertmanager_config/));
+};
+
 const waitForEditableConfig = async () => {
   await waitFor(() => expect(ui.saveButton.get()).toBeEnabled());
   expect(ui.resetButton.get()).toBeEnabled();
@@ -70,6 +75,8 @@ describe('Alerting Settings', () => {
     const onReset = jest.fn();
     renderConfiguration('grafana', { onReset });
 
+    // The Grafana Alertmanager has no editor. The Cancel button is enabled after the configuration loads.
+    await waitFor(() => expect(ui.cancelButton.get()).toBeEnabled());
     expect(ui.resetButton.query()).not.toBeInTheDocument();
   });
 
@@ -113,6 +120,7 @@ describe('vanilla Alertmanager', () => {
   it('should be read-only when using vanilla Prometheus Alertmanager', async () => {
     renderConfiguration(EXTERNAL_VANILLA_ALERTMANAGER_UID, {});
 
+    await waitForLoadedConfig();
     expect(ui.cancelButton.get()).toBeInTheDocument();
     expect(ui.saveButton.query()).not.toBeInTheDocument();
     expect(ui.resetButton.query()).not.toBeInTheDocument();
@@ -121,20 +129,16 @@ describe('vanilla Alertmanager', () => {
   it('should not be read-only when Mimir Alertmanager', async () => {
     renderConfiguration(PROVISIONED_MIMIR_ALERTMANAGER_UID, {});
 
-    expect(ui.cancelButton.get()).toBeInTheDocument();
-    expect(ui.saveButton.get()).toBeInTheDocument();
-    expect(ui.resetButton.get()).toBeInTheDocument();
     await waitForEditableConfig();
+    expect(ui.cancelButton.get()).toBeInTheDocument();
   });
 
   it('should be able to reset non-Grafana alertmanager config', async () => {
     const onReset = jest.fn();
     renderConfiguration(PROVISIONED_MIMIR_ALERTMANAGER_UID, { onReset });
 
-    expect(ui.cancelButton.get()).toBeInTheDocument();
-    expect(ui.saveButton.get()).toBeInTheDocument();
-    expect(ui.resetButton.get()).toBeInTheDocument();
     await waitForEditableConfig();
+    expect(ui.cancelButton.get()).toBeInTheDocument();
 
     await userEvent.click(ui.resetButton.get());
 

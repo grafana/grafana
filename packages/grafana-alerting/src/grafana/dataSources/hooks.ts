@@ -3,6 +3,11 @@ import { useMemo } from 'react';
 import { type DataSourceInstanceListItem } from '@grafana/data';
 import { useDataSourceInstanceList } from '@grafana/runtime/unstable';
 
+import {
+  ALERTMANAGER_LIST_FILTERS,
+  type AlertmanagerDataSourceInstance,
+  toAlertmanagerDataSources,
+} from './alertmanagers';
 import { MANAGING_ALERTS_FILTERS, RECORDING_TARGET_FILTERS } from './narrowings';
 import { RULES_SOURCE_LIST_FILTERS, type RulesSourceDataSource, toRulesSourceDataSources } from './rulesSources';
 
@@ -63,4 +68,21 @@ export function useRulesSourceDataSources(): RulesSourceDataSourcesResult {
   const rulesSources = useMemo(() => toRulesSourceDataSources(items), [items]);
 
   return { items: rulesSources, isLoading, error };
+}
+
+export interface AlertmanagerDataSourcesResult {
+  items: AlertmanagerDataSourceInstance[];
+  isLoading: boolean;
+  error?: Error;
+}
+
+/**
+ * Every Alertmanager data source. The built-in Grafana Alertmanager is not in the list. Refreshes when the data
+ * source cache changes.
+ */
+export function useAlertmanagerDataSources(): AlertmanagerDataSourcesResult {
+  const { items, isLoading, error } = useDataSourceInstanceList(ALERTMANAGER_LIST_FILTERS);
+  const alertmanagers = useMemo(() => toAlertmanagerDataSources(items), [items]);
+
+  return { items: alertmanagers, isLoading, error };
 }

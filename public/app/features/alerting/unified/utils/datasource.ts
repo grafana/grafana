@@ -1,6 +1,5 @@
 import {
   type AlertManagerDataSourceJsonData,
-  AlertManagerImplementation,
   SUPPORTED_EXTERNAL_RULE_SOURCE_TYPES,
   type SupportedExternalRulesSourceType,
   isAlertManagerWithConfigAPI,
@@ -236,13 +235,6 @@ export function getAllRulesSources(): RulesSource[] {
 
 export function getRulesSourceUid(rulesSource: RulesSource): string {
   return isCloudRulesSource(rulesSource) ? rulesSource.uid : GRAFANA_RULES_SOURCE_NAME;
-}
-
-export function isVanillaPrometheusAlertManagerDataSource(name: string): boolean {
-  return (
-    name !== GRAFANA_RULES_SOURCE_NAME &&
-    getAlertmanagerDataSourceByName(name)?.jsonData?.implementation === AlertManagerImplementation.prometheus
-  );
 }
 
 export function isProvisionedDataSource(dataSource: DataSourceSettings): boolean {

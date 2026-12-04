@@ -20,12 +20,9 @@ import {
   type PostableGrafanaAlertingConfiguration,
 } from '../../../../plugins/datasource/alertmanager/types';
 import { withPerformanceLogging } from '../Analytics';
+import { isVanillaPrometheusAlertmanagerByName } from '../hooks/useVanillaPrometheusAlertmanagers';
 import { matcherToMatcherField } from '../utils/alertmanager';
-import {
-  GRAFANA_RULES_SOURCE_NAME,
-  getDatasourceAPIUid,
-  isVanillaPrometheusAlertManagerDataSource,
-} from '../utils/datasource';
+import { GRAFANA_RULES_SOURCE_NAME, getDatasourceAPIUid } from '../utils/datasource';
 import { retryWhile } from '../utils/misc';
 import { messageFromError, withSerializedError } from '../utils/redux';
 
@@ -254,7 +251,9 @@ export const alertmanagerApi = alertingApi.injectEndpoints({
     getAlertmanagerConfiguration: build.query<AlertManagerCortexConfig, string>({
       queryFn: async (alertmanagerSourceName: string) => {
         const isGrafanaManagedAlertmanager = alertmanagerSourceName === GRAFANA_RULES_SOURCE_NAME;
-        const isVanillaPrometheusAlertmanager = isVanillaPrometheusAlertManagerDataSource(alertmanagerSourceName);
+        const isVanillaPrometheusAlertmanager = await withSerializedError(
+          isVanillaPrometheusAlertmanagerByName(alertmanagerSourceName)
+        );
 
         // for vanilla prometheus, there is no config endpoint. Only fetch config from status
         if (isVanillaPrometheusAlertmanager) {
