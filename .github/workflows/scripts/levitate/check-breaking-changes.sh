@@ -4,7 +4,8 @@
 PACKAGES=$(ls -d ./packages/*/)
 EXIT_CODE=0
 GITHUB_MESSAGE=""
-SKIP_PACKAGES=("grafana-eslint-rules" "grafana-plugin-configs" "grafana-o11y-ds-frontend" "grafana-sql" "grafana-openapi")
+# grafana-plugin-compat has only subpath exports and no root type definition file, which Levitate needs.
+SKIP_PACKAGES=("grafana-eslint-rules" "grafana-plugin-configs" "grafana-o11y-ds-frontend" "grafana-sql" "grafana-openapi" "grafana-plugin-compat")
 
 # Loop through the packages
 while IFS=" " read -r -a package; do

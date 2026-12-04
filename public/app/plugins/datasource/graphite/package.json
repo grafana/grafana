@@ -8,7 +8,7 @@
     "@grafana/data": "workspace:*",
     "@grafana/runtime": "workspace:*",
     "@grafana/schema": "workspace:*",
-    "@grafana/ui": "workspace:*",
+    "@grafana/ui": "workspace:^",
     "@reduxjs/toolkit": "2.16.0",
     "lodash": "^4.17.23",
     "react": "19.2.8",
