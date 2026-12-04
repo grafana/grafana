@@ -199,7 +199,7 @@ func RegisterAPIService(cfg *setting.Cfg,
 // counts: the resource cannot be added later, and the writes require it.
 func (b *FolderAPIBuilder) enablePendingDeletionForAsyncCascade() {
 	if !b.pendingDeletionResourceEnabled {
-		b.pendingDeletionResourceEnabled = folderAsyncCascadeDeleteEnabled(context.Background())
+		b.pendingDeletionResourceEnabled = AsyncCascadeDeleteEnabledAtStartup(context.Background())
 	}
 }
 

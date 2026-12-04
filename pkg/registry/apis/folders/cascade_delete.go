@@ -2,9 +2,12 @@ package folders
 
 import (
 	"context"
+	"time"
 
+	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/open-feature/go-sdk/openfeature"
+	"k8s.io/apimachinery/pkg/util/wait"
 )
 
 // kubernetesFolderCascadeDeleteEnabled is the master switch for folder.grafana.app cascade
@@ -45,4 +48,35 @@ func folderAsyncCascadeDeleteEnabled(ctx context.Context) bool {
 		false,
 		openfeature.TransactionContext(ctx),
 	)
+}
+
+// startupFlagBackoff bounds how long a start waits for a provider that is not ready to answer.
+var startupFlagBackoff = wait.Backoff{Duration: 100 * time.Millisecond, Factor: 2, Steps: 5}
+
+// AsyncCascadeDeleteEnabledAtStartup reads the async cascade toggle for decisions that cannot change
+// until a restart: registering the pending-deletion resource and starting the controller. An error
+// from a provider that is not ready is retried, because taking it for "off" would leave the toggle on
+// later with neither in place. A flag the provider does not know is off.
+func AsyncCascadeDeleteEnabledAtStartup(ctx context.Context) bool {
+	client := openfeature.NewDefaultClient()
+	return evaluateAtStartup(ctx, startupFlagBackoff, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, func(ctx context.Context) (openfeature.BooleanEvaluationDetails, error) {
+		return client.BooleanValueDetails(ctx, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, false, openfeature.TransactionContext(ctx))
+	})
+}
+
+func evaluateAtStartup(ctx context.Context, backoff wait.Backoff, flag string, eval func(context.Context) (openfeature.BooleanEvaluationDetails, error)) bool {
+	var enabled bool
+	err := wait.ExponentialBackoffWithContext(ctx, backoff, func(ctx context.Context) (bool, error) {
+		details, err := eval(ctx)
+		if err != nil && details.ErrorCode != openfeature.FlagNotFoundCode {
+			return false, nil
+		}
+		enabled = err == nil && details.Value
+		return true, nil
+	})
+	if err != nil {
+		logging.FromContext(ctx).Error("Could not evaluate the toggle at startup, treating it as off until restart", "flag", flag, "error", err)
+		return false
+	}
+	return enabled
 }

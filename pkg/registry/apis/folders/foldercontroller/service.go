@@ -6,7 +6,6 @@ package foldercontroller
 import (
 	"context"
 
-	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/prometheus/client_golang/prometheus"
 	clientrest "k8s.io/client-go/rest"
 
@@ -19,7 +18,6 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/folders"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -50,7 +48,7 @@ func ProvideService(
 	// Evaluated like the delete API does, so the controller starts whenever finalizers can be stamped.
 	// Only the startup value counts; a later change needs a restart.
 	ctx := context.Background()
-	asyncCascadeDelete := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, false, openfeature.TransactionContext(ctx))
+	asyncCascadeDelete := folders.AsyncCascadeDeleteEnabledAtStartup(ctx)
 	opts := inprocess.Options{
 		Tracer:     tracer,
 		Subscriber: subscriber,
