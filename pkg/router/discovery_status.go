@@ -32,6 +32,9 @@ type routerStatusDoc struct {
 	LoadFailures []loadFailureDoc   `json:"loadFailures,omitempty"`
 	Sources      []sourceStatus     `json:"sources,omitempty"`
 	Shadowed     []shadowedGroup    `json:"shadowed,omitempty"`
+	// CustomAPIs counts the handlers of the groups that belong to one
+	// namespace each; their names are never listed.
+	CustomAPIs *customAPIHandlerStats `json:"customAPIs,omitempty"`
 	// Counters are the loader's counters with a status field, by that field.
 	// Each is written as a field of the document (MarshalJSON), such as the
 	// single-tenant fallback's stackLookups.
@@ -209,6 +212,10 @@ func (r *GrafanaRouter) routerStatus(req *http.Request) routerStatusDoc {
 		},
 		Breakers: breakerSettingsDoc{OpenAfterConsecutiveFailures: breakerOpenAfter, OpenFor: breakerOpenFor.String()},
 		Groups:   []groupStatusDoc{},
+	}
+	if r.customAPIHandlers != nil {
+		stats := r.customAPIHandlers.stats()
+		doc.CustomAPIs = &stats
 	}
 	if s := r.state.Load(); s != nil {
 		doc.Reconciler.Phase = phaseNames[s.phase]
