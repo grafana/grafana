@@ -36,6 +36,7 @@ const (
 
 type changeSetRequest struct {
 	operation    ChangeSetOperation
+	ref          string
 	path         string
 	originalPath string
 	data         []byte
