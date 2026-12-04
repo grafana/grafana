@@ -15881,6 +15881,7 @@
       "webhook-last-event": "Last Event:",
       "webhook-url": "View Webhook"
     },
+    "repository-root-folder-tooltip": "This folder is the root of a repository and can't be moved or deleted",
     "repository-select": {
       "description": "Pick a repository to store this resource in version control and sync it from there, or leave it empty to keep it in Grafana. This can't be changed after the resource is created.",
       "label": "Repository",
