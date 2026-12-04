@@ -11,12 +11,14 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/login/social"
 	"github.com/grafana/grafana/pkg/services/ssosettings"
 	"github.com/grafana/grafana/pkg/services/ssosettings/models"
 	"github.com/grafana/grafana/pkg/services/ssosettings/ssosettingstests"
 	"github.com/grafana/grafana/pkg/services/ssosettings/strategies"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 )
 
 type fakeReadStore struct {
@@ -65,10 +67,10 @@ func TestReadOnlyDBService_List(t *testing.T) {
 		assert.Equal(t, setting.RedactedPassword, got[0].Settings["client_secret"])
 	})
 
-	t.Run("serves fallback-only providers as system", func(t *testing.T) {
+	t.Run("serves OAuth fallback-only providers as system", func(t *testing.T) {
 		svc := &readOnlyDBService{
-			store:    storeWith(),
-			fallback: fallbackWith(map[string]map[string]any{"github": {"client_id": "from-config"}}),
+			store:         storeWith(),
+			oauthFallback: fallbackWith(map[string]map[string]any{"github": {"client_id": "from-config"}}),
 		}
 
 		got, err := svc.List(t.Context())
@@ -80,12 +82,12 @@ func TestReadOnlyDBService_List(t *testing.T) {
 		assert.Equal(t, "from-config", github.Settings["client_id"])
 	})
 
-	t.Run("merges stored rows over the fallback", func(t *testing.T) {
+	t.Run("merges stored rows over the OAuth fallback", func(t *testing.T) {
 		svc := &readOnlyDBService{
 			store: storeWith(&models.SSOSettings{Provider: "github", Source: models.DB, Settings: map[string]any{
 				"client_id": "from-db",
 			}}),
-			fallback: fallbackWith(map[string]map[string]any{"github": {
+			oauthFallback: fallbackWith(map[string]map[string]any{"github": {
 				"client_id": "from-config",
 				"scopes":    "user:email",
 			}}),
@@ -100,10 +102,10 @@ func TestReadOnlyDBService_List(t *testing.T) {
 		assert.Equal(t, "user:email", github.Settings["scopes"])
 	})
 
-	t.Run("does not merge forbidden keys from the fallback", func(t *testing.T) {
+	t.Run("does not merge forbidden keys from the OAuth fallback", func(t *testing.T) {
 		svc := &readOnlyDBService{
 			store: storeWith(&models.SSOSettings{Provider: "github", Settings: map[string]any{"client_id": "from-db"}}),
-			fallback: fallbackWith(map[string]map[string]any{"github": {
+			oauthFallback: fallbackWith(map[string]map[string]any{"github": {
 				"tls_client_cert_certificate": "from-config",
 			}}),
 		}
@@ -115,10 +117,10 @@ func TestReadOnlyDBService_List(t *testing.T) {
 		assert.NotContains(t, github.Settings, "tls_client_cert_certificate")
 	})
 
-	t.Run("redacts secrets coming from the fallback", func(t *testing.T) {
+	t.Run("redacts secrets coming from the OAuth fallback", func(t *testing.T) {
 		svc := &readOnlyDBService{
 			store: storeWith(&models.SSOSettings{Provider: "gitlab", Settings: map[string]any{"client_id": "from-db"}}),
-			fallback: fallbackWith(map[string]map[string]any{
+			oauthFallback: fallbackWith(map[string]map[string]any{
 				"github": {"client_secret": "config-only"},
 				"gitlab": {"client_secret": "merged-in"},
 			}),
@@ -130,27 +132,130 @@ func TestReadOnlyDBService_List(t *testing.T) {
 		assert.Equal(t, setting.RedactedPassword, getSettingByProvider("gitlab", got).Settings["client_secret"])
 	})
 
-	t.Run("keeps non-OAuth stored rows", func(t *testing.T) {
+	t.Run("keeps stored rows without a fallback", func(t *testing.T) {
 		svc := &readOnlyDBService{
-			store: storeWith(&models.SSOSettings{Provider: social.SAMLProviderName, Settings: map[string]any{
+			store: storeWith(&models.SSOSettings{Provider: social.LDAPProviderName, Settings: map[string]any{
 				"private_key": "top-secret",
 			}}),
-			fallback: fallbackWith(nil),
+			oauthFallback: fallbackWith(nil),
 		}
 
 		got, err := svc.List(t.Context())
 		require.NoError(t, err)
 		assert.Len(t, got, len(ssosettings.AllOAuthProviders)+1)
-		saml := getSettingByProvider(social.SAMLProviderName, got)
-		require.NotNil(t, saml)
-		assert.Equal(t, setting.RedactedPassword, saml.Settings["private_key"])
+		ldap := getSettingByProvider(social.LDAPProviderName, got)
+		require.NotNil(t, ldap)
+		assert.Equal(t, setting.RedactedPassword, ldap.Settings["private_key"])
 	})
 
-	t.Run("propagates fallback errors", func(t *testing.T) {
+	t.Run("keeps a stored SAML row without a SAML fallback", func(t *testing.T) {
+		svc := &readOnlyDBService{
+			store:         storeWith(&models.SSOSettings{Provider: social.SAMLProviderName, Settings: map[string]any{"enabled": true}}),
+			oauthFallback: fallbackWith(nil),
+		}
+
+		got, err := svc.List(t.Context())
+		require.NoError(t, err)
+		saml := getSettingByProvider(social.SAMLProviderName, got)
+		require.NotNil(t, saml)
+		assert.Equal(t, true, saml.Settings["enabled"])
+	})
+
+	t.Run("serves SAML from the SAML fallback as system", func(t *testing.T) {
+		svc := &readOnlyDBService{
+			store: storeWith(),
+			samlFallback: fallbackWith(map[string]map[string]any{social.SAMLProviderName: {
+				"enabled":     true,
+				"name":        "saml-provider",
+				"private_key": "config-only",
+				"certificate": "config-only",
+			}}),
+		}
+
+		got, err := svc.List(t.Context())
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		saml := got[0]
+		assert.Equal(t, social.SAMLProviderName, saml.Provider)
+		assert.EqualValues(t, models.System, saml.Source)
+		assert.Equal(t, true, saml.Settings["enabled"])
+		assert.Equal(t, "saml-provider", saml.Settings["name"])
+		assert.Equal(t, setting.RedactedPassword, saml.Settings["private_key"])
+		assert.Equal(t, setting.RedactedPassword, saml.Settings["certificate"])
+	})
+
+	t.Run("merges a stored SAML row over the SAML fallback", func(t *testing.T) {
+		svc := &readOnlyDBService{
+			store: storeWith(&models.SSOSettings{Provider: social.SAMLProviderName, Source: models.DB, Settings: map[string]any{
+				"name": "from-db",
+			}}),
+			oauthFallback: fallbackWith(nil),
+			samlFallback: fallbackWith(map[string]map[string]any{social.SAMLProviderName: {
+				"name":        "from-config",
+				"enabled":     true,
+				"certificate": "config-only",
+				"private_key": "config-only",
+			}}),
+		}
+
+		got, err := svc.List(t.Context())
+		require.NoError(t, err)
+		var samlRows []*models.SSOSettings
+		for _, row := range got {
+			if row.Provider == social.SAMLProviderName {
+				samlRows = append(samlRows, row)
+			}
+		}
+		require.Len(t, samlRows, 1)
+		saml := samlRows[0]
+		assert.EqualValues(t, models.DB, saml.Source)
+		assert.Equal(t, "from-db", saml.Settings["name"])
+		assert.Equal(t, true, saml.Settings["enabled"])
+		assert.NotContains(t, saml.Settings, "certificate")
+		assert.NotContains(t, saml.Settings, "private_key")
+	})
+
+	t.Run("serves the stored SAML row when the SAML fallback fails", func(t *testing.T) {
+		svc := &readOnlyDBService{
+			logger: log.New("test"),
+			store: storeWith(&models.SSOSettings{Provider: social.SAMLProviderName, Source: models.DB, Settings: map[string]any{
+				"enabled":     true,
+				"private_key": "top-secret",
+			}}),
+			oauthFallback: fallbackWith(map[string]map[string]any{"github": {"enabled": true}}),
+			samlFallback:  &ssosettingstests.FakeFallbackStrategy{ExpectedError: errors.New("boom")},
+		}
+
+		got, err := svc.List(t.Context())
+		require.NoError(t, err)
+		github := getSettingByProvider("github", got)
+		require.NotNil(t, github)
+		assert.Equal(t, true, github.Settings["enabled"])
+		saml := getSettingByProvider(social.SAMLProviderName, got)
+		require.NotNil(t, saml)
+		assert.EqualValues(t, models.DB, saml.Source)
+		assert.Equal(t, map[string]any{"enabled": true, "private_key": setting.RedactedPassword}, saml.Settings)
+	})
+
+	t.Run("omits SAML when the SAML fallback fails and no row is stored", func(t *testing.T) {
+		svc := &readOnlyDBService{
+			logger:        log.New("test"),
+			store:         storeWith(),
+			oauthFallback: fallbackWith(nil),
+			samlFallback:  &ssosettingstests.FakeFallbackStrategy{ExpectedError: errors.New("boom")},
+		}
+
+		got, err := svc.List(t.Context())
+		require.NoError(t, err)
+		assert.Len(t, got, len(ssosettings.AllOAuthProviders))
+		assert.Nil(t, getSettingByProvider(social.SAMLProviderName, got))
+	})
+
+	t.Run("propagates OAuth fallback errors", func(t *testing.T) {
 		errBoom := errors.New("boom")
 		svc := &readOnlyDBService{
-			store:    storeWith(),
-			fallback: &ssosettingstests.FakeFallbackStrategy{ExpectedError: errBoom},
+			store:         storeWith(),
+			oauthFallback: &ssosettingstests.FakeFallbackStrategy{ExpectedError: errBoom},
 		}
 
 		_, err := svc.List(t.Context())
@@ -168,8 +273,8 @@ client_id = legacy
 		cfg.Raw = iniFile
 
 		svc := &readOnlyDBService{
-			store:    storeWith(),
-			fallback: strategies.NewOAuthStrategy(mustConfigProvider(t, cfg)),
+			store:         storeWith(),
+			oauthFallback: strategies.NewOAuthStrategy(mustConfigProvider(t, cfg)),
 		}
 
 		got, err := svc.List(t.Context())
@@ -201,10 +306,10 @@ func TestReadOnlyDBService_GetForProviderWithRedactedSecrets(t *testing.T) {
 		require.ErrorIs(t, err, ssosettings.ErrNotFound)
 	})
 
-	t.Run("serves a missing row from the fallback", func(t *testing.T) {
+	t.Run("serves a missing row from the OAuth fallback", func(t *testing.T) {
 		svc := &readOnlyDBService{
 			store: storeWith(),
-			fallback: fallbackWith(map[string]map[string]any{"github": {
+			oauthFallback: fallbackWith(map[string]map[string]any{"github": {
 				"client_id":     "from-config",
 				"client_secret": "config-only",
 			}}),
@@ -217,12 +322,12 @@ func TestReadOnlyDBService_GetForProviderWithRedactedSecrets(t *testing.T) {
 		assert.Equal(t, setting.RedactedPassword, got.Settings["client_secret"])
 	})
 
-	t.Run("merges the stored row over the fallback", func(t *testing.T) {
+	t.Run("merges the stored row over the OAuth fallback", func(t *testing.T) {
 		svc := &readOnlyDBService{
 			store: storeWith(&models.SSOSettings{Provider: "github", Source: models.DB, Settings: map[string]any{
 				"client_id": "from-db",
 			}}),
-			fallback: fallbackWith(map[string]map[string]any{"github": {
+			oauthFallback: fallbackWith(map[string]map[string]any{"github": {
 				"client_id": "from-config",
 				"scopes":    "user:email",
 			}}),
@@ -235,14 +340,32 @@ func TestReadOnlyDBService_GetForProviderWithRedactedSecrets(t *testing.T) {
 		assert.Equal(t, "user:email", got.Settings["scopes"])
 	})
 
-	t.Run("does not use the fallback for non-OAuth providers", func(t *testing.T) {
+	t.Run("does not use a fallback for non-fallback providers", func(t *testing.T) {
+		configs := map[string]map[string]any{social.LDAPProviderName: {"enabled": true}}
 		svc := &readOnlyDBService{
-			store:    storeWith(),
-			fallback: fallbackWith(map[string]map[string]any{social.SAMLProviderName: {"enabled": true}}),
+			store:         storeWith(),
+			oauthFallback: fallbackWith(configs),
+			samlFallback:  fallbackWith(configs),
 		}
 
-		_, err := svc.GetForProviderWithRedactedSecrets(t.Context(), social.SAMLProviderName)
+		_, err := svc.GetForProviderWithRedactedSecrets(t.Context(), social.LDAPProviderName)
 		require.ErrorIs(t, err, ssosettings.ErrNotFound)
+	})
+
+	t.Run("serves a missing SAML row from the SAML fallback", func(t *testing.T) {
+		svc := &readOnlyDBService{
+			store: storeWith(),
+			samlFallback: fallbackWith(map[string]map[string]any{social.SAMLProviderName: {
+				"enabled":     true,
+				"private_key": "config-only",
+			}}),
+		}
+
+		got, err := svc.GetForProviderWithRedactedSecrets(t.Context(), social.SAMLProviderName)
+		require.NoError(t, err)
+		assert.EqualValues(t, models.System, got.Source)
+		assert.Equal(t, true, got.Settings["enabled"])
+		assert.Equal(t, setting.RedactedPassword, got.Settings["private_key"])
 	})
 
 	t.Run("does not serve the legacy grafananet alias", func(t *testing.T) {
@@ -256,8 +379,8 @@ client_id = legacy
 		cfg.Raw = iniFile
 
 		svc := &readOnlyDBService{
-			store:    storeWith(),
-			fallback: strategies.NewOAuthStrategy(mustConfigProvider(t, cfg)),
+			store:         storeWith(),
+			oauthFallback: strategies.NewOAuthStrategy(mustConfigProvider(t, cfg)),
 		}
 
 		_, err = svc.GetForProviderWithRedactedSecrets(t.Context(), social.GrafanaNetProviderName)
@@ -270,21 +393,32 @@ client_id = legacy
 			store: &fakeReadStore{getFn: func(context.Context, string) (*models.SSOSettings, error) {
 				return nil, errBoom
 			}},
-			fallback: fallbackWith(nil),
+			oauthFallback: fallbackWith(nil),
 		}
 
 		_, err := svc.GetForProviderWithRedactedSecrets(t.Context(), "github")
 		require.ErrorIs(t, err, errBoom)
 	})
 
-	t.Run("propagates fallback errors", func(t *testing.T) {
+	t.Run("propagates OAuth fallback errors", func(t *testing.T) {
 		errBoom := errors.New("boom")
 		svc := &readOnlyDBService{
-			store:    storeWith(),
-			fallback: &ssosettingstests.FakeFallbackStrategy{ExpectedError: errBoom},
+			store:         storeWith(),
+			oauthFallback: &ssosettingstests.FakeFallbackStrategy{ExpectedError: errBoom},
 		}
 
 		_, err := svc.GetForProviderWithRedactedSecrets(t.Context(), "github")
+		require.ErrorIs(t, err, errBoom)
+	})
+
+	t.Run("propagates SAML fallback errors", func(t *testing.T) {
+		errBoom := errors.New("boom")
+		svc := &readOnlyDBService{
+			store:        storeWith(),
+			samlFallback: &ssosettingstests.FakeFallbackStrategy{ExpectedError: errBoom},
+		}
+
+		_, err := svc.GetForProviderWithRedactedSecrets(t.Context(), social.SAMLProviderName)
 		require.ErrorIs(t, err, errBoom)
 	})
 }
@@ -300,4 +434,18 @@ func TestReadOnlyDBService_WritesUnsupported(t *testing.T) {
 
 	_, err := svc.GetForProvider(ctx, "github")
 	assert.True(t, apierrors.IsMethodNotSupported(err))
+}
+
+func TestProvideReadOnlyDBService_SAMLFallback(t *testing.T) {
+	t.Run("is not set without a config provider", func(t *testing.T) {
+		svc := ProvideReadOnlyDBService(legacysql.NewDatabaseProvider(nil), nil)
+		assert.Nil(t, svc.oauthFallback)
+		assert.Nil(t, svc.samlFallback)
+	})
+
+	t.Run("is set with a config provider", func(t *testing.T) {
+		svc := ProvideReadOnlyDBService(legacysql.NewDatabaseProvider(nil), mustConfigProvider(t, setting.NewCfg()))
+		assert.NotNil(t, svc.oauthFallback)
+		assert.NotNil(t, svc.samlFallback)
+	})
 }

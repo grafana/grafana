@@ -218,6 +218,27 @@ func RegisterAPIService(
 	return builder, nil
 }
 
+type APIServiceOption func(*apiServiceOptions)
+
+type apiServiceOptions struct {
+	wrapSSOConfig func(configprovider.ConfigProvider) configprovider.ConfigProvider
+}
+
+func WithSSOConfigProvider(wrap func(configprovider.ConfigProvider) configprovider.ConfigProvider) APIServiceOption {
+	return func(o *apiServiceOptions) { o.wrapSSOConfig = wrap }
+}
+
+func newSSOConfigProvider(settingService settingsvc.Service, features Features, wrap func(configprovider.ConfigProvider) configprovider.ConfigProvider) configprovider.ConfigProvider {
+	if !features.SSOSettingsAPI || settingService == nil {
+		return nil
+	}
+	p := sso.NewTenantConfigProvider(settingService)
+	if wrap != nil {
+		return wrap(p)
+	}
+	return p
+}
+
 func NewAPIService(
 	accessClient types.AccessClient,
 	userPermissionsClient types.UserPermissionsClient,
@@ -234,7 +255,13 @@ func NewAPIService(
 	mappers *resourcepermission.MappersRegistry,
 	settingService settingsvc.Service,
 	features Features,
+	opts ...APIServiceOption,
 ) *IdentityAccessManagementAPIBuilder {
+	var o apiServiceOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
+
 	store := legacy.NewLegacySQLStores(dbProvider)
 	resourcePermissionsStorage := resourcepermission.ProvideStorageBackend(dbProvider, mappers)
 	registerMetrics(reg)
@@ -255,10 +282,7 @@ func NewAPIService(
 		iamauthorizer.Versions,
 	)
 
-	var ssoCfgProvider configprovider.ConfigProvider
-	if features.SSOSettingsAPI && settingService != nil {
-		ssoCfgProvider = sso.NewTenantConfigProvider(settingService)
-	}
+	ssoCfgProvider := newSSOConfigProvider(settingService, features, o.wrapSSOConfig)
 	ssoReadService := ssosettingsimpl.ProvideReadOnlyDBService(dbProvider, ssoCfgProvider)
 
 	builder := &IdentityAccessManagementAPIBuilder{
