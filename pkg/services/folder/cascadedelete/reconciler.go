@@ -122,6 +122,9 @@ type Reconciler struct {
 	Folders  FolderWriter
 	// BatchSize caps the deletes issued per reconcile; DefaultBatchSize when <= 0.
 	BatchSize int
+	// OnSubfolderTerminating, when set, is called with each subfolder a pass leaves terminating,
+	// deleted by the pass or already going. It runs during the pass, so it must not block.
+	OnSubfolderTerminating func(namespace, name string)
 }
 
 // Reconcile deletes up to a batch of f's direct children and records progress in
@@ -215,12 +218,14 @@ func (r *Reconciler) Reconcile(ctx context.Context, f *foldersv1.Folder) (Result
 			case DeleteOutcomePending:
 				// Still a child until its finalizers clear.
 				issued++
+				r.subfolderTerminating(f.Namespace, c)
 			case DeleteOutcomeGone:
 				gone++
 				remaining--
 			case DeleteOutcomeTerminating:
 				// Already being deleted: costs no batch slot, so a page of slow subfolders cannot starve
 				// the children behind it.
+				r.subfolderTerminating(f.Namespace, c)
 			}
 		}
 	}
@@ -255,6 +260,12 @@ func (r *Reconciler) Reconcile(ctx context.Context, f *foldersv1.Folder) (Result
 		return Result{}, ErrChildrenStillListed
 	default:
 		return Result{}, nil
+	}
+}
+
+func (r *Reconciler) subfolderTerminating(namespace string, c Child) {
+	if r.OnSubfolderTerminating != nil && c.Kind == ChildFolder {
+		r.OnSubfolderTerminating(namespace, c.Name)
 	}
 }
 
