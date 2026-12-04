@@ -161,6 +161,36 @@ func TestIntegrationCustomAPIPluginDelegation(t *testing.T) {
 		assert.Contains(t, plugin.calls(), "OPERATION_CREATE "+group+"/Widget")
 	})
 
+	t.Run("the plugin manages the API's objects as itself", func(t *testing.T) {
+		mine := asPlugin.Resource(widgets).Namespace(namespace)
+		created, err := mine.Create(ctx, widgetObject(group, "by-plugin"), metav1.CreateOptions{})
+		require.NoError(t, err)
+		meta, err := utils.MetaAccessor(created)
+		require.NoError(t, err)
+		assert.Equal(t, "access-policy:"+delegatePluginID, meta.GetCreatedBy())
+
+		list, err := mine.List(ctx, metav1.ListOptions{})
+		require.NoError(t, err)
+		assert.Len(t, list.Items, 2, "it sees every object, not only its own")
+
+		// Including the objects users created.
+		first, err := mine.Get(ctx, "first", metav1.GetOptions{})
+		require.NoError(t, err)
+		require.NoError(t, unstructured.SetNestedField(first.Object, "renamed by the plugin", "spec", "title"))
+		updated, err := mine.Update(ctx, first, metav1.UpdateOptions{})
+		require.NoError(t, err)
+		meta, err = utils.MetaAccessor(updated)
+		require.NoError(t, err)
+		assert.Equal(t, "access-policy:"+delegatePluginID, meta.GetUpdatedBy())
+		require.NoError(t, mine.Delete(ctx, "by-plugin", metav1.DeleteOptions{}))
+
+		theirs := asOtherPlugin.Resource(widgets).Namespace(namespace)
+		_, err = theirs.List(ctx, metav1.ListOptions{})
+		require.True(t, apierrors.IsForbidden(err), "another plugin can't read them: %v", err)
+		_, err = theirs.Create(ctx, widgetObject(group, "by-other"), metav1.CreateOptions{})
+		require.True(t, apierrors.IsForbidden(err), "another plugin can't write them: %v", err)
+	})
+
 	t.Run("the plugin serves the API's routes", func(t *testing.T) {
 		path := fmt.Sprintf("/apis/%s/%s/namespaces/%s/summary", group, manifests.Version, namespace)
 		var summary map[string]string
@@ -178,7 +208,7 @@ func TestIntegrationCustomAPIPluginDelegation(t *testing.T) {
 	})
 
 	t.Run("the plugin removes what it defined", func(t *testing.T) {
-		require.NoError(t, editor.Resource.Delete(ctx, "first", metav1.DeleteOptions{}))
+		require.NoError(t, asPlugin.Resource(widgets).Namespace(namespace).Delete(ctx, "first", metav1.DeleteOptions{}))
 		require.NoError(t, asPlugin.Resource(routesGVR).Namespace(namespace).Delete(ctx, "summary.inventory", metav1.DeleteOptions{}))
 		require.NoError(t, asPlugin.Resource(kindsGVR).Namespace(namespace).Delete(ctx, "widgets.inventory", metav1.DeleteOptions{}))
 		require.NoError(t, asPlugin.Resource(apisGVR).Namespace(namespace).Delete(ctx, "inventory", metav1.DeleteOptions{}))

@@ -51,6 +51,7 @@ The router's `definitionsCaller` identifies the caller, and `pluginServiceIdenti
 - Requests are still recorded under the `custom` `plugin_id` metric label.
 - Objects are still stored through `customAPIStore`.
 - Requests are still authorized by basic role through `authorizeCustomAPI`. A route is a resource request: viewers call `GET`, and editors call the write methods.
+- The owning plugin manages everything attached to it. As its own access policy, it may call every verb on the API's objects and routes. No token permission is needed, since a token can't name a group made at runtime. `authorizeCustomAPI` lets the owner through, and the backend sets `pluginroute.Options.OwnedBy` so the kind authorizer does too. Any other access policy is refused on runtime groups.
 
 `PluginDependencies.CustomAPIDelegates` resolves a plugin ID to its clients:
 
@@ -66,6 +67,7 @@ The router's `definitionsCaller` identifies the caller, and `pluginServiceIdenti
   - The ownership rules above.
   - The plugin's mutation is stored on create, and its refusal reaches the caller.
   - The route is answered by the plugin and published in the group's OpenAPI.
+  - The plugin creates, lists, updates and deletes the API's objects as itself, and another plugin can't.
   - The plugin can delete everything it defined.
 
 `TestCustomAPIDelegatesHooksAndRoutesToItsPlugin` and `TestCustomAPIWithAnUnreachablePluginFailsItsHooks` in `pkg/router` cover the same serving paths without a server.
@@ -73,7 +75,6 @@ The router's `definitionsCaller` identifies the caller, and `pluginServiceIdenti
 ## Follow-ups
 
 - **Standalone router and Cloud.** Resolve a plugin ID to a client from the plugin deployments, through `pluginConnections`, as `pluginManifestsTarget` does by host. Confirm that Cloud plugin tokens carry `plugin:<id>` as their service identity. The owner rule depends on it.
-- **Plugin access to objects.** `authorizeCustomAPI` refuses access policies on runtime groups, so a plugin can't read or write its own API's objects as itself. Decide whether the owner may, and with which token permissions.
 - **Caller identity in hooks.** The v3 admission review carries no user info. The plugin learns the caller only from the token the router exchanges for the call.
 - **Conversion.** Delegated kinds still serve a single version, so nothing is converted.
 - **Route declarations.** A CustomRoute can't yet declare request or response schemas, a long-running flag, or an access check of its own.

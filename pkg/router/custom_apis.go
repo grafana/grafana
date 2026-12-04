@@ -262,7 +262,13 @@ func (c *storedCustomAPIs) backend(api manifests.API) (*customAPIBackend, error)
 	}
 	b.source = sourceCustomAPIs
 	b.metricsID = customAPIPluginID
-	return &customAPIBackend{PluginBackend: b, discovery: manifestDiscovery(api.Manifest, b.Group())}, nil
+	if api.Plugin != "" {
+		// The owning plugin manages the API's objects as itself.
+		b.ownedBy = func(requester identity.Requester) bool {
+			return pluginServiceIdentity(requester) == api.Plugin
+		}
+	}
+	return &customAPIBackend{PluginBackend: b, plugin: api.Plugin, discovery: manifestDiscovery(api.Manifest, b.Group())}, nil
 }
 
 // readStoredDefinitions reads namespace's CustomAPIs, CustomKinds and
@@ -322,6 +328,8 @@ func listStored[T any](ctx context.Context, client resourcepb.ResourceStoreClien
 // that root discovery never builds its handler.
 type customAPIBackend struct {
 	*PluginBackend
+	// plugin owns the group's CustomAPI, or is empty.
+	plugin    string
 	discovery apidiscoveryv2.APIGroupDiscovery
 }
 
@@ -337,14 +345,16 @@ func (b *customAPIBackend) Load(ctx context.Context) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &customAPIAuthorizedHandler{Handler: handler, writeRole: authlibtypes.RoleEditor}, nil
+	return &customAPIAuthorizedHandler{Handler: handler, writeRole: authlibtypes.RoleEditor, owner: b.plugin}, nil
 }
 
 // customAPIAuthorizedHandler authorizes each request by basic role before its
-// handler serves it: viewers read, and writeRole writes.
+// handler serves it: viewers read, and writeRole writes. The plugin that owns
+// the group's CustomAPI, owner, may do either.
 type customAPIAuthorizedHandler struct {
 	http.Handler
 	writeRole authlibtypes.RoleType
+	owner     string
 }
 
 // Destroy releases the group's API server.
@@ -355,7 +365,7 @@ func (h *customAPIAuthorizedHandler) Destroy() {
 }
 
 func (h *customAPIAuthorizedHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	if allowed, reason := authorizeCustomAPI(req, h.writeRole); !allowed {
+	if allowed, reason := authorizeCustomAPI(req, h.writeRole, h.owner); !allowed {
 		info, _ := request.RequestInfoFrom(req.Context())
 		var gr schema.GroupResource
 		var name string
@@ -378,7 +388,12 @@ var (
 // groups' actions, so this is their only RBAC check: storage is called as the
 // router (customAPIStore). It applies to every object in the namespace, since
 // the kinds aren't in folders. Discovery and OpenAPI need no role.
-func authorizeCustomAPI(req *http.Request, writeRole authlibtypes.RoleType) (bool, string) {
+//
+// The plugin that owns the group's CustomAPI, owner, manages everything in
+// it as its own access policy. Its token can't name the group's actions in
+// advance, since the group's name includes the namespace, so owning the API
+// is the grant. Any other access policy is refused.
+func authorizeCustomAPI(req *http.Request, writeRole authlibtypes.RoleType, owner string) (bool, string) {
 	info, ok := request.RequestInfoFrom(req.Context())
 	if !ok || info == nil || !info.IsResourceRequest {
 		return true, ""
@@ -390,9 +405,6 @@ func authorizeCustomAPI(req *http.Request, writeRole authlibtypes.RoleType) (boo
 	if identity.IsServiceIdentityAuth(requester) {
 		return true, ""
 	}
-	if requester.IsIdentityType(authlibtypes.TypeAccessPolicy) {
-		return false, "access policies can't use custom APIs yet"
-	}
 	role := authlibtypes.RoleViewer
 	switch {
 	case slices.Contains(customAPIReadVerbs, info.Verb):
@@ -400,6 +412,12 @@ func authorizeCustomAPI(req *http.Request, writeRole authlibtypes.RoleType) (boo
 		role = writeRole
 	default:
 		return false, fmt.Sprintf("verb %q is not supported", info.Verb)
+	}
+	if requester.IsIdentityType(authlibtypes.TypeAccessPolicy) {
+		if owner != "" && pluginServiceIdentity(requester) == owner {
+			return true, ""
+		}
+		return false, "only the plugin that owns a custom API can call it as an access policy"
 	}
 	// Token-authenticated calls must stay within the calling service's delegated
 	// grants before storage replaces the caller with the router's identity.
