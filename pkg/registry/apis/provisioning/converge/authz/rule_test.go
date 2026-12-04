@@ -98,8 +98,6 @@ var invalidChanges = []struct {
 		name:   "current location without provenance",
 		change: Change{Action: ActionDelete, Resource: dashboards, Name: "dash", From: &Location{Folder: "team"}},
 	},
-	// The current location is the stored folder, as storage and the folder
-	// API read it, so it must be observed.
 	{
 		name:   "delete from a resolved location",
 		change: Change{Action: ActionDelete, Resource: dashboards, Name: "dash", From: resolved("team")},
@@ -304,8 +302,6 @@ func TestRuleSetResultErrors(t *testing.T) {
 		{name: "failed check reported as allowed", result: authlib.BatchCheckResult{Allowed: true, Error: lookupErr}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			// A set_permissions probe under the new parent that reads as denied
-			// would lower that tier, so a failed one must not be read at all.
 			results := allowedResults(e.Checks())
 			results[idOf(t, e, 1, "to-"+utils.VerbSetPermissions)] = tt.result
 			allowed, err := e.Allowed(results)
@@ -471,9 +467,6 @@ func TestRuleSetCheckWithoutNameOrFolder(t *testing.T) {
 		return append(DefaultRules(), rule).Evaluate(t.Context(), alice, create)
 	}
 
-	// For kinds outside the RBAC mapper, both root forms without a name are
-	// answered from the stack role alone (checkPermissionWithFolderAuthz in
-	// pkg/services/authz/rbac/service.go).
 	t.Run("rejected for verbs other than create at the root", func(t *testing.T) {
 		for _, verb := range []string{utils.VerbGet, utils.VerbUpdate, utils.VerbDelete} {
 			for _, root := range []string{"", "general"} {

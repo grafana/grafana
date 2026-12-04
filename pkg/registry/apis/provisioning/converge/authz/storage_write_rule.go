@@ -8,16 +8,13 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
-// StorageWriteRule repeats the checks unified storage applies to a direct write
-// of any resource. It should be deduplicated in the future, so that these checks
-// run exactly the same code as the storage write. It allows the change only if
-// all of them are allowed:
+// StorageWriteRule allows a change of any resource only if all of its checks
+// are allowed:
 //   - create: create on the kind, without a name, in the destination folder;
 //   - update in place: update on the resource in its folder;
 //   - move: update on the resource in its current folder, and create in the
-//     destination folder. For folders the create carries the name, as unified
-//     storage passes it; for other kinds it has no name, which also matches the
-//     dashboard API's create in the destination;
+//     destination folder, with the name for folders and without it for other
+//     kinds;
 //   - delete: delete on the resource in its current folder.
 type StorageWriteRule struct{}
 

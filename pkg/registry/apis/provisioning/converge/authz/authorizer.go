@@ -168,22 +168,16 @@ func batchCheckID(change int, id string) string {
 	return fmt.Sprintf("%d-%s", change, id)
 }
 
-// k6FolderUID is the folder the access client keeps to service accounts: its
-// Check answers any check on that folder, or in it, as not allowed for other
-// requesters, and its BatchCheck does not. Check answers access policies from
-// their token permissions before it gets to that rule.
+// k6FolderUID is the folder that only service accounts and access policies may
+// reach.
 const k6FolderUID = "k6-app"
 
-// k6Exempt reports whether the client's Check lets requester reach the k6
-// folder: service accounts through its k6 rule, access policies because it
-// answers them from their token permissions first.
+// k6Exempt reports whether requester may reach the k6 folder.
 func k6Exempt(requester authlib.AuthInfo) bool {
 	return authlib.IsIdentityType(requester.GetIdentityType(), authlib.TypeAccessPolicy, authlib.TypeServiceAccount)
 }
 
-// createsK6Folder reports whether c creates the k6 folder. The create check
-// carries no name, and what the set puts inside the new folder is checked at
-// its nearest existing ancestor, so no check of the set names the k6 folder.
+// createsK6Folder reports whether c creates the k6 folder.
 func createsK6Folder(c Change) bool {
 	return c.Action == ActionCreate && c.Resource == folderResource && c.Name == k6FolderUID
 }
@@ -193,11 +187,8 @@ type checkKind struct {
 }
 
 // batchCheck sends one request per kind and per chunk of at most
-// authlib.MaxBatchCheckItems, in order, and stops at the first failure. A batch
-// holds a single kind so that a routing client sends it where a Check for that
-// kind would go. Checks on the k6 folder are answered here, as the client's
-// Check answers them, and are not sent; Decide answers a change that creates
-// that folder the same way.
+// authlib.MaxBatchCheckItems, in order, and stops at the first failure. Checks
+// on the k6 folder are answered without being sent.
 func (a *Authorizer) batchCheck(ctx context.Context, requester authlib.AuthInfo, namespace string, checks []authlib.BatchCheckItem) (map[string]authlib.BatchCheckResult, error) {
 	results := make(map[string]authlib.BatchCheckResult, len(checks))
 	exempt := k6Exempt(requester)
