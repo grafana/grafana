@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
@@ -630,6 +631,10 @@ func (service *AlertRuleService) persistDelta(ctx context.Context, user identity
 	mutated = append(mutated, delta.New...)
 	for _, update := range delta.Update {
 		mutated = append(mutated, update.New)
+	}
+	if positions != nil {
+		// Skip rules the client did not send, such as siblings only re-indexed.
+		mutated = slices.DeleteFunc(mutated, func(r *models.AlertRule) bool { return positions.of(r) < 0 })
 	}
 	if err := service.validateRuleMutations(ctx, mutated, manager); err != nil {
 		var rejection *models.RuleRejection

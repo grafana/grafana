@@ -239,6 +239,39 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 		}, rejection.Details)
 	})
 
+	t.Run("ReplaceRuleGroup does not validate a rule that was only re-indexed", func(t *testing.T) {
+		service, ruleStore, provenanceStore, ac := initService(t)
+		g1 := models.GenerateGroupKey(orgID)
+		g2 := models.AlertRuleGroupKey{OrgID: orgID, NamespaceUID: g1.NamespaceUID, RuleGroup: "other_group"}
+		y := gen.With(gen.WithGroupKey(g1), gen.WithIntervalSeconds(30), gen.WithGroupIndex(1)).GenerateRef()
+		x := gen.With(gen.WithGroupKey(g2), gen.WithIntervalSeconds(30), gen.WithGroupIndex(1)).GenerateRef()
+		z := gen.With(gen.WithGroupKey(g2), gen.WithIntervalSeconds(30), gen.WithGroupIndex(2)).GenerateRef()
+		ruleStore.Rules = map[int64][]*models.AlertRule{orgID: {y, x, z}}
+		for _, rule := range []*models.AlertRule{y, x, z} {
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, models.ProvenanceAPI))
+		}
+		ac.CanWriteAllRulesFunc = func(context.Context, identity.Requester) (bool, error) { return true, nil }
+		service.ruleValidator = rejectEveryRule{}
+		moved := models.CopyRule(x)
+		moved.RuleGroup = g1.RuleGroup
+		group := models.AlertRuleGroup{
+			Title:      g1.RuleGroup,
+			FolderUID:  g1.NamespaceUID,
+			Interval:   30,
+			Provenance: models.ProvenanceAPI,
+			Rules:      []models.AlertRule{*models.CopyRule(y), *moved},
+		}
+
+		err := service.ReplaceRuleGroup(t.Context(), u, group, manager, "")
+
+		var rejection *models.RuleRejection
+		require.ErrorAs(t, err, &rejection)
+		assert.ElementsMatch(t, []models.RuleRejectionDetail{
+			{Index: 0, RuleUID: y.UID, Title: y.Title},
+			{Index: 1, RuleUID: x.UID, Title: x.Title},
+		}, rejection.Details)
+	})
+
 	t.Run("a rejection stops the write", func(t *testing.T) {
 		service, _ := initWithData(t)
 		rejected := errors.New("missing required annotation")

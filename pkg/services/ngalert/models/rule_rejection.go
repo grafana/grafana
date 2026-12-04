@@ -14,6 +14,7 @@ type RuleRejectionDetail struct {
 	Index         int      `json:"index"`
 	RuleUID       string   `json:"ruleUID,omitempty"`
 	Title         string   `json:"title"`
+	Group         string   `json:"group,omitempty"`
 	Policy        string   `json:"policy"`
 	MissingFields []string `json:"missingFields"`
 }
