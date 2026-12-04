@@ -86,6 +86,13 @@ func TestRouteQueryStateHistory(t *testing.T) {
 		{"valid labels_ regex", `labels_severity=~"crit.*"`, http.StatusOK},
 		{"valid labels_ not-regex", `labels_env=!~"prod.*"`, http.StatusOK},
 		{"valid labels_ explicit equal", `labels_env=="prod"`, http.StatusOK},
+		{"valid labels_ plain", `labels_severity=critical`, http.StatusOK},
+		{"valid labels_ not-equal unquoted", `labels_severity=!=critical`, http.StatusOK},
+		{"valid labels_ regex unquoted", `labels_severity=~crit.*`, http.StatusOK},
+		{"valid labels_ not-regex unquoted", `labels_env=!~prod.*`, http.StatusOK},
+		{"invalid labels_ not-regex operator in name", `labels_env!~"prod.*"`, http.StatusBadRequest},
+		{"invalid labels_ not-regex operator in name unquoted", `labels_env!~prod.*`, http.StatusBadRequest},
+		{"invalid labels_ not-equal operator in name", `labels_severity!="critical"`, http.StatusBadRequest},
 		{"invalid labels_ regex", `labels_severity=~"[invalid"`, http.StatusBadRequest},
 	}
 
@@ -147,6 +154,49 @@ func TestParseHistoryQuery(t *testing.T) {
 		assert.Equal(t, "eu-.*", byName["zone"].Value)
 		assert.Equal(t, labels.MatchEqual, byName["team"].Type)
 		assert.Equal(t, "alerting", byName["team"].Value)
+	})
+
+	t.Run("labels_ operators accept unquoted operands", func(t *testing.T) {
+		q := url.Values{
+			"labels_severity": {`!=critical`},
+			"labels_region":   {`=~us-.*`},
+			"labels_zone":     {`!~eu-.*`},
+			"labels_team":     {`=alerting`},
+		}
+		result, err := ParseHistoryQuery(1, &user.SignedInUser{}, q)
+		require.NoError(t, err)
+		require.Len(t, result.Labels, 4)
+
+		byName := matchersByName(result.Labels)
+		assert.Equal(t, labels.MatchNotEqual, byName["severity"].Type)
+		assert.Equal(t, "critical", byName["severity"].Value)
+		assert.Equal(t, labels.MatchRegexp, byName["region"].Type)
+		assert.Equal(t, "us-.*", byName["region"].Value)
+		assert.Equal(t, labels.MatchNotRegexp, byName["zone"].Type)
+		assert.Equal(t, "eu-.*", byName["zone"].Value)
+		assert.Equal(t, labels.MatchEqual, byName["team"].Type)
+		assert.Equal(t, "alerting", byName["team"].Value)
+	})
+
+	t.Run("labels_ not-regex operator in name returns error", func(t *testing.T) {
+		q := url.Values{`labels_env!~"prod.*"`: {""}}
+		_, err := ParseHistoryQuery(1, &user.SignedInUser{}, q)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "invalid label filter")
+	})
+
+	t.Run("labels_ not-equal operator in name returns error", func(t *testing.T) {
+		q := url.Values{"labels_severity!": {`"critical"`}}
+		_, err := ParseHistoryQuery(1, &user.SignedInUser{}, q)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "invalid label filter")
+	})
+
+	t.Run("labels_ invalid label name returns error", func(t *testing.T) {
+		q := url.Values{"labels_env-name": {"prod"}}
+		_, err := ParseHistoryQuery(1, &user.SignedInUser{}, q)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "invalid label filter")
 	})
 
 	t.Run("labels_ value starting with bang without operator stays equality", func(t *testing.T) {

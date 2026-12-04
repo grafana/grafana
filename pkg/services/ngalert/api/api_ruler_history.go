@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/prometheus/alertmanager/pkg/labels"
+	"github.com/prometheus/common/model"
 
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/grafana/grafana/pkg/api/response"
@@ -51,6 +52,9 @@ const labelQueryPrefix = "labels_"
 func labelQueryParamToMatcher(labelName, rawValue string) (*labels.Matcher, error) {
 	if labelName == "" {
 		return nil, fmt.Errorf("empty label name")
+	}
+	if !model.LegacyValidation.IsValidLabelName(labelName) {
+		return nil, fmt.Errorf("invalid label name %q", labelName)
 	}
 	for _, op := range []string{"!=", "!~", "=~", "="} {
 		if strings.HasPrefix(rawValue, op) {
