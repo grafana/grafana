@@ -77,7 +77,8 @@ export const generateColumns = (
                 clear();
               } else {
                 for (const item of view) {
-                  if (!getDisabledReason?.(item)) {
+                  // A panel has no UID, and neither has a placeholder row of a search still loading
+                  if (item.uid != null && !getDisabledReason?.(item)) {
                     toggle(item.kind, item.uid);
                   }
                 }
