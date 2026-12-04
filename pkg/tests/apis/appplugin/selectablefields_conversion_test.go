@@ -27,12 +27,12 @@ import (
 	"github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
+	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
-	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 type selectableFieldConverter struct {
@@ -73,8 +73,12 @@ func (selectableFieldConverter) ConvertObjects(_ context.Context, req *pluginv3.
 	return rsp, nil
 }
 
-func TestIntegrationPluginManifestSelectableFieldsAcrossVersions(t *testing.T) {
-	testutil.SkipIntegrationTestInShortMode(t)
+// The regression it covers, filtering before plugin conversion, doesn't depend
+// on the SQL dialect, so it runs once against SQLite in the -short suite.
+func TestPluginManifestSelectableFieldsAcrossVersions(t *testing.T) {
+	if !db.IsTestDbSQLite() {
+		t.Skip("only run on sqlite")
+	}
 
 	var manifest map[string]any
 	require.NoError(t, json.Unmarshal(manifestWithSelectableFields(t), &manifest))
