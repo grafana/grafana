@@ -957,6 +957,9 @@
       },
       "delivered-to": "Delivered to",
       "delivery-duration": "Last delivery took <1></1>",
+      "email-banner": {
+        "error-boundary": "Email integration banner failed to load"
+      },
       "empty-state": {
         "title": "You don't have any contact points yet"
       },
