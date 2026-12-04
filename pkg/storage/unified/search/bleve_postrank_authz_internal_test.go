@@ -1,6 +1,7 @@
 package search
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/blevesearch/bleve/v2"
@@ -167,4 +168,56 @@ func TestBatchCheckItem(t *testing.T) {
 	other := create
 	other.group = "other.grafana.app"
 	assert.Equal(t, "other.grafana.app", batchCheckItem(other).Group, "a folders resource in another group is not rewritten")
+}
+
+// A window that reads authorization metadata with its ranking returns the same
+// hits, cursors and sort keys as one that does not, in both directions and
+// after a cursor, with each hit's folder from the same search.
+func TestBleveQueryBackendSearchWithAuthzMetadata(t *testing.T) {
+	mappings, err := GetBleveMappings(nil, "dashboard.grafana.app", "dashboards", nil)
+	require.NoError(t, err)
+	idx, err := bleve.NewUsing("", mappings, bleve.Config.DefaultIndexType, bleve.Config.DefaultMemKVStore, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, idx.Close()) })
+	folders := map[string]string{}
+	for i := range 20 {
+		name := fmt.Sprintf("doc-%02d", i)
+		folders[name] = fmt.Sprintf("folder-%d", i%3)
+		if i%5 == 0 {
+			folders[name] = ""
+		}
+		require.NoError(t, idx.Index(name, &resource.IndexableDocument{
+			Key:    &resourcepb.ResourceKey{Group: "dashboard.grafana.app", Resource: "dashboards", Name: name},
+			Title:  fmt.Sprintf("title-%d", i%4),
+			Folder: folders[name],
+		}))
+	}
+	backend := &bleveQueryBackend{index: idx, request: &bleve.SearchRequest{
+		Query: bleve.NewMatchAllQuery(),
+		Sort:  search.SortOrder{&search.SortField{Field: resource.SEARCH_FIELD_TITLE, Type: search.SortFieldAsString}, &search.SortDocID{}},
+	}}
+	for _, reverse := range []bool{false, true} {
+		var cursor queryCursor
+		for range 3 {
+			req := queryRequest{Size: 7, SearchAfter: cursor, Reverse: reverse}
+			want, err := backend.Search(t.Context(), req)
+			require.NoError(t, err)
+			req.AuthzMetadata = true
+			got, err := backend.Search(t.Context(), req)
+			require.NoError(t, err)
+			require.Equal(t, want.Total, got.Total)
+			require.Len(t, got.Hits, len(want.Hits))
+			for i, hit := range got.Hits {
+				require.Equal(t, want.Hits[i].ID, hit.ID)
+				require.Equal(t, want.Hits[i].Cursor, hit.Cursor)
+				require.Equal(t, want.Hits[i].StableSortKey, hit.StableSortKey)
+				require.NotNil(t, hit.Authz)
+				require.Equal(t, authzMetadata{Folder: folders[hit.ID]}, *hit.Authz)
+			}
+			if len(want.Hits) == 0 {
+				break
+			}
+			cursor = want.Hits[len(want.Hits)-1].Cursor
+		}
+	}
 }

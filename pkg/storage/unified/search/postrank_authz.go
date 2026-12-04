@@ -124,12 +124,16 @@ type docInfo struct {
 	deletedBy    string
 }
 
-// windowDocInfo is parseHitDocInfo with the hit's authorization metadata. A hit
-// without metadata was removed from the index since its window was searched, and
-// is skipped.
+// windowDocInfo is parseHitDocInfo with the hit's authorization metadata, from
+// its window or from readAuthzMetadata. A hit without either was removed from
+// the index since its window was searched, and is skipped.
 func windowDocInfo(hit *queryHit, resources map[string]string, metadata map[string]authzMetadata) (docInfo, bool) {
-	authzMeta, ok := metadata[hit.ID]
-	if !ok {
+	var authzMeta authzMetadata
+	if hit.Authz != nil {
+		authzMeta = *hit.Authz
+	} else if m, ok := metadata[hit.ID]; ok {
+		authzMeta = m
+	} else {
 		return docInfo{}, false
 	}
 	info, ok := parseHitDocInfo(hit, resources)
@@ -137,15 +141,20 @@ func windowDocInfo(hit *queryHit, resources map[string]string, metadata map[stri
 	return info, ok
 }
 
-// A hit removed since ranking has no metadata and is skipped. Changes to its
-// authorization fields or query scope are checked again before returning it.
+// readAuthzMetadata reads the metadata of the hits whose window did not return
+// it. Such a hit removed since ranking has no metadata and is skipped. A hit
+// whose window returned its metadata is authorized as it was ranked, even if it
+// was removed since; validation then drops it and the page is refilled, as for
+// any change to its authorization fields or query scope after authorization.
 func (p *postRankPage) readAuthzMetadata(ctx context.Context, hits []*queryHit) (map[string]authzMetadata, error) {
-	if len(hits) == 0 {
-		return nil, nil
+	ids := make([]string, 0, len(hits))
+	for _, hit := range hits {
+		if hit.Authz == nil {
+			ids = append(ids, hit.ID)
+		}
 	}
-	ids := make([]string, len(hits))
-	for i, hit := range hits {
-		ids[i] = hit.ID
+	if len(ids) == 0 {
+		return nil, nil
 	}
 	res, err := p.backend.ReadAuthzMetadata(ctx, ids)
 	if err != nil {
@@ -426,6 +435,7 @@ func (s *postRankSearch) run(
 	// after authorization.
 	windowReq := firstReq
 	windowReq.Fields = nil
+	windowReq.AuthzMetadata = true
 	// Existing callers treat a short page as exhaustion. Only count-only scans
 	// and counting beyond a full page may stop at the budget.
 	budgetSpent := func() bool { return candidates >= maxCandidates && page.full() }
