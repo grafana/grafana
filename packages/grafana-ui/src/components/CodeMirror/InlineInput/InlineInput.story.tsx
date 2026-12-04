@@ -5,21 +5,15 @@ import { useArgs } from 'storybook/preview-api';
 import { VariableOrigin, type VariableSuggestion } from '@grafana/data';
 
 import { Field } from '../../Forms/Field';
-import { createVariableCompletionSource } from '../variableCompletion';
 
-import { CodeMirrorInlineInput } from './InlineInput';
 import mdx from './InlineInput.mdx';
+import { CodeMirrorInlineInput } from './InlineInputLazy';
 
 const suggestions: VariableSuggestion[] = [
   { value: '__series.name', label: '__series.name', origin: VariableOrigin.Series },
   { value: '__field.name', label: '__field.name', origin: VariableOrigin.Field },
   { value: '__value.raw', label: '__value.raw', origin: VariableOrigin.Value },
 ];
-
-// Suggests `${...}` variables when the user types `$`. The factory owns the
-// trigger, the filtering and the replaced range, so accepting an option can't
-// leave a stray brace behind.
-const variableCompletionSource = createVariableCompletionSource(suggestions);
 
 const meta: Meta<typeof CodeMirrorInlineInput> = {
   title: 'Inputs/CodeMirrorInlineInput',
@@ -29,7 +23,7 @@ const meta: Meta<typeof CodeMirrorInlineInput> = {
       page: mdx,
     },
     controls: {
-      exclude: ['onChange', 'completionSources', 'extensions', 'id'],
+      exclude: ['onChange', 'variableSuggestions', 'variableCompletionOptions', 'id'],
     },
   },
   argTypes: {
@@ -77,7 +71,7 @@ WithVariableCompletions.args = {
   // the caret inside `${__value.raw}` and accept an option.
   value: 'https://example.com/d/abc?var=${__value.raw}',
   placeholder: 'http://your-grafana.com/d/000000010/annotations',
-  completionSources: [variableCompletionSource],
+  variableSuggestions: suggestions,
 };
 
 export default meta;

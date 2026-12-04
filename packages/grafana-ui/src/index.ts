@@ -82,6 +82,8 @@ export { ConfirmModal, type ConfirmModalProps } from './components/ConfirmModal/
 /** @deprecated Slate is being removed from `@grafana/ui`. Migrate to `QueryInput`; this export may be removed in a future release. */
 export { QueryField, type QueryFieldProps } from './components/QueryField/QueryField';
 export { QueryInput, type QueryInputProps } from './components/QueryInput/QueryInput';
+export { CodeMirrorInlineInput } from './components/CodeMirror/InlineInput/InlineInputLazy';
+export type { CodeMirrorInlineInputProps } from './components/CodeMirror/InlineInput/InlineInput';
 export { CodeEditor } from './components/Monaco/CodeEditor';
 export { ReactMonacoEditorLazy as ReactMonacoEditor } from './components/Monaco/ReactMonacoEditorLazy';
 export { ReactMonacoDiffEditorLazy as ReactMonacoDiffEditor } from './components/Monaco/ReactMonacoDiffEditorLazy';

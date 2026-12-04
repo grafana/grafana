@@ -1,20 +1,18 @@
 import { ArgTypes, Meta } from '@storybook/addon-docs/blocks';
-import { CodeMirrorInlineInput } from './InlineInput';
+import { CodeMirrorInlineInput } from './InlineInputLazy';
 
 <Meta title="MDX|CodeMirrorInlineInput" component={CodeMirrorInlineInput} />
 
 # CodeMirrorInlineInput
 
-A single-line text input built on `CodeMirrorEditor`, styled to read as a
-standard Grafana text field. It keeps the editor to one line (newlines are
-filtered on keypress and stripped from pasted text), supports a placeholder, and
-accepts completion sources for suggestions. Layer syntax highlighting or token
-theming through the `extensions` prop.
+A single-line text input with a placeholder and optional Grafana variable
+highlighting and suggestions. Long values wrap visually, and the input strips
+newlines from pasted text.
 
 ## When to use
 
-It replaces the legacy Slate-based `DataLinkInput` and is the basis for inputs
-that edit `${...}` variable expressions.
+Use it for single-line values that can include Grafana variables. Use
+`DataLinkInput` when editing a Grafana data link with URL-specific completions.
 
 ## Never use for
 
@@ -27,25 +25,20 @@ No component-specific guidance documented yet.
 ## Usage
 
 ```tsx
-<CodeMirrorInlineInput
-  value={url}
-  onChange={setUrl}
-  placeholder="http://your-grafana.com/d/000000010/annotations"
-  completionSources={[myVariableCompletionSource]}
-/>
+import { VariableOrigin } from '@grafana/data';
+import { CodeMirrorInlineInput } from '@grafana/ui';
+
+const suggestions = [{ value: 'region', label: 'Region', origin: VariableOrigin.Template }];
+
+<CodeMirrorInlineInput value={url} onChange={setUrl} aria-label="Dashboard URL" variableSuggestions={suggestions} />;
 ```
 
 ### Suggesting variables
 
-This input is internal to `@grafana/ui`. When composing it inside the package,
-pass variable sources through `completionSources`. Build those sources inside
-the lazy input implementation so importing the root package does not load
-CodeMirror.
-
-Public consumers pass suggestions through `CodeMirrorEditor`'s
-`variableSuggestions` and `variableCompletionOptions` props. Refer to the
-CodeMirrorEditor documentation for examples. The source builders are package
-internals.
+With `variableSuggestions`, typing `$` opens the suggestion list. Pass an empty
+array to highlight existing `${...}` references without offering suggestions.
+Use `variableCompletionOptions` to customize triggers, inserted text, and
+suggestion labels.
 
 ## Accessibility
 
