@@ -42,7 +42,7 @@ jest.mock('@grafana/ui/unstable', () => ({
         aria-label={ariaLabel}
         value={value}
         data-line-numbers={String(typeof basicSetup === 'object' && Boolean(basicSetup.lineNumbers))}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange?.(e.target.value)}
       />
     );
   },

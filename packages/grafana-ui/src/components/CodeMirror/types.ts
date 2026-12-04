@@ -208,7 +208,7 @@ export interface VariableCompletionOptions {
   toDisplay?: (suggestion: VariableSuggestion) => VariableCompletionDisplay;
 }
 
-export interface CodeMirrorEditorProps {
+interface CodeMirrorEditorStaticProps {
   /**
    * The current editor contents.
    */
@@ -226,10 +226,6 @@ export interface CodeMirrorEditorProps {
    * Editor height, such as `'200px'` or `'100%'`.
    */
   height?: string;
-  /**
-   * Called whenever the editor contents change.
-   */
-  onChange: (value: string) => void;
   /**
    * Called with the current editor contents when the editor loses focus.
    */
@@ -316,10 +312,6 @@ export interface CodeMirrorEditorProps {
    */
   indentWithTab?: boolean;
   /**
-   * Rejects all edits while keeping the text selectable.
-   */
-  readOnly?: boolean;
-  /**
    * Wraps long lines instead of scrolling horizontally.
    */
   lineWrapping?: boolean;
@@ -331,8 +323,34 @@ export interface CodeMirrorEditorProps {
   loadingFallback?: ReactNode;
 }
 
-export interface InternalCodeMirrorEditorProps extends Omit<
-  CodeMirrorEditorProps,
+interface EditableProps {
+  /**
+   * Called whenever the editor contents change.
+   */
+  onChange: (value: string) => void;
+  /**
+   * Rejects all edits while keeping the text selectable.
+   */
+  readOnly?: false;
+}
+
+interface ReadOnlyProps {
+  /**
+   * Called whenever the editor contents change.
+   */
+  onChange?: EditableProps['onChange'];
+  /**
+   * Rejects all edits while keeping the text selectable.
+   */
+  readOnly: true;
+}
+
+type EditModeProps = EditableProps | ReadOnlyProps;
+
+export type CodeMirrorEditorProps = EditModeProps & CodeMirrorEditorStaticProps;
+
+interface InternalCodeMirrorEditorStaticProps extends Omit<
+  CodeMirrorEditorStaticProps,
   'theme' | 'basicSetup' | 'completionSources' | 'signatureHelp'
 > {
   /** Extensions layered on top of the editor's defaults. */
@@ -344,7 +362,11 @@ export interface InternalCodeMirrorEditorProps extends Omit<
   signatureHelp?: NativeSignatureHelpProvider;
 }
 
-export interface BaseCodeEditorProps extends Omit<InternalCodeMirrorEditorProps, 'loadingFallback'> {
+export type InternalCodeMirrorEditorProps = EditModeProps & InternalCodeMirrorEditorStaticProps;
+
+interface BaseCodeEditorStaticProps extends Omit<InternalCodeMirrorEditorStaticProps, 'loadingFallback'> {
   publicCompletionSources?: readonly CodeMirrorCompletionSource[];
   publicSignatureHelp?: SignatureHelpProvider;
 }
+
+export type BaseCodeEditorProps = EditModeProps & BaseCodeEditorStaticProps;
