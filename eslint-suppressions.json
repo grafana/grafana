@@ -2845,16 +2845,6 @@
       "count": 1
     }
   },
-  "public/app/features/provisioning/components/BulkActions/BulkDeleteProvisionedResource.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "public/app/features/provisioning/components/BulkActions/BulkMoveProvisionedResource.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
   "public/app/features/provisioning/hooks/useDashboardRepositoryView.ts": {
     "react-hooks/refs": {
       "count": 5

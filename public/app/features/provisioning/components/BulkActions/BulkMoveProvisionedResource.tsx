@@ -1,5 +1,5 @@
 import { skipToken } from '@reduxjs/toolkit/query';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 
 import { AppEvents } from '@grafana/data';
@@ -13,16 +13,12 @@ import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { AffectedFolderContents } from 'app/features/browse-dashboards/components/BrowseActions/AffectedFolderContents';
 import { collectSelectedItems, getSelectedUIDs } from 'app/features/browse-dashboards/utils/dashboards';
 import { getCanPushToConfiguredBranch } from 'app/features/provisioning/components/defaults';
-import {
-  RepoViewStatus,
-  useGetResourceRepositoryView,
-} from 'app/features/provisioning/hooks/useGetResourceRepositoryView';
-import { isRootFolderUID } from 'app/features/search/constants';
+import { RepoViewStatus } from 'app/features/provisioning/hooks/useGetResourceRepositoryView';
 
+import { useBulkActionRepository } from '../../hooks/useBulkActionRepository';
 import { useCommitMessageTemplate } from '../../hooks/useCommitMessageTemplate';
 import { getJobRef, useResourceJob } from '../../hooks/useResourceJob';
 import { useSelectedItemParentUIDs } from '../../hooks/useSelectedItemParentUIDs';
-import { useSelectionRepoValidation } from '../../hooks/useSelectionRepoValidation';
 import { type MoveJobSpec } from '../../types/job';
 import { type CommitTemplateVars } from '../../utils/commitMessage';
 import { getCurrentCommitUser } from '../../utils/currentUser';
@@ -241,19 +237,10 @@ export function BulkMoveProvisionedResource({
   onDismiss,
   onJobCreated,
 }: BulkActionProvisionResourceProps) {
-  // Check if we're on the root browser dashboards page
-  const isRootPage = isRootFolderUID(folderUid);
-  const { selectedItemsRepoUID } = useSelectionRepoValidation(selectedItems);
-
-  // Capture the repo UID so it survives selection state changes during/after job execution
-  const resolvedRepoUID = useRef(selectedItemsRepoUID);
-  if (selectedItemsRepoUID) {
-    resolvedRepoUID.current = selectedItemsRepoUID;
-  }
-
-  const { repository, isReadOnlyRepo, isMissingRepo, isLoading, status } = useGetResourceRepositoryView({
-    folderName: isRootPage ? resolvedRepoUID.current : folderUid,
-  });
+  const { repository, isReadOnlyRepo, isMissingRepo, isLoading, status } = useBulkActionRepository(
+    folderUid,
+    selectedItems
+  );
 
   const canPushToConfiguredBranch = getCanPushToConfiguredBranch(repository);
 

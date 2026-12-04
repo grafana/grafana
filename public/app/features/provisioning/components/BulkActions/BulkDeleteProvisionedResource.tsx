@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 
 import { AppEvents } from '@grafana/data';
@@ -10,15 +9,11 @@ import { extractErrorMessage } from 'app/api/utils';
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { AffectedFolderContents } from 'app/features/browse-dashboards/components/BrowseActions/AffectedFolderContents';
 import { collectSelectedItems, getSelectedUIDs } from 'app/features/browse-dashboards/utils/dashboards';
-import {
-  RepoViewStatus,
-  useGetResourceRepositoryView,
-} from 'app/features/provisioning/hooks/useGetResourceRepositoryView';
-import { isRootFolderUID } from 'app/features/search/constants';
+import { RepoViewStatus } from 'app/features/provisioning/hooks/useGetResourceRepositoryView';
 
+import { useBulkActionRepository } from '../../hooks/useBulkActionRepository';
 import { useCommitMessageTemplate } from '../../hooks/useCommitMessageTemplate';
 import { getJobRef, useResourceJob } from '../../hooks/useResourceJob';
-import { useSelectionRepoValidation } from '../../hooks/useSelectionRepoValidation';
 import { type DeleteJobSpec } from '../../types/job';
 import { type CommitTemplateVars } from '../../utils/commitMessage';
 import { getCurrentCommitUser } from '../../utils/currentUser';
@@ -179,20 +174,10 @@ export function BulkDeleteProvisionedResource({
   onDismiss,
   onJobCreated,
 }: BulkActionProvisionResourceProps) {
-  // Check if we're on the root browser dashboards page
-  const isRootPage = isRootFolderUID(folderUid);
-  const { selectedItemsRepoUID } = useSelectionRepoValidation(selectedItems);
-
-  // Capture the repo UID so it survives selection state changes during/after job execution
-  const resolvedRepoUID = useRef(selectedItemsRepoUID);
-  if (selectedItemsRepoUID) {
-    resolvedRepoUID.current = selectedItemsRepoUID;
-  }
-
-  // For root provisioned folders, the folder UID is the repository name
-  const { repository, isReadOnlyRepo, isMissingRepo, isLoading, status } = useGetResourceRepositoryView({
-    folderName: isRootPage ? resolvedRepoUID.current : folderUid,
-  });
+  const { repository, isReadOnlyRepo, isMissingRepo, isLoading, status } = useBulkActionRepository(
+    folderUid,
+    selectedItems
+  );
   const canPushToConfiguredBranch = getCanPushToConfiguredBranch(repository);
   const initialValues = getBulkActionInitialValues(repository, 'bulk-delete');
 
