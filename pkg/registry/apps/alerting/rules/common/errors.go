@@ -3,6 +3,7 @@ package common
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -24,7 +25,11 @@ func ToAPIError(resource schema.GroupResource, name string, err error) error {
 		statusErr := apierrors.NewBadRequest(err.Error())
 		var rejection *ngmodels.RuleRejection
 		if errors.As(err, &rejection) {
-			statusErr.ErrStatus.Details = &metav1.StatusDetails{Causes: rejectionCauses(rejection)}
+			causes, marshalErr := rejectionCauses(rejection)
+			if marshalErr != nil {
+				return marshalErr
+			}
+			statusErr.ErrStatus.Details = &metav1.StatusDetails{Causes: causes}
 		}
 		return statusErr
 	case errors.Is(err, ngmodels.ErrQuotaReached):
@@ -36,12 +41,14 @@ func ToAPIError(resource schema.GroupResource, name string, err error) error {
 	}
 }
 
-func rejectionCauses(rejection *ngmodels.RuleRejection) []metav1.StatusCause {
+func rejectionCauses(rejection *ngmodels.RuleRejection) ([]metav1.StatusCause, error) {
 	causes := make([]metav1.StatusCause, 0, len(rejection.Details))
 	for _, detail := range rejection.Details {
-		// A detail holds only ints and strings, so it always marshals.
-		message, _ := json.Marshal(detail)
+		message, err := json.Marshal(detail)
+		if err != nil {
+			return nil, fmt.Errorf("failed to marshal rejection detail: %w", err)
+		}
 		causes = append(causes, metav1.StatusCause{Type: CauseTypeRuleQualityPolicyViolation, Message: string(message)})
 	}
-	return causes
+	return causes, nil
 }
