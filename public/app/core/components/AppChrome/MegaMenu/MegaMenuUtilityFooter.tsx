@@ -3,12 +3,13 @@ import { css } from '@emotion/css';
 import { type GrafanaTheme2, locationUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
-import { useStyles2 } from '@grafana/ui';
+import { Tooltip, useStyles2 } from '@grafana/ui';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { contextSrv } from 'app/core/services/context_srv';
+import { getPreviewAssetsFolder } from 'app/core/utils/previewAssets';
 import { useSelector } from 'app/types/store';
 
-import { LazyFeatureControlButton } from '../FeatureControl/LazyFeatureControl';
+import { useFeatureControlContext } from '../FeatureControl/FeatureControlProvider';
 import { ProfileButton } from '../TopBar/ProfileButton';
 
 import { MegaMenuFooterRow } from './MegaMenuFooterRow';
@@ -19,6 +20,11 @@ export function MegaMenuUtilityFooter() {
   const { chrome } = useGrafana();
   const adminNode = useSelector((state) => state.navIndex['cfg']);
   const profileNode = useSelector((state) => state.navIndex['profile']);
+  const { isAccessible, isOpen, setIsOpen, overrides } = useFeatureControlContext();
+  const featureControlActive = overrides.length > 0 || Boolean(getPreviewAssetsFolder());
+  const featureControlLabel = isOpen
+    ? t('feature-control.button.close-tooltip', 'Close feature control')
+    : t('feature-control.button.open-tooltip', 'Open feature control');
 
   return (
     <div className={styles.container}>
@@ -33,7 +39,18 @@ export function MegaMenuUtilityFooter() {
             />
           </div>
         )}
-        <LazyFeatureControlButton />
+        {isAccessible && (
+          <Tooltip content={featureControlLabel}>
+            <MegaMenuFooterRow
+              iconOnly
+              icon={featureControlActive ? 'flask-bubbling' : 'flask'}
+              label={t('feature-control.button.aria-label', 'Feature control')}
+              highlighted={featureControlActive}
+              aria-expanded={isOpen}
+              onClick={() => setIsOpen(!isOpen)}
+            />
+          </Tooltip>
+        )}
       </div>
       <MegaMenuLearnMenu />
       {contextSrv.isSignedIn && profileNode && (
@@ -60,6 +77,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   iconRow: css({
     alignItems: 'center',
     display: 'flex',
+    gap: theme.spacing(0.5),
     // Keeps the icon clear of the footer's edge, which the container's negative margin pulls it towards
     paddingRight: theme.spacing(1.5),
   }),
