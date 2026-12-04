@@ -240,7 +240,7 @@ const ADMIN_CONFIG_NODES: NavEntryBuilder[] = [
 export const adminNavEntry: NavEntryBuilder = {
   build: (): NavModelItem => ({
     id: NavID.cfg,
-    text: 'Settings',
+    text: 'Administration',
     subTitle: `Organization: ${contextSrv.user.orgName}`,
     icon: 'cog',
     sortWeight: NavWeight.config,

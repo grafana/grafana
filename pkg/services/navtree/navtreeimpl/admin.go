@@ -175,7 +175,7 @@ func (s *ServiceImpl) getAdminNode(c *contextmodel.ReqContext) (*navtree.NavLink
 
 	configNode := &navtree.NavLink{
 		Id:         navtree.NavIDCfg,
-		Text:       "Settings",
+		Text:       "Administration",
 		SubTitle:   "Organization: " + c.GetOrgName(),
 		Icon:       "cog",
 		SortWeight: navtree.WeightConfig,

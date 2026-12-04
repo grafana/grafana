@@ -109,7 +109,7 @@ export function getNavTitle(navId: string | undefined) {
     case 'alerts/recently-deleted':
       return t('nav.alerts-recently-deleted.title', 'Recently deleted');
     case 'cfg':
-      return t('nav.config.title', 'Settings');
+      return t('nav.config.title', 'Administration');
     case 'cfg/general':
       return t('nav.config-general.title', 'General');
     case 'cfg/plugins':

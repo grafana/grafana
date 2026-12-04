@@ -13445,7 +13445,7 @@
       "title": "Collector"
     },
     "config": {
-      "title": "Settings"
+      "title": "Administration"
     },
     "config-access": {
       "subtitle": "Configure access for individual users, teams, and service accounts",
@@ -13730,7 +13730,7 @@
   },
   "navigation": {
     "administration-section-nav": {
-      "label": "Settings"
+      "label": "Administration"
     },
     "assistant-toolbar-button": {
       "arrange-window": "Arrange window",
