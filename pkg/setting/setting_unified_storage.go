@@ -191,6 +191,8 @@ func (cfg *Cfg) applyUnifiedStorageEnvOverrides() {
 // e.g.
 // [unified_storage.playlists.playlist.grafana.app]
 // dualWriterMode = 2
+// refillFilteredLists = true
+// refillMaxPages = 100
 func (cfg *Cfg) setUnifiedStorageConfig() {
 	// Pre-create sections from GF_UNIFIED_STORAGE_* env vars so that
 	// resource sections can be configured purely via environment variables.
@@ -221,8 +223,10 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 		}
 
 		storageConfig[resourceName] = UnifiedStorageConfig{
-			DualWriterMode:  rest.DualWriterMode(dualWriterMode),
-			EnableMigration: enableMigration,
+			DualWriterMode:      rest.DualWriterMode(dualWriterMode),
+			EnableMigration:     enableMigration,
+			RefillFilteredLists: section.Key("refillFilteredLists").MustBool(false),
+			RefillMaxPages:      section.Key("refillMaxPages").MustInt(0),
 		}
 	}
 	cfg.UnifiedStorage = storageConfig

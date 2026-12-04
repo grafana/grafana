@@ -1200,3 +1200,14 @@ func TestUnifiedStorageConfigResolvesAppPluginSettingsWildcard(t *testing.T) {
 	require.Zero(t, cfg.UnifiedStorageConfig("app.not-a-plugin").DualWriterMode, "the wildcard only matches *-app")
 	require.Empty(t, cfg.UnifiedStorage["app.wildcard-app"], "resolving must not write to the shared map")
 }
+
+func TestUnifiedStorageRefillFilteredLists(t *testing.T) {
+	cfg := NewCfg()
+	cfg.Raw.Section("unified_storage.settings.setting.grafana.app").Key("refillFilteredLists").SetValue("true")
+	cfg.Raw.Section("unified_storage.settings.setting.grafana.app").Key("refillMaxPages").SetValue("7")
+	cfg.setUnifiedStorageConfig()
+
+	require.True(t, cfg.UnifiedStorageConfig("settings.setting.grafana.app").RefillFilteredLists)
+	require.Equal(t, 7, cfg.UnifiedStorageConfig("settings.setting.grafana.app").RefillMaxPages)
+	require.False(t, cfg.UnifiedStorageConfig("unconfigured.example.grafana.app").RefillFilteredLists)
+}

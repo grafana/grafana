@@ -443,6 +443,10 @@ func (s *service) start(ctx context.Context) error {
 		}
 
 		getter := apistore.NewRESTOptionsGetterForClient(s.unified, s.secrets, o.RecommendedOptions.Etcd.StorageConfig, s.restConfigProvider, s.vpRegistry)
+		getter.SetRefillFilteredLists(func(gr schema.GroupResource) (bool, int) {
+			c := s.cfg.UnifiedStorageConfig(gr.String())
+			return c.RefillFilteredLists, c.RefillMaxPages
+		})
 
 		optsregister = getter.RegisterOptions
 		serverConfig.RESTOptionsGetter = getter

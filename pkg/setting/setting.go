@@ -964,6 +964,11 @@ type UnifiedStorageConfig struct {
 	EnableMigration bool
 	// AutoMigrationThreshold is the threshold below which a resource is automatically migrated.
 	AutoMigrationThreshold int
+	// RefillFilteredLists makes limited lists with a label or field selector keep
+	// fetching store pages until the page is full, instead of returning empty pages.
+	RefillFilteredLists bool
+	// RefillMaxPages caps the store pages one refilled list may fetch. 0 uses the default.
+	RefillMaxPages int
 }
 
 type InstallPlugin struct {

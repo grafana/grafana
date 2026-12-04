@@ -134,6 +134,15 @@ type RESTOptionsGetter struct {
 
 	// versionPolicy is shared across every resource this getter serves; nil disables maxAllowedVersion enforcement.
 	versionPolicy *versionpolicy.VersionPolicyRegistry
+
+	// refillFilteredLists reports whether a resource opts in to
+	// [StorageOptions.RefillFilteredLists] through configuration.
+	refillFilteredLists func(schema.GroupResource) (enabled bool, maxPages int)
+}
+
+// SetRefillFilteredLists sets the config lookup for [StorageOptions.RefillFilteredLists].
+func (r *RESTOptionsGetter) SetRefillFilteredLists(fn func(schema.GroupResource) (enabled bool, maxPages int)) {
+	r.refillFilteredLists = fn
 }
 
 // VersionPolicy returns the registry this getter enforces against; nil when enforcement is disabled.
@@ -211,6 +220,12 @@ func (r *RESTOptionsGetter) restOptions(resource schema.GroupResource, opts Stor
 		) (storage.Interface, factory.DestroyFunc, error) {
 			opts.SecureValues = r.secrets
 			opts.VersionPolicy = r.versionPolicy
+			if r.refillFilteredLists != nil {
+				if enabled, maxPages := r.refillFilteredLists(resource); enabled {
+					opts.RefillFilteredLists = true
+					opts.RefillMaxPages = maxPages
+				}
+			}
 			return NewStorage(config, r.client, keyFunc, nil, newFunc, newListFunc, getAttrsFunc,
 				trigger, indexers, r.configProvider, opts)
 		},

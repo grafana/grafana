@@ -127,6 +127,16 @@ type StorageOptions struct {
 	// Temporary fix to support adding default permissions AfterCreate
 	Permissions DefaultPermissionSetter
 
+	// RefillFilteredLists keeps fetching store pages until a limited list with a
+	// label or field selector is full, instead of returning pages the selector
+	// emptied. Opt-in: a sparse selector can scan the whole collection in one request.
+	RefillFilteredLists bool
+
+	// RefillMaxPages caps the store pages one refilled list may fetch; when hit, the
+	// page is returned as is, possibly short or empty, with its continue token.
+	// Zero means [defaultRefillMaxPages].
+	RefillMaxPages int
+
 	// VersionPolicy rejects a write whose storage version outranks the group's maxAllowedVersion cap.
 	// Shared across resources (set via the RESTOptionsGetter); nil disables enforcement.
 	VersionPolicy *versionpolicy.VersionPolicyRegistry
@@ -668,8 +678,55 @@ func (s *Storage) GetList(ctx context.Context, key string, opts storage.ListOpti
 		v.Set(reflect.MakeSlice(v.Type(), 0, len(rsp.Items)))
 	}
 
-	// Pre-allocate results slice to preserve order and avoid race conditions.
-	// Each goroutine writes to its own index, no mutex needed.
+	// The store pages by stored rows, so selectors applied here can empty a page
+	// while matches remain. Keep fetching until the page is full or the list ends.
+	refill := s.opts.RefillFilteredLists && req.Source == resourcepb.ListRequest_STORE && predicate.Limit > 0 && hasSelectors(predicate)
+	maxPages := s.opts.RefillMaxPages
+	if maxPages <= 0 {
+		maxPages = defaultRefillMaxPages
+	}
+	matched := 0
+	for pages := 1; ; pages++ {
+		objs, err := s.processPage(ctx, rsp, opts, predicate)
+		if err != nil {
+			return err
+		}
+		for _, obj := range objs {
+			v.Set(reflect.Append(v, reflect.ValueOf(obj).Elem()))
+		}
+		matched += len(objs)
+
+		if !refill || rsp.NextPageToken == "" || matched >= int(predicate.Limit) || pages >= maxPages {
+			break
+		}
+		req.NextPageToken = rsp.NextPageToken
+		req.Limit = predicate.Limit - int64(matched)
+		rsp, err = s.store.List(ctx, req)
+		if err != nil {
+			return statusErrorFromStorageError(err)
+		}
+	}
+
+	var remainingItems *int64
+	// Counts stored rows, not selector matches, so it is meaningless when refilling.
+	if !refill && rsp.RemainingItemCount > 0 {
+		remainingItems = &rsp.RemainingItemCount
+	}
+	if err := s.versioner.UpdateList(listObj, uint64(rsp.ResourceVersion), rsp.NextPageToken, remainingItems); err != nil {
+		return err
+	}
+	return nil
+}
+
+const defaultRefillMaxPages = 100
+
+func hasSelectors(p storage.SelectionPredicate) bool {
+	return (p.Label != nil && !p.Label.Empty()) || (p.Field != nil && !p.Field.Empty())
+}
+
+// processPage decodes a page and returns the items that match the predicate, in order.
+func (s *Storage) processPage(ctx context.Context, rsp *resourcepb.ListResponse, opts storage.ListOptions, predicate storage.SelectionPredicate) ([]runtime.Object, error) {
+	// Each job writes to its own index, so no mutex is needed and order is preserved.
 	type resultSlot struct {
 		obj          runtime.Object
 		shouldAppend bool
@@ -678,7 +735,7 @@ func (s *Storage) GetList(ctx context.Context, key string, opts storage.ListOpti
 
 	if decoder, ok := s.serializer.(BatchDecoder); ok {
 		if err := ctx.Err(); err != nil {
-			return err
+			return nil, err
 		}
 		if len(rsp.Items) > 0 {
 			data := make([][]byte, len(rsp.Items))
@@ -687,30 +744,29 @@ func (s *Storage) GetList(ctx context.Context, key string, opts storage.ListOpti
 			}
 			objects, err := decoder.DecodeBatch(ctx, data)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if err := ctx.Err(); err != nil {
-				return err
+				return nil, err
 			}
 			if len(objects) != len(data) {
-				return fmt.Errorf("batch decoder returned %d objects, expected %d", len(objects), len(data))
+				return nil, fmt.Errorf("batch decoder returned %d objects, expected %d", len(objects), len(data))
 			}
 			for idx, obj := range objects {
 				if obj == nil {
-					return fmt.Errorf("batch decoder returned nil object at index %d", idx)
+					return nil, fmt.Errorf("batch decoder returned nil object at index %d", idx)
 				}
 				obj, appendItem, err := s.processDecodedItem(obj, rsp.Items[idx].ResourceVersion, opts, predicate)
 				if err != nil {
-					return err
+					return nil, err
 				}
 				results[idx] = resultSlot{obj: obj, shouldAppend: appendItem}
 			}
 		}
 	} else {
-		// Concurrently process items as some may be large and take a while to process.
-		err = concurrency.ForEachJob(ctx, len(rsp.Items), 10, func(ctx context.Context, idx int) error {
-			item := rsp.Items[idx]
-			obj, shouldAppend, err := s.processItem(ctx, item, opts, predicate)
+		// Process concurrently as some items may be large and slow to decode.
+		err := concurrency.ForEachJob(ctx, len(rsp.Items), 10, func(ctx context.Context, idx int) error {
+			obj, shouldAppend, err := s.processItem(ctx, rsp.Items[idx], opts, predicate)
 			if err != nil {
 				return err
 			}
@@ -719,25 +775,18 @@ func (s *Storage) GetList(ctx context.Context, key string, opts storage.ListOpti
 			}
 			return nil
 		})
-	}
-	if err != nil {
-		return err
-	}
-
-	for _, r := range results {
-		if r.shouldAppend {
-			v.Set(reflect.Append(v, reflect.ValueOf(r.obj).Elem()))
+		if err != nil {
+			return nil, err
 		}
 	}
 
-	var remainingItems *int64
-	if rsp.RemainingItemCount > 0 {
-		remainingItems = &rsp.RemainingItemCount
+	var objs []runtime.Object
+	for _, r := range results {
+		if r.shouldAppend {
+			objs = append(objs, r.obj)
+		}
 	}
-	if err := s.versioner.UpdateList(listObj, uint64(rsp.ResourceVersion), rsp.NextPageToken, remainingItems); err != nil {
-		return err
-	}
-	return nil
+	return objs, nil
 }
 
 // processItem converts a raw item from the response, updates its version,
