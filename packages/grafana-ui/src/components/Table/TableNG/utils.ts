@@ -334,7 +334,7 @@ export function getPillCellHeightMeasurer(
   measureWidth: (value: string) => number,
   spacing: number,
   gap: number,
-  pillHeight?: number
+  pillHeight: number
 ): MeasureCellHeight {
   // Per-pill intrinsic width, keyed by the pill string — shared across values (e.g. an actor who
   // appears in many rows) and across column widths, so a resize never re-measures pill text.
@@ -346,7 +346,7 @@ export function getPillCellHeightMeasurer(
   // the current table structure and are bounded by its distinct values.
   const pillWidthsByValue = new Map<string, number[]>();
 
-  return (value, width, _field, _rowIdx, lineHeight) => {
+  return (value, width) => {
     if (value == null) {
       return 0;
     }
@@ -383,7 +383,7 @@ export function getPillCellHeightMeasurer(
       }
     }
 
-    return lines * (pillHeight ?? lineHeight) + (lines - 1) * gap;
+    return lines * pillHeight + (lines - 1) * gap;
   };
 }
 
