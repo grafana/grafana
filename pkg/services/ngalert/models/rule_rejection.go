@@ -13,6 +13,7 @@ type RuleRejection struct {
 
 // RuleRejectionDetail is one rejected rule and the policy it failed.
 // Index is the position of the rule in the request. RuleUID is empty for a rule being created.
+// Policy is the UID of the team whose policy the rule failed, or the name of the Org policy.
 type RuleRejectionDetail struct {
 	Index         int      `json:"index"`
 	RuleUID       string   `json:"ruleUID,omitempty"`

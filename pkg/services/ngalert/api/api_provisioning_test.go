@@ -599,7 +599,7 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 				Message: "1 of 1 alert rules do not meet an alert rule quality policy",
 				Details: []models.RuleRejectionDetail{{
 					Title:         "rule",
-					Policy:        "team a",
+					Policy:        "team-a",
 					MissingFields: []string{"annotations.summary"},
 				}},
 			}
@@ -620,7 +620,7 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 				"details": [{
 					"index": 0,
 					"title": "rule",
-					"policy": "team a",
+					"policy": "team-a",
 					"missingFields": ["annotations.summary"]
 				}]
 			}`, string(response.Body()))

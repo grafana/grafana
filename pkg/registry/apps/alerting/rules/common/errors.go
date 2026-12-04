@@ -12,9 +12,9 @@ import (
 	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 )
 
-// CauseTypeRuleRejected is the type of a cause that carries one rejected rule.
+// CauseTypeRuleQualityPolicyViolation is the type of a cause that carries one rule that does not meet an alert rule quality policy.
 // Its message is the JSON of the ngmodels.RuleRejectionDetail.
-const CauseTypeRuleRejected metav1.CauseType = "RuleRejected"
+const CauseTypeRuleQualityPolicyViolation metav1.CauseType = "RuleQualityPolicyViolation"
 
 func ToAPIError(resource schema.GroupResource, name string, err error) error {
 	switch {
@@ -39,9 +39,9 @@ func ToAPIError(resource schema.GroupResource, name string, err error) error {
 func rejectionCauses(rejection *ngmodels.RuleRejection) []metav1.StatusCause {
 	causes := make([]metav1.StatusCause, 0, len(rejection.Details))
 	for _, detail := range rejection.Details {
-		// A detail holds only strings, so it always marshals.
+		// A detail holds only ints and strings, so it always marshals.
 		message, _ := json.Marshal(detail)
-		causes = append(causes, metav1.StatusCause{Type: CauseTypeRuleRejected, Message: string(message)})
+		causes = append(causes, metav1.StatusCause{Type: CauseTypeRuleQualityPolicyViolation, Message: string(message)})
 	}
 	return causes
 }
