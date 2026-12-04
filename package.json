@@ -176,7 +176,6 @@
     "confusing-browser-globals": "^1.0.11",
     "copy-webpack-plugin": "^14.0.0",
     "core-js": "3.51.0",
-    "crashme": "0.0.15",
     "css-loader": "7.1.5",
     "enquirer": "^2.4.1",
     "esbuild": "0.28.2",
