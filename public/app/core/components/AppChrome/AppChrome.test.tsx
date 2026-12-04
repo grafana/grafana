@@ -1340,7 +1340,7 @@ describe('AppChrome', () => {
   });
 
   describe('administration section nav', () => {
-    const sectionNav = () => screen.findByRole('navigation', { name: 'Administration' });
+    const sectionNav = () => screen.findByRole('navigation', { name: 'Settings' });
 
     beforeEach(() => {
       mockUseMediaQueryMinWidth.mockReturnValue(true);
@@ -1401,7 +1401,7 @@ describe('AppChrome', () => {
 
     it('follows the URL when navigating into Administration', async () => {
       setup(<div>Not yet a Page</div>, { extraNav: administrationNav, path: '/' });
-      expect(screen.queryByRole('navigation', { name: 'Administration' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('navigation', { name: 'Settings' })).not.toBeInTheDocument();
 
       act(() => locationService.push('/admin/users'));
 
@@ -1418,7 +1418,7 @@ describe('AppChrome', () => {
       setup(<Page navId="child1">Children</Page>, { extraNav: administrationNav });
 
       expect(await screen.findByTestId('page-children')).toBeInTheDocument();
-      expect(screen.queryByRole('navigation', { name: 'Administration' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('navigation', { name: 'Settings' })).not.toBeInTheDocument();
     });
 
     it('does not show when the flag is off', async () => {
@@ -1426,7 +1426,7 @@ describe('AppChrome', () => {
       setup(<Page navId="org-settings">Children</Page>, { extraNav: administrationNav });
 
       expect(await screen.findByTestId('page-children')).toBeInTheDocument();
-      expect(screen.queryByRole('navigation', { name: 'Administration' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('navigation', { name: 'Settings' })).not.toBeInTheDocument();
     });
 
     describe('below the tablet width', () => {
@@ -1438,7 +1438,7 @@ describe('AppChrome', () => {
         setup(<Page navId="org-settings">Children</Page>, { extraNav: administrationNav });
 
         expect(await screen.findByRole('button', { name: /^Menu/ })).toBeInTheDocument();
-        expect(screen.queryByRole('navigation', { name: 'Administration' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('navigation', { name: 'Settings' })).not.toBeInTheDocument();
       });
 
       it('lists the groups and destinations when it is opened', async () => {
@@ -1446,7 +1446,7 @@ describe('AppChrome', () => {
         setup(<Page navId="org-settings">Children</Page>, { extraNav: administrationNav });
 
         await user.click(await screen.findByRole('button', { name: /^Menu/ }));
-        const menu = within(await screen.findByRole('menu', { name: 'Administration' }));
+        const menu = within(await screen.findByRole('menu', { name: 'Settings' }));
 
         expect(menu.getByText('General')).toBeInTheDocument();
         expect(menu.getByText('Users and access')).toBeInTheDocument();
@@ -1498,7 +1498,7 @@ describe('AppChrome', () => {
 
         await act(async () => searchArrives());
         const box = await within(nav).findByRole('textbox', { name: 'Search settings' });
-        expect(screen.getByRole('navigation', { name: 'Administration' })).toBe(nav);
+        expect(screen.getByRole('navigation', { name: 'Settings' })).toBe(nav);
         expect(within(nav).getByRole('link', { name: 'Default preferences' })).toBe(link);
 
         await user.type(box, 'us');
@@ -1521,14 +1521,14 @@ describe('AppChrome', () => {
           });
           const menuButton = await screen.findByRole('button', { name: /^Menu/ });
           await act(async () => menuButton.click());
-          expect(screen.getByRole('menu', { name: 'Administration' })).toBeInTheDocument();
+          expect(screen.getByRole('menu', { name: 'Settings' })).toBeInTheDocument();
 
           await act(async () => searchArrives());
           // The open menu hides the rest of the page from assistive technology
           await screen.findByRole('textbox', { name: 'Search settings', hidden: true });
           expect(screen.getByRole('button', { name: /^Menu/, hidden: true })).toBe(menuButton);
           expect(menuButton).toHaveAttribute('aria-expanded', 'true');
-          expect(screen.getByRole('menu', { name: 'Administration' })).toBeInTheDocument();
+          expect(screen.getByRole('menu', { name: 'Settings' })).toBeInTheDocument();
         });
 
         it('lists the results below the menu, which stays', async () => {

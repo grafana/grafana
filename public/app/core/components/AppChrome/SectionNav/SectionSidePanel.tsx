@@ -85,7 +85,7 @@ export function SectionSidePanel() {
   // Every hook runs on every render, in this order, so the list never changes under React
   const candidates = [
     {
-      label: t('navigation.administration-section-nav.label', 'Administration'),
+      label: t('navigation.administration-section-nav.label', 'Settings'),
       model: useSectionNav(NavID.cfg, useFlagGrafanaNavigationAdminSubNav(), currentPage),
     },
   ];
