@@ -8,9 +8,8 @@ import { type SolutionId, type SolutionStats } from './types';
 
 /**
  * localStorage key of the current org's stored scope for a solution card (JSON of a
- * {@link DatasourceBoundFilter}, or {@link WHOLE_FLEET}). Datasource uids are unique per org, so the
- * key carries the org id like Explore's last-used datasource does; the browser profile is the user
- * boundary.
+ * {@link DatasourceBoundFilter}). Datasource uids are unique per org, so the key carries the org id
+ * like Explore's last-used datasource does; the browser profile is the user boundary.
  */
 export function solutionFilterStorageKey(solution: SolutionId): string {
   return `grafana.home.${solution}.filter.${contextSrv.user.orgId}`;
@@ -33,8 +32,8 @@ export const TrimmedValues = z.pipe(
 );
 
 /**
- * Stored JSON → filter. Null for a missing/malformed value or one that selects nothing: both mean
- * the card runs unscoped.
+ * Stored JSON → filter. Null for a missing/malformed value or one that selects nothing: both read
+ * as nothing stored, so the card applies its default scope, or none when it has no default.
  */
 export function parseStoredFilter<T extends DatasourceBoundFilter>(
   raw: string | undefined,
@@ -52,28 +51,6 @@ export function parseStoredFilter<T extends DatasourceBoundFilter>(
   }
   const result = schema.safeParse(json);
   return result.success && !isEmpty(result.data) ? result.data : null;
-}
-
-/**
- * Stored in a filter's place when the user clears a card that has a default scope: the whole
- * fleet, by choice. Deleting the key instead would bring the default back.
- */
-export const WHOLE_FLEET = 'all';
-
-/**
- * What is stored for a card: nothing, so its default scope applies; the user's pick of the whole
- * fleet; or a filter.
- */
-export type StoredScope<T> = { kind: 'default' } | { kind: 'all' } | { kind: 'filter'; filter: T };
-
-/** Reads a card's stored value in one place, so its data and its filter dialog agree on the scope that applies. */
-export function readStoredScope<T>(raw: string, parse: (raw: string) => T | null): StoredScope<T> {
-  if (raw === '') {
-    return { kind: 'default' };
-  }
-  const filter = parse(raw);
-  // Whatever else is stored, an emptied or unreadable filter included, is a pick of the whole fleet.
-  return filter ? { kind: 'filter', filter } : { kind: 'all' };
 }
 
 /** The filter scopes only the datasource it was saved for; any other datasource runs unscoped. */

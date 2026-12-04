@@ -12294,7 +12294,6 @@
           "open": "Filter by cluster, namespace, or node",
           "owned-applied_one": "Edit filters (your teams' namespace)",
           "owned-applied_other": "Edit filters (your teams' {{count}} namespaces)",
-          "owned-restore": "Use my teams' namespaces",
           "summary-cluster": "Cluster: {{cluster}}",
           "summary-namespaces": "Namespaces: {{namespaces}}",
           "summary-nodes": "Nodes: {{nodes}}",

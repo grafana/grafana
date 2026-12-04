@@ -61,11 +61,11 @@ export interface RecentActivityFilterChanged extends EventProperty {
 export interface SolutionFilterChanged extends EventProperty {
   /** Stable id of the solution whose card scope changed. */
   solution: string;
-  /** Whether the user saved a scope, cleared it, or returned to the card's default scope. */
-  change: 'saved' | 'cleared' | 'restored';
+  /** Whether the user saved a scope or cleared it. */
+  change: 'saved' | 'cleared';
   /**
    * Comma-separated names of the scope dimensions set after the change, in the solution's own terms;
-   * empty when cleared or restored. Names only: the values are customer data and are never reported.
+   * empty when cleared. Names only: the values are customer data and are never reported.
    */
   customized: string;
 }

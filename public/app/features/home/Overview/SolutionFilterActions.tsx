@@ -9,14 +9,7 @@ import { useStoredString } from 'app/core/hooks/useStored';
 
 import { ctaClicked, solutionFilterChanged } from '../analytics/main';
 import { type SolutionFilterChanged } from '../analytics/types';
-import {
-  type DatasourceBoundFilter,
-  readStoredScope,
-  scopeFor,
-  solutionFilterStorageKey,
-  type StoredScope,
-  WHOLE_FLEET,
-} from '../solutions/solutionFilter';
+import { type DatasourceBoundFilter, scopeFor, solutionFilterStorageKey } from '../solutions/solutionFilter';
 import { type SolutionId } from '../solutions/types';
 
 /** What a solution contributes to the shared filter dialog. The scope is its stored filter minus the datasource binding. */
@@ -42,8 +35,6 @@ interface DefaultScope<TScope extends FieldValues> {
   scope: DefaultValues<TScope>;
   /** Gear tooltip while the default applies. */
   appliedLabel: string;
-  /** Label of the dialog action that returns to the default. */
-  restoreLabel: string;
 }
 
 /** Props every card filter control takes; the card renders it once the solution's datasource resolved. */
@@ -59,7 +50,7 @@ interface SolutionFilterActionsProps<TScope extends FieldValues> extends CardFil
   title: string;
   /** The dialog's fields, registered on the form; each field carries its own validation rule. */
   children: (form: UseFormReturn<TScope>) => ReactNode;
-  /** Applied while nothing is stored; saving a filter or clearing the card replaces it. */
+  /** Applied while no filter is stored: saving one replaces it, and clearing that one brings it back. */
   defaultScope?: DefaultScope<TScope> | null;
 }
 
@@ -73,10 +64,9 @@ export function SolutionFilterActions<TScope extends FieldValues>({
 }: SolutionFilterActionsProps<TScope>) {
   const styles = useStyles2(getStyles);
   const [raw] = useStoredString(solutionFilterStorageKey(spec.solution), '');
-  const stored = useMemo(() => readStoredScope(raw, spec.parse), [spec, raw]);
-  const filter = stored.kind === 'filter' ? stored.filter : null;
+  const filter = useMemo(() => spec.parse(raw), [spec, raw]);
   const applied = scopeFor(filter, datasource);
-  const appliedDefault = stored.kind === 'default' ? defaultScope : null;
+  const appliedDefault = filter ? null : defaultScope;
   const [open, setOpen] = useState(false);
 
   return (
@@ -119,7 +109,7 @@ export function SolutionFilterActions<TScope extends FieldValues>({
         <SolutionFilterModal
           spec={spec}
           datasource={datasource}
-          stored={stored}
+          filter={filter}
           defaultScope={defaultScope}
           title={title}
           onClose={() => setOpen(false)}
@@ -134,7 +124,7 @@ export function SolutionFilterActions<TScope extends FieldValues>({
 interface SolutionFilterModalProps<TScope extends FieldValues> {
   spec: SolutionFilterSpec<TScope>;
   datasource: DataSourceInstanceListItem;
-  stored: StoredScope<DatasourceBoundFilter & TScope>;
+  filter: (DatasourceBoundFilter & TScope) | null;
   defaultScope: DefaultScope<TScope> | null;
   title: string;
   onClose: () => void;
@@ -145,15 +135,14 @@ interface SolutionFilterModalProps<TScope extends FieldValues> {
 function SolutionFilterModal<TScope extends FieldValues>({
   spec,
   datasource,
-  stored,
+  filter,
   defaultScope,
   title,
   onClose,
   children,
 }: SolutionFilterModalProps<TScope>) {
-  const filter = stored.kind === 'filter' ? stored.filter : null;
-  // While nothing is stored the default is what the card applies, so the dialog starts from it.
-  const appliedDefault = stored.kind === 'default' ? defaultScope : null;
+  // While no filter is stored the default is what the card applies, so the dialog starts from it.
+  const appliedDefault = filter ? null : defaultScope;
   // Fields validate as they change, so a mistake shows where it is made.
   const form = useForm<TScope>({
     defaultValues: appliedDefault?.scope ?? spec.defaultValues(filter),
@@ -189,27 +178,8 @@ function SolutionFilterModal<TScope extends FieldValues>({
       spec.customized(scope)
     )
   );
-  // Deleting the key brings a default back, so with one in play "clear" stores the whole-fleet
-  // pick in the filter's place.
-  const clear = () =>
-    persist(
-      () => (defaultScope ? store.set(storageKey, WHOLE_FLEET, { throwOnFailure: true }) : store.delete(storageKey)),
-      'cleared',
-      ''
-    );
-  const restoreDefault = () => persist(() => store.delete(storageKey), 'restored', '');
-
-  const clearButton = (filter || appliedDefault) && (
-    <Button variant="secondary" fill="outline" onClick={clear}>
-      <Trans i18nKey="home.solutions.filter.clear">Clear filters</Trans>
-    </Button>
-  );
-  // The way back to the default, once something is stored in its place.
-  const restoreButton = defaultScope && stored.kind !== 'default' && (
-    <Button variant="secondary" fill="outline" onClick={restoreDefault}>
-      {defaultScope.restoreLabel}
-    </Button>
-  );
+  // Deleting the key brings the card's default scope back, when it has one.
+  const clear = () => persist(() => store.delete(storageKey), 'cleared', '');
 
   return (
     <Modal isOpen title={title} onDismiss={onClose}>
@@ -220,11 +190,10 @@ function SolutionFilterModal<TScope extends FieldValues>({
         </Stack>
         <Modal.ButtonRow
           leftItems={
-            (clearButton || restoreButton) && (
-              <>
-                {clearButton}
-                {restoreButton}
-              </>
+            filter && (
+              <Button variant="secondary" fill="outline" onClick={clear}>
+                <Trans i18nKey="home.solutions.filter.clear">Clear filters</Trans>
+              </Button>
             )
           }
         >

@@ -162,8 +162,10 @@ describe('KubernetesFilterActions', () => {
 
     await user.click(await screen.findByRole('button', { name: "Edit filters (your teams' 2 namespaces)" }));
     const dialog = await screen.findByRole('dialog');
-    // The default stays live until the user saves or clears: opening the dialog stores nothing.
+    // The default stays live until the user saves a filter: opening the dialog stores nothing, and
+    // there is nothing to clear.
     expect(window.localStorage.getItem(solutionFilterStorageKey('kubernetes'))).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
     const save = within(dialog).getByRole('button', { name: 'Save' });
     await waitFor(() => expect(save).toBeEnabled());
     await user.click(save);
@@ -178,22 +180,7 @@ describe('KubernetesFilterActions', () => {
     });
   });
 
-  it('stores the whole-fleet pick when the owned default is cleared, so the default does not come back', async () => {
-    mockOwnedScope.mockResolvedValue({ cluster: '', namespaces: ['loki-dev'], nodes: [] });
-    const { user } = render(<KubernetesFilterActions datasource={stubDatasource} />);
-
-    await user.click(await screen.findByRole('button', { name: "Edit filters (your teams' namespace)" }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Clear filters' }));
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    // Deleting the key would bring the owned default straight back.
-    expect(window.localStorage.getItem(solutionFilterStorageKey('kubernetes'))).toBe('all');
-    expect(screen.getByRole('button', OPEN_GEAR)).toBeInTheDocument();
-    expect(mockFilterChanged).toHaveBeenCalledTimes(1);
-    expect(mockFilterChanged).toHaveBeenCalledWith({ solution: 'kubernetes', change: 'cleared', customized: '' });
-  });
-
-  it("returns from a stored filter to the namespaces the user's teams own, and reports the restore", async () => {
+  it("clears a stored filter back to the namespaces the user's teams own, not to the whole fleet", async () => {
     mockOwnedScope.mockResolvedValue({ cluster: '', namespaces: ['loki-dev'], nodes: [] });
     window.localStorage.setItem(
       solutionFilterStorageKey('kubernetes'),
@@ -208,34 +195,22 @@ describe('KubernetesFilterActions', () => {
     const { user } = render(<KubernetesFilterActions datasource={stubDatasource} />);
 
     await user.click(screen.getByRole('button', { name: 'Edit filters (Cluster: prod)' }));
-    await user.click(
-      await within(await screen.findByRole('dialog')).findByRole('button', { name: "Use my teams' namespaces" })
-    );
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Clear filters' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(window.localStorage.getItem(solutionFilterStorageKey('kubernetes'))).toBeNull();
     expect(screen.getByRole('button', { name: "Edit filters (your teams' namespace)" })).toBeInTheDocument();
     expect(mockFilterChanged).toHaveBeenCalledTimes(1);
-    expect(mockFilterChanged).toHaveBeenCalledWith({ solution: 'kubernetes', change: 'restored', customized: '' });
+    expect(mockFilterChanged).toHaveBeenCalledWith({ solution: 'kubernetes', change: 'cleared', customized: '' });
   });
 
-  it('offers no way back to an owned default the Knowledge Graph does not report', async () => {
-    window.localStorage.setItem(
-      solutionFilterStorageKey('kubernetes'),
-      JSON.stringify({
-        datasourceUid: 'prometheus',
-        datasourceName: 'Prometheus',
-        cluster: 'prod',
-        namespaces: [],
-        nodes: [],
-      })
-    );
-    const { user } = render(<KubernetesFilterActions datasource={stubDatasource} />);
+  it("scopes a card an earlier build cleared to the whole fleet to the namespaces the user's teams own", async () => {
+    mockOwnedScope.mockResolvedValue({ cluster: '', namespaces: ['loki-dev'], nodes: [] });
+    // What clearing a card with an owned default used to store in the filter's place.
+    window.localStorage.setItem(solutionFilterStorageKey('kubernetes'), 'all');
 
-    await user.click(screen.getByRole('button', { name: 'Edit filters (Cluster: prod)' }));
-    const dialog = await screen.findByRole('dialog');
+    render(<KubernetesFilterActions datasource={stubDatasource} />);
 
-    expect(within(dialog).getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: "Use my teams' namespaces" })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: "Edit filters (your teams' namespace)" })).toBeInTheDocument();
   });
 });

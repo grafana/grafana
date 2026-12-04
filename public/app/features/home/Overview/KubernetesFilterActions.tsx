@@ -67,7 +67,6 @@ export function KubernetesFilterActions({ datasource }: CardFilterActionsProps) 
             defaultValue_one: "Edit filters (your teams' namespace)",
             defaultValue_other: "Edit filters (your teams' {{count}} namespaces)",
           }),
-          restoreLabel: t('home.solutions.kubernetes.filter.owned-restore', "Use my teams' namespaces"),
         }
       }
     >

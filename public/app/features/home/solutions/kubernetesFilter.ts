@@ -7,13 +7,7 @@ import { ownedNamespaces, ownsNoNamespace } from '../ownedScope';
 
 import { hasSelection, type KubernetesScope } from './kubernetesData';
 import { fetchLabelValues } from './promQuery';
-import {
-  DatasourceBoundFilterSchema,
-  parseStoredFilter,
-  readStoredScope,
-  scopeFor,
-  TrimmedValues,
-} from './solutionFilter';
+import { DatasourceBoundFilterSchema, parseStoredFilter, scopeFor, TrimmedValues } from './solutionFilter';
 
 const KubernetesFilterSchema = z.extend(DatasourceBoundFilterSchema, {
   cluster: z.string().check(z.trim()),
@@ -23,7 +17,7 @@ const KubernetesFilterSchema = z.extend(DatasourceBoundFilterSchema, {
 
 export type KubernetesFilter = z.infer<typeof KubernetesFilterSchema>;
 
-/** Stored JSON → filter. Null for a missing/malformed value or an empty selection: both mean fleet-wide. */
+/** Stored JSON → filter. Null for a missing/malformed value or an empty selection: both read as nothing stored. */
 export function parseKubernetesFilter(raw: string | undefined): KubernetesFilter | null {
   return parseStoredFilter(raw, KubernetesFilterSchema, (filter) => !hasSelection(filter));
 }
@@ -39,34 +33,26 @@ export async function ownedKubernetesScope(team = ''): Promise<KubernetesScope |
 }
 
 /**
- * The scope the card applies on a datasource, for what is stored: the namespaces `team` owns
- * while nothing is (the signed-in user's teams for ''), the whole fleet once they cleared the
- * card, and a stored filter on the datasource it was saved for.
+ * The scope the card applies on a datasource: a stored filter on the datasource it was saved for,
+ * and the namespaces `team` owns while none is stored (the signed-in user's teams for ''). Clearing
+ * a filter stores nothing, so the card goes back to those namespaces: the homepage never widens
+ * past what a team owns, and the whole fleet is a visit to the Kubernetes app.
  */
 export function kubernetesScope(
   raw: string,
   team = ''
 ): (ds: Pick<DataSourceInstanceListItem, 'uid'>) => Promise<KubernetesScope | null> {
-  const stored = readStoredScope(raw, parseKubernetesFilter);
-  switch (stored.kind) {
-    case 'default':
-      return () => ownedKubernetesScope(team);
-    case 'all':
-      return async () => null;
-    case 'filter':
-      return async (ds) => scopeFor(stored.filter, ds);
-  }
+  const filter = parseKubernetesFilter(raw);
+  return filter ? async (ds) => scopeFor(filter, ds) : () => ownedKubernetesScope(team);
 }
 
 /**
- * Whether the card falls outside what the owners own: nothing is stored for it, and the Knowledge
- * Graph says `team` (the signed-in user's teams for '') owns no namespace. Anything stored is the
- * user's own pick of what the card shows, so it stays theirs.
+ * Whether the card falls outside what the owners own: no filter is stored for it, and the
+ * Knowledge Graph says `team` (the signed-in user's teams for '') owns no namespace. A stored
+ * filter is the user's own pick of what the card shows, so it stays theirs.
  */
 export function kubernetesOutsideOwnScope(raw: string, team = ''): () => Promise<boolean> {
-  return readStoredScope(raw, parseKubernetesFilter).kind === 'default'
-    ? () => ownsNoNamespace(team)
-    : async () => false;
+  return parseKubernetesFilter(raw) ? async () => false : () => ownsNoNamespace(team);
 }
 
 /** Human summary for tooltips: non-empty parts joined with ' · '. */
