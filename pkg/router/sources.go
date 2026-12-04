@@ -20,10 +20,15 @@ const (
 	sourceBridge        = "bridge"
 	sourceLocalPlugin   = "local-plugin"
 	sourceDev           = "dev"
+	sourceCustomAPIs    = "custom-apis"
 	aggregateSourceName = "aggregate:"
+	coreSourceName      = "core:"
 )
 
 func aggregateSource(target string) string { return aggregateSourceName + target }
+
+// coreSource names the source of a [router.core.<name>] section.
+func coreSource(name string) string { return coreSourceName + name }
 
 // sourceStatus is how a route source's loads or polls are going.
 type sourceStatus struct {

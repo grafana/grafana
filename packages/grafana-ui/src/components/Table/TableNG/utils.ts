@@ -35,6 +35,7 @@ import {
 } from '@grafana/schema';
 
 import { getTextColorForAlphaBackground } from '../../../utils/colors';
+import { getTagDimensions } from '../../Tags/Tag';
 import { TableCellInspectorMode } from '../TableCellInspector';
 import { type OpenLayersContextValue, isGeometry } from '../geo';
 import { type TableCellOptions } from '../types';
@@ -310,11 +311,15 @@ export const getPillMetrics = (theme?: GrafanaTheme2) => {
   }
 
   const refreshed = theme.flags.visualDesignRefresh;
-  const fontSize = refreshed ? theme.typography.size.xs : theme.typography.size.sm;
-  const horizontalPadding = refreshed ? theme.spacing.x1 : theme.spacing(0.75);
+  const tagDimensions = getTagDimensions(theme);
+  const fontSize = refreshed ? tagDimensions.fontSize : theme.typography.size.sm;
+  const lineHeight = refreshed ? tagDimensions.lineHeight : theme.typography.bodySmall.lineHeight;
+  const horizontalPadding = refreshed ? tagDimensions.paddingInline : theme.spacing(0.75);
+  const verticalPadding = refreshed ? tagDimensions.paddingBlock : extractPixelValue(theme.spacing(0.25));
 
   return {
     fontSize: extractPixelValue(fontSize),
+    height: extractPixelValue(fontSize) * lineHeight + 2 * verticalPadding,
     spacing: 2 * extractPixelValue(horizontalPadding),
     gap: extractPixelValue(theme.spacing(0.5)),
   };
@@ -330,7 +335,8 @@ const ACTION_GAP = 6; // theme.spacing(0.75) gap between action buttons
 export function getPillCellHeightMeasurer(
   measureWidth: (value: string) => number,
   spacing: number,
-  gap: number
+  gap: number,
+  pillHeight?: number
 ): MeasureCellHeight {
   // Per-pill intrinsic width, keyed by the pill string — shared across values (e.g. an actor who
   // appears in many rows) and across column widths, so a resize never re-measures pill text.
@@ -379,9 +385,7 @@ export function getPillCellHeightMeasurer(
       }
     }
 
-    // default line height happens to be the height of a pill, but maybe we need a custom
-    // const here to make sure this doesn't get out of sync with the actual pill height.
-    return lines * lineHeight + (lines - 1) * gap;
+    return lines * (pillHeight ?? lineHeight) + (lines - 1) * gap;
   };
 }
 
@@ -919,9 +923,7 @@ export function getComparator(sortColumnType: FieldType): Comparator {
 }
 
 type TableCellGaugeDisplayModes =
-  | TableCellDisplayMode.BasicGauge
-  | TableCellDisplayMode.GradientGauge
-  | TableCellDisplayMode.LcdGauge;
+  TableCellDisplayMode.BasicGauge | TableCellDisplayMode.GradientGauge | TableCellDisplayMode.LcdGauge;
 const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisplayModes, BarGaugeDisplayMode> = {
   [TableCellDisplayMode.BasicGauge]: BarGaugeDisplayMode.Basic,
   [TableCellDisplayMode.GradientGauge]: BarGaugeDisplayMode.Gradient,
@@ -929,8 +931,7 @@ const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisp
 };
 
 type TableCellColorBackgroundDisplayModes =
-  | TableCellDisplayMode.ColorBackground
-  | TableCellDisplayMode.ColorBackgroundSolid;
+  TableCellDisplayMode.ColorBackground | TableCellDisplayMode.ColorBackgroundSolid;
 const TABLE_CELL_COLOR_BACKGROUND_DISPLAY_MODES_TO_DISPLAY_MODES: Record<
   TableCellColorBackgroundDisplayModes,
   TableCellBackgroundDisplayMode
@@ -1412,14 +1413,15 @@ const measureGraphicalColWidth: MeasureColWidth = () => COLUMN.DEFAULT_WIDTH;
 const measureImageColWidth: MeasureColWidth = () => COLUMN.IMAGE_WIDTH;
 
 const measurePillColWidth: MeasureColWidth = (field, sampleSize, { typographyCtx, theme }) => {
-  const { spacing, gap } = getPillMetrics(theme);
+  const { fontSize, spacing, gap } = getPillMetrics(theme);
+  const pillTypographyCtx = createTypographyContext(fontSize, typographyCtx.fontFamily, typographyCtx.letterSpacing);
   return (
     measureInlineRunWidth(
       sampleIndices(field.values.length, sampleSize),
       // PillCell renders formattedValueToString(field.display(pill)); estimate from that same text so
       // value mappings/units are reflected. formatCellValue falls back to String() with no display.
       (i) => inferPills(field.values[i]).map((pill) => formatCellValue(field, pill)),
-      typographyCtx.avgCharWidth,
+      pillTypographyCtx.avgCharWidth,
       spacing,
       gap
     ) + CELL_HORIZONTAL_CHROME

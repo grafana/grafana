@@ -48,8 +48,7 @@ func (r *GrafanaRouter) serveAPIGroupList(w http.ResponseWriter, req *http.Reque
 
 	var fallback metav1.APIGroupList
 	if err := r.readRootDiscovery(req, apisPrefix, "application/json", &fallback); err != nil || fallback.Kind != "APIGroupList" {
-		groupList, _ := r.rootDocsFor(req.Context(), v)
-		serveCachedDoc(w, req, groupList)
+		serveCachedDoc(w, req, r.apiGroupListFor(req.Context(), v))
 		return
 	}
 	r.serveMergedAPIGroupList(w, req, fallback, v)
@@ -69,6 +68,9 @@ func (r *GrafanaRouter) serveMergedAPIGroupList(w http.ResponseWriter, req *http
 		}
 	}
 	groups[discoveryGroup] = discoveryAPIGroup
+	for _, b := range r.customAPIBackends(req.Context(), v) {
+		groups[b.Group().Name] = b.Group()
+	}
 	fallback.Groups = make([]metav1.APIGroup, 0, len(groups))
 	for name, group := range groups {
 		if r.visible(req.Context(), v, name) {
@@ -147,6 +149,7 @@ func (r *GrafanaRouter) serveAggregatedDiscovery(w http.ResponseWriter, req *htt
 	for _, f := range fetches {
 		groups[f.name] = f.result
 	}
+	r.customAPIDiscovery(req.Context(), v, groups)
 	groups[discoveryGroup] = discoveryAggregated
 	if r.callerScopedRoot() {
 		w = &privateCacheWriter{ResponseWriter: w}
@@ -254,8 +257,7 @@ func (r *GrafanaRouter) serveOpenAPIIndex(w http.ResponseWriter, req *http.Reque
 	v := r.viewFor(req.Context(), nil)
 	var fallback handler3.OpenAPIV3Discovery
 	if err := r.readRootDiscovery(req, openapiV3Prefix, "application/json", &fallback); err != nil || fallback.Paths == nil {
-		_, index := r.rootDocsFor(req.Context(), v)
-		serveCachedDoc(w, req, index)
+		serveCachedDoc(w, req, r.openAPIIndexFor(req.Context(), v))
 		return
 	}
 	handlers := *r.snapshot.Load()
@@ -277,6 +279,14 @@ func (r *GrafanaRouter) serveOpenAPIIndex(w http.ResponseWriter, req *http.Reque
 			path := "apis/" + gv.GroupVersion
 			fallback.Paths[path] = handler3.OpenAPIV3DiscoveryGroupVersion{
 				ServerRelativeURL: fmt.Sprintf("%s/%s?hash=%s", openapiV3Prefix, path, entry.key),
+			}
+		}
+	}
+	for _, b := range r.customAPIBackends(req.Context(), v) {
+		for _, gv := range b.Group().Versions {
+			path := "apis/" + gv.GroupVersion
+			fallback.Paths[path] = handler3.OpenAPIV3DiscoveryGroupVersion{
+				ServerRelativeURL: fmt.Sprintf("%s/%s?hash=%s", openapiV3Prefix, path, b.Key()),
 			}
 		}
 	}
