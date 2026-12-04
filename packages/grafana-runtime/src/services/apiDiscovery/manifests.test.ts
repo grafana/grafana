@@ -119,6 +119,34 @@ describe('getAppManifests', () => {
     ]);
   });
 
+  it('keeps the declared UI fields of a kind', async () => {
+    const ui = {
+      icon: 'apps',
+      route: '/a/my-app/widgets/{name}',
+      createRoute: '/a/my-app/widgets/new',
+      label: 'widget',
+      labelPlural: 'widgets',
+    };
+    const kind = { kind: 'Widget', resource: 'widgets', scope: 'Namespaced', folderScoped: false };
+    respondWith([
+      {
+        spec: {
+          ...pluginManifest.spec,
+          versions: [
+            {
+              name: 'v1',
+              kinds: [{ ...kind, extensions: { provisioning: { enabled: true }, ui: { ...ui, color: 'red' } } }],
+            },
+          ],
+        },
+      },
+    ]);
+
+    await expect(getAppManifests()).resolves.toEqual([
+      { spec: { ...pluginManifest.spec, versions: [{ name: 'v1', kinds: [{ ...kind, extensions: { ui } }] }] } },
+    ]);
+  });
+
   it('skips a malformed manifest, keeping the rest, and warns about it', async () => {
     respondWith([{ spec: { group: 'broken.grafana.app' } }, dashboardManifest]);
 
@@ -136,6 +164,18 @@ describe('getAppManifests', () => {
     [
       'a plural that is not a string',
       { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', plural: 1 }] },
+    ],
+    [
+      'a resource that is not a string',
+      { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', resource: 1 }] },
+    ],
+    [
+      'a folderScoped that is not a boolean',
+      { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', folderScoped: 'yes' }] },
+    ],
+    [
+      'a UI route that is not a string',
+      { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', extensions: { ui: { route: 1 } } }] },
     ],
   ])('skips a manifest with %s', async (_, version) => {
     respondWith([{ spec: { ...pluginManifest.spec, versions: [version] } }, dashboardManifest]);

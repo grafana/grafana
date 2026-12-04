@@ -95,9 +95,15 @@ export interface KindRegistry {
   readonly coversGroup: (kind: KindInfo, group: string) => boolean;
   /** The kind an object of this API group and Kubernetes kind belongs to, among core and app kinds. */
   readonly findKind: (group: string, kind: string) => KindInfo | undefined;
-  /** The kinds that app plugins add. A kind that Grafana serves itself is never among them. */
+  /**
+   * The kinds of app plugins, from their manifests and their modules. A kind that Grafana serves itself is never among
+   * them.
+   */
   readonly getAppKinds: () => KindInfo[];
-  /** Adds the kinds an app plugin serves. A kind that Grafana serves itself keeps its core row. */
+  /**
+   * Adds the kinds an app plugin serves. A kind that Grafana serves itself keeps its core row, and a kind from an app
+   * manifest keeps its manifest row.
+   */
   readonly addKinds: (kinds: KindInfo[]) => void;
 }
 

@@ -136,6 +136,7 @@ export {
   type APIGroupInfo,
   type AppManifest,
   type AppManifestKind,
+  type AppManifestKindUI,
   type AppManifestSpec,
   type AppManifestVersion,
 } from './services/apiDiscovery/types';
