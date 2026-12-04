@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { render } from 'test/test-utils';
 
 import { type DataSourceInput, type DashboardInput, InputType } from 'app/features/manage-dashboards/types';
@@ -17,7 +17,7 @@ interface CommunityDashboardMappingFormProps {
   constantInputs: DashboardInput[];
   existingMappings: InputMapping[];
   onBack: () => void;
-  onPreview: (mappings: InputMapping[]) => void;
+  onPreview: (mappings: InputMapping[]) => void | Promise<void>;
 }
 
 // Mock the async list hook directly. The real hook resolves on a microtask via
@@ -251,6 +251,24 @@ describe('CommunityDashboardMappingForm', () => {
       await user.click(screen.getByRole('button', { name: /preview dashboard/i }));
 
       expect(mockOnPreview).toHaveBeenCalledWith(existingMappings);
+    });
+
+    it('keeps the preview button busy until the dashboard opens', async () => {
+      let opened!: () => void;
+      const mockOnPreview = jest.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            opened = resolve;
+          })
+      );
+      const { user } = setupForm({ onPreview: mockOnPreview, existingMappings: [createMockExistingMapping()] });
+      const preview = screen.getByRole('button', { name: /preview dashboard/i });
+
+      await user.click(preview);
+
+      expect(preview).toBeDisabled();
+      await act(async () => opened());
+      expect(preview).toBeEnabled();
     });
 
     it('should call onPreview with combined mappings including constants', async () => {

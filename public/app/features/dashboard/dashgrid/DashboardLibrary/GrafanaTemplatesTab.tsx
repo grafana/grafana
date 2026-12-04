@@ -1,6 +1,7 @@
 import { type MutableRefObject, useEffect } from 'react';
 import { useAsync } from 'react-use';
 
+import { type OpenAssistantProps } from '@grafana/assistant';
 import { type DataSourceInstanceListItem, locationUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { getBackendSrv, locationService } from '@grafana/runtime';
@@ -23,6 +24,7 @@ import {
 import { TemplateDashboardInteractions } from './interactions';
 import { type GnetDashboard, type GnetDashboardsResponse, type Link, type TemplateSelectionProps } from './types';
 import { buildOpenTemplateContextItem } from './utils/assistantHelpers';
+import { openTemplateForAssistant } from './utils/openTemplateForAssistant';
 import { getTemplateDashboardUrl } from './utils/templateDashboardHelpers';
 import { filterTemplates } from './utils/templateFilters';
 
@@ -123,16 +125,21 @@ export const GrafanaTemplatesTab = ({
       : TemplateDashboardInteractions.itemClicked(properties);
   };
 
-  const onPreviewDashboardClick = async (dashboard: GnetDashboard, customizeWithAssistant = false) => {
-    trackItemClicked(dashboard, customizeWithAssistant ? 'assistant' : 'view_template');
+  const onPreviewDashboardClick = (dashboard: GnetDashboard) => {
+    trackItemClicked(dashboard, 'view_template');
+    locationService.push(getTemplateDashboardUrl(dashboard, testDataSource, sourceEntryPoint));
+  };
 
+  // Where the Assistant can start from the template, the template's page never opens: the Assistant opens its draft.
+  const customizeWithAssistant = async (dashboard: GnetDashboard, request: OpenAssistantProps) => {
+    trackItemClicked(dashboard, 'assistant');
     const templateUrl = getTemplateDashboardUrl(
       dashboard,
       testDataSource,
       sourceEntryPoint,
-      customizeWithAssistant ? TemplateDashboardSourceEntryPoint.ASSISTANT_BUTTON : undefined
+      TemplateDashboardSourceEntryPoint.ASSISTANT_BUTTON
     );
-    locationService.push(templateUrl);
+    await openTemplateForAssistant(templateUrl, request);
   };
 
   // A new tab keeps the landing, and its prompt, where the person left them.
@@ -204,7 +211,8 @@ export const GrafanaTemplatesTab = ({
             key={dashboard.id}
             title={dashboard.name}
             imageUrl={thumbnailUrl}
-            onClick={(customizeWithAssistant?: boolean) => onPreviewDashboardClick(dashboard, customizeWithAssistant)}
+            onClick={() => onPreviewDashboardClick(dashboard)}
+            onCustomizeWithAssistant={(request) => customizeWithAssistant(dashboard, request)}
             onClose={onClose}
             dashboard={dashboard}
             kind="template_dashboard"
