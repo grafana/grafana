@@ -173,7 +173,29 @@ describe('useBulkActionRepository', () => {
     expect(result.current.repository?.name).toBe('repo-a');
   });
 
-  it('falls back to the root provisioned folder for an item that carries no manager id', async () => {
+  it('finds the repository of an item that carries no manager id through its root provisioned folder', async () => {
+    // A folderless repository: the UID of its root folder is not its name
+    const tree = browseTree(
+      { kind: 'folder', uid: 'top-folder', title: 'top-folder', managedBy: ManagerKind.Repo, managerId: 'repo-a' },
+      [
+        {
+          kind: 'dashboard',
+          uid: 'in-tree',
+          title: 'in-tree',
+          parentUID: 'top-folder',
+          managedBy: ManagerKind.Repo,
+          managerId: 'repo-a',
+        },
+        { kind: 'dashboard', uid: 'no-manager', title: 'no-manager', parentUID: 'top-folder' },
+      ]
+    );
+
+    const { result } = await renderRepository(['in-tree', 'no-manager'], { browseDashboards: tree });
+
+    expect(result.current.repository?.name).toBe('repo-a');
+  });
+
+  it('looks the repository up by the root provisioned folder when that folder carries no manager id either', async () => {
     const tree = browseTree({ kind: 'folder', uid: 'repo-a', title: 'repo-a', managedBy: ManagerKind.Repo }, [
       { kind: 'dashboard', uid: 'in-tree', title: 'in-tree', parentUID: 'repo-a' },
     ]);
@@ -183,11 +205,25 @@ describe('useBulkActionRepository', () => {
     await waitFor(() => expect(result.current.repository?.name).toBe('repo-a'));
   });
 
-  it('follows the folder in view on a folder page, whatever the search rows say', async () => {
-    server.use(folderManagedBy('in-view', 'repo-a'));
+  describe('on a folder page', () => {
+    beforeEach(() => {
+      server.use(folderManagedBy('in-view', 'repo-a'));
+    });
 
-    const { result } = await renderRepository(['b-1'], { folderUid: 'in-view' });
+    it.each([
+      { name: 'selected items that name its repository', dashboards: ['a-1', 'a-2'] },
+      { name: 'a selected item that names no repository', dashboards: ['a-1', 'names-none'] },
+    ])('follows the folder in view for $name', async ({ dashboards }) => {
+      const { result } = await renderRepository(dashboards, { folderUid: 'in-view' });
 
-    await waitFor(() => expect(result.current.repository?.name).toBe('repo-a'));
+      await waitFor(() => expect(result.current.repository?.name).toBe('repo-a'));
+    });
+
+    it('finds no repository when a selected item names another one than the folder in view', async () => {
+      const { result } = await renderRepository(['a-1', 'b-1'], { folderUid: 'in-view' });
+
+      await waitFor(() => expect(result.current.isMissingRepo).toBe(true));
+      expect(result.current.repository).toBeUndefined();
+    });
   });
 });
