@@ -2,7 +2,7 @@ import { css, cx } from '@emotion/css';
 import { memo, type MouseEventHandler, type ReactNode } from 'react';
 import useMeasure from 'react-use/lib/useMeasure';
 
-import { type DisplayValue, type GrafanaTheme2 } from '@grafana/data';
+import { colorManipulator, type DisplayValue, type GrafanaTheme2 } from '@grafana/data';
 import { clearButtonStyles, Stack, useStyles2, useTheme2 } from '@grafana/ui';
 
 import { type StatColors } from '../color/statColors';
@@ -19,6 +19,8 @@ export interface StatLayoutProps {
   className?: string;
   /** Background, stat and label colors. Without it the panel keeps the theme's colors. */
   colors?: Pick<StatColors, 'background' | 'text' | 'label'>;
+  divider?: { left?: boolean; top?: boolean };
+  chartPlacement?: ChartPlacement;
   /** Makes the panel a button, used as the data links menu target. */
   onClick?: MouseEventHandler<HTMLElement>;
   /** Comparison badge: top right on small, below the stat on medium and large. */
@@ -86,13 +88,26 @@ function getChartBox(
 }
 
 export const StatLayout = memo(
-  ({ value, size, format, width, height, className, colors, onClick, comparison, renderChart }: StatLayoutProps) => {
+  ({
+    value,
+    size,
+    format,
+    width,
+    height,
+    className,
+    colors,
+    divider,
+    chartPlacement,
+    onClick,
+    comparison,
+    renderChart,
+  }: StatLayoutProps) => {
     const theme = useTheme2();
     const spec = getTypeSpec(size);
-    const placement = getChartPlacement(size, format);
+    const placement = chartPlacement ?? getChartPlacement(size, format);
     const padding = theme.spacing.gridSize * (size === 'small' ? 1.5 : 2);
     const gap = theme.spacing.gridSize;
-    const styles = useStyles2(getStyles, spec, format, placement, padding, colors);
+    const styles = useStyles2(getStyles, spec, format, placement, padding, colors, divider);
     const [textRef, textSize] = useMeasure<HTMLDivElement>();
 
     const box = getChartBox(placement, size, { width, height }, textSize, padding, gap);
@@ -140,6 +155,7 @@ export const StatLayout = memo(
           className={cx(clearButtonStyles(theme), styles.panel, className)}
           style={{ width, height }}
           data-layout={format}
+          data-divider={getDividerAttribute(divider)}
           onClick={onClick}
         >
           {content}
@@ -148,7 +164,12 @@ export const StatLayout = memo(
     }
 
     return (
-      <div className={cx(styles.panel, className)} style={{ width, height }} data-layout={format}>
+      <div
+        className={cx(styles.panel, className)}
+        style={{ width, height }}
+        data-layout={format}
+        data-divider={getDividerAttribute(divider)}
+      >
         {content}
       </div>
     );
@@ -156,13 +177,29 @@ export const StatLayout = memo(
 );
 StatLayout.displayName = 'StatLayout';
 
+function getDividerAttribute(divider?: { left?: boolean; top?: boolean }) {
+  const sides = [divider?.left && 'left', divider?.top && 'top'].filter(Boolean);
+  return sides.length ? sides.join(' ') : undefined;
+}
+
+function getDividerStyles(theme: GrafanaTheme2, colors?: Pick<StatColors, 'text'>) {
+  return {
+    content: '""',
+    position: 'absolute' as const,
+    zIndex: 2,
+    pointerEvents: 'none' as const,
+    background: colorManipulator.alpha(colors?.text ?? theme.colors.text.primary, 0.16),
+  };
+}
+
 const getStyles = (
   theme: GrafanaTheme2,
   spec: StatTypeSpec,
   format: StatLayoutFormat,
   placement: ChartPlacement,
   padding: number,
-  colors?: Pick<StatColors, 'background' | 'text' | 'label'>
+  colors?: Pick<StatColors, 'background' | 'text' | 'label'>,
+  divider?: { left?: boolean; top?: boolean }
 ) => ({
   panel: css({
     position: 'relative',
@@ -176,6 +213,8 @@ const getStyles = (
     textAlign: 'left',
     color: colors?.text ?? theme.colors.text.primary,
     background: colors?.background,
+    ...(divider?.left && { '&::before': { ...getDividerStyles(theme, colors), left: 0, top: 0, bottom: 0, width: 1 } }),
+    ...(divider?.top && { '&::after': { ...getDividerStyles(theme, colors), left: 0, right: 0, top: 0, height: 1 } }),
   }),
   header: css({
     display: 'flex',
@@ -216,7 +255,7 @@ const getStyles = (
           // Lines up with the text, and sits on the bottom edge of the panel.
           left: padding,
           bottom: 0,
-          zIndex: 0,
+          zIndex: -1,
         }
       : {
           flex: 1,
