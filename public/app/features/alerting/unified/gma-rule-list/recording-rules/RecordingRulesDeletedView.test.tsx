@@ -10,12 +10,11 @@ jest.mock('@grafana/runtime', () => ({
 }));
 
 import { setupMswServer } from '../../mockApi';
-import { confirmRestore } from '../deleted-rules/deletedRulesPageFixture';
+import { confirmClone } from '../deleted-rules/deletedRulesPageFixture';
 import {
   FOLDER_PARENTS_URL,
   TRASH_RECORDING_RULES_URL,
   makeDeletedRecordingRule,
-  mockRuleCreate,
   mockTrashRecordingRules,
 } from '../mocks/handlers';
 
@@ -73,22 +72,11 @@ describe('RecordingRulesDeletedPage (deleted view)', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
-  it('restores the rule and opens it', async () => {
+  it('navigates to the create form when Clone is clicked', async () => {
     mockTrashRecordingRules([makeDeletedRecordingRule()]);
-    mockRuleCreate('recording');
     render(<RecordingRulesDeletedPage />);
-    await confirmRestore('Test Admin');
-    await waitFor(() =>
-      expect(locationService.getLocation().pathname).toBe('/alerting/grafana/deleted-recording-rule-uid/view')
-    );
-  });
-
-  it('shows a conflict when a rule with the same UID exists', async () => {
-    mockTrashRecordingRules([makeDeletedRecordingRule()]);
-    mockRuleCreate('recording', { existingNames: ['deleted-recording-rule-uid'] });
-    render(<RecordingRulesDeletedPage />);
-    await confirmRestore('Test Admin');
-    expect(await screen.findByText(/already exists/i)).toBeInTheDocument();
+    await confirmClone('Test Admin');
+    await waitFor(() => expect(locationService.getLocation().pathname).toBe('/alerting/new/grafana-recording'));
   });
 
   it('shows error state with retry on fetch failure', async () => {

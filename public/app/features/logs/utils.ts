@@ -186,19 +186,27 @@ export const checkLogsSampled = (logRow: LogRowModel): string | undefined => {
     : `${logRow.labels.__adaptive_logs_sampled__}% of logs like this one have been dropped by Adaptive Logs`;
 };
 
+export const checkLogsFromTimeMachine = (logRow: LogRowModel): string | undefined => {
+  if (!logRow.labels.__time_machine__) {
+    return undefined;
+  }
+  return 'This log line was dropped by Adaptive Logs but remains available for a limited time';
+};
+
 export const escapeUnescapedString = (string: string) =>
   string.replace(/\\r\\n|\\n|\\t|\\r/g, (match: string) => (match.slice(1) === 't' ? '\t' : '\n'));
 
+function getDataframeFieldValues(log: LogRowModel): Record<string, string> {
+  return getDataframeFields(log).reduce<Record<string, string>>((acc, field) => {
+    acc[field.keys[0]] = field.values[0];
+    return acc;
+  }, {});
+}
+
 export function logRowsToReadableJson(logs: LogRowModel[], pickFields: string[] = []) {
   return logs.map((log) => {
-    const fields = getDataframeFields(log).reduce<Record<string, string>>((acc, field) => {
-      const key = field.keys[0];
-      acc[key] = field.values[0];
-      return acc;
-    }, {});
-
     let logFields = {
-      ...fields,
+      ...getDataframeFieldValues(log),
       ...log.labels,
     };
 
@@ -347,13 +355,17 @@ export const isLogsVolumeLimited = (dataFrames: DataFrame[]) => {
 };
 
 export const copyText = async (text: string, buttonRef: React.MutableRefObject<Element | null>) => {
-  if (navigator.clipboard && window.isSecureContext) {
-    return navigator.clipboard.writeText(text);
+  // The button can render in another window than this one, such as a Document Picture-in-Picture window. The browser
+  // only lets the focused window write to the clipboard, which is the one the button is in.
+  const buttonDocument = buttonRef.current?.ownerDocument ?? document;
+  const buttonWindow = buttonDocument.defaultView ?? window;
+  if (buttonWindow.navigator.clipboard && buttonWindow.isSecureContext) {
+    return buttonWindow.navigator.clipboard.writeText(text);
   } else {
     // Use a fallback method for browsers/contexts that don't support the Clipboard API.
     // See https://web.dev/async-clipboard/#feature-detection.
     // Use textarea so the user can copy multi-line content.
-    const textarea = document.createElement('textarea');
+    const textarea = buttonDocument.createElement('textarea');
     // Normally we'd append this to the body. However if we're inside a focus manager
     // from react-aria, we can't focus anything outside of the managed area.
     // Instead, let's append it to the button. Then we're guaranteed to be able to focus + copy.
@@ -361,7 +373,7 @@ export const copyText = async (text: string, buttonRef: React.MutableRefObject<E
     textarea.value = text;
     textarea.focus();
     textarea.select();
-    document.execCommand('copy');
+    buttonDocument.execCommand('copy');
     textarea.remove();
   }
 };
@@ -410,8 +422,12 @@ export function getLogLevelInfo(dataFrame: DataFrame, allDataFrames: DataFrame[]
   return { level, valueField, timeField };
 }
 
+/**
+ * Whether `target` is an element of any window. The logs can render in another window than this one, such as a
+ * Document Picture-in-Picture window, whose elements fail this window's `instanceof Element`.
+ */
 export function targetIsElement(target: EventTarget | null): target is Element {
-  return target instanceof Element;
+  return target !== null && 'nodeType' in target && target.nodeType === Node.ELEMENT_NODE;
 }
 
 export function createLogRowsMap() {
@@ -516,13 +532,15 @@ export const downloadLogs = async (
 ) => {
   switch (format) {
     case DownloadFormat.Text:
-      const shouldInjectLogLineBodyField = fields.length > 0 && fields.includes(LOG_LINE_BODY_FIELD_NAME);
-      const rowsForDownload = shouldInjectLogLineBodyField
+      // Selected fields can live in the data frame rather than in labels (e.g. Elasticsearch),
+      // so resolve them the same way the logs panel and JSON export do.
+      const rowsForDownload = fields.length
         ? logRows.map((row) => ({
             ...row,
             labels: {
+              ...getDataframeFieldValues(row),
               ...row.labels,
-              [LOG_LINE_BODY_FIELD_NAME]: row.entry,
+              ...(fields.includes(LOG_LINE_BODY_FIELD_NAME) ? { [LOG_LINE_BODY_FIELD_NAME]: row.entry } : {}),
             },
           }))
         : logRows;

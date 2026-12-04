@@ -88,7 +88,7 @@ func cellIDs(t *testing.T, nb *unstructured.Unstructured) []cell {
 
 func TestIntegrationNotebookCellIDs(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction:    true,

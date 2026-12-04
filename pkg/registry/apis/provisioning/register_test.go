@@ -14,9 +14,11 @@ import (
 
 	"github.com/grafana/grafana/apps/provisioning/pkg/apis/auth"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
+	"github.com/grafana/grafana/apps/provisioning/pkg/loki"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/bootstrap"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -65,8 +67,17 @@ func subresourceAttrsWithVerb(sub, name, ns, verb string) authorizer.Attributes 
 // repositories and authorize intentionally ignore the request verb: repositories is an
 // inspection view (always connections:read) and authorize mutates connection secrets
 // (always connections:write), regardless of the HTTP method used to reach them.
+// A typed nil would stop the in-process operators from falling back to
+// recording job history through the provisioning API.
+func TestHistoryWriter(t *testing.T) {
+	require.Nil(t, (&APIBuilder{}).HistoryWriter())
+
+	history := jobs.NewLokiJobHistory(loki.Config{})
+	require.Same(t, history, (&APIBuilder{jobHistoryLoki: history}).HistoryWriter())
+}
+
 func TestAuthorizeConnectionSubresource(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	const ns, name = "default", "my-connection"
 
 	connReq := func(verb string) func(authlib.CheckRequest) bool {

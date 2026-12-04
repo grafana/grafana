@@ -3,7 +3,7 @@ import { createRef } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from 'test/test-utils';
 
 import { config, setBackendSrv } from '@grafana/runtime';
-import { getCustomSearchHandler, searchRoute } from '@grafana/test-utils/handlers';
+import { getCustomSearchHandler, PROVISIONING_API_BASE, searchRoute } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { folderHandlers, getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
@@ -116,6 +116,46 @@ describe('NestedFolderPicker', () => {
     expect(
       await screen.findByRole('button', { name: `Select folder: ${folderA.item.title} currently selected` })
     ).toBeInTheDocument();
+  });
+
+  it('shows the badge of a selected plugin folder without its lock', async () => {
+    const folder = folderHandlers.buildFolderResource({
+      uid: folderA.item.uid,
+      title: folderA.item.title,
+      managedBy: ManagerKind.Plugin,
+      managerId: 'my-app',
+    });
+    server.use(http.get(folderHandlers.FOLDER_BY_NAME, () => HttpResponse.json(folder)));
+
+    render(<NestedFolderPicker onChange={mockOnChange} value={folderA.item.uid} />);
+
+    const trigger = await screen.findByRole('button', {
+      name: `Select folder: ${folderA.item.title} currently selected`,
+    });
+    expect(within(trigger).getByTestId('icon-exchange-alt')).toBeInTheDocument();
+    expect(within(trigger).queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
+  });
+
+  it('shows the lock of a selected folder in a read-only repository', async () => {
+    config.provisioningEnabled = true;
+    const folder = folderHandlers.buildFolderResource({
+      uid: folderA.item.uid,
+      title: folderA.item.title,
+      managedBy: ManagerKind.Repo,
+      managerId: 'repo-1',
+    });
+    const readOnlyRepository = { name: 'repo-1', title: 'My Repo', type: 'github', target: 'folder', workflows: [] };
+    server.use(
+      http.get(folderHandlers.FOLDER_BY_NAME, () => HttpResponse.json(folder)),
+      http.get(`${PROVISIONING_API_BASE}/settings`, () => HttpResponse.json({ items: [readOnlyRepository] }))
+    );
+
+    render(<NestedFolderPicker onChange={mockOnChange} value={folderA.item.uid} />);
+
+    const trigger = await screen.findByRole('button', {
+      name: `Select folder: ${folderA.item.title} currently selected`,
+    });
+    expect(await within(trigger).findByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
   });
 
   it('is disabled when the viewer has no access to the selected folder', async () => {
@@ -745,10 +785,15 @@ describe('NestedFolderPicker', () => {
       expect(mockOnChange).toHaveBeenCalledWith(folderA_folderA.item.uid, folderA_folderA.item.title);
     });
 
-    it.each<{ name: string; flags: Parameters<typeof setTestFlags>[0]; permission: 'edit' | 'create' }>([
-      { name: 'the feature flag is off', flags: {}, permission: 'create' },
-      { name: 'the picker does not opt in', flags: readOnlyFlags, permission: 'edit' },
-    ])('does not show read only folders when $name', async ({ flags, permission }) => {
+    it.each<{
+      name: string;
+      flags: Parameters<typeof setTestFlags>[0];
+      permission: 'edit' | 'create';
+      sent: 'edit' | 'create';
+    }>([
+      { name: 'the feature flag is off', flags: {}, permission: 'create', sent: 'create' },
+      { name: 'the picker does not opt in', flags: readOnlyFlags, permission: 'edit', sent: 'edit' },
+    ])('does not show read only folders when $name', async ({ flags, permission, sent }) => {
       setTestFlags(flags);
       const requests: URLSearchParams[] = [];
       server.use(
@@ -765,8 +810,9 @@ describe('NestedFolderPicker', () => {
 
       expect(await screen.findByLabelText(folderA.item.title)).toBeInTheDocument();
       expect(screen.queryByRole('img', { name: 'Read only' })).not.toBeInTheDocument();
+      expect(requests.length).toBeGreaterThan(0);
       for (const params of requests) {
-        expect(params.get('permission')).toBe('edit');
+        expect(params.get('permission')).toBe(sent);
         expect(params.has('include')).toBe(false);
       }
     });

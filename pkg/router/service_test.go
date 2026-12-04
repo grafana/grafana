@@ -47,7 +47,7 @@ func TestServiceRunsRouterAndRegistersRoutes(t *testing.T) {
 
 		require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
 		t.Cleanup(func() {
-			require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc))
+			require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc))
 		})
 
 		// Complete initial reconciliation before asking the service to publish readiness.
@@ -127,7 +127,7 @@ func TestServiceMiddlewareServesTheAPITree(t *testing.T) {
 		svc.SetUpstream(&fakeEmbeddedAPIServer{groups: []string{"legacy.grafana.app"}, status: http.StatusNoContent})
 		require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
 		t.Cleanup(func() {
-			require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc))
+			require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc))
 		})
 
 		// Finish initial route reconciliation before sending middleware requests.

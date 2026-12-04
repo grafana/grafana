@@ -193,7 +193,7 @@ func TestTeamK8sService_CreateTeam(t *testing.T) {
 
 			var ctx context.Context
 			if tt.noReqContext {
-				ctx = context.Background()
+				ctx = t.Context()
 			} else {
 				ctx = contextWithReqContext()
 			}
@@ -428,7 +428,7 @@ func TestTeamK8sService_GetTeamByID(t *testing.T) {
 
 			var ctx context.Context
 			if tt.noReqContext {
-				ctx = context.Background()
+				ctx = t.Context()
 			} else {
 				ctx = contextWithReqContext()
 			}
@@ -780,7 +780,7 @@ func TestTeamK8sService_UpdateTeam(t *testing.T) {
 
 			var ctx context.Context
 			if tt.noReqContext {
-				ctx = context.Background()
+				ctx = t.Context()
 			} else {
 				ctx = contextWithReqContext()
 			}
@@ -1158,7 +1158,7 @@ func TestTeamK8sService_SearchTeams(t *testing.T) {
 
 			var ctx context.Context
 			if tt.noReqContext {
-				ctx = context.Background()
+				ctx = t.Context()
 			} else {
 				ctx = contextWithReqContext()
 			}
@@ -1527,7 +1527,7 @@ func TestTeamK8sService_DeleteTeam(t *testing.T) {
 
 			var ctx context.Context
 			if tt.noReqContext {
-				ctx = context.Background()
+				ctx = t.Context()
 			} else {
 				ctx = contextWithReqContext()
 			}
@@ -1673,7 +1673,7 @@ func TestTeamK8sService_GetTeamsByUser(t *testing.T) {
 
 			var ctx context.Context
 			if tt.noReqContext {
-				ctx = context.Background()
+				ctx = t.Context()
 			} else {
 				ctx = contextWithReqContext()
 			}
@@ -1782,7 +1782,7 @@ func TestTeamK8sService_GetTeamIDsByUser(t *testing.T) {
 
 			var ctx context.Context
 			if tt.noReqContext {
-				ctx = context.Background()
+				ctx = t.Context()
 			} else {
 				ctx = contextWithReqContext()
 			}
@@ -2716,7 +2716,7 @@ func TestTeamK8sService_GetTeamMembers(t *testing.T) {
 
 			var ctx context.Context
 			if tt.noReqContext {
-				ctx = context.Background()
+				ctx = t.Context()
 			} else {
 				ctx = contextWithReqContext()
 			}
