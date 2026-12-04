@@ -324,6 +324,8 @@ export function NestedFolderPicker({
   const selectedRootItem =
     rootFolderItem?.item.kind === 'folder' && value === rootFolderItem.item.uid ? rootFolderItem.item : undefined;
   const selectedFolder = selectedRootItem ?? getSelectedFolderResult.data;
+  // A fetched folder has no kind, which FolderRepo needs to recognize a plugin's folder
+  const selectedFolderItem = useMemo(() => selectedFolder && { ...selectedFolder, kind: 'folder' }, [selectedFolder]);
   const label =
     selectedFolder?.title || (value === '' ? t('browse-dashboards.folder-picker.root-title', 'Dashboards') : undefined);
 
@@ -331,17 +333,7 @@ export function NestedFolderPicker({
   const labelComponent = label ? (
     <Stack alignItems={'center'}>
       <Text truncate>{label}</Text>
-      <FolderRepo
-        // A plugin's managerAllowsEdits doesn't restrict saving into its folders, so the trigger never shows its lock.
-        folder={
-          selectedFolder && {
-            kind: 'folder',
-            managedBy: selectedFolder.managedBy,
-            managerId: selectedFolder.managerId,
-          }
-        }
-        canEdit={permission !== 'view'}
-      />
+      <FolderRepo folder={selectedFolderItem} canEdit={permission !== 'view'} showPluginLock={false} />
     </Stack>
   ) : (
     ''

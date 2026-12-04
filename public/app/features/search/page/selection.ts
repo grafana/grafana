@@ -1,6 +1,17 @@
+import { type DashboardQueryResult } from '../service/types';
+
 // Using '*' for uid will return true if anything is selected
-export type SelectionChecker = (kind: string, uid: string) => boolean;
-export type SelectionToggle = (kind: string, uid: string) => void;
+type SelectionChecker = (kind: string, uid: string) => boolean;
+type SelectionToggle = (kind: string, uid: string) => void;
+
+/** Lets the user select rows of a search results table. */
+export interface SearchResultsSelection {
+  isSelected: SelectionChecker;
+  toggle: SelectionToggle;
+  clear: () => void;
+  /** Why an item can't be selected; its checkbox is disabled with this tooltip. Undefined when it can. */
+  disabledReason?: (item: DashboardQueryResult) => string | undefined;
+}
 
 export interface SearchSelection {
   // Check if an item is selected
