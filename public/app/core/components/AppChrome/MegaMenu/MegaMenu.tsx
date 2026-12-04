@@ -321,14 +321,15 @@ export const MegaMenu = memo(
           {utilityRowsFollowSection && (
             <>
               <hr className={styles.dividerLine} />
-              <div className={styles.footer}>
+              <div className={styles.utilityRows}>
                 <MegaMenuUtilityFooter />
               </div>
             </>
           )}
           {sectionShown && (
-            <div className={styles.menuAction}>
-              <hr className={cx(styles.dividerLine, styles.menuActionDivider)} />
+            <div className={cx(styles.menuAction, utilityRowsFollowSection && styles.menuActionAfterRows)}>
+              {/* The rows above already end in space, so no divider between them and the action */}
+              {!utilityRowsFollowSection && <hr className={cx(styles.dividerLine, styles.menuActionDivider)} />}
               <div>
                 <MegaMenuExtensionPoint />
               </div>
@@ -411,6 +412,15 @@ const getStyles = (theme: GrafanaTheme2, visualRefreshEnabled: boolean) => {
           marginTop: 0,
         },
       },
+    }),
+    // Rows of the top nav above the action, with no divider between them
+    menuActionAfterRows: css({
+      paddingTop: theme.spacing(1),
+    }),
+    // The top nav rows below a plugin section, tight under its divider
+    utilityRows: css({
+      flexShrink: 0,
+      padding: theme.spacing(0, 2),
     }),
     // The section above already leaves room below its last row.
     menuActionDivider: css({
