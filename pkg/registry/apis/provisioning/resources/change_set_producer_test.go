@@ -356,24 +356,43 @@ func TestChangeSetProducer_Folders(t *testing.T) {
 		}, cs, err)
 	})
 
-	t.Run("an update of a folder that the branch holds at another path is an update in its stored parent", func(t *testing.T) {
+	t.Run("an update of a folder that the configured branch holds at another path is a folder conflict", func(t *testing.T) {
 		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "other/", "other/team/")
 		tt.repo.files["other/team/_folder.json"] = folderMetadata("stable-team")
 		storeFolder(t, tt, "stable-team", "team/", "")
 
-		cs, err := tt.producer().UpdateFolder(t.Context(), "other/team/")
+		_, err := tt.producer().UpdateFolder(t.Context(), "other/team/")
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+	})
+
+	t.Run("an update on another branch of a folder that the configured branch holds at another path is an update in its stored parent", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "other/", "other/team/")
+		tt.repo.files["other/team/_folder.json"] = folderMetadata("stable-team")
+		storeFolder(t, tt, "stable-team", "team/", "")
+
+		cs, err := tt.producerOn("feat", nil).UpdateFolder(t.Context(), "other/team/")
 		requireChanges(t, []authz.Change{
 			{ID: "folder:other/team/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-team", Path: "other/team/", From: at(observedAt("")), To: at(observedAt(""))},
 		}, cs, err)
 	})
 
-	t.Run("an update of a folder that the branch holds in another parent is an update in its stored parent", func(t *testing.T) {
+	t.Run("an update of a folder that the configured branch holds in another parent is a folder conflict", func(t *testing.T) {
 		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "other/", "other/team/")
 		tt.synced(t, otherUID, "other/")
 		tt.repo.files["other/team/_folder.json"] = folderMetadata("stable-team")
 		storeFolder(t, tt, "stable-team", "other/team/", "")
 
-		cs, err := tt.producer().UpdateFolder(t.Context(), "other/team/")
+		_, err := tt.producer().UpdateFolder(t.Context(), "other/team/")
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+	})
+
+	t.Run("an update on another branch of a folder that the configured branch holds in another parent is an update in its stored parent", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "other/", "other/team/")
+		tt.synced(t, otherUID, "other/")
+		tt.repo.files["other/team/_folder.json"] = folderMetadata("stable-team")
+		storeFolder(t, tt, "stable-team", "other/team/", "")
+
+		cs, err := tt.producerOn("feat", nil).UpdateFolder(t.Context(), "other/team/")
 		requireChanges(t, []authz.Change{
 			{ID: "folder:other/team/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-team", Path: "other/team/", From: at(observedAt("")), To: at(observedAt(""))},
 		}, cs, err)
@@ -612,29 +631,73 @@ func TestChangeSetProducer_ConfiguredBranchAhead(t *testing.T) {
 		return tt
 	}
 
-	t.Run("an update of the folder is an update in its stored parent", func(t *testing.T) {
-		for _, ref := range []string{"", "feat"} {
-			tt := setup(t)
-			cs, err := tt.producerOn(ref, nil).UpdateFolder(t.Context(), "b/x/")
-			requireChanges(t, []authz.Change{
-				{ID: "folder:b/x/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-x", Path: "b/x/", From: at(observedAt("")), To: at(observedAt(""))},
-			}, cs, err)
-		}
+	t.Run("a write to the configured branch is a folder conflict", func(t *testing.T) {
+		tt := setup(t)
+		_, err := tt.producer().UpdateFolder(t.Context(), "b/x/")
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+		_, err = tt.producer().WriteFile(t.Context(), "b/x/new.json", dashboardFile("new"))
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+		_, err = tt.producer().MoveFile(t.Context(), "d.json", "b/x/d.json", nil)
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
 	})
 
-	t.Run("a dashboard in the directory is created in the stored folder", func(t *testing.T) {
+	t.Run("an update on another branch is an update in its stored parent", func(t *testing.T) {
 		tt := setup(t)
-		cs, err := tt.producer().WriteFile(t.Context(), "b/x/new.json", dashboardFile("new"))
+		cs, err := tt.producerOn("feat", nil).UpdateFolder(t.Context(), "b/x/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:b/x/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-x", Path: "b/x/", From: at(observedAt("")), To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("a dashboard on another branch is created in the stored folder", func(t *testing.T) {
+		tt := setup(t)
+		cs, err := tt.producerOn("feat", nil).WriteFile(t.Context(), "b/x/new.json", dashboardFile("new"))
 		requireChanges(t, []authz.Change{
 			{ID: "write:b/x/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "b/x/new.json", To: at(observedAt("stable-x"))},
 		}, cs, err)
 	})
 
-	t.Run("a move into the directory moves the dashboard to the stored folder", func(t *testing.T) {
+	t.Run("a move on another branch moves the dashboard to the stored folder", func(t *testing.T) {
 		tt := setup(t)
-		cs, err := tt.producer().MoveFile(t.Context(), "d.json", "b/x/d.json", nil)
+		cs, err := tt.producerOn("feat", nil).MoveFile(t.Context(), "d.json", "b/x/d.json", nil)
 		requireChanges(t, []authz.Change{
 			{ID: "write:b/x/d.json", Action: authz.ActionUpdate, Resource: dashboardGR, Name: "d", Path: "b/x/d.json", From: at(observedAt("")), To: at(observedAt("stable-x"))},
+		}, cs, err)
+	})
+}
+
+// The configured branch holds team/ with a UID that names another
+// repository's folder.
+func TestChangeSetProducer_ForeignFolder(t *testing.T) {
+	setup := func(t *testing.T) *producerTest {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.repo.files["team/_folder.json"] = folderMetadata("foreign")
+		tt.folders.folders["foreign"] = folderManagedBy(t, "foreign", "team/", &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "other-repo"})
+		return tt
+	}
+
+	t.Run("a write to the configured branch is a folder conflict", func(t *testing.T) {
+		tt := setup(t)
+		_, err := tt.producer().WriteFile(t.Context(), "team/new.json", dashboardFile("new"))
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+		_, err = tt.producer().UpdateFolder(t.Context(), "team/")
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+	})
+
+	t.Run("a write to another branch creates the directory's folder at the nearest folder", func(t *testing.T) {
+		tt := setup(t)
+		cs, err := tt.producerOn("feat", nil).WriteFile(t.Context(), "team/new.json", dashboardFile("new"))
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: "foreign", Path: "team/", To: at(observedAt(""))},
+			{ID: "write:team/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "team/new.json", To: at(inAncestor(""))},
+		}, cs, err)
+	})
+
+	t.Run("an update on another branch creates the directory's folder", func(t *testing.T) {
+		tt := setup(t)
+		cs, err := tt.producerOn("feat", nil).UpdateFolder(t.Context(), "team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: "foreign", Path: "team/", To: at(observedAt(""))},
 		}, cs, err)
 	})
 }
