@@ -6,14 +6,11 @@ package foldercontroller
 import (
 	"context"
 
-	claims "github.com/grafana/authlib/types"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/prometheus/client_golang/prometheus"
-	"google.golang.org/grpc"
 	clientrest "k8s.io/client-go/rest"
 
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -26,7 +23,6 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 // ServiceName is the module name of [Service].
@@ -65,24 +61,10 @@ func ProvideService(
 		return restConfigProvider.GetRestConfig(ctx)
 	}
 	op := folder.NewInProcess(folder.InProcessDeps{
-		Search:   serviceIdentitySearch{unified},
+		Search:   unified,
 		Keys:     keysapi.NewGRPCLister(unified, foldersv1.FolderResourceInfo.GroupVersionResource()),
 		LegacyDB: legacysql.NewDatabaseProvider(sqlStore),
 	})
 	op.Name = ServiceName
 	return &Service{Service: inprocess.New(op, cfg, registry, awaitStart, opts)}
-}
-
-// serviceIdentitySearch runs searches as the namespace's service identity. The server's client
-// takes no token the way the standalone one does, and a call with no identity finds nothing.
-type serviceIdentitySearch struct {
-	resourcepb.ResourceIndexClient
-}
-
-func (s serviceIdentitySearch) Search(ctx context.Context, in *resourcepb.ResourceSearchRequest, opts ...grpc.CallOption) (*resourcepb.ResourceSearchResponse, error) {
-	ns, err := claims.ParseNamespace(in.GetOptions().GetKey().GetNamespace())
-	if err != nil {
-		return nil, err
-	}
-	return s.ResourceIndexClient.Search(identity.WithServiceIdentityContext(ctx, ns.OrgID), in, opts...)
 }
