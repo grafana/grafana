@@ -182,6 +182,28 @@ For example, the following HTML shows a card with the theme's background, border
 The variable works in Markdown and HTML modes, and in the output of Handlebars templates.
 For example, use `{{#if}}` to choose a success or error color for each row.
 
+## Content size limits
+
+To keep large content from slowing down or freezing the dashboard, Grafana limits how much content a text visualization renders at once:
+
+- **Characters**: In Markdown and HTML modes, a text visualization renders up to 100,000 characters. Grafana counts the content after it replaces variables and runs Handlebars templates, so the limit applies to the output, not only to what you enter in the editor. Code mode doesn't have this limit.
+- **Rows**: A single render uses up to 1,000 rows of query data. To show more rows, set **Render mode** to **Per row** and use [pagination](#page-size).
+
+When the content goes over a limit, Grafana drops the rest and shows a **Content truncated** badge on the panel and in the panel editor.
+
+### Embedded images
+
+The character limit includes images that you embed in the content as base64-encoded `data:` URIs.
+Base64 encoding makes an image about a third larger than its file, so an image over about 73 KB is longer than 100,000 characters on its own.
+When Grafana cuts the content, it cuts the image data too, and the image doesn't appear.
+
+For example, a 1 MB PNG logo becomes about 1.4 million characters of base64 data, which is far over the limit.
+
+To show a large image, use one of the following options:
+
+- **Compress the image**: Convert it to a compressed format such as JPEG or WebP, or reduce its dimensions, until the encoded image fits within the limit along with the rest of the content.
+- **Host the image externally**: Upload the image to a web server or object storage and reference it by URL, for example `<img src="https://example.com/logo.png" alt="Company logo">`. When the visualization has query data, you must allow the image source before it loads. For more information, refer to [Review blocked resources](#review-blocked-resources).
+
 ## Security and external content
 
 When a text visualization has query data, Grafana renders its content in an isolated frame.
