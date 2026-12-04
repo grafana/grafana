@@ -548,7 +548,27 @@ func (service *AlertRuleService) DeleteRuleGroups(ctx context.Context, user iden
 	})
 }
 
-func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Requester, group models.AlertRuleGroup) (*ngrulesvc.GroupDelta, map[*models.AlertRule]int, error) {
+// requestPositions maps submitted rules to their position in the request.
+type requestPositions struct {
+	byUID  map[string]int
+	byRule map[*models.AlertRule]int
+}
+
+// of returns the request position of a rule, or -1 if the request did not contain it.
+func (p *requestPositions) of(rule *models.AlertRule) int {
+	if p == nil {
+		return -1
+	}
+	if i, ok := p.byUID[rule.UID]; ok && rule.UID != "" {
+		return i
+	}
+	if i, ok := p.byRule[rule]; ok {
+		return i
+	}
+	return -1
+}
+
+func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Requester, group models.AlertRuleGroup) (*ngrulesvc.GroupDelta, *requestPositions, error) {
 	// If the provided request did not provide the rules list at all, treat it as though it does not wish to change rules.
 	// This is done for backwards compatibility. Requests which specify only the interval must update only the interval.
 	if group.Rules == nil {
@@ -580,14 +600,20 @@ func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Re
 	}
 	rules := make([]*models.AlertRuleWithOptionals, 0, len(group.Rules))
 	// Where each submitted rule sits in the request, for reporting rejections.
-	positions := make(map[*models.AlertRule]int, len(group.Rules))
+	positions := &requestPositions{
+		byUID:  make(map[string]int, len(group.Rules)),
+		byRule: make(map[*models.AlertRule]int, len(group.Rules)),
+	}
 	group = *syncGroupRuleFields(&group, user.GetOrgID())
 	for i := range group.Rules {
 		if err := group.Rules[i].SetDashboardAndPanelFromAnnotations(); err != nil {
 			return nil, nil, err
 		}
 		rules = append(rules, &models.AlertRuleWithOptionals{AlertRule: group.Rules[i], HasPause: true})
-		positions[&rules[len(rules)-1].AlertRule] = i
+		positions.byRule[&rules[len(rules)-1].AlertRule] = i
+		if group.Rules[i].UID != "" {
+			positions.byUID[group.Rules[i].UID] = i
+		}
 	}
 	delta, err := service.ruleStore.CalculateChanges(ctx, key, rules)
 	if err != nil {
@@ -598,7 +624,7 @@ func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Re
 	return ngrulesvc.UpdateCalculatedRuleFields(delta), positions, nil
 }
 
-func (service *AlertRuleService) persistDelta(ctx context.Context, user identity.Requester, delta *ngrulesvc.GroupDelta, positions map[*models.AlertRule]int, manager utils.ManagerProperties, versionMessage string) error {
+func (service *AlertRuleService) persistDelta(ctx context.Context, user identity.Requester, delta *ngrulesvc.GroupDelta, positions *requestPositions, manager utils.ManagerProperties, versionMessage string) error {
 	// Group replace does not flow through CreateAlertRule/UpdateAlertRule.
 	mutated := make([]*models.AlertRule, 0, len(delta.New)+len(delta.Update))
 	mutated = append(mutated, delta.New...)
@@ -610,11 +636,7 @@ func (service *AlertRuleService) persistDelta(ctx context.Context, user identity
 		if errors.As(err, &rejection) {
 			// The validator indexes the rules as it got them, which is not the request order.
 			for i, detail := range rejection.Details {
-				position, ok := positions[mutated[detail.Index]]
-				if !ok {
-					position = -1
-				}
-				rejection.Details[i].Index = position
+				rejection.Details[i].Index = positions.of(mutated[detail.Index])
 			}
 		}
 		return err
