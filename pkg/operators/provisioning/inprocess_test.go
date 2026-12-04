@@ -261,33 +261,6 @@ func TestConnectionControllerSDKBusPilot(t *testing.T) {
 				require.Equal(t, "connection", <-api.read)
 				require.Empty(t, api.listed, "the live event did not need another LIST")
 
-				families, err := reg.Gather()
-				require.NoError(t, err)
-				gauges := map[string]float64{}
-				var projection string
-				for _, family := range families {
-					switch family.GetName() {
-					case "grafana_provisioning_informer_list_identity_projections_total":
-						for _, sample := range family.GetMetric() {
-							if sample.GetCounter().GetValue() > 0 {
-								for _, label := range sample.GetLabel() {
-									if label.GetName() == "projection" {
-										projection = label.GetValue()
-									}
-								}
-							}
-						}
-					case "grafana_provisioning_informer_bus_ready_subscriptions":
-						gauges[family.GetName()] = family.GetMetric()[0].GetGauge().GetValue()
-					case "grafana_provisioning_informer_event_delivery_latency_seconds":
-						gauges[family.GetName()] = float64(family.GetMetric()[0].GetHistogram().GetSampleCount())
-					}
-				}
-				require.Equal(t, tc.projection, projection)
-				require.Equal(t, map[string]float64{
-					"grafana_provisioning_informer_bus_ready_subscriptions":        1,
-					"grafana_provisioning_informer_event_delivery_latency_seconds": 1,
-				}, gauges)
 				if tc.projection == "keys" {
 					// The SDK jitters the scheduled LIST by up to ten percent.
 					time.Sleep(resync + resync/10)

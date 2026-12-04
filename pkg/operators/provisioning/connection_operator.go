@@ -6,12 +6,10 @@ import (
 	"fmt"
 	"iter"
 	"strconv"
-	"time"
 
 	"github.com/open-feature/go-sdk/openfeature"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/grafana/grafana-app-sdk/metrics"
 	"github.com/grafana/grafana-app-sdk/operator"
 	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/grafana/grafana-app-sdk/resourcebus"
@@ -23,7 +21,6 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	unifiedresource "github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcewatch/natsbus"
 )
 
@@ -91,25 +88,6 @@ func runConnectionController(ctx context.Context, r *ProvisioningRunner, ready f
 }
 
 func runSDKConnectionController(ctx context.Context, r *ProvisioningRunner, deps controller.ConnectionControllerDeps, bus resourcebus.Subscriber, ready func()) error {
-	eventMetrics := metrics.NewInformerEventMetrics(metrics.InformerEventMetricsConfig{
-		MetricsConfig: metrics.Config{
-			Namespace:                      "grafana_provisioning",
-			NativeHistogramBucketFactor:    1.1,
-			NativeHistogramMaxBucketNumber: 160,
-		},
-		ResourceVersionTime: func(version string) time.Time {
-			rv, err := strconv.ParseInt(version, 10, 64)
-			if err != nil || rv <= 0 {
-				return time.Time{}
-			}
-			return unifiedresource.ResourceVersionTime(rv)
-		},
-	})
-	for _, collector := range eventMetrics.PrometheusCollectors() {
-		if err := r.Registerer.Register(collector); err != nil {
-			return fmt.Errorf("register SDK connection informer metrics: %w", err)
-		}
-	}
 	group := resourcebus.Group{
 		Name:     informer.QueueGroup,
 		Delivery: resourcebus.GroupDeliveryRoundRobin,
@@ -120,7 +98,6 @@ func runSDKConnectionController(ctx context.Context, r *ProvisioningRunner, deps
 	})
 	config := runner.NewSDKAppConfig(*r.provisioningRESTCfg, recovery)
 
-	ctx = metrics.WithInformerEventMetrics(ctx, eventMetrics)
 	return controller.RunConnectionApp(ctx, deps, config, r.Options.Workers, ready)
 }
 
