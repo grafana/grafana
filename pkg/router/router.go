@@ -91,6 +91,8 @@ type GrafanaRouter struct {
 	// not only a Grafana admin: [router] status_open_to_admin, on by default
 	// in development.
 	statusOpenToAdmin bool
+	// podName is what the status reports as the pod. Empty outside Kubernetes.
+	podName string
 
 	// served is the desired-state map, keyed by group: the groups actually
 	// installed into the last reconcile's snapshot. Owned by reconcile (single
