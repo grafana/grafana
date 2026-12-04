@@ -16,6 +16,11 @@ import (
 )
 
 func TestCustomAPITokenPermissions(t *testing.T) {
+	testCustomAPITokenPermissions(t, "inventory.stacks-1.x.grafana.app")
+}
+
+func testCustomAPITokenPermissions(t *testing.T, permissionGroup string) {
+	t.Helper()
 	const group = "inventory.stacks-1.x.grafana.app"
 	const widgets = "/apis/" + group + "/v0alpha1/namespaces/stacks-1/widgets"
 	for _, tc := range []struct {
@@ -25,17 +30,17 @@ func TestCustomAPITokenPermissions(t *testing.T) {
 	}{
 		{name: "no delegated grant", method: http.MethodPost, path: widgets, role: types.RoleEditor},
 		{name: "unrelated grant", method: http.MethodPost, path: widgets, permission: "dashboard.grafana.app:*", role: types.RoleEditor},
-		{name: "read cannot create", method: http.MethodPost, path: widgets, permission: group + "/widgets:get", role: types.RoleEditor},
-		{name: "direct grant cannot delegate", method: http.MethodPost, path: widgets, permission: group + ":*", role: types.RoleEditor, direct: true},
-		{name: "wrong resource", method: http.MethodPost, path: widgets, permission: "*.*.x.grafana.app/secrets:*", role: types.RoleEditor},
-		{name: "exact grant", method: http.MethodPost, path: widgets, permission: group + "/widgets:create", role: types.RoleEditor, allowed: true},
-		{name: "wildcard grant", method: http.MethodPost, path: widgets, permission: "*.*.x.grafana.app:*", role: types.RoleEditor, allowed: true},
-		{name: "viewer cannot write", method: http.MethodPost, path: widgets, permission: "*.*.x.grafana.app:*", role: types.RoleViewer},
-		{name: "user without role", method: http.MethodGet, path: widgets, permission: "*.*.x.grafana.app:*", role: types.RoleNone},
-		{name: "list maps to get", method: http.MethodGet, path: widgets, permission: "*.*.x.grafana.app/widgets:get", role: types.RoleViewer, allowed: true},
-		{name: "watch maps to get", method: http.MethodGet, path: widgets + "?watch=true", permission: "*.*.x.grafana.app/widgets:get", role: types.RoleViewer, allowed: true},
-		{name: "patch maps to update", method: http.MethodPatch, path: widgets + "/first", permission: "*.*.x.grafana.app/widgets:update", role: types.RoleEditor, allowed: true},
-		{name: "delete collection maps to delete", method: http.MethodDelete, path: widgets, permission: "*.*.x.grafana.app/widgets:delete", role: types.RoleEditor, allowed: true},
+		{name: "read cannot create", method: http.MethodPost, path: widgets, permission: permissionGroup + "/widgets:get", role: types.RoleEditor},
+		{name: "direct grant cannot delegate", method: http.MethodPost, path: widgets, permission: permissionGroup + ":*", role: types.RoleEditor, direct: true},
+		{name: "wrong resource", method: http.MethodPost, path: widgets, permission: permissionGroup + "/secrets:*", role: types.RoleEditor},
+		{name: "resource grant", method: http.MethodPost, path: widgets, permission: permissionGroup + "/widgets:create", role: types.RoleEditor, allowed: true},
+		{name: "group grant", method: http.MethodPost, path: widgets, permission: permissionGroup + ":*", role: types.RoleEditor, allowed: true},
+		{name: "viewer cannot write", method: http.MethodPost, path: widgets, permission: permissionGroup + ":*", role: types.RoleViewer},
+		{name: "user without role", method: http.MethodGet, path: widgets, permission: permissionGroup + ":*", role: types.RoleNone},
+		{name: "list maps to get", method: http.MethodGet, path: widgets, permission: permissionGroup + "/widgets:get", role: types.RoleViewer, allowed: true},
+		{name: "watch maps to get", method: http.MethodGet, path: widgets + "?watch=true", permission: permissionGroup + "/widgets:get", role: types.RoleViewer, allowed: true},
+		{name: "patch maps to update", method: http.MethodPatch, path: widgets + "/first", permission: permissionGroup + "/widgets:update", role: types.RoleEditor, allowed: true},
+		{name: "delete collection maps to delete", method: http.MethodDelete, path: widgets, permission: permissionGroup + "/widgets:delete", role: types.RoleEditor, allowed: true},
 		{name: "session caller", method: http.MethodPost, path: widgets, role: types.RoleEditor, tokenless: true, allowed: true},
 		{name: "session viewer cannot write", method: http.MethodPost, path: widgets, role: types.RoleViewer, tokenless: true},
 	} {
