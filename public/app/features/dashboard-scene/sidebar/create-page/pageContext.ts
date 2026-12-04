@@ -4,6 +4,7 @@ import {
   isAdHocVariable,
   SceneGridRow,
   sceneGraph,
+  SceneVariableSet,
   type SceneObject,
   type SceneObjectUrlValues,
   type SceneVariable,
@@ -94,8 +95,31 @@ function toPagePanel({ panel, id, key, title, sections }: PagePanelEntry): Dashb
     title,
     type: panel.state.pluginId,
     section: sections.length > 0 ? sections.map((section) => section.title).join(SECTION_SEPARATOR) : undefined,
+    variables: getSectionVariableValues(panel),
     definition: vizPanelToPanel(panel),
   };
+}
+
+/** The variables the panel's rows and tabs define. The closest set wins, as it does when the panel interpolates. */
+function getSectionVariableValues(panel: VizPanel): DashboardPagePanel['variables'] {
+  const variables: SceneVariable[] = [];
+  const seen = new Set<string>();
+  const root = panel.getRoot();
+
+  for (let parent: SceneObject | undefined = panel.parent; parent && parent !== root; parent = parent.parent) {
+    const set = parent.state.$variables;
+    if (!(set instanceof SceneVariableSet)) {
+      continue;
+    }
+    for (const variable of set.state.variables) {
+      if (!seen.has(variable.state.name)) {
+        seen.add(variable.state.name);
+        variables.push(variable);
+      }
+    }
+  }
+
+  return variables.length > 0 ? readVariableValues(variables) : undefined;
 }
 
 function getSections(panel: VizPanel): PageSection[] {
@@ -147,9 +171,13 @@ function toRawTime(time: string | DateTime): string {
 }
 
 function getVariableValues(dashboard: DashboardScene): Record<string, string | string[]> {
+  return readVariableValues(sceneGraph.getVariables(dashboard)?.state.variables ?? []);
+}
+
+function readVariableValues(variables: SceneVariable[]): Record<string, string | string[]> {
   const values: Record<string, string | string[]> = {};
 
-  for (const variable of sceneGraph.getVariables(dashboard)?.state.variables ?? []) {
+  for (const variable of variables) {
     if (isAdHocVariable(variable)) {
       values[variable.state.name] = variable.state.filters.map(
         ({ key, operator, value, values: multiValues }) => `${key} ${operator} ${multiValues?.join(', ') ?? value}`
@@ -168,15 +196,19 @@ function getVariableValues(dashboard: DashboardScene): Record<string, string | s
   return values;
 }
 
-// The variables write their own URL values, so a filter keeps the key|operator|value form the link restores it from.
-// Only the time range and the variables are kept: the rest describes the editor, not the view.
+// The scene writes its own URL values, so a filter keeps the key|operator|value form the link restores it from. The
+// link keeps what describes the view: the time range, auto-refresh, the variables and the open tab of every tabs
+// layout, nested ones included. The rest, such as editview or inspect, describes the editor.
 function getViewParams(dashboard: DashboardScene): SceneObjectUrlValues {
-  return Object.fromEntries(
-    Object.entries(getUrlState(dashboard)).filter(
-      ([key]) => key === 'from' || key === 'to' || key === 'timezone' || key.startsWith('var-')
-    )
-  );
+  return Object.fromEntries(Object.entries(getUrlState(dashboard)).filter(([key]) => isViewParam(key)));
 }
+
+function isViewParam(key: string): boolean {
+  return VIEW_PARAMS.has(key) || key.startsWith('var-') || key === TABS_URL_KEY || key.endsWith(`-${TABS_URL_KEY}`);
+}
+
+const VIEW_PARAMS = new Set(['from', 'to', 'timezone', 'refresh']);
+const TABS_URL_KEY = 'dtab';
 
 function toText(variable: SceneVariable, value: unknown): string {
   // A custom value object carries its own formatting, which only the variable knows how to print.

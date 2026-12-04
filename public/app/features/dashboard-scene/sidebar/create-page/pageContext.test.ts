@@ -1,7 +1,15 @@
 import { getPanelPlugin } from '@grafana/data/test';
 import { config, setPluginImportUtils } from '@grafana/runtime';
-import { AdHocFiltersVariable, CustomVariable, SceneTimeRange, SceneVariableSet, VizPanel } from '@grafana/scenes';
+import {
+  AdHocFiltersVariable,
+  CustomVariable,
+  SceneRefreshPicker,
+  SceneTimeRange,
+  SceneVariableSet,
+  VizPanel,
+} from '@grafana/scenes';
 
+import { DashboardControls } from '../../scene/DashboardControls';
 import { DashboardScene } from '../../scene/DashboardScene';
 import { AutoGridItem } from '../../scene/layout-auto-grid/AutoGridItem';
 import { AutoGridLayout } from '../../scene/layout-auto-grid/AutoGridLayout';
@@ -166,6 +174,65 @@ describe('buildDashboardPageSource', () => {
       'region|=|eu-west',
       'status|=__gfp__|500|503',
     ]);
+  });
+
+  it('gives each panel the variables its rows and tabs define, the closest winning', () => {
+    const custom = (name: string, value: string) => new CustomVariable({ name, query: value, value, text: value });
+    const inRow = new VizPanel({ key: 'panel-1', title: 'Pod CPU', pluginId: 'timeseries' });
+    const inOtherTab = new VizPanel({ key: 'panel-2', title: 'Logs', pluginId: 'logs' });
+    const dashboard = new DashboardScene({
+      uid: 'dash-uid',
+      $variables: new SceneVariableSet({ variables: [custom('pod', 'dashboard-pod')] }),
+      body: new TabsLayoutManager({
+        tabs: [
+          new TabItem({
+            key: 'tab-pods',
+            title: 'Pods',
+            $variables: new SceneVariableSet({ variables: [custom('region', 'eu-west'), custom('pod', 'tab-pod')] }),
+            layout: new RowsLayoutManager({
+              rows: [
+                new RowItem({
+                  key: 'row-api',
+                  title: 'API',
+                  $variables: new SceneVariableSet({ variables: [custom('pod', 'api-1')] }),
+                  layout: grid(inRow),
+                }),
+              ],
+            }),
+          }),
+          new TabItem({ key: 'tab-logs', title: 'Logs', layout: grid(inOtherTab) }),
+        ],
+      }),
+    });
+    activateFullSceneTree(dashboard);
+
+    const context = buildDashboardPageSource(dashboard);
+
+    expect(context.variables).toEqual({ pod: 'dashboard-pod' });
+    expect(context.panels.map(({ title, variables }) => ({ title, variables }))).toEqual([
+      { title: 'Pod CPU', variables: { pod: 'api-1', region: 'eu-west' } },
+      { title: 'Logs', variables: undefined },
+    ]);
+  });
+
+  it('keeps the open tab and auto-refresh in the link', () => {
+    const dashboard = new DashboardScene({
+      uid: 'dash-uid',
+      controls: new DashboardControls({ refreshPicker: new SceneRefreshPicker({ refresh: '30s' }) }),
+      body: new TabsLayoutManager({
+        currentTabSlug: 'logs',
+        tabs: [
+          new TabItem({ key: 'tab-overview', title: 'Overview', layout: grid() }),
+          new TabItem({ key: 'tab-logs', title: 'Logs', layout: grid() }),
+        ],
+      }),
+    });
+    activateFullSceneTree(dashboard);
+
+    const params = new URL(buildDashboardPageSource(dashboard).url).searchParams;
+
+    expect(params.get('dtab')).toBe('logs');
+    expect(params.get('refresh')).toBe('30s');
   });
 
   it('carries edits that are not saved yet in the panel definition', () => {

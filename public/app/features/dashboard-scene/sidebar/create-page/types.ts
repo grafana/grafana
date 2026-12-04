@@ -17,6 +17,11 @@ export interface DashboardPagePanel {
   type: string;
   /** The rows and tabs the panel sits in, outermost first, joined with " / ". Undefined at the top level. */
   section?: string;
+  /**
+   * The values of the variables the panel's rows and tabs define, which win over the dashboard's of the same name.
+   * Undefined when its rows and tabs define none.
+   */
+  variables?: Record<string, string | string[]>;
   /** The panel as it is on screen, saved or not. A library panel is a reference to it. */
   definition: Panel;
 }
