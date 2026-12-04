@@ -228,6 +228,17 @@ func WithSSOConfigProvider(wrap func(configprovider.ConfigProvider) configprovid
 	return func(o *apiServiceOptions) { o.wrapSSOConfig = wrap }
 }
 
+func newSSOConfigProvider(settingService settingsvc.Service, features Features, wrap func(configprovider.ConfigProvider) configprovider.ConfigProvider) configprovider.ConfigProvider {
+	if !features.SSOSettingsAPI || settingService == nil {
+		return nil
+	}
+	p := sso.NewTenantConfigProvider(settingService)
+	if wrap != nil {
+		return wrap(p)
+	}
+	return p
+}
+
 func NewAPIService(
 	accessClient types.AccessClient,
 	userPermissionsClient types.UserPermissionsClient,
@@ -271,13 +282,7 @@ func NewAPIService(
 		iamauthorizer.Versions,
 	)
 
-	var ssoCfgProvider configprovider.ConfigProvider
-	if features.SSOSettingsAPI && settingService != nil {
-		ssoCfgProvider = sso.NewTenantConfigProvider(settingService)
-		if o.wrapSSOConfig != nil {
-			ssoCfgProvider = o.wrapSSOConfig(ssoCfgProvider)
-		}
-	}
+	ssoCfgProvider := newSSOConfigProvider(settingService, features, o.wrapSSOConfig)
 	ssoReadService := ssosettingsimpl.ProvideReadOnlyDBService(dbProvider, ssoCfgProvider)
 
 	builder := &IdentityAccessManagementAPIBuilder{
