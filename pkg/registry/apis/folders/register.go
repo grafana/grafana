@@ -188,8 +188,19 @@ func RegisterAPIService(cfg *setting.Cfg,
 	// Cascade dashboard cleanup needs an apiserver client regardless of the authz flag above.
 	builder.cascadeConfigProvider = restConfigProvider
 
+	builder.enablePendingDeletionForAsyncCascade()
+
 	apiregistration.RegisterAPI(builder)
 	return builder
+}
+
+// enablePendingDeletionForAsyncCascade registers the pending-deletion resource whenever async cascade
+// delete is on, so the controller can recover a deletion a restart interrupted. Only the startup value
+// counts: the resource cannot be added later, and the writes require it.
+func (b *FolderAPIBuilder) enablePendingDeletionForAsyncCascade() {
+	if !b.pendingDeletionResourceEnabled {
+		b.pendingDeletionResourceEnabled = folderAsyncCascadeDeleteEnabled(context.Background())
+	}
 }
 
 func NewAPIService(ac authlib.AccessClient, searcher resource.ResourceClient, features featuremgmt.FeatureToggles, zanzanaClient zanzana.Client, resourcePermissions *rpclient.Client, dashboardSvc *dynamic.NamespaceableResourceInterface, variableSvc *dynamic.NamespaceableResourceInterface, maxNestedFolderDepth int, contentsDeleter FolderContentsDeleter, opts ...APIServiceOption) *FolderAPIBuilder {
@@ -207,6 +218,7 @@ func NewAPIService(ac authlib.AccessClient, searcher resource.ResourceClient, fe
 	for _, opt := range opts {
 		opt(b)
 	}
+	b.enablePendingDeletionForAsyncCascade()
 	return b
 }
 
@@ -339,7 +351,10 @@ func (b *FolderAPIBuilder) storageForVersion(
 		pendingStore = b.pendingDeletionStore
 	}
 	// The inner writer intercepts each descendant delete performed by the cascade.
-	b.storage = newPendingDeleteStorage(b.storage, pendingStore, folderPendingDeletionWritesEnabled, b.accessClient)
+	b.storage = newPendingDeleteStorage(b.storage, pendingStore, func(ctx context.Context) bool {
+		// Async cascade implies the writes, but only once the resource exists: without it they would fail every delete.
+		return folderPendingDeletionWritesEnabled(ctx) || (pendingStore != nil && folderAsyncCascadeDeleteEnabled(ctx))
+	}, b.accessClient)
 
 	// Cascade delete wrapper -- always wired (both ST and MT). Recursively deletes a folder's
 	// subtree on delete; a no-op delegate unless kubernetesFolderCascadeDelete is enabled.

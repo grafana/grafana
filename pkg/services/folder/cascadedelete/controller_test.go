@@ -1414,12 +1414,9 @@ func TestController_InitialListIsRecordedWithoutReads(t *testing.T) {
 	})
 }
 
-// A known, temporary limitation: the initial list is only recorded, so a folder already terminating
-// at start waits for its next change.
-//
-// TODO(filewalkwithme): once such folders are resumed at start, this must assert the folder is
-// released with no further change, and be renamed.
-func TestController_FolderTerminatingAtStartWaitsForItsNextChange(t *testing.T) {
+// Without pending recovery the initial list is only recorded, so a folder already terminating at
+// start waits for its next change. Recovery resumes it instead; see TestController_PendingStartupRecovery.
+func TestController_FolderTerminatingAtStartWaitsWithoutPendingRecovery(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := newMemStore()
 		m.addFolder("a", "", foldersv1.CascadeDeleteFinalizer)
