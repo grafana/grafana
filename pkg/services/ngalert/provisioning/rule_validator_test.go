@@ -182,6 +182,52 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 		assert.ElementsMatch(t, []string{updated.Title, added.Title}, validator.batches[0])
 	})
 
+	t.Run("ReplaceRuleGroup with only the interval validates nothing", func(t *testing.T) {
+		service, validator := initWithData(t)
+		group := models.AlertRuleGroup{
+			Title:      groupKey.RuleGroup,
+			FolderUID:  groupKey.NamespaceUID,
+			Interval:   60,
+			Provenance: models.ProvenanceAPI,
+		}
+
+		err := service.ReplaceRuleGroup(t.Context(), u, group, manager, "")
+
+		require.NoError(t, err)
+		assert.Empty(t, validator.batches)
+	})
+
+	t.Run("ReplaceRuleGroup does not validate a rule that was only re-indexed", func(t *testing.T) {
+		service, ruleStore, provenanceStore, ac := initService(t)
+		g1 := models.GenerateGroupKey(orgID)
+		g2 := models.AlertRuleGroupKey{OrgID: orgID, NamespaceUID: g1.NamespaceUID, RuleGroup: "other_group"}
+		y := gen.With(gen.WithGroupKey(g1), gen.WithIntervalSeconds(30), gen.WithGroupIndex(1)).GenerateRef()
+		x := gen.With(gen.WithGroupKey(g2), gen.WithIntervalSeconds(30), gen.WithGroupIndex(1)).GenerateRef()
+		z := gen.With(gen.WithGroupKey(g2), gen.WithIntervalSeconds(30), gen.WithGroupIndex(2)).GenerateRef()
+		ruleStore.Rules = map[int64][]*models.AlertRule{orgID: {y, x, z}}
+		for _, rule := range []*models.AlertRule{y, x, z} {
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, models.ProvenanceAPI))
+		}
+		ac.CanWriteAllRulesFunc = func(context.Context, identity.Requester) (bool, error) { return true, nil }
+		validator := &recordingRuleMutationValidator{}
+		service.ruleValidator = validator
+		moved := models.CopyRule(x)
+		moved.RuleGroup = g1.RuleGroup
+		group := models.AlertRuleGroup{
+			Title:      g1.RuleGroup,
+			FolderUID:  g1.NamespaceUID,
+			Interval:   30,
+			Provenance: models.ProvenanceAPI,
+			Rules:      []models.AlertRule{*models.CopyRule(y), *moved},
+		}
+
+		err := service.ReplaceRuleGroup(t.Context(), u, group, manager, "")
+
+		require.NoError(t, err)
+		require.Len(t, validator.batches, 1)
+		assert.ElementsMatch(t, []string{y.Title, x.Title}, validator.batches[0])
+	})
+
 	t.Run("ReplaceRuleGroup rejects added and updated rules with structured details", func(t *testing.T) {
 		service, _ := initWithData(t)
 		service.ruleValidator = rejectEveryRule{}
@@ -202,8 +248,8 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 		var rejection *models.RuleRejection
 		require.ErrorAs(t, err, &rejection)
 		assert.Equal(t, []models.RuleRejectionDetail{
-			{FolderUID: added.NamespaceUID, Title: added.Title},
 			{RuleUID: updated.UID, FolderUID: updated.NamespaceUID, Title: updated.Title},
+			{FolderUID: added.NamespaceUID, Title: added.Title},
 		}, rejection.Details)
 	})
 
