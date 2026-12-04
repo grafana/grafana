@@ -9,7 +9,8 @@ import { t } from '@grafana/i18n';
 
 import { calculationQuickEdit } from '../stat/common';
 
-import { type Options } from './panelcfg.gen';
+import { getShapeOptions } from './options';
+import { defaultOptions, type Options } from './panelcfg.gen';
 
 /** The gauge options people change most, most changed first. */
 export function getGaugeQuickEdits(): Array<PanelQuickEdit<Options>> {
@@ -24,10 +25,10 @@ export function getGaugeQuickEdits(): Array<PanelQuickEdit<Options>> {
       optionIds: ['shape', 'barWidthFactor', 'sparkline', 'gauge-effects'],
       // The full editor calls the shape Style, which the presets quick edit is already called.
       labels: { shape: t('gauge.quick-edits.gauge-shape', 'Shape') },
-      summary: ({ options }) => ({
-        text:
-          options.shape === 'circle' ? t('gauge.config.shape-circle', 'Circle') : t('gauge.config.shape-gauge', 'Arc'),
-      }),
+      summary: ({ options }) => {
+        const shape = options.shape ?? defaultOptions.shape;
+        return { text: getShapeOptions().find((option) => option.value === shape)?.label ?? shape };
+      },
     },
     unitQuickEdit(),
     calculationQuickEdit(),
