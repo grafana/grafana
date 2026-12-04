@@ -254,6 +254,8 @@ export const FlagKeys = {
   GrafanaLogsInfiniteScrollTop: "grafana.logsInfiniteScrollTop",
   /** Opens the mega menu over the page while the pointer rests on its toggle, and docks it when the toggle is clicked on wide screens. The toggle in the docked menu's header closes it, in place of the footer's dock button */
   GrafanaMegaMenuPeekAndDock: "grafana.megaMenuPeekAndDock",
+  /** Lets users resize the mega menu by dragging a handle on its edge */
+  GrafanaMegaMenuResizable: "grafana.megaMenuResizable",
   /** Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports */
   GrafanaMobileEditDeprecation: "grafana.mobileEditDeprecation",
   /** Enables multi-tenant fallback behavior */
@@ -1772,6 +1774,17 @@ export const useFlagGrafanaLogsInfiniteScrollTop = (options?: ReactFlagEvaluatio
  */
 export const useFlagGrafanaMegaMenuPeekAndDock = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.megaMenuPeekAndDock", false, options).value;
+};
+
+/**
+ * Lets users resize the mega menu by dragging a handle on its edge
+ *
+ * **Details:**
+ * - flag key: `grafana.megaMenuResizable`
+ * - default value: `false`
+ */
+export const useFlagGrafanaMegaMenuResizable = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.megaMenuResizable", false, options).value;
 };
 
 /**
