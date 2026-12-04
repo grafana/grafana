@@ -1,9 +1,9 @@
-import { type PanelQuickEdit, presetsQuickEdit, thresholdsQuickEdit, VizOrientation } from '@grafana/data';
+import { type PanelQuickEdit, presetsQuickEdit, type SelectableValue, thresholdsQuickEdit } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { VisibilityMode } from '@grafana/schema';
 import { commonOptionsBuilder } from '@grafana/ui';
 
-import { type FieldConfig, type Options } from './panelcfg.gen';
+import { getOrientationOptions, getShowValueOptions } from './options';
+import { defaultOptions, type FieldConfig, type Options } from './panelcfg.gen';
 
 /** The bar chart options people change most, most changed first. */
 export function getBarChartQuickEdits(): Array<PanelQuickEdit<Options, FieldConfig>> {
@@ -16,7 +16,9 @@ export function getBarChartQuickEdits(): Array<PanelQuickEdit<Options, FieldConf
       optionIds: ['showValue', 'text.valueSize'],
       // In the full editor this sits under a Text size heading, which its name relies on.
       labels: { 'text.valueSize': t('barchart.quick-edits.values-size', 'Value size') },
-      summary: ({ options }) => ({ text: getShowValueLabel(options.showValue) }),
+      summary: ({ options }) => ({
+        text: getLabel(getShowValueOptions(), options.showValue ?? defaultOptions.showValue),
+      }),
     },
     thresholdsQuickEdit(['custom.thresholdsStyle']),
     {
@@ -30,7 +32,9 @@ export function getBarChartQuickEdits(): Array<PanelQuickEdit<Options, FieldConf
       title: t('barchart.quick-edits.bars', 'Bars'),
       icon: 'graph-bar',
       optionIds: ['orientation', 'stacking', 'barWidth', 'groupWidth'],
-      summary: ({ options }) => ({ text: getOrientationLabel(options.orientation) }),
+      summary: ({ options }) => ({
+        text: getLabel(getOrientationOptions(), options.orientation ?? defaultOptions.orientation),
+      }),
     },
     commonOptionsBuilder.legendQuickEdit(),
     {
@@ -42,24 +46,6 @@ export function getBarChartQuickEdits(): Array<PanelQuickEdit<Options, FieldConf
   ];
 }
 
-function getShowValueLabel(mode: VisibilityMode | undefined): string {
-  switch (mode) {
-    case VisibilityMode.Always:
-      return t('barchart.config.show-values-options.label-always', 'Always');
-    case VisibilityMode.Never:
-      return t('barchart.config.show-values-options.label-never', 'Never');
-    default:
-      return t('barchart.config.show-values-options.label-auto', 'Auto');
-  }
-}
-
-function getOrientationLabel(orientation: VizOrientation | undefined): string {
-  switch (orientation) {
-    case VizOrientation.Horizontal:
-      return t('barchart.config.orientation-options.label-horizontal', 'Horizontal');
-    case VizOrientation.Vertical:
-      return t('barchart.config.orientation-options.label-line-vertical', 'Vertical');
-    default:
-      return t('barchart.config.orientation-options.label-auto', 'Auto');
-  }
+function getLabel<T>(options: Array<SelectableValue<T>>, value: T): string {
+  return options.find((option) => option.value === value)?.label ?? String(value);
 }
