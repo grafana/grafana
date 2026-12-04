@@ -9,6 +9,7 @@ import (
 	dashboardinternal "github.com/grafana/grafana/pkg/registry/apis/dashboard"
 	"github.com/grafana/grafana/pkg/registry/apis/datasource"
 	"github.com/grafana/grafana/pkg/registry/apis/folders"
+	"github.com/grafana/grafana/pkg/registry/apis/folders/foldercontroller"
 	"github.com/grafana/grafana/pkg/registry/apis/iam"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/externalgroupmapping"
 	inmemory "github.com/grafana/grafana/pkg/registry/apis/iam/globalrole/inmemory"
@@ -84,6 +85,7 @@ var WireSet = wire.NewSet(
 	cleaner.ProvideFolderContentsDeleter,
 	wire.Bind(new(folders.FolderContentsDeleter), new(*cleaner.ContentsCleaner)),
 	folders.RegisterAPIService,
+	foldercontroller.ProvideService,
 	iam.RegisterAPIService,
 	provisioning.RegisterAPIServer,
 	provisioning.ProvideBootstrapService,

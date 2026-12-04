@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
+	"github.com/grafana/authlib/authn"
 	authzlib "github.com/grafana/authlib/authz"
 	authlibtypes "github.com/grafana/authlib/types"
 	"google.golang.org/grpc"
@@ -26,15 +28,16 @@ import (
 	customapp "github.com/grafana/grafana/apps/custom/pkg/app"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins"
+	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/services/authz/rbac"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
-// definitionsBackend serves custom.grafana.app itself, the CustomAPI and
-// CustomKind objects. The router hosts it rather than the embedded API server,
-// so the definitions and the groups they declare are enabled together, by
-// custom_apis_enabled, and read the same storage.
+// definitionsBackend serves custom.grafana.app itself, the CustomAPI,
+// CustomKind and CustomRoutes objects. The router hosts it rather than the
+// embedded API server, so the definitions and the groups they declare are
+// enabled together, by custom_apis_enabled, and read the same storage.
 type definitionsBackend struct {
 	*PluginBackend
 }
@@ -49,8 +52,8 @@ func (b *definitionsBackend) Load(ctx context.Context) (http.Handler, error) {
 }
 
 // definitionsAuthorizedHandler authorizes each request to custom.grafana.app
-// by RBAC before its handler serves it. Unified storage doesn't check the
-// group, so this is its RBAC check. The manifest's roles grant the actions
+// by RBAC before its handler serves it, whether or not unified storage checks
+// the group too, as it does in Grafana Cloud. The manifest's roles grant the actions
 // (custom.grafana.app/customapis:<verb> and customkinds), and any role that
 // includes them does too.
 type definitionsAuthorizedHandler struct {
@@ -130,17 +133,22 @@ func authorizeDefinitions(req *http.Request, access authlibtypes.AccessClient) (
 	return true, "", nil
 }
 
+// definitionsManifest is custom.grafana.app's manifest, as the router serves it.
+func definitionsManifest() (*app.ManifestData, error) {
+	return routerManifest(custommanifest.LocalManifest().ManifestData)
+}
+
 // newDefinitionsBackend builds the custom.grafana.app backend. Its app runs
 // in this process, called directly for admission, and reads the stored
 // definitions it checks against from unified storage.
 func newDefinitionsBackend(deps PluginDependencies) (*definitionsBackend, error) {
-	manifest, err := routerManifest(custommanifest.LocalManifest().ManifestData)
+	manifest, err := definitionsManifest()
 	if err != nil {
 		return nil, err
 	}
 	a, err := customapp.New(app.Config{
 		ManifestData:   *manifest,
-		SpecificConfig: &customapp.Config{Store: storedDefinitions{client: deps.Unified}},
+		SpecificConfig: &customapp.Config{Store: storedDefinitions{client: deps.Unified}, Caller: definitionsCaller},
 	})
 	if err != nil {
 		return nil, err
@@ -163,6 +171,36 @@ func newDefinitionsBackend(deps PluginDependencies) (*definitionsBackend, error)
 	}
 	b.source = sourceCustomAPIs
 	return &definitionsBackend{PluginBackend: b}, nil
+}
+
+// definitionsCaller is who writes a definition, for the definitions app's rule
+// that only a CustomAPI's plugin writes it and its kinds and routes. The app
+// is called directly, so the request's context reaches it.
+func definitionsCaller(ctx context.Context) customapp.Caller {
+	requester, err := identity.GetRequester(ctx)
+	if err != nil || requester == nil {
+		return customapp.Caller{}
+	}
+	if identity.IsServiceIdentityAuth(requester) {
+		return customapp.Caller{Grafana: true}
+	}
+	return customapp.Caller{Plugin: pluginServiceIdentity(requester)}
+}
+
+// pluginServiceIdentity is the ID of the plugin requester is, when the plugin
+// calls as its own access policy: its token's service identity is
+// plugin:<id> (v3.LocalServiceIdentity). A plugin acting on behalf of a user
+// is that user, and is no plugin here.
+func pluginServiceIdentity(requester identity.Requester) string {
+	if !requester.IsIdentityType(authlibtypes.TypeAccessPolicy) {
+		return ""
+	}
+	for _, s := range requester.GetExtra()[authn.ServiceIdentityKey] {
+		if id, ok := strings.CutPrefix(s, v3.LocalServiceIdentity("")); ok && id != "" {
+			return id
+		}
+	}
+	return ""
 }
 
 // directAppClient calls an app in this process directly, as a plugin client
@@ -196,28 +234,11 @@ type storedDefinitions struct {
 var _ customapp.Store = storedDefinitions{}
 
 func (s storedDefinitions) GetCustomAPI(ctx context.Context, namespace, name string) (*customv0alpha1.CustomAPI, error) {
-	if s.client == nil {
-		return nil, fmt.Errorf("no unified storage client")
-	}
-	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
-	key := &resourcepb.ResourceKey{
-		Namespace: namespace,
-		Group:     customv0alpha1.APIGroup,
-		Resource:  customv0alpha1.CustomAPIKind().Plural(),
-		Name:      name,
-	}
-	res, err := s.client.Read(ctx, &resourcepb.ReadRequest{Key: key})
-	if err != nil {
-		if status.Code(err) == codes.NotFound {
-			return nil, apierrors.NewNotFound(schema.GroupResource{Group: key.Group, Resource: key.Resource}, name)
-		}
-		return nil, fmt.Errorf("reading custom API %s in %s: %w", name, namespace, err)
-	}
-	var obj customv0alpha1.CustomAPI
-	if err := json.Unmarshal(res.Value, &obj); err != nil {
-		return nil, fmt.Errorf("decoding custom API %s in %s: %w", name, namespace, err)
-	}
-	return &obj, nil
+	return getStored[customv0alpha1.CustomAPI](ctx, s.client, namespace, name, customv0alpha1.CustomAPIKind())
+}
+
+func (s storedDefinitions) GetCustomRoutes(ctx context.Context, namespace, name string) (*customv0alpha1.CustomRoutes, error) {
+	return getStored[customv0alpha1.CustomRoutes](ctx, s.client, namespace, name, customv0alpha1.CustomRoutesKind())
 }
 
 func (s storedDefinitions) ListCustomKinds(ctx context.Context, namespace string) ([]customv0alpha1.CustomKind, error) {

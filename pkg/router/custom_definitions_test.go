@@ -68,7 +68,7 @@ func TestStoredDefinitionsGetCustomAPI(t *testing.T) {
 				require.True(t, apierrors.IsNotFound(err), "%v", err)
 				require.Nil(t, got)
 			case "invalid JSON":
-				require.ErrorContains(t, err, "decoding custom API inventory in stacks-1")
+				require.ErrorContains(t, err, "decoding CustomAPI inventory in stacks-1")
 				require.Nil(t, got)
 			default:
 				require.ErrorIs(t, err, tc.err)
@@ -142,10 +142,24 @@ func (s *recordingACService) DeclareFixedRoles(registrations ...ac.RoleRegistrat
 }
 
 func TestWithCustomAPIsDeclaresDefinitionRoles(t *testing.T) {
+	for name, features := range map[string]featuremgmt.FeatureToggles{
+		"middleware": featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware),
+		// The standalone router serves the definitions, and the AuthZ service
+		// reads these roles from Grafana's database.
+		"not middleware": featuremgmt.WithFeatures(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			requireDefinitionRolesDeclared(t, features)
+		})
+	}
+}
+
+func requireDefinitionRolesDeclared(t *testing.T, features featuremgmt.FeatureToggles) {
+	t.Helper()
 	cfg, err := setting.NewCfgFromBytes([]byte("[router]\ncustom_apis_enabled = true"))
 	require.NoError(t, err)
 	roles := &recordingACService{}
-	_, err = withCustomAPIs(t.Context(), cfg, PluginDependencies{Features: featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware)}, roles, noRoutesLoader{})
+	_, err = withCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, roles, noRoutesLoader{})
 	require.NoError(t, err)
 
 	grants := map[string][]string{}
@@ -161,4 +175,9 @@ func TestWithCustomAPIsDeclaresDefinitionRoles(t *testing.T) {
 	require.Contains(t, actions["fixed:custom.grafana.app:custom:reader"], "custom.grafana.app/customapis:get")
 	require.NotContains(t, actions["fixed:custom.grafana.app:custom:reader"], "custom.grafana.app/customapis:create")
 	require.Contains(t, actions["fixed:custom.grafana.app:custom:writer"], "custom.grafana.app/customkinds:create")
+	for _, resource := range []string{"customroutes"} {
+		require.Contains(t, actions["fixed:custom.grafana.app:custom:reader"], "custom.grafana.app/"+resource+":get")
+		require.NotContains(t, actions["fixed:custom.grafana.app:custom:reader"], "custom.grafana.app/"+resource+":create")
+		require.Contains(t, actions["fixed:custom.grafana.app:custom:writer"], "custom.grafana.app/"+resource+":create")
+	}
 }

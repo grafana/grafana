@@ -579,6 +579,7 @@ func TestPluginManifestsTargetValidatesPluginIDs(t *testing.T) {
 		{name: "bridge without an ID", source: sourceBridge, id: "", group: "example.ext.grafana.app", loaded: true},
 		{name: "bridge with an invalid ID", source: sourceBridge, id: "bridge.grafana.app", group: "example.ext.grafana.app", skipped: 1},
 		{name: "core API with an invalid ID", source: sourceCore, id: "playlist.grafana.app", group: "playlist.grafana.app", skipped: 1},
+		{name: "untrusted source named like a core source", source: coreSourceName, id: "", group: "playlist.grafana.app", skipped: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -588,6 +589,7 @@ func TestPluginManifestsTargetValidatesPluginIDs(t *testing.T) {
 
 			target, err := newPluginManifestsTarget(tc.source, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 			require.NoError(t, err)
+			target.trusted = tc.source == sourceCore
 			target.poll(t.Context(), make(chan struct{}, 1))
 
 			if tc.loaded {
@@ -631,6 +633,7 @@ func TestPluginManifestsTargetIgnoresUnnamedManifestsWithoutServedVersions(t *te
 
 			target, err := newPluginManifestsTarget(sourceCore, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 			require.NoError(t, err)
+			target.trusted = true
 			target.poll(t.Context(), make(chan struct{}, 1))
 
 			require.Equal(t, tc.skipped, target.status.status(sourceCore).Skipped)
@@ -771,6 +774,7 @@ func TestCoreEntryWithoutPluginID(t *testing.T) {
 	defer srv.Close()
 	target, err := newPluginManifestsTarget(sourceCore, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 	require.NoError(t, err)
+	target.trusted = true
 	target.poll(t.Context(), make(chan struct{}, 1))
 	require.Len(t, target.Backends(), 1)
 	backend := target.Backends()[0].(*PluginBackend)
