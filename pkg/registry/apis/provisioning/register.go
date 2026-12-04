@@ -529,6 +529,11 @@ func RegisterAPIServer(
 	if _, err := registerVersion("v1beta1", false); err != nil {
 		return nil, err
 	}
+	// Registered last: the order of the group's versions decides which version the shared
+	// v0alpha1/v1beta1 structs are persisted as.
+	if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagProvisioningV1Beta2API, false, openfeature.TransactionContext(ctx)) {
+		apiregistration.RegisterAPI(newV1beta2APIBuilder(preferred))
+	}
 	return preferred, nil
 }
 
