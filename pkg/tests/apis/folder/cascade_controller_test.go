@@ -179,6 +179,19 @@ func (d *faultyDeleter) Delete(ctx context.Context, namespace, parentUID string,
 	return d.ChildDeleter.Delete(ctx, namespace, parentUID, child)
 }
 
+// faultyContents fails the alert rule delete while failing is set, then deletes as usual.
+type faultyContents struct {
+	cascadedelete.FolderContentsDeleter
+	failing atomic.Bool
+}
+
+func (d *faultyContents) DeleteInFolder(ctx context.Context, namespace, folderUID string, user identity.Requester) error {
+	if d.failing.Load() {
+		return errors.New("injected rule failure")
+	}
+	return d.FolderContentsDeleter.DeleteInFolder(ctx, namespace, folderUID, user)
+}
+
 // recordingWriter keeps the cascade states written for each folder, in order and without repeats.
 type recordingWriter struct {
 	cascadedelete.FolderWriter
@@ -361,10 +374,17 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		}
 	}
 
+	// ruleContents replaces what deletes alert rules, to inject a failure; nil uses the real cleaner.
+	var ruleContents cascadedelete.FolderContentsDeleter
+
 	// startController runs a controller fed by folder events until the test ends, and returns the writer
 	// that records the statuses it writes.
 	startController := func(t *testing.T, deleter cascadedelete.ChildDeleter) *recordingWriter {
 		t.Helper()
+		contents := ruleContents
+		if contents == nil {
+			contents = cleaner.NewUncheckedContentsCleaner(ruleStore)
+		}
 		clients := cascadedelete.NewDynamicClients(svc)
 		if deleter == nil {
 			deleter = clients
@@ -375,7 +395,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			Handlers: []cascadedelete.KindHandler{
 				{Kind: cascadedelete.ChildFolder, Lister: children, Deleter: deleter},
 				{Kind: cascadedelete.ChildDashboard, Lister: children, Deleter: deleter},
-				cascadedelete.NewAlertRuleHandler(ruleStore, cleaner.NewUncheckedContentsCleaner(ruleStore)),
+				cascadedelete.NewAlertRuleHandler(ruleStore, contents),
 				cascadedelete.NewLibraryPanelHandler(legacysql.NewDatabaseProvider(helper.GetEnv().SQLStore), helper.GetEnv().Cfg, helper.GetEnv().ResourceClient, clients, 0, 0),
 			},
 			Folders:   writer,
@@ -593,6 +613,38 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		poll(t, func() bool { return e.getFolder("e2e-fail") == nil })
 		require.False(t, e.dashboardExists(bad))
 	})
+
+	t.Run("a failed alert rule delete is reported through status and recovers once it stops failing", func(t *testing.T) {
+		e := newEnv(t)
+		e.createFolder("e2e-rule-fail", "")
+		insertRule(t, "e2e-rule-fail", "e2e-rule-fail-rule")
+		require.Len(t, rulesIn(t, "e2e-rule-fail"), 1)
+
+		faulty := &faultyContents{FolderContentsDeleter: cleaner.NewUncheckedContentsCleaner(ruleStore)}
+		faulty.failing.Store(true)
+		ruleContents = faulty
+		t.Cleanup(func() { ruleContents = nil })
+		startController(t, nil)
+		deleteForced(e, "e2e-rule-fail")
+
+		require.Eventually(t, func() bool {
+			f := e.getFolder("e2e-rule-fail")
+			if f == nil || f.Status.CascadeDelete == nil {
+				return false
+			}
+			st := f.Status.CascadeDelete
+			return st.State == folders.FolderCascadeDeleteStatusStateFailed &&
+				strings.Contains(strings.Join(st.Errors, " "), "injected rule failure") &&
+				st.Remaining != nil && *st.Remaining == 1
+		}, 30*time.Second, 50*time.Millisecond, "the rule failure was not reported in status.cascadeDelete")
+		require.Len(t, rulesIn(t, "e2e-rule-fail"), 1, "the rule must stay while the delete fails")
+
+		// The controller retries with backoff on its own; no new event is needed to finish.
+		faulty.failing.Store(false)
+		poll(t, func() bool { return e.getFolder("e2e-rule-fail") == nil })
+		require.Empty(t, rulesIn(t, "e2e-rule-fail"))
+	})
+
 	userOn := func(t *testing.T, name, folderUID string, actions ...string) *dynamic.DynamicClient {
 		t.Helper()
 		u := helper.CreateUser(name, apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
