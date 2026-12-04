@@ -11,12 +11,15 @@ import {
   type PanelProps,
 } from '@grafana/data';
 import { findNumericFieldMinMax } from '@grafana/data/internal';
+import { getFeatureFlagClient } from '@grafana/runtime/internal';
 import { BigValueGraphMode } from '@grafana/schema';
 import { DataLinksContextMenu, useTheme2 } from '@grafana/ui';
 import { type DataLinksContextMenuApi } from '@grafana/ui/internal';
 
 import { VizRepeater, type VizRepeaterRenderValueProps } from './VizRepeater/VizRepeater';
 import { StatChart } from './chart/StatChart';
+import { DEFAULT_FIXED_COLOR, resolveColorPalette, resolveColorStyle } from './color/colorStyle';
+import { getStatColors } from './color/statColors';
 import { ComparisonBadge } from './comparison/ComparisonBadge';
 import { getComparisonContent, resolveComparison } from './comparison/comparison';
 import { getComparisonColor, getComparisonLabels } from './comparison/comparisonLabels';
@@ -38,6 +41,7 @@ export const StatPanel = memo(
     renderCounter,
   }: PanelProps<StatV2Options>) => {
     const theme = useTheme2();
+    const experimentalPalettes = getFeatureFlagClient().getBooleanValue('dataviz.experimentalColorSchemes', false);
 
     const renderComponent = useCallback(
       (
@@ -49,10 +53,17 @@ export const StatPanel = memo(
         const size = resolveSize(options.size);
         const comparison = resolveComparison(options, size);
         const sparkline = value.sparkline?.y.type === FieldType.number ? { ...value.sparkline, timeRange } : undefined;
-        const chartColor = value.display.color
-          ? theme.visualization.getColorByName(value.display.color)
-          : theme.colors.text.primary;
         const input = comparison.form === 'off' ? undefined : getComparisonInput(value, theme, timeZone, timeRange);
+        const comparisonColor = input
+          ? getComparisonColor(input.percentChange, options.percentChangeColorMode, value, theme)
+          : theme.colors.text.primary;
+        const colors = getStatColors(theme, {
+          style: resolveColorStyle(options),
+          palette: resolveColorPalette(options, experimentalPalettes),
+          mappedColor: value.display.color ?? theme.colors.text.primary,
+          comparisonColor,
+          fixedColor: theme.visualization.getColorByName(options.fixedColor ?? DEFAULT_FIXED_COLOR),
+        });
 
         return (
           <StatLayout
@@ -61,6 +72,7 @@ export const StatPanel = memo(
             format={resolveLayout(size, options.layout)}
             width={width}
             height={height}
+            colors={colors}
             onClick={openMenu}
             className={targetClassName}
             renderChart={
@@ -70,7 +82,9 @@ export const StatPanel = memo(
                   sparkline={sparkline}
                   width={box.width}
                   height={box.height}
-                  color={chartColor}
+                  color={colors.chart.line}
+                  areaColor={colors.chart.area}
+                  areaOpacity={colors.chart.areaOpacity}
                   showArea={options.graphMode === BigValueGraphMode.Area}
                   showAxes={size === 'large'}
                   bleed={box.placement === 'backdrop' || box.placement === 'below-bleed'}
@@ -82,7 +96,8 @@ export const StatPanel = memo(
               input && (
                 <ComparisonBadge
                   content={getComparisonContent(input, comparison.value, getComparisonLabels())}
-                  color={getComparisonColor(input.percentChange, options.percentChangeColorMode, value, theme)}
+                  color={comparisonColor}
+                  appearance={colors.filled ? colors.badge : undefined}
                   size={size}
                   showBasis={comparison.form === 'full'}
                   inline={size === 'small'}
@@ -92,7 +107,7 @@ export const StatPanel = memo(
           />
         );
       },
-      [options, theme, timeZone, timeRange]
+      [options, theme, timeZone, timeRange, experimentalPalettes]
     );
 
     const renderValue = useCallback(

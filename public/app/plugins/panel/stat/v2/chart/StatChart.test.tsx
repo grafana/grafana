@@ -11,7 +11,17 @@ const sparkline: FieldSparkline = {
 
 function setup(overrides?: Partial<StatChartProps>) {
   return render(
-    <StatChart sparkline={sparkline} width={200} height={80} color="#73BF69" showArea showAxes={false} {...overrides} />
+    <StatChart
+      sparkline={sparkline}
+      width={200}
+      height={80}
+      color="#73BF69"
+      areaColor="#73BF69"
+      areaOpacity={0.35}
+      showArea
+      showAxes={false}
+      {...overrides}
+    />
   );
 }
 

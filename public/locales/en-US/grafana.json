@@ -17420,6 +17420,17 @@
       "label-none": "None",
       "label-value": "Value"
     },
+    "color-palette-options": {
+      "label-categorical-next": "Categorical Next",
+      "label-standard": "Standard"
+    },
+    "color-style-options": {
+      "label-default": "Default background",
+      "label-fixed": "Fixed color",
+      "label-gradient": "Gradient",
+      "label-solid": "Solid",
+      "label-wash": "Text color and wash"
+    },
     "comparison": {
       "basis": "vs previous {{duration}}",
       "down": "Down",
@@ -17438,6 +17449,7 @@
       "label-both": "Both",
       "label-percent": "Percent"
     },
+    "description-color-palette": "Colors used for thresholds and value mappings",
     "description-graph-mode": "Stat panel graph / sparkline mode",
     "description-text-mode": "Control if name and value is displayed or just name",
     "graph-mode": {
@@ -17453,8 +17465,11 @@
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
+    "name-color-palette": "Color palette",
+    "name-color-style": "Color style",
     "name-comparison": "Comparison",
     "name-comparison-value": "Comparison value",
+    "name-fixed-color": "Fixed color",
     "name-graph-mode": "Graph mode",
     "name-layout": "Layout",
     "name-show-percent-change": "Show percent change",

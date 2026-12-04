@@ -22,6 +22,8 @@ function setup(overrides: Partial<Parameters<typeof prepareChartConfig>[0]> & { 
     frame,
     theme,
     color: '#73BF69',
+    areaColor: '#73BF69',
+    areaOpacity: 0.35,
     showArea: true,
     showAxes: false,
     timeZone: 'utc',
@@ -93,11 +95,35 @@ describe('prepareChartConfig', () => {
     expect(padRange([5, 10], {}, 0.1)).toEqual([4.5, 10.5]);
   });
 
-  it('fades the area out instead of filling it solid', () => {
+  it('fades the area out toward the bottom', () => {
     const fill = setup().config.series[1].fill;
 
-    // An opacity gradient is a function of the plot. A solid fill would be a plain color string.
+    // A gradient is a function of the plot. A solid fill would be a plain color string.
     expect(typeof fill).toBe('function');
+  });
+
+  it('builds the area fade from the area color and opacity', () => {
+    const stops: Array<[number, string]> = [];
+    const gradient = { addColorStop: (offset: number, color: string) => stops.push([offset, color]) };
+    const plot = {
+      bbox: { top: 10, height: 100 },
+      ctx: { createLinearGradient: jest.fn(() => gradient) },
+    } as unknown as uPlot;
+    const fill = setup({ areaColor: '#FFFFFF', areaOpacity: 0.4 }).config.series[1].fill as (u: uPlot) => unknown;
+
+    fill(plot);
+
+    expect(plot.ctx.createLinearGradient).toHaveBeenCalledWith(0, 10, 0, 110);
+    expect(stops).toEqual([
+      [0, '#FFFFFF66'],
+      [1, '#FFFFFF00'],
+    ]);
+  });
+
+  it('draws the grid dashed', () => {
+    const yAxis = setup({ showAxes: true }).config.axes![1];
+
+    expect(yAxis.grid?.dash).toEqual([4, 4]);
   });
 
   it('draws the y grid without labels', () => {
