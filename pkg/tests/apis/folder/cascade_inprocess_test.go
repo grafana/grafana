@@ -8,18 +8,26 @@ import (
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/dynamic"
 
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
+	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
+	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
@@ -84,6 +92,78 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 		}
 		require.NotNil(t, e.getFolder("inproc-keep"), "an unrelated folder must be left alone")
 		require.True(t, e.dashboardExists("inproc-keep1"))
+	})
+
+	t.Run("alert rules and library panels are deleted with the folder", func(t *testing.T) {
+		e, helper := newEnvWithHelper(t, testinfra.GrafanaOpts{
+			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
+			UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5}},
+		})
+		orgID := helper.Org1.Admin.Identity.GetOrgID()
+		const baseInterval = 10 * time.Second
+		ruleStore := &rules.RuleStore{
+			Cfg:            setting.UnifiedAlertingSettings{BaseInterval: baseInterval, DeletedRuleRetention: setting.DefaultDeletedRuleRetention},
+			FeatureToggles: featuremgmt.WithFeatures(),
+			Logger:         log.New("cascade-test.rulestore"),
+			SQLStore:       helper.GetEnv().SQLStore,
+		}
+		insertRule := func(folderUID, title string) {
+			t.Helper()
+			rule := ngmodels.RuleGen.With(
+				ngmodels.RuleMuts.WithOrgID(orgID),
+				ngmodels.RuleMuts.WithNamespaceUID(folderUID),
+				ngmodels.RuleMuts.WithTitle(title),
+				ngmodels.RuleMuts.WithIntervalMatching(baseInterval),
+			).Generate()
+			usr := ngmodels.UserUID("cascade-test")
+			_, err := ruleStore.InsertAlertRules(e.ctx, &usr, []ngmodels.InsertRule{{AlertRule: rule}})
+			require.NoError(t, err)
+		}
+		rulesIn := func(folderUID string) []string {
+			t.Helper()
+			uids, err := ruleStore.ListAlertRuleUIDsInFolder(e.ctx, orgID, folderUID)
+			require.NoError(t, err)
+			return uids
+		}
+		dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+		require.NoError(t, err)
+		panels := dyn.Resource(dashv0.LibraryPanelResourceInfo.GroupVersionResource()).Namespace(e.ns)
+		createPanel := func(folderUID, name string) {
+			t.Helper()
+			_, err := panels.Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": dashv0.LibraryPanelResourceInfo.GroupVersion().String(), "kind": "LibraryPanel",
+				"metadata": map[string]any{"name": name, "annotations": map[string]any{utils.AnnoKeyFolder: folderUID}},
+				"spec":     map[string]any{"title": name, "type": "text"},
+			}}, metav1.CreateOptions{})
+			require.NoError(t, err)
+		}
+		panelExists := func(name string) bool {
+			t.Helper()
+			_, err := panels.Get(t.Context(), name, metav1.GetOptions{})
+			if err != nil {
+				require.True(t, apierrors.IsNotFound(err), "unexpected error: %v", err)
+			}
+			return err == nil
+		}
+
+		e.createFolder("inproc-rp", "")
+		e.createFolder("inproc-rp-keep", "")
+		createPanel("inproc-rp", "inproc-rp-panel")
+		createPanel("inproc-rp-keep", "inproc-rp-keep-panel")
+		insertRule("inproc-rp", "inproc-rp-rule")
+		insertRule("inproc-rp-keep", "inproc-rp-keep-rule")
+		require.Len(t, rulesIn("inproc-rp"), 1)
+		e.waitIndexed("inproc-rp", 1)
+
+		zero := int64(0)
+		require.NoError(t, e.folders.Delete(e.ctx, "inproc-rp", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
+		poll(t, func() bool { return e.getFolder("inproc-rp") == nil })
+
+		require.Empty(t, rulesIn("inproc-rp"), "the folder was released before its alert rules were gone")
+		require.False(t, panelExists("inproc-rp-panel"), "the folder was released before its library panel was gone")
+		require.Len(t, rulesIn("inproc-rp-keep"), 1, "a rule in another folder must survive")
+		require.True(t, panelExists("inproc-rp-keep-panel"), "a panel in another folder must survive")
+		require.NotNil(t, e.getFolder("inproc-rp-keep"))
 	})
 
 	t.Run("a nested delete does not wait for a re-list per level", func(t *testing.T) {
