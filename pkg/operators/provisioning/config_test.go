@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,6 @@ import (
 	"gopkg.in/ini.v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/util/sets"
 
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
@@ -138,7 +138,9 @@ func TestClientsServeManifestKindsFromTheAggregatedServer(t *testing.T) {
 	clients, err := factory.Clients(t.Context(), "default")
 	require.NoError(t, err)
 	widget := schema.GroupVersionKind{Group: stubRouterGroup, Version: "v1", Kind: "Widget"}
-	require.Contains(t, clients.SupportedResources(), resources.SupportedResource{GroupKind: widget.GroupKind(), Capabilities: sets.New(resources.CapabilityFolder)})
+	require.True(t, slices.ContainsFunc(clients.SupportedResources(), func(supported resources.SupportedResource) bool {
+		return supported.GroupKind == widget.GroupKind() && supported.IsFolderScoped()
+	}), "the manifest registers Widget as folder-scoped")
 
 	client, _, err := clients.ForKind(t.Context(), widget)
 	require.NoError(t, err)
