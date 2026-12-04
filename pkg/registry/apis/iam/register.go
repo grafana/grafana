@@ -247,6 +247,7 @@ func NewAPIService(
 	teamLBACUsageAuthorizer := teamLBACApiInstaller.GetTeamLBACUsageAuthorizer()
 	resourceAuthorizer := gfauthorizer.NewResourceAuthorizer(accessClient)
 	userAuthorizer := newUserAuthorizer(accessClient)
+	searchUsersAuthorizer := newSearchUsersAuthorizer(accessClient)
 	whoamiAuthorizer := newWhoamiAuthorizer()
 
 	resourceParentProvider := iamauthorizer.NewApiParentProvider(
@@ -370,6 +371,10 @@ func NewAPIService(
 
 				if a.GetResource() == "users" {
 					return userAuthorizer.Authorize(ctx, a)
+				}
+
+				if a.GetResource() == "searchUsers" {
+					return searchUsersAuthorizer.Authorize(ctx, a)
 				}
 
 				if a.GetResource() == iamv0.ServiceAccountResourceInfo.GetName() {
