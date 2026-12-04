@@ -97,7 +97,7 @@ const emptySettings: LdapPayload = {
   },
 };
 
-export const LdapSettingsPage = () => {
+const LdapSettingsPage = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isTestDrawerOpen, setIsTestDrawerOpen] = useState(false);

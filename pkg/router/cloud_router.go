@@ -18,6 +18,7 @@ import (
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/dskit/services"
 	"golang.org/x/sync/errgroup"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/transport"
 
@@ -41,22 +42,67 @@ func SetDefaultCoreURL(cfg *setting.Cfg, url string) bool {
 	return true
 }
 
-// readManifestsTargets builds the targets for plugins_url, core_url and
-// bridge_url, in priority order, skipping each whose URL is unset. core_url
-// serves core APIs (like playlists) in the plugin manifests format, and all
-// share the [router.backend_grpc] connection settings, which are only read
-// when one of the URLs is set. Each has its own TLS settings for its poll, from
-// <name>_ca_file and <name>_insecure.
-func readManifestsTargets(cfg *setting.Cfg, section *setting.DynamicSection, deps PluginDependencies) (targets []*pluginManifestsTarget, err error) {
-	// Each source's name is also its config key prefix, its metric label and its backend key prefix. core is not filtered by group patterns.
-	sources := []string{sourcePlugins, sourceCore, sourceBridge}
-	urls := make([]string, len(sources))
-	configured := false
-	for i, s := range sources {
-		urls[i] = section.Key(s + "_url").MustString("")
-		configured = configured || urls[i] != ""
+// manifestsSourceConfig is where a plugin manifests source is configured:
+// plugins_url, core_url and bridge_url by prefixed keys in [cloud_router], and
+// each extra core apps server by the unprefixed keys of its own
+// [router.core.<name>] section.
+type manifestsSourceConfig struct {
+	// source names the source in its metrics, status and backend keys.
+	source      string
+	sectionName string
+	section     *setting.DynamicSection
+	keyPrefix   string
+	// trusted sources may serve core groups.
+	trusted bool
+}
+
+const coreSectionPrefix = "router.core."
+
+func (c manifestsSourceConfig) keyName(name string) string { return c.keyPrefix + name }
+
+func (c manifestsSourceConfig) url() string { return c.section.Key(c.keyName("url")).MustString("") }
+
+// readManifestsSourceConfigs lists the plugin manifests sources in priority
+// order: plugins_url, core_url, the [router.core.<name>] sections in file
+// order, then bridge_url.
+func readManifestsSourceConfigs(cfg *setting.Cfg, section *setting.DynamicSection) ([]manifestsSourceConfig, error) {
+	inCloudRouter := func(source string, trusted bool) manifestsSourceConfig {
+		return manifestsSourceConfig{source: source, sectionName: cloudRouterSection, section: section, keyPrefix: source + "_", trusted: trusted}
 	}
-	if !configured {
+	configs := []manifestsSourceConfig{inCloudRouter(sourcePlugins, false), inCloudRouter(sourceCore, true)}
+	for _, raw := range cfg.Raw.Sections() {
+		name, ok := strings.CutPrefix(raw.Name(), coreSectionPrefix)
+		if !ok {
+			continue
+		}
+		// The name is part of metric labels and backend keys.
+		if errs := validation.IsDNS1123Label(name); len(errs) > 0 {
+			return nil, fmt.Errorf("%s: the name must be a DNS label: %s", raw.Name(), strings.Join(errs, "; "))
+		}
+		configs = append(configs, manifestsSourceConfig{
+			source:      coreSource(name),
+			sectionName: raw.Name(),
+			section:     cfg.SectionWithEnvOverrides(raw.Name()),
+			trusted:     true,
+		})
+	}
+	return append(configs, inCloudRouter(sourceBridge, false)), nil
+}
+
+// readManifestsTargets builds the targets for plugins_url, core_url, each
+// [router.core.<name>] section and bridge_url, in priority order, skipping
+// each whose URL is unset. core_url and the [router.core.<name>] sections
+// serve core APIs (like playlists) in the plugin manifests format, each from
+// its own core apps server. All share the [router.backend_grpc] connection
+// settings, which are only read when one of the URLs is set. Each has its own
+// TLS settings for its poll, from its ca_file and insecure keys.
+func readManifestsTargets(cfg *setting.Cfg, section *setting.DynamicSection, deps PluginDependencies) (targets []*pluginManifestsTarget, err error) {
+	configs, err := readManifestsSourceConfigs(cfg, section)
+	if err != nil {
+		return nil, err
+	}
+	configs = slices.DeleteFunc(configs, func(c manifestsSourceConfig) bool { return c.url() == "" })
+	if len(configs) == 0 {
 		return nil, nil
 	}
 
@@ -64,21 +110,19 @@ func readManifestsTargets(cfg *setting.Cfg, section *setting.DynamicSection, dep
 	if err != nil {
 		return nil, err
 	}
-	for i, source := range sources {
-		if urls[i] == "" {
-			continue
-		}
-		patterns := compileGroupPatterns(readGroupPatterns(section, cloudRouterSection,
-			source+"_group_patterns", source+"_group_regex"))
-		client, err := newPluginManifestsClient(section, source)
+	for _, c := range configs {
+		patterns := compileGroupPatterns(readGroupPatterns(c.section, c.sectionName,
+			c.keyName("group_patterns"), c.keyName("group_regex")))
+		client, err := newPluginManifestsClient(c)
 		if err != nil {
 			return nil, err
 		}
-		target, err := newPluginManifestsTarget(source, urls[i], patterns, client, grpcConfig, deps)
+		target, err := newPluginManifestsTarget(c.source, c.url(), patterns, client, grpcConfig, deps)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", cloudRouterSection, err)
+			return nil, fmt.Errorf("%s: %w", c.sectionName, err)
 		}
-		if target.cooldown, err = pluginManifestsCooldown(section, source); err != nil {
+		target.trusted = c.trusted
+		if target.cooldown, err = pluginManifestsCooldown(c); err != nil {
 			return nil, err
 		}
 		targets = append(targets, target)
@@ -86,26 +130,25 @@ func readManifestsTargets(cfg *setting.Cfg, section *setting.DynamicSection, dep
 	return targets, nil
 }
 
-// pluginManifestsCooldown paces a plugin manifests source by its
-// <prefix>_poll_interval key, with the same default and backoff as an
-// aggregate target.
-func pluginManifestsCooldown(section *setting.DynamicSection, prefix string) (*cooldown, error) {
-	interval, err := parsePositiveDurationKey(section, prefix+"_poll_interval", defaultAggregatePollInterval)
+// pluginManifestsCooldown paces a plugin manifests source by its poll_interval
+// key, with the same default and backoff as an aggregate target.
+func pluginManifestsCooldown(c manifestsSourceConfig) (*cooldown, error) {
+	interval, err := parsePositiveDurationKey(c.section, c.keyName("poll_interval"), defaultAggregatePollInterval)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", cloudRouterSection, err)
+		return nil, fmt.Errorf("%s: %w", c.sectionName, err)
 	}
 	return newCooldown(interval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff), nil
 }
 
 // newPluginManifestsClient builds the client that polls a plugin manifests
-// source, with TLS from its <prefix>_ca_file and <prefix>_insecure keys.
-func newPluginManifestsClient(section *setting.DynamicSection, prefix string) (*http.Client, error) {
+// source, with TLS from its ca_file and insecure keys.
+func newPluginManifestsClient(c manifestsSourceConfig) (*http.Client, error) {
 	tlsCfg, err := buildAggregateTLSConfig(
-		section.Key(prefix+"_ca_file").MustString(""),
-		section.Key(prefix+"_insecure").MustBool(false),
+		c.section.Key(c.keyName("ca_file")).MustString(""),
+		c.section.Key(c.keyName("insecure")).MustBool(false),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %s_url: %w", cloudRouterSection, prefix, err)
+		return nil, fmt.Errorf("%s: %s: %w", c.sectionName, c.keyName("url"), err)
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = tlsCfg
@@ -114,20 +157,26 @@ func newPluginManifestsClient(section *setting.DynamicSection, prefix string) (*
 
 // NewCloudRoutesLoader builds the cloud RoutesLoader from the
 // [cloud_router], [router.aggregate.<name>] and [router.backend_grpc] sections. It returns (nil, nil) when no source is configured
-// (an aggregate target url, plugins_url, core_url, bridge_url or st_discovery_url), and
+// (an aggregate target url, plugins_url, core_url, a [router.core.<name>] url, bridge_url or st_discovery_url), and
 // the caller falls back to another loader.
 //
 // Aggregate targets are polled with a CAP token exchanged for a signed access
 // token on every request, unless they set discovery_auth = none.
 func NewCloudRoutesLoader(cfg *setting.Cfg, deps PluginDependencies) (RoutesLoader, error) {
 	section := cfg.SectionWithEnvOverrides(cloudRouterSection)
+	if cloudAppSettingsEnabled(cfg) {
+		if section.Key("plugins_url").MustString("") == "" || deps.Settings.LegacyStore == nil || deps.AccessClient == nil {
+			return nil, fmt.Errorf("cloud_router: app_settings_plugins requires plugins_url, a legacy settings provider, and an AuthZ client for app access")
+		}
+	}
+	deps.Cfg = cfg
 
 	aggregateTargetConfigs, err := parseAggregateTargets(cfg)
 	if err != nil {
 		return nil, err
 	}
 
-	// plugins_url and core_url need no CAP token (they are unauthenticated
+	// The plugin manifests sources need no CAP token (they are unauthenticated
 	// in-cluster endpoints), so they stay out of the cap_token gate below.
 	targets, err := readManifestsTargets(cfg, section, deps)
 	if err != nil {
@@ -171,39 +220,9 @@ func NewCloudRoutesLoader(cfg *setting.Cfg, deps PluginDependencies) (RoutesLoad
 		}
 	}
 
-	var aggregateTargets []*aggregateTarget
-	for _, targetCfg := range aggregateTargetConfigs {
-		if targetCfg.Audience == "" && !targetCfg.anonymousDiscovery() {
-			return nil, fmt.Errorf("%s%s: audience is required when url is set", aggregateSectionPrefix, targetCfg.Name)
-		}
-		tlsCfg, err := buildAggregateTLSConfig(targetCfg.CAFile, targetCfg.InsecureSkipVerify)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %s: %w", cloudRouterSection, targetCfg.Name, err)
-		}
-		// proxyTransport forwards the caller's own credentials unchanged. The CAP
-		// token is only for the router's own discovery poll (restCfg below).
-		proxyTransport := newAggregateBaseTransport(tlsCfg)
-		restCfg := &rest.Config{
-			Host: targetCfg.URL,
-			// A per-target clone, so this discovery client owns its pool;
-			// WrapTransport still applies the CAP token exchange on top of it.
-			// TLS is set on the transport because client-go rejects a custom
-			// Transport combined with TLSClientConfig.
-			Transport: newAggregateBaseTransport(tlsCfg),
-			Timeout:   defaultAggregateDiscoveryTimeout,
-		}
-		if !targetCfg.anonymousDiscovery() {
-			restCfg.WrapTransport = aggregateTokenWrapper(targetCfg, tokenExchanger)
-		}
-		httpClient, err := rest.HTTPClientFor(restCfg)
-		if err != nil {
-			return nil, fmt.Errorf("%s: building http client for %s: %w", cloudRouterSection, targetCfg.Name, err)
-		}
-		target, err := newAggregateTarget(targetCfg, httpClient, proxyTransport)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %s: %w", cloudRouterSection, targetCfg.Name, err)
-		}
-		aggregateTargets = append(aggregateTargets, target)
+	aggregateTargets, err := buildAggregateTargets(aggregateTargetConfigs, tokenExchanger)
+	if err != nil {
+		return nil, err
 	}
 
 	var singleTenantFallback *singleTenantFallback
@@ -228,6 +247,51 @@ func NewCloudRoutesLoader(cfg *setting.Cfg, deps PluginDependencies) (RoutesLoad
 	}
 
 	return newCloudLoader(aggregateTargets, targets, singleTenantFallback)
+}
+
+// buildAggregateTargets builds the polled targets for configs. tokenExchanger
+// signs the discovery polls of every target that does not use anonymous
+// discovery.
+func buildAggregateTargets(configs []aggregateTargetConfig, tokenExchanger authnlib.TokenExchanger) ([]*aggregateTarget, error) {
+	var aggregateTargets []*aggregateTarget
+	for _, targetCfg := range configs {
+		if targetCfg.Audience == "" && !targetCfg.anonymousDiscovery() {
+			return nil, fmt.Errorf("%s%s: audience is required when url is set", aggregateSectionPrefix, targetCfg.Name)
+		}
+		tlsCfg, err := buildAggregateTLSConfig(targetCfg.CAFile, targetCfg.InsecureSkipVerify)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %s: %w", cloudRouterSection, targetCfg.Name, err)
+		}
+		// proxyTransport forwards the caller's own credentials unchanged, unless
+		// wrapProxy signs them. The CAP token is only for the router's own
+		// discovery poll (restCfg below).
+		var proxyTransport http.RoundTripper = newAggregateBaseTransport(tlsCfg)
+		if targetCfg.wrapProxy != nil {
+			proxyTransport = targetCfg.wrapProxy(proxyTransport)
+		}
+		restCfg := &rest.Config{
+			Host: targetCfg.URL,
+			// A per-target clone, so this discovery client owns its pool;
+			// WrapTransport still applies the CAP token exchange on top of it.
+			// TLS is set on the transport because client-go rejects a custom
+			// Transport combined with TLSClientConfig.
+			Transport: newAggregateBaseTransport(tlsCfg),
+			Timeout:   defaultAggregateDiscoveryTimeout,
+		}
+		if !targetCfg.anonymousDiscovery() {
+			restCfg.WrapTransport = aggregateTokenWrapper(targetCfg, tokenExchanger)
+		}
+		httpClient, err := rest.HTTPClientFor(restCfg)
+		if err != nil {
+			return nil, fmt.Errorf("%s: building http client for %s: %w", cloudRouterSection, targetCfg.Name, err)
+		}
+		target, err := newAggregateTarget(targetCfg, httpClient, proxyTransport)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %s: %w", cloudRouterSection, targetCfg.Name, err)
+		}
+		aggregateTargets = append(aggregateTargets, target)
+	}
+	return aggregateTargets, nil
 }
 
 // cloudLoader is a RoutesLoader and a dskit service. It merges the configured
@@ -434,10 +498,11 @@ const aggregateMaxIdleConnsPerHost = 100
 // aggregateTokenWrapper picks the header for the exchanged CAP token on a
 // target's discovery polls.
 func aggregateTokenWrapper(targetCfg aggregateTargetConfig, tokenExchanger authnlib.TokenExchanger) transport.WrapperFunc {
+	namespace := cmp.Or(targetCfg.TokenNamespace, clientauth.WildcardNamespace)
 	if targetCfg.bearerDiscovery() {
-		return clientauth.NewStaticTokenExchangeAuthorizationTransportWrapper(tokenExchanger, targetCfg.Audience, clientauth.WildcardNamespace)
+		return clientauth.NewStaticTokenExchangeAuthorizationTransportWrapper(tokenExchanger, targetCfg.Audience, namespace)
 	}
-	return clientauth.NewStaticTokenExchangeTransportWrapper(tokenExchanger, targetCfg.Audience, clientauth.WildcardNamespace)
+	return clientauth.NewStaticTokenExchangeTransportWrapper(tokenExchanger, targetCfg.Audience, namespace)
 }
 
 // newAggregateBaseTransport returns a fresh base transport for one aggregate

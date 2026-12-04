@@ -88,6 +88,13 @@ type StorageOptions struct {
 	// Left empty, the serializer receives the object's existing GVK.
 	GVK schema.GroupVersionKind
 
+	// FieldSelectorsAfterDecode keeps field selectors other than metadata.name
+	// and metadata.namespace out of storage requests, so they are matched only
+	// against decoded objects. Set it when the served objects are converted
+	// from the stored ones: storage, and its search index, would compare the
+	// stored values instead.
+	FieldSelectorsAfterDecode bool
+
 	// Serializer overrides encoding and decoding for writes, reads, lists, and watches.
 	// When nil, storage decodes through the configured Kubernetes codec and encodes
 	// through it unless GVK is declared, in which case writes preserve the object's GVK.
@@ -338,12 +345,10 @@ func (s *Storage) Create(ctx context.Context, key string, obj runtime.Object, ou
 	}
 
 	// Make sure we are looking at the correct namespace
-	if meta.GetNamespace() != rkey.Namespace {
-		if meta.GetNamespace() == "" {
-			meta.SetNamespace(rkey.Namespace)
-		} else {
-			return apierrors.NewBadRequest("namespace mismatch")
-		}
+	if meta.GetNamespace() == "" {
+		meta.SetNamespace(rkey.Namespace) // set a missing namespace
+	} else if meta.GetNamespace() != rkey.Namespace {
+		return apierrors.NewBadRequest("namespace mismatch")
 	}
 
 	v, err := s.prepareObjectForStorage(ctx, obj)
@@ -457,6 +462,9 @@ func (s *Storage) Delete(
 		return storage.NewKeyNotFoundError(key, 0)
 	}
 
+	// The user a service deletes on behalf of; the server records them as the deleter.
+	actingUser, _ := identity.MetadataIdentityUIDFrom(ctx)
+
 	var lastErr error
 	bo := backoff.New(ctx, updateRetryConfig)
 	for bo.Ongoing() {
@@ -464,7 +472,7 @@ func (s *Storage) Delete(
 			return err
 		}
 
-		cmd := &resourcepb.DeleteRequest{Key: k}
+		cmd := &resourcepb.DeleteRequest{Key: k, ActingUserUid: actingUser}
 
 		if preconditions != nil {
 			if err := preconditions.Check(key, out); err != nil {
@@ -485,15 +493,24 @@ func (s *Storage) Delete(
 		if err != nil {
 			return fmt.Errorf("unable to read object %w", err)
 		}
-		if err = identity.CheckManagerOnDelete(info, meta); err != nil {
-			_, err = s.handleManagedResourceRouting(ctx, err, resourcepb.WatchEvent_DELETED, key, out, out)
-			return err
-		}
-
-		cmd.ResourceVersion, err = meta.GetResourceVersionInt64()
+		// Read the version before routing: the routing re-reads into out, and the
+		// delete must stay conditional on the version that passed the checks above.
+		resourceVersion, err := meta.GetResourceVersionInt64()
 		if err != nil {
 			return resourceutil.StatusError(resourceutil.AsErrorResult(err))
 		}
+		if err = identity.CheckManagerOnDelete(info, meta); err != nil {
+			// Nothing left in git to delete, so remove the resource here rather than strand it.
+			if !s.isOrphanedRepositoryRootFolder(ctx, meta) {
+				_, err = s.handleManagedResourceRouting(ctx, err, resourcepb.WatchEvent_DELETED, key, out, out)
+				if !errors.Is(err, errManagerGone) {
+					return err
+				}
+			}
+			logging.FromContext(ctx).Info("deleting managed resource whose repository is gone", "key", key)
+		}
+
+		cmd.ResourceVersion = resourceVersion
 		rsp, err := s.store.Delete(ctx, cmd)
 		if err != nil {
 			// Classify before normalization so attached gRPC status details remain available.
@@ -526,7 +543,7 @@ func (s *Storage) Watch(ctx context.Context, key string, opts storage.ListOption
 		return watch.NewEmptyWatch(), nil
 	}
 
-	req, predicate, err := toListRequest(k, opts)
+	req, predicate, err := toListRequest(k, opts, s.opts.FieldSelectorsAfterDecode)
 	if err != nil {
 		return watch.NewEmptyWatch(), nil
 	}
@@ -628,7 +645,7 @@ func (s *Storage) GetList(ctx context.Context, key string, opts storage.ListOpti
 		return err
 	}
 
-	req, predicate, err := toListRequest(k, opts)
+	req, predicate, err := toListRequest(k, opts, s.opts.FieldSelectorsAfterDecode)
 	if err != nil {
 		return err
 	}
@@ -721,7 +738,8 @@ func (s *Storage) GetList(ctx context.Context, key string, opts storage.ListOpti
 	}
 
 	var remainingItems *int64
-	if rsp.RemainingItemCount > 0 {
+	// Storage counts may include objects excluded by the decoded predicate.
+	if rsp.RemainingItemCount > 0 && predicate.Empty() {
 		remainingItems = &rsp.RemainingItemCount
 	}
 	if err := s.versioner.UpdateList(listObj, uint64(rsp.ResourceVersion), rsp.NextPageToken, remainingItems); err != nil {
@@ -748,6 +766,13 @@ func (s *Storage) processItem(ctx context.Context, item *resourcepb.ResourceWrap
 }
 
 func (s *Storage) processDecodedItem(obj runtime.Object, resourceVersion int64, opts storage.ListOptions, predicate storage.SelectionPredicate) (runtime.Object, bool, error) {
+	if declared := s.opts.GVK; !declared.Empty() {
+		gvk := obj.GetObjectKind().GroupVersionKind()
+		if gvk.Group == declared.Group {
+			obj.GetObjectKind().SetGroupVersionKind(declared.GroupVersion().WithKind(gvk.Kind))
+		}
+	}
+
 	if err := s.versioner.UpdateObject(obj, uint64(resourceVersion)); err != nil {
 		return nil, false, err
 	}

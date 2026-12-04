@@ -3,6 +3,7 @@ package dashboard
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
+	"github.com/grafana/authlib/authn"
 	authlib "github.com/grafana/authlib/types"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
@@ -70,6 +72,33 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/search/builders"
 )
 
+const registeredManagerKind utils.ManagerKind = "test-registered-kind"
+
+const registeredKindService = "test-manager-service"
+
+type testManagerKind struct{}
+
+func (testManagerKind) Kind() utils.ManagerKind { return registeredManagerKind }
+
+func (testManagerKind) CheckAssignment(auth authlib.AuthInfo, _ utils.GrafanaMetaAccessor) error {
+	if auth != nil {
+		if ids := auth.GetExtra()[authn.ServiceIdentityKey]; len(ids) == 1 && ids[0] == registeredKindService {
+			return nil
+		}
+	}
+	return errors.New("not the manager")
+}
+
+func (testManagerKind) CheckTransition(oldObj, newObj utils.GrafanaMetaAccessor) (bool, error) {
+	oldManager, _ := oldObj.GetManagerProperties()
+	newManager, _ := newObj.GetManagerProperties()
+	return oldManager.Kind == utils.ManagerKindClassicFP && newManager.Kind == registeredManagerKind, nil //nolint:staticcheck
+}
+
+func init() {
+	identity.RegisterManagerKind(testManagerKind{})
+}
+
 func TestDashboardAPIBuilder_Validate(t *testing.T) {
 	oneInt64 := int64(1)
 	zeroInt64 := int64(0)
@@ -78,6 +107,18 @@ func TestDashboardAPIBuilder_Validate(t *testing.T) {
 		utils.AnnoKeyManagerKind:     string(utils.ManagerKindClassicFP), //nolint:staticcheck
 		utils.AnnoKeyManagerIdentity: "some-provisioner",
 	}
+	registered := map[string]string{
+		utils.AnnoKeyManagerKind:     string(registeredManagerKind),
+		utils.AnnoKeyManagerIdentity: "some-manager",
+	}
+	kindService := &identity.StaticRequester{
+		Type:    authlib.TypeAccessPolicy,
+		UserUID: "6f1c2a90-policy",
+		AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{
+			Rest: authn.AccessTokenClaims{ServiceIdentity: registeredKindService},
+		},
+	}
+	serverAdmin := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "server-admin", IsGrafanaAdmin: true}
 	newDashboard := func(annotations map[string]string) *dashv1.Dashboard {
 		return &dashv1.Dashboard{
 			Spec:       common.Unstructured{},
@@ -90,6 +131,7 @@ func TestDashboardAPIBuilder_Validate(t *testing.T) {
 		name             string
 		existingObj      runtime.Object
 		collectionDelete bool
+		caller           identity.Requester
 		deletionOptions  metav1.DeleteOptions
 		expectedError    bool
 		expectBadRequest bool
@@ -100,6 +142,57 @@ func TestDashboardAPIBuilder_Validate(t *testing.T) {
 			deletionOptions:  metav1.DeleteOptions{GracePeriodSeconds: nil},
 			expectedError:    true,
 			expectBadRequest: true,
+		},
+		{
+			name:             "should block deletion of a dashboard managed by a registered kind",
+			existingObj:      newDashboard(registered),
+			deletionOptions:  metav1.DeleteOptions{GracePeriodSeconds: nil},
+			expectedError:    true,
+			expectBadRequest: true,
+		},
+		{
+			name:             "should block a server admin deleting a dashboard managed by a registered kind",
+			existingObj:      newDashboard(registered),
+			caller:           serverAdmin,
+			deletionOptions:  metav1.DeleteOptions{GracePeriodSeconds: nil},
+			expectedError:    true,
+			expectBadRequest: true,
+		},
+		{
+			name:            "should allow the registered kind's manager to delete its dashboard",
+			existingObj:     newDashboard(registered),
+			caller:          kindService,
+			deletionOptions: metav1.DeleteOptions{GracePeriodSeconds: nil},
+			expectedError:   false,
+		},
+		{
+			name:             "should block the registered kind's manager from deleting a classic file provisioned dashboard",
+			existingObj:      newDashboard(classicFP),
+			caller:           kindService,
+			deletionOptions:  metav1.DeleteOptions{GracePeriodSeconds: nil},
+			expectedError:    true,
+			expectBadRequest: true,
+		},
+		{
+			name:            "should not run the check for a registered kind if grace period is set to 0",
+			existingObj:     newDashboard(registered),
+			deletionOptions: metav1.DeleteOptions{GracePeriodSeconds: &zeroInt64},
+			expectedError:   false,
+		},
+		{
+			name:             "should not run the check for a registered kind on DeleteCollection requests",
+			existingObj:      newDashboard(registered),
+			collectionDelete: true,
+			deletionOptions:  metav1.DeleteOptions{GracePeriodSeconds: nil},
+			expectedError:    false,
+		},
+		{
+			name: "should allow deletion of a registered kind without a manager identity",
+			existingObj: newDashboard(map[string]string{
+				utils.AnnoKeyManagerKind: string(registeredManagerKind),
+			}),
+			deletionOptions: metav1.DeleteOptions{GracePeriodSeconds: nil},
+			expectedError:   false,
 		},
 		{
 			name:            "should return an error if the existing dashboard is missing",
@@ -150,8 +243,13 @@ func TestDashboardAPIBuilder_Validate(t *testing.T) {
 					name = ""
 				}
 
+				ctx := t.Context()
+				if tt.caller != nil {
+					ctx = identity.WithRequester(ctx, tt.caller)
+				}
+
 				b := &DashboardsAPIBuilder{isStandalone: standalone}
-				err := b.Validate(context.Background(), admission.NewAttributesRecord(
+				err := b.Validate(ctx, admission.NewAttributesRecord(
 					nil,
 					tt.existingObj,
 					dashv1.DashboardResourceInfo.GroupVersionKind(),
@@ -302,7 +400,7 @@ func TestDashboardAPIBuilder_ValidateCreateInRootFolder(t *testing.T) {
 				}
 			}
 
-			err := b.Validate(identity.WithRequester(context.Background(), requester), admission.NewAttributesRecord(
+			err := b.Validate(identity.WithRequester(t.Context(), requester), admission.NewAttributesRecord(
 				tt.obj, nil, tt.gvk, "default", "", tt.gvr, "", admission.Create, &metav1.CreateOptions{}, tt.dryRun, nil,
 			), nil)
 
@@ -416,7 +514,7 @@ func TestDashboardAPIBuilder_StandaloneLibraryPanelAdmissionEnforcesAccess(t *te
 			default:
 				object = panel
 			}
-			ctx := identity.WithRequester(context.Background(), requester)
+			ctx := identity.WithRequester(t.Context(), requester)
 			err := admissionPlugin.Validate(ctx, admission.NewAttributesRecord(
 				object,
 				oldObject,
@@ -587,7 +685,7 @@ func TestDashboardAPIBuilder_StandaloneLibraryPanelMoveRequiresSourceAndDestinat
 	}}
 	updatedPanel := oldPanel.DeepCopy()
 	updatedPanel.SetAnnotations(map[string]string{utils.AnnoKeyFolder: "destination-folder"})
-	ctx := identity.WithRequester(context.Background(), requester)
+	ctx := identity.WithRequester(t.Context(), requester)
 	err := admissionPlugin.Validate(ctx, admission.NewAttributesRecord(
 		updatedPanel,
 		oldPanel,
@@ -636,7 +734,7 @@ func TestValidateLibraryPanelDeleteChecksUnifiedReferences(t *testing.T) {
 			}}
 			builder := &DashboardsAPIBuilder{unified: client}
 
-			err := builder.validateLibraryPanelDelete(context.Background(), "panel-a", "stacks-1")
+			err := builder.validateLibraryPanelDelete(t.Context(), "panel-a", "stacks-1")
 			if tt.forbidden {
 				require.True(t, apierrors.IsForbidden(err))
 			} else {
@@ -862,13 +960,13 @@ func TestSnapshotBlobEligibilityWithLegacyOnlyStore(t *testing.T) {
 	}
 
 	// Even if another instance finishes migration, this instance retains its legacy-only store.
-	enabled, err := b.snapshotReadFromUnified(context.Background())
+	enabled, err := b.snapshotReadFromUnified(t.Context())
 	require.NoError(t, err)
 	require.False(t, enabled)
 
 	b.snapshotStorage = grafanarest.NewMockStorage(t)
-	mode.On("ReadFromUnified", context.Background(), dashv0.SnapshotResourceInfo.GroupResource()).Return(true, nil)
-	enabled, err = b.snapshotReadFromUnified(context.Background())
+	mode.On("ReadFromUnified", t.Context(), dashv0.SnapshotResourceInfo.GroupResource()).Return(true, nil)
+	enabled, err = b.snapshotReadFromUnified(t.Context())
 	require.NoError(t, err)
 	require.True(t, enabled)
 }
@@ -994,7 +1092,7 @@ func TestSnapshotRegistrationFiltersEveryServedVersion(t *testing.T) {
 			lister, ok := snapStorage.(rest.Lister)
 			require.True(t, ok, "registered snapshot storage must support List")
 
-			ctx := k8srequest.WithNamespace(context.Background(), authlib.OrgNamespaceFormatter(1))
+			ctx := k8srequest.WithNamespace(t.Context(), authlib.OrgNamespaceFormatter(1))
 
 			// GET omits deleteKey and dashboard payload.
 			getObj, err := getter.Get(identity.WithRequester(ctx, &user.SignedInUser{OrgID: 1, UserID: 1, UserUID: "alice"}), "mine", &metav1.GetOptions{})
@@ -1044,6 +1142,7 @@ func TestOtherDashboardGroupResourcesDeclareGVK(t *testing.T) {
 		folder bool
 	}{
 		{"variables", dashv2beta1.VariableResourceInfo, variableStorageOpts(), true},
+		{"variables v2", dashv2.VariableResourceInfo, variableStorageOpts(), true},
 		{"notebooks", dashv2beta1.NotebookResourceInfo, notebookStorageOpts(), false},
 		{"snapshots", dashv0.SnapshotResourceInfo, snapshotStorageOpts(), false},
 		{"dashboardpreferences", dashv2beta1.DashboardPreferencesResourceInfo, dashboardPreferencesStorageOpts(), false},
@@ -1112,6 +1211,8 @@ func TestDashboardPreferencesRegisteredAsWrapper(t *testing.T) {
 	require.True(t, isWrapper)
 	require.False(t, isWatcher)
 	require.False(t, isCollectionDeleter)
+	// The merged route reads the tiers through it.
+	require.Same(t, storage, b.dashboardPreferencesStorage)
 
 	// Without an access client every list silently leaves out the folder tier.
 	require.Same(t, b.accessClient, storage.accessClient)

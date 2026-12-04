@@ -18,6 +18,7 @@ linters:
     - errcheck
     - errorlint
     - exhaustive
+    - gocritic
     - gocyclo
     - goprintffuncname
     - gosec
@@ -30,6 +31,7 @@ linters:
     - staticcheck
     - unconvert
     - unused
+    - usetesting
     - whitespace
   settings:
     depguard:
@@ -221,11 +223,9 @@ linters:
     exhaustive:
       default-signifies-exhaustive: true
     gocritic:
+      disable-all: true
       enabled-checks:
-        - ruleguard
-      settings:
-        ruleguard:
-          rules: pkg/ruleguard.rules.go
+        - octalLiteral
     misspell:
       ignore-rules:
         - Unknwon
@@ -235,6 +235,15 @@ linters:
     revive:
       confidence: 3
       severity: warning
+    usetesting:
+      # In t.Cleanup callbacks, t.Context() is already canceled. Use context.WithoutCancel(t.Context()).
+      context-background: true
+      context-todo: true
+      os-chdir: true
+      os-create-temp: true
+      os-mkdir-temp: true
+      os-setenv: true
+      os-temp-dir: true
   exclusions:
     generated: lax
     rules:
