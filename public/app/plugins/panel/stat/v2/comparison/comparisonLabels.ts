@@ -1,8 +1,6 @@
 import { type FieldDisplay, type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { type PercentChangeColorMode } from '@grafana/schema';
-
-import { getPercentChangeColor } from '../BigValue/BigValueLayout';
+import { PercentChangeColorMode } from '@grafana/schema';
 
 export function getComparisonLabels() {
   return {
@@ -19,8 +17,10 @@ export function getComparisonColor(
   value: FieldDisplay,
   theme: GrafanaTheme2
 ): string {
-  const valueColor = value.display.color ? theme.visualization.getColorByName(value.display.color) : undefined;
-  return (
-    getPercentChangeColor(percentChange, mode, { color: valueColor }, theme.visualization) ?? theme.colors.text.primary
-  );
+  if (mode === PercentChangeColorMode.SameAsValue) {
+    return value.display.color ? theme.visualization.getColorByName(value.display.color) : theme.colors.text.primary;
+  }
+
+  const improved = percentChange * (mode === PercentChangeColorMode.Inverted ? -1 : 1) > 0;
+  return theme.visualization.getColorByName(improved ? 'green' : 'red');
 }
