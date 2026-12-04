@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
@@ -26,8 +27,8 @@ func TestMain(m *testing.M) {
 }
 
 // With the async cascade on, a folder carries the cascade finalizer. Once its repository is gone,
-// storage only lets the write that marks it terminating through, so a delete must not need any other
-// write, such as recording the requester, to succeed first.
+// storage only lets the write that marks it terminating through. The requester is recorded in that
+// same write, so the folder is attributed and still deletable.
 func TestIntegrationProvisioning_AsyncCascadeDeletesOrphanedManagedFolders(t *testing.T) {
 	helper := env.GetCleanHelper(t)
 
@@ -74,6 +75,9 @@ func TestIntegrationProvisioning_AsyncCascadeDeletesOrphanedManagedFolders(t *te
 			if !apierrors.IsNotFound(err) {
 				require.NoError(t, err)
 				require.NotNil(t, got.GetDeletionTimestamp(), "the folder should be terminating")
+				_, found, err := unstructured.NestedMap(got.Object, "status", "cascadeDelete", "requester")
+				require.NoError(t, err)
+				require.True(t, found, "the requester is recorded with the delete")
 			}
 		})
 	}
