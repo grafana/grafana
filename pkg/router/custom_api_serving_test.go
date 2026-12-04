@@ -611,3 +611,46 @@ func TestCustomAPIDeletedGroupRetiresHandlerOnLookup(t *testing.T) {
 		require.True(t, f.backend.handler(0).destroyed.Load())
 	})
 }
+
+// The standalone router authenticates the access token itself and serves the
+// runtime groups ahead of the single-tenant fallback, which gets only the
+// groups the router doesn't serve.
+func TestCustomAPIsServedByTheStandaloneRouter(t *testing.T) {
+	f := newNSFixture(t, CustomAPILimits{})
+	viewer := &identity.StaticRequester{Type: types.TypeUser, UserUID: "viewer", OrgID: 1, OrgRole: types.RoleViewer, Namespace: "stacks-1"}
+	f.router.authn = tokenAuthenticatorFunc(func(context.Context, string) (identity.Requester, error) {
+		return viewer, nil
+	})
+	var fallback []string
+	f.router.unregisteredGroupHandler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		fallback = append(fallback, req.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"kind":"APIGroupList","apiVersion":"v1","groups":[{"name":"stack.grafana.app","versions":[{"groupVersion":"stack.grafana.app/v1","version":"v1"}]}]}`))
+	})
+	request := func(path string) *http.Request {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set(accessTokenHeader, "token")
+		return req
+	}
+
+	rec := f.serve(request(nsPath + "/namespaces/stacks-1/widgets"))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, int64(1), f.backend.handler(0).hits.Load())
+	require.Empty(t, fallback, "the router serves its runtime groups itself")
+
+	rec = f.serve(request("/apis/stack.grafana.app/v1/namespaces/stacks-1/things"))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, []string{"/apis/stack.grafana.app/v1/namespaces/stacks-1/things"}, fallback, "other groups go to the stack")
+
+	rec = f.serve(request("/apis"))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Equal(t, "private", rec.Header().Get("Cache-Control"))
+	var list metav1.APIGroupList
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+	names := make([]string, 0, len(list.Groups))
+	for _, g := range list.Groups {
+		names = append(names, g.Name)
+	}
+	require.Contains(t, names, nsGroup, "listed for callers in its namespace")
+	require.Contains(t, names, "stack.grafana.app", "the stack's groups are kept")
+}
