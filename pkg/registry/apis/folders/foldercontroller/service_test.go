@@ -11,6 +11,7 @@ import (
 	clientrest "k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/registry/apis/folders"
 	"github.com/grafana/grafana/pkg/registry/apis/folders/foldercontroller"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -48,7 +49,8 @@ func TestProvideService_IsDisabled(t *testing.T) {
 
 			cfg := setting.NewCfg()
 			cfg.DisableControllers = tc.disableControllers
-			svc := foldercontroller.ProvideService(cfg, nil, tc.restConfig, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, nil)
+			folderAPI := folders.NewAPIService(nil, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, nil)
+			svc := foldercontroller.ProvideService(cfg, folderAPI, tc.restConfig, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, nil)
 
 			require.Equal(t, tc.wantDisabled, svc.IsDisabled())
 		})
