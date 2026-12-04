@@ -399,6 +399,18 @@ func TestChangeSetProducer_Folders(t *testing.T) {
 		}, cs, err)
 	})
 
+	t.Run("a move of a folder whose _folder.json keeps the hash of its path moves it", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "other/")
+		tt.synced(t, otherUID, "other/")
+		tt.repo.files["team/_folder.json"] = folderMetadata(teamUID)
+		storeFolder(t, tt, teamUID, "team/", "")
+
+		cs, err := tt.producer().MoveFolder(t.Context(), "team/", "other/team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionUpdate, Resource: folderGR, Name: teamUID, Path: "other/team/", From: at(observedAt("")), To: at(observedAt(otherUID))},
+		}, cs, err)
+	})
+
 	t.Run("a move of a folder with _folder.json moves it from its stored parent to the folder of the new parent directory", func(t *testing.T) {
 		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "other/")
 		tt.synced(t, otherUID, "other/")
@@ -551,6 +563,30 @@ func TestChangeSetProducer_WorkingBranch(t *testing.T) {
 			}, cs, err)
 		})
 	}
+
+	t.Run("a directory that the configured branch has keeps its folder", func(t *testing.T) {
+		subUID := ParseFolder("x/sub/", locationRepo).ID
+		tt := setup(t)
+		tt.repo.dirs["x/sub/"] = true
+		tt.folders.folders[subUID] = inFolder(t, newManagedAncestorFolder(t, tt.cfg, subUID, "x/sub/"), "stable-x")
+		files := map[string][]byte{"x/_folder.json": folderMetadata("stable-x")}
+
+		cs, err := tt.producerOn("work", files).WriteFile(t.Context(), "x/sub/new.json", dashboardFile("new"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:x/sub/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "x/sub/new.json", To: at(observedAt(subUID))},
+		}, cs, err)
+	})
+
+	t.Run("the branch's _folder.json does not replace the folder the configured branch has", func(t *testing.T) {
+		tt := setup(t)
+		tt.folders.folders["stable-other"] = newManagedAncestorFolder(t, tt.cfg, "stable-other", "other/")
+		files := map[string][]byte{"x/_folder.json": folderMetadata("stable-other")}
+
+		cs, err := tt.producerOn("work", files).WriteFile(t.Context(), "x/new.json", dashboardFile("new"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:x/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "x/new.json", To: at(observedAt("stable-x"))},
+		}, cs, err)
+	})
 
 	t.Run("the configured branch does not read another branch", func(t *testing.T) {
 		tt := setup(t)
