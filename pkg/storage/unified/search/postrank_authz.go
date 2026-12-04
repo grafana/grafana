@@ -124,12 +124,16 @@ type docInfo struct {
 	deletedBy    string
 }
 
-// windowDocInfo is parseHitDocInfo with the hit's authorization metadata. A hit
-// without metadata was removed from the index since its window was searched, and
-// is skipped.
+// windowDocInfo is parseHitDocInfo with the hit's authorization metadata, from
+// its window or from readAuthzMetadata. A hit without either was removed from
+// the index since its window was searched, and is skipped.
 func windowDocInfo(hit *queryHit, resources map[string]string, metadata map[string]authzMetadata) (docInfo, bool) {
-	authzMeta, ok := metadata[hit.ID]
-	if !ok {
+	var authzMeta authzMetadata
+	if hit.Authz != nil {
+		authzMeta = *hit.Authz
+	} else if m, ok := metadata[hit.ID]; ok {
+		authzMeta = m
+	} else {
 		return docInfo{}, false
 	}
 	info, ok := parseHitDocInfo(hit, resources)
@@ -137,15 +141,35 @@ func windowDocInfo(hit *queryHit, resources map[string]string, metadata map[stri
 	return info, ok
 }
 
-// A hit removed since ranking has no metadata and is skipped. Changes to its
-// authorization fields or query scope are checked again before returning it.
-func (p *postRankPage) readAuthzMetadata(ctx context.Context, hits []*queryHit) (map[string]authzMetadata, error) {
-	if len(hits) == 0 {
-		return nil, nil
+// authzMetadataWithRanking reports whether the first window may read
+// authorization metadata with its ranking. A hit removed since is then
+// authorized as ranked, which validation corrects only for hits it returns:
+// windows that skip an offset or count every hit read it separately instead,
+// and so do cursor windows, which rank more matches than they return.
+func authzMetadataWithRanking(offset int, countEveryHit bool, req queryRequest) bool {
+	return offset == 0 && !countEveryHit && len(req.SearchAfter) == 0
+}
+
+func clearAuthzMetadata(hits []*queryHit) {
+	for _, hit := range hits {
+		hit.Authz = nil
 	}
-	ids := make([]string, len(hits))
-	for i, hit := range hits {
-		ids[i] = hit.ID
+}
+
+// readAuthzMetadata reads the metadata of the hits whose window did not return
+// it. Such a hit removed since ranking has no metadata and is skipped. A hit
+// whose window returned its metadata is authorized as it was ranked, even if it
+// was removed since; validation then drops it and the page is refilled, as for
+// any change to its authorization fields or query scope after authorization.
+func (p *postRankPage) readAuthzMetadata(ctx context.Context, hits []*queryHit) (map[string]authzMetadata, error) {
+	ids := make([]string, 0, len(hits))
+	for _, hit := range hits {
+		if hit.Authz == nil {
+			ids = append(ids, hit.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
 	}
 	res, err := p.backend.ReadAuthzMetadata(ctx, ids)
 	if err != nil {
@@ -426,6 +450,7 @@ func (s *postRankSearch) run(
 	// after authorization.
 	windowReq := firstReq
 	windowReq.Fields = nil
+	windowReq.AuthzMetadata = authzMetadataWithRanking(offset, countEveryHit, firstReq)
 	// Existing callers treat a short page as exhaustion. Only count-only scans
 	// and counting beyond a full page may stop at the budget.
 	budgetSpent := func() bool { return candidates >= maxCandidates && page.full() }
@@ -445,6 +470,8 @@ windows:
 				countEveryHit = true
 				// This budget is independent of count-only and trash scans.
 				maxCandidates = int64(cfg.ExactCountThreshold)
+				// Exact counts read metadata separately, as above.
+				clearAuthzMetadata(res.Hits)
 			}
 		}
 
@@ -522,6 +549,7 @@ windows:
 		// (already reversed once for SearchBefore), and fields are identical.
 		// Page-fill windows grow geometrically (capped at MaxWindow).
 		windowReq.SearchAfter = cursor
+		windowReq.AuthzMetadata = false
 		windowReq.DeletedResourceVersionLowerBound = nil
 		windowReq.Size = cfg.growWindow(baseWindow, window+1)
 	}

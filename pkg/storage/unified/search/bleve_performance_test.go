@@ -117,31 +117,37 @@ func benchmarkPostRankExactCount(b *testing.B, total, visible int, limit int64, 
 }
 
 // BenchmarkBlevePostRankPage measures post-rank searches returning every
-// column, for a large page and a small one, at several shares of authorized
-// hits.
+// column, for pages that take all, part or little of the matches, at several
+// shares of authorized hits.
 func BenchmarkBlevePostRankPage(b *testing.B) {
-	const total = 10000
-	index := newTestDashboardsIndexAuthz(b, total, search.PostRankAuthzConfig{})
-	require.NoError(b, index.BulkIndex(&resource.BulkIndexRequest{Items: singlePassDocs(total)}))
 	ctx := authlib.WithAuthInfo(b.Context(), &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: postRankKey.Namespace})
-
-	for _, limit := range []int64{10000, 50} {
-		// Allowed share of the folders: 10% (most hits denied), 50%, 97%.
-		for _, allowed := range []int{10, 50, 97} {
-			b.Run(fmt.Sprintf("limit=%d/allowed=%d%%", limit, allowed), func(b *testing.B) {
-				ac := allowedFolders(allowed)
-				q := listQuery(limit)
-				res, err := index.Search(ctx, ac, q, nil, nil)
-				require.NoError(b, err)
-				require.Len(b, res.Rows, min(int(limit), total*allowed/100))
-				b.ReportAllocs()
-				b.ResetTimer()
-				for range b.N {
-					if _, err := index.Search(ctx, ac, q, nil, nil); err != nil {
-						b.Fatal(err)
+	for _, tc := range []struct {
+		docs   int
+		limits []int64
+	}{
+		{docs: 10000, limits: []int64{10000, 500, 200, 50}},
+		{docs: 5000, limits: []int64{1000}},
+	} {
+		index := newTestDashboardsIndexAuthz(b, int64(tc.docs), search.PostRankAuthzConfig{})
+		require.NoError(b, index.BulkIndex(&resource.BulkIndexRequest{Items: singlePassDocs(tc.docs)}))
+		for _, limit := range tc.limits {
+			// Allowed share of the folders: 10% (most hits denied), 50%, 97%.
+			for _, allowed := range []int{10, 50, 97} {
+				b.Run(fmt.Sprintf("docs=%d/limit=%d/allowed=%d%%", tc.docs, limit, allowed), func(b *testing.B) {
+					ac := allowedFolders(allowed)
+					q := listQuery(limit)
+					res, err := index.Search(ctx, ac, q, nil, nil)
+					require.NoError(b, err)
+					require.Len(b, res.Rows, min(int(limit), tc.docs*allowed/100))
+					b.ReportAllocs()
+					b.ResetTimer()
+					for range b.N {
+						if _, err := index.Search(ctx, ac, q, nil, nil); err != nil {
+							b.Fatal(err)
+						}
 					}
-				}
-			})
+				})
+			}
 		}
 	}
 }
