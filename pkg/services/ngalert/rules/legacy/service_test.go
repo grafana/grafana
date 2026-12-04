@@ -121,13 +121,13 @@ func TestUpdateAlertRulePersistencePreconditions(t *testing.T) {
 	})
 }
 
-// rejectWithRuleUID rejects the rule, reporting the UID it was given.
+// rejectWithRuleUID rejects the rule, reporting the UID and folder it was given.
 type rejectWithRuleUID struct{}
 
 func (rejectWithRuleUID) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, _ utils.ManagerProperties) error {
 	return &models.RuleRejection{
 		Message: "rejected",
-		Details: []models.RuleRejectionDetail{{RuleUID: rules[0].UID, Title: rules[0].Title}},
+		Details: []models.RuleRejectionDetail{{RuleUID: rules[0].UID, FolderUID: rules[0].NamespaceUID, Title: rules[0].Title}},
 	}
 }
 

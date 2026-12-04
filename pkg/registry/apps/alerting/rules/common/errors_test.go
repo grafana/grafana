@@ -15,6 +15,7 @@ import (
 func TestToAPIErrorRuleRejection(t *testing.T) {
 	detail := ngmodels.RuleRejectionDetail{
 		RuleUID:       "uid",
+		FolderUID:     "folder",
 		Title:         "title",
 		Policy:        "team-a",
 		MissingFields: []string{"annotations.summary"},
@@ -33,6 +34,7 @@ func TestToAPIErrorRuleRejection(t *testing.T) {
 		require.Equal(t, CauseTypeRuleQualityPolicyViolation, cause.Type)
 		require.JSONEq(t, `{
 			"ruleUID": "uid",
+			"folderUID": "folder",
 			"title": "title",
 			"policy": "team-a",
 			"missingFields": ["annotations.summary"]

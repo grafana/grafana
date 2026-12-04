@@ -606,14 +606,15 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 			response := sut.RoutePostAlertRule(&rc, rule)
 
 			require.Equal(t, 400, response.Status())
-			require.JSONEq(t, `{
+			require.JSONEq(t, fmt.Sprintf(`{
 				"message": "invalid alert rule: 1 of 1 alert rules do not meet an alert rule quality policy",
 				"details": [{
+					"folderUID": "%s",
 					"title": "rule",
 					"policy": "team-a",
 					"missingFields": ["annotations.summary"]
 				}]
-			}`, string(response.Body()))
+			}`, rule.FolderUID), string(response.Body()))
 		})
 
 		t.Run("with notification settings", func(t *testing.T) {
@@ -3058,7 +3059,7 @@ func (rejectingRuleValidator) ValidateRuleMutations(_ context.Context, rules []*
 	rejection := &models.RuleRejection{Message: "1 of 1 alert rules do not meet an alert rule quality policy"}
 	for _, rule := range rules {
 		rejection.Details = append(rejection.Details, models.RuleRejectionDetail{
-			RuleUID: rule.UID, Title: rule.Title, Policy: "team-a", MissingFields: []string{"annotations.summary"},
+			RuleUID: rule.UID, FolderUID: rule.NamespaceUID, Title: rule.Title, Policy: "team-a", MissingFields: []string{"annotations.summary"},
 		})
 	}
 	return rejection

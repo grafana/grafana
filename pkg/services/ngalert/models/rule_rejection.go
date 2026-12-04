@@ -11,6 +11,7 @@ type RuleRejection struct {
 // RuleRejectionDetail is one rejected rule. Policy is a team UID, or the name of the Org policy.
 type RuleRejectionDetail struct {
 	RuleUID       string   `json:"ruleUID,omitempty"`
+	FolderUID     string   `json:"folderUID"`
 	Title         string   `json:"title"`
 	Group         string   `json:"group,omitempty"`
 	Policy        string   `json:"policy"`

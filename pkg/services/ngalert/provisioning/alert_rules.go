@@ -492,7 +492,7 @@ func (service *AlertRuleService) ReplaceRuleGroup(ctx context.Context, user iden
 		}
 	}
 
-	// Group replace does not flow through CreateAlertRule/UpdateAlertRule.
+	// CreateAlertRule and UpdateAlertRule validate their own rule, but a group replace never calls them, so validate its rules here.
 	if err := service.validateRuleMutations(ctx, submitted, manager); err != nil {
 		return err
 	}

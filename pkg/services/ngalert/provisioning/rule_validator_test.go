@@ -89,7 +89,7 @@ type rejectEveryRule struct{}
 func (rejectEveryRule) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, _ utils.ManagerProperties) error {
 	rejection := &models.RuleRejection{Message: "rejected"}
 	for _, rule := range rules {
-		rejection.Details = append(rejection.Details, models.RuleRejectionDetail{RuleUID: rule.UID, Title: rule.Title})
+		rejection.Details = append(rejection.Details, models.RuleRejectionDetail{RuleUID: rule.UID, FolderUID: rule.NamespaceUID, Title: rule.Title})
 	}
 	return rejection
 }
@@ -198,12 +198,12 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 		var rejection *models.RuleRejection
 		require.ErrorAs(t, err, &rejection)
 		assert.Equal(t, []models.RuleRejectionDetail{
-			{RuleUID: updated.UID, Title: updated.Title},
-			{Title: added.Title},
+			{RuleUID: updated.UID, FolderUID: updated.NamespaceUID, Title: updated.Title},
+			{FolderUID: added.NamespaceUID, Title: added.Title},
 		}, rejection.Details)
 	})
 
-	t.Run("ReplaceRuleGroup does not validate a rule that was only re-indexed", func(t *testing.T) {
+	t.Run("ReplaceRuleGroup validates only the rules in the request", func(t *testing.T) {
 		service, ruleStore, provenanceStore, ac := initService(t)
 		g1 := models.GenerateGroupKey(orgID)
 		g2 := models.AlertRuleGroupKey{OrgID: orgID, NamespaceUID: g1.NamespaceUID, RuleGroup: "other_group"}
@@ -231,8 +231,8 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 		var rejection *models.RuleRejection
 		require.ErrorAs(t, err, &rejection)
 		assert.Equal(t, []models.RuleRejectionDetail{
-			{RuleUID: y.UID, Title: y.Title},
-			{RuleUID: x.UID, Title: x.Title},
+			{RuleUID: y.UID, FolderUID: y.NamespaceUID, Title: y.Title},
+			{RuleUID: moved.UID, FolderUID: moved.NamespaceUID, Title: moved.Title},
 		}, rejection.Details)
 	})
 
