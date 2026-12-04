@@ -33,6 +33,7 @@ import { dynamicDashNavActions } from '../utils/registerDynamicDashNavAction';
 
 import { ShareExportDashboardButton } from './DashboardExportButton';
 import { DashboardSidebarExtensionPoint } from './DashboardSidebarExtensionPoint';
+import { DashboardCreatePageButton } from './create-page/DashboardCreatePageButton';
 import { ToggleViewPanePaneEvent } from './events';
 import { DashboardOutline } from './outline/DashboardOutline';
 import { type DashboardSidebarLike, type DashboardSidebarPane } from './types';
@@ -164,6 +165,7 @@ export function DashboardSidebarRenderer({ dashboard }: Props) {
           </div>
         )}
         <div className={styles.viewGroup}>
+          <DashboardCreatePageButton dashboard={dashboard} />
           {hasUid && !isEmbedded && <ShareExportDashboardButton dashboard={dashboard} />}
           <Sidebar.Button
             icon="list-ui-alt"
