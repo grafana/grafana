@@ -35,6 +35,7 @@ replace (
 	github.com/grafana/grafana/apps/annotation => ../annotation
 	github.com/grafana/grafana/apps/collections => ../collections
 	github.com/grafana/grafana/apps/correlations => ../correlations
+	github.com/grafana/grafana/apps/custom => ../custom
 	github.com/grafana/grafana/apps/dashboard => ../dashboard
 	github.com/grafana/grafana/apps/dashvalidator => ../dashvalidator
 	github.com/grafana/grafana/apps/example => ../example
@@ -60,6 +61,7 @@ replace (
 	github.com/grafana/grafana/pkg/infra/metrics => ../../pkg/infra/metrics
 	github.com/grafana/grafana/pkg/infra/slugify => ../../pkg/infra/slugify
 	github.com/grafana/grafana/pkg/infra/tracing => ../../pkg/infra/tracing
+	github.com/grafana/grafana/pkg/legacyapi => ../../pkg/legacyapi
 	github.com/grafana/grafana/pkg/plugins => ../../pkg/plugins
 	github.com/grafana/grafana/pkg/storage/unified/apistore => ../../pkg/storage/unified/apistore
 	github.com/grafana/grafana/pkg/storage/unified/resource/kv => ../../pkg/storage/unified/resource/kv

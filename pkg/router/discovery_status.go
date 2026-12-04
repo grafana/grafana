@@ -25,6 +25,9 @@ const manifestDiscoveryStatus = manifestDiscoveryPrefix + "/status"
 // admins and access policies holding statusReadPermission can read it, and org admins in development. It lists every group, hidden ones too, and still holds no
 // credentials, addresses, URLs or error text: only names, states and counts.
 type routerStatusDoc struct {
+	// Pod names the pod that answered, from POD_NAME or else its hostname, so
+	// the status of several pods behind one Service can be told apart.
+	Pod          string             `json:"pod,omitempty"`
 	Ready        bool               `json:"ready"`
 	Reconciler   reconcilerDoc      `json:"reconciler"`
 	Breakers     breakerSettingsDoc `json:"breakers"`
@@ -32,6 +35,9 @@ type routerStatusDoc struct {
 	LoadFailures []loadFailureDoc   `json:"loadFailures,omitempty"`
 	Sources      []sourceStatus     `json:"sources,omitempty"`
 	Shadowed     []shadowedGroup    `json:"shadowed,omitempty"`
+	// CustomAPIs counts the handlers of the groups that belong to one
+	// namespace each; their names are never listed.
+	CustomAPIs *customAPIHandlerStats `json:"customAPIs,omitempty"`
 	// Counters are the loader's counters with a status field, by that field.
 	// Each is written as a field of the document (MarshalJSON), such as the
 	// single-tenant fallback's stackLookups.
@@ -201,6 +207,7 @@ func (r *GrafanaRouter) serveRouterStatus(w http.ResponseWriter, req *http.Reque
 
 func (r *GrafanaRouter) routerStatus(req *http.Request) routerStatusDoc {
 	doc := routerStatusDoc{
+		Pod:   r.podName,
 		Ready: r.Ready(req.Context()) == nil,
 		Reconciler: reconcilerDoc{
 			Phase:  phaseNames[starting],
@@ -209,6 +216,10 @@ func (r *GrafanaRouter) routerStatus(req *http.Request) routerStatusDoc {
 		},
 		Breakers: breakerSettingsDoc{OpenAfterConsecutiveFailures: breakerOpenAfter, OpenFor: breakerOpenFor.String()},
 		Groups:   []groupStatusDoc{},
+	}
+	if r.customAPIHandlers != nil {
+		stats := r.customAPIHandlers.stats()
+		doc.CustomAPIs = &stats
 	}
 	if s := r.state.Load(); s != nil {
 		doc.Reconciler.Phase = phaseNames[s.phase]
