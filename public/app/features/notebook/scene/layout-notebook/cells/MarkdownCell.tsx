@@ -84,6 +84,8 @@ export function MarkdownCell({
 
 const getStyles = (theme: GrafanaTheme2) => ({
   markdown: css({
+    // A table wider than the cell scrolls inside it, instead of making the whole page wider than the screen.
+    overflowX: 'auto',
     'h1, h2, h3, h4, h5, h6': {
       marginTop: theme.spacing(2),
       marginBottom: theme.spacing(1),

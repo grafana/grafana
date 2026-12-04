@@ -151,6 +151,7 @@ export function NotebookCellFrame({
   const hasComments = commentCount > 0;
   const activateComments = comments?.activate;
   const releaseComments = comments?.release;
+  const setCommentsContent = comments?.setContent;
   const contentRef = useRef<HTMLDivElement>(null);
 
   // Native listeners rather than handlers on the div: the content is not itself interactive, and what it
@@ -174,6 +175,13 @@ export function NotebookCellFrame({
       frame.removeEventListener('focus', goIntoCell);
     };
   }, [hasComments, activateComments, releaseComments]);
+
+  // The cell's own content is the cell as far as comments go: the gutters around it, where the drag handle and
+  // the comment button sit, are not, so a click there is a click away from it.
+  useEffect(() => {
+    setCommentsContent?.(contentRef.current);
+    return () => setCommentsContent?.(null);
+  }, [setCommentsContent]);
 
   const { collapsed, body, content } = cell.useState();
   // Markdown/Code hand a focus grant to their own editor's caret (via useFocusExtension) and detect
