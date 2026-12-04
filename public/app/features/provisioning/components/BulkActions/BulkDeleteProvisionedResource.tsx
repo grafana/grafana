@@ -171,12 +171,14 @@ function FormContent({
 export function BulkDeleteProvisionedResource({
   folderUid,
   selectedItems,
+  getRowRepository,
   onDismiss,
   onJobCreated,
 }: BulkActionProvisionResourceProps) {
   const { repository, isReadOnlyRepo, isMissingRepo, isLoading, status } = useBulkActionRepository(
     folderUid,
-    selectedItems
+    selectedItems,
+    getRowRepository
   );
   const canPushToConfiguredBranch = getCanPushToConfiguredBranch(repository);
   const initialValues = getBulkActionInitialValues(repository, 'bulk-delete');

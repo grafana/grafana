@@ -5,6 +5,7 @@ import { AnnoKeySourcePath } from 'app/features/apiserver/types';
 import { type DashboardTreeSelection } from 'app/features/browse-dashboards/types';
 import { collectSelectedItems } from 'app/features/browse-dashboards/utils/dashboards';
 
+import { type GetRowRepository } from '../../hooks/useSelectionProvisioningStatus';
 import { getDefaultRef } from '../defaults';
 import { joinPath } from '../utils/path';
 
@@ -17,6 +18,8 @@ export type BulkActionFormData = {
 export interface BulkActionProvisionResourceProps {
   folderUid?: string;
   selectedItems: Omit<DashboardTreeSelection, 'panel' | '$all'>;
+  /** Names the repository of a selected search result, which the browse tree does not hold */
+  getRowRepository?: GetRowRepository;
   // Fires once the job exists; the selection it was built from is spent from then on.
   onJobCreated?: () => void;
   onDismiss?: () => void;
