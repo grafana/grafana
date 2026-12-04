@@ -16,11 +16,14 @@ describe('getSelectableItems', () => {
       { kind: 'folder', uid: 'nested-folder', managedBy },
       // A dashboard can share a folder's UID
       { kind: 'dashboard', uid: 'repo-a', managedBy },
+      // So can the folder of a manager that is no repository
+      { kind: 'folder', uid: 'my-app', managedBy: { kind: ManagerKind.Plugin, id: 'my-app', allowEdits: true } },
     ]);
 
     expect(getSelectableItems(view, { canEditFolders: true, canEditDashboards: true })).toEqual([
       { kind: 'folder', uid: 'nested-folder' },
       { kind: 'dashboard', uid: 'repo-a' },
+      { kind: 'folder', uid: 'my-app' },
     ]);
   });
 });
