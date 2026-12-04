@@ -733,7 +733,7 @@ func TestSearchUsersAuthorizer(t *testing.T) {
 			return types.CheckResponse{Allowed: allowed}, nil
 		}}
 	}
-	ctx := types.WithAuthInfo(context.Background(), newTestAuthInfo())
+	ctx := types.WithAuthInfo(t.Context(), newTestAuthInfo())
 
 	t.Run("allows list when users read is granted", func(t *testing.T) {
 		var got types.CheckRequest
@@ -759,7 +759,7 @@ func TestSearchUsersAuthorizer(t *testing.T) {
 	})
 
 	t.Run("errors without identity", func(t *testing.T) {
-		decision, _, err := newSearchUsersAuthorizer(client(true, nil)).Authorize(context.Background(), attrs("list"))
+		decision, _, err := newSearchUsersAuthorizer(client(true, nil)).Authorize(t.Context(), attrs("list"))
 		require.Error(t, err)
 		assert.Equal(t, authorizer.DecisionDeny, decision)
 	})
