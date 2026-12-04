@@ -7,6 +7,9 @@ type CustomAPISpec struct {
 	// title is the human-readable name of the API.
 	Title       string  `json:"title"`
 	Description *string `json:"description,omitempty"`
+	// plugin is the ID of the plugin that owns the API, and that the router
+	// sends its kinds' admission hooks and its routes to. Fixed once created.
+	Plugin *string `json:"plugin,omitempty"`
 }
 
 // NewCustomAPISpec creates a new CustomAPISpec object.

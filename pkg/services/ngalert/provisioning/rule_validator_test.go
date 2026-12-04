@@ -83,6 +83,17 @@ func TestValidateRuleMutations(t *testing.T) {
 	})
 }
 
+// rejectEveryRule rejects each rule it was given, in order.
+type rejectEveryRule struct{}
+
+func (rejectEveryRule) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, _ utils.ManagerProperties) error {
+	rejection := &models.RuleRejection{Message: "rejected"}
+	for _, rule := range rules {
+		rejection.Details = append(rejection.Details, models.RuleRejectionDetail{RuleUID: rule.UID, FolderUID: rule.NamespaceUID, Title: rule.Title})
+	}
+	return rejection
+}
+
 type managerCapturingValidator struct{ got *utils.ManagerProperties }
 
 func (v managerCapturingValidator) ValidateRuleMutations(_ context.Context, _ []*models.AlertRule, manager utils.ManagerProperties) error {
@@ -156,7 +167,6 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 		updated := models.CopyRule(stored[0])
 		updated.Title = updated.Title + "_updated"
 		added := gen.With(gen.WithGroupKey(groupKey), gen.WithIntervalSeconds(30)).Generate()
-		added.UID = ""
 		group := models.AlertRuleGroup{
 			Title:      groupKey.RuleGroup,
 			FolderUID:  groupKey.NamespaceUID,
@@ -170,6 +180,31 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, validator.batches, 1)
 		assert.ElementsMatch(t, []string{updated.Title, added.Title}, validator.batches[0])
+	})
+
+	t.Run("ReplaceRuleGroup rejects added and updated rules with structured details", func(t *testing.T) {
+		service, _ := initWithData(t)
+		service.ruleValidator = rejectEveryRule{}
+		updated := models.CopyRule(stored[0])
+		updated.Title = updated.Title + "_updated"
+		added := gen.With(gen.WithGroupKey(groupKey), gen.WithIntervalSeconds(30)).Generate()
+		added.UID = ""
+		group := models.AlertRuleGroup{
+			Title:      groupKey.RuleGroup,
+			FolderUID:  groupKey.NamespaceUID,
+			Interval:   30,
+			Provenance: models.ProvenanceAPI,
+			Rules:      []models.AlertRule{*updated, added},
+		}
+
+		err := service.ReplaceRuleGroup(t.Context(), u, group, manager, "")
+
+		var rejection *models.RuleRejection
+		require.ErrorAs(t, err, &rejection)
+		assert.Equal(t, []models.RuleRejectionDetail{
+			{FolderUID: added.NamespaceUID, Title: added.Title},
+			{RuleUID: updated.UID, FolderUID: updated.NamespaceUID, Title: updated.Title},
+		}, rejection.Details)
 	})
 
 	t.Run("a rejection stops the write", func(t *testing.T) {

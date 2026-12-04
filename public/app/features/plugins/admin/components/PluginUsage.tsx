@@ -57,7 +57,6 @@ export function PluginUsage({ plugin }: Props) {
                 response={found}
                 width={width}
                 height={height}
-                clearSelection={() => {}}
                 keyboardEvents={of()}
                 onTagSelected={() => {}}
                 trackingSource="PluginDetailsPage_PluginUsage"

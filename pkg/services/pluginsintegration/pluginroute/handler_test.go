@@ -615,3 +615,41 @@ func TestStrategicMergeAsMergePatch(t *testing.T) {
 		require.Equal(t, tc.want, got, "%s %s", tc.method, tc.in)
 	}
 }
+
+func TestHandlerListKindMatchesResource(t *testing.T) {
+	opts := allowAll(testOptions())
+	opts.Storage = UnifiedStorage(listClient{}, nil, nil)
+	plugin := testPlugin()
+	version := &plugin.Manifests[0].Versions[0]
+	second := version.Kinds[0]
+	second.Kind, second.Plural, second.Resource, second.Schema = "OtherKind", "OtherKinds", "otherkinds", nil
+	version.Kinds = append(version.Kinds, second)
+	handler := withRequester(loadHandler(t, plugin, opts))
+
+	root := "/apis/example.ext.grafana.app/v1alpha1/namespaces/default/"
+	for _, tc := range []struct{ resource, kind string }{
+		{"testkinds", "TestKind"},
+		{"otherkinds", "OtherKind"}, // registered second, so the stock encoder labelled it TestKindList
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			var list metav1.TypeMeta
+			getJSON(t, handler, root+tc.resource, &list)
+			require.Equal(t, metav1.TypeMeta{Kind: tc.kind + "List", APIVersion: "example.ext.grafana.app/v1alpha1"}, list)
+
+			req := httptest.NewRequest(http.MethodGet, root+tc.resource, nil)
+			req.Header.Set("Accept", runtime.ContentTypeYAML)
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, req)
+			require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+			require.Contains(t, res.Body.String(), "kind: "+tc.kind+"List\n")
+		})
+	}
+}
+
+type listClient struct {
+	resource.ResourceClient
+}
+
+func (listClient) List(context.Context, *resourcepb.ListRequest, ...grpc.CallOption) (*resourcepb.ListResponse, error) {
+	return &resourcepb.ListResponse{ResourceVersion: 1}, nil
+}
