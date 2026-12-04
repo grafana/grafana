@@ -11,6 +11,9 @@ for (const height of [360, 700]) {
     await expect(picker).toBeInViewport({ ratio: 1 });
     await expect.poll(async () => (await picker.boundingBox())!.height).toBeLessThanOrEqual(500);
     const relative = (await picker.boundingBox())!;
+    const trigger = (await page.getByTestId(selectors.components.TimePicker.openButton).boundingBox())!;
+    expect(relative.x).toBeLessThan(trigger.x + trigger.width);
+    expect(relative.x + relative.width).toBeGreaterThan(trigger.x);
     await page.getByRole('tab', { name: 'Absolute', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Apply time range', exact: true })).toBeVisible();
     await expect.poll(async () => (await picker.boundingBox())!.x).toBe(relative.x);
