@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -43,7 +44,8 @@ func PathItem(def *customv0alpha1.CustomPath) (spec3.PathProps, error) {
 	if !strings.HasPrefix(def.Spec.Path, NamespacePathPrefix) {
 		return props, errors.New("spec.path must start with /namespaces/{namespace}/")
 	}
-	for key, value := range def.Spec.Openapi {
+	for _, key := range slices.Sorted(maps.Keys(def.Spec.Openapi)) {
+		value := def.Spec.Openapi[key]
 		switch key {
 		case "summary", "description", "servers", "parameters":
 		case "get", "put", "post", "delete", "options", "head", "patch", "trace":
@@ -65,9 +67,17 @@ func PathItem(def *customv0alpha1.CustomPath) (spec3.PathProps, error) {
 	if len(ops) == 0 {
 		return props, errors.New("spec.openapi needs at least one method")
 	}
-	for method, op := range ops {
+	for _, method := range slices.Sorted(maps.Keys(ops)) {
+		op := ops[method]
 		if _, ok := op.Extensions[manifestroutes.ExtensionProxy]; ok {
 			return props, fmt.Errorf("spec.openapi.%s: proxy operations are only supported by the app settings API", strings.ToLower(method))
+		}
+		// A runtime group has no RBAC roles yet, so a declared check would
+		// refuse every caller.
+		for _, ext := range []string{manifestroutes.ExtensionAuthzResource, manifestroutes.ExtensionAuthzSubresource, manifestroutes.ExtensionAuthzVerb} {
+			if _, ok := op.Extensions[ext]; ok {
+				return props, fmt.Errorf("spec.openapi.%s: %s isn't supported: runtime APIs have no roles to check", strings.ToLower(method), ext)
+			}
 		}
 		if op.Responses == nil || (op.Responses.Default == nil && len(op.Responses.StatusCodeResponses) == 0) {
 			return props, fmt.Errorf("spec.openapi.%s.responses needs at least one response", strings.ToLower(method))

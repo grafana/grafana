@@ -301,6 +301,9 @@ func TestValidateCustomPathOpenAPI(t *testing.T) {
 		"proxy": {func(d *customv0alpha1.CustomPath) {
 			d.Spec.Openapi["get"].(map[string]any)["x-grafana-proxy"] = map[string]any{}
 		}, "proxy operations"},
+		"access check": {func(d *customv0alpha1.CustomPath) {
+			d.Spec.Openapi["get"].(map[string]any)["x-grafana-declared-authz-resource"] = "widgets"
+		}, "runtime APIs have no roles to check"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			def := routeDef("stacks-1", "inventory", "summary", "summary")

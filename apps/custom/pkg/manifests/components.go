@@ -3,7 +3,9 @@ package manifests
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 
 	"github.com/grafana/grafana-app-sdk/app"
 
@@ -21,15 +23,17 @@ func Components(def *customv0alpha1.CustomComponents) (app.ManifestVersionOpenAP
 	if want := def.Spec.Api + "." + def.Spec.Version; def.Name != want {
 		return components, fmt.Errorf("name must be %q (<spec.api>.<spec.version>)", want)
 	}
-	for section, entries := range map[string]map[string]any{
-		"schemas": def.Spec.Schemas, "responses": def.Spec.Responses, "examples": def.Spec.Examples,
-	} {
-		for name, value := range entries {
+	for _, section := range []struct {
+		name    string
+		entries map[string]any
+	}{{"schemas", def.Spec.Schemas}, {"responses", def.Spec.Responses}, {"examples", def.Spec.Examples}} {
+		for _, name := range slices.Sorted(maps.Keys(section.entries)) {
+			value := section.entries[name]
 			if !componentNamePattern.MatchString(name) {
-				return components, fmt.Errorf("spec.%s: invalid component name %q", section, name)
+				return components, fmt.Errorf("spec.%s: invalid component name %q", section.name, name)
 			}
 			if _, ok := value.(map[string]any); !ok {
-				return components, fmt.Errorf("spec.%s.%s must be an object", section, name)
+				return components, fmt.Errorf("spec.%s.%s must be an object", section.name, name)
 			}
 		}
 	}

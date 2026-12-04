@@ -90,8 +90,10 @@ spec:
 
 CustomPath replaces the earlier CustomRoute model. Request bodies, responses, parameters,
 and operation extensions use the SDK's OpenAPI representation. TRACE, OPTIONS and proxy
-operations are refused because the runtime API does not serve them. SDK access checks and
-long-running operation extensions are supported. Components may also be attached to an API
+operations are refused because the runtime API does not serve them. Long-running operation
+extensions are supported. Declared access checks (`x-grafana-declared-authz-*`) are refused:
+a runtime group has no RBAC roles yet, so a check would refuse every caller. Requests are
+authorized by basic role instead. Components may also be attached to an API
 without a plugin. Component references are preserved without resolving them during admission,
 so paths and components can be written in either order; authors must keep references valid.
 
@@ -151,4 +153,5 @@ The router's `definitionsCaller` identifies the caller, and `pluginServiceIdenti
 
 - **Standalone router and Cloud.** Resolve a plugin ID to a client from the plugin deployments, through `pluginConnections`, as `pluginManifestsTarget` does by host. Confirm that Cloud plugin tokens carry `plugin:<id>` as their service identity. The owner rule depends on it.
 - **Caller identity in hooks.** The v3 admission review carries no user info. The plugin learns the caller only from the token the router exchanges for the call.
+- **Route access checks.** Accept declared access checks once runtime groups declare roles.
 - **Conversion.** Delegated kinds still serve a single version, so nothing is converted.
