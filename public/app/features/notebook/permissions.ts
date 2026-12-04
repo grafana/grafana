@@ -1,3 +1,4 @@
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -21,6 +22,11 @@ export function canEditNotebooks(): boolean {
 
 export function canReadNotebooks(): boolean {
   return contextSrv.hasPermission(AccessControlAction.NotebooksRead);
+}
+
+/** Whether the instance serves notebooks and the user may read them: the bar for linking to one. */
+export function notebooksAvailable(): boolean {
+  return getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebooks, false) && canReadNotebooks();
 }
 
 /**

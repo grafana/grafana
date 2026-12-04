@@ -1,11 +1,15 @@
 import { createMemoryHistory } from 'history';
+import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { act, fireEvent, render, screen, waitFor, within } from 'test/test-utils';
 
 import { selectors } from '@grafana/e2e-selectors';
-import { HistoryWrapper, config, locationService, setLocationService } from '@grafana/runtime';
+import { HistoryWrapper, config, locationService, setBackendSrv, setLocationService } from '@grafana/runtime';
 import { SceneRefreshPicker, SceneTimePicker, SceneTimeRange, VizPanel } from '@grafana/scenes';
+import { setupMockServer } from '@grafana/test-utils/server';
+import { setMockStarred } from '@grafana/test-utils/unstable';
 import { useDeleteNotebookMutation } from 'app/api/clients/dashboard/v2beta1';
 import { AppNotificationList } from 'app/core/components/AppNotifications/AppNotificationList';
+import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 
 import { NotebookAnalytics } from '../analytics/main';
@@ -56,6 +60,9 @@ const mockUseNotebookIncidents = jest.mocked(useNotebookIncidents);
 const mockLinkCopied = jest.mocked(NotebookAnalytics.linkCopied);
 const mockExported = jest.mocked(NotebookAnalytics.exported);
 const mockIncidentActionClicked = jest.mocked(NotebookAnalytics.incidentActionClicked);
+
+// The star button reads and writes the stars through the app's own backend service.
+setBackendSrv(backendSrv);
 
 /** Whether IRM's exposed incident components are there for the toolbar to render. */
 function setIrmAvailable(available: boolean) {
@@ -503,6 +510,39 @@ describe('NotebookToolbar', () => {
     });
   });
 
+  describe('the star button', () => {
+    setupMockServer();
+    testWithStarsUser();
+
+    // Seeded under the notebook kind: the star shows, and goes, only if the button reads and writes that kind.
+    it('shows a starred notebook as a favorite, and unstars it', async () => {
+      setMockStarred('dashboard.grafana.app', 'Notebook', ['nb1']);
+      const { user } = setup();
+
+      await user.click(await screen.findByRole('button', { name: 'Unmark "Q2 latency regression" as favorite' }));
+
+      expect(
+        await screen.findByRole('button', { name: 'Mark "Q2 latency regression" as favorite' })
+      ).toBeInTheDocument();
+    });
+
+    it('is left out when embedded, where only the edit toggle is offered', () => {
+      // The edit toggle renders for a user who may edit notebooks
+      const hasPermission = jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+
+      render(
+        <NotebookEmbeddedHost>
+          <NotebookToolbar uid="nb1" scene={buildScene()} />
+        </NotebookEmbeddedHost>
+      );
+
+      expect(screen.getByRole('button', { name: /^Notebook mode:/ })).toBeInTheDocument();
+      expect(screen.queryByTestId(selectors.components.NavToolbar.markAsFavorite)).not.toBeInTheDocument();
+
+      hasPermission.mockRestore();
+    });
+  });
+
   /**
    * A notebook created by typing gets its uid part way through the first sentence. The bar has to be
    * there before that, or it appears under the writer and pushes the document down.
@@ -536,6 +576,17 @@ describe('NotebookToolbar', () => {
       await user.click(screen.getByRole('button', { name: 'More actions' }));
 
       expect(screen.queryByRole('menuitem', { name: 'Copy as Markdown' })).not.toBeInTheDocument();
+    });
+
+    describe('for a user who can star', () => {
+      testWithStarsUser();
+
+      // Without it the star would appear with the uid and move the buttons beside it.
+      it('holds the place of the star button too', () => {
+        setupUnsaved();
+
+        expect(screen.getByRole('button', { name: 'Mark as favorite' })).toHaveAttribute('aria-disabled', 'true');
+      });
     });
   });
 });

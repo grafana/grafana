@@ -3,8 +3,11 @@ import { useState } from 'react';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
-import { Button, copyTextToClipboard, Dropdown, Menu, ToolbarButton } from '@grafana/ui';
+import { Button, copyTextToClipboard, Dropdown, Menu, ToolbarButton, type IconName } from '@grafana/ui';
 import { useAppNotification } from 'app/core/copy/appNotification';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
+import { StarToolbarButton } from 'app/features/stars/StarToolbarButton';
+import { canUseStars } from 'app/features/stars/utils';
 
 import { NotebookAnalytics } from '../analytics/main';
 import {
@@ -28,12 +31,12 @@ import { transformNotebookSceneToSaveModel } from '../serialization/transformNot
 import { NOTEBOOKS_BASE_URL, notebookShareUrl } from '../urls';
 
 /**
- * The notebook view's action cluster: copy link, the edit toggle, and the "more actions" kebab
+ * The notebook view's action cluster: star, copy link, the edit toggle, and the "more actions" kebab
  * (export, IRM, delete). Embedded inline in the scene's own controls row (`NotebookScene.tsx`).
  *
  * Rendered for a notebook that does not exist yet as well, so that creating one by typing does not
- * push the document down once a uid shows up. Copy link and the kebab need a notebook that exists,
- * so until there is one they are disabled and say why; the edit toggle works either way.
+ * push the document down once a uid shows up. Star, copy link and the kebab need a notebook that
+ * exists, so until there is one they are disabled and say why; the edit toggle works either way.
  */
 export function NotebookToolbar({ uid, scene }: { uid?: string; scene: NotebookScene }) {
   return uid ? <NotebookActions uid={uid} scene={scene} /> : <UnavailableActions scene={scene} />;
@@ -120,12 +123,22 @@ function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) 
   return (
     <>
       {!isEmbedded && (
-        <ToolbarButton
-          variant="canvas"
-          icon="share-alt"
-          tooltip={t('notebooks.view.copy-link', 'Copy link')}
-          onClick={onCopyLink}
-        />
+        <>
+          <StarToolbarButton
+            variant="canvas"
+            group={CORE_KINDS.notebook.group}
+            kind={CORE_KINDS.notebook.kind}
+            id={uid}
+            // An untitled notebook is listed under its uid in the starred lists too
+            title={scene.state.title || uid}
+          />
+          <ToolbarButton
+            variant="canvas"
+            icon="share-alt"
+            tooltip={t('notebooks.view.copy-link', 'Copy link')}
+            onClick={onCopyLink}
+          />
+        </>
       )}
       <NotebookEditToggle notebook={scene} />
       {!isEmbedded && (
@@ -162,42 +175,44 @@ function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) 
 }
 
 /**
- * Copy link and the kebab, disabled: there is no notebook to link to, export or delete yet. They keep
- * the sizing of the real ones so that nothing moves when the notebook is created. The edit toggle is
- * the real one throughout — entering edit mode does not require a uid.
- *
- * Both are plain Buttons rather than IconButtons: Grafana's Button swaps the native disabled attribute
- * for aria-disabled when it has a tooltip, so the reason stays reachable instead of being on an
- * element that ignores the pointer — IconButton has no such fallback.
+ * Star, copy link and the kebab, disabled: there is no notebook to star, link to, export or delete
+ * yet. They keep the sizing of the real ones so that nothing moves when the notebook is created. The
+ * edit toggle is the real one throughout — entering edit mode does not require a uid.
  */
 function UnavailableActions({ scene }: { scene: NotebookScene }) {
-  const reason = t('notebooks.view.available-once-created', 'Available once you write something');
   // A draft embed never gets a uid, so this branch renders for its whole session — same rule.
   const isEmbedded = useIsNotebookEmbedded();
 
   return (
     <>
       {!isEmbedded && (
-        <Button
-          variant="secondary"
-          size="md"
-          icon="share-alt"
-          disabled
-          tooltip={reason}
-          aria-label={t('notebooks.view.copy-link', 'Copy link')}
-        />
+        <>
+          {/* Only for a user the real star button renders for, or the placeholder would be what moves */}
+          {canUseStars() && <UnavailableAction icon="star" label={t('stars.mark-as-starred', 'Mark as favorite')} />}
+          <UnavailableAction icon="share-alt" label={t('notebooks.view.copy-link', 'Copy link')} />
+        </>
       )}
       <NotebookEditToggle notebook={scene} />
-      {!isEmbedded && (
-        <Button
-          variant="secondary"
-          size="md"
-          icon="ellipsis-v"
-          disabled
-          tooltip={reason}
-          aria-label={t('notebooks.view.more-actions', 'More actions')}
-        />
-      )}
+      {!isEmbedded && <UnavailableAction icon="ellipsis-v" label={t('notebooks.view.more-actions', 'More actions')} />}
     </>
+  );
+}
+
+/**
+ * An action that needs a notebook that exists, disabled and saying why. A plain Button rather than an
+ * IconButton: Grafana's Button swaps the native disabled attribute for aria-disabled when it has a
+ * tooltip, so the reason stays reachable instead of being on an element that ignores the pointer —
+ * IconButton has no such fallback.
+ */
+function UnavailableAction({ icon, label }: { icon: IconName; label: string }) {
+  return (
+    <Button
+      variant="secondary"
+      size="md"
+      icon={icon}
+      disabled
+      tooltip={t('notebooks.view.available-once-created', 'Available once you write something')}
+      aria-label={label}
+    />
   );
 }
