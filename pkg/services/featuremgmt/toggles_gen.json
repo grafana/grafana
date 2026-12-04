@@ -1755,6 +1755,20 @@
     },
     {
       "metadata": {
+        "name": "dashboard.createPage",
+        "resourceVersion": "1796387453844",
+        "creationTimestamp": "2026-12-04T12:30:53Z"
+      },
+      "spec": {
+        "description": "Adds a Page menu to the dashboard sidebar that asks Grafana Assistant to build a presentation or an executive summary Page from the dashboard",
+        "stage": "experimental",
+        "codeowner": "@grafana/dashboards-squad",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "dashboard.notebookAnnotations",
         "resourceVersion": "1795731714546",
         "creationTimestamp": "2026-11-26T22:21:54Z"

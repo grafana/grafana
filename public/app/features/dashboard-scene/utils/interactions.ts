@@ -115,6 +115,13 @@ export const DashboardInteractions = {
     reportDashboardInteraction('outline_clicked');
   },
 
+  // grafana_dashboards_create_page_clicked
+  // when a user asks Grafana Assistant for a Page made from the dashboard. Whether a Page gets built is up to the
+  // conversation that follows, which the Assistant reports on its own.
+  createPageClicked: (properties: { kind: 'presentation' | 'exec-summary' }) => {
+    reportDashboardInteraction('create_page_clicked', properties);
+  },
+
   // grafana_dashboards_outline_item_clicked
   // when a user clicks on an element of the outline
   outlineItemClicked: (props: { index: number; depth: number; isEditing?: boolean }) => {

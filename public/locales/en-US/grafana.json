@@ -6876,6 +6876,16 @@
         "title-controls-menu": "Controls menu",
         "title-hidden": "Hidden"
       },
+      "create-page": {
+        "context-title": "Dashboard on screen: {{title}}",
+        "error": "Could not open Grafana Assistant",
+        "exec-summary": "Executive summary",
+        "presentation": "Presentation",
+        "prompt-exec-summary": "Create an executive summary Page from this dashboard for leadership.",
+        "prompt-presentation": "Create a presentation Page from this dashboard: slides with speaker notes for a meeting.",
+        "title": "Page",
+        "tooltip": "Create a page"
+      },
       "cross-dashboard-variables": {
         "description": "Choose which global and folder-scoped variables this dashboard receives.",
         "filters-description": "Choose which global and folder-scoped filters this dashboard receives.",

@@ -3302,6 +3302,14 @@ var (
 			Generate:    Generate{React: true},
 		},
 		{
+			Name:        "dashboard.createPage",
+			Description: "Adds a Page menu to the dashboard sidebar that asks Grafana Assistant to build a presentation or an executive summary Page from the dashboard",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaDashboardsSquad,
+			Expression:  "false",
+			Generate:    Generate{React: true},
+		},
+		{
 			Name:        "assistant.dashboardPlanEditing",
 			Description: "Lets users rearrange and edit an assistant dashboard plan in its preview before it is built",
 			Stage:       FeatureStageExperimental,

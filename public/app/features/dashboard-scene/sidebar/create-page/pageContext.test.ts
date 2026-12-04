@@ -1,0 +1,156 @@
+import { getPanelPlugin } from '@grafana/data/test';
+import { config, setPluginImportUtils } from '@grafana/runtime';
+import { CustomVariable, SceneTimeRange, SceneVariableSet, VizPanel } from '@grafana/scenes';
+
+import { DashboardScene } from '../../scene/DashboardScene';
+import { AutoGridItem } from '../../scene/layout-auto-grid/AutoGridItem';
+import { AutoGridLayout } from '../../scene/layout-auto-grid/AutoGridLayout';
+import { AutoGridLayoutManager } from '../../scene/layout-auto-grid/AutoGridLayoutManager';
+import { RowItem } from '../../scene/layout-rows/RowItem';
+import { RowsLayoutManager } from '../../scene/layout-rows/RowsLayoutManager';
+import { TabItem } from '../../scene/layout-tabs/TabItem';
+import { TabsLayoutManager } from '../../scene/layout-tabs/TabsLayoutManager';
+import { activateFullSceneTree } from '../../utils/test-utils';
+
+import { buildDashboardPageSource, getPagePanels } from './pageContext';
+
+setPluginImportUtils({
+  importPanelPlugin: () => Promise.resolve(getPanelPlugin({})),
+  getPanelPluginFromCache: () => undefined,
+});
+
+function grid(...panels: VizPanel[]) {
+  return new AutoGridLayoutManager({
+    layout: new AutoGridLayout({ children: panels.map((panel) => new AutoGridItem({ body: panel })) }),
+  });
+}
+
+function buildDashboard() {
+  const latency = new VizPanel({ key: 'panel-1', title: 'p99 in $env', pluginId: 'timeseries' });
+  const errors = new VizPanel({ key: 'panel-2', title: 'Errors', pluginId: 'stat' });
+  const logs = new VizPanel({ key: 'panel-3', title: 'Logs', pluginId: 'logs' });
+  const repeated = new VizPanel({ key: 'panel-4', title: 'Repeated', pluginId: 'stat' });
+
+  const dashboard = new DashboardScene({
+    uid: 'dash-uid',
+    title: 'Checkout',
+    meta: { folderUid: 'folder-uid', folderTitle: 'Payments' },
+    $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now', timeZone: 'utc' }),
+    $variables: new SceneVariableSet({
+      variables: [new CustomVariable({ name: 'env', query: 'prod,dev', value: 'prod', text: 'prod' })],
+    }),
+    body: new TabsLayoutManager({
+      tabs: [
+        new TabItem({
+          key: 'tab-overview',
+          title: 'Overview',
+          layout: new RowsLayoutManager({
+            rows: [
+              new RowItem({ key: 'row-latency', title: 'Latency $env', layout: grid(latency, errors) }),
+              new RowItem({
+                key: 'row-latency-clone-1',
+                title: 'Latency dev',
+                repeatSourceKey: 'row-latency',
+                layout: grid(repeated),
+              }),
+            ],
+          }),
+        }),
+        new TabItem({ key: 'tab-logs', title: 'Logs', layout: grid(logs) }),
+      ],
+    }),
+  });
+
+  activateFullSceneTree(dashboard);
+  return { dashboard, latency };
+}
+
+describe('getPagePanels', () => {
+  it('lists panels in layout order with interpolated titles and their sections, leaving out repeat clones', () => {
+    const { dashboard } = buildDashboard();
+
+    const panels = getPagePanels(dashboard).map(({ id, title, sections }) => ({
+      id,
+      title,
+      sections: sections.map((section) => `${section.kind}:${section.title}`),
+    }));
+
+    expect(panels).toEqual([
+      { id: 1, title: 'p99 in prod', sections: ['tab:Overview', 'row:Latency prod'] },
+      { id: 2, title: 'Errors', sections: ['tab:Overview', 'row:Latency prod'] },
+      { id: 3, title: 'Logs', sections: ['tab:Logs'] },
+    ]);
+  });
+
+  it('puts panels of a row without a header at the level around the row', () => {
+    const top = new VizPanel({ key: 'panel-1', title: 'Request rate', pluginId: 'timeseries' });
+    const latency = new VizPanel({ key: 'panel-2', title: 'p99 latency', pluginId: 'timeseries' });
+    const dashboard = new DashboardScene({
+      body: new RowsLayoutManager({
+        rows: [
+          new RowItem({ key: 'row-top', title: '', hideHeader: true, layout: grid(top) }),
+          new RowItem({ key: 'row-latency', title: 'Latency', layout: grid(latency) }),
+        ],
+      }),
+    });
+    activateFullSceneTree(dashboard);
+
+    const sections = getPagePanels(dashboard).map((entry) => entry.sections.map((section) => section.title));
+
+    expect(sections).toEqual([[], ['Latency']]);
+  });
+});
+
+describe('buildDashboardPageSource', () => {
+  const originalAppUrl = config.appUrl;
+
+  beforeEach(() => {
+    // The link is absolute, resolved against config.appUrl, which jest leaves unset.
+    config.appUrl = 'https://grafana.example/';
+  });
+
+  afterEach(() => {
+    config.appUrl = originalAppUrl;
+  });
+
+  it('describes the dashboard, time range and variable values as the user sees them', () => {
+    const { dashboard } = buildDashboard();
+
+    const context = buildDashboardPageSource(dashboard);
+
+    expect(context).toMatchObject({
+      kind: 'dashboard',
+      uid: 'dash-uid',
+      title: 'Checkout',
+      folderUid: 'folder-uid',
+      folderTitle: 'Payments',
+      isEditing: false,
+      hasUnsavedChanges: false,
+    });
+    expect(context.url).toBe('https://grafana.example/d/dash-uid?from=now-6h&to=now&timezone=utc&var-env=prod');
+    expect(context.timeRange).toMatchObject({ from: 'now-6h', to: 'now', timezone: 'utc' });
+    expect(context.timeRange.toMs - context.timeRange.fromMs).toBe(6 * 60 * 60 * 1000);
+    expect(context.variables).toEqual({ env: 'prod' });
+    expect(context.panels.map(({ id, type, section }) => ({ id, type, section }))).toEqual([
+      { id: 1, type: 'timeseries', section: 'Overview / Latency prod' },
+      { id: 2, type: 'stat', section: 'Overview / Latency prod' },
+      { id: 3, type: 'logs', section: 'Logs' },
+    ]);
+  });
+
+  it('carries edits that are not saved yet in the panel definition', () => {
+    const { dashboard, latency } = buildDashboard();
+    latency.setState({ title: 'Edited title', description: 'Not saved yet' });
+    dashboard.setState({ isDirty: true });
+
+    const context = buildDashboardPageSource(dashboard);
+
+    expect(context.hasUnsavedChanges).toBe(true);
+    expect(context.panels[0].definition).toMatchObject({
+      id: 1,
+      type: 'timeseries',
+      title: 'Edited title',
+      description: 'Not saved yet',
+    });
+  });
+});
