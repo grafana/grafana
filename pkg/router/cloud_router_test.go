@@ -377,7 +377,7 @@ func TestNewCloudRoutesLoader_CoreSections(t *testing.T) {
 	loader, ok := loaderIface.(*cloudLoader)
 	require.True(t, ok)
 
-	var sources []string
+	sources := make([]string, 0, len(loader.sources))
 	for _, source := range loader.sources {
 		sources = append(sources, source.source)
 	}
