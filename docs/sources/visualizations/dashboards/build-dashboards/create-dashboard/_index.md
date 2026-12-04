@@ -277,7 +277,7 @@ Editing a dashboard, including building one with Grafana Assistant, isn't availa
    | Edit dashboard controls | <p>Hover your cursor over any part of a dashboard control to display the actions tooltip, which has the following options: a settings icon, such as **Variable settings** or **Filter settings**, **Duplicate**, and **Delete**. Click the settings icon to access options in the sidebar. For some controls, the tooltip also includes an **Edit query** or **Edit values** option. |
    | Edit rows and tabs | <p>Hover your cursor over any part of a row header or a tab to display the actions tooltip, which has the following options: **Row settings** or **Tab settings**, **Copy to clipboard**, **Duplicate**, and **Delete**.</p><p>Click **Row settings** or **Tab settings** to access grouping settings in the sidebar.</p> |
    | Change layouts         | Hover your cursor over a row or tab and click **Row settings** or **Tab settings**, or click the **Dashboard options** icon, to open the sidebar and access layout options. For more information, refer to [panel layout options](#panel-layouts).   |
-   | Undo or redo changes   | Click the **Undo** or **Redo** icon in the toolbar. For more information, refer to [Undo and redo changes](#undo-and-redo-changes). (Public preview) |
+   | Undo or redo changes   | Click the **Undo** or **Redo** icon at the top of the dashboard, next to the **Save** button. For more information, refer to [Undo and redo changes](#undo-and-redo-changes). |
 
 1. When you've finished making changes, click **Save**.
 1. (Optional) Enter a description of the changes you've made.
