@@ -97,12 +97,12 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `datasources.azureMonitorBatchAPI`   | Enables the Metrics Batch API for the Azure Monitor data source, allowing up to 50 resources to be queried in a single request |
 | `alertingListViewV2PreviewToggle`    | Enables the alerting list view v2 preview toggle                                                                               |
 | `grafana.newTextPanel`               | Enables the new text panel                                                                                                     |
-| `text.newFeatures`                   | Enables the new features in text panel                                                                                         |
 | `interactiveLearning`                | Enables the interactive learning app                                                                                           |
 | `transformationsEmptyPlaceholder`    | Show transformation quick-start cards in empty transformations state                                                           |
 | `pyroscopeUTF8LabelNames`            | Enables support for UTF-8 label names in Pyroscope label selectors                                                             |
 | `grafana.viewPanelPane`              | Enables the sidebar pane with new toggles and options in panel view mode                                                       |
 | `splashScreen`                       | Enables the splash screen modal for introducing new Grafana features on first session                                          |
+| `table.refresh`                      | Enables the refreshed table experience: reworked column headers and column interactions                                        |
 | `dataviz.tabularNums`                | Enables tabular numerals for visualization legend values                                                                       |
 | `grafana.dynamicTraceToLogs`         | Check for the existence of logs when linking from the Trace View                                                               |
 | `grafana.dashboardsAutoHeightPanels` | Enables the auto-height feature for dashboard panels                                                                           |
