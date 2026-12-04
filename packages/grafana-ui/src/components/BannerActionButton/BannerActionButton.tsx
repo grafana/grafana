@@ -1,4 +1,5 @@
 import { css, cx } from '@emotion/css';
+import { type ReactElement } from 'react';
 
 import { useTheme2 } from '../../themes/ThemeContext';
 import { AbstractButton, type AbstractButtonProps } from '../AbstractButton/AbstractButton';
@@ -14,7 +15,6 @@ type ColorProps =
       /** Colors the button for a banner of this severity, with the outline styles of the matching Button variant. */
       severity?: BannerSeverity;
       customColor?: never;
-      saturated?: never;
     }
   | {
       /**
@@ -22,12 +22,6 @@ type ColorProps =
        * are derived from it.
        */
       customColor: string;
-      /**
-       * Marks the button as sitting on a saturated background, such as a prominent banner's. On hover, the background
-       * then darkens behind a light customColor and lightens behind a dark one, instead of taking a tint of customColor,
-       * so that the label's contrast rises on hover rather than falling. Only with customColor.
-       */
-      saturated?: boolean;
       severity?: never;
     };
 
@@ -37,12 +31,22 @@ export type BannerActionButtonProps = DistributiveOmit<
 > &
   ColorProps;
 
-/**
- * The action button of a banner: an outline button in the colors of a severity or in a custom color. With neither, it
- * has a black border and black text in light themes, and white ones in dark themes, for a saturated background. Its
- * styles are its own, so that they can change without affecting Button.
- */
-export const BannerActionButton = ({ severity, customColor, saturated, ...props }: BannerActionButtonProps) => {
+type InternalProps = {
+  /**
+   * Internal to Banner, which sets it for a prominent banner's buttons: the background is saturated, so on hover it
+   * darkens behind a light customColor and lightens behind a dark one, instead of taking a tint of customColor. It only
+   * looks at the label color, which holds for every built-in theme's prominent colors but not for any color pair, so
+   * it isn't part of the public props.
+   */
+  saturated?: boolean;
+};
+
+const BannerActionButtonWithInternalProps = ({
+  severity,
+  customColor,
+  saturated,
+  ...props
+}: BannerActionButtonProps & InternalProps) => {
   const theme = useTheme2();
   const styles = getStyles(theme, !props.children, severity, customColor, saturated);
 
@@ -60,4 +64,11 @@ export const BannerActionButton = ({ severity, customColor, saturated, ...props 
   );
 };
 
-BannerActionButton.displayName = 'BannerActionButton';
+BannerActionButtonWithInternalProps.displayName = 'BannerActionButton';
+
+/**
+ * The action button of a banner: an outline button in the colors of a severity or in a custom color. With neither, it
+ * has a black border and black text in light themes, and white ones in dark themes, for a saturated background. Its
+ * styles are its own, so that they can change without affecting Button.
+ */
+export const BannerActionButton: (props: BannerActionButtonProps) => ReactElement = BannerActionButtonWithInternalProps;

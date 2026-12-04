@@ -103,18 +103,8 @@ describe('BannerActionButton', () => {
       );
     });
 
-    it('takes the contrasting overlay of customColor on a saturated background', () => {
-      render(
-        <BannerActionButton customColor="#ffffff" saturated>
-          Request increase
-        </BannerActionButton>
-      );
-      // cssColor.test.ts checks that this is black at 15% behind a light color.
-      expect(hoverBackground(screen.getByRole('button', { name: 'Request increase' }))).toBe(
-        'oklch(from #ffffff calc(1 - clamp(0, (l - 0.7937) * 1000000, 1)) 0 0 / 0.15)'
-      );
-    });
-
+    // cssColor.test.ts checks that the overlay is white at 15% behind a dark color. Banner.test.tsx checks that a
+    // prominent banner's buttons get it too.
     it('takes the contrasting overlay without a severity or customColor, as that is for a saturated background', () => {
       render(
         <ThemeContext.Provider value={createTheme({ colors: { mode: 'light' } })}>
@@ -126,10 +116,10 @@ describe('BannerActionButton', () => {
       );
     });
 
-    // The check is the @ts-expect-error, which fails type checking if saturated is accepted with a severity.
-    it('takes saturated only with customColor', () => {
-      // @ts-expect-error saturated only applies to customColor.
-      render(<BannerActionButton severity="error" saturated />);
+    // The check is the @ts-expect-error, which fails type checking if saturated becomes a public prop.
+    it("doesn't take saturated, which is internal to Banner", () => {
+      // @ts-expect-error saturated isn't a public prop.
+      render(<BannerActionButton customColor="#ffffff" saturated />);
       expect(screen.getByRole('button')).toBeInTheDocument();
     });
   });
