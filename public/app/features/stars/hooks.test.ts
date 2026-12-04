@@ -1,12 +1,13 @@
 import { http, HttpResponse } from 'msw';
 import { sendWindowFocus } from 'test/helpers/sendWindowFocus';
 import { testWithAppKind } from 'test/helpers/testWithAppKind';
-import { testWithNotebooks } from 'test/helpers/testWithNotebooks';
+import { NOTEBOOK_KIND, testWithNotebooks } from 'test/helpers/testWithNotebooks';
 import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
 import { type DashboardHit } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { setBackendSrv } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
 import {
   getAPIGroupHandler,
   getAppKindHandlers,
@@ -34,7 +35,6 @@ import { starsSrv } from './service';
 const { group: GROUP, kind: KIND, version: VERSION, resource: RESOURCE } = MOCK_APP_KIND;
 const DASHBOARD: DashboardHit = { resource: 'dashboards', name: 'dash-1', title: 'Bravo dashboard', field: {} };
 const FOLDER: DashboardHit = { resource: 'folders', name: 'folder-1', title: 'Delta folder', field: {} };
-const NOTEBOOK_KIND = { group: 'dashboard.grafana.app', version: 'v2beta1', kind: 'Notebook', resource: 'notebooks' };
 const NOTEBOOK = { group: NOTEBOOK_KIND.group, kind: NOTEBOOK_KIND.kind, name: 'nb-1' };
 
 /** One starred object of each search, with a way to serve it under a title. */
@@ -129,7 +129,7 @@ describe('useStarredSearch', () => {
   });
 
   it.each([
-    { desc: 'notebooks are off', become: () => setTestFlags({ 'dashboard.notebooks': false }) },
+    { desc: 'notebooks are off', become: () => setTestFlags({ [FlagKeys.DashboardNotebooks]: false }) },
     {
       desc: 'the user may not read notebooks',
       become: () => {

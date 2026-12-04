@@ -4,7 +4,6 @@ import { SceneObjectBase, type VizPanel } from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { contextSrv } from 'app/core/services/context_srv';
-import { configureStore } from 'app/store/configureStore';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
 import {
@@ -48,8 +47,6 @@ describe('APPLY_NOTEBOOK_SPEC', () => {
   beforeEach(() => {
     setTestFlags({ [NOTEBOOKS_FLAG]: true });
     jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
-    // A save that renames the notebook tells the starred lists, which read the stars from the app's store
-    configureStore();
     jest.mocked(updateNotebook).mockReset().mockResolvedValue({ generation: 2 });
     jest.mocked(createNotebook).mockReset();
     jest.mocked(readNotebookResourceVersion).mockReset().mockResolvedValue(undefined);

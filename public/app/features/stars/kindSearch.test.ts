@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { testWithAppKind } from 'test/helpers/testWithAppKind';
-import { testWithNotebooks } from 'test/helpers/testWithNotebooks';
+import { NOTEBOOK_KIND, testWithNotebooks } from 'test/helpers/testWithNotebooks';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
 import { type SearchQuery } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
@@ -277,12 +277,11 @@ describe('useStarredKindSearchQuery', () => {
     testWithNotebooks();
 
     it('searches at the version its search is served at, without asking its group', async () => {
-      const notebook = { group: 'dashboard.grafana.app', version: 'v2beta1', kind: 'Notebook', resource: 'notebooks' };
-      // The dashboard group prefers a version that serves dashboards but no notebooks
+      // Its group prefers a version that does not serve it
       const group = jest.fn(() => new HttpResponse(null, { status: 404 }));
       server.use(
-        http.get(`/apis/${notebook.group}/`, group),
-        getKindSearchHandler(notebook, [{ name: 'nb-1', title: 'Checkout latency' }])
+        http.get(`/apis/${NOTEBOOK_KIND.group}/`, group),
+        getKindSearchHandler(NOTEBOOK_KIND, [{ name: 'nb-1', title: 'Checkout latency' }])
       );
 
       const { result } = renderHook(() => useStarredKindSearchQuery([{ kind: 'notebook', names: ['nb-1'] }]), {

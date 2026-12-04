@@ -9,10 +9,10 @@ import { notebooksAvailable } from 'app/features/notebook/permissions';
  */
 export interface StarredKind extends Pick<KindInfo, 'group' | 'kind' | 'getLabel' | 'icon'> {
   /**
-   * The kind string search rows and nav leaves carry. `dashboard` and `folder` are the dashboard index's own
-   * spelling, which it filters on and labels its rows with. `notebook` and an app kind's `group/Kind` label the
-   * rows of a kind's own search: an app kind's kind name repeats across groups, and two kinds sharing a string
-   * would share one entry.
+   * The kind string search rows and nav leaves carry. A kind of the dashboard index has the index's own spelling,
+   * which the index filters on and labels its rows with. The rows of a kind's own search are labelled by the
+   * client: a core kind by a short name, an app kind as `group/Kind`, since kind names repeat across groups and
+   * two kinds sharing a string would share one entry.
    */
   searchKind: string;
 }
@@ -21,13 +21,13 @@ export interface StarredKind extends Pick<KindInfo, 'group' | 'kind' | 'getLabel
  * A kind whose rows come from the kind's own search endpoint, not from the dashboard index. The hits of that
  * search carry no link, so the kind needs a page to build one from the object's name.
  */
-export interface KindSearchStarredKind extends StarredKind, Pick<KindInfo, 'resource'> {
+export interface StarredEndpointKind extends StarredKind, Pick<KindInfo, 'resource'> {
   getRoute: NonNullable<KindInfo['getRoute']>;
   /**
-   * The version the kind's search endpoint is mounted at, when its API group prefers another one. Notebooks share
-   * the dashboard group, whose preferred version serves dashboards but not notebooks.
+   * The version the kind's search endpoint is served at for the current user, or undefined when it is not served
+   * to them. A kind without it is served at the version its API group prefers.
    */
-  version?: string;
+  searchVersion?: () => string | undefined;
 }
 
 /**
@@ -37,54 +37,48 @@ export interface KindSearchStarredKind extends StarredKind, Pick<KindInfo, 'reso
 export const STARRED_INDEX_KINDS: readonly StarredKind[] = [CORE_KINDS.dashboard, CORE_KINDS.folder];
 
 /** Grafana's own kind outside the dashboard index: its stars are searched like an app kind's. */
-const NOTEBOOK: KindSearchStarredKind = {
+const NOTEBOOK: StarredEndpointKind = {
   ...CORE_KINDS.notebook,
-  version: NOTEBOOK_API_VERSION,
   searchKind: 'notebook',
+  // Its API group prefers a version that does not serve it. The server refuses the search of a user it is not
+  // available to, so that search is not made
+  searchVersion: () => (notebooksAvailable() ? NOTEBOOK_API_VERSION : undefined),
 };
 
 let registered: readonly KindInfo[] = [];
-let notebooksListed = false;
-let kindSearchKinds: readonly KindSearchStarredKind[] = [];
-let allKinds: readonly StarredKind[] = STARRED_INDEX_KINDS;
+let endpointKinds: readonly StarredEndpointKind[] = [NOTEBOOK];
+let allKinds: readonly StarredKind[] = [...STARRED_INDEX_KINDS, ...endpointKinds];
 
-// Rebuilt when the registry's app kinds, or whether the user can open notebooks, changed since the last read, and
-// the same arrays until then: a view memoizes on them, and reads them as the snapshot it follows. Nothing
-// announces the latter change, which a view follows on its next render
-function readKinds() {
+// Rebuilt when the registry's app kinds changed since the last read, and the same arrays until then: a view
+// memoizes on them, and reads them as the snapshot of the registry it follows
+function readAppKinds() {
   const kinds = getAppKinds();
-  const listNotebooks = notebooksAvailable();
-  if (
-    listNotebooks === notebooksListed &&
-    kinds.length === registered.length &&
-    kinds.every((kind, index) => kind === registered[index])
-  ) {
+  if (kinds.length === registered.length && kinds.every((kind, index) => kind === registered[index])) {
     return;
   }
   registered = kinds;
-  notebooksListed = listNotebooks;
-  kindSearchKinds = [
-    ...(listNotebooks ? [NOTEBOOK] : []),
+  endpointKinds = [
+    NOTEBOOK,
     ...kinds.flatMap(({ group, kind, resource, getLabel, icon, getRoute }) =>
       getRoute ? [{ group, kind, resource, getLabel, icon, getRoute, searchKind: `${group}/${kind}` }] : []
     ),
   ];
-  allKinds = [...STARRED_INDEX_KINDS, ...kindSearchKinds];
+  allKinds = [...STARRED_INDEX_KINDS, ...endpointKinds];
 }
 
 /**
- * The kinds whose stars are searched through their own endpoint: notebooks, for a user who can open one, and the
- * app kinds their plugins added with a page, in the order they were added. A kind without a page has nowhere to
- * link its objects to.
+ * The kinds whose stars are searched through their own endpoint: Grafana's own kinds outside the dashboard index,
+ * then the app kinds their plugins added with a page, in the order they were added. A kind without a page has
+ * nowhere to link its objects to.
  */
-export function getKindSearchStarredKinds(): readonly KindSearchStarredKind[] {
-  readKinds();
-  return kindSearchKinds;
+export function getStarredEndpointKinds(): readonly StarredEndpointKind[] {
+  readAppKinds();
+  return endpointKinds;
 }
 
 /** Every kind whose stars Grafana shows, in display order: the kinds of the index, then those searched apart. */
 export function getStarredKinds(): readonly StarredKind[] {
-  readKinds();
+  readAppKinds();
   return allKinds;
 }
 

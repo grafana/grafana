@@ -1,4 +1,4 @@
-import { testWithNotebooks } from 'test/helpers/testWithNotebooks';
+import { NOTEBOOK_KIND, testWithNotebooks } from 'test/helpers/testWithNotebooks';
 import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
@@ -23,7 +23,6 @@ jest.mock('app/api/clients/dashboard/v2beta1', () => ({
 jest.mock('../analytics/main', () => ({ NotebookAnalytics: { deleted: jest.fn() } }));
 
 const mockUseDeleteNotebookMutation = jest.mocked(useDeleteNotebookMutation);
-const NOTEBOOK_KIND = { group: 'dashboard.grafana.app', version: 'v2beta1', kind: 'Notebook', resource: 'notebooks' };
 
 // The starred lists read the stars through the app's own backend service.
 setBackendSrv(backendSrv);

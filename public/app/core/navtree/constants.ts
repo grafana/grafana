@@ -118,10 +118,7 @@ export const STARRED_ID_PREFIX = `${NavID.starred}/`;
 
 /** A child of the Starred section: the link to one starred object. */
 export interface StarredNavItem extends NavModelItem {
-  /**
-   * The object's kind, as the stars registry names it: `dashboard`, `folder`, `notebook`, or an app kind's
-   * `group/Kind`.
-   */
+  /** The object's kind, as the stars registry names it: a core kind's short name, or an app kind's `group/Kind`. */
   starredKind: string;
 }
 

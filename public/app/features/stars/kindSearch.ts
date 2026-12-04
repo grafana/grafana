@@ -12,7 +12,7 @@ import { getAPIBaseURL } from 'app/api/utils';
 import { getAPIGroupVersions } from 'app/features/apiserver/discovery';
 import { type SearchRow } from 'app/features/search/service/types';
 
-import { getKindSearchStarredKinds, type KindSearchStarredKind } from './kinds';
+import { getStarredEndpointKinds, type StarredEndpointKind } from './kinds';
 import { type StarredNames } from './utils';
 
 /**
@@ -32,20 +32,18 @@ const SEARCH_API_VERSION = `${SEARCH_GROUP}/${SEARCH_VERSION}`;
 // Server page-size cap for a single search request
 const MAX_SEARCH_LIMIT = 500;
 
-/** Tag for the starred rows searched through a kind's own endpoint, apart from the dashboards and folders. */
+/** Tag for the starred rows searched through a kind's own endpoint, apart from those of the dashboard index. */
 const STARRED_KIND_SEARCH_TAG = 'StarredKindSearch';
 
 /**
- * The search endpoint of a kind; undefined when no served version of its group can be found, as when the plugin
- * that serves it is not installed.
+ * The search endpoint of a kind; undefined when its search is not served to the user: the kind says so, or the
+ * instance names no preferred version of its group, as when the plugin that serves it is not installed.
  */
-async function resolveSearchURL(kind: KindSearchStarredKind): Promise<string | undefined> {
-  // A kind names its version when the version its group prefers does not serve it: notebooks live in the
-  // dashboard group, whose preferred version serves dashboards only.
-  // TODO: Resolve an app kind's version through the shared API discovery service once there is one. Until then it
-  // is taken to be served at its group's preferred version, which is asked for with every search, not kept: an
-  // update of the plugin may change it
-  const version = kind.version ?? (await getAPIGroupVersions(kind.group))?.preferred;
+async function resolveSearchURL(kind: StarredEndpointKind): Promise<string | undefined> {
+  // TODO: Resolve the version through the shared API discovery service once there is one. Until then a kind that
+  // names no version is taken to be served at its group's preferred version, which is asked for with every search,
+  // not kept: an update of the plugin may change it
+  const version = kind.searchVersion ? kind.searchVersion() : (await getAPIGroupVersions(kind.group))?.preferred;
   return version ? `${getAPIBaseURL(kind.group, version)}/${kind.resource}/search` : undefined;
 }
 
@@ -84,7 +82,7 @@ async function searchNames(url: string, names: string[]): Promise<ResultItem[]> 
 }
 
 /** A hit of a kind's search as a starred row, which carries the kind and links to the page of the object. */
-function toRow(kind: KindSearchStarredKind, item: ResultItem): SearchRow {
+function toRow(kind: StarredEndpointKind, item: ResultItem): SearchRow {
   // The generated type leaves the values unchecked
   const fields: Record<string, unknown> = item.fields ?? {};
   const { name } = item.resource;
@@ -101,7 +99,7 @@ function toRow(kind: KindSearchStarredKind, item: ResultItem): SearchRow {
 }
 
 /** The starred objects of a kind that the user may read, as rows. Rejects when the kind's search fails. */
-async function searchStarredRows(kind: KindSearchStarredKind, names: string[]): Promise<SearchRow[]> {
+async function searchStarredRows(kind: StarredEndpointKind, names: string[]): Promise<SearchRow[]> {
   const url = await resolveSearchURL(kind);
   if (!url) {
     return [];
@@ -118,7 +116,7 @@ async function searchStarredRows(kind: KindSearchStarredKind, names: string[]): 
  * search opted out of): its stars go unshown rather than failing the list around them.
  */
 async function searchStarredKind({ kind: searchKind, names }: StarredNames): Promise<SearchRow[]> {
-  const kind = getKindSearchStarredKinds().find((candidate) => candidate.searchKind === searchKind);
+  const kind = getStarredEndpointKinds().find((candidate) => candidate.searchKind === searchKind);
   if (!kind) {
     return [];
   }

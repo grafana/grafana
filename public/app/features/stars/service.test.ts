@@ -1,7 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { sendWindowFocus } from 'test/helpers/sendWindowFocus';
 import { testWithAppKind } from 'test/helpers/testWithAppKind';
-import { testWithNotebooks } from 'test/helpers/testWithNotebooks';
 import { STARS_USER_UID, testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
@@ -18,7 +17,7 @@ import { MOCK_APP_KIND, setMockStarred, setMockStarredDashboards } from '@grafan
 import { collectionsAPIv1alpha1 } from 'app/api/clients/collections/v1alpha1';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
-import { configureStore } from 'app/store/configureStore';
+import { addExtraMiddleware, configureStore } from 'app/store/configureStore';
 import { dispatch, store } from 'app/store/store';
 
 import { itemStarred } from './analytics/main';
@@ -54,8 +53,16 @@ server.events.on('request:start', ({ request }) => {
   seenRequests.push({ method: request.method, path: new URL(request.url).pathname });
 });
 
+// Records every action the app's store handles, so a test can assert what the service dispatched from a thunk
+const seenActions: unknown[] = [];
+addExtraMiddleware(() => (next) => (action) => {
+  seenActions.push(action);
+  return next(action);
+});
+
 beforeEach(() => {
   seenRequests.length = 0;
+  seenActions.length = 0;
   jest.mocked(itemStarred).mockClear();
   // The service reads and dispatches to the app's store
   configureStore();
@@ -262,8 +269,6 @@ describe('starsSrv.resourceUpdated and resourceDeleted', () => {
   const THING = { group: THING_GROUP, kind: THING_KIND, name: 't1' };
   const UNLISTED = { group: 'gone.ext.grafana.app', kind: 'Ghost', name: 'g1' };
 
-  testWithNotebooks();
-
   it.each([
     {
       effect: 'searches the dashboards and folders again',
@@ -272,13 +277,13 @@ describe('starsSrv.resourceUpdated and resourceDeleted', () => {
       searches: [invalidateStarredSearch()],
     },
     {
-      effect: 'searches the notebooks and app kinds again',
+      effect: 'searches the kinds with their own search again',
       desc: 'a starred notebook',
       ref: NOTEBOOK,
       searches: [refetchStarredKindSearch()],
     },
     {
-      effect: 'searches the notebooks and app kinds again',
+      effect: 'searches the kinds with their own search again',
       desc: 'a starred app object',
       ref: THING,
       searches: [refetchStarredKindSearch()],
@@ -303,11 +308,12 @@ describe('starsSrv.resourceUpdated and resourceDeleted', () => {
     setMockStarred(UNLISTED.group, UNLISTED.kind, [UNLISTED.name]);
     // The star set as a mounted view would have cached it
     await dispatch(collectionsAPIv1alpha1.endpoints.listStars.initiate({ fieldSelector: userStarsFieldSelector() }));
-    const dispatched = jest.spyOn(store, 'dispatch');
+    // Only what the report dispatches is asserted, not the read above
+    seenActions.length = 0;
 
     starsSrv.resourceUpdated(ref);
 
-    expect(dispatched.mock.calls).toEqual(searches.map((search) => [search]));
+    expect(seenActions).toEqual(searches);
   });
 
   it('drops a starred app object from the starred rows once its deletion is reported', async () => {

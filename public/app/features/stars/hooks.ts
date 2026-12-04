@@ -8,7 +8,7 @@ import { useDispatch } from 'app/types/store';
 
 import { refetchStarred, useSearchStarredQuery } from './api';
 import { refetchStarredKindSearch, useStarredKindSearchQuery } from './kindSearch';
-import { getKindSearchStarredKinds, STARRED_INDEX_KINDS, type StarredKind } from './kinds';
+import { getStarredEndpointKinds, STARRED_INDEX_KINDS, type StarredKind } from './kinds';
 import { byTitle, canUseStars, findStarredNames, STAR_SET_SUBSCRIPTION, userStarsFieldSelector } from './utils';
 
 /**
@@ -107,7 +107,7 @@ export const useStarredDashboardsAndFolders = ({
 
 /**
  * Every starred object Grafana shows, as one list in title order: the starred dashboards and folders, with the
- * starred notebooks and app objects added. Those rows are searched apart, each kind through its own API; a view
+ * starred objects of every other kind added. Those rows are searched apart, each kind through its own API; a view
  * of dashboards or folders alone has `useStarredDashboardsAndFolders`, which asks no other kind. Neither search
  * waits for the other: `rows` holds what has answered so far. With `error` set the search of the dashboards and
  * folders failed, so the rows are not all of the stars. A kind whose API cannot be searched is left out, not
@@ -116,7 +116,7 @@ export const useStarredDashboardsAndFolders = ({
 export const useStarredSearch = ({ refetchOnMountOrArgChange }: { refetchOnMountOrArgChange?: boolean } = {}) => {
   const indexed = useStarredDashboardsAndFolders({ refetchOnMountOrArgChange });
   // A plugin adds its kinds when its module loads, which may be after this view rendered, so they are followed
-  const kinds = useSyncExternalStore(subscribeToAppKinds, getKindSearchStarredKinds);
+  const kinds = useSyncExternalStore(subscribeToAppKinds, getStarredEndpointKinds);
   // A set without an object of these kinds is searched too, with no request: its empty rows replace those of the
   // set before
   const { names } = useStarredNames(kinds);
