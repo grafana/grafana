@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { autoUpdate, offset, useFloating } from '@floating-ui/react';
+import { type MiddlewareState, autoUpdate, detectOverflow, offset, shift, size, useFloating } from '@floating-ui/react';
 import { useDialog } from '@react-aria/dialog';
 import { FocusScope } from '@react-aria/focus';
 import { useOverlay } from '@react-aria/overlays';
@@ -12,7 +12,7 @@ import { t, Trans } from '@grafana/i18n';
 import { type TimeZone } from '@grafana/schema';
 
 import { useStyles2, useTheme2 } from '../../themes/ThemeContext';
-import { getPositioningMiddleware } from '../../utils/floating';
+import { BOUNDARY_ELEMENT_ID, getPositioningMiddleware } from '../../utils/floating';
 import { ButtonGroup } from '../Button/ButtonGroup';
 import { Stack } from '../Layout/Stack/Stack';
 import { getModalStyles } from '../Modal/getModalStyles';
@@ -153,6 +153,10 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
   const theme = useTheme2();
   const isNarrow = useMedia(theme.breakpoints.down('sm').replace('@media ', ''));
   const placement = 'bottom-end';
+  const isCompactViewport = useMedia(theme.breakpoints.down('lg').replace('@media ', ''));
+  const isCompact =
+    (props.compactDesign ?? defaultCompactDesign) === 'tabs' &&
+    (widthOverride ? widthOverride < theme.breakpoints.values.lg : isCompactViewport);
   const {
     refs: { setFloating, setReference },
     floatingStyles,
@@ -162,7 +166,40 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
     strategy: 'fixed',
     // a transform would misplace fixed children, like the time zone Select menu.
     transform: false,
-    middleware: [offset(4), ...getPositioningMiddleware(placement)],
+    middleware: [
+      offset(4),
+      ...(isCompact && !isNarrow
+        ? [
+            {
+              name: 'flipWhenShort',
+              async fn(state: MiddlewareState) {
+                if (state.placement !== 'bottom-end') {
+                  return {};
+                }
+                const overflow = await detectOverflow(state, {
+                  padding: 8,
+                  boundary: document.getElementById(BOUNDARY_ELEMENT_ID) ?? undefined,
+                });
+                const below = state.rects.floating.height - overflow.bottom;
+                const above = -overflow.top - state.rects.reference.height - 8;
+                // Use available space so switching tabs does not change placement.
+                return below < 240 && above > below ? { reset: { placement: 'top-end' as const } } : {};
+              },
+            },
+            shift({ padding: 8 }),
+            size({
+              padding: 8,
+              boundary: document.getElementById(BOUNDARY_ELEMENT_ID) ?? undefined,
+              apply: ({ availableHeight, elements }) => {
+                elements.floating.style.setProperty(
+                  '--time-picker-available-height',
+                  `${Math.max(0, availableHeight)}px`
+                );
+              },
+            }),
+          ]
+        : getPositioningMiddleware(placement)),
+    ],
     whileElementsMounted: autoUpdate,
   });
   const setOverlayRef = useCallback(
