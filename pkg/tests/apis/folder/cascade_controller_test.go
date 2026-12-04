@@ -102,6 +102,8 @@ func TestIntegrationPendingFolderDeleteRecording(t *testing.T) {
 		AppModeProduction: true, DisableAnonymous: true, APIServerStorageType: "unified",
 		EnableFeatureToggles:           []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, featuremgmt.FlagFolderPendingDeletionWrites},
 		PendingDeletionResourceEnabled: true,
+		// The in-process controller would finish the delete before the test observes the finalizer.
+		DisableControllers: true,
 	})
 	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
 	require.NoError(t, err)
