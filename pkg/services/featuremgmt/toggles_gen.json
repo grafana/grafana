@@ -3689,6 +3689,20 @@
     },
     {
       "metadata": {
+        "name": "grafana.megaMenuResizable",
+        "resourceVersion": "1795549933588",
+        "creationTimestamp": "2026-11-24T19:52:13Z"
+      },
+      "spec": {
+        "description": "Lets users resize the mega menu by dragging a handle on its edge",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-frontend-navigation",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.meticulousAIMode",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-05-21T18:23:23Z"
