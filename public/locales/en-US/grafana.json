@@ -1596,6 +1596,9 @@
         "rules-error": "Failed to load recording rules",
         "search-issues": "Change the search to see results"
       },
+      "redirect": {
+        "dropped-filters": "The following filters are no longer supported and were removed: {{keys}}"
+      },
       "routing": {
         "default-policy": "Default policy",
         "delivered-to": "Delivered to",
