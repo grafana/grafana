@@ -22,12 +22,12 @@ import { resolveStarredFolders } from 'app/features/stars/folders';
 import { useStarredItems } from 'app/features/stars/hooks';
 
 import { FolderRepo } from './FolderRepo';
-import { getDOMId, NestedFolderList } from './NestedFolderList';
+import { getRowDOMId, NestedFolderList } from './NestedFolderList';
 import Trigger from './Trigger';
 import { useFoldersQuery } from './useFoldersQuery';
 import { useGetTeamFolders } from './useTeamOwnedFolder';
 import { useTreeInteractions } from './useTreeInteractions';
-import { getRootFolderItem } from './utils';
+import { getChildSectionPath, getRootFolderItem, getRowKey } from './utils';
 
 export interface NestedFolderPickerProps {
   /* Folder UID to show as selected */
@@ -139,6 +139,7 @@ export function NestedFolderPicker({
   const {
     emptyFolders,
     items: browseFlatTree,
+    listChildren,
     isLoading: isBrowseLoading,
     error: browseError,
     requestNextPage: fetchFolderPage,
@@ -211,15 +212,17 @@ export function NestedFolderPicker({
   const { getReferenceProps, getFloatingProps } = useInteractions([dismiss, click]);
 
   const handleFolderExpand = useCallback(
-    async (uid: string, newOpenState: boolean) => {
-      setFoldersOpenState((old) => ({ ...old, [uid]: newOpenState }));
+    async (row: DashboardsTreeItem, newOpenState: boolean) => {
+      const { uid } = row.item;
+      const openKey = getRowKey(row);
+      setFoldersOpenState((old) => ({ ...old, [openKey]: newOpenState }));
 
       // Team / starred folders are virtual roots, so don't trigger browse pagination for them
       if (uid === TEAM_FOLDERS_UID || uid === STARRED_FOLDERS_UID) {
         return;
       }
 
-      if (newOpenState && !foldersOpenState[uid]) {
+      if (newOpenState && !foldersOpenState[openKey]) {
         fetchFolderPage(uid);
       }
     },
@@ -272,7 +275,8 @@ export function NestedFolderPicker({
 
       // Only show team folders when browsing the full tree (no rootFolderUID scope)
       if (!rootFolderUID && !rootFolderItem) {
-        flatTree = [...teamFolderTreeItems, ...starredFolderTreeItems, ...flatTree];
+        const sectionItems = withSectionChildren([...teamFolderTreeItems, ...starredFolderTreeItems], listChildren);
+        flatTree = [...sectionItems, ...flatTree];
       }
     } else {
       flatTree = (searchResults?.items ?? []).map((item) => ({ isOpen: false, level: 0, item }));
@@ -288,6 +292,7 @@ export function NestedFolderPicker({
     showRootFolder,
     teamFolderTreeItems,
     starredFolderTreeItems,
+    listChildren,
     rootFolderUID,
     rootFolderItem,
   ]);
@@ -380,7 +385,7 @@ export function NestedFolderPicker({
         aria-haspopup
         aria-controls={overlayId}
         aria-owns={overlayId}
-        aria-activedescendant={getDOMId(overlayId, flatTree[focusedItemIndex]?.item.uid)}
+        aria-activedescendant={getRowDOMId(overlayId, flatTree[focusedItemIndex])}
         role="combobox"
         {...getReferenceProps()}
         onKeyDown={handleKeyDown}
@@ -476,19 +481,23 @@ function useTeamFolders(
     };
 
     const children = foldersByTeam.flatMap(({ folders }) => {
-      return folders.map((folder) => ({
-        isOpen: false,
-        level: childLevel,
-        parentUID: TEAM_FOLDERS_UID,
-        item: {
+      return folders.map((folder) => {
+        const item = {
           kind: 'folder' as const,
           title: folder.title,
           uid: folder.name,
           parentUID: TEAM_FOLDERS_UID,
           managedBy: extractManagerKind(folder.managedBy),
           managerId: extractManagerId(folder.managedBy),
-        },
-      }));
+        };
+        return {
+          isOpen: Boolean(foldersOpenState[getRowKey({ item, sectionPath: TEAM_FOLDERS_UID })]),
+          level: childLevel,
+          parentUID: TEAM_FOLDERS_UID,
+          sectionPath: TEAM_FOLDERS_UID,
+          item,
+        };
+      });
     });
 
     return teamFoldersIsOpen ? [parentItem, ...children] : [parentItem];
@@ -561,24 +570,47 @@ function useStarredFolders(foldersOpenState: Record<string, boolean>, permission
       },
     };
 
-    const children = folders.map((folder) => ({
-      isOpen: false,
-      level: 1,
-      parentUID: STARRED_FOLDERS_UID,
-      item: {
+    const children = folders.map((folder) => {
+      const item = {
         kind: 'folder' as const,
         title: folder.title,
         uid: folder.uid,
         parentUID: STARRED_FOLDERS_UID,
         managedBy: folder.managedBy,
         managerId: folder.managerId,
-      },
-    }));
+      };
+      return {
+        isOpen: Boolean(foldersOpenState[getRowKey({ item, sectionPath: STARRED_FOLDERS_UID })]),
+        level: 1,
+        parentUID: STARRED_FOLDERS_UID,
+        sectionPath: STARRED_FOLDERS_UID,
+        item,
+      };
+    });
 
     return starredIsOpen ? [parentItem, ...children] : [parentItem];
   }, [folders, foldersOpenState]);
 
   return { starredFolderTreeItems, error: error ? new Error(getMessageFromError(error)) : undefined };
+}
+
+/** Puts the subfolders of an open section folder right under it. */
+function withSectionChildren(
+  items: DashboardsTreeItem[],
+  listChildren: (
+    parentUid: string,
+    level: number,
+    parentManager?: DashboardViewItem,
+    sectionPath?: string
+  ) => DashboardsTreeItem[]
+) {
+  return items.flatMap((treeItem) => {
+    const { item } = treeItem;
+    if (!treeItem.isOpen || item.kind !== 'folder' || !treeItem.sectionPath) {
+      return [treeItem];
+    }
+    return [treeItem, ...listChildren(item.uid, treeItem.level + 1, item, getChildSectionPath(treeItem))];
+  });
 }
 
 function filterRootItem(items: DashboardsTreeItem[]) {

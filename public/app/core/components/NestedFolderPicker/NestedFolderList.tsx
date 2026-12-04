@@ -19,11 +19,14 @@ import { useSelector } from 'app/types/store';
 
 import { FolderParent } from './FolderParent';
 import { FolderRepo } from './FolderRepo';
+import { getChildSectionPath, getRowKey } from './utils';
 
 const ROW_HEIGHT = 40;
 const CHEVRON_SIZE = 'md';
 
 export const getDOMId = (idPrefix: string, id: string) => `${idPrefix}-${id || 'root'}`;
+export const getRowDOMId = (idPrefix: string, row: Pick<DashboardsTreeItem, 'item' | 'sectionPath'> | undefined) =>
+  getDOMId(idPrefix, row ? getRowKey(row) : '');
 
 export interface NestedFolderListProps {
   items: DashboardsTreeItem[];
@@ -31,7 +34,7 @@ export interface NestedFolderListProps {
   foldersAreOpenable: boolean;
   idPrefix: string;
   selectedFolder: string | undefined;
-  onFolderExpand: (uid: string, newOpenState: boolean) => void;
+  onFolderExpand: (row: DashboardsTreeItem, newOpenState: boolean) => void;
   onFolderSelect: (item: DashboardViewItem) => void;
   isItemLoaded: (itemIndex: number) => boolean;
   requestLoadMore: (folderUid: string | undefined) => void;
@@ -155,7 +158,8 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
     teamFolderOwnersByUid,
     canEdit,
   } = data;
-  const { item, isOpen, level, parentUID, parentManager, disabled, readOnly } = items[index];
+  const row = items[index];
+  const { item, isOpen, level, parentUID, parentManager, disabled, readOnly } = row;
   const rowRef = useRef<HTMLDivElement>(null);
   const labelId = useId();
   const rootCollection = useSelector(rootItemsSelector);
@@ -173,11 +177,11 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
     (ev: React.MouseEvent<HTMLButtonElement>) => {
       ev.preventDefault();
       ev.stopPropagation();
-      if (item.uid) {
-        onFolderExpand(item.uid, !isOpen);
+      if (item.kind === 'folder' && item.uid) {
+        onFolderExpand(row, !isOpen);
       }
     },
-    [item.uid, isOpen, onFolderExpand]
+    [row, item, isOpen, onFolderExpand]
   );
 
   const handleSelect = useCallback(() => {
@@ -236,10 +240,16 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
       aria-level={level + 1} // aria-level is 1-indexed
       role="treeitem"
       aria-disabled={disabled}
-      aria-owns={children.length > 0 ? children.map((child) => getDOMId(idPrefix, child.uid)).join(' ') : undefined}
+      aria-owns={
+        children.length > 0
+          ? children
+              .map((child) => getRowDOMId(idPrefix, { item: child, sectionPath: getChildSectionPath(row) }))
+              .join(' ')
+          : undefined
+      }
       aria-setsize={children.length}
       aria-posinset={siblings.findIndex((i) => i.uid === item.uid) + 1}
-      id={getDOMId(idPrefix, item.uid)}
+      id={getRowDOMId(idPrefix, row)}
     >
       <div className={styles.rowBody}>
         <Indent level={level} spacing={2} />

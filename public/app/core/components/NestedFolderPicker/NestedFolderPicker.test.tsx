@@ -614,6 +614,70 @@ describe('NestedFolderPicker', () => {
       expect(screen.queryByLabelText('Team folders')).not.toBeInTheDocument();
       expect(screen.queryByLabelText('Team Folder One')).not.toBeInTheDocument();
     });
+
+    it('expands a team folder in place and leaves its row in the tree closed', async () => {
+      useGetTeamFoldersMock.mockReturnValue({
+        foldersByTeam: [{ team: { name: 'Team A' }, folders: [{ name: folderA.item.uid, title: folderA.item.title }] }],
+        isLoading: false,
+        error: undefined,
+      });
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await waitFor(() => expect(screen.getAllByRole('treeitem', { name: folderA.item.title })).toHaveLength(2));
+
+      // The team row comes first.
+      const [teamRow] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      // Note: we need to use mouseDown here because userEvent's click event doesn't get prevented correctly
+      fireEvent.mouseDown(within(teamRow).getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+
+      const child = await screen.findByRole('treeitem', { name: folderA_folderA.item.title });
+      const rows = screen.getAllByRole('treeitem');
+      expect(rows.slice(rows.indexOf(teamRow) + 1, rows.indexOf(teamRow) + 4)).toContain(child);
+      expect(Number(child.getAttribute('aria-level'))).toBe(Number(teamRow.getAttribute('aria-level')) + 1);
+
+      // Closing the section brings the folder's row in the tree into the list's window.
+      fireEvent.mouseDown(screen.getByRole('button', { name: 'Collapse folder Team folders' }));
+      expect(await screen.findByRole('treeitem', { name: folderA.item.title })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      );
+      expect(screen.queryByRole('treeitem', { name: folderA_folderA.item.title })).not.toBeInTheDocument();
+
+      fireEvent.mouseDown(screen.getByRole('button', { name: 'Expand folder Team folders' }));
+      fireEvent.mouseDown(await screen.findByRole('button', { name: `Collapse folder ${folderA.item.title}` }));
+      expect(screen.queryByRole('treeitem', { name: folderA_folderA.item.title })).not.toBeInTheDocument();
+    });
+
+    it('keeps the open state of a subfolder under a team folder apart from the tree', async () => {
+      useGetTeamFoldersMock.mockReturnValue({
+        foldersByTeam: [{ team: { name: 'Team A' }, folders: [{ name: folderA.item.uid, title: folderA.item.title }] }],
+        isLoading: false,
+        error: undefined,
+      });
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await waitFor(() => expect(screen.getAllByRole('treeitem', { name: folderA.item.title })).toHaveLength(2));
+
+      const [teamRow] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      fireEvent.mouseDown(within(teamRow).getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+      const teamChild = await screen.findByRole('treeitem', { name: folderA_folderB.item.title });
+      fireEvent.mouseDown(
+        within(teamChild).getByRole('button', { name: `Expand folder ${folderA_folderB.item.title}` })
+      );
+      await waitFor(() =>
+        expect(screen.getByRole('treeitem', { name: folderA_folderB.item.title })).toHaveAttribute(
+          'aria-expanded',
+          'true'
+        )
+      );
+
+      fireEvent.mouseDown(screen.getByRole('button', { name: 'Collapse folder Team folders' }));
+      fireEvent.mouseDown(await screen.findByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+      expect(await screen.findByRole('treeitem', { name: folderA_folderB.item.title })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      );
+    });
   });
 
   // Folder stars come from the collections API, so the section renders on either folder tree.
@@ -661,6 +725,96 @@ describe('NestedFolderPicker', () => {
       await user.click(await screen.findByRole('button', { name: 'Select folder' }));
 
       await waitFor(() => expect(resolveStarredFoldersMock).toHaveBeenCalledWith(['starred-folder-1'], 'edit'));
+    });
+
+    it('expands and collapses a starred folder in place with the keyboard', async () => {
+      useGetTeamFoldersMock.mockReturnValue({ foldersByTeam: [], isLoading: false, error: undefined });
+      useStarredItemsMock.mockReturnValue({ data: [folderA.item.uid], error: undefined });
+      resolveStarredFoldersMock.mockResolvedValue([
+        { kind: 'folder', uid: folderA.item.uid, title: folderA.item.title },
+      ]);
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await waitFor(() => expect(screen.getAllByRole('treeitem', { name: folderA.item.title })).toHaveLength(2));
+
+      // "Starred folders" is the first row and its folder the second.
+      await user.keyboard('{ArrowDown}{ArrowDown}{ArrowRight}');
+
+      const child = await screen.findByRole('treeitem', { name: folderA_folderA.item.title });
+      const [starredRow] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      expect(starredRow).toHaveAttribute('aria-expanded', 'true');
+      expect(Number(child.getAttribute('aria-level'))).toBe(Number(starredRow.getAttribute('aria-level')) + 1);
+
+      await user.keyboard('{ArrowLeft}');
+      expect(screen.queryByRole('treeitem', { name: folderA_folderA.item.title })).not.toBeInTheDocument();
+      expect(starredRow).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('gives each listed copy of a folder its own row id', async () => {
+      useGetTeamFoldersMock.mockReturnValue({
+        foldersByTeam: [{ team: { name: 'Team A' }, folders: [{ name: folderA.item.uid, title: folderA.item.title }] }],
+        isLoading: false,
+        error: undefined,
+      });
+      useStarredItemsMock.mockReturnValue({ data: [folderA.item.uid], error: undefined });
+      resolveStarredFoldersMock.mockResolvedValue([
+        { kind: 'folder', uid: folderA.item.uid, title: folderA.item.title },
+      ]);
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await screen.findByRole('treeitem', { name: 'Starred folders' });
+
+      const [teamRow] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      fireEvent.mouseDown(within(teamRow).getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+      await screen.findByRole('treeitem', { name: folderA_folderA.item.title });
+      // The list reuses row elements by position, so look the starred row up again once the team row has opened.
+      const [, starredRow] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      fireEvent.mouseDown(within(starredRow).getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+      await waitFor(() =>
+        expect(screen.getAllByRole('treeitem', { name: folderA_folderA.item.title })).toHaveLength(2)
+      );
+
+      const rows = screen.getAllByRole('treeitem');
+      const ids = rows.map((row) => row.id);
+      expect(new Set(ids).size).toBe(ids.length);
+
+      const starredChild = rows[rows.indexOf(starredRow) + 1];
+      await user.keyboard('{ArrowDown}'.repeat(rows.indexOf(starredChild) + 1));
+      const activeId = screen.getByRole('combobox').getAttribute('aria-activedescendant');
+      expect(document.getElementById(activeId ?? '')).toBe(starredChild);
+    });
+
+    it('keeps a starred subfolder apart from its copy under its starred parent', async () => {
+      useGetTeamFoldersMock.mockReturnValue({ foldersByTeam: [], isLoading: false, error: undefined });
+      useStarredItemsMock.mockReturnValue({ data: [folderA.item.uid, folderA_folderA.item.uid], error: undefined });
+      resolveStarredFoldersMock.mockResolvedValue([
+        { kind: 'folder', uid: folderA.item.uid, title: folderA.item.title },
+        { kind: 'folder', uid: folderA_folderA.item.uid, title: folderA_folderA.item.title },
+      ]);
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await screen.findByRole('treeitem', { name: folderA_folderA.item.title });
+
+      const [starredParent] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      fireEvent.mouseDown(within(starredParent).getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+      await waitFor(() =>
+        expect(screen.getAllByRole('treeitem', { name: folderA_folderA.item.title })).toHaveLength(2)
+      );
+
+      // The copy under the starred parent comes first.
+      const [nested] = screen.getAllByRole('treeitem', { name: folderA_folderA.item.title });
+      fireEvent.mouseDown(within(nested).getByRole('button', { name: `Expand folder ${folderA_folderA.item.title}` }));
+      await waitFor(() =>
+        expect(screen.getAllByRole('treeitem', { name: folderA_folderA.item.title })[0]).toHaveAttribute(
+          'aria-expanded',
+          'true'
+        )
+      );
+      const [, starredEntry] = screen.getAllByRole('treeitem', { name: folderA_folderA.item.title });
+      expect(starredEntry).toHaveAttribute('aria-expanded', 'false');
+
+      const ids = screen.getAllByRole('treeitem').map((row) => row.id);
+      expect(new Set(ids).size).toBe(ids.length);
     });
   });
 
