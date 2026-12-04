@@ -59,6 +59,7 @@ import (
 )
 
 func TestPendingClientConditionalCleanupThroughAPI(t *testing.T) {
+	setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 	b := NewAPIService(nil, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, nil, WithPendingDeletionResourceEnabled(true))
 	scheme := runtime.NewScheme()
 	metav1.AddToGroupVersion(scheme, schema.GroupVersion{Version: "v1"})
@@ -241,6 +242,7 @@ func TestPendingDeleteUIDNamesThroughStorage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			uid := tc.uid
+			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 			b := NewAPIService(nil, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, nil, WithPendingDeletionResourceEnabled(true))
 			scheme := runtime.NewScheme()
 			require.NoError(t, b.InstallSchema(scheme))

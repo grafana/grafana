@@ -43,6 +43,12 @@ func TestEvaluateAtStartup(t *testing.T) {
 			wantCalls: 1,
 		},
 		{
+			name:      "an error that will not pass is off without retrying",
+			results:   []openfeature.BooleanEvaluationDetails{details(false, openfeature.TypeMismatchCode)},
+			errs:      []error{errors.New("type mismatch")},
+			wantCalls: 1,
+		},
+		{
 			name:      "gives up as off when the provider never answers",
 			results:   []openfeature.BooleanEvaluationDetails{details(false, openfeature.ProviderNotReadyCode)},
 			errs:      []error{notReady},

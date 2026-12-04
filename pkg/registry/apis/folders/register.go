@@ -69,6 +69,9 @@ type FolderAPIBuilder struct {
 	countMetrics         *countMetrics
 
 	pendingDeletionResourceEnabled bool
+	// asyncCascadeAtStartup is the toggle's value when the server started, read once so the resource and
+	// the controller cannot disagree about it.
+	asyncCascadeAtStartup bool
 	// Nil when the resource is disabled; consumers requiring durable intent must fail closed.
 	pendingDeletionStore *genericregistry.Store
 
@@ -188,19 +191,24 @@ func RegisterAPIService(cfg *setting.Cfg,
 	// Cascade dashboard cleanup needs an apiserver client regardless of the authz flag above.
 	builder.cascadeConfigProvider = restConfigProvider
 
-	builder.enablePendingDeletionForAsyncCascade()
+	builder.resolveAsyncCascadeAtStartup()
 
 	apiregistration.RegisterAPI(builder)
 	return builder
 }
 
-// enablePendingDeletionForAsyncCascade registers the pending-deletion resource whenever async cascade
-// delete is on, so the controller can recover a deletion a restart interrupted. Only the startup value
-// counts: the resource cannot be added later, and the writes require it.
-func (b *FolderAPIBuilder) enablePendingDeletionForAsyncCascade() {
-	if !b.pendingDeletionResourceEnabled {
-		b.pendingDeletionResourceEnabled = AsyncCascadeDeleteEnabledAtStartup(context.Background())
-	}
+// resolveAsyncCascadeAtStartup reads the async cascade toggle once and registers the pending-deletion
+// resource when it is on, so the controller can recover a deletion a restart interrupted. Only this
+// startup value counts: the resource cannot be added later, and the writes require it.
+func (b *FolderAPIBuilder) resolveAsyncCascadeAtStartup() {
+	b.asyncCascadeAtStartup = asyncCascadeDeleteEnabledAtStartup(context.Background())
+	b.pendingDeletionResourceEnabled = b.pendingDeletionResourceEnabled || b.asyncCascadeAtStartup
+}
+
+// AsyncCascadeDeleteAtStartup is the toggle's value when the server started. The in-process controller
+// follows it, so it runs exactly when the pending-deletion resource it recovers from was registered.
+func (b *FolderAPIBuilder) AsyncCascadeDeleteAtStartup() bool {
+	return b.asyncCascadeAtStartup
 }
 
 func NewAPIService(ac authlib.AccessClient, searcher resource.ResourceClient, features featuremgmt.FeatureToggles, zanzanaClient zanzana.Client, resourcePermissions *rpclient.Client, dashboardSvc *dynamic.NamespaceableResourceInterface, variableSvc *dynamic.NamespaceableResourceInterface, maxNestedFolderDepth int, contentsDeleter FolderContentsDeleter, opts ...APIServiceOption) *FolderAPIBuilder {
@@ -218,7 +226,7 @@ func NewAPIService(ac authlib.AccessClient, searcher resource.ResourceClient, fe
 	for _, opt := range opts {
 		opt(b)
 	}
-	b.enablePendingDeletionForAsyncCascade()
+	b.resolveAsyncCascadeAtStartup()
 	return b
 }
 
