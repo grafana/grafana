@@ -348,8 +348,31 @@ func schema_pkg_apis_alertrulequality_v0alpha1_NonCompliantRuleList(ref common.R
 							Format:      "int64",
 						},
 					},
+					"complianceScore": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ComplianceScore is the share of Compliant rules on a 0 to 10 scale, absent when the policy requires nothing.",
+							Type:        []string{"number"},
+							Format:      "double",
+						},
+					},
+					"hasRequirements": {
+						SchemaProps: spec.SchemaProps{
+							Description: "HasRequirements tells whether anything is required of the rules in scope.",
+							Default:     false,
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"hasEnforcedRequirements": {
+						SchemaProps: spec.SchemaProps{
+							Description: "HasEnforcedRequirements tells whether any requirement is enforced.",
+							Default:     false,
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
 				},
-				Required: []string{"rules", "nonCompliant", "total"},
+				Required: []string{"rules", "nonCompliant", "total", "hasRequirements", "hasEnforcedRequirements"},
 			},
 		},
 		Dependencies: []string{
