@@ -17,6 +17,7 @@ import { usePanelPluginMetasMap } from '@grafana/runtime/internal';
 
 import { type DashboardQueryResult, type QueryResponse } from '../../service/types';
 import { DashboardSearchItemType } from '../../types';
+import { type SearchResultsSelection } from '../selection';
 
 import { SearchResultsTable } from './SearchResultsTable';
 
@@ -46,9 +47,7 @@ describe('SearchResultsTable', () => {
   });
 
   const mockOnTagSelected = jest.fn();
-  const mockClearSelection = jest.fn();
-  const mockSelectionToggle = jest.fn();
-  const mockSelection = jest.fn();
+  const mockSelection: SearchResultsSelection = { isSelected: jest.fn(), toggle: jest.fn(), clear: jest.fn() };
   const mockKeyboardEvents = new Subject<React.KeyboardEvent>();
 
   describe('when there is data', () => {
@@ -91,14 +90,37 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
       );
       const table = await screen.findByRole('table', { name: 'Search results table' });
       expect(table).toBeInTheDocument();
+    });
+
+    it.each([
+      { name: 'keeps a row selectable without a disabled reason', reason: undefined, disabled: false },
+      {
+        name: 'disables a row, but not select-all, when the caller gives a reason',
+        reason: 'Not selectable',
+        disabled: true,
+      },
+    ])('$name', async ({ reason, disabled }) => {
+      render(
+        <SearchResultsTable
+          keyboardEvents={mockKeyboardEvents}
+          response={mockSearchResult}
+          onTagSelected={mockOnTagSelected}
+          selection={{ ...mockSelection, disabledReason: reason ? () => reason : undefined }}
+          height={1000}
+          width={1000}
+        />
+      );
+      await screen.findByRole('table', { name: 'Search results table' });
+
+      const [header, row] = screen.getAllByRole('checkbox');
+      expect(header).toBeEnabled();
+      expect(row).toHaveProperty('disabled', disabled);
     });
 
     it('has the correct row headers', async () => {
@@ -108,8 +130,6 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -127,8 +147,6 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -161,7 +179,6 @@ describe('SearchResultsTable', () => {
           keyboardEvents={mockKeyboardEvents}
           response={response}
           onTagSelected={mockOnTagSelected}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -178,8 +195,6 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -227,7 +242,6 @@ describe('SearchResultsTable', () => {
       render(
         <SearchResultsTable
           response={response}
-          clearSelection={mockClearSelection}
           onTagSelected={mockOnTagSelected}
           onClickItem={onClickItem}
           keyboardEvents={mockKeyboardEvents}
@@ -304,8 +318,6 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -349,7 +361,6 @@ describe('SearchResultsTable', () => {
           keyboardEvents={mockKeyboardEvents}
           response={mockPanelSearchResult}
           onTagSelected={mockOnTagSelected}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -405,8 +416,6 @@ describe('SearchResultsTable', () => {
           onTagSelected={mockOnTagSelected}
           onDatasourceChange={jest.fn()}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -468,8 +477,6 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -488,8 +495,6 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -528,8 +533,6 @@ describe('SearchResultsTable', () => {
           response={mockEmptySearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -567,7 +570,6 @@ describe('SearchResultsTable', () => {
     render(
       <SearchResultsTable
         response={response}
-        clearSelection={mockClearSelection}
         onTagSelected={mockOnTagSelected}
         keyboardEvents={mockKeyboardEvents}
         height={1000}

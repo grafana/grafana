@@ -58,6 +58,8 @@ export interface DashboardViewItem {
   managedBy?: ManagerKind;
   /** Identity of the managing system (`grafana.app/managerId`), e.g. the repository name. */
   managerId?: string;
+  /** Whether the manager lets the item be edited outside it (`grafana.app/managerAllowsEdits`); undefined when unknown. */
+  managerAllowsEdits?: boolean;
 
   ownerReference?: {
     kind: string;

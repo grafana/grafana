@@ -24,6 +24,8 @@ export interface Props {
   sourcePath?: string;
   /** Whether the current user could edit this folder. Only users who could otherwise edit get the read-only variant; the managed badge is shown to everyone. */
   canEdit?: boolean;
+  /** Whether a plugin that doesn't allow edits gets the read-only variant. Off in the folder picker, where that doesn't restrict saving into the folder. */
+  showPluginLock?: boolean;
 }
 
 export const FolderRepo = memo(function FolderRepo({
@@ -32,6 +34,7 @@ export const FolderRepo = memo(function FolderRepo({
   enableRepositoryLink = false,
   sourcePath,
   canEdit = false,
+  showPluginLock = true,
 }: Props) {
   const showBadge = isItemManagedByRepository(folder);
   // The item's manager id names the repository directly, so no folder resource has to be fetched
@@ -48,7 +51,7 @@ export const FolderRepo = memo(function FolderRepo({
       <ManagedResourceBadge
         managerKind={ManagerKind.Plugin}
         name={folder?.managerId}
-        isReadOnly={canEdit && isPluginManagedFolderReadOnly(folder)}
+        isReadOnly={showPluginLock && canEdit && isPluginManagedFolderReadOnly(folder)}
       />
     );
   }

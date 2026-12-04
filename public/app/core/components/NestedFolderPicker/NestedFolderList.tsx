@@ -274,7 +274,9 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
               tooltip={t('folder-picker.read-only-folder-tooltip', "You can't create dashboards in this folder")}
             />
           )}
-          {!inheritsRepoBadge && <FolderRepo folder={item} parent={parentManager} canEdit={canEdit && !readOnly} />}
+          {!inheritsRepoBadge && (
+            <FolderRepo folder={item} parent={parentManager} canEdit={canEdit && !readOnly} showPluginLock={false} />
+          )}
         </label>
         {teamOwner && (
           <div className={styles.teamOwner}>
