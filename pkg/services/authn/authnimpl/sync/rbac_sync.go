@@ -111,7 +111,11 @@ func (s *RBACSync) SyncPermissionsHook(ctx context.Context, ident *authn.Identit
 		}
 		grouped = filtered
 	}
-	ident.Permissions[ident.OrgID] = grouped
+	orgID := ident.OrgID
+	if orgID == accesscontrol.NoOrgID {
+		orgID = accesscontrol.GlobalOrgID
+	}
+	ident.Permissions[orgID] = grouped
 
 	return nil
 }
