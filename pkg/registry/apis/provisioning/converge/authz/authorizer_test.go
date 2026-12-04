@@ -267,9 +267,6 @@ func TestAuthorizerAuthorize(t *testing.T) {
 	})
 }
 
-// A dashboard inside a folder the same set creates is checked in the folder's
-// nearest existing ancestor, so a requester who may create in that ancestor may
-// create both.
 func TestAuthorizerCreatesInAFolderOfTheSameSet(t *testing.T) {
 	client := &fakeAccessClient{allow: func(c authlib.BatchCheckItem) bool {
 		return c.Verb == utils.VerbCreate && c.Folder == "team"
@@ -289,8 +286,6 @@ func TestAuthorizerCreatesInAFolderOfTheSameSet(t *testing.T) {
 	}
 }
 
-// Contents of a root-level folder the same set creates are checked with the
-// root's create checks, as the folder itself is.
 func TestAuthorizerCreatesInARootFolderOfTheSameSet(t *testing.T) {
 	cs := ChangeSet{Namespace: "default", Changes: []Change{
 		{ID: "folder", Action: ActionCreate, Resource: folderResource, Name: "new", To: observed("")},
@@ -315,8 +310,6 @@ func TestAuthorizerCreatesInARootFolderOfTheSameSet(t *testing.T) {
 	}
 }
 
-// A dashboard moved from a folder into a folder the same set creates there
-// needs create in that folder as well as update.
 func TestAuthorizerMovesIntoAFolderOfTheSameSet(t *testing.T) {
 	cs := ChangeSet{Namespace: "default", Changes: []Change{
 		{ID: "folder", Action: ActionCreate, Resource: folderResource, Name: "new", To: observed("team")},
@@ -333,8 +326,6 @@ func TestAuthorizerMovesIntoAFolderOfTheSameSet(t *testing.T) {
 	}
 }
 
-// A folder moved from a folder into a folder the same set creates there gets
-// the destination checks of both default rules, in that folder.
 func TestAuthorizerMovesAFolderIntoAFolderOfTheSameSet(t *testing.T) {
 	cs := ChangeSet{Namespace: "default", Changes: []Change{
 		{ID: "new", Action: ActionCreate, Resource: folderResource, Name: "new", To: observed("team")},
@@ -358,10 +349,6 @@ func TestAuthorizerMovesAFolderIntoAFolderOfTheSameSet(t *testing.T) {
 	}
 }
 
-// The access client's Check answers checks on the k6 folder, or in it, as not
-// allowed unless the requester is a service account, and answers access
-// policies from their token before that; the authorizer answers them the same
-// way, without sending the checks it denies.
 func TestAuthorizerK6Folder(t *testing.T) {
 	cs := ChangeSet{Namespace: "default", Changes: []Change{
 		{ID: "k6", Action: ActionUpdate, Resource: folderResource, Name: k6FolderUID, From: observed(""), To: observed("")},
@@ -402,10 +389,6 @@ func TestAuthorizerK6Folder(t *testing.T) {
 	}
 }
 
-// A set that creates the k6 folder names it in no check: the create has no
-// name, and what goes inside is checked at the folder's nearest existing
-// ancestor. The authorizer answers the create itself as the client's Check
-// answers what the set would put inside, so the set is not allowed.
 func TestAuthorizerK6FolderCreate(t *testing.T) {
 	cs := ChangeSet{Namespace: "default", Changes: []Change{
 		{ID: "k6", Action: ActionCreate, Resource: folderResource, Name: k6FolderUID, To: observed("")},

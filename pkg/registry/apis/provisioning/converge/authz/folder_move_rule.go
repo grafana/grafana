@@ -10,11 +10,9 @@ import (
 	"github.com/grafana/grafana/pkg/services/folder"
 )
 
-// FolderMoveRule repeats the checks the folder API adds to a folder move. It
-// should be deduplicated in the future, so that these checks run exactly the
-// same code as the folder API. It applies to folder moves only, and allows one
-// when the requester may create folders in the new parent, and its tier on the
-// moved folder is not higher under the new parent than under the current one.
+// FolderMoveRule applies to folder moves only, and allows one when the
+// requester may create folders in the new parent, and its tier on the moved
+// folder is not higher under the new parent than under the current one.
 type FolderMoveRule struct{}
 
 const (
@@ -68,9 +66,9 @@ func (FolderMoveRule) Allowed(_ authlib.AuthInfo, c Change, results map[string]b
 	return destination && to <= from, nil
 }
 
-// isFolderMove follows the folder API, which treats both root forms as the
-// same parent; storage, and the probes, keep the folders as written. A folder
-// the same change set creates is always a new parent.
+// isFolderMove reports whether c moves a folder to another parent. Both root
+// forms are the same parent, and a folder the same change set creates is
+// always a new parent.
 func isFolderMove(c Change) bool {
 	return c.Resource == folderResource && c.Action == ActionUpdate &&
 		(c.To.Ancestor || folder.ToLegacyFolderUID(c.From.Folder) != folder.ToLegacyFolderUID(c.To.Folder))

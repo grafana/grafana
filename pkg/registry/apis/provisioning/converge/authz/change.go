@@ -13,9 +13,8 @@ const (
 	ActionDelete Action = "delete"
 )
 
-// Provenance is where a location was read from. Only a trusted provenance is
-// checked against, and a current location must be observed; the zero value is
-// not trusted.
+// Provenance is where a location was read from. The zero value is not
+// trusted.
 type Provenance string
 
 const (
@@ -23,8 +22,7 @@ const (
 	ProvenanceObserved Provenance = "observed"
 	// ProvenanceResolved is a destination resolved from another trusted source. A
 	// destination in a folder the same change set creates is given as that
-	// folder's nearest existing ancestor, with Location.Ancestor set, because the
-	// access client only knows stored folders.
+	// folder's nearest existing ancestor, with Location.Ancestor set.
 	ProvenanceResolved Provenance = "resolved"
 )
 
@@ -41,10 +39,7 @@ type Location struct {
 	// Ancestor marks a destination in a folder the same change set creates:
 	// Folder is then that folder's nearest existing ancestor, and an update
 	// with this destination is a move even when Folder is its current folder.
-	// It needs ProvenanceResolved. At the root, Folder is "" and the checks are
-	// the root's: a new root-level folder takes Grafana's default root folder
-	// permissions instead of inheriting, and whoever creates one directly is
-	// its admin.
+	// It needs ProvenanceResolved.
 	Ancestor bool
 }
 

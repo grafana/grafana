@@ -1,9 +1,6 @@
 // Package authz decides whether a requester may apply a change to a resource.
 //
-// A change is judged by a set of rules. The default rules repeat the checks
-// unified storage and the folder API apply to direct writes. They should be
-// deduplicated in the future, so that these per-resource checks run exactly the
-// same code as a direct write.
+// A change is judged by a set of rules.
 package authz
 
 import (
@@ -91,8 +88,6 @@ func (s RuleSet) Evaluate(ctx context.Context, requester authlib.AuthInfo, c Cha
 			if id == "" || seen[id] {
 				return nil, fmt.Errorf("rule %d: missing or duplicate check ID %q", i, id)
 			}
-			// Without a name and with no folder, or the root in either form, the
-			// backend may answer from any grant on the kind.
 			if check.Verb != utils.VerbCreate && check.Name == "" && folder.IsRootFolderUID(check.Folder) {
 				return nil, fmt.Errorf("rule %d: %s check without a name or a folder", i, check.Verb)
 			}
@@ -185,8 +180,6 @@ func validate(c Change) error {
 		return fmt.Errorf("%w: unknown action %q", ErrInvalidChange, c.Action)
 	}
 
-	// The current location is the stored folder, as storage checks it; only a
-	// destination may come from another trusted source.
 	if c.From != nil && (c.From.Provenance != ProvenanceObserved || c.From.Ancestor) {
 		return fmt.Errorf("%w: current location is not read from storage", ErrInvalidChange)
 	}
