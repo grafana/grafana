@@ -7,7 +7,10 @@ import (
 	"net/http"
 
 	"go.opentelemetry.io/otel/attribute"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apiserver/pkg/endpoints/handlers/responsewriters"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
 
@@ -134,13 +137,39 @@ func (r *subQueryREST) Connect(ctx context.Context, name string, opts runtime.Ob
 				return
 			}
 
+			cw := chunked.NewChunkedHTTPWriter(w)
 			if err = r.builder.client.QueryChunkedData(callCtx, &backend.QueryChunkedDataRequest{
 				Queries:       queries,
 				PluginContext: pluginCtx,
 				Headers:       map[string]string{},
 				Format:        backend.DataFrameFormat_JSON, // encode directly in the plugin
-			}, chunked.NewChunkedHTTPWriter(w)); err != nil {
-				responder.Error(fmt.Errorf("error running chunked query %w", err))
+			}, cw); err != nil {
+				_ = tracing.Error(reqSpan, err)
+				m.SetError()
+
+				if cw.Started() {
+					// HTTP 200 and text/jsonl headers have already been committed; write a compact
+					// single-line Kubernetes Status record so readers always discard partial frames.
+					_ = cw.WriteJSONLine(chunkedErrorStatus(callCtx, err))
+					return
+				}
+
+				// Unify chunked request timeouts to 504 Timeout both pre-stream and mid-stream.
+				if errors.Is(err, context.DeadlineExceeded) || errors.Is(callCtx.Err(), context.DeadlineExceeded) {
+					w.Header().Del("Content-Type")
+					responder.Error(&k8serrors.StatusError{ErrStatus: *chunkedErrorStatus(callCtx, err)})
+					return
+				}
+
+				// Before any chunk is written, mirror the unary path's downstream attribution
+				// or hand the unwrapped error to responder.Error so errutil status/public message survive.
+				if dataResponse, ok := downstreamDataResponse(err); ok {
+					writeChunkedDownstreamErrors(callCtx, cw, queries, dataResponse)
+					return
+				}
+
+				w.Header().Del("Content-Type")
+				responder.Error(err)
 			}
 			return
 		}
@@ -163,16 +192,10 @@ func (r *subQueryREST) Connect(ctx context.Context, name string, opts runtime.Ob
 			// responder.Error converts errors into Kubernetes Status responses, which do not
 			// preserve the datasource error source. Return downstream errors as QDR instead.
 			if dataResponse, ok := downstreamDataResponse(err); ok {
-				responses := make(map[string]backend.DataResponse, len(queries))
-				for _, query := range queries {
-					refID := query.RefID
-					if refID == "" {
-						refID = "A"
-					}
+				refIDs := uniqueRefIDs(queries)
+				responses := make(map[string]backend.DataResponse, len(refIDs))
+				for _, refID := range refIDs {
 					responses[refID] = dataResponse
-				}
-				if len(responses) == 0 {
-					responses["A"] = dataResponse
 				}
 
 				responder.Object(int(dataResponse.Status), &dsV0.QueryDataResponse{
@@ -218,4 +241,65 @@ func downstreamDataResponse(err error) (backend.DataResponse, bool) {
 		backend.ErrorSourceDownstream,
 		message,
 	), true
+}
+
+func uniqueRefIDs(queries []backend.DataQuery) []string {
+	if len(queries) == 0 {
+		return []string{"A"}
+	}
+	seen := make(map[string]struct{}, len(queries))
+	refIDs := make([]string, 0, len(queries))
+	for _, query := range queries {
+		refID := query.RefID
+		if refID == "" {
+			refID = "A"
+		}
+		if _, dup := seen[refID]; dup {
+			continue
+		}
+		seen[refID] = struct{}{}
+		refIDs = append(refIDs, refID)
+	}
+	return refIDs
+}
+
+func writeChunkedDownstreamErrors(ctx context.Context, w backend.ChunkedDataWriter, queries []backend.DataQuery, dataResponse backend.DataResponse) {
+	queryErr := dataResponse.Error
+	if queryErr != nil && dataResponse.ErrorSource.IsValid() {
+		queryErr = backend.NewErrorWithSource(queryErr, dataResponse.ErrorSource)
+	}
+	for _, refID := range uniqueRefIDs(queries) {
+		_ = w.WriteError(ctx, refID, dataResponse.Status, queryErr)
+	}
+}
+
+func chunkedErrorStatus(ctx context.Context, err error) *metav1.Status {
+	failure := func(code int32, reason metav1.StatusReason, msg string) *metav1.Status {
+		return &metav1.Status{
+			TypeMeta: metav1.TypeMeta{Kind: "Status", APIVersion: "v1"},
+			Status:   metav1.StatusFailure,
+			Code:     code,
+			Reason:   reason,
+			Message:  msg,
+		}
+	}
+	// Check context cancellation/deadlines before APIStatus unwrapping because the plugin manager
+	// client wraps timeouts in ErrPluginRequestFailureErrorBase (500) and gRPC deadline errors
+	// may not wrap context.DeadlineExceeded.
+	switch {
+	case errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled):
+		return failure(499, "", "request canceled")
+	case errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return failure(http.StatusGatewayTimeout, metav1.StatusReasonTimeout, "request timed out")
+	}
+	// ErrorToAPIStatus uses a non-unwrapping type switch, so unwrap any APIStatus error first
+	// to preserve its HTTP code, reason, details, and public message.
+	var statusErr interface {
+		error
+		Status() metav1.Status
+	}
+	if errors.As(err, &statusErr) {
+		return responsewriters.ErrorToAPIStatus(statusErr)
+	}
+	return responsewriters.ErrorToAPIStatus(err)
 }

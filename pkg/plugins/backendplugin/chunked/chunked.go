@@ -47,7 +47,11 @@ func ProcessTypedResponse(ctx context.Context, rsp *backend.QueryDataResponse, w
 
 func ProcessRawResponse(ctx context.Context, format backend.DataFrameFormat, rsp *pluginv2.QueryDataResponse, w RawChunkReceiver) (err error) {
 	for refId, res := range rsp.Responses {
+		emittedFrame := false
 		for idx, frame := range res.Frames {
+			if len(frame) == 0 {
+				continue
+			}
 			// Requesting JSON, but it arrived as arrow
 			if format == backend.DataFrameFormat_JSON && frame[0] != '{' {
 				f, err := data.UnmarshalArrowFrame(frame)
@@ -69,14 +73,21 @@ func ProcessRawResponse(ctx context.Context, format backend.DataFrameFormat, rsp
 			}); err != nil {
 				return err
 			}
+			emittedFrame = true
 		}
 		if res.Error != "" {
 			if err = w.OnChunk(&pluginv2.QueryChunkedDataResponse{
 				RefId:       refId,
 				Error:       res.Error,
 				ErrorSource: res.ErrorSource,
-				Format:      pluginv2.DataFrameFormat(format),
 				Status:      res.Status,
+			}); err != nil {
+				return err
+			}
+		} else if status := backend.Status(res.Status); status.IsValid() && status != backend.StatusOK && !emittedFrame {
+			if err = w.OnChunk(&pluginv2.QueryChunkedDataResponse{
+				RefId:  refId,
+				Status: res.Status,
 			}); err != nil {
 				return err
 			}
