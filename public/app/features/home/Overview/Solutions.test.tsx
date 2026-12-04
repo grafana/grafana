@@ -17,7 +17,7 @@ describe('Solutions', () => {
     render(
       <Solutions
         emptyMessage=""
-        cards={[{ solution: metrics, kind: 'live', needsAttention: false, outsideOwnScope: false }]}
+        cards={[{ solution: metrics, kind: 'live', needsAttention: false }]}
         pendingCount={2}
       />
     );

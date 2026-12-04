@@ -60,11 +60,6 @@ export type Solution<TId extends string = SolutionId> = SolutionIdentity<TId> & 
   datasource: () => Promise<DataSourceInstanceListItem | null>;
   /** Whether the solution belongs in the Overview's attention group. */
   needsAttention: () => Promise<boolean>;
-  /**
-   * Whether the card falls outside what the user's teams own, so the Overview's default view
-   * leaves it out. A solution with no notion of ownership has none.
-   */
-  outsideOwnScope?: () => Promise<boolean>;
   stats: () => Promise<SolutionStats | null>;
   /** Slower, richer stats for the same card; readers prefer these once they resolve. */
   refinedStats: () => Promise<SolutionStats | null>;
@@ -76,12 +71,7 @@ export type Solution<TId extends string = SolutionId> = SolutionIdentity<TId> & 
 };
 
 /** Overview cards the Knowledge Graph fills in. They are not homepage solutions: only the Overview places them. */
-export type KnowledgeGraphCardId =
-  | 'slo'
-  | 'application-observability'
-  | 'frontend-observability'
-  | 'database-observability'
-  | 'service-center';
+export type KnowledgeGraphCardId = 'slo' | 'application-observability' | 'database-observability' | 'service-center';
 
 /** What the Overview places: a homepage solution, or a card the Knowledge Graph fills in. */
 export type OverviewSolution = Solution<SolutionId | KnowledgeGraphCardId>;

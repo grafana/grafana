@@ -11962,6 +11962,7 @@
     "firing-alerts-card": {
       "create": "Create an alert rule",
       "empty": "All clear! No alerts are firing.",
+      "empty-nothing-owned": "No alerts are traced to your teams. An alert shows here once it carries a team label naming a team of yours, or a namespace one of them owns.",
       "empty-selected-label": "All clear! No alerts are firing with {{label}}.",
       "empty-teams": "All clear! No alerts are firing for your teams.",
       "error-title": "Could not load firing alerts",
@@ -12033,7 +12034,8 @@
         "attention": "No solutions need attention.",
         "available": "No available solutions to show yet.",
         "enabled": "No enabled solutions with recent activity were found.",
-        "own": "No solutions cover what your teams own."
+        "nothing-owned": "Nothing on this stack is traced to your teams. A card shows here once a team of yours owns a namespace in the Knowledge Graph, or SLOs carry its name as their team label.",
+        "ownership-unknown": "The Knowledge Graph could not say what your teams own, so there is nothing to show. Reload the page to try again."
       },
       "get-started": {
         "cards": {
@@ -12260,19 +12262,14 @@
         "cancel": "Cancel",
         "clear": "Clear filters",
         "edit": "Edit filters ({{summary}})",
+        "ignored-default-tooltip": "Saved for {{saved}}. This card reads {{current}}, so the filters do not apply.",
         "ignored-tooltip": "Saved for {{saved}}. This card reads {{current}}, so it shows the whole fleet.",
         "no-match-hint": "Adjust the filters",
         "save": "Save",
         "save-failed": "Could not save to browser storage. Try again."
       },
-      "frontend-observability": {
-        "apps_one": "{{value}} app",
-        "apps_other": "{{value}} apps",
-        "title": "Frontend Observability"
-      },
       "knowledge-graph": {
         "labelled": "Labelled for your teams",
-        "none-labelled": "None labelled for your teams",
         "owned": "In namespaces your teams own",
         "with-insights": "{{value}} with failure, error or saturation insights · last hour"
       },

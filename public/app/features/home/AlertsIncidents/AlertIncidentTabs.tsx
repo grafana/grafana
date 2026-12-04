@@ -60,7 +60,7 @@ export function AlertIncidentTabs({
   const [storedTab, setActiveTab] = useStoredString(ALERTS_INCIDENTS_TAB_STORAGE_KEY, '');
   const onCall = useMyShifts();
   const serviceProblemsOffered = useServiceProblemsOffered();
-  const { count, hasAlerts, hasOwnScope, ownScopeLoading, loading, viewAllHref, error } = alertsData;
+  const { count, hasAlerts, hasOwnScope, ownScopeLoading, ownedOnly, loading, viewAllHref, error } = alertsData;
   const {
     loading: incidentsLoading,
     error: incidentsError,
@@ -104,7 +104,9 @@ export function AlertIncidentTabs({
           loadOptions={loadAlertOptions}
           selected={alertsFilter}
           onChange={onAlertsFilterChange}
-          offersYourTeams={hasOwnScope}
+          // An owned-only list always defaults to the user's own teams, and has no wider scope to offer.
+          offersYourTeams={hasOwnScope || ownedOnly}
+          offersAll={!ownedOnly}
           allOptionLabel={t('home.alerts-incidents.alert-filter-all', 'All alerts')}
           ariaLabel={t('home.alerts-incidents.alert-filter-label', 'Filter alerts by label')}
         />

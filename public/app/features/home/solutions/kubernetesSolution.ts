@@ -68,9 +68,10 @@ export function kubernetesSolution(
   /** The scope the card applies on the datasource it resolved; null is the whole fleet. */
   scopeOn: (ds: DataSourceInstanceListItem) => Promise<KubernetesScope | null>,
   detect: () => Promise<SignalDetection> = kubernetesDetection(),
-  outsideOwnScope: () => Promise<boolean> = async () => false
+  /** Whether the card shows at all; one that does not asks its datasource nothing. */
+  shown: () => Promise<boolean> = async () => true
 ): Solution {
-  const datasource = async () => (await detect()).datasource;
+  const datasource = async () => ((await shown()) ? (await detect()).datasource : null);
   // Looked up once, so every fact and the no-match hint read the same scope.
   const scope = datasourceFact(datasource, scopeOn);
 
@@ -112,7 +113,6 @@ export function kubernetesSolution(
     signal,
     datasource,
     needsAttention,
-    outsideOwnScope,
     offer: solutionOffer(signal, {
       appId: KUBERNETES_APP_ID,
       description: t(

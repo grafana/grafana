@@ -5,7 +5,7 @@ import { useStoredString } from 'app/core/hooks/useStored';
 
 import { SOLUTION_IDS } from './solutions/constants';
 import { detectIrmSignal } from './solutions/irmSignal';
-import { kubernetesOutsideOwnScope, kubernetesScope } from './solutions/kubernetesFilter';
+import { kubernetesScope, kubernetesShown } from './solutions/kubernetesFilter';
 import { kubernetesDetection, kubernetesSolution } from './solutions/kubernetesSolution';
 import { logsSolution } from './solutions/logsSolution';
 import { parseMetricsFilter } from './solutions/metricsFilter';
@@ -75,7 +75,7 @@ export function useHomepageSolutions(): HomepageSolutions {
       kubernetesSolution(
         kubernetesScope(rawKubernetesFilter, viewedTeam),
         shared.detectKubernetes,
-        kubernetesOutsideOwnScope(rawKubernetesFilter, viewedTeam)
+        kubernetesShown(viewedTeam)
       ),
     [rawKubernetesFilter, viewedTeam, shared]
   );

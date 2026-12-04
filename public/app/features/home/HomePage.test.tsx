@@ -422,6 +422,21 @@ describe('HomePage', () => {
     expect(screen.queryByText('No solutions were found.')).not.toBeInTheDocument();
   });
 
+  it("keeps the solutions that report the whole stack out of an overview that holds only what the viewer's teams own", async () => {
+    setTestFlags({ 'grafana.homepageKnowledgeGraphScope': true });
+    const live = (id: 'kubernetes' | 'metrics', title: string) =>
+      stubSolution(id, { title, signal: async () => 'active', datasource: async () => stubDatasource });
+    jest.mocked(useHomepageSolutions).mockReturnValue({
+      solutions: [live('kubernetes', 'Kubernetes Monitoring'), live('metrics', 'Metrics & infrastructure')],
+      signals: jest.fn(),
+    });
+
+    render(<HomePage />);
+
+    expect(await screen.findByRole('heading', { name: 'Kubernetes Monitoring' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Metrics & infrastructure' })).not.toBeInTheDocument();
+  });
+
   describe('solutions gating', () => {
     const renderWithStubSolution = () => {
       const { datasource } = stubMetricsSolution();

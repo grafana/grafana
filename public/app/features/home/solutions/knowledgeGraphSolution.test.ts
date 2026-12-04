@@ -41,7 +41,7 @@ setupMockServer();
 
 const mockAccessibleAppPage = jest.mocked(accessibleAppPage);
 
-// One stack's answer: it has SLOs, services and databases, and no frontend app reports.
+// One stack's answer: its SLOs by team label, and its services and databases by namespace.
 const STACK = {
   Slo: {
     total: 427,
@@ -66,7 +66,6 @@ const STACK = {
     withInsights: 5,
     groups: { 'loki-dev': { total: 2, withInsights: 0 }, mimir: { total: 12, withInsights: 1 } },
   },
-  Frontend: { total: 0, withInsights: 0 },
 };
 
 function cards(team?: string) {
@@ -75,7 +74,6 @@ function cards(team?: string) {
     slo: byId['slo'],
     application: byId['application-observability'],
     database: byId['database-observability'],
-    frontend: byId['frontend-observability'],
     serviceCenter: byId['service-center'],
   };
 }
@@ -100,46 +98,25 @@ afterEach(() => {
 });
 
 describe('knowledgeGraphSolutions', () => {
-  it('places a card for each entity type the graph holds, and none for a type it does not', async () => {
-    mockEntityCounts(STACK);
-    const { slo, application, database, frontend } = cards();
-
-    await expect(resolveOverviewCard(slo)).resolves.toMatchObject({ kind: 'live', needsAttention: false });
-    await expect(resolveOverviewCard(application)).resolves.toMatchObject({ kind: 'live', needsAttention: true });
-    await expect(resolveOverviewCard(database)).resolves.toMatchObject({ kind: 'live', needsAttention: true });
-    await expect(resolveOverviewCard(frontend)).resolves.toBeNull();
-
-    await expect(slo.datasource()).resolves.toEqual(knowledgeGraphDatasource);
-    await expect(slo.stats()).resolves.toEqual({ primary: '427 SLOs', secondary: undefined });
-    await expect(slo.alert()).resolves.toBeNull();
-    await expect(application.stats()).resolves.toEqual({ primary: '49.9 K services', secondary: undefined });
-    await expect(application.alert()).resolves.toEqual({
-      primary: '5.44 K with failure, error or saturation insights · last hour',
-    });
-    await expect(database.stats()).resolves.toEqual({ primary: '1.58 K databases', secondary: undefined });
-  });
-
-  it('asks the graph once for every card, for problem insights over the last hour', async () => {
+  it('places no card, and asks for no count, for a user nothing on the stack can be traced to', async () => {
     const requests = mockEntityCounts(STACK);
+    const { slo, application, database, serviceCenter } = cards();
 
-    await Promise.all(knowledgeGraphSolutions().map(resolveOverviewCard));
-
-    expect(requests).toHaveLength(1);
-    // The user's teams own no namespace, so no type is split by namespace.
-    expect(requests[0].items).toEqual(
-      ['Slo', 'Service', 'Database', 'Frontend'].map((entityType) => ({
-        entityType,
-        withInsights: { insightSource: 'SELF', alertCategories: ['failure', 'error', 'saturation'] },
-      }))
-    );
-    expect(requests[0].timeCriteria.end - requests[0].timeCriteria.start).toBe(3_600_000);
+    await expect(resolveOverviewCard(slo)).resolves.toBeNull();
+    await expect(resolveOverviewCard(application)).resolves.toBeNull();
+    await expect(resolveOverviewCard(database)).resolves.toBeNull();
+    await expect(resolveOverviewCard(serviceCenter)).resolves.toBeNull();
+    await expect(application.stats()).resolves.toBeNull();
+    expect(requests).toEqual([]);
   });
 
-  it("counts what lives in the namespaces the user's teams own from that one request, split by namespace", async () => {
+  it("counts what lives in the namespaces the user's teams own, from one request for the last hour", async () => {
     mockOwnedNamespaces(['loki-dev', 'loki-prod']);
     const requests = mockEntityCounts(STACK);
     const { slo, application, database } = cards();
 
+    await expect(resolveOverviewCard(application)).resolves.toMatchObject({ kind: 'live', needsAttention: true });
+    await expect(application.datasource()).resolves.toEqual(knowledgeGraphDatasource);
     await expect(application.stats()).resolves.toEqual({
       primary: '38 services',
       secondary: 'In namespaces your teams own',
@@ -147,42 +124,35 @@ describe('knowledgeGraphSolutions', () => {
     await expect(application.alert()).resolves.toEqual({
       primary: '1 with failure, error or saturation insights · last hour',
     });
+    await expect(resolveOverviewCard(database)).resolves.toMatchObject({ kind: 'live', needsAttention: false });
     await expect(database.stats()).resolves.toEqual({
       primary: '2 databases',
       secondary: 'In namespaces your teams own',
     });
     await expect(database.alert()).resolves.toBeNull();
-    // SLOs have no namespace: the card keeps the stack's count.
-    await expect(slo.stats()).resolves.toEqual({ primary: '427 SLOs', secondary: undefined });
-    await expect(resolveOverviewCard(application)).resolves.toMatchObject({ outsideOwnScope: false });
+    // A namespace traces no SLO to a team, and these teams go by no name to match a label with.
+    await expect(resolveOverviewCard(slo)).resolves.toBeNull();
 
     expect(requests).toHaveLength(1);
-    expect(requests[0].items.map(({ entityType, groupBy }) => [entityType, groupBy])).toEqual([
-      ['Slo', undefined],
-      ['Service', ['namespace']],
-      ['Database', ['namespace']],
-      ['Frontend', undefined],
-    ]);
+    // Only the types something could trace to the teams are counted, each split by what does.
+    expect(requests[0].items).toEqual(
+      ['Service', 'Database'].map((entityType) => ({
+        entityType,
+        withInsights: { insightSource: 'SELF', alertCategories: ['failure', 'error', 'saturation'] },
+        groupBy: ['namespace'],
+      }))
+    );
+    expect(requests[0].timeCriteria.end - requests[0].timeCriteria.start).toBe(3_600_000);
   });
 
-  it("shows the stack's services, outside the user's own scope, when the owned namespaces hold none", async () => {
+  it('places no services card when the namespaces the teams own hold no service', async () => {
     mockOwnedNamespaces(['tempo-dev']);
     mockEntityCounts(STACK);
     const { application } = cards();
 
-    await expect(application.stats()).resolves.toEqual({ primary: '49.9 K services', secondary: undefined });
-    await expect(resolveOverviewCard(application)).resolves.toMatchObject({ kind: 'live', outsideOwnScope: true });
-  });
-
-  it("reads the namespaced cards as outside the user's own scope when the graph says their teams own no namespace", async () => {
-    mockOwnedNamespaces([], true);
-    mockEntityCounts(STACK);
-    const { slo, application, database } = cards();
-
-    await expect(resolveOverviewCard(application)).resolves.toMatchObject({ kind: 'live', outsideOwnScope: true });
-    await expect(resolveOverviewCard(database)).resolves.toMatchObject({ kind: 'live', outsideOwnScope: true });
-    // SLOs have no namespace, so who owns namespaces says nothing about them.
-    await expect(resolveOverviewCard(slo)).resolves.toMatchObject({ kind: 'live', outsideOwnScope: false });
+    await expect(resolveOverviewCard(application)).resolves.toBeNull();
+    await expect(application.stats()).resolves.toBeNull();
+    await expect(application.signal()).resolves.toBe('inactive');
   });
 
   it("counts what a team the homepage is viewed as owns, in place of the user's teams", async () => {
@@ -226,29 +196,22 @@ describe('knowledgeGraphSolutions', () => {
       const requests = mockEntityCounts(STACK);
       const { slo } = cards();
 
+      await expect(resolveOverviewCard(slo)).resolves.toMatchObject({ kind: 'live' });
       await expect(slo.stats()).resolves.toEqual({ primary: slos, secondary: 'Labelled for your teams' });
-      expect(requests[0].items[0]).toMatchObject({ entityType: 'Slo', groupBy: ['team_name'] });
+      expect(requests[0].items).toEqual([expect.objectContaining({ entityType: 'Slo', groupBy: ['team_name'] })]);
     }
   );
 
-  it("keeps the stack's SLOs in the user's own view, saying none is labelled for their teams, when no label names one", async () => {
+  it("places no SLO card when no SLO's team label names one of the user's teams", async () => {
     mockOwnership({ memberships: [{ name: 'eerxzqe5', title: 'Grafana Frontend Navigation' }] });
     mockEntityCounts(STACK);
-    const { slo } = cards();
 
-    await expect(slo.stats()).resolves.toEqual({ primary: '427 SLOs', secondary: 'None labelled for your teams' });
-    await expect(resolveOverviewCard(slo)).resolves.toMatchObject({ kind: 'live', outsideOwnScope: false });
-  });
-
-  it('keeps the services card on a stack where no namespace has an owner', async () => {
-    mockOwnedNamespaces([], false);
-    mockEntityCounts(STACK);
-
-    await expect(resolveOverviewCard(cards().application)).resolves.toMatchObject({ outsideOwnScope: false });
+    await expect(resolveOverviewCard(cards().slo)).resolves.toBeNull();
   });
 
   it('places no card, and asks for no count, on a stack without a Knowledge Graph datasource', async () => {
     jest.mocked(getDataSourceInstanceList).mockResolvedValue([]);
+    mockOwnership({ namespaces: ['loki-dev'], memberships: [{ name: 'loki' }] });
     const requests = mockEntityCounts(STACK);
     const { slo, application, serviceCenter } = cards();
 
@@ -260,6 +223,7 @@ describe('knowledgeGraphSolutions', () => {
   });
 
   it('places no card, and reads as unknown, when the count fails', async () => {
+    mockOwnership({ memberships: [{ name: 'loki' }] });
     server.use(http.post(ENTITY_COUNT_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 })));
     const { slo } = cards();
 
@@ -285,11 +249,7 @@ describe('knowledgeGraphSolutions', () => {
     mockEntityCounts(STACK);
     const { serviceCenter } = cards();
 
-    await expect(resolveOverviewCard(serviceCenter)).resolves.toMatchObject({
-      kind: 'live',
-      needsAttention: false,
-      outsideOwnScope: false,
-    });
+    await expect(resolveOverviewCard(serviceCenter)).resolves.toMatchObject({ kind: 'live', needsAttention: false });
     await expect(serviceCenter.stats()).resolves.toEqual({
       primary: '10 systems',
       secondary: 'Owned by your teams · 1 API · 131 resources',

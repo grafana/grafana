@@ -19,7 +19,7 @@ import {
   ownedEntityCounts,
   ownedNamespaces,
   ownerTeams,
-  ownsNoNamespace,
+  ownershipRead,
   ownTeamNames,
   resetOwnedScope,
 } from './ownedScope';
@@ -203,27 +203,15 @@ describe('ownedNamespaces', () => {
   });
 });
 
-describe('ownsNoNamespace', () => {
-  it('is true when the graph answers that the teams own none, on a stack that records who owns namespaces', async () => {
-    const requests = mockOwnedNamespaces([], true);
+describe('ownershipRead', () => {
+  it.each([
+    { name: 'the teams own a namespace', namespaces: ['loki-dev'] },
+    { name: 'the teams own none', namespaces: [] },
+  ])('is true when the graph answered that $name, from the one lookup of the namespaces', async ({ namespaces }) => {
+    const requests = mockOwnedNamespaces(namespaces);
 
-    await expect(ownsNoNamespace()).resolves.toBe(true);
-    expect(requests.map((request) => request.query)).toEqual([
-      expect.stringContaining('(u:User)'),
-      'MATCH (owner)-[:OWNS]->(ns:Namespace) RETURN ns.name AS namespace LIMIT 1',
-    ]);
-  });
-
-  it('is false on a stack where no namespace has an owner: owning none says nothing there', async () => {
-    mockOwnedNamespaces([], false);
-
-    await expect(ownsNoNamespace()).resolves.toBe(false);
-  });
-
-  it('is false, without asking about the stack, when the teams own a namespace', async () => {
-    const requests = mockOwnedNamespaces(['loki-dev']);
-
-    await expect(ownsNoNamespace()).resolves.toBe(false);
+    await expect(ownershipRead()).resolves.toBe(true);
+    await ownedNamespaces();
     expect(requests).toHaveLength(1);
   });
 
@@ -233,26 +221,15 @@ describe('ownsNoNamespace', () => {
       arrange: () => server.use(http.post(CYPHER_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 }))),
     },
     {
-      name: 'the stack cannot be asked who owns its namespaces',
-      arrange: () =>
-        server.use(
-          http.post<never, { query: string }>(CYPHER_PATH, async ({ request }) =>
-            (await request.json()).query.includes('(u:User)')
-              ? HttpResponse.json({ columns: ['namespace'], rows: [] })
-              : HttpResponse.json({ message: 'nope' }, { status: 500 })
-          )
-        ),
-    },
-    {
       name: 'the stack has no Knowledge Graph datasource',
       arrange: () => jest.mocked(getDataSourceInstanceList).mockResolvedValue([]),
     },
     { name: 'the toggle is off', arrange: () => setTestFlags({}) },
-  ])('is false when $name, so nothing is hidden on a guess', async ({ arrange }) => {
-    mockOwnedNamespaces([], true);
+  ])('is false when $name: owning nothing then says nothing about the teams', async ({ arrange }) => {
+    mockOwnedNamespaces([]);
     arrange();
 
-    await expect(ownsNoNamespace()).resolves.toBe(false);
+    await expect(ownershipRead()).resolves.toBe(false);
   });
 });
 
@@ -353,13 +330,6 @@ describe('for a team the homepage is viewed as', () => {
     expect(requests).toHaveLength(2);
   });
 
-  it('says a team owns no namespace, on a stack that records who owns namespaces', async () => {
-    mockOwnership({ namespaces: ['mine'], groups: { 'slo-team': {} } });
-
-    await expect(ownsNoNamespace('slo-team')).resolves.toBe(true);
-    await expect(ownsNoNamespace()).resolves.toBe(false);
-  });
-
   it('names the team by its name and by what the graph shows it as', async () => {
     const requests = mockOwnership({ groups: { 'loki-team': { displayName: 'Loki' } } });
 
@@ -429,7 +399,7 @@ describe('the lookups together', () => {
       })
     );
 
-    await Promise.all([ownedNamespaces(), ownedEntityCounts(), ownsNoNamespace(), ownTeamNames()]);
+    await Promise.all([ownedNamespaces(), ownedEntityCounts(), ownershipRead(), ownTeamNames()]);
 
     expect(most).toBe(1);
   });

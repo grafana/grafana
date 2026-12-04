@@ -135,26 +135,6 @@ async function resolveOwnedNamespaces(team: string): Promise<OwnedLookup> {
   }
 }
 
-// Whether any namespace of the stack has an owner. Never rejects: a failed lookup finds none.
-async function resolveOwnershipRecorded(): Promise<boolean> {
-  try {
-    const datasource = await knowledgeGraphDatasource();
-    if (!datasource) {
-      return false;
-    }
-    const rows = await queryGraph(
-      datasource,
-      'MATCH (owner)-[:OWNS]->(ns:Namespace) RETURN ns.name AS namespace LIMIT 1',
-      Date.now()
-    );
-    return rows.length > 0;
-  } catch {
-    return false;
-  }
-}
-
-const ownershipRecorded = createTtlCachedPromise(resolveOwnershipRecorded, PROBE_TTL_MS);
-
 // Entities the owners own, counted by type. Never rejects: a failed lookup owns nothing.
 async function resolveOwnedEntityCounts(team: string): Promise<Record<string, number>> {
   try {
@@ -285,8 +265,8 @@ export function knowledgeGraphScopeEnabled(): boolean {
  * The Kubernetes namespaces the Knowledge Graph says the owners own, sorted. The owners are
  * `team`, the team the homepage is viewed as, or for '' the teams of the signed-in user: the same
  * goes for every lookup here. Every homepage section shares one lookup per team and TTL window.
- * Empty while the Knowledge Graph scope is off or the lookup finds none, so each section keeps
- * its own default. Never rejects.
+ * Empty while the Knowledge Graph scope is off, and when the lookup finds none or fails. Never
+ * rejects.
  */
 export function ownedNamespaces(team = ''): Promise<string[]> {
   return knowledgeGraphScopeEnabled()
@@ -297,17 +277,16 @@ export function ownedNamespaces(team = ''): Promise<string[]> {
 }
 
 /**
- * True only when the graph positively says the owners own no namespace: it answered, the stack
- * records who owns its namespaces, and none is theirs. False whenever it cannot tell, so no
- * section hides anything on a guess. Never rejects.
+ * Whether the Knowledge Graph answered what the owners own. False while its scope is off, and
+ * when it could not be asked or failed: an empty answer then says nothing about the owners.
+ * Never rejects.
  */
-export async function ownsNoNamespace(team = ''): Promise<boolean> {
+export async function ownershipRead(team = ''): Promise<boolean> {
   if (!knowledgeGraphScopeEnabled()) {
     return false;
   }
   const { state } = await lookupsFor(team).namespaces.get();
-  // On a stack where nobody owns a namespace, owning none says nothing about these owners.
-  return state === 'empty' && ownershipRecorded.get();
+  return state === 'owned' || state === 'empty';
 }
 
 /**
@@ -343,6 +322,5 @@ export function ownerTeams(): Promise<OwnerTeam[]> {
 // Reset the cached lookups (test seam).
 export function resetOwnedScope(): void {
   lookupsByTeam.clear();
-  ownershipRecorded.reset();
   ownerTeamList.reset();
 }

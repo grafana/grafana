@@ -1,12 +1,12 @@
 import { type DataSourceApi } from '@grafana/data';
 import { getDataSourceInstance } from '@grafana/runtime';
 
-import { ownedNamespaces, ownsNoNamespace } from '../ownedScope';
+import { knowledgeGraphScopeEnabled, ownedNamespaces } from '../ownedScope';
 
 import {
   fetchKubernetesLabelValues,
-  kubernetesOutsideOwnScope,
   kubernetesScope,
+  kubernetesShown,
   parseKubernetesFilter,
 } from './kubernetesFilter';
 
@@ -16,11 +16,11 @@ jest.mock('@grafana/runtime', () => ({
 }));
 
 // The Knowledge Graph lookup is a network call with tests of its own.
-jest.mock('../ownedScope', () => ({ ownedNamespaces: jest.fn(), ownsNoNamespace: jest.fn() }));
+jest.mock('../ownedScope', () => ({ knowledgeGraphScopeEnabled: jest.fn(), ownedNamespaces: jest.fn() }));
 
 const mockGetDataSourceInstance = jest.mocked(getDataSourceInstance);
+const mockScopeEnabled = jest.mocked(knowledgeGraphScopeEnabled);
 const mockOwnedNamespaces = jest.mocked(ownedNamespaces);
-const mockOwnsNoNamespace = jest.mocked(ownsNoNamespace);
 const getTagValues = jest.fn();
 
 const stored = {
@@ -37,8 +37,8 @@ beforeEach(() => {
   mockGetDataSourceInstance.mockResolvedValue({ getTagValues } as unknown as DataSourceApi);
   mockOwnedNamespaces.mockReset();
   mockOwnedNamespaces.mockResolvedValue([]);
-  mockOwnsNoNamespace.mockReset();
-  mockOwnsNoNamespace.mockResolvedValue(false);
+  mockScopeEnabled.mockReset();
+  mockScopeEnabled.mockReturnValue(true);
 });
 
 describe('parseKubernetesFilter', () => {
@@ -79,14 +79,40 @@ describe('kubernetesScope', () => {
     });
   });
 
-  it('applies a stored filter on the datasource it was saved for, and no scope on another', async () => {
-    mockOwnedNamespaces.mockResolvedValue(['loki-dev']);
+  it('applies a stored filter as it is on the datasource it was saved for, and no scope on another, while the teams own no namespace', async () => {
     const scopeOn = kubernetesScope(JSON.stringify(stored));
 
     await expect(scopeOn({ uid: 'uid-a' })).resolves.toEqual(stored);
-    // The card flags that filter as not applied and shows the whole fleet; the owned default must not narrow it.
     await expect(scopeOn({ uid: 'uid-b' })).resolves.toBeNull();
-    expect(mockOwnedNamespaces).not.toHaveBeenCalled();
+  });
+
+  it('keeps a stored filter within the namespaces the teams own, dropping the ones it names outside them', async () => {
+    mockOwnedNamespaces.mockResolvedValue(['loki-dev', 'team-a']);
+    const filter = { ...stored, namespaces: ['team-a', 'someone-elses'] };
+
+    await expect(kubernetesScope(JSON.stringify(filter))({ uid: 'uid-a' })).resolves.toEqual({
+      ...filter,
+      namespaces: ['team-a'],
+    });
+  });
+
+  it('keeps every owned namespace, with the rest of the filter, when it names none of them', async () => {
+    mockOwnedNamespaces.mockResolvedValue(['loki-dev', 'loki-prod']);
+
+    await expect(kubernetesScope(JSON.stringify(stored))({ uid: 'uid-a' })).resolves.toEqual({
+      ...stored,
+      namespaces: ['loki-dev', 'loki-prod'],
+    });
+  });
+
+  it('applies the owned namespaces, not the whole fleet, on a datasource the filter was not saved for', async () => {
+    mockOwnedNamespaces.mockResolvedValue(['loki-dev']);
+
+    await expect(kubernetesScope(JSON.stringify(stored))({ uid: 'uid-b' })).resolves.toEqual({
+      cluster: '',
+      namespaces: ['loki-dev'],
+      nodes: [],
+    });
   });
 
   it.each([
@@ -104,23 +130,19 @@ describe('kubernetesScope', () => {
   });
 });
 
-describe('kubernetesOutsideOwnScope', () => {
-  it.each([
-    { name: 'nothing is stored', raw: '' },
-    { name: 'the card was cleared', raw: 'all' },
-  ])("follows what the graph says the user's teams own while $name", async ({ raw }) => {
-    mockOwnsNoNamespace.mockResolvedValue(true);
-    await expect(kubernetesOutsideOwnScope(raw)()).resolves.toBe(true);
+describe('kubernetesShown', () => {
+  it('shows the card to everyone while the Knowledge Graph scope is off', async () => {
+    mockScopeEnabled.mockReturnValue(false);
 
-    mockOwnsNoNamespace.mockResolvedValue(false);
-    await expect(kubernetesOutsideOwnScope(raw)()).resolves.toBe(false);
+    await expect(kubernetesShown()()).resolves.toBe(true);
+    expect(mockOwnedNamespaces).not.toHaveBeenCalled();
   });
 
-  it("keeps the card the user's own for a stored filter, without asking the graph", async () => {
-    mockOwnsNoNamespace.mockResolvedValue(true);
+  it('shows it only to owners of a namespace while the scope is on', async () => {
+    mockOwnedNamespaces.mockImplementation(async (team) => (team === 'loki-team' ? ['loki-dev'] : []));
 
-    await expect(kubernetesOutsideOwnScope(JSON.stringify(stored))()).resolves.toBe(false);
-    expect(mockOwnsNoNamespace).not.toHaveBeenCalled();
+    await expect(kubernetesShown()()).resolves.toBe(false);
+    await expect(kubernetesShown('loki-team')()).resolves.toBe(true);
   });
 });
 

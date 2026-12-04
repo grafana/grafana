@@ -47,6 +47,11 @@ interface Props {
    * option already means everything.
    */
   offersYourTeams: boolean;
+  /**
+   * Whether everything can be picked at all. Off on a list that holds only the user's own, where
+   * "Your teams" is the widest scope there is.
+   */
+  offersAll?: boolean;
   /** Label of the unfiltered option, e.g. "All alerts" or "All incidents". */
   allOptionLabel: string;
   ariaLabel: string;
@@ -61,6 +66,7 @@ export function LabelFilterCombobox({
   selected,
   onChange,
   offersYourTeams,
+  offersAll = true,
   allOptionLabel,
   ariaLabel,
 }: Props) {
@@ -77,7 +83,8 @@ export function LabelFilterCombobox({
     const scope = resolveFilterScope(selected);
     switch (scope.kind) {
       case 'all':
-        return allOption;
+        // A stored pick of everything reads as the default on a list that does not offer it.
+        return offersAll ? allOption : getYourTeamsOption();
       case 'label':
         // Built from the selection alone, so a pick whose option is gone (e.g. archived) still shows.
         return { label: scope.label.value, value: selected };
@@ -85,7 +92,7 @@ export function LabelFilterCombobox({
         // Without a "your teams" scope the default already means everything, so show that.
         return offersYourTeams ? getYourTeamsOption() : allOption;
     }
-  }, [selected, offersYourTeams, allOption]);
+  }, [selected, offersYourTeams, offersAll, allOption]);
 
   const searchOptions = useCallback(
     async (inputValue: string): Promise<Array<ComboboxOption<string>>> => {
@@ -96,10 +103,10 @@ export function LabelFilterCombobox({
         (option) => option.label?.toLowerCase().includes(query) || option.group?.toLowerCase().includes(query)
       );
       // The scope options only belong on the unfiltered default list.
-      const scopeOptions = offersYourTeams ? [getYourTeamsOption(), allOption] : [allOption];
+      const scopeOptions = offersYourTeams ? [getYourTeamsOption(), ...(offersAll ? [allOption] : [])] : [allOption];
       return inputValue ? matching : [...scopeOptions, ...matching];
     },
-    [loadOptions, offersYourTeams, allOption]
+    [loadOptions, offersYourTeams, offersAll, allOption]
   );
 
   return (

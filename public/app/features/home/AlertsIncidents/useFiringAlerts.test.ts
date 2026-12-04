@@ -345,18 +345,48 @@ describe('useFiringAlerts', () => {
       expect(result.current.hasOwnScope).toBe(true);
     });
 
-    it.each([
-      { name: 'a picked label', selection: 'team:team.one', filters: ['team="team.one"'] },
-      { name: 'the "All" scope', selection: ALL_SCOPE, filters: [] },
-    ])('sends only its own request for $name', async ({ selection, filters }) => {
+    it("narrows the user's own alerts by a picked label, which joins each request for them", async () => {
       mockTeams([{ name: 'platform' }]);
       mockOwnedNamespaces(['loki-dev']);
       const requests = mockAlerts([]);
 
-      const { result } = renderHook(() => useFiringAlerts(selection), { wrapper: getWrapper({}) });
+      const { result } = renderHook(() => useFiringAlerts('severity:critical'), { wrapper: getWrapper({}) });
       await waitFor(() => expect(result.current.loading).toBe(false));
 
-      expect(requests).toEqual([filters]);
+      expect(requests).toHaveLength(2);
+      expect(requests).toEqual(
+        expect.arrayContaining([
+          [`team=~"(?i)${WIRE_SEP}platform${WIRE_SEP}"`, 'severity="critical"'],
+          ['namespace=~"loki-dev"', 'severity="critical"'],
+        ])
+      );
+    });
+
+    it("reads a stored pick of every alert as the user's own: the list reaches no further", async () => {
+      mockTeams([{ name: 'platform' }]);
+      mockOwnedNamespaces(['loki-dev']);
+      const requests = mockAlerts([]);
+
+      const { result } = renderHook(() => useFiringAlerts(ALL_SCOPE), { wrapper: getWrapper({}) });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      expect(requests).toHaveLength(2);
+      expect(requests).toEqual(
+        expect.arrayContaining([[`team=~"(?i)${WIRE_SEP}platform${WIRE_SEP}"`], ['namespace=~"loki-dev"']])
+      );
+    });
+
+    it("asks for no alert when nothing traces one to the user's teams", async () => {
+      mockOwnedNamespaces([]);
+      const requests = mockAlerts([makeAlert({ labels: { alertname: 'Another team', team: 'other' } })]);
+
+      const { result } = renderHook(() => useFiringAlerts(), { wrapper: getWrapper({}) });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      expect(result.current.count).toBe(0);
+      expect(result.current.hasOwnScope).toBe(false);
+      expect(result.current.ownedOnly).toBe(true);
+      expect(requests).toEqual([]);
     });
 
     it('splits a long namespace list across requests that each fit the request line', async () => {

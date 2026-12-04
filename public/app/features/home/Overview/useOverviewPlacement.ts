@@ -16,33 +16,36 @@ export interface OverviewPlacement {
  * of waiting for the slowest solution. Placement is keyed by solution id and read through the
  * current `solutions`: a recreated array of the same solutions keeps its cards, a solution
  * recreated under the same id (new inputs) reloads in place, and solutions no longer in the set
- * are simply never read.
+ * are simply never read. With `offers` off a solution with no data to show gets no card at all.
  */
-export function useOverviewPlacement(solutions: OverviewSolution[]): OverviewPlacement {
+export function useOverviewPlacement(solutions: OverviewSolution[], offers = true): OverviewPlacement {
   // Keyed by id, not identity: a solution recreated for new inputs (the Kubernetes filter) reloads
   // in its own slot instead of rejoining the pending skeletons.
   const [placed, setPlaced] = useState(() => new Map<OverviewSolution['id'], OverviewCard | null>());
   // Newest placement per solution: an older one that settles later must not overwrite it.
   const latest = useRef(new Map<OverviewSolution['id'], Promise<OverviewCard | null>>());
 
-  const place = useCallback((solution: OverviewSolution) => {
-    // A recreated live solution holds its slot as a skeleton while its fresh facts settle; the same
-    // object placed again (a recreated solutions array) keeps its card.
-    setPlaced((prev) => {
-      const card = prev.get(solution.id);
-      return card?.kind === 'live' && card.solution !== solution
-        ? new Map(prev).set(solution.id, { ...card, refreshing: true })
-        : prev;
-    });
-    // resolveOverviewCard never rejects.
-    const placement = resolveOverviewCard(solution);
-    latest.current.set(solution.id, placement);
-    placement.then((card) => {
-      if (latest.current.get(solution.id) === placement) {
-        setPlaced((prev) => new Map(prev).set(solution.id, card));
-      }
-    });
-  }, []);
+  const place = useCallback(
+    (solution: OverviewSolution) => {
+      // A recreated live solution holds its slot as a skeleton while its fresh facts settle; the same
+      // object placed again (a recreated solutions array) keeps its card.
+      setPlaced((prev) => {
+        const card = prev.get(solution.id);
+        return card?.kind === 'live' && card.solution !== solution
+          ? new Map(prev).set(solution.id, { ...card, refreshing: true })
+          : prev;
+      });
+      // resolveOverviewCard never rejects.
+      const placement = resolveOverviewCard(solution, offers);
+      latest.current.set(solution.id, placement);
+      placement.then((card) => {
+        if (latest.current.get(solution.id) === placement) {
+          setPlaced((prev) => new Map(prev).set(solution.id, card));
+        }
+      });
+    },
+    [offers]
+  );
 
   useEffect(() => {
     for (const solution of solutions) {

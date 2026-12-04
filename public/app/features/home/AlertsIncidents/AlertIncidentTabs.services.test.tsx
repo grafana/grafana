@@ -87,8 +87,23 @@ describe('AlertIncidentTabs service problems', () => {
     mockOwnedNamespaces([]);
     render(<AlertIncidentTabsWithData />);
 
-    // The alerts list waits for the same lookup of the owned namespaces, so it has settled by now.
-    expect(await screen.findByText('All clear! No alerts are firing.')).toBeInTheDocument();
+    // The alerts list waits for the same lookup of the owned namespaces, so it has settled by now. With
+    // nothing to trace an alert by, it says so instead of calling the stack all clear.
+    expect(await screen.findByText(/^No alerts are traced to your teams\./)).toBeInTheDocument();
     expect(screen.queryByRole('tab', TAB)).not.toBeInTheDocument();
+  });
+});
+
+describe('AlertIncidentTabs alerts filter', () => {
+  it("starts at the user's teams and offers no way to list every alert", async () => {
+    mockOwnedNamespaces(['loki-dev']);
+    const { user } = render(<AlertIncidentTabsWithData />);
+
+    const filter = await screen.findByRole('combobox', { name: 'Filter alerts by label' });
+    expect(filter).toHaveDisplayValue('Your teams');
+    await user.click(filter);
+
+    expect(await screen.findByRole('option', { name: 'Your teams' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'All alerts' })).not.toBeInTheDocument();
   });
 });

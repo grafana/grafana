@@ -44,27 +44,34 @@ function severityLabel(level?: SeverityLevel): string {
 /**
  * Empty-state copy scoped to the active filter. A picked label overrides the
  * "your teams" default filter, so the copy names the picked label instead
- * of claiming it's the user's own teams.
+ * of claiming it's the user's own teams. An owned-only list that has nothing to trace alerts by
+ * says so: its emptiness is no all-clear.
  */
-function emptyMessage(filterScope: FilterScope, hasOwnScope: boolean): string {
+function emptyMessage(filterScope: FilterScope, hasOwnScope: boolean, ownedOnly: boolean): string {
+  if (ownedOnly && !hasOwnScope) {
+    return t(
+      'home.firing-alerts-card.empty-nothing-owned',
+      'No alerts are traced to your teams. An alert shows here once it carries a team label naming a team of yours, or a namespace one of them owns.'
+    );
+  }
+  const ownTeamsClear = t('home.firing-alerts-card.empty-teams', 'All clear! No alerts are firing for your teams.');
   switch (filterScope.kind) {
     case 'all':
-      return t('home.firing-alerts-card.empty', 'All clear! No alerts are firing.');
+      // An owned-only list has no wider view than the user's own alerts.
+      return ownedOnly ? ownTeamsClear : t('home.firing-alerts-card.empty', 'All clear! No alerts are firing.');
     case 'label':
       return t('home.firing-alerts-card.empty-selected-label', 'All clear! No alerts are firing with {{label}}.', {
         label: formatFilterLabel(filterScope.label),
         interpolation: { escapeValue: false },
       });
     case 'default':
-      return hasOwnScope
-        ? t('home.firing-alerts-card.empty-teams', 'All clear! No alerts are firing for your teams.')
-        : t('home.firing-alerts-card.empty', 'All clear! No alerts are firing.');
+      return hasOwnScope ? ownTeamsClear : t('home.firing-alerts-card.empty', 'All clear! No alerts are firing.');
   }
 }
 
 /** Render-only card body; data comes from useFiringAlerts so callers control where the hook runs. */
 export function FiringAlertsCard({ data }: { data: FiringAlertsData }) {
-  const { visibleAlerts, hasOwnScope, filterScope, loading, error, refetch, canCreate, newRuleHref } = data;
+  const { visibleAlerts, hasOwnScope, ownedOnly, filterScope, loading, error, refetch, canCreate, newRuleHref } = data;
 
   return (
     <SummaryCard
@@ -99,8 +106,8 @@ export function FiringAlertsCard({ data }: { data: FiringAlertsData }) {
           />
         );
       }}
-      emptyMessage={emptyMessage(filterScope, hasOwnScope)}
-      emptyImage={<AllClearGrot />}
+      emptyMessage={emptyMessage(filterScope, hasOwnScope, ownedOnly)}
+      emptyImage={ownedOnly && !hasOwnScope ? undefined : <AllClearGrot />}
       emptyAction={
         canCreate ? (
           <LinkButton

@@ -156,6 +156,18 @@ describe('kubernetesSolution', () => {
     expect(mockFetchHealth).toHaveBeenCalledWith(datasource, scope);
     expect(mockFetchCpu).toHaveBeenCalledWith(datasource, scope);
   });
+
+  it('has no datasource, and queries nothing, when the card is not shown to the viewer', async () => {
+    const solution = kubernetesSolution(wholeFleet, undefined, async () => false);
+
+    await expect(solution.datasource()).resolves.toBeNull();
+    await expect(solution.stats()).resolves.toBeNull();
+    await expect(solution.needsAttention()).resolves.toBe(false);
+    // The stack has Kubernetes data all the same: only this viewer's card is left out.
+    await expect(solution.signal()).resolves.toBe('active');
+    expect(mockFetchInventory).not.toHaveBeenCalled();
+    expect(mockFetchHealth).not.toHaveBeenCalled();
+  });
 });
 
 describe('kubernetesSolution alert', () => {

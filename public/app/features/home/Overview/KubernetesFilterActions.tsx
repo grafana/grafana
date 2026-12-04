@@ -70,7 +70,7 @@ export function KubernetesFilterActions({ datasource }: CardFilterActionsProps) 
         }
       }
     >
-      {(form) => <KubernetesFilterFields datasource={datasource} form={form} />}
+      {(form) => <KubernetesFilterFields datasource={datasource} form={form} within={owned?.namespaces} />}
     </SolutionFilterActions>
   );
 }
@@ -78,9 +78,11 @@ export function KubernetesFilterActions({ datasource }: CardFilterActionsProps) 
 interface KubernetesFilterFieldsProps {
   datasource: DataSourceInstanceListItem;
   form: UseFormReturn<KubernetesScope>;
+  /** The namespaces the card stays within, when it has an owned scope: the only ones to pick from. */
+  within?: string[];
 }
 
-function KubernetesFilterFields({ datasource, form: { control, watch } }: KubernetesFilterFieldsProps) {
+function KubernetesFilterFields({ datasource, form: { control, watch }, within }: KubernetesFilterFieldsProps) {
   const cluster = watch('cluster');
   const clusters = useAsync(() => fetchKubernetesLabelValues(datasource.uid, 'cluster', ''), [datasource.uid]);
   // Namespace and node lists follow the chosen cluster ('' = every cluster).
@@ -91,7 +93,10 @@ function KubernetesFilterFields({ datasource, form: { control, watch } }: Kubern
   const nodes = useAsync(() => fetchKubernetesLabelValues(datasource.uid, 'node', cluster), [datasource.uid, cluster]);
   // A rejected lookup leaves the value undefined: an empty list, with custom entry still allowed.
   const clusterOptions = useMemo(() => toOptions(clusters.value), [clusters.value]);
-  const namespaceOptions = useMemo(() => toOptions(namespaces.value), [namespaces.value]);
+  const namespaceOptions = useMemo(
+    () => toOptions(within ? namespaces.value?.filter((namespace) => within.includes(namespace)) : namespaces.value),
+    [namespaces.value, within]
+  );
   const nodeOptions = useMemo(() => toOptions(nodes.value), [nodes.value]);
 
   return (
@@ -134,7 +139,7 @@ function KubernetesFilterFields({ datasource, form: { control, watch } }: Kubern
               options={namespaceOptions}
               value={field.value}
               isClearable
-              createCustomValue
+              createCustomValue={!within}
               loading={namespaces.loading}
               disabled={namespaces.loading}
               placeholder={t('home.solutions.kubernetes.filter.all-namespaces', 'All namespaces')}

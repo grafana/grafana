@@ -21,23 +21,13 @@ describe('resolveOverviewCard', () => {
       solution: live,
       kind: 'live',
       needsAttention: true,
-      outsideOwnScope: false,
     });
   });
 
-  it("marks a live solution outside what the user's teams own, and keeps one whose fact rejects as theirs", async () => {
-    const outside = stubSolution('kubernetes', {
-      datasource: async () => stubDatasource,
-      outsideOwnScope: async () => true,
-    });
-    const unknown = stubSolution('kubernetes', {
-      datasource: async () => stubDatasource,
-      outsideOwnScope: async () => {
-        throw new Error('graph down');
-      },
-    });
+  it('offers a solution with no data to show, and hides it where offers are off', async () => {
+    const unset = stubSolution('metrics', { offer: async () => offer });
 
-    await expect(resolveOverviewCard(outside)).resolves.toMatchObject({ kind: 'live', outsideOwnScope: true });
-    await expect(resolveOverviewCard(unknown)).resolves.toMatchObject({ kind: 'live', outsideOwnScope: false });
+    await expect(resolveOverviewCard(unset)).resolves.toEqual({ solution: unset, kind: 'offer', offer });
+    await expect(resolveOverviewCard(unset, false)).resolves.toBeNull();
   });
 });

@@ -16,7 +16,7 @@ import { type AlertmanagerAlert, type Matcher } from 'app/plugins/datasource/ale
 import { AccessControlAction } from 'app/types/accessControl';
 import { type Team } from 'app/types/teams';
 
-import { ownedNamespaces, ownTeamNames } from '../ownedScope';
+import { knowledgeGraphScopeEnabled, ownedNamespaces, ownTeamNames } from '../ownedScope';
 import { teamLabelRegex, tolerantTeamsPattern } from '../teamLabel';
 import { useViewedTeam } from '../useViewedTeam';
 
@@ -76,11 +76,19 @@ function buildNamespaceMatchers(namespaces: string[]): Matcher[] {
   return chunk.length > 0 ? [...matchers, toMatcher(chunk)] : matchers;
 }
 
-/** The user's own alerts: those labelled with one of their teams, and those in a namespace their teams own. */
-function buildOwnScopeFilter(teamNames: string[], namespaceMatchers: Matcher[]): AlertFilter {
+// No request at all: no alert can be the user's own.
+const NO_ALERTS: Matcher[][] = [];
+
+/**
+ * The user's own alerts: those labelled with one of their teams, and those in a namespace their
+ * teams own. With neither to match by that is every alert, unless `ownedOnly`: then it is none.
+ */
+function buildOwnScopeFilter(teamNames: string[], namespaceMatchers: Matcher[], ownedOnly: boolean): AlertFilter {
   const pattern = tolerantTeamsPattern(teamNames);
   if (pattern === null) {
-    return { requests: requestPerMatcher(namespaceMatchers) };
+    return {
+      requests: ownedOnly && namespaceMatchers.length === 0 ? NO_ALERTS : requestPerMatcher(namespaceMatchers),
+    };
   }
   // (?i) (a Go RE2 inline flag): the label's casing is as unpredictable as its separators.
   const teamMatcher = { name: 'team', value: `(?i)${pattern}`, isRegex: true, isEqual: true };
@@ -95,21 +103,33 @@ function buildOwnScopeFilter(teamNames: string[], namespaceMatchers: Matcher[]):
  * How to filter for the current dropdown selection:
  * an explicit "All" pick means no filter at all, a picked label wins next,
  * and with no selection we fall back to the user's own teams and the namespaces
- * those teams own, when they have any.
+ * those teams own, when they have any. With `ownedOnly` no selection reaches past the user's own
+ * alerts: "All" is those, and a picked label narrows them.
  */
-function resolveAlertFilter(scope: FilterScope, userTeamNames: string[], namespaceMatchers: Matcher[]): AlertFilter {
+function resolveAlertFilter(
+  scope: FilterScope,
+  userTeamNames: string[],
+  namespaceMatchers: Matcher[],
+  ownedOnly: boolean
+): AlertFilter {
+  // The `team` alert label is free-form — typically some slugged or re-cased variant
+  // of the Grafana team name — so the own-teams default matches tolerantly.
+  const own = () => buildOwnScopeFilter(userTeamNames, namespaceMatchers, ownedOnly);
   switch (scope.kind) {
     case 'all':
-      return { requests: EVERY_ALERT };
-    case 'label':
+      return ownedOnly ? own() : { requests: EVERY_ALERT };
+    case 'label': {
       // Picks are labels set on real rules, so they're matched exactly.
-      return {
-        requests: [[{ name: scope.label.key, value: scope.label.value, isRegex: false, isEqual: true }]],
-      };
+      const picked = { name: scope.label.key, value: scope.label.value, isRegex: false, isEqual: true };
+      if (!ownedOnly) {
+        return { requests: [[picked]] };
+      }
+      // Alertmanager ANDs the matchers of a request, so the pick joins each request for the user's own.
+      const { requests, clientTeamPattern } = own();
+      return { requests: requests.map((matchers) => [...matchers, picked]), clientTeamPattern };
+    }
     case 'default':
-      // The `team` alert label is free-form — typically some slugged or re-cased variant
-      // of the Grafana team name — so the own-teams default matches tolerantly.
-      return buildOwnScopeFilter(userTeamNames, namespaceMatchers);
+      return own();
   }
 }
 
@@ -160,6 +180,8 @@ export function useFiringAlerts(selectedFilter: FilterSelection = '') {
   // Splitting a long list encodes it again for each namespace, too much to redo on every render.
   const namespaceMatchers = useMemo(() => buildNamespaceMatchers(namespaces), [namespaces]);
 
+  // With the Knowledge Graph scope on, the list holds only the alerts that trace to the user's teams.
+  const ownedOnly = knowledgeGraphScopeEnabled();
   // Owned namespaces make the default scope the user's own even without a Grafana team.
   const hasOwnScope = teamNames.length > 0 || namespaces.length > 0;
   // Whether the default scope is the user's own is unknown until both lookups settle.
@@ -167,18 +189,22 @@ export function useFiringAlerts(selectedFilter: FilterSelection = '') {
 
   const filterScope = resolveFilterScope(selectedFilter);
   // No memo needed: RTK Query serializes query args, and the client pattern is a string compared by value.
-  const { requests, clientTeamPattern } = resolveAlertFilter(filterScope, teamNames, namespaceMatchers);
-  // Only the default scope needs the owned namespaces before its requests can be built.
-  const filterLoading = teamsLoading || (filterScope.kind === 'default' && namespacesLoading);
+  const { requests, clientTeamPattern } = resolveAlertFilter(filterScope, teamNames, namespaceMatchers, ownedOnly);
+  // The default scope needs the owned namespaces before its requests can be built; on an owned-only
+  // list every scope does.
+  const filterLoading = teamsLoading || ((ownedOnly || filterScope.kind === 'default') && namespacesLoading);
 
   // currentData is undefined until the current scope's alerts arrive, so another scope's alerts are
-  // never counted as this one's.
+  // never counted as this one's. Without a request there is no alert to ask for: nothing traces to
+  // the user's teams.
   const {
     currentData: fetchedAlerts,
     isFetching: alertsLoading,
     error,
     refetch,
-  } = firingAlertsApi.useGetHomeFiringAlertsQuery(!enabled || filterLoading ? skipToken : { requests });
+  } = firingAlertsApi.useGetHomeFiringAlertsQuery(
+    !enabled || filterLoading || requests.length === 0 ? skipToken : { requests }
+  );
 
   const alerts = useMemo(() => {
     if (!fetchedAlerts || !clientTeamPattern) {
@@ -234,6 +260,7 @@ export function useFiringAlerts(selectedFilter: FilterSelection = '') {
     hasAlerts,
     hasOwnScope,
     ownScopeLoading: enabled && ownScopeLoading,
+    ownedOnly,
     // Echoed back so the card can scope its empty message to the picked label.
     filterScope,
     enabled,

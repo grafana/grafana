@@ -180,6 +180,22 @@ describe('KubernetesFilterActions', () => {
     });
   });
 
+  it('offers only the namespaces the teams own to narrow the card to', async () => {
+    mockOwnedScope.mockResolvedValue({ cluster: '', namespaces: ['loki-dev', 'loki-prod'], nodes: [] });
+    mockFetchLabelValues.mockImplementation(async (_uid, key) =>
+      key === 'namespace' ? ['loki-dev', 'loki-prod', 'mimir-prod'] : []
+    );
+    const { user } = render(<KubernetesFilterActions datasource={stubDatasource} />);
+
+    await user.click(await screen.findByRole('button', { name: "Edit filters (your teams' 2 namespaces)" }));
+    const namespaces = within(await screen.findByRole('dialog')).getByRole('combobox', { name: 'Namespaces' });
+    await waitFor(() => expect(namespaces).toBeEnabled());
+    await user.click(namespaces);
+
+    expect(await screen.findByRole('option', { name: 'loki-dev' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'mimir-prod' })).not.toBeInTheDocument();
+  });
+
   it("clears a stored filter back to the namespaces the user's teams own, not to the whole fleet", async () => {
     mockOwnedScope.mockResolvedValue({ cluster: '', namespaces: ['loki-dev'], nodes: [] });
     window.localStorage.setItem(

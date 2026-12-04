@@ -66,7 +66,8 @@ export function SolutionFilterActions<TScope extends FieldValues>({
   const [raw] = useStoredString(solutionFilterStorageKey(spec.solution), '');
   const filter = useMemo(() => spec.parse(raw), [spec, raw]);
   const applied = scopeFor(filter, datasource);
-  const appliedDefault = filter ? null : defaultScope;
+  // The default is what the card applies whenever no filter does, a filter saved for another datasource included.
+  const appliedDefault = applied ? null : defaultScope;
   const [open, setOpen] = useState(false);
 
   return (
@@ -76,11 +77,19 @@ export function SolutionFilterActions<TScope extends FieldValues>({
           color="darkgrey"
           icon="info-circle"
           text={t('home.solutions.filter.badge-ignored', 'Filters not applied')}
-          tooltip={t(
-            'home.solutions.filter.ignored-tooltip',
-            'Saved for {{saved}}. This card reads {{current}}, so it shows the whole fleet.',
-            { saved: filter.datasourceName, current: datasource.name, interpolation: { escapeValue: false } }
-          )}
+          tooltip={
+            defaultScope
+              ? t(
+                  'home.solutions.filter.ignored-default-tooltip',
+                  'Saved for {{saved}}. This card reads {{current}}, so the filters do not apply.',
+                  { saved: filter.datasourceName, current: datasource.name, interpolation: { escapeValue: false } }
+                )
+              : t(
+                  'home.solutions.filter.ignored-tooltip',
+                  'Saved for {{saved}}. This card reads {{current}}, so it shows the whole fleet.',
+                  { saved: filter.datasourceName, current: datasource.name, interpolation: { escapeValue: false } }
+                )
+          }
         />
       )}
       {/* The highlighted gear is the only sign a filter is applied, so its tooltip carries the selection. */}

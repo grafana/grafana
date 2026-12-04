@@ -39,10 +39,8 @@ interface Owned {
   entities?: Record<string, number>;
 }
 
-/** What the user's teams own, and what the stack records besides. */
+/** What the user's teams own, and who else owns something. */
 interface Ownership extends Owned {
-  /** Whether any namespace of the stack has an owner; by default, whether the user's teams own one. */
-  ownershipRecorded?: boolean;
   /** Teams and groups the user belongs to: a Grafana team has a title, a group may have a display name. */
   memberships?: Array<{ name: string; title?: string; displayName?: string }>;
   /** The stack's groups that own something, by name: what each owns, and what it is shown as. */
@@ -51,17 +49,11 @@ interface Ownership extends Owned {
 
 /**
  * Mocks the graph's Cypher endpoint for what the homepage asks it: the namespaces the owners own,
- * whether anyone on the stack owns a namespace, what the owners own by type, the names they go
- * by, and which groups own something. The owners are the user's teams, or the group a query
- * names. Returns each request received, with the uid of the datasource it was sent to.
+ * what they own by type, the names they go by, and which groups own something. The owners are
+ * the user's teams, or the group a query names. Returns each request received, with the uid of
+ * the datasource it was sent to.
  */
-export function mockOwnership({
-  namespaces = [],
-  ownershipRecorded = namespaces.length > 0,
-  entities = {},
-  memberships = [],
-  groups = {},
-}: Ownership = {}) {
+export function mockOwnership({ namespaces = [], entities = {}, memberships = [], groups = {} }: Ownership = {}) {
   const requests: Array<CypherRequestBody & { uid: string }> = [];
   server.use(
     http.post<{ uid: string }, CypherRequestBody>(CYPHER_PATH, async ({ request, params }) => {
@@ -90,21 +82,18 @@ export function mockOwnership({
           rows: owners.map(({ name, title = null, displayName = null }) => [name, title, displayName]),
         });
       }
-      // Of the namespace lookups, only the one about the whole stack lists them as they come.
-      const rows = body.query.includes('DISTINCT ns.name')
-        ? (owned.namespaces ?? [])
-        : ownershipRecorded
-          ? ['some-namespace']
-          : [];
-      return HttpResponse.json({ columns: ['namespace'], rows: rows.map((namespace) => [namespace]) });
+      return HttpResponse.json({
+        columns: ['namespace'],
+        rows: (owned.namespaces ?? []).map((namespace) => [namespace]),
+      });
     })
   );
   return requests;
 }
 
 /** {@link mockOwnership} for a user whose teams own `namespaces` and nothing else. */
-export function mockOwnedNamespaces(namespaces: string[], ownershipRecorded?: boolean) {
-  return mockOwnership({ namespaces, ownershipRecorded });
+export function mockOwnedNamespaces(namespaces: string[]) {
+  return mockOwnership({ namespaces });
 }
 
 export const ENTITY_COUNT_PATH = '/api/datasources/uid/:uid/resources/api-server/v1/search/count';
