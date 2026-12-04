@@ -585,24 +585,22 @@ func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Re
 		RuleGroup:    group.Title,
 	}
 	rules := make([]*models.AlertRuleWithOptionals, 0, len(group.Rules))
-	submitted := make([]*models.AlertRule, 0, len(group.Rules))
+	var submitted []*models.AlertRule
 	group = *syncGroupRuleFields(&group, user.GetOrgID())
 	for i := range group.Rules {
 		if err := group.Rules[i].SetDashboardAndPanelFromAnnotations(); err != nil {
 			return nil, nil, err
 		}
 		rules = append(rules, &models.AlertRuleWithOptionals{AlertRule: group.Rules[i], HasPause: true})
-		submitted = append(submitted, &rules[len(rules)-1].AlertRule)
+		if sent {
+			submitted = append(submitted, &rules[len(rules)-1].AlertRule)
+		}
 	}
 	delta, err := service.ruleStore.CalculateChanges(ctx, key, rules)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to calculate diff for alert rules: %w", err)
 	}
 
-	if !sent {
-		// Rules read from the store were not sent by the client.
-		submitted = nil
-	}
 	// Refresh all calculated fields across all rules.
 	return ngrulesvc.UpdateCalculatedRuleFields(delta), submitted, nil
 }

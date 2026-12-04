@@ -8,10 +8,8 @@ type RuleRejection struct {
 	Details []RuleRejectionDetail
 }
 
-// RuleRejectionDetail is one rejected rule. Index is its position in the request.
-// Policy is a team UID, or the name of the Org policy.
+// RuleRejectionDetail is one rejected rule. Policy is a team UID, or the name of the Org policy.
 type RuleRejectionDetail struct {
-	Index         int      `json:"index"`
 	RuleUID       string   `json:"ruleUID,omitempty"`
 	Title         string   `json:"title"`
 	Group         string   `json:"group,omitempty"`

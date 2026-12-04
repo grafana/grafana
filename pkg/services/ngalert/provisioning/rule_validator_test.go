@@ -83,13 +83,13 @@ func TestValidateRuleMutations(t *testing.T) {
 	})
 }
 
-// rejectEveryRule rejects each rule, indexing it by its position in the batch it was given.
+// rejectEveryRule rejects each rule it was given, in order.
 type rejectEveryRule struct{}
 
 func (rejectEveryRule) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, _ utils.ManagerProperties) error {
 	rejection := &models.RuleRejection{Message: "rejected"}
-	for i, rule := range rules {
-		rejection.Details = append(rejection.Details, models.RuleRejectionDetail{Index: i, RuleUID: rule.UID, Title: rule.Title})
+	for _, rule := range rules {
+		rejection.Details = append(rejection.Details, models.RuleRejectionDetail{RuleUID: rule.UID, Title: rule.Title})
 	}
 	return rejection
 }
@@ -198,8 +198,8 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 		var rejection *models.RuleRejection
 		require.ErrorAs(t, err, &rejection)
 		assert.Equal(t, []models.RuleRejectionDetail{
-			{Index: 0, RuleUID: updated.UID, Title: updated.Title},
-			{Index: 1, Title: added.Title},
+			{RuleUID: updated.UID, Title: updated.Title},
+			{Title: added.Title},
 		}, rejection.Details)
 	})
 
@@ -231,8 +231,8 @@ func TestRuleMutationValidatorIsReachedFromEveryWritePath(t *testing.T) {
 		var rejection *models.RuleRejection
 		require.ErrorAs(t, err, &rejection)
 		assert.Equal(t, []models.RuleRejectionDetail{
-			{Index: 0, RuleUID: y.UID, Title: y.Title},
-			{Index: 1, RuleUID: x.UID, Title: x.Title},
+			{RuleUID: y.UID, Title: y.Title},
+			{RuleUID: x.UID, Title: x.Title},
 		}, rejection.Details)
 	})
 

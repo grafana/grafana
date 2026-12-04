@@ -609,7 +609,6 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 			require.JSONEq(t, `{
 				"message": "invalid alert rule: 1 of 1 alert rules do not meet an alert rule quality policy",
 				"details": [{
-					"index": 0,
 					"title": "rule",
 					"policy": "team-a",
 					"missingFields": ["annotations.summary"]
@@ -3057,9 +3056,9 @@ type rejectingRuleValidator struct{}
 
 func (rejectingRuleValidator) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, _ utils.ManagerProperties) error {
 	rejection := &models.RuleRejection{Message: "1 of 1 alert rules do not meet an alert rule quality policy"}
-	for i, rule := range rules {
+	for _, rule := range rules {
 		rejection.Details = append(rejection.Details, models.RuleRejectionDetail{
-			Index: i, RuleUID: rule.UID, Title: rule.Title, Policy: "team-a", MissingFields: []string{"annotations.summary"},
+			RuleUID: rule.UID, Title: rule.Title, Policy: "team-a", MissingFields: []string{"annotations.summary"},
 		})
 	}
 	return rejection

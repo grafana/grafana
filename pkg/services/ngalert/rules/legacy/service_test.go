@@ -127,7 +127,7 @@ type rejectWithRuleUID struct{}
 func (rejectWithRuleUID) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, _ utils.ManagerProperties) error {
 	return &models.RuleRejection{
 		Message: "rejected",
-		Details: []models.RuleRejectionDetail{{Index: 0, RuleUID: rules[0].UID, Title: rules[0].Title}},
+		Details: []models.RuleRejectionDetail{{RuleUID: rules[0].UID, Title: rules[0].Title}},
 	}
 }
 

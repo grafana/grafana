@@ -14,7 +14,6 @@ import (
 
 func TestToAPIErrorRuleRejection(t *testing.T) {
 	detail := ngmodels.RuleRejectionDetail{
-		Index:         1,
 		RuleUID:       "uid",
 		Title:         "title",
 		Policy:        "team-a",
@@ -33,7 +32,6 @@ func TestToAPIErrorRuleRejection(t *testing.T) {
 	for _, cause := range causes {
 		require.Equal(t, CauseTypeRuleQualityPolicyViolation, cause.Type)
 		require.JSONEq(t, `{
-			"index": 1,
 			"ruleUID": "uid",
 			"title": "title",
 			"policy": "team-a",
