@@ -83,10 +83,13 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
   by the configured sources.
 - **A plugin backend serves only plugin groups, except from trusted sources.** `newPluginBackend`
   accepts only a `*.ext.grafana.app` group, so no local plugin, dev target or plugin deployment can
-  claim a core group. `buildPluginBackend(..., trusted=true)` serves any group, and only two callers
-  pass it: the operator-configured `core_url` source (`sourceCore`) and the in-process core apps built
-  from Grafana's own installers (`router.registerCoreAPIs`). Never make another source trusted without
-  the same operator or first-party control. The local plugin
+  claim a core group. `buildPluginBackend(..., trusted=true)` serves any group, and only three callers
+  pass it: the operator-configured `core_url` source (`sourceCore`), the in-process core apps built
+  from Grafana's own installers (`router.registerCoreAPIs`), and the custom APIs source
+  (`custom_apis.go`). That source builds `custom.grafana.app` from Grafana's own app, and each runtime
+  group from stored definitions under a name `manifests.Build` derives, which always ends in
+  `.x.grafana.app`, so no definition can claim another group. Never make another source trusted
+  without the same operator or first-party control. The local plugin
   loader also serves each app plugin's settings API under its plugin ID
   (`newPluginSettingsBackend`): the single `app` resource, always named `instance`. A plugin ID
   must be a DNS label with a hyphen, so it can never name a core or manifest group. The
@@ -125,6 +128,21 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
   last-known-good, and a group whose filter errors is hidden. With nothing configured
   (`visibilityScoped` false), every path keeps the precomputed documents and headers. Otherwise
   view-dependent responses get `Cache-Control: private`.
+- **A `CustomAPIs` group exists only in its own namespace** (`custom_api_serving.go`). Such groups
+  are found per request (`Backends`), never by reconcile, so they are not in the snapshot. A request
+  for one is served only when the requester's namespace is the group's (or `*`), the path names that
+  namespace (or none, for group and version discovery), and the view's namespace filter allows it;
+  Grafana admins get no exemption. Everything else gets `serveHidden`'s 404, before the namespace's
+  groups are read. A source may own a whole space of names: the custom APIs own every name ending in
+  `.x.grafana.app`, and one no group can have (`Namespace` returns true with no namespace) gets the
+  same 404, never the snapshot or the ST fallback. Root discovery lists them only for callers in their namespace, from their
+  `DiscoveryProvider` and `ManifestProvider`, without loading them. Their handlers are loaded on a
+  group's first request, replaced when its key changes, and retired when idle or past
+  `CustomAPILimits.MaxHandlers`, through the same drain-then-destroy rule. A handler serving a
+  request, a watch included, is never idle, and its idle time counts from the end of its last
+  request. Past `MaxHandlers`, handlers serving nothing go first; a busy one is retired only when
+  every handler is busy, since the limit bounds memory. Their OpenAPI documents
+  are sent private and never cached. Their requests are recorded under `MetricGroup()`.
 - **Outbound credentials (`rewriteOutbound`):** every proxy uses it. When the request carries a
   requester (middleware mode), Grafana has already consumed the caller's credentials: `Cookie`,
   `Authorization`, `X-Access-Token` and `X-Grafana-Id` are replaced by the requester's own tokens.
@@ -184,6 +202,9 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
 | Engine: reconcile loop (`Run`, `reconcile`, `publish`) | `reconcile.go` |
 | Authentication and the namespace check | `auth.go` |
 | Per-caller group visibility | `visibility.go` |
+| Groups that belong to one namespace each (`CustomAPIs`): dispatch, handler cache, root discovery | `custom_api_serving.go` |
+| The custom.grafana.app runtime groups, a `CustomAPIs` source | `custom_apis.go` |
+| `custom.grafana.app` itself, the definitions: its backend, RBAC check, in-process app client and storage reads | `custom_definitions.go` |
 | Root discovery (`/apis`, `/openapi/v3`) and the per-backend discovery cache | `discovery.go`, `discovery_handler.go`, `discovery_cache.go` |
 | OpenAPI serving and the per-group-version OpenAPI cache | `openapi_cache.go` |
 | App manifest discovery (`/apis/discovery`), its markdown and HTML index | `discovery_manifests.go`, `discovery_index.go`, `discovery_openapi.go`, `discovery_status.go` |
@@ -265,7 +286,7 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
 | `/apis/discovery/v1alpha2` | Synthesized `APIResourceList`: the cluster-scoped `manifests` resource, kind `apps.grafana.app/v1alpha2` `AppManifest`, verbs `get` and `list`. |
 | `/apis/discovery/v1alpha2/manifests` | Synthesized `AppManifestList` (`apps.grafana.app/v1alpha2`) of every served group with a manifest: the backend's own (`ManifestProvider`), or, as a fallback when it advertises none, the one compiled in for the group. |
 | `/apis/discovery/v1alpha2/manifests/{group}` | One group's `AppManifest`; 404 for a group without a manifest. |
-| `/apis/discovery/v1alpha2/status` | Never filtered by visibility: it lists every group to whoever can read it. Live status for debugging, Grafana admins only (403 for anyone else), plus access policies whose signed token carries the `discovery/status:get` permission (`statusReadPermission`; delegated permissions don't count), plus users with the Admin role where `[router] status_open_to_admin = true`, the default in a development environment, built per request (`no-store`): readiness, the reconcile loop (`reconciler`: phase, last run, counts), each served group's source, key, visibility (`internal` or `public`), breaker (state, counts, failures until it opens), plugin (when it serves one), caches and watches, plus source status, shadowed groups, the loader's own counters (`loaderCounter`, such as the ST fallback's stack lookup counts by result, `stackLookups`), and the groups whose backend keeps failing to load (`loadFailures`: key, failure count, since, next retry, and whether a last-known-good backend still serves). |
+| `/apis/discovery/v1alpha2/status` | Never filtered by visibility: it lists every group to whoever can read it. Live status for debugging, Grafana admins only (403 for anyone else), plus access policies whose signed token carries the `discovery/status:get` permission (`statusReadPermission`; delegated permissions don't count), plus users with the Admin role where `[router] status_open_to_admin = true`, the default in a development environment, built per request (`no-store`): the answering pod's name (`pod`, from `POD_NAME`, else the hostname), readiness, the reconcile loop (`reconciler`: phase, last run, counts), each served group's source, key, visibility (`internal` or `public`), breaker (state, counts, failures until it opens), plugin (when it serves one), caches and watches, plus source status, shadowed groups, the loader's own counters (`loaderCounter`, such as the ST fallback's stack lookup counts by result, `stackLookups`), and the groups whose backend keeps failing to load (`loadFailures`: key, failure count, since, next retry, and whether a last-known-good backend still serves). |
 | `/apis/discovery/v1alpha2/AGENTS.md` | Synthesized markdown index of every served group, for agents. |
 | `/openapi/v3/apis/discovery/v1alpha2` | Synthesized OpenAPI v3 document for the discovery group. |
 | `/apis/discovery/v1alpha2/AGENTS` | The same index rendered as a static HTML page for browsers, with a CSP that allows no scripts. Not in the OpenAPI document. |
@@ -461,6 +482,8 @@ supplies the routes, in both standalone and middleware mode. Like `[cloud_router
 | Key | Meaning |
 | --- | --- |
 | `internal_groups` | Exact group names, separated by commas or spaces, that only access policies see. Unset hides nothing. `discovery` fails startup. Likely to come from app manifests later. |
+| `custom_apis_enabled` | Serve the runtime groups `<name>.<namespace>.x.grafana.app` that `CustomAPI` and `CustomKind` objects declare (`custom_apis.go`). Default `false`. Served by the standalone router, over its unified storage client, and by Grafana in middleware mode. A Grafana that doesn't serve them still declares the definitions' roles, since the standalone router checks them through the AuthZ service. The same switch serves `custom.grafana.app` itself, the definitions, from the router: the embedded API server doesn't register it. Unified storage has no roles for the runtime groups, so the router checks access itself: the definitions by RBAC (`definitionsAuthorizedHandler`, with the manifest's `custom:reader` and `custom:writer` roles declared as fixed roles), and the runtime groups by basic role (`authorizeCustomAPI`: viewers read, editors write). Token-authenticated runtime requests must also pass the incoming token's delegated permission check for the RBAC action before the API servers call storage as the router's service identity, in the caller's namespace only, with the caller recorded as the acting user (`customAPIStore`). |
+| `custom_apis_ttl` | How long a namespace's runtime groups are cached before they are read again. Positive duration, default `30s`. |
 
 ## Settings (`[cloud_router]`)
 

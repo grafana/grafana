@@ -256,7 +256,9 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 	}
 	group := requestGroup(req.URL.Path, apiGroup)
 	metricGroup := group
-	if group != "" && !gr.KnownGroup(group) || group == "" && namesGroup(req.URL.Path) {
+	if label, ok := gr.customAPIMetricGroup(group); ok {
+		metricGroup = label
+	} else if group != "" && !gr.KnownGroup(group) || group == "" && namesGroup(req.URL.Path) {
 		metricGroup = unknownGroupLabel
 	}
 	route := func() string {
