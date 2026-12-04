@@ -15481,12 +15481,16 @@
     "gitlab": {
       "branch-required": "Branch is required",
       "permissions": {
-        "api": "API",
-        "api-read-write": "Read and write",
+        "code-download-push": "Download, Push",
+        "code-label": "Code",
+        "project-label": "Project",
+        "project-read": "Read",
         "repository-label": "Repository",
-        "repository-read-write": "Read and write",
-        "user-label": "User",
-        "user-read": "Read only"
+        "repository-read": "Read",
+        "webhook-label": "Webhook",
+        "webhook-manage": "Create, Read, Update, Delete",
+        "work-item-create": "Create",
+        "work-item-label": "Work Item"
       },
       "pr-workflow-description": "Allows users to choose whether to open a merge request when saving changes. If the repository does not allow direct changes to the main branch, a merge request may still be required.",
       "pr-workflow-label": "Enable merge request option when saving",
@@ -16097,7 +16101,8 @@
         "token-text": "Bitbucket API tokens"
       },
       "gitlab": {
-        "create-token-button": "Add new token",
+        "fine-grained-token-button": "Fine-grained token",
+        "include-project": "Under Group and project access, include the project you're connecting. Legacy, project, and group access tokens use the api, read_user, and write_repository scopes.",
         "token-text": "GitLab Personal Access Token"
       },
       "go-to": "Go to",
