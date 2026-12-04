@@ -116,14 +116,17 @@ func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions, fieldsAf
 	if opts.Predicate.Field != nil && !opts.Predicate.Field.Empty() {
 		requirements := opts.Predicate.Field.Requirements()
 		for _, r := range requirements {
+			// Kubernetes treats missing fields as empty. Index term queries cannot
+			// express that, so leave empty comparisons to the decoded predicate.
+			if r.Value == "" {
+				continue
+			}
 			if fieldsAfterDecode && r.Field != "metadata.name" && r.Field != "metadata.namespace" {
 				continue
 			}
-			requirement := &resourcepb.Requirement{Key: r.Field, Operator: string(r.Operator)}
-			if r.Value != "" {
-				requirement.Values = append(requirement.Values, r.Value)
-			}
-			req.Options.Fields = append(req.Options.Fields, requirement)
+			req.Options.Fields = append(req.Options.Fields, &resourcepb.Requirement{
+				Key: r.Field, Operator: string(r.Operator), Values: []string{r.Value},
+			})
 		}
 	}
 

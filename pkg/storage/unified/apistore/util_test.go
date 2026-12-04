@@ -259,3 +259,17 @@ func TestToListRequestFieldsAfterDecode(t *testing.T) {
 	require.Equal(t, []string{"metadata.name"}, keys(req), "only metadata fields reach storage")
 	require.Equal(t, selector, predicate.Field, "decoded objects are still matched on every field")
 }
+
+func TestToListRequestEmptyFieldValues(t *testing.T) {
+	for _, selector := range []string{"spec.foo=", "spec.foo==", "spec.foo!="} {
+		t.Run(selector, func(t *testing.T) {
+			field, err := fields.ParseSelector("metadata.name=a," + selector)
+			require.NoError(t, err)
+			opts := storage.ListOptions{Predicate: storage.SelectionPredicate{Label: labels.Everything(), Field: field}}
+			req, predicate, err := toListRequest(&resourcepb.ResourceKey{}, opts, false)
+			require.NoError(t, err)
+			require.Equal(t, []*resourcepb.Requirement{{Key: "metadata.name", Operator: "=", Values: []string{"a"}}}, req.Options.Fields)
+			require.Equal(t, field, predicate.Field, "empty comparisons must still be applied after decoding")
+		})
+	}
+}

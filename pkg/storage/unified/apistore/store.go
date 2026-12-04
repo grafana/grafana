@@ -738,7 +738,8 @@ func (s *Storage) GetList(ctx context.Context, key string, opts storage.ListOpti
 	}
 
 	var remainingItems *int64
-	if rsp.RemainingItemCount > 0 {
+	// Storage counts may include objects excluded by the decoded predicate.
+	if rsp.RemainingItemCount > 0 && predicate.Empty() {
 		remainingItems = &rsp.RemainingItemCount
 	}
 	if err := s.versioner.UpdateList(listObj, uint64(rsp.ResourceVersion), rsp.NextPageToken, remainingItems); err != nil {

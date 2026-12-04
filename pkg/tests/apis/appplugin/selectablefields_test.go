@@ -66,6 +66,7 @@ func TestIntegrationPluginManifestSelectableFields(t *testing.T) {
 		"thing-a": {"foo": "bar", "count": 1},
 		"thing-b": {"foo": "baz", "count": 2},
 		"thing-c": {"foo": "bar", "count": 2},
+		"thing-d": {"foo": ""},
 	} {
 		_, err := client.Create(ctx, newThing(name, spec), metav1.CreateOptions{})
 		require.NoError(t, err)
@@ -90,7 +91,14 @@ func TestIntegrationPluginManifestSelectableFields(t *testing.T) {
 	t.Run("lists return the objects that match", func(t *testing.T) {
 		for selector, want := range map[string][]string{
 			"spec.foo=bar":              {"thing-a", "thing-c"},
-			"spec.foo!=bar":             {"thing-b"},
+			"spec.foo!=bar":             {"thing-b", "thing-d"},
+			"spec.foo=":                 {"thing-d"},
+			"spec.foo==":                {"thing-d"},
+			"spec.foo!=":                {"thing-a", "thing-b", "thing-c"},
+			"spec.count=":               {"thing-d"},
+			"spec.count==":              {"thing-d"},
+			"spec.count!=":              {"thing-a", "thing-b", "thing-c"},
+			"spec.foo=,spec.count=":     {"thing-d"},
 			"spec.count=2":              {"thing-b", "thing-c"},
 			"spec.foo=bar,spec.count=2": {"thing-c"},
 			"spec.foo=none":             {},
@@ -132,23 +140,47 @@ func TestIntegrationPluginManifestSelectableFields(t *testing.T) {
 				_ = client.Delete(context.WithoutCancel(ctx), obj.name, metav1.DeleteOptions{})
 			})
 		}
-		timeout := time.After(30 * time.Second)
-		for {
-			select {
-			case event, ok := <-watcher.ResultChan():
-				require.True(t, ok, "watch closed before the matching object arrived")
-				require.NotEqual(t, watch.Error, event.Type, "watch error: %v", event.Object)
-				if event.Type == watch.Bookmark {
-					continue
+		expectEvent := func(name string, eventType watch.EventType) {
+			t.Helper()
+			timeout := time.After(30 * time.Second)
+			for {
+				select {
+				case event, ok := <-watcher.ResultChan():
+					require.True(t, ok, "watch closed before the matching object arrived")
+					require.NotEqual(t, watch.Error, event.Type, "watch error: %v", event.Object)
+					if event.Type == watch.Bookmark {
+						continue
+					}
+					object, ok := event.Object.(*unstructured.Unstructured)
+					require.True(t, ok, "unexpected %T in watch event", event.Object)
+					require.Equal(t, name, object.GetName(), "only the matching object is sent")
+					require.Equal(t, eventType, event.Type)
+					foo, _, err := unstructured.NestedString(object.Object, "spec", "foo")
+					require.NoError(t, err)
+					require.Equal(t, "watched", foo)
+					return
+				case <-timeout:
+					require.FailNow(t, "the matching object never arrived")
 				}
-				object, ok := event.Object.(*unstructured.Unstructured)
-				require.True(t, ok, "unexpected %T in watch event", event.Object)
-				require.Equal(t, "thing-watched", object.GetName(), "only the matching object is sent")
-				require.Equal(t, watch.Added, event.Type)
-				return
-			case <-timeout:
-				require.FailNow(t, "the matching object never arrived")
 			}
 		}
+		expectEvent("thing-watched", watch.Added)
+
+		obj, err := client.Get(ctx, "thing-skipped", metav1.GetOptions{})
+		require.NoError(t, err)
+		require.NoError(t, unstructured.SetNestedField(obj.Object, "watched", "spec", "foo"))
+		obj, err = client.Update(ctx, obj, metav1.UpdateOptions{})
+		require.NoError(t, err)
+		expectEvent("thing-skipped", watch.Added)
+
+		require.NoError(t, unstructured.SetNestedField(obj.Object, int64(3), "spec", "count"))
+		obj, err = client.Update(ctx, obj, metav1.UpdateOptions{})
+		require.NoError(t, err)
+		expectEvent("thing-skipped", watch.Modified)
+
+		require.NoError(t, unstructured.SetNestedField(obj.Object, "other", "spec", "foo"))
+		_, err = client.Update(ctx, obj, metav1.UpdateOptions{})
+		require.NoError(t, err)
+		expectEvent("thing-skipped", watch.Deleted)
 	})
 }
