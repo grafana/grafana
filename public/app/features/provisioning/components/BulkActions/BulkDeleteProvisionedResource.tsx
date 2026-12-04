@@ -9,9 +9,11 @@ import { extractErrorMessage } from 'app/api/utils';
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { AffectedFolderContents } from 'app/features/browse-dashboards/components/BrowseActions/AffectedFolderContents';
 import { collectSelectedItems, getSelectedUIDs } from 'app/features/browse-dashboards/utils/dashboards';
-import { RepoViewStatus } from 'app/features/provisioning/hooks/useGetResourceRepositoryView';
+import {
+  RepoViewStatus,
+  useGetResourceRepositoryView,
+} from 'app/features/provisioning/hooks/useGetResourceRepositoryView';
 
-import { useBulkActionRepository } from '../../hooks/useBulkActionRepository';
 import { useCommitMessageTemplate } from '../../hooks/useCommitMessageTemplate';
 import { getJobRef, useResourceJob } from '../../hooks/useResourceJob';
 import { type DeleteJobSpec } from '../../types/job';
@@ -27,6 +29,7 @@ import {
   type BulkActionFormData,
   type BulkActionProvisionResourceProps,
   getBulkActionInitialValues,
+  getRepositoryLookup,
   getSelectedResourceCountSummary,
 } from './utils';
 
@@ -171,14 +174,12 @@ function FormContent({
 export function BulkDeleteProvisionedResource({
   folderUid,
   selectedItems,
-  getRowRepository,
+  repositoryName,
   onDismiss,
   onJobCreated,
 }: BulkActionProvisionResourceProps) {
-  const { repository, isReadOnlyRepo, isMissingRepo, isLoading, status } = useBulkActionRepository(
-    folderUid,
-    selectedItems,
-    getRowRepository
+  const { repository, isReadOnlyRepo, isMissingRepo, isLoading, status } = useGetResourceRepositoryView(
+    getRepositoryLookup(folderUid, repositoryName)
   );
   const canPushToConfiguredBranch = getCanPushToConfiguredBranch(repository);
   const initialValues = getBulkActionInitialValues(repository, 'bulk-delete');

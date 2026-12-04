@@ -44,25 +44,6 @@ export function getIsReadOnlyRepo(repository: RepositoryView | undefined): boole
   return getIsReadOnlyWorkflows(repository.workflows);
 }
 
-/** The root provisioned folder (managed by ManagerKind.Repo) that holds the item: the item itself when it is that folder. */
-export function getItemRootProvisionedFolder(
-  item: DashboardViewItem,
-  rootItems: DashboardViewItem[],
-  childrenByParentUID: BrowseDashboardsState['childrenByParentUID']
-): DashboardViewItem | undefined {
-  if (isItemManagedByRepository(item) && !item.parentUID && item.kind === 'folder') {
-    return item;
-  }
-
-  for (const ancestor of ancestorsOf(item, rootItems, childrenByParentUID)) {
-    if (isItemManagedByRepository(ancestor) && !ancestor.parentUID) {
-      return ancestor;
-    }
-  }
-
-  return undefined;
-}
-
 /**
  * Finds the repository name for an item by traversing up the tree to find the root provisioned folder (managed by ManagerKind.Repo)
  * This should be an edge case where user have multiple provisioned folders and try to managing resources on root folder
@@ -73,5 +54,15 @@ export function getItemRepositoryUid(
   childrenByParentUID: BrowseDashboardsState['childrenByParentUID']
 ): string {
   // For root provisioned folders, the UID is the repository name
-  return getItemRootProvisionedFolder(item, rootItems, childrenByParentUID)?.uid ?? 'non_provisioned';
+  if (isItemManagedByRepository(item) && !item.parentUID && item.kind === 'folder') {
+    return item.uid;
+  }
+
+  for (const ancestor of ancestorsOf(item, rootItems, childrenByParentUID)) {
+    if (isItemManagedByRepository(ancestor) && !ancestor.parentUID) {
+      return ancestor.uid;
+    }
+  }
+
+  return 'non_provisioned';
 }

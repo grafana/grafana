@@ -17,7 +17,7 @@ jest.mock('app/features/provisioning/hooks/useSelectionProvisioningStatus', () =
 function MockBulkDrawer({
   selectedItems,
   folderUid,
-  getRowRepository,
+  repositoryName,
   onDismiss,
   onJobCreated,
 }: BulkActionProvisionResourceProps) {
@@ -26,7 +26,7 @@ function MockBulkDrawer({
       <span>
         {Object.values(selectedItems.dashboard).filter(Boolean).length} selected in {folderUid}
       </span>
-      <span>rows name {getRowRepository?.('dashboard', 'dash-1')}</span>
+      <span>repository {repositoryName}</span>
       <button onClick={onJobCreated}>Create job</button>
       <button onClick={onDismiss}>Cancel</button>
     </>
@@ -41,8 +41,8 @@ jest.mock('app/features/provisioning/components/BulkActions/BulkMoveProvisionedR
   BulkMoveProvisionedResource: (props: BulkActionProvisionResourceProps) => <MockBulkDrawer {...props} />,
 }));
 
-const NOT_PROVISIONED = { hasProvisioned: false, hasNonProvisioned: true, getRowRepository: () => undefined };
-const PROVISIONED = { hasProvisioned: true, hasNonProvisioned: false, getRowRepository: () => undefined };
+const NOT_PROVISIONED = { hasProvisioned: false, hasNonProvisioned: true, getRepositoryName: () => undefined };
+const PROVISIONED = { hasProvisioned: true, hasNonProvisioned: false, getRepositoryName: () => undefined };
 
 const mockUseSelectionProvisioningStatus = jest.mocked(useSelectionProvisioningStatus);
 
@@ -108,8 +108,8 @@ describe('browse-dashboards BrowseActions', () => {
       expect(screen.queryByText('1 selected in folder-a')).not.toBeInTheDocument();
     });
 
-    it.each(['Delete', 'Move'])('hands the %s drawer what the search rows named when it was opened', async (action) => {
-      mockUseSelectionProvisioningStatus.mockReturnValue({ ...PROVISIONED, getRowRepository: () => 'repo-a' });
+    it.each(['Delete', 'Move'])('hands the %s drawer the repository named when it was opened', async (action) => {
+      mockUseSelectionProvisioningStatus.mockReturnValue({ ...PROVISIONED, getRepositoryName: () => 'repo-a' });
       const { user, rerender } = setup();
 
       await user.click(screen.getByRole('button', { name: action }));
@@ -117,7 +117,7 @@ describe('browse-dashboards BrowseActions', () => {
       mockUseSelectionProvisioningStatus.mockReturnValue(PROVISIONED);
       rerender(<BrowseActions folderDTO={mockFolderDTO(1, { uid: 'folder-a' })} />);
 
-      expect(screen.getByText('rows name repo-a')).toBeInTheDocument();
+      expect(screen.getByText('repository repo-a')).toBeInTheDocument();
     });
   });
 });

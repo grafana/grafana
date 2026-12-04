@@ -7,10 +7,7 @@ import { Button, Drawer, Stack, Text } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
 import { BulkDeleteProvisionedResource } from 'app/features/provisioning/components/BulkActions/BulkDeleteProvisionedResource';
 import { BulkMoveProvisionedResource } from 'app/features/provisioning/components/BulkActions/BulkMoveProvisionedResource';
-import {
-  type GetRowRepository,
-  useSelectionProvisioningStatus,
-} from 'app/features/provisioning/hooks/useSelectionProvisioningStatus';
+import { useSelectionProvisioningStatus } from 'app/features/provisioning/hooks/useSelectionProvisioningStatus';
 import { isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
 import { useSearchStateManager } from 'app/features/search/state/SearchStateManager';
 import { ShowModalReactEvent } from 'app/types/events';
@@ -49,7 +46,8 @@ interface BulkAction {
   kind: 'delete' | 'move';
   selectedItems: BulkSelection;
   folderUid: string | undefined;
-  getRowRepository: GetRowRepository;
+  /** The one repository that manages every selected item, when there is one */
+  repositoryName: string | undefined;
 }
 
 export function BrowseActions({ folderDTO, children }: Props) {
@@ -65,7 +63,7 @@ export function BrowseActions({ folderDTO, children }: Props) {
   const [, stateManager] = useSearchStateManager();
   const provisioningEnabled = config.provisioningEnabled;
 
-  const { hasProvisioned, hasNonProvisioned, getRowRepository } = useSelectionProvisioningStatus(
+  const { hasProvisioned, hasNonProvisioned, getRepositoryName } = useSelectionProvisioningStatus(
     selectedItems,
     isItemManagedByRepository(folderDTO)
   );
@@ -120,7 +118,7 @@ export function BrowseActions({ folderDTO, children }: Props) {
 
     if (provisioningEnabled && hasProvisioned) {
       // Only provisioned items
-      setBulkAction({ kind: 'move', selectedItems, folderUid: folderDTO?.uid, getRowRepository });
+      setBulkAction({ kind: 'move', selectedItems, folderUid: folderDTO?.uid, repositoryName: getRepositoryName() });
       return;
     }
 
@@ -147,7 +145,7 @@ export function BrowseActions({ folderDTO, children }: Props) {
       );
     } else if (hasProvisioned && provisioningEnabled) {
       // Only provisioned items
-      setBulkAction({ kind: 'delete', selectedItems, folderUid: folderDTO?.uid, getRowRepository });
+      setBulkAction({ kind: 'delete', selectedItems, folderUid: folderDTO?.uid, repositoryName: getRepositoryName() });
     } else {
       // Only non-provisioned items
       appEvents.publish(
@@ -204,7 +202,7 @@ export function BrowseActions({ folderDTO, children }: Props) {
           <BulkDeleteProvisionedResource
             selectedItems={bulkAction.selectedItems}
             folderUid={bulkAction.folderUid || ''}
-            getRowRepository={bulkAction.getRowRepository}
+            repositoryName={bulkAction.repositoryName}
             onDismiss={closeBulkAction}
             onJobCreated={clearSelection}
           />
@@ -225,7 +223,7 @@ export function BrowseActions({ folderDTO, children }: Props) {
           <BulkMoveProvisionedResource
             selectedItems={bulkAction.selectedItems}
             folderUid={bulkAction.folderUid}
-            getRowRepository={bulkAction.getRowRepository}
+            repositoryName={bulkAction.repositoryName}
             onDismiss={closeBulkAction}
             onJobCreated={clearSelection}
           />
