@@ -1,7 +1,7 @@
 import { type DataSourceApi } from '@grafana/data';
 import { getDataSourceInstance } from '@grafana/runtime';
 
-import { knowledgeGraphScopeEnabled, ownedNamespaces } from '../ownedScope';
+import { ownedNamespaces, teamScopeOn } from '../ownedScope';
 
 import {
   fetchKubernetesLabelValues,
@@ -16,10 +16,10 @@ jest.mock('@grafana/runtime', () => ({
 }));
 
 // The Knowledge Graph lookup is a network call with tests of its own.
-jest.mock('../ownedScope', () => ({ knowledgeGraphScopeEnabled: jest.fn(), ownedNamespaces: jest.fn() }));
+jest.mock('../ownedScope', () => ({ teamScopeOn: jest.fn(), ownedNamespaces: jest.fn() }));
 
 const mockGetDataSourceInstance = jest.mocked(getDataSourceInstance);
-const mockScopeEnabled = jest.mocked(knowledgeGraphScopeEnabled);
+const mockTeamScopeOn = jest.mocked(teamScopeOn);
 const mockOwnedNamespaces = jest.mocked(ownedNamespaces);
 const getTagValues = jest.fn();
 
@@ -37,8 +37,8 @@ beforeEach(() => {
   mockGetDataSourceInstance.mockResolvedValue({ getTagValues } as unknown as DataSourceApi);
   mockOwnedNamespaces.mockReset();
   mockOwnedNamespaces.mockResolvedValue([]);
-  mockScopeEnabled.mockReset();
-  mockScopeEnabled.mockReturnValue(true);
+  mockTeamScopeOn.mockReset();
+  mockTeamScopeOn.mockResolvedValue(true);
 });
 
 describe('parseKubernetesFilter', () => {
@@ -131,14 +131,14 @@ describe('kubernetesScope', () => {
 });
 
 describe('kubernetesShown', () => {
-  it('shows the card to everyone while the Knowledge Graph scope is off', async () => {
-    mockScopeEnabled.mockReturnValue(false);
+  it('shows the card to everyone where the homepage does not keep to teams', async () => {
+    mockTeamScopeOn.mockResolvedValue(false);
 
     await expect(kubernetesShown()()).resolves.toBe(true);
     expect(mockOwnedNamespaces).not.toHaveBeenCalled();
   });
 
-  it('shows it only to owners of a namespace while the scope is on', async () => {
+  it('shows it only to owners of a namespace where the homepage keeps to teams', async () => {
     mockOwnedNamespaces.mockImplementation(async (team) => (team === 'loki-team' ? ['loki-dev'] : []));
 
     await expect(kubernetesShown()()).resolves.toBe(false);

@@ -4,7 +4,6 @@ import {
   type RecommendationsShown,
   type ClearHistoryClicked,
   type CtaClicked,
-  type OwnedScopeResolved,
   type RecentActivityFilterChanged,
   type RecentActivityShown,
   type SolutionFilterChanged,
@@ -36,14 +35,8 @@ export const recentActivityFilterChanged = createHomepageEvent<RecentActivityFil
  */
 export const ctaClicked = createHomepageEvent<CtaClicked>('cta_clicked');
 
-/** Fired when the user saves, clears or restores the default of a solution card's scope in its filter dialog. */
+/** Fired when the user saves or clears a solution card's scope in its filter dialog. */
 export const solutionFilterChanged = createHomepageEvent<SolutionFilterChanged>('solution_filter_changed');
 
 /** Fired once per homepage mount, when the shell paints. */
 export const homepageViewed = createHomepageEvent('viewed');
-
-/**
- * Fired each time the Knowledge Graph lookup of what the user's teams own settles. Homepage sections
- * share one lookup per cache window, so a view inside that window reports none.
- */
-export const ownedScopeResolved = createHomepageEvent<OwnedScopeResolved>('owned_scope_resolved');

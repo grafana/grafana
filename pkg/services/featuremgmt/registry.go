@@ -3224,15 +3224,6 @@ var (
 			Expression:   "false",
 		},
 		{
-			Name:         "grafana.homepageKnowledgeGraphScope",
-			Description:  "Scopes the homepage firing alerts and Kubernetes card to the namespaces the user's teams own in the Knowledge Graph, until the user picks a scope of their own",
-			Stage:        FeatureStageExperimental,
-			Owner:        grafanaFrontendNavigation,
-			HideFromDocs: true,
-			Generate:     Generate{React: true},
-			Expression:   "false",
-		},
-		{
 			Name:            "kubernetesReporting",
 			Description:     "Add support for Kubernetes reporting new APIs",
 			Stage:           FeatureStageExperimental,

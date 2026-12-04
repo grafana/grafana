@@ -4,16 +4,8 @@ import { type DataSourceInstanceListItem } from '@grafana/data';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { contextSrv } from 'app/core/services/context_srv';
 
-import { ownedScopeResolved } from './analytics/main';
-import { type OwnedScopeResolved } from './analytics/types';
 import { GRAPH_WINDOW_MS, knowledgeGraphDatasource, postToKnowledgeGraph } from './solutions/knowledgeGraphData';
-import {
-  createTtlCachedPromise,
-  DeadlineError,
-  PROBE_TTL_MS,
-  type TtlCachedPromise,
-  withDeadline,
-} from './solutions/probeUtils';
+import { createTtlCachedPromise, PROBE_TTL_MS, type TtlCachedPromise, withDeadline } from './solutions/probeUtils';
 
 // The Cypher endpoint gives up after 2s, and the alerts list waits on this lookup.
 const OWNED_SCOPE_TIMEOUT_MS = 2000;
@@ -98,40 +90,35 @@ function ownersFor(team: string): FromOwners | null {
   return email === '' ? null : fromTeamsOf(email);
 }
 
-/** What one lookup found, and how it settled. */
+/** What one lookup found, and whether the graph answered it. */
 interface OwnedLookup {
-  state: OwnedScopeResolved['state'];
+  read: boolean;
   namespaces: string[];
 }
 
-// One lookup, reported as it settles. Never rejects: a failed lookup owns nothing.
-async function resolveOwnedNamespaces(team: string): Promise<OwnedLookup> {
-  const startedAt = Date.now();
-  const settle = (state: OwnedScopeResolved['state'], namespaces: string[] = []): OwnedLookup => {
-    // A count and a duration only: the names are customer data.
-    ownedScopeResolved({ state, namespace_count: namespaces.length, duration_ms: Date.now() - startedAt });
-    return { state, namespaces };
-  };
+const NOT_READ: OwnedLookup = { read: false, namespaces: [] };
 
+// One lookup. Never rejects: a failed lookup owns nothing.
+async function resolveOwnedNamespaces(team: string): Promise<OwnedLookup> {
   try {
     const owners = ownersFor(team);
     const datasource = await knowledgeGraphDatasource();
     if (!datasource || !owners) {
-      return settle('unavailable');
+      return NOT_READ;
     }
 
     const rows = await queryGraph(
       datasource,
       owners('-[:OWNS]->(ns:Namespace)') +
         `RETURN DISTINCT ns.name AS namespace ORDER BY namespace LIMIT ${MAX_OWNED_NAMESPACES}`,
-      startedAt
+      Date.now()
     );
     const namespaces = rows.flatMap(([namespace]) =>
       typeof namespace === 'string' && namespace !== '' ? [namespace] : []
     );
-    return settle(namespaces.length > 0 ? 'owned' : 'empty', namespaces);
-  } catch (error) {
-    return settle(error instanceof DeadlineError ? 'timeout' : 'error');
+    return { read: true, namespaces };
+  } catch {
+    return NOT_READ;
   }
 }
 
@@ -249,27 +236,47 @@ async function resolveOwnerTeams(): Promise<OwnerTeam[]> {
 
 const ownerTeamList = createTtlCachedPromise(resolveOwnerTeams, PROBE_TTL_MS);
 
-/** Whether the homepage scopes itself with the Knowledge Graph for the signed-in user. */
-export function knowledgeGraphScopeEnabled(): boolean {
-  const flags = getFeatureFlagClient();
-  // Read per call, not cached: a value read before the flags loaded must not stick for a TTL window.
-  return (
-    flags.getBooleanValue(FlagKeys.GrafanaHomepageKnowledgeGraphScope, false) &&
-    // The Knowledge Graph datasource does not serve multi-tenant stacks yet.
-    !flags.getBooleanValue(FlagKeys.GrafanaMultiTenantHomepage, false) &&
-    contextSrv.isSignedIn
-  );
+// Whether the Knowledge Graph may be asked about the viewer at all: its datasource does not serve
+// multi-tenant stacks yet.
+function graphLookupsAllowed(): boolean {
+  return contextSrv.isSignedIn && !getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaMultiTenantHomepage, false);
+}
+
+// Whether the stack has a Knowledge Graph, once that has been read. Kept for readers that cannot
+// wait on a promise: a section that mounts again finds the answer on its first render.
+let graphOnStack: boolean | undefined;
+
+const graphPresence = createTtlCachedPromise(async () => {
+  try {
+    graphOnStack = (await knowledgeGraphDatasource()) !== null;
+  } catch {
+    graphOnStack = false;
+  }
+  return graphOnStack;
+}, PROBE_TTL_MS);
+
+/**
+ * Whether the homepage keeps to what the viewer's teams own: for a signed-in user, on a stack with
+ * a Knowledge Graph to say what that is. Never rejects.
+ */
+export async function teamScopeOn(): Promise<boolean> {
+  return graphLookupsAllowed() && (await graphPresence.get());
+}
+
+/** What {@link teamScopeOn} resolves to, as far as it is known without waiting; undefined until then. */
+export function teamScopeNow(): boolean | undefined {
+  return graphLookupsAllowed() ? graphOnStack : false;
 }
 
 /**
  * The Kubernetes namespaces the Knowledge Graph says the owners own, sorted. The owners are
  * `team`, the team the homepage is viewed as, or for '' the teams of the signed-in user: the same
  * goes for every lookup here. Every homepage section shares one lookup per team and TTL window.
- * Empty while the Knowledge Graph scope is off, and when the lookup finds none or fails. Never
+ * Empty on a stack without a Knowledge Graph, and when the lookup finds none or fails. Never
  * rejects.
  */
 export function ownedNamespaces(team = ''): Promise<string[]> {
-  return knowledgeGraphScopeEnabled()
+  return graphLookupsAllowed()
     ? lookupsFor(team)
         .namespaces.get()
         .then(({ namespaces }) => namespaces)
@@ -277,24 +284,19 @@ export function ownedNamespaces(team = ''): Promise<string[]> {
 }
 
 /**
- * Whether the Knowledge Graph answered what the owners own. False while its scope is off, and
- * when it could not be asked or failed: an empty answer then says nothing about the owners.
- * Never rejects.
+ * Whether the Knowledge Graph answered what the owners own. False when it could not be asked or
+ * failed: an empty answer then says nothing about the owners. Never rejects.
  */
 export async function ownershipRead(team = ''): Promise<boolean> {
-  if (!knowledgeGraphScopeEnabled()) {
-    return false;
-  }
-  const { state } = await lookupsFor(team).namespaces.get();
-  return state === 'owned' || state === 'empty';
+  return graphLookupsAllowed() && (await lookupsFor(team).namespaces.get()).read;
 }
 
 /**
  * How many entities of each type the Knowledge Graph says the owners own, keyed by entity type.
- * Empty while the Knowledge Graph scope is off or the lookup finds none. Never rejects.
+ * Empty on a stack without a Knowledge Graph or when the lookup finds none. Never rejects.
  */
 export function ownedEntityCounts(team = ''): Promise<Record<string, number>> {
-  return knowledgeGraphScopeEnabled()
+  return graphLookupsAllowed()
     ? afterNamespaces(lookupsFor(team), (lookups) => lookups.entityCounts)
     : Promise.resolve({});
 }
@@ -302,25 +304,26 @@ export function ownedEntityCounts(team = ''): Promise<Record<string, number>> {
 /**
  * The names the owners go by, in every form the Knowledge Graph holds: a Grafana team's title, a
  * group's name and its display name. A team viewed by name always goes by that name too. Empty
- * while the Knowledge Graph scope is off, or when the lookup for the user's teams finds none.
- * Never rejects.
+ * when the lookup for the user's teams finds none. Never rejects.
  */
 export function ownTeamNames(team = ''): Promise<string[]> {
-  return knowledgeGraphScopeEnabled()
+  return graphLookupsAllowed()
     ? afterNamespaces(lookupsFor(team), (lookups) => lookups.teamNames)
     : Promise.resolve([]);
 }
 
 /**
- * The teams the homepage can be viewed as, by name. Empty while the Knowledge Graph scope is off
- * or the stack has no Knowledge Graph. Rejects when the graph cannot be read.
+ * The teams the homepage can be viewed as, by name. Empty on a stack without a Knowledge Graph.
+ * Rejects when the graph cannot be read.
  */
 export function ownerTeams(): Promise<OwnerTeam[]> {
-  return knowledgeGraphScopeEnabled() ? ownerTeamList.get() : Promise.resolve([]);
+  return graphLookupsAllowed() ? ownerTeamList.get() : Promise.resolve([]);
 }
 
 // Reset the cached lookups (test seam).
 export function resetOwnedScope(): void {
   lookupsByTeam.clear();
   ownerTeamList.reset();
+  graphPresence.reset();
+  graphOnStack = undefined;
 }

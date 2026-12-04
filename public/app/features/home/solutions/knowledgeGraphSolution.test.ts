@@ -1,9 +1,7 @@
 import { http, HttpResponse } from 'msw';
 
 import { getDataSourceInstance, getDataSourceInstanceList, setBackendSrv } from '@grafana/runtime';
-import { FlagKeys } from '@grafana/runtime/internal';
 import server, { setupMockServer } from '@grafana/test-utils/server';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 
@@ -28,8 +26,6 @@ jest.mock('@grafana/runtime', () => ({
   getDataSourceInstanceList: jest.fn(),
   getDefaultDataSourceInstanceListItem: jest.fn(),
 }));
-
-jest.mock('../analytics/main', () => ({ ownedScopeResolved: jest.fn() }));
 
 jest.mock('./pluginPages', () => ({
   ...jest.requireActual('./pluginPages'),
@@ -81,7 +77,6 @@ function cards(team?: string) {
 beforeEach(() => {
   window.localStorage.clear();
   resetOwnedScope();
-  setTestFlags({ [FlagKeys.GrafanaHomepageKnowledgeGraphScope]: true });
   jest.mocked(getDataSourceInstanceList).mockResolvedValue([knowledgeGraphDatasource]);
   jest.mocked(getDataSourceInstance).mockImplementation(knowledgeGraphInstance);
   jest.replaceProperty(contextSrv, 'isSignedIn', true);
@@ -93,7 +88,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  setTestFlags({});
   jest.restoreAllMocks();
 });
 

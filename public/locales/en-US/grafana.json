@@ -11945,7 +11945,6 @@
       "incident-tab-label": "Incidents",
       "on-call-now": "On call now",
       "on-call-tab-label": "My on-call schedules",
-      "service-problems-tab-label": "Service problems",
       "team-filter-your-teams": "Your teams",
       "title": "Alerts & incidents",
       "title-alerts": "Alerts",
@@ -11996,7 +11995,9 @@
     "incidents-card": {
       "declare": "Declare an incident",
       "empty": "All quiet! No active incidents.",
+      "empty-nothing-owned": "No incidents are traced to your teams. An incident shows here once its team or team_name label names a team of yours.",
       "empty-selected-team": "All quiet! No active incidents for {{team}}.",
+      "empty-teams": "All quiet! No active incidents for your teams.",
       "error-title": "Could not load active incidents",
       "view-all": "View all incidents"
     },
@@ -12231,14 +12232,6 @@
         "title": "See your app the way your users do"
       },
       "title": "Recommendations for your stack"
-    },
-    "service-problems-card": {
-      "empty": "All clear! No service in your teams' namespaces had a failure, error or saturation insight in the last hour.",
-      "error-title": "Could not load service problems",
-      "severity-critical": "Critical",
-      "severity-info": "Info",
-      "severity-unknown": "Unknown",
-      "severity-warning": "Warning"
     },
     "solutions": {
       "application-observability": {

@@ -22,6 +22,7 @@ import HomePage from './HomePage';
 import { homepageViewed } from './analytics/main';
 import { stubDatasource, stubSolution } from './solutions/test-utils';
 import { useHomepageSolutions } from './useHomepageSolutions';
+import { useTeamScope } from './useTeamScope';
 
 jest.mock('app/features/alerting/unified/hooks/usePluginBridge', () => ({
   ...jest.requireActual('app/features/alerting/unified/hooks/usePluginBridge'),
@@ -41,6 +42,11 @@ jest.mock('./useHomepageSolutions', () => ({
   useHomepageSolutions: jest.fn(),
 }));
 
+jest.mock('./useTeamScope', () => ({
+  ...jest.requireActual('./useTeamScope'),
+  useTeamScope: jest.fn(),
+}));
+
 setBackendSrv(backendSrv);
 setupMockServer();
 
@@ -52,6 +58,7 @@ beforeEach(() => {
   jest
     .mocked(useHomepageSolutions)
     .mockImplementation(jest.requireActual('./useHomepageSolutions').useHomepageSolutions);
+  jest.mocked(useTeamScope).mockImplementation(jest.requireActual('./useTeamScope').useTeamScope);
   setPluginComponentsHook(() => ({ components: [], isLoading: false }));
   mockUsePluginBridge.mockReturnValue({ installed: false, loading: false });
 
@@ -423,7 +430,7 @@ describe('HomePage', () => {
   });
 
   it("keeps the solutions that report the whole stack out of an overview that holds only what the viewer's teams own", async () => {
-    setTestFlags({ 'grafana.homepageKnowledgeGraphScope': true });
+    jest.mocked(useTeamScope).mockReturnValue(true);
     const live = (id: 'kubernetes' | 'metrics', title: string) =>
       stubSolution(id, { title, signal: async () => 'active', datasource: async () => stubDatasource });
     jest.mocked(useHomepageSolutions).mockReturnValue({

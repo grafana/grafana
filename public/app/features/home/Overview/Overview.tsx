@@ -40,6 +40,8 @@ interface OverviewProps {
    * set up, and says why when it has no card to show.
    */
   ownedOnly?: boolean;
+  /** Whether what the Overview holds is still being decided. Its cards then wait, as skeletons. */
+  pending?: boolean;
 }
 
 // Why an owned-only Overview has no card: nothing traces to the viewer's teams, or the Knowledge
@@ -58,8 +60,8 @@ function useNothingOwnedMessage(ownedOnly: boolean): string {
       );
 }
 
-export function Overview({ solutions, ownedOnly = false }: OverviewProps) {
-  const { cards, pendingCount } = useOverviewPlacement(solutions, !ownedOnly);
+export function Overview({ solutions, ownedOnly = false, pending = false }: OverviewProps) {
+  const { cards, pendingCount } = useOverviewPlacement(solutions, !ownedOnly, pending);
   const theme = useTheme2();
   const styles = useStyles2(getStyles);
   const guides = useGuides();

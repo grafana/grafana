@@ -3,7 +3,7 @@ import * as z from 'zod/mini';
 import { type DataSourceInstanceListItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 
-import { knowledgeGraphScopeEnabled, ownedNamespaces } from '../ownedScope';
+import { ownedNamespaces, teamScopeOn } from '../ownedScope';
 
 import { hasSelection, type KubernetesScope } from './kubernetesData';
 import { fetchLabelValues } from './promQuery';
@@ -33,10 +33,10 @@ export async function ownedKubernetesScope(team = ''): Promise<KubernetesScope |
 }
 
 /**
- * The scope the card applies on a datasource. With the Knowledge Graph scope on, the card stays
- * within the namespaces `team` owns (the signed-in user's teams for ''): all of them while no
- * filter applies, and a stored filter narrowed to them. A namespace the filter names outside
- * them is dropped, and a filter left with none keeps them all. With the scope off there is
+ * The scope the card applies on a datasource. Where the Knowledge Graph says `team` owns
+ * namespaces (the signed-in user's teams for ''), the card stays within them: all of them while
+ * no filter applies, and a stored filter narrowed to them. A namespace the filter names outside
+ * them is dropped, and a filter left with none keeps them all. With no owned namespace there is
  * nothing to stay within: a stored filter applies on the datasource it was saved for, and the
  * card shows the whole fleet otherwise.
  */
@@ -61,11 +61,11 @@ export function kubernetesScope(
 }
 
 /**
- * Whether the card shows at all. With the Knowledge Graph scope on, only to owners of a
- * namespace: the homepage then shows nothing that no team of the viewer owns.
+ * Whether the card shows at all. While the homepage keeps to teams, only to owners of a
+ * namespace: it then shows nothing that no team of the viewer owns.
  */
 export function kubernetesShown(team = ''): () => Promise<boolean> {
-  return async () => !knowledgeGraphScopeEnabled() || (await ownedNamespaces(team)).length > 0;
+  return async () => !(await teamScopeOn()) || (await ownedNamespaces(team)).length > 0;
 }
 
 /** Human summary for tooltips: non-empty parts joined with ' · '. */

@@ -67,6 +67,29 @@ describe('RecommendationExisting', () => {
     expect(logsDatasource).not.toHaveBeenCalled();
   });
 
+  it('passes over a solution the stack has data for but the viewer has none of', async () => {
+    const kubernetes = solution('kubernetes', { status: 'active', data: null, title: 'Kubernetes Monitoring' });
+    const metrics = solution('metrics', { status: 'active', data: stubDatasource, title: 'Metrics' });
+
+    render(<RecommendationExisting solutions={[kubernetes, metrics]} />);
+
+    expect(await screen.findByRole('heading', { name: 'Metrics' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Kubernetes Monitoring' })).not.toBeInTheDocument();
+  });
+
+  it("renders nothing, and claims nothing about the stack, when kept to the viewer's teams with none of its data theirs", async () => {
+    const selection = jest.fn();
+    const kubernetes = solution('kubernetes', { status: 'active', data: null, title: 'Kubernetes Monitoring' });
+
+    render(<RecommendationExisting solutions={[kubernetes]} onSelectionChange={selection} ownedOnly />);
+
+    // Settled with no solution: the recommendations beside it fall back to their own order.
+    await waitFor(() => expect(selection).toHaveBeenLastCalledWith(null));
+    expect(screen.queryByTestId('recommendation-existing-skeleton')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.queryByText("We couldn't confirm your data")).not.toBeInTheDocument();
+  });
+
   it('lists only live solutions and lets the user switch between them', async () => {
     const kubernetes = solution('kubernetes', {
       status: 'active',

@@ -70,16 +70,6 @@ export interface SolutionFilterChanged extends EventProperty {
   customized: string;
 }
 
-/** One Knowledge Graph lookup of what the user's teams own, reported as it settles while that scope is on. */
-export interface OwnedScopeResolved extends EventProperty {
-  /** `owned` when the graph returned namespaces; otherwise why it returned none. */
-  state: 'owned' | 'empty' | 'unavailable' | 'timeout' | 'error';
-  /** Owned namespaces returned. A count only: the names are customer data and are never reported. */
-  namespace_count: number;
-  /** How long the lookup took, in milliseconds. */
-  duration_ms: number;
-}
-
 interface CtaClickedBase extends EventProperty {
   /** Which homepage widget fired the CTA. */
   surface: string;

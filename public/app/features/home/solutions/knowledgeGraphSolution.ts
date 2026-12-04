@@ -10,10 +10,6 @@ import {
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import {
-  useFlagGrafanaHomepageKnowledgeGraphScope,
-  useFlagGrafanaMultiTenantHomepage,
-} from '@grafana/runtime/internal';
-import {
   APP_OBSERVABILITY_APP_ID,
   DATABASE_OBSERVABILITY_APP_ID,
   SERVICECENTER_APP_ID,
@@ -22,6 +18,7 @@ import {
 
 import { ownedEntityCounts, ownedNamespaces, ownTeamNames } from '../ownedScope';
 import { teamLabelRegex, tolerantTeamsPattern } from '../teamLabel';
+import { useTeamScope } from '../useTeamScope';
 import { useViewedTeam } from '../useViewedTeam';
 
 import { type EntityCount, type EntityCounts, fetchEntityCounts, knowledgeGraphDatasource } from './knowledgeGraphData';
@@ -336,14 +333,11 @@ function serviceCenterSolution(
 const NO_CARDS: Array<Solution<KnowledgeGraphCardId>> = [];
 
 /**
- * The Knowledge Graph cards while the graph scope is on, for the team the homepage is viewed as;
- * a stable empty list otherwise.
+ * The Knowledge Graph cards while the homepage keeps to teams, for the team it is viewed as; a
+ * stable empty list otherwise.
  */
 export function useKnowledgeGraphSolutions(): Array<Solution<KnowledgeGraphCardId>> {
-  const scopeOn = useFlagGrafanaHomepageKnowledgeGraphScope();
-  // The Knowledge Graph datasource does not serve multi-tenant stacks yet.
-  const multiTenant = useFlagGrafanaMultiTenantHomepage();
-  const enabled = scopeOn && !multiTenant;
+  const enabled = useTeamScope() === true;
   const viewedTeam = useViewedTeam();
   return useMemo(() => (enabled ? knowledgeGraphSolutions(viewedTeam) : NO_CARDS), [enabled, viewedTeam]);
 }

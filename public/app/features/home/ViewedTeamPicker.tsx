@@ -3,7 +3,8 @@ import { useCallback, useMemo } from 'react';
 import { t } from '@grafana/i18n';
 import { Combobox, type ComboboxOption } from '@grafana/ui';
 
-import { knowledgeGraphScopeEnabled, ownerTeams } from './ownedScope';
+import { ownerTeams } from './ownedScope';
+import { useTeamScope } from './useTeamScope';
 import { useViewedTeam, viewHomepageAs } from './useViewedTeam';
 
 // '' views the homepage as the signed-in user's own teams, so an option's value is the team to view.
@@ -14,9 +15,10 @@ const getYourTeamsOption = (): ComboboxOption<string> => ({
 
 /**
  * Picks the team the homepage is viewed as, among the teams the Knowledge Graph says own
- * something. Renders nothing while the Knowledge Graph scope is off.
+ * something. Renders nothing unless the homepage keeps to teams.
  */
 export function ViewedTeamPicker() {
+  const teamScope = useTeamScope();
   const team = useViewedTeam();
 
   // An async Combobox takes the whole option to show a label, and a new object on every render
@@ -34,7 +36,7 @@ export function ViewedTeamPicker() {
     return input ? matching : [getYourTeamsOption(), ...matching];
   }, []);
 
-  if (!knowledgeGraphScopeEnabled()) {
+  if (!teamScope) {
     return null;
   }
 

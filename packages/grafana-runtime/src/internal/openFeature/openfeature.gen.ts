@@ -246,8 +246,6 @@ export const FlagKeys = {
   GrafanaFolderPickerSearchFullPath: "grafana.folderPickerSearchFullPath",
   /** Adds an experimental Protomaps vector basemap to the geomap panel */
   GrafanaGeomapProtomapsBasemap: "grafana.geomapProtomapsBasemap",
-  /** Scopes the homepage firing alerts and Kubernetes card to the namespaces the user's teams own in the Knowledge Graph, until the user picks a scope of their own */
-  GrafanaHomepageKnowledgeGraphScope: "grafana.homepageKnowledgeGraphScope",
   /** Enables usage of the new annotations API client */
   GrafanaKubernetesAnnotationsClient: "grafana.kubernetesAnnotationsClient",
   /** Enables log level inference from log line contents when level is not defined as a field or a label */
@@ -1730,17 +1728,6 @@ export const useFlagGrafanaFolderPickerSearchFullPath = (options?: ReactFlagEval
  */
 export const useFlagGrafanaGeomapProtomapsBasemap = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.geomapProtomapsBasemap", false, options).value;
-};
-
-/**
- * Scopes the homepage firing alerts and Kubernetes card to the namespaces the user's teams own in the Knowledge Graph, until the user picks a scope of their own
- *
- * **Details:**
- * - flag key: `grafana.homepageKnowledgeGraphScope`
- * - default value: `false`
- */
-export const useFlagGrafanaHomepageKnowledgeGraphScope = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.homepageKnowledgeGraphScope", false, options).value;
 };
 
 /**

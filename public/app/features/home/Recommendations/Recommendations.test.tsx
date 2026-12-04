@@ -304,6 +304,17 @@ describe('Recommendations', () => {
     expect(logsDatasource).not.toHaveBeenCalled();
   });
 
+  it("shows the recommendations on their own when kept to the viewer's teams and none of the stack's data is theirs", async () => {
+    // The stack has Kubernetes data, so its signals still pick the card; the viewer's teams own none of it.
+    const kubernetes = solution('kubernetes', 'active', null, { title: 'Kubernetes Monitoring' });
+
+    render(<Recommendations solutions={homepageSolutions(KUBERNETES_STATE, [kubernetes])} ownedOnly />);
+
+    expect(visibleRecommendationTitle(await carouselRegion())).toBe('Trace requests across services');
+    expect(screen.queryByRole('heading', { name: 'Kubernetes Monitoring' })).not.toBeInTheDocument();
+    expect(screen.queryByText("We couldn't confirm your data")).not.toBeInTheDocument();
+  });
+
   it('does not start selection while initially collapsed, then starts it on expansion', async () => {
     window.localStorage.setItem('grafana.home.recommendations.collapsed', 'true');
     const signals = jest.fn(async () => DEFAULT_STATE);

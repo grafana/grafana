@@ -15,23 +15,36 @@ interface RecommendationExistingProps {
   onSelectionChange?: (id: SolutionId | null | undefined) => void;
   /** Order used after filtering to solutions with data; signals decide the no-data copy. */
   solutions: Solution[];
+  /**
+   * Whether `solutions` holds only what traces to the viewer's teams. With none of it to show the
+   * card renders nothing: what the stack holds is then none of theirs, and no claim about the
+   * stack's data fits.
+   */
+  ownedOnly?: boolean;
 }
 
-export function RecommendationExisting({ onSelectionChange, solutions }: RecommendationExistingProps) {
+export function RecommendationExisting({
+  onSelectionChange,
+  solutions,
+  ownedOnly = false,
+}: RecommendationExistingProps) {
   const [selectedId, setSelectedId] = useState<SolutionId>();
   // Wait only for the facts that choose this card and its no-data copy.
   const resolved = useAsync(
     async () =>
       Promise.all(
-        solutions.map(async (solution) => ({
-          solution,
-          signal: await solution.signal().catch(() => 'unknown' as const),
-        }))
+        solutions.map(async (solution) => {
+          const signal = await solution.signal().catch(() => 'unknown' as const);
+          // A solution the stack has data for may hold none for this viewer. Only an active one is
+          // asked: an inactive solution's datasource must not hold the card back.
+          const shown = signal === 'active' && (await solution.datasource().catch(() => null)) !== null;
+          return { solution, signal, shown };
+        })
       ),
     [solutions]
   );
   const loading = resolved.value === undefined;
-  const existing = (resolved.value ?? []).filter(({ signal }) => signal === 'active').map(({ solution }) => solution);
+  const existing = (resolved.value ?? []).filter(({ shown }) => shown).map(({ solution }) => solution);
 
   // The effective selection (explicit pick ?? default) is computed before the early returns so
   // the report effect runs unconditionally (Rules of Hooks). While loading it reports undefined
@@ -50,6 +63,9 @@ export function RecommendationExisting({ onSelectionChange, solutions }: Recomme
   }
 
   if (!selected) {
+    if (ownedOnly) {
+      return null;
+    }
     // NoDataCard's hard claim is only true when every core signal settled inactive. Anything
     // inconclusive gets neutral copy so the card never overclaims.
     const core: SignalStatus[] = (resolved.value ?? []).map(({ signal }) => signal);

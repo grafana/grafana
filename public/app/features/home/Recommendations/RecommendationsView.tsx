@@ -26,6 +26,11 @@ interface RecommendationsViewProps {
   collapsed: boolean;
   setCollapsed: (collapsed: boolean) => void;
   solutions: Solution[];
+  /**
+   * Whether `solutions` holds only what traces to the viewer's teams. With none of it to show,
+   * the recommendations stand alone.
+   */
+  ownedOnly: boolean;
 }
 
 export function RecommendationsView({
@@ -35,6 +40,7 @@ export function RecommendationsView({
   collapsed,
   setCollapsed,
   solutions,
+  ownedOnly,
 }: RecommendationsViewProps) {
   const styles = useStyles2(getStyles);
 
@@ -56,6 +62,8 @@ export function RecommendationsView({
   const [activeSolution, setActiveSolution] = useState<SolutionId | null>();
   const selectionPending = activeSolution === undefined;
   const items = activeSolution != null ? recommendationsBySolution[activeSolution] : recommendations;
+  // None of the stack's data is the viewer's teams': no solution sits beside the recommendations.
+  const alone = ownedOnly && activeSolution === null;
 
   // A solution switch restarts the carousel; layout effect so the reset lands in the same
   // pre-paint pass as the selection commit and the new order never flashes at the old index.
@@ -136,9 +144,13 @@ export function RecommendationsView({
 
       {cardsMounted && (
         <div className={styles.cards} hidden={collapsed}>
-          <HomeGrid columns={hasRecommendations ? 2 : 1} gap={0}>
-            <div className={styles.card}>
-              <RecommendationExisting onSelectionChange={setActiveSolution} solutions={solutions} />
+          <HomeGrid columns={hasRecommendations && !alone ? 2 : 1} gap={0}>
+            <div className={cx(styles.card, alone && styles.gone)}>
+              <RecommendationExisting
+                onSelectionChange={setActiveSolution}
+                solutions={solutions}
+                ownedOnly={ownedOnly}
+              />
 
               {hasRecommendations && (
                 <div className={styles.arrow}>
@@ -312,6 +324,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
     padding: theme.spacing(3, 4),
     position: 'relative',
     minWidth: 0,
+  }),
+  // Out of sight, not unmounted: the card inside goes on reporting what it selects.
+  gone: css({
+    display: 'none',
   }),
   recommended: css({
     '&::before': {

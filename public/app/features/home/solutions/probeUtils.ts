@@ -118,18 +118,10 @@ export async function probeResourceGet<T>(
   });
 }
 
-/** What `withDeadline` rejects with once its time is up, so a caller can tell a timeout from a failed request. */
-export class DeadlineError extends Error {
-  constructor(ms: number) {
-    super(`Probe timed out after ${ms}ms`);
-    this.name = 'DeadlineError';
-  }
-}
-
 /**
  * Runs `work` with a signal that aborts when `parent` aborts or after `ms`, whichever comes first,
  * so a deadline cancels the request rather than only releasing the caller. The deadline always
- * rejects with a `DeadlineError`, even when `work` ignores its signal or settles in reaction to
+ * rejects with the timeout error, even when `work` ignores its signal or settles in reaction to
  * the abort. A parent abort is only forwarded: work that honors the signal rejects on its own,
  * work that ignores it runs to the deadline.
  *
@@ -156,7 +148,7 @@ export async function withDeadline<T>(
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
           // Reject first: an abort listener may settle `work` synchronously and would otherwise win the race.
-          reject(new DeadlineError(ms));
+          reject(new Error(`Probe timed out after ${ms}ms`));
           controller.abort();
         }, ms);
       }),

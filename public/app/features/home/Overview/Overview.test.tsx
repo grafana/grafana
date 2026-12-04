@@ -122,6 +122,20 @@ describe('Overview', () => {
     expect(screen.getByRole('button', { name: /all solutions/i })).toBeInTheDocument();
   });
 
+  it('places no card, and asks a solution nothing, while what it holds is still being decided', async () => {
+    const datasource = jest.fn(async () => stubDatasource);
+    const metrics = stubSolution('metrics', { title: 'Metrics & infrastructure', datasource });
+
+    const { rerender } = render(<Overview solutions={[metrics]} pending />);
+
+    expect(screen.getByRole('heading', { name: /your observability stack overview/i })).toBeInTheDocument();
+    expect(datasource).not.toHaveBeenCalled();
+
+    rerender(<Overview solutions={[metrics]} />);
+
+    expect(await screen.findByRole('heading', { name: metrics.title })).toBeInTheDocument();
+  });
+
   describe("holding only what the viewer's teams own", () => {
     it('offers nothing to set up, and calls every card the viewer has their own', async () => {
       mockUseGuides.mockReturnValue([guide]);

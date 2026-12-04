@@ -7,7 +7,6 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 
-import { ownedScopeResolved } from './analytics/main';
 import {
   CYPHER_PATH,
   knowledgeGraphDatasource,
@@ -22,6 +21,8 @@ import {
   ownershipRead,
   ownTeamNames,
   resetOwnedScope,
+  teamScopeNow,
+  teamScopeOn,
 } from './ownedScope';
 
 // The datasource registry is not available under Jest, so the listing and the instance lookup are stubbed.
@@ -32,18 +33,14 @@ jest.mock('@grafana/runtime', () => ({
   getDefaultDataSourceInstanceListItem: jest.fn(),
 }));
 
-jest.mock('./analytics/main', () => ({ ownedScopeResolved: jest.fn() }));
-
 setBackendSrv(backendSrv);
 setupMockServer();
 
-const mockLookupReported = jest.mocked(ownedScopeResolved);
+const MULTI_TENANT = { [FlagKeys.GrafanaMultiTenantHomepage]: true };
 
 beforeEach(() => {
   resetOwnedScope();
-  mockLookupReported.mockClear();
-  setTestFlags({ [FlagKeys.GrafanaHomepageKnowledgeGraphScope]: true });
-  jest.mocked(getDataSourceInstanceList).mockResolvedValue([knowledgeGraphDatasource]);
+  jest.mocked(getDataSourceInstanceList).mockClear().mockResolvedValue([knowledgeGraphDatasource]);
   jest.mocked(getDataSourceInstance).mockImplementation(knowledgeGraphInstance);
   jest.replaceProperty(contextSrv, 'isSignedIn', true);
   jest.replaceProperty(contextSrv.user, 'email', 'jo@example.com');
@@ -54,25 +51,52 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+describe('teamScopeOn', () => {
+  it('is on for a signed-in user of a stack with a Knowledge Graph, and known without waiting from then on', async () => {
+    expect(teamScopeNow()).toBeUndefined();
+
+    await expect(teamScopeOn()).resolves.toBe(true);
+    expect(teamScopeNow()).toBe(true);
+  });
+
+  it.each([
+    {
+      name: 'the stack has no Knowledge Graph datasource',
+      arrange: () => jest.mocked(getDataSourceInstanceList).mockResolvedValue([]),
+    },
+    {
+      name: 'its data sources cannot be listed',
+      arrange: () => jest.mocked(getDataSourceInstanceList).mockRejectedValue(new Error('nope')),
+    },
+  ])('is off when $name', async ({ arrange }) => {
+    arrange();
+
+    await expect(teamScopeOn()).resolves.toBe(false);
+    expect(teamScopeNow()).toBe(false);
+  });
+
+  it.each([
+    { name: 'the homepage is multi-tenant', arrange: () => setTestFlags(MULTI_TENANT) },
+    { name: 'the user is signed out', arrange: () => jest.replaceProperty(contextSrv, 'isSignedIn', false) },
+  ])('is off at once, without reading the data sources, when $name', async ({ arrange }) => {
+    arrange();
+
+    expect(teamScopeNow()).toBe(false);
+    await expect(teamScopeOn()).resolves.toBe(false);
+    expect(getDataSourceInstanceList).not.toHaveBeenCalled();
+  });
+});
+
 describe('ownedNamespaces', () => {
   it.each([
-    { name: 'the toggle is off', arrange: () => setTestFlags({}) },
-    {
-      name: 'the homepage is multi-tenant',
-      arrange: () =>
-        setTestFlags({
-          [FlagKeys.GrafanaHomepageKnowledgeGraphScope]: true,
-          [FlagKeys.GrafanaMultiTenantHomepage]: true,
-        }),
-    },
+    { name: 'the homepage is multi-tenant', arrange: () => setTestFlags(MULTI_TENANT) },
     { name: 'the user is signed out', arrange: () => jest.replaceProperty(contextSrv, 'isSignedIn', false) },
-  ])('owns nothing, without asking the graph or reporting a lookup, when $name', async ({ arrange }) => {
+  ])('owns nothing, without asking the graph, when $name', async ({ arrange }) => {
     const requests = mockOwnedNamespaces(['loki-dev']);
     arrange();
 
     await expect(ownedNamespaces()).resolves.toEqual([]);
     expect(requests).toEqual([]);
-    expect(mockLookupReported).not.toHaveBeenCalled();
   });
 
   it("returns the namespaces the graph says the user's teams own, read over the last hour", async () => {
@@ -128,7 +152,7 @@ describe('ownedNamespaces', () => {
     );
   });
 
-  it('asks the graph once for callers within the cache window, and reports that one lookup', async () => {
+  it('asks the graph once for callers within the cache window', async () => {
     const requests = mockOwnedNamespaces(['loki-dev']);
 
     const [first, second] = await Promise.all([ownedNamespaces(), ownedNamespaces()]);
@@ -136,58 +160,23 @@ describe('ownedNamespaces', () => {
     expect(first).toEqual(['loki-dev']);
     expect(second).toBe(first);
     expect(requests).toHaveLength(1);
-    expect(mockLookupReported).toHaveBeenCalledTimes(1);
   });
 
-  it('reports the owned namespaces as a count, never by name', async () => {
-    mockOwnedNamespaces(['loki-dev', 'loki-prod']);
-
-    await ownedNamespaces();
-
-    expect(mockLookupReported).toHaveBeenCalledTimes(1);
-    expect(mockLookupReported).toHaveBeenCalledWith({
-      state: 'owned',
-      namespace_count: 2,
-      duration_ms: expect.any(Number),
-    });
-  });
-
-  it('owns nothing and reports an empty lookup when the graph returns no namespace', async () => {
-    mockOwnedNamespaces([]);
-
-    await expect(ownedNamespaces()).resolves.toEqual([]);
-    expect(mockLookupReported).toHaveBeenCalledWith({
-      state: 'empty',
-      namespace_count: 0,
-      duration_ms: expect.any(Number),
-    });
-  });
-
-  it('reports the graph as unavailable, without a request, on a stack with no Knowledge Graph datasource', async () => {
+  it('owns nothing, without a request, on a stack with no Knowledge Graph datasource', async () => {
     jest.mocked(getDataSourceInstanceList).mockResolvedValue([]);
     const requests = mockOwnedNamespaces(['loki-dev']);
 
     await expect(ownedNamespaces()).resolves.toEqual([]);
     expect(requests).toEqual([]);
-    expect(mockLookupReported).toHaveBeenCalledWith({
-      state: 'unavailable',
-      namespace_count: 0,
-      duration_ms: expect.any(Number),
-    });
   });
 
-  it('owns nothing and reports an error, rather than rejecting, when the request fails', async () => {
+  it('owns nothing, rather than rejecting, when the request fails', async () => {
     server.use(http.post(CYPHER_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 })));
 
     await expect(ownedNamespaces()).resolves.toEqual([]);
-    expect(mockLookupReported).toHaveBeenCalledWith({
-      state: 'error',
-      namespace_count: 0,
-      duration_ms: expect.any(Number),
-    });
   });
 
-  it('reports a timeout once the graph has not answered for two seconds', async () => {
+  it('gives up, owning nothing, once the graph has not answered for two seconds', async () => {
     jest.useFakeTimers();
     try {
       server.use(http.post(CYPHER_PATH, () => delay('infinite')));
@@ -196,7 +185,6 @@ describe('ownedNamespaces', () => {
       await jest.advanceTimersByTimeAsync(2000);
 
       await expect(namespaces).resolves.toEqual([]);
-      expect(mockLookupReported).toHaveBeenCalledWith({ state: 'timeout', namespace_count: 0, duration_ms: 2000 });
     } finally {
       jest.useRealTimers();
     }
@@ -224,7 +212,6 @@ describe('ownershipRead', () => {
       name: 'the stack has no Knowledge Graph datasource',
       arrange: () => jest.mocked(getDataSourceInstanceList).mockResolvedValue([]),
     },
-    { name: 'the toggle is off', arrange: () => setTestFlags({}) },
   ])('is false when $name: owning nothing then says nothing about the teams', async ({ arrange }) => {
     mockOwnedNamespaces([]);
     arrange();
@@ -250,7 +237,6 @@ describe('ownedEntityCounts', () => {
       name: 'the lookup fails',
       arrange: () => server.use(http.post(CYPHER_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 }))),
     },
-    { name: 'the toggle is off', arrange: () => setTestFlags({}) },
   ])('owns nothing, rather than rejecting, when $name', async ({ arrange }) => {
     mockOwnership({ entities: { System: 10 } });
     arrange();
@@ -288,7 +274,6 @@ describe('ownTeamNames', () => {
       name: 'the lookup fails',
       arrange: () => server.use(http.post(CYPHER_PATH, () => HttpResponse.json({ message: 'nope' }, { status: 500 }))),
     },
-    { name: 'the toggle is off', arrange: () => setTestFlags({}) },
   ])('finds no team, rather than rejecting, when $name', async ({ arrange }) => {
     mockOwnership({ memberships: [{ name: 'loki-squad' }] });
     arrange();
@@ -369,9 +354,9 @@ describe('ownerTeams', () => {
     ]);
   });
 
-  it('lists none, without asking the graph, while the toggle is off', async () => {
+  it('lists none, without asking the graph, on a multi-tenant homepage', async () => {
     const requests = mockOwnership({ groups: { 'loki-team': {} } });
-    setTestFlags({});
+    setTestFlags(MULTI_TENANT);
 
     await expect(ownerTeams()).resolves.toEqual([]);
     expect(requests).toEqual([]);

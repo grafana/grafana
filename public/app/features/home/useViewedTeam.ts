@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import { locationService } from '@grafana/runtime';
 
-import { knowledgeGraphScopeEnabled } from './ownedScope';
+import { useTeamScope } from './useTeamScope';
 
 // The query parameter naming the team the homepage is viewed as; in the URL so the view can be linked to.
 const VIEWED_TEAM_PARAM = 'team';
@@ -18,12 +18,13 @@ function readViewedTeam(): string {
 
 /**
  * The name of the team the homepage is viewed as, in place of the signed-in user's own teams: ''
- * for the user's own, and always while the Knowledge Graph scope is off. Read from the location
+ * for the user's own, and always where the homepage does not keep to teams. Named before that
+ * is known, so a linked-to team is looked up from the first render. Read from the location
  * service, not the router, so any hook of the page can ask.
  */
 export function useViewedTeam(): string {
   const team = useSyncExternalStore(subscribe, readViewedTeam);
-  return knowledgeGraphScopeEnabled() ? team : '';
+  return useTeamScope() === false ? '' : team;
 }
 
 /** Views the homepage as `team`; '' goes back to the signed-in user's own teams. */

@@ -57,6 +57,9 @@ beforeEach(() => {
     .spyOn(contextSrv, 'hasPermission')
     .mockImplementation((action: string) => action === AccessControlAction.AlertingInstanceRead);
   jest.replaceProperty(contextSrv, 'isSignedIn', true);
+  // A stack without a Knowledge Graph unless a test gives it one: the list then holds every alert it is asked for.
+  resetOwnedScope();
+  jest.mocked(getDataSourceInstanceList).mockResolvedValue([]);
   mockTeams([]);
   mockAlerts([]);
 });
@@ -288,18 +291,15 @@ describe('useFiringAlerts', () => {
 
   describe('namespaces owned through the Knowledge Graph', () => {
     beforeEach(() => {
-      resetOwnedScope();
-      setTestFlags({ [FlagKeys.GrafanaHomepageKnowledgeGraphScope]: true });
       jest.mocked(getDataSourceInstanceList).mockResolvedValue([knowledgeGraphDatasource]);
       jest.mocked(getDataSourceInstance).mockImplementation(knowledgeGraphInstance);
       jest.replaceProperty(contextSrv.user, 'email', 'jo@example.com');
     });
 
     afterEach(async () => {
-      // setTestFlags fires OpenFeature events that update React state while the hook is still mounted
-      // (RTL cleanup runs in a later afterEach); so does leaving the team a test viewed the homepage as.
+      // Leaving the team a test viewed the homepage as updates React state while the hook is still
+      // mounted (RTL cleanup runs in a later afterEach).
       await act(async () => {
-        setTestFlags({});
         locationService.push('/');
       });
     });

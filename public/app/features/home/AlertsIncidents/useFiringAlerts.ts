@@ -16,8 +16,9 @@ import { type AlertmanagerAlert, type Matcher } from 'app/plugins/datasource/ale
 import { AccessControlAction } from 'app/types/accessControl';
 import { type Team } from 'app/types/teams';
 
-import { knowledgeGraphScopeEnabled, ownedNamespaces, ownTeamNames } from '../ownedScope';
+import { ownedNamespaces, ownTeamNames } from '../ownedScope';
 import { teamLabelRegex, tolerantTeamsPattern } from '../teamLabel';
+import { useTeamScope } from '../useTeamScope';
 import { useViewedTeam } from '../useViewedTeam';
 
 import { HOME_CARD_MAX_ITEMS } from './constants';
@@ -153,6 +154,11 @@ export function useFiringAlerts(selectedFilter: FilterSelection = '') {
   const multiTenant = useFlagGrafanaMultiTenantHomepage();
   const enabled = !multiTenant && contextSrv.hasPermission(AccessControlAction.AlertingInstanceRead);
 
+  // While the homepage keeps to teams, the list holds only the alerts that trace to the user's
+  // teams. That is not known at first, and decides whose alerts to ask for: the list waits for it.
+  const teamScope = useTeamScope();
+  const scopeKnown = teamScope !== undefined;
+  const ownedOnly = teamScope === true;
   const viewedTeam = useViewedTeam();
 
   // Fetched once per viewed team: teams change at login granularity. A failed fetch toasts like any other
@@ -172,7 +178,7 @@ export function useFiringAlerts(selectedFilter: FilterSelection = '') {
     return Array.isArray(result) ? result.map((team) => team.name) : NO_TEAMS;
   }, [shouldLoadTeams, viewedTeam]);
 
-  // Namespaces the viewed team owns, or the user's teams, per the Knowledge Graph; none while that scope is off.
+  // Namespaces the viewed team owns, or the user's teams, per the Knowledge Graph; none on a stack without one.
   const { value: namespaces = NO_NAMESPACES, loading: namespacesLoading } = useAsync(
     async () => (enabled ? ownedNamespaces(viewedTeam) : NO_NAMESPACES),
     [enabled, viewedTeam]
@@ -180,19 +186,18 @@ export function useFiringAlerts(selectedFilter: FilterSelection = '') {
   // Splitting a long list encodes it again for each namespace, too much to redo on every render.
   const namespaceMatchers = useMemo(() => buildNamespaceMatchers(namespaces), [namespaces]);
 
-  // With the Knowledge Graph scope on, the list holds only the alerts that trace to the user's teams.
-  const ownedOnly = knowledgeGraphScopeEnabled();
   // Owned namespaces make the default scope the user's own even without a Grafana team.
   const hasOwnScope = teamNames.length > 0 || namespaces.length > 0;
   // Whether the default scope is the user's own is unknown until both lookups settle.
-  const ownScopeLoading = teamsLoading || namespacesLoading;
+  const ownScopeLoading = !scopeKnown || teamsLoading || namespacesLoading;
 
   const filterScope = resolveFilterScope(selectedFilter);
   // No memo needed: RTK Query serializes query args, and the client pattern is a string compared by value.
   const { requests, clientTeamPattern } = resolveAlertFilter(filterScope, teamNames, namespaceMatchers, ownedOnly);
   // The default scope needs the owned namespaces before its requests can be built; on an owned-only
   // list every scope does.
-  const filterLoading = teamsLoading || ((ownedOnly || filterScope.kind === 'default') && namespacesLoading);
+  const filterLoading =
+    !scopeKnown || teamsLoading || ((ownedOnly || filterScope.kind === 'default') && namespacesLoading);
 
   // currentData is undefined until the current scope's alerts arrive, so another scope's alerts are
   // never counted as this one's. Without a request there is no alert to ask for: nothing traces to

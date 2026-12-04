@@ -12,8 +12,18 @@ import { AllClearGrot, SummaryCard } from './SummaryCard';
 import { type FilterScope } from './filterSelection';
 import { type IncidentsData } from './useIncidents';
 
-/** Empty-state copy names the filtered value; the unfiltered scope uses the generic line. */
-function emptyMessage(filterScope: FilterScope): string {
+/**
+ * Empty-state copy names the filtered value; the unfiltered scope uses the generic line. A list
+ * kept to the viewer's teams with no team label to trace an incident by says so: its emptiness
+ * is no all-clear.
+ */
+function emptyMessage(filterScope: FilterScope, ownedOnly: boolean, hasOwnScope: boolean): string {
+  if (ownedOnly && !hasOwnScope) {
+    return t(
+      'home.incidents-card.empty-nothing-owned',
+      'No incidents are traced to your teams. An incident shows here once its team or team_name label names a team of yours.'
+    );
+  }
   if (filterScope.kind === 'label') {
     // Value only: the dropdown headers show field names, and the selection only holds the slug.
     // Key and param predate the widening past `team`; the copy fits any field value, so they stay.
@@ -22,12 +32,15 @@ function emptyMessage(filterScope: FilterScope): string {
       interpolation: { escapeValue: false },
     });
   }
-  return t('home.incidents-card.empty', 'All quiet! No active incidents.');
+  return ownedOnly
+    ? t('home.incidents-card.empty-teams', 'All quiet! No active incidents for your teams.')
+    : t('home.incidents-card.empty', 'All quiet! No active incidents.');
 }
 
 /** Render-only card body; data comes from useIncidents so callers control where the hook runs. */
 export function IncidentsCard({ data }: { data: IncidentsData }) {
-  const { pluginId, canAccess, canDeclare, displayed, filterScope, loading, error, refetch } = data;
+  const { pluginId, canAccess, canDeclare, displayed, filterScope, ownedOnly, hasOwnScope, loading, error, refetch } =
+    data;
 
   return (
     <SummaryCard
@@ -37,8 +50,8 @@ export function IncidentsCard({ data }: { data: IncidentsData }) {
           ? { title: t('home.incidents-card.error-title', 'Could not load active incidents'), onRetry: () => refetch() }
           : undefined
       }
-      emptyMessage={emptyMessage(filterScope)}
-      emptyImage={<AllClearGrot />}
+      emptyMessage={emptyMessage(filterScope, ownedOnly, hasOwnScope)}
+      emptyImage={ownedOnly && !hasOwnScope ? undefined : <AllClearGrot />}
       items={displayed}
       getItemKey={(incident) => incident.incidentID}
       renderItem={(incident) => (

@@ -17,8 +17,9 @@ export interface OverviewPlacement {
  * current `solutions`: a recreated array of the same solutions keeps its cards, a solution
  * recreated under the same id (new inputs) reloads in place, and solutions no longer in the set
  * are simply never read. With `offers` off a solution with no data to show gets no card at all.
+ * On `hold` nothing is placed yet: every solution counts as pending.
  */
-export function useOverviewPlacement(solutions: OverviewSolution[], offers = true): OverviewPlacement {
+export function useOverviewPlacement(solutions: OverviewSolution[], offers = true, hold = false): OverviewPlacement {
   // Keyed by id, not identity: a solution recreated for new inputs (the Kubernetes filter) reloads
   // in its own slot instead of rejoining the pending skeletons.
   const [placed, setPlaced] = useState(() => new Map<OverviewSolution['id'], OverviewCard | null>());
@@ -48,10 +49,13 @@ export function useOverviewPlacement(solutions: OverviewSolution[], offers = tru
   );
 
   useEffect(() => {
+    if (hold) {
+      return;
+    }
     for (const solution of solutions) {
       place(solution);
     }
-  }, [solutions, place]);
+  }, [solutions, place, hold]);
 
   return useMemo(() => {
     const cards: OverviewCard[] = [];

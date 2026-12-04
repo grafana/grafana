@@ -186,7 +186,6 @@ declare module "@openfeature/core" {
     | "cujTracking"
     | "grafana.dashboardSettingsRedesign"
     | "grafana.multiTenantHomepage"
-    | "grafana.homepageKnowledgeGraphScope"
     | "grafana.onDemandDiagnostics"
     | "assistant.dashboardPlanning"
     | "assistant.dashboardPlanBuildingScreen"

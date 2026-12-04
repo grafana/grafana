@@ -2,9 +2,6 @@ import { act, renderHook } from '@testing-library/react';
 
 import { type DataSourceInstanceListItem, store } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
-import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
-import { contextSrv } from 'app/core/services/context_srv';
 
 import { detectIrmSignal } from './solutions/irmSignal';
 import { kubernetesDetection, kubernetesSolution } from './solutions/kubernetesSolution';
@@ -16,6 +13,7 @@ import { syntheticsDetection, syntheticsSolution } from './solutions/syntheticsS
 import { tracesSolution } from './solutions/tracesSolution';
 import { type Solution, type SolutionId } from './solutions/types';
 import { useHomepageSolutions } from './useHomepageSolutions';
+import { useTeamScope } from './useTeamScope';
 
 jest.mock('./solutions/kubernetesSolution', () => ({ kubernetesSolution: jest.fn(), kubernetesDetection: jest.fn() }));
 jest.mock('./solutions/logsSolution', () => ({ logsSolution: jest.fn() }));
@@ -24,6 +22,8 @@ jest.mock('./solutions/tracesSolution', () => ({ tracesSolution: jest.fn() }));
 jest.mock('./solutions/syntheticsSolution', () => ({ syntheticsSolution: jest.fn(), syntheticsDetection: jest.fn() }));
 jest.mock('./solutions/spanMetricsSignal', () => ({ probeSpanMetrics: jest.fn() }));
 jest.mock('./solutions/irmSignal', () => ({ detectIrmSignal: jest.fn() }));
+// Whether the homepage keeps to teams is read off the stack's data sources, which has tests of its own.
+jest.mock('./useTeamScope', () => ({ useTeamScope: jest.fn() }));
 
 // `satisfies` keeps every solution present; `jest.mocked` keeps each factory's own signature.
 const mockFactories = jest.mocked({
@@ -86,11 +86,10 @@ beforeEach(() => {
   jest.mocked(syntheticsDetection).mockReset().mockReturnValue(detectSynthetics);
   mockProbeSpanMetrics.mockReset().mockResolvedValue(datasource);
   mockDetectIrmSignal.mockReset().mockResolvedValue('inactive');
+  jest.mocked(useTeamScope).mockReset().mockReturnValue(false);
 });
 
 afterEach(() => {
-  // Unmounted by RTL's own afterEach first, so neither reaches a rendered hook.
-  setTestFlags({});
   locationService.push('/');
   jest.restoreAllMocks();
 });
@@ -255,10 +254,9 @@ describe('useHomepageSolutions', () => {
 
   it.each([
     { name: 'recreates only the kubernetes solution when the homepage is viewed as another team', scopeOn: true },
-    { name: 'keeps every solution when a link names a team while the Knowledge Graph scope is off', scopeOn: false },
+    { name: 'keeps every solution when a link names a team where the homepage does not keep to teams', scopeOn: false },
   ])('$name', ({ scopeOn }) => {
-    setTestFlags({ [FlagKeys.GrafanaHomepageKnowledgeGraphScope]: scopeOn });
-    jest.replaceProperty(contextSrv, 'isSignedIn', true);
+    jest.mocked(useTeamScope).mockReturnValue(scopeOn);
     const { result } = renderHook(() => useHomepageSolutions());
     const first = result.current;
 

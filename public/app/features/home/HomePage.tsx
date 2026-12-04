@@ -20,10 +20,10 @@ import { Overview } from './Overview/Overview';
 import { Recommendations } from './Recommendations/Recommendations';
 import { ViewedTeamPicker } from './ViewedTeamPicker';
 import { homepageViewed } from './analytics/main';
-import { knowledgeGraphScopeEnabled } from './ownedScope';
 import { TEAM_SCOPED_SOLUTION_IDS } from './solutions/constants';
 import { useKnowledgeGraphSolutions } from './solutions/knowledgeGraphSolution';
 import { useHomepageSolutions } from './useHomepageSolutions';
+import { useTeamScope } from './useTeamScope';
 
 /**
  * Each section owns its loading state, so the shell paints at once. The setup-guide sections come last: arriving
@@ -32,18 +32,21 @@ import { useHomepageSolutions } from './useHomepageSolutions';
 export default function HomePage() {
   const solutions = useHomepageSolutions();
   const graphCards = useKnowledgeGraphSolutions();
-  // With the Knowledge Graph scope on the Overview holds only what traces to the viewer's teams,
-  // so the solutions that report the whole stack stay out of it.
-  const ownedOnly = knowledgeGraphScopeEnabled();
-  // One stable list: the Overview places every solution again whenever it is handed a new one.
-  const overviewSolutions = useMemo(
-    () => [
-      ...(ownedOnly
-        ? solutions.solutions.filter(({ id }) => TEAM_SCOPED_SOLUTION_IDS.includes(id))
-        : solutions.solutions),
-      ...graphCards,
-    ],
-    [solutions.solutions, graphCards, ownedOnly]
+  // On a stack with a Knowledge Graph the homepage holds only what traces to the viewer's teams,
+  // so the solutions that report the whole stack stay out of it. Undefined until that is known.
+  const ownedOnly = useTeamScope();
+  // Stable lists: a section places every solution again whenever it is handed a new one.
+  const shownSolutions = useMemo(
+    () =>
+      ownedOnly ? solutions.solutions.filter(({ id }) => TEAM_SCOPED_SOLUTION_IDS.includes(id)) : solutions.solutions,
+    [solutions.solutions, ownedOnly]
+  );
+  const overviewSolutions = useMemo(() => [...shownSolutions, ...graphCards], [shownSolutions, graphCards]);
+  // What to recommend follows from the stack's signals, whoever looks. Only the solution shown
+  // beside the recommendations is the viewer's.
+  const recommendationSolutions = useMemo(
+    () => ({ solutions: shownSolutions, signals: solutions.signals }),
+    [shownSolutions, solutions.signals]
   );
   // Onboarding for org members; anonymous or no-org users can't act on it, so skip the sections and their probes.
   const showSolutions = contextSrv.isSignedIn && contextSrv.user.orgRole !== OrgRole.None;
@@ -99,11 +102,14 @@ export default function HomePage() {
 
         {showSolutions && (
           <>
-            <ErrorBoundaryAlert boundaryName="home-recommendations">
-              <Recommendations solutions={solutions} />
-            </ErrorBoundaryAlert>
+            {/* Which solution the recommendations sit beside depends on the team scope, so they wait for it. */}
+            {ownedOnly !== undefined && (
+              <ErrorBoundaryAlert boundaryName="home-recommendations">
+                <Recommendations solutions={recommendationSolutions} ownedOnly={ownedOnly} />
+              </ErrorBoundaryAlert>
+            )}
             <ErrorBoundaryAlert boundaryName="home-overview">
-              <Overview solutions={overviewSolutions} ownedOnly={ownedOnly} />
+              <Overview solutions={overviewSolutions} ownedOnly={ownedOnly} pending={ownedOnly === undefined} />
             </ErrorBoundaryAlert>
           </>
         )}
