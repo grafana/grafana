@@ -7,7 +7,7 @@ import { ThresholdsMode, VariableFormatID, type MatcherScope } from '@grafana/sc
 import { NullValueMode } from '../../src/types/data';
 import { compareArrayValues, compareDataFrameStructures } from '../dataframe/frameComparisons';
 import { guessFieldTypeForField } from '../dataframe/guessFieldType';
-import { createDataFrame } from '../dataframe/processDataFrame';
+import { createDataFrame, isDataFrame } from '../dataframe/processDataFrame';
 import { type PanelPlugin } from '../panel/PanelPlugin';
 import { isVarMappingProp, unwrapVarMappingPropId } from '../panel/getPanelOptionsWithDefaults';
 import { asHexString } from '../themes/colorManipulator';
@@ -335,6 +335,23 @@ function calculateRange(
     return { range, newGlobalRange: globalRange ?? range };
   }
 
+  // Frame fields hold a nested series per row, e.g. table sparklines. With Field min/max enabled,
+  // all of them share one range so their heights can be compared down the column.
+  if (field.type === FieldType.frame) {
+    if (!config.fieldMinMax) {
+      return { newGlobalRange: globalRange };
+    }
+
+    const nestedRange = findNestedNumericMinMax(field);
+    const min = config.min ?? nestedRange.min;
+    const max = config.max ?? nestedRange.max;
+    if (!isNumber(min) || !isNumber(max)) {
+      return { newGlobalRange: globalRange };
+    }
+
+    return { range: { min, max, delta: max - min }, newGlobalRange: globalRange };
+  }
+
   // Only calculate ranges when the field is a number and one of min/max is set to auto.
   if (field.type !== FieldType.number || (isNumber(config.min) && isNumber(config.max))) {
     return { newGlobalRange: globalRange };
@@ -353,6 +370,31 @@ function calculateRange(
   const min = config.min ?? newGlobalRange!.min;
   const max = config.max ?? newGlobalRange!.max;
   return { range: { min, max, delta: max! - min! }, newGlobalRange };
+}
+
+/**
+ * Finds the min and max across the nested frames of a frame field, using the first number field of
+ * each nested frame (the same field a table sparkline draws). Values that are not finite are ignored.
+ */
+function findNestedNumericMinMax(field: Field): { min: number | null; max: number | null } {
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (const value of field.values) {
+    if (!isDataFrame(value)) {
+      continue;
+    }
+
+    const numberField = value.fields.find((f) => f.type === FieldType.number);
+    for (const v of numberField?.values ?? []) {
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        min = Math.min(min, v);
+        max = Math.max(max, v);
+      }
+    }
+  }
+
+  return min === Infinity ? { min: null, max: null } : { min, max };
 }
 
 // decimals -> cache mapping, -1 is unspecified decimals. pre-init caches for up to 15 decimals

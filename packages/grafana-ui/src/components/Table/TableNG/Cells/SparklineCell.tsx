@@ -1,4 +1,5 @@
 import { css } from '@emotion/css';
+import { isNumber } from 'lodash';
 import { memoize } from 'micro-memoize';
 import * as React from 'react';
 
@@ -62,7 +63,13 @@ export const SparklineCell = (props: SparklineCellProps) => {
     }
   });
 
-  const range = getMinMaxAndDelta(sparkline.y);
+  // Use the column's shared range when one was calculated (Field min/max), so sparklines in the
+  // same column are drawn to the same scale. Otherwise each sparkline is scaled to its own values.
+  const sharedRange = field.state?.range;
+  const range =
+    sharedRange && isNumber(sharedRange.min) && isNumber(sharedRange.max)
+      ? sharedRange
+      : getMinMaxAndDelta(sparkline.y);
   sparkline.y.config.min = range.min;
   sparkline.y.config.max = range.max;
   sparkline.y.state = { range };

@@ -1110,6 +1110,89 @@ describe('applyFieldOverrides', () => {
     expect(range0.min).toEqual(1);
   });
 
+  describe('frame fields (table sparklines)', () => {
+    const sparkline = (values: Array<number | null>) =>
+      createDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: values.map((_, i) => i * 1000) },
+          { name: 'value', type: FieldType.number, values },
+        ],
+      });
+
+    const applyToFrameFields = (defaults: FieldConfig, fields: Array<Partial<Field>>) =>
+      applyFieldOverrides({
+        data: [toDataFrame({ fields })],
+        fieldConfig: { defaults, overrides: [] },
+        replaceVariables: undefined as unknown as InterpolateFunction,
+        theme: createTheme(),
+        fieldConfigRegistry: customFieldRegistry,
+      })[0];
+
+    it('should share one min/max across all sparklines in a field when fieldMinMax is set', () => {
+      const data = applyToFrameFields({ fieldMinMax: true }, [
+        { name: 'traffic', type: FieldType.frame, values: [sparkline([0, 10]), sparkline([100, 200])] },
+      ]);
+
+      expect(data.fields[0].state!.range).toEqual({ min: 0, max: 200, delta: 200 });
+    });
+
+    it('should calculate each frame field independently', () => {
+      const data = applyToFrameFields({ fieldMinMax: true }, [
+        { name: 'in', type: FieldType.frame, values: [sparkline([1, 2]), sparkline([3, 4])] },
+        { name: 'out', type: FieldType.frame, values: [sparkline([1000, 5000]), sparkline([2000, 3000])] },
+      ]);
+
+      expect(data.fields[0].state!.range).toEqual({ min: 1, max: 4, delta: 3 });
+      expect(data.fields[1].state!.range).toEqual({ min: 1000, max: 5000, delta: 4000 });
+    });
+
+    it('should ignore null and non-finite values', () => {
+      const data = applyToFrameFields({ fieldMinMax: true }, [
+        {
+          name: 'traffic',
+          type: FieldType.frame,
+          values: [sparkline([null, 4, NaN]), sparkline([Infinity, 8]), null, undefined],
+        },
+      ]);
+
+      expect(data.fields[0].state!.range).toEqual({ min: 4, max: 8, delta: 4 });
+    });
+
+    it('should not set a range when the field has no numeric values', () => {
+      const data = applyToFrameFields({ fieldMinMax: true }, [
+        { name: 'traffic', type: FieldType.frame, values: [sparkline([null]), null] },
+      ]);
+
+      expect(data.fields[0].state!.range).toBeUndefined();
+    });
+
+    it('should let explicit min/max take precedence over the shared range', () => {
+      const data = applyToFrameFields({ fieldMinMax: true, min: 0 }, [
+        { name: 'traffic', type: FieldType.frame, values: [sparkline([20, 30]), sparkline([10, 50])] },
+      ]);
+
+      expect(data.fields[0].state!.range).toEqual({ min: 0, max: 50, delta: 50 });
+    });
+
+    it('should not set a range when fieldMinMax is not enabled', () => {
+      const data = applyToFrameFields({}, [
+        { name: 'traffic', type: FieldType.frame, values: [sparkline([0, 10]), sparkline([100, 200])] },
+      ]);
+
+      expect(data.fields[0].state!.range).toBeUndefined();
+    });
+
+    it('should not change the range of number fields', () => {
+      const data = applyToFrameFields({}, [
+        { name: 'traffic', type: FieldType.frame, values: [sparkline([0, 10_000])] },
+        { name: 'value', type: FieldType.number, values: [1, 5] },
+      ]);
+
+      expect(data.fields[0].state!.range).toBeUndefined();
+      expect(data.fields[1].state!.range).toEqual({ min: 1, max: 5, delta: 4 });
+    });
+  });
+
   it('getLinks should use applied field config', () => {
     const replaceVariablesCalls: ScopedVars[] = [];
 

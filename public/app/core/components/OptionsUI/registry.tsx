@@ -367,7 +367,8 @@ export const getAllStandardFieldConfigs = () => {
     override: standardEditorsRegistry.get('boolean').editor,
     process: booleanOverrideProcessor,
 
-    shouldApply: (field) => field.type === FieldType.number,
+    // Frame fields (e.g. table sparklines) share one range across all their nested values
+    shouldApply: (field) => field.type === FieldType.number || field.type === FieldType.frame,
     showIf: (options) => {
       return options.min === undefined || options.max === undefined;
     },
