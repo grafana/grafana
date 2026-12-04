@@ -174,7 +174,7 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 		_ = errhttp.Write(req.Context(), apierrors.NewMethodNotSupported(manifestsResource, "watch"), w)
 		return
 	}
-	docs := r.manifestDocs.Load()
+	docs := r.withCustomAPIManifests(req.Context(), v, r.manifestDocs.Load())
 	if r.visibilityScoped {
 		w.Header().Set("Cache-Control", "private")
 	}

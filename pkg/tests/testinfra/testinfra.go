@@ -1082,6 +1082,15 @@ func createGrafDir(t *testing.T, tmpDir string, opts GrafanaOpts) (string, strin
 		require.NoError(t, err)
 	}
 
+	if len(opts.RouterSettings) > 0 {
+		section, err := getOrCreateSection("router")
+		require.NoError(t, err)
+		for k, v := range opts.RouterSettings {
+			_, err = section.NewKey(k, v)
+			require.NoError(t, err)
+		}
+	}
+
 	if opts.EnableGlobalSearch {
 		section, err := getOrCreateSection("grafana-apiserver")
 		require.NoError(t, err)
@@ -1330,6 +1339,9 @@ type GrafanaOpts struct {
 
 	// Enables Scope Api
 	ScopesApiEnabled bool
+
+	// RouterSettings sets [router] keys, such as custom_apis_enabled.
+	RouterSettings map[string]string
 }
 
 func CreateUser(t *testing.T, store db.DB, cfg *setting.Cfg, cmd user.CreateUserCommand) *user.User {

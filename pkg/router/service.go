@@ -95,6 +95,9 @@ func ProvideService(cfg *setting.Cfg, features featuremgmt.FeatureToggles, loade
 		return nil, fmt.Errorf("routes loader is required")
 	}
 	router.loader = loader
+	if source, ok := loader.(customAPIsSource); ok {
+		router.SetCustomAPIs(source.CustomAPIs(), CustomAPILimits{})
+	}
 
 	s := newService(router, reg)
 	s.standalone = standaloneRouter(cfg)
