@@ -4252,11 +4252,6 @@
     "viz-wrapper": {
       "table": "表格"
     },
-    "watchers-banner": {
-      "description": "创建一个经过校准的主动式代理，按计划检查遥测数据，并向您报告潜在问题。",
-      "open-button": "创建观察器",
-      "title": "助手观察器现已正式推出"
-    },
     "welcome-header": {
       "description-alert-activity": "查看当前的警报并浏览历史数据，以调查当前或过去的问题。",
       "description-alert-rules": "定义警报规则触发前必须满足的条件",

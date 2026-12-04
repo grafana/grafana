@@ -4297,11 +4297,6 @@
     "viz-wrapper": {
       "table": "Tabelle"
     },
-    "watchers-banner": {
-      "description": "Erstellen Sie einen kalibrierten proaktiven Agenten, der die Telemetrie nach einem Zeitplan überprüft und Ihnen potenzielle Probleme anzeigt.",
-      "open-button": "Einen Watcher erstellen",
-      "title": "Assistant-Watcher sind jetzt allgemein verfügbar"
-    },
     "welcome-header": {
       "description-alert-activity": "Sehen Sie, was zurzeit warnt, und prüfen Sie historische Daten, um aktuelle oder vergangene Probleme zu untersuchen.",
       "description-alert-rules": "Legen Sie die Bedingung fest, die erfüllt sein muss, bevor eine Warnregel ausgelöst wird",

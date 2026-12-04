@@ -497,6 +497,11 @@
         "title": "Stale alert instances"
       }
     },
+    "alert-optimizer-banner": {
+      "description": "Reduce alert noise: fix noisy rules and add missing labels and annotations for more actionable notifications. Enforce label and annotation requirements by team or globally to keep future rules compliant.",
+      "open-button": "Try Alert Optimizer",
+      "title": "Alert Optimizer is now available to try in preview"
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -4296,11 +4301,6 @@
     },
     "viz-wrapper": {
       "table": "Table"
-    },
-    "watchers-banner": {
-      "description": "Create a calibrated proactive agent that inspects telemetry on a schedule and surfaces potential issues to you.",
-      "open-button": "Create a Watcher",
-      "title": "Assistant Watchers are now generally available"
     },
     "welcome-header": {
       "description-alert-activity": "See what is currently alerting and explore historical data to investigate current or past issues.",

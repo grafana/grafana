@@ -4252,11 +4252,6 @@
     "viz-wrapper": {
       "table": "テーブル"
     },
-    "watchers-banner": {
-      "description": "スケジュールに従ってテレメトリを監視し、潜在的な問題を検出して通知する、調整済みのプロアクティブエージェントを作成します。",
-      "open-button": "Watcherを作成",
-      "title": "Assistant Watchersが正式に利用可能になりました"
-    },
     "welcome-header": {
       "description-alert-activity": "現在アラートが発生しているものを確認し、履歴データを調べて現在または過去の問題を調査します。",
       "description-alert-rules": "アラートルールが発生される前に満たすべき条件を定義します",
