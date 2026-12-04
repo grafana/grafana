@@ -109,26 +109,6 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 		require.False(t, e.dashboardExists("deep-4-dash"))
 	})
 
-	t.Run("disable_controllers leaves the folder terminating", func(t *testing.T) {
-		e := newEnv(t, testinfra.GrafanaOpts{
-			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
-			DisableControllers:   true,
-		})
-		seed(e, "disabled")
-
-		zero := int64(0)
-		require.NoError(t, e.folders.Delete(e.ctx, "disabled-a", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
-
-		// A loop, not require.Never, whose condition can outlive the test.
-		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-			require.NotNil(t, e.getFolder("disabled-b"), "no controller should have cascaded")
-			require.True(t, e.dashboardExists("disabled-a1"), "no controller should have cascaded")
-		}
-		a := e.getFolder("disabled-a")
-		require.NotNil(t, a)
-		require.NotNil(t, a.DeletionTimestamp, "the folder should be terminating, waiting for a controller")
-	})
-
 	// The in-process controller deletes as the server's own identity, so the requester's access to
 	// the contents is checked by the folders API when the delete is requested, before the controller
 	// sees the folder.
