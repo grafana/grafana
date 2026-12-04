@@ -160,6 +160,37 @@ describe('QueryEditorSidebar', () => {
     expect(results.violations.flatMap((violation) => violation.nodes.map((node) => node.html))).toEqual([]);
   });
 
+  it('gives every query and transformation card a keyboard reorder handle named after the card', async () => {
+    const queries: DataQuery[] = [{ refId: 'A', datasource: { type: 'test', uid: 'test' } }];
+
+    renderWithQueryEditorProvider(<QueriesAndTransformationsView />, {
+      queries,
+      transformations: [organizeTransformation],
+      selectedQuery: queries[0],
+    });
+
+    // The test type config capitalises type labels; production uses lowercase ones.
+    expect(await screen.findByRole('button', { name: /^reorder query A$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^reorder transformation organize$/i })).toBeInTheDocument();
+  });
+
+  it('offers no reorder handles in multi-select mode, where dragging is disabled', async () => {
+    const queries: DataQuery[] = [{ refId: 'A', datasource: { type: 'test', uid: 'test' } }];
+
+    const { container } = renderWithQueryEditorProvider(<QueriesAndTransformationsView />, {
+      queries,
+      transformations: [organizeTransformation],
+      selectedQuery: queries[0],
+      uiStateOverrides: { multiSelectMode: true },
+    });
+
+    await waitFor(() =>
+      expect(container.querySelector('[data-rfd-droppable-id="query-sidebar-queries"]')).toBeInTheDocument()
+    );
+    expect(screen.getByRole('button', { name: /select card A/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Reorder/ })).not.toBeInTheDocument();
+  });
+
   describe('Queries & Expressions header split button', () => {
     it('adds a query at the end and selects it in one click', async () => {
       const queries: DataQuery[] = [{ refId: 'A', datasource: { type: 'test', uid: 'test' } }];
