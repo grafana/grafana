@@ -369,7 +369,7 @@ func TestDataSourceUpdateRetainsAnnotationsInBothStores(t *testing.T) {
 	requested := updateGuardDataSource("example", map[string]any{"httpMethod": "POST"})
 	requested.SetAnnotations(map[string]string{})
 	ctx := identity.WithRequester(
-		request.WithRequestInfo(context.Background(), &request.RequestInfo{Verb: "update"}),
+		request.WithRequestInfo(t.Context(), &request.RequestInfo{Verb: "update"}),
 		&identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "uuu"})
 	_, _, err = store.Update(ctx, "example", admittedUpdateInfo(requested, resourceInfo, admissionPlugin), nil, nil, false, &metav1.UpdateOptions{})
 	require.NoError(t, err)

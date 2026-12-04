@@ -30,9 +30,9 @@ func managedDataSource(t *testing.T, kind utils.ManagerKind, identity string) *d
 
 func TestPrepareUpdateEnforcesManagerRules(t *testing.T) {
 	resourceInfo := datasourceV0.DataSourceResourceInfo.WithGroupAndShortName("prometheus.datasource.grafana.app", "prometheus")
-	provisioningCtx, _, err := identity.WithProvisioningIdentity(context.Background(), "default")
+	provisioningCtx, _, err := identity.WithProvisioningIdentity(t.Context(), "default")
 	require.NoError(t, err)
-	userCtx := identity.WithRequester(context.Background(),
+	userCtx := identity.WithRequester(t.Context(),
 		&identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "uuu"})
 
 	tests := []struct {
@@ -71,7 +71,7 @@ func TestPrepareUpdateEnforcesManagerRules(t *testing.T) {
 		},
 		{
 			name:      "an unmanaged data source needs no identity at all",
-			ctx:       context.Background(),
+			ctx:       t.Context(),
 			stored:    unmanagedDataSource(),
 			requested: unmanagedDataSource(),
 		},
@@ -98,9 +98,9 @@ func unmanagedDataSource() *datasourceV0.DataSource {
 
 func TestPrepareUpdateRefusesFileProvisionedEdits(t *testing.T) {
 	resourceInfo := datasourceV0.DataSourceResourceInfo.WithGroupAndShortName("prometheus.datasource.grafana.app", "prometheus")
-	userCtx := identity.WithRequester(context.Background(),
+	userCtx := identity.WithRequester(t.Context(),
 		&identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "uuu"})
-	serviceCtx := identity.WithRequester(context.Background(),
+	serviceCtx := identity.WithRequester(t.Context(),
 		&identity.StaticRequester{Type: authtypes.TypeAccessPolicy, UserUID: "service"})
 
 	fileProvisioned := func(t *testing.T, allowsEdits bool) *datasourceV0.DataSource {
@@ -147,7 +147,7 @@ func TestPrepareUpdateRefusesFileProvisionedEdits(t *testing.T) {
 		},
 		{
 			name:   "an unmanaged data source is untouched",
-			ctx:    context.Background(),
+			ctx:    t.Context(),
 			stored: unmanagedDataSource(),
 		},
 	}

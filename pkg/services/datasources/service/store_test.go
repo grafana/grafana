@@ -718,7 +718,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 
 	addManaged := func(t *testing.T, ss SqlStore) *datasources.DataSource {
 		t.Helper()
-		ds, err := ss.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		ds, err := ss.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID:   10,
 			Name:    "managed",
 			Type:    datasources.DS_GRAPHITE,
@@ -731,7 +731,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 
 	reload := func(t *testing.T, ss SqlStore, uid string) *datasources.DataSource {
 		t.Helper()
-		ds, err := ss.GetDataSource(context.Background(), &datasources.GetDataSourceQuery{OrgID: 10, UID: uid})
+		ds, err := ss.GetDataSource(t.Context(), &datasources.GetDataSourceQuery{OrgID: 10, UID: uid})
 		require.NoError(t, err)
 		return ds
 	}
@@ -747,7 +747,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 		ss := SqlStore{db: db.InitTestDB(t)} //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		added := addManaged(t, ss)
 
-		_, err := ss.UpdateDataSource(context.Background(), &datasources.UpdateDataSourceCommand{
+		_, err := ss.UpdateDataSource(t.Context(), &datasources.UpdateDataSourceCommand{
 			ID:     added.ID,
 			OrgID:  10,
 			Name:   "renamed",
@@ -770,7 +770,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 			"grafana.app/managerId":  "my-repo",
 			"grafana.app/sourcePath": "datasources/renamed.yaml",
 		}
-		_, err := ss.UpdateDataSource(context.Background(), &datasources.UpdateDataSourceCommand{
+		_, err := ss.UpdateDataSource(t.Context(), &datasources.UpdateDataSourceCommand{
 			ID:     added.ID,
 			OrgID:  10,
 			Name:   "managed",
@@ -790,7 +790,7 @@ func TestIntegrationAnnotations(t *testing.T) {
 		ss := SqlStore{db: db.InitTestDB(t)} //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		added := addManaged(t, ss)
 
-		_, err := ss.UpdateDataSource(context.Background(), &datasources.UpdateDataSourceCommand{
+		_, err := ss.UpdateDataSource(t.Context(), &datasources.UpdateDataSourceCommand{
 			ID:            added.ID,
 			OrgID:         10,
 			Name:          "managed",
@@ -810,7 +810,7 @@ func TestIntegrationLargeAnnotationRoundTrip(t *testing.T) {
 	ss := SqlStore{db: db.InitTestDB(t)} //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 
 	large := strings.Repeat("x", 200*1024) // comfortably past TEXT
-	added, err := ss.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+	added, err := ss.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 		OrgID:  10,
 		Name:   "kubectl-managed",
 		Type:   datasources.DS_GRAPHITE,
@@ -821,7 +821,7 @@ func TestIntegrationLargeAnnotationRoundTrip(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	stored, err := ss.GetDataSource(context.Background(), &datasources.GetDataSourceQuery{OrgID: 10, UID: added.UID})
+	stored, err := ss.GetDataSource(t.Context(), &datasources.GetDataSourceQuery{OrgID: 10, UID: added.UID})
 	require.NoError(t, err)
 	require.Len(t, stored.Annotations["kubectl.kubernetes.io/last-applied-configuration"], len(large))
 }

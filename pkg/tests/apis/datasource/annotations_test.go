@@ -1,7 +1,6 @@
 package datasource
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -33,7 +32,7 @@ const (
 func TestIntegrationDataSourceAnnotations(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		DisableAnonymous: true,
 		EnableFeatureToggles: []string{
