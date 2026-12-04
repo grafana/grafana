@@ -237,7 +237,7 @@ function afterNamespaces<T>(lookups: OwnerLookups, pick: (lookups: OwnerLookups)
 }
 
 /** A team the homepage can be viewed as: a group the Knowledge Graph says owns something. */
-export interface OwnerTeam {
+interface OwnerTeam {
   /** What names the team in the graph, and the form a team label holds. */
   name: string;
   /** What the team is shown as, when that is not its name. */

@@ -4,8 +4,8 @@ import { locationService } from '@grafana/runtime';
 
 import { knowledgeGraphScopeEnabled } from './ownedScope';
 
-/** The query parameter naming the team the homepage is viewed as; in the URL so the view can be linked to. */
-export const VIEWED_TEAM_PARAM = 'team';
+// The query parameter naming the team the homepage is viewed as; in the URL so the view can be linked to.
+const VIEWED_TEAM_PARAM = 'team';
 
 function subscribe(onChange: () => void): () => void {
   return locationService.getHistory().listen(onChange);

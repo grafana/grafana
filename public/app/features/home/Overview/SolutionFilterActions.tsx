@@ -38,7 +38,7 @@ export interface SolutionFilterSpec<TScope extends FieldValues> {
 }
 
 /** A scope the card applies while nothing is stored, e.g. what the user's teams own. */
-export interface DefaultScope<TScope extends FieldValues> {
+interface DefaultScope<TScope extends FieldValues> {
   scope: DefaultValues<TScope>;
   /** Gear tooltip while the default applies. */
   appliedLabel: string;
