@@ -502,6 +502,25 @@ describe('applyPluginNav', () => {
       ]);
     });
 
+    it('keeps the pages nested under the asserts services page when App Observability takes its slot', () => {
+      setup({ openFeatureFlags: { 'grafana.pluginPathNesting': true } });
+
+      const merged = merge(
+        app('grafana-asserts-app', 'Asserts', [
+          page('Service overview', '/a/grafana-asserts-app/services'),
+          page('Service detail', '/a/grafana-asserts-app/services/detail'),
+          page('Entities', '/a/grafana-asserts-app/entities'),
+        ]),
+        app('grafana-app-observability-app', 'Application', [
+          page('Services', '/a/grafana-app-observability-app/services'),
+        ])
+      );
+
+      const texts = (findById(merged, NavID.observability)?.children ?? []).map((child) => child.text);
+      expect(texts).toEqual(expect.arrayContaining(['Service detail', 'Entities']));
+      expect(texts).not.toContain('Service overview');
+    });
+
     // A standalone id is a routing key: `/d/<uid>` as one would register the
     // dashboard's own url as an app route and shadow the dashboard
     it('leaves a hoisted app dashboard without a standalone id', () => {
@@ -717,8 +736,8 @@ describe('applyPluginNav', () => {
       const merged = merge(
         app('some-app', 'Some app', [
           page('Settings', '/a/some-app/settings'),
-          page('Users', '/a/some-app/settings/org'),
-          page('Invites', '/a/some-app/settings/org/invites?tab=pending'),
+          page('Users', '/a/some-app/settings/org?tab=members'),
+          page('Invites', '/a/some-app/settings/org/invites'),
         ])
       );
 
@@ -802,12 +821,121 @@ describe('applyPluginNav', () => {
 
       const merged = merge(
         app('some-app', 'Some app', [
-          page('Settings', '/a/some-app/settings'),
+          page('Dashboards', '/d'),
           { type: PluginIncludeType.dashboard, name: 'Board', uid: 'abc', addToNav: true },
         ])
       );
 
-      expect(childTexts(merged, 'some-app')).toEqual(['Settings', 'Board']);
+      expect(childTexts(merged, 'some-app')).toEqual(['Dashboards', 'Board']);
+      expect(findById(merged, 'plugin-page-some-app')?.children?.[0]?.children).toBeUndefined();
+    });
+
+    it('drops an app whose pages all nested under its relocated page', () => {
+      nesting(true);
+      jest
+        .spyOn(appNavConfig, 'appNavPathConfigFor')
+        .mockImplementation((includePath) =>
+          includePath === '/a/some-app/pages' ? { sectionId: NavID.root, sortWeight: 0 } : undefined
+        );
+
+      const merged = merge(
+        app('some-app', 'Some app', [page('Pages', '/a/some-app/pages'), page('Lab', '/a/some-app/pages/lab')])
+      );
+
+      expect(findById(merged, 'plugin-page-some-app')).toBeUndefined();
+      expect(moreApps(merged)).toBeUndefined();
+      const relocated = findById(merged, 'standalone-plugin-page-/a/some-app/pages');
+      expect((relocated?.children ?? []).map((child) => child.text)).toEqual(['Lab']);
+    });
+
+    // Observability exists only once an app targeting it lands. Whether the
+    // relocating app comes before or after that one must not change the result.
+    it.each([
+      ['before', 'Alpha app', 'Zeta app'],
+      ['after', 'Zeta app', 'Alpha app'],
+    ])('nests under a page relocated to a section another app builds, %s it', (_, relocatingTitle, builderTitle) => {
+      nesting(true);
+      jest
+        .spyOn(appNavConfig, 'appNavConfigFor')
+        .mockImplementation((appId) =>
+          appId === 'builder-app' ? { sectionId: NavID.observability, sortWeight: 0 } : undefined
+        );
+      jest
+        .spyOn(appNavConfig, 'appNavPathConfigFor')
+        .mockImplementation((includePath) =>
+          includePath === '/a/some-app/pages' ? { sectionId: NavID.observability, sortWeight: 0 } : undefined
+        );
+
+      const merged = merge(
+        app('some-app', relocatingTitle, [page('Pages', '/a/some-app/pages'), page('Lab', '/a/some-app/pages/lab')]),
+        app('builder-app', builderTitle, [page('Home', '/a/builder-app/home')])
+      );
+
+      const relocated = findById(merged, 'standalone-plugin-page-/a/some-app/pages');
+      expect((relocated?.children ?? []).map((child) => child.text)).toEqual(['Lab']);
+      expect(findById(merged, 'plugin-page-some-app')).toBeUndefined();
+    });
+
+    it('does not repeat the default nav page under an ancestor', () => {
+      nesting(true);
+
+      const merged = merge(
+        app('some-app', 'Some app', [
+          page('Settings', '/a/some-app/settings'),
+          page('Overview', '/a/some-app/settings/overview', { defaultNav: true }),
+        ])
+      );
+
+      expect(findById(merged, 'plugin-page-some-app')?.url).toBe('/a/some-app/settings/overview');
+      expect(childTexts(merged, 'some-app')).toEqual(['Settings']);
+      expect(findById(merged, 'plugin-page-some-app')?.children?.[0]?.children).toBeUndefined();
+    });
+
+    // The default nav is listed first, so the app root is only known to be a
+    // plain page once every include has been read
+    it('does not nest under the app root wherever the default nav is listed', () => {
+      nesting(true);
+
+      const merged = merge(
+        app('some-app', 'Some app', [
+          page('Overview', '/a/some-app/overview', { defaultNav: true }),
+          page('Root', '/a/some-app'),
+          page('Other', '/a/some-app/other'),
+        ])
+      );
+
+      expect(childTexts(merged, 'some-app')).toEqual(['Root', 'Other']);
+      expect(findById(merged, 'plugin-page-some-app')?.children?.[0]?.children).toBeUndefined();
+    });
+
+    it('does not nest under a page whose path is only a slash', () => {
+      nesting(true);
+
+      const merged = merge(
+        app('some-app', 'Some app', [page('Slash', '/'), page('A', '/a/some-app/a'), page('B', '/a/some-app/b')])
+      );
+
+      expect(childTexts(merged, 'some-app')).toEqual(['Slash', 'A', 'B']);
+    });
+
+    // The relocated page is placed in its own right, so its path descendants go
+    // with it, even from the app root and even when the app itself is hidden
+    it('brings the pages nested under a relocated app root, with the app hidden', () => {
+      nesting(true);
+      jest
+        .spyOn(appNavConfig, 'appNavConfigFor')
+        .mockReturnValue({ sectionId: NavID.apps, sortWeight: 0, hidden: true });
+
+      const merged = merge(
+        app('grafana-auth-app', 'Cloud access policies', [
+          page('Access policies', '/a/grafana-auth-app'),
+          page('Other', '/a/grafana-auth-app/other'),
+        ])
+      );
+
+      expect(findById(merged, 'plugin-page-grafana-auth-app')).toBeUndefined();
+      const relocated = findById(merged, 'standalone-plugin-page-/a/grafana-auth-app');
+      expect((relocated?.children ?? []).map((child) => child.text)).toEqual(['Other']);
     });
   });
 
