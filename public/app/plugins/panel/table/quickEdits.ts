@@ -2,6 +2,7 @@ import { fieldReducers, type PanelQuickEdit, thresholdsQuickEdit } from '@grafan
 import { t } from '@grafana/i18n';
 import { TableCellDisplayMode } from '@grafana/schema';
 
+import { getCellDisplayModeOptions } from './TableCellOptionEditor';
 import { type FieldConfig, type Options } from './panelcfg.gen';
 
 /** The table options people change most, most changed first. */
@@ -38,34 +39,11 @@ export function getTableQuickEdits(): Array<PanelQuickEdit<Options, FieldConfig>
       title: t('table.quick-edits.cell-type', 'Cell type'),
       icon: 'square-shape',
       optionIds: ['custom.cellOptions', 'custom.inspect'],
-      summary: ({ fieldConfig }) => ({ text: getCellTypeLabel(fieldConfig.defaults.custom?.cellOptions?.type) }),
+      summary: ({ fieldConfig }) => {
+        const type = fieldConfig.defaults.custom?.cellOptions?.type ?? TableCellDisplayMode.Auto;
+        const option = getCellDisplayModeOptions().find((o) => o.value === type);
+        return { text: option?.label ?? type };
+      },
     },
   ];
-}
-
-function getCellTypeLabel(type: TableCellDisplayMode | undefined): string {
-  switch (type) {
-    case TableCellDisplayMode.ColorText:
-      return t('table.cell-types.color-text', 'Colored text');
-    case TableCellDisplayMode.ColorBackground:
-      return t('table.cell-types.color-background', 'Colored background');
-    case TableCellDisplayMode.DataLinks:
-      return t('table.cell-types.data-links', 'Data links');
-    case TableCellDisplayMode.Gauge:
-      return t('table.cell-types.gauge', 'Gauge');
-    case TableCellDisplayMode.Sparkline:
-      return t('table.cell-types.sparkline', 'Sparkline');
-    case TableCellDisplayMode.JSONView:
-      return t('table.cell-types.json', 'JSON View');
-    case TableCellDisplayMode.Pill:
-      return t('table.cell-types.pill', 'Pill');
-    case TableCellDisplayMode.Markdown:
-      return t('table.cell-types.markdown', 'Markdown + HTML');
-    case TableCellDisplayMode.Image:
-      return t('table.cell-types.image', 'Image');
-    case TableCellDisplayMode.Actions:
-      return t('table.cell-types.actions', 'Actions');
-    default:
-      return t('table.cell-types.auto', 'Auto');
-  }
 }
