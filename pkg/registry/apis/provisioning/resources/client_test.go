@@ -675,12 +675,13 @@ func TestSupportedResourceProvider(t *testing.T) {
 		require.Equal(t, slices.Concat(SupportedProvisioningResources, []SupportedResource{widget}), supportedResourceProvider.Get())
 	})
 
-	t.Run("skips a kind that is cluster-scoped or that does not opt in", func(t *testing.T) {
+	t.Run("includes kinds by default and skips cluster-scoped or opted-out kinds", func(t *testing.T) {
 		supportedResourceProvider := NewSupportedResourceProvider([]SupportedResource{folder})
 		manifests := testManifests(widget, gadget, SupportedResource{GroupKind: schema.GroupKind{Group: testManifestGroup, Kind: "Other"}})
 		kinds := manifests[0].Versions[0].Kinds
+		kinds[0].Extensions = nil
 		kinds[1].Scope = "Cluster"
-		kinds[2].Extensions = nil
+		kinds[2].Extensions.Provisioning.Enabled = new(false)
 
 		supportedResourceProvider.Update(manifests)
 
