@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 
@@ -700,7 +701,7 @@ func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefiniti
 	if err := plugin.LoadSettings(pluginproxy.MatchRoute); err != nil {
 		// Every poll loads each plugin's manifest again, and the reason does
 		// not change until the plugin does, so say it once.
-		if _, seen := settingsManifestWarned.LoadOrStore(plugin.JSONData.ID+"\x00"+err.Error(), struct{}{}); !seen {
+		if _, seen := settingsManifestWarned.LoadOrStore(plugin.JSONData.ID+"\x00"+stableErrorText(err), struct{}{}); !seen {
 			logging.FromContext(ctx).Warn("router: parts of the plugin settings manifest are not served", "pluginId", plugin.JSONData.ID, "reason", err)
 		}
 	}
@@ -710,3 +711,11 @@ func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefiniti
 // has already logged. It is bounded by the plugins and the ways their
 // settings can be wrong.
 var settingsManifestWarned sync.Map
+
+// stableErrorText is err's text with its lines sorted. LoadSettings joins the
+// errors it collects from maps, so their order changes between polls.
+func stableErrorText(err error) string {
+	lines := strings.Split(err.Error(), "\n")
+	slices.Sort(lines)
+	return strings.Join(lines, "\n")
+}

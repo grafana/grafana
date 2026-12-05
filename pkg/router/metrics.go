@@ -275,6 +275,12 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 		if outcome.route == routeInvalid && metricGroup != "" {
 			return unknownGroupLabel
 		}
+		// A group retired while the request ran has had its series deleted
+		// (forgetGroups), and recording under its name would create them
+		// again, for good. The router swaps its routes before deleting.
+		if metricGroup != "" && metricGroup == group && !gr.KnownGroup(group) {
+			return unknownGroupLabel
+		}
 		return metricGroup
 	}
 	finish := func(duration time.Duration) {

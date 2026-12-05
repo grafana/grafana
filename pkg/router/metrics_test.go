@@ -489,3 +489,17 @@ func TestForgetGroupsDropsTheirRequestSeries(t *testing.T) {
 	require.Zero(t, testutil.CollectAndCount(svc.metrics.requests))
 	require.Zero(t, testutil.CollectAndCount(svc.metrics.duration))
 }
+
+// A request that outlives its group's removal must not create the series that
+// forgetGroups deleted.
+func TestRequestMetricsDoNotRecreateARetiredGroupsSeries(t *testing.T) {
+	svc := metricsService(t, "test-app", "http://127.0.0.1:1")
+	req := newAuthenticatedRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
+	svc.metrics.instrument(svc.router, httptest.NewRecorder(), req, func(w http.ResponseWriter, _ *http.Request) {
+		svc.router.snapshot.Store(&map[string]servingEntry{})
+		svc.metrics.forgetGroups([]string{"test-app"})
+		w.WriteHeader(http.StatusOK)
+	}, true)
+	require.Zero(t, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "200")))
+	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues(unknownGroupLabel, "list", routeNotFound, "200")))
+}

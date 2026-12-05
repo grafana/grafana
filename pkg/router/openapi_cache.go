@@ -2,8 +2,10 @@ package router
 
 import (
 	"bytes"
+	"cmp"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -313,49 +315,75 @@ func (r *GrafanaRouter) cachedOpenAPIDoc(cacheKey, key, accept, encoding string)
 }
 
 // storeOpenAPIDoc caches a fetched document, unless the group's backend
-// changed or went away while it was being fetched, or the cache is over its
+// changed or went away while it was being fetched, or it does not fit the
 // budget. The document becomes the latest of its group-version; the one it
 // replaces is kept under its representation when it was for the same backend
-// key, and the oldest representation goes past maxOpenAPIRepresentations.
+// key. The oldest representations go past maxOpenAPIRepresentations and while
+// the cache is over its budget, so what the new document replaces counts as
+// free.
 func (r *GrafanaRouter) storeOpenAPIDoc(group, cacheKey string, doc openapiCacheEntry) {
 	r.openapiDocsMu.Lock()
 	defer r.openapiDocsMu.Unlock()
 	if current, ok := (*r.snapshot.Load())[group]; !ok || current.key != doc.key {
 		return
 	}
-	var held int
-	r.openapiDocs.Range(func(_, v any) bool {
-		held += len(v.(openapiCacheEntry).body)
-		return true
-	})
-	if held+len(doc.body) > maxOpenAPICacheBytes {
-		return
-	}
 	r.openapiSeq++
 	doc.seq = r.openapiSeq
-	if previous, ok := r.openapiDocs.Load(cacheKey); ok {
-		if p := previous.(openapiCacheEntry); p.key == doc.key && (p.accept != doc.accept || p.encoding != doc.encoding) {
-			r.openapiDocs.Store(openapiRepresentationKey(cacheKey, p.accept, p.encoding), p)
-		}
+
+	// Plan the group-version's entries after the store, then apply it.
+	repPrefix := cacheKey + "\x00"
+	var others int
+	type heldRep struct {
+		key   string
+		entry openapiCacheEntry
 	}
-	r.openapiDocs.Store(cacheKey, doc)
-	// The new latest supersedes any older copy of its own representation, and
-	// the oldest representation goes when there are too many.
-	r.openapiDocs.Delete(openapiRepresentationKey(cacheKey, doc.accept, doc.encoding))
-	var kept []string
-	var oldest string
-	var oldestSeq uint64
+	var reps []heldRep
+	var previous *openapiCacheEntry
 	r.openapiDocs.Range(func(k, v any) bool {
-		key := k.(string)
-		if key != cacheKey && strings.HasPrefix(key, cacheKey+"\x00") {
-			kept = append(kept, key)
-			if seq := v.(openapiCacheEntry).seq; oldest == "" || seq < oldestSeq {
-				oldest, oldestSeq = key, seq
+		key, e := k.(string), v.(openapiCacheEntry)
+		switch {
+		case key == cacheKey:
+			previous = &e
+		case strings.HasPrefix(key, repPrefix):
+			reps = append(reps, heldRep{key, e})
+		default:
+			others += len(e.body)
+		}
+		return true
+	})
+	docRepKey := openapiRepresentationKey(cacheKey, doc.accept, doc.encoding)
+	if previous != nil && previous.key == doc.key && (previous.accept != doc.accept || previous.encoding != doc.encoding) {
+		reps = append(reps, heldRep{openapiRepresentationKey(cacheKey, previous.accept, previous.encoding), *previous})
+	}
+	// The new latest supersedes any older copy of its own representation.
+	reps = slices.DeleteFunc(reps, func(h heldRep) bool { return h.key == docRepKey })
+	slices.SortFunc(reps, func(a, b heldRep) int { return cmp.Compare(b.entry.seq, a.entry.seq) }) // newest first
+	if len(reps) > maxOpenAPIRepresentations-1 {
+		reps = reps[:maxOpenAPIRepresentations-1]
+	}
+	total := others + len(doc.body)
+	if total > maxOpenAPICacheBytes {
+		return
+	}
+	keep := make(map[string]openapiCacheEntry, len(reps)+1)
+	for _, h := range reps {
+		if total+len(h.entry.body) > maxOpenAPICacheBytes {
+			break // the rest are older
+		}
+		total += len(h.entry.body)
+		keep[h.key] = h.entry
+	}
+	keep[cacheKey] = doc
+
+	r.openapiDocs.Range(func(k, _ any) bool {
+		if key := k.(string); key == cacheKey || strings.HasPrefix(key, repPrefix) {
+			if _, ok := keep[key]; !ok {
+				r.openapiDocs.Delete(key)
 			}
 		}
 		return true
 	})
-	if len(kept) > maxOpenAPIRepresentations-1 {
-		r.openapiDocs.Delete(oldest)
+	for key, e := range keep {
+		r.openapiDocs.Store(key, e)
 	}
 }

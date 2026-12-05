@@ -470,3 +470,33 @@ func TestOpenAPIGroupVersionKeepsEachClientsRepresentation(t *testing.T) {
 	}
 	require.Equal(t, int64(2), upstream.hits.Load(), "one fetch per representation, not one per alternation")
 }
+
+// What a new document replaces is free: a cache near its budget still takes
+// the next version of a document it holds, and drops older representations
+// that no longer fit.
+func TestOpenAPICacheBudgetCountsWhatTheNewDocumentReplaces(t *testing.T) {
+	setLimit(t, &maxOpenAPICacheBytes, 100)
+	router := NewGrafanaRouter(staticLoader{}, nil)
+	router.snapshot.Store(&map[string]servingEntry{"a.grafana.app": {key: "k"}})
+	store := func(encoding string, body int) {
+		router.storeOpenAPIDoc("a.grafana.app", "a.grafana.app/v1", openapiCacheEntry{key: "k", accept: "application/json", encoding: encoding, body: make([]byte, body)})
+	}
+	latest := func() int {
+		v, ok := router.openapiDocs.Load("a.grafana.app/v1")
+		require.True(t, ok)
+		return len(v.(openapiCacheEntry).body)
+	}
+
+	store("", 80)
+	store("", 90)
+	require.Equal(t, 90, latest(), "the new version replaces the old one rather than adding to it")
+
+	store("gzip", 60)
+	require.Equal(t, 60, latest())
+	var held int
+	router.openapiDocs.Range(func(_, v any) bool { held += len(v.(openapiCacheEntry).body); return true })
+	require.LessOrEqual(t, held, 100, "the 90-byte representation did not fit beside the new one and was dropped")
+
+	store("br", 200)
+	require.Equal(t, 60, latest(), "a document over the budget is not cached")
+}
