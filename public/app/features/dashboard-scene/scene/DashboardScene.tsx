@@ -767,6 +767,13 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       });
 
     variableSet.setState({ variables: [...predefinedVarObjects, ...keptVars] });
+    // The variable set records values by name when it deactivates and then skips validating
+    // variables with a recorded name, assuming their options are already loaded. Replacements of
+    // previously injected variables are new objects with those names, so load them here.
+    validateReplacedVariables(
+      variableSet,
+      predefinedVarObjects.filter((v) => previousByName.has(v.state.name))
+    );
   }
 
   /**
@@ -2763,4 +2770,29 @@ class DashboardVariableDependency implements SceneVariableDependencyConfigLike {
       }
     }
   }
+}
+
+function validateReplacedVariables(variableSet: SceneObject, variables: SceneVariable[]) {
+  if (variables.length === 0) {
+    return;
+  }
+  const validate = () => {
+    for (const variable of variables) {
+      // Skip variables that a later refresh already replaced.
+      if (variable.parent === variableSet) {
+        variable.validateAndUpdate?.().subscribe();
+      }
+    }
+  };
+  if (variableSet.isActive) {
+    validate();
+    return;
+  }
+  let validated = false;
+  variableSet.addActivationHandler(() => {
+    if (!validated) {
+      validated = true;
+      validate();
+    }
+  });
 }

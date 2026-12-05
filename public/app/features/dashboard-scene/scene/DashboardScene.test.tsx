@@ -4186,6 +4186,35 @@ describe('DashboardScene', () => {
   });
 
   describe('setPredefinedVariables', () => {
+    it('loads options for replacements after the variable set has been active before', async () => {
+      const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
+      const variableSet = sceneGraph.getVariables(scene);
+      const globalVar = (query: string) =>
+        [
+          {
+            kind: 'CustomVariable' as const,
+            spec: {
+              name: 'globalVar',
+              current: { text: 'a', value: 'a' },
+              query,
+              origin: toControlSourceRef({ type: 'global' }),
+            },
+          },
+        ] as VariableKind[];
+
+      scene.setPredefinedVariables(globalVar('a,b'));
+      // Deactivating records the variable's value by name, as leaving and revisiting the dashboard does.
+      variableSet.activate()();
+
+      scene.setPredefinedVariables(globalVar('a,b,c'));
+      const deactivate = variableSet.activate();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const variable = variableSet.getByName('globalVar') as MultiValueVariable;
+      expect(variable.state.options.map((option) => option.value)).toEqual(['a', 'b', 'c']);
+      deactivate();
+    });
+
     it('should replace previous predefined variables on subsequent calls', () => {
       const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
       const existingVarCount = sceneGraph.getVariables(scene).state.variables.length;
