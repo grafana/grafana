@@ -44,10 +44,9 @@ func NewConnectionDeltaSource(subscriber nats.Subscriber, client versioned.Inter
 		// operating at the re-list cadence while NATS is unavailable rather
 		// than gate on the subscription.
 		source.AllowDegradedStart()
-		announced := newAnnouncements()
+		getter, announced := NewConnectionBusGetter(client.ProvisioningV0alpha1(), freshness)
 		source.SetAnnouncements(announced)
-		getter := NewClientConnectionGetter(client.ProvisioningV0alpha1())
-		return source, observeConnectionFreshness(getter, announced, freshness.Recorder(gvr.Resource))
+		return source, getter
 	}
 	inf := informers.NewSharedInformerFactory(client, resync).Provisioning().V0alpha1().Connections()
 	return inf.Informer(), NewCachedConnectionGetter(inf.Lister())
@@ -63,7 +62,7 @@ func NewConnectionInformer(subscriber nats.Subscriber, client versioned.Interfac
 	list := identityList(keys, func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
 		return c.Connections(namespace).List(ctx, opts)
 	}, recorder)
-	return usinformer.NewInformer(subscriber, provisioningapis.ConnectionResourceInfo.GroupVersionResource(), namespace, resync, queueGroup, store, newObject, list)
+	return usinformer.NewInformer(subscriber, provisioningapis.ConnectionResourceInfo.GroupVersionResource(), namespace, resync, QueueGroup, store, newObject, list)
 }
 
 // NewCachedConnectionGetter backs a ConnectionGetter with the informer's
@@ -84,6 +83,13 @@ func (g cachedConnectionGetter) Get(_ context.Context, namespace, name string) (
 // the NATS watch where there is no informer cache to serve a fresh reconcile read.
 func NewClientConnectionGetter(c typedclient.ProvisioningV0alpha1Interface) ConnectionGetter {
 	return clientConnectionGetter{client: c}
+}
+
+// NewConnectionBusGetter records the freshness of reads against bus announcements.
+func NewConnectionBusGetter(c typedclient.ProvisioningV0alpha1Interface, freshness *FreshnessMetrics) (ConnectionGetter, usinformer.Announcements) {
+	announcements := newAnnouncements()
+	resource := provisioningapis.ConnectionResourceInfo.GroupVersionResource().Resource
+	return observeConnectionFreshness(NewClientConnectionGetter(c), announcements, freshness.Recorder(resource)), announcements
 }
 
 type clientConnectionGetter struct {

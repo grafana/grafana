@@ -112,6 +112,12 @@ func (s *SubscriberService) Health(_ context.Context) error {
 	return s.healthy()
 }
 
+// Connection gives SDK subscribers access to the service-owned connection.
+// The service manages startup, authentication, reconnects and shutdown.
+func (s *SubscriberService) Connection(ctx context.Context) (*natsclient.Conn, error) {
+	return s.get(ctx)
+}
+
 func (s *SubscriberService) Subscribe(ctx context.Context, subject string, handler MessageHandler, opts ...SubscribeOption) (Subscription, error) {
 	var cfg subscribeConfig
 	for _, opt := range opts {

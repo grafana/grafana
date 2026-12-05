@@ -3,16 +3,20 @@ package provisioning
 import (
 	"context"
 	"io"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/grafana/dskit/services"
+	"github.com/grafana/grafana-app-sdk/resourcebus"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,9 +26,12 @@ import (
 
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
+	"github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/inprocess"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
@@ -180,6 +187,131 @@ func TestConnectionControllerService_Run(t *testing.T) {
 	})
 }
 
+func TestConnectionControllerSDKBusPilot(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		withKeys   bool
+		keysError  error
+		projection string
+	}{
+		{name: "no keys lister", projection: "full"},
+		{name: "keys", withKeys: true, projection: "keys"},
+		{name: "keys unsupported", withKeys: true, keysError: keysapi.ErrUnsupported, projection: "full"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				reg := prometheus.NewRegistry()
+				api := &fakeConnectionsAPI{listed: make(chan string, 1), read: make(chan string, 1)}
+				subscriber := &connectionPilotSubscriber{
+					messages: make(chan func(context.Context, resourcebus.Event), 1),
+					ready:    make(chan struct{}),
+				}
+				var keys sdkPilotKeysLister
+				keys.err = tc.keysError
+				const resync = time.Minute
+				config := &clientrest.Config{Host: "https://loopback", Transport: api}
+				client, err := versioned.NewForConfig(config)
+				require.NoError(t, err)
+				_, freshness := informer.NewControllerMetrics(reg).Get()
+				deps := controller.ConnectionControllerDeps{
+					Deps:              controller.Deps{Client: client, Registry: reg, Tracer: tracing.NewNoopTracerService()},
+					Informer:          controller.Informer{FreshnessMetrics: freshness, ResyncInterval: resync},
+					ConnectionFactory: connection.NewMockFactory(t),
+				}
+				if tc.withKeys {
+					deps.Keys = &keys
+				}
+				provisioning := &ProvisioningRunner{
+					Runtime:             &runner.Runtime{Registerer: reg, Options: runner.Options{Workers: 1}},
+					provisioningRESTCfg: config,
+				}
+				ctx, cancel := context.WithCancel(t.Context())
+				done := make(chan error, 1)
+				go func() { done <- runSDKConnectionController(ctx, provisioning, deps, subscriber, func() {}) }()
+				defer func() {
+					cancel()
+					require.NoError(t, <-done)
+				}()
+				synctest.Wait()
+				require.Empty(t, api.listed, "LIST must wait for subscription readiness")
+				require.Zero(t, keys.calls.Load(), "keys LIST must wait for subscription readiness")
+				require.Len(t, subscriber.messages, 1)
+				handler := <-subscriber.messages
+				require.Equal(t, apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), subscriber.gvr)
+				require.Empty(t, subscriber.namespace)
+
+				close(subscriber.ready)
+				synctest.Wait()
+				if tc.withKeys {
+					require.EqualValues(t, 1, keys.calls.Load())
+				}
+				if tc.projection == "full" {
+					require.Len(t, api.listed, 1, "fallback LIST must use the operator API client")
+					require.Equal(t, "loopback", <-api.listed)
+				} else {
+					require.Empty(t, api.listed, "supported projection must use the host's keys lister")
+				}
+
+				handler(ctx, resourcebus.Event{
+					Verb: resourcebus.VerbAdded, Namespace: "default", Name: "connection",
+					ResourceVersion: strconv.FormatInt(time.Now().Add(-time.Second).UnixMicro(), 10),
+				})
+				synctest.Wait()
+				require.Len(t, api.read, 1, "the live event must start reconciliation")
+				require.Equal(t, "connection", <-api.read)
+				require.Empty(t, api.listed, "the live event did not need another LIST")
+
+				if tc.projection == "keys" {
+					// The SDK jitters the scheduled LIST by up to ten percent.
+					time.Sleep(resync + resync/10)
+					synctest.Wait()
+					require.EqualValues(t, 2, keys.calls.Load(), "periodic recovery uses keys too")
+					require.Empty(t, api.listed)
+				}
+			})
+		})
+	}
+}
+
+type sdkPilotKeysLister struct {
+	calls atomic.Int64
+	err   error
+}
+
+func (l *sdkPilotKeysLister) ListKeys(context.Context) (int64, iter.Seq2[keysapi.Key, error]) {
+	l.calls.Add(1)
+	return 1, func(yield func(keysapi.Key, error) bool) {
+		if l.err != nil {
+			yield(keysapi.Key{}, l.err)
+		}
+	}
+}
+
+type connectionPilotSubscriber struct {
+	messages  chan func(context.Context, resourcebus.Event)
+	ready     chan struct{}
+	gvr       schema.GroupVersionResource
+	namespace string
+}
+
+func (s *connectionPilotSubscriber) Subscribe(_ context.Context, gvr schema.GroupVersionResource, namespace string,
+	handler func(context.Context, resourcebus.Event), _ ...resourcebus.SubscribeOption) (resourcebus.Subscription, error) {
+	s.gvr, s.namespace = gvr, namespace
+	s.messages <- handler
+	return s, nil
+}
+
+func (s *connectionPilotSubscriber) WaitReady(ctx context.Context) error {
+	select {
+	case <-s.ready:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (*connectionPilotSubscriber) Close() error { return nil }
+
 func newTestConnectionControllerService(t *testing.T, awaitStart func(context.Context) (*clientrest.Config, error)) *inprocess.Service {
 	t.Helper()
 	reg := prometheus.NewRegistry()
@@ -197,9 +329,19 @@ func newTestConnectionControllerService(t *testing.T, awaitStart func(context.Co
 // connection list and holds watches open until the request is cancelled.
 type fakeConnectionsAPI struct {
 	listed chan string
+	read   chan string
 }
 
 func (f *fakeConnectionsAPI) RoundTrip(req *http.Request) (*http.Response, error) {
+	if f.read != nil && path.Base(req.URL.Path) != "connections" {
+		f.read <- path.Base(req.URL.Path)
+		return &http.Response{
+			StatusCode: http.StatusNotFound,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(`{"apiVersion":"v1","kind":"Status","status":"Failure","reason":"NotFound","code":404}`)),
+			Request:    req,
+		}, nil
+	}
 	select {
 	case f.listed <- req.URL.Host:
 	default:

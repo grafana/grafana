@@ -80,7 +80,7 @@ func NewRepositoryInformer(subscriber nats.Subscriber, client versioned.Interfac
 	list := identityList(keys, func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
 		return c.Repositories(namespace).List(ctx, opts)
 	}, recorder)
-	return usinformer.NewInformer(subscriber, provisioningapis.RepositoryResourceInfo.GroupVersionResource(), namespace, resync, queueGroup, store, newObject, list)
+	return usinformer.NewInformer(subscriber, provisioningapis.RepositoryResourceInfo.GroupVersionResource(), namespace, resync, QueueGroup, store, newObject, list)
 }
 
 // NewCachedRepositoryGetter backs a RepositoryGetter with the informer's

@@ -1,56 +1,37 @@
 package nats
 
 import (
-	"context"
-	"encoding/base64"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	ghmock "github.com/migueleliasweb/go-github-mock/src/mock"
 
-	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/tests/apis/provisioning/common"
+	"github.com/grafana/grafana/pkg/tests/testinfra"
 )
 
-// TestIntegrationProvisioningNATS_ConnectionReconciledOverNATS proves the
-// connection controller is driven by a live NATS notification: a created
-// Connection is reconciled to healthy (WaitForHealthyConnection) with the
-// re-list pushed to 10m, so the reconcile can only be the live ADDED
-// notification.
+// Both controllers reconcile a Connection created after startup. WithNATS puts
+// the next periodic LIST ten minutes out.
 func TestIntegrationProvisioningNATS_ConnectionReconciledOverNATS(t *testing.T) {
-	helper := sharedHelper(t)
-	privateKeyBase64 := base64.StdEncoding.EncodeToString([]byte(common.TestGithubPrivateKeyPEM))
-
-	const connName = "nats-connection"
-	conn := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "provisioning.grafana.app/v0alpha1",
-		"kind":       "Connection",
-		"metadata": map[string]any{
-			"name":      connName,
-			"namespace": "default",
-		},
-		"spec": map[string]any{
-			"title": "NATS Test Connection",
-			"type":  provisioning.GitHubRepositoryType,
-			"github": map[string]any{
-				"appID":          "12345",
-				"installationID": "67890",
-			},
-		},
-		"secure": map[string]any{
-			"privateKey": map[string]any{
-				"create": privateKeyBase64,
-			},
-		},
-	}}
-
-	created, err := helper.CreateGithubConnection(t, conn)
-	require.NoError(t, err, "failed to create connection")
-	t.Cleanup(func() {
-		cleanupCtx := context.WithoutCancel(t.Context())
-		_ = helper.Connections.Resource.Delete(cleanupCtx, created.GetName(), metav1.DeleteOptions{})
+	t.Run("legacy", func(t *testing.T) {
+		reconcileConnection(t, sharedHelper(t), "nats-connection")
 	})
 
+	t.Run("sdk", func(t *testing.T) {
+		helper := common.RunGrafana(t, common.WithNATS(), func(opts *testinfra.GrafanaOpts) {
+			opts.EnableFeatureToggles = append(opts.EnableFeatureToggles, featuremgmt.FlagAppPlatformSdkNatsInformers)
+		})
+		helper.GetEnv().GithubRepoFactory.Client = ghmock.NewMockedHTTPClient()
+
+		// Workers start after the SDK's initial LIST. Once they reconcile the
+		// first Connection, the second is created after that LIST has completed.
+		reconcileConnection(t, helper, "sdk-bus-warmup")
+		reconcileConnection(t, helper, "sdk-bus-connection")
+	})
+}
+
+func reconcileConnection(t *testing.T, helper *common.ProvisioningTestHelper, name string) {
+	t.Helper()
+	created := helper.CreateNamedGithubConnection(t, name)
 	helper.WaitForHealthyConnection(t, created.GetName())
 }
