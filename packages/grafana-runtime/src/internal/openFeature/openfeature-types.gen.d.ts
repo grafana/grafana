@@ -79,7 +79,6 @@ declare module "@openfeature/core" {
     | "suggestedDashboardsAssistantButton"
     | "alertingListViewV2"
     | "alertingAlertListPanelEnhancements"
-    | "alertingNavigationV2"
     | "alertingDisableSendAlertsExternal"
     | "alertingSyncNotifiersApiMigration"
     | "preserveDashboardStateWhenNavigating"
