@@ -256,7 +256,9 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 	}
 	group := requestGroup(req.URL.Path, apiGroup)
 	metricGroup := group
-	if group != "" && !gr.KnownGroup(group) || group == "" && namesGroup(req.URL.Path) {
+	if label, ok := gr.customAPIMetricGroup(group); ok {
+		metricGroup = label
+	} else if group != "" && !gr.KnownGroup(group) || group == "" && namesGroup(req.URL.Path) {
 		metricGroup = unknownGroupLabel
 	}
 	route := func() string {
@@ -292,10 +294,22 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 
 	m.inFlight.Inc()
 	defer m.inFlight.Dec()
+	// Deferred, because ReverseProxy panics with http.ErrAbortHandler when a
+	// body copy fails after the headers went out (a client that left, or a
+	// backend that died mid-body). Those requests must still be counted.
+	returned := false
+	defer func() {
+		if !returned && !rec.wroteHeader {
+			// A panic before any header: the server drops the connection, so
+			// the recorder's default 200 would count a failure as a success.
+			rec.status = http.StatusInternalServerError
+		}
+		duration := time.Since(start)
+		m.duration.WithLabelValues(resultGroup(), verb, route()).Observe(duration.Seconds())
+		finish(duration)
+	}()
 	handle(rec.writer(), req)
-	duration := time.Since(start)
-	m.duration.WithLabelValues(resultGroup(), verb, route()).Observe(duration.Seconds())
-	finish(duration)
+	returned = true
 }
 
 // metricVerbs are the verb label's values: the Kubernetes verbs, plus the

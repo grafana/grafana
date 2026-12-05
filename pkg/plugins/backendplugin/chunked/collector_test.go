@@ -140,8 +140,31 @@ func TestResponseCollector_Continuations(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "was continued by frame")
 
+	// Continuing an already-continued frame a second time is rejected.
+	err = c.WriteFrame(ctx, "A", "2", f2)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "already continued")
+
+	// Continuing an unknown earlier frame is rejected.
+	unknown := data.NewFrame("ts",
+		data.NewField("time", nil, []time.Time{t2}),
+		data.NewField("value", data.Labels{"metric": "a"}, []*float64{ptrFloat(6)}),
+	)
+	unknown.Meta = &data.FrameMeta{Continues: &data.FrameContinuation{FrameID: "missing", Fields: []int{0, 1}}}
+	err = c.WriteFrame(ctx, "A", "3", unknown)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `continues the unknown frame "missing"`)
+
+	// A standalone chunk (empty frameID) carrying Meta.Continues is kept separate and does not retire frame "1".
+	standalone := data.NewFrame("standalone",
+		data.NewField("time", nil, []time.Time{t2}),
+		data.NewField("value", data.Labels{"metric": "x"}, []*float64{ptrFloat(9)}),
+	)
+	standalone.Meta = &data.FrameMeta{Continues: &data.FrameContinuation{FrameID: "1", Fields: []int{0, -1}}}
+	require.NoError(t, c.WriteFrame(ctx, "A", "", standalone))
+
 	rsp := c.Response()
-	require.Len(t, rsp.Responses["A"].Frames, 1)
+	require.Len(t, rsp.Responses["A"].Frames, 2)
 	joined := rsp.Responses["A"].Frames[0]
 	require.Len(t, joined.Fields, 3)
 	assert.Equal(t, 3, joined.Rows())
@@ -151,6 +174,7 @@ func TestResponseCollector_Continuations(t *testing.T) {
 	assert.Equal(t, ptrFloat(1), joined.Fields[2].At(0))
 	assert.Equal(t, ptrFloat(3), joined.Fields[2].At(1))
 	assert.Equal(t, ptrFloat(5), joined.Fields[2].At(2))
+	assert.Equal(t, "standalone", rsp.Responses["A"].Frames[1].Name)
 }
 
 func TestResponseCollector_ErrorsAndValidation(t *testing.T) {
@@ -242,6 +266,29 @@ func TestResponseCollector_ErrorsAndValidation(t *testing.T) {
 		res := c.Response().Responses["A"]
 		assert.NoError(t, res.Error)
 		assert.Equal(t, backend.StatusUnauthorized, res.Status)
+	})
+
+	t.Run("error after partial frames keeps earlier frames and later error replaces earlier error", func(t *testing.T) {
+		c := NewResponseCollector(backend.DataQuery{RefID: "A"}, backend.DataQuery{RefID: "B"})
+		require.NoError(t, c.WriteFrame(ctx, "A", "1", data.NewFrame("partial", data.NewField("v", nil, []int64{1, 2}))))
+		require.NoError(t, c.WriteError(ctx, "A", backend.StatusBadRequest, backend.DownstreamError(errors.New("first error"))))
+		// A frame arriving after an error keeps both the frame and the error/status.
+		require.NoError(t, c.WriteFrame(ctx, "A", "1", data.NewFrame("partial", data.NewField("v", nil, []int64{3}))))
+		// A later error replaces the earlier error, status, and error source.
+		require.NoError(t, c.WriteError(ctx, "A", backend.StatusInternal, errors.New("second error")))
+
+		rsp := c.Response()
+		resA := rsp.Responses["A"]
+		require.Len(t, resA.Frames, 1)
+		assert.Equal(t, 3, resA.Frames[0].Rows())
+		require.EqualError(t, resA.Error, "second error")
+		assert.Equal(t, backend.StatusInternal, resA.Status)
+		assert.Equal(t, backend.ErrorSourcePlugin, resA.ErrorSource)
+
+		// Other refIDs remain unaffected.
+		resB := rsp.Responses["B"]
+		assert.NoError(t, resB.Error)
+		assert.Equal(t, backend.StatusOK, resB.Status)
 	})
 
 	t.Run("ProcessTypedResponse preserves empty-frame and status-only responses", func(t *testing.T) {
