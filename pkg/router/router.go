@@ -173,6 +173,7 @@ type GrafanaRouter struct {
 	// backend's document back; reads don't take it.
 	openapiDocs   sync.Map
 	openapiDocsMu sync.Mutex
+	openapiSeq    uint64 // guarded by openapiDocsMu
 
 	// discoveryCache holds aggregated discovery fetched from backends that
 	// are not DiscoveryProviders, shared across callers.

@@ -10,8 +10,10 @@ import (
 )
 
 // openapiCacheEntry is one cached per-group-version OpenAPI v3 document.
-// The backend key and requested representation must match. Each group-version
-// retains at most one representation, replaced on the next cacheable response.
+// The backend key and requested representation must match. The latest one is
+// stored under "group/version", and up to maxOpenAPIRepresentations-1 earlier
+// ones, for other Accept and Accept-Encoding values, under that key plus the
+// representation (see openapiRepresentationKey).
 type openapiCacheEntry struct {
 	key      string
 	etag     string
@@ -19,6 +21,26 @@ type openapiCacheEntry struct {
 	header   http.Header
 	accept   string
 	encoding string
+	seq      uint64 // set by storeOpenAPIDoc, larger for later stores
+}
+
+// maxOpenAPIRepresentations bounds the representations (kubectl asking for
+// protobuf, a browser for JSON, gzip or not) kept for one group-version, so
+// clients that differ stop evicting each other.
+const maxOpenAPIRepresentations = 4
+
+// maxOpenAPICacheBytes bounds what the cache holds in all. A document past
+// the budget is served but not cached. A variable so that tests can lower it.
+var maxOpenAPICacheBytes = 256 << 20
+
+// openapiRepresentationKey is the key of a representation other than the
+// latest. A header can't contain NUL, so it can't collide with another key.
+func openapiRepresentationKey(cacheKey, accept, encoding string) string {
+	return cacheKey + "\x00" + accept + "\x00" + encoding
+}
+
+func (c openapiCacheEntry) matches(key, accept, encoding string) bool {
+	return c.key == key && c.accept == accept && c.encoding == encoding
 }
 
 func cacheableOpenAPIResponse(header http.Header) bool {
@@ -196,19 +218,17 @@ func (r *GrafanaRouter) serveOpenAPIGroupVersion(w http.ResponseWriter, req *htt
 	// A caller-scoped backend may answer each caller differently, and the
 	// cache is shared.
 	cacheableRequest := !entry.callerScoped && req.Method == http.MethodGet && req.Header.Get("Range") == ""
-	if cached, ok := r.openapiDocs.Load(cacheKey); ok && cacheableRequest {
-		c := cached.(openapiCacheEntry)
-		if c.key == entry.key && c.accept == req.Header.Get("Accept") && c.encoding == req.Header.Get("Accept-Encoding") {
-			maps.Copy(w.Header(), c.header.Clone())
-			w.Header().Set("ETag", c.etag)
-			if etagMatches(req, c.etag) {
-				w.WriteHeader(http.StatusNotModified)
-				return
-			}
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(c.body)
+	accept, encoding := req.Header.Get("Accept"), req.Header.Get("Accept-Encoding")
+	if c, ok := r.cachedOpenAPIDoc(cacheKey, entry.key, accept, encoding); ok && cacheableRequest {
+		maps.Copy(w.Header(), c.header.Clone()) // a copy: Header().Add must not reach the cached slices
+		w.Header().Set("ETag", c.etag)
+		if etagMatches(req, c.etag) {
+			w.WriteHeader(http.StatusNotModified)
 			return
 		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(c.body)
+		return
 	}
 
 	// Cache miss or stale key: proxy through the breaker and capture the
@@ -233,7 +253,7 @@ func (r *GrafanaRouter) serveOpenAPIGroupVersion(w http.ResponseWriter, req *htt
 		etag := quoteETag(hashHexBytes([]byte(entry.key), []byte{0}, rec.body.Bytes()))
 		r.storeOpenAPIDoc(group, cacheKey, openapiCacheEntry{
 			key: entry.key, etag: etag, body: rec.body.Bytes(), header: openAPICacheHeaders(rec.header),
-			accept: req.Header.Get("Accept"), encoding: req.Header.Get("Accept-Encoding"),
+			accept: accept, encoding: encoding,
 		})
 		w.Header().Set("ETag", etag)
 	}
@@ -276,13 +296,66 @@ func (r *GrafanaRouter) retainOpenAPIDocs(snapshot map[string]servingEntry) {
 	})
 }
 
+// cachedOpenAPIDoc returns the cached document of cacheKey for the backend key
+// and representation, from the latest store or an earlier one.
+func (r *GrafanaRouter) cachedOpenAPIDoc(cacheKey, key, accept, encoding string) (openapiCacheEntry, bool) {
+	if cached, ok := r.openapiDocs.Load(cacheKey); ok {
+		if c := cached.(openapiCacheEntry); c.matches(key, accept, encoding) {
+			return c, true
+		}
+	}
+	if cached, ok := r.openapiDocs.Load(openapiRepresentationKey(cacheKey, accept, encoding)); ok {
+		if c := cached.(openapiCacheEntry); c.matches(key, accept, encoding) {
+			return c, true
+		}
+	}
+	return openapiCacheEntry{}, false
+}
+
 // storeOpenAPIDoc caches a fetched document, unless the group's backend
-// changed or went away while it was being fetched.
+// changed or went away while it was being fetched, or the cache is over its
+// budget. The document becomes the latest of its group-version; the one it
+// replaces is kept under its representation when it was for the same backend
+// key, and the oldest representation goes past maxOpenAPIRepresentations.
 func (r *GrafanaRouter) storeOpenAPIDoc(group, cacheKey string, doc openapiCacheEntry) {
 	r.openapiDocsMu.Lock()
 	defer r.openapiDocsMu.Unlock()
 	if current, ok := (*r.snapshot.Load())[group]; !ok || current.key != doc.key {
 		return
 	}
+	var held int
+	r.openapiDocs.Range(func(_, v any) bool {
+		held += len(v.(openapiCacheEntry).body)
+		return true
+	})
+	if held+len(doc.body) > maxOpenAPICacheBytes {
+		return
+	}
+	r.openapiSeq++
+	doc.seq = r.openapiSeq
+	if previous, ok := r.openapiDocs.Load(cacheKey); ok {
+		if p := previous.(openapiCacheEntry); p.key == doc.key && (p.accept != doc.accept || p.encoding != doc.encoding) {
+			r.openapiDocs.Store(openapiRepresentationKey(cacheKey, p.accept, p.encoding), p)
+		}
+	}
 	r.openapiDocs.Store(cacheKey, doc)
+	// The new latest supersedes any older copy of its own representation, and
+	// the oldest representation goes when there are too many.
+	r.openapiDocs.Delete(openapiRepresentationKey(cacheKey, doc.accept, doc.encoding))
+	var kept []string
+	var oldest string
+	var oldestSeq uint64
+	r.openapiDocs.Range(func(k, v any) bool {
+		key := k.(string)
+		if key != cacheKey && strings.HasPrefix(key, cacheKey+"\x00") {
+			kept = append(kept, key)
+			if seq := v.(openapiCacheEntry).seq; oldest == "" || seq < oldestSeq {
+				oldest, oldestSeq = key, seq
+			}
+		}
+		return true
+	})
+	if len(kept) > maxOpenAPIRepresentations-1 {
+		r.openapiDocs.Delete(oldest)
+	}
 }
