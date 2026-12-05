@@ -3186,7 +3186,7 @@ var (
 			Description: "Allows users to customise the mega menu by hiding top-level navigation items they are not interested in",
 			Stage:       FeatureStageExperimental,
 			Owner:       grafanaFrontendNavigation,
-			Expression:  "false",
+			Expression:  "true",
 			Generate:    Generate{React: true},
 		},
 		{
