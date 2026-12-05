@@ -81,6 +81,7 @@ export const dashboardDsSettingsMock: DataSourceInstanceSettings = {
 export const mockActions: QueryEditorActions = {
   updateQueries: jest.fn(),
   updateSelectedQuery: jest.fn(),
+  replaceQuery: jest.fn(),
   addQuery: jest.fn(),
   deleteQuery: jest.fn(),
   duplicateQuery: jest.fn(),

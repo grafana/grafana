@@ -99,6 +99,38 @@ function getUniformDatasource(queries: DataQuery[]): DataSourceRef | undefined {
   return allSame ? { ...firstDs } : undefined;
 }
 
+function getPanelDatasourceUpdate(
+  queries: DataQuery[],
+  panelDatasource: DataSourceRef | undefined,
+  inheritedDatasource: DataSourceRef | undefined
+): { queries: DataQuery[]; datasource: DataSourceRef } | undefined {
+  if (panelDatasource?.uid === MIXED_DATASOURCE_NAME) {
+    const datasource = getUniformDatasource(queries);
+    return datasource && { queries, datasource };
+  }
+
+  const uids = new Set(
+    queries
+      .filter((query) => !isExpressionReference(query.datasource))
+      .map((query) => query.datasource?.uid ?? inheritedDatasource?.uid)
+  );
+  if (uids.size === 0 || (uids.size === 1 && uids.has(inheritedDatasource?.uid))) {
+    return undefined;
+  }
+
+  const datasource = getUniformDatasource(queries);
+  if (datasource) {
+    return { queries, datasource };
+  }
+
+  return {
+    queries: queries.map((query) =>
+      query.datasource || !inheritedDatasource ? query : { ...query, datasource: inheritedDatasource }
+    ),
+    datasource: { type: 'mixed', uid: MIXED_DATASOURCE_NAME },
+  };
+}
+
 export interface PanelDataPaneNextState extends SceneObjectState {
   panelRef: SceneObjectRef<VizPanel>;
   datasource?: DataSourceApi;
@@ -118,6 +150,8 @@ export interface PanelDataPaneNextState extends SceneObjectState {
  */
 export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
   static Component = QueryEditorContent;
+
+  private latestDatasourceLoad = 0;
 
   public constructor(state: PanelDataPaneNextState) {
     super(state);
@@ -207,6 +241,8 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
   }
 
   private async loadDatasource(resolvedRef?: DataSourceRef) {
+    const load = ++this.latestDatasourceLoad;
+    const isStale = () => load !== this.latestDatasourceLoad;
     const queryRunner = getQueryRunnerFor(this.state.panelRef.resolve());
     if (!queryRunner) {
       this.setState({ datasource: undefined, dsSettings: undefined, dsError: undefined });
@@ -228,6 +264,9 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
       const panelContext = this.getPanelContext();
       const datasource = await getDataSourceInstance(datasourceToLoad, panelContext);
       const dsSettings = await getDataSourceInstanceSettings(datasourceToLoad, panelContext);
+      if (isStale()) {
+        return;
+      }
 
       // Treat a missing dsSettings as a load failure so the catch block can attempt the
       // default fallback — same recovery path as a rejected get() call.
@@ -244,12 +283,18 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
       this.setState({ datasource, dsSettings, dsError: undefined });
       storeLastUsedDataSourceInLocalStorage(getDataSourceRef(dsSettings) || { default: true });
     } catch (err) {
+      if (isStale()) {
+        return;
+      }
       console.error('Failed to load datasource:', err);
 
       // Fallback to default datasource (parity with PanelDataQueriesTab)
       try {
         const datasource = await getDataSourceInstance(config.defaultDatasource);
         const dsSettings = await getDataSourceInstanceSettings(config.defaultDatasource);
+        if (isStale()) {
+          return;
+        }
 
         if (datasource && dsSettings) {
           this.setState({ datasource, dsSettings, dsError: undefined });
@@ -258,6 +303,9 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
           // resolveDatasourceRef() handles the stale-ref case on the next activation.
         }
       } catch (fallbackErr) {
+        if (isStale()) {
+          return;
+        }
         console.error('Failed to load default datasource:', fallbackErr);
         this.setState({
           datasource: undefined,
@@ -309,6 +357,37 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
     return updatedQueries;
   }
 
+  private setQueriesWithPanelDatasource(
+    queryRunner: SceneQueryRunner,
+    queries: DataQuery[],
+    previousQueries: DataQuery[]
+  ) {
+    const panelDatasource = queryRunner.state.datasource;
+    const firstDatasource = previousQueries.find(
+      (query) => query.datasource !== null && !isExpressionReference(query.datasource)
+    )?.datasource;
+    const update = getPanelDatasourceUpdate(
+      queries,
+      panelDatasource,
+      panelDatasource ?? firstDatasource ?? this.state.defaultDatasourceRef
+    );
+    setQueryRunnerQueries(queryRunner, update?.queries ?? queries, update && { datasource: update.datasource });
+  }
+
+  private buildNewQuery(query?: Partial<DataQuery>): Partial<DataQuery> {
+    const { datasource, dsSettings, defaultDatasourceRef } = this.state;
+    const defaultQuery = query?.datasource ? undefined : datasource?.getDefaultQuery?.(CoreApp.PanelEditor);
+
+    // Build new query with defaults.
+    const newQuery: Partial<DataQuery> = {
+      ...defaultQuery,
+      ...query,
+    };
+
+    newQuery.datasource = resolveNewQueryDatasource(newQuery.datasource ?? undefined, dsSettings, defaultDatasourceRef);
+    return newQuery;
+  }
+
   // Query Operations
   public updateQueries = (queries: DataQuery[]) => {
     const queryRunner = getQueryRunnerFor(this.state.panelRef.resolve());
@@ -319,10 +398,40 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
   };
 
   public updateSelectedQuery = (updatedQuery: DataQuery, originalRefId: string) => {
-    this.mutateQuery(originalRefId, (_query, index, queries) => {
-      queries[index] = updatedQuery;
-      return queries;
-    });
+    const queryRunner = getQueryRunnerFor(this.state.panelRef.resolve());
+    const previousQueries = queryRunner?.state.queries ?? [];
+    const previousQuery = previousQueries.find((query) => query.refId === originalRefId);
+    if (!queryRunner || !previousQuery) {
+      return;
+    }
+
+    const queries = previousQueries.map((query) => (query === previousQuery ? updatedQuery : query));
+    if (updatedQuery.datasource?.uid === previousQuery.datasource?.uid) {
+      setQueryRunnerQueries(queryRunner, queries);
+      return;
+    }
+
+    this.setQueriesWithPanelDatasource(queryRunner, queries, previousQueries);
+  };
+
+  public replaceQuery = (refId: string, replacements: DataQuery[]) => {
+    const queryRunner = getQueryRunnerFor(this.state.panelRef.resolve());
+    const previousQueries = queryRunner?.state.queries ?? [];
+    const index = previousQueries.findIndex((query) => query.refId === refId);
+    if (!queryRunner || index === -1 || replacements.length === 0) {
+      return;
+    }
+
+    const [replacement, ...rest] = replacements;
+    const queries = previousQueries.map((query, i) => (i === index ? { ...replacement, refId } : query));
+    const added: DataQuery[] = [];
+    for (const query of rest) {
+      const [newQuery] = addQuery([...queries, ...added], this.buildNewQuery(query)).slice(-1);
+      added.push(newQuery);
+    }
+    queries.splice(index + 1, 0, ...added);
+
+    this.setQueriesWithPanelDatasource(queryRunner, queries, previousQueries);
   };
 
   public addQuery = (query?: Partial<DataQuery>, afterRefId?: string): string | undefined => {
@@ -331,22 +440,9 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
       return;
     }
 
-    const { datasource, dsSettings } = this.state;
     const currentQueries = queryRunner.state.queries;
-
-    // Build new query with defaults.
-    const newQuery: Partial<DataQuery> = {
-      ...datasource?.getDefaultQuery?.(CoreApp.PanelEditor),
-      ...query,
-    };
-
-    newQuery.datasource = resolveNewQueryDatasource(
-      newQuery.datasource ?? undefined,
-      dsSettings,
-      this.state.defaultDatasourceRef
-    );
-
-    const updatedQueries = addQuery(currentQueries, newQuery);
+    const callerDatasource = query?.datasource ?? undefined;
+    const updatedQueries = addQuery(currentQueries, this.buildNewQuery(query));
 
     // Identify the newly added query by refId rather than position, so this
     // is resilient to future changes in how addQuery orders the array.
@@ -367,7 +463,11 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
       }
     }
 
-    setQueryRunnerQueries(queryRunner, updatedQueries);
+    if (callerDatasource && !isExpressionReference(callerDatasource)) {
+      this.setQueriesWithPanelDatasource(queryRunner, updatedQueries, currentQueries);
+    } else {
+      setQueryRunnerQueries(queryRunner, updatedQueries);
+    }
     if (currentQueries.length === 0) {
       queryRunner.runQueries();
     }
