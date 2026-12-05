@@ -3450,11 +3450,6 @@
       "count": 1
     }
   },
-  "public/app/plugins/panel/gauge/GaugePanel.tsx": {
-    "react-hooks/immutability": {
-      "count": 3
-    }
-  },
   "public/app/plugins/panel/geomap/GeomapPanel.tsx": {
     "react-prefer-function-component/react-prefer-function-component": {
       "count": 1
