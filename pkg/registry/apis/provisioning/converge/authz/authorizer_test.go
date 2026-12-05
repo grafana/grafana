@@ -16,11 +16,13 @@ import (
 )
 
 // fakeAccessClient answers BatchCheck with allow, unless result overrides an
-// item, and records every request.
+// item, and records every request. onBatch runs at the start of every
+// BatchCheck.
 type fakeAccessClient struct {
 	allow   func(authlib.BatchCheckItem) bool
 	result  func(authlib.BatchCheckItem) (authlib.BatchCheckResult, bool)
 	err     error
+	onBatch func()
 	batches []authlib.BatchCheckRequest
 }
 
@@ -34,6 +36,9 @@ func (f *fakeAccessClient) Compile(context.Context, authlib.AuthInfo, authlib.Li
 
 func (f *fakeAccessClient) BatchCheck(_ context.Context, _ authlib.AuthInfo, req authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error) {
 	f.batches = append(f.batches, req)
+	if f.onBatch != nil {
+		f.onBatch()
+	}
 	if err := req.Validate(); err != nil {
 		return authlib.BatchCheckResponse{}, err
 	}
@@ -231,6 +236,20 @@ func TestAuthorizerAuthorize(t *testing.T) {
 		require.Equal(t, []string{"op-1", "op-2"}, got[0].Refs)
 
 		got[0].To.Folder = "elsewhere"
+		require.Equal(t, "team", authorized.Changes()[0].To.Folder)
+	})
+
+	t.Run("the sealed set is the checked set", func(t *testing.T) {
+		cs := ChangeSet{Namespace: "default", Changes: []Change{dashboardCreate("d1", "team")}}
+		client := &fakeAccessClient{onBatch: func() { cs.Changes[0].To.Folder = "elsewhere" }}
+
+		authorized, err := NewAuthorizer(client, nil).Authorize(t.Context(), alice, cs)
+		require.NoError(t, err)
+		require.Len(t, client.batches, 1)
+		for _, check := range client.batches[0].Checks {
+			require.Equal(t, "team", check.Folder)
+		}
+		require.Equal(t, "elsewhere", cs.Changes[0].To.Folder, "the caller changed its set during the check")
 		require.Equal(t, "team", authorized.Changes()[0].To.Folder)
 	})
 

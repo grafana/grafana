@@ -46,11 +46,15 @@ func (a *Authorized) RequesterUID() string {
 }
 
 func (a *Authorized) Changes() []Change {
-	changes := make([]Change, 0, len(a.changes))
-	for _, c := range a.changes {
-		changes = append(changes, c.clone())
+	return cloneChanges(a.changes)
+}
+
+func cloneChanges(changes []Change) []Change {
+	clones := make([]Change, 0, len(changes))
+	for _, c := range changes {
+		clones = append(clones, c.clone())
 	}
-	return changes
+	return clones
 }
 
 // Authorizer judges change sets with a rule set, through BatchCheck as the
@@ -141,25 +145,22 @@ func (a *Authorizer) Decide(ctx context.Context, requester authlib.AuthInfo, cs 
 // A denied change returns a forbidden error that names the first denied change's
 // action and kind.
 func (a *Authorizer) Authorize(ctx context.Context, requester authlib.AuthInfo, cs ChangeSet) (*Authorized, error) {
-	decision, err := a.Decide(ctx, requester, cs)
+	changes := cloneChanges(cs.Changes)
+	decision, err := a.Decide(ctx, requester, ChangeSet{Namespace: cs.Namespace, Changes: changes})
 	if err != nil {
 		return nil, err
 	}
-	for _, c := range cs.Changes {
+	for _, c := range changes {
 		if !decision.Allowed[c.ID] {
 			return nil, apierrors.NewForbidden(c.Resource, "", errors.New(decision.Reasons[c.ID]))
 		}
 	}
 
-	authorized := &Authorized{
+	return &Authorized{
 		namespace:    cs.Namespace,
 		requesterUID: requester.GetUID(),
-		changes:      make([]Change, 0, len(cs.Changes)),
-	}
-	for _, c := range cs.Changes {
-		authorized.changes = append(authorized.changes, c.clone())
-	}
-	return authorized, nil
+		changes:      changes,
+	}, nil
 }
 
 // batchCheckID stays short whatever the change IDs are: the evaluation's own
