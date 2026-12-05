@@ -255,12 +255,22 @@ func (p *ChangeSetProducer) UpdateFolder(ctx context.Context, dir string) (authz
 	return b.set, nil
 }
 
-// DeleteFolder is a delete of the directory dir.
+// DeleteFolder is a delete of the directory dir. On another branch, a
+// directory without a stored folder takes the folder that branchFolder
+// returns.
 func (p *ChangeSetProducer) DeleteFolder(ctx context.Context, dir string) (authz.ChangeSet, error) {
 	b := p.newSet()
 	uid, stored, err := p.directoryFolder(ctx, dir)
 	if err != nil {
 		return authz.ChangeSet{}, err
+	}
+	if stored == nil {
+		if stored, err = p.branchFolder(ctx, dir); err != nil {
+			return authz.ChangeSet{}, err
+		}
+		if stored != nil {
+			uid = stored.GetName()
+		}
 	}
 	var from *authz.Location
 	if stored != nil {
@@ -275,18 +285,31 @@ func (p *ChangeSetProducer) DeleteFolder(ctx context.Context, dir string) (authz
 	return b.set, nil
 }
 
-// MoveFolder is a move of the directory from to to. A folder whose directory
-// has a _folder.json is moved. A folder without one is deleted, and the folder
-// of to is created with the hash of to.
+// MoveFolder is a move of the directory 'from' to 'to'. A folder whose
+// directory has a _folder.json is moved. A folder without one is deleted, and
+// the folder of 'to' is created with the hash of 'to'. On another branch, a
+// directory without a stored folder takes the folder that branchFolder
+// returns, and that folder is moved.
 func (p *ChangeSetProducer) MoveFolder(ctx context.Context, from, to string) (authz.ChangeSet, error) {
 	b := p.newSet()
 	uid, stored, err := p.directoryFolder(ctx, from)
 	if err != nil {
 		return authz.ChangeSet{}, err
 	}
-	hasMetadata, err := p.hasFolderMetadata(ctx, from)
-	if err != nil {
-		return authz.ChangeSet{}, err
+	hasMetadata := false
+	if stored == nil {
+		if stored, err = p.branchFolder(ctx, from); err != nil {
+			return authz.ChangeSet{}, err
+		}
+		if stored != nil {
+			uid = stored.GetName()
+			hasMetadata = true
+		}
+	}
+	if !hasMetadata {
+		if hasMetadata, err = p.hasFolderMetadata(ctx, from); err != nil {
+			return authz.ChangeSet{}, err
+		}
 	}
 	movedUID := uid
 	if !hasMetadata {
