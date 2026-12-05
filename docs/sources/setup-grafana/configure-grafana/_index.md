@@ -2624,7 +2624,7 @@ Set `sampler_type`, `sampler_param`, and `sampling_server_url` in [`[tracing.ope
 Configure a Jaeger client in Grafana for distributed tracing.
 
 You can also use the standard `JAEGER_*` environment variables to configure Jaeger.
-For the full list, refer to the table in [Trace configuration via environment variables](https://www.jaegertracing.io/docs/1.16/client-features/#tracer-configuration-via-environment-variables).
+For the full list, refer to the [environment variables table](https://github.com/jaegertracing/jaeger-client-go#environment-variables) in the Jaeger Go client README.
 Environment variables override any settings provided here.
 
 #### `address`
