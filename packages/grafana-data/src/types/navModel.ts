@@ -41,6 +41,8 @@ export interface NavModelItem extends NavLinkDTO {
   hideFromBreadcrumbs?: boolean;
   /** Shows the item in breadcrumbs as plain text, without a link to it */
   noBreadcrumbLink?: boolean;
+  /** Optional text to use for the browser tab title instead of the breadcrumb text. */
+  pageTitle?: string;
   emptyMessage?: string;
 }
 

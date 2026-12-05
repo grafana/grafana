@@ -18,7 +18,7 @@ function getPageCrumbs(navModel?: NavModel, pageNav?: NavModelItem, homeNav?: Na
 /** The parts of a page's browser tab title, most specific first and ending with the app title. */
 export function getPageTitleParts(navModel?: NavModel, pageNav?: NavModelItem, homeNav?: NavModelItem): string[] {
   const parts: string[] = getPageCrumbs(navModel, pageNav, homeNav)
-    .map((crumb) => crumb.text)
+    .map((crumb) => crumb.pageTitle ?? crumb.text)
     .reverse();
 
   if (parts[parts.length - 1] !== Branding.AppTitle) {

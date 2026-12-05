@@ -86,6 +86,13 @@ describe('Render', () => {
     expect(document.title).toBe('pageNav title - Child1 - Section name - Grafana');
   });
 
+  it('should use the pageNav pageTitle for document title without changing the breadcrumb', async () => {
+    setup({ navId: 'child1', pageNav: { ...pageNav, pageTitle: 'View panel Panel A' } });
+
+    expect(document.title).toBe('View panel Panel A - Child1 - Section name - Grafana');
+    expect(screen.getByRole('heading', { name: 'pageNav title' })).toBeInTheDocument();
+  });
+
   it('should not include hideFromBreadcrumb nodes in title', async () => {
     pageNav.children![0].hideFromBreadcrumbs = true;
     setup({ navId: 'child1', pageNav });

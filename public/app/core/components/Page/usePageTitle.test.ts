@@ -26,6 +26,12 @@ describe('getPageTitleParts', () => {
     ]);
   });
 
+  it('uses a page nav pageTitle instead of its breadcrumb text', () => {
+    expect(
+      getPageTitleParts({ node: rules, main: section }, { text: 'View panel', pageTitle: 'View panel Panel A' }, home)
+    ).toEqual(['View panel Panel A', 'Alert rules', 'Alerting', Branding.AppTitle]);
+  });
+
   it('is only the app title without navigation', () => {
     expect(getPageTitleParts()).toEqual([Branding.AppTitle]);
   });

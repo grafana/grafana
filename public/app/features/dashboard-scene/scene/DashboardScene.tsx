@@ -143,6 +143,7 @@ import {
   redirectAwayFromMobileEdit,
 } from '../utils/mobileEditDeprecation';
 import { getPanelStyleConfig, type PanelStyleConfig } from '../utils/panelStyleConfigs';
+import { findVizPanelByPathId } from '../utils/pathId';
 import { persistUseCrossDashboardVariables } from '../utils/persistUseCrossDashboardVariables';
 import { fetchPredefinedVariables, isPredefinedOrigin } from '../utils/predefinedVariables';
 import { getEmptyQueryRunnerState } from '../utils/queryRunnerState';
@@ -1810,8 +1811,13 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     }
 
     if (viewPanel) {
+      const panel = findVizPanelByPathId(this, viewPanel);
+      const panelTitle = panel ? sceneGraph.interpolate(panel, panel.state.title, undefined, 'text') : '';
+      const viewPanelText = t('dashboard-scene.dashboard-scene.text.view-panel', 'View panel');
+
       pageNav = {
-        text: t('dashboard-scene.dashboard-scene.text.view-panel', 'View panel'),
+        text: viewPanelText,
+        pageTitle: panelTitle ? `${viewPanelText} ${panelTitle}` : undefined,
         parentItem: pageNav,
         url: locationUtil.getUrlForPartial(locationService.getLocation(), {
           viewPanel: viewPanel,

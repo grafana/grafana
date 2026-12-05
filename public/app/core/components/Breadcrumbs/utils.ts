@@ -39,13 +39,18 @@ export function buildBreadcrumbs(sectionNav: NavModelItem, pageNav?: NavModelIte
       if (activeChildIndex > 0) {
         const activeChild = node.children?.[activeChildIndex];
         if (activeChild) {
-          crumbs.unshift({ text: activeChild.text, href: locationUtil.assureBaseUrl(activeChild.url ?? '') });
+          crumbs.unshift({
+            text: activeChild.text,
+            href: locationUtil.assureBaseUrl(activeChild.url ?? ''),
+            ...(activeChild.pageTitle ? { pageTitle: activeChild.pageTitle } : {}),
+          });
         }
       }
       crumbs.unshift({
         text: node.text,
         ...(node.noBreadcrumbLink ? {} : { href: locationUtil.assureBaseUrl(node.url ?? '') }),
         ...(node.highlightText ? { highlightText: node.highlightText } : {}),
+        ...(node.pageTitle ? { pageTitle: node.pageTitle } : {}),
       });
     }
 

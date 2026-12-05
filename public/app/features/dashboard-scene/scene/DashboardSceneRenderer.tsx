@@ -6,7 +6,7 @@ import {
   useFlagGrafanaPreserveDashboardLoginTabTitle,
   useFlagGrafanaPreserveLoginTabTitle,
 } from '@grafana/runtime/internal';
-import { type SceneComponentProps } from '@grafana/scenes';
+import { type SceneComponentProps, type SceneObject, useSceneObjectState } from '@grafana/scenes';
 import { Box } from '@grafana/ui';
 import { Page } from 'app/core/components/Page/Page';
 import PageLoader from 'app/core/components/PageLoader/PageLoader';
@@ -14,6 +14,7 @@ import { getNavModel } from 'app/core/selectors/navModel';
 import { rememberLoginDashboardTitle } from 'app/core/services/loginSectionTitle';
 import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
+import { findVizPanelByPathId } from 'app/features/dashboard-scene/utils/pathId';
 import { useScopesServices } from 'app/features/scopes/ScopesContextProvider';
 import { useScopeActions } from 'app/features/scopes/selector/useScopeActions';
 import { useSelector } from 'app/types/store';
@@ -48,6 +49,9 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
     uid,
     title,
   } = model.useState();
+  // Subscribe to the viewed panel so title changes and variable-driven force renders update the browser title.
+  const viewPanelObject: SceneObject = (viewPanel ? findVizPanelByPathId(model, viewPanel) : null) ?? model;
+  useSceneObjectState(viewPanelObject);
   const composerSession = mode === 'composer' ? model.getComposerSession() : undefined;
 
   const scopesServices = useScopesServices();
