@@ -50,7 +50,7 @@ function buildScene() {
   // so the condition is the provider's only owner.
   const deactivate = gridItem.activate();
 
-  return { condition, panel, deactivate };
+  return { condition, panel, gridItem, deactivate };
 }
 
 function panelData(state: LoadingState, valueCount: number): PanelData {
@@ -107,6 +107,26 @@ describe('ConditionalRenderingData', () => {
 
     deactivate();
     expect(replacement.isActive).toBe(false);
+  });
+
+  it('follows a replacement data provider after the panel remounts', () => {
+    const { condition, panel } = buildScene();
+    expect(condition.state.result).toBe(true);
+    const unmountPanel = panel.activate();
+    unmountPanel();
+
+    panel.setState({ $data: dataNode([]) });
+
+    expect(condition.state.result).toBe(false);
+  });
+
+  it('follows the data provider of a panel that replaces the layout item body', () => {
+    const { condition, gridItem } = buildScene();
+    expect(condition.state.result).toBe(true);
+
+    gridItem.setState({ body: new VizPanel({ key: 'panel-2', pluginId: 'timeseries', $data: dataNode([]) }) });
+
+    expect(condition.state.result).toBe(false);
   });
 
   it('releases the data provider when the panel stops querying', () => {

@@ -10,6 +10,7 @@ import {
   sceneGraph,
   SceneObjectBase,
   type SceneObjectState,
+  SceneObjectStateChangedEvent,
   VizPanel,
 } from '@grafana/scenes';
 import { type ConditionalRenderingDataKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
@@ -59,11 +60,11 @@ export class ConditionalRenderingData extends SceneObjectBase<ConditionalRenderi
     this._bindDataProvider();
 
     // The layout item can outlive the panel's provider, e.g. while panel edit keeps it active.
-    const panel = this._getPanelFromObject();
-    if (panel) {
+    const owner = this.parent?.parent;
+    if (owner) {
       this._subs.add(
-        panel.subscribeToState((n, p) => {
-          if (n.$data !== p.$data) {
+        owner.subscribeToEvent(SceneObjectStateChangedEvent, () => {
+          if (this._getObjectDataProvider() !== this._dataProvider) {
             this._bindDataProvider();
           }
         })
