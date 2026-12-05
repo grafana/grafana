@@ -4,10 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { type DataSourceInstanceListItem, type DataSourceRef, type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { reportInteraction, useFavoriteDatasources } from '@grafana/runtime';
+import { reportInteraction, useDataSourceInstanceList, useFavoriteDatasources } from '@grafana/runtime';
 import { Modal, useStyles2, Input, Icon, ScrollContainer } from '@grafana/ui';
-
-import { useDatasources } from '../../hooks';
 
 import { AddNewDataSourceButton } from './AddNewDataSourceButton';
 import { BuiltInDataSourceList } from './BuiltInDataSourceList';
@@ -46,16 +44,18 @@ export function DataSourceModal(props: DataSourceModalProps) {
 }
 
 function DataSourceModalListLoader(props: DataSourceModalProps) {
-  const dataSources = useDatasources(getListFilters(props));
-  return <DataSourceModalContent {...props} dataSources={dataSources} />;
+  const { items, isLoading } = useDataSourceInstanceList(getListFilters(props));
+  return <DataSourceModalContent {...props} dataSources={items} isLoading={isLoading} />;
 }
 
 interface DataSourceModalContentProps extends DataSourceModalProps {
   dataSources: DataSourceInstanceListItem[];
+  isLoading?: boolean;
 }
 
 function DataSourceModalContent({
   dataSources,
+  isLoading,
   filter,
   onChange,
   current,
@@ -150,6 +150,7 @@ function DataSourceModalContent({
             searchTerm={search}
             nonSearchFilter={(ds) => (filter ? filter(ds) : true) && !ds.meta.builtIn}
             dataSources={dataSources}
+            isLoading={isLoading}
             favoriteDataSources={favoriteDataSources}
             scrollRef={scrollRef}
           />
