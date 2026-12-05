@@ -9,7 +9,7 @@ import (
 	"maps"
 	"math/rand"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -569,6 +569,26 @@ func TestProcessTicks(t *testing.T) {
 
 	t.Run("sequence should be evaluated in the correct order", func(t *testing.T) {
 		rules := gen.With(gen.WithOrgID(mainOrgID), gen.WithInterval(cfg.BaseInterval), gen.WithPrometheusOriginalRuleDefinition("def")).GenerateManyRef(10, 20)
+
+		// Generated rules land in a random folder and group each, so none of them is sequenced
+		// with another. Add one group with several rules whose group index order differs from
+		// their title order, so that the sequencing is actually exercised.
+		sharedNamespaceUID := "shared-namespace"
+		sharedGroup := "shared-group"
+		for _, tc := range []struct {
+			title      string
+			groupIndex int
+		}{{"a", 3}, {"b", 5}, {"c", 1}, {"d", 4}, {"e", 2}} {
+			rules = append(rules, gen.With(
+				gen.WithOrgID(mainOrgID),
+				gen.WithInterval(cfg.BaseInterval),
+				gen.WithPrometheusOriginalRuleDefinition("def"),
+				gen.WithNamespaceUID(sharedNamespaceUID),
+				gen.WithGroupName(sharedGroup),
+				gen.WithTitle(tc.title),
+				gen.WithGroupIndex(tc.groupIndex),
+			).GenerateRef())
+		}
 		ruleStore.rules = map[string]*models.AlertRule{}
 		ruleStore.PutRule(t.Context(), rules...)
 
@@ -597,7 +617,9 @@ func TestProcessTicks(t *testing.T) {
 				mutex.Unlock()
 			}
 
-			origEvalAppliedFunc(alertDefKey, now)
+			// The original hook is not called: it sends to a channel nobody reads in this
+			// subtest, which would block the rule routine before it triggers the next
+			// rule in the sequence.
 		}
 		defer func() {
 			sched.evalAppliedFunc = origEvalAppliedFunc
@@ -625,46 +647,36 @@ func TestProcessTicks(t *testing.T) {
 			expectedOrderByGroup[groupKey] = append(expectedOrderByGroup[groupKey], rule.UID)
 		}
 
-		// Sort each group's rules by title
-		for _, ruleUIDs := range expectedOrderByGroup {
-			rulesByUID := make(map[string]*models.AlertRule)
-			for _, rule := range rules {
-				rulesByUID[rule.UID] = rule
+		// The scheduler evaluates the rules of a group by group index, then by ID.
+		rulesByUID := make(map[string]*models.AlertRule, len(rules))
+		for _, rule := range rules {
+			rulesByUID[rule.UID] = rule
+		}
+		// Convert UIDs to rule titles for clearer error messages.
+		titles := func(uids []string) []string {
+			out := make([]string, 0, len(uids))
+			for _, uid := range uids {
+				out = append(out, rulesByUID[uid].Title)
 			}
-
-			sort.Slice(ruleUIDs, func(i, j int) bool {
-				return rulesByUID[ruleUIDs[i]].Title < rulesByUID[ruleUIDs[j]].Title
+			return out
+		}
+		for _, ruleUIDs := range expectedOrderByGroup {
+			slices.SortFunc(ruleUIDs, func(a, b string) int {
+				return models.RulesGroupComparer(rulesByUID[a], rulesByUID[b])
 			})
 		}
 
 		// Verify that rules within each group were evaluated in correct order
+		sharedGroupKey := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(sharedNamespaceUID), sharedGroup)
+		require.Len(t, expectedOrderByGroup[sharedGroupKey], 5)
 		for groupKey, expectedUIDs := range expectedOrderByGroup {
 			actualUIDs, evaluated := actualOrderByGroup[groupKey]
-			if !evaluated {
-				// Some groups might not be evaluated during the test
-				continue
-			}
+			require.True(t, evaluated, "Group %s was not evaluated", groupKey)
 
-			if len(actualUIDs) > 1 { // Only check order for groups with multiple rules
-				// Convert back to rule titles for clearer error messages
-				rulesByUID := make(map[string]*models.AlertRule)
-				for _, rule := range rules {
-					rulesByUID[rule.UID] = rule
-				}
-
-				expectedTitles := make([]string, 0, len(expectedUIDs))
-				for _, uid := range expectedUIDs {
-					expectedTitles = append(expectedTitles, rulesByUID[uid].Title)
-				}
-
-				actualTitles := make([]string, 0, len(actualUIDs))
-				for _, uid := range actualUIDs {
-					actualTitles = append(actualTitles, rulesByUID[uid].Title)
-				}
-
-				assert.Equal(t, expectedTitles, actualTitles, "Rules in group %s were not evaluated in expected order", groupKey)
-			}
+			assert.Equal(t, titles(expectedUIDs), titles(actualUIDs), "Rules in group %s were not evaluated in expected order", groupKey)
 		}
+		// Guard against the expectation above being computed wrongly.
+		require.Equal(t, []string{"c", "e", "a", "d", "b"}, titles(actualOrderByGroup[sharedGroupKey]))
 	})
 }
 
