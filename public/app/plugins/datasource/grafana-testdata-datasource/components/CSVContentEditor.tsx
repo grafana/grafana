@@ -1,6 +1,6 @@
-import { CodeEditor } from '@grafana/ui';
-
 import { type EditorProps } from '../QueryEditor';
+
+import { QueryContentEditor } from './QueryContentEditor';
 
 export const CSVContentEditor = ({ onChange, query }: EditorProps) => {
   const onSaveCSV = (csvContent: string) => {
@@ -8,14 +8,11 @@ export const CSVContentEditor = ({ onChange, query }: EditorProps) => {
   };
 
   return (
-    <CodeEditor
-      height={300}
-      language="csv"
+    <QueryContentEditor
       value={query.csvContent ?? ''}
-      onBlur={onSaveCSV}
-      onSave={onSaveCSV}
-      showMiniMap={false}
-      showLineNumbers={true}
+      onCommit={onSaveCSV}
+      aria-label="CSV content"
+      basicSetup={{ lineNumbers: true, foldGutter: false, autocompletion: false, closeBrackets: false }}
     />
   );
 };
