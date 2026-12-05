@@ -74,7 +74,12 @@ function getTreeManager(
     return undefined;
   }
 
-  // Check parent folder first for dashboards
+  // An item that names its repository answers for itself: its folder must not send it to another one
+  if (isItemManagedByRepository(item) && item.managerId) {
+    return item;
+  }
+
+  // A dashboard that names none is provisioned with its folder
   const parent =
     kind === 'dashboard' && item.parentUID ? findItem(items, childrenByParentUID, 'folder', item.parentUID) : undefined;
   return isItemManagedByRepository(parent) ? parent : item;

@@ -64,7 +64,8 @@ function loadedRows(hits: SearchHit[] = HITS): QueryResponse {
 
 /**
  * The browse tree, which holds none of `HITS` but `d-plain`. The repository `my-repo` manages the
- * folder `tree-repo` and `d-plain`. The dashboard `tree-dash` sits in that folder and names no manager.
+ * folder `tree-repo` and `d-plain`. Three dashboards sit in that folder: `tree-dash` names no
+ * manager, `tree-other` names another repository, and `tree-unnamed` is managed without naming one.
  */
 const TREE: BrowseDashboardsState = {
   rootItems: fullyLoadedViewItemCollection([
@@ -75,6 +76,21 @@ const TREE: BrowseDashboardsState = {
   childrenByParentUID: {
     'tree-repo': fullyLoadedViewItemCollection([
       { kind: 'dashboard', uid: 'tree-dash', title: 'tree-dash', parentUID: 'tree-repo' },
+      {
+        kind: 'dashboard',
+        uid: 'tree-other',
+        title: 'tree-other',
+        parentUID: 'tree-repo',
+        managedBy: ManagerKind.Repo,
+        managerId: 'other-repo',
+      },
+      {
+        kind: 'dashboard',
+        uid: 'tree-unnamed',
+        title: 'tree-unnamed',
+        parentUID: 'tree-repo',
+        managedBy: ManagerKind.Repo,
+      },
     ]),
   },
   openFolders: {},
@@ -209,10 +225,20 @@ describe('useSelectionProvisioningStatus', () => {
         name: 'a dashboard that names no manager, in a folder that does',
         selection: select({ dashboard: ['tree-dash'] }),
       },
+      {
+        name: 'a managed dashboard that names no repository, in a folder that does',
+        selection: select({ dashboard: ['tree-unnamed'] }),
+      },
     ])('names it for $name', ({ selection }) => {
       const { result } = renderStatus(selection);
 
       expect(result.current.getRepositoryName()).toBe('my-repo');
+    });
+
+    it('names the repository that a dashboard names itself, whatever its folder names', () => {
+      const { result } = renderStatus(select({ dashboard: ['tree-other'] }));
+
+      expect(result.current.getRepositoryName()).toBe('other-repo');
     });
 
     it.each([
@@ -228,6 +254,10 @@ describe('useSelectionProvisioningStatus', () => {
       {
         name: 'an item that neither the search rows nor the browse tree know',
         selection: select({ dashboard: ['d-repo', 'unknown'] }),
+      },
+      {
+        name: 'a dashboard that names another repository than its folder, next to one that names none',
+        selection: select({ dashboard: ['tree-other', 'tree-dash'] }),
       },
     ])('names none for $name', ({ selection }) => {
       const { result } = renderStatus(selection);
