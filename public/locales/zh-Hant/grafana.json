@@ -952,6 +952,9 @@
       },
       "delivered-to": "已傳送至",
       "delivery-duration": "上次傳送時間為 <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "您還沒有任何聯絡點"
       },
@@ -978,10 +981,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "按名稱或類型搜尋",
       "placeholder-search": "搜尋"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "聯絡點",
-      "label-notification-templates": "通知範本"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "新增聯絡點",
@@ -1490,6 +1489,62 @@
         "view-instances": ""
       },
       "interval": "評估間隔為每 {{interval}}",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_other": "",
+        "converted_other": "",
+        "folder-group-count_other": "",
+        "recording-count_other": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "記錄",
         "to": "至"
@@ -2484,6 +2539,7 @@
       "alert-rules": "警示規則",
       "alerts": "警示",
       "contact-points": "聯絡點",
+      "legacy-groups": "",
       "notification-policies": "通知政策",
       "recently-deleted": "最近刪除",
       "recording-rules": "",
@@ -2604,10 +2660,6 @@
       "title-error-loading-alertmanager-config": "載入 Alertmanager 設定時發生錯誤",
       "title-notification-policies-have-changed": "通知政策已變更"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "通知政策",
-      "label-time-intervals": "時間間隔"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "檢視通知政策樹"
     },
@@ -2653,10 +2705,6 @@
       },
       "text-loading-notification-templates": "正在載入通知範本",
       "title-failed-to-fetch-notification-templates": "無法擷取通知範本"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "新通知範本",
-      "create-notification-templates-customize-notifications": "建立通知範本以自訂您的通知。"
     },
     "notifications-list": {
       "error-fetching": "擷取通知時發生錯誤",
@@ -3002,20 +3050,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -4392,6 +4431,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "跳至主要內容",
     "st-loading": {
       "background-tooltip": "正在準備 {{itemName}}",
@@ -5007,6 +5057,13 @@
       "all-failed_other": "無法還原 {{count}} 個儀表板。",
       "failed-count_other": "{{count}} 個儀表板失敗",
       "success-count_other": "{{count}} 個儀表板已成功還原"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_other": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "與我共用",
     "starred-folders": "已加星號的資料夾",
@@ -13640,12 +13697,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -15421,9 +15472,16 @@
     },
     "migrate": {
       "all-resources": "所有資源",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana 會建立此分支，並為您開啟拉取請求。編輯名稱以使用其他分支。",
       "branch-label": "目標分支",
       "branch-must-differ": "選擇設定分支 ({{branch}}) 以外的分支",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "取消",
       "drawer-description": "所有尚未受 Git 管理的資源將移轉至所選儲存庫。這是一次性操作。",
       "drawer-title": "移轉至 GitOps",
@@ -15451,6 +15509,7 @@
       "migrate-button-selected": "移轉所選",
       "migrate-everything": "移轉所有內容",
       "n-of-m-managed": "已管理 {{total}} 個中的 {{managed}} 個",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} 未在下方顯示，因此此清單不完整。在此處選取所有內容只會移轉列出的資源；使用「移轉所有內容」以包含所有未受管理的資源，或重新整理以載入完整清單。",
       "partial-error-title": "無法載入部分資源類型",
       "repo-description": "您的資源將移轉至的儲存庫。",
@@ -15471,7 +15530,7 @@
       "resources-to-migrate-empty": "沒有符合目前搜尋條件的資料夾或資源。",
       "resources-to-migrate-heading": "要移轉的資源",
       "resources-to-migrate-search": "搜尋資料夾和資源",
-      "resources-to-migrate-subtitle": "選擇整個資料夾或其中的個別資源。選取資料夾也會選取其子資料夾中的所有內容。",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "在拉取請求開啟期間，將已遷移的資源保留在此執行個體上，使其在分支合併前持續生效。這些資源必須在拉取請求合併前手動刪除，否則同步時會因資源衝突而發生錯誤。",
       "retain-resources-label": "在審查期間保留現有資源",
       "retain-resources-warning-body": "您必須在合併拉取請求前自行刪除已遷移的資源。如果在分支合併時這些資源仍然存在，就會與傳入的受管理資源發生衝突，且無法進行調和。",
@@ -15481,11 +15540,16 @@
       "workflow-label": "應如何套用變更？",
       "workflow-write-description": "將移轉的資源直接寫入儲存庫的設定分支。",
       "workflow-write-title": "提交到設定的分支",
+      "counts-error-more_other": "",
       "drawer-description-selective_other": "{{count}} 個所選資源（以及包含這些資源的資料夾）將移轉至所選儲存庫。這是一次性操作。",
       "resources-folder-summary_other": "{{count}} 個資源",
       "resources-to-migrate-footer_other": "顯示 {{from}} 至 {{to}} 個資料夾，共 {{count}} 個",
       "resources-to-migrate-migrate-all_other": "全部移轉（{{count}} 個）",
-      "resources-to-migrate-migrate-selected_other": "移轉所選（{{count}} 個）"
+      "resources-to-migrate-migrate-selected_other": "移轉所選（{{count}} 個）",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "無法驗證此資料夾是否具有中繼資料檔案，請稍後再試一次。",
@@ -15749,6 +15813,7 @@
       "status-filter-warning": "警告",
       "status-pending": "待處理",
       "status-synced": "已同步",
+      "type-file": "",
       "view": "檢視"
     },
     "resource-view": {
@@ -16641,6 +16706,7 @@
     },
     "actions": {
       "created-by-me": "由我建立",
+      "drafts-only": "",
       "include-panels": "包含面板",
       "remove-datasource-filter": "資料來源：{{datasource}}",
       "sort-placeholder": "排序",
@@ -17203,11 +17269,17 @@
         "label-none": "無"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "彩色模式"
     },
     "name-graph-mode": "圖表模式",
+    "name-layout": "",
     "name-show-percent-change": "顯示百分比變化",
+    "name-size": "",
     "name-text-alignment": "文字對齊",
     "name-text-mode": "文字模式",
     "name-wide-layout": "寬版面",
@@ -17241,6 +17313,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "統計資料",

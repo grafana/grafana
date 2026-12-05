@@ -25,6 +25,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/api/pluginproxy"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -93,6 +94,10 @@ type PluginDependencies struct {
 	Tracer             tracing.Tracer             // needed for proxy (legacy)
 	Features           featuremgmt.FeatureToggles // needed for proxy (legacy)
 	Cfg                *setting.Cfg
+	// CustomAPIDelegates returns the clients of the plugin a CustomAPI
+	// delegates to, by plugin ID. It is nil where the router can't reach a
+	// plugin by its ID alone, as in the standalone router.
+	CustomAPIDelegates PluginClientProvider
 }
 
 type PluginLoaderDependencies struct {
@@ -493,6 +498,9 @@ type PluginBackend struct {
 	// status page.
 	hasBackend bool
 
+	// ownedBy, when set, is the manifest handler's pluginroute.Options.OwnedBy.
+	ownedBy func(identity.Requester) bool
+
 	// acquire, when set, takes what each loaded handler holds until it is
 	// destroyed, such as a reference to a managed plugin's connection.
 	acquire func() (release func(), err error)
@@ -575,6 +583,7 @@ func (b *PluginBackend) load(ctx context.Context) (*pluginroute.Handler, error) 
 	if b.deps.AccessControl != nil {
 		opts.AccessChecker = pluginaccesscontrol.NewAppAccessChecker(b.deps.AccessControl)
 	}
+	opts.OwnedBy = b.ownedBy
 	return b.loadManifest(cfg, opts, clientV3)
 }
 

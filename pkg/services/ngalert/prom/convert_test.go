@@ -4,15 +4,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"testing"
 	"time"
 
+	"github.com/grafana/grafana-plugin-sdk-go/data"
 	prommodel "github.com/prometheus/common/model"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/expr/mathexp"
+	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
@@ -543,12 +546,58 @@ func TestCreateMathNode(t *testing.T) {
 
 	require.Equal(t, "prometheus_math", model["refId"])
 	require.Equal(t, string(expr.QueryTypeMath), model["type"])
-	require.Equal(t, "is_number($query) || is_nan($query) || is_inf($query)", model["expression"])
+	require.Equal(t, "is_number($query) || 1", model["expression"])
 
 	ds := model["datasource"].(map[string]interface{})
 	require.Equal(t, expr.DatasourceUID, ds["name"])
 	require.Equal(t, expr.DatasourceType, ds["type"])
 	require.Equal(t, expr.DatasourceUID, ds["uid"])
+}
+
+func TestMathNodeExpression(t *testing.T) {
+	node, err := createMathNode()
+	require.NoError(t, err)
+	var model map[string]any
+	require.NoError(t, json.Unmarshal(node.Model, &model))
+	e, err := mathexp.New(model["expression"].(string))
+	require.NoError(t, err)
+
+	number := func(labels data.Labels, f float64) mathexp.Number {
+		n := mathexp.NewNumber("", labels)
+		n.SetValue(&f)
+		return n
+	}
+	evaluate := func(values ...mathexp.Value) mathexp.Results {
+		vars := mathexp.Vars{queryRefID: mathexp.Results{Values: values}}
+		res, err := e.Execute(prometheusMathRefID, vars, tracing.InitializeTracerForTest())
+		require.NoError(t, err)
+		return res
+	}
+
+	t.Run("every returned series is alerting, whatever its value", func(t *testing.T) {
+		for _, v := range []float64{0, -1, 1, math.NaN(), math.Inf(1), math.Inf(-1)} {
+			res := evaluate(number(data.Labels{"a": "x"}, v))
+			require.Len(t, res.Values, 1, "value %v", v)
+			require.Equal(t, data.Labels{"a": "x"}, res.Values[0].GetLabels(), "value %v", v)
+			require.Equal(t, 1.0, *res.Values[0].(mathexp.Number).GetFloat64Value(), "value %v", v)
+		}
+	})
+
+	t.Run("series whose labels are a subset of another's give one result each", func(t *testing.T) {
+		res := evaluate(
+			number(data.Labels{"a": "x"}, 1),
+			number(data.Labels{"a": "x", "b": "y"}, 1),
+		)
+		require.Len(t, res.Values, 2)
+		require.Equal(t, data.Labels{"a": "x"}, res.Values[0].GetLabels())
+		require.Equal(t, data.Labels{"a": "x", "b": "y"}, res.Values[1].GetLabels())
+	})
+
+	t.Run("no data stays no data", func(t *testing.T) {
+		res := evaluate(mathexp.NewNoData())
+		require.Len(t, res.Values, 1)
+		require.IsType(t, mathexp.NoData{}, res.Values[0])
+	})
 }
 
 func TestCreateThresholdNode(t *testing.T) {
@@ -615,7 +664,7 @@ func TestPrometheusRulesToGrafana_NodesInRules(t *testing.T) {
 		var model map[string]interface{}
 		err = json.Unmarshal(result.Rules[0].Data[1].Model, &model)
 		require.NoError(t, err)
-		require.Equal(t, "is_number($query) || is_nan($query) || is_inf($query)", model["expression"])
+		require.Equal(t, "is_number($query) || 1", model["expression"])
 		// The math expression should be parsed successfully
 		_, err = mathexp.New(model["expression"].(string))
 		require.NoError(t, err)
