@@ -1,0 +1,732 @@
+package resources
+
+import (
+	"context"
+	"fmt"
+	"testing"
+
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/sets"
+	"k8s.io/client-go/dynamic"
+
+	authlib "github.com/grafana/authlib/types"
+	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
+	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/converge/authz"
+)
+
+var (
+	playlistGroupKind = schema.GroupKind{Group: "playlist.grafana.app", Kind: "Playlist"}
+	playlistResource  = schema.GroupVersionResource{Group: "playlist.grafana.app", Version: "v0alpha1", Resource: "playlists"}
+	otherUID          = ParseFolder("other/", locationRepo).ID
+	dashboardGR       = DashboardResource.GroupResource()
+	folderGR          = FolderResource.GroupResource()
+)
+
+type producerTest struct {
+	*resolverTest
+	stored *storedFolders
+}
+
+// newProducerTest stores dashboards and playlists in tt.stored, by name.
+// Playlists are not folder-scoped.
+func newProducerTest(t *testing.T, target provisioning.SyncTargetType, dirs ...string) *producerTest {
+	t.Helper()
+	tt := &producerTest{
+		resolverTest: newResolverTest(t, target, dirs...),
+		stored:       &storedFolders{folders: map[string]*unstructured.Unstructured{}, errs: map[string]error{}, gets: map[string]int{}},
+	}
+	tt.clients.EXPECT().ForKind(mock.Anything, mock.Anything).RunAndReturn(
+		func(_ context.Context, gvk schema.GroupVersionKind) (dynamic.ResourceInterface, schema.GroupVersionResource, error) {
+			switch gvk.GroupKind() {
+			case DashboardKind.GroupKind():
+				return tt.stored, DashboardResource, nil
+			case playlistGroupKind:
+				return tt.stored, playlistResource, nil
+			}
+			return nil, schema.GroupVersionResource{}, fmt.Errorf("unexpected kind %v", gvk)
+		}).Maybe()
+	supported := append([]SupportedResource{{GroupKind: playlistGroupKind, Capabilities: sets.New[string]()}}, SupportedProvisioningResources...)
+	tt.clients.EXPECT().SupportedResources().Return(supported).Maybe()
+	return tt
+}
+
+func (tt *producerTest) producer() *ChangeSetProducer {
+	return NewChangeSetProducer(tt.repo, tt.clients)
+}
+
+// storeIn stores the dashboard name in folder.
+func (tt *producerTest) storeIn(t *testing.T, name, folder string) {
+	t.Helper()
+	obj := &unstructured.Unstructured{}
+	obj.SetName(name)
+	obj.SetGroupVersionKind(DashboardKind)
+	meta, err := utils.MetaAccessor(obj)
+	require.NoError(t, err)
+	meta.SetFolder(folder)
+	tt.stored.folders[name] = obj
+}
+
+func dashboardFile(name string) []byte {
+	return []byte(`{"apiVersion":"dashboard.grafana.app/v1beta1","kind":"Dashboard","metadata":{"name":"` + name + `"},"spec":{"title":"Dashboard"}}`)
+}
+
+func playlistFile(name string) []byte {
+	return []byte(`{"apiVersion":"playlist.grafana.app/v0alpha1","kind":"Playlist","metadata":{"name":"` + name + `"},"spec":{"title":"Playlist"}}`)
+}
+
+func at(loc authz.Location) *authz.Location {
+	return &loc
+}
+
+func inAncestor(folder string) authz.Location {
+	return authz.Location{Folder: folder, Provenance: authz.ProvenanceResolved, Ancestor: true}
+}
+
+// requireChanges checks the change set, and that the default rules accept every
+// change of it.
+func requireChanges(t *testing.T, want []authz.Change, cs authz.ChangeSet, err error) {
+	t.Helper()
+	require.NoError(t, err)
+	require.Equal(t, "default", cs.Namespace)
+	require.Equal(t, want, cs.Changes)
+	requester := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 42, Namespace: "default"}
+	for _, c := range cs.Changes {
+		_, err := authz.DefaultRules().Evaluate(t.Context(), requester, c)
+		require.NoError(t, err, c.ID)
+	}
+}
+
+func TestChangeSetProducer_WriteFile(t *testing.T) {
+	t.Run("create in the folder of the directory", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.synced(t, teamUID, "team/")
+
+		cs, err := tt.producer().WriteFile(t.Context(), "team/dash.json", dashboardFile("d1"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:team/dash.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "d1", Path: "team/dash.json", To: at(observedAt(teamUID))},
+		}, cs, err)
+	})
+
+	t.Run("update from the stored folder", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.synced(t, teamUID, "team/")
+		tt.storeIn(t, "d1", "other")
+
+		cs, err := tt.producer().WriteFile(t.Context(), "team/dash.json", dashboardFile("d1"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:team/dash.json", Action: authz.ActionUpdate, Resource: dashboardGR, Name: "d1", Path: "team/dash.json", From: at(observedAt("other")), To: at(observedAt(teamUID))},
+		}, cs, err)
+	})
+
+	t.Run("the general folder is the root", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance)
+		tt.storeIn(t, "d1", "general")
+
+		cs, err := tt.producer().WriteFile(t.Context(), "dash.json", dashboardFile("d1"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:dash.json", Action: authz.ActionUpdate, Resource: dashboardGR, Name: "d1", Path: "dash.json", From: at(observedAt("")), To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("a folder create for every directory with no folder", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance)
+
+		cs, err := tt.producer().WriteFile(t.Context(), "team/new/dash.json", dashboardFile("d1"))
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: teamUID, Path: "team/", To: at(observedAt(""))},
+			{ID: "folder:team/new/", Action: authz.ActionCreate, Resource: folderGR, Name: newUID, Path: "team/new/", To: at(inAncestor(""))},
+			{ID: "write:team/new/dash.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "d1", Path: "team/new/dash.json", To: at(inAncestor(""))},
+		}, cs, err)
+	})
+
+	t.Run("a delete of the stored resource the path holds", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.synced(t, teamUID, "team/")
+		tt.repo.files["team/dash.json"] = dashboardFile("old")
+		tt.storeIn(t, "old", teamUID)
+
+		cs, err := tt.producer().WriteFile(t.Context(), "team/dash.json", dashboardFile("new"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:team/dash.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "team/dash.json", To: at(observedAt(teamUID))},
+			{ID: "displaced:team/dash.json", Action: authz.ActionDelete, Resource: dashboardGR, Name: "old", Path: "team/dash.json", From: at(observedAt(teamUID))},
+		}, cs, err)
+	})
+
+	t.Run("no delete when the path holds the same resource or one that is not stored", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.synced(t, teamUID, "team/")
+		tt.repo.files["team/dash.json"] = dashboardFile("old")
+		tt.repo.files["team/same.json"] = dashboardFile("same")
+		tt.storeIn(t, "same", teamUID)
+		p := tt.producer()
+
+		cs, err := p.WriteFile(t.Context(), "team/dash.json", dashboardFile("new"))
+		require.NoError(t, err)
+		require.Len(t, cs.Changes, 1)
+		cs, err = p.WriteFile(t.Context(), "team/same.json", dashboardFile("same"))
+		require.NoError(t, err)
+		require.Len(t, cs.Changes, 1)
+	})
+
+	t.Run("a kind that is not folder-scoped, at the root, is not resolved", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeFolder)
+
+		cs, err := tt.producer().WriteFile(t.Context(), "playlist.json", playlistFile("p1"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:playlist.json", Action: authz.ActionCreate, Resource: playlistResource.GroupResource(), Name: "p1", Path: "playlist.json", To: at(observedAt(""))},
+		}, cs, err)
+		require.Empty(t, tt.folders.gets)
+	})
+
+	t.Run("a kind that is not folder-scoped has no folder", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.synced(t, teamUID, "team/")
+
+		cs, err := tt.producer().WriteFile(t.Context(), "team/playlist.json", playlistFile("p1"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:team/playlist.json", Action: authz.ActionCreate, Resource: playlistResource.GroupResource(), Name: "p1", Path: "team/playlist.json", To: at(observedAt(""))},
+		}, cs, err)
+		require.Empty(t, tt.folders.gets)
+	})
+
+	t.Run("a kind that is not folder-scoped does not create a directory on the branch with no folder", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+
+		cs, err := tt.producer().WriteFile(t.Context(), "team/playlist.json", playlistFile("p1"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:team/playlist.json", Action: authz.ActionCreate, Resource: playlistResource.GroupResource(), Name: "p1", Path: "team/playlist.json", To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("a kind that is not folder-scoped is not checked against the folder of a directory on the branch", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeFolder, "c/")
+		tt.repo.files["c/_folder.json"] = folderMetadata("stable-a")
+		tt.folders.folders["stable-a"] = newManagedAncestorFolder(t, tt.cfg, "stable-a", "a/")
+
+		cs, err := tt.producer().WriteFile(t.Context(), "c/playlist.json", playlistFile("p1"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:c/playlist.json", Action: authz.ActionCreate, Resource: playlistResource.GroupResource(), Name: "p1", Path: "c/playlist.json", To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("a kind that is not folder-scoped creates only the directories the write adds to the branch", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+
+		cs, err := tt.producer().WriteFile(t.Context(), "team/new/playlist.json", playlistFile("p1"))
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/new/", Action: authz.ActionCreate, Resource: folderGR, Name: newUID, Path: "team/new/", To: at(inAncestor(""))},
+			{ID: "write:team/new/playlist.json", Action: authz.ActionCreate, Resource: playlistResource.GroupResource(), Name: "p1", Path: "team/new/playlist.json", To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("a kind that is not folder-scoped in a new directory needs the repository root folder", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeFolder)
+
+		_, err := tt.producer().WriteFile(t.Context(), "team/playlist.json", playlistFile("p1"))
+		require.ErrorIs(t, err, authz.ErrUnknownFolder)
+	})
+
+	t.Run("a kind that is not folder-scoped creates the directories with no folder", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance)
+
+		cs, err := tt.producer().WriteFile(t.Context(), "team/new/playlist.json", playlistFile("p1"))
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: teamUID, Path: "team/", To: at(observedAt(""))},
+			{ID: "folder:team/new/", Action: authz.ActionCreate, Resource: folderGR, Name: newUID, Path: "team/new/", To: at(inAncestor(""))},
+			{ID: "write:team/new/playlist.json", Action: authz.ActionCreate, Resource: playlistResource.GroupResource(), Name: "p1", Path: "team/new/playlist.json", To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("a generated name is a create", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance)
+
+		cs, err := tt.producer().WriteFile(t.Context(), "dash.json", []byte(`{"apiVersion":"dashboard.grafana.app/v1beta1","kind":"Dashboard","metadata":{"generateName":"gen-"},"spec":{}}`))
+		requireChanges(t, []authz.Change{
+			{ID: "write:dash.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "gen-", Path: "dash.json", To: at(observedAt(""))},
+		}, cs, err)
+		require.Empty(t, tt.stored.gets)
+	})
+
+	t.Run("a missing repository root folder fails", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeFolder)
+
+		_, err := tt.producer().WriteFile(t.Context(), "dash.json", dashboardFile("d1"))
+		require.ErrorIs(t, err, authz.ErrUnknownFolder)
+	})
+}
+
+func TestChangeSetProducer_DeleteFile(t *testing.T) {
+	t.Run("delete from the stored folder", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.repo.files["team/dash.json"] = dashboardFile("d1")
+		tt.storeIn(t, "d1", "other")
+
+		cs, err := tt.producer().DeleteFile(t.Context(), "team/dash.json")
+		requireChanges(t, []authz.Change{
+			{ID: "delete:team/dash.json", Action: authz.ActionDelete, Resource: dashboardGR, Name: "d1", Path: "team/dash.json", From: at(observedAt("other"))},
+		}, cs, err)
+	})
+
+	t.Run("a resource that is not stored is deleted from the folder of its directory", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.synced(t, teamUID, "team/")
+		tt.repo.files["team/dash.json"] = dashboardFile("d1")
+
+		cs, err := tt.producer().DeleteFile(t.Context(), "team/dash.json")
+		requireChanges(t, []authz.Change{
+			{ID: "delete:team/dash.json", Action: authz.ActionDelete, Resource: dashboardGR, Name: "d1", Path: "team/dash.json", From: at(observedAt(teamUID))},
+		}, cs, err)
+	})
+
+	t.Run("a resource that is not stored, in a directory with no folder, fails", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.repo.files["team/dash.json"] = dashboardFile("d1")
+
+		_, err := tt.producer().DeleteFile(t.Context(), "team/dash.json")
+		require.ErrorIs(t, err, ErrNoStoredLocation)
+	})
+}
+
+func TestChangeSetProducer_MoveFile(t *testing.T) {
+	t.Run("a move that keeps the name moves the resource", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "other/")
+		tt.synced(t, otherUID, "other/")
+		tt.repo.files["team/dash.json"] = dashboardFile("d1")
+		tt.storeIn(t, "d1", teamUID)
+
+		cs, err := tt.producer().MoveFile(t.Context(), "team/dash.json", "other/dash.json", nil)
+		requireChanges(t, []authz.Change{
+			{ID: "write:other/dash.json", Action: authz.ActionUpdate, Resource: dashboardGR, Name: "d1", Path: "other/dash.json", From: at(observedAt(teamUID)), To: at(observedAt(otherUID))},
+		}, cs, err)
+	})
+
+	t.Run("a move that renames deletes the old resource and creates the new one", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "other/")
+		tt.synced(t, otherUID, "other/")
+		tt.repo.files["team/dash.json"] = dashboardFile("d1")
+		tt.storeIn(t, "d1", teamUID)
+
+		cs, err := tt.producer().MoveFile(t.Context(), "team/dash.json", "other/dash.json", dashboardFile("d2"))
+		requireChanges(t, []authz.Change{
+			{ID: "source:team/dash.json", Action: authz.ActionDelete, Resource: dashboardGR, Name: "d1", Path: "team/dash.json", From: at(observedAt(teamUID))},
+			{ID: "write:other/dash.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "d2", Path: "other/dash.json", To: at(observedAt(otherUID))},
+		}, cs, err)
+	})
+
+	t.Run("a move of a kind that is not folder-scoped creates the directories with no folder", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance)
+		tt.repo.files["playlist.json"] = playlistFile("p1")
+
+		cs, err := tt.producer().MoveFile(t.Context(), "playlist.json", "team/playlist.json", nil)
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: teamUID, Path: "team/", To: at(observedAt(""))},
+			{ID: "write:team/playlist.json", Action: authz.ActionCreate, Resource: playlistResource.GroupResource(), Name: "p1", Path: "team/playlist.json", To: at(observedAt(""))},
+		}, cs, err)
+	})
+}
+
+func TestChangeSetProducer_Folders(t *testing.T) {
+	storeFolder := func(t *testing.T, tt *producerTest, uid, dir, parent string) {
+		tt.folders.folders[uid] = inFolder(t, newManagedAncestorFolder(t, tt.cfg, uid, dir), parent)
+	}
+
+	t.Run("create in the folder of the parent directory", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.synced(t, teamUID, "team/")
+
+		cs, err := tt.producer().CreateFolder(t.Context(), "team/new/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/new/", Action: authz.ActionCreate, Resource: folderGR, Name: newUID, Path: "team/new/", To: at(observedAt(teamUID))},
+		}, cs, err)
+	})
+
+	t.Run("update in its stored parent", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		storeFolder(t, tt, teamUID, "team/", "general")
+
+		cs, err := tt.producer().UpdateFolder(t.Context(), "team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionUpdate, Resource: folderGR, Name: teamUID, Path: "team/", From: at(observedAt("")), To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("an update of a folder that the configured branch holds at another path is a folder conflict", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "other/", "other/team/")
+		tt.repo.files["other/team/_folder.json"] = folderMetadata("stable-team")
+		storeFolder(t, tt, "stable-team", "team/", "")
+
+		_, err := tt.producer().UpdateFolder(t.Context(), "other/team/")
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+	})
+
+	t.Run("an update on another branch of a folder that the configured branch holds at another path is an update in its stored parent", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "other/", "other/team/")
+		tt.repo.files["other/team/_folder.json"] = folderMetadata("stable-team")
+		storeFolder(t, tt, "stable-team", "team/", "")
+
+		cs, err := tt.producerOn("feat", nil).UpdateFolder(t.Context(), "other/team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:other/team/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-team", Path: "other/team/", From: at(observedAt("")), To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("an update of a folder that the configured branch holds in another parent is a folder conflict", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "other/", "other/team/")
+		tt.synced(t, otherUID, "other/")
+		tt.repo.files["other/team/_folder.json"] = folderMetadata("stable-team")
+		storeFolder(t, tt, "stable-team", "other/team/", "")
+
+		_, err := tt.producer().UpdateFolder(t.Context(), "other/team/")
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+	})
+
+	t.Run("an update on another branch of a folder that the configured branch holds in another parent is an update in its stored parent", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "other/", "other/team/")
+		tt.synced(t, otherUID, "other/")
+		tt.repo.files["other/team/_folder.json"] = folderMetadata("stable-team")
+		storeFolder(t, tt, "stable-team", "other/team/", "")
+
+		cs, err := tt.producerOn("feat", nil).UpdateFolder(t.Context(), "other/team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:other/team/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-team", Path: "other/team/", From: at(observedAt("")), To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("an update of a folder that is not stored creates it", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.repo.files["team/_folder.json"] = folderMetadata("stable-team")
+
+		cs, err := tt.producer().UpdateFolder(t.Context(), "team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: "stable-team", Path: "team/", To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("delete from its stored parent", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
+		storeFolder(t, tt, newUID, "team/new/", teamUID)
+
+		cs, err := tt.producer().DeleteFolder(t.Context(), "team/new/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/new/", Action: authz.ActionDelete, Resource: folderGR, Name: newUID, Path: "team/new/", From: at(observedAt(teamUID))},
+		}, cs, err)
+	})
+
+	t.Run("a move of a folder whose _folder.json keeps the hash of its path moves it", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "other/")
+		tt.synced(t, otherUID, "other/")
+		tt.repo.files["team/_folder.json"] = folderMetadata(teamUID)
+		storeFolder(t, tt, teamUID, "team/", "")
+
+		cs, err := tt.producer().MoveFolder(t.Context(), "team/", "other/team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionUpdate, Resource: folderGR, Name: teamUID, Path: "other/team/", From: at(observedAt("")), To: at(observedAt(otherUID))},
+		}, cs, err)
+	})
+
+	t.Run("a move of a folder with _folder.json moves it from its stored parent to the folder of the new parent directory", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "other/")
+		tt.synced(t, otherUID, "other/")
+		tt.repo.files["team/_folder.json"] = folderMetadata("stable-team")
+		storeFolder(t, tt, "stable-team", "team/", "")
+
+		cs, err := tt.producer().MoveFolder(t.Context(), "team/", "other/team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-team", Path: "other/team/", From: at(observedAt("")), To: at(observedAt(otherUID))},
+		}, cs, err)
+	})
+
+	t.Run("a move of a folder without _folder.json deletes it and creates the folder of the new path", func(t *testing.T) {
+		movedUID := ParseFolder("other/team/", locationRepo).ID
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "other/")
+		tt.synced(t, otherUID, "other/")
+		storeFolder(t, tt, teamUID, "team/", "")
+
+		cs, err := tt.producer().MoveFolder(t.Context(), "team/", "other/team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionDelete, Resource: folderGR, Name: teamUID, Path: "team/", From: at(observedAt(""))},
+			{ID: "folder:other/team/", Action: authz.ActionCreate, Resource: folderGR, Name: movedUID, Path: "other/team/", To: at(observedAt(otherUID))},
+		}, cs, err)
+	})
+
+	t.Run("a rename of a folder without _folder.json in the same parent deletes it and creates the folder of the new path", func(t *testing.T) {
+		renamedUID := ParseFolder("renamed/", locationRepo).ID
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		storeFolder(t, tt, teamUID, "team/", "")
+
+		cs, err := tt.producer().MoveFolder(t.Context(), "team/", "renamed/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionDelete, Resource: folderGR, Name: teamUID, Path: "team/", From: at(observedAt(""))},
+			{ID: "folder:renamed/", Action: authz.ActionCreate, Resource: folderGR, Name: renamedUID, Path: "renamed/", To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("a move of a folder without _folder.json that is not stored creates the folder of the new path", func(t *testing.T) {
+		movedUID := ParseFolder("other/team/", locationRepo).ID
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "other/")
+		tt.synced(t, otherUID, "other/")
+
+		cs, err := tt.producer().MoveFolder(t.Context(), "team/", "other/team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:other/team/", Action: authz.ActionCreate, Resource: folderGR, Name: movedUID, Path: "other/team/", To: at(observedAt(otherUID))},
+		}, cs, err)
+	})
+}
+
+// workingBranchRepo adds the branch "work", which holds files, to a
+// branchRepo. Any other branch does not exist.
+type workingBranchRepo struct {
+	*branchRepo
+	files map[string][]byte
+}
+
+func (w *workingBranchRepo) Read(ctx context.Context, path, ref string) (*repository.FileInfo, error) {
+	switch ref {
+	case "":
+		return w.branchRepo.Read(ctx, path, ref)
+	case "work":
+		if data, ok := w.files[path]; ok {
+			return &repository.FileInfo{Path: path, Data: data}, nil
+		}
+		return nil, repository.ErrFileNotFound
+	}
+	return nil, repository.ErrRefNotFound
+}
+
+// producerOn returns the producer of a write to ref, in a repository whose
+// branch "work" holds files.
+func (tt *producerTest) producerOn(ref string, files map[string][]byte) *ChangeSetProducer {
+	return NewChangeSetProducer(&workingBranchRepo{branchRepo: tt.repo, files: files}, tt.clients).OnRef(ref)
+}
+
+// The configured branch holds x/ with the folder stable-x, which storage keeps
+// at the root. The working branch has moved x/ to b/x/.
+func TestChangeSetProducer_WorkingBranch(t *testing.T) {
+	movedUID := ParseFolder("b/x/", locationRepo).ID
+	bUID := ParseFolder("b/", locationRepo).ID
+	setup := func(t *testing.T) *producerTest {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "x/")
+		tt.repo.files["x/_folder.json"] = folderMetadata("stable-x")
+		tt.folders.folders["stable-x"] = newManagedAncestorFolder(t, tt.cfg, "stable-x", "x/")
+		return tt
+	}
+	moved := func(folderJSON []byte) map[string][]byte {
+		files := map[string][]byte{"b/x/dash.json": dashboardFile("xdash")}
+		if folderJSON != nil {
+			files["b/x/_folder.json"] = folderJSON
+		}
+		return files
+	}
+
+	t.Run("an update of the moved folder is an update of the stored folder in its stored parent", func(t *testing.T) {
+		tt := setup(t)
+
+		cs, err := tt.producerOn("work", moved(folderMetadata("stable-x"))).UpdateFolder(t.Context(), "b/x/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:b/x/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-x", Path: "b/x/", From: at(observedAt("")), To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("a dashboard in the moved folder is created in the stored folder", func(t *testing.T) {
+		tt := setup(t)
+
+		cs, err := tt.producerOn("work", moved(folderMetadata("stable-x"))).WriteFile(t.Context(), "b/x/new.json", dashboardFile("new"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:b/x/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "b/x/new.json", To: at(observedAt("stable-x"))},
+		}, cs, err)
+	})
+
+	t.Run("a directory below the moved folder is created in the stored folder", func(t *testing.T) {
+		tt := setup(t)
+		subUID := ParseFolder("b/x/sub/", locationRepo).ID
+
+		cs, err := tt.producerOn("work", moved(folderMetadata("stable-x"))).WriteFile(t.Context(), "b/x/sub/new.json", dashboardFile("new"))
+		requireChanges(t, []authz.Change{
+			{ID: "folder:b/x/sub/", Action: authz.ActionCreate, Resource: folderGR, Name: subUID, Path: "b/x/sub/", To: at(observedAt("stable-x"))},
+			{ID: "write:b/x/sub/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "b/x/sub/new.json", To: at(inAncestor("stable-x"))},
+		}, cs, err)
+	})
+
+	t.Run("a move of the moved folder moves the stored folder", func(t *testing.T) {
+		tt := setup(t)
+		cUID := ParseFolder("c/", locationRepo).ID
+
+		cs, err := tt.producerOn("work", moved(folderMetadata("stable-x"))).MoveFolder(t.Context(), "b/x/", "c/x/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:c/", Action: authz.ActionCreate, Resource: folderGR, Name: cUID, Path: "c/", To: at(observedAt(""))},
+			{ID: "folder:b/x/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-x", Path: "c/x/", From: at(observedAt("")), To: at(inAncestor(""))},
+		}, cs, err)
+	})
+
+	t.Run("a delete of the moved folder deletes the stored folder", func(t *testing.T) {
+		tt := setup(t)
+
+		cs, err := tt.producerOn("work", moved(folderMetadata("stable-x"))).DeleteFolder(t.Context(), "b/x/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:b/x/", Action: authz.ActionDelete, Resource: folderGR, Name: "stable-x", Path: "b/x/", From: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	notNamed := map[string]func(t *testing.T, tt *producerTest) []byte{
+		"without _folder.json": func(*testing.T, *producerTest) []byte { return nil },
+		"with a UID that Grafana does not have": func(*testing.T, *producerTest) []byte {
+			return folderMetadata("unknown")
+		},
+		"with the UID of another manager's folder": func(t *testing.T, tt *producerTest) []byte {
+			tt.folders.folders["foreign"] = folderManagedBy(t, "foreign", "b/x/", &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "other-repo"})
+			return folderMetadata("foreign")
+		},
+	}
+	for name, folderJSON := range notNamed {
+		t.Run("a moved directory "+name+" is a new folder", func(t *testing.T) {
+			tt := setup(t)
+			p := tt.producerOn("work", moved(folderJSON(t, tt)))
+
+			cs, err := p.UpdateFolder(t.Context(), "b/x/")
+			requireChanges(t, []authz.Change{
+				{ID: "folder:b/", Action: authz.ActionCreate, Resource: folderGR, Name: bUID, Path: "b/", To: at(observedAt(""))},
+				{ID: "folder:b/x/", Action: authz.ActionCreate, Resource: folderGR, Name: movedUID, Path: "b/x/", To: at(inAncestor(""))},
+			}, cs, err)
+
+			cs, err = p.WriteFile(t.Context(), "b/x/new.json", dashboardFile("new"))
+			requireChanges(t, []authz.Change{
+				{ID: "folder:b/", Action: authz.ActionCreate, Resource: folderGR, Name: bUID, Path: "b/", To: at(observedAt(""))},
+				{ID: "folder:b/x/", Action: authz.ActionCreate, Resource: folderGR, Name: movedUID, Path: "b/x/", To: at(inAncestor(""))},
+				{ID: "write:b/x/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "b/x/new.json", To: at(inAncestor(""))},
+			}, cs, err)
+
+			cs, err = p.MoveFolder(t.Context(), "b/x/", "c/x/")
+			requireChanges(t, []authz.Change{
+				{ID: "folder:c/", Action: authz.ActionCreate, Resource: folderGR, Name: ParseFolder("c/", locationRepo).ID, Path: "c/", To: at(observedAt(""))},
+				{ID: "folder:c/x/", Action: authz.ActionCreate, Resource: folderGR, Name: ParseFolder("c/x/", locationRepo).ID, Path: "c/x/", To: at(inAncestor(""))},
+			}, cs, err)
+
+			_, err = p.DeleteFolder(t.Context(), "b/x/")
+			require.ErrorIs(t, err, ErrNoStoredLocation)
+		})
+	}
+
+	t.Run("a directory that the configured branch has keeps its folder", func(t *testing.T) {
+		subUID := ParseFolder("x/sub/", locationRepo).ID
+		tt := setup(t)
+		tt.repo.dirs["x/sub/"] = true
+		tt.folders.folders[subUID] = inFolder(t, newManagedAncestorFolder(t, tt.cfg, subUID, "x/sub/"), "stable-x")
+		files := map[string][]byte{"x/_folder.json": folderMetadata("stable-x")}
+
+		cs, err := tt.producerOn("work", files).WriteFile(t.Context(), "x/sub/new.json", dashboardFile("new"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:x/sub/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "x/sub/new.json", To: at(observedAt(subUID))},
+		}, cs, err)
+	})
+
+	t.Run("the branch's _folder.json does not replace the folder the configured branch has", func(t *testing.T) {
+		tt := setup(t)
+		tt.folders.folders["stable-other"] = newManagedAncestorFolder(t, tt.cfg, "stable-other", "other/")
+		files := map[string][]byte{"x/_folder.json": folderMetadata("stable-other")}
+
+		cs, err := tt.producerOn("work", files).WriteFile(t.Context(), "x/new.json", dashboardFile("new"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:x/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "x/new.json", To: at(observedAt("stable-x"))},
+		}, cs, err)
+	})
+
+	t.Run("the configured branch does not read another branch", func(t *testing.T) {
+		tt := setup(t)
+
+		cs, err := tt.producerOn("", moved(folderMetadata("stable-x"))).WriteFile(t.Context(), "b/x/new.json", dashboardFile("new"))
+		requireChanges(t, []authz.Change{
+			{ID: "folder:b/", Action: authz.ActionCreate, Resource: folderGR, Name: bUID, Path: "b/", To: at(observedAt(""))},
+			{ID: "folder:b/x/", Action: authz.ActionCreate, Resource: folderGR, Name: movedUID, Path: "b/x/", To: at(inAncestor(""))},
+			{ID: "write:b/x/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "b/x/new.json", To: at(inAncestor(""))},
+		}, cs, err)
+	})
+}
+
+// The configured branch has moved x/ to b/x/ and storage still keeps the
+// folder stable-x at the root, for x/.
+func TestChangeSetProducer_ConfiguredBranchAhead(t *testing.T) {
+	setup := func(t *testing.T) *producerTest {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "b/", "b/x/")
+		tt.repo.files["b/x/_folder.json"] = folderMetadata("stable-x")
+		tt.repo.files["d.json"] = dashboardFile("d")
+		tt.folders.folders["stable-x"] = newManagedAncestorFolder(t, tt.cfg, "stable-x", "x/")
+		tt.storeIn(t, "d", "")
+		return tt
+	}
+
+	t.Run("a write to the configured branch is a folder conflict", func(t *testing.T) {
+		tt := setup(t)
+		_, err := tt.producer().UpdateFolder(t.Context(), "b/x/")
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+		_, err = tt.producer().WriteFile(t.Context(), "b/x/new.json", dashboardFile("new"))
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+		_, err = tt.producer().MoveFile(t.Context(), "d.json", "b/x/d.json", nil)
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+	})
+
+	t.Run("an update on another branch is an update in its stored parent", func(t *testing.T) {
+		tt := setup(t)
+		cs, err := tt.producerOn("feat", nil).UpdateFolder(t.Context(), "b/x/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:b/x/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-x", Path: "b/x/", From: at(observedAt("")), To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("a dashboard on another branch is created in the stored folder", func(t *testing.T) {
+		tt := setup(t)
+		cs, err := tt.producerOn("feat", nil).WriteFile(t.Context(), "b/x/new.json", dashboardFile("new"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:b/x/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "b/x/new.json", To: at(observedAt("stable-x"))},
+		}, cs, err)
+	})
+
+	t.Run("a move on another branch moves the dashboard to the stored folder", func(t *testing.T) {
+		tt := setup(t)
+		cs, err := tt.producerOn("feat", nil).MoveFile(t.Context(), "d.json", "b/x/d.json", nil)
+		requireChanges(t, []authz.Change{
+			{ID: "write:b/x/d.json", Action: authz.ActionUpdate, Resource: dashboardGR, Name: "d", Path: "b/x/d.json", From: at(observedAt("")), To: at(observedAt("stable-x"))},
+		}, cs, err)
+	})
+}
+
+// The configured branch holds team/ with a UID that names another
+// repository's folder.
+func TestChangeSetProducer_ForeignFolder(t *testing.T) {
+	setup := func(t *testing.T) *producerTest {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.repo.files["team/_folder.json"] = folderMetadata("foreign")
+		tt.folders.folders["foreign"] = folderManagedBy(t, "foreign", "team/", &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "other-repo"})
+		return tt
+	}
+
+	t.Run("a write to the configured branch is a folder conflict", func(t *testing.T) {
+		tt := setup(t)
+		_, err := tt.producer().WriteFile(t.Context(), "team/new.json", dashboardFile("new"))
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+		_, err = tt.producer().UpdateFolder(t.Context(), "team/")
+		require.ErrorIs(t, err, authz.ErrFolderConflict)
+	})
+
+	t.Run("a write to another branch creates the directory's folder at the nearest folder", func(t *testing.T) {
+		tt := setup(t)
+		cs, err := tt.producerOn("feat", nil).WriteFile(t.Context(), "team/new.json", dashboardFile("new"))
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: "foreign", Path: "team/", To: at(observedAt(""))},
+			{ID: "write:team/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "team/new.json", To: at(inAncestor(""))},
+		}, cs, err)
+	})
+
+	t.Run("an update on another branch creates the directory's folder", func(t *testing.T) {
+		tt := setup(t)
+		cs, err := tt.producerOn("feat", nil).UpdateFolder(t.Context(), "team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: "foreign", Path: "team/", To: at(observedAt(""))},
+		}, cs, err)
+	})
+}

@@ -2,10 +2,14 @@ package provisioning
 
 import (
 	"context"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/grafana/grafana/apps/provisioning/pkg/apis/auth"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/converge/authz"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 )
 
@@ -19,21 +23,50 @@ type FilesAuthorizerProvider interface {
 type filesAuthorizerProvider struct {
 	access   auth.AccessChecker
 	fallback auth.AccessChecker
+	// changeSets is nil when there is no change set authorizer.
+	changeSets *filesChangeSetShadow
+}
+
+// filesChangeSetShadow is what the shadow mode of provisioning.changeSetAuthz
+// evaluates next to the files authorizer.
+type filesChangeSetShadow struct {
+	authorizer resources.ChangeSetDecider
+	metrics    *resources.ChangeSetShadowMetrics
+	timeout    time.Duration
+}
+
+// newFilesChangeSetShadow returns nil when deps has no access client: without
+// one there is no change set authorizer, and the shadow mode is skipped.
+func newFilesChangeSetShadow(deps APIServerDeps) *filesChangeSetShadow {
+	if deps.AccessClient == nil {
+		return nil
+	}
+	return &filesChangeSetShadow{
+		authorizer: authz.NewAuthorizer(deps.AccessClient, nil),
+		// Every registered version builds its own collectors on the shared registry.
+		metrics: resources.NewChangeSetShadowMetrics(prometheus.WrapRegistererWith(prometheus.Labels{"api_version": deps.GroupVersion.Version}, deps.Registry)),
+		timeout: resources.DefaultChangeSetShadowTimeout,
+	}
 }
 
 // newFilesAuthorizerProvider returns the provider of the files authorizers,
 // built with accessWithAdmin and fallback.
 func (b *APIBuilder) newFilesAuthorizerProvider(fallback auth.AccessChecker) *filesAuthorizerProvider {
-	return &filesAuthorizerProvider{access: b.accessWithAdmin, fallback: fallback}
+	return &filesAuthorizerProvider{access: b.accessWithAdmin, fallback: fallback, changeSets: b.changeSets}
 }
 
 func (p *filesAuthorizerProvider) FilesAuthorizer(ctx context.Context, cfg *provisioning.Repository, reader repository.Reader, clients resources.ResourceClients, folders resources.FolderAncestorFinder) resources.Authorizer {
+	authorizer := resources.NewFilesAuthorizer(cfg, reader, p.access, p.fallback, clients, folders)
 	switch changeSetAuthzModeFor(ctx, cfg.Namespace) {
-	case changeSetAuthzShadow, changeSetAuthzEnabled:
-		// The change set authorizer is not wired in yet, so these modes use the existing
-		// authorizer, as disabled does.
+	case changeSetAuthzShadow:
+		if p.changeSets == nil {
+			return authorizer
+		}
+		producer := resources.NewChangeSetProducer(reader, clients)
+		return resources.NewChangeSetShadow(p.changeSets.authorizer, producer, p.changeSets.metrics, p.changeSets.timeout).Authorizer(authorizer)
+	case changeSetAuthzEnabled:
 		fallthrough
 	default:
-		return resources.NewFilesAuthorizer(cfg, reader, p.access, p.fallback, clients, folders)
+		return authorizer
 	}
 }
