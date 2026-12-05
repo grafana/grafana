@@ -125,7 +125,7 @@ function getPanelDatasourceUpdate(
 
   return {
     queries: queries.map((query) =>
-      query.datasource?.uid || !inheritedDatasource ? query : { ...query, datasource: inheritedDatasource }
+      query.datasource || !inheritedDatasource ? query : { ...query, datasource: inheritedDatasource }
     ),
     datasource: { type: 'mixed', uid: MIXED_DATASOURCE_NAME },
   };

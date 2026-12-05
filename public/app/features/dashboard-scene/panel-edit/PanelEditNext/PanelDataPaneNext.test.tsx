@@ -718,6 +718,50 @@ describe('PanelDataPaneNext', () => {
       });
     });
 
+    it.each([
+      { name: 'an expression without a uid', ref: { type: '__expr__' } },
+      { name: 'a legacy string expression', ref: '__expr__' },
+      { name: 'a type-only data source', ref: { type: 'loki' } },
+      { name: 'a legacy data source name', ref: 'Loki' },
+    ])('keeps $name as it is when the panel switches to Mixed', ({ ref }) => {
+      mockQueryRunnerState.datasource = { type: 'prometheus', uid: 'prom-1' };
+      mockQueryRunnerState.queries = [
+        { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } },
+        { refId: 'B', datasource: ref },
+      ];
+      dataPane.setState({ dsSettings: promDsSettings });
+
+      dataPane.addQuery({ datasource: { type: 'prometheus', uid: 'prom-2' } });
+
+      expect(mockQueryRunner.setState).toHaveBeenCalledWith({
+        queries: [
+          { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } },
+          { refId: 'B', datasource: ref },
+          { refId: 'C', hide: false, datasource: { type: 'prometheus', uid: 'prom-2' } },
+        ],
+        datasource: { type: 'mixed', uid: '-- Mixed --' },
+      });
+    });
+
+    it('does not switch the panel to Mixed over a query that names its data source without a uid', () => {
+      mockQueryRunnerState.datasource = { type: 'prometheus', uid: 'prom-1' };
+      mockQueryRunnerState.queries = [
+        { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } },
+        { refId: 'B', datasource: { type: 'loki' } },
+      ];
+      dataPane.setState({ dsSettings: promDsSettings });
+
+      dataPane.addQuery({ datasource: { type: 'prometheus', uid: 'prom-1' } });
+
+      expect(mockQueryRunner.setState).toHaveBeenCalledWith({
+        queries: [
+          { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } },
+          { refId: 'B', datasource: { type: 'loki' } },
+          { refId: 'C', hide: false, datasource: { type: 'prometheus', uid: 'prom-1' } },
+        ],
+      });
+    });
+
     it('stamps the default data source on queries without one when a panel without a data source switches to Mixed', () => {
       mockQueryRunnerState.queries = [{ refId: 'A' }];
       dataPane.setState({
