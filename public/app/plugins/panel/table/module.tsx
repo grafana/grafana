@@ -46,10 +46,7 @@ export const plugin = new PanelPlugin<Options, FieldConfig>(TablePanel)
       addTableCustomConfig(builder, {
         filters: () => {
           const client = getFeatureFlagClient();
-          return (
-            !client.getBooleanValue(FlagKeys.TableRefresh, false) ||
-            !client.getBooleanValue(FlagKeys.TableRefreshNewFeatures, false)
-          );
+          return !client.getBooleanValue(FlagKeys.TableRefresh, false);
         },
         wrapHeaderText: true,
         hideFields: true,

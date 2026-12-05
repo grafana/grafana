@@ -202,9 +202,9 @@ func TestApplyOpenAPIV2Setting(t *testing.T) {
 		wantV2Nil bool
 	}{
 		{
-			name:      "absent defaults to enabled",
+			name:      "absent defaults to disabled",
 			ini:       "",
-			wantV2Nil: false,
+			wantV2Nil: true,
 		},
 		{
 			name:      "explicitly enabled",
@@ -217,9 +217,9 @@ func TestApplyOpenAPIV2Setting(t *testing.T) {
 			wantV2Nil: true,
 		},
 		{
-			name:      "unrelated keys in the section do not disable it",
+			name:      "unrelated keys in the section do not enable it",
 			ini:       "[grafana-apiserver]\nenable_hybrid_api = false\n",
-			wantV2Nil: false,
+			wantV2Nil: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

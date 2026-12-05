@@ -22,6 +22,7 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/authorization/union"
 	discoveryendpoint "k8s.io/apiserver/pkg/endpoints/discovery/aggregated"
+	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/generic"
 	genericapiserver "k8s.io/apiserver/pkg/server"
 	serverstorage "k8s.io/apiserver/pkg/server/storage"
@@ -217,6 +218,12 @@ func denyPluginAccess(context.Context, identity.Requester, string) (authorizer.D
 	return authorizer.DecisionDeny, "no plugin access checker is configured", nil
 }
 
+// longRunningRoutes is implemented by a builder whose routes can declare that
+// they are long-running.
+type longRunningRoutes interface {
+	withLongRunningRoutes(base request.LongRunningRequestCheck) request.LongRunningRequestCheck
+}
+
 // newServerHandler builds an API server for one group builder, backed by the
 // options' storage provider.
 func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Registerer, authz authorizer.Authorizer,
@@ -250,11 +257,20 @@ func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Re
 	config.AggregatedDiscoveryGroupManager = discoveryendpoint.NewResourceManager("apis")
 	config.Authorization.Authorizer = authz
 	config.Authentication.Authenticator = apiserverauthenticator.NewAuthenticator()
+	if routes, ok := b.(longRunningRoutes); ok {
+		config.LongRunningFunc = routes.withLongRunningRoutes(config.LongRunningFunc)
+	}
 	if err := builder.SetupConfig(scheme, config, builders, opts.BuildVersion,
 		chain, gvs,
 		[]common.GetOpenAPIDefinitions{appsdkapiserver.GetCommonOpenAPIDefinitions}, reg, resources); err != nil {
 		return nil, fmt.Errorf("%s: setup config: %w", group, err)
 	}
+	// SetupConfig enables v2 by default; PrepareRun would generate an unused
+	// document for every group. The router supports only v3 and never routes v2
+	// to these handlers. V2 is intentionally unsupported here: do not add eager,
+	// lazy, or placeholder v2 handlers. Keep v3 enabled for discovery and the
+	// structural schemas used by resource installation and server-side apply.
+	config.OpenAPIConfig = nil
 	server, err := config.Complete().New(group, genericapiserver.NewEmptyDelegate())
 	if err != nil {
 		return nil, fmt.Errorf("%s: new server: %w", group, err)
@@ -287,14 +303,14 @@ func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Re
 	}); err != nil {
 		return nil, fmt.Errorf("%s: build group: %w", group, err)
 	}
-	info.NegotiatedSerializer = typeMetaDefaulting{grafanarest.DefaultNoProtobufNegotiatedSerializer(codecs)}
+	info.NegotiatedSerializer = listKindPreserving{typeMetaDefaulting{grafanarest.DefaultNoProtobufNegotiatedSerializer(codecs)}}
 	if err := server.InstallAPIGroup(&info); err != nil {
 		return nil, fmt.Errorf("%s: install group: %w", group, err)
 	}
 	if err := builder.AugmentWebServicesWithCustomRoutes(server.Handler.GoRestfulContainer, builders, reg, resources); err != nil {
 		return nil, fmt.Errorf("%s: install custom routes: %w", group, err)
 	}
-	// OpenAPI is installed by PrepareRun, even though this server is never Run.
+	// OpenAPI v3 is installed by PrepareRun, even though this server is never Run.
 	server.PrepareRun()
 	installed = true
 	return &Handler{Handler: server.Handler, destroy: server.Destroy}, nil

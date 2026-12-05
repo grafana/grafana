@@ -28,7 +28,7 @@ func Test_HostedGrafanaACHeaderMiddleware(t *testing.T) {
 		cfg.IPRangeACSecretKey = "secret"
 		cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewHostedGrafanaACHeaderMiddleware(cfg)))
 
-		ctx := context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+		ctx := context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 			Context: &web.Context{Req: &http.Request{
 				Header: map[string][]string{"X-Real-Ip": {"1.2.3.4"}},
 			}},
@@ -70,7 +70,7 @@ func Test_HostedGrafanaACHeaderMiddleware(t *testing.T) {
 		cfg.IPRangeACSecretKey = "secret"
 		cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewHostedGrafanaACHeaderMiddleware(cfg)))
 
-		ctx := context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+		ctx := context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 			Context: &web.Context{Req: &http.Request{
 				Header: map[string][]string{"X-Real-Ip": {"1.2.3.4"}},
 			}},
@@ -105,7 +105,7 @@ func Test_HostedGrafanaACHeaderMiddleware(t *testing.T) {
 		cfg.IPRangeACSecretKey = "secret"
 		cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewHostedGrafanaACHeaderMiddleware(cfg)))
 
-		ctx := context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+		ctx := context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 			Context:      &web.Context{Req: &http.Request{}},
 			SignedInUser: &user.SignedInUser{},
 		})
@@ -130,7 +130,7 @@ func Test_HostedGrafanaACHeaderMiddleware(t *testing.T) {
 		cfg.IPRangeACSecretKey = "secret"
 		cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewHostedGrafanaACHeaderMiddleware(cfg)))
 
-		ctx := context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+		ctx := context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 			Context:      &web.Context{Req: &http.Request{}},
 			SignedInUser: &user.SignedInUser{},
 		})
@@ -155,7 +155,7 @@ func Test_HostedGrafanaACHeaderMiddleware(t *testing.T) {
 		cfg.IPRangeACSecretKey = "secret"
 		cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewHostedGrafanaACHeaderMiddleware(cfg)))
 
-		ctx := context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+		ctx := context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 			Context:      &web.Context{Req: &http.Request{}},
 			SignedInUser: &user.SignedInUser{},
 		})

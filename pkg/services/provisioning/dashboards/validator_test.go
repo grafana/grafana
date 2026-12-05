@@ -1,7 +1,6 @@
 package dashboards
 
 import (
-	"context"
 	"sort"
 	"testing"
 
@@ -58,7 +57,7 @@ func TestIntegrationDuplicatesValidator(t *testing.T) {
 	t.Run("Duplicates validator should collect info about duplicate UIDs and titles within folders", func(t *testing.T) {
 		const folderName = "duplicates-validator-folder"
 
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx, _ = identity.WithServiceIdentity(ctx, 1)
 
 		fakeStore := &fakeDashboardStore{}
@@ -89,10 +88,10 @@ func TestIntegrationDuplicatesValidator(t *testing.T) {
 
 		duplicateValidator := newDuplicateValidator(logger, []*FileReader{reader1, reader2})
 
-		err = reader1.walkDisk(context.Background())
+		err = reader1.walkDisk(t.Context())
 		require.NoError(t, err)
 
-		err = reader2.walkDisk(context.Background())
+		err = reader2.walkDisk(t.Context())
 		require.NoError(t, err)
 
 		duplicates := duplicateValidator.getDuplicates()
@@ -115,7 +114,7 @@ func TestIntegrationDuplicatesValidator(t *testing.T) {
 	t.Run("Duplicates validator should not collect info about duplicate UIDs and titles within folders for different orgs", func(t *testing.T) {
 		const folderName = "duplicates-validator-folder"
 
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx, _ = identity.WithServiceIdentity(ctx, 1)
 
 		fakeStore := &fakeDashboardStore{}
@@ -143,10 +142,10 @@ func TestIntegrationDuplicatesValidator(t *testing.T) {
 
 		duplicateValidator := newDuplicateValidator(logger, []*FileReader{reader1, reader2})
 
-		err = reader1.walkDisk(context.Background())
+		err = reader1.walkDisk(t.Context())
 		require.NoError(t, err)
 
-		err = reader2.walkDisk(context.Background())
+		err = reader2.walkDisk(t.Context())
 		require.NoError(t, err)
 
 		duplicates := duplicateValidator.getDuplicates()
@@ -205,18 +204,18 @@ func TestIntegrationDuplicatesValidator(t *testing.T) {
 
 		duplicateValidator := newDuplicateValidator(logger, []*FileReader{reader1, reader2, reader3})
 
-		err = reader1.walkDisk(context.Background())
+		err = reader1.walkDisk(t.Context())
 		require.NoError(t, err)
 
-		err = reader2.walkDisk(context.Background())
+		err = reader2.walkDisk(t.Context())
 		require.NoError(t, err)
 
-		err = reader3.walkDisk(context.Background())
+		err = reader3.walkDisk(t.Context())
 		require.NoError(t, err)
 
 		duplicates := duplicateValidator.getDuplicates()
 
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx, _ = identity.WithServiceIdentity(ctx, 1)
 
 		r, err := NewDashboardFileReader(cfg, logger, fakeService, fakeStore, folderSvc, cfgT)

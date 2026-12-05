@@ -108,8 +108,8 @@ func TestController_PendingCompletionMetrics(t *testing.T) {
 				}}
 				c := NewController(m, nil, nil, WithPendingRecovery(store), WithPendingMetrics(reg))
 				defer c.queue.ShutDown()
-				require.NoError(t, c.reconcilePending(context.Background(), pendingQueuePrefix+testNamespace+"/"+obj.GetName()))
-				_, err := pending.Get(context.Background(), testNamespace, obj.GetName())
+				require.NoError(t, c.reconcilePending(t.Context(), pendingQueuePrefix+testNamespace+"/"+obj.GetName()))
+				_, err := pending.Get(t.Context(), testNamespace, obj.GetName())
 				require.True(t, apierrors.IsNotFound(err), "timing must not block cleanup")
 				families, err := reg.Gather()
 				require.NoError(t, err)
@@ -174,12 +174,12 @@ func TestController_PendingStartupRecovery(t *testing.T) {
 		synctest.Wait()
 		require.False(t, m.exists("a"))
 		require.Zero(t, m.getCount("unrelated"))
-		entry, err := pending.Get(context.Background(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
+		entry, err := pending.Get(t.Context(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
 		require.NoError(t, err)
 		require.NotNil(t, entry.Spec.DeletionTimestamp)
 		time.Sleep(5 * time.Minute)
 		synctest.Wait()
-		_, err = pending.Get(context.Background(), testNamespace, entry.Name)
+		_, err = pending.Get(t.Context(), testNamespace, entry.Name)
 		require.True(t, apierrors.IsNotFound(err))
 	})
 }
@@ -198,9 +198,9 @@ func TestController_PendingRetainsAmbiguousAndCleansOldIdentity(t *testing.T) {
 		synctest.Wait()
 		time.Sleep(15 * time.Minute)
 		synctest.Wait()
-		_, err := pending.Get(context.Background(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
+		_, err := pending.Get(t.Context(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
 		require.NoError(t, err)
-		_, err = pending.Get(context.Background(), testNamespace, pendingv1alpha1.PendingDeletionName("replacement", "old-uid"))
+		_, err = pending.Get(t.Context(), testNamespace, pendingv1alpha1.PendingDeletionName("replacement", "old-uid"))
 		require.True(t, apierrors.IsNotFound(err))
 		require.True(t, m.exists("replacement"))
 		require.Nil(t, m.get("replacement").DeletionTimestamp)
@@ -222,7 +222,7 @@ func TestController_PendingMissingDoesNotBlockOrRepair(t *testing.T) {
 		c := NewController(m, newTestReconciler(m, 1), nil, WithPendingRecovery(pending), WithPendingMetrics(reg))
 		m.handler = c.Handler()
 		var logs bytes.Buffer
-		ctx, cancel := context.WithCancel(logging.Context(context.Background(), logging.NewSLogLogger(slog.NewJSONHandler(&logs, nil))))
+		ctx, cancel := context.WithCancel(logging.Context(t.Context(), logging.NewSLogLogger(slog.NewJSONHandler(&logs, nil))))
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
@@ -253,7 +253,7 @@ func TestController_PendingMissingDoesNotBlockOrRepair(t *testing.T) {
 		c.queue.Add(testNamespace + "/a")
 		synctest.Wait()
 		require.NotContains(t, logs.String(), missingMessage, "already-deleted events must not log a missing intent")
-		page, err := pending.List(context.Background(), "", "")
+		page, err := pending.List(t.Context(), "", "")
 		require.NoError(t, err)
 		require.Empty(t, page.Items)
 	})
@@ -276,7 +276,7 @@ func TestController_PendingKeepsEntryWhileOtherFinalizerHoldsFolder(t *testing.T
 		synctest.Wait()
 		time.Sleep(5 * time.Minute)
 		synctest.Wait()
-		entry, err := pending.Get(context.Background(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
+		entry, err := pending.Get(t.Context(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
 		require.NoError(t, err)
 		require.NotNil(t, entry.Spec.DeletionTimestamp)
 		m.mu.Lock()
@@ -284,7 +284,7 @@ func TestController_PendingKeepsEntryWhileOtherFinalizerHoldsFolder(t *testing.T
 		m.mu.Unlock()
 		time.Sleep(5 * time.Minute)
 		synctest.Wait()
-		_, err = pending.Get(context.Background(), testNamespace, entry.Name)
+		_, err = pending.Get(t.Context(), testNamespace, entry.Name)
 		require.True(t, apierrors.IsNotFound(err))
 	})
 }
@@ -313,7 +313,7 @@ func TestController_PendingCaptureFailureDoesNotBlockDeletion(t *testing.T) {
 		defer stop()
 		synctest.Wait()
 		require.False(t, m.exists("a"))
-		_, err := pending.Get(context.Background(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
+		_, err := pending.Get(t.Context(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
 		require.NoError(t, err, "pending entry remains until completion is observed")
 	})
 }
@@ -371,7 +371,7 @@ func TestController_PendingAutomaticallyRetriesReadAndCleanup(t *testing.T) {
 		synctest.Wait()
 		time.Sleep(time.Second)
 		synctest.Wait()
-		_, err := pending.Get(context.Background(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
+		_, err := pending.Get(t.Context(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
 		require.True(t, apierrors.IsNotFound(err))
 		require.Equal(t, 4, reads)
 		require.Equal(t, 3, removals)
@@ -390,7 +390,7 @@ func TestController_PendingScanPageBudgets(t *testing.T) {
 	for _, earlierDeadline := range []bool{false, true} {
 		t.Run(fmt.Sprint(earlierDeadline), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				ctx := context.Background()
+				ctx := t.Context()
 				if earlierDeadline {
 					var cancel context.CancelFunc
 					ctx, cancel = context.WithTimeout(ctx, 10*time.Second)
@@ -468,11 +468,11 @@ func TestController_PendingRetriesFailedPageOnNextScan(t *testing.T) {
 		stop := run(c)
 		defer stop()
 		synctest.Wait()
-		_, err := pending.Get(context.Background(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
+		_, err := pending.Get(t.Context(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
 		require.True(t, apierrors.IsNotFound(err))
-		_, err = pending.Get(context.Background(), testNamespace, pendingv1alpha1.PendingDeletionName("b", "b-uid"))
+		_, err = pending.Get(t.Context(), testNamespace, pendingv1alpha1.PendingDeletionName("b", "b-uid"))
 		require.NoError(t, err)
-		remaining, err := pending.List(context.Background(), "", "")
+		remaining, err := pending.List(t.Context(), "", "")
 		require.NoError(t, err)
 		require.Len(t, remaining.Items, 1, "all 100 first-page entries must be processed despite the stalled next page")
 		time.Sleep(30 * time.Second)
@@ -482,10 +482,10 @@ func TestController_PendingRetriesFailedPageOnNextScan(t *testing.T) {
 		require.Equal(t, 1, scans)
 		time.Sleep(5*time.Minute - 30*time.Second)
 		synctest.Wait()
-		_, err = pending.Get(context.Background(), testNamespace, pendingv1alpha1.PendingDeletionName("b", "b-uid"))
+		_, err = pending.Get(t.Context(), testNamespace, pendingv1alpha1.PendingDeletionName("b", "b-uid"))
 		require.True(t, apierrors.IsNotFound(err))
 		require.Equal(t, 2, scans)
-		remaining, err = pending.List(context.Background(), "", "")
+		remaining, err = pending.List(t.Context(), "", "")
 		require.NoError(t, err)
 		require.Empty(t, remaining.Items)
 	})
@@ -511,7 +511,7 @@ func TestController_PendingNamespaceIsolation(t *testing.T) {
 		defer stop()
 		synctest.Wait()
 		require.Equal(t, map[string]int{"default": 1, "org-2": 1}, seen)
-		page, err := pending.List(context.Background(), "", "")
+		page, err := pending.List(t.Context(), "", "")
 		require.NoError(t, err)
 		require.Empty(t, page.Items)
 	})
@@ -549,7 +549,7 @@ func TestController_PendingOrdinaryReconcileCapture(t *testing.T) {
 				c := NewController(m, newTestReconciler(m, 100), nil, WithPendingRecovery(NewPendingClient(fake)))
 				defer c.ShutDown()
 				c.queue.Add(testNamespace + "/a")
-				require.True(t, c.processNext(context.Background()))
+				require.True(t, c.processNext(t.Context()))
 				if tc.terminating {
 					require.Equal(t, []string{otherFinalizer}, m.get("a").Finalizers)
 				}
@@ -628,7 +628,7 @@ func TestController_PendingStalledCaptureBudget(t *testing.T) {
 				}
 				c := NewController(m, newTestReconciler(m, 100), nil, WithPendingRecovery(store))
 				defer c.ShutDown()
-				ctx, cancel := context.WithCancel(context.Background())
+				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				key := testNamespace + "/a"
 				if strings.HasPrefix(path, "scan capture") {
@@ -684,7 +684,7 @@ func TestController_PendingReconcileTimeoutRetries(t *testing.T) {
 				original := m.get("a")
 				obj := pendingObject("a", "old-uid")
 				pending := NewPendingClient(newFake(obj))
-				ctx, cancel := context.WithCancel(context.Background())
+				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				if tc.parentTimeout > 0 {
 					var stop context.CancelFunc
@@ -753,7 +753,7 @@ func TestController_PendingReconcileTimeoutRetries(t *testing.T) {
 					budget = tc.parentTimeout
 				}
 				require.Equal(t, start.Add(budget), deadline, "all sequential calls share one deadline")
-				_, err := pending.Get(context.Background(), testNamespace, obj.GetName())
+				_, err := pending.Get(t.Context(), testNamespace, obj.GetName())
 				require.NoError(t, err, "no premature removal")
 				if tc.stall == "pending get" {
 					require.Zero(t, folderReads)
@@ -781,16 +781,16 @@ func TestController_PendingReconcileTimeoutRetries(t *testing.T) {
 					require.NoError(t, ctx.Err(), "pending timeout must not cancel controller context")
 				}
 				require.Equal(t, 1, c.queue.NumRequeues(key), "deadline errors must rate-limit the same intent, not forget it")
-				_, err = pending.Get(context.Background(), testNamespace, obj.GetName())
+				_, err = pending.Get(t.Context(), testNamespace, obj.GetName())
 				require.NoError(t, err)
 				require.Equal(t, original, m.get("a"), "never mutate a replacement")
 				time.Sleep(5 * time.Millisecond)
 				synctest.Wait()
 				require.Equal(t, 1, c.queue.Len())
-				require.True(t, c.processNext(context.Background()))
+				require.True(t, c.processNext(t.Context()))
 				require.Equal(t, 2, reads)
 				require.Zero(t, c.queue.NumRequeues(key), "successful retry forgets the failure")
-				_, err = pending.Get(context.Background(), testNamespace, obj.GetName())
+				_, err = pending.Get(t.Context(), testNamespace, obj.GetName())
 				require.True(t, apierrors.IsNotFound(err))
 				require.ErrorIs(t, lastGetCtx.Err(), context.Canceled, "successful reconciliation releases its budget")
 				require.Equal(t, original, m.get("a"))
@@ -823,12 +823,12 @@ func TestController_PendingReconcileTimeoutIncludesOptionalCapture(t *testing.T)
 		c := NewController(m, nil, nil, WithPendingRecovery(store))
 		defer c.ShutDown()
 		start := time.Now()
-		require.NoError(t, c.reconcilePending(context.Background(), pendingQueuePrefix+testNamespace+"/"+pendingv1alpha1.PendingDeletionName("a", "a-uid")))
+		require.NoError(t, c.reconcilePending(t.Context(), pendingQueuePrefix+testNamespace+"/"+pendingv1alpha1.PendingDeletionName("a", "a-uid")))
 		synctest.Wait()
 		require.Equal(t, 30*time.Second, time.Since(start), "optional capture cannot extend the total budget")
 		require.Equal(t, 2*time.Second, captureBudget)
 		require.ErrorIs(t, captureErr, context.DeadlineExceeded)
-		entry, err := pending.Get(context.Background(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
+		entry, err := pending.Get(t.Context(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
 		require.NoError(t, err)
 		require.Nil(t, entry.Spec.DeletionTimestamp)
 		key, shutdown := c.queue.Get()
@@ -873,7 +873,7 @@ func TestController_PendingReconcileTimeoutReleasesWorkers(t *testing.T) {
 			return pending.Get(ctx, namespace, name)
 		}}
 		c := NewController(m, newTestReconciler(m, 100), nil, WithPendingRecovery(store))
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() { defer close(done); c.Run(ctx, 4) }()
 		defer func() { cancel(); <-done }()
@@ -891,7 +891,7 @@ func TestController_PendingReconcileTimeoutReleasesWorkers(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 		synctest.Wait()
-		page, err := pending.List(context.Background(), "", "")
+		page, err := pending.List(t.Context(), "", "")
 		require.NoError(t, err)
 		require.Empty(t, page.Items, "all four timed-out intents retry successfully")
 		for name, count := range getAttempts() {
@@ -909,10 +909,10 @@ func TestController_PendingInvalidKeyIsForgotten(t *testing.T) {
 			c := NewController(newMemStore(), nil, nil, WithPendingRecovery(pending))
 			defer c.ShutDown()
 			c.queue.Add(key)
-			require.True(t, c.processNext(context.Background()))
+			require.True(t, c.processNext(t.Context()))
 			require.Zero(t, c.queue.NumRequeues(key))
 			require.Empty(t, fake.Actions(), "invalid keys must not access or mutate entries")
-			_, err := pending.Get(context.Background(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
+			_, err := pending.Get(t.Context(), testNamespace, pendingv1alpha1.PendingDeletionName("a", "a-uid"))
 			require.NoError(t, err)
 		})
 	}
@@ -1458,5 +1458,56 @@ func TestController_EventWithoutVersionForgetsTheRecordedOne(t *testing.T) {
 		c.Handler().OnUpdate(withVersion, withVersion)
 		synctest.Wait()
 		require.Equal(t, 1, m.getCount("a"), "a version recorded before a versionless list entry must not match later")
+	})
+}
+
+// startQuietNestedController starts a controller over a -> b -> c whose event source reports nothing.
+func startQuietNestedController(t *testing.T, opts ...ControllerOption) (*memStore, *Controller, func()) {
+	t.Helper()
+	m := newMemStore()
+	m.addFolder("a", "", foldersv1.CascadeDeleteFinalizer)
+	m.addFolder("b", "a", foldersv1.CascadeDeleteFinalizer)
+	m.addFolder("c", "b", foldersv1.CascadeDeleteFinalizer)
+	m.addDashboards("a", "a1")
+	m.addDashboards("b", "b1")
+	m.addDashboards("c", "c1")
+	c := NewController(m, newTestReconciler(m, 100), nil, opts...)
+	return m, c, run(c)
+}
+
+func TestController_SubfolderWakeCascadesNestedFoldersWithoutEvents(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, c, stop := startQuietNestedController(t, WithSubfolderWake())
+		defer stop()
+
+		m.userDelete("a")
+		c.Handler().OnUpdate(folderObj("a"), folderObj("a"))
+		synctest.Wait()
+
+		require.False(t, m.exists("a"))
+		require.False(t, m.exists("b"))
+		require.False(t, m.exists("c"))
+		require.Empty(t, m.dashboards)
+	})
+}
+
+func TestController_WithoutSubfolderWakeNeedsAnEventPerLevel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, c, stop := startQuietNestedController(t)
+		defer stop()
+
+		m.userDelete("a")
+		c.Handler().OnUpdate(folderObj("a"), folderObj("a"))
+		synctest.Wait()
+
+		// a deleted b, but the controller was not told b is terminating.
+		require.True(t, m.exists("a"))
+		require.True(t, m.exists("b"))
+
+		// Reporting b lets the next level through, and so on.
+		c.Handler().OnUpdate(folderObj("b"), folderObj("b"))
+		synctest.Wait()
+		require.True(t, m.exists("a"))
+		require.True(t, m.exists("c"))
 	})
 }

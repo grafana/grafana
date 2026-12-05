@@ -191,13 +191,13 @@ func TestSingleAPIClients_PropagatesTraceContext(t *testing.T) {
 	})
 
 	clients := newSingleAPIClients(provider)
-	dyn, _, err := clients.GetClientsForResource(context.Background(), schema.GroupVersionResource{})
+	dyn, _, err := clients.GetClientsForResource(t.Context(), schema.GroupVersionResource{})
 	require.NoError(t, err)
 
 	// Start a sampled span so there is an active SpanContext for the propagator to inject.
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.AlwaysSample()))
-	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
-	ctx, span := tp.Tracer("test").Start(context.Background(), "outbound")
+	t.Cleanup(func() { _ = tp.Shutdown(context.WithoutCancel(t.Context())) })
+	ctx, span := tp.Tracer("test").Start(t.Context(), "outbound")
 
 	gvr := schema.GroupVersionResource{Group: "playlist.grafana.app", Version: "v0alpha1", Resource: "playlists"}
 	_, err = dyn.Resource(gvr).Namespace("default").List(ctx, metav1.ListOptions{})
@@ -675,12 +675,13 @@ func TestSupportedResourceProvider(t *testing.T) {
 		require.Equal(t, slices.Concat(SupportedProvisioningResources, []SupportedResource{widget}), supportedResourceProvider.Get())
 	})
 
-	t.Run("skips a kind that is cluster-scoped or that does not opt in", func(t *testing.T) {
+	t.Run("includes kinds by default and skips cluster-scoped or opted-out kinds", func(t *testing.T) {
 		supportedResourceProvider := NewSupportedResourceProvider([]SupportedResource{folder})
 		manifests := testManifests(widget, gadget, SupportedResource{GroupKind: schema.GroupKind{Group: testManifestGroup, Kind: "Other"}})
 		kinds := manifests[0].Versions[0].Kinds
+		kinds[0].Extensions = nil
 		kinds[1].Scope = "Cluster"
-		kinds[2].Extensions = nil
+		kinds[2].Extensions.Provisioning.Enabled = new(false)
 
 		supportedResourceProvider.Update(manifests)
 

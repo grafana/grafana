@@ -96,6 +96,8 @@ describe('useFoldersQuery', () => {
       )
     );
     expect(result.current.emptyFolders).toEqual(new Set([folderB.item.uid]));
+    expect(childrenOfA.map((child) => child.parentManager)).toEqual(childrenOfA.map(() => items[indexOfA].item));
+    expect(items[indexOfA].parentManager).toBeUndefined();
   });
 
   it('treats the "general" parent sentinel as the root', async () => {
@@ -127,6 +129,7 @@ describe('useFoldersQuery', () => {
     const [root, ...children] = result.current.items;
     expect(root).toEqual(rootFolderItem);
     expect(uids(children)).toEqual(sortedUids([folderA_folderA, folderA_folderB, folderA_folderC]));
+    expect(children.map((child) => child.parentManager)).toEqual(children.map(() => rootFolderItem.item));
   });
 
   it('sends permission create without asking for the path to creatable folders by default', async () => {
