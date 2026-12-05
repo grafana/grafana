@@ -65,11 +65,6 @@ interface PanelFieldConfig extends HideableFieldConfig {
   lineWidth?: number;
 }
 
-export enum TimelineMode {
-  Changes = 'changes',
-  Samples = 'samples',
-}
-
 const defaultConfig: PanelFieldConfig = {
   lineWidth: 0,
   fillOpacity: 80,
