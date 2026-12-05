@@ -25,7 +25,13 @@ func parseKeys(req []string) dispKeys {
 		ids:  make([]int64, 0, len(req)),
 		keys: req,
 	}
+	seen := make(map[string]struct{}, len(req))
 	for _, key := range req {
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+
 		idx := strings.Index(key, ":")
 		if idx > 0 {
 			t, err := authlib.ParseType(key[0:idx])
@@ -51,12 +57,16 @@ func parseKeys(req []string) dispKeys {
 				continue
 			case authlib.TypeAccessPolicy:
 				// Access policies are not users or service accounts in either identity store.
+				displayName := "Access policy"
+				if key != "" {
+					displayName += " (" + key + ")"
+				}
 				keys.disp = append(keys.disp, iam.Display{
 					Identity: iam.IdentityRef{
 						Type: t,
 						Name: key,
 					},
-					DisplayName: "Access policy",
+					DisplayName: displayName,
 					AvatarURL:   dtos.GetGravatarUrl(fakeCfgForGravatar, string(t)),
 				})
 				continue

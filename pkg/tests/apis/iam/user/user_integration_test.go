@@ -666,6 +666,9 @@ func doDisplayTests(t *testing.T, helper *apis.K8sTestHelper) {
 		q.Add("key", "anonymous:")
 		q.Add("key", "api-key:my-key")
 		q.Add("key", "bogus:1")
+		q.Add("key", "access-policy:policy-a")
+		q.Add("key", "access-policy:policy-b")
+		q.Add("key", "access-policy:policy-a")
 
 		path := fmt.Sprintf("/apis/iam.grafana.app/v0alpha1/namespaces/default/display?%s", q.Encode())
 
@@ -686,9 +689,11 @@ func doDisplayTests(t *testing.T, helper *apis.K8sTestHelper) {
 			require.NotContains(t, item, "authenticatedBy")
 			require.NotContains(t, item, "email")
 		}
-		require.ElementsMatch(t, []string{adminUID, adminIDKey, "0", "anonymous:", "api-key:my-key", "bogus:1"}, res.Keys)
+		require.ElementsMatch(t, []string{adminUID, adminIDKey, "0", "anonymous:", "api-key:my-key", "bogus:1",
+			"access-policy:policy-a", "access-policy:policy-b", "access-policy:policy-a"}, res.Keys)
 		require.Equal(t, []string{"bogus:1"}, res.InvalidKeys)
 
+		accessPolicies := map[string]string{}
 		var sawAdmin, sawSystemAdmin, sawAnonymous, sawAPIKey bool
 		for _, d := range res.Items {
 			switch {
@@ -704,12 +709,19 @@ func doDisplayTests(t *testing.T, helper *apis.K8sTestHelper) {
 				require.Equal(t, "API Key", d.DisplayName)
 				require.Equal(t, "my-key", d.Identity.Name)
 				sawAPIKey = true
+			case d.Identity.Type == authlib.TypeAccessPolicy:
+				require.NotContains(t, accessPolicies, d.Identity.Name, "each access policy should be listed once")
+				accessPolicies[d.Identity.Name] = d.DisplayName
 			}
 		}
 		require.True(t, sawAdmin, "admin user should be returned for UID/ID lookup")
 		require.True(t, sawSystemAdmin)
 		require.True(t, sawAnonymous)
 		require.True(t, sawAPIKey)
+		require.Equal(t, map[string]string{
+			"policy-a": "Access policy (policy-a)",
+			"policy-b": "Access policy (policy-b)",
+		}, accessPolicies)
 	})
 
 	t.Run("display endpoint resolves service accounts with the service-account type", func(t *testing.T) {

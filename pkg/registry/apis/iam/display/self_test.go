@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/grafana/authlib/authn"
@@ -396,7 +397,7 @@ func TestAccessPolicyDisplayWithoutSearchFallback(t *testing.T) {
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &result))
 			require.Len(t, result.Items, 1)
 			require.Equal(t, iam.IdentityRef{Type: authlib.TypeAccessPolicy, Name: name}, result.Items[0].Identity)
-			require.Equal(t, "Access policy", result.Items[0].DisplayName)
+			require.Equal(t, "Access policy ("+name+")", result.Items[0].DisplayName)
 			require.NotEmpty(t, result.Items[0].AvatarURL)
 			require.Empty(t, unresolvedKeys([]string{key}, result.Items, result.InvalidKeys))
 
@@ -408,13 +409,55 @@ func TestAccessPolicyDisplayWithoutSearchFallback(t *testing.T) {
 	}
 }
 
+func TestAccessPolicyDisplayNamesEachPolicyOnce(t *testing.T) {
+	keys := []string{
+		"access-policy:381ca354-487e-42e0-bb06-701e4a2c4e2d",
+		"access-policy:grafana-slo-app",
+		"access-policy:381ca354-487e-42e0-bb06-701e4a2c4e2d",
+		"access-policy:grafana-slo-app",
+	}
+	for name, resolvers := range map[string]func(t *testing.T) []Resolver{
+		"legacy": func(t *testing.T) []Resolver {
+			return []Resolver{NewLegacyDisplayProvider(&fakeLegacyIdentityStore{result: &legacy.ListUserResult{}})}
+		},
+		"legacy and search": func(t *testing.T) []Resolver {
+			return []Resolver{
+				NewLegacyDisplayProvider(&fakeLegacyIdentityStore{result: &legacy.ListUserResult{}}),
+				NewSearchDisplayProvider(resource.NewMockResourceClient(t)),
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			caller := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "u1", Namespace: "default"}
+			req := httptest.NewRequest(http.MethodGet, "/display?"+url.Values{"key": keys}.Encode(), nil)
+			req = req.WithContext(authlib.WithAuthInfo(t.Context(), caller))
+			rec := httptest.NewRecorder()
+
+			NewDisplayHandler(resolvers(t)...).handleDisplay(rec, req)
+
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			var result iam.DisplayList
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &result))
+			require.Equal(t, keys, result.Keys)
+			got := make([]string, 0, len(result.Items))
+			for _, item := range result.Items {
+				got = append(got, item.Identity.String()+" => "+item.DisplayName)
+			}
+			require.Equal(t, []string{
+				"access-policy:381ca354-487e-42e0-bb06-701e4a2c4e2d => Access policy (381ca354-487e-42e0-bb06-701e4a2c4e2d)",
+				"access-policy:grafana-slo-app => Access policy (grafana-slo-app)",
+			}, got)
+		})
+	}
+}
+
 func TestAccessPolicySelfDisplayName(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		want string
 	}{
 		{name: "Example app", want: "Example app"},
-		{name: "", want: "Access policy"},
+		{name: "", want: "Access policy (policy-id)"},
 	} {
 		for _, searchOnly := range []bool{false, true} {
 			provider := "legacy"
