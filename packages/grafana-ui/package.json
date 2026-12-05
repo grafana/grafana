@@ -72,7 +72,8 @@
     "build": "rolldown -c rolldown.config.ts",
     "clean": "rimraf ./dist ./compiled ./unstable ./package.tgz",
     "storybook": "storybook dev -p 9001 -c .storybook --no-open",
-    "storybook:build": "storybook build -o ./dist/storybook -c .storybook",
+    "storybook:build": "storybook build -o ./dist/storybook -c .storybook && pnpm run storybook:llms",
+    "storybook:llms": "esbuild .storybook/llms/cli.ts --bundle --platform=node --format=cjs --log-level=warning --outfile=node_modules/.cache/storybook-llms/cli.cjs && node node_modules/.cache/storybook-llms/cli.cjs ./dist/storybook",
     "storybook:test": "test-storybook --url http://localhost:9001",
     "typecheck": "tsc --emitDeclarationOnly false --noEmit"
   },
