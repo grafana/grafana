@@ -116,4 +116,5 @@ export {
 export { setExpressionDataSourceInstance } from '../services/dataSource/expressionDs';
 export { isSignedInOrAnonymous } from '../services/user';
 export { setAPIDiscoveryForTesting } from '../services/apiDiscovery/discovery';
+export { setAppManifestsForTesting } from '../services/apiDiscovery/manifests';
 export { assertPluginIdFormat } from '../services/pluginUtils';

@@ -27,6 +27,7 @@ import (
 	pluginsv0alpha1 "github.com/grafana/grafana/apps/plugins/pkg/apis/plugins/v0alpha1"
 	"github.com/grafana/grafana/apps/plugins/pkg/app/install"
 	"github.com/grafana/grafana/apps/plugins/pkg/app/meta"
+	"github.com/grafana/grafana/apps/plugins/pkg/app/metrics"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
@@ -50,6 +51,30 @@ const (
 )
 
 var pluginStorageTracer = otel.Tracer("github.com/grafana/grafana/apps/plugins/pkg/app/plugin-storage")
+
+// hookStep is the step label of StorageHookStepDurationSeconds. Keep it to this
+// fixed set: plugin IDs and namespaces must never become label values.
+type hookStep string
+
+const (
+	hookStepChildGet              hookStep = "child_get"
+	hookStepChildCreate           hookStep = "child_create"
+	hookStepChildUpdate           hookStep = "child_update"
+	hookStepChildDelete           hookStep = "child_delete"
+	hookStepOwnedChildrenList     hookStep = "owned_children_list"
+	hookStepDependencyGet         hookStep = "dependency_get"
+	hookStepDependencyCreate      hookStep = "dependency_create"
+	hookStepDependencyUpdate      hookStep = "dependency_update"
+	hookStepDependencyDelete      hookStep = "dependency_delete"
+	hookStepOwnedDependenciesList hookStep = "owned_dependencies_list"
+)
+
+func observeHookStep(step hookStep) func() {
+	start := time.Now()
+	return func() {
+		metrics.StorageHookStepDurationSeconds.WithLabelValues(string(step)).Observe(time.Since(start).Seconds())
+	}
+}
 
 type pluginStorage interface {
 	rest.Getter
@@ -310,7 +335,10 @@ func (h *pluginStorageHookProvider) applyChildren(ctx context.Context, plugin *p
 
 func (h *pluginStorageHookProvider) deleteChildren(ctx context.Context, annotations map[string]string) error {
 	for _, childID := range parseAppliedChildren(annotations) {
-		if _, _, err := h.storage.Delete(ctx, childID, nil, &metav1.DeleteOptions{}); err != nil && !errorsK8s.IsNotFound(err) {
+		done := observeHookStep(hookStepChildDelete)
+		_, _, err := h.storage.Delete(ctx, childID, nil, &metav1.DeleteOptions{})
+		done()
+		if err != nil && !errorsK8s.IsNotFound(err) {
 			return fmt.Errorf("delete child plugin %q: %w", childID, err)
 		}
 	}
@@ -424,7 +452,10 @@ func (h *pluginStorageHookProvider) reconcileChildren(ctx context.Context, paren
 		if _, ok := desiredSet[childID]; ok {
 			continue
 		}
-		if _, _, err := h.storage.Delete(ctx, childID, nil, &metav1.DeleteOptions{}); err != nil && !errorsK8s.IsNotFound(err) {
+		done := observeHookStep(hookStepChildDelete)
+		_, _, err := h.storage.Delete(ctx, childID, nil, &metav1.DeleteOptions{})
+		done()
+		if err != nil && !errorsK8s.IsNotFound(err) {
 			return fmt.Errorf("delete stale child plugin %q: %w", childID, err)
 		}
 	}
@@ -436,7 +467,9 @@ func (h *pluginStorageHookProvider) reconcileChildren(ctx context.Context, paren
 // of the given parent.
 func (h *pluginStorageHookProvider) listOwnedChildren(ctx context.Context, parent *pluginsv0alpha1.Plugin) ([]string, error) {
 	selector := labels.SelectorFromSet(labels.Set{parentIDLabel: parent.Spec.Id})
+	done := observeHookStep(hookStepOwnedChildrenList)
 	obj, err := h.storage.List(ctx, &metainternalversion.ListOptions{LabelSelector: selector})
+	done()
 	if err != nil {
 		return nil, err
 	}
@@ -451,8 +484,10 @@ func (h *pluginStorageHookProvider) listOwnedChildren(ctx context.Context, paren
 	return names, nil
 }
 
-func (h *pluginStorageHookProvider) getPlugin(ctx context.Context, name string) (*pluginsv0alpha1.Plugin, error) {
+func (h *pluginStorageHookProvider) getPlugin(ctx context.Context, step hookStep, name string) (*pluginsv0alpha1.Plugin, error) {
+	done := observeHookStep(step)
 	obj, err := h.storage.Get(ctx, name, &metav1.GetOptions{})
+	done()
 	if err != nil {
 		return nil, err
 	}
@@ -465,14 +500,16 @@ func (h *pluginStorageHookProvider) getPlugin(ctx context.Context, name string) 
 
 func (h *pluginStorageHookProvider) upsertChildPlugin(ctx context.Context, parent *pluginsv0alpha1.Plugin, childID string) error {
 	namespace := pluginNamespace(ctx, parent)
-	existing, err := h.getPlugin(ctx, childID)
+	existing, err := h.getPlugin(ctx, hookStepChildGet, childID)
 	if err != nil && !errorsK8s.IsNotFound(err) {
 		return err
 	}
 
 	expected := childPluginForParent(parent, namespace, childID)
 	if existing == nil {
+		done := observeHookStep(hookStepChildCreate)
 		_, err = h.storage.Create(ctx, expected, nil, &metav1.CreateOptions{})
+		done()
 		if errorsK8s.IsAlreadyExists(err) {
 			return nil
 		}
@@ -485,7 +522,9 @@ func (h *pluginStorageHookProvider) upsertChildPlugin(ctx context.Context, paren
 	updated.Spec.Version = expected.Spec.Version
 	updated.Spec.ParentId = expected.Spec.ParentId
 
+	done := observeHookStep(hookStepChildUpdate)
 	_, _, err = h.storage.Update(ctx, childID, rest.DefaultUpdatedObjectInfo(updated), nil, nil, false, &metav1.UpdateOptions{})
+	done()
 	return err
 }
 
@@ -562,21 +601,23 @@ func (h *pluginStorageHookProvider) upsertDependencyPlugin(ctx context.Context, 
 		return nil
 	}
 
-	existing, err := h.getPlugin(ctx, dependencyID)
+	existing, err := h.getPlugin(ctx, hookStepDependencyGet, dependencyID)
 	if err != nil && !errorsK8s.IsNotFound(err) {
 		return err
 	}
 
 	expected := dependencyPluginForParent(parent, namespace, dependencyID)
 	if existing == nil {
+		done := observeHookStep(hookStepDependencyCreate)
 		_, err = h.storage.Create(ctx, expected, nil, &metav1.CreateOptions{})
+		done()
 		if err == nil {
 			return nil
 		}
 		if !errorsK8s.IsAlreadyExists(err) {
 			return err
 		}
-		existing, err = h.getPlugin(ctx, dependencyID)
+		existing, err = h.getPlugin(ctx, hookStepDependencyGet, dependencyID)
 		if err != nil {
 			return err
 		}
@@ -592,7 +633,9 @@ func (h *pluginStorageHookProvider) upsertDependencyPlugin(ctx context.Context, 
 		return nil
 	}
 
+	done := observeHookStep(hookStepDependencyUpdate)
 	_, _, err = h.storage.Update(ctx, dependencyID, rest.DefaultUpdatedObjectInfo(updated), nil, nil, false, &metav1.UpdateOptions{})
+	done()
 	return err
 }
 
@@ -608,7 +651,9 @@ func dependencyPluginForParent(parent *pluginsv0alpha1.Plugin, namespace string,
 
 func (h *pluginStorageHookProvider) listOwnedDependencies(ctx context.Context, parent *pluginsv0alpha1.Plugin) ([]string, error) {
 	selector := labels.SelectorFromSet(labels.Set{dependencyLabel: "true"})
+	done := observeHookStep(hookStepOwnedDependenciesList)
 	obj, err := h.storage.List(ctx, &metainternalversion.ListOptions{LabelSelector: selector})
+	done()
 	if err != nil {
 		return nil, err
 	}
@@ -639,7 +684,7 @@ func (h *pluginStorageHookProvider) removeDependencyParent(ctx context.Context, 
 	if parentID == "" || dependencyID == "" || parentID == dependencyID {
 		return nil
 	}
-	existing, err := h.getPlugin(ctx, dependencyID)
+	existing, err := h.getPlugin(ctx, hookStepDependencyGet, dependencyID)
 	if errorsK8s.IsNotFound(err) {
 		return nil
 	}
@@ -654,14 +699,18 @@ func (h *pluginStorageHookProvider) removeDependencyParent(ctx context.Context, 
 	dropDependencyParent(updated, parentID)
 
 	if len(parseDependencyParents(updated.Annotations)) == 0 && existing.Annotations[install.PluginInstallSourceAnnotation] == install.SourceDependencyPlugin {
+		done := observeHookStep(hookStepDependencyDelete)
 		_, _, err = h.storage.Delete(ctx, dependencyID, nil, &metav1.DeleteOptions{})
+		done()
 		if errorsK8s.IsNotFound(err) {
 			return nil
 		}
 		return err
 	}
 
+	done := observeHookStep(hookStepDependencyUpdate)
 	_, _, err = h.storage.Update(ctx, dependencyID, rest.DefaultUpdatedObjectInfo(updated), nil, nil, false, &metav1.UpdateOptions{})
+	done()
 	return err
 }
 

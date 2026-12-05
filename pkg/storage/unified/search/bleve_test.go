@@ -2734,9 +2734,9 @@ func TestCleanOldIndexes(t *testing.T) {
 	b, _ := setupBleveBackend(t, withRootDir(dir))
 
 	t.Run("with skip", func(t *testing.T) {
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-1/a"), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-2/b"), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-3/c"), 0750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-1/a"), 0o750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-2/b"), 0o750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-3/c"), 0o750))
 
 		b.cleanOldIndexes(dir, "index-2")
 		files, err := os.ReadDir(dir)
@@ -2746,9 +2746,9 @@ func TestCleanOldIndexes(t *testing.T) {
 	})
 
 	t.Run("without skip", func(t *testing.T) {
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-1/a"), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-2/b"), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-3/c"), 0750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-1/a"), 0o750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-2/b"), 0o750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-3/c"), 0o750))
 
 		b.cleanOldIndexes(dir, "")
 		files, err := os.ReadDir(dir)
@@ -2760,9 +2760,9 @@ func TestCleanOldIndexes(t *testing.T) {
 		dir := t.TempDir()
 		b, _ := setupBleveBackend(t, withRootDir(dir))
 
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-1/a"), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-2/b"), 0750))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-3/c"), 0750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-1/a"), 0o750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-2/b"), 0o750))
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "index-3/c"), 0o750))
 
 		// Pretend a concurrent BuildIndex is using index-2.
 		inFlightDir := filepath.Join(dir, "index-2")
@@ -3944,4 +3944,25 @@ func TestScopeQueryKeepsScores(t *testing.T) {
 		id("trashed-1"): unscoped[id("trashed-1")],
 		id("trashed-2"): unscoped[id("trashed-2")],
 	}, scores(scopeQuery(textQuery, true, 0)))
+}
+
+func TestBleveLoadFields(t *testing.T) {
+	withVerbs := &resourcepb.ResourceSearchRequest{AccessVerbs: []string{"get"}}
+	require.Equal(t, []string{"*"}, bleveLoadFields([]string{resource.SEARCH_FIELD_TITLE, resource.SEARCH_FIELD_ALL_FIELDS}, withVerbs))
+	require.Equal(t,
+		[]string{resource.SEARCH_FIELD_TITLE, resource.SEARCH_FIELD_RV_STRING, resource.SEARCH_FIELD_FOLDER},
+		bleveLoadFields([]string{resource.SEARCH_FIELD_TITLE}, withVerbs))
+	require.Equal(t,
+		[]string{resource.SEARCH_FIELD_TITLE, resource.SEARCH_FIELD_RV_STRING},
+		bleveLoadFields([]string{resource.SEARCH_FIELD_TITLE}, &resourcepb.ResourceSearchRequest{}))
+
+	// Appending internal load fields must not modify the caller's projection,
+	// even when its backing array has spare capacity.
+	backing := make([]string, 4)
+	selectFields := backing[:1]
+	selectFields[0] = resource.SEARCH_FIELD_TITLE
+	got := bleveLoadFields(selectFields, withVerbs)
+	require.Equal(t, []string{resource.SEARCH_FIELD_TITLE, resource.SEARCH_FIELD_RV_STRING, resource.SEARCH_FIELD_FOLDER}, got)
+	require.Equal(t, []string{resource.SEARCH_FIELD_TITLE}, selectFields)
+	require.Equal(t, []string{"", "", ""}, backing[1:])
 }

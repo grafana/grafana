@@ -952,6 +952,9 @@
       },
       "delivered-to": "发送目标",
       "delivery-duration": "上次发送用时 <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "您还没有任何联络点"
       },
@@ -978,10 +981,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "按名称或类型搜索",
       "placeholder-search": "搜索"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "联络点",
-      "label-notification-templates": "通知模板"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "添加联络点",
@@ -1490,6 +1489,62 @@
         "view-instances": ""
       },
       "interval": "评估频率 {{interval}}",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_other": "",
+        "converted_other": "",
+        "folder-group-count_other": "",
+        "recording-count_other": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "录制",
         "to": "至"
@@ -2484,6 +2539,7 @@
       "alert-rules": "警报规则",
       "alerts": "警报",
       "contact-points": "联络点",
+      "legacy-groups": "",
       "notification-policies": "通知策略",
       "recently-deleted": "最近删除",
       "recording-rules": "",
@@ -2604,10 +2660,6 @@
       "title-error-loading-alertmanager-config": "加载 Alertmanager 配置时出错",
       "title-notification-policies-have-changed": "通知策略已更改"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "通知策略",
-      "label-time-intervals": "时间间隔"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "查看通知策略树"
     },
@@ -2653,10 +2705,6 @@
       },
       "text-loading-notification-templates": "加载通知模板",
       "title-failed-to-fetch-notification-templates": "获取通知模板失败"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "新的通知模板",
-      "create-notification-templates-customize-notifications": "创建通知模板以自定义您的通知。"
     },
     "notifications-list": {
       "error-fetching": "获取通知时出错",
@@ -3002,20 +3050,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -3166,6 +3205,7 @@
         },
         "group-name": "评估组名称",
         "group-text": "系统每隔 {{evaluateEvery}} 会对所选组中的所有规则进行评估。",
+        "grouped-rule-description": "",
         "interval-label": "评估间隔",
         "new-group": "新的评估组",
         "pause": {
@@ -3173,8 +3213,7 @@
           "recording": "开启以暂停此录制规则的评估。"
         },
         "select-folder-first-tooltip": "请先选择一个文件夹",
-        "ungroup-warning": "这个操作是不可逆转的。保存后，您将无法将其重新添加到组中。",
-        "ungroup-warning-title": "这将把警报规则从其组中移除"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -4392,6 +4431,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "跳至主要内容",
     "st-loading": {
       "background-tooltip": "正在准备{{itemName}}",
@@ -4932,6 +4982,10 @@
       "create-label": "创建",
       "name-label": "文件夹名称"
     },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
+    },
     "new-provisioned-folder-form": {
       "button-create": "创建",
       "button-creating": "正在创建...",
@@ -5003,6 +5057,13 @@
       "all-failed_other": "恢复 {{count}} 个数据面板失败。",
       "failed-count_other": "{{count}} 个数据面板失败",
       "success-count_other": "{{count}} 个数据面板已成功恢复"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_other": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "与我共享",
     "starred-folders": "已加星标的文件夹",
@@ -11619,14 +11680,12 @@
       "remove-button": "移除 {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "已选择所有序列",
       "clear-filters": "全部清除",
       "color-picker": "编辑 {{seriesName}} ",
       "faceted-by-labels": "按标签",
       "faceted-by-name": "按名称",
       "faceted-deselect-all": "取消全选",
       "faceted-select-all": "全选",
-      "only-this-series-selected": "仅选择了{{label}}",
       "pin-filter": "固定到侧边栏",
       "right-axis-indicator": "（右侧 Y 轴）",
       "series-visibility": "序列可见性",
@@ -12669,6 +12728,8 @@
       "has-error": "有错误",
       "has-error-fields": "有错误字段",
       "has-stacktrace": "有堆栈跟踪",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "已采样",
       "show-less": "收起",
       "show-more": "展开",
@@ -13636,12 +13697,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -13955,6 +14010,8 @@
       "error-conflict": "此笔记本在您添加内容时发生了更改。请重试，以便将面板添加到最新版本的笔记本。",
       "error-generic": "将面板添加到笔记本失败",
       "error-open-conflict": "此笔记本自打开以来发生了更改。请重新加载并重试。",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "加载笔记本失败",
       "list-error-body": "加载您的笔记本时出错。请重试，或改为创建新笔记本。",
       "list-label": "笔记本",
@@ -13995,7 +14052,8 @@
       "conflict-confirm": "保存并覆盖",
       "conflict-text": "您仍然要保存此笔记本吗？",
       "conflict-title": "其他人已更新此笔记本",
-      "error-conflict": "其他人先保存了此笔记本。"
+      "error-conflict": "其他人先保存了此笔记本。",
+      "error-title": ""
     },
     "delete": {
       "body": "你确定要删除“{{title}}”吗？",
@@ -14147,6 +14205,13 @@
       "swatch-placeholder-aria-label": "选择一个颜色，{{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "为序列添加颜色的方式",
       "reverse-label": ""
     },
@@ -14435,7 +14500,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "播放列表项目，{{itemType}}，{{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "找到多个项目：{{items}}",
       "no-dashboards-found": "未找到仪表板",
       "not-found": "未找到：{{items}}"
@@ -14471,6 +14540,7 @@
       "add-title-label": "按标题添加",
       "cancel": "取消",
       "heading": "添加仪表板",
+      "interval-invalid": "",
       "interval-label": "间隔",
       "interval-placeholder": "5m",
       "interval-required": "间隔是必需项",
@@ -15402,9 +15472,16 @@
     },
     "migrate": {
       "all-resources": "所有资源",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana 会创建此分支并为您打开拉取请求。编辑名称以使用其他分支。",
       "branch-label": "目标分支",
       "branch-must-differ": "选择已配置分支 ({{branch}}) 以外的分支",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "取消",
       "drawer-description": "所有尚未由 Git 管理的资源都将迁移到所选存储库中。这是一次性操作。",
       "drawer-title": "迁移到 GitOps",
@@ -15432,6 +15509,7 @@
       "migrate-button-selected": "迁移所选",
       "migrate-everything": "迁移所有内容",
       "n-of-m-managed": "已管理 {{managed}} 个，共 {{total}} 个",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} 未在下方显示，因此此列表不完整。在此处选择所有内容仅会迁移列出的资源；使用“迁移所有内容”以包含所有未管理的资源，或刷新以加载完整列表。",
       "partial-error-title": "无法加载某些资源类型",
       "repo-description": "您的资源将迁移到的存储库。",
@@ -15452,7 +15530,7 @@
       "resources-to-migrate-empty": "没有符合当前搜索条件的文件夹或资源。",
       "resources-to-migrate-heading": "要迁移的资源",
       "resources-to-migrate-search": "搜索文件夹和资源",
-      "resources-to-migrate-subtitle": "选择整个文件夹，或其中的个别资源。选择一个文件夹也会选择其子文件夹中的所有内容。",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "在拉取请求打开时，将迁移的资源保留在此实例上，以便在合并分支之前保持其有效。这些资源必须在合并拉取请求之前手动删除，否则在同步过程中会因资源冲突而出现错误。",
       "retain-resources-label": "在审核期间保留现有资源",
       "retain-resources-warning-body": "在合并拉取请求之前，您必须自行删除迁移的资源。如果在分支合并时它们仍然存在，它们将与传入的托管资源冲突，并且将不会被协调。",
@@ -15462,11 +15540,16 @@
       "workflow-label": "应如何应用更改？",
       "workflow-write-description": "将迁移的资源直接写入存储库的已配置分支。",
       "workflow-write-title": "提交到已配置的分支",
+      "counts-error-more_other": "",
       "drawer-description-selective_other": "{{count}} 个所选资源（以及包含这些资源的文件夹）将迁移到所选存储库中。这是一次性操作。",
       "resources-folder-summary_other": "{{count}} 个资源",
       "resources-to-migrate-footer_other": "显示第 {{from}}–{{to}} 个文件夹，共 {{count}} 个",
       "resources-to-migrate-migrate-all_other": "迁移全部 ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "迁移所选 ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "迁移所选 ({{count}})",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "无法验证此文件夹是否包含元数据文件。请稍后重试。",
@@ -15730,6 +15813,7 @@
       "status-filter-warning": "警告",
       "status-pending": "待处理",
       "status-synced": "已同步",
+      "type-file": "",
       "view": "查看"
     },
     "resource-view": {
@@ -16622,6 +16706,7 @@
     },
     "actions": {
       "created-by-me": "由我创建",
+      "drafts-only": "",
       "include-panels": "包括面板",
       "remove-datasource-filter": "数据源：{{datasource}}",
       "sort-placeholder": "排序",
@@ -17184,11 +17269,17 @@
         "label-none": "无"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "颜色模式"
     },
     "name-graph-mode": "图形模式",
+    "name-layout": "",
     "name-show-percent-change": "显示百分比变化",
+    "name-size": "",
     "name-text-alignment": "文字对齐",
     "name-text-mode": "文字模式",
     "name-wide-layout": "宽布局",
@@ -17222,6 +17313,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "统计",
