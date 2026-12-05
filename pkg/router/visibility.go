@@ -143,10 +143,16 @@ func (r *GrafanaRouter) indexDocsFor(ctx context.Context, v view) (index, page *
 	if v.namespace == "" {
 		return published.indexDocs(v.internal)
 	}
-	entry, _ := r.scopedViewDocs(ctx, v)
+	// One snapshot and one visibility pass decide both the entry and what is
+	// rendered into it. If either were read again inside the build, a reconcile
+	// between the reads would leave an index of one set of groups under the key
+	// of another, until that key changed.
+	extra := r.customAPIBackends(ctx, v)
+	visible := append(r.visibleBackends(ctx, v, published.backends), extra...)
+	entry := r.viewDocs.entry(visible)
 	entry.index.once.Do(func() {
-		docs := r.withCustomAPIManifests(ctx, v, published)
-		markdown := []byte(renderManifestIndex(r.visibleBackends(ctx, v, docs.backends), docs.sources, docs.manifests))
+		docs := r.mergeCustomAPIManifests(ctx, published, extra)
+		markdown := []byte(renderManifestIndex(sortedManifestBackends(visible), docs.sources, docs.manifests))
 		entry.index.index = newCachedDoc("text/markdown; charset=utf-8", markdown)
 		entry.index.page = newCachedDoc("text/html; charset=utf-8", renderIndexHTML(markdown))
 	})
