@@ -396,7 +396,8 @@ export const useNavCustomization = () => {
   // Top-level nav in the user's order; hidden items (any depth) are dropped outside edit mode and
   // shown (greyed) while editing so they can be toggled back. Children are untouched by pinning.
   const orderedTop = canCustomise ? orderTopLevelSections(baseItems, effectiveSectionOrder) : baseItems;
-  const visibleTop = canCustomise && !editMode ? removeHiddenItems(orderedTop, new Set(appliedHiddenIds)) : orderedTop;
+  const visibleTop =
+    canCustomise && !editMode ? removeHiddenItems(orderedTop, new Set(appliedHiddenIds.slice(1))) : orderedTop;
   const enrichedNavItems = visibleTop.map((item) => enrichWithInteractionTracking(item, docked));
 
   if (!canCustomise) {
