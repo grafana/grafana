@@ -52,6 +52,7 @@ import {
   getHeaderAffordanceWidth,
   getPillCellHeightMeasurer,
   getRowHeight,
+  getTypographyContext,
   getTextHeightEstimator,
   getTextHeightMeasurerFromUwrapCount,
   inferPills,
@@ -1267,6 +1268,69 @@ describe('TableNG utils', () => {
       expect(ctx.estimateHeight('the quick brown fox jumps over the lazy dog', 100, field, 0, 20)).toEqual(
         expect.any(Number)
       );
+    });
+  });
+
+  describe('getTypographyContext', () => {
+    const settings = { fontSize: 14, fontFamily: 'sans-serif', letterSpacing: 0.15 };
+
+    it('reuses one context for the same theme and typography settings', () => {
+      const theme = createTheme();
+      const first = getTypographyContext(theme, settings);
+      const second = getTypographyContext(theme, settings);
+
+      expect(second).toBe(first);
+    });
+
+    it('creates a context only when a setting is first requested', () => {
+      const theme = createTheme();
+      const createElement = jest.spyOn(document, 'createElement');
+
+      try {
+        getTypographyContext(theme, settings);
+        getTypographyContext(theme, settings);
+
+        expect(createElement.mock.calls.filter(([tagName]) => tagName === 'canvas')).toHaveLength(1);
+      } finally {
+        createElement.mockRestore();
+      }
+    });
+
+    it('does not share contexts across different typography settings', () => {
+      const theme = createTheme();
+      const body = getTypographyContext(theme, settings);
+      const larger = getTypographyContext(theme, { ...settings, fontSize: 16 });
+      const differentFamily = getTypographyContext(theme, { ...settings, fontFamily: 'Arial' });
+      const widerSpacing = getTypographyContext(theme, { ...settings, letterSpacing: 0.3 });
+      const medium = getTypographyContext(theme, { ...settings, fontWeight: 500 });
+
+      expect(new Set([body, larger, differentFamily, widerSpacing, medium]).size).toBe(5);
+      expect(body.ctx.font).toBe('14px sans-serif');
+      expect(larger.ctx.font).toBe('16px sans-serif');
+      expect(differentFamily.ctx.font).toBe('14px Arial');
+      expect(widerSpacing.ctx.letterSpacing).toBe('0.3px');
+      expect(medium.ctx.font).toBe('500 14px sans-serif');
+    });
+
+    it('creates new contexts for a new theme object', () => {
+      const firstTheme = createTheme();
+      const secondTheme = createTheme();
+
+      expect(getTypographyContext(secondTheme, settings)).not.toBe(getTypographyContext(firstTheme, settings));
+    });
+
+    it('leaves the shared canvas context configured for its typography after measurement', () => {
+      const theme = createTheme();
+      const ctx = getTypographyContext(theme, settings);
+      const font = ctx.ctx.font;
+      const letterSpacing = ctx.ctx.letterSpacing;
+      const field: Field = { name: 'test', type: FieldType.string, config: {}, values: [] };
+
+      ctx.measureWidth('some text');
+      ctx.measureHeight('some text', 100, field, 0, 20);
+
+      expect(ctx.ctx.font).toBe(font);
+      expect(ctx.ctx.letterSpacing).toBe(letterSpacing);
     });
   });
 

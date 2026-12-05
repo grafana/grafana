@@ -158,7 +158,8 @@ export function rendersAsJson(field: Field, cellType = getCellOptions(field).typ
 
 /**
  * @internal creates a typography context based on a font size and family. used to measure text
- * and estimate size of text in cells.
+ * and estimate size of text in cells. Production code should use {@link getTypographyContext} so
+ * equivalent contexts are shared across panels.
  */
 export function createTypographyContext(
   fontSize: number,
@@ -207,6 +208,58 @@ export function createTypographyContext(
     measureHeight: getTextHeightMeasurerFromUwrapCount(uwrap.count),
     measureWidth: createFitWidthMeasurer(ctx, uwrap),
   };
+}
+
+/**
+ * Typography settings that must match before a cached context can be shared.
+ *
+ * @internal
+ */
+export interface TypographyContextSettings {
+  fontSize: number;
+  fontFamily: string;
+  letterSpacing: number;
+  fontWeight?: number;
+}
+
+const typographyContextCache = new WeakMap<GrafanaTheme2, Map<string, TypographyCtx>>();
+
+/**
+ * @internal returns a typography context shared by every consumer that uses the same theme object
+ * and equivalent font settings.
+ *
+ * The cache is weak in the theme so replacing a theme makes its contexts eligible for garbage
+ * collection. Font settings are
+ * part of the key because body, header, and pill text can have different sizes or weights.
+ * Consumers must not mutate the returned `ctx`; its canvas state is shared with every panel using
+ * the same theme and settings.
+ */
+export function getTypographyContext(theme: GrafanaTheme2, settings: TypographyContextSettings): TypographyCtx {
+  let contexts = typographyContextCache.get(theme);
+  if (contexts == null) {
+    contexts = new Map();
+    typographyContextCache.set(theme, contexts);
+  }
+
+  const cacheKey = JSON.stringify([
+    settings.fontWeight ?? null,
+    settings.fontSize,
+    settings.fontFamily,
+    settings.letterSpacing,
+  ]);
+
+  let context = contexts.get(cacheKey);
+  if (context == null) {
+    context = createTypographyContext(
+      settings.fontSize,
+      settings.fontFamily,
+      settings.letterSpacing,
+      settings.fontWeight
+    );
+    contexts.set(cacheKey, context);
+  }
+
+  return context;
 }
 
 /**
@@ -1412,7 +1465,11 @@ const measureImageColWidth: MeasureColWidth = () => COLUMN.IMAGE_WIDTH;
 
 const measurePillColWidth: MeasureColWidth = (field, sampleSize, { typographyCtx, theme }) => {
   const { fontSize, spacing, gap } = getPillMetrics(theme);
-  const pillTypographyCtx = createTypographyContext(fontSize, typographyCtx.fontFamily, typographyCtx.letterSpacing);
+  const pillTypographyCtx = getTypographyContext(theme!, {
+    fontSize,
+    fontFamily: typographyCtx.fontFamily,
+    letterSpacing: typographyCtx.letterSpacing,
+  });
   return (
     measureInlineRunWidth(
       sampleIndices(field.values.length, sampleSize),
