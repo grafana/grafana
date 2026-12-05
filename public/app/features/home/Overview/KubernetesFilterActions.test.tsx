@@ -8,6 +8,8 @@ import { ctaClicked, solutionFilterChanged } from '../analytics/main';
 import { fetchKubernetesLabelValues } from '../solutions/kubernetesFilter';
 import { solutionFilterStorageKey } from '../solutions/solutionFilter';
 import { deferred, stubDatasource } from '../solutions/test-utils';
+import { TeamScopeProvider } from '../teamScope/teamScope';
+import { stubTeamScope } from '../teamScope/test-utils';
 
 import { KubernetesFilterActions } from './KubernetesFilterActions';
 
@@ -38,6 +40,15 @@ beforeEach(() => {
 });
 
 afterEach(() => jest.restoreAllMocks());
+
+/** Renders the gear on a homepage kept to the owners of the `owned` namespaces. */
+function renderOwned(owned: string[]) {
+  return render(
+    <TeamScopeProvider value={stubTeamScope({ namespaces: async () => owned })}>
+      <KubernetesFilterActions datasource={stubDatasource} />
+    </TeamScopeProvider>
+  );
+}
 
 async function pickCluster(dialog: HTMLElement, user: UserEvent, cluster: string) {
   const combobox = within(dialog).getByRole('combobox', { name: 'Cluster' });
@@ -150,5 +161,95 @@ describe('KubernetesFilterActions', () => {
     expect(within(dialog).getByRole('combobox', { name: 'Cluster' })).toHaveDisplayValue('prod');
     expect(window.localStorage.getItem(solutionFilterStorageKey('kubernetes'))).toBeNull();
     expect(mockFilterChanged).not.toHaveBeenCalled();
+  });
+
+  it("scopes an untouched card to the namespaces the user's teams own and starts the dialog from them", async () => {
+    const { user } = renderOwned(['loki-dev', 'loki-prod']);
+
+    await user.click(await screen.findByRole('button', { name: "Edit filters (your teams' 2 namespaces)" }));
+    const dialog = await screen.findByRole('dialog');
+    // The default stays live until the user saves a filter: opening the dialog stores nothing, and
+    // there is nothing to clear.
+    expect(window.localStorage.getItem(solutionFilterStorageKey('kubernetes'))).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+    const save = within(dialog).getByRole('button', { name: 'Save' });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(JSON.parse(window.localStorage.getItem(solutionFilterStorageKey('kubernetes')) ?? '')).toEqual({
+      datasourceUid: 'prometheus',
+      datasourceName: 'Prometheus',
+      cluster: '',
+      namespaces: ['loki-dev', 'loki-prod'],
+      nodes: [],
+    });
+  });
+
+  it('offers only the namespaces the teams own to narrow the card to', async () => {
+    mockFetchLabelValues.mockImplementation(async (_uid, key) =>
+      key === 'namespace' ? ['loki-dev', 'loki-prod', 'mimir-prod'] : []
+    );
+    const { user } = renderOwned(['loki-dev', 'loki-prod']);
+
+    await user.click(await screen.findByRole('button', { name: "Edit filters (your teams' 2 namespaces)" }));
+    const namespaces = within(await screen.findByRole('dialog')).getByRole('combobox', { name: 'Namespaces' });
+    await waitFor(() => expect(namespaces).toBeEnabled());
+    await user.click(namespaces);
+
+    expect(await screen.findByRole('option', { name: 'loki-dev' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'mimir-prod' })).not.toBeInTheDocument();
+  });
+
+  it('names what the card applies of a stored filter: only the namespaces it names that the teams own', async () => {
+    window.localStorage.setItem(
+      solutionFilterStorageKey('kubernetes'),
+      JSON.stringify({
+        datasourceUid: 'prometheus',
+        datasourceName: 'Prometheus',
+        cluster: '',
+        namespaces: ['loki-dev', 'someone-elses'],
+        nodes: [],
+      })
+    );
+
+    renderOwned(['loki-dev', 'loki-prod']);
+
+    expect(await screen.findByRole('button', { name: 'Edit filters (Namespaces: loki-dev)' })).toBeInTheDocument();
+  });
+
+  it("clears a stored filter back to the namespaces the user's teams own, not to the whole fleet", async () => {
+    window.localStorage.setItem(
+      solutionFilterStorageKey('kubernetes'),
+      JSON.stringify({
+        datasourceUid: 'prometheus',
+        datasourceName: 'Prometheus',
+        cluster: 'prod',
+        namespaces: [],
+        nodes: [],
+      })
+    );
+    const { user } = renderOwned(['loki-dev']);
+
+    // The stored filter names no namespace, so the card keeps to the one the teams own.
+    await user.click(
+      await screen.findByRole('button', { name: "Edit filters (Cluster: prod · your teams' namespace)" })
+    );
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Clear filters' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(window.localStorage.getItem(solutionFilterStorageKey('kubernetes'))).toBeNull();
+    expect(screen.getByRole('button', { name: "Edit filters (your teams' namespace)" })).toBeInTheDocument();
+    expect(mockFilterChanged).toHaveBeenCalledTimes(1);
+    expect(mockFilterChanged).toHaveBeenCalledWith({ solution: 'kubernetes', change: 'cleared', customized: '' });
+  });
+
+  it("scopes a card an earlier build cleared to the whole fleet to the namespaces the user's teams own", async () => {
+    // What clearing a card with an owned default used to store in the filter's place.
+    window.localStorage.setItem(solutionFilterStorageKey('kubernetes'), 'all');
+
+    renderOwned(['loki-dev']);
+
+    expect(await screen.findByRole('button', { name: "Edit filters (your teams' namespace)" })).toBeInTheDocument();
   });
 });

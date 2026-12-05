@@ -16,7 +16,7 @@ import { type SolutionId } from '../solutions/types';
 export interface SolutionFilterSpec<TScope extends FieldValues> {
   solution: SolutionId;
   parse: (raw: string | undefined) => (DatasourceBoundFilter & TScope) | null;
-  /** Summary of an applied filter for the gear tooltip. */
+  /** Summary, for the gear tooltip, of what the card applies for a filter stored for its datasource. */
   summarize: (filter: DatasourceBoundFilter & TScope) => string;
   /**
    * Values the dialog starts from: the stored filter's scope, even one saved for another datasource
@@ -28,6 +28,13 @@ export interface SolutionFilterSpec<TScope extends FieldValues> {
   hasSelection: (scope: TScope) => boolean;
   /** Names of the dimensions a scope sets, for analytics; the values are customer data and never leave the browser. */
   customized: (scope: TScope) => string;
+}
+
+/** A scope the card applies while no stored filter does, e.g. what the user's teams own. */
+interface DefaultScope<TScope extends FieldValues> {
+  scope: DefaultValues<TScope>;
+  /** Summary of it for the gear tooltip. */
+  summary: string;
 }
 
 /** Props every card filter control takes; the card renders it once the solution's datasource resolved. */
@@ -43,6 +50,8 @@ interface SolutionFilterActionsProps<TScope extends FieldValues> extends CardFil
   title: string;
   /** The dialog's fields, registered on the form; each field carries its own validation rule. */
   children: (form: UseFormReturn<TScope>) => ReactNode;
+  /** Applied while no stored filter is: saving one replaces it, and clearing that one brings it back. */
+  defaultScope?: DefaultScope<TScope> | null;
 }
 
 export function SolutionFilterActions<TScope extends FieldValues>({
@@ -51,11 +60,15 @@ export function SolutionFilterActions<TScope extends FieldValues>({
   openLabel,
   title,
   children,
+  defaultScope = null,
 }: SolutionFilterActionsProps<TScope>) {
   const styles = useStyles2(getStyles);
   const [raw] = useStoredString(solutionFilterStorageKey(spec.solution), '');
   const filter = useMemo(() => spec.parse(raw), [spec, raw]);
   const applied = scopeFor(filter, datasource);
+  // What the card applies: the stored filter, or the default whenever no filter does, one saved for
+  // another datasource included. Undefined when it applies nothing.
+  const summary = applied ? spec.summarize(applied) : defaultScope?.summary;
   const [open, setOpen] = useState(false);
 
   return (
@@ -65,25 +78,33 @@ export function SolutionFilterActions<TScope extends FieldValues>({
           color="darkgrey"
           icon="info-circle"
           text={t('home.solutions.filter.badge-ignored', 'Filters not applied')}
-          tooltip={t(
-            'home.solutions.filter.ignored-tooltip',
-            'Saved for {{saved}}. This card reads {{current}}, so it shows the whole fleet.',
-            { saved: filter.datasourceName, current: datasource.name, interpolation: { escapeValue: false } }
-          )}
+          tooltip={
+            defaultScope
+              ? t(
+                  'home.solutions.filter.ignored-default-tooltip',
+                  'Saved for {{saved}}. This card reads {{current}}, so the filters do not apply.',
+                  { saved: filter.datasourceName, current: datasource.name, interpolation: { escapeValue: false } }
+                )
+              : t(
+                  'home.solutions.filter.ignored-tooltip',
+                  'Saved for {{saved}}. This card reads {{current}}, so it shows the whole fleet.',
+                  { saved: filter.datasourceName, current: datasource.name, interpolation: { escapeValue: false } }
+                )
+          }
         />
       )}
-      {/* The highlighted gear is the only sign a filter is applied, so its tooltip carries the selection. */}
+      {/* The highlighted gear is the only sign a scope is applied, so its tooltip carries the selection. */}
       <IconButton
         name="cog"
         tooltip={
-          applied
-            ? t('home.solutions.filter.edit', 'Edit filters ({{summary}})', {
-                summary: spec.summarize(applied),
+          summary === undefined
+            ? openLabel
+            : t('home.solutions.filter.edit', 'Edit filters ({{summary}})', {
+                summary,
                 interpolation: { escapeValue: false },
               })
-            : openLabel
         }
-        className={applied ? styles.applied : undefined}
+        className={summary === undefined ? undefined : styles.applied}
         onClick={() => {
           setOpen(true);
           ctaClicked({
@@ -99,6 +120,8 @@ export function SolutionFilterActions<TScope extends FieldValues>({
           spec={spec}
           datasource={datasource}
           filter={filter}
+          // While no filter is stored the default is what the card applies, so the dialog starts from it.
+          initialValues={!filter && defaultScope ? defaultScope.scope : spec.defaultValues(filter)}
           title={title}
           onClose={() => setOpen(false)}
         >
@@ -113,22 +136,24 @@ interface SolutionFilterModalProps<TScope extends FieldValues> {
   spec: SolutionFilterSpec<TScope>;
   datasource: DataSourceInstanceListItem;
   filter: (DatasourceBoundFilter & TScope) | null;
+  initialValues: DefaultValues<TScope>;
   title: string;
   onClose: () => void;
   children: (form: UseFormReturn<TScope>) => ReactNode;
 }
 
-// Mounted only while open, so the form starts from the stored filter each time.
+// Mounted only while open, so the form starts from what is stored each time.
 function SolutionFilterModal<TScope extends FieldValues>({
   spec,
   datasource,
   filter,
+  initialValues,
   title,
   onClose,
   children,
 }: SolutionFilterModalProps<TScope>) {
   // Fields validate as they change, so a mistake shows where it is made.
-  const form = useForm<TScope>({ defaultValues: spec.defaultValues(filter), mode: 'onChange' });
+  const form = useForm<TScope>({ defaultValues: initialValues, mode: 'onChange' });
   const values = form.watch();
   const [error, setError] = useState<string | null>(null);
 
@@ -159,6 +184,7 @@ function SolutionFilterModal<TScope extends FieldValues>({
       spec.customized(scope)
     )
   );
+  // Deleting the key brings the card's default scope back, when it has one.
   const clear = () => persist(() => store.delete(storageKey), 'cleared', '');
 
   return (

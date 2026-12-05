@@ -21,6 +21,8 @@ import { AlertState, type AlertmanagerAlert } from 'app/plugins/datasource/alert
 import { AccessControlAction } from 'app/types/accessControl';
 import { type Labels } from 'app/types/unified-alerting-dto';
 
+import { useResolveTeamScope } from '../teamScope/teamScope';
+
 import {
   ALERTS_INCIDENTS_TAB_STORAGE_KEY,
   AlertIncidentTabs,
@@ -167,8 +169,10 @@ export function AlertIncidentTabsWithData({
 }: { switchRef?: Ref<AlertIncidentSwitchHandle>; initialIncidentsFilter?: FilterSelection } = {}) {
   const [alertsFilter, setAlertsFilter] = useState<FilterSelection>('');
   const [incidentsFilter, setIncidentsFilter] = useState<FilterSelection>(initialIncidentsFilter);
-  const alertsData = useFiringAlerts(alertsFilter);
-  const incidentsData = useIncidents(incidentsFilter);
+  // As the homepage does: the team scope is resolved once and handed to both lists.
+  const teamScope = useResolveTeamScope();
+  const alertsData = useFiringAlerts(alertsFilter, teamScope);
+  const incidentsData = useIncidents(incidentsFilter, teamScope);
   return (
     <AlertIncidentTabs
       alertsData={alertsData}

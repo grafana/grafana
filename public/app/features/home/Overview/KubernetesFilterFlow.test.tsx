@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from 'test/test-utils';
 import { type DataSourceInstanceListItem } from '@grafana/data';
 import { mockComboboxRect } from '@grafana/test-utils';
 
-import { RecommendationExisting } from '../Recommendations/RecommendationExisting';
+import { RecommendationExisting, useExistingSolutions } from '../Recommendations/RecommendationExisting';
 import {
   fetchClusterCpuSeries,
   fetchKubernetesHealth,
@@ -20,6 +20,7 @@ import { solutionFilterStorageKey } from '../solutions/solutionFilter';
 import { syntheticsDetection, syntheticsSolution } from '../solutions/syntheticsSolution';
 import { deferred, stubSolution } from '../solutions/test-utils';
 import { tracesSolution } from '../solutions/tracesSolution';
+import { TEAM_SCOPE_OFF } from '../teamScope/teamScope';
 import { useHomepageSolutions } from '../useHomepageSolutions';
 
 import { Overview } from './Overview';
@@ -88,11 +89,12 @@ beforeEach(() => {
 
 /** Both homepage sections read the one solution set the real owner builds. */
 function Homepage() {
-  const { solutions } = useHomepageSolutions();
+  const { solutions, overview } = useHomepageSolutions(TEAM_SCOPE_OFF);
+  const existing = useExistingSolutions(solutions, true);
   return (
     <>
-      <RecommendationExisting solutions={solutions} />
-      <Overview solutions={solutions} />
+      <RecommendationExisting {...existing} />
+      <Overview solutions={overview} />
     </>
   );
 }

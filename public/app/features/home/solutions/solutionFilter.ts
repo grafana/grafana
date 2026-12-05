@@ -32,8 +32,8 @@ export const TrimmedValues = z.pipe(
 );
 
 /**
- * Stored JSON → filter. Null for a missing/malformed value or one that selects nothing: both mean
- * the card runs unscoped.
+ * Stored JSON → filter. Null for a missing/malformed value or one that selects nothing: both read
+ * as nothing stored, so the card applies its default scope, or none when it has no default.
  */
 export function parseStoredFilter<T extends DatasourceBoundFilter>(
   raw: string | undefined,
@@ -61,14 +61,7 @@ export function scopeFor<T extends DatasourceBoundFilter>(
   return filter && filter.datasourceUid === ds.uid ? filter : null;
 }
 
-/** Stats for a scoped query that matched nothing. Null when the card runs unscoped: an empty fleet stays blank. */
-export async function noMatchStats(
-  filter: DatasourceBoundFilter | null,
-  datasource: () => Promise<DataSourceInstanceListItem | null>,
-  primary: string
-): Promise<SolutionStats | null> {
-  const ds = await datasource();
-  return ds && scopeFor(filter, ds)
-    ? { primary, secondary: t('home.solutions.filter.no-match-hint', 'Adjust the filters') }
-    : null;
+/** Stats for a scoped query that matched nothing. Null when the card ran unscoped: an empty fleet stays blank. */
+export function noMatchStats(scoped: boolean, primary: string): SolutionStats | null {
+  return scoped ? { primary, secondary: t('home.solutions.filter.no-match-hint', 'Adjust the filters') } : null;
 }

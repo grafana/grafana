@@ -11999,6 +11999,7 @@
     "firing-alerts-card": {
       "create": "Create an alert rule",
       "empty": "All clear! No alerts are firing.",
+      "empty-nothing-owned": "No alerts are traced to your teams. An alert shows here once it carries a team label naming a team of yours, or a namespace one of them owns.",
       "empty-selected-label": "All clear! No alerts are firing with {{label}}.",
       "empty-teams": "All clear! No alerts are firing for your teams.",
       "error-title": "Could not load firing alerts",
@@ -12032,7 +12033,9 @@
     "incidents-card": {
       "declare": "Declare an incident",
       "empty": "All quiet! No active incidents.",
+      "empty-nothing-owned": "No incidents are traced to your teams. An incident shows here once its team or team_name label names a team of yours.",
       "empty-selected-team": "All quiet! No active incidents for {{team}}.",
+      "empty-teams": "All quiet! No active incidents for your teams.",
       "error-title": "Could not load active incidents",
       "view-all": "View all incidents"
     },
@@ -12069,7 +12072,9 @@
         "all": "No solutions were found.",
         "attention": "No solutions need attention.",
         "available": "No available solutions to show yet.",
-        "enabled": "No enabled solutions with recent activity were found."
+        "enabled": "No enabled solutions with recent activity were found.",
+        "nothing-owned": "Nothing on this stack is traced to your teams. A card shows here once a team of yours owns a namespace in the Knowledge Graph, or SLOs carry its name as their team label.",
+        "ownership-unknown": "The Knowledge Graph could not say what your teams own, so there is nothing to show. Reload the page to try again."
       },
       "get-started": {
         "cards": {
@@ -12148,7 +12153,8 @@
         "attention": "Needs attention",
         "available": "Available solutions",
         "enabled": "Enabled solutions",
-        "get-started": "Get started"
+        "get-started": "Get started",
+        "own": "Your solutions"
       },
       "status": {
         "attention": "Needs attention",
@@ -12266,21 +12272,37 @@
       "title": "Recommendations for your stack"
     },
     "solutions": {
+      "application-observability": {
+        "services_one": "{{value}} service",
+        "services_other": "{{value}} services",
+        "title": "Application Observability"
+      },
       "cta": {
         "enable": "Enable",
         "open-app": "Open {{appName}}",
         "open-explore": "Open in Explore",
         "set-up": "Set up"
       },
+      "database-observability": {
+        "databases_one": "{{value}} database",
+        "databases_other": "{{value}} databases",
+        "title": "Database Observability"
+      },
       "filter": {
         "badge-ignored": "Filters not applied",
         "cancel": "Cancel",
         "clear": "Clear filters",
         "edit": "Edit filters ({{summary}})",
+        "ignored-default-tooltip": "Saved for {{saved}}. This card reads {{current}}, so the filters do not apply.",
         "ignored-tooltip": "Saved for {{saved}}. This card reads {{current}}, so it shows the whole fleet.",
         "no-match-hint": "Adjust the filters",
         "save": "Save",
         "save-failed": "Could not save to browser storage. Try again."
+      },
+      "knowledge-graph": {
+        "labelled": "Labelled for your teams",
+        "owned": "In namespaces your teams own",
+        "with-insights": "{{value}} with failure, error or saturation insights · last hour"
       },
       "kubernetes": {
         "alerts-firing_one": "{{value}} alert firing",
@@ -12301,6 +12323,8 @@
           "summary-cluster": "Cluster: {{cluster}}",
           "summary-namespaces": "Namespaces: {{namespaces}}",
           "summary-nodes": "Nodes: {{nodes}}",
+          "summary-owned-namespaces_one": "your teams' namespace",
+          "summary-owned-namespaces_other": "your teams' {{count}} namespaces",
           "title": "Filter Kubernetes Monitoring"
         },
         "health-nodes_one": "{{count}} node not ready",
@@ -12358,6 +12382,25 @@
         "stats-hosts_other": "active · {{count}} hosts",
         "title": "Metrics & infrastructure"
       },
+      "service-center": {
+        "apis_one": "{{value}} API",
+        "apis_other": "{{value}} APIs",
+        "components_one": "{{value}} component",
+        "components_other": "{{value}} components",
+        "domains_one": "{{value}} domain",
+        "domains_other": "{{value}} domains",
+        "owned": "Owned by your teams",
+        "resources_one": "{{value}} resource",
+        "resources_other": "{{value}} resources",
+        "systems_one": "{{value}} system",
+        "systems_other": "{{value}} systems",
+        "title": "Service Center"
+      },
+      "slo": {
+        "slos_one": "{{value}} SLO",
+        "slos_other": "{{value}} SLOs",
+        "title": "SLO"
+      },
       "synthetics": {
         "checks_one": "{{value}} check",
         "checks_other": "{{value}} checks",
@@ -12406,6 +12449,9 @@
     },
     "summary-card": {
       "retry": "Retry"
+    },
+    "viewed-team": {
+      "label": "View the homepage as a team"
     }
   },
   "import-overview": {

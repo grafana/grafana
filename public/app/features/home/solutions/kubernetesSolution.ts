@@ -1,8 +1,9 @@
 import { memoize } from 'micro-memoize';
 
-import { formattedValueToString, getValueFormat, locationUtil, type DataSourceInstanceListItem } from '@grafana/data';
+import { locationUtil, type DataSourceInstanceListItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 
+import { formatCount } from './formatCount';
 import {
   fetchClusterCpuSeries,
   fetchKubernetesHealth,
@@ -11,16 +12,14 @@ import {
   hasHealthProblems,
   KUBERNETES_APP_ID,
   type KubernetesHealth,
+  type KubernetesScope,
 } from './kubernetesData';
-import { type KubernetesFilter } from './kubernetesFilter';
 import { accessibleAppPage, exploreFallbackCta, openAppLabel } from './pluginPages';
 import { datasourceFact } from './probeUtils';
-import { noMatchStats, scopeFor } from './solutionFilter';
+import { noMatchStats } from './solutionFilter';
 import { solutionOffer } from './solutionOffer';
 import { detectSignal, type SignalDetection } from './solutionState';
 import { type Solution } from './types';
-
-const formatUsageNumber = getValueFormat('short');
 
 async function accessibleAppHref(path: string, ds: DataSourceInstanceListItem): Promise<string | null> {
   const bridgePath = await accessibleAppPage(KUBERNETES_APP_ID, path);
@@ -65,14 +64,17 @@ export function kubernetesDetection(): () => Promise<SignalDetection> {
 }
 
 export function kubernetesSolution(
-  filter: KubernetesFilter | null,
+  /** The scope the card applies on the datasource it resolved; null is the whole fleet. */
+  scopeOn: (ds: DataSourceInstanceListItem) => Promise<KubernetesScope | null>,
   detect: () => Promise<SignalDetection> = kubernetesDetection()
 ): Solution {
   const datasource = async () => (await detect()).datasource;
+  // Looked up once, so every fact and the no-match hint read the same scope.
+  const scope = datasourceFact(datasource, scopeOn);
 
-  const inventory = datasourceFact(datasource, (ds) => fetchKubernetesInventory(ds, scopeFor(filter, ds)));
-  const health = datasourceFact(datasource, (ds) => fetchKubernetesHealth(ds, scopeFor(filter, ds)));
-  const clusterCpu = datasourceFact(datasource, (ds) => fetchClusterCpuSeries(ds, scopeFor(filter, ds)));
+  const inventory = datasourceFact(datasource, async (ds) => fetchKubernetesInventory(ds, await scope()));
+  const health = datasourceFact(datasource, async (ds) => fetchKubernetesHealth(ds, await scope()));
+  const clusterCpu = datasourceFact(datasource, async (ds) => fetchClusterCpuSeries(ds, await scope()));
   const alert = memoize(async () => {
     const status = await health();
     if (!status || hasHealthProblems(status) !== true) {
@@ -86,7 +88,7 @@ export function kubernetesSolution(
         alertsFiring > 0
           ? t('home.solutions.kubernetes.alerts-firing', '', {
               count: Math.ceil(alertsFiring),
-              value: formattedValueToString(formatUsageNumber(Math.ceil(alertsFiring))),
+              value: formatCount(Math.ceil(alertsFiring)),
               defaultValue_one: '{{value}} alert firing',
               defaultValue_other: '{{value}} alerts firing',
             })
@@ -137,18 +139,21 @@ export function kubernetesSolution(
       const clusterCount = Math.ceil(counts.clusters);
       const podCount = Math.ceil(counts.pods);
       if (clusterCount <= 0 && podCount <= 0) {
-        return noMatchStats(filter, datasource, t('home.solutions.kubernetes.filter.no-match', 'No matching data'));
+        return noMatchStats(
+          (await scope()) !== null,
+          t('home.solutions.kubernetes.filter.no-match', 'No matching data')
+        );
       }
       return {
         primary: t('home.solutions.kubernetes.clusters', '', {
           count: clusterCount,
-          value: formattedValueToString(formatUsageNumber(clusterCount)),
+          value: formatCount(clusterCount),
           defaultValue_one: '{{value}} cluster',
           defaultValue_other: '{{value}} clusters',
         }),
         secondary: t('home.solutions.kubernetes.pods', '', {
           count: podCount,
-          value: formattedValueToString(formatUsageNumber(podCount)),
+          value: formatCount(podCount),
           defaultValue_one: '{{value}} pod',
           defaultValue_other: '{{value}} pods',
         }),

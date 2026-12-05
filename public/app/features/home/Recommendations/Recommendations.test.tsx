@@ -14,6 +14,8 @@ import { KUBERNETES_APP_ID } from '../solutions/kubernetesData';
 import { type SignalStatus, type SolutionState } from '../solutions/solutionState';
 import { deferred, stubDatasource, stubSolution } from '../solutions/test-utils';
 import { type Solution, type SolutionId } from '../solutions/types';
+import { TEAM_SCOPE_OFF, TEAM_SCOPE_PENDING, TeamScopeProvider } from '../teamScope/teamScope';
+import { stubTeamScope } from '../teamScope/test-utils';
 import { type HomepageSolutions } from '../useHomepageSolutions';
 
 import { Recommendations } from './Recommendations';
@@ -76,7 +78,7 @@ function homepageSolutions(
   solutions: Solution[] = [],
   signals: HomepageSolutions['signals'] = jest.fn(async () => state)
 ): HomepageSolutions {
-  return { solutions, signals };
+  return { solutions, overview: solutions, signals };
 }
 
 const carouselRegion = () => screen.findByRole('region', { name: 'Recommended apps' });
@@ -253,12 +255,13 @@ describe('Recommendations', () => {
   it('does not reselect or re-report when the solution set is recreated with the same signals', async () => {
     const signals = jest.fn(async () => DEFAULT_STATE);
     const metrics = solution('metrics', 'active', stubDatasource, { title: 'Metrics & infrastructure' });
-    const { rerender } = render(<Recommendations solutions={{ solutions: [metrics], signals }} />);
+    const { rerender } = render(<Recommendations solutions={homepageSolutions(DEFAULT_STATE, [metrics], signals)} />);
 
     await carouselRegion();
 
     // A filter change recreates one solution and with it the set; the signal snapshot is unchanged.
-    rerender(<Recommendations solutions={{ solutions: [solution('metrics', 'active', stubDatasource)], signals }} />);
+    const recreated = [solution('metrics', 'active', stubDatasource)];
+    rerender(<Recommendations solutions={homepageSolutions(DEFAULT_STATE, recreated, signals)} />);
     await act(async () => {});
 
     expect(signals).toHaveBeenCalledTimes(1);
@@ -302,6 +305,45 @@ describe('Recommendations', () => {
     expect(await carouselRegion()).toBeInTheDocument();
     expect(screen.queryByTestId('recommended-card-skeleton')).not.toBeInTheDocument();
     expect(logsDatasource).not.toHaveBeenCalled();
+  });
+
+  it("shows the recommendations on their own when the homepage is kept to the viewer's teams and none of the stack's data is theirs", async () => {
+    // The stack has Kubernetes data, so its signals still pick the card; the viewer's teams own none of it.
+    const kubernetes = solution('kubernetes', 'active', null, { title: 'Kubernetes Monitoring' });
+
+    render(
+      <TeamScopeProvider value={stubTeamScope()}>
+        <Recommendations solutions={homepageSolutions(KUBERNETES_STATE, [kubernetes])} />
+      </TeamScopeProvider>
+    );
+
+    expect(visibleRecommendationTitle(await carouselRegion())).toBe('Trace requests across services');
+    expect(screen.queryByRole('heading', { name: 'Kubernetes Monitoring' })).not.toBeInTheDocument();
+    expect(screen.queryByText("We couldn't confirm your data")).not.toBeInTheDocument();
+  });
+
+  it('asks no solution what it holds until the team scope of the homepage is known', async () => {
+    const signal = jest.fn(async () => 'active' as const);
+    const metrics = solution('metrics', 'active', stubDatasource, { title: 'Metrics', signal });
+    const solutions = homepageSolutions(DEFAULT_STATE, [metrics]);
+    const { rerender } = render(
+      <TeamScopeProvider value={TEAM_SCOPE_PENDING}>
+        <Recommendations solutions={solutions} />
+      </TeamScopeProvider>
+    );
+
+    // The recommendations follow from the stack's signals, whoever looks; the solution beside them waits.
+    expect(await screen.findByRole('button', { name: 'Hide' })).toBeInTheDocument();
+    expect(screen.getByTestId('recommendation-existing-skeleton')).toBeInTheDocument();
+    expect(signal).not.toHaveBeenCalled();
+
+    rerender(
+      <TeamScopeProvider value={TEAM_SCOPE_OFF}>
+        <Recommendations solutions={solutions} />
+      </TeamScopeProvider>
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Metrics' })).toBeInTheDocument();
   });
 
   it('does not start selection while initially collapsed, then starts it on expansion', async () => {

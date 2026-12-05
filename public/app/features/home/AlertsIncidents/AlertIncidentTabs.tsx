@@ -56,7 +56,7 @@ export function AlertIncidentTabs({
 
   const [storedTab, setActiveTab] = useStoredString(ALERTS_INCIDENTS_TAB_STORAGE_KEY, '');
   const onCall = useMyShifts();
-  const { count, hasAlerts, hasTeams, teamsLoading, loading, viewAllHref, error } = alertsData;
+  const { count, hasAlerts, listScope: alertsScope, loading, viewAllHref, error } = alertsData;
   const {
     loading: incidentsLoading,
     error: incidentsError,
@@ -64,11 +64,12 @@ export function AlertIncidentTabs({
     hasMore: incidentsHasMore,
     pluginId: incidentsPluginId,
     canAccess: incidentsCanAccess,
+    listScope: incidentsScope,
   } = incidentsData;
   // Kept here rather than in the dropdown, which only renders for the active tab.
-  // The alerts dropdown waits for teams: until then it's unknown whether its default is "Your teams".
-  const loadAlertOptions = useAlertFilterOptions(canViewAlerts && !teamsLoading);
-  const loadIncidentOptions = useIncidentFilterOptions(canViewIncidents);
+  // Each dropdown waits until what its list holds is known: its default option depends on it.
+  const loadAlertOptions = useAlertFilterOptions(canViewAlerts && alertsScope !== undefined);
+  const loadIncidentOptions = useIncidentFilterOptions(canViewIncidents && incidentsScope !== undefined);
 
   const containerRef = useRef<HTMLDivElement>(null);
   useImperativeHandle(
@@ -95,12 +96,12 @@ export function AlertIncidentTabs({
       id: ALERTS_TAB_ID,
       label: t('home.alerts-incidents.alert-tab-label', 'Firing alerts'),
       counter: loading ? undefined : count,
-      filter: loadAlertOptions && (
+      filter: alertsScope && loadAlertOptions && (
         <LabelFilterCombobox
           loadOptions={loadAlertOptions}
           selected={alertsFilter}
           onChange={onAlertsFilterChange}
-          offersYourTeams={hasTeams}
+          scope={alertsScope}
           allOptionLabel={t('home.alerts-incidents.alert-filter-all', 'All alerts')}
           ariaLabel={t('home.alerts-incidents.alert-filter-label', 'Filter alerts by label')}
         />
@@ -115,13 +116,12 @@ export function AlertIncidentTabs({
       // the strictly-greater-than cap renders "{limit}+" instead of the misleading exact count.
       counter: incidentsLoading ? undefined : incidentsHasMore ? incidentsCount + 1 : incidentsCount,
       counterCappedAt: ACTIVE_INCIDENTS_QUERY_LIMIT,
-      filter: loadIncidentOptions && (
+      filter: incidentsScope && loadIncidentOptions && (
         <LabelFilterCombobox
           loadOptions={loadIncidentOptions}
           selected={incidentsFilter}
           onChange={onIncidentsFilterChange}
-          // Incidents have no "your teams" scope: the unfiltered default is every active incident.
-          offersYourTeams={false}
+          scope={incidentsScope}
           allOptionLabel={t('home.alerts-incidents.incident-filter-all', 'All incidents')}
           ariaLabel={t('home.alerts-incidents.incident-filter-label', 'Filter incidents by label')}
         />

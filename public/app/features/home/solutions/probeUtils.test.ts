@@ -14,6 +14,7 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import {
   abortNotifier,
+  createTtlCachedValue,
   findDatasourceWithData,
   HEALTH_CHECK_TIMEOUT_MS,
   isDatasourceHealthy,
@@ -245,6 +246,60 @@ describe('probeResourceGet', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('createTtlCachedValue', () => {
+  it('has no value until the promise first resolves, and tells its subscribers when it does', async () => {
+    const pending = deferred<string>();
+    const cached = createTtlCachedValue(() => pending.promise, 1000);
+    const onChange = jest.fn();
+    cached.subscribe(onChange);
+
+    const value = cached.get();
+    expect(cached.peek()).toBeUndefined();
+
+    pending.resolve('first');
+    await expect(value).resolves.toBe('first');
+    expect(cached.peek()).toBe('first');
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the last value while a refresh past the TTL is under way', async () => {
+    jest.useFakeTimers();
+    try {
+      const refresh = deferred<string>();
+      const fn = jest.fn<Promise<string>, []>().mockResolvedValueOnce('first').mockReturnValueOnce(refresh.promise);
+      const cached = createTtlCachedValue(fn, 1000);
+      await cached.get();
+
+      jest.advanceTimersByTime(1001);
+      const refreshed = cached.get();
+      expect(cached.peek()).toBe('first');
+
+      refresh.resolve('second');
+      await refreshed;
+      expect(cached.peek()).toBe('second');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('forgets the value on reset, and no longer tells a subscriber that left', async () => {
+    const cached = createTtlCachedValue(async () => 'value', 1000);
+    const onChange = jest.fn();
+    const unsubscribe = cached.subscribe(onChange);
+    await cached.get();
+    onChange.mockClear();
+
+    cached.reset();
+    expect(cached.peek()).toBeUndefined();
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    await cached.get();
+    expect(cached.peek()).toBe('value');
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 });
 
