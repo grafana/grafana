@@ -2,7 +2,9 @@ import { config } from '../../config';
 import { getFeatureFlagClient } from '../../internal/openFeature';
 import { FlagKeys } from '../../internal/openFeature/openfeature.gen';
 import { getCachedPromise } from '../../utils/getCachedPromise';
-import { assertPluginIdFormat, getApiVersion } from '../pluginUtils';
+import { type FetchError, getBackendSrv, isFetchError } from '../backendSrv';
+import { assertPluginIdFormat, getApiVersion, isAuthError } from '../pluginUtils';
+import { isSignedInOrAnonymous, NoUserSessionError } from '../user';
 
 import { logPluginMetaError } from './logging';
 import type { PluginMetasResponse } from './types';
@@ -14,26 +16,60 @@ export async function getPluginMetasUrl(): Promise<string> {
   return `apis/plugins.grafana.app/${await getApiVersion()}/namespaces/${config.namespace}/metas`;
 }
 
+/**
+ * Carries the status of a failed metas request so `getCachedPromise` can report it, and is marked `isHandled`
+ * for 401/403, which are expected for users that cannot read the metas and fall back to boot data.
+ */
+class PluginMetasRequestError extends Error {
+  readonly isHandled: boolean;
+  readonly status: number;
+  readonly statusText?: string;
+  readonly traceId?: string;
+
+  constructor(cause: FetchError) {
+    super(`Failed to load plugin metas ${cause.status}:${cause.statusText}`, { cause });
+    this.name = 'PluginMetasRequestError';
+    this.status = cause.status;
+    this.statusText = cause.statusText;
+    if (cause.traceId !== undefined) {
+      this.traceId = cause.traceId;
+    }
+    this.isHandled = isAuthError(cause);
+  }
+}
+
 async function loadPluginMetas(): Promise<PluginMetasResponse> {
   if (!getFeatureFlagClient().getBooleanValue(FlagKeys.PluginsUseMTPlugins, false)) {
     const result = { items: [] };
     return result;
   }
 
-  const requestUrl = await getPluginMetasUrl();
-  const metas = await fetch(requestUrl);
-  if (!metas.ok) {
-    const error = new Error(`Failed to load plugin metas ${metas.status}:${metas.statusText}`);
-    logPluginMetaError('PluginMeta: failed to load plugin metas', error, {
-      requestUrl,
-      status: String(metas.status),
-      statusText: metas.statusText,
-    });
-    throw error;
+  if (!isSignedInOrAnonymous()) {
+    throw new NoUserSessionError();
   }
 
-  const result = await metas.json();
-  return result;
+  const requestUrl = await getPluginMetasUrl();
+  let metas: unknown;
+  try {
+    metas = await getBackendSrv().get<unknown>(
+      requestUrl,
+      undefined, // params: no query string
+      undefined, // requestId: no cancellation of an in-flight request with the same id
+      { showErrorAlert: false }
+    );
+  } catch (error) {
+    throw isFetchError(error) ? new PluginMetasRequestError(error) : error;
+  }
+
+  if (!isPluginMetasResponse(metas)) {
+    throw new Error('Failed to load plugin metas: unexpected response body');
+  }
+
+  return metas;
+}
+
+function isPluginMetasResponse(value: unknown): value is PluginMetasResponse {
+  return typeof value === 'object' && value !== null && 'items' in value && Array.isArray(value.items);
 }
 
 export async function installPluginMeta(

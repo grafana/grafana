@@ -1,9 +1,10 @@
 import { type AppPluginConfig, type NavModelItem, PluginIncludeType } from '@grafana/data';
 import { GrafanaEdition } from '@grafana/data/internal';
-import { config } from '@grafana/runtime';
+import { config, setBackendSrv } from '@grafana/runtime';
 import { clearAppPluginMetas, getAppPluginMetas, invalidateCachedPromisesCache } from '@grafana/runtime/internal';
 import { setupMockServer } from '@grafana/test-utils/server';
 import { mockPluginMeta, setMockPluginMetas, type MockPluginMeta } from '@grafana/test-utils/unstable';
+import { backendSrv } from 'app/core/services/backend_srv';
 
 import * as appNavConfig from './appNavConfig';
 import { buildNavTree } from './buildNavTree';
@@ -22,6 +23,7 @@ import { findNavById as findById, pruneEmptyNavSections } from './utils';
 jest.mock('./appNavConfig', () => makeSpyable('./appNavConfig'));
 
 setupMockServer();
+setBackendSrv(backendSrv);
 
 const setup = ({ permissions = [], openFeatureFlags = {}, ...rest }: NavTestState = {}) =>
   setupNavTestState({
