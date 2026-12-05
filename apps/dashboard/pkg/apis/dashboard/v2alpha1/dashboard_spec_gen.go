@@ -28,14 +28,16 @@ func (DashboardAnnotationQueryKind) OpenAPIModelName() string {
 
 // +k8s:openapi-gen=true
 type DashboardAnnotationQuerySpec struct {
-	Datasource *DashboardDataSourceRef         `json:"datasource,omitempty"`
-	Query      *DashboardDataQueryKind         `json:"query,omitempty"`
-	Enable     bool                            `json:"enable"`
-	Hide       bool                            `json:"hide"`
-	IconColor  string                          `json:"iconColor"`
-	Name       string                          `json:"name"`
-	BuiltIn    *bool                           `json:"builtIn,omitempty"`
-	Filter     *DashboardAnnotationPanelFilter `json:"filter,omitempty"`
+	Datasource *DashboardDataSourceRef `json:"datasource,omitempty"`
+	Query      *DashboardDataQueryKind `json:"query,omitempty"`
+	Enable     bool                    `json:"enable"`
+	Hide       bool                    `json:"hide"`
+	IconColor  string                  `json:"iconColor"`
+	Name       string                  `json:"name"`
+	// Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.
+	Description *string                         `json:"description,omitempty"`
+	BuiltIn     *bool                           `json:"builtIn,omitempty"`
+	Filter      *DashboardAnnotationPanelFilter `json:"filter,omitempty"`
 	// Mappings define how to convert data frame fields to annotation event fields.
 	Mappings map[string]DashboardAnnotationEventFieldMapping `json:"mappings,omitempty"`
 	// Catch-all field for datasource-specific properties

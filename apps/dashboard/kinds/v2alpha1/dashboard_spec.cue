@@ -503,8 +503,10 @@ AnnotationQuerySpec: {
 	hide:        bool
 	iconColor:   string
 	name:        string
-	builtIn?:    bool | *false
-	filter?:     AnnotationPanelFilter
+	// Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.
+	description?: string
+	builtIn?:     bool | *false
+	filter?:      AnnotationPanelFilter
 	// Mappings define how to convert data frame fields to annotation event fields.
 	mappings?: [string]: AnnotationEventFieldMapping
 	// Catch-all field for datasource-specific properties

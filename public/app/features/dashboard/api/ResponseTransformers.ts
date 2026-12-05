@@ -876,12 +876,25 @@ function getVariables(vars: TypedVariableModel[]): DashboardV2Spec['variables'] 
 function getAnnotations(annotations: AnnotationQuery[]): DashboardV2Spec['annotations'] {
   return annotations.map((a) => {
     // Extract properties that are explicitly handled
-    const { name, enable, hide, iconColor, builtIn, datasource, target, filter, mappings, ...legacyOptions } = a;
+    const {
+      name,
+      description,
+      enable,
+      hide,
+      iconColor,
+      builtIn,
+      datasource,
+      target,
+      filter,
+      mappings,
+      ...legacyOptions
+    } = a;
 
     const aq: AnnotationQueryKind = {
       kind: 'AnnotationQuery',
       spec: {
         name,
+        ...(description && { description }),
         enable,
         hide: Boolean(hide),
         iconColor: iconColor,

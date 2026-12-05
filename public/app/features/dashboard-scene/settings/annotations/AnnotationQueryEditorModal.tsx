@@ -92,6 +92,7 @@ function AnnotationDataSourcePicker({ layer, onBeforeChange, onAfterChange }: An
               enable: query.enable,
               iconColor: query.iconColor,
               name: query.name,
+              description: query.description,
               hide: query.hide,
               placement: query.placement,
               filter: query.filter,

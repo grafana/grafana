@@ -798,6 +798,8 @@ export interface AnnotationQuerySpec {
 	hide: boolean;
 	iconColor: string;
 	name: string;
+	// Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.
+	description?: string;
 	builtIn?: boolean;
 	filter?: AnnotationPanelFilter;
 	// Placement can be used to display the annotation query somewhere else on the dashboard other than the default location.

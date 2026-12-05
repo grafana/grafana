@@ -4,6 +4,24 @@ import { type AnnotationQueryKind } from '@grafana/schema/apis/dashboard.grafana
 import { transformV1ToV2AnnotationQuery, transformV2ToV1AnnotationQuery } from './annotations';
 
 describe('V1<->V2 annotation convertions', () => {
+  test('given an annotation with a description, it is converted as a typed field in both directions', () => {
+    const annotationDefinition: AnnotationQuery = {
+      datasource: { type: 'prometheus', uid: 'prom-uid' },
+      enable: true,
+      hide: false,
+      iconColor: 'red',
+      name: 'Deploys',
+      description: 'Production deploys from the CD pipeline',
+    };
+
+    const resultV2 = transformV1ToV2AnnotationQuery(annotationDefinition, 'prometheus', 'prom-uid');
+
+    expect(resultV2.spec.description).toBe('Production deploys from the CD pipeline');
+    expect(resultV2.spec.legacyOptions).toBeUndefined();
+
+    expect(transformV2ToV1AnnotationQuery(resultV2)).toEqual(annotationDefinition);
+  });
+
   test('given grafana-built in annotations', () => {
     // test case
     const annotationDefinition: AnnotationQuery = {

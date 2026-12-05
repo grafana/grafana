@@ -520,8 +520,10 @@ AnnotationQuerySpec: {
 	hide:      bool
 	iconColor: string
 	name:      string
-	builtIn?:  bool | *false
-	filter?:   AnnotationPanelFilter
+	// Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.
+	description?: string
+	builtIn?:     bool | *false
+	filter?:      AnnotationPanelFilter
 	// Placement can be used to display the annotation query somewhere else on the dashboard other than the default location.
 	placement?: AnnotationQueryPlacement
 	// Mappings define how to convert data frame fields to annotation event fields.

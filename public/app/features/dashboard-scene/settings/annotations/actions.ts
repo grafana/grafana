@@ -93,6 +93,34 @@ export const annotationEditActions = {
       },
     });
   },
+  changeAnnotationDescription({
+    source,
+    oldValue,
+    newValue,
+  }: {
+    source: DataLayer;
+    oldValue?: string;
+    newValue?: string;
+  }) {
+    if (oldValue === newValue) {
+      return;
+    }
+
+    edit({
+      meta: { actionId: 'annotation.changeDescription' },
+      description: t(
+        'dashboard-scene.annotation-edit-actions.description.change-annotation-description',
+        'Change annotation description'
+      ),
+      source,
+      perform() {
+        source.setState({ query: { ...source.state.query, description: newValue } });
+      },
+      undo() {
+        source.setState({ query: { ...source.state.query, description: oldValue } });
+      },
+    });
+  },
   changeAnnotationEnabled({ source, oldValue, newValue }: { source: DataLayer; oldValue: boolean; newValue: boolean }) {
     edit({
       meta: { actionId: 'annotation.changeEnabled' },
