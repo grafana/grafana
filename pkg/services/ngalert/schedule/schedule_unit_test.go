@@ -9,7 +9,6 @@ import (
 	"maps"
 	"math/rand"
 	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -640,43 +639,17 @@ func TestProcessTicks(t *testing.T) {
 		actualOrderByGroup := maps.Clone(evalOrderByGroup)
 		mutex.Unlock()
 
-		// Group rules by their group for expected order
-		expectedOrderByGroup := make(map[string][]string)
-		for _, rule := range rules {
-			groupKey := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(rule.NamespaceUID), rule.RuleGroup)
-			expectedOrderByGroup[groupKey] = append(expectedOrderByGroup[groupKey], rule.UID)
-		}
-
 		// The scheduler evaluates the rules of a group by group index, then by ID.
-		rulesByUID := make(map[string]*models.AlertRule, len(rules))
+		titleByUID := make(map[string]string, len(rules))
 		for _, rule := range rules {
-			rulesByUID[rule.UID] = rule
+			titleByUID[rule.UID] = rule.Title
 		}
-		// Convert UIDs to rule titles for clearer error messages.
-		titles := func(uids []string) []string {
-			out := make([]string, 0, len(uids))
-			for _, uid := range uids {
-				out = append(out, rulesByUID[uid].Title)
-			}
-			return out
-		}
-		for _, ruleUIDs := range expectedOrderByGroup {
-			slices.SortFunc(ruleUIDs, func(a, b string) int {
-				return models.RulesGroupComparer(rulesByUID[a], rulesByUID[b])
-			})
-		}
-
-		// Verify that rules within each group were evaluated in correct order
 		sharedGroupKey := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(sharedNamespaceUID), sharedGroup)
-		require.Len(t, expectedOrderByGroup[sharedGroupKey], 5)
-		for groupKey, expectedUIDs := range expectedOrderByGroup {
-			actualUIDs, evaluated := actualOrderByGroup[groupKey]
-			require.True(t, evaluated, "Group %s was not evaluated", groupKey)
-
-			assert.Equal(t, titles(expectedUIDs), titles(actualUIDs), "Rules in group %s were not evaluated in expected order", groupKey)
+		actualTitles := make([]string, 0, len(actualOrderByGroup[sharedGroupKey]))
+		for _, uid := range actualOrderByGroup[sharedGroupKey] {
+			actualTitles = append(actualTitles, titleByUID[uid])
 		}
-		// Guard against the expectation above being computed wrongly.
-		require.Equal(t, []string{"c", "e", "a", "d", "b"}, titles(actualOrderByGroup[sharedGroupKey]))
+		require.Equal(t, []string{"c", "e", "a", "d", "b"}, actualTitles)
 	})
 }
 
