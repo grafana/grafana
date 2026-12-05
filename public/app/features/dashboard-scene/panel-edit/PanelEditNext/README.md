@@ -91,6 +91,8 @@ flowchart TD
 | 3        | localStorage has a resolvable UID for this dashboard | Return that `DataSourceRef`                            |
 | 4        | `config.defaultDatasource` is resolvable             | Return the default `DataSourceRef`                     |
 
+`loadDatasource` can be running more than once at the same time: activation and the subscription can both start one, and the runner's datasource can change again before a load finishes. Only the latest call writes `datasource`, `dsSettings`, `dsError` and the last used datasource. An older load that finishes later, fails or falls back to the default is dropped, so the editor can't end up on a datasource the runner has already left.
+
 ---
 
 ## Flow 2 — Per-query editor rendering (`useSelectedQueryDatasource`)
@@ -159,7 +161,7 @@ flowchart TD
 
 ---
 
-## Flow 4 — A query brings its own datasource (`addQuery`, `updateSelectedQuery`)
+## Flow 4 — A query brings its own datasource (`addQuery`, `updateSelectedQuery`, `replaceQuery`)
 
 Saved queries (Add saved query and Replace), queries a plugin adds through `onAddQuery`, and anything else that hands over a query with a datasource can bring one that isn't the panel's. A non-Mixed `SceneQueryRunner` sends every non-expression query to the panel datasource, whatever the query says, so the panel datasource has to follow the queries:
 
@@ -172,7 +174,9 @@ Saved queries (Add saved query and Replace), queries a plugin adds through `onAd
 
 Expressions don't count. On a panel without its own datasource, the panel's one is what the runner falls back to: the datasource of the first query that isn't an expression and doesn't have a `null` ref, or the default when that query has none. Orphans run on it too, so that's the datasource they get when the panel goes Mixed. Only orphans get stamped: a query that names its datasource in any form, with or without a uid, keeps its ref. Queries and the panel datasource go out in a single `setState`, so the subscription reloads the datasource once.
 
-This only runs when `addQuery` gets a query that names a datasource, or when `updateSelectedQuery` changes a query's datasource. Typing, blank queries and expressions leave the panel datasource alone. The panel datasource's `getDefaultQuery()` only goes into new blank queries, a query that comes with its own datasource is added as it is.
+This only runs when `addQuery` gets a query that names a datasource, when `updateSelectedQuery` changes a query's datasource, or on `replaceQuery`. Typing, blank queries and expressions leave the panel datasource alone. The panel datasource's `getDefaultQuery()` only goes into new blank queries, a query that comes with its own datasource is added as it is.
+
+Replacing a query with several saved queries goes through `replaceQuery`. The first one takes the replaced query's place and refId, the rest go right after it with new refIds and the same defaults `addQuery` would give them. The whole list is built before anything is written, so the runner gets a single update and the panel datasource never passes through one in between.
 
 ---
 
@@ -210,7 +214,7 @@ flowchart LR
 
 | File                                              | Role                                                                           |
 | ------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `PanelDataPaneNext.tsx`                           | Owns Flows 1 & 3. The v2 equivalent of `PanelDataQueriesTab`.                  |
+| `PanelDataPaneNext.tsx`                           | Owns Flows 1, 3 & 4. The v2 equivalent of `PanelDataQueriesTab`.               |
 | `QueryEditorContextWrapper.tsx`                   | Scene → React bridge. Passes state to all child components via context.        |
 | `QueryEditor/hooks/useSelectedQueryDatasource.ts` | Flow 2. Replaces the v1 panel-level datasource picker for each query row.      |
 | `QueryEditor/Sidebar/`                            | Query list. Each row triggers `changeDataSource` (Flow 3) on DS picker change. |

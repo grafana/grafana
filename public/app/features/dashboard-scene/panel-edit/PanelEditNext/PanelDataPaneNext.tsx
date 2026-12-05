@@ -151,6 +151,8 @@ export interface PanelDataPaneNextState extends SceneObjectState {
 export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
   static Component = QueryEditorContent;
 
+  private latestDatasourceLoad = 0;
+
   public constructor(state: PanelDataPaneNextState) {
     super(state);
     this.addActivationHandler(() => this.onActivate());
@@ -239,6 +241,8 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
   }
 
   private async loadDatasource(resolvedRef?: DataSourceRef) {
+    const load = ++this.latestDatasourceLoad;
+    const isStale = () => load !== this.latestDatasourceLoad;
     const queryRunner = getQueryRunnerFor(this.state.panelRef.resolve());
     if (!queryRunner) {
       this.setState({ datasource: undefined, dsSettings: undefined, dsError: undefined });
@@ -260,6 +264,9 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
       const panelContext = this.getPanelContext();
       const datasource = await getDataSourceInstance(datasourceToLoad, panelContext);
       const dsSettings = await getDataSourceInstanceSettings(datasourceToLoad, panelContext);
+      if (isStale()) {
+        return;
+      }
 
       // Treat a missing dsSettings as a load failure so the catch block can attempt the
       // default fallback — same recovery path as a rejected get() call.
@@ -276,12 +283,18 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
       this.setState({ datasource, dsSettings, dsError: undefined });
       storeLastUsedDataSourceInLocalStorage(getDataSourceRef(dsSettings) || { default: true });
     } catch (err) {
+      if (isStale()) {
+        return;
+      }
       console.error('Failed to load datasource:', err);
 
       // Fallback to default datasource (parity with PanelDataQueriesTab)
       try {
         const datasource = await getDataSourceInstance(config.defaultDatasource);
         const dsSettings = await getDataSourceInstanceSettings(config.defaultDatasource);
+        if (isStale()) {
+          return;
+        }
 
         if (datasource && dsSettings) {
           this.setState({ datasource, dsSettings, dsError: undefined });
@@ -290,6 +303,9 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
           // resolveDatasourceRef() handles the stale-ref case on the next activation.
         }
       } catch (fallbackErr) {
+        if (isStale()) {
+          return;
+        }
         console.error('Failed to load default datasource:', fallbackErr);
         this.setState({
           datasource: undefined,
@@ -358,6 +374,20 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
     setQueryRunnerQueries(queryRunner, update?.queries ?? queries, update && { datasource: update.datasource });
   }
 
+  private buildNewQuery(query?: Partial<DataQuery>): Partial<DataQuery> {
+    const { datasource, dsSettings, defaultDatasourceRef } = this.state;
+    const defaultQuery = query?.datasource ? undefined : datasource?.getDefaultQuery?.(CoreApp.PanelEditor);
+
+    // Build new query with defaults.
+    const newQuery: Partial<DataQuery> = {
+      ...defaultQuery,
+      ...query,
+    };
+
+    newQuery.datasource = resolveNewQueryDatasource(newQuery.datasource ?? undefined, dsSettings, defaultDatasourceRef);
+    return newQuery;
+  }
+
   // Query Operations
   public updateQueries = (queries: DataQuery[]) => {
     const queryRunner = getQueryRunnerFor(this.state.panelRef.resolve());
@@ -384,30 +414,35 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
     this.setQueriesWithPanelDatasource(queryRunner, queries, previousQueries);
   };
 
+  public replaceQuery = (refId: string, replacements: DataQuery[]) => {
+    const queryRunner = getQueryRunnerFor(this.state.panelRef.resolve());
+    const previousQueries = queryRunner?.state.queries ?? [];
+    const index = previousQueries.findIndex((query) => query.refId === refId);
+    if (!queryRunner || index === -1 || replacements.length === 0) {
+      return;
+    }
+
+    const [replacement, ...rest] = replacements;
+    const queries = previousQueries.map((query, i) => (i === index ? { ...replacement, refId } : query));
+    const added: DataQuery[] = [];
+    for (const query of rest) {
+      const [newQuery] = addQuery([...queries, ...added], this.buildNewQuery(query)).slice(-1);
+      added.push(newQuery);
+    }
+    queries.splice(index + 1, 0, ...added);
+
+    this.setQueriesWithPanelDatasource(queryRunner, queries, previousQueries);
+  };
+
   public addQuery = (query?: Partial<DataQuery>, afterRefId?: string): string | undefined => {
     const queryRunner = getQueryRunnerFor(this.state.panelRef.resolve());
     if (!queryRunner) {
       return;
     }
 
-    const { datasource, dsSettings } = this.state;
     const currentQueries = queryRunner.state.queries;
     const callerDatasource = query?.datasource ?? undefined;
-    const defaultQuery = callerDatasource ? undefined : datasource?.getDefaultQuery?.(CoreApp.PanelEditor);
-
-    // Build new query with defaults.
-    const newQuery: Partial<DataQuery> = {
-      ...defaultQuery,
-      ...query,
-    };
-
-    newQuery.datasource = resolveNewQueryDatasource(
-      newQuery.datasource ?? undefined,
-      dsSettings,
-      this.state.defaultDatasourceRef
-    );
-
-    const updatedQueries = addQuery(currentQueries, newQuery);
+    const updatedQueries = addQuery(currentQueries, this.buildNewQuery(query));
 
     // Identify the newly added query by refId rather than position, so this
     // is resilient to future changes in how addQuery orders the array.
