@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 
 import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
+import { SLO_APP_ID } from 'app/core/appPluginIds';
 import { useGrafanaContactPoints } from 'app/features/alerting/unified/components/contact-points/useContactPoints';
 import { useNotificationPolicyRoute } from 'app/features/alerting/unified/components/notification-policies/useNotificationPolicyRoute';
 import { useIrmPlugin, usePluginBridge } from 'app/features/alerting/unified/hooks/usePluginBridge';
@@ -237,11 +238,11 @@ export function useGetEssentialsConfiguration(): EssentialsConfigurationData {
         button: {
           type: 'openLink',
           urlLink: {
-            url: '/a/grafana-slo-app/wizard/new',
+            url: `/a/${SLO_APP_ID}/wizard/new`,
           },
           label: t('gops.use-get-essentials-configuration.get-grafana-alerting-config-steps.label.create', 'Create'),
           urlLinkOnDone: {
-            url: '/a/grafana-slo-app/manage-slos',
+            url: `/a/${SLO_APP_ID}/manage-slos`,
           },
           labelOnDone: 'View',
         },
@@ -257,12 +258,12 @@ export function useGetEssentialsConfiguration(): EssentialsConfigurationData {
           type: 'openLink',
           urlLink: {
             queryParams: { alertsEnabled: 'disabled' },
-            url: '/a/grafana-slo-app/manage-slos',
+            url: `/a/${SLO_APP_ID}/manage-slos`,
           },
           label: t('gops.use-get-essentials-configuration.get-grafana-alerting-config-steps.label.enable', 'Enable'),
           urlLinkOnDone: {
             queryParams: { alertsEnabled: 'enabled' },
-            url: '/a/grafana-slo-app/manage-slos',
+            url: `/a/${SLO_APP_ID}/manage-slos`,
           },
           labelOnDone: 'View',
         },

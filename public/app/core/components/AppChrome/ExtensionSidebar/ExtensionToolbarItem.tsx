@@ -1,6 +1,12 @@
 import { type ExtensionInfo } from '@grafana/data';
 import { useFlagAssistantFullscreenWorkspace } from '@grafana/runtime/internal';
 import { Dropdown, Menu } from '@grafana/ui';
+import {
+  ASSISTANT_APP_ID,
+  ASSISTANT_ONBOARDING_APP_ID,
+  DOCS_PLUGIN_APP_ID,
+  PATHFINDER_APP_ID,
+} from 'app/core/appPluginIds';
 
 import { NavToolbarSeparator } from '../NavToolbar/NavToolbarSeparator';
 
@@ -14,8 +20,8 @@ type Props = {
   compact?: boolean;
 };
 
-const compactAllowedComponents = ['grafana-assistant-app', 'grafana-assistantonboarding-app'];
-const interactiveLearningPluginIds = ['grafana-pathfinder-app', 'grafana-grafanadocsplugin-app'];
+const compactAllowedComponents = [ASSISTANT_APP_ID, ASSISTANT_ONBOARDING_APP_ID];
+const interactiveLearningPluginIds = [PATHFINDER_APP_ID, DOCS_PLUGIN_APP_ID];
 
 export function ExtensionToolbarItem({ compact }: Props) {
   const {
@@ -47,7 +53,7 @@ export function ExtensionToolbarItem({ compact }: Props) {
     }
     // With the workspace flag on, the assistant has its own Chat/Workspace buttons (`AssistantToolbarButtons`
     // in `SingleTopBar`) instead of the generic extension-sidebar button for this plugin
-    if (fullscreenWorkspaceEnabled && pluginId === 'grafana-assistant-app') {
+    if (fullscreenWorkspaceEnabled && pluginId === ASSISTANT_APP_ID) {
       return null;
     }
 

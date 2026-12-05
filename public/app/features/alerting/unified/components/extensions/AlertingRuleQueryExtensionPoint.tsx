@@ -5,6 +5,7 @@ import { type PluginExtensionLink, PluginExtensionPoints } from '@grafana/data';
 import { usePluginLinks } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
 // import { Button } from '@grafana/ui';
+import { HOSTED_TRACES_APP_ID, LOGS_DRILLDOWN_APP_ID, METRICS_DRILLDOWN_APP_ID } from 'app/core/appPluginIds';
 
 import { ConfirmNavigationModal } from './ConfirmationNavigationModal';
 import { QuerylessAppsExtensions } from './QuerylessAppExtensions';
@@ -14,17 +15,12 @@ type Props = {
   query: DataQuery;
 };
 
-const QUERYLESS_APPS = [
-  'grafana-pyroscope-app',
-  'grafana-lokiexplore-app',
-  'grafana-exploretraces-app',
-  'grafana-metricsdrilldown-app',
-];
+const QUERYLESS_APPS = ['grafana-pyroscope-app', LOGS_DRILLDOWN_APP_ID, HOSTED_TRACES_APP_ID, METRICS_DRILLDOWN_APP_ID];
 
 // Map data source types to compatible queryless apps
 const DATASOURCE_TO_QUERYLESS_APP: Record<string, string[]> = {
-  prometheus: ['grafana-metricsdrilldown-app'],
-  loki: ['grafana-lokiexplore-app'],
+  prometheus: [METRICS_DRILLDOWN_APP_ID],
+  loki: [LOGS_DRILLDOWN_APP_ID],
   // todo: add more data source types here
   // 'pyroscope': ['grafana-pyroscope-app'],
   // 'tempo': ['grafana-exploretraces-app'],
