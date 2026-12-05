@@ -473,17 +473,22 @@ func (n *customAPIHandlers) get(ctx context.Context, b Backend) (*customAPIHandl
 			return nil, f.err
 		}
 		n.mu.Unlock()
-		// Only the wait and the build are bounded: ctx goes on to the retired
-		// handlers' cleanup below, and must outlive this function.
-		buildCtx, cancel := context.WithTimeout(ctx, n.limits.LoadTimeout)
-		defer cancel()
+		// The wait and the build each get the whole LoadTimeout. A build that
+		// got its slot late must not fail on a window the queue used up, since
+		// that failure is remembered for the backend. ctx itself goes on to the
+		// retired handlers' cleanup below, and must outlive this function.
+		waitCtx, stopWaiting := context.WithTimeout(ctx, n.limits.LoadTimeout)
 		select {
 		case n.slots <- struct{}{}:
+			stopWaiting()
 			defer func() { <-n.slots }()
-		case <-buildCtx.Done():
+		case <-waitCtx.Done():
+			stopWaiting()
 			// Not recorded as a failure of this backend: it never started.
-			return nil, fmt.Errorf("%w: waiting for a free slot to load %s: %w", errLoadFailed, group, buildCtx.Err())
+			return nil, fmt.Errorf("%w: waiting for a free slot to load %s: %w", errLoadFailed, group, waitCtx.Err())
 		}
+		buildCtx, cancel := context.WithTimeout(ctx, n.limits.LoadTimeout)
+		defer cancel()
 		handler, err := loadCustomAPIBackend(buildCtx, b)
 		now := n.now()
 		n.mu.Lock()

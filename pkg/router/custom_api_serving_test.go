@@ -685,3 +685,44 @@ func TestCustomAPIHandlersGiveUpWaitingForASlot(t *testing.T) {
 		require.NoError(t, err, "the timeout was not remembered as a failure of the backend")
 	})
 }
+
+// ctxTimingBackend records how long its build had left when it started.
+type ctxTimingBackend struct {
+	*nsBackend
+	remaining chan time.Duration
+}
+
+func (b *ctxTimingBackend) Load(ctx context.Context) (http.Handler, error) {
+	deadline, _ := ctx.Deadline()
+	b.remaining <- time.Until(deadline)
+	return b.nsBackend.Load(ctx)
+}
+
+// The time a load spent waiting for a slot must not come out of its build's
+// time, or a build that waited long would fail on a window the queue used up,
+// and that failure would be remembered for its backend.
+func TestCustomAPIHandlersBuildGetsTheWholeTimeoutAfterWaiting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const timeout = time.Minute
+		f := newNSFixture(t, CustomAPILimits{MaxConcurrentLoads: 1, LoadTimeout: timeout})
+		busy := newNSBackend("busy.stacks-1"+nsGroupSuffix, "b1")
+		busy.gate = make(chan struct{})
+		queued := &ctxTimingBackend{nsBackend: f.backend, remaining: make(chan time.Duration, 1)}
+		f.apis.set("stacks-1", queued, busy)
+		handlers := f.router.customAPIHandlers
+
+		go func() { _, _ = handlers.get(t.Context(), busy) }()
+		synctest.Wait()
+		done := make(chan error)
+		go func() {
+			_, err := handlers.get(t.Context(), queued)
+			done <- err
+		}()
+		synctest.Wait()
+
+		time.Sleep(timeout - time.Second) // nearly all of the wait
+		close(busy.gate)
+		require.NoError(t, <-done)
+		require.Equal(t, timeout, <-queued.remaining, "the build starts with a full timeout")
+	})
+}
