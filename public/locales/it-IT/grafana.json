@@ -957,6 +957,9 @@
       },
       "delivered-to": "Consegnato a",
       "delivery-duration": "L'ultima consegna ha richiesto <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Non hai ancora punti di contatto"
       },
@@ -17423,11 +17426,17 @@
         "label-none": "Nessuno"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Modalità colore"
     },
     "name-graph-mode": "Modalità grafico",
+    "name-layout": "",
     "name-show-percent-change": "Mostra variazione percentuale",
+    "name-size": "",
     "name-text-alignment": "Allineamento testo",
     "name-text-mode": "Modalità testo",
     "name-wide-layout": "Layout ampio",
@@ -17461,6 +17470,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat.",

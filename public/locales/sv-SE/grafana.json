@@ -957,6 +957,9 @@
       },
       "delivered-to": "Levereras till",
       "delivery-duration": "Senaste leveransen tog <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Du har inga kontaktpunkter ännu"
       },
@@ -17423,11 +17426,17 @@
         "label-none": "Inget"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Färgläge"
     },
     "name-graph-mode": "Diagramläge",
+    "name-layout": "",
     "name-show-percent-change": "Visa procentuell förändring",
+    "name-size": "",
     "name-text-alignment": "Text justering",
     "name-text-mode": "Textläge",
     "name-wide-layout": "Bred layout",
@@ -17461,6 +17470,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat",

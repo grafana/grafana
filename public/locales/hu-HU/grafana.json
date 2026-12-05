@@ -957,6 +957,9 @@
       },
       "delivered-to": "Kézbesítve ide:",
       "delivery-duration": "Legutóbbi kézbesítés ideje: <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Még nincsenek kapcsolattartási pontjai"
       },
@@ -17423,11 +17426,17 @@
         "label-none": "Nincs"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Színezett mód"
     },
     "name-graph-mode": "Grafikonos mód",
+    "name-layout": "",
     "name-show-percent-change": "Változások százalékos arányának megjelenítése",
+    "name-size": "",
     "name-text-alignment": "Szöveg igazítása",
     "name-text-mode": "Szöveges mód",
     "name-wide-layout": "Széles elrendezés",
@@ -17461,6 +17470,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Statisztika",

@@ -952,6 +952,9 @@
       },
       "delivered-to": "配信先：",
       "delivery-duration": "最後の配信にかかった時間 <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "コンタクトポイントがまだありません"
       },
@@ -17266,11 +17269,17 @@
         "label-none": "なし"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "カラーモード"
     },
     "name-graph-mode": "グラフモード",
+    "name-layout": "",
     "name-show-percent-change": "変化率を表示",
+    "name-size": "",
     "name-text-alignment": "テキストの配置",
     "name-text-mode": "テキストモード",
     "name-wide-layout": "ワイドレイアウト",
@@ -17304,6 +17313,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "統計",
