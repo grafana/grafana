@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/dskit/services"
@@ -308,7 +309,16 @@ type cloudLoader struct {
 	singleTenantFallback *singleTenantFallback
 
 	shadowed atomic.Pointer[[]shadowedGroup]
+
+	// startedAt is when the loader was built; firstPollGrace counts from it.
+	startedAt time.Time
 }
+
+// firstPollGrace is how long, from startup, the loader waits for a source's
+// first successful poll before it serves without it. A source that is down
+// at startup must not hold the router out of its load balancer for good, and
+// its groups join once it answers.
+const firstPollGrace = 30 * time.Second
 
 // mergeStep changes the backends a load merged from every source, by group.
 type mergeStep func(backends map[string]Backend)
@@ -327,6 +337,7 @@ func newCloudLoader(aggregateTargets []*aggregateTarget,
 	l := &cloudLoader{
 		dirty:                make(chan struct{}, 1),
 		singleTenantFallback: singleTenantFallback,
+		startedAt:            time.Now(),
 	}
 	for _, target := range manifestsTargets {
 		if target != nil {
@@ -382,12 +393,22 @@ func (l *cloudLoader) Notify(ctx context.Context) (<-chan struct{}, error) {
 var errFirstPollPending = errors.New("router: waiting for the first poll of")
 
 func (l *cloudLoader) Load(ctx context.Context) ([]Backend, error) {
-	// Until every source has polled once, the snapshots of those that haven't
-	// are empty but not failed. Serving then would report ready with groups
-	// missing from discovery, so wait. A failed first poll ends the wait too.
+	// Until every source has polled successfully, the snapshots of those that
+	// haven't are empty. Serving then would report ready with their groups
+	// missing, and a pod that started while an operator restarted would send
+	// their requests to the single-tenant fallback. So wait for a first
+	// success, but not past firstPollGrace, and not for the fallback source:
+	// every other source overrides it, so it has nothing to wait for once its
+	// first poll has failed.
 	var pending []string
-	for _, status := range l.sourceStatuses() {
-		if status.Successes+status.Failures == 0 {
+	inGrace := time.Since(l.startedAt) < firstPollGrace
+	for _, source := range l.sources {
+		status := source.status.status(source.source)
+		switch {
+		case status.Successes > 0:
+		case source.fallback && status.Failures > 0:
+		case !inGrace:
+		default:
 			pending = append(pending, status.Source)
 		}
 	}

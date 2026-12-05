@@ -136,6 +136,8 @@ func (m *routerMetrics) forgetGroups(groups []string) {
 		m.breakerTransitions.DeletePartialMatch(match)
 		m.discoveryResults.DeletePartialMatch(match)
 		m.longRunning.DeletePartialMatch(match)
+		m.requests.DeletePartialMatch(match)
+		m.duration.DeletePartialMatch(match)
 	}
 }
 
@@ -271,6 +273,12 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 	// group's request, even when its first segment names a served group.
 	resultGroup := func() string {
 		if outcome.route == routeInvalid && metricGroup != "" {
+			return unknownGroupLabel
+		}
+		// A group retired while the request ran has had its series deleted
+		// (forgetGroups), and recording under its name would create them
+		// again, for good. The router swaps its routes before deleting.
+		if metricGroup != "" && metricGroup == group && !gr.KnownGroup(group) {
 			return unknownGroupLabel
 		}
 		return metricGroup
