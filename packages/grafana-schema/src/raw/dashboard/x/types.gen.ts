@@ -86,6 +86,10 @@ export interface AnnotationQuery {
    */
   datasource: DataSourceRef;
   /**
+   * Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.
+   */
+  description?: string;
+  /**
    * When enabled the annotation query is issued with every dashboard refresh
    */
   enable: boolean;

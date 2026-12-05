@@ -880,6 +880,13 @@ func schema_pkg_apis_dashboard_v2beta1_DashboardAnnotationQuerySpec(ref common.R
 							Format:  "",
 						},
 					},
+					"description": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 					"builtIn": {
 						SchemaProps: spec.SchemaProps{
 							Type:   []string{"boolean"},
@@ -6384,6 +6391,13 @@ func schema_pkg_apis_dashboard_v2beta1_NotebookAnnotationQuerySpec(ref common.Re
 							Default: "",
 							Type:    []string{"string"},
 							Format:  "",
+						},
+					},
+					"description": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"builtIn": {

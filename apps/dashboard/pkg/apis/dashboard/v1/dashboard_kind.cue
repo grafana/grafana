@@ -152,6 +152,9 @@ lineage: schemas: [{
 			// Name of annotation.
 			name: string
 
+			// Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.
+			description?: string
+
 			// Datasource where the annotations data is
 			datasource: #DataSourceRef
 

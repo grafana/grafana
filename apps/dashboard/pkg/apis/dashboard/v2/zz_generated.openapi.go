@@ -808,6 +808,13 @@ func schema_pkg_apis_dashboard_v2_DashboardAnnotationQuerySpec(ref common.Refere
 							Format:  "",
 						},
 					},
+					"description": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 					"builtIn": {
 						SchemaProps: spec.SchemaProps{
 							Type:   []string{"boolean"},
