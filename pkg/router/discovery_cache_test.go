@@ -308,7 +308,7 @@ func TestAggregatedDiscoveryDoesNotWaitForAHungBackend(t *testing.T) {
 
 		// The fetch is still stuck and past its deadline. Later requests neither
 		// wait on it nor join it, so they don't pile up on the stuck call.
-		_, overdue := router.discoveryCache.fetchDeadline(hungGroup + "\x00" + "1")
+		_, overdue, _ := router.discoveryCache.fetchDeadline(hungGroup + "\x00" + "1")
 		require.True(t, overdue)
 		start = time.Now()
 		for range 100 {
@@ -357,4 +357,38 @@ func TestIncompleteFetchKeepsTheResourcesItRead(t *testing.T) {
 	require.Len(t, versions["v1"].Resources, 1, "the resources the fetch did read are served")
 	require.Equal(t, "things", versions["v1"].Resources[0].Resource)
 	require.Equal(t, apidiscoveryv2.DiscoveryFreshnessStale, versions["v2"].Freshness)
+}
+
+// A caller that registers a fetch deadline just as the previous fetch for the
+// same key is ending joins that call, so its own function never runs. The
+// deadline it registered must not stay behind, or the group would count as
+// overdue once it passed.
+func TestDiscoveryDeadlineIsClearedWhenACallerJoinsAFinishingFetch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const group = "joined.ext.grafana.app"
+		router := NewGrafanaRouter(staticLoader{backends: []Backend{
+			&fakeBackend{group: metav1.APIGroup{Name: group, Versions: []metav1.GroupVersionForDiscovery{{GroupVersion: group + "/v1", Version: "v1"}}}, key: "1", handler: &countingDiscoveryBackend{group: group}},
+		}}, nil)
+		require.NoError(t, router.reconcile(t.Context()))
+
+		// An earlier fetch for the key is still in singleflight's map, and has
+		// already dropped its own deadline.
+		finish := make(chan struct{})
+		router.discoveryCache.fetches.DoChan(group+"\x00"+"1", func() (any, error) {
+			<-finish
+			return fetchedDiscovery{}, nil
+		})
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			aggregatedDiscovery(t, router)
+		}()
+		synctest.Wait()
+		close(finish)
+		<-done
+
+		require.Zero(t, router.discoveryCache.overdue())
+		_, _, created := router.discoveryCache.fetchDeadline(group + "\x00" + "1")
+		require.True(t, created, "the joined caller's deadline entry was cleared")
+	})
 }

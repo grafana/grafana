@@ -338,7 +338,7 @@ func (r *GrafanaRouter) loadGroup(ctx context.Context, group string, b Backend) 
 		}
 		r.loadFailures[group] = failure
 	}
-	failure.backoff.OnFailure(now)
+	failure.backoff.OnFailure(time.Now()) // after the load, which may have been slow
 	failure.failures++
 	failure.err = fmt.Errorf("router: backend load failed for group %q, keeping current route: %w", group, err)
 	return nil, failure.err

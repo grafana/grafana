@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -66,19 +67,20 @@ func (c *discoveryCache) store(group, key string, d apidiscoveryv2.APIGroupDisco
 }
 
 // fetchDeadline returns the deadline of the fetch for key, starting one if
-// none is in progress.
-func (c *discoveryCache) fetchDeadline(key string) (deadline time.Time, overdue bool) {
+// none is in progress; created reports that it did. The caller that created
+// it owns the entry until the fetch's function deletes it with fetchDone.
+func (c *discoveryCache) fetchDeadline(key string) (deadline time.Time, overdue, created bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if deadline, ok := c.deadlines[key]; ok {
-		return deadline, !time.Now().Before(deadline)
+		return deadline, !time.Now().Before(deadline), false
 	}
 	if c.deadlines == nil {
 		c.deadlines = map[string]time.Time{}
 	}
 	deadline = time.Now().Add(discoveryFetchTimeout)
 	c.deadlines[key] = deadline
-	return deadline, false
+	return deadline, false, true
 }
 
 // overdue counts the fetches still running past their deadline.
@@ -127,14 +129,16 @@ func (r *GrafanaRouter) groupDiscovery(req *http.Request, name string, entry ser
 		return d
 	}
 	key := name + "\x00" + entry.key
-	deadline, overdue := c.fetchDeadline(key)
+	deadline, overdue, created := c.fetchDeadline(key)
 	if overdue {
 		// The fetch is still running past its deadline. Don't join it: each
 		// caller that joins holds a result channel until the fetch returns,
 		// which for a stuck backend is never.
 		return r.missedDiscovery(name, entry)
 	}
+	var ran atomic.Bool
 	results := c.fetches.DoChan(key, func() (any, error) {
+		ran.Store(true)
 		defer c.fetchDone(key)
 		// Shared by concurrent callers, so one caller leaving must not cancel it.
 		ctx, cancel := context.WithDeadlineCause(context.WithoutCancel(req.Context()), deadline, errRouterDeadline)
@@ -153,6 +157,13 @@ func (r *GrafanaRouter) groupDiscovery(req *http.Request, name string, entry ser
 	defer timer.Stop()
 	select {
 	case result := <-results:
+		if created && !ran.Load() {
+			// This caller registered the deadline just after the previous fetch
+			// finished, and joined its call as it was ending, so no fetch will
+			// ever delete the entry. Left alone, it would mark the group
+			// overdue for good.
+			c.fetchDone(key)
+		}
 		fetched := result.Val.(fetchedDiscovery)
 		if fetched.complete {
 			r.observeDiscovery(name, discoveryFetched)

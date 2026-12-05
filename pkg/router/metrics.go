@@ -294,10 +294,15 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 
 	m.inFlight.Inc()
 	defer m.inFlight.Dec()
+	// Deferred, because ReverseProxy panics with http.ErrAbortHandler when a
+	// body copy fails after the headers went out (a client that left, or a
+	// backend that died mid-body). Those requests must still be counted.
+	defer func() {
+		duration := time.Since(start)
+		m.duration.WithLabelValues(resultGroup(), verb, route()).Observe(duration.Seconds())
+		finish(duration)
+	}()
 	handle(rec.writer(), req)
-	duration := time.Since(start)
-	m.duration.WithLabelValues(resultGroup(), verb, route()).Observe(duration.Seconds())
-	finish(duration)
 }
 
 // metricVerbs are the verb label's values: the Kubernetes verbs, plus the

@@ -240,7 +240,7 @@ func (r *GrafanaRouter) serveManifestList(w http.ResponseWriter, req *http.Reque
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("ETag", etag)
-	if req.Header.Get("If-None-Match") == etag {
+	if etagMatches(req, etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
