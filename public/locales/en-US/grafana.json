@@ -7717,7 +7717,8 @@
       },
       "text": {
         "edit-panel": "Edit panel",
-        "view-panel": "View panel"
+        "view-panel": "View panel",
+        "view-panel-with-title": "View panel {{title}}"
       },
       "title": {
         "dashboard": "Dashboard",

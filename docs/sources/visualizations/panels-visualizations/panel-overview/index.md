@@ -112,6 +112,8 @@ The available actions depend on the dashboard mode:
 
 <!-- prettier-ignore-end -->
 
+When you expand a panel, the browser tab title includes the panel name.
+
 Keep the following actions tooltip behavior in mind:
 
 - **Untitled panels**: In untitled panels, because there's no header in which to display panel information, the tooltip also displays the panel description, links, and alert state. In edit mode, it also displays the drag handle that you use to move the panel.

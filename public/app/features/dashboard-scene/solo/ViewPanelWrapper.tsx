@@ -17,10 +17,24 @@ import { hasViewPanelPaneContent, ViewPanelSidePane } from './ViewPanelSidePane'
 
 export const VIEW_PANEL_PANE_CLOSED_KEY = 'grafana.dashboard.sidebar.viewPanelPane.closed';
 
-export function ViewPanelWrapper({ panel, showControlsPane }: { panel: VizPanel; showControlsPane?: boolean }) {
+export function ViewPanelWrapper({
+  panel,
+  showControlsPane,
+  onTitleChange,
+}: {
+  panel: VizPanel;
+  showControlsPane?: boolean;
+  onTitleChange?: (title?: string) => void;
+}) {
   const viewPanelPane = useFlagGrafanaViewPanelPane();
   const isActionsPopoverEnabled = useFlagGrafanaPanelActionsPopover();
-  const { $data } = useSceneObjectState(panel, { shouldActivateOrKeepAlive: true });
+  const { $data, title } = useSceneObjectState(panel, { shouldActivateOrKeepAlive: true });
+  const panelTitle = onTitleChange && title ? panel.interpolate(title, undefined, 'text').trim() : undefined;
+  useEffect(() => {
+    onTitleChange?.(panelTitle);
+    return () => onTitleChange?.(undefined);
+  }, [onTitleChange, panelTitle]);
+
   // Where the actions popover is shown, the pane no longer holds a "Back to dashboard" button, so it is only opened
   // when the panel plugin has controls to show in it.
   const hasPaneContent = !isActionsPopoverEnabled || !hasPanelActionsPopover(panel) || hasViewPanelPaneContent(panel);
