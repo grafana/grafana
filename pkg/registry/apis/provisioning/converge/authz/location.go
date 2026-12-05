@@ -18,7 +18,8 @@ var ErrFolderConflict = errors.New("folder does not match its directory")
 type MissingFolder struct {
 	// Dir is the directory, with a trailing slash.
 	Dir string
-	// UID is the UID the resolver computes for Dir.
+	// UID is the UID the resolver computes for Dir. The write may give the new
+	// folder another one.
 	UID string
 	// To is the location of the parent directory, where the folder is created.
 	To Location

@@ -270,6 +270,18 @@ func TestResolvePathMissingFolders(t *testing.T) {
 		require.Equal(t, []authz.MissingFolder{{Dir: "team/new/", UID: "stable-new", To: observedAt(teamUID)}}, missing)
 	})
 
+	t.Run("directory on the branch without _folder.json that is not synced yet", func(t *testing.T) {
+		tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
+		tt.synced(t, teamUID, "team/")
+
+		loc, missing, err := tt.resolve(t, "team/new/dash.json")
+		require.NoError(t, err)
+		require.Equal(t, inMissingFolder(teamUID), loc)
+		require.Equal(t, []authz.MissingFolder{{Dir: "team/new/", UID: newUID, To: observedAt(teamUID)}}, missing)
+		require.Equal(t, 1, tt.repo.reads["team/new/_folder.json"])
+		require.Equal(t, 1, tt.folders.gets[newUID])
+	})
+
 	t.Run("top-level directory of a folder repository", func(t *testing.T) {
 		tt := newResolverTest(t, provisioning.SyncTargetTypeFolder)
 		tt.synced(t, locationRepo, "")
