@@ -17739,6 +17739,13 @@
     "placeholder-frozen-columns": "none",
     "placeholder-max-height": "none",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "Cell type",
+      "columns": "Columns",
+      "footer": "Footer",
+      "footer-none": "None",
+      "table": "Table"
+    },
     "tooltip-placement-options": {
       "label-auto": "Auto",
       "label-bottom": "Bottom",
