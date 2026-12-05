@@ -87,6 +87,7 @@ function formatTraceId(traceId: string): string {
 
 export type TracePageHeaderProps = {
   trace: Trace | null;
+  sourceTrace?: Trace | null;
   data: DataFrame;
   app: CoreApp | string;
   timeZone: TimeZone;
@@ -107,11 +108,15 @@ export type TracePageHeaderProps = {
   hideHeaderDetails?: boolean;
   /** Trace-level related-logs link (no span id filter). */
   logsLinkModel?: LinkModel;
+  clockSkewAdjustmentEnabled?: boolean;
+  clockSkewAdjustmentAvailable?: boolean;
+  onClockSkewAdjustmentChange?: (enabled: boolean) => void;
 };
 
 export const TracePageHeader = memo((props: TracePageHeaderProps) => {
   const {
     trace,
+    sourceTrace = trace,
     data,
     app,
     timeZone,
@@ -130,6 +135,9 @@ export const TracePageHeader = memo((props: TracePageHeaderProps) => {
     viewRange,
     hideHeaderDetails = false,
     logsLinkModel,
+    clockSkewAdjustmentEnabled = false,
+    clockSkewAdjustmentAvailable = false,
+    onClockSkewAdjustmentChange,
   } = props;
 
   const styles = useStyles2(getStyles);
@@ -173,9 +181,9 @@ export const TracePageHeader = memo((props: TracePageHeaderProps) => {
   const controller = useTraceAdHocFiltersController(trace, search, setSearch);
 
   // Build context for plugin extensions if trace is available
-  const traceContext: TraceViewPluginExtensionContext | undefined = trace
+  const traceContext: TraceViewPluginExtensionContext | undefined = sourceTrace
     ? {
-        ...trace,
+        ...sourceTrace,
         datasource: {
           name: datasourceName,
           uid: datasourceUid,
@@ -523,6 +531,9 @@ export const TracePageHeader = memo((props: TracePageHeaderProps) => {
                 setFocusedSpanIdForSearch={setFocusedSpanIdForSearch}
                 datasourceType={datasourceType}
                 showSpanFilters={showSpanFilters}
+                clockSkewAdjustmentAvailable={clockSkewAdjustmentAvailable}
+                clockSkewAdjustmentEnabled={clockSkewAdjustmentEnabled}
+                onClockSkewAdjustmentChange={onClockSkewAdjustmentChange}
               />
             </div>
           )}

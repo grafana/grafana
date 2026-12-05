@@ -5,13 +5,15 @@ import { getDataSourceInstance } from '@grafana/runtime';
 
 import { TracesPanel } from './TracesPanel';
 
+const mockTraceView = jest.fn((_props: unknown) => <div data-testid="trace-view" />);
+
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   getDataSourceInstance: jest.fn(),
 }));
 
 jest.mock('app/features/explore/TraceView/TraceView', () => ({
-  TraceView: () => <div data-testid="trace-view" />,
+  TraceView: (props: unknown) => mockTraceView(props),
 }));
 
 jest.mock('app/features/explore/TraceView/utils/transform', () => ({
@@ -100,5 +102,28 @@ describe('TracesPanel', () => {
     await screen.findByTestId('trace-view');
 
     expect(mockGetDataSourceInstance).not.toHaveBeenCalled();
+  });
+
+  it('passes the configured clock-skew display option to Trace View', async () => {
+    const props = {
+      data: {
+        series: [{ fields: [], length: 0 }],
+        state: LoadingState.Done,
+        timeRange: { from: 0, to: 1 },
+      },
+      options: {
+        clockSkewAdjustmentEnabled: true,
+      },
+      replaceVariables: (v: string) => v,
+    } as unknown as PanelProps;
+
+    render(<TracesPanel {...props} />);
+    await screen.findByTestId('trace-view');
+
+    expect(mockTraceView).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clockSkewAdjustmentEnabled: true,
+      })
+    );
   });
 });

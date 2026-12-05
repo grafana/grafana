@@ -9787,14 +9787,17 @@
       "tooltip-critical-path": "A segment on the <1>critical path</1> of the overall trace / request / workflow."
     },
     "span-bar-row": {
+      "clock-skew-aria": "Causal display time corrected",
       "summary-count-aria_one": "{{count}} aggregated span",
       "summary-count-aria_other": "{{count}} aggregated spans",
-      "tooltip-adaptive-traces-restored": "Recovered by Adaptive Traces."
+      "tooltip-adaptive-traces-restored": "Recovered by Adaptive Traces.",
+      "tooltip-clock-skew": "Best-effort display correction: {{delta}}. Source timestamps are unchanged."
     },
     "span-detail": {
       "attribute-category": {
         "other": "Other"
       },
+      "clock-skew": "Causal correction:",
       "label": {
         "kind": "Kind:",
         "library-name": "Library Name:",
@@ -9899,6 +9902,7 @@
       "split-widen": "Widen pane"
     },
     "trace-page-header": {
+      "adjust-clock-skew": "Adjust clock skew",
       "aria-label-share-dropdown": "Open share and feedback menu",
       "copy-trace-id": "Copy trace ID {{id}}",
       "critical-path": "Critical path",
@@ -18214,7 +18218,10 @@
       "textSearchDescription": "Search for text in the trace",
       "textSearchLabel": "Text search"
     },
+    "category-display": "Display",
     "category-span-filters": "Span filters",
+    "description-adjust-clock-skew": "Best-effort display correction from trace relationships. Exported and linked timestamps remain unchanged.",
+    "name-adjust-clock-skew": "Adjust causal clock skew",
     "name-critical-path-only": "Select critical path",
     "name-filters": "Filters",
     "name-show-matches-only": "Show matches only",

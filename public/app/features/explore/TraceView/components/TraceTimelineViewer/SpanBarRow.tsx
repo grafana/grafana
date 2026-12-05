@@ -23,6 +23,7 @@ import { DURATION, NONE, TAG } from '@grafana/o11y-ds-frontend';
 import { Icon, stylesFactory, Tooltip, useStyles2, useTheme2 } from '@grafana/ui';
 
 import { SpanErrorIcon } from '../common/SpanErrorIcon';
+import { formatClockSkewAdjustment } from '../model/adjust-clock-skew';
 import { type SpanBarOptions } from '../settings/SpanBarSettings';
 import type TNil from '../types/TNil';
 import { SpanLinkType, type SpanLinkFunc } from '../types/links';
@@ -309,6 +310,13 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
       '&:hover': {
         color: theme.colors.text.primary,
       },
+    }),
+    clockSkewIconWrap: css({
+      alignItems: 'center',
+      color: theme.colors.warning.text,
+      display: 'inline-flex',
+      flexShrink: 0,
+      padding: '4px',
     }),
     rpcColorMarker: css({
       label: 'rpcColorMarker',
@@ -662,6 +670,24 @@ export const SpanBarRow = memo((props: SpanBarRowProps) => {
                 data-testid="SpanBarRow-adaptiveTracesRestored"
               >
                 <Icon name="info-circle" />
+              </span>
+            </Tooltip>
+          )}
+          {span.clockSkew && (
+            <Tooltip
+              placement="top"
+              content={t(
+                'explore.span-bar-row.tooltip-clock-skew',
+                'Best-effort display correction: {{delta}}. Source timestamps are unchanged.',
+                { delta: formatClockSkewAdjustment(span.clockSkew.adjustment) }
+              )}
+            >
+              <span
+                className={cx(styles.clockSkewIconWrap, 'icon-wrapper')}
+                data-testid="SpanBarRow-clockSkew"
+                aria-label={t('explore.span-bar-row.clock-skew-aria', 'Causal display time corrected')}
+              >
+                <Icon name="clock-nine" />
               </span>
             </Tooltip>
           )}
