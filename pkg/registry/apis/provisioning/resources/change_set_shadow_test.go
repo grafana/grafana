@@ -3,12 +3,15 @@ package resources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -16,6 +19,7 @@ import (
 	authlib "github.com/grafana/authlib/types"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/converge/authz"
 )
@@ -110,6 +114,13 @@ func (f staticSource) changeSet(context.Context, changeSetRequest) (authz.Change
 	return f.cs, nil
 }
 
+// errorSource fails every request with err.
+type errorSource struct{ err error }
+
+func (f errorSource) changeSet(context.Context, changeSetRequest) (authz.ChangeSet, error) {
+	return authz.ChangeSet{}, f.err
+}
+
 // staticDecider allows the changes in allowed.
 type staticDecider struct{ allowed map[string]bool }
 
@@ -163,6 +174,15 @@ func (tt *shadowTest) errors(op ChangeSetOperation, reason string) float64 {
 	return testutil.ToFloat64(tt.metrics.errors.WithLabelValues(string(op), reason))
 }
 
+// durations returns the number and the sum of the recorded evaluation
+// durations of op.
+func durations(t *testing.T, metrics *ChangeSetShadowMetrics, op ChangeSetOperation) (uint64, float64) {
+	t.Helper()
+	m := &dto.Metric{}
+	require.NoError(t, metrics.duration.WithLabelValues(string(op)).(prometheus.Metric).Write(m))
+	return m.GetHistogram().GetSampleCount(), m.GetHistogram().GetSampleSum()
+}
+
 const otherFolder = "team/other/"
 
 // checkCreateFolder starts the change set of a folder create through
@@ -181,8 +201,28 @@ func TestChangeSetShadow_Compare(t *testing.T) {
 		tt := newShadowTest(t, true)
 		require.NoError(t, checkCreateFolder(callerContext(t), tt.shadow(time.Second).Authorizer(folderAuthorizer{})))
 		require.Equal(t, 1.0, tt.decisions(ChangeSetCreateFolder, "allowed", "allowed"))
-		require.Equal(t, 1, testutil.CollectAndCount(tt.metrics.duration))
+		count, _ := durations(t, tt.metrics, ChangeSetCreateFolder)
+		require.Equal(t, uint64(1), count)
 		require.Equal(t, 1, testutil.CollectAndCount(tt.metrics.wait))
+	})
+
+	t.Run("a folder conflict is a denied decision", func(t *testing.T) {
+		metrics := NewChangeSetShadowMetrics(nil)
+		source := errorSource{err: fmt.Errorf("%w: %q", authz.ErrFolderConflict, "team/")}
+		authorizer := NewChangeSetShadow(staticDecider{}, source, metrics, time.Second).Authorizer(folderAuthorizer{})
+		require.NoError(t, checkCreateFolder(callerContext(t), authorizer))
+		require.Equal(t, 1.0, testutil.ToFloat64(metrics.decisions.WithLabelValues(string(ChangeSetCreateFolder), "allowed", "denied")))
+		require.Equal(t, 0, testutil.CollectAndCount(metrics.errors))
+	})
+
+	t.Run("a request with only an AuthInfo is decided", func(t *testing.T) {
+		tt := newShadowTest(t, true)
+		ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{Type: authlib.TypeAccessPolicy, UserUID: "token", Namespace: "default"})
+		_, err := identity.GetRequester(ctx)
+		require.Error(t, err, "the context has no Requester")
+		require.NoError(t, checkCreateFolder(ctx, tt.shadow(time.Second).Authorizer(folderAuthorizer{})))
+		require.Equal(t, 1.0, tt.decisions(ChangeSetCreateFolder, "allowed", "allowed"))
+		require.Equal(t, 0, testutil.CollectAndCount(tt.metrics.errors))
 	})
 
 	t.Run("one denied change denies the change set", func(t *testing.T) {
@@ -279,6 +319,30 @@ func TestChangeSetShadow_Errors(t *testing.T) {
 		})
 	})
 
+	t.Run("an evaluation that reaches its timeout records its duration", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			tt := newShadowTest(t, true)
+			tt.client.block = true
+			require.NoError(t, checkCreateFolder(callerContext(t), tt.shadow(2*time.Second).Authorizer(folderAuthorizer{})))
+			synctest.Wait()
+			count, sum := durations(t, tt.metrics, ChangeSetCreateFolder)
+			require.Equal(t, uint64(1), count)
+			require.Equal(t, 2.0, sum)
+		})
+	})
+
+	t.Run("an evaluation that the request stops records no duration", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			tt := newShadowTest(t, true)
+			tt.client.block = true
+			failure := errors.New("unavailable")
+			require.Same(t, failure, checkCreateFolder(callerContext(t), tt.shadow(time.Minute).Authorizer(folderAuthorizer{err: failure})))
+			synctest.Wait()
+			count, _ := durations(t, tt.metrics, ChangeSetCreateFolder)
+			require.Zero(t, count)
+		})
+	})
+
 	t.Run("a panic is counted", func(t *testing.T) {
 		tt := newShadowTest(t, true)
 		authorizer := NewChangeSetShadow(authz.NewAuthorizer(tt.client, nil), panickingSource{}, tt.metrics, time.Second).Authorizer(folderAuthorizer{})
@@ -286,7 +350,7 @@ func TestChangeSetShadow_Errors(t *testing.T) {
 		require.Equal(t, 1.0, tt.errors(ChangeSetCreateFolder, "error"))
 	})
 
-	t.Run("a request without a requester is counted", func(t *testing.T) {
+	t.Run("a request without auth info is counted", func(t *testing.T) {
 		tt := newShadowTest(t, true)
 		require.NoError(t, checkCreateFolder(t.Context(), tt.shadow(time.Second).Authorizer(folderAuthorizer{})))
 		require.Equal(t, 1.0, tt.errors(ChangeSetCreateFolder, "error"))
