@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -88,7 +89,9 @@ func TestGoldenRuleFingerprint(t *testing.T) {
 		want string
 	}{
 		{"alerting rule", goldenAlertRule, "314d5f67d13e21f8"},
-		{"recording rule", goldenRecordingRule, "c25f2dd966ff2bc8"},
+		// Recording rules have their own fingerprint, without the alerting-only fields. It was c25f2dd966ff2bc8
+		// when both kinds hashed the same fields.
+		{"recording rule", goldenRecordingRule, "5cbcacb0ecf7cc34"},
 		{"paused rule", func() *models.AlertRule {
 			r := goldenAlertRule()
 			r.IsPaused = true
@@ -175,39 +178,32 @@ func TestGoldenRuleFingerprint(t *testing.T) {
 func TestGoldenJitterOffsets(t *testing.T) {
 	const baseInterval = 10 * time.Second
 
-	// NOTE: the by-group and by-rule values are expected to change only in the final jitter commit of
-	// "scheduler on the engine type", which hashes the evaluation unit key. Any other change is a regression.
-	// Offsets are in ticks of baseInterval. JitterNever is always 0, so it is asserted separately.
+	// Jitter hashes the evaluation unit key, so JitterByGroup and JitterByRule give the same offset. Offsets are
+	// in ticks of baseInterval. JitterNever is always 0, so it is asserted separately. Before the jitter by
+	// evaluation unit commit, they hashed the group (by group) or the group and rule UID (by rule).
 	cases := []struct {
-		orgID           int64
-		group           string
+		unit            rule.EvalUnitKey
 		intervalSeconds int64
-		byGroup, byRule int64
+		offset          int64
 	}{
-		{1, "group-a", 10, 0, 0},
-		{1, "group-a", 60, 5, 0},
-		{1, "group-a", 300, 23, 25},
-		{1, "group-b", 10, 0, 0},
-		{1, "group-b", 60, 0, 2},
-		{1, "group-b", 300, 0, 27},
-		{2, "group-a", 10, 0, 0},
-		{2, "group-a", 60, 0, 5},
-		{2, "group-a", 300, 18, 26},
-		{2, "group-b", 10, 0, 0},
-		{2, "group-b", 60, 3, 1},
-		{2, "group-b", 300, 3, 18},
+		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitRule, ID: "jitter-a"}, 10, 0},
+		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitRule, ID: "jitter-a"}, 60, 2},
+		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitRule, ID: "jitter-a"}, 300, 14},
+		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitRule, ID: "jitter-b"}, 60, 5},
+		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitRule, ID: "jitter-b"}, 300, 17},
+		{rule.EvalUnitKey{OrgID: 2, Kind: rule.UnitRule, ID: "jitter-a"}, 60, 5},
+		{rule.EvalUnitKey{OrgID: 2, Kind: rule.UnitRule, ID: "jitter-a"}, 300, 11},
+		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitSequence, ID: "jitter-a"}, 60, 1},
+		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitSequence, ID: "jitter-a"}, 300, 19},
+		{rule.EvalUnitKey{OrgID: 1, Kind: rule.UnitSequence, ID: "golden-seq"}, 120, 6},
 	}
 
 	for _, c := range cases {
-		t.Run(fmt.Sprintf("org%d/%s/%ds", c.orgID, c.group, c.intervalSeconds), func(t *testing.T) {
-			r := goldenAlertRule()
-			r.OrgID = c.orgID
-			r.RuleGroup = c.group
-			r.UID = fmt.Sprintf("jitter-%s-%d", c.group, c.intervalSeconds)
-			r.IntervalSeconds = c.intervalSeconds
-			require.Equal(t, int64(0), jitterOffsetInTicks(r, baseInterval, JitterNever))
-			require.Equal(t, c.byGroup, jitterOffsetInTicks(r, baseInterval, JitterByGroup))
-			require.Equal(t, c.byRule, jitterOffsetInTicks(r, baseInterval, JitterByRule))
+		t.Run(fmt.Sprintf("%s/%ds", c.unit, c.intervalSeconds), func(t *testing.T) {
+			interval := time.Duration(c.intervalSeconds) * time.Second
+			require.Equal(t, int64(0), jitterOffsetInTicks(c.unit, interval, baseInterval, JitterNever))
+			require.Equal(t, c.offset, jitterOffsetInTicks(c.unit, interval, baseInterval, JitterByGroup))
+			require.Equal(t, c.offset, jitterOffsetInTicks(c.unit, interval, baseInterval, JitterByRule))
 		})
 	}
 }
@@ -232,12 +228,18 @@ func goldenSequencePlan(sch *schedule, items []readyToRunItem) []string {
 	return plan
 }
 
-func goldenItems(rules []*models.AlertRule) []readyToRunItem {
-	items := make([]readyToRunItem, 0, len(rules))
-	for _, r := range rules {
+// goldenItems puts rules and sequences through the registry, as the fetcher does, and returns them as items
+// ready to run.
+func goldenItems(rules []*models.AlertRule, seqs []models.SchedulableRuleSequence) []readyToRunItem {
+	reg := &alertRulesRegistry{}
+	reg.set(rules, nil, seqs)
+	scheduled, _ := reg.scheduled()
+	items := make([]readyToRunItem, 0, len(scheduled))
+	for _, s := range scheduled {
 		items = append(items, readyToRunItem{
-			ruleRoutine: &fakeSequenceRule{UID: r.UID, Group: r.RuleGroup},
-			Evaluation:  Evaluation{rule: r, folderTitle: "Golden Folder"},
+			ruleRoutine: &fakeSequenceRule{UID: s.compat.UID, Group: s.compat.RuleGroup},
+			engine:      s.engine,
+			Evaluation:  Evaluation{rule: s.compat, folderTitle: "Golden Folder"},
 		})
 	}
 	return items
@@ -264,30 +266,26 @@ func TestGoldenSequencePlan(t *testing.T) {
 	inputs := []struct {
 		name  string
 		build func(t *testing.T) []*models.AlertRule
-		// byGroup and byRule are the plans under each jitter strategy.
+		seqs  []models.SchedulableRuleSequence
+		// byGroup is the plan under both jitter strategies. Sequences always evaluate in order since the jitter
+		// by evaluation unit commit; before it, JitterByRule evaluated every rule on its own.
 		byGroup []string
-		byRule  []string
 	}{
 		{
 			name: "rule sequence store membership",
 			build: func(t *testing.T) []*models.AlertRule {
-				rules := []*models.AlertRule{
+				return []*models.AlertRule{
 					goldenGroupRule("a2", "legacy-group", 1, 60),
 					goldenGroupRule("a1", "legacy-group", 2, 60),
 					goldenGroupRule("r1", "legacy-group", 3, 60),
 					goldenGroupRule("other", "legacy-group", 4, 60),
 				}
-				reg := &alertRulesRegistry{}
-				reg.set(rules, nil, []models.SchedulableRuleSequence{{
-					UID: "golden-seq", IntervalSeconds: 120,
-					RecordingRuleRefs: []string{"r1"}, AlertRuleRefs: []string{"a1", "a2"},
-				}})
-				got, _ := reg.all()
-				return got
 			},
-			byGroup: []string{"other @60s", "r1->a1->a2 @120s"},
-			byRule:  []string{"a1 @120s", "a2 @120s", "other @60s", "r1 @120s"},
-		},
+			seqs: []models.SchedulableRuleSequence{{
+				UID: "golden-seq", IntervalSeconds: 120,
+				RecordingRuleRefs: []string{"r1"}, AlertRuleRefs: []string{"a1", "a2"},
+			}},
+			byGroup: []string{"other @60s", "r1->a1->a2 @120s"}},
 		{
 			name: "sequence group names sent by the remote ruler api",
 			build: func(t *testing.T) []*models.AlertRule {
@@ -297,9 +295,7 @@ func TestGoldenSequencePlan(t *testing.T) {
 					goldenGroupRule("c2", seqGroup, 2, 120),
 				}
 			},
-			byGroup: []string{"c1->c2->c3 @120s"},
-			byRule:  []string{"c1 @120s", "c2 @120s", "c3 @120s"},
-		},
+			byGroup: []string{"c1->c2->c3 @120s"}},
 		{
 			name: "imported prometheus group",
 			build: func(t *testing.T) []*models.AlertRule {
@@ -309,9 +305,7 @@ func TestGoldenSequencePlan(t *testing.T) {
 					goldenImported(goldenGroupRule("p3", "prom-group", 3, 60)),
 				}
 			},
-			byGroup: []string{"p1->p2->p3 @60s"},
-			byRule:  []string{"p1 @60s", "p2 @60s", "p3 @60s"},
-		},
+			byGroup: []string{"p1->p2->p3 @60s"}},
 		{
 			name: "plain group that is not imported",
 			build: func(t *testing.T) []*models.AlertRule {
@@ -320,36 +314,29 @@ func TestGoldenSequencePlan(t *testing.T) {
 					goldenGroupRule("g2", "plain-group", 2, 60),
 				}
 			},
-			byGroup: []string{"g1 @60s", "g2 @60s"},
-			byRule:  []string{"g1 @60s", "g2 @60s"},
-		},
+			byGroup: []string{"g1 @60s", "g2 @60s"}},
 		{
 			name: "lone rule",
 			build: func(t *testing.T) []*models.AlertRule {
 				return []*models.AlertRule{goldenGroupRule("lone", "lone-group", 1, 60)}
 			},
-			byGroup: []string{"lone @60s"},
-			byRule:  []string{"lone @60s"},
-		},
+			byGroup: []string{"lone @60s"}},
 		{
-			name: "half converted imported group",
+			// Rules of a converted group that are outside its sequence are evaluated on their own. Before the
+			// scheduler used engine rules, h3 and h4 were still chained ("h3->h4 @60s").
+			name: "converted imported group",
 			build: func(t *testing.T) []*models.AlertRule {
-				rules := []*models.AlertRule{
+				return []*models.AlertRule{
 					goldenImported(goldenGroupRule("h1", "prom-group", 1, 60)),
 					goldenImported(goldenGroupRule("h2", "prom-group", 2, 60)),
 					goldenImported(goldenGroupRule("h3", "prom-group", 3, 60)),
 					goldenImported(goldenGroupRule("h4", "prom-group", 4, 60)),
 				}
-				reg := &alertRulesRegistry{}
-				reg.set(rules, nil, []models.SchedulableRuleSequence{{
-					UID: "golden-seq", IntervalSeconds: 120, AlertRuleRefs: []string{"h2", "h1"},
-				}})
-				got, _ := reg.all()
-				return got
 			},
-			byGroup: []string{"h2->h1 @120s", "h3->h4 @60s"},
-			byRule:  []string{"h1 @120s", "h2 @120s", "h3 @60s", "h4 @60s"},
-		},
+			seqs: []models.SchedulableRuleSequence{{
+				UID: "golden-seq", IntervalSeconds: 120, AlertRuleRefs: []string{"h2", "h1"},
+			}},
+			byGroup: []string{"h2->h1 @120s", "h3 @60s", "h4 @60s"}},
 	}
 
 	for _, in := range inputs {
@@ -357,14 +344,8 @@ func TestGoldenSequencePlan(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/%s", in.name, strategy), func(t *testing.T) {
 				sch := setupScheduler(t, newFakeRulesStore(), nil, nil, nil, nil, nil)
 				sch.jitterEvaluations = strategy
-				got := goldenSequencePlan(sch, goldenItems(in.build(t)))
-				want := in.byGroup
-				if strategy == JitterByRule {
-					// NOTE: the by rule plans are expected to change in the final ordering commit of
-					// "scheduler on the engine type", where sequences always evaluate in order.
-					want = in.byRule
-				}
-				require.Equal(t, want, got)
+				got := goldenSequencePlan(sch, goldenItems(in.build(t), in.seqs))
+				require.Equal(t, in.byGroup, got)
 			})
 		}
 	}

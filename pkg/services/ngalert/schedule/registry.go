@@ -12,6 +12,8 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -98,13 +100,36 @@ func (e *Evaluation) Fingerprint() fingerprint {
 	return ruleWithFolder{e.rule, e.folderTitle}.Fingerprint()
 }
 
+// scheduledRule is a rule as the scheduler runs it.
+type scheduledRule struct {
+	engine *rule.Rule
+	// compat is a copy of the fetched rule with the interval, and for members of a stored sequence the
+	// sequence group name and index, that the engine rule decided. The rule routines, state, history and
+	// metrics still read these fields from a models.AlertRule.
+	compat *models.AlertRule
+}
+
 type alertRulesRegistry struct {
 	ruleSequenceFingerprints map[string]uint64
-	rules                    map[models.AlertRuleKey]*models.AlertRule
-	folderTitles             map[models.FolderKey]string
+	// rules holds the compat rules, keyed like engines.
+	rules        map[models.AlertRuleKey]*models.AlertRule
+	engines      map[models.AlertRuleKey]*rule.Rule
+	folderTitles map[models.FolderKey]string
 	// minRuleInterval is the floor applied to every rule's interval in set.
 	minRuleInterval time.Duration
+	features        featuremgmt.FeatureToggles
 	mu              sync.RWMutex
+}
+
+// scheduled returns all rules in the registry with their engine rules.
+func (r *alertRulesRegistry) scheduled() ([]scheduledRule, map[models.FolderKey]string) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	result := make([]scheduledRule, 0, len(r.rules))
+	for key, compat := range r.rules {
+		result = append(result, scheduledRule{engine: r.engines[key], compat: compat})
+	}
+	return result, r.folderTitles
 }
 
 // all returns all rules in the registry.
@@ -124,28 +149,22 @@ func (r *alertRulesRegistry) get(k models.AlertRuleKey) *models.AlertRule {
 	return r.rules[k]
 }
 
-// set replaces all rules in the registry. Rules belonging to a sequence are
-// enriched with synthetic group names, sequential indices, and the sequence's
-// interval (no-op when sequences is empty). Intervals below minRuleInterval are
-// raised to it. Both happen before the rules are published, because readers
-// access the stored pointers without holding the lock. Returns the difference
-// between the previous and the new version of the registry.
+// set replaces all rules in the registry. It decodes them into engine rules, which work out sequence
+// membership and the effective interval, and keeps a compat copy of each. It never changes the given rules.
+// Returns the difference between the previous and the new version of the registry.
 func (r *alertRulesRegistry) set(rules []*models.AlertRule, folders map[models.FolderKey]string, ruleSequences []models.SchedulableRuleSequence) diff {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	models.EnrichRulesWithSequenceMembership(rules, ruleSequences)
-	minInterval := int64(r.minRuleInterval.Seconds())
-	for _, rule := range rules {
-		if rule.IntervalSeconds < minInterval {
-			rule.IntervalSeconds = minInterval
-		}
-	}
-	rulesMap := make(map[models.AlertRuleKey]*models.AlertRule)
-	for _, rule := range rules {
-		rulesMap[rule.GetKey()] = rule
+	engines := rule.Decode(rules, folders, ruleSequences, r.decodeOptions())
+	rulesMap := make(map[models.AlertRuleKey]*models.AlertRule, len(rules))
+	enginesMap := make(map[models.AlertRuleKey]*rule.Rule, len(rules))
+	for i, src := range rules {
+		rulesMap[src.GetKey()] = compatRule(src, engines[i])
+		enginesMap[src.GetKey()] = engines[i]
 	}
 	d := r.getDiff(rulesMap)
 	r.rules = rulesMap
+	r.engines = enginesMap
 	// return the map as is without copying because it is not mutated
 	r.folderTitles = folders
 	fingerprints := make(map[string]uint64, len(ruleSequences))
@@ -156,11 +175,38 @@ func (r *alertRulesRegistry) set(rules []*models.AlertRule, folders map[models.F
 	return d
 }
 
-// update inserts or replaces a rule in the registry.
-func (r *alertRulesRegistry) update(rule *models.AlertRule) {
+func (r *alertRulesRegistry) decodeOptions() rule.DecodeOptions {
+	return rule.DecodeOptions{Features: r.features, MinInterval: r.minRuleInterval}
+}
+
+// compatRule copies src with the interval the engine rule decided and, for members of a stored sequence,
+// the sequence group name and index. These are the values the scheduler wrote into the fetched rules before
+// it had engine rules.
+func compatRule(src *models.AlertRule, r *rule.Rule) *models.AlertRule {
+	c := *src
+	c.IntervalSeconds = int64(r.Interval() / time.Second)
+	if s := r.Sequence(); s != nil && s.Source == rule.SequenceFromStore {
+		if g, err := models.NewRuleSequenceGroup(s.ID); err == nil {
+			c.RuleGroup = g.String()
+			c.RuleGroupIndex = s.Index
+		}
+	}
+	return &c
+}
+
+// update inserts or replaces a rule in the registry, decoded on its own.
+func (r *alertRulesRegistry) update(src *models.AlertRule) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.rules[rule.GetKey()] = rule
+	engine := rule.Decode([]*models.AlertRule{src}, r.folderTitles, nil, r.decodeOptions())[0]
+	if r.rules == nil {
+		r.rules = map[models.AlertRuleKey]*models.AlertRule{}
+	}
+	if r.engines == nil {
+		r.engines = map[models.AlertRuleKey]*rule.Rule{}
+	}
+	r.rules[src.GetKey()] = compatRule(src, engine)
+	r.engines[src.GetKey()] = engine
 }
 
 // del removes pair that has specific key from alertRulesRegistry.
@@ -169,11 +215,12 @@ func (r *alertRulesRegistry) update(rule *models.AlertRule) {
 func (r *alertRulesRegistry) del(k models.AlertRuleKey) (*models.AlertRule, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	rule, ok := r.rules[k]
+	compat, ok := r.rules[k]
 	if ok {
 		delete(r.rules, k)
+		delete(r.engines, k)
 	}
-	return rule, ok
+	return compat, ok
 }
 
 func (r *alertRulesRegistry) isEmpty() bool {
@@ -251,7 +298,8 @@ type ruleWithFolder struct {
 }
 
 // Fingerprint calculates a fingerprint of the fields that determine the rule state (such as the state cache ID).
-// Changing any other field keeps the fingerprint, so the state of the rule is not reset.
+// Changing any other field keeps the fingerprint, so the state of the rule is not reset. Alerting and recording
+// rules hash different fields.
 func (r ruleWithFolder) Fingerprint() fingerprint {
 	rule := r.rule
 
@@ -302,14 +350,16 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 			writeString(lbls[name])
 		}
 	}
-	writeQuery := func() {
+	// writeQuery hashes the queries. thresholdCondition is the RefID of a condition whose threshold model is
+	// not hashed (see below), or empty to hash every model.
+	writeQuery := func(thresholdCondition string) {
 		// The order of queries is not important as they represent an expression tree.
 		// Therefore, the order of elements should not change the hash. Sort by RefID because it is the unique key.
 		var thresholdRef string
 		isThreshold := false
 		for i, q := range rule.Data {
 			keys[i] = q.RefID
-			if q.RefID == rule.Condition {
+			if thresholdCondition != "" && q.RefID == thresholdCondition {
 				cq := q
 				thresholdRef, isThreshold, _ = cq.ThresholdReferenceVar()
 			}
@@ -328,7 +378,7 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 					// through unchanged. So nothing about a threshold condition's own model can change the state
 					// cache ID, except which upstream query it reads from (its "expression" field), which is hashed
 					// instead of the model in that case.
-					if q.RefID == rule.Condition && isThreshold {
+					if isThreshold && q.RefID == thresholdCondition {
 						writeString(thresholdRef)
 					} else {
 						writeBytes(q.Model)
@@ -339,17 +389,34 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 		}
 	}
 
-	// fields that determine the rule state
 	writeString(rule.UID)
 	writeString(rule.Title)
 	writeString(rule.NamespaceUID)
 	writeString(r.folderTitle)
 	writeLabels(rule.Labels)
+
+	if rule.Record != nil {
+		// A recording rule has no alert state: what it writes is decided by its output and target. It has no
+		// condition, no-data or error mapping, panel link or notification settings. Its output is the value of
+		// the From node, so every query model counts, a threshold's included.
+		writeString(rule.Record.Metric)
+		writeString(rule.Record.From)
+		writeString(rule.Record.TargetDatasourceUID)
+		writeQuery("")
+		if rule.IsPaused {
+			writeInt(1)
+		} else {
+			writeInt(0)
+		}
+		return fingerprint(sum.Sum64())
+	}
+
+	// fields that determine the alert rule state
 	writeString(rule.Condition)
 	// they decide which cache IDs states get: the Error result adds labels and NoData/Error mapping changes how states are created
 	writeString(string(rule.NoDataState))
 	writeString(string(rule.ExecErrState))
-	writeQuery()
+	writeQuery(rule.Condition)
 	// They mirror the __dashboardUid__/__panelId__ rule annotations, which end up in state annotations
 	// and are reused from the cached state where rule annotations are not re-expanded (NoData/Error
 	// mapping, missing series, patch). A link change must reset the state to avoid stale links.
