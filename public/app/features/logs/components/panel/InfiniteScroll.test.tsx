@@ -1197,6 +1197,76 @@ describe('InfiniteScroll includeAdditionalLogs scroll handling', () => {
   });
 });
 
+describe('InfiniteScroll loadMoreDisabledMessage', () => {
+  const pageFrom = absoluteRange.from + 2 * SCROLLING_THRESHOLD;
+  const pageTo = absoluteRange.from + 50 * SCROLLING_THRESHOLD;
+
+  function ui(element: ReturnType<typeof getMockElement>['element'], loadMore: jest.Mock, message?: string) {
+    return (
+      <LogListContextProvider {...logListContextDefaultProps} loadMoreDisabledMessage={message}>
+        <InfiniteScroll
+          {...defaultProps}
+          sortOrder={LogsSortOrder.Ascending}
+          logs={createLogs(pageFrom, pageTo)}
+          scrollElement={element as unknown as HTMLDivElement}
+          loadMore={loadMore}
+          infiniteScrollMode="interval"
+        >
+          {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+            <VariableSizeList
+              height={100}
+              itemCount={itemCount}
+              itemData={itemData}
+              itemSize={() => virtualization.getLineHeight()}
+              itemKey={getItemKey}
+              layout="vertical"
+              onItemsRendered={onItemsRendered}
+              style={{ overflow: 'scroll' }}
+              width="100%"
+            >
+              {Log}
+            </VariableSizeList>
+          )}
+        </InfiniteScroll>
+      </LogListContextProvider>
+    );
+  }
+
+  function scrollToBottom(
+    element: ReturnType<typeof getMockElement>['element'],
+    events: ReturnType<typeof getMockElement>['events'],
+    timeStamp: number
+  ) {
+    for (const [position, offset] of [
+      [59, 0],
+      [60, 600],
+    ]) {
+      element.scrollTop = position;
+      act(() => {
+        const event = new Event('scroll');
+        jest.spyOn(event, 'timeStamp', 'get').mockReturnValue(timeStamp + offset);
+        events['scroll'](event);
+      });
+    }
+  }
+
+  test('replaces the load-more prompt and blocks loading more while set, loading again once it clears', async () => {
+    const loadMoreMock = jest.fn();
+    const { element, events } = getMockElement(50);
+    const { rerender } = render(ui(element, loadMoreMock, 'Including additional logs'));
+
+    expect(await screen.findByText('Including additional logs')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Including additional logs' })).not.toBeInTheDocument();
+    scrollToBottom(element, events, 1);
+    expect(loadMoreMock).not.toHaveBeenCalled();
+
+    rerender(ui(element, loadMoreMock));
+    expect(await screen.findByRole('button', { name: 'Scroll to load more' })).toBeInTheDocument();
+    scrollToBottom(element, events, 2000);
+    expect(loadMoreMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 function createLogs(from: number, to: number) {
   const rows = [
     createLogLine({ entry: 'log line 1', uid: 'log-1' }),

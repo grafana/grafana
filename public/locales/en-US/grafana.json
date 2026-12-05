@@ -9493,6 +9493,7 @@
       "stop-scan": "Stop scan"
     },
     "logs-container": {
+      "including-additional-logs": "Including additional logs...",
       "label-logs": "Logs"
     },
     "logs-feedback": {

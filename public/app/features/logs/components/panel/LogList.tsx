@@ -2,7 +2,16 @@ import { css } from '@emotion/css';
 import { useBooleanFlagValue } from '@openfeature/react-sdk';
 import { debounce } from 'lodash';
 import { type Grammar } from 'prismjs';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { type Align, VariableSizeList } from 'react-window';
 
 import {
@@ -77,6 +86,8 @@ export interface Props {
   isLabelFilterActive?: (key: string, value: string, refId?: string) => Promise<boolean>;
   loadingState?: LoadingState;
   loadMore?: LoadMoreLogsType;
+  /** When set, loading more is disabled and this replaces the "Scroll to load more" message. */
+  loadMoreDisabledMessage?: ReactNode;
   logLineMenuCustomItems?: LogLineMenuCustomItem[];
   logOptionsStorageKey?: string;
   logs: LogRowModel[];
@@ -163,6 +174,7 @@ export const LogList = ({
   isLabelFilterActive,
   loadingState,
   loadMore,
+  loadMoreDisabledMessage,
   logLineMenuCustomItems,
   logs,
   logsMeta,
@@ -212,6 +224,7 @@ export const LogList = ({
       getRowContextQuery={getRowContextQuery}
       isCustomGrammar={grammar !== undefined}
       isLabelFilterActive={isLabelFilterActive}
+      loadMoreDisabledMessage={loadMoreDisabledMessage}
       logs={logs}
       logsMeta={logsMeta}
       logLineMenuCustomItems={logLineMenuCustomItems}
