@@ -33,6 +33,7 @@ import { alertRuleApi } from '../api/alertRuleApi';
 import { featureDiscoveryApi } from '../api/featureDiscoveryApi';
 import { AlertingPageWrapper } from '../components/AlertingPageWrapper';
 import { EvaluationGroupQuickPick } from '../components/rule-editor/EvaluationGroupQuickPick';
+import { RuleQualityRejectionAlert } from '../components/rule-editor/RuleQualityRejection';
 import { useDeleteRuleGroup } from '../hooks/ruleGroup/useDeleteRuleGroup';
 import { type UpdateGroupDelta, useUpdateRuleGroup } from '../hooks/ruleGroup/useUpdateRuleGroup';
 import { isLoading, useAsync } from '../hooks/useAsync';
@@ -45,6 +46,7 @@ import { DEFAULT_GROUP_EVALUATION_INTERVAL } from '../rule-editor/formDefaults';
 import { ruleGroupIdentifierV2toV1 } from '../utils/groupIdentifier';
 import { stringifyErrorLike } from '../utils/misc';
 import { alertListPageLink, createListFilterLink, groups } from '../utils/navigation';
+import { type RuleQualityRejection, parseRuleQualityRejection } from '../utils/ruleQualityRejection';
 import { getRulerGroupReadOnlyStatus, isUngroupedRuleGroup } from '../utils/rules';
 
 import { DraggableRulesTable } from './components/DraggableRulesTable';
@@ -271,7 +273,10 @@ function GroupEditForm({ rulerGroup, groupIdentifier }: GroupEditFormProps) {
     });
   }, []);
 
+  const [rejection, setRejection] = useState<RuleQualityRejection>();
+
   const onSubmit: SubmitHandler<GroupEditFormData> = async (data) => {
+    setRejection(undefined);
     try {
       const changeDelta: UpdateGroupDelta = {
         namespaceName: dirtyFields.namespace ? data.namespace : undefined,
@@ -303,6 +308,11 @@ function GroupEditForm({ rulerGroup, groupIdentifier }: GroupEditFormProps) {
           statusText: error.statusText ?? '',
         }),
       });
+      const parsed = parseRuleQualityRejection(error);
+      if (parsed) {
+        setRejection(parsed);
+        return;
+      }
       appInfo.error(t('alerting.group-edit.form.update-error', 'Failed to update rule group'), message);
     }
   };
@@ -317,6 +327,7 @@ function GroupEditForm({ rulerGroup, groupIdentifier }: GroupEditFormProps) {
     <>
       <form onSubmit={handleSubmit(onSubmit)}>
         <Stack direction="column" gap={2}>
+          {rejection && <RuleQualityRejectionAlert rejection={rejection} />}
           {groupIdentifier.groupOrigin === 'datasource' && (
             <Field
               noMargin

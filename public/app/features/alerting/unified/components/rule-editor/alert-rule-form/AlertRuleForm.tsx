@@ -67,6 +67,7 @@ import {
   formValuesToRulerRuleDTO,
 } from '../../../utils/rule-form';
 import { fromRulerRule, fromRulerRuleAndRuleGroupIdentifier } from '../../../utils/rule-id';
+import { type RuleQualityRejection, parseRuleQualityRejection } from '../../../utils/ruleQualityRejection';
 import { BacktestDropdownButton } from '../../backtesting/BacktestDropdownButton';
 import { GrafanaRuleExporter } from '../../export/GrafanaRuleExporter';
 import { AlertRuleNameAndMetric } from '../AlertRuleNameInput';
@@ -77,6 +78,7 @@ import { GrafanaFolderAndLabelsStep } from '../GrafanaFolderAndLabelsStep';
 import { NotificationsStep } from '../NotificationsStep';
 import { RecordingRulesNameSpaceAndGroupStep } from '../RecordingRulesNameSpaceAndGroupStep';
 import { RuleInspector } from '../RuleInspector';
+import { RuleQualityRejectionAlert } from '../RuleQualityRejection';
 import { QueryAndExpressionsStep } from '../query-and-alert-condition/QueryAndExpressionsStep';
 
 import { legacyRuleCacheTagsForUid } from './formValuesToAppPlatform';
@@ -149,6 +151,15 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
   const showDataSourceDependantStep = Boolean(type && (isGrafanaManagedRuleByType(type) || !!dataSourceName));
 
   const [conditionErrorMsg, setConditionErrorMsg] = useState('');
+  const [rejection, setRejection] = useState<RuleQualityRejection>();
+
+  const handleSaveError = (errorTitle: string, err: unknown) => {
+    const parsed = parseRuleQualityRejection(err);
+    setRejection(parsed);
+    if (!parsed) {
+      notifyApp.error(errorTitle, stringifyErrorLike(err));
+    }
+  };
 
   const checkAlertCondition = (msg = '') => {
     setConditionErrorMsg(msg);
@@ -166,6 +177,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
       return;
     }
 
+    setRejection(undefined);
     trackAlertRuleFormSaved({ formAction: existing ? 'update' : 'create', ruleType: type });
 
     const ruleDefinition = grafanaTypeRule ? formValuesToRulerGrafanaRuleDTO(values) : formValuesToRulerRuleDTO(values);
@@ -210,7 +222,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
         redirectToGrafanaRuleByUid(savedUid);
         return;
       } catch (err) {
-        notifyApp.error(errorTitle, stringifyErrorLike(err));
+        handleSaveError(errorTitle, err);
         return;
       }
     }
@@ -246,7 +258,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
 
       redirectToDetailsPage(ruleDefinition, targetRuleGroupIdentifier, saveResult);
     } catch (err) {
-      notifyApp.error(errorTitle, stringifyErrorLike(err));
+      handleSaveError(errorTitle, err);
     }
   };
 
@@ -294,6 +306,7 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
             </Alert>
           )}
           {isPaused && <InfoPausedRule />}
+          {rejection && <RuleQualityRejectionAlert rejection={rejection} />}
           <Stack direction="column" gap={3}>
             {/* Step 1 */}
             <AlertRuleNameAndMetric />
