@@ -476,3 +476,16 @@ func TestRequestMetricsCountAPanicBeforeAnyHeaderAsAFailure(t *testing.T) {
 	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "500")))
 	require.Zero(t, testutil.ToFloat64(svc.metrics.inFlight))
 }
+
+func TestForgetGroupsDropsTheirRequestSeries(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	t.Cleanup(upstream.Close)
+	svc := metricsService(t, "test-app", upstream.URL)
+	require.Equal(t, http.StatusNoContent, instrumented(svc, "/apis/test-app/v1/namespaces/ns/things"))
+	require.Equal(t, 1, testutil.CollectAndCount(svc.metrics.requests))
+	require.Equal(t, 1, testutil.CollectAndCount(svc.metrics.duration))
+
+	svc.metrics.forgetGroups([]string{"test-app"})
+	require.Zero(t, testutil.CollectAndCount(svc.metrics.requests))
+	require.Zero(t, testutil.CollectAndCount(svc.metrics.duration))
+}

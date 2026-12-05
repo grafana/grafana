@@ -7,7 +7,6 @@ import (
 	"github.com/grafana/authlib/types"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
-	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
@@ -91,7 +90,7 @@ func (r *GrafanaRouter) visible(ctx context.Context, v view, group string) bool 
 	}
 	allowed, err := r.namespaceGroups.Allowed(ctx, v.namespace, group)
 	if err != nil {
-		logging.FromContext(ctx).Warn("router: hiding a group whose namespace filter failed", "group", group, "namespace", v.namespace, "err", err)
+		r.filterFailures.warn(ctx, "router: hiding a group whose namespace filter failed", "group", group, "namespace", v.namespace, "err", err)
 		return false
 	}
 	return allowed

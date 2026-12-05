@@ -136,6 +136,8 @@ func (m *routerMetrics) forgetGroups(groups []string) {
 		m.breakerTransitions.DeletePartialMatch(match)
 		m.discoveryResults.DeletePartialMatch(match)
 		m.longRunning.DeletePartialMatch(match)
+		m.requests.DeletePartialMatch(match)
+		m.duration.DeletePartialMatch(match)
 	}
 }
 

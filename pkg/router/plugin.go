@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
@@ -697,6 +698,15 @@ func (e *authOutcomeExchanger) Exchange(ctx context.Context, r authn.TokenExchan
 // routes it serves, once its manifests are loaded.
 func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefinition) {
 	if err := plugin.LoadSettings(pluginproxy.MatchRoute); err != nil {
-		logging.FromContext(ctx).Warn("router: parts of the plugin settings manifest are not served", "pluginId", plugin.JSONData.ID, "reason", err)
+		// Every poll loads each plugin's manifest again, and the reason does
+		// not change until the plugin does, so say it once.
+		if _, seen := settingsManifestWarned.LoadOrStore(plugin.JSONData.ID+"\x00"+err.Error(), struct{}{}); !seen {
+			logging.FromContext(ctx).Warn("router: parts of the plugin settings manifest are not served", "pluginId", plugin.JSONData.ID, "reason", err)
+		}
 	}
 }
+
+// settingsManifestWarned holds the (plugin, reason) pairs loadSettingsManifest
+// has already logged. It is bounded by the plugins and the ways their
+// settings can be wrong.
+var settingsManifestWarned sync.Map
