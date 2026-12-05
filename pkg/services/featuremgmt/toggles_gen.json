@@ -5913,6 +5913,19 @@
     },
     {
       "metadata": {
+        "name": "provisioning.changeSetAuthz",
+        "resourceVersion": "1796319594920",
+        "creationTimestamp": "2026-12-03T17:39:54Z"
+      },
+      "spec": {
+        "description": "Selects how provisioning authorizes the resource changes of files API requests and of move and delete jobs. One of \"disabled\", \"shadow\" or \"enabled\"; any other value means \"disabled\"",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-app-platform-squad",
+        "expression": "disabled"
+      }
+    },
+    {
+      "metadata": {
         "name": "provisioning.gitConventions",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-06-09T06:37:58Z",
