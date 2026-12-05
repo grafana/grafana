@@ -1,0 +1,52 @@
+name: Resolve the PR behind a workflow_run
+description: >
+  For a workflow_run handler whose trigger runs on pull_request or pull_request_review.
+  Finds the PR from what GitHub recorded about the run: the PRs GitHub linked to it, or else
+  the PRs on the run's branch, opened before the run and updated since shortly before it, whose
+  head is the run's commit or contains it. Outputs nothing unless exactly one PR matches, so
+  callers skip, and fails when a GitHub request fails. pull_request_review runs report the base
+  repo as their head repo, so for them PRs from any repo with the same branch name count.
+
+inputs:
+  pr-number-file:
+    description: >
+      Optional path of a file with the PR number the trigger uploaded. When set, the action also
+      outputs nothing unless it holds the PR found from the run.
+    default: ''
+  github-token:
+    description: Token that can read the repository's pull requests.
+    default: ${{ github.token }}
+
+outputs:
+  number:
+    description: The PR number, or empty when no single PR matches the triggering run.
+    value: ${{ steps.resolve.outputs.number }}
+  draft:
+    description: Whether the PR is a draft, from GitHub.
+    value: ${{ steps.resolve.outputs.draft }}
+  author:
+    description: Login of the PR author, from GitHub.
+    value: ${{ steps.resolve.outputs.author }}
+  author_association:
+    description: The author's association with the repository, from GitHub.
+    value: ${{ steps.resolve.outputs.author_association }}
+  labels:
+    description: JSON array of the PR's current label names, from GitHub.
+    value: ${{ steps.resolve.outputs.labels }}
+
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER_FILE: ${{ inputs.pr-number-file }}
+        RUN_EVENT: ${{ github.event.workflow_run.event }}
+        RUN_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+        RUN_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        RUN_CREATED_AT: ${{ github.event.workflow_run.created_at }}
+        RUN_PULL_REQUESTS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
+      run: '"$GITHUB_ACTION_PATH/resolve.sh"'
