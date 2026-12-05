@@ -11,6 +11,7 @@ import {
   getLinksSupplier,
   HttpRequestMethod,
   LoadingState,
+  type SystemConfigOverrideRule,
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import {
@@ -147,6 +148,52 @@ describe('BarChartPanel', () => {
       renderBarChartPanel({ series: [customFrame] });
 
       expect(screen.getByTestId(selectors.components.VizLayout.container)).toBeVisible();
+    });
+  });
+
+  describe('Hidden series', () => {
+    function createTwoSeriesFrame(): DataFrame {
+      const frame = createDataFrame({
+        fields: [
+          { name: 'x', type: FieldType.string, values: ['a', 'b', 'c'], config: { custom: {} } },
+          { name: 'first', type: FieldType.number, values: [1, 2, 3], config: { custom: {} } },
+          // what applyFieldOverrides leaves behind after a legend click: the ad hoc override sits in the field config
+          {
+            name: 'second',
+            type: FieldType.number,
+            values: [4, 5, 6],
+            config: { custom: { hideFrom: { viz: true } } },
+          },
+        ],
+      });
+      applyBarChartFieldDefaults(frame);
+      return frame;
+    }
+
+    function isLegendItemDisabled(label: string) {
+      return screen.getByTestId(`data-testid VizLegend series ${label}`).className.includes('Disabled');
+    }
+
+    it('keeps a series hidden when the panel is mounted again with the same data', () => {
+      const frame = createTwoSeriesFrame();
+      const hideSeriesOverride: SystemConfigOverrideRule = {
+        __systemRef: 'hideSeriesFrom',
+        matcher: { id: 'byNames', options: { mode: 'exclude', names: ['first'], prefix: 'All except:' } },
+        properties: [{ id: 'custom.hideFrom', value: { viz: true, legend: false, tooltip: false } }],
+      };
+      const fieldConfig: FieldConfigSource = { defaults: { custom: {} }, overrides: [hideSeriesOverride] };
+      const props = getPanelProps<Options>(defaultPanelOptions, {
+        data: { state: LoadingState.Done, series: [frame], timeRange: getDefaultTimeRange() },
+        fieldConfig,
+      });
+
+      const first = render(<BarChartPanel {...props} />);
+      expect(isLegendItemDisabled('first')).toBe(false);
+      expect(isLegendItemDisabled('second')).toBe(true);
+      first.unmount();
+
+      render(<BarChartPanel {...props} />);
+      expect(isLegendItemDisabled('second')).toBe(true);
     });
   });
 
