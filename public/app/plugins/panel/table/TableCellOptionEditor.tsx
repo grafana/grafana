@@ -54,15 +54,15 @@ export const TableCellOptionEditor = ({ value, onChange, id }: Props) => {
     if (v !== null) {
       // Set the new type of cell starting
       // with default settings
-      value = { type: v.value };
+      let newValue: TableCellOptions = { type: v.value };
 
       // When changing cell type see if there were previously stored
       // settings and merge those with the changed value
-      if (settingCache[value.type] !== undefined && Object.keys(settingCache[value.type]).length > 1) {
-        value = merge({}, value, settingCache[value.type]);
+      if (settingCache[newValue.type] !== undefined && Object.keys(settingCache[newValue.type]).length > 1) {
+        newValue = merge({}, newValue, settingCache[newValue.type]);
       }
 
-      onChange(value);
+      onChange(newValue);
     }
   };
 
