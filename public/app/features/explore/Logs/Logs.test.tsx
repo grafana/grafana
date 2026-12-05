@@ -240,6 +240,41 @@ describe('Logs', () => {
     expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ infiniteScrollTop: flag }));
   });
 
+  describe('fitting the log list to the scroll container', () => {
+    function createScrollElement(clientHeight: number) {
+      const scrollElement = document.createElement('div');
+      Object.defineProperty(scrollElement, 'clientHeight', { value: clientHeight });
+      return scrollElement;
+    }
+
+    it('passes the measured space to the log list', async () => {
+      logListMock.mockClear();
+
+      setup({ scrollElement: createScrollElement(600), fitToScrollElement: true });
+
+      expect(await screen.findByText('log message 3')).toBeInTheDocument();
+      expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ availableHeight: 600 }));
+    });
+
+    it('only mounts the log list once the space has been measured', async () => {
+      logListMock.mockClear();
+
+      setup({ scrollElement: createScrollElement(600), fitToScrollElement: true });
+
+      expect(await screen.findByText('log message 3')).toBeInTheDocument();
+      expect(logListMock).not.toHaveBeenCalledWith(expect.objectContaining({ availableHeight: undefined }));
+    });
+
+    it('does not fit the log list when fitting is off', async () => {
+      logListMock.mockClear();
+
+      setup({ scrollElement: createScrollElement(600), fitToScrollElement: false });
+
+      expect(await screen.findByText('log message 3')).toBeInTheDocument();
+      expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ availableHeight: undefined }));
+    });
+  });
+
   it('should render logs', async () => {
     setup();
     const logsSection = screen.getByTestId('logRows');
