@@ -344,6 +344,9 @@ export class PanelPlugin<
 
   /**
    * Allow the panel to render before the first query result arrives.
+   *
+   * Until then, `data.state` is `NotStarted` or `Loading`, and `data.series` is empty or holds partial results.
+   * Check `data.state` before showing a no-data message.
    */
   setRenderBeforeData() {
     this.renderBeforeData = true;
