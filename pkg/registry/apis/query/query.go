@@ -144,7 +144,10 @@ func (b *QueryAPIBuilder) QueryDatasources(w http.ResponseWriter, httpreq *http.
 		return
 	}
 
-	qdr, err := handleQuery(ctx, *raw, *b, httpreq, responder, connectLogger)
+	qdr, streamed, err := handleQueryOrStream(ctx, *raw, *b, httpreq, w, responder, connectLogger)
+	if streamed {
+		return // the response was already written to w, record by record
+	}
 
 	if err != nil {
 		connectLogger.Error("execute error", "http code", query.GetResponseCode(qdr), "err", err, "err_type", fmt.Sprintf("%T", err))
@@ -320,22 +323,6 @@ func handlePreparedQuery(ctx context.Context, pq *preparedQuery, concurrentQuery
 	resp, err := service.QueryData(ctx, pq.logger, pq.cache, pq.exprSvc, pq.mReq, pq.builder, pq.headers, concurrentQueryLimit)
 	pq.reportMetrics()
 	return resp, err
-}
-
-func handleQuery(
-	ctx context.Context,
-	raw query.QueryDataRequest,
-	b QueryAPIBuilder,
-	httpreq *http.Request,
-	responder rest.Responder,
-	connectLogger log.Logger,
-) (*backend.QueryDataResponse, error) {
-	pq, err := prepareQuery(ctx, raw, b, httpreq, connectLogger)
-	if err != nil {
-		responder.Error(err)
-		return nil, err
-	}
-	return handlePreparedQuery(ctx, pq, b.concurrentQueryLimit)
 }
 
 type rawResponderWrapper struct {

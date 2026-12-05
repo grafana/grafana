@@ -243,6 +243,7 @@ import (
 	_ "github.com/grafana/grafana/pkg/plugins"
 	_ "github.com/grafana/grafana/pkg/plugins/auth"
 	_ "github.com/grafana/grafana/pkg/plugins/backendplugin"
+	_ "github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	_ "github.com/grafana/grafana/pkg/plugins/backendplugin/grpcplugin"
 	_ "github.com/grafana/grafana/pkg/plugins/backendplugin/provider"
 	_ "github.com/grafana/grafana/pkg/plugins/backendplugin/responsesize"
