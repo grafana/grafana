@@ -28,8 +28,8 @@ Tests that an Observable emits values that satisfy custom expectations. This mat
 uPlot axis layout uses `measureText` from `@grafana/ui`. In JSDOM, `jest-canvas-mock` reports `TextMetrics.width === text.length`, which breaks axis sizing compared to the browser. Use `@grafana/test-utils/canvas` in `*.canvas.test.ts(x)` files:
 
 ```ts
-import { measureText as uPlotAxisMeasureText } from '@grafana/ui';
 import { applyDefaultUPlotAxisMeasureTextMock } from '@grafana/test-utils/canvas';
+import { measureText as uPlotAxisMeasureText } from '@grafana/ui';
 
 jest.mock('@grafana/ui/src/utils/measureText', () =>
   require('@grafana/test-utils/canvas').createGrafanaUiMeasureTextJestMock()

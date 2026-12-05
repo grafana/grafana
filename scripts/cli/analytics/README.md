@@ -91,6 +91,7 @@ Each event is exported as its own `const`. This works well for small, cohesive s
 
 ```ts
 import { defineFeatureEvents } from '@grafana/runtime/unstable';
+
 import { type ThemeChanged, type LanguageChanged } from './types';
 
 const createSharedPreferencesEvents = defineFeatureEvents('grafana', 'preferences');
@@ -108,6 +109,7 @@ All events are collected into a single exported `const` object. This is useful f
 
 ```ts
 import { defineFeatureEvents } from '@grafana/runtime/unstable';
+
 import { type LoadedProperties, type ItemClickedProperties } from './types';
 
 const newDashboardLibraryInteraction = defineFeatureEvents('grafana', 'dashboard_library', {
