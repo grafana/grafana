@@ -138,7 +138,7 @@ func pluginManifestsCooldown(c manifestsSourceConfig) (*cooldown, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", c.sectionName, err)
 	}
-	return newCooldown(interval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff), nil
+	return newCooldown(interval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff).withJitter(defaultAggregateJitter), nil
 }
 
 // newPluginManifestsClient builds the client that polls a plugin manifests

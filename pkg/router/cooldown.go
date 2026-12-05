@@ -1,7 +1,8 @@
 package router
 
 import (
-	"math/rand/v2"
+	"crypto/rand"
+	"encoding/binary"
 	"time"
 )
 
@@ -28,7 +29,12 @@ func (c *cooldown) spread(d time.Duration) time.Duration {
 	if c.jitter == 0 {
 		return d
 	}
-	return time.Duration(float64(d) * (1 + c.jitter*(2*rand.Float64()-1)))
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return d // the spread is only a courtesy to the targets
+	}
+	unit := float64(binary.LittleEndian.Uint64(b[:])>>11) / (1 << 53) // uniform in [0, 1)
+	return time.Duration(float64(d) * (1 + c.jitter*(2*unit-1)))
 }
 
 func newCooldown(steady, min, max time.Duration) *cooldown {
