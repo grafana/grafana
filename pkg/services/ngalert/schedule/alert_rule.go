@@ -45,7 +45,7 @@ type Rule interface {
 	// Status indicates the status of the evaluating rule.
 	Status() ngmodels.RuleStatus
 	// Identifier returns the identifier of the rule.
-	Identifier() ngmodels.AlertRuleKeyWithGroup
+	Identifier() ngmodels.AlertRuleKey
 }
 
 type ruleFactoryFunc func(context.Context, ruleWithFolder) Rule
@@ -76,7 +76,7 @@ func newRuleFactory(
 		if rf.rule.Type() == ngmodels.RuleTypeRecording {
 			return newRecordingRule(
 				ctx,
-				rf.rule.GetKeyWithGroup(),
+				rf.rule.GetKey(),
 				retryConfig,
 				clock,
 				evalFactory,
@@ -114,7 +114,7 @@ type evalAppliedFunc = func(ngmodels.AlertRuleKey, time.Time)
 type stopAppliedFunc = func(ngmodels.AlertRuleKey)
 
 type alertRule struct {
-	key                ngmodels.AlertRuleKeyWithGroup
+	key                ngmodels.AlertRuleKey
 	currentFingerprint fingerprint
 
 	evalCh   chan *Evaluation
@@ -158,9 +158,9 @@ func newAlertRule(
 	evalAppliedHook func(ngmodels.AlertRuleKey, time.Time),
 	stopAppliedHook func(ngmodels.AlertRuleKey),
 ) *alertRule {
-	key := rf.rule.GetKeyWithGroup()
+	key := rf.rule.GetKey()
 	initialFingerprint := rf.Fingerprint()
-	ctx, stop := util.WithCancelCause(ngmodels.WithRuleKey(parent, key.AlertRuleKey))
+	ctx, stop := util.WithCancelCause(ngmodels.WithRuleKey(parent, key))
 
 	a := &alertRule{
 		key:                  key,
@@ -187,7 +187,7 @@ func newAlertRule(
 	return a
 }
 
-func (a *alertRule) Identifier() ngmodels.AlertRuleKeyWithGroup {
+func (a *alertRule) Identifier() ngmodels.AlertRuleKey {
 	return a.key
 }
 
@@ -207,9 +207,9 @@ func (a *alertRule) Status() ngmodels.RuleStatus {
 //
 // the second element contains a dropped message that was sent by a concurrent sender.
 func (a *alertRule) Eval(eval *Evaluation) (bool, *Evaluation) {
-	if a.key.AlertRuleKey != eval.rule.GetKey() {
+	if a.key != eval.rule.GetKey() {
 		// Make sure that rule has the same key. This should not happen
-		panic(fmt.Sprintf("Invalid rule sent for evaluating. Expected rule key %s, got %s", a.key.AlertRuleKey, eval.rule.GetKey()))
+		panic(fmt.Sprintf("Invalid rule sent for evaluating. Expected rule key %s, got %s", a.key, eval.rule.GetKey()))
 	}
 	// read the channel in unblocking manner to make sure that there is no concurrent send operation.
 	var droppedMsg *Evaluation
@@ -388,12 +388,12 @@ func (a *alertRule) Run() error {
 			if errors.Is(reason, errRuleDeleted) {
 				// Clean up the state and send resolved notifications for firing alerts only if the reason for stopping
 				// the evaluation loop is that the rule was deleted.
-				stateTransitions := a.stateManager.DeleteStateByRuleUID(ngmodels.WithRuleKey(ctx, a.key.AlertRuleKey), a.key, ngmodels.StateReasonRuleDeleted)
+				stateTransitions := a.stateManager.DeleteStateByRuleUID(ngmodels.WithRuleKey(ctx, a.key), a.key, ngmodels.StateReasonRuleDeleted)
 				a.expireAndSend(grafanaCtx, stateTransitions)
 				return nil
 			}
 			// Otherwise, just clean up the cache.
-			a.stateManager.ForgetStateByRuleUID(ngmodels.WithRuleKey(ctx, a.key.AlertRuleKey), a.key)
+			a.stateManager.ForgetStateByRuleUID(ngmodels.WithRuleKey(ctx, a.key), a.key)
 			return nil
 		}
 	}
@@ -510,7 +510,7 @@ func (a *alertRule) send(ctx context.Context, logger log.Logger, states state.St
 
 	if len(alerts.PostableAlerts) > 0 {
 		logger.Debug("Sending transitions to notifier", "transitions", len(alerts.PostableAlerts))
-		a.sender.Send(ctx, a.key.AlertRuleKey, alerts)
+		a.sender.Send(ctx, a.key, alerts)
 	}
 	return alerts
 }
@@ -519,7 +519,7 @@ func (a *alertRule) send(ctx context.Context, logger log.Logger, states state.St
 func (a *alertRule) expireAndSend(ctx context.Context, states []state.StateTransition) {
 	expiredAlerts := state.FromAlertsStateToStoppedAlert(states, a.appURL, a.clock)
 	if len(expiredAlerts.PostableAlerts) > 0 {
-		a.sender.Send(ctx, a.key.AlertRuleKey, expiredAlerts)
+		a.sender.Send(ctx, a.key, expiredAlerts)
 	}
 }
 
@@ -538,7 +538,7 @@ func (a *alertRule) evalApplied(now time.Time) {
 		return
 	}
 
-	a.evalAppliedHook(a.key.AlertRuleKey, now)
+	a.evalAppliedHook(a.key, now)
 }
 
 // stopApplied is only used on tests.
@@ -547,7 +547,7 @@ func (a *alertRule) stopApplied() {
 		return
 	}
 
-	a.stopAppliedHook(a.key.AlertRuleKey)
+	a.stopAppliedHook(a.key)
 }
 
 func SchedulerUserFor(orgID int64) identity.Requester {

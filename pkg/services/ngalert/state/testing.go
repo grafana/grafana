@@ -57,7 +57,7 @@ func (f *FakeInstanceStore) DeleteAlertInstances(ctx context.Context, q ...model
 	return nil
 }
 
-func (f *FakeInstanceStore) SaveAlertInstancesForRule(ctx context.Context, key models.AlertRuleKeyWithGroup, instances []models.AlertInstance) error {
+func (f *FakeInstanceStore) SaveAlertInstancesForRule(ctx context.Context, key models.AlertRuleKey, instances []models.AlertInstance) error {
 	f.mtx.Lock()
 	defer f.mtx.Unlock()
 
@@ -72,7 +72,7 @@ func (f *FakeInstanceStore) SaveAlertInstancesForRule(ctx context.Context, key m
 	return nil
 }
 
-func (f *FakeInstanceStore) DeleteAlertInstancesByRule(ctx context.Context, key models.AlertRuleKeyWithGroup) error {
+func (f *FakeInstanceStore) DeleteAlertInstancesByRule(ctx context.Context, key models.AlertRuleKey) error {
 	return nil
 }
 
@@ -84,12 +84,6 @@ func (f *FakeInstanceStore) FullSync(ctx context.Context, instances []models.Ale
 		f.recordedOps = append(f.recordedOps, instance)
 	}
 	return nil
-}
-
-type FakeRuleReader struct{}
-
-func (f *FakeRuleReader) ListAlertRules(_ context.Context, q *models.ListAlertRulesQuery) (models.RulesGroup, error) {
-	return nil, nil
 }
 
 type FakeHistorian struct {
