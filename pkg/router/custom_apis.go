@@ -143,13 +143,20 @@ func (c *storedCustomAPIs) Backends(ctx context.Context, namespace string) ([]Ba
 		c.refreshCached(ctx, namespace, cached)
 		return cached.backends, nil
 	}
-	v, err, _ := c.reads.Do(namespace, func() (any, error) {
+	// The read is shared and outlives this request, so the caller stops
+	// waiting on its own context instead.
+	read := c.reads.DoChan(namespace, func() (any, error) {
 		return c.refresh(context.WithoutCancel(ctx), namespace)
 	})
-	if err != nil {
-		return nil, err
+	select {
+	case res := <-read:
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		return res.Val.(*storedNamespace).backends, nil
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
 	}
-	return v.(*storedNamespace).backends, nil
 }
 
 // refreshCached starts at most one background waiter per cached snapshot. Failed
@@ -176,9 +183,16 @@ func (c *storedCustomAPIs) refreshCached(ctx context.Context, namespace string, 
 	}()
 }
 
+// customAPIReadTimeout bounds one read of a namespace's definitions. The
+// read is detached from its request, so without a bound a hung storage call
+// would keep the namespace's refresh (and every caller waiting on it) stuck.
+const customAPIReadTimeout = 30 * time.Second
+
 // refresh reads namespace's definitions and caches its groups.
 func (c *storedCustomAPIs) refresh(ctx context.Context, namespace string) (*storedNamespace, error) {
-	defs, err := c.read(ctx, namespace)
+	readCtx, cancel := context.WithTimeout(ctx, customAPIReadTimeout)
+	defs, err := c.read(readCtx, namespace)
+	cancel()
 	if err != nil {
 		return nil, err
 	}

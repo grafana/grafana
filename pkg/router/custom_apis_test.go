@@ -434,3 +434,46 @@ func TestAuthorizeCustomAPI(t *testing.T) {
 		})
 	}
 }
+
+func TestStoredCustomAPIsReadsHaveADeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := newTestStoredCustomAPIs(t, func(ctx context.Context, _ string) ([]customv0alpha1.CustomAPI, []customv0alpha1.CustomKind, error) {
+			<-ctx.Done() // storage that never answers
+			return nil, nil, context.Cause(ctx)
+		})
+		result := make(chan error)
+		go func() {
+			_, err := c.Backends(t.Context(), "stacks-1")
+			result <- err
+		}()
+		synctest.Wait()
+		time.Sleep(customAPIReadTimeout)
+		require.ErrorIs(t, <-result, context.DeadlineExceeded)
+
+		// The namespace can be read again once storage answers.
+		c.read = func(context.Context, string) (manifests.Definitions, error) { return manifests.Definitions{}, nil }
+		_, err := c.Backends(t.Context(), "stacks-1")
+		require.NoError(t, err)
+	})
+}
+
+func TestStoredCustomAPIsColdReadStopsWaitingForItsCaller(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		c := newTestStoredCustomAPIs(t, func(context.Context, string) ([]customv0alpha1.CustomAPI, []customv0alpha1.CustomKind, error) {
+			<-release
+			return nil, nil, nil
+		})
+		ctx, cancel := context.WithCancel(t.Context())
+		result := make(chan error)
+		go func() {
+			_, err := c.Backends(ctx, "stacks-1")
+			result <- err
+		}()
+		synctest.Wait()
+		cancel()
+		require.ErrorIs(t, <-result, context.Canceled, "a caller that leaves does not wait for the read")
+		close(release)
+		synctest.Wait()
+	})
+}

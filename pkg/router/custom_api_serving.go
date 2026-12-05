@@ -33,6 +33,10 @@ type CustomAPILimits struct {
 	// LoadRetry is how long a failed load is remembered for its backend key
 	// before it is tried again.
 	LoadRetry time.Duration
+	// LoadTimeout bounds one handler build, and the wait for a free slot
+	// before it. A load that hangs would otherwise hold one of
+	// MaxConcurrentLoads slots for good.
+	LoadTimeout time.Duration
 }
 
 // DefaultCustomAPILimits are the limits SetCustomAPIs applies to any it
@@ -42,6 +46,7 @@ var DefaultCustomAPILimits = CustomAPILimits{
 	Idle:               10 * time.Minute,
 	MaxConcurrentLoads: 4,
 	LoadRetry:          30 * time.Second,
+	LoadTimeout:        30 * time.Second,
 }
 
 // customAPISnapshots is an optional CustomAPIs interface that publishes each
@@ -74,6 +79,9 @@ func (r *GrafanaRouter) SetCustomAPIs(apis CustomAPIs, limits CustomAPILimits) {
 	}
 	if limits.LoadRetry <= 0 {
 		limits.LoadRetry = DefaultCustomAPILimits.LoadRetry
+	}
+	if limits.LoadTimeout <= 0 {
+		limits.LoadTimeout = DefaultCustomAPILimits.LoadTimeout
 	}
 	r.customAPIs = apis
 	r.customAPIHandlers = newCustomAPIHandlers(limits)
@@ -465,9 +473,18 @@ func (n *customAPIHandlers) get(ctx context.Context, b Backend) (*customAPIHandl
 			return nil, f.err
 		}
 		n.mu.Unlock()
-		n.slots <- struct{}{}
-		defer func() { <-n.slots }()
-		handler, err := loadCustomAPIBackend(ctx, b)
+		// Only the wait and the build are bounded: ctx goes on to the retired
+		// handlers' cleanup below, and must outlive this function.
+		buildCtx, cancel := context.WithTimeout(ctx, n.limits.LoadTimeout)
+		defer cancel()
+		select {
+		case n.slots <- struct{}{}:
+			defer func() { <-n.slots }()
+		case <-buildCtx.Done():
+			// Not recorded as a failure of this backend: it never started.
+			return nil, fmt.Errorf("%w: waiting for a free slot to load %s: %w", errLoadFailed, group, buildCtx.Err())
+		}
+		handler, err := loadCustomAPIBackend(buildCtx, b)
 		now := n.now()
 		n.mu.Lock()
 		if !n.isCurrent(group, key) {

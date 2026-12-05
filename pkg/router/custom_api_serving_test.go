@@ -654,3 +654,34 @@ func TestCustomAPIsServedByTheStandaloneRouter(t *testing.T) {
 	require.Contains(t, names, nsGroup, "listed for callers in its namespace")
 	require.Contains(t, names, "stack.grafana.app", "the stack's groups are kept")
 }
+
+// A load that hangs holds its slot. A request queued behind it must give up
+// after LoadTimeout, and the backend it was loading must not be remembered as
+// failed, since its load never started.
+func TestCustomAPIHandlersGiveUpWaitingForASlot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newNSFixture(t, CustomAPILimits{MaxConcurrentLoads: 1, LoadTimeout: time.Minute})
+		busy := newNSBackend("busy.stacks-1"+nsGroupSuffix, "b1")
+		busy.gate = make(chan struct{})
+		f.apis.set("stacks-1", f.backend, busy)
+		handlers := f.router.customAPIHandlers
+
+		go func() { _, _ = handlers.get(t.Context(), busy) }()
+		synctest.Wait()
+
+		waiting := make(chan error)
+		go func() {
+			_, err := handlers.get(t.Context(), f.backend)
+			waiting <- err
+		}()
+		synctest.Wait()
+		time.Sleep(time.Minute)
+		require.ErrorIs(t, <-waiting, errLoadFailed)
+		require.Zero(t, f.backend.loads.Load(), "the load never started")
+
+		close(busy.gate)
+		synctest.Wait()
+		_, err := handlers.get(t.Context(), f.backend)
+		require.NoError(t, err, "the timeout was not remembered as a failure of the backend")
+	})
+}
