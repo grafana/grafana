@@ -553,6 +553,26 @@ func TestChangeSetProducer_WorkingBranch(t *testing.T) {
 		}, cs, err)
 	})
 
+	t.Run("a move of the moved folder moves the stored folder", func(t *testing.T) {
+		tt := setup(t)
+		cUID := ParseFolder("c/", locationRepo).ID
+
+		cs, err := tt.producerOn("work", moved(folderMetadata("stable-x"))).MoveFolder(t.Context(), "b/x/", "c/x/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:c/", Action: authz.ActionCreate, Resource: folderGR, Name: cUID, Path: "c/", To: at(observedAt(""))},
+			{ID: "folder:b/x/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-x", Path: "c/x/", From: at(observedAt("")), To: at(inAncestor(""))},
+		}, cs, err)
+	})
+
+	t.Run("a delete of the moved folder deletes the stored folder", func(t *testing.T) {
+		tt := setup(t)
+
+		cs, err := tt.producerOn("work", moved(folderMetadata("stable-x"))).DeleteFolder(t.Context(), "b/x/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:b/x/", Action: authz.ActionDelete, Resource: folderGR, Name: "stable-x", Path: "b/x/", From: at(observedAt(""))},
+		}, cs, err)
+	})
+
 	notNamed := map[string]func(t *testing.T, tt *producerTest) []byte{
 		"without _folder.json": func(*testing.T, *producerTest) []byte { return nil },
 		"with a UID that Grafana does not have": func(*testing.T, *producerTest) []byte {
@@ -580,6 +600,15 @@ func TestChangeSetProducer_WorkingBranch(t *testing.T) {
 				{ID: "folder:b/x/", Action: authz.ActionCreate, Resource: folderGR, Name: movedUID, Path: "b/x/", To: at(inAncestor(""))},
 				{ID: "write:b/x/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "b/x/new.json", To: at(inAncestor(""))},
 			}, cs, err)
+
+			cs, err = p.MoveFolder(t.Context(), "b/x/", "c/x/")
+			requireChanges(t, []authz.Change{
+				{ID: "folder:c/", Action: authz.ActionCreate, Resource: folderGR, Name: ParseFolder("c/", locationRepo).ID, Path: "c/", To: at(observedAt(""))},
+				{ID: "folder:c/x/", Action: authz.ActionCreate, Resource: folderGR, Name: ParseFolder("c/x/", locationRepo).ID, Path: "c/x/", To: at(inAncestor(""))},
+			}, cs, err)
+
+			_, err = p.DeleteFolder(t.Context(), "b/x/")
+			require.ErrorIs(t, err, ErrNoStoredLocation)
 		})
 	}
 
