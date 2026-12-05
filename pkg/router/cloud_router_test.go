@@ -41,6 +41,9 @@ func TestNewCloudRoutesLoaderNotConfigured(t *testing.T) {
 // populated with the provided key-value pairs.
 func cfgWithCloudRouterSection(t *testing.T, kv map[string]string) *setting.Cfg {
 	cfg := setting.NewCfg()
+	// The single-tenant fallback needs both to start.
+	cfg.GrafanaComAPIURL = "https://grafana.example.invalid/api"
+	cfg.GrafanaComSSOAPIToken = "test-token"
 	section, err := cfg.Raw.NewSection(cloudRouterSection)
 	require.NoError(t, err)
 	for key, value := range kv {
@@ -848,4 +851,57 @@ func TestCloudLoaderStopClosesPluginConnections(t *testing.T) {
 	defer target.connectionsMu.Unlock()
 	require.True(t, target.closed)
 	require.Empty(t, target.connections)
+}
+
+func TestCloudLoaderSingleTenantConfigIsValidatedAtStartup(t *testing.T) {
+	build := func(t *testing.T, keys map[string]string, edit func(*setting.Cfg)) error {
+		t.Helper()
+		keys["st_discovery_url"] = "https://play.grafana.org/"
+		cfg := cfgWithCloudRouterSection(t, keys)
+		if edit != nil {
+			edit(cfg)
+		}
+		_, err := NewCloudRoutesLoader(cfg, PluginDependencies{})
+		return err
+	}
+	for key, bad := range map[string]string{
+		"st_cache_size":            "lots",
+		"st_breaker_cache_size":    "-1",
+		"st_lookup_rate":           "fast",
+		"st_lookup_burst":          "1.5",
+		"st_discovery_cache_bytes": "1MB",
+	} {
+		t.Run(key, func(t *testing.T) {
+			require.ErrorContains(t, build(t, map[string]string{key: bad}, nil), key+" must be a non-negative")
+		})
+	}
+	t.Run("no grafana.com token", func(t *testing.T) {
+		require.ErrorContains(t, build(t, map[string]string{}, func(cfg *setting.Cfg) { cfg.GrafanaComSSOAPIToken = "" }), "sso_api_token")
+	})
+	for _, raw := range []string{"", "/api", "grafana.com/api"} {
+		t.Run("grafana.com url "+raw, func(t *testing.T) {
+			require.ErrorContains(t, build(t, map[string]string{}, func(cfg *setting.Cfg) { cfg.GrafanaComAPIURL = raw }), "absolute [grafana_com] api_url")
+		})
+	}
+	t.Run("without a fallback neither is needed", func(t *testing.T) {
+		cfg := cfgWithCloudRouterSection(t, map[string]string{"plugins_url": "https://plugins.invalid/plugins"})
+		cfg.GrafanaComAPIURL, cfg.GrafanaComSSOAPIToken = "", ""
+		_, err := NewCloudRoutesLoader(cfg, PluginDependencies{})
+		require.NoError(t, err)
+	})
+}
+
+func TestPollIntervalHasAFloor(t *testing.T) {
+	for _, value := range []string{"1ns", "10ms", "999ms"} {
+		t.Run(value, func(t *testing.T) {
+			cfg := setting.NewCfg()
+			addAggregateSection(t, cfg, "custom", map[string]string{"url": "https://example.invalid", "poll_interval": value})
+			_, err := parseAggregateTargets(cfg)
+			require.ErrorContains(t, err, "poll_interval must be a positive duration of at least 1s")
+		})
+	}
+	cfg := setting.NewCfg()
+	addAggregateSection(t, cfg, "custom", map[string]string{"url": "https://example.invalid", "poll_interval": "1s"})
+	_, err := parseAggregateTargets(cfg)
+	require.NoError(t, err)
 }
