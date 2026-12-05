@@ -4821,6 +4821,13 @@
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horizontal, LCD style, green-yellow-red scale"
     },
+    "quick-edits": {
+      "display": "Display",
+      "layout": "Layout",
+      "text": "Text",
+      "text-title-size": "Title size",
+      "text-value-size": "Value size"
+    },
     "suggestions": {
       "basic": "Bar gauge",
       "lcd": "Bar gauge - LCD"
