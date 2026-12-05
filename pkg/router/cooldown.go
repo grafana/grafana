@@ -1,6 +1,9 @@
 package router
 
-import "time"
+import (
+	"math/rand/v2"
+	"time"
+)
 
 // cooldown paces a background discovery poll: a fixed interval while healthy,
 // capped exponential backoff after a failure. It only throttles the poll;
@@ -9,6 +12,23 @@ type cooldown struct {
 	steady, min, max time.Duration
 	next             time.Time
 	current          time.Duration
+	// jitter is the fraction of each wait that is randomized, up or down, so
+	// pods that start or fail together do not poll or retry together. Zero is
+	// exact.
+	jitter float64
+}
+
+// withJitter randomizes each wait by up to frac of its length either way.
+func (c *cooldown) withJitter(frac float64) *cooldown {
+	c.jitter = frac
+	return c
+}
+
+func (c *cooldown) spread(d time.Duration) time.Duration {
+	if c.jitter == 0 {
+		return d
+	}
+	return time.Duration(float64(d) * (1 + c.jitter*(2*rand.Float64()-1)))
 }
 
 func newCooldown(steady, min, max time.Duration) *cooldown {
@@ -24,7 +44,7 @@ func (c *cooldown) Until(now time.Time) time.Duration {
 // OnSuccess resets the poller to its steady-state interval.
 func (c *cooldown) OnSuccess(now time.Time) {
 	c.current = 0
-	c.next = now.Add(c.steady)
+	c.next = now.Add(c.spread(c.steady))
 }
 
 // OnFailure doubles the backoff (starting from min), capped at max, and
@@ -38,5 +58,5 @@ func (c *cooldown) OnFailure(now time.Time) {
 	default:
 		c.current *= 2
 	}
-	c.next = now.Add(c.current)
+	c.next = now.Add(c.spread(c.current))
 }
