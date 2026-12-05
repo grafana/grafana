@@ -1,6 +1,7 @@
 package builder
 
 import (
+	"io"
 	"net/http"
 	"time"
 
@@ -63,6 +64,14 @@ func (w *responseWriterWithStatus) StatusCode() int {
 // as plugin routes, can still flush through the wrapper.
 func (w *responseWriterWithStatus) Flush() {
 	_ = http.NewResponseController(w.ResponseWriter).Flush()
+}
+
+func (w *responseWriterWithStatus) ReadFrom(src io.Reader) (n int64, err error) {
+	if rf, ok := w.ResponseWriter.(io.ReaderFrom); ok {
+		return rf.ReadFrom(src)
+	}
+	// hide ReadFrom behind a plain io.Writer, otherwise io.Copy would call back into this method
+	return io.Copy(struct{ io.Writer }{w.ResponseWriter}, src)
 }
 
 // Unwrap returns the wrapped writer for http.ResponseController.
