@@ -1,5 +1,4 @@
 import { type DashboardChangesRequest } from './shared';
-
 import './DetectChangesWorker';
 
 describe('DetectChangesWorker', () => {

@@ -5,8 +5,6 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { Button, useStyles2, Text, Box, Stack, TextLink, Icon, FilterPill, Tooltip, Spinner } from '@grafana/ui';
-import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
-import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 import { AssistantDashboardEmpty } from 'app/features/dashboard-prompt/AssistantDashboardEmpty';
 import { useDashboardGenerationAvailable } from 'app/features/dashboard-prompt/useDashboardGenerationAvailable';
 import { DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
@@ -14,6 +12,8 @@ import { canManuallyEditDashboard } from 'app/features/dashboard-scene/scene/das
 import { AutoGridLayoutManager } from 'app/features/dashboard-scene/scene/layout-auto-grid/AutoGridLayoutManager';
 import { DefaultGridLayoutManager } from 'app/features/dashboard-scene/scene/layout-default/DefaultGridLayoutManager';
 import { useIsEditEntryBlocked } from 'app/features/dashboard-scene/utils/mobileEditDeprecation';
+import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
+import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 
 import { DashboardEmptyExtensionPoint } from './DashboardEmptyExtensionPoint';
 import {

@@ -9,6 +9,8 @@ import { type SceneComponentProps } from '@grafana/scenes';
 import { Button, ClipboardButton, Divider, Spinner, Stack, useStyles2 } from '@grafana/ui';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { contextSrv } from 'app/core/services/context_srv';
+import { DashboardInteractions } from 'app/features/dashboard-scene/utils/interactions';
+import { getDashboardSceneFor } from 'app/features/dashboard-scene/utils/utils';
 import {
   useDeletePublicDashboardMutation,
   useGetPublicDashboardQuery,
@@ -20,8 +22,6 @@ import {
   type PublicDashboard,
   PublicDashboardShareType,
 } from 'app/features/dashboard/components/ShareModal/SharePublicDashboard/SharePublicDashboardUtils';
-import { DashboardInteractions } from 'app/features/dashboard-scene/utils/interactions';
-import { getDashboardSceneFor } from 'app/features/dashboard-scene/utils/utils';
 import { HorizontalGroup } from 'app/features/plugins/admin/components/HorizontalGroup';
 import { AccessControlAction } from 'app/types/accessControl';
 

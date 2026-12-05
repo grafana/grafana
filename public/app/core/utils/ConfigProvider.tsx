@@ -8,6 +8,7 @@ import { useFlagDatavizTabularNums, useFlagGrafanaVisualDesignRefresh } from '@g
 
 import { appEvents } from '../app_events';
 import 'react-loading-skeleton/dist/skeleton.css';
+
 import { contextSrv } from '../services/context_srv';
 
 // temporarily remap dark/light to the visual refresh themes if the flag is enabled

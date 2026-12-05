@@ -7,8 +7,8 @@ import { Trans, t } from '@grafana/i18n';
 import { sceneGraph } from '@grafana/scenes';
 import { FieldSet, Icon, Label, Spinner, Stack, Switch, Text, TimeRangeLabel, Tooltip, useStyles2 } from '@grafana/ui';
 import { contextSrv } from 'app/core/services/context_srv';
-import { publicDashboardApi, useUpdatePublicDashboardMutation } from 'app/features/dashboard/api/publicDashboardApi';
 import { DashboardInteractions } from 'app/features/dashboard-scene/utils/interactions';
+import { publicDashboardApi, useUpdatePublicDashboardMutation } from 'app/features/dashboard/api/publicDashboardApi';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { useShareDrawerContext } from '../../ShareDrawer/ShareDrawerContext';

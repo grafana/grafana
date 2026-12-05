@@ -1,8 +1,8 @@
 import { debounce } from 'lodash';
 import { useEffect, useMemo } from 'react';
 
-import { getReportableOptionValue } from 'app/features/dashboard/components/PanelEditor/getReportableOptionValue';
 import { DashboardInteractions } from 'app/features/dashboard-scene/utils/interactions';
+import { getReportableOptionValue } from 'app/features/dashboard/components/PanelEditor/getReportableOptionValue';
 
 import { CodeLanguage, type Options, TextMode } from '../../panelcfg.gen';
 

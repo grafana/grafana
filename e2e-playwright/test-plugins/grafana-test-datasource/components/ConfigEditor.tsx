@@ -1,7 +1,9 @@
 import { ChangeEvent } from 'react';
-import { Checkbox, InlineField, InlineSwitch, Input, SecretInput, Select } from '@grafana/ui';
+
 import { DataSourcePluginOptionsEditorProps, SelectableValue, toOption } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { Checkbox, InlineField, InlineSwitch, Input, SecretInput, Select } from '@grafana/ui';
+
 import { MyDataSourceOptions, MySecureJsonData } from '../types';
 
 interface Props extends DataSourcePluginOptionsEditorProps<MyDataSourceOptions, MySecureJsonData> {}

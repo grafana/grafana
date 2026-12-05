@@ -2,7 +2,6 @@
  * @jest-environment jsdom
  */
 import 'jest-canvas-mock';
-
 import { installCanvasPath2DShim } from './path2d';
 
 describe('installCanvasPath2DShim', () => {

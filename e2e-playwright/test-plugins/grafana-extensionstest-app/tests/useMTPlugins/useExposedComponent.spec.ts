@@ -1,6 +1,7 @@
 import { test, expect } from '@grafana/plugin-e2e';
-import { testIds } from '../../testIds';
+
 import pluginJson from '../../plugin.json';
+import { testIds } from '../../testIds';
 import { ensureExtensionRegistryIsPopulated } from '../utils';
 
 test.use({ openFeature: { flags: { 'plugins.useMTPlugins': true } } });
