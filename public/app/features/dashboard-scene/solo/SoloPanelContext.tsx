@@ -13,6 +13,7 @@ export interface SoloPanelContextValue {
   matchFound: boolean;
   matchedPanels?: VizPanel[];
   showControlsPane?: boolean;
+  onTitleChange?: (title?: string) => void;
   renderRow?: (row: SceneGridRow, header: React.ReactNode) => React.ReactNode;
 }
 
@@ -21,7 +22,10 @@ export class SoloPanelContextWithPathIdFilter implements SoloPanelContextValue {
   public matchedPanels: VizPanel[] = [];
   public showControlsPane = true;
 
-  public constructor(public keyPath: string) {}
+  public constructor(
+    public keyPath: string,
+    public onTitleChange?: SoloPanelContextValue['onTitleChange']
+  ) {}
 
   public matches(panel: VizPanel): boolean {
     let found = false;
@@ -61,13 +65,16 @@ export class SoloPanelContextForPanelEdit implements SoloPanelContextValue {
 
 export const SoloPanelContext = React.createContext<SoloPanelContextValue | null>(null);
 
-export function useDefineSoloPanelContext(keyPath?: string): SoloPanelContextValue | null {
+export function useDefineSoloPanelContext(
+  keyPath?: string,
+  onTitleChange?: SoloPanelContextValue['onTitleChange']
+): SoloPanelContextValue | null {
   return React.useMemo(() => {
     if (!keyPath) {
       return null;
     }
-    return new SoloPanelContextWithPathIdFilter(keyPath);
-  }, [keyPath]);
+    return new SoloPanelContextWithPathIdFilter(keyPath, onTitleChange);
+  }, [keyPath, onTitleChange]);
 }
 
 export function useSoloPanelContext() {
@@ -90,7 +97,12 @@ export function renderMatchingSoloPanels(
         );
       } else {
         matches.push(
-          <ViewPanelWrapper panel={panel} key={panel.state.key} showControlsPane={soloPanelContext.showControlsPane} />
+          <ViewPanelWrapper
+            panel={panel}
+            key={panel.state.key}
+            showControlsPane={soloPanelContext.showControlsPane}
+            onTitleChange={soloPanelContext.onTitleChange}
+          />
         );
       }
     }
