@@ -1,4 +1,5 @@
 import { defineConfig } from 'i18next-cli';
+
 import pluginJson from './plugin.json';
 
 export default defineConfig({

@@ -7,9 +7,9 @@ import { Trans, t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { EmptyState, FilterPill, Grid, IconButton, Input, Stack, Switch, useStyles2 } from '@grafana/ui';
 import config from 'app/core/config';
+import { useHasBackendDatasource } from 'app/features/dashboard-scene/panel-edit/PanelDataPane/utils';
 import { TransformationCard } from 'app/features/dashboard/components/TransformationsEditor/TransformationCard';
 import { TransformationSearchStatus } from 'app/features/dashboard/components/TransformationsEditor/TransformationSearchStatus';
-import { useHasBackendDatasource } from 'app/features/dashboard-scene/panel-edit/PanelDataPane/utils';
 import { ExpressionQueryType } from 'app/features/expressions/types';
 
 import { trackTransformationFilterChanged, trackTransformationSearch } from '../../tracking';

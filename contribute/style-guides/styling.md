@@ -13,9 +13,10 @@ To access the Emotion theme in your styles, use the `useStyles` hook. This hook 
 > **Note:** Please remember to put `getStyles` function at the end of the file!
 
 ```tsx
+import { css } from '@emotion/css';
+
 import { GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
-import { css } from '@emotion/css';
 
 const Foo = (props: FooProps) => {
   const styles = useStyles2(getStyles);

@@ -16,9 +16,9 @@ import { OperationsEditorRow } from '@grafana/plugin-ui';
 import { getDataSourceInstance, getDataSourceInstanceSettings } from '@grafana/runtime';
 import { usePanelPluginMetasMap } from '@grafana/runtime/internal';
 import { Alert, Field, Select, useStyles2, Spinner, RadioButtonGroup, Stack, InlineSwitch } from '@grafana/ui';
+import { DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { type PanelModel } from 'app/features/dashboard/state/PanelModel';
-import { DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
 import { filterPanelDataToQuery } from 'app/features/query/components/QueryEditorRow';
 
 import { MIXED_DATASOURCE_NAME } from '../mixed/MixedDataSource';

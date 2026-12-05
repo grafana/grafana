@@ -8,9 +8,9 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { isFloatingExtensionSidebarHeld } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
 import { contextSrv } from 'app/core/services/context_srv';
-import { type TemplateSelection } from 'app/features/dashboard/dashgrid/DashboardLibrary/types';
 import { DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
 import { AutoGridLayoutManager } from 'app/features/dashboard-scene/scene/layout-auto-grid/AutoGridLayoutManager';
+import { type TemplateSelection } from 'app/features/dashboard/dashgrid/DashboardLibrary/types';
 
 import { AssistantDashboardEmpty } from './AssistantDashboardEmpty';
 import { openTemplateInAssistant, startPlanningInAssistant } from './handoff';

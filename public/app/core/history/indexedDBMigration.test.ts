@@ -1,5 +1,4 @@
 import 'fake-indexeddb/auto';
-
 import { of } from 'rxjs';
 
 import { type DataQuery, store } from '@grafana/data';

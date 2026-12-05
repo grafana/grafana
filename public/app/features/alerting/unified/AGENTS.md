@@ -258,8 +258,8 @@ And there are "scenarios" that combine the two above. An example of such is `pac
 Additionally alerting uses **`alertingFactory`** from `mocks/server/db` for building test data:
 
 ```typescript
-import { alertingFactory } from './mocks/server/db';
 import { mockFolder } from './mocks';
+import { alertingFactory } from './mocks/server/db';
 
 // Build a single alerting rule
 const alertingRuleBuilder = alertingFactory.ruler.grafana.alertingRule;

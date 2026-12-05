@@ -29,8 +29,8 @@ import {
   type Spec as DashboardV2Spec,
   type VariableKind,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
-import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 import { DashboardCodePane } from 'app/features/dashboard-scene/sidebar/DashboardCodePane';
+import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 
 import { type DashboardScene } from '../../scene/DashboardScene';
 import { RowsLayoutManager } from '../../scene/layout-rows/RowsLayoutManager';

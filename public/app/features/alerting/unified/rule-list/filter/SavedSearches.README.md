@@ -104,6 +104,7 @@ const handleApply = (search: SavedSearch) => {
 ```tsx
 import { SavedSearches } from '../../components/saved-searches/SavedSearches';
 import { SavedSearch } from '../../components/saved-searches/savedSearchesSchema';
+
 import { useSavedSearches, trackSavedSearchApplied } from './useSavedSearches';
 
 function MyFilterComponent() {

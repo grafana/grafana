@@ -1,4 +1,5 @@
-import { getBackendSrv, isFetchError } from '@grafana/runtime';
+import { lastValueFrom } from 'rxjs';
+
 import {
   CoreApp,
   DataQueryRequest,
@@ -8,9 +9,9 @@ import {
   createDataFrame,
   FieldType,
 } from '@grafana/data';
+import { getBackendSrv, isFetchError } from '@grafana/runtime';
 
 import { MyQuery, MyDataSourceOptions, DEFAULT_QUERY, DataSourceResponse } from './types';
-import { lastValueFrom } from 'rxjs';
 import { VariableSupport } from './variables';
 
 export class DataSource extends DataSourceApi<MyQuery, MyDataSourceOptions> {

@@ -3,7 +3,6 @@
 // we delay loading the rest of the app using import() until the boot data is ready.
 
 import 'vendor/css/font_awesome.css';
-
 import { initPreferences } from './initPreferences';
 import { patchFetchForLegacyAPIMode } from './legacyAPIHandling';
 

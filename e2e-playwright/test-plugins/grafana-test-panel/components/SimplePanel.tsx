@@ -1,11 +1,12 @@
 import { css, cx } from '@emotion/css';
+import React from 'react';
+
+import { PanelProps } from '@grafana/data';
+import { Trans } from '@grafana/i18n';
+import { PanelDataErrorView } from '@grafana/runtime';
 import { useStyles2, useTheme2 } from '@grafana/ui';
 
-import { PanelDataErrorView } from '@grafana/runtime';
-import { PanelProps } from '@grafana/data';
-import React from 'react';
 import { SimpleOptions } from '../types';
-import { Trans } from '@grafana/i18n';
 
 interface Props extends PanelProps<SimpleOptions> {}
 

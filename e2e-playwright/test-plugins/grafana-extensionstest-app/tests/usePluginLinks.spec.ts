@@ -1,9 +1,9 @@
+import { selectors } from '@grafana/e2e-selectors';
 import { test, expect } from '@grafana/plugin-e2e';
 
 import pluginJson from '../plugin.json';
 import testApp3pluginJson from '../plugins/grafana-extensionexample3-app/plugin.json';
 import { testIds } from '../testIds';
-import { selectors } from '@grafana/e2e-selectors';
 
 test.describe('grafana-extensionstest-app', { tag: ['@plugins'] }, () => {
   test('should extend the actions menu with a link to a-app plugin', async ({ page }) => {
