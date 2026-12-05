@@ -69,7 +69,7 @@ func parseAggregateTargets(cfg *setting.Cfg) ([]aggregateTargetConfig, error) {
 		if url == "" {
 			continue
 		}
-		interval, err := parsePositiveDurationKey(section, "poll_interval", defaultAggregatePollInterval)
+		interval, err := parsePollIntervalKey(section, "poll_interval", defaultAggregatePollInterval)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", raw.Name(), err)
 		}

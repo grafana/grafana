@@ -613,3 +613,24 @@ func TestSingleTenantPathParsersMatchStringsSplit(t *testing.T) {
 		require.Equal(t, split[:min(len(split), 6)], parts, path)
 	}
 }
+
+func TestEtagMatches(t *testing.T) {
+	const etag = `"abc"`
+	for header, want := range map[string]bool{
+		``:                 false,
+		`"abc"`:            true,
+		`W/"abc"`:          true,
+		`"zzz", "abc"`:     true,
+		`"zzz","abc"`:      true,
+		`*`:                true,
+		`"abcd"`:           false,
+		`"zzz", W/"other"`: false,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/apis", nil)
+		if header != "" {
+			req.Header.Set("If-None-Match", header)
+		}
+		require.Equal(t, want, etagMatches(req, etag), header)
+	}
+	require.False(t, etagMatches(httptest.NewRequest(http.MethodGet, "/apis", nil), ""), "no header never matches an empty etag")
+}

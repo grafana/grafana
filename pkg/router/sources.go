@@ -229,7 +229,9 @@ func (p *polledSource) poll(ctx context.Context, dirty chan<- struct{}) {
 	backends, skipped, err := p.fetcher.fetch(ctx)
 	p.status.duration.observe(time.Since(now))
 	if err != nil {
-		p.cooldown.OnFailure(now)
+		// Backoff counts from the failure, not from the poll's start: a fetch
+		// that hung until its timeout would otherwise retry at once.
+		p.cooldown.OnFailure(time.Now())
 		logging.FromContext(ctx).Warn("router: source poll failed, keeping its last backends and backing off", "source", p.source, "err", err)
 		p.snapshot.Store(&polledSnapshot{backends: prev.backends, err: err})
 		if p.status.recordFailure() {

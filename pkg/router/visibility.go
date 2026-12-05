@@ -112,8 +112,8 @@ func (r *GrafanaRouter) visibleBackends(ctx context.Context, v view, backends []
 // requested document; views without a namespace reuse the published documents.
 func (r *GrafanaRouter) apiGroupListFor(ctx context.Context, v view) *cachedDoc {
 	if v.namespace != "" {
-		doc := buildAPIGroupList(ctx, r.rootBackendsFor(ctx, v))
-		return &doc
+		entry, visible := r.scopedViewDocs(ctx, v)
+		return entry.groupList.get(func() cachedDoc { return buildAPIGroupList(ctx, visible) })
 	}
 	if v.internal {
 		return r.internalAPIGroupList.Load()
@@ -123,8 +123,8 @@ func (r *GrafanaRouter) apiGroupListFor(ctx context.Context, v view) *cachedDoc 
 
 func (r *GrafanaRouter) openAPIIndexFor(ctx context.Context, v view) *cachedDoc {
 	if v.namespace != "" {
-		doc := buildOpenAPIV3Index(ctx, r.rootBackendsFor(ctx, v))
-		return &doc
+		entry, visible := r.scopedViewDocs(ctx, v)
+		return entry.openAPI.get(func() cachedDoc { return buildOpenAPIV3Index(ctx, visible) })
 	}
 	if v.internal {
 		return r.internalOpenAPIIndex.Load()
@@ -136,13 +136,19 @@ func (r *GrafanaRouter) rootBackendsFor(ctx context.Context, v view) []Backend {
 	return append(r.visibleBackends(ctx, v, r.manifestDocs.Load().backends), r.customAPIBackends(ctx, v)...)
 }
 
-// indexDocsFor returns the markdown and HTML index for v.
+// indexDocsFor returns the markdown and HTML index for v. For a view with a
+// namespace they are built once per set of visible groups.
 func (r *GrafanaRouter) indexDocsFor(ctx context.Context, v view) (index, page *cachedDoc) {
-	docs := r.withCustomAPIManifests(ctx, v, r.manifestDocs.Load())
+	published := r.manifestDocs.Load()
 	if v.namespace == "" {
-		return docs.indexDocs(v.internal)
+		return published.indexDocs(v.internal)
 	}
-	markdown := []byte(renderManifestIndex(r.visibleBackends(ctx, v, docs.backends), docs.sources, docs.manifests))
-	md, html := newCachedDoc("text/markdown; charset=utf-8", markdown), newCachedDoc("text/html; charset=utf-8", renderIndexHTML(markdown))
-	return &md, &html
+	entry, _ := r.scopedViewDocs(ctx, v)
+	entry.index.once.Do(func() {
+		docs := r.withCustomAPIManifests(ctx, v, published)
+		markdown := []byte(renderManifestIndex(r.visibleBackends(ctx, v, docs.backends), docs.sources, docs.manifests))
+		entry.index.index = newCachedDoc("text/markdown; charset=utf-8", markdown)
+		entry.index.page = newCachedDoc("text/html; charset=utf-8", renderIndexHTML(markdown))
+	})
+	return &entry.index.index, &entry.index.page
 }

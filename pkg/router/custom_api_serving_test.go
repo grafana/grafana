@@ -654,3 +654,75 @@ func TestCustomAPIsServedByTheStandaloneRouter(t *testing.T) {
 	require.Contains(t, names, nsGroup, "listed for callers in its namespace")
 	require.Contains(t, names, "stack.grafana.app", "the stack's groups are kept")
 }
+
+// A load that hangs holds its slot. A request queued behind it must give up
+// after LoadTimeout, and the backend it was loading must not be remembered as
+// failed, since its load never started.
+func TestCustomAPIHandlersGiveUpWaitingForASlot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newNSFixture(t, CustomAPILimits{MaxConcurrentLoads: 1, LoadTimeout: time.Minute})
+		busy := newNSBackend("busy.stacks-1"+nsGroupSuffix, "b1")
+		busy.gate = make(chan struct{})
+		f.apis.set("stacks-1", f.backend, busy)
+		handlers := f.router.customAPIHandlers
+
+		go func() { _, _ = handlers.get(t.Context(), busy) }()
+		synctest.Wait()
+
+		waiting := make(chan error)
+		go func() {
+			_, err := handlers.get(t.Context(), f.backend)
+			waiting <- err
+		}()
+		synctest.Wait()
+		time.Sleep(time.Minute)
+		require.ErrorIs(t, <-waiting, errLoadFailed)
+		require.Zero(t, f.backend.loads.Load(), "the load never started")
+
+		close(busy.gate)
+		synctest.Wait()
+		_, err := handlers.get(t.Context(), f.backend)
+		require.NoError(t, err, "the timeout was not remembered as a failure of the backend")
+	})
+}
+
+// ctxTimingBackend records how long its build had left when it started.
+type ctxTimingBackend struct {
+	*nsBackend
+	remaining chan time.Duration
+}
+
+func (b *ctxTimingBackend) Load(ctx context.Context) (http.Handler, error) {
+	deadline, _ := ctx.Deadline()
+	b.remaining <- time.Until(deadline)
+	return b.nsBackend.Load(ctx)
+}
+
+// The time a load spent waiting for a slot must not come out of its build's
+// time, or a build that waited long would fail on a window the queue used up,
+// and that failure would be remembered for its backend.
+func TestCustomAPIHandlersBuildGetsTheWholeTimeoutAfterWaiting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const timeout = time.Minute
+		f := newNSFixture(t, CustomAPILimits{MaxConcurrentLoads: 1, LoadTimeout: timeout})
+		busy := newNSBackend("busy.stacks-1"+nsGroupSuffix, "b1")
+		busy.gate = make(chan struct{})
+		queued := &ctxTimingBackend{nsBackend: f.backend, remaining: make(chan time.Duration, 1)}
+		f.apis.set("stacks-1", queued, busy)
+		handlers := f.router.customAPIHandlers
+
+		go func() { _, _ = handlers.get(t.Context(), busy) }()
+		synctest.Wait()
+		done := make(chan error)
+		go func() {
+			_, err := handlers.get(t.Context(), queued)
+			done <- err
+		}()
+		synctest.Wait()
+
+		time.Sleep(timeout - time.Second) // nearly all of the wait
+		close(busy.gate)
+		require.NoError(t, <-done)
+		require.Equal(t, timeout, <-queued.remaining, "the build starts with a full timeout")
+	})
+}

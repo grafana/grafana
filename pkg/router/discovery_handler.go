@@ -346,12 +346,8 @@ func (r *GrafanaRouter) readRootDiscovery(req *http.Request, path, accept string
 
 var errNoDiscoverySource = errors.New("no source for groups the router does not serve")
 
-func readDiscovery(req *http.Request, handler http.Handler, path, accept string, into any) (int, error) {
-	return readDiscoveryReporting(req, handler, path, accept, into, nil)
-}
-
-// readDiscoveryReporting is readDiscovery, calling failed, if not nil, when the
-// handler records a backend failure. The read has an outcome of its own, so a
+// readDiscoveryReporting reads path from handler into into, calling failed, if
+// not nil, when the handler records a backend failure. The read has an outcome of its own, so a
 // failure is never attributed to the request that caused the read, which may
 // run several reads at once.
 func readDiscoveryReporting(req *http.Request, handler http.Handler, path, accept string, into any, failed func(pluginID, reason string)) (int, error) {

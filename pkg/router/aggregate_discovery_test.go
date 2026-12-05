@@ -205,3 +205,17 @@ func TestAggregateBackend_TrailingSlashBaseDoesNotDoubleSlash(t *testing.T) {
 	// (aggregateTarget.base, shared across every group on that target) alone.
 	require.Equal(t, "/", base.Path)
 }
+
+func TestDiscoveryRejectionSaysWhy(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"message":"token is expired"}`))
+	}))
+	defer srv.Close()
+
+	_, err := discoverGroups(t.Context(), srv.Client(), srv.URL)
+	require.ErrorContains(t, err, "returned status 401")
+	require.ErrorContains(t, err, "invalid_token")
+	require.ErrorContains(t, err, "token is expired")
+}
