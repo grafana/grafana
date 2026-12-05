@@ -156,10 +156,12 @@ func ReadWebAssetsFromFile(manifestpath string) (*dtos.EntryPointAssets, error) 
 }
 
 func ReadWebAssetsFromCDN(ctx context.Context, buildDir string, baseURL string) (*dtos.EntryPointAssets, error) {
+	// #nosec G704 -- baseURL is configuration, or a validated `<name>.localhost` host in development mode.
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+path.Join("public", buildDir, AssetsManifestFile), nil)
 	if err != nil {
 		return nil, err
 	}
+	// #nosec G704 -- req targets the same baseURL.
 	response, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err

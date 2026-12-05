@@ -5,3 +5,26 @@ go = '''{{ exec(command="awk '/^go [0-9]/{print $2}' go.mod") }}'''
 
 [settings]
 idiomatic_version_file_enable_tools = ["node", "pnpm"]
+
+
+# One shared backend, one frontend build per worktree, served by one local CDN, behind one shared Traefik.
+# See devenv/worktrees/README.md.
+[tasks."worktree:frontend"]
+description = "Watch-build this worktree's frontend (no HMR) for the shared backend"
+run = "go run ./tools/worktree frontend"
+
+[tasks."worktree:build"]
+description = "Build this worktree's frontend once instead of watching"
+run = "go run ./tools/worktree build"
+
+[tasks."worktree:backend"]
+description = "Run the backend all worktree frontends share, from the main checkout to keep your existing data"
+run = "go run ./tools/worktree backend"
+
+[tasks."worktree:serve"]
+description = "Run the frontend CDN in the foreground (the frontend tasks start it for you)"
+run = "go run ./tools/worktree serve"
+
+[tasks."worktree:traefik:down"]
+description = "Stop the shared Traefik proxy and the worktree server"
+run = "go run ./tools/worktree traefik-down"
