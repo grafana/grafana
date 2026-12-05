@@ -74,6 +74,11 @@ export abstract class BigValueLayout {
     const styles: CSSProperties = {
       fontSize: `${this.titleFontSize}px`,
       lineHeight: LINE_HEIGHT,
+      // WCAG 1.4.12 text spacing (letter/word/line) can wrap a long series name.
+      // Keep it from shrinking to zero inside the Stat panel's fixed-height flex layout.
+      flexShrink: 0,
+      overflowWrap: 'anywhere',
+      maxWidth: '100%',
     };
 
     if (
