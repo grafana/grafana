@@ -133,7 +133,7 @@ func readManifestsTargets(cfg *setting.Cfg, section *setting.DynamicSection, dep
 // pluginManifestsCooldown paces a plugin manifests source by its poll_interval
 // key, with the same default and backoff as an aggregate target.
 func pluginManifestsCooldown(c manifestsSourceConfig) (*cooldown, error) {
-	interval, err := parsePositiveDurationKey(c.section, c.keyName("poll_interval"), defaultAggregatePollInterval)
+	interval, err := parsePollIntervalKey(c.section, c.keyName("poll_interval"), defaultAggregatePollInterval)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", c.sectionName, err)
 	}
@@ -232,15 +232,11 @@ func NewCloudRoutesLoader(cfg *setting.Cfg, deps PluginDependencies) (RoutesLoad
 			return nil, fmt.Errorf("%s: st_discovery_url: %w", cloudRouterSection, err)
 		}
 
-		singleTenantFallback, err = newSingleTenantFallback(singleTenantFallbackOptions{
-			cacheSize:           section.Key("st_cache_size").MustInt(defaultSingleTenantCacheSize),
-			breakerCacheSize:    section.Key("st_breaker_cache_size").MustInt(defaultSingleTenantBreakerCacheSize),
-			lookupRate:          section.Key("st_lookup_rate").MustFloat64(defaultSingleTenantLookupRate),
-			lookupBurst:         section.Key("st_lookup_burst").MustInt(defaultSingleTenantLookupBurst),
-			discoveryCacheBytes: section.Key("st_discovery_cache_bytes").MustInt(defaultSingleTenantDiscoveryCacheBytes),
-			resolveHost:         newGComURLResolver(cfg.GrafanaComAPIURL, cfg.GrafanaComSSOAPIToken),
-			discoveryHost:       discoURL,
-		})
+		opts, err := singleTenantFallbackOptionsFrom(cfg, section, discoURL)
+		if err != nil {
+			return nil, err
+		}
+		singleTenantFallback, err = newSingleTenantFallback(opts)
 		if err != nil {
 			return nil, fmt.Errorf("%s: st_discovery_url: %w", cloudRouterSection, err)
 		}
@@ -542,4 +538,37 @@ func buildAggregateTLSConfig(caFile string, insecure bool) (*tls.Config, error) 
 		tlsCfg.RootCAs = pool
 	}
 	return tlsCfg, nil
+}
+
+// singleTenantFallbackOptionsFrom reads the st_* keys and checks what the
+// stack lookups need, so a typo or a missing setting stops the router at
+// startup, not at its first lookup.
+func singleTenantFallbackOptionsFrom(cfg *setting.Cfg, section *setting.DynamicSection, discoveryHost *url.URL) (singleTenantFallbackOptions, error) {
+	var err error
+	opts := singleTenantFallbackOptions{discoveryHost: discoveryHost}
+	if opts.cacheSize, err = parseNonNegativeIntKey(section, "st_cache_size", defaultSingleTenantCacheSize); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	if opts.breakerCacheSize, err = parseNonNegativeIntKey(section, "st_breaker_cache_size", defaultSingleTenantBreakerCacheSize); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	if opts.lookupRate, err = parseNonNegativeFloatKey(section, "st_lookup_rate", defaultSingleTenantLookupRate); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	if opts.lookupBurst, err = parseNonNegativeIntKey(section, "st_lookup_burst", defaultSingleTenantLookupBurst); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	if opts.discoveryCacheBytes, err = parseNonNegativeIntKey(section, "st_discovery_cache_bytes", defaultSingleTenantDiscoveryCacheBytes); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	// The stack lookups go to grafana.com. Without these, every lookup
+	// would fail at request time, long after the router started.
+	if gcom, err := url.Parse(cfg.GrafanaComAPIURL); err != nil || !gcom.IsAbs() || gcom.Host == "" {
+		return opts, fmt.Errorf("%s: st_discovery_url needs an absolute [grafana_com] api_url, got %q", cloudRouterSection, cfg.GrafanaComAPIURL)
+	}
+	if cfg.GrafanaComSSOAPIToken == "" {
+		return opts, fmt.Errorf("%s: st_discovery_url needs [grafana_com] sso_api_token", cloudRouterSection)
+	}
+	opts.resolveHost = newGComURLResolver(cfg.GrafanaComAPIURL, cfg.GrafanaComSSOAPIToken)
+	return opts, nil
 }

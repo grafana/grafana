@@ -11,10 +11,13 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
 	"github.com/grafana/grafana-app-sdk/logging"
+	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apiserver/appsdk"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/plugins"
+	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	secret "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	secretdecrypt "github.com/grafana/grafana/pkg/registry/apis/secret/decrypt"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
@@ -59,8 +62,14 @@ func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps [
 		}
 	}
 	// Outermost, so ProvideService finds the runtime groups on the loader it
-	// is given.
-	return withCustomAPIs(context.Background(), cfg, deps.PluginDependencies, deps.ACService, loader)
+	// is given. Grafana reaches the plugins it runs by their IDs.
+	customDeps := deps.PluginDependencies
+	if deps.ClientV3Loader != nil {
+		customDeps.CustomAPIDelegates = func(_ context.Context, id string) (plugins.Client, appclientv3.Client, error) {
+			return nil, v3.NewLazyClient(deps.ClientV3Loader, id), nil
+		}
+	}
+	return withCustomAPIs(context.Background(), cfg, customDeps, deps.ACService, loader)
 }
 
 // ProvideStandaloneRoutesLoader is ProvideRoutesLoader for the standalone

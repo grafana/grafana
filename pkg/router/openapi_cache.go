@@ -201,7 +201,7 @@ func (r *GrafanaRouter) serveOpenAPIGroupVersion(w http.ResponseWriter, req *htt
 		if c.key == entry.key && c.accept == req.Header.Get("Accept") && c.encoding == req.Header.Get("Accept-Encoding") {
 			maps.Copy(w.Header(), c.header.Clone())
 			w.Header().Set("ETag", c.etag)
-			if req.Header.Get("If-None-Match") == c.etag {
+			if etagMatches(req, c.etag) {
 				w.WriteHeader(http.StatusNotModified)
 				return
 			}

@@ -90,7 +90,7 @@ func BenchmarkCustomAPIHandlerLoad(b *testing.B) {
 			if len(errs) != 0 {
 				b.Fatal(errs)
 			}
-			backend, err := c.backend(built[0])
+			backend, err := c.backend(manifests.API{Manifest: built[0]})
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -113,10 +113,10 @@ func BenchmarkCustomAPIStaleRefresh(b *testing.B) {
 		b.Fatal(err)
 	}
 	started, release, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	c.read = func(context.Context, string) ([]customv0alpha1.CustomAPI, []customv0alpha1.CustomKind, error) {
+	c.read = func(context.Context, string) (manifests.Definitions, error) {
 		close(started)
 		<-release
-		return nil, nil, nil
+		return manifests.Definitions{}, nil
 	}
 	c.SetOnChange(func(context.Context, string, []Backend) { close(finished) })
 	c.cache.Add("default", &storedNamespace{readAt: time.Now().Add(-time.Hour)})
