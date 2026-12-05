@@ -38,7 +38,7 @@ import { FIXED_UNIT, UPlotConfigBuilder, type UPlotConfigPrepFn, type VizLegendI
 import { preparePlotData2, getStackingGroups, shouldShowLegend } from '@grafana/ui/internal';
 import { findFrameWithNullTimeValue } from 'app/features/panel/frames/validation';
 
-import { getConfig, type TimelineCoreOptions } from './timeline';
+import { getConfig, type TimelineCoreOptions, type TimelineMode } from './timeline';
 
 /**
  * @internal
