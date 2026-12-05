@@ -378,7 +378,7 @@ func TestReadDiscoveryTooLarge(t *testing.T) {
 		_, _ = w.Write([]byte(`{"kind":"APIGroupList","groups":[]}`))
 	})
 	var into map[string]any
-	_, err := readDiscovery(httptest.NewRequest(http.MethodGet, "/apis", nil), handler, "/apis", "application/json", &into)
+	_, err := readDiscoveryReporting(httptest.NewRequest(http.MethodGet, "/apis", nil), handler, "/apis", "application/json", &into, nil)
 	require.ErrorContains(t, err, "larger than 16 bytes")
 }
 

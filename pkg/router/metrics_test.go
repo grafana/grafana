@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -429,4 +430,49 @@ func TestStatusCodeLabel(t *testing.T) {
 		require.Equal(t, strconv.Itoa(status), statusCodeLabel(status), status)
 	}
 	require.Zero(t, testing.AllocsPerRun(100, func() { _ = statusCodeLabel(http.StatusOK) }))
+}
+
+// A backend that dies after sending the headers makes ReverseProxy abort the
+// handler with a panic. The request must still be counted and timed.
+func TestRequestMetricsCountAbortedResponses(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "1000")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("partial"))
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler) // closes the connection before the body is complete
+	}))
+	t.Cleanup(upstream.Close)
+	svc := metricsService(t, "test-app", upstream.URL)
+
+	// ReverseProxy panics only for requests served by a real http.Server.
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		req := newAuthenticatedRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
+		svc.metrics.instrumentRequest(svc.router, w, req.WithContext(context.WithValue(req.Context(), http.ServerContextKey, r.Context().Value(http.ServerContextKey))))
+	}))
+	t.Cleanup(front.Close)
+	resp, err := http.Get(front.URL)
+	require.NoError(t, err)
+	_, err = io.Copy(io.Discard, resp.Body)
+	require.Error(t, err, "the client sees the truncated body")
+	_ = resp.Body.Close()
+
+	require.Eventually(t, func() bool {
+		return testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeBackend, "200")) == 1
+	}, 5*time.Second, 10*time.Millisecond)
+	require.Equal(t, uint64(1), requestCount(t, svc, "test-app", "list", routeBackend, "200"))
+	require.Zero(t, testutil.ToFloat64(svc.metrics.inFlight))
+}
+
+// A handler that panics before writing a header must not be counted as the
+// recorder's default 200.
+func TestRequestMetricsCountAPanicBeforeAnyHeaderAsAFailure(t *testing.T) {
+	svc := metricsService(t, "test-app", "http://127.0.0.1:1")
+	req := newAuthenticatedRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
+	require.PanicsWithValue(t, "boom", func() {
+		svc.metrics.instrument(svc.router, httptest.NewRecorder(), req, func(http.ResponseWriter, *http.Request) { panic("boom") }, true)
+	})
+	require.Zero(t, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "200")))
+	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "500")))
+	require.Zero(t, testutil.ToFloat64(svc.metrics.inFlight))
 }
