@@ -3332,7 +3332,7 @@ var (
 			Description: "Enables the refreshed information architecture for Grafana's navigation",
 			Stage:       FeatureStageExperimental,
 			Owner:       grafanaFrontendNavigation,
-			Expression:  "false",
+			Expression:  "true",
 			Generate:    Generate{Go: true, React: true},
 		},
 		{
@@ -3340,7 +3340,7 @@ var (
 			Description: "Shows Administration as a single row in the mega menu, with its destinations in the section nav",
 			Stage:       FeatureStageExperimental,
 			Owner:       grafanaFrontendNavigation,
-			Expression:  "false",
+			Expression:  "true",
 			Generate:    Generate{React: true},
 		},
 		{
