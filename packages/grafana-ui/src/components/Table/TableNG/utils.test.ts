@@ -3422,6 +3422,11 @@ describe('TableNG utils', () => {
         values: [sparkline([0, 10]), sparkline([100, 200], { max: 500 })],
         expected: { min: 0, max: 500, delta: 500 },
       },
+      {
+        desc: 'a nested max on an empty row raises the shared max',
+        values: [sparkline([0, 10]), sparkline([], { max: 500 })],
+        expected: { min: 0, max: 500, delta: 500 },
+      },
     ])('$desc', ({ values, expected }) => {
       expect(getSparklineColumnRange(trendField(values))).toEqual(expected);
     });

@@ -1962,7 +1962,7 @@ function calculateSparklineColumnRange(field: Field): NumericRange | null {
 
   for (const value of field.values) {
     const sparkline = prepareSparklineValue(value, field);
-    if (!sparkline || sparkline.y.values.length === 0) {
+    if (!sparkline) {
       continue;
     }
     const rowRange = getSparklineRowRange(sparkline.y);
