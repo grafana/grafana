@@ -53,19 +53,19 @@ func requireSanitizedResponse(t *testing.T, err error, code int) {
 
 func TestLegacyStore_ListBackendErrorIsSanitized(t *testing.T) {
 	store := NewLegacyStore(&failingSSOService{listErr: errors.New(backendDiagnostic)}, noop.NewTracerProvider().Tracer("test"))
-	_, err := store.List(context.Background(), nil)
+	_, err := store.List(t.Context(), nil)
 	requireSanitizedResponse(t, err, http.StatusInternalServerError)
 }
 
 func TestLegacyStore_GetBackendErrorIsSanitized(t *testing.T) {
 	store := NewLegacyStore(&failingSSOService{getErr: errors.New(backendDiagnostic)}, noop.NewTracerProvider().Tracer("test"))
-	_, err := store.Get(context.Background(), "github", nil)
+	_, err := store.Get(t.Context(), "github", nil)
 	requireSanitizedResponse(t, err, http.StatusInternalServerError)
 }
 
 func TestLegacyStore_GetNotFoundIsPreserved(t *testing.T) {
 	store := NewLegacyStore(&failingSSOService{getErr: ssosettings.ErrNotFound}, noop.NewTracerProvider().Tracer("test"))
-	_, err := store.Get(context.Background(), "github", nil)
+	_, err := store.Get(t.Context(), "github", nil)
 	require.True(t, apierrors.IsNotFound(err))
 	requireSanitizedResponse(t, err, http.StatusNotFound)
 }
@@ -107,7 +107,7 @@ func TestBackendError_PreservesTypedErrors(t *testing.T) {
 		{"errutil not found", ssosettings.ErrNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.err, backendError(context.Background(), tc.err))
+			require.Equal(t, tc.err, backendError(t.Context(), tc.err))
 		})
 	}
 }
