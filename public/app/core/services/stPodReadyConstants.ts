@@ -12,3 +12,6 @@ export const ST_POD_BUSY_STATUS = 503;
 
 /** Message the hosted gateway returns with ST_POD_BUSY_STATUS while the ST pod is still starting. */
 export const ST_POD_LOADING_MESSAGE = 'Your instance is loading, and will be ready shortly.';
+
+/** Message the hosted gateway returns with ST_POD_BUSY_STATUS (in the JSON `message` field) when the user must click a checkbox to continue loading the instance. */
+export const ST_POD_CHECKBOX_MESSAGE = 'Click on the checkbox to continue loading your instance';

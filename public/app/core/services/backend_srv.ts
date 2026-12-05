@@ -52,7 +52,7 @@ import { FetchQueue } from './FetchQueue';
 import { FetchQueueWorker } from './FetchQueueWorker';
 import { ResponseQueue } from './ResponseQueue';
 import { type ContextSrv, contextSrv } from './context_srv';
-import { ST_POD_BUSY_STATUS, ST_POD_LOADING_MESSAGE } from './stPodReadyConstants';
+import { ST_POD_BUSY_STATUS, ST_POD_CHECKBOX_MESSAGE, ST_POD_LOADING_MESSAGE } from './stPodReadyConstants';
 
 const CANCEL_ALL_REQUESTS_REQUEST_ID = 'cancel_all_requests_request_id';
 
@@ -399,14 +399,14 @@ export class BackendSrv implements BackendService {
       return;
     }
 
-    // the MT fallback loading UI already communicates this.
-    if (
-      err.status === ST_POD_BUSY_STATUS &&
-      typeof err.data?.message === 'string' &&
-      err.data.message.includes(ST_POD_LOADING_MESSAGE) &&
-      isMtFallbackConfigured()
-    ) {
-      return;
+    // the MT fallback loading UI already communicates these gateway messages.
+    const errMessage = err.data?.message;
+    if (typeof errMessage === 'string' && isMtFallbackConfigured()) {
+      const isLoadingMessage = err.status === ST_POD_BUSY_STATUS && errMessage.includes(ST_POD_LOADING_MESSAGE);
+      const isCheckboxMessage = err.status === ST_POD_BUSY_STATUS && errMessage.includes(ST_POD_CHECKBOX_MESSAGE);
+      if (isLoadingMessage || isCheckboxMessage) {
+        return;
+      }
     }
 
     // is showErrorAlert is undefined we only show alerts non data query and local api requests
