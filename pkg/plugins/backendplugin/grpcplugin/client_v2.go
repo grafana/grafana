@@ -117,6 +117,9 @@ func (c *ClientV2) CheckHealth(ctx context.Context, req *backend.CheckHealthRequ
 				Message: "Health check not implemented",
 			}, nil
 		}
+		if _, isStatus := status.FromError(err); isStatus && status.Code(err) == codes.Unknown {
+			return nil, withPublicPluginMessage(plugins.ErrPluginHealthCheck.Errorf("%w", err), err)
+		}
 		return nil, err
 	}
 
@@ -146,7 +149,7 @@ func (c *ClientV2) queryData(ctx context.Context, req *backend.QueryDataRequest)
 		if classified, ok := classifyGrpcQueryError(ctx, err); ok {
 			return nil, classified
 		}
-		return nil, fmt.Errorf("%v: %w", "Failed to query data", err)
+		return nil, pluginRequestError(ctx, "Failed to query data", err)
 	}
 
 	responsesize.FromContext(ctx).AddQueryDataResponse(protoResp)
@@ -179,7 +182,7 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 		if classified, ok := classifyGrpcQueryError(ctx, err); ok {
 			return classified
 		}
-		return fmt.Errorf("%v: %w", "Failed to QueryChunkedData", err)
+		return pluginRequestError(ctx, "Failed to QueryChunkedData", err)
 	}
 
 	sizes := responsesize.FromContext(ctx)
@@ -198,6 +201,9 @@ func (c *ClientV2) QueryChunkedData(ctx context.Context, req *backend.QueryChunk
 			}
 			if classified, ok := classifyGrpcQueryError(ctx, err); ok {
 				return classified
+			}
+			if pluginErr, ok := unknownPluginError("error running stream", err); ok {
+				return pluginErr
 			}
 			return err
 		}
@@ -276,7 +282,7 @@ func (c *ClientV2) CallResource(ctx context.Context, req *backend.CallResourceRe
 			return plugins.ErrMethodNotImplemented
 		}
 
-		return fmt.Errorf("%v: %w", "Failed to call resource", err)
+		return pluginRequestError(ctx, "Failed to call resource", err)
 	}
 
 	for {
@@ -290,7 +296,7 @@ func (c *ClientV2) CallResource(ctx context.Context, req *backend.CallResourceRe
 				return nil
 			}
 
-			return fmt.Errorf("%v: %w", "failed to receive call resource response", err)
+			return pluginRequestError(ctx, "failed to receive call resource response", err)
 		}
 
 		if err := sender.Send(backend.FromProto().CallResourceResponse(protoResp)); err != nil {
@@ -380,14 +386,33 @@ func handleGrpcStatusError(ctx context.Context, errorSource errstatus.Source, er
 		if innerErr != nil {
 			logger.Error("Could not set downstream error source", "error", innerErr)
 		}
-		return plugins.ErrPluginRequestFailureErrorBase.Errorf("%v", err)
+		return withPublicPluginMessage(plugins.ErrPluginRequestFailureErrorBase.Errorf("%v", err), err)
 	case backend.ErrorSourcePlugin:
 		errorSourceErr := backend.WithErrorSource(ctx, backend.ErrorSourcePlugin)
 		if errorSourceErr != nil {
 			logger.Error("Could not set plugin error source", "error", errorSourceErr)
 		}
 		// plugin request has failed after being sent from the Grafana server
-		return plugins.ErrPluginRequestFailureErrorBase.Errorf("%v", err)
+		return withPublicPluginMessage(plugins.ErrPluginRequestFailureErrorBase.Errorf("%v", err), err)
 	}
 	return fmt.Errorf("%v: %w", "Failed to query data", err)
+}
+
+func pluginRequestError(ctx context.Context, msg string, err error) error {
+	if errorSource, ok := backend.ErrorSourceFromGrpcStatusError(ctx, err); ok {
+		return handleGrpcStatusError(ctx, errorSource, err)
+	}
+	if pluginErr, ok := unknownPluginError(msg, err); ok {
+		return pluginErr
+	}
+	return fmt.Errorf("%v: %w", msg, err)
+}
+
+// unknownPluginError handles a plain error returned by the plugin, which arrives as a gRPC status
+// with code Unknown. Other codes come from the transport and are not exposed.
+func unknownPluginError(msg string, err error) (error, bool) {
+	if _, isStatus := status.FromError(err); !isStatus || status.Code(err) != codes.Unknown {
+		return nil, false
+	}
+	return withPublicPluginMessage(plugins.ErrPluginRequestFailureErrorBase.Errorf("%v: %w", msg, err), err), true
 }
