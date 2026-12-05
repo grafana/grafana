@@ -67,8 +67,8 @@ import {
   buildNestedColumnWidthsMap,
   buildHeaderHeightMeasurers,
   compileFrameToRecords,
-  createTypographyContext,
   extractPixelValue,
+  getTypographyContext,
   isFieldFilterable,
 } from './utils';
 
@@ -1075,11 +1075,11 @@ const pickColWidths = (fields: Field[], availWidth: number, contentAware?: Conte
 export function useTypographyCtx(theme: GrafanaTheme2): TypographyCtx {
   return useMemo(
     () =>
-      createTypographyContext(
-        theme.typography.fontSize,
-        theme.typography.fontFamily,
-        extractPixelValue(theme.typography.body.letterSpacing!) * theme.typography.fontSize
-      ),
+      getTypographyContext(theme, {
+        fontSize: theme.typography.fontSize,
+        fontFamily: theme.typography.fontFamily,
+        letterSpacing: extractPixelValue(theme.typography.body.letterSpacing!) * theme.typography.fontSize,
+      }),
     [theme]
   );
 }
@@ -1092,12 +1092,12 @@ export function useTypographyCtx(theme: GrafanaTheme2): TypographyCtx {
 export function useHeaderTypographyCtx(theme: GrafanaTheme2): TypographyCtx {
   return useMemo(
     () =>
-      createTypographyContext(
-        theme.typography.fontSize,
-        theme.typography.fontFamily,
-        extractPixelValue(theme.typography.body.letterSpacing!) * theme.typography.fontSize,
-        theme.typography.fontWeightMedium
-      ),
+      getTypographyContext(theme, {
+        fontSize: theme.typography.fontSize,
+        fontFamily: theme.typography.fontFamily,
+        letterSpacing: extractPixelValue(theme.typography.body.letterSpacing!) * theme.typography.fontSize,
+        fontWeight: theme.typography.fontWeightMedium,
+      }),
     [theme]
   );
 }

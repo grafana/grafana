@@ -2,7 +2,7 @@ import { cache } from '@emotion/css';
 import { act, renderHook } from '@testing-library/react';
 import { createElement, useLayoutEffect } from 'react';
 
-import { createDataFrame, type Field, FieldType, ReducerID } from '@grafana/data';
+import { createDataFrame, createTheme, type Field, FieldType, ReducerID } from '@grafana/data';
 import { type DataGridHandle } from '@grafana/react-data-grid';
 import { TableCellDisplayMode } from '@grafana/schema';
 
@@ -25,6 +25,8 @@ import {
   useScrollbarWidth,
   useFlatRowHeight,
   useTextWrapFallback,
+  useTypographyCtx,
+  useHeaderTypographyCtx,
 } from './hooks';
 import { type TableRow, type TypographyCtx } from './types';
 import { createTypographyContext, compileFrameToRecords, computeContentAwareColWidths } from './utils';
@@ -2477,5 +2479,56 @@ describe('useScrollShadows', () => {
     element.scrollTop = 0;
     rerender({ enabled: true });
     expect(result.current).toMatchObject({ top: false, bottom: true });
+  });
+});
+
+describe('useTypographyCtx', () => {
+  it('shares one body context across hook instances using the same theme', () => {
+    const theme = createTheme();
+    const { result: firstResult } = renderHook(() => useTypographyCtx(theme));
+    const { result: secondResult } = renderHook(() => useTypographyCtx(theme));
+
+    expect(secondResult.current).toBe(firstResult.current);
+  });
+
+  it('keeps the same context across rerenders with the same theme', () => {
+    const theme = createTheme();
+    const { result, rerender } = renderHook(({ theme }) => useTypographyCtx(theme), {
+      initialProps: { theme },
+    });
+    const first = result.current;
+
+    rerender({ theme });
+
+    expect(result.current).toBe(first);
+  });
+
+  it('creates a new context when the theme object changes', () => {
+    const firstTheme = createTheme();
+    const secondTheme = createTheme();
+    const { result, rerender } = renderHook(({ theme }) => useTypographyCtx(theme), {
+      initialProps: { theme: firstTheme },
+    });
+    const first = result.current;
+
+    rerender({ theme: secondTheme });
+
+    expect(result.current).not.toBe(first);
+  });
+});
+
+describe('useHeaderTypographyCtx', () => {
+  it('shares the medium-weight context across hook instances and keeps it separate from body text', () => {
+    const theme = createTheme();
+    const body = renderHook(() => useTypographyCtx(theme)).result.current;
+    const firstHeader = renderHook(() => useHeaderTypographyCtx(theme)).result.current;
+    const secondHeader = renderHook(() => useHeaderTypographyCtx(theme)).result.current;
+
+    expect(secondHeader).toBe(firstHeader);
+    expect(firstHeader).not.toBe(body);
+    expect(body.ctx.font).toBe(`${theme.typography.fontSize}px ${theme.typography.fontFamily}`);
+    expect(firstHeader.ctx.font).toBe(
+      `${theme.typography.fontWeightMedium} ${theme.typography.fontSize}px ${theme.typography.fontFamily}`
+    );
   });
 });

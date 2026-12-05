@@ -2792,7 +2792,13 @@ describe('TableNG', () => {
       const values = ['one\ntwo\nthree', 'four\nfive', 'six\nseven'];
       values[index] = 'stack trace\n'.repeat(2_500);
       const data = wrappedFrame(values);
-      const { container } = render(<TableNG data={data} width={800} height={600} structureRev={1} />);
+      // Use a fresh theme so this test's uwrap override gets its own cached typography context.
+      const theme = createTheme();
+      const { container } = render(
+        <ThemeContext.Provider value={theme}>
+          <TableNG data={data} width={800} height={600} structureRev={1} />
+        </ThemeContext.Provider>
+      );
 
       expect(getComputedStyle(screen.getByRole('grid')).gridTemplateRows).toBe('repeat(1, 34px) repeat(3, 34px)');
       expect(screen.getAllByTestId(inspectButton)).toHaveLength(3);
@@ -2988,7 +2994,13 @@ describe('TableNG', () => {
         test: () => false,
       });
 
-      const { container } = render(<TableNG data={createJsonDataFrame(true)} width={800} height={600} />);
+      // Use a fresh theme so this test's uwrap override gets its own cached typography context.
+      const theme = createTheme();
+      const { container } = render(
+        <ThemeContext.Provider value={theme}>
+          <TableNG data={createJsonDataFrame(true)} width={800} height={600} />
+        </ThemeContext.Provider>
+      );
 
       // metadata's value ({ region: 'us-east-1', replicas: 3 }) pretty-prints to 4 lines:
       // `{\n "region": "us-east-1",\n "replicas": 3\n}`.
