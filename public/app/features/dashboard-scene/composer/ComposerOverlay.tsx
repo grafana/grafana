@@ -1088,7 +1088,7 @@ export function ComposerOverlay({
       {annotations.map((item) => {
         const { id, label, state, tone } = item;
         const box = layout.items[id];
-        if (!box || isPinUnderControls(box, item, layout)) {
+        if (!box || isPinUnderControls(box, item, layout) || (state !== 'active' && isBoxOutside(box, layout))) {
           return null;
         }
         return (
@@ -1215,6 +1215,11 @@ function clipBelowControls(box: Box, controlsBottom: number): (Box & { clipPath?
     return null;
   }
   return { ...box, clipPath: `inset(${covered}px -${OUTLINE_BLEED}px -${OUTLINE_BLEED}px)` };
+}
+
+/** Whether an element lies entirely outside the overlay, scrolled out of view. */
+function isBoxOutside(box: Box, overlay: Size) {
+  return box.left > overlay.width || box.top > overlay.height || box.left + box.width < 0 || box.top + box.height < 0;
 }
 
 /** Whether a body element's pin would sit on the sticky controls: it is hidden, with its editor anchor. */
