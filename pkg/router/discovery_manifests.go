@@ -174,7 +174,9 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 		_ = errhttp.Write(req.Context(), apierrors.NewMethodNotSupported(manifestsResource, "watch"), w)
 		return
 	}
-	docs := r.withCustomAPIManifests(req.Context(), v, r.manifestDocs.Load())
+	// Only the list and a manifest need the namespace's manifests merged with
+	// the published ones, which is not free when the namespace has custom APIs.
+	docs := func() *manifestDocs { return r.withCustomAPIManifests(req.Context(), v, r.manifestDocs.Load()) }
 	if r.visibilityScoped {
 		w.Header().Set("Cache-Control", "private")
 	}
@@ -184,7 +186,7 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 	case manifestDiscoveryPrefix:
 		serveCachedDoc(w, req, &discoveryResourcesDoc)
 	case manifestDiscoveryList:
-		r.serveManifestList(w, req, docs, v)
+		r.serveManifestList(w, req, docs(), v)
 	case manifestDiscoveryStatus:
 		r.serveRouterStatus(w, req)
 	case discoveryAgentsMD:
@@ -201,7 +203,7 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 			_ = errhttp.Write(req.Context(), apierrors.NewGenericServerResponse(http.StatusNotFound, req.Method, schema.GroupResource{}, "", "", 0, false), w)
 			return
 		}
-		doc, found := docs.manifests[group]
+		doc, found := docs().manifests[group]
 		if !found || hidden {
 			_ = errhttp.Write(req.Context(), apierrors.NewNotFound(manifestsResource, group), w)
 			return

@@ -130,6 +130,8 @@ type GrafanaRouter struct {
 	openapiIndex         atomic.Pointer[cachedDoc]
 	internalAPIGroupList atomic.Pointer[cachedDoc]
 	internalOpenAPIIndex atomic.Pointer[cachedDoc]
+	// viewDocs memoizes the root documents of views with a namespace.
+	viewDocs viewDocs
 
 	// internalGroups and namespaceGroups decide which groups each caller
 	// sees (SetGroupVisibility). visibilityScoped is set when any caller may
