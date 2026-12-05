@@ -12,7 +12,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/converge/authz"
 )
@@ -20,6 +19,10 @@ import (
 // DefaultChangeSetShadowTimeout bounds what the change set evaluation adds to a
 // files API request.
 const DefaultChangeSetShadowTimeout = 2 * time.Second
+
+// folderConflictReason is the denial reason of a change set that
+// authz.ErrFolderConflict stops: a conflict counts as a denied decision.
+const folderConflictReason = "folder conflict"
 
 // ChangeSetOperation is the files API write a change set is derived from.
 type ChangeSetOperation string
@@ -85,7 +88,6 @@ type ChangeSetShadow struct {
 	timeout    time.Duration
 
 	request  changeSetRequest
-	started  time.Time
 	running  context.Context
 	cancel   context.CancelFunc
 	result   chan shadowResult
@@ -93,10 +95,9 @@ type ChangeSetShadow struct {
 }
 
 type shadowResult struct {
-	allowed  bool
-	reasons  []string
-	err      error
-	finished time.Time
+	allowed bool
+	reasons []string
+	err     error
 }
 
 // ChangeSetDecider decides a change set, as the change set authorizer in
@@ -140,19 +141,24 @@ func (r *DualReadWriter) startChangeSet(ctx context.Context, req changeSetReques
 }
 
 // start begins deciding the change set of req as the requester in ctx, under
-// the shadow's timeout.
+// the shadow's timeout. The evaluation's duration is recorded when it ends,
+// including on timeout, unless the request stopped it first.
 func (s *ChangeSetShadow) start(ctx context.Context, req changeSetRequest) context.CancelFunc {
 	if s.result != nil {
 		return func() {}
 	}
 	s.request = req
-	s.started = time.Now()
+	started := time.Now()
 	s.running, s.cancel = context.WithTimeout(ctx, s.timeout)
 	s.result = make(chan shadowResult, 1)
 	running := s.running
+	duration := s.metrics.duration
 	go func() {
 		allowed, reasons, err := s.decide(running, req)
-		s.result <- shadowResult{allowed: allowed, reasons: reasons, err: err, finished: time.Now()}
+		if err == nil || !errors.Is(running.Err(), context.Canceled) {
+			duration.WithLabelValues(string(req.operation)).Observe(time.Since(started).Seconds())
+		}
+		s.result <- shadowResult{allowed: allowed, reasons: reasons, err: err}
 	}()
 	return s.cancel
 }
@@ -178,11 +184,14 @@ func (s *ChangeSetShadow) decide(ctx context.Context, req changeSetRequest) (all
 		}
 	}()
 
-	requester, err := identity.GetRequester(ctx)
-	if err != nil {
-		return false, nil, err
+	requester, ok := authlib.AuthInfoFrom(ctx)
+	if !ok {
+		return false, nil, errors.New("no auth info in context")
 	}
 	cs, err := s.producer.changeSet(ctx, req)
+	if errors.Is(err, authz.ErrFolderConflict) {
+		return false, []string{folderConflictReason}, nil
+	}
 	if err != nil {
 		return false, nil, err
 	}
@@ -216,7 +225,6 @@ func (s *ChangeSetShadow) compare(ctx context.Context, current bool) {
 		s.countError(ctx, s.running.Err())
 		return
 	}
-	s.metrics.duration.WithLabelValues(op).Observe(res.finished.Sub(s.started).Seconds())
 	if res.err != nil {
 		s.countError(ctx, res.err)
 		return
