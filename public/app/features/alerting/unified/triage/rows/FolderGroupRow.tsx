@@ -1,6 +1,5 @@
 import { css } from '@emotion/css';
 import { isString } from 'lodash';
-import React from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Stack, Text, useStyles2 } from '@grafana/ui';
@@ -14,17 +13,16 @@ import { RowActions } from './InstanceCountBadges';
 interface FolderGroupRowProps {
   row: GenericGroupedRow;
   leftColumnWidth: number;
-  rowKey: React.Key;
   depth?: number;
-  children?: React.ReactNode;
+  isOpen: boolean;
+  onToggle: () => void;
 }
 
-export const FolderGroupRow = ({ row, leftColumnWidth, rowKey, depth = 0, children }: FolderGroupRowProps) => {
+export const FolderGroupRow = ({ row, leftColumnWidth, depth = 0, isOpen, onToggle }: FolderGroupRowProps) => {
   const styles = useStyles2(getStyles);
 
   return (
     <GenericRow
-      key={rowKey}
       width={leftColumnWidth}
       title={
         <Stack direction="row" gap={0.5} alignItems="center">
@@ -33,13 +31,12 @@ export const FolderGroupRow = ({ row, leftColumnWidth, rowKey, depth = 0, childr
         </Stack>
       }
       actions={<RowActions counts={row.instanceCounts} />}
-      isOpenByDefault={true}
+      isOpen={isOpen}
+      onToggle={onToggle}
       leftColumnClassName={styles.folderGroupRow}
       rightColumnClassName={styles.empty}
       depth={depth}
-    >
-      {children}
-    </GenericRow>
+    />
   );
 };
 
