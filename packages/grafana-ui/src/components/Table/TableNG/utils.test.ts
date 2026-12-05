@@ -1427,6 +1427,19 @@ describe('TableNG utils', () => {
       expect(measurer('', 100, {} as Field, 0, 20)).toBe(0);
     });
 
+    it.each(['constructor', 'toString', '__proto__'])('measures and caches the width of "%s"', (label) => {
+      const measureWidth = jest.fn((str: string) => str.length * 5);
+      const measurer = getPillCellHeightMeasurer(measureWidth, PILL_SPACING, PILL_GAP, 20);
+
+      expect(measurer(label, 100, {} as Field, 0, 20)).toBe(20);
+      expect(measureWidth).toHaveBeenCalledWith(label);
+
+      const repeatedValue = `${label},${label}`;
+      expect(measurer(repeatedValue, 200, {} as Field, 1, 20)).toBe(20);
+      expect(measurer(repeatedValue, 100, {} as Field, 1, 20)).toBe(44);
+      expect(measureWidth).toHaveBeenCalledTimes(1);
+    });
+
     it('caches the width measurement for the same value', () => {
       const widthMeasurement = jest.fn((str) => str.length * 5);
       const measurer = getPillCellHeightMeasurer(widthMeasurement, PILL_SPACING, PILL_GAP, 20);
