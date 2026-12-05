@@ -102,6 +102,18 @@ func (c *discoveryCache) fetchDone(key string) {
 	delete(c.deadlines, key)
 }
 
+// releaseDeadline deletes key's entry only if it is still the one with
+// deadline, which the caller registered. By the time a caller that joined a
+// finished fetch gets here, another request may have started a new fetch and
+// registered its own entry, and that one is not the caller's to delete.
+func (c *discoveryCache) releaseDeadline(key string, deadline time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if current, ok := c.deadlines[key]; ok && current.Equal(deadline) {
+		delete(c.deadlines, key)
+	}
+}
+
 // retain drops entries for groups that are no longer served or whose backend changed.
 func (c *discoveryCache) retain(snapshot map[string]servingEntry) {
 	c.mu.Lock()
@@ -162,7 +174,7 @@ func (r *GrafanaRouter) groupDiscovery(req *http.Request, name string, entry ser
 			// finished, and joined its call as it was ending, so no fetch will
 			// ever delete the entry. Left alone, it would mark the group
 			// overdue for good.
-			c.fetchDone(key)
+			c.releaseDeadline(key, deadline)
 		}
 		fetched := result.Val.(fetchedDiscovery)
 		if fetched.complete {

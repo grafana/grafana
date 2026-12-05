@@ -463,3 +463,16 @@ func TestRequestMetricsCountAbortedResponses(t *testing.T) {
 	require.Equal(t, uint64(1), requestCount(t, svc, "test-app", "list", routeBackend, "200"))
 	require.Zero(t, testutil.ToFloat64(svc.metrics.inFlight))
 }
+
+// A handler that panics before writing a header must not be counted as the
+// recorder's default 200.
+func TestRequestMetricsCountAPanicBeforeAnyHeaderAsAFailure(t *testing.T) {
+	svc := metricsService(t, "test-app", "http://127.0.0.1:1")
+	req := newAuthenticatedRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
+	require.PanicsWithValue(t, "boom", func() {
+		svc.metrics.instrument(svc.router, httptest.NewRecorder(), req, func(http.ResponseWriter, *http.Request) { panic("boom") }, true)
+	})
+	require.Zero(t, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "200")))
+	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "500")))
+	require.Zero(t, testutil.ToFloat64(svc.metrics.inFlight))
+}

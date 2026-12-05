@@ -392,3 +392,28 @@ func TestDiscoveryDeadlineIsClearedWhenACallerJoinsAFinishingFetch(t *testing.T)
 		require.True(t, created, "the joined caller's deadline entry was cleared")
 	})
 }
+
+// A caller that joined a finished fetch releases its own deadline. If another
+// request has started a new fetch since, the new fetch's entry stays.
+func TestReleaseDeadlineLeavesANewerFetchAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var c discoveryCache
+		stale, _, created := c.fetchDeadline("group\x00key")
+		require.True(t, created)
+		c.fetchDone("group\x00key") // the fetch ended
+
+		time.Sleep(time.Millisecond)
+		newer, _, created := c.fetchDeadline("group\x00key") // a new fetch registers its own
+		require.True(t, created)
+		require.False(t, newer.Equal(stale))
+
+		c.releaseDeadline("group\x00key", stale)
+		current, _, created := c.fetchDeadline("group\x00key")
+		require.False(t, created, "the newer fetch's deadline is still registered")
+		require.True(t, current.Equal(newer))
+
+		c.releaseDeadline("group\x00key", newer)
+		_, _, created = c.fetchDeadline("group\x00key")
+		require.True(t, created, "a caller releases its own")
+	})
+}

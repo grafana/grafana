@@ -297,12 +297,19 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 	// Deferred, because ReverseProxy panics with http.ErrAbortHandler when a
 	// body copy fails after the headers went out (a client that left, or a
 	// backend that died mid-body). Those requests must still be counted.
+	returned := false
 	defer func() {
+		if !returned && !rec.wroteHeader {
+			// A panic before any header: the server drops the connection, so
+			// the recorder's default 200 would count a failure as a success.
+			rec.status = http.StatusInternalServerError
+		}
 		duration := time.Since(start)
 		m.duration.WithLabelValues(resultGroup(), verb, route()).Observe(duration.Seconds())
 		finish(duration)
 	}()
 	handle(rec.writer(), req)
+	returned = true
 }
 
 // metricVerbs are the verb label's values: the Kubernetes verbs, plus the
