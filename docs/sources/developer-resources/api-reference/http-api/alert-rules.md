@@ -890,7 +890,7 @@ A provisioned alert or recording rule is locked: you can't edit it in the Grafan
 When a rule has `grafana.app/managedBy`, that annotation decides who manages it, and Grafana ignores `grafana.com/provenance` for that purpose.
 
 {{< admonition type="note" >}}
-`grafana.com/provenance` only has an effect when Grafana stores rules in legacy storage, including the dual-write modes of a migration to unified storage. When Grafana serves rules from unified storage only, it respects only `grafana.app/managedBy` and `grafana.app/managerId`.
+`grafana.com/provenance` only has an effect when Grafana stores rules in legacy storage, including the dual-write modes of a migration to unified storage. When Grafana serves rules from unified storage only, it respects only `grafana.app/managedBy` and `grafana.app/managerId`. The provisioning permissions and the `403` and `409` responses described in this section don't apply in that mode.
 {{< /admonition >}}
 
 ### Lock a rule

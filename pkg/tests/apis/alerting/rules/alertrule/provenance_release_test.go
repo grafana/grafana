@@ -32,8 +32,17 @@ import (
 func TestIntegrationReleaseManagerOnUpdate(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	for _, mode := range []grafanarest.DualWriterMode{grafanarest.Mode0, grafanarest.Mode2} {
+	for _, mode := range []grafanarest.DualWriterMode{grafanarest.Mode0, grafanarest.Mode1, grafanarest.Mode2, grafanarest.Mode3, grafanarest.Mode4, grafanarest.Mode5} {
 		t.Run(fmt.Sprintf("dualWriterMode=%d", mode), func(t *testing.T) {
+			// Provenance and its permissions are enforced by the legacy rule service, which writes in modes 0-3.
+			// Rules served only from unified storage keep just the manager annotations, by design of the migration.
+			provenanceEnforced := mode <= grafanarest.Mode3
+			legacyOnly := func(t *testing.T) {
+				t.Helper()
+				if !provenanceEnforced {
+					t.Skip("provenance is not enforced when rules are served only from unified storage")
+				}
+			}
 			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
 					"alertrules.rules.alerting.grafana.app":     {DualWriterMode: mode},
@@ -99,7 +108,9 @@ func TestIntegrationReleaseManagerOnUpdate(t *testing.T) {
 						annotations := annotationsOf(t, name)
 						require.Equal(t, string(kind), annotations[utils.AnnoKeyManagerKind])
 						require.Equal(t, "manager-id", annotations[utils.AnnoKeyManagerIdentity])
-						require.NotEmpty(t, annotations[v1beta1.ProvenanceStatusAnnotationKey])
+						if provenanceEnforced {
+							require.NotEmpty(t, annotations[v1beta1.ProvenanceStatusAnnotationKey])
+						}
 					}
 					requireUnmanaged := func(t *testing.T, name string) {
 						t.Helper()
@@ -155,6 +166,7 @@ func TestIntegrationReleaseManagerOnUpdate(t *testing.T) {
 					})
 
 					t.Run("a user who cannot set the provisioning status cannot release the rule", func(t *testing.T) {
+						legacyOnly(t)
 						name := createManaged(t, utils.ManagerKindTerraform)
 						err := putWith(t, writer, name, release)
 						require.True(t, apierrors.IsForbidden(err), "%v", err)
@@ -163,6 +175,7 @@ func TestIntegrationReleaseManagerOnUpdate(t *testing.T) {
 					})
 
 					t.Run("a rule managed by a repository cannot be released", func(t *testing.T) {
+						legacyOnly(t)
 						name := createManaged(t, utils.ManagerKindRepo)
 						err := putWith(t, admin, name, release)
 						require.True(t, apierrors.IsConflict(err), "%v", err)
@@ -171,6 +184,7 @@ func TestIntegrationReleaseManagerOnUpdate(t *testing.T) {
 					})
 
 					t.Run("PUT without the management annotations is refused and keeps the manager", func(t *testing.T) {
+						legacyOnly(t)
 						name := createManaged(t, utils.ManagerKindTerraform)
 						obj, err := admin.get(t.Context(), resource.name, name)
 						require.NoError(t, err)
