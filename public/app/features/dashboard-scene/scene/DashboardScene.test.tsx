@@ -36,6 +36,7 @@ import { type Dashboard, DashboardCursorSync, type LibraryPanel } from '@grafana
 import { type Spec as DashboardV2Spec, type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
+import { getPageTitleParts } from 'app/core/components/Page/usePageTitle';
 import { LS_PANEL_COPY_KEY, LS_STYLES_COPY_KEY } from 'app/core/constants';
 import {
   AnnoKeyManagerKind,
@@ -4524,7 +4525,7 @@ describe('DashboardScene', () => {
       // Regression test: when previewing a provisioned dashboard, meta.url and meta.slug are unset,
       // which makes getDashboardUrl treat the dashboard as the home dashboard and return "/".
       // buildBreadcrumbs then suppresses both the title and the "Dashboards" section crumb
-      // (only "View panel" was rendered). The parent crumb must point back to the preview path instead.
+      // (only the panel crumb was rendered). The parent crumb must point back to the preview path instead.
       it('uses the preview pathname as the parent crumb url when viewing a panel, preserving the ref query param', () => {
         const scene = buildTestScene({ meta: {}, viewPanel: '2' });
         const location = {
@@ -4558,6 +4559,63 @@ describe('DashboardScene', () => {
 
         expect(pageNav.parentItem?.url).toBe('/subUrl/dashboard/provisioning/my-repo/preview/path/to/dash.json');
       });
+    });
+
+    it('uses the viewed panel title for the browser page title without changing the breadcrumb', () => {
+      const scene = buildTestScene({ viewPanel: 'panel-1' });
+      const location = { pathname: '/d/dash-1', search: '?viewPanel=panel-1', hash: '', state: null, key: '' };
+
+      const pageNav = scene.getPageNav(location, {} as NavIndex);
+      const dashboards = { text: 'Dashboards', url: '/dashboards' };
+
+      expect(pageNav.text).toBe('View panel');
+      expect(pageNav.pageTitle).toBe('View panel Panel A');
+      expect(pageNav.parentItem?.text).toBe('hello');
+      expect(getPageTitleParts({ node: dashboards, main: dashboards }, pageNav).join(' - ')).toBe(
+        'View panel Panel A - hello - Dashboards - Grafana'
+      );
+    });
+
+    it('interpolates variables in the viewed panel title', () => {
+      const scene = buildTestScene({
+        $variables: new SceneVariableSet({
+          variables: [
+            new TestVariable({
+              name: 'server',
+              query: 'server.*',
+              value: 'web-1',
+              text: 'web-1',
+              options: [],
+              delayMs: 0,
+            }),
+          ],
+        }),
+      });
+      const panel = findVizPanelByKey(scene, 'panel-1')!;
+      panel.setState({ title: 'CPU usage for $server' });
+      scene.setState({ viewPanel: panel.getPathId() });
+      const location = {
+        pathname: '/d/dash-1',
+        search: `?viewPanel=${panel.getPathId()}`,
+        hash: '',
+        state: null,
+        key: '',
+      };
+
+      const pageNav = scene.getPageNav(location, {} as NavIndex);
+
+      expect(pageNav.text).toBe('View panel');
+      expect(pageNav.pageTitle).toBe('View panel CPU usage for web-1');
+    });
+
+    it('keeps the View panel label when the panel cannot be found', () => {
+      const scene = buildTestScene({ viewPanel: 'missing-panel' });
+      const location = { pathname: '/d/dash-1', search: '?viewPanel=missing-panel', hash: '', state: null, key: '' };
+
+      const pageNav = scene.getPageNav(location, {} as NavIndex);
+
+      expect(pageNav.text).toBe('View panel');
+      expect(pageNav.pageTitle).toBeUndefined();
     });
 
     it('prefixes the dashboard crumb url with the app sub url', () => {
