@@ -223,15 +223,6 @@ func (p *ChangeSetProducer) UpdateFolder(ctx context.Context, dir string) (authz
 			return authz.ChangeSet{}, err
 		}
 	}
-	if stored != nil && !p.onConfiguredBranch() {
-		managed, err := p.managedByRepository(stored)
-		if err != nil {
-			return authz.ChangeSet{}, err
-		}
-		if !managed {
-			stored = nil
-		}
-	}
 	if stored == nil {
 		if stored, err = p.branchFolder(ctx, dir); err != nil {
 			return authz.ChangeSet{}, err
@@ -257,7 +248,7 @@ func (p *ChangeSetProducer) UpdateFolder(ctx context.Context, dir string) (authz
 
 // DeleteFolder is a delete of the directory dir. On another branch, a
 // directory without a stored folder takes the folder that branchFolder
-// returns.
+// returns. A directory with no folder of this repository deletes no folder.
 func (p *ChangeSetProducer) DeleteFolder(ctx context.Context, dir string) (authz.ChangeSet, error) {
 	b := p.newSet()
 	uid, stored, err := p.directoryFolder(ctx, dir)
@@ -268,16 +259,12 @@ func (p *ChangeSetProducer) DeleteFolder(ctx context.Context, dir string) (authz
 		if stored, err = p.branchFolder(ctx, dir); err != nil {
 			return authz.ChangeSet{}, err
 		}
-		if stored != nil {
-			uid = stored.GetName()
+		if stored == nil {
+			return b.set, nil
 		}
+		uid = stored.GetName()
 	}
-	var from *authz.Location
-	if stored != nil {
-		from, err = storedParent(stored)
-	} else {
-		from, err = b.observedLocation(ctx, dir)
-	}
+	from, err := storedParent(stored)
 	if err != nil {
 		return authz.ChangeSet{}, err
 	}
@@ -570,7 +557,8 @@ func (p *ChangeSetProducer) stored(ctx context.Context, client dynamic.ResourceI
 }
 
 // directoryFolder returns the UID of dir's folder on the configured branch, and
-// the stored folder with that UID, nil when there is none.
+// the stored folder with that UID, nil when there is none. On another branch,
+// a stored folder that this repository does not manage is nil as well.
 func (p *ChangeSetProducer) directoryFolder(ctx context.Context, dir string) (string, *unstructured.Unstructured, error) {
 	uid, err := GetFolderID(ctx, p.reader, dir, "")
 	if err != nil {
@@ -583,6 +571,16 @@ func (p *ChangeSetProducer) directoryFolder(ctx context.Context, dir string) (st
 	stored, err := p.stored(ctx, client, uid)
 	if err != nil {
 		return "", nil, err
+	}
+	if stored == nil || p.onConfiguredBranch() {
+		return uid, stored, nil
+	}
+	managed, err := p.managedByRepository(stored)
+	if err != nil {
+		return "", nil, err
+	}
+	if !managed {
+		return uid, nil, nil
 	}
 	return uid, stored, nil
 }

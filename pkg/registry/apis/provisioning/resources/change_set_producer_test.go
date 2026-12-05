@@ -607,8 +607,8 @@ func TestChangeSetProducer_WorkingBranch(t *testing.T) {
 				{ID: "folder:c/x/", Action: authz.ActionCreate, Resource: folderGR, Name: ParseFolder("c/x/", locationRepo).ID, Path: "c/x/", To: at(inAncestor(""))},
 			}, cs, err)
 
-			_, err = p.DeleteFolder(t.Context(), "b/x/")
-			require.ErrorIs(t, err, ErrNoStoredLocation)
+			cs, err = p.DeleteFolder(t.Context(), "b/x/")
+			requireChanges(t, nil, cs, err)
 		})
 	}
 
@@ -728,5 +728,34 @@ func TestChangeSetProducer_ForeignFolder(t *testing.T) {
 		requireChanges(t, []authz.Change{
 			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: "foreign", Path: "team/", To: at(observedAt(""))},
 		}, cs, err)
+	})
+
+	t.Run("a move on another branch creates the folder of the new directory", func(t *testing.T) {
+		tt := setup(t)
+		cs, err := tt.producerOn("feat", nil).MoveFolder(t.Context(), "team/", "moved/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:moved/", Action: authz.ActionCreate, Resource: folderGR, Name: "foreign", Path: "moved/", To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("a delete on another branch deletes no folder", func(t *testing.T) {
+		tt := setup(t)
+		cs, err := tt.producerOn("feat", nil).DeleteFolder(t.Context(), "team/")
+		requireChanges(t, nil, cs, err)
+	})
+}
+
+func TestChangeSetProducer_DeleteFolderWithoutFolder(t *testing.T) {
+	t.Run("a top-level directory without a stored folder deletes no folder", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		cs, err := tt.producerOn("feat", nil).DeleteFolder(t.Context(), "team/")
+		requireChanges(t, nil, cs, err)
+	})
+
+	t.Run("a directory without a stored folder below a stored folder deletes no folder", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
+		tt.synced(t, teamUID, "team/")
+		cs, err := tt.producerOn("feat", nil).DeleteFolder(t.Context(), "team/new/")
+		requireChanges(t, nil, cs, err)
 	})
 }
