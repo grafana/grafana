@@ -11069,7 +11069,7 @@
         "label": "Linear threshold",
         "warning": {
           "nan": "Linear threshold must be a number",
-          "zero": "Linear threshold cannot be zero"
+          "positive": "Linear threshold must be greater than zero"
         }
       },
       "log-base": "Log base"
@@ -17428,11 +17428,17 @@
         "label-none": "None"
       }
     },
+    "layout-options": {
+      "label-tall": "Tall",
+      "label-wide": "Wide"
+    },
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
     "name-graph-mode": "Graph mode",
+    "name-layout": "Layout",
     "name-show-percent-change": "Show percent change",
+    "name-size": "Size",
     "name-text-alignment": "Text alignment",
     "name-text-mode": "Text mode",
     "name-wide-layout": "Wide layout",
@@ -17466,6 +17472,11 @@
       "text": "Text",
       "text-title-size": "Title size",
       "text-value-size": "Value size"
+    },
+    "size-options": {
+      "label-large": "Large",
+      "label-medium": "Medium",
+      "label-small": "Small"
     },
     "suggestions": {
       "stat": "Stat",
