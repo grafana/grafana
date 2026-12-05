@@ -6,13 +6,9 @@ import { reportInteraction } from '@grafana/runtime';
 import { UserStorage } from '@grafana/runtime/internal';
 
 import { useAppNotification } from '../../../../core/copy/appNotification';
-import { logError, logWarning } from '../Analytics';
-import {
-  type SavedSearch,
-  savedSearchSchema,
-  savedSearchesArraySchema,
-  validateSearchName,
-} from '../components/saved-searches/savedSearchesSchema';
+import { logError } from '../Analytics';
+import { type SavedSearch, validateSearchName } from '../components/saved-searches/savedSearchesSchema';
+import { validateSavedSearches } from '../components/saved-searches/savedSearchesStorage';
 
 import { isLoading as isLoadingState, isUninitialized, useAsync } from './useAsync';
 
@@ -85,37 +81,6 @@ function createTrackingFunctions(context: Record<string, unknown> = {}) {
       reportInteraction('grafana_alerting_saved_search_set_default', { ...props, ...context }),
     trackAutoApply: () => reportInteraction('grafana_alerting_saved_search_auto_apply', context),
   };
-}
-
-/**
- * Validates and parses an array of saved searches using zod schema.
- * Returns valid entries and logs warnings for invalid data.
- */
-function validateSavedSearches(data: unknown, storageKey: string): SavedSearch[] {
-  const result = savedSearchesArraySchema.safeParse(data);
-
-  if (result.success) {
-    return result.data;
-  }
-
-  // If the whole array failed, try to salvage individual valid entries
-  if (!Array.isArray(data)) {
-    logWarning(`Saved searches data for ${storageKey} is not an array, returning empty array`);
-    return [];
-  }
-
-  logWarning(`Saved searches validation failed for ${storageKey}, filtering invalid entries`, {
-    issues: JSON.stringify(result.error.issues),
-  });
-
-  const validEntries: SavedSearch[] = [];
-  for (const item of data) {
-    const itemResult = savedSearchSchema.safeParse(item);
-    if (itemResult.success) {
-      validEntries.push(itemResult.data);
-    }
-  }
-  return validEntries;
 }
 
 /**

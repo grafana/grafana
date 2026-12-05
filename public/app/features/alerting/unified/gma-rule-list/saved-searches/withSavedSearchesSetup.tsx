@@ -7,23 +7,30 @@ import { PageLoader } from '@grafana/ui';
 import { logError } from '../../Analytics';
 import { type RuleKind } from '../shared/ruleKind';
 
+import { copyLegacySavedSearches } from './legacySavedSearches';
 import { loadDefaultSavedSearch, trackDefaultSavedSearchApplied } from './useRuleListSavedSearches';
 
 /**
- * Mounts `Page` once the kind's default saved search is in the URL, so the page's first request already carries it.
+ * Mounts `Page` once the old rule list's saved searches are copied and the kind's default saved search is in the URL,
+ * so the page's first request already carries it, a default copied from the old list included.
  * Only a URL without a `search` parameter gets the default: an empty `search=` is a deliberate unfiltered list.
  */
 export function withSavedSearchesSetup<P extends {}>(kind: RuleKind, Page: ComponentType<P>): ComponentType<P> {
   function SavedSearchesSetup(props: P) {
-    const { loading } = useAsync(() => applyDefaultSavedSearch(kind), []);
+    const { loading } = useAsync(() => setUpSavedSearches(kind), []);
     return loading ? <PageLoader /> : <Page {...props} />;
   }
   return SavedSearchesSetup;
 }
 
 /** Never rejects: without a default the page is still usable, and the toolbar control reports a failed load. */
-async function applyDefaultSavedSearch(kind: RuleKind): Promise<void> {
+async function setUpSavedSearches(kind: RuleKind): Promise<void> {
   const opened = locationService.getLocation();
+  try {
+    await copyLegacySavedSearches();
+  } catch (error) {
+    logError(error instanceof Error ? error : new Error('Failed to copy the old rule list saved searches'));
+  }
   if (new URLSearchParams(opened.search).has('search')) {
     return;
   }

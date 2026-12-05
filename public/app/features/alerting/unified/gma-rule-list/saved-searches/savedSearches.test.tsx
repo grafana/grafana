@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from 'test/test-utils';
+import { act, render, screen, userEvent, waitFor, within } from 'test/test-utils';
 import { byPlaceholderText, byRole } from 'testing-library-selector';
 
 import { locationService } from '@grafana/runtime';
@@ -23,148 +23,115 @@ const ui = {
   savedSearchesList: byRole('list', { name: 'Saved searches list' }),
 };
 
-const FOLDERS = [folderFactory.build({ metadata: { name: 'folder-1' }, spec: { title: 'Team Alerts' } })];
-
-function setupBackend() {
-  setupRuleListBackend({
-    folders: FOLDERS,
-    alertRules: [
-      alertRuleFactory.inFolder('folder-1').build({ spec: { title: 'CPU high load' } }),
-      alertRuleFactory.inFolder('folder-1').build({ spec: { title: 'Disk full' } }),
-    ],
-  });
-}
-
 // Spelled out rather than imported: renaming a key would orphan every search users have saved under it.
-const STORAGE_KEYS: Record<RuleKind, string> = {
+const STORAGE_KEYS: Record<RuleKind | 'old', string> = {
   alert: 'alertRulesSavedSearches',
   recording: 'recordingRulesSavedSearches',
+  old: 'savedSearches',
 };
 
-function saveCollection(kind: RuleKind, searches: SavedSearch[]) {
-  return new UserStorage('alerting').setItem(STORAGE_KEYS[kind], JSON.stringify(searches));
+const BUSY_CPUS: SavedSearch = { id: 'cpu', name: 'Busy CPUs', query: 'cpu', isDefault: true };
+const FULL_DISKS: SavedSearch = { id: 'disk', name: 'Full disks', query: 'disk', isDefault: false };
+
+function saveCollection(collection: RuleKind | 'old', searches: SavedSearch[]) {
+  return new UserStorage('alerting').setItem(STORAGE_KEYS[collection], JSON.stringify(searches));
 }
 
 function searchParam() {
   return new URLSearchParams(locationService.getLocation().search).get('search');
 }
 
-function renderAlertRules(url: string) {
-  return render(<AlertRulesPage />, { historyOptions: { initialEntries: [url] } });
+function renderPage(kind: RuleKind, url: string) {
+  const Page = kind === 'alert' ? AlertRulesPage : RecordingRulesPage;
+  return render(<Page />, { historyOptions: { initialEntries: [url] } });
 }
 
+async function savedSearchNames() {
+  await userEvent.click(await ui.savedSearchesButton.find());
+  const list = await ui.savedSearchesList.find();
+  return within(list)
+    .getAllByRole('link')
+    .map((link) => link.textContent);
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  setupRuleListBackend({
+    folders: [folderFactory.build({ metadata: { name: 'folder-1' }, spec: { title: 'Team Alerts' } })],
+    alertRules: [
+      alertRuleFactory.inFolder('folder-1').build({ spec: { title: 'CPU high load' } }),
+      alertRuleFactory.inFolder('folder-1').build({ spec: { title: 'Disk full' } }),
+    ],
+  });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 describe('GMA rule list saved searches', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    setupBackend();
-  });
+  it("applies the page's own default search when the URL has no search", async () => {
+    await saveCollection('alert', [BUSY_CPUS]);
+    await saveCollection('recording', [{ ...FULL_DISKS, isDefault: true }]);
 
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
-  it('applies the default saved search when the page opens without a search parameter', async () => {
-    await saveCollection('alert', [{ id: '1', name: 'Busy CPUs', query: 'cpu', isDefault: true }]);
-
-    renderAlertRules('/?view=list');
+    const { unmount } = renderPage('alert', '/?view=list');
 
     expect(await ui.searchInput.find()).toHaveValue('cpu');
     expect(searchParam()).toBe('cpu');
     expect(screen.getByText('Busy CPUs (default)')).toBeInTheDocument();
-  });
+    unmount();
 
-  it('leaves the URL alone when the user navigates away while the default loads', async () => {
-    const stored = JSON.stringify([{ id: '1', name: 'Busy CPUs', query: 'cpu', isDefault: true }]);
-    let releaseStorage = () => {};
-    jest
-      .spyOn(UserStorage.prototype, 'getItem')
-      .mockImplementation(() => new Promise((resolve) => (releaseStorage = () => resolve(stored))));
-    renderAlertRules('/?view=list');
-
-    act(() => locationService.push('/alerting/rules/recording?view=list'));
-    await act(async () => releaseStorage());
-
-    expect(locationService.getLocation().pathname).toBe('/alerting/rules/recording');
-    expect(searchParam()).toBeNull();
-  });
-
-  it('lists the rules unfiltered when the saved searches cannot be loaded', async () => {
-    jest.spyOn(UserStorage.prototype, 'getItem').mockRejectedValue(new Error('storage unavailable'));
-
-    renderAlertRules('/?view=list');
-
-    expect(await screen.findByRole('link', { name: 'CPU high load' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Disk full' })).toBeInTheDocument();
-    expect(ui.searchInput.get()).toHaveValue('');
-  });
-
-  it('keeps an empty search parameter unfiltered instead of applying the default', async () => {
-    await saveCollection('alert', [{ id: '1', name: 'Busy CPUs', query: 'cpu', isDefault: true }]);
-
-    renderAlertRules('/?view=list&search=');
-
-    expect(await ui.searchInput.find()).toHaveValue('');
-    expect(searchParam()).toBe('');
-    expect(screen.queryByText('Busy CPUs (default)')).not.toBeInTheDocument();
-  });
-
-  it('keeps the query from the URL instead of applying the default', async () => {
-    await saveCollection('alert', [{ id: '1', name: 'Busy CPUs', query: 'cpu', isDefault: true }]);
-
-    renderAlertRules('/?view=list&search=disk');
+    renderPage('recording', '/?view=list');
 
     expect(await ui.searchInput.find()).toHaveValue('disk');
-    expect(searchParam()).toBe('disk');
+    expect(screen.getByText('Full disks (default)')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['an empty search parameter', '/?view=list&search=', ''],
+    ['the query from the URL', '/?view=list&search=disk', 'disk'],
+  ])('keeps %s instead of applying the default', async (_, url, query) => {
+    await saveCollection('alert', [BUSY_CPUS]);
+
+    renderPage('alert', url);
+
+    expect(await ui.searchInput.find()).toHaveValue(query);
+    expect(searchParam()).toBe(query);
     expect(screen.queryByText('Busy CPUs (default)')).not.toBeInTheDocument();
   });
 
-  it('applies a saved search from the menu and names it until the query changes', async () => {
-    await saveCollection('alert', [{ id: '1', name: 'Full disks', query: 'disk', isDefault: false }]);
-    const { user } = renderAlertRules('/?view=list');
-    await screen.findByRole('link', { name: 'CPU high load' });
-
-    await user.click(ui.savedSearchesButton.get());
-    await user.click(await screen.findByRole('link', { name: 'Full disks' }));
-
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'CPU high load' })).not.toBeInTheDocument());
-    expect(await screen.findByRole('link', { name: 'Disk full' })).toBeInTheDocument();
-    expect(screen.getByText('Full disks')).toBeInTheDocument();
-    expect(ui.searchInput.get()).toHaveValue('disk');
-
-    await user.type(ui.searchInput.get(), ' full{Enter}');
-
-    await waitFor(() => expect(searchParam()).toBe('disk full'));
-    expect(screen.queryByText('Full disks')).not.toBeInTheDocument();
-  });
-
-  it('keeps the view and adds one history entry when a saved search is applied', async () => {
-    await saveCollection('alert', [{ id: '1', name: 'Full disks', query: 'disk', isDefault: false }]);
-    const { user } = renderAlertRules('/?view=list&search=cpu');
+  it('applies a saved search from the menu, and Back restores the previous query', async () => {
+    await saveCollection('alert', [FULL_DISKS]);
+    const { user } = renderPage('alert', '/?view=list&search=cpu');
 
     await user.click(await ui.savedSearchesButton.find());
     await user.click(await screen.findByRole('link', { name: 'Full disks' }));
 
-    await waitFor(() => expect(searchParam()).toBe('disk'));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'CPU high load' })).not.toBeInTheDocument());
+    expect(await screen.findByRole('link', { name: 'Disk full' })).toBeInTheDocument();
+    expect(ui.searchInput.get()).toHaveValue('disk');
+    expect(screen.getByText('Full disks')).toBeInTheDocument();
     expect(new URLSearchParams(locationService.getLocation().search).get('view')).toBe('list');
 
     act(() => locationService.getHistory().goBack());
 
-    await waitFor(() => expect(searchParam()).toBe('cpu'));
+    await waitFor(() => expect(ui.searchInput.get()).toHaveValue('cpu'));
+    expect(screen.queryByText('Full disks')).not.toBeInTheDocument();
   });
 
-  it('names a saved search when a typed query reads the same, whatever the token order', async () => {
+  it('shows the saved search name for a typed query with the same filters in another order', async () => {
     await saveCollection('alert', [
-      { id: '1', name: 'Team API', query: 'label:team=api label:env=prod plugins:hide', isDefault: false },
+      { id: 'api', name: 'Team API', query: 'label:team=api label:env=prod plugins:hide', isDefault: false },
     ]);
-    const { user } = renderAlertRules('/?view=list&search=');
+    const { user } = renderPage('alert', '/?view=list&search=');
 
     await user.type(await ui.searchInput.find(), 'plugins:hide label:env=prod label:team=api{Enter}');
 
     expect(await screen.findByText('Team API')).toBeInTheDocument();
   });
 
-  it('keeps the Alert and Recording collections apart', async () => {
-    const { user, unmount } = renderAlertRules('/?view=list&search=cpu');
+  it('lists a saved search only on the page it was saved on', async () => {
+    const { user, unmount } = renderPage('alert', '/?view=list&search=cpu');
 
     await user.click(await ui.savedSearchesButton.find());
     await user.click(await ui.saveCurrentSearch.find());
@@ -174,20 +141,119 @@ describe('GMA rule list saved searches', () => {
     expect(await within(ui.savedSearchesList.get()).findByRole('link', { name: 'CPU alerts' })).toBeInTheDocument();
     unmount();
 
-    const view = render(<RecordingRulesPage />, { historyOptions: { initialEntries: ['/?view=list'] } });
-    await view.user.click(await ui.savedSearchesButton.find());
+    renderPage('recording', '/?view=list');
+    await userEvent.click(await ui.savedSearchesButton.find());
 
     expect(await screen.findByText(/no saved searches yet/i)).toBeInTheDocument();
   });
 
-  it("applies the Recording rules page's own default, not the Alert rules one", async () => {
-    await saveCollection('alert', [{ id: '1', name: 'Busy CPUs', query: 'cpu', isDefault: true }]);
-    await saveCollection('recording', [{ id: '2', name: 'Disk ratios', query: 'disk', isDefault: true }]);
+  it('lists the rules unfiltered when the saved searches cannot be loaded', async () => {
+    jest.spyOn(UserStorage.prototype, 'getItem').mockRejectedValue(new Error('storage unavailable'));
 
-    render(<RecordingRulesPage />, { historyOptions: { initialEntries: ['/?view=list'] } });
+    renderPage('alert', '/?view=list');
+
+    expect(await screen.findByRole('link', { name: 'CPU high load' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Disk full' })).toBeInTheDocument();
+    expect(ui.searchInput.get()).toHaveValue('');
+  });
+
+  it('does not apply the default after the user navigates away', async () => {
+    await saveCollection('alert', [BUSY_CPUS]);
+    let releaseStorage = () => {};
+    const storageReady = new Promise<void>((resolve) => (releaseStorage = resolve));
+    const getItem = UserStorage.prototype.getItem;
+    jest.spyOn(UserStorage.prototype, 'getItem').mockImplementation(async function (this: UserStorage, key) {
+      await storageReady;
+      return getItem.call(this, key);
+    });
+    renderPage('alert', '/?view=list');
+
+    act(() => locationService.push('/alerting/rules/recording?view=list'));
+    await act(async () => releaseStorage());
+    await ui.searchInput.find();
+
+    expect(locationService.getLocation().pathname).toBe('/alerting/rules/recording');
+    expect(searchParam()).toBeNull();
+  });
+});
+
+describe('GMA rule list saved searches copied from the old rule list', () => {
+  const OLD_SEARCHES: SavedSearch[] = [
+    { id: 'old-cpu', name: 'Old CPUs', query: 'namespace:"Team Alerts" state:inactive cpu', isDefault: true },
+    { id: 'old-ratios', name: 'Ratios', query: 'type:recording state:firing ratio', isDefault: false },
+  ];
+
+  it('copies each old search to its page in the new syntax, with its default', async () => {
+    await saveCollection('old', OLD_SEARCHES);
+
+    const { unmount } = renderPage('alert', '/?view=list');
+
+    expect(await ui.searchInput.find()).toHaveValue('cpu folder:"Team Alerts" state:normal');
+    expect(screen.getByText('Old CPUs (default)')).toBeInTheDocument();
+    expect(await savedSearchNames()).toEqual(['Old CPUs']);
+    unmount();
+
+    renderPage('recording', '/?view=list');
+
+    expect(await ui.searchInput.find()).toHaveValue('');
+    expect(await savedSearchNames()).toEqual(['Ratios']);
+  });
+
+  it("leaves the old rule list's searches unchanged", async () => {
+    await saveCollection('old', OLD_SEARCHES);
+
+    renderPage('alert', '/?view=list');
+    await ui.searchInput.find();
+
+    expect(JSON.parse((await new UserStorage('alerting').getItem(STORAGE_KEYS.old)) ?? '')).toEqual(OLD_SEARCHES);
+  });
+
+  it('keeps the searches and default the user already has on the new page', async () => {
+    await saveCollection('old', OLD_SEARCHES);
+    await saveCollection('alert', [{ ...FULL_DISKS, isDefault: true }]);
+
+    renderPage('alert', '/?view=list');
 
     expect(await ui.searchInput.find()).toHaveValue('disk');
-    expect(searchParam()).toBe('disk');
-    expect(screen.getByText('Disk ratios (default)')).toBeInTheDocument();
+    expect(screen.getByText('Full disks (default)')).toBeInTheDocument();
+    expect(await savedSearchNames()).toEqual(['Full disks', 'Old CPUs']);
+  });
+
+  it('copies only once, so a deleted copy does not come back', async () => {
+    await saveCollection('old', OLD_SEARCHES);
+    const { unmount } = renderPage('alert', '/?view=list');
+    await ui.searchInput.find();
+    unmount();
+
+    await saveCollection('alert', []);
+    renderPage('alert', '/?view=list&search=');
+    await userEvent.click(await ui.savedSearchesButton.find());
+
+    expect(await screen.findByText(/no saved searches yet/i)).toBeInTheDocument();
+  });
+
+  it('retries a failed copy on the next visit without duplicating searches', async () => {
+    await saveCollection('old', OLD_SEARCHES);
+    const updateItem = UserStorage.prototype.updateItem;
+    const failingWrite = jest.spyOn(UserStorage.prototype, 'updateItem').mockImplementation(function (
+      this: UserStorage,
+      key,
+      update
+    ) {
+      return key === STORAGE_KEYS.recording
+        ? Promise.reject(new Error('storage unavailable'))
+        : updateItem.call(this, key, update);
+    });
+    const { unmount: leaveFirstVisit } = renderPage('alert', '/?view=list');
+    expect(await savedSearchNames()).toEqual(['Old CPUs']);
+    leaveFirstVisit();
+    failingWrite.mockRestore();
+
+    const { unmount: leaveSecondVisit } = renderPage('recording', '/?view=list');
+    expect(await savedSearchNames()).toEqual(['Ratios']);
+    leaveSecondVisit();
+
+    renderPage('alert', '/?view=list');
+    expect(await savedSearchNames()).toEqual(['Old CPUs']);
   });
 });

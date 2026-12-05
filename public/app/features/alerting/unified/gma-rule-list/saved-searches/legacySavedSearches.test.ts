@@ -1,0 +1,66 @@
+import { setupDataSources } from '../../testSetup/datasources';
+import { mockDataSource } from '../../testSetup/mockDataSource';
+
+import { convertLegacySearches } from './legacySavedSearches';
+
+beforeEach(() => {
+  setupDataSources(
+    mockDataSource({ name: 'Prometheus', uid: 'prom-uid' }, { alerting: true }),
+    mockDataSource({ name: 'Team Loki', uid: 'loki-uid', type: 'loki' }, { alerting: true })
+  );
+});
+
+async function convert(query: string) {
+  const { alert, recording } = await convertLegacySearches([{ id: 'id', name: 'name', query, isDefault: false }]);
+  return { alert: alert.map((search) => search.query), recording: recording.map((search) => search.query) };
+}
+
+describe('convertLegacySearches', () => {
+  it.each([
+    ['renames namespace to folder, keeping the name', 'namespace:"Team 01" cpu', 'cpu folder:"Team 01"'],
+    ['drops group, type and source', 'group:infra type:alerting source:grafana cpu', 'cpu'],
+    ['writes state:inactive as state:normal', 'state:inactive', 'state:normal'],
+    ['writes health:err as health:error', 'health:err', 'health:error'],
+    [
+      'replaces data-source names with UIDs',
+      'datasource:Prometheus datasource:"Team Loki"',
+      'datasource:prom-uid datasource:loki-uid',
+    ],
+    ['drops a data-source name that matches no data source', 'datasource:Gone cpu', 'cpu'],
+    [
+      'keeps labels, plugins and title words',
+      'label:team=~api.* plugins:hide high',
+      'high label:team=~api.* plugins:hide',
+    ],
+  ])('%s', async (_, query, expected) => {
+    expect(await convert(query)).toEqual({ alert: [expected], recording: [] });
+  });
+
+  it.each([
+    ['state:unknown cpu', 'cpu'],
+    ['policy:user-defined cpu', 'cpu'],
+    ['contactPoint:"on*" cpu', 'cpu'],
+    ['dashboard:ab* cpu', 'cpu'],
+    ['cpu* label:team=api', 'label:team=api'],
+  ])('removes the filters the Alert rules page refuses from %s', async (query, expected) => {
+    expect(await convert(query)).toEqual({ alert: [expected], recording: [] });
+  });
+
+  it('keeps the Alert-only filters only on searches copied to Alert rules', async () => {
+    const query = 'state:firing dashboard:abc contactPoint:email cpu';
+
+    expect(await convert(query)).toEqual({
+      alert: ['cpu dashboard:abc contactPoint:email state:firing'],
+      recording: [],
+    });
+    expect(await convert(`type:recording ${query}`)).toEqual({ alert: [], recording: ['cpu'] });
+  });
+
+  it.each([
+    ['data-source-managed rules', 'source:datasource state:firing'],
+    ['no filter left after conversion', 'group:infra'],
+    ['nothing left once refused filters are removed', 'cpu*'],
+  ])('leaves out a search for %s', async (_, query) => {
+    expect(await convert(query)).toEqual({ alert: [], recording: [] });
+  });
+});
