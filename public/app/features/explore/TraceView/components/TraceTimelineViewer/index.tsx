@@ -26,7 +26,7 @@ import type TNil from '../types/TNil';
 import type TTraceTimeline from '../types/TTraceTimeline';
 import { type SpanLinkFunc } from '../types/links';
 import { type TraceSpan, type Trace, type TraceSpanReference, type CriticalPathSection } from '../types/trace';
-import { countSummarySpans } from '../utils/summary-span';
+import { countSummarySpans, type UnpruneTarget } from '../utils/summary-span';
 
 import { type TraceFlameGraphs } from './SpanDetail';
 import TimelineHeaderRow from './TimelineHeaderRow/TimelineHeaderRow';
@@ -109,6 +109,7 @@ export type TProps = {
   focusedSpanForSearch?: { spanID: string };
   showSpanFilterMatchesOnly: boolean;
   createFocusSpanLink: (traceId: string, spanId: string) => LinkModel;
+  onUnprune?: (target: UnpruneTarget) => void;
   topOfViewRef?: RefObject<HTMLDivElement | null>;
   headerHeight: number;
   criticalPath: CriticalPathSection[];

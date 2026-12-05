@@ -9822,7 +9822,11 @@
       "share-span": "Share",
       "summary-count-aria_one": "{{count}} aggregated span",
       "summary-count-aria_other": "{{count}} aggregated spans",
-      "summary-label": "(summary)"
+      "summary-label": "(summary)",
+      "unprune-button_one": "Show {{count}} span",
+      "unprune-button_other": "Show {{count}} spans",
+      "unprune-button-no-count": "Show spans",
+      "unprune-tooltip": "Show the individual \"{{name}}\" spans that were grouped into this summary, in a drawer"
     },
     "span-detail-link-buttons": {
       "logs-for-this-span": {
@@ -9984,6 +9988,14 @@
     "unconnected-node-graph-container": {
       "count-warning": "({{numNodes}} nodes, can be slow to load)",
       "title-node-graph": "Node graph"
+    },
+    "unprune-drawer": {
+      "error-fallback": "Failed to load spans",
+      "no-data": "No spans returned for this summary.",
+      "subtitle": "Pruned from {{service}} · {{operation}}",
+      "title_one": "{{count}} {{name}} span",
+      "title_other": "{{count}} {{name}} spans",
+      "title-no-count": "{{name}} spans"
     },
     "unthemed-logs": {
       "description": {
