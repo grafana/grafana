@@ -8,11 +8,11 @@ import { useCallback, useEffect, useId, useRef, useState, useMemo } from 'react'
 import * as React from 'react';
 import { type Observable } from 'rxjs';
 
-import { type DataSourceInstanceSettings, type GrafanaTheme2, type ScopedVars } from '@grafana/data';
+import { type DataSourceInstanceListItem, type GrafanaTheme2, type ScopedVars } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { type FavoriteDatasources, reportInteraction, useFavoriteDatasources } from '@grafana/runtime';
-import { type DataSourceJsonData, type DataSourceRef } from '@grafana/schema';
+import { type DataSourceRef } from '@grafana/schema';
 import {
   Button,
   floatingUtils,
@@ -45,8 +45,8 @@ export const INTERACTION_ITEM = {
 };
 
 export interface DataSourcePickerProps extends DataSourceListFilterProps {
-  onChange: (ds: DataSourceInstanceSettings) => void;
-  current?: DataSourceInstanceSettings | string | DataSourceRef | null;
+  onChange: (ds: DataSourceInstanceListItem) => void;
+  current?: DataSourceInstanceListItem | string | DataSourceRef | null;
   recentlyUsed?: string[];
   hideTextValue?: boolean;
   width?: number;
@@ -65,7 +65,7 @@ export interface DataSourcePickerProps extends DataSourceListFilterProps {
    * doesn't identify the surface (e.g. the dashboard edit pane); otherwise it is derived from the URL.
    */
   journeySurface?: 'variable_editor' | 'annotation_editor';
-  filter?: (ds: DataSourceInstanceSettings) => boolean;
+  filter?: (ds: DataSourceInstanceListItem) => boolean;
 }
 
 export function DataSourcePicker(props: DataSourcePickerProps) {
@@ -367,7 +367,7 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
               filterTerm={filterTerm}
               keyboardEvents={keyboardEvents}
               showFocusRing={showFocusRing}
-              onChange={(ds: DataSourceInstanceSettings) => {
+              onChange={(ds: DataSourceInstanceListItem) => {
                 if (ds.uid !== currentValue?.uid) {
                   closeHandedOff();
                   // Reported before onChange so the journey still ends if onChange throws or navigates
@@ -438,7 +438,7 @@ interface PickerContentProps extends DataSourcePickerProps {
   onListRendered: (listedCount: number, searched: boolean) => void;
   footerRef: (element: HTMLElement | null) => void;
   onNavigateOutsiteFooter: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
-  dataSources: Array<DataSourceInstanceSettings<DataSourceJsonData>>;
+  dataSources: DataSourceInstanceListItem[];
   favoriteDataSources: FavoriteDatasources;
   listboxId: string;
   onActiveItemChange: (id: string | undefined) => void;
@@ -461,7 +461,7 @@ const PickerContent = React.forwardRef<HTMLDivElement, PickerContentProps>((prop
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const changeCallback = useCallback(
-    (ds: DataSourceInstanceSettings) => {
+    (ds: DataSourceInstanceListItem) => {
       onChange(ds);
     },
     [onChange]
