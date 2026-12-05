@@ -76,6 +76,36 @@ func TestParseKeys(t *testing.T) {
 		require.Equal(t, "abc", got.disp[0].Identity.Name)
 	})
 
+	t.Run("access-policy prefix names the terminal display entry after the policy", func(t *testing.T) {
+		got := parseKeys([]string{
+			"access-policy:381ca354-487e-42e0-bb06-701e4a2c4e2d",
+			"access-policy:grafana-slo-app",
+			"access-policy:",
+		})
+		require.Empty(t, got.ids)
+		require.Empty(t, got.uids)
+		require.Empty(t, got.invalid)
+		require.Len(t, got.disp, 3)
+		require.Equal(t, iam.IdentityRef{Type: authlib.TypeAccessPolicy, Name: "381ca354-487e-42e0-bb06-701e4a2c4e2d"}, got.disp[0].Identity)
+		require.Equal(t, "Access policy (381ca354-487e-42e0-bb06-701e4a2c4e2d)", got.disp[0].DisplayName)
+		require.Equal(t, iam.IdentityRef{Type: authlib.TypeAccessPolicy, Name: "grafana-slo-app"}, got.disp[1].Identity)
+		require.Equal(t, "Access policy (grafana-slo-app)", got.disp[1].DisplayName)
+		require.Equal(t, iam.IdentityRef{Type: authlib.TypeAccessPolicy}, got.disp[2].Identity)
+		require.Equal(t, "Access policy", got.disp[2].DisplayName)
+	})
+
+	t.Run("repeated keys are parsed once", func(t *testing.T) {
+		input := []string{"access-policy:a", "user:u1", "42", "anonymous:", "bogus:1", "access-policy:a", "user:u1", "42", "anonymous:", "bogus:1"}
+		got := parseKeys(input)
+		require.Equal(t, input, got.keys, "original keys should round-trip")
+		require.Equal(t, []string{"u1"}, got.uids)
+		require.Equal(t, []int64{42}, got.ids)
+		require.Equal(t, []string{"bogus:1"}, got.invalid)
+		require.Len(t, got.disp, 2)
+		require.Equal(t, "Access policy (a)", got.disp[0].DisplayName)
+		require.Equal(t, "Anonymous", got.disp[1].DisplayName)
+	})
+
 	t.Run("provisioning prefix is currently treated as invalid because authlib.ParseType does not recognize it", func(t *testing.T) {
 		// NOTE: parseKeys has a case for authlib.TypeProvisioning, but authlib.ParseType
 		// does not return TypeProvisioning, so that branch is unreachable today and the
