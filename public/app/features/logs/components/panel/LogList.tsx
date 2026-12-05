@@ -25,10 +25,16 @@ import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal'
 import { ConfirmModal, Icon, type PopoverContent, useStyles2, useTheme2 } from '@grafana/ui';
 import { PopoverMenu } from 'app/features/explore/Logs/PopoverMenu';
 import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
+import { type LogsResultChangeSource } from 'app/types/explore';
 
 import { LogListFieldSelector } from '../fieldSelector/LogListFieldSelector';
 
-import { type InfiniteScrollMode, InfiniteScroll, type LoadMoreLogsType } from './InfiniteScroll';
+import {
+  type InfiniteScrollMode,
+  InfiniteScroll,
+  type LoadMoreLogsType,
+  type LogsUpdateReason,
+} from './InfiniteScroll';
 import { LogDetailsContextProvider, useLogDetailsContext } from './LogDetailsContext';
 import { getGridTemplateColumns, type LogLineTimestampResolution } from './LogLine';
 import { LogLineDetails, type LogLineDetailsMode } from './LogLineDetails';
@@ -57,6 +63,8 @@ export interface Props {
   displayedFields: string[];
   enableLogDetails: boolean;
   eventBus?: EventBus;
+  /** What caused the most recent `logs` update. */
+  logsResultChangeSource?: LogsResultChangeSource;
   filterLevels?: LogLevel[];
   fontSize?: LogListFontSize;
   getFieldLinks?: GetFieldLinksFn;
@@ -143,6 +151,7 @@ export const LogList = ({
   dedupStrategy,
   enableLogDetails,
   eventBus,
+  logsResultChangeSource,
   filterLevels,
   fontSize = logOptionsStorageKey ? (store.get(`${logOptionsStorageKey}.fontSize`) ?? 'default') : 'default',
   getFieldLinks,
@@ -260,6 +269,7 @@ export const LogList = ({
             loadingState={loadingState}
             loadMore={loadMore}
             logs={logs}
+            logsResultChangeSource={logsResultChangeSource}
             showControls={showControls}
             showFieldSelector={showFieldSelector}
             timeRange={timeRange}
@@ -283,6 +293,7 @@ const LogListComponent = ({
   loadingState,
   loadMore,
   logs,
+  logsResultChangeSource,
   showControls,
   showFieldSelector,
   timeRange,
@@ -395,6 +406,10 @@ const LogListComponent = ({
     return () => subscription.unsubscribe();
   }, [eventBus, filteredLogs]);
 
+  // filteredLogs lags unprocessed `logs` by a render, so capture the reason in this same effect.
+  const prevUnprocessedLogsRef = useRef(logs);
+  const [logsUpdateReason, setLogsUpdateReason] = useState<LogsUpdateReason | undefined>(logsResultChangeSource);
+
   useEffect(() => {
     setProcessedLogs(
       preProcessLogs(
@@ -413,6 +428,9 @@ const LogListComponent = ({
         grammar
       )
     );
+    const unprocessedLogsChanged = prevUnprocessedLogsRef.current !== logs;
+    prevUnprocessedLogsRef.current = logs;
+    setLogsUpdateReason(unprocessedLogsChanged ? logsResultChangeSource : 'processed');
     listRef.current?.resetAfterIndex(0);
   }, [
     timeMachineLogsEnabled,
@@ -420,6 +438,7 @@ const LogListComponent = ({
     getFieldLinks,
     grammar,
     logs,
+    logsResultChangeSource,
     otelLogsFormattingEnabled,
     prettifyJSON,
     sortOrder,
@@ -606,6 +625,7 @@ const LogListComponent = ({
           infiniteScrollTop={infiniteScrollTop}
           loadingState={loadingState}
           logs={filteredLogs}
+          logsUpdateReason={logsUpdateReason}
           loadMore={loadMore}
           onClick={handleLogLineClick}
           scrollElement={scrollRef.current}

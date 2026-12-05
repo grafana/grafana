@@ -258,6 +258,16 @@ describe('Logs', () => {
     expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ infiniteScrollTop: flag }));
   });
 
+  it('threads includeAdditionalLogs through to the include-dropped-logs component', async () => {
+    includeDroppedLogsMock.mockClear();
+    const includeAdditionalLogs = jest.fn();
+
+    setup({ includeAdditionalLogs });
+
+    expect(await screen.findByText('log message 3')).toBeInTheDocument();
+    expect(includeDroppedLogsMock).toHaveBeenLastCalledWith(expect.objectContaining({ includeAdditionalLogs }));
+  });
+
   it('should render logs', async () => {
     setup();
     const logsSection = screen.getByTestId('logRows');

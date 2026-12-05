@@ -2,7 +2,7 @@ import { type AnyAction, createAction, type PayloadAction } from '@reduxjs/toolk
 import deepEqual from 'fast-deep-equal';
 import { findLast, flatten, groupBy, head, map, mapValues, snakeCase, zipObject } from 'lodash';
 import { combineLatest, identity, type Observable, of, type SubscriptionLike, type Unsubscribable } from 'rxjs';
-import { mergeMap, throttleTime } from 'rxjs/operators';
+import { map as rxjsMap, mergeMap, switchMap, take, tap, throttleTime } from 'rxjs/operators';
 
 import {
   type AbsoluteTimeRange,
@@ -41,6 +41,7 @@ import {
   type ExploreItemState,
   type ExplorePanelData,
   type ExploreState,
+  type LogsResultChangeSource,
   type QueryOptions,
   type QueryTransaction,
   type SupplementaryQueries,
@@ -49,8 +50,10 @@ import { createAsyncThunk, type StoreState, type ThunkDispatch, type ThunkResult
 
 import { createErrorNotification } from '../../../core/copy/appNotification';
 import { withLokiInfiniteScrollBound, type InfiniteScrollTimeRange } from '../../logs/components/infiniteScrollUtils';
+import { createLogRowsMap } from '../../logs/utils';
 import { SupportingQueryType } from '../../loki-helpers/types';
 import { runRequest } from '../../query/state/runRequest';
+import { type IncludeAdditionalLogsResult } from '../Logs/AdaptiveLogsIncludeDroppedLogs';
 import { trackSignalExplorerExperimentQueriesRun } from '../SignalExplorer/experiment';
 import { decorateData, decorateWithLogsResult } from '../utils/decorators';
 import { isPrometheusPane } from '../utils/prometheus';
@@ -184,6 +187,10 @@ const updateSupplementaryQueryDataAction = createAction<{
 export interface QueryEndedPayload {
   exploreId: string;
   response: ExplorePanelData;
+  /** Set if payload from `includeAdditionalLogs`, indicating how many new unique lines were included */
+  includedAdditionalLogsDelta?: number;
+  /** What caused this `logsResult` update, defaulted to 'query'. */
+  logsResultChangeSource?: LogsResultChangeSource;
 }
 export const queryStreamUpdatedAction = createAction<QueryEndedPayload>('explore/queryStreamUpdated');
 
@@ -725,6 +732,103 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
   }
 );
 
+interface IncludeAdditionalLogsOptions {
+  exploreId: string;
+  frames$: Observable<DataFrame[]>;
+}
+
+// Net-new row delta for one includeAdditionalLogs merge. No `response` when delta is 0.
+function buildIncludedLogsResponse(
+  data: ExplorePanelData,
+  previous: Pick<ExplorePanelData, 'logsResult'>
+): { response?: ExplorePanelData; delta: number } {
+  if (!data.logsResult) {
+    return { delta: 0 };
+  }
+  // No previous baseline - every row counts as new.
+  if (!previous.logsResult) {
+    const delta = data.logsResult.rows.length;
+    return delta === 0 ? { delta: 0 } : { delta, response: data };
+  }
+
+  // Same row-identity logic dataFrameToLogsModel's own dedup uses - `uid`'s fallback is positional and
+  // can shift across merges, so it can't be used to diff two separate results.
+  const seen = createLogRowsMap();
+  previous.logsResult.rows.forEach(seen);
+  const delta = data.logsResult.rows.filter((row) => !seen(row)).length;
+  if (delta === 0) {
+    return { delta: 0 };
+  }
+
+  // Freeze the display range/bucketing to `previous` so included frames can't move it.
+  return {
+    delta,
+    response: {
+      ...data,
+      logsResult: {
+        ...data.logsResult,
+        visibleRange: previous.logsResult.visibleRange,
+        bucketSize: previous.logsResult.bucketSize,
+      },
+    },
+  };
+}
+
+export const includeAdditionalLogs = (
+  options: IncludeAdditionalLogsOptions
+): ThunkResult<Observable<IncludeAdditionalLogsResult>> => {
+  return (dispatch, getState) => {
+    const { exploreId, frames$ } = options;
+
+    const mergeFrames = (frames: DataFrame[]): Observable<IncludeAdditionalLogsResult> =>
+      combineLatest([getCorrelationsData(getState(), exploreId), getCorrelations(exploreId)]).pipe(
+        switchMap(([{ defaultCorrelationEditorDatasource, showCorrelationEditorLinks }, correlations]) => {
+          const {
+            queryResponse,
+            absoluteRange,
+            includedAdditionalLogsCount: previousCount = 0,
+          } = getState().explore.panes[exploreId]!;
+          const queries = queryResponse.logsResult?.queries || [];
+
+          // Similar to `decorateData` in `runLoadMoreLogsQueries`
+          return decorateData(
+            // This shouldn't be needed after https://github.com/grafana/grafana/issues/57327 is fixed
+            combinePanelData(queryResponse, { ...queryResponse, series: frames, state: LoadingState.Done }),
+            queryResponse,
+            decorateWithLogsResult({ absoluteRange, queries, deduplicate: true }),
+            queries,
+            correlations,
+            showCorrelationEditorLinks,
+            defaultCorrelationEditorDatasource
+          ).pipe(
+            rxjsMap((data) => buildIncludedLogsResponse(data, queryResponse)),
+            tap(({ response, delta }) => {
+              if (response) {
+                dispatch(
+                  queryStreamUpdatedAction({
+                    exploreId,
+                    response,
+                    includedAdditionalLogsDelta: delta,
+                    logsResultChangeSource: 'includeAdditionalLogs',
+                  })
+                );
+              }
+            }),
+            rxjsMap(
+              ({ delta }): IncludeAdditionalLogsResult => ({
+                status: 'success',
+                addedUniqueLogs: delta,
+                totalUniqueLogs: previousCount + delta,
+              })
+            )
+          );
+        })
+      );
+
+    return frames$.pipe(take(1), switchMap(mergeFrames));
+  };
+};
+
 interface RunLoadMoreLogsQueriesOptions {
   exploreId: string;
   absoluteRange: InfiniteScrollTimeRange;
@@ -792,6 +896,7 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
           // While loading, return the previous response and override state, otherwise it's set to Done
           return of({ ...queryResponse, state: LoadingState.Loading });
         }
+        // Similar to `decorateData` in `includeAdditionalLogs`
         return decorateData(
           // This shouldn't be needed after https://github.com/grafana/grafana/issues/57327 is fixed
           combinePanelData(queryResponse, data),
@@ -807,7 +912,7 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
 
     newQuerySource.subscribe({
       next(data) {
-        dispatch(queryStreamUpdatedAction({ exploreId, response: data }));
+        dispatch(queryStreamUpdatedAction({ exploreId, response: data, logsResultChangeSource: 'loadMore' }));
       },
       error(error) {
         dispatch(notifyApp(createErrorNotification('Query processing error', error)));
@@ -1324,7 +1429,7 @@ export const queryReducer = (state: ExploreItemState, action: AnyAction): Explor
 };
 
 const processQueryResponse = (state: ExploreItemState, action: PayloadAction<QueryEndedPayload>): ExploreItemState => {
-  const { response } = action.payload;
+  const { response, includedAdditionalLogsDelta, logsResultChangeSource = 'query' } = action.payload;
   const {
     request,
     error,
@@ -1349,6 +1454,12 @@ const processQueryResponse = (state: ExploreItemState, action: PayloadAction<Que
     return { ...state };
   }
 
+  // A normal fetch resets this; an includeAdditionalLogs response accumulates onto it instead.
+  const includedAdditionalLogsCount =
+    includedAdditionalLogsDelta === undefined
+      ? 0
+      : (state.includedAdditionalLogsCount ?? 0) + includedAdditionalLogsDelta;
+
   return {
     ...state,
     queriesChangedIndexAtRun: state.queriesChangedIndex,
@@ -1360,6 +1471,8 @@ const processQueryResponse = (state: ExploreItemState, action: PayloadAction<Que
       state.isLive && logsResult
         ? { ...logsResult, rows: filterLogRowsByIndex(state.clearedAtIndex, logsResult.rows) }
         : logsResult,
+    includedAdditionalLogsCount,
+    logsResultChangeSource,
     showLogs: !!logsResult,
     showMetrics: !!graphResult,
     showTable: !!tableResult?.length,

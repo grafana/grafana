@@ -1,13 +1,27 @@
 import { act, render } from '@testing-library/react';
+import { EMPTY, firstValueFrom, Observable, of, Subject } from 'rxjs';
 import { TestProvider } from 'test/helpers/TestProvider';
 
-import { dateTime, EventBusSrv, LoadingState, SupplementaryQueryType, type TimeRange } from '@grafana/data';
+import {
+  type DataFrame,
+  dateTime,
+  EventBusSrv,
+  FieldType,
+  LoadingState,
+  SupplementaryQueryType,
+  toDataFrame,
+  type TimeRange,
+} from '@grafana/data';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { configureStore } from 'app/store/configureStore';
+import { type ExploreItemState, type ExplorePanelData } from 'app/types/explore';
 
 import { setSupplementaryQueryEnabled } from '../state/query';
 import { changeRangeAction } from '../state/time';
-import { makeExplorePaneState } from '../state/utils';
+import { createEmptyQueryResponse, makeExplorePaneState } from '../state/utils';
 
+import { type IncludeAdditionalLogsResult } from './AdaptiveLogsIncludeDroppedLogs';
 import { type Logs } from './Logs';
 import LogsContainer from './LogsContainer';
 
@@ -30,16 +44,17 @@ function makeRange(from: number, to: number): TimeRange {
   return { from: dateTime(from), to: dateTime(to), raw: { from: dateTime(from), to: dateTime(to) } };
 }
 
-function setup() {
+function setup(paneStateOverrides?: Partial<ExploreItemState>) {
   const store = configureStore();
   store.getState().explore.panes = {
     left: makeExplorePaneState({
       range: makeRange(1000, 2000),
       logsResult: { hasUniqueLabels: false, rows: [], series: [] },
+      ...paneStateOverrides,
     }),
   };
 
-  render(
+  const { unmount } = render(
     <TestProvider store={store}>
       <LogsContainer
         exploreId="left"
@@ -59,14 +74,21 @@ function setup() {
     </TestProvider>
   );
 
-  return { store };
+  return { store, unmount };
 }
 
 describe('LogsContainer', () => {
   beforeEach(() => {
     mockLogsProps.length = 0;
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: false });
     // setSupplementaryQueryEnabled persists the flag, which would leak into the next test's initial state
     window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    act(() => {
+      setTestFlags({});
+    });
   });
 
   it('keeps getFieldLinks identity when only the logs volume state changes', () => {
@@ -96,5 +118,104 @@ describe('LogsContainer', () => {
 
     expect(getLastLogsProps().range).toBe(newRange);
     expect(getLastLogsProps().getFieldLinks).not.toBe(initialGetFieldLinks);
+  });
+
+  it('never passes includeAdditionalLogs down when the adaptivelogs.enableTimeMachine flag is disabled', () => {
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: false });
+    setup();
+
+    expect(getLastLogsProps().includeAdditionalLogs).toBeUndefined();
+  });
+
+  it('wires includeAdditionalLogs through to the real thunk and dispatches the merged result', async () => {
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
+    // request is required for processQueryResponse's reducer to apply the dispatch at all.
+    const { store } = setup({
+      queryResponse: { ...createEmptyQueryResponse(), request: { intervalMs: 1000 } } as unknown as ExplorePanelData,
+    });
+    // getCorrelations only emits once `correlations` is truthy, or the returned promise never resolves.
+    store.getState().explore.panes.left!.correlations = [];
+    // A real row (not an empty frame) so the thunk actually has something new to dispatch.
+    const newFrame = toDataFrame({
+      refId: 'A',
+      meta: { preferredVisualisationType: 'logs' },
+      fields: [
+        { name: 'Time', type: FieldType.time, values: [100] },
+        { name: 'Line', type: FieldType.string, values: ['included log line'] },
+        { name: 'labels', type: FieldType.other, values: [{}] },
+      ],
+    });
+
+    let result: IncludeAdditionalLogsResult | undefined;
+    await act(async () => {
+      result = await firstValueFrom(getLastLogsProps().includeAdditionalLogs!(of([newFrame])));
+    });
+
+    expect(result).toEqual({ status: 'success', addedUniqueLogs: 1, totalUniqueLogs: 1 });
+    // Confirms the thunk actually dispatched (not just combinePanelData's in-place series mutation) and
+    // landed on the right exploreId's pane.
+    const pane = store.getState().explore.panes.left!;
+    expect(pane.logsResultChangeSource).toBe('includeAdditionalLogs');
+    expect(pane.includedAdditionalLogsCount).toBe(1);
+    expect(pane.logsResult?.rows).toHaveLength(1);
+  });
+
+  it('refuses a second include while one is in flight, and accepts one again once it completes', async () => {
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
+    const { store } = setup({
+      queryResponse: { ...createEmptyQueryResponse(), request: { intervalMs: 1000 } } as unknown as ExplorePanelData,
+    });
+    store.getState().explore.panes.left!.correlations = [];
+    const includeAdditionalLogs = getLastLogsProps().includeAdditionalLogs!;
+    const firstFrames$ = new Subject<DataFrame[]>();
+    const subscribeToSecondFrames = jest.fn();
+
+    act(() => {
+      includeAdditionalLogs(firstFrames$).subscribe();
+    });
+    let secondResult: IncludeAdditionalLogsResult | undefined;
+    await act(async () => {
+      secondResult = await firstValueFrom(includeAdditionalLogs(new Observable<DataFrame[]>(subscribeToSecondFrames)));
+    });
+
+    expect(secondResult).toEqual({ status: 'cancelled' });
+    expect(subscribeToSecondFrames).not.toHaveBeenCalled();
+
+    firstFrames$.complete();
+    let thirdResult: IncludeAdditionalLogsResult | undefined;
+    await act(async () => {
+      thirdResult = await firstValueFrom(includeAdditionalLogs(of([])));
+    });
+
+    expect(thirdResult).toEqual({ status: 'success', addedUniqueLogs: 0, totalUniqueLogs: 0 });
+  });
+
+  it('cancels an in-flight include when it unmounts, unsubscribing frames$', () => {
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
+    const { unmount } = setup();
+    const teardownFrames = jest.fn();
+    const results: IncludeAdditionalLogsResult[] = [];
+
+    act(() => {
+      getLastLogsProps().includeAdditionalLogs!(new Observable<DataFrame[]>(() => teardownFrames)).subscribe((result) =>
+        results.push(result)
+      );
+    });
+    unmount();
+
+    expect(results).toEqual([{ status: 'cancelled' }]);
+    expect(teardownFrames).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports cancelled when frames$ completes without emitting', async () => {
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
+    setup();
+
+    let result: IncludeAdditionalLogsResult | undefined;
+    await act(async () => {
+      result = await firstValueFrom(getLastLogsProps().includeAdditionalLogs!(EMPTY));
+    });
+
+    expect(result).toEqual({ status: 'cancelled' });
   });
 });

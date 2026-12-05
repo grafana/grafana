@@ -59,7 +59,7 @@ import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
 import { type Options } from 'app/plugins/panel/logstable/options/types';
 import { type BuildLinkToLogLine } from 'app/plugins/panel/logstable/types';
 import { getState } from 'app/store/store';
-import { type ExploreItemState } from 'app/types/explore';
+import { type ExploreItemState, type LogsResultChangeSource } from 'app/types/explore';
 import { useDispatch } from 'app/types/store';
 
 import { getDefaultFieldSelectorWidth } from '../../logs/components/fieldSelector/FieldSelector';
@@ -78,7 +78,11 @@ import { getUrlStateFromPaneState } from '../hooks/useStateSync/external.utils';
 import { changePanelState } from '../state/explorePane';
 import { changeQueries, runQueries } from '../state/query';
 
-import { AdaptiveLogsIncludeDroppedLogs, useRenderedLogsWindow } from './AdaptiveLogsIncludeDroppedLogs';
+import {
+  AdaptiveLogsIncludeDroppedLogs,
+  type IncludeAdditionalLogs,
+  useRenderedLogsWindow,
+} from './AdaptiveLogsIncludeDroppedLogs';
 import { ExploreLogsTable } from './ExploreLogsTable';
 import { LogsFeedback } from './LogsFeedback';
 import { LogsMetaRow } from './LogsMetaRow';
@@ -134,6 +138,8 @@ interface Props extends Themeable2 {
   onClickFilterOutString?: (value: string, refId?: string) => void;
   loadMoreLogs?(range: InfiniteScrollTimeRange): void;
   onPinLineCallback?: () => void;
+  includeAdditionalLogs?: IncludeAdditionalLogs;
+  logsResultChangeSource?: LogsResultChangeSource;
 }
 
 const getDefaultVisualisationType = (): LogsVisualisationType => {
@@ -181,6 +187,8 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
     loadMoreLogs,
     panelState,
     eventBus,
+    includeAdditionalLogs,
+    logsResultChangeSource,
     onPinLineCallback,
   } = props;
   const showLabels = store.getBool(SETTINGS_KEYS.showLabels, false);
@@ -840,6 +848,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
         {...{
           queries: logsQueries,
           logs: dedupedRows,
+          includeAdditionalLogs,
           logsLoadingState: loadingState,
           queryTimeRange: props.range,
           renderedLogsWindow,
@@ -960,6 +969,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
                   dedupStrategy={dedupStrategy}
                   displayedFields={displayedFields}
                   filterLevels={filterLevels}
+                  logsResultChangeSource={logsResultChangeSource}
                   getFieldLinks={getFieldLinks}
                   getRowContextQuery={getRowContextQuery}
                   infiniteScrollTop={infiniteScrollTopEnabled}
