@@ -355,7 +355,7 @@ export function removeEmptySavedSections(
  * section nav, breadcrumbs and routing, and only the mega menu stops listing them.
  */
 export function foldAdministration(items: NavModelItem[]): NavModelItem[] {
-  return items.map((item) => (item.id === NavID.cfg ? { ...item, children: undefined } : item));
+   return items.map((item) => (item.id === NavID.cfg ? { ...item, children: item.children?.slice(0, 1) } : item));
 }
 
 /** All descendant keys of an item. */
