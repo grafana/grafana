@@ -19,6 +19,99 @@ describe('Card', () => {
     expect(callback).toHaveBeenCalledTimes(1);
   });
 
+  it('should render data-testid on the clickable heading element', () => {
+    const callback = jest.fn();
+    render(
+      <Card noMargin onClick={callback}>
+        <Card.Heading data-testid="my-card">Test Heading</Card.Heading>
+      </Card>
+    );
+
+    const heading = screen.getByTestId('my-card');
+    expect(heading).toBe(screen.getByRole('button', { name: 'Test Heading' }));
+    expect(screen.getByTestId('data-testid Card heading')).toBeInTheDocument();
+
+    heading.click();
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips the heading link while the card is disabled', async () => {
+    const user = userEvent.setup();
+    const onClick = jest.fn();
+    const card = (disabled: boolean) => (
+      <>
+        <Card href="#details" onClick={onClick} disabled={disabled}>
+          <Card.Heading>Details</Card.Heading>
+        </Card>
+        <button>Next</button>
+      </>
+    );
+    const { rerender } = render(card(true));
+
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
+    const disabledLink = screen.getByRole('link', { name: 'Details' });
+    expect(disabledLink).toHaveAttribute('aria-disabled', 'true');
+    expect(disabledLink).not.toHaveAttribute('href');
+
+    rerender(card(false));
+    await user.tab({ shift: true });
+    const link = screen.getByRole('link', { name: 'Details' });
+    expect(link).toHaveFocus();
+    expect(link).toHaveAttribute('href', '#details');
+    await user.keyboard('{Enter}');
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('exposes a disabled, named link for a standalone icon-only heading without a tab stop', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Card href="#cluster" disabled>
+          <Card.Heading aria-label="Production cluster">
+            <span aria-hidden="true">★</span>
+          </Card.Heading>
+        </Card>
+        <button>Next</button>
+      </>
+    );
+
+    const link = screen.getByRole('link', { name: 'Production cluster' });
+    expect(link).toHaveAttribute('aria-disabled', 'true');
+    expect(link).not.toHaveAttribute('href');
+
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
+  });
+
+  it.each([
+    { heading: 'icon-only', hasIcon: true },
+    { heading: 'empty', hasIcon: false },
+  ])('preserves the radio name when a disabled link has an $heading heading', ({ hasIcon }) => {
+    render(
+      <Card href="#cluster" disabled isSelected>
+        <Card.Heading aria-label="Production cluster">
+          {hasIcon ? <span aria-hidden="true">★</span> : undefined}
+        </Card.Heading>
+      </Card>
+    );
+
+    expect(screen.getByRole('radio')).toHaveAccessibleName('Production cluster');
+  });
+
+  it('keeps visible heading text once and names the radio from aria-label when a disabled link is selectable', () => {
+    render(
+      <Card href="#prod" disabled isSelected>
+        <Card.Heading aria-label="Open prod">Prod</Card.Heading>
+      </Card>
+    );
+
+    expect(screen.getAllByText(/prod/i)).toHaveLength(1);
+    expect(screen.getByText('Prod')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open prod' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('radio')).toHaveAccessibleName('Open prod');
+  });
+
   describe('Card Actions', () => {
     it('Children should be disabled or enabled according to Card disabled prop', () => {
       const { rerender } = render(

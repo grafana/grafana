@@ -1,7 +1,6 @@
 package router
 
 import (
-	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -162,7 +161,7 @@ func TestCloudLoaderSingleTenantDiscoveryFailure(t *testing.T) {
 	fail = false
 	body = `{"groups":[]}`
 	pollDiscovery(t, st)
-	backends, err = loader.Load(context.Background())
+	backends, err = loader.Load(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, backends)
 	fail = true

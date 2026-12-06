@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw';
+import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { getWrapper, renderHook, waitFor } from 'test/test-utils';
 
 import { setBackendSrv } from '@grafana/runtime';
@@ -6,6 +7,8 @@ import { getCustomSearchHandler, starsRoute } from '@grafana/test-utils/handlers
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { getFolderFixtures, setMockStarredFolders } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
+import { contextSrv } from 'app/core/services/context_srv';
+import { ManagerKind } from 'app/features/apiserver/types';
 import { STARRED_FOLDERS_UID } from 'app/features/search/constants';
 import { type DashboardViewItem } from 'app/features/search/types';
 import { invalidateStarredSearch } from 'app/features/stars/api';
@@ -43,6 +46,8 @@ function renderBrowseHook<T>(hook: () => T, browseDashboards: BrowseDashboardsSt
 }
 
 const rowsOf = (tree: DashboardsTreeItem[]) => tree.map(({ item, level }) => `${level}:${item.kind}:${item.uid}`);
+
+testWithStarsUser();
 
 describe('browse-dashboards state hooks', () => {
   const folderUID = 'abc-123';
@@ -102,6 +107,31 @@ describe('browse-dashboards state hooks', () => {
 
       expect(rowsOf(result.current)).toEqual(['0:folder:same-uid', '1:dashboard:same-uid']);
       expect(result.current[0].isLoading).toBe(false);
+    });
+
+    it("gives each row its parent's manager, and the top-level rows the folder in view", () => {
+      const viewed: DashboardViewItem = {
+        kind: 'folder',
+        uid: 'viewed',
+        title: 'Viewed',
+        managedBy: ManagerKind.Plugin,
+      };
+      const child: DashboardViewItem = { kind: 'folder', uid: 'child', title: 'Child', parentUID: 'viewed' };
+      const grandchild: DashboardViewItem = { kind: 'dashboard', uid: 'grandchild', title: 'Dash', parentUID: 'child' };
+      const { result } = renderBrowseHook(
+        () => useFlatTreeState('viewed', viewed),
+        createInitialState({
+          childrenByParentUID: {
+            viewed: fullyLoadedViewItemCollection([child]),
+            child: fullyLoadedViewItemCollection([grandchild]),
+          },
+          openFolders: { viewed: true, child: true },
+        })
+      );
+
+      expect(result.current.map(({ item }) => item.uid)).toEqual(['child', 'grandchild']);
+      expect(result.current[0].parentManager).toBe(viewed);
+      expect(result.current[1].parentManager).toBe(child);
     });
 
     it('marks an open folder loading until its first page of children is in the store', () => {
@@ -168,7 +198,6 @@ describe('browse-dashboards state hooks', () => {
       });
 
       it('shows the root empty rather than loading when the star set cannot be read', async () => {
-        // An anonymous user's star set is named `user-`, which the server refuses
         server.use(
           http.get(starsRoute, () => HttpResponse.json({ kind: 'Status', status: 'Failure' }, { status: 403 }))
         );
@@ -180,6 +209,26 @@ describe('browse-dashboards state hooks', () => {
           `1:ui:${STARRED_FOLDERS_UID}empty-folder`,
           `1:ui:${STARRED_FOLDERS_UID}-divider`,
         ]);
+      });
+
+      it('shows the root empty rather than loading for a user without a stars resource', async () => {
+        jest.replaceProperty(contextSrv.user, 'uid', '');
+        const starsRequest = jest.fn();
+        server.use(
+          http.get(starsRoute, () => {
+            starsRequest();
+            return HttpResponse.json({});
+          })
+        );
+        const { result } = renderBrowseHook(() => useFlatTreeState(undefined), openStarredRoot());
+
+        await waitFor(() => expect(result.current[0].isLoading).toBe(false));
+        expect(rowsOf(result.current)).toEqual([
+          `0:folder:${STARRED_FOLDERS_UID}`,
+          `1:ui:${STARRED_FOLDERS_UID}empty-folder`,
+          `1:ui:${STARRED_FOLDERS_UID}-divider`,
+        ]);
+        expect(starsRequest).not.toHaveBeenCalled();
       });
     });
   });

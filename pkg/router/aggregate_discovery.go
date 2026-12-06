@@ -46,13 +46,24 @@ func discoverGroupResources(ctx context.Context, client *http.Client, baseURL st
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("router: discovery request to %s returned status %d", baseURL, resp.StatusCode)
+		return nil, fmt.Errorf("router: discovery request to %s returned status %d%s", baseURL, resp.StatusCode, rejectionDetail(resp))
 	}
 
 	groups, err := decodeDiscoveryResponse(resp, baseURL)
 	// A target that is itself a router always lists the discovery group,
 	// which this router serves itself; drop it quietly, since it is expected.
 	return slices.DeleteFunc(groups, func(g discoveredGroup) bool { return g.group.Name == discoveryGroup }), err
+}
+
+// rejectionDetail describes why a target refused a poll with 401 or 403, so
+// the log says more than a status code: the target's WWW-Authenticate and the
+// start of its body. Neither carries the router's own credentials.
+func rejectionDetail(resp *http.Response) string {
+	if resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden {
+		return ""
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+	return fmt.Sprintf(" (www-authenticate=%q, body=%q)", resp.Header.Get("WWW-Authenticate"), strings.TrimSpace(string(body)))
 }
 
 // decodeLimitedJSON decodes a JSON body of at most limit bytes into v. A
