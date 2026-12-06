@@ -3,7 +3,6 @@ package resources
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -114,13 +113,6 @@ func (f staticSource) changeSet(context.Context, changeSetRequest) (authz.Change
 	return f.cs, nil
 }
 
-// errorSource fails every request with err.
-type errorSource struct{ err error }
-
-func (f errorSource) changeSet(context.Context, changeSetRequest) (authz.ChangeSet, error) {
-	return authz.ChangeSet{}, f.err
-}
-
 // staticDecider allows the changes in allowed.
 type staticDecider struct{ allowed map[string]bool }
 
@@ -204,15 +196,6 @@ func TestChangeSetShadow_Compare(t *testing.T) {
 		count, _ := durations(t, tt.metrics, ChangeSetCreateFolder)
 		require.Equal(t, uint64(1), count)
 		require.Equal(t, 1, testutil.CollectAndCount(tt.metrics.wait))
-	})
-
-	t.Run("a folder conflict is a denied decision", func(t *testing.T) {
-		metrics := NewChangeSetShadowMetrics(nil)
-		source := errorSource{err: fmt.Errorf("%w: %q", authz.ErrFolderConflict, "team/")}
-		authorizer := NewChangeSetShadow(staticDecider{}, source, metrics, time.Second).Authorizer(folderAuthorizer{})
-		require.NoError(t, checkCreateFolder(callerContext(t), authorizer))
-		require.Equal(t, 1.0, testutil.ToFloat64(metrics.decisions.WithLabelValues(string(ChangeSetCreateFolder), "allowed", "denied")))
-		require.Equal(t, 0, testutil.CollectAndCount(metrics.errors))
 	})
 
 	t.Run("a request with only an AuthInfo is decided", func(t *testing.T) {

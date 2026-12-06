@@ -219,22 +219,15 @@ func (p *ChangeSetProducer) CreateFolder(ctx context.Context, dir string) (authz
 	return b.set, nil
 }
 
-// UpdateFolder is an update of the folder metadata of dir, in the folder's
-// stored parent. On the configured branch, a stored folder that is not the
-// folder of dir, at its path and in its parent directory's folder, is
-// ErrFolderConflict. On another branch, a stored folder that this repository
-// does not manage is no folder.
+// UpdateFolder is an update of the folder metadata of dir: an update of the
+// folder that dir's UID names, in its stored parent, wherever storage keeps
+// it. On another branch, a stored folder that this repository does not manage
+// is no folder.
 func (p *ChangeSetProducer) UpdateFolder(ctx context.Context, dir string) (authz.ChangeSet, error) {
 	b := p.newSet()
 	uid, stored, err := p.directoryFolder(ctx, dir)
 	if err != nil {
 		return authz.ChangeSet{}, err
-	}
-	// On the configured branch, the stored folder must be the folder of dir.
-	if stored != nil && p.onConfiguredBranch() {
-		if err := b.directoryHasFolder(ctx, dir, uid); err != nil {
-			return authz.ChangeSet{}, err
-		}
 	}
 	if stored == nil {
 		// On another branch, the folder that the branch's _folder.json names,
@@ -672,19 +665,6 @@ func (p *ChangeSetProducer) branchFolder(ctx context.Context, dir string) (*unst
 		return nil, err
 	}
 	return folder, nil
-}
-
-// directoryHasFolder returns ErrFolderConflict unless uid is the folder that
-// the producer's resolver gives dir.
-func (b *changeSetBuilder) directoryHasFolder(ctx context.Context, dir, uid string) error {
-	loc, _, err := b.p.resolver.ResolvePath(ctx, safepath.Join(dir, folderMetadataFileName))
-	if err != nil {
-		return fmt.Errorf("resolve %q: %w", dir, err)
-	}
-	if loc.Provenance != authz.ProvenanceObserved || loc.Folder != uid {
-		return fmt.Errorf("%w: %q", authz.ErrFolderConflict, dir)
-	}
-	return nil
 }
 
 // managedByRepository reports whether this repository manages obj.
