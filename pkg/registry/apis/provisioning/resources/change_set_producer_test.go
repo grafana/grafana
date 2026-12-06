@@ -477,6 +477,34 @@ func TestChangeSetProducer_Folders(t *testing.T) {
 			{ID: "folder:other/team/", Action: authz.ActionCreate, Resource: folderGR, Name: movedUID, Path: "other/team/", To: at(observedAt(otherUID))},
 		}, cs, err)
 	})
+
+	// On another branch, whether the source directory has a _folder.json is
+	// read from the configured branch, not from the branch of the write.
+	t.Run("a move on another branch that adds _folder.json to a folder without one deletes it and creates the folder of the new path", func(t *testing.T) {
+		movedUID := ParseFolder("other/team/", locationRepo).ID
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "other/")
+		tt.synced(t, otherUID, "other/")
+		storeFolder(t, tt, teamUID, "team/", "")
+		files := map[string][]byte{"team/_folder.json": folderMetadata(teamUID)}
+
+		cs, err := tt.producerOn("work", files).MoveFolder(t.Context(), "team/", "other/team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionDelete, Resource: folderGR, Name: teamUID, Path: "team/", From: at(observedAt(""))},
+			{ID: "folder:other/team/", Action: authz.ActionCreate, Resource: folderGR, Name: movedUID, Path: "other/team/", To: at(observedAt(otherUID))},
+		}, cs, err)
+	})
+
+	t.Run("a move on another branch that removes _folder.json from a folder with one moves it", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "other/")
+		tt.synced(t, otherUID, "other/")
+		tt.repo.files["team/_folder.json"] = folderMetadata("stable-team")
+		storeFolder(t, tt, "stable-team", "team/", "")
+
+		cs, err := tt.producerOn("work", map[string][]byte{}).MoveFolder(t.Context(), "team/", "other/team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-team", Path: "other/team/", From: at(observedAt("")), To: at(observedAt(otherUID))},
+		}, cs, err)
+	})
 }
 
 // workingBranchRepo adds the branch "work", which holds files, to a
