@@ -336,10 +336,10 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 	}
 
 	for name, folder := range others {
-		t.Run(name+" is a conflict on the configured branch", func(t *testing.T) {
+		t.Run(name+" is the directory's folder on the configured branch", func(t *testing.T) {
 			loc, missing, err := setup(t, folder).resolve(t, "team/new/dash.json")
-			require.ErrorIs(t, err, authz.ErrFolderConflict)
-			require.Equal(t, authz.Location{}, loc)
+			require.NoError(t, err)
+			require.Equal(t, observedAt(newUID), loc)
 			require.Empty(t, missing)
 		})
 		t.Run(name+" is no folder on another branch", func(t *testing.T) {
@@ -351,9 +351,11 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 	}
 
 	for name, folder := range relocated {
-		t.Run(name+" is a conflict on the configured branch", func(t *testing.T) {
-			_, _, err := setup(t, folder).resolve(t, "team/new/dash.json")
-			require.ErrorIs(t, err, authz.ErrFolderConflict)
+		t.Run(name+" is the directory's folder on the configured branch", func(t *testing.T) {
+			loc, missing, err := setup(t, folder).resolve(t, "team/new/dash.json")
+			require.NoError(t, err)
+			require.Equal(t, observedAt(newUID), loc)
+			require.Empty(t, missing)
 		})
 		t.Run(name+" is the directory's folder on another branch", func(t *testing.T) {
 			loc, missing, err := setup(t, folder).resolveOnWorkingBranch(t, "team/new/dash.json")
@@ -369,9 +371,43 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 		return tt
 	}
 
-	t.Run("folder of this repository below a directory that is not synced is a conflict on the configured branch", func(t *testing.T) {
-		_, _, err := belowUnsynced(t).resolve(t, "team/new/dash.json")
-		require.ErrorIs(t, err, authz.ErrFolderConflict)
+	t.Run("folder of this repository below a directory that is not synced is the directory's folder on the configured branch", func(t *testing.T) {
+		loc, missing, err := belowUnsynced(t).resolve(t, "team/new/dash.json")
+		require.NoError(t, err)
+		require.Equal(t, observedAt(newUID), loc)
+		require.Empty(t, missing)
+	})
+
+	copied := func(t *testing.T, storedDirUID string) *resolverTest {
+		tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/", "team/copy/")
+		tt.synced(t, teamUID, "team/")
+		if storedDirUID != "" {
+			tt.repo.files["team/new/_folder.json"] = folderMetadata(storedDirUID)
+		}
+		tt.repo.files["team/copy/_folder.json"] = folderMetadata("stable-new")
+		tt.folders.folders["stable-new"] = inFolder(t, newManagedAncestorFolder(t, tt.cfg, "stable-new", "team/new/"), teamUID)
+		return tt
+	}
+
+	t.Run("UID that the folder's stored directory also has is that folder on the configured branch", func(t *testing.T) {
+		loc, missing, err := copied(t, "stable-new").resolve(t, "team/copy/dash.json")
+		require.NoError(t, err)
+		require.Equal(t, observedAt("stable-new"), loc)
+		require.Empty(t, missing)
+	})
+
+	t.Run("UID that the folder's stored directory also has is that folder on another branch", func(t *testing.T) {
+		loc, missing, err := copied(t, "stable-new").resolveOnWorkingBranch(t, "team/copy/dash.json")
+		require.NoError(t, err)
+		require.Equal(t, observedAt("stable-new"), loc)
+		require.Empty(t, missing)
+	})
+
+	t.Run("folder of this repository whose stored directory has another UID is the directory's folder on the configured branch", func(t *testing.T) {
+		loc, missing, err := copied(t, "").resolve(t, "team/copy/dash.json")
+		require.NoError(t, err)
+		require.Equal(t, observedAt("stable-new"), loc)
+		require.Empty(t, missing)
 	})
 
 	t.Run("folder of this repository below a directory that is not synced is the directory's folder on another branch", func(t *testing.T) {
