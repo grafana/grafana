@@ -37,6 +37,8 @@ type ChangeSetProducer struct {
 	ref string
 }
 
+// NewChangeSetProducer returns a producer for writes to the configured branch.
+// OnRef returns one for another branch.
 func NewChangeSetProducer(reader repository.Reader, clients ResourceClients) *ChangeSetProducer {
 	locations := NewLocationResolver(reader, clients)
 	return &ChangeSetProducer{
@@ -57,6 +59,7 @@ type fileResource struct {
 	stored *unstructured.Unstructured
 }
 
+// sameResource reports whether other declares the same kind and name.
 func (r *fileResource) sameResource(other *fileResource) bool {
 	return r.resource == other.resource && r.name == other.name
 }
@@ -69,6 +72,7 @@ func (r *fileResource) storedLocation() (*authz.Location, error) {
 	return storedParent(r.stored)
 }
 
+// storedParent is the folder obj is stored in.
 func storedParent(obj *unstructured.Unstructured) (*authz.Location, error) {
 	meta, err := utils.MetaAccessor(obj)
 	if err != nil {
@@ -77,6 +81,7 @@ func storedParent(obj *unstructured.Unstructured) (*authz.Location, error) {
 	return &authz.Location{Folder: foldermodel.ToLegacyFolderUID(meta.GetFolder()), Provenance: authz.ProvenanceObserved}, nil
 }
 
+// changeSetBuilder collects the changes of one write, each change ID once.
 type changeSetBuilder struct {
 	p     *ChangeSetProducer
 	set   authz.ChangeSet
@@ -95,14 +100,18 @@ func (p *ChangeSetProducer) OnRef(ref string) *ChangeSetProducer {
 	return &onRef
 }
 
+// onConfiguredBranch reports whether the write goes to the repository's
+// configured branch.
 func (p *ChangeSetProducer) onConfiguredBranch() bool {
 	return p.ref == "" || p.ref == p.repo.Branch()
 }
 
+// newSet starts an empty change set in the repository's namespace.
 func (p *ChangeSetProducer) newSet() *changeSetBuilder {
 	return &changeSetBuilder{p: p, set: authz.ChangeSet{Namespace: p.repo.Namespace}, added: map[string]bool{}}
 }
 
+// add appends c, unless the set already has a change with its ID.
 func (b *changeSetBuilder) add(c authz.Change) {
 	if b.added[c.ID] {
 		return
@@ -140,12 +149,13 @@ func (p *ChangeSetProducer) DeleteFile(ctx context.Context, path string) (authz.
 	return b.set, nil
 }
 
-// MoveFile is a move of the file at from to to, with data as its new content
-// when it is not empty. A move that keeps the resource's name moves the
+// MoveFile is a move of the file at 'from' to 'to', with data as its new
+// content when it is not empty. A move that keeps the resource's name moves the
 // resource; one that renames it deletes the old resource and writes the new
 // one.
 func (p *ChangeSetProducer) MoveFile(ctx context.Context, from, to string, data []byte) (authz.ChangeSet, error) {
 	b := p.newSet()
+	// The original file is read from the configured branch.
 	info, err := p.reader.Read(ctx, from, "")
 	if err != nil {
 		return authz.ChangeSet{}, fmt.Errorf("read %q: %w", from, err)
@@ -162,6 +172,7 @@ func (p *ChangeSetProducer) MoveFile(ctx context.Context, from, to string, data 
 		return authz.ChangeSet{}, err
 	}
 
+	// A rename deletes the stored resource that the original file declares.
 	if !src.sameResource(dst) && src.stored != nil {
 		if err := b.deleteResource(ctx, "source:"+from, from, src); err != nil {
 			return authz.ChangeSet{}, err
@@ -178,6 +189,7 @@ func (p *ChangeSetProducer) MoveFile(ctx context.Context, from, to string, data 
 
 // changeSet derives the change set of req.
 func (p *ChangeSetProducer) changeSet(ctx context.Context, req changeSetRequest) (authz.ChangeSet, error) {
+	// The request's ref selects the resolver.
 	p = p.OnRef(req.ref)
 	switch req.operation {
 	case ChangeSetWriteFile:
@@ -218,12 +230,15 @@ func (p *ChangeSetProducer) UpdateFolder(ctx context.Context, dir string) (authz
 	if err != nil {
 		return authz.ChangeSet{}, err
 	}
+	// On the configured branch, the stored folder must be the folder of dir.
 	if stored != nil && p.onConfiguredBranch() {
 		if err := b.directoryHasFolder(ctx, dir, uid); err != nil {
 			return authz.ChangeSet{}, err
 		}
 	}
 	if stored == nil {
+		// On another branch, the folder that the branch's _folder.json names,
+		// when Grafana has it as this repository's.
 		if stored, err = p.branchFolder(ctx, dir); err != nil {
 			return authz.ChangeSet{}, err
 		}
@@ -231,12 +246,14 @@ func (p *ChangeSetProducer) UpdateFolder(ctx context.Context, dir string) (authz
 			uid = stored.GetName()
 		}
 	}
+	// No folder to update: the write creates one.
 	if stored == nil {
 		if err := b.createFolder(ctx, dir, uid); err != nil {
 			return authz.ChangeSet{}, err
 		}
 		return b.set, nil
 	}
+	// The folder is updated where it is stored.
 	from, err := storedParent(stored)
 	if err != nil {
 		return authz.ChangeSet{}, err
@@ -297,8 +314,11 @@ func (p *ChangeSetProducer) MoveFolder(ctx context.Context, from, to string) (au
 	if err != nil {
 		return authz.ChangeSet{}, err
 	}
+	// hasMetadata reports whether the folder keeps its UID at 'to'.
 	hasMetadata := false
 	if stored == nil {
+		// On another branch, a folder that the branch's _folder.json names
+		// keeps that UID.
 		if stored, err = p.branchFolder(ctx, from); err != nil {
 			return authz.ChangeSet{}, err
 		}
@@ -307,15 +327,19 @@ func (p *ChangeSetProducer) MoveFolder(ctx context.Context, from, to string) (au
 			hasMetadata = true
 		}
 	}
+	// A folder whose directory has a _folder.json on the configured branch keeps
+	// its UID.
 	if !hasMetadata {
 		if hasMetadata, err = p.hasFolderMetadata(ctx, from); err != nil {
 			return authz.ChangeSet{}, err
 		}
 	}
+	// Without one, the folder of 'to' has the hash of its path.
 	movedUID := uid
 	if !hasMetadata {
 		movedUID = ParseFolder(to, p.repo.Name).ID
 	}
+	// The UID changes: the stored folder is deleted.
 	if stored != nil && movedUID != uid {
 		current, err := storedParent(stored)
 		if err != nil {
@@ -323,12 +347,15 @@ func (p *ChangeSetProducer) MoveFolder(ctx context.Context, from, to string) (au
 		}
 		b.add(authz.Change{ID: "folder:" + from, Action: authz.ActionDelete, Resource: FolderResource.GroupResource(), Name: uid, Path: from, From: current})
 	}
+	// No stored folder, or a new UID: the folder of 'to' is created.
 	if stored == nil || movedUID != uid {
 		if err := b.createFolder(ctx, to, movedUID); err != nil {
 			return authz.ChangeSet{}, err
 		}
 		return b.set, nil
 	}
+	// The stored folder keeps its UID and moves from its stored parent to the
+	// folder of the parent directory of 'to'.
 	current, err := storedParent(stored)
 	if err != nil {
 		return authz.ChangeSet{}, err
@@ -349,6 +376,7 @@ func (b *changeSetBuilder) write(ctx context.Context, id, path string, res *file
 		return err
 	}
 	c := authz.Change{ID: id, Action: authz.ActionCreate, Resource: res.resource, Name: res.name, Path: path, To: to}
+	// A resource in storage is updated from its stored folder.
 	if res.stored != nil {
 		from, err := res.storedLocation()
 		if err != nil {
@@ -375,6 +403,8 @@ func (b *changeSetBuilder) displaced(ctx context.Context, path string, res *file
 	if err != nil {
 		return fmt.Errorf("parse the file at %q: %w", path, err)
 	}
+	// Nothing is displaced when path holds res already, or a resource that is
+	// not stored.
 	if current.sameResource(res) || current.stored == nil {
 		return nil
 	}
@@ -392,10 +422,14 @@ func (b *changeSetBuilder) deleteResource(ctx context.Context, id, path string, 
 	var err error
 	switch {
 	case res.stored != nil:
+		// In storage: deleted from its stored folder.
 		from, err = res.storedLocation()
 	case res.folderScoped:
+		// Not in storage: deleted in the folder of the directory that holds it,
+		// or ErrNoStoredLocation when that directory has no folder.
 		from, err = b.observedLocation(ctx, path)
 	default:
+		// A kind without a folder.
 		from = &authz.Location{Provenance: authz.ProvenanceObserved}
 	}
 	if err != nil {
@@ -432,6 +466,8 @@ func (b *changeSetBuilder) destination(ctx context.Context, path string, folderS
 	if err != nil {
 		return nil, fmt.Errorf("resolve %q: %w", path, err)
 	}
+	// On another branch, a missing directory can be one that the branch's
+	// _folder.json names.
 	if loc, missing, err = b.namedOnBranch(ctx, loc, missing); err != nil {
 		return nil, err
 	}
@@ -446,6 +482,7 @@ func (b *changeSetBuilder) destination(ctx context.Context, path string, folderS
 // stored location, with only the directories below it still missing. It
 // returns loc and missing unchanged when there is none.
 func (b *changeSetBuilder) namedOnBranch(ctx context.Context, loc authz.Location, missing []authz.MissingFolder) (authz.Location, []authz.MissingFolder, error) {
+	// From the deepest directory up: the first one named wins.
 	for i := len(missing) - 1; i >= 0; i-- {
 		folder, err := b.p.branchFolder(ctx, missing[i].Dir)
 		if err != nil {
@@ -454,6 +491,7 @@ func (b *changeSetBuilder) namedOnBranch(ctx context.Context, loc authz.Location
 		if folder == nil {
 			continue
 		}
+		// The directories below the named one are created under its folder.
 		named := authz.Location{Folder: folder.GetName(), Provenance: authz.ProvenanceObserved}
 		to := named
 		var below []authz.MissingFolder
@@ -473,6 +511,7 @@ func (b *changeSetBuilder) addedDirectories(ctx context.Context, path string) er
 	if dir == "" {
 		return nil
 	}
+	// The directory that holds path is on the branch: the write adds none.
 	onBranch, err := b.p.directoryOnBranch(ctx, dir)
 	if err != nil || onBranch {
 		return err
@@ -481,6 +520,8 @@ func (b *changeSetBuilder) addedDirectories(ctx context.Context, path string) er
 	if err != nil {
 		return fmt.Errorf("resolve %q: %w", path, err)
 	}
+	// Missing directories that are on the configured branch already are not
+	// added; from the first one that is not, every directory below is added.
 	added := false
 	for _, m := range missing {
 		if !added {
@@ -497,6 +538,7 @@ func (b *changeSetBuilder) addedDirectories(ctx context.Context, path string) er
 	return nil
 }
 
+// addFolderCreate adds the create of the folder of m.Dir, named m.UID, at m.To.
 func (b *changeSetBuilder) addFolderCreate(m authz.MissingFolder) {
 	to := m.To
 	b.add(authz.Change{ID: "folder:" + m.Dir, Action: authz.ActionCreate, Resource: FolderResource.GroupResource(), Name: m.UID, Path: m.Dir, To: &to})
@@ -530,6 +572,7 @@ func (p *ChangeSetProducer) parseResource(ctx context.Context, path string, data
 	if err != nil {
 		return nil, fmt.Errorf("parse %q: %w", path, err)
 	}
+	// Folders change through their directories, not through resource files.
 	if gvk.GroupKind() == FolderKind.GroupKind() {
 		return nil, fmt.Errorf("%q declares a folder", path)
 	}
@@ -542,6 +585,7 @@ func (p *ChangeSetProducer) parseResource(ctx context.Context, path string, data
 		name:         obj.GetName(),
 		folderScoped: supportsFolderAnnotation(p.clients.SupportedResources(), *gvk),
 	}
+	// A generated name has no stored object: the write is a create.
 	if res.name == "" {
 		res.name = obj.GetGenerateName()
 		if res.name == "" {
@@ -555,6 +599,8 @@ func (p *ChangeSetProducer) parseResource(ctx context.Context, path string, data
 	return res, nil
 }
 
+// stored returns the object called name, read as the provisioning identity, or
+// nil when storage has none.
 func (p *ChangeSetProducer) stored(ctx context.Context, client dynamic.ResourceInterface, name string) (*unstructured.Unstructured, error) {
 	ctx, _, err := identity.WithProvisioningIdentity(ctx, p.repo.Namespace)
 	if err != nil {
@@ -607,6 +653,7 @@ func (p *ChangeSetProducer) branchFolder(ctx context.Context, dir string) (*unst
 		return nil, nil
 	}
 	meta, _, err := ReadFolderMetadata(ctx, p.reader, dir, p.ref)
+	// A missing or invalid _folder.json names no folder.
 	if _, invalid := errors.AsType[*InvalidFolderMetadata](err); invalid || isMissing(err) {
 		return nil, nil
 	}

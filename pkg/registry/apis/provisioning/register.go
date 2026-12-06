@@ -126,7 +126,9 @@ type APIBuilder struct {
 	maxFileSize       int64
 	maxJobBodySize    int64
 	incrementalPolicy repository.IncrementalSyncPolicy
-	changeSets        *filesChangeSetShadow
+	// changeSets is what the shadow mode of provisioning.changeSetAuthz needs;
+	// nil without an access client.
+	changeSets *filesChangeSetShadow
 
 	// loopbackConfig is the rest config the post-start hook resolved, set
 	// before loopbackReady is closed.

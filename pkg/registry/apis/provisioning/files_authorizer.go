@@ -55,16 +55,23 @@ func (b *APIBuilder) newFilesAuthorizerProvider(fallback auth.AccessChecker) *fi
 	return &filesAuthorizerProvider{access: b.accessWithAdmin, fallback: fallback, changeSets: b.changeSets}
 }
 
+// FilesAuthorizer returns the files authorizer of the request, built the same
+// way in every mode.
 func (p *filesAuthorizerProvider) FilesAuthorizer(ctx context.Context, cfg *provisioning.Repository, reader repository.Reader, clients resources.ResourceClients, folders resources.FolderAncestorFinder) resources.Authorizer {
 	authorizer := resources.NewFilesAuthorizer(cfg, reader, p.access, p.fallback, clients, folders)
 	switch changeSetAuthzModeFor(ctx, cfg.Namespace) {
 	case changeSetAuthzShadow:
+		// Without an access client, shadow behaves as disabled.
 		if p.changeSets == nil {
 			return authorizer
 		}
+		// The files authorizer still decides; the change set of each write is
+		// evaluated next to it, with a producer for this request.
 		producer := resources.NewChangeSetProducer(reader, clients)
 		return resources.NewChangeSetShadow(p.changeSets.authorizer, producer, p.changeSets.metrics, p.changeSets.timeout).Authorizer(authorizer)
 	case changeSetAuthzEnabled:
+		// The change set authorizer does not decide yet: enabled behaves as
+		// disabled.
 		fallthrough
 	default:
 		return authorizer
