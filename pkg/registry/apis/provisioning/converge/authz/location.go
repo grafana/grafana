@@ -9,6 +9,11 @@ import (
 // resolve a path against.
 var ErrUnknownFolder = errors.New("destination folder does not exist")
 
+// ErrFolderConflict is returned, for a write to the configured branch of a
+// repository that syncs, when a directory on the path names a folder that
+// another manager manages or that has no manager: the write cannot use it.
+var ErrFolderConflict = errors.New("folder belongs to another manager")
+
 // MissingFolder is a directory on a path that has no folder yet.
 type MissingFolder struct {
 	// Dir is the directory, with a trailing slash.
