@@ -248,23 +248,37 @@ func (p *ChangeSetProducer) UpdateFolder(ctx context.Context, dir string) (authz
 
 // DeleteFolder is a delete of the directory dir. On another branch, a
 // directory without a stored folder takes the folder that branchFolder
-// returns. A directory with no folder of this repository deletes no folder.
+// returns. A directory with no folder of this repository is deleted as a
+// resource that is not stored is: a delete named by the hash of its path, in
+// the folder of its parent directory.
 func (p *ChangeSetProducer) DeleteFolder(ctx context.Context, dir string) (authz.ChangeSet, error) {
 	b := p.newSet()
-	uid, stored, err := p.directoryFolder(ctx, dir)
+	// The folder that the configured branch gives dir, when storage has it.
+	_, stored, err := p.directoryFolder(ctx, dir)
 	if err != nil {
 		return authz.ChangeSet{}, err
 	}
 	if stored == nil {
+		// On another branch, the folder that the branch's _folder.json names,
+		// when Grafana has it as this repository's.
 		if stored, err = p.branchFolder(ctx, dir); err != nil {
 			return authz.ChangeSet{}, err
 		}
-		if stored == nil {
-			return b.set, nil
-		}
-		uid = stored.GetName()
 	}
-	from, err := storedParent(stored)
+	var uid string
+	var from *authz.Location
+	if stored != nil {
+		// A folder was found: it is deleted from its stored parent.
+		uid = stored.GetName()
+		from, err = storedParent(stored)
+	} else {
+		// No folder of this repository: as DeleteFile does for a resource that
+		// is not stored, the delete is named by the hash of the directory's
+		// path, in the folder of its parent directory. When that directory has
+		// no folder either, observedLocation returns ErrNoStoredLocation.
+		uid = ParseFolder(dir, p.repo.Name).ID
+		from, err = b.observedLocation(ctx, dir)
+	}
 	if err != nil {
 		return authz.ChangeSet{}, err
 	}
