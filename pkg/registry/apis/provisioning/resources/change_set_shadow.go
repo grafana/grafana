@@ -37,6 +37,8 @@ const (
 	ChangeSetMoveFolder   ChangeSetOperation = "move_folder"
 )
 
+// changeSetRequest is a files API write as the producer needs it: the
+// operation, the branch it writes to, its paths, and the new file content.
 type changeSetRequest struct {
 	operation    ChangeSetOperation
 	ref          string
@@ -54,6 +56,7 @@ type ChangeSetShadowMetrics struct {
 	wait      *prometheus.HistogramVec
 }
 
+// NewChangeSetShadowMetrics registers the shadow's metrics on reg.
 func NewChangeSetShadowMetrics(reg prometheus.Registerer) *ChangeSetShadowMetrics {
 	f := promauto.With(reg)
 	return &ChangeSetShadowMetrics{
@@ -87,6 +90,8 @@ type ChangeSetShadow struct {
 	metrics    *ChangeSetShadowMetrics
 	timeout    time.Duration
 
+	// The evaluation started for the request; compared is set once its result
+	// is recorded.
 	request  changeSetRequest
 	running  context.Context
 	cancel   context.CancelFunc
@@ -94,6 +99,7 @@ type ChangeSetShadow struct {
 	compared bool
 }
 
+// shadowResult is the outcome of one evaluation: a decision, or an error.
 type shadowResult struct {
 	allowed bool
 	reasons []string
@@ -111,6 +117,8 @@ type changeSetSource interface {
 	changeSet(ctx context.Context, req changeSetRequest) (authz.ChangeSet, error)
 }
 
+// NewChangeSetShadow returns a shadow that derives change sets with producer
+// and decides them with authorizer, under timeout.
 func NewChangeSetShadow(authorizer ChangeSetDecider, producer changeSetSource, metrics *ChangeSetShadowMetrics, timeout time.Duration) *ChangeSetShadow {
 	return &ChangeSetShadow{authorizer: authorizer, producer: producer, metrics: metrics, timeout: timeout}
 }
@@ -144,6 +152,7 @@ func (r *DualReadWriter) startChangeSet(ctx context.Context, req changeSetReques
 // the shadow's timeout. The evaluation's duration is recorded when it ends,
 // including on timeout, unless the request stopped it first.
 func (s *ChangeSetShadow) start(ctx context.Context, req changeSetRequest) context.CancelFunc {
+	// One evaluation per request: a second start does nothing.
 	if s.result != nil {
 		return func() {}
 	}
@@ -199,6 +208,7 @@ func (s *ChangeSetShadow) decide(ctx context.Context, req changeSetRequest) (all
 	if err != nil {
 		return false, nil, err
 	}
+	// The change set is allowed only when every change is.
 	allowed = true
 	for _, c := range cs.Changes {
 		if !decision.Allowed[c.ID] {
@@ -221,6 +231,8 @@ func (s *ChangeSetShadow) compare(ctx context.Context, current bool) {
 	waitStart := time.Now()
 	res, ok := s.wait()
 	s.metrics.wait.WithLabelValues(op).Observe(time.Since(waitStart).Seconds())
+	// No result before the timeout, or the evaluation failed: an error, not a
+	// decision.
 	if !ok {
 		s.countError(ctx, s.running.Err())
 		return
@@ -253,6 +265,8 @@ func (s *ChangeSetShadow) wait() (shadowResult, bool) {
 	}
 }
 
+// countError counts an evaluation that failed or timed out, and logs it at
+// debug level.
 func (s *ChangeSetShadow) countError(ctx context.Context, err error) {
 	reason := "error"
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -262,6 +276,7 @@ func (s *ChangeSetShadow) countError(ctx context.Context, err error) {
 	logging.FromContext(ctx).Debug("change set authorization failed", "operation", s.request.operation, "path", s.request.path, "error", err)
 }
 
+// decisionLabel is the metric label of a decision.
 func decisionLabel(allowed bool) string {
 	if allowed {
 		return "allowed"
@@ -269,15 +284,19 @@ func decisionLabel(allowed bool) string {
 	return "denied"
 }
 
+// shadowedAuthorizer is the inner Authorizer, unchanged, whose permission
+// checks also record the change set evaluation against its answer.
 type shadowedAuthorizer struct {
 	Authorizer
 	shadow *ChangeSetShadow
 }
 
+// startChangeSet starts the evaluation of req.
 func (a *shadowedAuthorizer) startChangeSet(ctx context.Context, req changeSetRequest) context.CancelFunc {
 	return a.shadow.start(ctx, req)
 }
 
+// AuthorizeResource is the permission check of a file write, delete or move.
 func (a *shadowedAuthorizer) AuthorizeResource(ctx context.Context, parsed *ParsedResource, verb string) error {
 	err := a.Authorizer.AuthorizeResource(ctx, parsed, verb)
 	// A file move checks the original resource first, then the new one.
@@ -286,24 +305,28 @@ func (a *shadowedAuthorizer) AuthorizeResource(ctx context.Context, parsed *Pars
 	return err
 }
 
+// AuthorizeCreateFolder is the permission check of a folder create.
 func (a *shadowedAuthorizer) AuthorizeCreateFolder(ctx context.Context, path string) error {
 	err := a.Authorizer.AuthorizeCreateFolder(ctx, path)
 	a.shadow.decided(ctx, err, true)
 	return err
 }
 
+// AuthorizeUpdateFolder is the permission check of a folder metadata update.
 func (a *shadowedAuthorizer) AuthorizeUpdateFolder(ctx context.Context, path string) error {
 	err := a.Authorizer.AuthorizeUpdateFolder(ctx, path)
 	a.shadow.decided(ctx, err, true)
 	return err
 }
 
+// AuthorizeDeleteByPath is the permission check of a directory delete.
 func (a *shadowedAuthorizer) AuthorizeDeleteByPath(ctx context.Context, path string) error {
 	err := a.Authorizer.AuthorizeDeleteByPath(ctx, path)
 	a.shadow.decided(ctx, err, true)
 	return err
 }
 
+// AuthorizeMoveByPath is the permission check of a directory move.
 func (a *shadowedAuthorizer) AuthorizeMoveByPath(ctx context.Context, sourcePath, targetPath string) error {
 	err := a.Authorizer.AuthorizeMoveByPath(ctx, sourcePath, targetPath)
 	a.shadow.decided(ctx, err, true)

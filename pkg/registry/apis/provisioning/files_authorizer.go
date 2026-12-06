@@ -57,23 +57,26 @@ func (b *APIBuilder) newFilesAuthorizerProvider(fallback auth.AccessChecker) *fi
 	return &filesAuthorizerProvider{access: b.accessWithAdmin, fallback: fallback, changeSets: b.changeSets, modes: b.changeSetAuthzModes}
 }
 
-// FilesAuthorizer returns the authorizer of the request for the mode it runs
-// in, and records that mode.
+// FilesAuthorizer returns the files authorizer of the request, built the same
+// way in every mode, and records the mode the request runs in.
 func (p *filesAuthorizerProvider) FilesAuthorizer(ctx context.Context, cfg *provisioning.Repository, reader repository.Reader, clients resources.ResourceClients, folders resources.FolderAncestorFinder) resources.Authorizer {
 	authorizer := resources.NewFilesAuthorizer(cfg, reader, p.access, p.fallback, clients, folders)
 	mode, reason := changeSetAuthzModeFor(ctx, cfg.Namespace)
 	switch mode {
 	case changeSetAuthzShadow:
+		// Without an access client, shadow behaves as disabled.
 		if p.changeSets == nil {
 			p.modes.record(changeSetAuthzFiles, changeSetAuthzDisabled, changeSetAuthzReasonMissingAccessClient)
 			return authorizer
 		}
 		p.modes.record(changeSetAuthzFiles, mode, reason)
+		// The files authorizer still decides; the change set of each write is
+		// evaluated next to it, with a producer for this request.
 		producer := resources.NewChangeSetProducer(reader, clients)
 		return resources.NewChangeSetShadow(p.changeSets.authorizer, producer, p.changeSets.metrics, p.changeSets.timeout).Authorizer(authorizer)
 	case changeSetAuthzEnabled:
-		// The files API does not enforce the change set authorizer yet, so enabled uses
-		// the existing authorizer, as disabled does.
+		// The change set authorizer does not decide yet: enabled behaves as
+		// disabled.
 		p.modes.record(changeSetAuthzFiles, changeSetAuthzDisabled, changeSetAuthzReasonNotAvailable)
 		return authorizer
 	default:
