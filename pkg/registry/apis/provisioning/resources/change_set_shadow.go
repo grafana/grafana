@@ -20,10 +20,6 @@ import (
 // files API request.
 const DefaultChangeSetShadowTimeout = 2 * time.Second
 
-// folderConflictReason is the denial reason of a change set that
-// authz.ErrFolderConflict stops: a conflict counts as a denied decision.
-const folderConflictReason = "folder conflict"
-
 // ChangeSetOperation is the files API write a change set is derived from.
 type ChangeSetOperation string
 
@@ -198,9 +194,6 @@ func (s *ChangeSetShadow) decide(ctx context.Context, req changeSetRequest) (all
 		return false, nil, errors.New("no auth info in context")
 	}
 	cs, err := s.producer.changeSet(ctx, req)
-	if errors.Is(err, authz.ErrFolderConflict) {
-		return false, []string{folderConflictReason}, nil
-	}
 	if err != nil {
 		return false, nil, err
 	}
