@@ -114,6 +114,14 @@ func (tt *resolverTest) resolveOnWorkingBranch(t *testing.T, filePath string) (a
 	return NewLocationResolver(tt.repo, tt.clients).ForWorkingBranch().ResolvePath(callerContext(t), filePath)
 }
 
+func (tt *resolverTest) checkFolders(t *testing.T, filePath string) error {
+	return NewLocationResolver(tt.repo, tt.clients).ForSet().CheckFolders(callerContext(t), filePath)
+}
+
+func (tt *resolverTest) checkFoldersOnWorkingBranch(t *testing.T, filePath string) error {
+	return NewLocationResolver(tt.repo, tt.clients).ForWorkingBranch().CheckFolders(callerContext(t), filePath)
+}
+
 // inFolder sets the parent folder of folder.
 func inFolder(t *testing.T, folder *unstructured.Unstructured, parent string) *unstructured.Unstructured {
 	t.Helper()
@@ -549,5 +557,42 @@ func TestResolvePathErrors(t *testing.T) {
 
 		_, _, err := tt.resolve(t, "dash.json")
 		require.ErrorIs(t, err, failure)
+	})
+}
+
+func TestCheckFoldersOfOtherManagers(t *testing.T) {
+	setup := func(t *testing.T, manager *utils.ManagerProperties, syncEnabled bool) *resolverTest {
+		tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
+		tt.cfg.Spec.Sync.Enabled = syncEnabled
+		tt.synced(t, teamUID, "team/")
+		tt.folders.folders[newUID] = folderManagedBy(t, newUID, "team/new/", manager)
+		return tt
+	}
+	otherRepo := &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "other-repo"}
+	sameIdentity := &utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: locationRepo}
+
+	for name, manager := range map[string]*utils.ManagerProperties{"folder of another repository": otherRepo, "unmanaged folder": nil} {
+		t.Run(name+" is a conflict for a write to the configured branch", func(t *testing.T) {
+			tt := setup(t, manager, true)
+			require.ErrorIs(t, tt.checkFolders(t, "team/new/dash.json"), authz.ErrFolderConflict)
+			require.ErrorIs(t, tt.checkFolders(t, "team/new/sub/dash.json"), authz.ErrFolderConflict)
+			require.NoError(t, tt.checkFolders(t, "team/dash.json"))
+		})
+		t.Run(name+" is no conflict when the repository does not sync", func(t *testing.T) {
+			require.NoError(t, setup(t, manager, false).checkFolders(t, "team/new/dash.json"))
+		})
+		t.Run(name+" is no conflict for a write to another branch", func(t *testing.T) {
+			require.NoError(t, setup(t, manager, true).checkFoldersOnWorkingBranch(t, "team/new/dash.json"))
+		})
+	}
+
+	t.Run("folder of another kind of manager with the repository's identity is no conflict", func(t *testing.T) {
+		require.NoError(t, setup(t, sameIdentity, true).checkFolders(t, "team/new/dash.json"))
+	})
+
+	t.Run("folder of this repository at another path is no conflict", func(t *testing.T) {
+		tt := setup(t, nil, true)
+		tt.folders.folders[newUID] = inFolder(t, newManagedAncestorFolder(t, tt.cfg, newUID, "team/old/"), teamUID)
+		require.NoError(t, tt.checkFolders(t, "team/new/dash.json"))
 	})
 }
