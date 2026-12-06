@@ -339,7 +339,7 @@ func (p *Converter) convertRule(orgID int64, namespaceUID string, promGroup Prom
 //
 // For alerting rules, it generates three query nodes:
 //  1. Query Node (query): Executes the PromQL query using the configured datasource.
-//  2. Math Node (prometheus_math): Applies a math expression "is_number($query) || is_nan($query) || is_inf($query)".
+//  2. Math Node (prometheus_math): Applies a math expression "is_number($query) || 1", which is 1 for every series.
 //  3. Threshold Node (threshold): Gets the result from the math node and checks that it's greater than 0.
 //
 // This is needed to ensure that we keep the Prometheus behaviour, where any returned result

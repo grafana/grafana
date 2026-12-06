@@ -131,6 +131,7 @@ type UnifiedAlertingSettings struct {
 	Enabled                                   *bool                               // determines whether unified alerting is enabled. If it is nil then user did not define it and therefore its value will be determined during migration. Services should not use it directly.
 	AllowedIntegrations                       map[schema.IntegrationType]struct{} // nil means all allowed
 	DisabledOrgs                              map[int64]struct{}
+	ValidateTemplateExternalURL               bool // reject templates that append a '/'-prefixed path to ExternalURL
 	// BaseInterval interval of time the scheduler updates the rules and evaluates rules.
 	// Only for internal use and not user configuration.
 	BaseInterval time.Duration
@@ -279,6 +280,9 @@ type UnifiedAlertingStateHistorySettings struct {
 type UnifiedAlertingNotificationHistorySettings struct {
 	Enabled      bool
 	LokiSettings UnifiedAlertingLokiSettings
+	// LokiInjectUser sends the stack ID of the caller's namespace to Loki as the
+	// basic auth username, for gateways that tell tenants apart by it.
+	LokiInjectUser bool
 }
 
 // IsEnabled returns true if UnifiedAlertingSettings.Enabled is either nil or true.
@@ -361,6 +365,8 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 			uaCfg.AllowedIntegrations[iType] = struct{}{}
 		}
 	}
+
+	uaCfg.ValidateTemplateExternalURL = ua.Key("validate_template_external_url").MustBool(false)
 
 	uaCfg.DisabledOrgs = make(map[int64]struct{})
 	orgsStr := valueAsString(ua, "disabled_orgs", "")
@@ -623,6 +629,7 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 			LokiMaxQuerySize:      notificationHistory.Key("loki_max_query_size").MustInt(lokiDefaultMaxQuerySize),
 			ExternalLabels:        notificationHistoryLabels.KeysHash(),
 		},
+		LokiInjectUser: notificationHistory.Key("loki_inject_user").MustBool(false),
 	}
 	uaCfg.NotificationHistory = uaCfgNotificationHistory
 

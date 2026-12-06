@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -16,7 +15,7 @@ func TestAuthorSignature(t *testing.T) {
 			When:  time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC),
 		}
 
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx = WithAuthorSignature(ctx, expected)
 
 		result := GetAuthorSignature(ctx)
@@ -27,7 +26,7 @@ func TestAuthorSignature(t *testing.T) {
 	})
 
 	t.Run("should return nil when no signature is set", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		result := GetAuthorSignature(ctx)
 		require.Nil(t, result)
 	})
@@ -39,7 +38,7 @@ func TestAuthorSignature(t *testing.T) {
 			When:  time.Now(),
 		}
 
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx = WithAuthorSignature(ctx, original)
 
 		result1 := GetAuthorSignature(ctx)

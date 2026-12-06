@@ -203,7 +203,7 @@ func TestOpenAPIGroupVersionUnknownGroupIsNotFound(t *testing.T) {
 // conditionalUpstream honors (unstripped) If-None-Match with its own
 // unrelated 304 — proving the router strips conditional headers before
 // proxying on a cache miss, so it always gets a real body to judge and
-// cache. Regression test for the phantom-304 bug the design spec calls out.
+// cache. Regression test for the phantom-304 bug the discovery design calls out.
 type conditionalUpstream struct {
 	body string
 }
@@ -378,7 +378,7 @@ func TestReadDiscoveryTooLarge(t *testing.T) {
 		_, _ = w.Write([]byte(`{"kind":"APIGroupList","groups":[]}`))
 	})
 	var into map[string]any
-	_, err := readDiscovery(httptest.NewRequest(http.MethodGet, "/apis", nil), handler, "/apis", "application/json", &into)
+	_, err := readDiscoveryReporting(httptest.NewRequest(http.MethodGet, "/apis", nil), handler, "/apis", "application/json", &into, nil)
 	require.ErrorContains(t, err, "larger than 16 bytes")
 }
 

@@ -125,6 +125,31 @@ export function isReleasedByFileProvisioning(resource: ManagedResource, isRunnin
 export interface ManagedResourceItem {
   managedBy?: ManagerKind;
   managerId?: string;
+  /** `grafana.app/managerAllowsEdits`; undefined when unknown. */
+  managerAllowsEdits?: boolean;
+}
+
+/** True when a list item of the given kind is a folder managed by a plugin. */
+export function isPluginManagedFolder(item?: ManagedResourceItem & { kind: string }): boolean {
+  return item?.kind === 'folder' && item.managedBy === ManagerKind.Plugin;
+}
+
+/** True when a plugin-managed folder is the topmost of its plugin's folders, so its badge stands for the ones below. */
+export function isTopPluginManagedFolder(
+  item?: ManagedResourceItem & { kind: string },
+  parent?: ManagedResourceItem
+): boolean {
+  return (
+    isPluginManagedFolder(item) && !(parent?.managedBy === ManagerKind.Plugin && parent.managerId === item?.managerId)
+  );
+}
+
+/**
+ * True when a plugin-managed folder is known not to allow edits outside the plugin. The folder API maps a missing
+ * annotation to `false`; an unknown value, as on hits from search backends that don't return it, doesn't count.
+ */
+export function isPluginManagedFolderReadOnly(item?: ManagedResourceItem & { kind: string }): boolean {
+  return isPluginManagedFolder(item) && item?.managerAllowsEdits === false;
 }
 
 /** True when a list item (folder DTO / search hit) is managed through the repository (git) flow. */

@@ -14,30 +14,10 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
-// Load internal fields after snapshotting the requested columns, so they cannot
-// become part of the public response just because authorization needs them.
-func (b *bleveIndex) ensureSearchFields(searchrequest *bleve.SearchRequest, req *resourcepb.ResourceSearchRequest) error {
-	if len(req.Fields) < 1 && req.Limit > 0 {
-		f, err := b.index.Fields()
-		if err != nil {
-			return err
-		}
-		searchrequest.Fields = append(f, resource.SEARCH_FIELD_ALL_FIELDS)
-		return nil
-	}
-	if !slices.Contains(searchrequest.Fields, resource.SEARCH_FIELD_RV_STRING) {
-		searchrequest.Fields = append(searchrequest.Fields, resource.SEARCH_FIELD_RV_STRING)
-	}
-	if len(req.AccessVerbs) > 0 && !slices.Contains(searchrequest.Fields, resource.SEARCH_FIELD_FOLDER) {
-		searchrequest.Fields = append(searchrequest.Fields, resource.SEARCH_FIELD_FOLDER)
-	}
-	return nil
-}
-
 func (b *bleveIndex) ensureAuthzFields(searchrequest *bleve.SearchRequest, trash bool) {
 	for _, f := range authzLoadFields(trash) {
 		if !slices.Contains(searchrequest.Fields, f) &&
-			!slices.Contains(searchrequest.Fields, resource.SEARCH_FIELD_ALL_FIELDS) {
+			!slices.Contains(searchrequest.Fields, bleveAllStoredFields) {
 			searchrequest.Fields = append(searchrequest.Fields, f)
 		}
 	}
@@ -154,7 +134,7 @@ func (b *bleveQueryBackend) ReadAuthzMetadata(ctx context.Context, ids []string)
 	}
 	metadata := make(map[string]authzMetadata, len(res.Hits))
 	for _, hit := range res.Hits {
-		metadata[hit.ID] = authzMetadata{folder: value(hit.Sort[0]), deletedBy: value(hit.Sort[1])}
+		metadata[hit.ID] = authzMetadata{Folder: value(hit.Sort[0]), DeletedBy: value(hit.Sort[1])}
 	}
 	return queryMetadata{Values: metadata, Took: res.Took, Cost: res.Cost}, nil
 }

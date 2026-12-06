@@ -1,8 +1,8 @@
 package plugins
 
 import (
-	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	goruntime "runtime"
 	"testing"
@@ -12,7 +12,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	grafanafs "github.com/grafana/grafana/pkg/infra/fs"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
@@ -29,7 +28,7 @@ func TestIntegrationPluginChildren(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	helper := setupHelperWithChildPlugin(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	client := helper.GetResourceClient(apis.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvrPlugins,
@@ -132,8 +131,7 @@ func setupHelperWithChildPlugin(t *testing.T) *apis.K8sTestHelper {
 	require.True(t, ok)
 	repoRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "..")
 	pluginSrc := filepath.Join(repoRoot, "pkg", "plugins", "manager", "testdata", "app-with-child")
-	pluginDst := filepath.Join(dir, "plugins", "app-with-child")
-	require.NoError(t, grafanafs.CopyRecursive(pluginSrc, pluginDst))
+	require.NoError(t, os.Symlink(pluginSrc, filepath.Join(dir, "plugins", "app-with-child")))
 
 	helper := apis.NewK8sTestHelperWithOpts(t, apis.K8sTestHelperOpts{
 		GrafanaOpts: testinfra.GrafanaOpts{
