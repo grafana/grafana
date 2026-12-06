@@ -1,14 +1,17 @@
 package router
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/grafana/dskit/services"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -240,7 +243,8 @@ func TestCloudLoaderWaitsForEverySourcesFirstPoll(t *testing.T) {
 	err = router.reconcile(t.Context())
 	require.ErrorIs(t, err, errFirstPollPending, "a failed first poll does not end the wait")
 
-	loader.startedAt = time.Now().Add(-2 * firstPollGrace)
+	startedAt := time.Now().Add(-2 * firstPollGrace)
+	loader.startedAt.Store(&startedAt)
 	err = router.reconcile(t.Context())
 	require.NoError(t, err, "the wait is bounded by the grace period")
 	require.NoError(t, router.Ready(t.Context()))
@@ -261,4 +265,37 @@ func TestCloudLoaderDoesNotWaitForFailedFallbackFirstPoll(t *testing.T) {
 	backends, err := loader.Load(t.Context())
 	require.NoError(t, err)
 	require.NotEmpty(t, backends)
+}
+
+func TestCloudLoaderGraceStartsWhenPollingStarts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		healthy, _ := newShrinkSource(shrinkBackends(1))
+		down, fetcher := newShrinkSource(nil)
+		fetcher.err = errors.New("source unavailable")
+		for _, source := range []*polledSource{healthy, down} {
+			source.cooldown = newCooldown(time.Hour, time.Hour, time.Hour)
+		}
+		loader, err := newCloudLoader(nil, nil, nil)
+		require.NoError(t, err)
+		loader.sources = []*polledSource{healthy, down}
+
+		// Building the rest of the server must not consume the polling grace.
+		synctest.Sleep(2 * firstPollGrace)
+		_, err = loader.Load(t.Context())
+		require.ErrorIs(t, err, errFirstPollPending)
+		require.NoError(t, services.StartAndAwaitRunning(t.Context(), loader))
+		defer func() {
+			require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), loader))
+		}()
+		synctest.Wait()
+		require.Equal(t, uint64(1), down.status.failures.Load())
+
+		synctest.Sleep(firstPollGrace - time.Second)
+		_, err = loader.Load(t.Context())
+		require.ErrorIs(t, err, errFirstPollPending)
+		synctest.Sleep(time.Second)
+		backends, err := loader.Load(t.Context())
+		require.NoError(t, err)
+		require.Len(t, backends, 1)
+	})
 }

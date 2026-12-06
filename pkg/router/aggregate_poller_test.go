@@ -132,7 +132,7 @@ func TestAggregateTarget_CooldownLimitsRequestsWhileDown(t *testing.T) {
 	require.Empty(t, target.Backends())
 
 	// A poll that only ever fails signals dirty once, for its first attempt,
-	// which ends the cloud loader's wait for it. Later failures leave the key
+	// so the cloud loader observes the failure. Later failures leave the key
 	// set unchanged, so they don't. dirty holds one wake, so drain it and
 	// check again after one more failed poll.
 	require.Len(t, dirty, 1, "the first failed poll wakes the router")

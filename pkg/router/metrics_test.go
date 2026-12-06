@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -500,6 +501,45 @@ func TestRequestMetricsDoNotRecreateARetiredGroupsSeries(t *testing.T) {
 		svc.metrics.forgetGroups([]string{"test-app"})
 		w.WriteHeader(http.StatusOK)
 	}, true)
-	require.Zero(t, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "200")))
+	require.Zero(t, svc.metrics.requests.DeletePartialMatch(prometheus.Labels{"group": "test-app"}))
+	require.Zero(t, svc.metrics.duration.DeletePartialMatch(prometheus.Labels{"group": "test-app"}))
 	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues(unknownGroupLabel, "list", routeNotFound, "200")))
+}
+
+func TestRequestMetricsRemovalDuringObservation(t *testing.T) {
+	for _, query := range []string{"", "?watch=true"} {
+		t.Run(query, func(t *testing.T) {
+			svc := metricsService(t, "test-app", "http://127.0.0.1:1")
+			snapshot := svc.router.snapshot.Load()
+			req := newAuthenticatedRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things"+query, nil)
+			for range 1000 {
+				svc.router.snapshot.Store(snapshot)
+				start := make(chan struct{})
+				var ready, done sync.WaitGroup
+				for range 8 {
+					ready.Add(1)
+					done.Go(func() {
+						svc.metrics.instrument(svc.router, httptest.NewRecorder(), req, func(w http.ResponseWriter, _ *http.Request) {
+							ready.Done()
+							<-start
+							w.WriteHeader(http.StatusOK)
+						}, true)
+					})
+				}
+				ready.Wait()
+				done.Go(func() {
+					<-start
+					svc.router.snapshot.Store(&map[string]servingEntry{})
+					svc.metrics.forgetGroups([]string{"test-app"})
+				})
+				close(start)
+				done.Wait()
+				// DeletePartialMatch counts only surviving series, without creating any.
+				match := prometheus.Labels{"group": "test-app"}
+				require.Zero(t, svc.metrics.requests.DeletePartialMatch(match))
+				require.Zero(t, svc.metrics.duration.DeletePartialMatch(match))
+				require.Zero(t, svc.metrics.longRunning.DeletePartialMatch(match))
+			}
+		})
+	}
 }

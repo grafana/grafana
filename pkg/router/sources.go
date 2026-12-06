@@ -119,8 +119,9 @@ func (p *pollStatus) recordSuccess(now time.Time) (first bool) {
 }
 
 // recordFailure records a failed attempt, and reports whether it was the
-// source's first attempt: the first attempt ends the cloud loader's pending
-// state, failed or not, so its poll loop wakes the router for it.
+// source's first attempt, so its poll loop wakes the router to observe it.
+// Only the fallback's first failure ends its startup wait; other sources
+// must succeed or exhaust the grace period.
 func (p *pollStatus) recordFailure() (first bool) {
 	return p.failures.Add(1) == 1 && p.successes.Load() == 0
 }
@@ -225,7 +226,7 @@ func (p *polledSource) run(ctx context.Context, dirty chan<- struct{}) {
 
 // poll runs one attempt and records its outcome on the cooldown, which
 // schedules the next one. It wakes dirty on the source's first attempt, failed
-// or not, since that ends the cloud loader's wait for it, on a success after a
+// or not, so the cloud loader observes its startup status, on a success after a
 // failure, and when the backends' keys change.
 func (p *polledSource) poll(ctx context.Context, dirty chan<- struct{}) {
 	now := time.Now()

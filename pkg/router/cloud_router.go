@@ -310,8 +310,9 @@ type cloudLoader struct {
 
 	shadowed atomic.Pointer[[]shadowedGroup]
 
-	// startedAt is when the loader was built; firstPollGrace counts from it.
-	startedAt time.Time
+	// startedAt is set when the service starts, so construction of the rest
+	// of the server cannot consume the sources' first-poll grace period.
+	startedAt atomic.Pointer[time.Time]
 }
 
 // firstPollGrace is how long, from startup, the loader waits for a source's
@@ -337,7 +338,6 @@ func newCloudLoader(aggregateTargets []*aggregateTarget,
 	l := &cloudLoader{
 		dirty:                make(chan struct{}, 1),
 		singleTenantFallback: singleTenantFallback,
-		startedAt:            time.Now(),
 	}
 	for _, target := range manifestsTargets {
 		if target != nil {
@@ -352,8 +352,14 @@ func newCloudLoader(aggregateTargets []*aggregateTarget,
 		l.mergeSteps = append(l.mergeSteps, splitSingleTenantResources(singleTenantFallback))
 	}
 
-	l.BasicService = services.NewBasicService(nil, l.running, l.stopping).WithName("cloud-apps-routes-loader")
+	l.BasicService = services.NewBasicService(l.starting, l.running, l.stopping).WithName("cloud-apps-routes-loader")
 	return l, nil
+}
+
+func (l *cloudLoader) starting(context.Context) error {
+	now := time.Now()
+	l.startedAt.Store(&now)
+	return nil
 }
 
 // running drives the poll loops until ctx is cancelled. If any
@@ -388,8 +394,8 @@ func (l *cloudLoader) Notify(ctx context.Context) (<-chan struct{}, error) {
 	return l.dirty, nil // the poll loops push to this channel
 }
 
-// errFirstPollPending keeps the cloud loader from serving before each of its
-// sources has polled once.
+// errFirstPollPending keeps the cloud loader from serving while a source is
+// still waiting for its first success within the startup grace period.
 var errFirstPollPending = errors.New("router: waiting for the first poll of")
 
 func (l *cloudLoader) Load(ctx context.Context) ([]Backend, error) {
@@ -401,7 +407,8 @@ func (l *cloudLoader) Load(ctx context.Context) ([]Backend, error) {
 	// every other source overrides it, so it has nothing to wait for once its
 	// first poll has failed.
 	var pending []string
-	inGrace := time.Since(l.startedAt) < firstPollGrace
+	startedAt := l.startedAt.Load()
+	inGrace := startedAt == nil || time.Since(*startedAt) < firstPollGrace
 	for _, source := range l.sources {
 		status := source.status.status(source.source)
 		switch {
