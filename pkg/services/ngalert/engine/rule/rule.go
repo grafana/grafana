@@ -254,8 +254,8 @@ func (r *Rule) EvalUnit() EvalUnitKey {
 	return EvalUnitKey{OrgID: r.key.OrgID, Kind: ruleUnitKind(r.kind), ID: r.key.UID}
 }
 
-// GetEvalCondition returns what the evaluator runs. It matches models.AlertRule.GetEvalCondition.
-func (r *Rule) GetEvalCondition() models.Condition {
+// GetEvalCondition returns what the evaluator runs. Its ToModel matches models.AlertRule.GetEvalCondition.
+func (r *Rule) GetEvalCondition() Condition {
 	meta := map[string]string{
 		"Name":    r.title,
 		"Uid":     r.key.UID,
@@ -277,10 +277,10 @@ func (r *Rule) GetEvalCondition() models.Condition {
 	if r.recording != nil {
 		condition = r.recording.From
 	}
-	return models.Condition{
-		Metadata:  meta,
-		Condition: condition,
-		Data:      cloneQueries(r.queries),
+	return Condition{
+		RefID:    condition,
+		Queries:  cloneQueries(r.queries),
+		Metadata: meta,
 	}
 }
 

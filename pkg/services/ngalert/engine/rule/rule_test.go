@@ -171,9 +171,24 @@ func TestGetEvalConditionMatchesModel(t *testing.T) {
 		}),
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, src.GetEvalCondition(), decodeSingle(t, src).GetEvalCondition())
+			assert.Equal(t, src.GetEvalCondition(), decodeSingle(t, src).GetEvalCondition().ToModel())
+			assert.Equal(t,
+				src.GetEvalCondition().WithSource("scheduler").WithFolder("folder"),
+				decodeSingle(t, src).GetEvalCondition().WithSource("scheduler").WithFolder("folder").ToModel(),
+			)
 		})
 	}
+}
+
+func TestConditionWithMetadataCopies(t *testing.T) {
+	c := decodeSingle(t, testAlertRule()).GetEvalCondition()
+	before := maps.Clone(c.Metadata)
+
+	withBoth := c.WithSource("scheduler").WithFolder("folder")
+
+	assert.Equal(t, before, c.Metadata)
+	assert.Equal(t, "scheduler", withBoth.Metadata["Source"])
+	assert.Equal(t, "folder", withBoth.Metadata["Folder"])
 }
 
 func TestRuleIsImmutable(t *testing.T) {
@@ -213,7 +228,7 @@ func TestRuleIsImmutable(t *testing.T) {
 		*d.DashboardUID = "changed"
 		*d.PanelID = 99
 		c := r.GetEvalCondition()
-		c.Data[0].Model[0] = 'X'
+		c.Queries[0].Model[0] = 'X'
 		assert.Equal(t, snapshot, *r)
 	})
 }
