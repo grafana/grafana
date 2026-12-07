@@ -73,12 +73,7 @@ type UnitGetter = Exclude<StartEndUnit, undefined> | 'weekday' | 'weekdays' | 'e
 
 export type MomentDurationInputObject = Partial<Record<ArithmeticUnit, number | string>>;
 type MomentDurationInput =
-  | number
-  | string
-  | MomentDurationInputObject
-  | Pick<MomentDurationLike, 'asMilliseconds'>
-  | undefined
-  | null;
+  number | string | MomentDurationInputObject | Pick<MomentDurationLike, 'asMilliseconds'> | undefined | null;
 
 interface MomentLocaleConfig {
   parentLocale?: string;
@@ -158,6 +153,8 @@ export interface MomentLike {
   isValid(): boolean;
   isBefore(input?: MomentInput, unit?: StartEndUnit): boolean;
   isAfter(input?: MomentInput, unit?: StartEndUnit): boolean;
+  isSameOrAfter(input?: MomentInput, unit?: StartEndUnit): boolean;
+  isSameOrBefore(input?: MomentInput, unit?: StartEndUnit): boolean;
   isBetween(a: MomentInput, b: MomentInput, unit?: StartEndUnit, inclusivity?: Inclusivity): boolean;
   isSame(input?: MomentInput, unit?: StartEndUnit): boolean;
   diff(input: MomentInput, unit?: DiffUnit, asFloat?: boolean): number;
@@ -462,6 +459,21 @@ function arithmeticDuration(duration: Duration): Duration {
   });
 }
 
+// Luxon cannot parse an ordinal day suffix. Moment accepts it for `Do` and, because non-strict
+// parsing ignores leftover text, for `D` and `DD` too (e.g. "Nov 20th, 2026" with "MMM D, YYYY").
+const ORDINAL_SUFFIX_PATTERN = /\b(\d{1,2})(?:st|nd|rd|th)\b/gi;
+const FORMAT_LITERAL_PATTERN = /\[([^\]]*)\]/g;
+
+// Ordinals inside the format's `[literal]` text are required by the format, so they are kept.
+function stripOrdinalSuffixes(value: string, format: MomentFormat): string {
+  const literals =
+    typeof format === 'string' ? Array.from(format.matchAll(FORMAT_LITERAL_PATTERN), (m) => m[1].toLowerCase()) : [];
+
+  return value.replace(ORDINAL_SUFFIX_PATTERN, (match, day) =>
+    literals.some((literal) => literal.includes(match.toLowerCase())) ? match : day
+  );
+}
+
 const formatParserCache = new Map<string, TokenParser>();
 
 // DateTime.fromFormat recompiles its token parser (including regex construction) on every call
@@ -490,6 +502,51 @@ function resolveParsedZone(dt: DateTime, options?: MomentOptions): DateTime {
   return preferEarlierOffset(dt).setZone(options?.zone ?? Settings.defaultZone);
 }
 
+// Returns undefined when the value is unparsable with the format and its permissive variants.
+function parseWithVariants(
+  value: string,
+  format: MomentFormat,
+  fmt: string,
+  options?: MomentOptions
+): DateTime | undefined {
+  const parsed = parseFromCachedFormat(value, fmt, options);
+  if (parsed.isValid || parsed.invalidReason !== 'unparsable') {
+    return parsed;
+  }
+
+  if (typeof format !== 'string') {
+    return undefined;
+  }
+
+  const permissiveInputs: Array<[string, string]> = [];
+  const abbreviatedMonthFormat = format.replaceAll('MMMM', 'MMM');
+  const valueWithoutCommas = value.replaceAll(',', '');
+  const formatWithoutCommas = format.replaceAll(',', '');
+
+  if (abbreviatedMonthFormat !== format) {
+    permissiveInputs.push([value, abbreviatedMonthFormat]);
+  }
+  if (valueWithoutCommas !== value || formatWithoutCommas !== format) {
+    permissiveInputs.push([valueWithoutCommas, formatWithoutCommas]);
+    if (abbreviatedMonthFormat !== format) {
+      permissiveInputs.push([valueWithoutCommas, formatWithoutCommas.replaceAll('MMMM', 'MMM')]);
+    }
+  }
+
+  for (const [permissiveValue, permissiveFormat] of permissiveInputs) {
+    const permissiveParsed = parseFromCachedFormat(
+      permissiveValue,
+      convertMomentToLuxonForParsing(permissiveFormat, options?.locale),
+      options
+    );
+    if (permissiveParsed.isValid || permissiveParsed.invalidReason !== 'unparsable') {
+      return permissiveParsed;
+    }
+  }
+
+  return undefined;
+}
+
 function parseWithFormat(value: string, format: MomentFormat, options?: MomentOptions): DateTime {
   if (format === ISO_8601) {
     return resolveParsedZone(DateTime.fromISO(value, { ...options, setZone: true }), options);
@@ -509,45 +566,32 @@ function parseWithFormat(value: string, format: MomentFormat, options?: MomentOp
 
   // ISO_8601 is the only non-string MomentFormat member and it is handled above, so this
   // fallback never changes behavior; it only narrows the type for the format conversions below.
-  const fmt = convertMomentToLuxonForParsing(typeof format === 'string' ? format : 'ISO_8601', options?.locale);
+  const momentFormat = typeof format === 'string' ? format : 'ISO_8601';
+  const fmt = convertMomentToLuxonForParsing(momentFormat, options?.locale);
 
-  const parsed = parseFromCachedFormat(value, fmt, options);
-  if (parsed.isValid || parsed.invalidReason !== 'unparsable') {
+  const parsed = parseWithVariants(value, format, fmt, options);
+  if (parsed) {
     return parsed;
   }
 
-  if (typeof format === 'string') {
-    const permissiveInputs: Array<[string, string]> = [];
-    const abbreviatedMonthFormat = format.replaceAll('MMMM', 'MMM');
-    const valueWithoutCommas = value.replaceAll(',', '');
-    const formatWithoutCommas = format.replaceAll(',', '');
-
-    if (abbreviatedMonthFormat !== format) {
-      permissiveInputs.push([value, abbreviatedMonthFormat]);
-    }
-    if (valueWithoutCommas !== value || formatWithoutCommas !== format) {
-      permissiveInputs.push([valueWithoutCommas, formatWithoutCommas]);
-      if (abbreviatedMonthFormat !== format) {
-        permissiveInputs.push([valueWithoutCommas, formatWithoutCommas.replaceAll('MMMM', 'MMM')]);
-      }
-    }
-
-    for (const [permissiveValue, permissiveFormat] of permissiveInputs) {
-      const permissiveParsed = parseFromCachedFormat(
-        permissiveValue,
-        convertMomentToLuxonForParsing(permissiveFormat, options?.locale),
-        options
-      );
-      if (permissiveParsed.isValid || permissiveParsed.invalidReason !== 'unparsable') {
-        return permissiveParsed;
-      }
+  // Ordinal suffixes are only stripped once the value as given has failed every variant, so formats
+  // with a literal suffix (e.g. "D[th]") keep working and ordinary values skip the normalization.
+  const withoutOrdinals = stripOrdinalSuffixes(value, format);
+  if (withoutOrdinals !== value) {
+    const parsedWithoutOrdinals = parseWithVariants(withoutOrdinals, format, fmt, options);
+    if (parsedWithoutOrdinals) {
+      return parsedWithoutOrdinals;
     }
   }
 
   // try to handle partial parse 'yyyy' from '2017-07-19 00:00:00.000'
   const fallbackParsed = parseWithFallbacks(value, options);
   if (fallbackParsed.isValid) {
-    const formatted = fallbackParsed.toFormat(fmt, options);
+    // padded output keeps compact formats like YYYYMMDD readable by the one-or-two digit parse tokens
+    const formatted = fallbackParsed.toFormat(
+      convertMomentToLuxonForParsing(momentFormat, options?.locale, true),
+      options
+    );
     // re-parse with only the requested tokens; if that truncation loses validity, keep the full
     // fallback parse (the same result normalizeInput would otherwise recompute via its own
     // parseWithFallbacks pass)
@@ -1032,7 +1076,15 @@ class MomentCompat implements MomentLike {
       return this._dt.zoneName ?? undefined;
     }
 
-    return this._setDt(this._dt.setZone(normalizeZone(zone), { keepLocalTime }));
+    const normalized = normalizeZone(zone);
+    if (!normalized.isValid) {
+      // Moment clears an unknown named zone but retains its current offset, including across DST.
+      return this._dt.zone.type === 'iana'
+        ? this._setDt(this._dt.setZone(FixedOffsetZone.instance(this._dt.offset)))
+        : this;
+    }
+
+    return this._setDt(this._dt.setZone(normalized, { keepLocalTime }));
   }
 
   clone(): MomentLike {
@@ -1127,6 +1179,14 @@ class MomentCompat implements MomentLike {
 
   isAfter(other?: MomentInput, unit?: StartEndUnit): boolean {
     return unitBoundary(this._dt, unit, this._locale).toMillis() > normalizeInput(other).toMillis();
+  }
+
+  isSameOrAfter(other?: MomentInput, unit?: StartEndUnit): boolean {
+    return this.isSame(other, unit) || this.isAfter(other, unit);
+  }
+
+  isSameOrBefore(other?: MomentInput, unit?: StartEndUnit): boolean {
+    return this.isSame(other, unit) || this.isBefore(other, unit);
   }
 
   isBetween(a: MomentInput, b: MomentInput, unit?: StartEndUnit, inclusivity: Inclusivity = '()'): boolean {
@@ -1252,12 +1312,15 @@ proto.seconds = proto.second;
 proto.milliseconds = proto.millisecond;
 
 function makeMoment(input?: MomentInput, options?: MomentOptions, parseOptions?: ParseOptions): MomentLike {
+  const zone = options?.zone != null ? normalizeZone(options.zone) : undefined;
+  // The static Moment timezone factory starts in UTC when the requested zone is unknown.
+  const resolvedZone = zone && !zone.isValid ? FixedOffsetZone.instance(0) : zone;
   // Custom valueOf implementations retain the generic Moment-like conversion behavior.
   if (input instanceof MomentCompat && input.valueOf === MomentCompat.prototype.valueOf) {
     const copy = input.clone();
-    return options?.zone ? copy.tz(typeof options.zone === 'string' ? options.zone : options.zone.name) : copy;
+    return resolvedZone ? copy.tz(resolvedZone.name) : copy;
   }
-  const normalizedOptions = options?.zone ? { ...options, zone: normalizeZone(options.zone) } : options;
+  const normalizedOptions = resolvedZone ? { ...options, zone: resolvedZone } : options;
   const dt = normalizeInput(input, normalizedOptions, parseOptions);
   const locale = DateTime.isDateTime(input)
     ? (input.locale ?? DEFAULT_LOCALE)
@@ -1305,7 +1368,7 @@ function makeDuration(input?: MomentDurationInput, unit?: ArithmeticUnit): Momen
   };
 }
 
-export interface MomentFactory {
+interface MomentFactory {
   (input?: MomentInput, format?: MomentFormat): MomentLike;
   ISO_8601: typeof ISO_8601;
   utc(input?: MomentInput, format?: MomentFormat): MomentLike;

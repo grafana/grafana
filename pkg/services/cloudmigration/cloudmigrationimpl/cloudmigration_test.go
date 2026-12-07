@@ -2,9 +2,10 @@ package cloudmigrationimpl
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -40,6 +41,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	ngalertprovisioning "github.com/grafana/grafana/pkg/services/ngalert/provisioning"
+	ngalertrulesvc "github.com/grafana/grafana/pkg/services/ngalert/rules"
 	ngalertstore "github.com/grafana/grafana/pkg/services/ngalert/store"
 	ngalertprovenance "github.com/grafana/grafana/pkg/services/ngalert/store/provenance"
 	ngalertrules "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
@@ -60,7 +62,7 @@ import (
 func Test_NoopServiceDoesNothing(t *testing.T) {
 	t.Parallel()
 	s := &NoopServiceImpl{}
-	_, e := s.CreateToken(context.Background())
+	_, e := s.CreateToken(t.Context())
 	assert.ErrorIs(t, e, cloudmigration.ErrFeatureDisabledError)
 }
 
@@ -69,23 +71,55 @@ func Test_CreateGetAndDeleteToken(t *testing.T) {
 
 	s := setUpServiceTest(t)
 
-	createResp, err := s.CreateToken(context.Background())
+	createResp, err := s.CreateToken(t.Context())
 	assert.NoError(t, err)
 	assert.NotEmpty(t, createResp.Token)
 
-	token, err := s.GetToken(context.Background())
+	token, err := s.GetToken(t.Context())
 	assert.NoError(t, err)
 	assert.NotEmpty(t, token.Name)
 
-	err = s.DeleteToken(context.Background(), token.ID)
+	err = s.DeleteToken(t.Context(), token.ID)
 	assert.NoError(t, err)
 
-	_, err = s.GetToken(context.Background())
+	_, err = s.GetToken(t.Context())
 	assert.ErrorIs(t, err, cloudmigration.ErrTokenNotFound)
 
 	cm := cloudmigration.CloudMigrationSession{}
-	err = s.ValidateToken(context.Background(), cm)
+	err = s.ValidateToken(t.Context(), cm)
 	assert.NoError(t, err)
+}
+
+func Test_CreateTokenRoutesToGMS(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name  string
+		label string
+		want  string
+	}{
+		{name: "no regional label keeps the cluster slug", label: "", want: "fake-cluser"},
+		{name: "regional label is appended to the cluster slug", label: "azure-0", want: "fake-cluser.azure-0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			s := setUpServiceTest(t, func(c *setting.Cfg) {
+				c.CloudMigration.GMSRegionalLabel = tc.label
+			})
+
+			resp, err := s.CreateToken(t.Context())
+			require.NoError(t, err)
+
+			raw, err := base64.StdEncoding.DecodeString(resp.Token)
+			require.NoError(t, err)
+			var payload cloudmigration.Base64EncodedTokenPayload
+			require.NoError(t, json.Unmarshal(raw, &payload))
+
+			assert.Equal(t, tc.want, payload.Instance.ClusterSlug)
+			assert.Equal(t, "fake-region", payload.Instance.RegionSlug)
+		})
+	}
 }
 
 func Test_GetSnapshotStatusFromGMS(t *testing.T) {
@@ -373,7 +407,7 @@ func TestDeleteSession(t *testing.T) {
 	user := &user.SignedInUser{UserUID: "user123"}
 
 	t.Run("when deleting a session that does not exist in the database, it returns an error", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		session, err := s.DeleteSession(ctx, 2, user, "invalid-session-uid")
@@ -382,7 +416,7 @@ func TestDeleteSession(t *testing.T) {
 	})
 
 	t.Run("when deleting an existing session, it returns the deleted session and no error", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		createTokenResp, err := s.CreateToken(ctx)
@@ -416,7 +450,7 @@ func TestReportEvent(t *testing.T) {
 	t.Run("when the session is nil, it does not report the event", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		gmsMock := &gmsClientMock{}
@@ -434,7 +468,7 @@ func TestReportEvent(t *testing.T) {
 	t.Run("when the session is not nil, it reports the event", func(t *testing.T) {
 		t.Parallel()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)
 
 		gmsMock := &gmsClientMock{}
@@ -454,7 +488,7 @@ func TestGetFolderNamesForFolderUIDs(t *testing.T) {
 	t.Parallel()
 
 	s := setUpServiceTest(t).(*Service)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	user := &user.SignedInUser{OrgID: 1}
@@ -519,7 +553,7 @@ func TestGetFolderNamesForFolderUIDs(t *testing.T) {
 func TestGetParentNames(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	s := setUpServiceTest(t).(*Service)
@@ -613,7 +647,7 @@ func TestGetLibraryElementsCommands(t *testing.T) {
 
 	s := setUpServiceTest(t).(*Service)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	libraryElementService, ok := s.libraryElementsService.(*libraryelementsfake.LibraryElementService)
@@ -679,7 +713,7 @@ func TestGetPlugins(t *testing.T) {
 
 	s := setUpServiceTest(t).(*Service)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	user := &user.SignedInUser{
@@ -800,7 +834,7 @@ func setUpServiceTest(t *testing.T, cfgOverrides ...configOverrides) cloudmigrat
 
 	cfg.CloudMigration.Enabled = true
 	cfg.CloudMigration.IsDeveloperMode = true // ensure local implementations are used
-	cfg.CloudMigration.SnapshotFolder = filepath.Join(os.TempDir(), uuid.NewV4().String())
+	cfg.CloudMigration.SnapshotFolder = filepath.Join(t.TempDir(), uuid.NewV4().String())
 
 	dashboardService := dashboards.NewFakeDashboardService(t)
 
@@ -834,11 +868,13 @@ func setUpServiceTest(t *testing.T, cfgOverrides ...configOverrides) cloudmigrat
 	provenanceStore := ngalertprovenance.ProvideProvenanceStore(featureToggles, sqlStore)
 	ruleStore, err := ngalertrules.ProvideRuleStore(cfg, featureToggles, sqlStore, mockFolder, accessControl, provenanceStore)
 	require.NoError(t, err)
+	ruleService, err := ngalertrulesvc.ProvideService(ruleStore, mockFolder)
+	require.NoError(t, err)
 
 	ng, err := ngalert.ProvideService(
 		cfg, featureToggles, nil, nil, rr, sqlStore, kvStore, nil, nil, ngalertprovisioning.NoopRuleMutationValidator{}, quotatest.New(false, nil),
 		secretsService, nil, alertMetrics, mockFolder, accessControl, dashboardService, nil, bus, fakeAccessControlService,
-		annotationstest.NewFakeAnnotationsRepo(), &pluginstore.FakePluginStore{}, tracer, alertingStore, ruleStore, provenanceStore,
+		annotationstest.NewFakeAnnotationsRepo(), &pluginstore.FakePluginStore{}, tracer, alertingStore, ruleService, ruleStore, provenanceStore,
 		httpclient.NewProvider(), nil, ngalertfakes.NewFakeReceiverPermissionsService(), ngalertfakes.NewFakeRoutePermissionsService(), ngalertfakes.NewFakeFolderPermissionsService(), usertest.NewUserServiceFake(), orgtest.NewOrgServiceFake(),
 		nil, // clientGenerator
 		nil, // cfgProvider
@@ -863,14 +899,14 @@ func setUpServiceTest(t *testing.T, cfgOverrides ...configOverrides) cloudmigrat
 			}]
 		}
 	}`
-	require.NoError(t, ng.Api.AlertingStore.SaveAlertmanagerConfiguration(context.Background(), &models.SaveAlertmanagerConfigurationCmd{
+	require.NoError(t, ng.Api.AlertingStore.SaveAlertmanagerConfiguration(t.Context(), &models.SaveAlertmanagerConfigurationCmd{
 		AlertmanagerConfiguration: validConfig,
 		OrgID:                     1,
 		LastApplied:               time.Now().Unix(),
 	}))
 
 	// Insert test data for dashboard test, should be removed later when we move GetAllDashboardsByOrgId() to the dashboard service
-	_, err = sqlStore.GetSqlxSession().Exec(context.Background(), `
+	_, err = sqlStore.GetSqlxSession().Exec(t.Context(), `
 		INSERT INTO
 			dashboard (id, org_id, data, deleted, slug, title, created, version, updated )
 		VALUES

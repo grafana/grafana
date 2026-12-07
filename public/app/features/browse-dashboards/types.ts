@@ -1,5 +1,6 @@
 import { type CellProps, type Column, type HeaderProps } from 'react-table';
 
+import { type ManagedResourceItem } from 'app/features/provisioning/utils/managedResource';
 import { type DashboardViewItem, type DashboardViewItemKind } from 'app/features/search/types';
 
 /**
@@ -31,6 +32,16 @@ export interface BrowseDashboardsState {
 
   // Only folders can ever be open or closed, so no need to seperate this by kind
   openFolders: Record<string, boolean>;
+
+  // `finished` of the newest pull of each repository (by name) the loaded collections reflect.
+  // Lives with the cache it stamps: both outlive the browse page, so a pull that lands while the
+  // user is elsewhere is still noticed when they come back.
+  repositorySyncedAt?: Record<string, number>;
+
+  // Per collection, keyed by parent folder UID (root under GENERAL_FOLDER_UID): bumped whenever the
+  // collection is dropped, marked for refresh or replaced. A load that started before the bump
+  // belongs to an old listing and must not be appended or applied once it completes.
+  collectionGenerations?: Record<string, number>;
 }
 
 export interface UIDashboardViewItem {
@@ -45,8 +56,14 @@ export interface DashboardsTreeItem<T extends DashboardViewItemWithUIItems = Das
   item: T;
   level: number;
   isOpen: boolean;
+  /** An open folder whose first page of children has not arrived */
+  isLoading?: boolean;
   parentUID?: string;
+  /** The parent folder's manager fields, so a row can tell whether a managed subtree starts at it. */
+  parentManager?: ManagedResourceItem;
   disabled?: boolean;
+  /** The user can see this folder but can't create dashboards in it */
+  readOnly?: boolean;
 }
 
 interface RendererUserProps {
@@ -89,5 +106,4 @@ interface NotificationActionData {
 }
 
 export type RestoreNotificationData =
-  | { kind: 'action'; data: NotificationActionData }
-  | { kind: 'event'; data: NotificationEventData };
+  { kind: 'action'; data: NotificationActionData } | { kind: 'event'; data: NotificationEventData };

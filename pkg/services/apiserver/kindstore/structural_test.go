@@ -1,11 +1,12 @@
 package kindstore
 
 import (
-	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
@@ -23,7 +24,7 @@ func structuralFor(t *testing.T, schemas string) (*Store, error) {
 		Served: true,
 		Kinds: []app.ManifestVersionKind{{
 			Kind:   "TestKind",
-			Plural: "TestKinds",
+			Plural: "TestKinds", Resource: "testkinds",
 			Scope:  "Namespaced",
 			Schema: testVersionSchema(t, schemas),
 		}},
@@ -67,7 +68,7 @@ func TestPruneAndDefault(t *testing.T) {
 	obj.SetName("thing")
 	obj.SetLabels(map[string]string{"a": "b"})
 
-	s.PrepareForCreate(context.Background(), obj)
+	s.PrepareForCreate(t.Context(), obj)
 
 	require.Equal(t, map[string]any{
 		"declared": "yes",
@@ -94,7 +95,7 @@ func TestPruneKeepsAdditionalProperties(t *testing.T) {
 	obj := &unstructured.Unstructured{Object: map[string]any{
 		"spec": map[string]any{"declared": "yes", "unknown": "kept"},
 	}}
-	s.PrepareForCreate(context.Background(), obj)
+	s.PrepareForCreate(t.Context(), obj)
 
 	// Kept here, and then rejected by validation, which is what the same schema
 	// does in a CRD.
@@ -115,6 +116,159 @@ func TestStructuralSchemaRejectsUnstructural(t *testing.T) {
 	obj := &unstructured.Unstructured{Object: map[string]any{
 		"spec": map[string]any{"declared": "yes", "unknown": "kept"},
 	}}
-	s.PrepareForCreate(context.Background(), obj)
+	s.PrepareForCreate(t.Context(), obj)
 	require.Equal(t, map[string]any{"declared": "yes", "unknown": "kept"}, obj.Object["spec"])
+}
+
+// The shape app-sdk codegen gives a manifest's secure values: a map whose value
+// is a ref wrapped in allOf so it can carry a description.
+const secureValuesSchema = `{
+	"TestKind":{"type":"object","properties":{
+		"spec":{"$ref":"#/components/schemas/spec"},
+		"secure":{"type":"object","additionalProperties":{
+			"description":"Provider API key, keyed by the provider name",
+			"allOf":[{"$ref":"#/components/schemas/com.github.grafana.grafana-app-sdk.resource.InlineSecureValue"}]
+		}}
+	},"required":["spec"]},
+	"com.github.grafana.grafana-app-sdk.resource.InlineSecureValue":{
+		"type":"object",
+		"oneOf":[{"required":["create"]},{"required":["name"]},{"required":["remove"]}],
+		"not":{"required":["description"],"not":{"required":["create"]}},
+		"properties":{
+			"create":{"description":"Plaintext value.","type":"string","minLength":1},
+			"description":{"description":"Description of a new secret.","type":"string"},
+			"name":{"description":"Reference to an existing value.","type":"string","minLength":1},
+			"remove":{"description":"Remove this entry.","type":"boolean"}
+		}
+	},
+	"spec":{"type":"object","properties":{"declared":{"type":"string"}}}
+}`
+
+// A ref wrapped in allOf, the way codegen attaches a description to a secure
+// value, is still a structural schema once its type is lifted out of the
+// junction, so secure values are pruned like the rest of the kind.
+func TestStructuralSchemaLiftsAllOfRef(t *testing.T) {
+	s, err := structuralFor(t, secureValuesSchema)
+	require.NoError(t, err)
+	require.NotNil(t, s.structural)
+
+	obj := &unstructured.Unstructured{Object: map[string]any{
+		"spec": map[string]any{"declared": "yes"},
+		"secure": map[string]any{
+			"openai": map[string]any{"name": "existing", "unknown": "dropped"},
+		},
+	}}
+	s.PrepareForCreate(t.Context(), obj)
+	require.Equal(t, map[string]any{"openai": map[string]any{"name": "existing"}}, obj.Object["secure"])
+}
+
+// A default beside a ref is applied once the referenced type is lifted out.
+func TestStructuralSchemaDefaultsBesideRef(t *testing.T) {
+	s, err := structuralFor(t, `{
+		"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},
+		"Tier":{"type":"string","enum":["standard","premium"]},
+		"spec":{"type":"object","properties":{
+			"tier":{"allOf":[{"$ref":"#/components/schemas/Tier"}],"default":"standard"}
+		}}
+	}`)
+	require.NoError(t, err)
+
+	obj := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{}}}
+	s.PrepareForCreate(t.Context(), obj)
+	require.Equal(t, map[string]any{"tier": "standard"}, obj.Object["spec"])
+}
+
+// Lifting happens on the structural schema alone; the definitions the validator
+// is built from keep their allOf.
+func TestStructuralSchemaLeavesDefinitions(t *testing.T) {
+	manifest := testManifest(t)
+	manifest.Versions = []app.ManifestVersion{{
+		Name: "v1alpha1", Served: true,
+		Kinds: []app.ManifestVersionKind{{
+			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
+			Schema: testVersionSchema(t, secureValuesSchema),
+		}},
+	}}
+	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, manifest.Group, manifest)
+	def := defs[OpenAPIName(schema.GroupVersionKind{Group: manifest.Group, Version: "v1alpha1", Kind: "TestKind"})]
+	before, err := json.Marshal(defs)
+	require.NoError(t, err)
+
+	_, err = newStructuralSchema(def.Schema, defs)
+	require.NoError(t, err)
+
+	after, err := json.Marshal(defs)
+	require.NoError(t, err)
+	require.JSONEq(t, string(before), string(after))
+}
+
+// Open objects keep their values whole. Maps with a value schema still prune
+// each value against that schema.
+func TestPruneKeepsOpenObjects(t *testing.T) {
+	for name, open := range map[string]string{
+		"true":         `true`,
+		"empty object": `{"type":"object"}`,
+		"empty":        `{}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, err := structuralFor(t, `{
+				"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},
+				"spec":{"type":"object","properties":{
+					"config":{"type":"object","additionalProperties":`+open+`},
+					"typed":{"type":"object","x-kubernetes-preserve-unknown-fields":true,
+						"additionalProperties":{"type":"object","properties":{"kept":{"type":"string"}}}}
+				}}
+			}`)
+			require.NoError(t, err)
+
+			config := map[string]any{"a": map[string]any{"b": "c", "d": []any{map[string]any{"e": "value"}}}}
+			obj := &unstructured.Unstructured{Object: map[string]any{
+				"spec": map[string]any{
+					"config": runtime.DeepCopyJSON(config),
+					"typed":  map[string]any{"a": map[string]any{"kept": "yes", "unknown": "dropped"}},
+				},
+			}}
+			s.PrepareForCreate(t.Context(), obj)
+			require.Equal(t, map[string]any{
+				"config": config,
+				"typed":  map[string]any{"a": map[string]any{"kept": "yes"}},
+			}, obj.Object["spec"])
+		})
+	}
+}
+
+func TestOpenObjectsArePublishedAsPreserveUnknownFields(t *testing.T) {
+	manifest := testManifest(t)
+	manifest.Versions = []app.ManifestVersion{{
+		Name:   "v1alpha1",
+		Served: true,
+		Kinds: []app.ManifestVersionKind{{
+			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
+			Schema: testVersionSchema(t, `{
+				"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},
+				"spec":{"type":"object","properties":{
+					"config":{"type":"object","additionalProperties":true},
+					"typed":{"type":"object","additionalProperties":{"type":"string"}}
+				}}
+			}`),
+		}},
+	}}
+	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, manifest.Group, manifest)
+	gvk := schema.GroupVersionKind{Group: manifest.Group, Version: "v1alpha1", Kind: "TestKind"}
+	var found bool
+	for name, def := range defs {
+		if name == OpenAPIName(gvk) {
+			continue
+		}
+		if config, ok := def.Schema.Properties["config"]; ok {
+			found = true
+			require.NotNil(t, config.AdditionalProperties)
+			require.True(t, config.AdditionalProperties.Allows)
+			require.Equal(t, true, config.Extensions[preserveUnknownFields])
+			typed := def.Schema.Properties["typed"]
+			require.NotNil(t, typed.AdditionalProperties)
+			require.Nil(t, typed.Extensions[preserveUnknownFields])
+		}
+	}
+	require.True(t, found, "spec schema not found in %v", defs)
 }

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { VariableSupportType } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { mockBoundingClientRect } from '@grafana/test-utils';
-import { mockDataSource } from 'app/features/alerting/unified/mocks';
+import { mockDataSource } from 'app/features/alerting/unified/testSetup/mockDataSource';
 import { LegacyVariableQueryEditor } from 'app/features/variables/editor/LegacyVariableQueryEditor';
 
 import { GroupByVariableForm, type GroupByVariableFormProps } from './GroupByVariableForm';
@@ -98,7 +98,7 @@ describe('GroupByVariableForm', () => {
     await userEvent.click(screen.getByText(/prometheus/i));
 
     expect(onDataSourceChangeMock).toHaveBeenCalledTimes(1);
-    expect(onDataSourceChangeMock).toHaveBeenCalledWith(promDatasource, undefined);
+    expect(onDataSourceChangeMock).toHaveBeenCalledWith(promDatasource);
   });
 
   it('should not render code editor when no default options provided', async () => {

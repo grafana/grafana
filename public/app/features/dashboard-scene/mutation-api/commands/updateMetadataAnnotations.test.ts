@@ -28,6 +28,7 @@ function buildScene(
     canEditDashboard: jest.fn(() => canEdit),
     managedResourceCannotBeEdited: jest.fn(() => managedLocked),
     isPlanning: jest.fn(() => false),
+    recordEditMutation: jest.fn(),
     onEnterEditMode: jest.fn(() => {
       scene.state.isEditing = true;
     }),
@@ -63,6 +64,8 @@ describe('UPDATE_METADATA_ANNOTATIONS', () => {
   });
 
   it('refuses when the feature toggle is off', () => {
+    setTestFlags({ [FlagKeys.GrafanaDashboardGlobalVariables]: false });
+
     const result = updateMetadataAnnotationsCommand.permission(buildScene());
 
     expect(result).toEqual({

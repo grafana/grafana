@@ -3,7 +3,7 @@ import { autoUpdate, offset, size, useFloating } from '@floating-ui/react';
 import { useDialog } from '@react-aria/dialog';
 import { FocusScope } from '@react-aria/focus';
 import { useOverlay } from '@react-aria/overlays';
-import { debounce } from 'lodash';
+import { debounce, uniqueId } from 'lodash';
 import { useCallback, useEffect, useId, useRef, useState, useMemo } from 'react';
 import * as React from 'react';
 import { type Observable } from 'rxjs';
@@ -12,7 +12,7 @@ import { type DataSourceInstanceSettings, type GrafanaTheme2, type ScopedVars } 
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { type FavoriteDatasources, reportInteraction, useFavoriteDatasources } from '@grafana/runtime';
-import { type DataQuery, type DataSourceJsonData, type DataSourceRef } from '@grafana/schema';
+import { type DataSourceJsonData, type DataSourceRef } from '@grafana/schema';
 import {
   Button,
   floatingUtils,
@@ -26,14 +26,13 @@ import {
   useStyles2,
 } from '@grafana/ui';
 import { useKeyNavigationListener } from 'app/features/search/hooks/useSearchKeyboardSelection';
-import { type GrafanaQuery } from 'app/plugins/datasource/grafana/types';
 
 import { useDatasource, useDatasources } from '../../hooks';
 
 import { DataSourceList } from './DataSourceList';
 import { DataSourceLogo, DataSourceLogoPlaceHolder } from './DataSourceLogo';
 import { DataSourceModal } from './DataSourceModal';
-import { dataSourceLabel, matchDataSourceWithSearch } from './utils';
+import { type DataSourceListFilterProps, dataSourceLabel, getListFilters } from './utils';
 
 export const INTERACTION_EVENT_NAME = 'dashboards_dspicker_clicked';
 export const INTERACTION_ITEM = {
@@ -45,8 +44,8 @@ export const INTERACTION_ITEM = {
   TOGGLE_FAVORITE: 'toggle_favorite',
 };
 
-export interface DataSourcePickerProps {
-  onChange: (ds: DataSourceInstanceSettings, defaultQueries?: DataQuery[] | GrafanaQuery[]) => void;
+export interface DataSourcePickerProps extends DataSourceListFilterProps {
+  onChange: (ds: DataSourceInstanceSettings) => void;
   current?: DataSourceInstanceSettings | string | DataSourceRef | null;
   recentlyUsed?: string[];
   hideTextValue?: boolean;
@@ -61,18 +60,11 @@ export interface DataSourcePickerProps {
   onClear?: () => void;
   /** When provided, used to resolve variable expressions (e.g. section-level datasource variables) */
   scopedVars?: ScopedVars;
-
-  // DS filters
-  tracing?: boolean;
-  mixed?: boolean;
-  dashboard?: boolean;
-  metrics?: boolean;
-  type?: string | string[];
-  annotations?: boolean;
-  variables?: boolean;
-  alerting?: boolean;
-  pluginId?: string;
-  logs?: boolean;
+  /**
+   * Where the picker is rendered, for the datasource_picker_select CUJ. Only needed where the URL
+   * doesn't identify the surface (e.g. the dashboard edit pane); otherwise it is derived from the URL.
+   */
+  journeySurface?: 'variable_editor' | 'annotation_editor';
   filter?: (ds: DataSourceInstanceSettings) => boolean;
 }
 
@@ -89,6 +81,7 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
     invalid = false,
     isLoading = false,
     onClear,
+    journeySurface,
     ...restProps
   } = props;
 
@@ -98,6 +91,8 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
   const [filterTerm, setFilterTerm] = useState<string>('');
   const listboxId = useId();
   const [activeItemId, setActiveItemId] = useState<string>();
+  // Show the focus ring only when the keyboard is used, same as Select and Combobox
+  const [showFocusRing, setShowFocusRing] = useState(false);
   const { onKeyDown, keyboardEvents } = useKeyNavigationListener();
   const ref = useRef<HTMLDivElement>(null);
   const debouncedTrackSearch = useMemo(
@@ -122,18 +117,7 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
   const prefixIcon =
     filterTerm && isOpen ? <DataSourceLogoPlaceHolder /> : <DataSourceLogo dataSource={currentValue} />;
 
-  const dataSources = useDatasources({
-    alerting: props.alerting,
-    annotations: props.annotations,
-    dashboard: props.dashboard,
-    logs: props.logs,
-    metrics: props.metrics,
-    mixed: props.mixed,
-    pluginId: props.pluginId,
-    tracing: props.tracing,
-    type: props.type,
-    variables: props.variables,
-  });
+  const dataSources = useDatasources(getListFilters(props));
   const favoriteDataSources = useFavoriteDatasources();
   const placement = 'bottom-start';
 
@@ -151,7 +135,10 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
     ...floatingUtils.getPositioningMiddleware(placement),
   ];
 
-  const { refs, floatingStyles } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: isOpen,
     placement,
     onOpenChange: setOpen,
@@ -162,17 +149,59 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
 
   const handleReference = useCallback(
     (element: HTMLInputElement | null) => {
-      refs.setReference(element);
+      setReference(element);
       setMarkerElement(element);
     },
-    [refs]
+    [setReference]
   );
 
-  const onClose = useCallback(() => {
+  const closeDropdown = useCallback(() => {
     setFilterTerm('');
     setOpen(false);
     markerElement?.focus();
   }, [setOpen, markerElement]);
+
+  // The open dropdown's cycle ID, for the datasource_picker_select CUJ. Events carry it so a late
+  // event from one picker can't end the journey of another picker opened in the meantime.
+  const cycleIdRef = useRef<string | null>(null);
+  // Kept after handing off to the advanced modal, whose selection comes back through onChange.
+  const modalCycleIdRef = useRef<string | null>(null);
+
+  // Ends the open cycle, reporting how it ended. Without an interaction name the cycle is handed off
+  // to select_ds, which the journey already listens to.
+  const endCycle = useCallback(
+    (interaction?: string, properties: Record<string, unknown> = {}) => {
+      // A pending search belongs to this cycle, so send it before the cycle ends
+      debouncedTrackSearch.flush();
+      const cycleId = cycleIdRef.current;
+      cycleIdRef.current = null;
+      modalCycleIdRef.current = null;
+      if (cycleId && interaction) {
+        reportInteraction(interaction, { ...properties, cycle_id: cycleId }, { silent: true });
+      }
+    },
+    [debouncedTrackSearch]
+  );
+
+  // Every close that isn't a choice (click outside, Escape, Tab out) is a dismissal.
+  const onClose = useCallback(() => {
+    endCycle('dashboards_dspicker_dismissed');
+    closeDropdown();
+  }, [endCycle, closeDropdown]);
+
+  const closeHandedOff = useCallback(() => {
+    endCycle();
+    closeDropdown();
+  }, [endCycle, closeDropdown]);
+
+  const handOffToModal = useCallback(() => {
+    debouncedTrackSearch.flush();
+    modalCycleIdRef.current = cycleIdRef.current;
+    cycleIdRef.current = null;
+    closeDropdown();
+  }, [debouncedTrackSearch, closeDropdown]);
+
+  useEffect(() => () => endCycle('dashboards_dspicker_dismissed', { reason: 'unmount' }), [endCycle]);
 
   // Like Combobox, the clear control renders next to the dropdown indicator instead of replacing it
   const suffix = (
@@ -212,11 +241,23 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
   );
 
   function openDropdown() {
+    if (!cycleIdRef.current) {
+      // Module-wide rather than useId(), which is only unique within one React root
+      const cycleId = uniqueId('dspicker-');
+      cycleIdRef.current = cycleId;
+      modalCycleIdRef.current = null;
+      reportInteraction(
+        'dashboards_dspicker_opened',
+        { surface: journeySurface ?? '', cycle_id: cycleId },
+        { silent: true }
+      );
+    }
     setOpen(true);
     markerElement?.focus();
   }
 
   function onKeyDownInput(keyEvent: React.KeyboardEvent<HTMLInputElement>) {
+    setShowFocusRing(true);
     // From the input, it navigates to the footer
     if (keyEvent.key === 'Tab' && !keyEvent.shiftKey && isOpen) {
       keyEvent.preventDefault();
@@ -269,6 +310,7 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
       <div
         className={styles.trigger}
         onClick={() => {
+          setShowFocusRing(false);
           openDropdown();
           reportInteraction(INTERACTION_EVENT_NAME, {
             item: INTERACTION_ITEM.OPEN_DROPDOWN,
@@ -319,15 +361,16 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
             <PickerContent
               {...restProps}
               style={floatingStyles}
-              ref={refs.setFloating}
+              ref={setFloating}
               footerRef={setFooterRef}
               current={currentValue}
               filterTerm={filterTerm}
               keyboardEvents={keyboardEvents}
-              onChange={(ds: DataSourceInstanceSettings, defaultQueries?: DataQuery[] | GrafanaQuery[]) => {
-                onClose();
+              showFocusRing={showFocusRing}
+              onChange={(ds: DataSourceInstanceSettings) => {
                 if (ds.uid !== currentValue?.uid) {
-                  onChange(ds, defaultQueries);
+                  closeHandedOff();
+                  // Reported before onChange so the journey still ends if onChange throws or navigates
                   reportInteraction(INTERACTION_EVENT_NAME, {
                     item: INTERACTION_ITEM.SELECT_DS,
                     ds_type: ds.type,
@@ -335,10 +378,24 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
                       ? favoriteDataSources.isFavoriteDatasource(ds.uid)
                       : undefined,
                   });
+                  onChange(ds);
+                } else {
+                  // A selection in the advanced modal comes back here after the dropdown handed off its cycle
+                  cycleIdRef.current ??= modalCycleIdRef.current;
+                  endCycle('dashboards_dspicker_current_reselected', { ds_type: ds.type });
+                  closeDropdown();
                 }
               }}
-              onClose={onClose}
-              onDismiss={onClose}
+              onClose={handOffToModal}
+              onListRendered={(listedCount, searched) => {
+                if (cycleIdRef.current) {
+                  reportInteraction(
+                    'dashboards_dspicker_list_rendered',
+                    { total_listed: listedCount, searched, cycle_id: cycleIdRef.current },
+                    { silent: true }
+                  );
+                }
+              }}
               onNavigateOutsiteFooter={onNavigateOutsiteFooter}
               dataSources={dataSources}
               favoriteDataSources={favoriteDataSources}
@@ -376,18 +433,31 @@ interface PickerContentProps extends DataSourcePickerProps {
   keyboardEvents: Observable<React.KeyboardEvent>;
   style: React.CSSProperties;
   filterTerm?: string;
+  /** Closes the dropdown to hand off to the advanced modal */
   onClose: () => void;
-  onDismiss: () => void;
+  onListRendered: (listedCount: number, searched: boolean) => void;
   footerRef: (element: HTMLElement | null) => void;
   onNavigateOutsiteFooter: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
   dataSources: Array<DataSourceInstanceSettings<DataSourceJsonData>>;
   favoriteDataSources: FavoriteDatasources;
   listboxId: string;
   onActiveItemChange: (id: string | undefined) => void;
+  showFocusRing: boolean;
 }
 
 const PickerContent = React.forwardRef<HTMLDivElement, PickerContentProps>((props, ref) => {
-  const { filterTerm, onChange, current, filter, dataSources, favoriteDataSources } = props;
+  const {
+    filterTerm,
+    onChange,
+    current,
+    filter,
+    dataSources,
+    favoriteDataSources,
+    keyboardEvents,
+    listboxId,
+    onActiveItemChange,
+    showFocusRing,
+  } = props;
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const changeCallback = useCallback(
@@ -403,13 +473,17 @@ const PickerContent = React.forwardRef<HTMLDivElement, PickerContentProps>((prop
     <div style={props.style} ref={ref} className={styles.container}>
       <ScrollContainer showScrollIndicators ref={scrollRef}>
         <DataSourceList
-          {...props}
           favoriteDataSources={favoriteDataSources}
+          keyboardEvents={keyboardEvents}
+          listboxId={listboxId}
+          onActiveItemChange={onActiveItemChange}
+          showFocusRing={showFocusRing}
           enableKeyboardNavigation
           className={styles.dataSourceList}
           current={current}
           onChange={changeCallback}
-          filter={(ds) => (filter ? filter?.(ds) : true) && matchDataSourceWithSearch(ds, filterTerm)}
+          searchTerm={filterTerm ?? ''}
+          nonSearchFilter={filter}
           onClickEmptyStateCTA={() =>
             reportInteraction(INTERACTION_EVENT_NAME, {
               item: INTERACTION_ITEM.CONFIG_NEW_DS_EMPTY_STATE,
@@ -417,6 +491,7 @@ const PickerContent = React.forwardRef<HTMLDivElement, PickerContentProps>((prop
           }
           dataSources={dataSources}
           scrollRef={scrollRef}
+          onRendered={props.onListRendered}
         ></DataSourceList>
       </ScrollContainer>
       <FocusScope>
@@ -438,6 +513,10 @@ function getStylesPickerContent(theme: GrafanaTheme2) {
         borderRadius: theme.shape.radius.default,
         boxShadow: theme.shadows.z3,
         overflow: 'hidden',
+        // floating-ui's size() middleware sets the actual max height, but only after the first render. Without an
+        // initial bound the list would be as tall as all its rows when the virtualizer first measures it, and every
+        // row would get rendered.
+        maxHeight: '100vh',
         minWidth: calculateMinWidth('97vw'),
         [theme.breakpoints.up('md')]: {
           minWidth: calculateMinWidth('80vw'),
@@ -502,22 +581,13 @@ function Footer({ onClose, onChange, ...props }: FooterProps) {
             onClick={() => {
               onClose();
               showModal(DataSourceModal, {
+                ...getListFilters(props),
                 reportedInteractionFrom: 'ds_picker',
-                tracing: props.tracing,
-                dashboard: props.dashboard,
-                mixed: props.mixed,
-                metrics: props.metrics,
-                type: props.type,
-                annotations: props.annotations,
-                variables: props.variables,
-                alerting: props.alerting,
-                pluginId: props.pluginId,
-                logs: props.logs,
                 filter: props.filter,
                 current: props.current,
                 onDismiss: hideModal,
-                onChange: (ds, defaultQueries) => {
-                  onChange(ds, defaultQueries);
+                onChange: (ds) => {
+                  onChange(ds);
                   hideModal();
                 },
                 dataSources: props.dataSources,

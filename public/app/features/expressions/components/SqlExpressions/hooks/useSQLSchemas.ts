@@ -1,10 +1,11 @@
 import { isEqual } from 'lodash';
-import { useState, useRef, useCallback, useMemo } from 'react';
+import { useLayoutEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useDeepCompareEffect } from 'react-use';
 
 import { getAPINamespace } from '@grafana/api-clients';
 import { type AdHocVariableFilter, getDefaultTimeRange, type ScopedVars, type TimeRange } from '@grafana/data';
 import { config, getBackendSrv, getDataSourceInstanceSettings } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type DataQuery } from '@grafana/schema';
 import { SHARED_DASHBOARD_QUERY } from 'app/plugins/datasource/dashboard/constants';
 
@@ -66,11 +67,13 @@ export function useSQLSchemas({
   // Store queries/scopedVars/filters in refs so we can access current values
   // without triggering the fetch effect on every parent render.
   const queriesRef = useRef(queries);
-  queriesRef.current = queries;
   const scopedVarsRef = useRef(scopedVars);
-  scopedVarsRef.current = scopedVars;
   const filtersRef = useRef(filters);
-  filtersRef.current = filters;
+  useLayoutEffect(() => {
+    queriesRef.current = queries;
+    scopedVarsRef.current = scopedVars;
+    filtersRef.current = filters;
+  });
 
   // The newest request resolves to its schemas, or null on failure. Older requests are superseded:
   // they skip state updates and resolve to the newest request's result, so no caller sees stale schemas.
@@ -165,8 +168,13 @@ async function requestSchemas(
   const namespace = getAPINamespace();
   const currentTimeRange = timeRange || getDefaultTimeRange();
 
+  let apiGroup = 'query.grafana.app';
+  if (getFeatureFlagClient().getBooleanValue(FlagKeys.DatasourcesQuerierNewName, false)) {
+    apiGroup = 'datasource.grafana.app';
+  }
+
   return getBackendSrv().post<SQLSchemasResponse>(
-    `/apis/query.grafana.app/v0alpha1/namespaces/${namespace}/sqlschemas`,
+    `/apis/${apiGroup}/v0alpha1/namespaces/${namespace}/query/sqlschemas`,
     {
       queries: interpolatedQueries,
       from: currentTimeRange.from.toISOString(),

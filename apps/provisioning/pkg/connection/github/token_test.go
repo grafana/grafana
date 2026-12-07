@@ -3,14 +3,15 @@ package github_test
 import (
 	"encoding/base64"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/golang-jwt/jwt/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection/github"
-	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 )
 
 func TestGenerateJWTToken(t *testing.T) {
@@ -18,7 +19,7 @@ func TestGenerateJWTToken(t *testing.T) {
 	appID := "123456"
 
 	t.Run("generates valid JWT token", func(t *testing.T) {
-		token, _, err := github.GenerateJWTToken(appID, common.RawSecureValue(privateKeyBase64))
+		token, _, err := github.GenerateJWTToken(appID, resource.RawSecureValue(privateKeyBase64))
 		require.NoError(t, err)
 		assert.NotEmpty(t, token)
 
@@ -34,6 +35,21 @@ func TestGenerateJWTToken(t *testing.T) {
 		assert.InDelta(t, 10*time.Minute, expiresIn, float64(time.Second))
 	})
 
+	t.Run("issues token in the past to allow for clock drift", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			token, _, err := github.GenerateJWTToken(appID, resource.RawSecureValue(privateKeyBase64))
+			require.NoError(t, err)
+
+			parsedToken, _, err := new(jwt.Parser).ParseUnverified(string(token), &jwt.RegisteredClaims{})
+			require.NoError(t, err)
+
+			claims := parsedToken.Claims.(*jwt.RegisteredClaims)
+			now := time.Now()
+			assert.Equal(t, now.Add(-time.Minute).Unix(), claims.IssuedAt.Unix())
+			assert.Equal(t, now.Add(9*time.Minute).Unix(), claims.ExpiresAt.Unix())
+		})
+	})
+
 	t.Run("fails with invalid base64", func(t *testing.T) {
 		_, _, err := github.GenerateJWTToken(appID, "invalid!@#")
 		assert.Error(t, err)
@@ -42,7 +58,7 @@ func TestGenerateJWTToken(t *testing.T) {
 
 	t.Run("fails with invalid PEM", func(t *testing.T) {
 		invalidPEM := base64.StdEncoding.EncodeToString([]byte("not a PEM"))
-		_, _, err := github.GenerateJWTToken(appID, common.RawSecureValue(invalidPEM))
+		_, _, err := github.GenerateJWTToken(appID, resource.RawSecureValue(invalidPEM))
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "parse private key")
 	})

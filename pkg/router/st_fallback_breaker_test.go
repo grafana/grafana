@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -47,7 +48,7 @@ func TestSingleTenantBreakersIsolateGroupsOnSameHost(t *testing.T) {
 				request := func(group, version string) int {
 					recorder := httptest.NewRecorder()
 					path := "/apis/" + group + "/" + version + "/namespaces/stacks-123/widgets"
-					router.HandleFunc(recorder, newAuthenticatedRequest(http.MethodGet, path, nil), http.NotFoundHandler())
+					router.HandleFunc(recorder, newAuthenticatedRequest(http.MethodGet, path, nil))
 					return recorder.Code
 				}
 				for range 6 {
@@ -122,7 +123,7 @@ func TestSingleTenantBreakersIsolateDestinations(t *testing.T) {
 				}
 				return &http.Response{StatusCode: http.StatusNoContent, Header: make(http.Header), Body: http.NoBody}, nil
 			})
-			router := NewGrafanaRouter(st, nil)
+			router := NewGrafanaRouter(fallbackLoader{st}, nil)
 			pollDiscovery(t, st)
 			require.NoError(t, router.reconcile(t.Context()))
 			discoveryFailed = true
@@ -132,7 +133,7 @@ func TestSingleTenantBreakersIsolateDestinations(t *testing.T) {
 				if path == "/apis" {
 					req.Header.Set("Accept", aggregatedDiscoveryJSON)
 				}
-				router.HandleFunc(recorder, req, http.NotFoundHandler())
+				router.HandleFunc(recorder, req)
 				return recorder.Code
 			}
 			for range 8 {
@@ -147,4 +148,40 @@ func TestSingleTenantBreakersIsolateDestinations(t *testing.T) {
 			require.Equal(t, http.StatusNoContent, request("/apis/example/v1/namespaces/stacks-2/widgets"))
 		})
 	}
+}
+
+// The group of a forwarded request comes from its path, so one stack can ask
+// for any number of made-up ones. They must not push other stacks' breakers
+// out of the shared cache, since an evicted open breaker comes back closed.
+func TestSingleTenantBreakerCacheIsNotFilledByOneDestination(t *testing.T) {
+	st := newTestSingleTenantFallback(t) // a breaker cache of 500
+	victimHost, attackerHost := &url.URL{Scheme: "https", Host: "victim.example.com"}, &url.URL{Scheme: "https", Host: "attacker.example.com"}
+	victim := st.breakerForDestination(victimHost, "widgets.ext.grafana.app")
+
+	for i := range 1000 {
+		st.breakerForDestination(attackerHost, fmt.Sprintf("made-up-%d.example.com", i))
+	}
+	require.Same(t, victim, st.breakerForDestination(victimHost, "widgets.ext.grafana.app"), "another stack's breaker is still there")
+	require.LessOrEqual(t, st.breakers.Len(), 1+maxBreakerGroupsPerDestination+1, "the attacker holds its groups and one shared breaker")
+
+	// Past the bound, a destination's groups share one breaker, and the first
+	// groups keep their own.
+	first := st.breakerForDestination(attackerHost, "made-up-0.example.com")
+	overflow := st.breakerForDestination(attackerHost, "made-up-999.example.com")
+	require.NotSame(t, first, overflow)
+	require.Same(t, overflow, st.breakerForDestination(attackerHost, "made-up-998.example.com"))
+}
+
+// Evicted breakers give their place back to the destination's count.
+func TestSingleTenantBreakerGroupCountFollowsEvictions(t *testing.T) {
+	st, err := newSingleTenantFallback(singleTenantFallbackOptions{cacheSize: 4, resolveHost: func(context.Context, int64) (singleTenantStack, error) {
+		return singleTenantStack{}, errors.New("unused")
+	}})
+	require.NoError(t, err)
+	host := &url.URL{Scheme: "https", Host: "stack.example.com"}
+	for i := range 10 {
+		st.breakerForDestination(host, fmt.Sprintf("g%d.example.com", i))
+	}
+	require.Equal(t, 4, st.breakers.Len())
+	require.Equal(t, 4, st.breakerGroups["https://stack.example.com"], "the count matches what is in the cache")
 }

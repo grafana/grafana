@@ -42,7 +42,6 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgtest"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/managedplugins"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginassets"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginchecker"
@@ -113,7 +112,6 @@ func Test_PluginsInstallAndUninstall(t *testing.T) {
 					ID: pluginID,
 				},
 			})
-			hs.managedPluginsService = managedplugins.NewNoop()
 			hs.pluginPreinstall = pluginchecker.ProvidePreinstall(hs.Cfg)
 
 			expectedIdentity := &authn.Identity{
@@ -121,7 +119,7 @@ func Test_PluginsInstallAndUninstall(t *testing.T) {
 				Permissions: map[int64]map[string][]string{},
 				OrgRoles:    map[int64]org.RoleType{},
 			}
-			expectedIdentity.Permissions[tc.permissionOrg] = ac.GroupScopesByActionContext(context.Background(), tc.permissions)
+			expectedIdentity.Permissions[tc.permissionOrg] = ac.GroupScopesByActionContext(t.Context(), tc.permissions)
 			hs.authnService = &authntest.FakeService{
 				ExpectedIdentity: expectedIdentity,
 			}
@@ -437,7 +435,7 @@ func TestPluginMarkdown(t *testing.T) {
 		hs := HTTPServer{pluginFileStore: pluginFileStore}
 
 		pluginID := "test-datasource"
-		md, err := hs.pluginMarkdown(context.Background(), pluginID, "", "test")
+		md, err := hs.pluginMarkdown(t.Context(), pluginID, "", "test")
 		require.ErrorAs(t, err, &plugins.NotFoundError{PluginID: pluginID})
 		require.Equal(t, []byte{}, md)
 	})
@@ -453,7 +451,7 @@ func TestPluginMarkdown(t *testing.T) {
 
 		hs := HTTPServer{pluginFileStore: pluginFileStore}
 
-		md, err := hs.pluginMarkdown(context.Background(), "", "", "reAdMe")
+		md, err := hs.pluginMarkdown(t.Context(), "", "", "reAdMe")
 		require.NoError(t, err)
 		require.Equal(t, []byte{}, md)
 		require.Equal(t, []string{"README.md", "readme.md"}, requestedFiles)
@@ -490,7 +488,7 @@ func TestPluginMarkdown(t *testing.T) {
 
 			hs := HTTPServer{pluginFileStore: pluginFileStore}
 
-			md, err := hs.pluginMarkdown(context.Background(), "test-datasource", "", tc.filePath)
+			md, err := hs.pluginMarkdown(t.Context(), "test-datasource", "", tc.filePath)
 			require.NoError(t, err)
 			require.Equal(t, data, md)
 			require.Equal(t, tc.expected, requestedFiles)
@@ -500,7 +498,7 @@ func TestPluginMarkdown(t *testing.T) {
 	t.Run("Non markdown file request returns an error", func(t *testing.T) {
 		hs := HTTPServer{pluginFileStore: &pluginfakes.FakePluginFileStore{}}
 
-		md, err := hs.pluginMarkdown(context.Background(), "", "", "test.json")
+		md, err := hs.pluginMarkdown(t.Context(), "", "", "test.json")
 		require.ErrorIs(t, err, ErrUnexpectedFileExtension)
 		require.Equal(t, []byte{}, md)
 	})
@@ -516,7 +514,7 @@ func TestPluginMarkdown(t *testing.T) {
 
 		hs := HTTPServer{pluginFileStore: pluginFileStore}
 
-		md, err := hs.pluginMarkdown(context.Background(), "", "", "someFile")
+		md, err := hs.pluginMarkdown(t.Context(), "", "", "someFile")
 		require.NoError(t, err)
 		require.Equal(t, data, md)
 	})
@@ -658,14 +656,13 @@ func Test_PluginsList_AccessControl(t *testing.T) {
 				hs.PluginSettings = &pluginSettings
 				hs.pluginStore = store
 				hs.pluginFileStore = filestore.ProvideService(pluginRegistry)
-				hs.managedPluginsService = managedplugins.NewNoop()
 				hs.pluginsUpdateChecker, err = updatemanager.ProvidePluginsService(
 					hs.Cfg,
 					hs.pluginStore,
 					nil, // plugins.Installer
 					tracing.InitializeTracerForTest(),
 					kvstore.NewFakeFeatureToggles(t, true),
-					pluginchecker.ProvideService(hs.managedPluginsService, provisionedplugins.NewNoop(), &pluginchecker.FakePluginPreinstall{}),
+					pluginchecker.ProvideService(provisionedplugins.NewNoop(), &pluginchecker.FakePluginPreinstall{}),
 				)
 				require.NoError(t, err)
 			})
@@ -761,14 +758,13 @@ func Test_PluginsList_EmbeddedFilter(t *testing.T) {
 				hs.PluginSettings = &pluginSettings
 				hs.pluginStore = store
 				hs.pluginFileStore = filestore.ProvideService(pluginRegistry)
-				hs.managedPluginsService = managedplugins.NewNoop()
 				hs.pluginsUpdateChecker, err = updatemanager.ProvidePluginsService(
 					hs.Cfg,
 					hs.pluginStore,
 					nil,
 					tracing.InitializeTracerForTest(),
 					kvstore.NewFakeFeatureToggles(t, true),
-					pluginchecker.ProvideService(hs.managedPluginsService, provisionedplugins.NewNoop(), &pluginchecker.FakePluginPreinstall{}),
+					pluginchecker.ProvideService(provisionedplugins.NewNoop(), &pluginchecker.FakePluginPreinstall{}),
 				)
 				require.NoError(t, err)
 			})
@@ -966,7 +962,7 @@ func Test_PluginsSettings(t *testing.T) {
 				hs.pluginFileStore = filestore.ProvideService(pluginRegistry)
 				errTracker := pluginerrs.ProvideErrorTracker()
 				if tc.errCode != "" {
-					errTracker.Record(context.Background(), &plugins.Error{
+					errTracker.Record(t.Context(), &plugins.Error{
 						PluginID:  pID,
 						ErrorCode: tc.errCode,
 					})
@@ -983,7 +979,7 @@ func Test_PluginsSettings(t *testing.T) {
 					&pluginfakes.FakePluginInstaller{},
 					tracing.InitializeTracerForTest(),
 					kvstore.NewFakeFeatureToggles(t, true),
-					pluginchecker.ProvideService(hs.managedPluginsService, provisionedplugins.NewNoop(), &pluginchecker.FakePluginPreinstall{}),
+					pluginchecker.ProvideService(provisionedplugins.NewNoop(), &pluginchecker.FakePluginPreinstall{}),
 				)
 				require.NoError(t, err)
 			})
@@ -1035,7 +1031,6 @@ func Test_UpdatePluginSetting(t *testing.T) {
 			hs.PluginSettings = &pluginSettings
 			hs.pluginStore = store
 			hs.pluginFileStore = filestore.ProvideService(pluginRegistry)
-			hs.managedPluginsService = managedplugins.NewNoop()
 			hs.log = log.NewNopLogger()
 		})
 
@@ -1051,7 +1046,7 @@ func Test_UpdatePluginSetting(t *testing.T) {
 	t.Run("should return a bad request when the jsonData is too large to store", func(t *testing.T) {
 		tooLarge := &pluginsettings.FakePluginSettings{
 			Plugins:   pluginSettings.Plugins,
-			UpdateErr: pluginsettings.ErrPluginSettingJSONDataTooLarge.Errorf("too large"),
+			UpdateErr: pluginsettings.ErrPluginSettingDataTooLarge.Errorf("too large"),
 		}
 		server := SetupAPITestServer(t, func(hs *HTTPServer) {
 			store, err := pluginstore.NewPluginStoreForTest(pluginRegistry, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
@@ -1061,7 +1056,6 @@ func Test_UpdatePluginSetting(t *testing.T) {
 			hs.PluginSettings = tooLarge
 			hs.pluginStore = store
 			hs.pluginFileStore = filestore.ProvideService(pluginRegistry)
-			hs.managedPluginsService = managedplugins.NewNoop()
 			hs.log = log.NewNopLogger()
 		})
 

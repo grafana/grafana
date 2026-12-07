@@ -1,6 +1,7 @@
 import { type FC, type SyntheticEvent } from 'react';
 
 import {
+  type AbsoluteTimeRange,
   type DataFrame,
   type Field,
   type GrafanaTheme2,
@@ -10,8 +11,6 @@ import {
   type ActionModel,
   type FieldType,
   type DataFrameWithValue,
-  type SelectableValue,
-  type FieldState,
 } from '@grafana/data';
 import { type CellRendererProps, type Column } from '@grafana/react-data-grid';
 import { type MatcherScope, type TableCellHeight } from '@grafana/schema';
@@ -19,6 +18,7 @@ import { type MatcherScope, type TableCellHeight } from '@grafana/schema';
 import { type TableCellInspectorMode } from '../TableCellInspector';
 import { type TableCellOptions } from '../types';
 
+import { type TableRowTransformations } from './TableFilterContext';
 import { type CellOption } from './cellMenuOptions';
 import { type TextAlign } from './styles';
 import { type ApplyFilterResult } from './utils';
@@ -49,18 +49,6 @@ export enum FilterOperator {
   EXPRESSION = 'Expression',
 }
 
-export type FilterType = Record<
-  string,
-  {
-    filteredSet: Set<string>;
-    displayName: string;
-    filtered?: Array<SelectableValue<unknown>>;
-    searchFilter?: string;
-    operator?: SelectableValue<FilterOperator>;
-    parentIndex?: number;
-  }
->;
-
 /* ----------------------------- Table specific types ----------------------------- */
 export interface TableSummaryRow {
   [columnName: string]: string | number | undefined;
@@ -81,6 +69,7 @@ type TableCellValue =
   | DataFrame // For nested data
   | DataFrame[] // For nested frames
   | DataFrameWithValue // For sparklines
+  | null // For null values
   | undefined; // For undefined values
 
 export interface TableRow {
@@ -109,7 +98,20 @@ export interface TableSortByFieldState {
  */
 export type SortByBehavior = 'initial' | 'managed';
 
+export interface TableFilterInteraction {
+  filter_type: 'local' | 'transformation' | 'adhoc';
+  filter_kind: 'values' | 'numeric_range' | 'date_range' | 'other';
+}
+
 interface BaseTableProps {
+  onFilterInteraction?: (interaction: TableFilterInteraction) => void;
+  /** Experimental transformation-backed table view, explicitly owned by its host. */
+  rowTransformationsEnabled?: boolean;
+  rowTransformations?: TableRowTransformations;
+  /** Stable identity for local filters when the host changes a frame's shape or display settings. */
+  localFilterScope?: string;
+  /** Called once when table value-filter evaluation fails. The host may show a notification. */
+  onFilterError?: (error: Error) => void;
   ariaLabel?: string;
   data: DataFrame;
   width: number;
@@ -152,6 +154,10 @@ interface BaseTableProps {
   noValue?: string;
   /** used by SparklineCell when provided */
   timeRange?: TimeRange;
+  /** Lets sparkline cells set the dashboard time range; omitted when the feature is off. */
+  onTimeRangeSelected?: (range: AbsoluteTimeRange) => void;
+  /** Timezone used by the field display processors and value-filter matcher. */
+  timeZone?: string;
   enableSharedCrosshair?: boolean;
   // The index of the field value that the table will initialize scrolled to
   initialRowIndex?: number;
@@ -168,7 +174,7 @@ interface BaseTableProps {
   disableKeyboardEvents?: boolean;
   // controls whether cells overflow when hovered. Selected cells always overflow.
   hoverOverflow?: boolean;
-  // temporary feature toggle to manage rollout of content-aware auto column widths (table.autoColumnWidths)
+  // Overrides content-aware auto column widths; defaults to tableRefreshEnabled.
   contentAwareWidthsEnabled?: boolean;
   /**
    * Set by callers that would rather see a column's content truncated than have the table scroll
@@ -180,9 +186,15 @@ interface BaseTableProps {
   preventHorizontalOverflow?: boolean;
   // temporary feature toggle to manage rollout of the refreshed table experience (table.refresh)
   tableRefreshEnabled?: boolean;
+  /** Overrides JSON syntax highlighting; defaults to tableRefreshEnabled. */
   jsonSyntaxHighlightingEnabled?: boolean;
-  // alternates the background color of every other row (table.refreshNewFeatures)
+  /** Overrides numeric and date range filter editors; defaults to tableRefreshEnabled. */
+  rangeFiltersEnabled?: boolean;
+  // alternates the background color of every other row (table.refresh)
   zebraStriping?: boolean;
+  /** Display generated row positions in a presentation-only gutter. */
+  showRowNumbers?: boolean;
+  /** Offer a local show/hide control for row numbers in the columns sidebar (feature-gated). */
   /** Initial sidebar state. Later prop changes also update the sidebar. */
   showColumnsSidebar?: boolean;
   /** Controlled column order, by display name. */
@@ -206,6 +218,7 @@ export interface TableCellRendererProps {
   rowIdx: number;
   frame: DataFrame;
   timeRange?: TimeRange;
+  onTimeRangeSelected?: (range: AbsoluteTimeRange) => void;
   value: TableCellValue;
   height: number;
   // flags that are static per column
@@ -255,6 +268,7 @@ export interface SparklineCellProps {
   rowIdx: number;
   theme: GrafanaTheme2;
   timeRange?: TimeRange;
+  onTimeRangeSelected?: (range: AbsoluteTimeRange) => void;
   value: TableCellValue;
   width: number;
 }
@@ -402,8 +416,4 @@ export type CellRootRenderer = (key: React.Key, props: CellRendererProps<TableRo
 export interface FromFieldsResult {
   columns: TableColumn[];
   cellRootRenderers: Record<string, CellRootRenderer>;
-}
-
-export interface FooterFieldState extends FieldState {
-  lastProcessedRowCount: number;
 }

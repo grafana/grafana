@@ -2,14 +2,20 @@ package router
 
 import (
 	"bytes"
+	"cmp"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
+
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
 // openapiCacheEntry is one cached per-group-version OpenAPI v3 document.
-// The backend key and requested representation must match. Each group-version
-// retains at most one representation, replaced on the next cacheable response.
+// The backend key and requested representation must match. The latest one is
+// stored under "group/version", and up to maxOpenAPIRepresentations-1 earlier
+// ones, for other Accept and Accept-Encoding values, under that key plus the
+// representation (see openapiRepresentationKey).
 type openapiCacheEntry struct {
 	key      string
 	etag     string
@@ -17,6 +23,26 @@ type openapiCacheEntry struct {
 	header   http.Header
 	accept   string
 	encoding string
+	seq      uint64 // set by storeOpenAPIDoc, larger for later stores
+}
+
+// maxOpenAPIRepresentations bounds the representations (kubectl asking for
+// protobuf, a browser for JSON, gzip or not) kept for one group-version, so
+// clients that differ stop evicting each other.
+const maxOpenAPIRepresentations = 4
+
+// maxOpenAPICacheBytes bounds what the cache holds in all. A document past
+// the budget is served but not cached. A variable so that tests can lower it.
+var maxOpenAPICacheBytes = 256 << 20
+
+// openapiRepresentationKey is the key of a representation other than the
+// latest. A header can't contain NUL, so it can't collide with another key.
+func openapiRepresentationKey(cacheKey, accept, encoding string) string {
+	return cacheKey + "\x00" + accept + "\x00" + encoding
+}
+
+func (c openapiCacheEntry) matches(key, accept, encoding string) bool {
+	return c.key == key && c.accept == accept && c.encoding == encoding
 }
 
 func cacheableOpenAPIResponse(header http.Header) bool {
@@ -130,5 +156,234 @@ func (c *captureWriter) Write(p []byte) (int, error) {
 func (c *captureWriter) Flush() {
 	if f, ok := c.passthrough.(http.Flusher); ok && c.overflowed {
 		f.Flush()
+	}
+}
+
+// handleOpenAPIv3 serves the OpenAPI v3 discovery index and per-group-version
+// documents.
+func (r *GrafanaRouter) handleOpenAPIv3(w http.ResponseWriter, req *http.Request) {
+	if !utils.IsCanonicalAPIPath(req.URL) {
+		setRoute(req, routeInvalid)
+		http.Error(w, "non-canonical API path", http.StatusBadRequest)
+		return
+	}
+	if req = r.authenticate(w, req); req == nil {
+		return
+	}
+	r.serveOpenAPIV3(w, req)
+}
+
+// serveOpenAPIV3 serves the /openapi/v3 index and per-group-version documents.
+func (r *GrafanaRouter) serveOpenAPIV3(w http.ResponseWriter, req *http.Request) {
+	if req.URL.Path == openapiV3Prefix || req.URL.Path == openapiV3Prefix+"/" {
+		setRoute(req, routeDiscovery)
+		r.serveOpenAPIIndex(w, req)
+		return
+	}
+	group, version, ok := parseOpenAPIGroupVersionPath(req.URL.Path)
+	if !ok {
+		serveNotFound(w, req)
+		return
+	}
+	if group == discoveryGroup {
+		serveDiscoveryOpenAPI(w, req, version)
+		return
+	}
+	r.serveOpenAPIGroupVersion(w, req, group, version)
+}
+
+// serveOpenAPIGroupVersion proxies one group-version's OpenAPI v3 document
+// from its owning backend, cached and validated against the backend key.
+func (r *GrafanaRouter) serveOpenAPIGroupVersion(w http.ResponseWriter, req *http.Request, group, version string) {
+	if namespace, ok := r.customAPI(group); ok {
+		r.serveCustomAPIOpenAPI(w, req, group, namespace)
+		return
+	}
+	if !r.visible(req.Context(), r.viewFor(req.Context(), nil), group) {
+		serveHidden(w, req)
+		return
+	}
+	handlers := *r.snapshot.Load()
+	entry, ok := handlers[group]
+	if !ok {
+		r.serveUnregisteredGroup(w, req, group, "get")
+		return
+	}
+	setRoute(req, routeBackend)
+	if req.Method != http.MethodGet && req.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "OpenAPI documents are read-only", http.StatusMethodNotAllowed)
+		return
+	}
+
+	cacheKey := group + "/" + version
+	// A caller-scoped backend may answer each caller differently, and the
+	// cache is shared.
+	cacheableRequest := !entry.callerScoped && req.Method == http.MethodGet && req.Header.Get("Range") == ""
+	accept, encoding := req.Header.Get("Accept"), req.Header.Get("Accept-Encoding")
+	if c, ok := r.cachedOpenAPIDoc(cacheKey, entry.key, accept, encoding); ok && cacheableRequest {
+		maps.Copy(w.Header(), c.header.Clone()) // a copy: Header().Add must not reach the cached slices
+		w.Header().Set("ETag", c.etag)
+		if etagMatches(req, c.etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(c.body)
+		return
+	}
+
+	// Cache miss or stale key: proxy through the breaker and capture the
+	// response so it can be cached. Conditional headers are stripped only
+	// when this cache may store the response; otherwise the backend answers
+	// them, as a caller-scoped backend's own cache does.
+	proxyReq := req.Clone(req.Context())
+	if cacheableRequest {
+		stripConditionalHeaders(proxyReq)
+	}
+	stripHashQueryParam(proxyReq)
+	rec := newCaptureWriter(maxCachedOpenAPIDocBytes, w)
+	entry.serve(group, rec, proxyReq)
+	if rec.overflowed {
+		return // too large to cache; already streamed to the client
+	}
+
+	maps.Copy(w.Header(), rec.header)
+	// Private schemas pass through authorization on every request. Honor their
+	// private/no-cache responses instead of bypassing that check on a cache hit.
+	if rec.statusCode == http.StatusOK && cacheableRequest && cacheableOpenAPIResponse(rec.header) {
+		etag := quoteETag(hashHexBytes([]byte(entry.key), []byte{0}, rec.body.Bytes()))
+		r.storeOpenAPIDoc(group, cacheKey, openapiCacheEntry{
+			key: entry.key, etag: etag, body: rec.body.Bytes(), header: openAPICacheHeaders(rec.header),
+			accept: accept, encoding: encoding,
+		})
+		w.Header().Set("ETag", etag)
+	}
+	w.WriteHeader(rec.statusCode)
+	_, _ = w.Write(rec.body.Bytes())
+}
+
+// parseOpenAPIGroupVersionPath extracts group and version from a path of the
+// exact shape "/openapi/v3/apis/<group>/<version>". ok is false for the root
+// "/openapi/v3" doc itself, a trailing slash, a missing version, extra
+// segments, or the k8s "api/<version>" core-group shape (not applicable here
+// — this router has no core group).
+func parseOpenAPIGroupVersionPath(path string) (group, version string, ok bool) {
+	rest, hasPrefix := strings.CutPrefix(path, openapiV3Prefix+"/")
+	if !hasPrefix || rest == "" {
+		return "", "", false
+	}
+	rest, hasAPIs := strings.CutPrefix(rest, "apis/")
+	if !hasAPIs || rest == "" {
+		return "", "", false
+	}
+	group, version, ok = strings.Cut(rest, "/")
+	if !ok || group == "" || version == "" || strings.Contains(version, "/") {
+		return "", "", false
+	}
+	return group, version, true
+}
+
+// retainOpenAPIDocs drops cached OpenAPI documents for groups that are no
+// longer served, or whose backend changed and would miss the cache anyway.
+func (r *GrafanaRouter) retainOpenAPIDocs(snapshot map[string]servingEntry) {
+	r.openapiDocsMu.Lock()
+	defer r.openapiDocsMu.Unlock()
+	r.openapiDocs.Range(func(k, v any) bool {
+		group, _, _ := strings.Cut(k.(string), "/")
+		if served, ok := snapshot[group]; !ok || served.key != v.(openapiCacheEntry).key {
+			r.openapiDocs.Delete(k)
+		}
+		return true
+	})
+}
+
+// cachedOpenAPIDoc returns the cached document of cacheKey for the backend key
+// and representation, from the latest store or an earlier one.
+func (r *GrafanaRouter) cachedOpenAPIDoc(cacheKey, key, accept, encoding string) (openapiCacheEntry, bool) {
+	if cached, ok := r.openapiDocs.Load(cacheKey); ok {
+		if c := cached.(openapiCacheEntry); c.matches(key, accept, encoding) {
+			return c, true
+		}
+	}
+	if cached, ok := r.openapiDocs.Load(openapiRepresentationKey(cacheKey, accept, encoding)); ok {
+		if c := cached.(openapiCacheEntry); c.matches(key, accept, encoding) {
+			return c, true
+		}
+	}
+	return openapiCacheEntry{}, false
+}
+
+// storeOpenAPIDoc caches a fetched document, unless the group's backend
+// changed or went away while it was being fetched, or it does not fit the
+// budget. The document becomes the latest of its group-version; the one it
+// replaces is kept under its representation when it was for the same backend
+// key. The oldest representations go past maxOpenAPIRepresentations and while
+// the cache is over its budget, so what the new document replaces counts as
+// free.
+func (r *GrafanaRouter) storeOpenAPIDoc(group, cacheKey string, doc openapiCacheEntry) {
+	r.openapiDocsMu.Lock()
+	defer r.openapiDocsMu.Unlock()
+	if current, ok := (*r.snapshot.Load())[group]; !ok || current.key != doc.key {
+		return
+	}
+	r.openapiSeq++
+	doc.seq = r.openapiSeq
+
+	// Plan the group-version's entries after the store, then apply it.
+	repPrefix := cacheKey + "\x00"
+	var others int
+	type heldRep struct {
+		key   string
+		entry openapiCacheEntry
+	}
+	var reps []heldRep
+	var previous *openapiCacheEntry
+	r.openapiDocs.Range(func(k, v any) bool {
+		key, e := k.(string), v.(openapiCacheEntry)
+		switch {
+		case key == cacheKey:
+			previous = &e
+		case strings.HasPrefix(key, repPrefix):
+			reps = append(reps, heldRep{key, e})
+		default:
+			others += len(e.body)
+		}
+		return true
+	})
+	docRepKey := openapiRepresentationKey(cacheKey, doc.accept, doc.encoding)
+	if previous != nil && previous.key == doc.key && (previous.accept != doc.accept || previous.encoding != doc.encoding) {
+		reps = append(reps, heldRep{openapiRepresentationKey(cacheKey, previous.accept, previous.encoding), *previous})
+	}
+	// The new latest supersedes any older copy of its own representation.
+	reps = slices.DeleteFunc(reps, func(h heldRep) bool { return h.key == docRepKey })
+	slices.SortFunc(reps, func(a, b heldRep) int { return cmp.Compare(b.entry.seq, a.entry.seq) }) // newest first
+	if len(reps) > maxOpenAPIRepresentations-1 {
+		reps = reps[:maxOpenAPIRepresentations-1]
+	}
+	total := others + len(doc.body)
+	if total > maxOpenAPICacheBytes {
+		return
+	}
+	keep := make(map[string]openapiCacheEntry, len(reps)+1)
+	for _, h := range reps {
+		if total+len(h.entry.body) > maxOpenAPICacheBytes {
+			break // the rest are older
+		}
+		total += len(h.entry.body)
+		keep[h.key] = h.entry
+	}
+	keep[cacheKey] = doc
+
+	r.openapiDocs.Range(func(k, _ any) bool {
+		if key := k.(string); key == cacheKey || strings.HasPrefix(key, repPrefix) {
+			if _, ok := keep[key]; !ok {
+				r.openapiDocs.Delete(key)
+			}
+		}
+		return true
+	})
+	for key, e := range keep {
+		r.openapiDocs.Store(key, e)
 	}
 }

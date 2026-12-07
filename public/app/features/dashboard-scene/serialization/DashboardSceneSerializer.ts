@@ -63,6 +63,8 @@ export interface DashboardSceneSerializerLike<T, M, I = T, E = T | { error: unkn
   getK8SMetadata: () => Partial<ObjectMeta> | undefined;
   /** Replace k8s annotations on the serializer metadata (V1 nests under meta.k8s; V2 is ObjectMeta). */
   setK8SAnnotations: (annotations: Record<string, string>) => void;
+  /** Replace k8s labels on the serializer metadata (V1 nests under meta.k8s; V2 is ObjectMeta). */
+  setK8SLabels: (labels: Record<string, string>) => void;
 }
 
 export interface DashboardTrackingInfo {
@@ -95,11 +97,10 @@ interface DynamicDashboardTrackingInformationStructureNode {
   children?: DynamicDashboardTrackingInformationStructureNode[];
 }
 
-interface DynamicDashboardsTrackingInformationLayoutParsing
-  extends Omit<
-    DynamicDashboardsTrackingInformation,
-    'dashStructure' | 'panelsByDatasourceType' | 'templateVariableCount'
-  > {
+interface DynamicDashboardsTrackingInformationLayoutParsing extends Omit<
+  DynamicDashboardsTrackingInformation,
+  'dashStructure' | 'panelsByDatasourceType' | 'templateVariableCount'
+> {
   dashStructure: DynamicDashboardTrackingInformationStructureNode[];
 }
 
@@ -112,9 +113,12 @@ export interface DSReferencesMapping {
   annotations: Map<string, string | undefined>;
 }
 
-export class V1DashboardSerializer
-  implements DashboardSceneSerializerLike<Dashboard, DashboardMeta, Dashboard, DashboardJson>
-{
+export class V1DashboardSerializer implements DashboardSceneSerializerLike<
+  Dashboard,
+  DashboardMeta,
+  Dashboard,
+  DashboardJson
+> {
   initialSaveModel?: Dashboard;
   metadata?: DashboardMeta;
   protected elementPanelMap = new Map<string, number>();
@@ -248,6 +252,16 @@ export class V1DashboardSerializer
     };
   }
 
+  setK8SLabels(labels: Record<string, string>) {
+    this.metadata = {
+      ...this.metadata,
+      k8s: {
+        ...this.metadata?.k8s,
+        labels,
+      },
+    };
+  }
+
   getTrackingInformation(): DashboardTrackingInfo | undefined {
     const panelTypes = this.initialSaveModel?.panels?.map((p) => p.type) || [];
     const panels = getPanelPluginCounts(panelTypes);
@@ -288,14 +302,11 @@ export class V1DashboardSerializer
   }
 }
 
-export class V2DashboardSerializer
-  implements
-    DashboardSceneSerializerLike<
-      DashboardV2Spec,
-      DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
-      Dashboard | DashboardV2Spec
-    >
-{
+export class V2DashboardSerializer implements DashboardSceneSerializerLike<
+  DashboardV2Spec,
+  DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
+  Dashboard | DashboardV2Spec
+> {
   initialSaveModel?: DashboardV2Spec | Dashboard;
   metadata?: DashboardWithAccessInfo<DashboardV2Spec>['metadata'];
   protected elementPanelMap = new Map<string, number>();
@@ -418,7 +429,8 @@ export class V2DashboardSerializer
     return {
       ...saveModel,
       title: options.title || '',
-      description: options.description || '',
+      // Match normal serialization so an empty description doesn't mark the dashboard dirty after saving.
+      description: options.description || undefined,
       tags: options.copyTags === false ? [] : saveModel.tags,
     };
   }
@@ -482,6 +494,17 @@ export class V2DashboardSerializer
         creationTimestamp: '',
       }),
       annotations,
+    };
+  }
+
+  setK8SLabels(labels: Record<string, string>) {
+    this.metadata = {
+      ...(this.metadata ?? {
+        name: '',
+        resourceVersion: '',
+        creationTimestamp: '',
+      }),
+      labels,
     };
   }
 

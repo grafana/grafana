@@ -5,17 +5,21 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"slices"
+	"strings"
 	"sync/atomic"
+	"time"
 
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/dskit/services"
 	"golang.org/x/sync/errgroup"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/transport"
 
@@ -39,89 +43,149 @@ func SetDefaultCoreURL(cfg *setting.Cfg, url string) bool {
 	return true
 }
 
-// newPluginManifestsTargets builds the targets for plugins_url and core_url,
-// each nil when its URL is unset. core_url serves core APIs (like playlists)
-// in the plugin manifests format, and both share the [router.backend_grpc]
-// connection settings. Each has its own TLS settings for its poll, from
-// plugins_ca_file/plugins_insecure and core_ca_file/core_insecure.
-func newPluginManifestsTargets(cfg *setting.Cfg, section *setting.DynamicSection, deps PluginDependencies) (pluginsTarget, coreTarget *pluginManifestsTarget, err error) {
-	pluginsURL := section.Key("plugins_url").MustString("")
-	coreURL := section.Key("core_url").MustString("")
-	if pluginsURL == "" && coreURL == "" {
-		return nil, nil, nil
+// manifestsSourceConfig is where a plugin manifests source is configured:
+// plugins_url, core_url and bridge_url by prefixed keys in [cloud_router], and
+// each extra core apps server by the unprefixed keys of its own
+// [router.core.<name>] section.
+type manifestsSourceConfig struct {
+	// source names the source in its metrics, status and backend keys.
+	source      string
+	sectionName string
+	section     *setting.DynamicSection
+	keyPrefix   string
+	// trusted sources may serve core groups.
+	trusted bool
+}
+
+const coreSectionPrefix = "router.core."
+
+func (c manifestsSourceConfig) keyName(name string) string { return c.keyPrefix + name }
+
+func (c manifestsSourceConfig) url() string { return c.section.Key(c.keyName("url")).MustString("") }
+
+// readManifestsSourceConfigs lists the plugin manifests sources in priority
+// order: plugins_url, core_url, the [router.core.<name>] sections in file
+// order, then bridge_url.
+func readManifestsSourceConfigs(cfg *setting.Cfg, section *setting.DynamicSection) ([]manifestsSourceConfig, error) {
+	inCloudRouter := func(source string, trusted bool) manifestsSourceConfig {
+		return manifestsSourceConfig{source: source, sectionName: cloudRouterSection, section: section, keyPrefix: source + "_", trusted: trusted}
 	}
+	configs := []manifestsSourceConfig{inCloudRouter(sourcePlugins, false), inCloudRouter(sourceCore, true)}
+	for _, raw := range cfg.Raw.Sections() {
+		name, ok := strings.CutPrefix(raw.Name(), coreSectionPrefix)
+		if !ok {
+			continue
+		}
+		// The name is part of metric labels and backend keys.
+		if errs := validation.IsDNS1123Label(name); len(errs) > 0 {
+			return nil, fmt.Errorf("%s: the name must be a DNS label: %s", raw.Name(), strings.Join(errs, "; "))
+		}
+		configs = append(configs, manifestsSourceConfig{
+			source:      coreSource(name),
+			sectionName: raw.Name(),
+			section:     cfg.SectionWithEnvOverrides(raw.Name()),
+			trusted:     true,
+		})
+	}
+	return append(configs, inCloudRouter(sourceBridge, false)), nil
+}
+
+// readManifestsTargets builds the targets for plugins_url, core_url, each
+// [router.core.<name>] section and bridge_url, in priority order, skipping
+// each whose URL is unset. core_url and the [router.core.<name>] sections
+// serve core APIs (like playlists) in the plugin manifests format, each from
+// its own core apps server. All share the [router.backend_grpc] connection
+// settings, which are only read when one of the URLs is set. Each has its own
+// TLS settings for its poll, from its ca_file and insecure keys.
+func readManifestsTargets(cfg *setting.Cfg, section *setting.DynamicSection, deps PluginDependencies) (targets []*pluginManifestsTarget, err error) {
+	configs, err := readManifestsSourceConfigs(cfg, section)
+	if err != nil {
+		return nil, err
+	}
+	configs = slices.DeleteFunc(configs, func(c manifestsSourceConfig) bool { return c.url() == "" })
+	if len(configs) == 0 {
+		return nil, nil
+	}
+
 	grpcConfig, err := parsePluginGRPCConfig(cfg)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	if pluginsURL != "" {
-		patterns, err := compileGroupPatterns(splitGroupPatterns(section.Key("plugins_group_regex").MustString("")))
+	for _, c := range configs {
+		patterns := compileGroupPatterns(readGroupPatterns(c.section, c.sectionName,
+			c.keyName("group_patterns"), c.keyName("group_regex")))
+		client, err := newPluginManifestsClient(c)
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", cloudRouterSection, err)
+			return nil, err
 		}
-		client, err := newPluginManifestsClient(section, "plugins")
+		target, err := newPluginManifestsTarget(c.source, c.url(), patterns, client, grpcConfig, deps)
 		if err != nil {
-			return nil, nil, err
+			return nil, fmt.Errorf("%s: %w", c.sectionName, err)
 		}
-		pluginsTarget, err = newPluginManifestsTarget(pluginsKeyPrefix, sourcePluginsURL, pluginsURL,
-			patterns, client, grpcConfig, deps)
-		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", cloudRouterSection, err)
+		target.trusted = c.trusted
+		if target.cooldown, err = pluginManifestsCooldown(c); err != nil {
+			return nil, err
 		}
+		targets = append(targets, target)
 	}
-	if coreURL != "" {
-		client, err := newPluginManifestsClient(section, "core")
-		if err != nil {
-			return nil, nil, err
-		}
-		coreTarget, err = newPluginManifestsTarget(coreKeyPrefix, sourceCoreURL, coreURL,
-			nil, client, grpcConfig, deps)
-		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", cloudRouterSection, err)
-		}
+	return targets, nil
+}
+
+// pluginManifestsCooldown paces a plugin manifests source by its poll_interval
+// key, with the same default and backoff as an aggregate target.
+func pluginManifestsCooldown(c manifestsSourceConfig) (*cooldown, error) {
+	interval, err := parsePollIntervalKey(c.section, c.keyName("poll_interval"), defaultAggregatePollInterval)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", c.sectionName, err)
 	}
-	return pluginsTarget, coreTarget, nil
+	return newCooldown(interval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff).withJitter(defaultAggregateJitter), nil
 }
 
 // newPluginManifestsClient builds the client that polls a plugin manifests
-// source, with TLS from its <prefix>_ca_file and <prefix>_insecure keys.
-func newPluginManifestsClient(section *setting.DynamicSection, prefix string) (*http.Client, error) {
+// source, with TLS from its ca_file and insecure keys.
+func newPluginManifestsClient(c manifestsSourceConfig) (*http.Client, error) {
 	tlsCfg, err := buildAggregateTLSConfig(
-		section.Key(prefix+"_ca_file").MustString(""),
-		section.Key(prefix+"_insecure").MustBool(false),
+		c.section.Key(c.keyName("ca_file")).MustString(""),
+		c.section.Key(c.keyName("insecure")).MustBool(false),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %s_url: %w", cloudRouterSection, prefix, err)
+		return nil, fmt.Errorf("%s: %s: %w", c.sectionName, c.keyName("url"), err)
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = tlsCfg
 	return &http.Client{Timeout: defaultAggregateDiscoveryTimeout, Transport: transport}, nil
 }
 
-// ProvideCloudRoutesLoaderFactory builds the cloud RoutesLoader from the
+// NewCloudRoutesLoader builds the cloud RoutesLoader from the
 // [cloud_router], [router.aggregate.<name>] and [router.backend_grpc] sections. It returns (nil, nil) when no source is configured
-// (an aggregate target url, plugins_url, core_url or st_discovery_url), and
+// (an aggregate target url, plugins_url, core_url, a [router.core.<name>] url, bridge_url or st_discovery_url), and
 // the caller falls back to another loader.
 //
 // Aggregate targets are polled with a CAP token exchanged for a signed access
 // token on every request, unless they set discovery_auth = none.
-func ProvideCloudRoutesLoaderFactory(cfg *setting.Cfg, deps PluginDependencies) (RoutesLoader, error) {
+func NewCloudRoutesLoader(cfg *setting.Cfg, deps PluginDependencies) (RoutesLoader, error) {
 	section := cfg.SectionWithEnvOverrides(cloudRouterSection)
+	if cloudAppSettingsEnabled(cfg) {
+		if section.Key("plugins_url").MustString("") == "" || deps.Settings.LegacyStore == nil || deps.AccessClient == nil {
+			return nil, fmt.Errorf("cloud_router: app_settings_plugins requires plugins_url, a legacy settings provider, and an AuthZ client for app access")
+		}
+	}
+	deps.Cfg = cfg
 
 	aggregateTargetConfigs, err := parseAggregateTargets(cfg)
 	if err != nil {
 		return nil, err
 	}
 
-	// plugins_url and core_url need no CAP token (they are unauthenticated
+	// The plugin manifests sources need no CAP token (they are unauthenticated
 	// in-cluster endpoints), so they stay out of the cap_token gate below.
-	pluginsTarget, coreTarget, err := newPluginManifestsTargets(cfg, section, deps)
+	targets, err := readManifestsTargets(cfg, section, deps)
 	if err != nil {
 		return nil, err
 	}
 
 	singleTenantDiscoveryURL := section.Key("st_discovery_url").MustString("")
-	if len(aggregateTargetConfigs) == 0 && pluginsTarget == nil && coreTarget == nil && singleTenantDiscoveryURL == "" {
+	if len(aggregateTargetConfigs) == 0 && len(targets) == 0 && singleTenantDiscoveryURL == "" {
 		// The appmanifest apiserver source was removed. Fail loudly, or a
 		// config that still relies on it would silently fall back to the
 		// dummy loader and serve no routes.
@@ -157,8 +221,37 @@ func ProvideCloudRoutesLoaderFactory(cfg *setting.Cfg, deps PluginDependencies) 
 		}
 	}
 
+	aggregateTargets, err := buildAggregateTargets(aggregateTargetConfigs, tokenExchanger)
+	if err != nil {
+		return nil, err
+	}
+
+	var singleTenantFallback *singleTenantFallback
+	if singleTenantDiscoveryURL != "" {
+		discoURL, err := url.Parse(singleTenantDiscoveryURL)
+		if err != nil {
+			return nil, fmt.Errorf("%s: st_discovery_url: %w", cloudRouterSection, err)
+		}
+
+		opts, err := singleTenantFallbackOptionsFrom(cfg, section, discoURL)
+		if err != nil {
+			return nil, err
+		}
+		singleTenantFallback, err = newSingleTenantFallback(opts)
+		if err != nil {
+			return nil, fmt.Errorf("%s: st_discovery_url: %w", cloudRouterSection, err)
+		}
+	}
+
+	return newCloudLoader(aggregateTargets, targets, singleTenantFallback)
+}
+
+// buildAggregateTargets builds the polled targets for configs. tokenExchanger
+// signs the discovery polls of every target that does not use anonymous
+// discovery.
+func buildAggregateTargets(configs []aggregateTargetConfig, tokenExchanger authnlib.TokenExchanger) ([]*aggregateTarget, error) {
 	var aggregateTargets []*aggregateTarget
-	for _, targetCfg := range aggregateTargetConfigs {
+	for _, targetCfg := range configs {
 		if targetCfg.Audience == "" && !targetCfg.anonymousDiscovery() {
 			return nil, fmt.Errorf("%s%s: audience is required when url is set", aggregateSectionPrefix, targetCfg.Name)
 		}
@@ -166,9 +259,13 @@ func ProvideCloudRoutesLoaderFactory(cfg *setting.Cfg, deps PluginDependencies) 
 		if err != nil {
 			return nil, fmt.Errorf("%s: %s: %w", cloudRouterSection, targetCfg.Name, err)
 		}
-		// proxyTransport forwards the caller's own credentials unchanged. The CAP
-		// token is only for the router's own discovery poll (restCfg below).
-		proxyTransport := newAggregateBaseTransport(tlsCfg)
+		// proxyTransport forwards the caller's own credentials unchanged, unless
+		// wrapProxy signs them. The CAP token is only for the router's own
+		// discovery poll (restCfg below).
+		var proxyTransport http.RoundTripper = newAggregateBaseTransport(tlsCfg)
+		if targetCfg.wrapProxy != nil {
+			proxyTransport = targetCfg.wrapProxy(proxyTransport)
+		}
 		restCfg := &rest.Config{
 			Host: targetCfg.URL,
 			// A per-target clone, so this discovery client owns its pool;
@@ -179,7 +276,7 @@ func ProvideCloudRoutesLoaderFactory(cfg *setting.Cfg, deps PluginDependencies) 
 			Timeout:   defaultAggregateDiscoveryTimeout,
 		}
 		if !targetCfg.anonymousDiscovery() {
-			restCfg.WrapTransport = aggregateTokenWrapper(targetCfg.Name, tokenExchanger, targetCfg.Audience)
+			restCfg.WrapTransport = aggregateTokenWrapper(targetCfg, tokenExchanger)
 		}
 		httpClient, err := rest.HTTPClientFor(restCfg)
 		if err != nil {
@@ -191,91 +288,78 @@ func ProvideCloudRoutesLoaderFactory(cfg *setting.Cfg, deps PluginDependencies) 
 		}
 		aggregateTargets = append(aggregateTargets, target)
 	}
-
-	var singleTenantFallback *singleTenantFallback
-	var singleTenantResources map[string][]singleTenantResource
-	if singleTenantDiscoveryURL != "" {
-		discoURL, err := url.Parse(singleTenantDiscoveryURL)
-		if err != nil {
-			return nil, fmt.Errorf("%s: st_discovery_url: %w", cloudRouterSection, err)
-		}
-
-		// An explicitly empty st_resources disables the defaults.
-		rawResources := defaultSingleTenantResources
-		if section.HasKey("st_resources") {
-			rawResources = section.Key("st_resources").String()
-		}
-		singleTenantResources, err = parseSingleTenantResources(rawResources)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", cloudRouterSection, err)
-		}
-
-		singleTenantFallback, err = newSingleTenantFallback(singleTenantFallbackOptions{
-			cacheSize:           section.Key("st_cache_size").MustInt(defaultSingleTenantCacheSize),
-			breakerCacheSize:    section.Key("st_breaker_cache_size").MustInt(defaultSingleTenantBreakerCacheSize),
-			lookupRate:          section.Key("st_lookup_rate").MustFloat64(defaultSingleTenantLookupRate),
-			lookupBurst:         section.Key("st_lookup_burst").MustInt(defaultSingleTenantLookupBurst),
-			discoveryCacheBytes: section.Key("st_discovery_cache_bytes").MustInt(defaultSingleTenantDiscoveryCacheBytes),
-			resolveHost:         newGComURLResolver(cfg.GrafanaComAPIURL, cfg.GrafanaComSSOAPIToken),
-			discoveryHost:       discoURL,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("%s: st_discovery_url: %w", cloudRouterSection, err)
-		}
-	}
-
-	loader, err := newCloudLoader(aggregateTargets, pluginsTarget, coreTarget, singleTenantFallback)
-	if err != nil {
-		return nil, err
-	}
-	loader.singleTenantResources = singleTenantResources
-	return loader, nil
+	return aggregateTargets, nil
 }
 
 // cloudLoader is a RoutesLoader and a dskit service. It merges the configured
-// cloud sources (see Load for their priority).
+// cloud sources by group (see newCloudLoader for their priority).
 type cloudLoader struct {
 	*services.BasicService
 
 	dirty chan struct{} // buffered 1; pure coalescing wake signal, no payload
 
-	// aggregateTargets are the configured upstream apiservers this loader
-	// polls for API groups, in priority order: the first wins a shared group.
-	aggregateTargets []*aggregateTarget
+	// sources are polled for backends, highest priority first: a source's
+	// group overrides the same group from every later one.
+	sources []*polledSource
 
-	// pluginsTarget serves managed plugins: nil unless plugins_url is
-	// configured.
-	pluginsTarget *pluginManifestsTarget
-
-	// coreTarget serves core APIs in the plugin manifests format: nil unless
-	// core_url is configured.
-	coreTarget *pluginManifestsTarget
+	// mergeSteps change the merged backends, by group, in order.
+	mergeSteps []mergeStep
 
 	// Until all requests are moved to MT, we can fallback to ST instances
 	singleTenantFallback *singleTenantFallback
 
-	// singleTenantResources are, by group, the resources that stay on the
-	// single-tenant stacks when another source serves the rest of the group.
-	singleTenantResources map[string][]singleTenantResource
-
 	shadowed atomic.Pointer[[]shadowedGroup]
+
+	// startedAt is set when the service starts, so construction of the rest
+	// of the server cannot consume the sources' first-poll grace period.
+	startedAt atomic.Pointer[time.Time]
 }
 
+// firstPollGrace is how long, from startup, the loader waits for a source's
+// first successful poll before it serves without it. A source that is down
+// at startup must not hold the router out of its load balancer for good, and
+// its groups join once it answers.
+const firstPollGrace = 30 * time.Second
+
+// mergeStep changes the backends a load merged from every source, by group.
+type mergeStep func(backends map[string]Backend)
+
+// newCloudLoader merges its sources in this order of priority:
+//
+//  1. the plugin manifests targets, in the order given (plugins, core, bridge);
+//  2. the aggregate targets, the first one winning a shared group;
+//  3. the single-tenant fallback, which every other source overrides.
+//
+// Any of them may be nil or empty.
 func newCloudLoader(aggregateTargets []*aggregateTarget,
-	pluginsTarget *pluginManifestsTarget,
-	coreTarget *pluginManifestsTarget,
+	manifestsTargets []*pluginManifestsTarget,
 	singleTenantFallback *singleTenantFallback,
 ) (*cloudLoader, error) {
 	l := &cloudLoader{
 		dirty:                make(chan struct{}, 1),
-		aggregateTargets:     aggregateTargets,
-		pluginsTarget:        pluginsTarget,
-		coreTarget:           coreTarget,
 		singleTenantFallback: singleTenantFallback,
 	}
+	for _, target := range manifestsTargets {
+		if target != nil {
+			l.sources = append(l.sources, &target.polledSource)
+		}
+	}
+	for _, target := range aggregateTargets {
+		l.sources = append(l.sources, &target.polledSource)
+	}
+	if singleTenantFallback != nil {
+		l.sources = append(l.sources, &singleTenantFallback.polledSource)
+		l.mergeSteps = append(l.mergeSteps, splitSingleTenantResources(singleTenantFallback))
+	}
 
-	l.BasicService = services.NewBasicService(nil, l.running, nil).WithName("cloud-apps-routes-loader")
+	l.BasicService = services.NewBasicService(l.starting, l.running, l.stopping).WithName("cloud-apps-routes-loader")
 	return l, nil
+}
+
+func (l *cloudLoader) starting(context.Context) error {
+	now := time.Now()
+	l.startedAt.Store(&now)
+	return nil
 }
 
 // running drives the poll loops until ctx is cancelled. If any
@@ -283,23 +367,9 @@ func newCloudLoader(aggregateTargets []*aggregateTarget,
 // silently stopped updating.
 func (l *cloudLoader) running(ctx context.Context) error {
 	g, gctx := errgroup.WithContext(ctx)
-	for _, target := range l.aggregateTargets {
+	for _, source := range l.sources {
 		g.Go(func() error {
-			target.run(gctx, l.dirty)
-			return nil
-		})
-	}
-	for _, target := range []*pluginManifestsTarget{l.coreTarget, l.pluginsTarget} {
-		if target != nil {
-			g.Go(func() error {
-				target.run(gctx, l.dirty)
-				return nil
-			})
-		}
-	}
-	if l.singleTenantFallback != nil {
-		g.Go(func() error {
-			l.singleTenantFallback.run(gctx, l.dirty)
+			source.run(gctx, l.dirty)
 			return nil
 		})
 	}
@@ -311,69 +381,77 @@ func (l *cloudLoader) running(ctx context.Context) error {
 	return nil
 }
 
+// stopping tears down each source once every poll loop has stopped.
+func (l *cloudLoader) stopping(error) error {
+	for _, source := range l.sources {
+		source.teardown()
+	}
+	return nil
+}
+
 func (l *cloudLoader) Notify(ctx context.Context) (<-chan struct{}, error) {
 	// TODO: don't apply the change until we have verified that the config passes checks
 	return l.dirty, nil // the poll loops push to this channel
 }
 
+// errFirstPollPending keeps the cloud loader from serving while a source is
+// still waiting for its first success within the startup grace period.
+var errFirstPollPending = errors.New("router: waiting for the first poll of")
+
 func (l *cloudLoader) Load(ctx context.Context) ([]Backend, error) {
+	// Until every source has polled successfully, the snapshots of those that
+	// haven't are empty. Serving then would report ready with their groups
+	// missing, and a pod that started while an operator restarted would send
+	// their requests to the single-tenant fallback. So wait for a first
+	// success, but not past firstPollGrace, and not for the fallback source:
+	// every other source overrides it, so it has nothing to wait for once its
+	// first poll has failed.
+	var pending []string
+	startedAt := l.startedAt.Load()
+	inGrace := startedAt == nil || time.Since(*startedAt) < firstPollGrace
+	for _, source := range l.sources {
+		status := source.status.status(source.source)
+		switch {
+		case status.Successes > 0:
+		case source.fallback && status.Failures > 0:
+		case !inGrace:
+		default:
+			pending = append(pending, status.Source)
+		}
+	}
+	if len(pending) > 0 {
+		return nil, fmt.Errorf("%w: %s", errFirstPollPending, strings.Join(pending, ", "))
+	}
+
 	lookup := make(map[string]Backend)
-	var discoveryErr error
+	fromFallback := make(map[string]bool)
+	var fallbackErr error
 	var shadowed []shadowedGroup
-	// put adds b, recording any backend for the same group it overrides.
-	// Overriding the single-tenant fallback is the expected migration path,
-	// not a conflict, so it is not recorded.
-	put := func(b Backend) {
-		group := b.Group().Name
-		if previous, ok := lookup[group]; ok && previous.Source() != sourceSingleTenant {
-			shadowed = append(shadowed, shadowedGroup{Group: group, Source: previous.Source(), By: b.Source()})
+	// Lowest priority first, so each source overrides the ones before it.
+	// Overriding a fallback source is the expected migration path, not a
+	// conflict, so it is not recorded.
+	for _, source := range slices.Backward(l.sources) {
+		snapshot := source.current()
+		if source.fallback && snapshot.err != nil {
+			fallbackErr = fmt.Errorf("%s discovery: %w", source.source, snapshot.err)
 		}
-		lookup[group] = b
-	}
-
-	// Lowest priority first -- the MT backends will replace the ST flavors
-	if l.singleTenantFallback != nil {
-		backends, err := l.singleTenantFallback.Backends()
-		if err != nil {
-			discoveryErr = fmt.Errorf("single-tenant discovery: %w", err)
-		}
-		for _, b := range backends {
-			put(b)
-		}
-	}
-
-	// Aggregate targets override ST; reverse order makes the first target win.
-	for _, target := range slices.Backward(l.aggregateTargets) {
-		for _, b := range target.Backends() {
-			put(b)
-		}
-	}
-
-	// Core APIs
-	if l.coreTarget != nil {
-		for _, b := range l.coreTarget.Backends() {
-			put(b)
-		}
-	}
-
-	// Managed plugins
-	if l.pluginsTarget != nil {
-		for _, b := range l.pluginsTarget.Backends() {
-			put(b)
+		for _, b := range snapshot.backends {
+			group := b.Group().Name
+			if previous, ok := lookup[group]; ok && !fromFallback[group] {
+				shadowed = append(shadowed, shadowedGroup{Group: group, Source: previous.Source(), By: b.Source()})
+			}
+			lookup[group] = b
+			fromFallback[group] = source.fallback
 		}
 	}
 	l.recordShadowed(ctx, shadowed)
 
-	if l.singleTenantFallback != nil {
-		for group, resources := range l.singleTenantResources {
-			if b, ok := lookup[group]; ok && b.Source() != sourceSingleTenant {
-				lookup[group] = &singleTenantResourcesBackend{Backend: b, resources: resources, st: l.singleTenantFallback}
-			}
-		}
+	for _, step := range l.mergeSteps {
+		step(lookup)
 	}
 
-	if len(lookup) == 0 && discoveryErr != nil {
-		return nil, discoveryErr
+	if len(lookup) == 0 && fallbackErr != nil {
+		return nil, fallbackErr
 	}
 
 	backends := slices.Collect(maps.Values(lookup))
@@ -404,39 +482,31 @@ func (l *cloudLoader) shadowedGroups() []shadowedGroup {
 	return nil
 }
 
-func (l *cloudLoader) stackLookups() map[string]uint64 {
+func (l *cloudLoader) counters() []loaderCounter {
 	if l.singleTenantFallback == nil {
 		return nil
 	}
-	return l.singleTenantFallback.lookupsBy.byResult()
+	return l.singleTenantFallback.counters()
 }
 
-func (l *cloudLoader) stackDiscoveryCache() map[string]uint64 {
-	if l.singleTenantFallback == nil || l.singleTenantFallback.discoveryDocs == nil {
+func (l *cloudLoader) durations() []loaderDuration {
+	if l.singleTenantFallback == nil {
 		return nil
 	}
-	st := l.singleTenantFallback
-	return map[string]uint64{"hit": st.discoveryHits.Load(), "miss": st.discoveryMisses.Load()}
+	return l.singleTenantFallback.durations()
 }
 
 func (l *cloudLoader) sourceStatuses() []sourceStatus {
-	var statuses []sourceStatus
-	if l.singleTenantFallback != nil {
-		statuses = append(statuses, l.singleTenantFallback.status.status(sourceSingleTenant))
-	}
-	for _, target := range l.aggregateTargets {
-		statuses = append(statuses, target.status.status(aggregateSource(target.name)))
-	}
-	if l.coreTarget != nil {
-		statuses = append(statuses, l.coreTarget.status.status(sourceCoreURL))
-	}
-	if l.pluginsTarget != nil {
-		statuses = append(statuses, l.pluginsTarget.status.status(sourcePluginsURL))
+	statuses := make([]sourceStatus, 0, len(l.sources))
+	for _, source := range l.sources {
+		statuses = append(statuses, source.status.status(source.source))
 	}
 	return statuses
 }
 
-func (l *cloudLoader) SingleTenantFallback() http.Handler {
+// UnregisteredGroupHandler implements [unregisteredGroupLoader]: the
+// single-tenant fallback serves the groups no other source does.
+func (l *cloudLoader) UnregisteredGroupHandler() http.Handler {
 	if l.singleTenantFallback == nil {
 		return nil
 	}
@@ -449,14 +519,14 @@ func (l *cloudLoader) SingleTenantFallback() http.Handler {
 // far too few to keep keepalive useful under concurrent proxied traffic.
 const aggregateMaxIdleConnsPerHost = 100
 
-// aggregateTokenWrapper picks the header for the exchanged CAP token:
-// cloud_app_platform_apiserver expects a standard Authorization bearer token,
-// while baas_apiserver expects X-Access-Token.
-func aggregateTokenWrapper(name string, tokenExchanger authnlib.TokenExchanger, audience string) transport.WrapperFunc {
-	if name == "cloud_app_platform_apiserver" {
-		return clientauth.NewStaticTokenExchangeAuthorizationTransportWrapper(tokenExchanger, audience, clientauth.WildcardNamespace)
+// aggregateTokenWrapper picks the header for the exchanged CAP token on a
+// target's discovery polls.
+func aggregateTokenWrapper(targetCfg aggregateTargetConfig, tokenExchanger authnlib.TokenExchanger) transport.WrapperFunc {
+	namespace := cmp.Or(targetCfg.TokenNamespace, clientauth.WildcardNamespace)
+	if targetCfg.bearerDiscovery() {
+		return clientauth.NewStaticTokenExchangeAuthorizationTransportWrapper(tokenExchanger, targetCfg.Audience, namespace)
 	}
-	return clientauth.NewStaticTokenExchangeTransportWrapper(tokenExchanger, audience, clientauth.WildcardNamespace)
+	return clientauth.NewStaticTokenExchangeTransportWrapper(tokenExchanger, targetCfg.Audience, namespace)
 }
 
 // newAggregateBaseTransport returns a fresh base transport for one aggregate
@@ -496,4 +566,37 @@ func buildAggregateTLSConfig(caFile string, insecure bool) (*tls.Config, error) 
 		tlsCfg.RootCAs = pool
 	}
 	return tlsCfg, nil
+}
+
+// singleTenantFallbackOptionsFrom reads the st_* keys and checks what the
+// stack lookups need, so a typo or a missing setting stops the router at
+// startup, not at its first lookup.
+func singleTenantFallbackOptionsFrom(cfg *setting.Cfg, section *setting.DynamicSection, discoveryHost *url.URL) (singleTenantFallbackOptions, error) {
+	var err error
+	opts := singleTenantFallbackOptions{discoveryHost: discoveryHost}
+	if opts.cacheSize, err = parseNonNegativeIntKey(section, "st_cache_size", defaultSingleTenantCacheSize); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	if opts.breakerCacheSize, err = parseNonNegativeIntKey(section, "st_breaker_cache_size", defaultSingleTenantBreakerCacheSize); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	if opts.lookupRate, err = parseNonNegativeFloatKey(section, "st_lookup_rate", defaultSingleTenantLookupRate); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	if opts.lookupBurst, err = parseNonNegativeIntKey(section, "st_lookup_burst", defaultSingleTenantLookupBurst); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	if opts.discoveryCacheBytes, err = parseNonNegativeIntKey(section, "st_discovery_cache_bytes", defaultSingleTenantDiscoveryCacheBytes); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	// The stack lookups go to grafana.com. Without these, every lookup
+	// would fail at request time, long after the router started.
+	if gcom, err := url.Parse(cfg.GrafanaComAPIURL); err != nil || !gcom.IsAbs() || gcom.Host == "" {
+		return opts, fmt.Errorf("%s: st_discovery_url needs an absolute [grafana_com] api_url, got %q", cloudRouterSection, cfg.GrafanaComAPIURL)
+	}
+	if cfg.GrafanaComSSOAPIToken == "" {
+		return opts, fmt.Errorf("%s: st_discovery_url needs [grafana_com] sso_api_token", cloudRouterSection)
+	}
+	opts.resolveHost = newGComURLResolver(cfg.GrafanaComAPIURL, cfg.GrafanaComSSOAPIToken)
+	return opts, nil
 }

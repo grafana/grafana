@@ -1,64 +1,28 @@
 import {
   type AlertRule,
-  type AlertRuleExecErrState,
   type AlertRuleExpression,
-  type AlertRuleNoDataState,
   type AlertRuleSpec,
   type RecordingRule,
   type RecordingRuleExpression,
   type RecordingRuleSpec,
-} from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
+} from '@grafana/api-clients/rtkq/rules.alerting/v1beta1';
 import { isExpressionQuery } from 'app/features/expressions/guards';
 import { ExpressionQueryType } from 'app/features/expressions/types';
-import { GrafanaAlertStateDecision } from 'app/types/unified-alerting-dto';
 
+import { type RulesAPIVersion, rulesAPIGroupVersion } from '../../../api/rulesApiVersion';
 import { type RuleFormValues } from '../../../types/rule-form';
 import { cleanAnnotations, cleanLabels, fixBothInstantAndRangeQuery } from '../../../utils/rule-form';
 import { stripNamedRouteLabel } from '../../notification-policies/useNotificationPolicyRoute';
 
-const ALERT_RULE_API_VERSION = 'rules.alerting.grafana.app/v0alpha1';
+import { toApiExecErrState, toApiNoDataState, toApiNotificationSettings } from './apiConverters';
+
 const FOLDER_ANNOTATION = 'grafana.app/folder';
 
-// TODO: GrafanaAlertStateDecision is a single enum used for both noDataState and execErrState form
-// fields, but the two fields have different valid values — noDataState doesn't accept Error, and
-// execErrState doesn't accept NoData. The API schema (AlertRuleNoDataState / AlertRuleExecErrState)
-// already models them as separate types. GrafanaAlertStateDecision should be split into two
-// separate types to make this constraint explicit in TypeScript and remove the need for the
-// defensive fallback cases below.
-
-// Maps the form's noDataState decision to the API type. Error is not a valid NoDataState in the
-// API schema, so it falls back to NoData. In practice this case is unreachable because the UI
-// picker excludes Error from the noDataState field.
-function toApiNoDataState(decision: GrafanaAlertStateDecision): AlertRuleNoDataState {
-  switch (decision) {
-    case GrafanaAlertStateDecision.OK:
-      return 'Ok';
-    case GrafanaAlertStateDecision.NoData:
-    case GrafanaAlertStateDecision.Alerting:
-    case GrafanaAlertStateDecision.KeepLast:
-      return decision;
-    case GrafanaAlertStateDecision.Error:
-      return 'NoData';
-  }
-}
-
-// Maps the form's execErrState decision to the API type. NoData is not a valid ExecErrState in
-// the API schema, so it falls back to Error. In practice this case is unreachable because the UI
-// picker excludes NoData from the execErrState field.
-function toApiExecErrState(decision: GrafanaAlertStateDecision): AlertRuleExecErrState {
-  switch (decision) {
-    case GrafanaAlertStateDecision.OK:
-      return 'Ok';
-    case GrafanaAlertStateDecision.Alerting:
-    case GrafanaAlertStateDecision.KeepLast:
-    case GrafanaAlertStateDecision.Error:
-      return decision;
-    case GrafanaAlertStateDecision.NoData:
-      return 'Error';
-  }
-}
-
-export function buildAlertRuleResource(values: RuleFormValues, existingK8sName?: string): AlertRule {
+export function buildAlertRuleResource(
+  values: RuleFormValues,
+  existingK8sName?: string,
+  version: RulesAPIVersion = 'v1beta1'
+): AlertRule {
   const folderUid = values.folder?.uid;
   if (!folderUid) {
     throw new Error('Folder UID is required to create a Grafana-managed alert rule');
@@ -73,7 +37,7 @@ export function buildAlertRuleResource(values: RuleFormValues, existingK8sName?:
   // routingTree is unset (e.g. back to the Default policy).
   const labels = stripNamedRouteLabel(toRecord(cleanLabels(values.labels)));
   const annotations = toRecord(cleanAnnotations(values.annotations));
-  const notificationSettings = getNotificationSettings(values);
+  const notificationSettings = toApiNotificationSettings(values);
 
   const spec = {
     title: values.name,
@@ -93,18 +57,22 @@ export function buildAlertRuleResource(values: RuleFormValues, existingK8sName?:
   } satisfies AlertRuleSpec;
 
   return {
-    apiVersion: ALERT_RULE_API_VERSION,
+    apiVersion: rulesAPIGroupVersion(version),
     kind: 'AlertRule',
     metadata: {
       name: existingK8sName,
       annotations: { [FOLDER_ANNOTATION]: folderUid },
-      labels: { ...labels, [FOLDER_ANNOTATION]: folderUid },
+      labels: { [FOLDER_ANNOTATION]: folderUid },
     },
     spec,
   };
 }
 
-export function buildRecordingRuleResource(values: RuleFormValues, existingK8sName?: string): RecordingRule {
+export function buildRecordingRuleResource(
+  values: RuleFormValues,
+  existingK8sName?: string,
+  version: RulesAPIVersion = 'v1beta1'
+): RecordingRule {
   const folderUid = values.folder?.uid;
   if (!folderUid) {
     throw new Error('Folder UID is required to create a Grafana-managed recording rule');
@@ -123,12 +91,12 @@ export function buildRecordingRuleResource(values: RuleFormValues, existingK8sNa
   } satisfies RecordingRuleSpec;
 
   return {
-    apiVersion: ALERT_RULE_API_VERSION,
+    apiVersion: rulesAPIGroupVersion(version),
     kind: 'RecordingRule',
     metadata: {
       name: existingK8sName,
       annotations: { [FOLDER_ANNOTATION]: folderUid },
-      labels: { ...labels, [FOLDER_ANNOTATION]: folderUid },
+      labels: { [FOLDER_ANNOTATION]: folderUid },
     },
     spec,
   };
@@ -195,29 +163,4 @@ function toRecord(items: Array<{ key: string; value: string }>): Record<string, 
     acc[item.key] = item.value;
     return acc;
   }, {});
-}
-
-export function getNotificationSettings(values: RuleFormValues): AlertRuleSpec['notificationSettings'] {
-  if (values.selectedPolicy && !values.manualRouting) {
-    return {
-      type: 'NamedRoutingTree',
-      routingTree: values.selectedPolicy,
-    };
-  }
-
-  const settings = values.contactPoints?.grafana;
-  if (!values.manualRouting || !settings?.selectedContactPoint) {
-    return undefined;
-  }
-
-  return {
-    type: 'SimplifiedRouting',
-    receiver: settings.selectedContactPoint,
-    muteTimeIntervals: settings.muteTimeIntervals,
-    activeTimeIntervals: settings.activeTimeIntervals,
-    groupBy: settings.overrideGrouping ? settings.groupBy : undefined,
-    groupWait: settings.overrideTimings ? settings.groupWaitValue : undefined,
-    groupInterval: settings.overrideTimings ? settings.groupIntervalValue : undefined,
-    repeatInterval: settings.overrideTimings ? settings.repeatIntervalValue : undefined,
-  };
 }

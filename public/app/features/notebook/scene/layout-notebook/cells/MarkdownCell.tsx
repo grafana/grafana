@@ -8,7 +8,7 @@ import { LoadingPlaceholder, useStyles2 } from '@grafana/ui';
 import { type CellContentKind } from 'app/features/notebook/types';
 
 import { useFocusExtension } from './focusExtension';
-import { headingStyles } from './markdownHeadingStyles';
+import { headingBoldWeight, headingStyles } from './markdownHeadingStyles';
 
 const MarkdownCellEditor = lazy(() =>
   import(/* webpackChunkName: "notebook-markdown-editor" */ './MarkdownCellEditor').then((m) => ({
@@ -29,6 +29,8 @@ export interface MarkdownCellProps {
   onSubmit?: (remainder: string, marker?: string) => void;
   /** ArrowUp/ArrowDown once the caret has nowhere further to go inside this cell. See navigationKeymap. */
   onNavigate?: (direction: 'up' | 'down') => void;
+  /** Backspace while this cell's document is empty — the layout removes the cell and moves the caret. */
+  onBackspace?: () => void;
 }
 
 export function MarkdownCell({
@@ -42,6 +44,7 @@ export function MarkdownCell({
   placeholder,
   onSubmit,
   onNavigate,
+  onBackspace,
 }: MarkdownCellProps) {
   const styles = useStyles2(getStyles);
   const focusExtension = useFocusExtension({
@@ -72,6 +75,7 @@ export function MarkdownCell({
         placeholder={placeholder}
         onSubmit={onSubmit}
         onNavigate={onNavigate}
+        onBackspace={onBackspace}
         focusExtension={focusExtension}
       />
     </Suspense>
@@ -95,6 +99,12 @@ const getStyles = (theme: GrafanaTheme2) => ({
     },
     h3: headingStyles(theme.typography.h3),
     h4: headingStyles(theme.typography.h4),
+    'h1 strong, h1 b': { fontWeight: headingBoldWeight(theme.typography.h1, theme.typography) },
+    'h2 strong, h2 b': { fontWeight: headingBoldWeight(theme.typography.h2, theme.typography) },
+    'h3 strong, h3 b': { fontWeight: headingBoldWeight(theme.typography.h3, theme.typography) },
+    'h4 strong, h4 b': { fontWeight: headingBoldWeight(theme.typography.h4, theme.typography) },
+    'h5 strong, h5 b': { fontWeight: headingBoldWeight(theme.typography.h5, theme.typography) },
+    'h6 strong, h6 b': { fontWeight: headingBoldWeight(theme.typography.h6, theme.typography) },
     p: { marginBottom: theme.spacing(1) },
     blockquote: {
       margin: theme.spacing(1, 0),
@@ -108,6 +118,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
       borderRadius: theme.shape.radius.default,
       fontFamily: theme.typography.fontFamilyMonospace,
       fontSize: theme.typography.bodySmall.fontSize,
+    },
+    '& :not(pre) > code': {
+      whiteSpace: 'normal',
+      overflowWrap: 'anywhere',
     },
     pre: {
       background: theme.colors.background.secondary,

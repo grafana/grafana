@@ -35,6 +35,7 @@ type VectorBackend interface {
 	// row and partition on first use. isExternal appends "_external" to the
 	// derived partition key. Only upsert paths may call this.
 	EnsureCollection(ctx context.Context, group, resource string, isExternal bool) (Collection, error)
+	EnsureCollectionWithScope(ctx context.Context, group, resource string, isExternal bool, scope CollectionScope) (Collection, error)
 
 	// Search returns top-N nearest neighbors by cosine distance. Query
 	// embedding must come from the same model as stored vectors. resource
@@ -127,6 +128,9 @@ type VectorBackend interface {
 
 	// CreateBackfillJob creates a job stamped with the builder's contentVersion; no-op if one exists for (model, resource).
 	CreateBackfillJob(ctx context.Context, model, resource string, stoppingRV int64, contentVersion int) error
+
+	// BackfillContentVersion returns the job's extractor revision, or zero if no job exists.
+	BackfillContentVersion(ctx context.Context, model, resource string) (int, error)
 
 	// ReopenStaleBackfillJobs reopens (cursor reset) the resource-specific and ''-catch-all jobs whose content_version trails version.
 	ReopenStaleBackfillJobs(ctx context.Context, model, resource string, version int, stoppingRV int64) (reopened bool, err error)

@@ -13,7 +13,12 @@ import {
 import { Spinner, Tooltip, useStyles2 } from '@grafana/ui';
 
 import { DashboardStateChangedEvent } from '../../sidebar/events';
-import { getCloneKey, getLocalVariableValueSet, getRepeatVariableValueSet } from '../../utils/clone';
+import {
+  cloneSectionDataLayerSet,
+  getCloneKey,
+  getLocalVariableValueSet,
+  getRepeatVariableValueSet,
+} from '../../utils/clone';
 import { getRepeatLocalVariableValue } from '../../utils/getRepeatLocalVariableValue';
 import { dashboardLog, getMultiVariableValues } from '../../utils/utils';
 import { filterSectionRepeatLocalVariables, getSectionBaseVariables } from '../../variables/utils';
@@ -27,7 +32,7 @@ interface Props {
   variable: MultiValueVariable;
 }
 
-export function TabItemRepeater({ tab, variable }: Props) {
+export function TabItemRepeater({ tab, manager, variable }: Props) {
   const { repeatedTabs } = tab.useState();
   const styles = useStyles2(getStyles);
 
@@ -35,7 +40,14 @@ export function TabItemRepeater({ tab, variable }: Props) {
   useEffect(() => {
     setTimeout(() => performTabRepeats(variable, tab, false), 0);
 
-    const variableChangeSub = variable.subscribeToState((state) => performTabRepeats(variable, tab, false));
+    const variableChangeSub = variable.subscribeToState((state, prevState) => {
+      performTabRepeats(variable, tab, false);
+      // getCurrentTab() selects no tab while the repeat variable loads. A load that ends with unchanged values
+      // skips the repeat (and its re-render), so the layout must re-render here to pick a tab.
+      if (prevState.loading && !state.loading) {
+        manager.forceRender();
+      }
+    });
     const editEventSub = tab.subscribeToEvent(DashboardStateChangedEvent, (e) =>
       performTabRepeats(variable, tab, true)
     );
@@ -44,7 +56,7 @@ export function TabItemRepeater({ tab, variable }: Props) {
       editEventSub.unsubscribe();
       variableChangeSub.unsubscribe();
     };
-  }, [variable, tab]);
+  }, [variable, tab, manager]);
 
   if (
     repeatedTabs === undefined ||
@@ -154,6 +166,7 @@ function createTabRepeats({
   for (let tabIndex = 0; tabIndex < variableValues.length; tabIndex++) {
     const isSourceTab = tabIndex === 0;
     const tabCloneKey = getCloneKey(tab.state.key!, tabIndex);
+    const clonedData = isSourceTab ? undefined : cloneSectionDataLayerSet(tab.state.$data);
     const tabClone = isSourceTab
       ? tab
       : tab.clone({
@@ -162,6 +175,7 @@ function createTabRepeats({
           repeatByVariable: undefined,
           repeatedTabs: undefined,
           layout: undefined,
+          ...(clonedData ? { $data: clonedData } : {}),
         });
 
     const layout = isSourceTab ? tab.getLayout() : tab.getLayout().cloneLayout(tabCloneKey, false);

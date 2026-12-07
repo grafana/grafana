@@ -3,6 +3,7 @@ import { render } from 'test/test-utils';
 
 import { type VariableRefresh } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
+import { selectors } from '@grafana/e2e-selectors';
 import { locationService, setPluginImportUtils, setPluginLinksHook } from '@grafana/runtime';
 import {
   CustomVariable,
@@ -19,6 +20,7 @@ import {
 import { ALL_VARIABLE_TEXT, ALL_VARIABLE_VALUE } from 'app/features/variables/constants';
 import { TextMode } from 'app/plugins/panel/text/panelcfg.gen';
 
+import { toggleRowCollapse } from '../../actions/layout/toggleRowCollapse';
 import { DashboardStateChangedEvent } from '../../sidebar/events';
 import { DashboardScene } from '../DashboardScene';
 import { AutoGridItem } from '../layout-auto-grid/AutoGridItem';
@@ -48,6 +50,29 @@ describe('RowItemRepeater', () => {
   });
 
   describe('Given scene with variable with 3 values', () => {
+    it('keeps repeated rows expanded when collapsing the source row through edit history', async () => {
+      const { scene, rowToRepeat } = renderScene({ variableQueryTime: 0 });
+      await waitFor(() => expect(rowToRepeat.state.repeatedRows).toHaveLength(2));
+      await act(async () => {
+        scene.onEnterEditMode();
+        scene.state.sidebar.activate();
+      });
+      const repeats = rowToRepeat.state.repeatedRows!;
+
+      act(() => toggleRowCollapse(rowToRepeat));
+      expect(rowToRepeat.getCollapsedState()).toBe(true);
+      expect(rowToRepeat.state.repeatedRows!.map((row) => row.getCollapsedState())).toEqual([false, false]);
+      expect(rowToRepeat.state.repeatedRows![0]).toBe(repeats[0]);
+
+      act(() => scene.state.sidebar.undoAction());
+      expect(rowToRepeat.getCollapsedState()).toBe(false);
+      expect(rowToRepeat.state.repeatedRows![0]).toBe(repeats[0]);
+
+      act(() => scene.state.sidebar.redoAction());
+      expect(rowToRepeat.getCollapsedState()).toBe(true);
+      expect(rowToRepeat.state.repeatedRows!.map((row) => row.getCollapsedState())).toEqual([false, false]);
+    });
+
     it('Should repeat row', async () => {
       const { rowToRepeat } = renderScene({ variableQueryTime: 0 });
 
@@ -60,6 +85,20 @@ describe('RowItemRepeater', () => {
       expect(rowToRepeat.state.key).toBe('row-1');
       expect(rowToRepeat.state.repeatedRows!.length).toBe(2);
       expect(rowToRepeat.state.repeatedRows![0].state.key).toBe('row-1-clone-1');
+    });
+
+    it('Should style repeated row titles the same as the source row title', async () => {
+      renderScene({ variableQueryTime: 0 });
+
+      await waitFor(() => expect(screen.queryByText('Row C')).toBeInTheDocument());
+
+      const sourceTitle = screen.getByTestId(selectors.components.DashboardRow.title('Row A'));
+      expect(screen.getByTestId(selectors.components.DashboardRow.title('Row B'))).toHaveClass(sourceTitle.className, {
+        exact: true,
+      });
+      expect(screen.getByTestId(selectors.components.DashboardRow.title('Row C'))).toHaveClass(sourceTitle.className, {
+        exact: true,
+      });
     });
 
     it('Should update repeats when variable value changes', async () => {

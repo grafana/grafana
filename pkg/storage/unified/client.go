@@ -67,9 +67,6 @@ type Options struct {
 	DashboardStats builders.DashboardStats
 	KV             kv.KV
 	EDB            sqldb.DBProvider
-	// ExperimentalKV, when set, routes flagged use-cases in the in-process KV
-	// storage backend to an alternative KV. Nil disables the routing.
-	ExperimentalKV *resource.ExperimentalKVOptions
 	// Publisher announces committed writes on the NATS bus. It is wired into the
 	// in-process storage backend so a monolith run (storage_type=unified) emits
 	// the same resource-change notifications as the storage-server module. Nil-safe
@@ -95,6 +92,10 @@ type natsEventSubscriber struct {
 
 func (a natsEventSubscriber) Enabled() bool { return a.sub.Enabled() }
 
+// Started lets the notifier wait for the subscriber service, which the
+// monolith starts after it builds the storage server.
+func (a natsEventSubscriber) Started() <-chan struct{} { return a.sub.Started() }
+
 func (a natsEventSubscriber) Subscribe(ctx context.Context, subject string, handler func(subject string, data []byte), onReconnect func()) (resource.Subscription, error) {
 	return a.sub.Subscribe(ctx, subject, nats.MessageHandler(handler), nats.WithOnReconnect(onReconnect))
 }
@@ -103,6 +104,9 @@ func NatsStorageBackendOptions(cfg *setting.Cfg, publisher nats.Publisher, subsc
 	var opts []sql.StorageBackendOption
 	if publisher != nil {
 		opts = append(opts, sql.WithEventPublisher(publisher))
+		if cfg.NATS.NotificationMetadata {
+			opts = append(opts, sql.WithWatchNotificationMetadata())
+		}
 	}
 	if subscriber == nil {
 		return opts
@@ -137,7 +141,7 @@ func ProvideUnifiedStorageClient(opts *Options,
 		BlobStoreURL:            apiserverCfg.Key("blob_url").MustString(""),
 		BlobThresholdBytes:      apiserverCfg.Key("blob_threshold_bytes").MustInt(options.BlobThresholdDefault),
 		GrpcClientKeepaliveTime: apiserverCfg.Key("grpc_client_keepalive_time").MustDuration(options.DefaultGrpcClientKeepaliveTime),
-	}, opts.Cfg, opts.Features, opts.Tracer, opts.Reg, opts.Authzc, opts.Docs, storageMetrics, indexMetrics, vectorMetrics, opts.SecureValues, opts.VectorBackend, opts.Embedder, opts.Reranker, opts.DashboardStats, opts.KV, opts.EDB, gcGate, opts.Publisher, opts.Subscriber, opts.ExperimentalKV, opts.WatchExpiry, opts.ManifestDiscovery)
+	}, opts.Cfg, opts.Features, opts.Tracer, opts.Reg, opts.Authzc, opts.Docs, storageMetrics, indexMetrics, vectorMetrics, opts.SecureValues, opts.VectorBackend, opts.Embedder, opts.Reranker, opts.DashboardStats, opts.KV, opts.EDB, gcGate, opts.Publisher, opts.Subscriber, opts.WatchExpiry, opts.ManifestDiscovery)
 	if err == nil {
 		// Used to get the folder stats
 		// Pass cfg directly so the federated client reads the current dual-writer mode
@@ -147,6 +151,7 @@ func ProvideUnifiedStorageClient(opts *Options,
 			client, // The original
 			legacysql.NewDatabaseProvider(opts.DB),
 			opts.Cfg,
+			federated.WithMetrics(opts.Reg),
 		)
 	}
 
@@ -173,7 +178,6 @@ func newClient(opts options.StorageOptions,
 	gcGate *resource.GCGate,
 	eventPublisher nats.Publisher,
 	eventSubscriber nats.Subscriber,
-	experimentalKV *resource.ExperimentalKVOptions,
 	watchExpiry resource.WatchExpiry,
 	manifestDiscovery resource.ManifestDiscovery,
 ) (resource.ResourceClient, error) {
@@ -187,9 +191,8 @@ func newClient(opts options.StorageOptions,
 		}
 
 		server, err := resource.NewResourceServer(resource.ResourceServerOptions{
-			Backend:                 backend,
-			SeededWatchesEnabled:    cfg.SeededWatchesEnabled,
-			GRPCErrorResultToStatus: cfg.UnifiedStorageGRPCErrorResultToStatus,
+			Backend:              backend,
+			SeededWatchesEnabled: cfg.SeededWatchesEnabled,
 			Blob: resource.BlobConfig{
 				URL: opts.BlobStoreURL,
 			},
@@ -232,9 +235,6 @@ func newClient(opts options.StorageOptions,
 	default:
 		storageOpts := append([]sql.StorageBackendOption{sql.WithVectorBackend(vectorBackend)},
 			NatsStorageBackendOptions(cfg, eventPublisher, eventSubscriber, watchExpiry)...)
-		if experimentalKV != nil {
-			storageOpts = append(storageOpts, sql.WithExperimentalKV(experimentalKV))
-		}
 		backend, err := sql.NewStorageBackend(cfg, eDB, reg, storageMetrics, false, kvStore, gcGate, storageOpts...)
 		if err != nil {
 			return nil, err
@@ -355,7 +355,8 @@ func configureInProcessManifests(ctx context.Context, cfg *setting.Cfg, searchOp
 	}
 	if discovery != nil && (searchOptions.SearchFields != nil || searchOptions.EmbeddingConfig != nil) {
 		watcherLog := log.New("search-manifest-watcher")
-		watcher := resource.NewLocalManifestWatcher(discovery, reg, searchOptions.ManifestReloader(watcherLog, manifests), watcherLog)
+		watcherReg := prometheus.WrapRegistererWith(prometheus.Labels{"component": "search"}, reg)
+		watcher := resource.NewLocalManifestWatcher(discovery, watcherReg, searchOptions.ManifestReloader(watcherLog, manifests), watcherLog)
 		if err := watcher.StartAsync(ctx); err != nil {
 			return fmt.Errorf("failed to start manifest watcher: %w", err)
 		}
@@ -378,38 +379,74 @@ func NewStorageApiSearchClient(cfg *setting.Cfg, features featuremgmt.FeatureTog
 // NewStandaloneRemoteResourceClientWithAuth creates a standalone remote client with explicit
 // authentication, using the storage and optional search-server addresses from [grafana-apiserver].
 func NewStandaloneRemoteResourceClientWithAuth(cfg *setting.Cfg, tracer trace.Tracer, reg prometheus.Registerer, auth resource.RemoteResourceClientConfig) (resource.ResourceClient, error) {
-	apiserverCfg := cfg.SectionWithEnvOverrides("grafana-apiserver")
-	address := apiserverCfg.Key("address").MustString("")
-	if address == "" {
+	target := RemoteResourceTargetFromConfig(cfg)
+	if target.Address == "" {
 		return nil, fmt.Errorf("expecting address to be set for remote unified storage client under grafana-apiserver section")
 	}
-	keepaliveTime := apiserverCfg.Key("grpc_client_keepalive_time").MustDuration(options.DefaultGrpcClientKeepaliveTime)
+	client, _, err := NewRemoteResourceClient(target, tracer, reg, nil, auth)
+	return client, err
+}
+
+// RemoteResourceTarget is where a standalone remote resource client connects.
+type RemoteResourceTarget struct {
+	Address string
+	// SearchAddress serves search requests; empty sends them to Address.
+	SearchAddress string
+	KeepaliveTime time.Duration
+}
+
+// RemoteResourceTargetFromConfig reads the target from [grafana-apiserver]
+// address, search_server_address and grpc_client_keepalive_time.
+func RemoteResourceTargetFromConfig(cfg *setting.Cfg) RemoteResourceTarget {
+	apiserverCfg := cfg.SectionWithEnvOverrides("grafana-apiserver")
+	return RemoteResourceTarget{
+		Address:       apiserverCfg.Key("address").MustString(""),
+		SearchAddress: apiserverCfg.Key("search_server_address").MustString(""),
+		KeepaliveTime: apiserverCfg.Key("grpc_client_keepalive_time").MustDuration(options.DefaultGrpcClientKeepaliveTime),
+	}
+}
+
+// NewRemoteResourceClient connects a standalone remote client to target and
+// reports client metrics on reg. A non-nil searchReg gets its own metrics for
+// the search connection; nil reports both connections on reg. closeConns
+// closes the connections.
+func NewRemoteResourceClient(target RemoteResourceTarget, tracer trace.Tracer, reg, searchReg prometheus.Registerer, auth resource.RemoteResourceClientConfig) (client resource.ResourceClient, closeConns func(), err error) {
+	if target.Address == "" {
+		return nil, nil, fmt.Errorf("remote unified storage client needs an address")
+	}
 	metrics := newClientMetrics(reg)
-	storageConn, err := grpcConn(address, metrics, keepaliveTime)
+	storageConn, err := grpcConn(target.Address, metrics, target.KeepaliveTime)
 	if err != nil {
-		return nil, fmt.Errorf("create unified storage connection: %w", err)
+		return nil, nil, fmt.Errorf("create unified storage connection: %w", err)
 	}
 
 	indexConn := grpc.ClientConnInterface(storageConn)
 	var searchConn *grpc.ClientConn
-	if searchAddress := apiserverCfg.Key("search_server_address").MustString(""); searchAddress != "" {
-		searchConn, err = grpcConn(searchAddress, metrics, keepaliveTime)
+	if target.SearchAddress != "" {
+		searchMetrics := metrics
+		if searchReg != nil {
+			searchMetrics = newClientMetrics(searchReg)
+		}
+		searchConn, err = grpcConn(target.SearchAddress, searchMetrics, target.KeepaliveTime)
 		if err != nil {
 			_ = storageConn.Close()
-			return nil, fmt.Errorf("create search server connection: %w", err)
+			return nil, nil, fmt.Errorf("create search server connection: %w", err)
 		}
 		indexConn = searchConn
 	}
-
-	client, err := resource.NewStandaloneRemoteResourceClient(tracer, storageConn, indexConn, auth)
-	if err != nil {
+	closeConns = func() {
 		_ = storageConn.Close()
 		if searchConn != nil {
 			_ = searchConn.Close()
 		}
-		return nil, fmt.Errorf("create remote resource client: %w", err)
 	}
-	return client, nil
+
+	client, err = resource.NewStandaloneRemoteResourceClient(tracer, storageConn, indexConn, auth)
+	if err != nil {
+		closeConns()
+		return nil, nil, fmt.Errorf("create remote resource client: %w", err)
+	}
+	return client, closeConns, nil
 }
 
 func NewSearchClient(cfg *setting.Cfg, features featuremgmt.FeatureToggles) (resourcepb.ResourceIndexClient, error) {

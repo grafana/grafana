@@ -67,13 +67,8 @@ type sqlVectorCollectionUpsertRequest struct {
 	sqltemplate.SQLTemplate
 	Resource  string
 	Vector    *Vector
-	Embedding any // pgvector.HalfVector
-}
-
-// ComputeTS gates the stored tsvector to external rows; internal rows
-// keep NULL (bleve is their lexical index).
-func (r *sqlVectorCollectionUpsertRequest) ComputeTS() bool {
-	return isExternalPartitionKey(r.Resource)
+	Embedding any  // pgvector.HalfVector
+	ComputeTS bool // PostgreSQL lexical search uses a stored tsvector.
 }
 
 func (r *sqlVectorCollectionUpsertRequest) Validate() error {
@@ -322,6 +317,7 @@ type sqlVectorCatalogListResponse struct {
 	Resource     string
 	PartitionKey string
 	IsExternal   bool
+	Scope        string
 }
 
 type sqlVectorCatalogInsertRequest struct {
@@ -330,13 +326,14 @@ type sqlVectorCatalogInsertRequest struct {
 	Resource     string
 	PartitionKey string
 	IsExternal   bool
+	Scope        CollectionScope
 }
 
 func (r *sqlVectorCatalogInsertRequest) Validate() error {
 	if r.GroupName == "" || r.Resource == "" || r.PartitionKey == "" {
 		return fmt.Errorf("missing required fields")
 	}
-	return nil
+	return validateCollectionScope(r.Scope, r.IsExternal)
 }
 
 type sqlVectorBackfillJobsCreateRequest struct {

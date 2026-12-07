@@ -18,18 +18,18 @@ func TestCorePlugin(t *testing.T) {
 		p, err := factory("plugin", log.New("test"), pluginfakes.InitializeNoopTracerForTest(), nil)
 		require.NoError(t, err)
 		require.NotNil(t, p)
-		require.NoError(t, p.Start(context.Background()))
-		require.NoError(t, p.Stop(context.Background()))
+		require.NoError(t, p.Start(t.Context()))
+		require.NoError(t, p.Stop(t.Context()))
 		require.True(t, p.IsManaged())
 		require.False(t, p.Exited())
 
-		_, err = p.CollectMetrics(context.Background(), &backend.CollectMetricsRequest{})
+		_, err = p.CollectMetrics(t.Context(), &backend.CollectMetricsRequest{})
 		require.Equal(t, plugins.ErrMethodNotImplemented, err)
 
-		_, err = p.CheckHealth(context.Background(), nil)
+		_, err = p.CheckHealth(t.Context(), nil)
 		require.Equal(t, plugins.ErrMethodNotImplemented, err)
 
-		err = p.CallResource(context.Background(), nil, nil)
+		err = p.CallResource(t.Context(), nil, nil)
 		require.Equal(t, plugins.ErrMethodNotImplemented, err)
 	})
 
@@ -51,19 +51,19 @@ func TestCorePlugin(t *testing.T) {
 		p, err := factory("plugin", log.New("test"), pluginfakes.InitializeNoopTracerForTest(), nil)
 		require.NoError(t, err)
 		require.NotNil(t, p)
-		require.NoError(t, p.Start(context.Background()))
-		require.NoError(t, p.Stop(context.Background()))
+		require.NoError(t, p.Start(t.Context()))
+		require.NoError(t, p.Stop(t.Context()))
 		require.True(t, p.IsManaged())
 		require.False(t, p.Exited())
 
-		_, err = p.CollectMetrics(context.Background(), &backend.CollectMetricsRequest{})
+		_, err = p.CollectMetrics(t.Context(), &backend.CollectMetricsRequest{})
 		require.Equal(t, plugins.ErrMethodNotImplemented, err)
 
-		_, err = p.CheckHealth(context.Background(), &backend.CheckHealthRequest{})
+		_, err = p.CheckHealth(t.Context(), &backend.CheckHealthRequest{})
 		require.NoError(t, err)
 		require.True(t, checkHealthCalled)
 
-		err = p.CallResource(context.Background(), &backend.CallResourceRequest{}, nil)
+		err = p.CallResource(t.Context(), &backend.CallResourceRequest{}, nil)
 		require.NoError(t, err)
 		require.True(t, callResourceCalled)
 	})

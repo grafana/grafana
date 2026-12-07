@@ -353,7 +353,7 @@ func TestService_GetForProvider(t *testing.T) {
 				tc.setup(env)
 			}
 
-			actual, err := env.service.GetForProvider(context.Background(), tc.provider)
+			actual, err := env.service.GetForProvider(t.Context(), tc.provider)
 
 			if tc.wantErr {
 				require.Error(t, err)
@@ -481,7 +481,7 @@ func TestService_GetForProvider_StorageReadMode(t *testing.T) {
 				tc.setup(env)
 			}
 
-			actual, err := env.service.GetForProvider(context.Background(), "github")
+			actual, err := env.service.GetForProvider(t.Context(), "github")
 
 			require.NoError(t, err)
 			require.Equal(t, tc.want, actual)
@@ -597,7 +597,7 @@ func TestService_GetForProviderFromCache(t *testing.T) {
 				tc.setup(env)
 			}
 
-			actual, err := env.service.GetForProviderFromCache(context.Background(), tc.provider)
+			actual, err := env.service.GetForProviderFromCache(t.Context(), tc.provider)
 
 			if tc.wantErr {
 				require.Error(t, err)
@@ -638,10 +638,10 @@ func TestService_GetForProviderFromCache(t *testing.T) {
 		env.secrets.On("Decrypt", mock.Anything, []byte("client_secret"), mock.Anything).Return([]byte("decrypted-client-secret"), nil).Once()
 		env.secrets.On("Decrypt", mock.Anything, []byte("other_secret"), mock.Anything).Return([]byte("decrypted-other-secret"), nil).Once()
 
-		_, err := env.service.List(context.Background())
+		_, err := env.service.List(t.Context())
 		require.NoError(t, err)
 
-		actual, err := env.service.GetForProviderFromCache(context.Background(), "github")
+		actual, err := env.service.GetForProviderFromCache(t.Context(), "github")
 		require.NoError(t, err)
 		require.Equal(t, "github", actual.Provider)
 		require.Equal(t, map[string]any{
@@ -651,7 +651,7 @@ func TestService_GetForProviderFromCache(t *testing.T) {
 		}, actual.Settings)
 		require.Equal(t, env.store.ExpectedSSOSettings[0].Source, actual.Source)
 
-		actual, err = env.service.GetForProviderFromCache(context.Background(), "okta")
+		actual, err = env.service.GetForProviderFromCache(t.Context(), "okta")
 		require.NoError(t, err)
 		require.Equal(t, "okta", actual.Provider)
 		require.Equal(t, map[string]any{
@@ -738,12 +738,12 @@ func TestService_GetForProviderFromCache(t *testing.T) {
 				}, nil
 			}
 
-			err := env.service.Upsert(context.Background(), &settings, &user.SignedInUser{})
+			err := env.service.Upsert(t.Context(), &settings, &user.SignedInUser{})
 			require.NoError(t, err)
 
 			wg.Wait()
 
-			actual, err := env.service.GetForProviderFromCache(context.Background(), tc.provider)
+			actual, err := env.service.GetForProviderFromCache(t.Context(), tc.provider)
 			require.NoError(t, err)
 			require.Equal(t, tc.provider, actual.Provider)
 			require.Equal(t, map[string]any{
@@ -906,7 +906,7 @@ func TestService_GetForProviderWithRedactedSecrets(t *testing.T) {
 				tc.setup(env)
 			}
 
-			actual, err := env.service.GetForProviderWithRedactedSecrets(context.Background(), tc.provider)
+			actual, err := env.service.GetForProviderWithRedactedSecrets(t.Context(), tc.provider)
 
 			if tc.wantErr {
 				require.Error(t, err)
@@ -1061,7 +1061,7 @@ func TestService_List(t *testing.T) {
 				tc.setup(env)
 			}
 
-			actual, err := env.service.List(context.Background())
+			actual, err := env.service.List(t.Context())
 
 			if tc.wantErr {
 				require.Error(t, err)
@@ -1099,7 +1099,7 @@ func TestService_ListStored(t *testing.T) {
 	env.secrets.On("Decrypt", mock.Anything, []byte("client_secret"), mock.Anything).Return([]byte("decrypted-client-secret"), nil).Once()
 	env.secrets.On("Decrypt", mock.Anything, []byte("other_secret"), mock.Anything).Return([]byte("decrypted-other-secret"), nil).Once()
 
-	actual, err := env.service.ListStored(context.Background())
+	actual, err := env.service.ListStored(t.Context())
 
 	require.NoError(t, err)
 	// Only the stored providers, decrypted, with no system defaults merged in.
@@ -1421,7 +1421,7 @@ func TestService_ListWithRedactedSecrets(t *testing.T) {
 				tc.setup(env)
 			}
 
-			actual, err := env.service.ListWithRedactedSecrets(context.Background())
+			actual, err := env.service.ListWithRedactedSecrets(t.Context())
 
 			if tc.wantErr {
 				require.Error(t, err)
@@ -1490,7 +1490,7 @@ func TestService_Upsert(t *testing.T) {
 				},
 			}, nil
 		}
-		err := env.service.Upsert(context.Background(), &settings, &user.SignedInUser{})
+		err := env.service.Upsert(t.Context(), &settings, &user.SignedInUser{})
 		require.NoError(t, err)
 
 		// Wait for the goroutine first to assert the Reload call
@@ -1561,7 +1561,7 @@ func TestService_Upsert(t *testing.T) {
 			return nil
 		}
 
-		err := env.service.Upsert(context.Background(), &settings, &user.SignedInUser{})
+		err := env.service.Upsert(t.Context(), &settings, &user.SignedInUser{})
 		require.NoError(t, err)
 
 		// Wait for the goroutine first to assert the Reload call
@@ -1589,7 +1589,7 @@ func TestService_Upsert(t *testing.T) {
 		reloadable := ssosettingstests.NewMockReloadable(t)
 		env.reloadables[provider] = reloadable
 
-		err := env.service.Upsert(context.Background(), settings, &user.SignedInUser{})
+		err := env.service.Upsert(t.Context(), settings, &user.SignedInUser{})
 		require.Error(t, err)
 	})
 
@@ -1613,7 +1613,7 @@ func TestService_Upsert(t *testing.T) {
 		// the reloadable is available for other provider
 		env.reloadables["github"] = reloadable
 
-		err := env.service.Upsert(context.Background(), settings, &user.SignedInUser{})
+		err := env.service.Upsert(t.Context(), settings, &user.SignedInUser{})
 		require.Error(t, err)
 	})
 
@@ -1637,7 +1637,7 @@ func TestService_Upsert(t *testing.T) {
 		reloadable.On("Validate", mock.Anything, settings, mock.Anything, mock.Anything).Return(errors.New("validation failed"))
 		env.reloadables[provider] = reloadable
 
-		err := env.service.Upsert(context.Background(), &settings, &user.SignedInUser{})
+		err := env.service.Upsert(t.Context(), &settings, &user.SignedInUser{})
 		require.Error(t, err)
 	})
 
@@ -1658,7 +1658,7 @@ func TestService_Upsert(t *testing.T) {
 
 		env.fallbackStrategy.ExpectedIsMatch = false
 
-		err := env.service.Upsert(context.Background(), settings, &user.SignedInUser{})
+		err := env.service.Upsert(t.Context(), settings, &user.SignedInUser{})
 		require.Error(t, err)
 	})
 
@@ -1681,7 +1681,7 @@ func TestService_Upsert(t *testing.T) {
 		reloadable := ssosettingstests.NewMockReloadable(t)
 		env.reloadables[provider] = reloadable
 
-		err := env.service.Upsert(context.Background(), &settings, &user.SignedInUser{})
+		err := env.service.Upsert(t.Context(), &settings, &user.SignedInUser{})
 		require.Error(t, err)
 	})
 
@@ -1706,7 +1706,7 @@ func TestService_Upsert(t *testing.T) {
 		env.reloadables[provider] = reloadable
 		env.secrets.On("Encrypt", mock.Anything, []byte(settings.Settings["client_secret"].(string)), mock.Anything).Return(nil, errors.New("encryption failed")).Once()
 
-		err := env.service.Upsert(context.Background(), &settings, &user.SignedInUser{})
+		err := env.service.Upsert(t.Context(), &settings, &user.SignedInUser{})
 		require.Error(t, err)
 	})
 
@@ -1745,7 +1745,7 @@ func TestService_Upsert(t *testing.T) {
 		env.secrets.On("Decrypt", mock.Anything, []byte("current-client-secret"), mock.Anything).Return([]byte("encrypted-client-secret"), nil).Once()
 		env.secrets.On("Encrypt", mock.Anything, []byte("encrypted-client-secret"), mock.Anything).Return([]byte("current-client-secret"), nil).Once()
 
-		err := env.service.Upsert(context.Background(), &settings, &user.SignedInUser{})
+		err := env.service.Upsert(t.Context(), &settings, &user.SignedInUser{})
 		require.NoError(t, err)
 
 		expected.Settings["client_secret"] = base64.RawStdEncoding.EncodeToString([]byte("current-client-secret"))
@@ -1794,7 +1794,7 @@ func TestService_Upsert(t *testing.T) {
 		env.secrets.On("Encrypt", mock.Anything, []byte("current-private-key"), mock.Anything).Return([]byte("encrypted-current-private-key"), nil).Once()
 		env.secrets.On("Encrypt", mock.Anything, []byte("new-certificate"), mock.Anything).Return([]byte("encrypted-new-certificate"), nil).Once()
 
-		err := env.service.Upsert(context.Background(), &settings, &user.SignedInUser{})
+		err := env.service.Upsert(t.Context(), &settings, &user.SignedInUser{})
 		require.NoError(t, err)
 
 		expected.Settings["client_secret"] = base64.RawStdEncoding.EncodeToString([]byte("encrypted-current-client-secret"))
@@ -1831,7 +1831,7 @@ func TestService_Upsert(t *testing.T) {
 			return errors.New("failed to upsert settings")
 		}
 
-		err := env.service.Upsert(context.Background(), &settings, &user.SignedInUser{})
+		err := env.service.Upsert(t.Context(), &settings, &user.SignedInUser{})
 		require.Error(t, err)
 	})
 
@@ -1857,7 +1857,7 @@ func TestService_Upsert(t *testing.T) {
 		env.reloadables[provider] = reloadable
 		env.secrets.On("Encrypt", mock.Anything, []byte(settings.Settings["client_secret"].(string)), mock.Anything).Return([]byte("encrypted-client-secret"), nil).Once()
 
-		err := env.service.Upsert(context.Background(), &settings, &user.SignedInUser{})
+		err := env.service.Upsert(t.Context(), &settings, &user.SignedInUser{})
 		require.NoError(t, err)
 
 		settings.Settings["client_secret"] = base64.RawStdEncoding.EncodeToString([]byte("encrypted-client-secret"))
@@ -1916,13 +1916,75 @@ func TestService_Patch(t *testing.T) {
 			return nil
 		}
 
-		err := env.service.Patch(context.Background(), provider, patchData, &user.SignedInUser{})
+		err := env.service.Patch(t.Context(), provider, patchData, &user.SignedInUser{})
 		require.NoError(t, err)
 
 		wg.Wait()
 
 		require.Equal(t, true, env.store.ActualSSOSettings.Settings["enabled"])
 		require.Equal(t, "stored-client-id", env.store.ActualSSOSettings.Settings["client_id"])
+	})
+
+	t.Run("converts camelCase keys to snake_case", func(t *testing.T) {
+		t.Parallel()
+
+		env := setupTestEnv(t, false, false, false)
+
+		provider := social.GenericOAuthProviderName
+		patchData := map[string]any{
+			"orgMapping":       "org-a:OrganizationA:Admin",
+			"orgAttributePath": "grafana_orgs",
+		}
+
+		reloadable := ssosettingstests.NewMockReloadable(t)
+		reloadable.On("Validate", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+		var wg sync.WaitGroup
+		wg.Add(1)
+		reloadable.On("Reload", mock.Anything, mock.Anything).Run(func(mock.Arguments) { wg.Done() }).Return(nil).Once()
+		env.reloadables[provider] = reloadable
+
+		env.store.GetFn = func(ctx context.Context, provider string) (*models.SSOSettings, error) {
+			return &models.SSOSettings{
+				ID:       "someid",
+				Provider: provider,
+				Settings: map[string]any{
+					"org_mapping":        "",
+					"org_attribute_path": "old",
+				},
+			}, nil
+		}
+		env.store.UpsertFn = func(ctx context.Context, settings *models.SSOSettings) error {
+			env.store.ActualSSOSettings = *settings
+			return nil
+		}
+
+		err := env.service.Patch(t.Context(), provider, patchData, &user.SignedInUser{})
+		require.NoError(t, err)
+		wg.Wait()
+
+		require.Equal(t, map[string]any{
+			"org_mapping":        "org-a:OrganizationA:Admin",
+			"org_attribute_path": "grafana_orgs",
+		}, env.store.ActualSSOSettings.Settings)
+	})
+
+	t.Run("returns error if keys collide after conversion", func(t *testing.T) {
+		t.Parallel()
+
+		env := setupTestEnv(t, false, false, false)
+
+		provider := social.GenericOAuthProviderName
+		env.reloadables[provider] = ssosettingstests.NewMockReloadable(t)
+		env.store.GetFn = func(ctx context.Context, provider string) (*models.SSOSettings, error) {
+			return &models.SSOSettings{Provider: provider, Settings: map[string]any{}}, nil
+		}
+
+		err := env.service.Patch(t.Context(), provider, map[string]any{
+			"orgMapping":  "a",
+			"org_mapping": "b",
+		}, &user.SignedInUser{})
+		require.Error(t, err)
+		require.True(t, ssosettings.ErrInvalidSettings.Is(err))
 	})
 
 	t.Run("returns error if provider is not configurable", func(t *testing.T) {
@@ -1935,7 +1997,7 @@ func TestService_Patch(t *testing.T) {
 			"enabled": true,
 		}
 
-		err := env.service.Patch(context.Background(), provider, patchData, &user.SignedInUser{})
+		err := env.service.Patch(t.Context(), provider, patchData, &user.SignedInUser{})
 		require.ErrorIs(t, err, ssosettings.ErrNotConfigurable)
 	})
 
@@ -1952,7 +2014,7 @@ func TestService_Patch(t *testing.T) {
 		reloadable := ssosettingstests.NewMockReloadable(t)
 		env.reloadables["github"] = reloadable
 
-		err := env.service.Patch(context.Background(), provider, patchData, &user.SignedInUser{})
+		err := env.service.Patch(t.Context(), provider, patchData, &user.SignedInUser{})
 		require.Error(t, err)
 		require.True(t, ssosettings.ErrInvalidProvider.Is(err))
 	})
@@ -1982,7 +2044,7 @@ func TestService_Patch(t *testing.T) {
 			}, nil
 		}
 
-		err := env.service.Patch(context.Background(), provider, patchData, &user.SignedInUser{})
+		err := env.service.Patch(t.Context(), provider, patchData, &user.SignedInUser{})
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "validation failed")
 	})
@@ -2004,7 +2066,7 @@ func TestService_Patch(t *testing.T) {
 			return nil, errors.New("database error")
 		}
 
-		err := env.service.Patch(context.Background(), provider, patchData, &user.SignedInUser{})
+		err := env.service.Patch(t.Context(), provider, patchData, &user.SignedInUser{})
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "database error")
 	})
@@ -2039,7 +2101,7 @@ func TestService_Patch(t *testing.T) {
 			return errors.New("upsert failed")
 		}
 
-		err := env.service.Patch(context.Background(), provider, patchData, &user.SignedInUser{})
+		err := env.service.Patch(t.Context(), provider, patchData, &user.SignedInUser{})
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "upsert failed")
 	})
@@ -2084,7 +2146,7 @@ func TestService_Patch(t *testing.T) {
 			return nil
 		}
 
-		err := env.service.Patch(context.Background(), provider, patchData, &user.SignedInUser{})
+		err := env.service.Patch(t.Context(), provider, patchData, &user.SignedInUser{})
 		require.NoError(t, err)
 
 		wg.Wait()
@@ -2134,7 +2196,7 @@ func TestService_Patch(t *testing.T) {
 			return nil
 		}
 
-		err := env.service.Patch(context.Background(), provider, patchData, &user.SignedInUser{})
+		err := env.service.Patch(t.Context(), provider, patchData, &user.SignedInUser{})
 		require.NoError(t, err)
 
 		wg.Wait()
@@ -2178,7 +2240,7 @@ func TestService_Delete(t *testing.T) {
 				})
 		})).Return(nil).Once()
 
-		err := env.service.Delete(context.Background(), provider)
+		err := env.service.Delete(t.Context(), provider)
 		require.NoError(t, err)
 
 		// wait for the goroutine first to assert the Reload call
@@ -2195,7 +2257,7 @@ func TestService_Delete(t *testing.T) {
 		env.reloadables[provider] = reloadable
 		env.store.ExpectedError = ssosettings.ErrNotFound
 
-		err := env.service.Delete(context.Background(), provider)
+		err := env.service.Delete(t.Context(), provider)
 		require.Error(t, err)
 
 		require.ErrorIs(t, err, ssosettings.ErrNotFound)
@@ -2210,7 +2272,7 @@ func TestService_Delete(t *testing.T) {
 		provider := social.GrafanaComProviderName
 		env.store.ExpectedError = nil
 
-		err := env.service.Delete(context.Background(), provider)
+		err := env.service.Delete(t.Context(), provider)
 		require.ErrorIs(t, err, ssosettings.ErrNotConfigurable)
 	})
 
@@ -2222,7 +2284,7 @@ func TestService_Delete(t *testing.T) {
 		provider := social.AzureADProviderName
 		env.store.ExpectedError = errors.New("delete sso settings failed")
 
-		err := env.service.Delete(context.Background(), provider)
+		err := env.service.Delete(t.Context(), provider)
 		require.Error(t, err)
 		require.NotErrorIs(t, err, ssosettings.ErrNotFound)
 	})
@@ -2240,7 +2302,7 @@ func TestService_Delete(t *testing.T) {
 			return nil, errors.New("failed to get sso settings")
 		}
 
-		err := env.service.Delete(context.Background(), provider)
+		err := env.service.Delete(t.Context(), provider)
 
 		require.NoError(t, err)
 	})
@@ -2272,7 +2334,7 @@ func TestService_Delete(t *testing.T) {
 		})).Return(nil).Once()
 		env.reloadables[provider] = reloadable
 
-		err := env.service.Delete(context.Background(), provider)
+		err := env.service.Delete(t.Context(), provider)
 		require.NoError(t, err)
 		wg.Wait()
 	})
@@ -2356,7 +2418,7 @@ func TestService_DoReload(t *testing.T) {
 			env.reloadables[settings.Provider] = reloadable
 		}
 
-		env.service.doReload(context.Background())
+		env.service.doReload(t.Context())
 	})
 
 	t.Run("successfully reload settings when some providers have empty settings", func(t *testing.T) {
@@ -2386,7 +2448,7 @@ func TestService_DoReload(t *testing.T) {
 		// registers a provider with empty settings
 		env.reloadables["github"] = nil
 
-		env.service.doReload(context.Background())
+		env.service.doReload(t.Context())
 	})
 
 	t.Run("failed fetching the SSO settings", func(t *testing.T) {
@@ -2401,7 +2463,7 @@ func TestService_DoReload(t *testing.T) {
 		reloadable := ssosettingstests.NewMockReloadable(t)
 		env.reloadables[provider] = reloadable
 
-		env.service.doReload(context.Background())
+		env.service.doReload(t.Context())
 	})
 }
 
@@ -2527,7 +2589,7 @@ func TestService_decryptSecrets(t *testing.T) {
 				tc.setup(env)
 			}
 
-			actual, err := env.service.decryptSecrets(context.Background(), tc.settings)
+			actual, err := env.service.decryptSecrets(t.Context(), tc.settings)
 
 			if tc.wantErr {
 				require.Error(t, err)
