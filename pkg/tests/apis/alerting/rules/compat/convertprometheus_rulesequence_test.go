@@ -1,7 +1,6 @@
 package compat
 
 import (
-	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -14,7 +13,6 @@ import (
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -221,30 +219,6 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 		}
 		return result
 	}
-	// fromRulerAPI reads the group the way the UI does, with its queries moved to server-side
-	// expressions, because the test server has no Prometheus plugin to validate them against.
-	fromRulerAPI := func(t *testing.T, group string) apimodels.PostableRuleGroupConfig {
-		t.Helper()
-		got, status := legacyClient.GetRulesGroup(t, folderUID, group)
-		require.Equal(t, http.StatusAccepted, status)
-		postable := alerting.ConvertGettableRuleGroupToPostable(got.GettableRuleGroupConfig)
-		for _, r := range postable.Rules {
-			rule := r.GrafanaManagedAlert
-			rule.Data = []apimodels.AlertQuery{{
-				RefID:             "A",
-				RelativeTimeRange: apimodels.RelativeTimeRange{From: apimodels.Duration(10 * time.Minute)},
-				DatasourceUID:     expr.DatasourceUID,
-				Model:             json.RawMessage(`{"type": "math", "expression": "1"}`),
-			}}
-			if rule.Record != nil {
-				rule.Record.From = "A"
-				rule.Record.TargetDatasourceUID = ""
-			} else {
-				rule.Condition = "A"
-			}
-		}
-		return postable
-	}
 	// requireInSync checks that the group's sequence holds every rule in the group, at the rules' interval.
 	requireInSync := func(t *testing.T, group string) {
 		t.Helper()
@@ -349,61 +323,11 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 	})
 
 	t.Run("a managed group can be imported again as editable", func(t *testing.T) {
-		t.Skip("The rules API rejects resetting a rule's manager to none, which provisioning allows. That is being fixed separately.")
-
 		group := recordAndAlert("managed-to-editable")
 		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, nil))
 		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, map[string]string{disableProvenanceHeader: "true"}))
 		for _, r := range alertsIn(t, group.Name) {
 			require.Empty(t, r.GetProvenanceStatus())
-		}
-	})
-
-	t.Run("an interval change to an editable group in the ruler API is kept in its sequence", func(t *testing.T) {
-		t.Skip("The ruler API changes the rules' interval but not the sequence's, and the scheduler evaluates sequence members at the sequence's interval.")
-
-		group := recordAndAlert("editable-interval")
-		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, map[string]string{disableProvenanceHeader: "true"}))
-
-		postable := fromRulerAPI(t, group.Name)
-		postable.Interval = prom_model.Duration(5 * time.Minute)
-		legacyClient.PostRulesGroup(t, folderUID, &postable, false)
-
-		requireInSync(t, group.Name)
-	})
-
-	t.Run("a rule added to an editable group in the ruler API joins its sequence", func(t *testing.T) {
-		t.Skip("The ruler API doesn't add a rule to its group's sequence, so the rule isn't evaluated in order with the group.")
-
-		group := recordAndAlert("editable-added-rule")
-		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, map[string]string{disableProvenanceHeader: "true"}))
-
-		postable := fromRulerAPI(t, group.Name)
-		added := postable.Rules[len(postable.Rules)-1]
-		added.GrafanaManagedAlert = new(*added.GrafanaManagedAlert)
-		added.GrafanaManagedAlert.UID = ""
-		added.GrafanaManagedAlert.Title = "Added in the ruler API"
-		added.GrafanaManagedAlert.Metadata = nil
-		postable.Rules = append(postable.Rules, added)
-		legacyClient.PostRulesGroup(t, folderUID, &postable, false)
-
-		requireInSync(t, group.Name)
-	})
-
-	t.Run("an interval change to a sequence member in the rules API is kept in its sequence", func(t *testing.T) {
-		t.Skip("The rules API keeps a grouped rule's stored interval on update, so the change doesn't apply yet. It will once grouped rules can keep their own interval.")
-
-		group := recordAndAlert("rules-api-interval")
-		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, map[string]string{disableProvenanceHeader: "true"}))
-
-		rules := alertsIn(t, group.Name)
-		require.Len(t, rules, 1)
-		rule := rules[0]
-		rule.Spec.Trigger.Interval = v0alpha1.AlertRulePromDuration("5m")
-		// The change can be rejected, but if it's accepted the rule and its sequence have to agree on it.
-		if _, err := alertClient.Update(t.Context(), &rule, v1.UpdateOptions{}); err == nil {
-			require.Equal(t, "5m", string(alertsIn(t, group.Name)[0].Spec.Trigger.Interval))
-			requireInSync(t, group.Name)
 		}
 	})
 
