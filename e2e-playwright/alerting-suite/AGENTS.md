@@ -23,8 +23,9 @@ tests (not just files) across workers. The implications:
 
 ## Unique resource names
 
-When the test creates server-side resources (folders, groups, rules), the name needs
-to be unique **per invocation** — not per test definition.
+When the test creates server-side resources (groups, rules), the name needs
+to be unique **per invocation** — not per test definition. The `workerFolder` fixture
+generates its own suffix per worker.
 
 - Use `crypto.randomUUID().slice(0, 8)` (or similar) generated inside `beforeEach`.
   Each run produces a fresh name; parallel workers can't collide; orphans from a
@@ -35,19 +36,22 @@ to be unique **per invocation** — not per test definition.
 - Do **not** add pre-create cleanup loops to compensate for stable names. That's a
   workaround for using the wrong identifier.
 
-## Cleanup via cascade
+## Cleanup
 
-Each test owns one folder, created in `beforeEach`. Everything the test seeds lives
-inside that folder. The `afterEach` deletes the folder with
-`?forceDeleteRules=true`, which cascade-deletes all rule groups, rules, and seeded
-data within.
+Each worker has one folder, created by the `workerFolder` fixture and reused by every
+test that worker runs. Tests get it as `folder`. One folder write per worker keeps the
+SQLite write contention down, which is why there is no folder per test.
 
-- Don't add per-resource cleanup hooks when the parent folder cascade covers it.
+- Each test removes what it creates. `alertRules` tracks every group and rule and
+  deletes them in reverse order at test end: `seedGroup` and `seedRule` track
+  their own, and `trackRule(uid)` covers rules created through the UI.
+- Deleting the worker folder after the worker's last test is a backstop. It first
+  tries a plain delete, then retries with `?forceDeleteRules=true`, which cascade-deletes
+  anything a test left behind.
+- Don't rely on the folder cascade to clean up after a test. Track the resource.
 - The k8s `alertrule` API stores the folder reference under
-  `metadata.annotations['grafana.app/folder']` — those rules are also caught by
-  the folder cascade.
-- One DELETE call per test is faster and partial-failure-safe vs. per-group
-  cleanup.
+  `metadata.annotations['grafana.app/folder']`, and `seedRule` sets it to the worker
+  folder.
 
 ## Realistic test data
 
