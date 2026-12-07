@@ -1,9 +1,10 @@
 package folder
 
 import (
-	"os"
+	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -20,9 +21,8 @@ func TestIntegrationFolderCascadeRecoversAfterRestart(t *testing.T) {
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite, the restart reuses the database file")
 	}
-	dbDir, err := os.MkdirTemp(restartDBDir, "")
-	require.NoError(t, err)
-	t.Setenv("SQLITE_TEST_DB", filepath.Join(dbDir, "cascade-restart.db"))
+	// A name per run, so a repeated run does not start on the previous one's data.
+	t.Setenv("SQLITE_TEST_DB", filepath.Join(restartDBDir, fmt.Sprintf("cascade-restart-%d.db", time.Now().UnixNano())))
 
 	opts := testinfra.GrafanaOpts{
 		AppModeProduction:    true,
