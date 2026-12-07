@@ -192,6 +192,25 @@ func (d *faultyContents) DeleteInFolder(ctx context.Context, namespace, folderUI
 	return d.FolderContentsDeleter.DeleteInFolder(ctx, namespace, folderUID, user)
 }
 
+// firstUpdateOnly forwards each folder's first update and drops the rest, so a retry after a failure
+// has to come from the controller and not from the event its own status write causes.
+type firstUpdateOnly struct {
+	cache.ResourceEventHandler
+	mu   sync.Mutex
+	seen map[string]bool
+}
+
+func (h *firstUpdateOnly) OnUpdate(old, obj any) {
+	key, _ := cache.MetaNamespaceKeyFunc(obj)
+	h.mu.Lock()
+	first := !h.seen[key]
+	h.seen[key] = true
+	h.mu.Unlock()
+	if first {
+		h.ResourceEventHandler.OnUpdate(old, obj)
+	}
+}
+
 // reportsFailure reports whether f's cascade status is Failed with msg among its errors and remaining children left.
 func reportsFailure(f *folders.Folder, msg string, remaining int64) bool {
 	if f == nil || f.Status.CascadeDelete == nil {
@@ -387,6 +406,8 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 
 	// ruleContents replaces what deletes alert rules, to inject a failure; nil uses the real cleaner.
 	var ruleContents cascadedelete.FolderContentsDeleter
+	// firstUpdates delivers only a folder's first update to the controller, so its retries are its own.
+	var firstUpdates bool
 
 	// startController runs a controller fed by folder events until the test ends, and returns the writer
 	// that records the statuses it writes.
@@ -413,6 +434,10 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			BatchSize: 2,
 		}
 		ctrl := cascadedelete.NewController(clients, r, nil)
+		events := ctrl.Handler()
+		if firstUpdates {
+			events = &firstUpdateOnly{ResourceEventHandler: events, seen: map[string]bool{}}
+		}
 
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
@@ -424,7 +449,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		synced := make(chan struct{})
 		go func() {
 			defer close(feedDone)
-			feedEvents(ctx, svc.Resource(folderGVR).Namespace(ns), ctrl.Handler(), synced)
+			feedEvents(ctx, svc.Resource(folderGVR).Namespace(ns), events, synced)
 		}()
 		t.Cleanup(func() {
 			cancel()
@@ -634,7 +659,8 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		faulty := &faultyContents{FolderContentsDeleter: cleaner.NewUncheckedContentsCleaner(ruleStore)}
 		faulty.failing.Store(true)
 		ruleContents = faulty
-		t.Cleanup(func() { ruleContents = nil })
+		firstUpdates = true
+		t.Cleanup(func() { ruleContents, firstUpdates = nil, false })
 		startController(t, nil)
 		deleteForced(e, "e2e-rule-fail")
 
@@ -643,7 +669,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		}, 30*time.Second, 50*time.Millisecond, "the rule failure was not reported in status.cascadeDelete")
 		require.Len(t, rulesIn(t, "e2e-rule-fail"), 1, "the rule must stay while the delete fails")
 
-		// The controller retries with backoff on its own; no new event is needed to finish.
+		// The status writes above are not delivered as events, so finishing takes the controller's own retry.
 		faulty.failing.Store(false)
 		poll(t, func() bool { return e.getFolder("e2e-rule-fail") == nil })
 		require.Empty(t, rulesIn(t, "e2e-rule-fail"))
