@@ -157,7 +157,7 @@ describe('shared ECharts', () => {
   });
 
   it('defers factories until import and resolves concurrent imports once', async () => {
-    const factories = Object.fromEntries(paths.map((path) => [path, jest.fn(sharedDependenciesMap[path])]));
+    const factories = Object.fromEntries(paths.map((path) => [path, jest.fn(() => sharedDependenciesMap[path]())]));
     const imports = buildImportMap(factories);
     expect(imports).toEqual({
       'echarts/core': 'package:echarts/core',
