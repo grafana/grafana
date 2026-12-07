@@ -13,6 +13,7 @@ import (
 	authlibtypes "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apiserver/pkg/endpoints/request"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
@@ -91,7 +92,9 @@ func serveCustomAPI(t *testing.T, backend Backend, user identity.Requester, meth
 	}
 	req := httptest.NewRequest(method, path, bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")
-	req = req.WithContext(identity.WithRequester(req.Context(), user))
+	info, err := utils.NewRequestInfo(req)
+	require.NoError(t, err)
+	req = req.WithContext(request.WithRequestInfo(identity.WithRequester(req.Context(), user), info))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
@@ -149,7 +152,7 @@ func TestCustomAPIsStorageIsTheSameStandaloneAndMiddleware(t *testing.T) {
 			require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 			rec = serveCustomAPI(t, writerMode.definitions(t), admin, http.MethodPost, definitions+"customkinds", map[string]any{
 				"apiVersion": customv0alpha1.GroupVersion.String(), "kind": "CustomKind",
-				"metadata": map[string]any{"name": manifests.KindName("widgets", "inventory")},
+				"metadata": map[string]any{"name": manifests.KindName("inventory", "widgets")},
 				"spec": map[string]any{
 					"api": "inventory", "kind": "Widget", "resource": "widgets",
 					"versions": []any{map[string]any{
@@ -189,7 +192,7 @@ func TestCustomAPIsStorageIsTheSameStandaloneAndMiddleware(t *testing.T) {
 			// Verify deletes through the reader use the same storage too.
 			rec = serveCustomAPI(t, reader, editor, http.MethodDelete, widgets+"/first", nil)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			for _, path := range []string{definitions + "customkinds/" + manifests.KindName("widgets", "inventory"), definitions + "customapis/inventory"} {
+			for _, path := range []string{definitions + "customkinds/" + manifests.KindName("inventory", "widgets"), definitions + "customapis/inventory"} {
 				rec = serveCustomAPI(t, readerMode.definitions(t), admin, http.MethodDelete, path, nil)
 				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			}

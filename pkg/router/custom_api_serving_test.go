@@ -654,3 +654,107 @@ func TestCustomAPIsServedByTheStandaloneRouter(t *testing.T) {
 	require.Contains(t, names, nsGroup, "listed for callers in its namespace")
 	require.Contains(t, names, "stack.grafana.app", "the stack's groups are kept")
 }
+
+// A load that hangs holds its slot. A request queued behind it must give up
+// after LoadTimeout, and the backend it was loading must not be remembered as
+// failed, since its load never started.
+func TestCustomAPIHandlersGiveUpWaitingForASlot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newNSFixture(t, CustomAPILimits{MaxConcurrentLoads: 1, LoadTimeout: time.Minute})
+		busy := newNSBackend("busy.stacks-1"+nsGroupSuffix, "b1")
+		busy.gate = make(chan struct{})
+		f.apis.set("stacks-1", f.backend, busy)
+		handlers := f.router.customAPIHandlers
+
+		go func() { _, _ = handlers.get(t.Context(), busy) }()
+		synctest.Wait()
+
+		waiting := make(chan error)
+		go func() {
+			_, err := handlers.get(t.Context(), f.backend)
+			waiting <- err
+		}()
+		synctest.Wait()
+		time.Sleep(time.Minute)
+		require.ErrorIs(t, <-waiting, errLoadFailed)
+		require.Zero(t, f.backend.loads.Load(), "the load never started")
+
+		close(busy.gate)
+		synctest.Wait()
+		_, err := handlers.get(t.Context(), f.backend)
+		require.NoError(t, err, "the timeout was not remembered as a failure of the backend")
+	})
+}
+
+// ctxTimingBackend records how long its build had left when it started.
+type ctxTimingBackend struct {
+	*nsBackend
+	remaining chan time.Duration
+}
+
+func (b *ctxTimingBackend) Load(ctx context.Context) (http.Handler, error) {
+	deadline, _ := ctx.Deadline()
+	b.remaining <- time.Until(deadline)
+	return b.nsBackend.Load(ctx)
+}
+
+// The time a load spent waiting for a slot must not come out of its build's
+// time, or a build that waited long would fail on a window the queue used up,
+// and that failure would be remembered for its backend.
+func TestCustomAPIHandlersBuildGetsTheWholeTimeoutAfterWaiting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const timeout = time.Minute
+		f := newNSFixture(t, CustomAPILimits{MaxConcurrentLoads: 1, LoadTimeout: timeout})
+		busy := newNSBackend("busy.stacks-1"+nsGroupSuffix, "b1")
+		busy.gate = make(chan struct{})
+		queued := &ctxTimingBackend{nsBackend: f.backend, remaining: make(chan time.Duration, 1)}
+		f.apis.set("stacks-1", queued, busy)
+		handlers := f.router.customAPIHandlers
+
+		go func() { _, _ = handlers.get(t.Context(), busy) }()
+		synctest.Wait()
+		done := make(chan error)
+		go func() {
+			_, err := handlers.get(t.Context(), queued)
+			done <- err
+		}()
+		synctest.Wait()
+
+		time.Sleep(timeout - time.Second) // nearly all of the wait
+		close(busy.gate)
+		require.NoError(t, <-done)
+		require.Equal(t, timeout, <-queued.remaining, "the build starts with a full timeout")
+	})
+}
+
+// shiftingCustomAPIs answers the first read of a namespace with its backends
+// and every later one with others, as a source does when it refreshes between
+// two reads of one request.
+type shiftingCustomAPIs struct {
+	*fakeCustomAPIs
+	others []Backend
+	reads  atomic.Int64
+}
+
+func (s *shiftingCustomAPIs) Backends(ctx context.Context, namespace string) ([]Backend, error) {
+	if s.reads.Add(1) > 1 {
+		return s.others, nil
+	}
+	return s.fakeCustomAPIs.Backends(ctx, namespace)
+}
+
+// The agents index is built into the entry for the groups the caller saw. It
+// must describe those groups, not the ones a second read of the source
+// returns, or the entry would keep an index of other groups until its key
+// changed.
+func TestAgentsIndexDescribesTheGroupsItsEntryIsKeyedBy(t *testing.T) {
+	f := newNSFixture(t, CustomAPILimits{})
+	other := newNSBackend("other.stacks-1"+nsGroupSuffix, "k2")
+	f.router.customAPIs = &shiftingCustomAPIs{fakeCustomAPIs: f.apis, others: []Backend{other}}
+	require.NoError(t, f.router.SetGroupVisibility(nil, &fakeNamespaceGroups{installed: map[string][]string{}}))
+
+	rec := f.serve(newRequestAs(http.MethodGet, discoveryAgentsMD, userIn1))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), nsGroup)
+	require.NotContains(t, rec.Body.String(), "other.stacks-1")
+}

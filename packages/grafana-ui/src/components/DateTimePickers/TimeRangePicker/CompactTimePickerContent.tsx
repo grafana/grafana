@@ -149,8 +149,12 @@ export function CompactTimePickerContent(props: Props) {
 const getStyles = (theme: GrafanaTheme2) => ({
   container: css({
     width: 300,
+    minHeight: 'min(240px, calc(100dvh - 32px))',
     maxWidth: `calc(100vw - ${theme.spacing(2)})`,
-    maxHeight: `calc(100dvh - ${theme.spacing(4)})`,
+    maxHeight: 'min(500px, calc(100dvh - 32px), var(--time-picker-available-height, 500px))',
+    [theme.breakpoints.down('sm')]: {
+      maxHeight: `calc(100dvh - ${theme.spacing(4)})`,
+    },
     display: 'flex',
     flexDirection: 'column',
     background: theme.colors.background.elevated,

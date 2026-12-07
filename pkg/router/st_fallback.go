@@ -104,9 +104,12 @@ type singleTenantFallback struct {
 	// polledSource polls the default discovery from discoveryHost.
 	polledSource
 
-	cache         *lru.Cache[int64, singleTenantHost]
-	breakerMu     sync.Mutex
-	breakers      *lru.Cache[string, *groupBreaker]
+	cache     *lru.Cache[int64, singleTenantHost]
+	breakerMu sync.Mutex
+	breakers  *lru.Cache[string, *groupBreaker]
+	// breakerGroups counts the group breakers each destination has in the
+	// cache, guarded by breakerMu like the cache.
+	breakerGroups map[string]int
 	lookups       singleflight.Group
 	lookupLimiter *rate.Limiter // nil means lookups are not rate limited
 	resolveHost   func(context.Context, int64) (singleTenantStack, error)
@@ -165,7 +168,15 @@ func newSingleTenantFallback(opts singleTenantFallbackOptions) (*singleTenantFal
 	if opts.breakerCacheSize == 0 {
 		opts.breakerCacheSize = opts.cacheSize
 	}
-	breakers, err := lru.NewWithEvict(opts.breakerCacheSize, func(string, *groupBreaker) { st.evictions[1].Add(1) })
+	breakers, err := lru.NewWithEvict(opts.breakerCacheSize, func(key string, _ *groupBreaker) {
+		st.evictions[1].Add(1)
+		// Always called with breakerMu held, from breakerForDestination.
+		if destination, group, ok := strings.Cut(key, "#"); ok && group != overflowBreakerGroup {
+			if st.breakerGroups[destination]--; st.breakerGroups[destination] <= 0 {
+				delete(st.breakerGroups, destination)
+			}
+		}
+	})
 	if err != nil {
 		return nil, fmt.Errorf("single-tenant breaker cache: %w", err)
 	}
@@ -447,14 +458,40 @@ func checkStackOrigin(resp *http.Response, slug string) error {
 // ST groups span multiple hosts, so their handler isolates breakers by destination and group.
 func (*singleTenantFallback) managesCircuitBreaking() {}
 
+// maxBreakerGroupsPerDestination bounds the group breakers one destination may
+// hold in the cache. A stack serves well under this many groups, but the group
+// comes from the request path, so a caller can ask for any number of made-up
+// ones. Each would take a place in a cache shared by every stack, and could
+// evict another stack's open breaker, which resets it. Past the bound, a
+// destination's other groups share one breaker.
+const maxBreakerGroupsPerDestination = 128
+
+// overflowBreakerGroup is the group part of a destination's shared breaker.
+// "#" can't be in a group name, so no real group can collide with it.
+const overflowBreakerGroup = "#overflow"
+
 func (st *singleTenantFallback) breakerForDestination(host *url.URL, group string) *groupBreaker {
-	key := host.Scheme + "://" + host.Host + "#" + group
+	destination := host.Scheme + "://" + host.Host
 	st.breakerMu.Lock()
 	defer st.breakerMu.Unlock()
+	key := destination + "#" + group
 	if breaker, ok := st.breakers.Get(key); ok {
 		return breaker
 	}
+	if st.breakerGroups[destination] >= maxBreakerGroupsPerDestination {
+		group = overflowBreakerGroup
+		key = destination + "#" + group
+		if breaker, ok := st.breakers.Get(key); ok {
+			return breaker
+		}
+	}
 	breaker := newObservedGroupBreaker(key, st.breakerChanged)
 	st.breakers.Add(key, breaker)
+	if group != overflowBreakerGroup {
+		if st.breakerGroups == nil {
+			st.breakerGroups = map[string]int{}
+		}
+		st.breakerGroups[destination]++
+	}
 	return breaker
 }
