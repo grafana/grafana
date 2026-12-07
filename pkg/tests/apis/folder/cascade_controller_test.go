@@ -664,9 +664,9 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		startController(t, nil)
 		deleteForced(e, "e2e-rule-fail")
 
-		require.Eventually(t, func() bool {
+		poll(t, func() bool {
 			return reportsFailure(e.getFolder("e2e-rule-fail"), "injected rule failure", 1)
-		}, 30*time.Second, 50*time.Millisecond, "the rule failure was not reported in status.cascadeDelete")
+		})
 		require.Len(t, rulesIn(t, "e2e-rule-fail"), 1, "the rule must stay while the delete fails")
 
 		// The status writes above are not delivered as events, so finishing takes the controller's own retry.
