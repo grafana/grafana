@@ -454,10 +454,17 @@ describe('v2 dashboard API', () => {
     });
 
     it('does not add labels when the extension returns none', async () => {
+      registerDraftDashboardExtension({
+        isEnabled: () => false,
+        getCreateLabels,
+        DraftBadge: () => null,
+        SaveAndPublishButton: () => null,
+      });
       getCreateLabels.mockResolvedValueOnce({});
       const api = new K8sDashboardV2API();
       await api.saveDashboard({ dashboard: defaultDashboardV2Spec(), k8s: {} });
 
+      expect(getCreateLabels).toHaveBeenCalledTimes(1);
       expect(mockPost).toHaveBeenCalledTimes(1);
       expect(mockPost.mock.calls[0][1].metadata.labels).toBeUndefined();
     });
