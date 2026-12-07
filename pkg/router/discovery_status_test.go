@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -161,6 +162,27 @@ func TestRouterStatusOpenToAdmin(t *testing.T) {
 	for _, role := range []types.RoleType{types.RoleEditor, types.RoleViewer, types.RoleNone} {
 		require.Equal(t, http.StatusForbidden, status(role), string(role))
 	}
+}
+
+// Pods behind one Service are told apart by the pod each status names.
+func TestRouterStatusReportsPod(t *testing.T) {
+	r := NewGrafanaRouter(staticLoader{}, nil)
+	doc, _ := readStatus(t, r)
+	require.Empty(t, doc.Pod, "outside Kubernetes there is none")
+
+	r.podName = "router-7d9f-abcde"
+	doc, _ = readStatus(t, r)
+	require.Equal(t, "router-7d9f-abcde", doc.Pod)
+}
+
+func TestPodName(t *testing.T) {
+	hostname, _ := os.Hostname()
+
+	t.Setenv("POD_NAME", "router-7d9f-abcde")
+	require.Equal(t, "router-7d9f-abcde", podName())
+
+	t.Setenv("POD_NAME", "")
+	require.Equal(t, hostname, podName(), "Kubernetes sets the hostname to the pod's name")
 }
 
 func TestRouterStatus(t *testing.T) {

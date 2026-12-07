@@ -20,7 +20,7 @@ func customAPI(namespace, name, title string) customv0alpha1.CustomAPI {
 
 func kindDef(namespace, api, kind, resource string) customv0alpha1.CustomKind {
 	return customv0alpha1.CustomKind{
-		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: KindName(resource, api)},
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: KindName(api, resource)},
 		Spec: customv0alpha1.CustomKindSpec{
 			Api:      api,
 			Kind:     kind,
@@ -80,8 +80,8 @@ func TestBuild(t *testing.T) {
 	}
 
 	require.Len(t, errs, 2)
-	assert.ErrorContains(t, errs[0], `stacks-1/orphans.missing: custom API "missing" not found`)
-	assert.ErrorContains(t, errs[1], `stacks-3/strays.inventory: custom API "inventory" not found`)
+	assert.ErrorContains(t, errs[0], `stacks-1/missing.orphans: custom API "missing" not found`)
+	assert.ErrorContains(t, errs[1], `stacks-3/inventory.strays: custom API "inventory" not found`)
 }
 
 func TestBuildSkipsUnservableKinds(t *testing.T) {
@@ -113,7 +113,7 @@ func TestBuildDuplicateKind(t *testing.T) {
 		require.Len(t, got[0].Versions[0].Kinds, 1)
 		assert.Equal(t, "awidgets", got[0].Versions[0].Kinds[0].Resource)
 		require.Len(t, errs, 1)
-		assert.ErrorContains(t, errs[0], `default/widgets.inventory: kind "Widget" is already declared`)
+		assert.ErrorContains(t, errs[0], `default/inventory.widgets: kind "Widget" is already declared`)
 	}
 }
 
@@ -244,6 +244,51 @@ func TestValidateKinds(t *testing.T) {
 			} else {
 				require.ErrorContains(t, err, tc.want)
 			}
+		})
+	}
+}
+
+// A mutating hook is also a validating one: its one review carries the
+// plugin's decision too.
+func TestKindManifestAdmission(t *testing.T) {
+	validate, mutate := customv0alpha1.CustomKindAdmissionHookValidate, customv0alpha1.CustomKindAdmissionHookMutate
+	for name, tc := range map[string]struct {
+		admission *customv0alpha1.CustomKindKindAdmission
+		want      *app.AdmissionCapabilities
+		wantErr   string
+	}{
+		"none":  {admission: nil},
+		"empty": {admission: &customv0alpha1.CustomKindKindAdmission{}},
+		"validate only": {
+			admission: &customv0alpha1.CustomKindKindAdmission{Update: new(validate), Delete: new(validate)},
+			want:      &app.AdmissionCapabilities{Validation: &app.ValidationCapability{Operations: []app.AdmissionOperation{"UPDATE", "DELETE"}}},
+		},
+		"mutate and validate": {
+			admission: &customv0alpha1.CustomKindKindAdmission{Create: new(mutate), Update: new(mutate), Delete: new(validate)},
+			want: &app.AdmissionCapabilities{
+				Validation: &app.ValidationCapability{Operations: []app.AdmissionOperation{"CREATE", "UPDATE", "DELETE"}},
+				Mutation:   &app.MutationCapability{Operations: []app.AdmissionOperation{"CREATE", "UPDATE"}},
+			},
+		},
+		"mutate on delete": {
+			admission: &customv0alpha1.CustomKindKindAdmission{Delete: new(mutate)},
+			wantErr:   "spec.admission.delete can only be validate",
+		},
+		"unknown hook": {
+			admission: &customv0alpha1.CustomKindKindAdmission{Create: new(customv0alpha1.CustomKindAdmissionHook("audit"))},
+			wantErr:   `spec.admission.create must be validate or mutate, not "audit"`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			def := kindDef("stacks-1", "inventory", "Widget", "widgets")
+			def.Spec.Admission = tc.admission
+			kind, err := KindManifest(&def)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, kind.Admission)
 		})
 	}
 }

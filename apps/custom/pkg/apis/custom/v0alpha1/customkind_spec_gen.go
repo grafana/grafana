@@ -22,6 +22,41 @@ func (CustomKindKindVersion) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomKindKindVersion"
 }
 
+// The hook the plugin runs for each operation on the kind's objects. Every hook
+// is one admission review, whose answer accepts or refuses the write: validate
+// runs it once the object is final, and mutate runs it earlier and also applies
+// the object the plugin returns. An unset operation isn't sent to the plugin.
+// +k8s:openapi-gen=true
+type CustomKindKindAdmission struct {
+	Create *CustomKindAdmissionHook `json:"create,omitempty"`
+	Update *CustomKindAdmissionHook `json:"update,omitempty"`
+	// A delete has no incoming object to change, so admission refuses mutate.
+	Delete *CustomKindAdmissionHook `json:"delete,omitempty"`
+}
+
+// NewCustomKindKindAdmission creates a new CustomKindKindAdmission object.
+func NewCustomKindKindAdmission() *CustomKindKindAdmission {
+	return &CustomKindKindAdmission{}
+}
+
+// OpenAPIModelName returns the OpenAPI model name for CustomKindKindAdmission.
+func (CustomKindKindAdmission) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomKindKindAdmission"
+}
+
+// +k8s:openapi-gen=true
+type CustomKindAdmissionHook string
+
+const (
+	CustomKindAdmissionHookValidate CustomKindAdmissionHook = "validate"
+	CustomKindAdmissionHookMutate   CustomKindAdmissionHook = "mutate"
+)
+
+// OpenAPIModelName returns the OpenAPI model name for CustomKindAdmissionHook.
+func (CustomKindAdmissionHook) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomKindAdmissionHook"
+}
+
 // +k8s:openapi-gen=true
 type CustomKindSpec struct {
 	// api is the name of a CustomAPI in the same namespace.
@@ -38,6 +73,10 @@ type CustomKindSpec struct {
 	FolderScoped *bool `json:"folderScoped,omitempty"`
 	// versions the declared kind serves. Only v0alpha1 is supported for now.
 	Versions []CustomKindKindVersion `json:"versions"`
+	// admission declares the hooks the router sends to the plugin of the
+	// CustomAPI, for writes of the declared kind's objects. Only allowed when
+	// the CustomAPI has a plugin.
+	Admission *CustomKindKindAdmission `json:"admission,omitempty"`
 }
 
 // NewCustomKindSpec creates a new CustomKindSpec object.

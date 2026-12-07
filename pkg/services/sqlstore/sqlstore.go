@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"sync"
@@ -22,7 +23,6 @@ import (
 	"github.com/grafana/grafana/pkg/util/xorm/core"
 
 	"github.com/grafana/grafana/pkg/bus"
-	"github.com/grafana/grafana/pkg/infra/fs"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry"
@@ -296,10 +296,11 @@ func (ss *SQLStore) initEngine(engine *xorm.Engine) error {
 	}
 	if ss.dbCfg.Type == migrator.SQLite && strings.HasPrefix(ss.dbCfg.ConnectionString, "file:") &&
 		!strings.HasPrefix(ss.dbCfg.ConnectionString, "file::memory:") {
-		exists, err := fs.Exists(ss.dbCfg.Path)
-		if err != nil {
+		_, err := os.Stat(ss.dbCfg.Path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("can't check for existence of %q: %w", ss.dbCfg.Path, err)
 		}
+		exists := err == nil
 
 		const perms = 0o640
 		if !exists {

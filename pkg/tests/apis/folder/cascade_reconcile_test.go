@@ -34,6 +34,23 @@ type cascadeEnv struct {
 	r       *cascadedelete.Reconciler
 }
 
+// newCascadeEnv builds the clients a cascade test uses against helper's server.
+func newCascadeEnv(t *testing.T, helper *apis.K8sTestHelper) *cascadeEnv {
+	t.Helper()
+	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+	require.NoError(t, err)
+	orgID := helper.Org1.Admin.Identity.GetOrgID()
+	ns := helper.Namespacer(orgID)
+	return &cascadeEnv{
+		t:       t,
+		ctx:     identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID),
+		folders: dyn.Resource(folders.FolderResourceInfo.GroupVersionResource()).Namespace(ns),
+		dashes:  dyn.Resource(dashv1.DashboardResourceInfo.GroupVersionResource()).Namespace(ns),
+		lister:  cascadedelete.NewSearchChildLister(helper.GetEnv().ResourceClient),
+		ns:      ns,
+	}
+}
+
 func (e *cascadeEnv) createFolder(name, parent string) {
 	e.t.Helper()
 	obj := newFolderObject(folders.FolderResourceInfo.GroupVersion().String(), name)
@@ -191,6 +208,8 @@ func TestFolderCascadeReconcile(t *testing.T) {
 		DisableAnonymous:     true,
 		APIServerStorageType: "unified",
 		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
+		// The test reconciles by hand.
+		DisableControllers: true,
 	})
 	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
 	require.NoError(t, err)
