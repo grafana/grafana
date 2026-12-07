@@ -113,7 +113,7 @@ func TestIntegrationResolveInSessionCancelsPendingLookup(t *testing.T) {
 	pool.SetMaxOpenConns(1)
 	conn, err := pool.Conn(t.Context())
 	require.NoError(t, err)
-	defer conn.Close()
+	t.Cleanup(func() { require.NoError(t, conn.Close()) })
 	ctx := request.WithNamespace(t.Context(), "stacks-1")
 	require.NoError(t, store.WithDbSession(ctx, func(sess *db.Session) error {
 		synctest.Test(t, func(t *testing.T) {
