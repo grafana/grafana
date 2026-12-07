@@ -102,7 +102,6 @@ func RequestConfigMiddleware(cfg *setting.Cfg, license licensing.Licensing, sett
 						// Merge tenant overrides with base config
 						requestConfig.ApplyOverrides(settings, logger, fullFrontendSettingsEnabled)
 					}
-
 				}
 			}
 

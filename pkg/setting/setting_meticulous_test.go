@@ -49,7 +49,7 @@ func TestMeticulousSettings(t *testing.T) {
 				t.Setenv(key, value)
 			}
 			file := filepath.Join(t.TempDir(), "custom.ini")
-			require.NoError(t, os.WriteFile(file, []byte(tc.config), 0600))
+			require.NoError(t, os.WriteFile(file, []byte(tc.config), 0o600))
 			cfg := NewCfg()
 			require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: file}))
 			if tc.want.AllowedNamespaces == nil {
