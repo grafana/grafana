@@ -3,8 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
 import { type InterpolateFunction, toDataFrame, VariableOrigin } from '@grafana/data';
-import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { type CodeMirrorEditorProps } from '@grafana/ui/unstable';
 import config from 'app/core/config';
 
@@ -19,14 +17,6 @@ import { reducerCompletion, variableCompletionOptions } from './variableCompleti
 import { type ViewMode } from './viewMode';
 
 jest.mock('../SandboxFrame');
-
-beforeAll(() => {
-  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-});
-
-afterAll(() => {
-  setTestFlags({});
-});
 
 // The real CodeMirrorEditor pulls in a heavy, lazily-loaded CodeMirror bundle;
 // stub it with a plain textarea so these tests stay fast and deterministic.
