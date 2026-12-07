@@ -127,13 +127,40 @@ export function FlameGraphViewer(props: FlameGraphViewerProps) {
   const viewOptions: Array<SelectableValue<ProfileView>> = views.map((v) => ({ value: v, label: VIEW_LABEL[v] }));
   const showReset = Boolean(nav.search || nav.focus || nav.sandwich);
 
+  const renderPane = (slot: 0 | 1) => {
+    const view = layout.views[slot];
+    const other = slot === 0 ? layout.views[1] : layout.views[0];
+    const onChange = (v: ProfileView) =>
+      changeLayout(
+        layout.mode === 'single'
+          ? { mode: 'single', views: [v] }
+          : slot === 0
+            ? { ...layout, views: [v, layout.views[1]] }
+            : { ...layout, views: [layout.views[0], v] }
+      );
+    return (
+      <div className={styles.pane} key={slot}>
+        <div className={cx(styles.paneHeader, slot === 1 && layout.direction !== 'vertical' && styles.paneHeaderEnd)}>
+          <RadioButtonGroup
+            size="sm"
+            options={viewOptions}
+            disabledOptions={layout.mode === 'split' ? [other] : []}
+            value={view}
+            onChange={onChange}
+          />
+        </div>
+        <div className={styles.paneViz}>{renderView(view, String(slot))}</div>
+      </div>
+    );
+  };
+
   const body =
     layout.mode === 'single' ? (
-      <div className={styles.pane}>{renderView(layout.views[0])}</div>
+      renderPane(0)
     ) : (
       <div className={cx(styles.split, layout.direction === 'vertical' ? styles.splitVertical : styles.splitHorizontal)}>
-        <div className={styles.pane}>{renderView(layout.views[0], 'a')}</div>
-        <div className={styles.pane}>{renderView(layout.views[1], 'b')}</div>
+        {renderPane(0)}
+        {renderPane(1)}
       </div>
     );
 
@@ -141,40 +168,19 @@ export function FlameGraphViewer(props: FlameGraphViewerProps) {
     <ThemeBridge theme={theme}>
       <div className={cx(styles.container, className)}>
         <div className={styles.toolbar}>
-          <div className={styles.search}>
-            <Input
-              value={localSearch ?? ''}
-              placeholder="Search..."
-              onChange={(e) => setLocalSearch(e.currentTarget.value)}
-            />
-          </div>
-          <div className={styles.controls}>
+          <div className={styles.leftControls}>
+            <div className={styles.search}>
+              <Input
+                value={localSearch ?? ''}
+                placeholder="Search..."
+                onChange={(e) => setLocalSearch(e.currentTarget.value)}
+              />
+            </div>
             {views.length > 1 && (
               <RadioButtonGroup size="sm" options={modeOptions} value={layout.mode} onChange={setMode} />
             )}
-            {layout.mode === 'single' ? (
-              <RadioButtonGroup
-                size="sm"
-                options={viewOptions}
-                value={layout.views[0]}
-                onChange={(v) => changeLayout({ mode: 'single', views: [v] })}
-              />
-            ) : (
-              <>
-                <RadioButtonGroup
-                  size="sm"
-                  options={viewOptions}
-                  value={layout.views[0]}
-                  onChange={(v) => changeLayout({ ...layout, views: [v, layout.views[1]] })}
-                />
-                <RadioButtonGroup
-                  size="sm"
-                  options={viewOptions}
-                  value={layout.views[1]}
-                  onChange={(v) => changeLayout({ ...layout, views: [layout.views[0], v] })}
-                />
-              </>
-            )}
+          </div>
+          <div className={styles.controls}>
             {showReset && (
               <IconButton
                 name="history-alt"
@@ -250,6 +256,12 @@ function getStyles(theme: GrafanaTheme2, fillHeight: boolean, sticky: boolean) {
           }
         : {}),
     }),
+    leftControls: css({
+      display: 'flex',
+      alignItems: 'center',
+      gap: theme.spacing(1),
+      flexWrap: 'wrap',
+    }),
     search: css({
       flexGrow: 0,
       minWidth: '150px',
@@ -284,8 +296,24 @@ function getStyles(theme: GrafanaTheme2, fillHeight: boolean, sticky: boolean) {
       flex: '1 1 0',
       minWidth: 0,
       minHeight: 0,
-      overflow: 'hidden',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: theme.spacing(0.5),
       ...(fillHeight ? { height: '100%' } : {}),
+    }),
+    paneHeader: css({
+      display: 'flex',
+      justifyContent: 'flex-start',
+      flexShrink: 0,
+    }),
+    paneHeaderEnd: css({
+      justifyContent: 'flex-end',
+    }),
+    paneViz: css({
+      flex: '1 1 0',
+      minWidth: 0,
+      minHeight: 0,
+      overflow: 'hidden',
     }),
   };
 }
