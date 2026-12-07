@@ -7,7 +7,7 @@ import { type DataSourceInstanceListItem, type DataSourceRef, type GrafanaTheme2
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { type FavoriteDatasources, getTemplateSrv } from '@grafana/runtime';
-import { Spinner, useStyles2 } from '@grafana/ui';
+import { Alert, Spinner, useStyles2 } from '@grafana/ui';
 import { SearchStatus } from '@grafana/ui/internal';
 
 import { useRecentlyUsedDataSources } from '../../hooks';
@@ -34,6 +34,8 @@ export interface DataSourceListProps {
   dataSources: DataSourceInstanceListItem[];
   /** While true, the list shows a spinner instead of the data sources or the empty state */
   isLoading?: boolean;
+  /** Set when the data sources could not be loaded. The list then shows an error instead of the empty state */
+  error?: Error;
   favoriteDataSources: FavoriteDatasources;
   /** Ref to the scroll container element, used by the virtualizer */
   scrollRef: React.RefObject<HTMLDivElement | null>;
@@ -66,6 +68,7 @@ export function DataSourceList(props: DataSourceListProps) {
     scrollRef,
     onRendered,
     isLoading = false,
+    error,
   } = props;
 
   const [recentlyUsedDataSources, pushRecentlyUsedDataSource] = useRecentlyUsedDataSources();
@@ -77,7 +80,7 @@ export function DataSourceList(props: DataSourceListProps) {
   // A spinner is not the list, so wait for the data sources to load first.
   const hasReportedRendered = useRef(false);
   useEffect(() => {
-    if (!onRendered || isLoading || hasReportedRendered.current) {
+    if (!onRendered || isLoading || error || hasReportedRendered.current) {
       return;
     }
     const listedCount = sortedDataSources.length;
@@ -96,9 +99,12 @@ export function DataSourceList(props: DataSourceListProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading]);
 
+  const errorTitle = t('data-source-picker.list.error-title', "Couldn't load data sources");
   let searchStatusMessage: string;
   if (isLoading) {
     searchStatusMessage = t('data-source-picker.list.loading-message', 'Loading data sources');
+  } else if (error) {
+    searchStatusMessage = errorTitle;
   } else if (sortedDataSources.length === 0) {
     searchStatusMessage = t('data-source-picker.list.no-data-source-message', 'No data sources found');
   } else {
@@ -117,10 +123,15 @@ export function DataSourceList(props: DataSourceListProps) {
           <Spinner />
         </div>
       )}
-      {!isLoading && sortedDataSources.length === 0 && (
+      {!isLoading && error && (
+        <Alert severity="error" title={errorTitle} bottomSpacing={0}>
+          <Trans i18nKey="data-source-picker.list.error-description">Reload the page to try again.</Trans>
+        </Alert>
+      )}
+      {!isLoading && !error && sortedDataSources.length === 0 && (
         <EmptyState className={styles.emptyState} onClickCTA={onClickEmptyStateCTA} />
       )}
-      {!isLoading && sortedDataSources.length > 0 && (
+      {!isLoading && !error && sortedDataSources.length > 0 && (
         <VirtualizedList
           sortedDataSources={sortedDataSources}
           enableKeyboardNavigation={enableKeyboardNavigation}

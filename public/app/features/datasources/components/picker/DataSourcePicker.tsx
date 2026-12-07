@@ -124,7 +124,11 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
 
   // Only the static flags: a `filter` callback is a new function on most renders, and each new reference would make
   // the hook fetch again. The list components apply `filter` themselves.
-  const { items: dataSources, isLoading: isListLoading } = useDataSourceInstanceList(getListFilters(props));
+  const {
+    items: dataSources,
+    isLoading: isListLoading,
+    error: listError,
+  } = useDataSourceInstanceList(getListFilters(props));
 
   const reportOpenDropdown = useCallback((totalConfigured: number) => {
     reportInteraction(INTERACTION_EVENT_NAME, {
@@ -422,6 +426,7 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
               onNavigateOutsiteFooter={onNavigateOutsiteFooter}
               dataSources={dataSources}
               isListLoading={isListLoading}
+              listError={listError}
               favoriteDataSources={favoriteDataSources}
               listboxId={listboxId}
               onActiveItemChange={setActiveItemId}
@@ -464,6 +469,7 @@ interface PickerContentProps extends DataSourcePickerProps {
   onNavigateOutsiteFooter: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
   dataSources: DataSourceInstanceListItem[];
   isListLoading: boolean;
+  listError?: Error;
   favoriteDataSources: FavoriteDatasources;
   listboxId: string;
   onActiveItemChange: (id: string | undefined) => void;
@@ -478,6 +484,7 @@ const PickerContent = React.forwardRef<HTMLDivElement, PickerContentProps>((prop
     filter,
     dataSources,
     isListLoading,
+    listError,
     favoriteDataSources,
     keyboardEvents,
     listboxId,
@@ -517,6 +524,7 @@ const PickerContent = React.forwardRef<HTMLDivElement, PickerContentProps>((prop
           }
           dataSources={dataSources}
           isLoading={isListLoading}
+          error={listError}
           scrollRef={scrollRef}
           onRendered={props.onListRendered}
         ></DataSourceList>
@@ -618,8 +626,8 @@ function Footer({ onClose, onChange, ...props }: FooterProps) {
                   hideModal();
                 },
                 // The modal keeps the props it opened with, so a list that is still loading would never update there.
-                // Without a list the modal fetches its own.
-                dataSources: props.isListLoading ? undefined : props.dataSources,
+                // Without a list the modal fetches its own, which also retries a list that failed to load.
+                dataSources: props.isListLoading || props.listError ? undefined : props.dataSources,
               });
               reportInteraction(INTERACTION_EVENT_NAME, { item: INTERACTION_ITEM.OPEN_ADVANCED_DS_PICKER });
             }}

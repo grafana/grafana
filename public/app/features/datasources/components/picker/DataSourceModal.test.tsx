@@ -11,6 +11,7 @@ import {
   locationUtil,
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
+import { type useDataSourceInstanceList } from '@grafana/runtime';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 
 import { DataSourceModal, type DataSourceModalProps } from './DataSourceModal';
@@ -81,6 +82,11 @@ jest.mock('@grafana/runtime', () => ({
       getVariables: () => [],
     };
   },
+  // Lets a test make the data source list fail to load. The real hook still runs, to keep the hook order.
+  useDataSourceInstanceList: (...args: Parameters<typeof useDataSourceInstanceList>) => {
+    const result = jest.requireActual('@grafana/runtime').useDataSourceInstanceList(...args);
+    return mockListError ? { isLoading: false, error: mockListError, items: [] } : result;
+  },
 }));
 
 locationUtil.initialize({
@@ -89,8 +95,10 @@ locationUtil.initialize({
   getVariablesUrlParams: jest.fn(),
 });
 
+let mockListError: Error | undefined;
 let fallbacks: ReturnType<typeof watchDataSourceFallbacks>;
 beforeEach(() => {
+  mockListError = undefined;
   seedDataSources(mockDSList, { legacySrv: 'none' });
   fallbacks = watchDataSourceFallbacks();
 });
@@ -151,6 +159,15 @@ describe('DataSourceDropdown', () => {
 
       expect(screen.getByText(mockDS2.name, { selector: 'span' })).toBeInTheDocument();
       expect(screen.queryByText(mockDS1.name, { selector: 'span' })).not.toBeInTheDocument();
+    });
+
+    it('shows an error instead of the empty state when the list fails to load', async () => {
+      mockListError = new Error('boom');
+      setup();
+
+      const list = screen.getByTestId(selectors.components.DataSourcePicker.dataSourceList);
+      expect(await within(list).findByRole('alert')).toHaveTextContent("Couldn't load data sources");
+      expect(within(list).queryByText('Configure a new data source')).not.toBeInTheDocument();
     });
 
     it('shows a spinner instead of the empty state while it fetches the list', async () => {

@@ -44,18 +44,20 @@ export function DataSourceModal(props: DataSourceModalProps) {
 }
 
 function DataSourceModalListLoader(props: DataSourceModalProps) {
-  const { items, isLoading } = useDataSourceInstanceList(getListFilters(props));
-  return <DataSourceModalContent {...props} dataSources={items} isLoading={isLoading} />;
+  const { items, isLoading, error } = useDataSourceInstanceList(getListFilters(props));
+  return <DataSourceModalContent {...props} dataSources={items} isLoading={isLoading} error={error} />;
 }
 
 interface DataSourceModalContentProps extends DataSourceModalProps {
   dataSources: DataSourceInstanceListItem[];
   isLoading?: boolean;
+  error?: Error;
 }
 
 function DataSourceModalContent({
   dataSources,
   isLoading,
+  error,
   filter,
   onChange,
   current,
@@ -151,6 +153,7 @@ function DataSourceModalContent({
             nonSearchFilter={(ds) => (filter ? filter(ds) : true) && !ds.meta.builtIn}
             dataSources={dataSources}
             isLoading={isLoading}
+            error={error}
             favoriteDataSources={favoriteDataSources}
             scrollRef={scrollRef}
           />

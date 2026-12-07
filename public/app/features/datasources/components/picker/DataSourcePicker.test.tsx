@@ -11,6 +11,7 @@ import {
   locationUtil,
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
+import { type useDataSourceInstanceList } from '@grafana/runtime';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 import { ModalRoot, ModalsProvider } from '@grafana/ui';
 
@@ -83,6 +84,11 @@ jest.mock('@grafana/runtime', () => ({
       getVariables: () => [{ id: 'foo', type: 'datasource' }],
     };
   },
+  // Lets a test make the data source list fail to load. The real hook still runs, to keep the hook order.
+  useDataSourceInstanceList: (...args: Parameters<typeof useDataSourceInstanceList>) => {
+    const result = jest.requireActual('@grafana/runtime').useDataSourceInstanceList(...args);
+    return mockListError ? { isLoading: false, error: mockListError, items: [] } : result;
+  },
   // The current data source still resolves through the legacy service
   getDataSourceSrv: () => ({
     getInstanceSettings: getInstanceSettingsMock,
@@ -114,11 +120,13 @@ function toListItem({ uid, type, name, meta }: DataSourceInstanceSettings) {
 }
 
 const getInstanceSettingsMock = jest.fn();
+let mockListError: Error | undefined;
 let fallbacks: ReturnType<typeof watchDataSourceFallbacks>;
 beforeEach(() => {
   seedDataSources(mockDSList, { legacySrv: 'none' });
   fallbacks = watchDataSourceFallbacks();
   getInstanceSettingsMock.mockReturnValue(mockDS1);
+  mockListError = undefined;
 });
 
 afterEach(() => {
@@ -792,6 +800,37 @@ describe('DataSourcePicker', () => {
         mockReportInteraction.mock.calls.filter(([event]) => event === 'dashboards_dspicker_list_rendered');
       await waitFor(() => expect(renderedCalls()).toHaveLength(1));
       expect(renderedCalls()[0][1]).toMatchObject({ total_listed: 3 });
+    });
+
+    it('shows an error instead of the empty state when the list fails to load', async () => {
+      mockListError = new Error('boom');
+      render(<DataSourcePicker onChange={jest.fn()} />);
+      openBeforeListLoads();
+
+      const list = screen.getByTestId(selectors.components.DataSourcePicker.dataSourceList);
+      expect(within(list).getByRole('alert')).toHaveTextContent("Couldn't load data sources");
+      expect(within(list).queryByText('No data sources found')).not.toBeInTheDocument();
+      expect(within(list).queryByText('Configure a new data source')).not.toBeInTheDocument();
+      await flushListLoad();
+    });
+
+    it('does not report the list render when the list fails to load', async () => {
+      mockListError = new Error('boom');
+      render(<DataSourcePicker onChange={jest.fn()} />);
+      openBeforeListLoads();
+      await flushListLoad();
+
+      // The open is reported, so the render report had its frames to run
+      await waitFor(() =>
+        expect(mockReportInteraction).toHaveBeenCalledWith(
+          'dashboards_dspicker_clicked',
+          expect.objectContaining({ item: INTERACTION_ITEM.OPEN_DROPDOWN })
+        )
+      );
+      await act(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      expect(
+        mockReportInteraction.mock.calls.filter(([event]) => event === 'dashboards_dspicker_list_rendered')
+      ).toEqual([]);
     });
 
     it('lets an advanced modal opened before the list has loaded fetch its own list', async () => {
