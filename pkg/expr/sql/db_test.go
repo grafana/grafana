@@ -231,7 +231,7 @@ func TestQueryFramesSampleAggregates(t *testing.T) {
 	db := DB{}
 	qry := `SELECT STDDEV_SAMP(v) AS sd, VAR_SAMP(v) AS vr FROM a`
 
-	resultFrame, err := db.QueryFrames(context.Background(), &testTracer{}, "b", qry, []*data.Frame{input})
+	resultFrame, err := db.QueryFrames(t.Context(), &testTracer{}, "b", qry, []*data.Frame{input})
 	require.NoError(t, err)
 	require.Len(t, resultFrame.Fields, 2)
 
