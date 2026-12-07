@@ -842,7 +842,7 @@ func TestCloudLoaderStopClosesPluginConnections(t *testing.T) {
 	release, err := target.acquireConnection("localhost:50051", "grafana-appsdktest-app")
 	require.NoError(t, err)
 	defer release()
-	loader, err := newCloudLoader(nil, []*pluginManifestsTarget{target}, nil)
+	loader, err := newCloudLoader(nil, nil, []*pluginManifestsTarget{target}, nil)
 	require.NoError(t, err)
 
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), loader))

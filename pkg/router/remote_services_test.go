@@ -111,7 +111,7 @@ func (f fakeBackendLoader) Notify(context.Context) (<-chan struct{}, error) {
 }
 
 func TestOverlayLoaderServesBaseUntilRemotesPoll(t *testing.T) {
-	remote, err := newCloudLoader([]*aggregateTarget{{polledSource: polledSource{source: "remote"}}}, nil, nil)
+	remote, err := newCloudLoader(nil, []*aggregateTarget{{polledSource: polledSource{source: "remote"}}}, nil, nil)
 	require.NoError(t, err)
 	l := newOverlayLoader(fakeBackendLoader{}, remote)
 
@@ -182,7 +182,7 @@ func TestOverlayLoaderReportsRemoteSources(t *testing.T) {
 	storeBackends(&target.polledSource, priorityBackend("folder.grafana.app", "1"))
 	target.status.recordSuccess(time.Now())
 	target.status.recordFailure()
-	remote, err := newCloudLoader([]*aggregateTarget{target}, nil, nil)
+	remote, err := newCloudLoader(nil, []*aggregateTarget{target}, nil, nil)
 	require.NoError(t, err)
 	l := newOverlayLoader(fakeBackendLoader{}, remote)
 
@@ -220,7 +220,7 @@ func TestOverlayLoaderReportsBaseGroupsItTakesOver(t *testing.T) {
 	target := testAggregateTarget("remote")
 	storeBackends(&target.polledSource, priorityBackend("pathfinder.ext.grafana.app", "remote"), priorityBackend("folder.grafana.app", "remote"))
 	target.status.recordSuccess(time.Now())
-	remote, err := newCloudLoader([]*aggregateTarget{target}, nil, nil)
+	remote, err := newCloudLoader(nil, []*aggregateTarget{target}, nil, nil)
 	require.NoError(t, err)
 	base := fakeBackendLoader{backends: []Backend{
 		priorityBackend("pathfinder.ext.grafana.app", "local"),
