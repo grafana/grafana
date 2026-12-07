@@ -126,6 +126,9 @@ function sanitizeUntrustedSVGContent(unsanitizedString: string): string {
     FORBID_TAGS: ['style', 'image', 'feImage'],
     RETURN_DOM_FRAGMENT: true,
   });
+  if (!fragment) {
+    return '';
+  }
 
   const container = document.createElement('div');
   container.appendChild(fragment);
