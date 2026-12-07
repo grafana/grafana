@@ -14,6 +14,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
+	"github.com/grafana/grafana/pkg/services/ngalert/prom"
 	"github.com/grafana/grafana/pkg/services/ngalert/provisioning/validation"
 	"github.com/grafana/grafana/pkg/services/ngalert/rules/legacy"
 )
@@ -171,9 +172,11 @@ func (w *Writer) dryRun(ctx context.Context, c *clients, orgID int64, g *models.
 		}
 	}
 	for _, d := range ch.creates {
-		// The rule still exists as the other kind until it is deleted, so it can't be created yet.
+		// A rule that changes kind keeps its UID, which the other kind holds until the rule is deleted.
+		// Both kinds share UIDs, so the create is checked under a stand-in UID.
 		if deleted[d.obj.GetName()] {
-			continue
+			d = rule{kind: d.kind, obj: d.obj.Copy()}
+			d.obj.SetName(prom.StableUUID("dry-run|" + d.obj.GetName()).String())
 		}
 		if err := create(ctx, c, d, true); err != nil {
 			return fmt.Errorf("create rule %q of group %q: %w", d.obj.GetName(), g.Title, err)

@@ -191,6 +191,18 @@ func TestReplaceGroups(t *testing.T) {
 		require.Equal(t, models.RuleTypeAlerting, stored(store)["x"].Type())
 	})
 
+	t.Run("a rule that changes kind is checked before the old one is deleted", func(t *testing.T) {
+		w, clients, store := setup(t)
+		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, newRule("x", true))}, convertedManager, ""))
+		clients.Ops = nil
+
+		broken := newRule("x", false)
+		broken.Condition = "missing"
+		require.Error(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, broken)}, convertedManager, ""))
+		require.Empty(t, clients.Ops)
+		require.Equal(t, models.RuleTypeRecording, stored(store)["x"].Type())
+	})
+
 	t.Run("a failure to shrink the sequence leaves the rules", func(t *testing.T) {
 		w, clients, store := setup(t)
 		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec, alert)}, convertedManager, ""))
