@@ -1,17 +1,10 @@
-import {
-  contrastingOverlay,
-  darkenColor,
-  emphasizeColor,
-  intensifyColor,
-  lightenColor,
-  readableTextColor,
-} from './cssColor';
+import { contrastingOverlay, darkenColor, lightenColor, readableTextColor } from './cssColor';
 
-type Channels = { l: number; c: number };
+// The channels of a relative color that the expressions read: OKLab's l, a and b, and CIE XYZ's y.
+type Channels = Partial<Record<'l' | 'a' | 'b' | 'y', number>>;
 
-// jsdom doesn't compute relative color syntax, so these tests evaluate the lightness and chroma expressions of
-// `oklch(from <color> calc(…) calc(…) h / alpha)` themselves. The expressions only use numbers, the l and c channels,
-// + - * /, parentheses, and the calc and clamp functions.
+// jsdom doesn't compute relative color syntax, so these tests evaluate the channel expressions of the relative colors
+// themselves. The expressions only use numbers, channel names, + - * /, parentheses, and the calc and clamp functions.
 const evaluateExpression = (expression: string, channels: Channels): number => {
   const tokens = expression.match(/\d*\.?\d+|[a-z]+|[-+*/(),]/g) ?? [];
   let position = 0;
@@ -46,8 +39,12 @@ const evaluateExpression = (expression: string, channels: Channels): number => {
       consume(')');
       return value;
     }
-    if (token === 'l' || token === 'c') {
-      return channels[token];
+    if (token === 'l' || token === 'a' || token === 'b' || token === 'y') {
+      const value = channels[token];
+      if (value === undefined) {
+        throw new Error(`No value for channel ${token} in ${expression}`);
+      }
+      return value;
     }
     if (token === 'calc') {
       const [value] = parseArguments();
@@ -87,10 +84,8 @@ const evaluateExpression = (expression: string, channels: Channels): number => {
   return value;
 };
 
-// Splits `oklch(from <color> calc(…) calc(…) h / alpha)` into its color and its lightness and chroma expressions.
-const parseRelativeColor = (css: string) => {
-  const prefix = 'oklch(from ';
-  const suffix = ' h / alpha)';
+// Splits `<prefix><color> calc(…) … calc(…)<suffix>` into its color and its top-level calc expressions.
+const parseRelativeColor = (css: string, prefix: string, suffix: string) => {
   expect(css.startsWith(prefix)).toBe(true);
   expect(css.endsWith(suffix)).toBe(true);
 
@@ -114,114 +109,106 @@ const parseRelativeColor = (css: string) => {
     }
   }
 
-  expect(expressions).toHaveLength(2);
   return { color: body.slice(0, body.indexOf(' calc(')), expressions };
 };
 
-// Applies a cssColor function to a color given by its OKLCH lightness and chroma, and returns the lightness and chroma
-// that a browser computes.
-const compute = (fn: (color: string, coefficient: number) => string, channels: Channels, coefficient: number) => {
-  const { expressions } = parseRelativeColor(fn(`oklch(${channels.l} ${channels.c} 30)`, coefficient));
-  const [l, c] = expressions.map((expression) => evaluateExpression(expression, channels));
-  return { l, c };
+const OKLAB_PREFIX = 'oklab(from ';
+const OKLAB_SUFFIX = ' / alpha)';
+
+type Lab = { l: number; a: number; b: number };
+
+// Applies darkenColor or lightenColor to a color given by its OKLab channels, and returns the channels that a browser
+// computes.
+const compute = (fn: (color: string, coefficient: number) => string, channels: Lab, coefficient: number): Lab => {
+  const css = fn(`oklab(${channels.l} ${channels.a} ${channels.b})`, coefficient);
+  const { expressions } = parseRelativeColor(css, OKLAB_PREFIX, OKLAB_SUFFIX);
+  expect(expressions).toHaveLength(3);
+  const [l, a, b] = expressions.map((expression) => evaluateExpression(expression, channels));
+  return { l, a, b };
 };
 
-const expectChannels = (actual: Channels, expected: Channels) => {
+const expectChannels = (actual: Lab, expected: Lab) => {
   expect(actual.l).toBeCloseTo(expected.l, 6);
-  expect(actual.c).toBeCloseTo(expected.c, 6);
+  expect(actual.a).toBeCloseTo(expected.a, 6);
+  expect(actual.b).toBeCloseTo(expected.b, 6);
 };
 
-const orange = { l: 0.6, c: 0.2 };
+const orange = { l: 0.6, a: 0.12, b: 0.16 };
 
 // The split between light and dark colors is at lightness 0.7937, where a gray has relative luminance 0.5.
-const lightGray = { l: 0.8, c: 0 };
-const darkGray = { l: 0.79, c: 0 };
+const lightGray = { l: 0.8, a: 0, b: 0 };
+const darkGray = { l: 0.79, a: 0, b: 0 };
 
 describe('cssColor', () => {
   describe.each([
     ['darkenColor', darkenColor],
     ['lightenColor', lightenColor],
-    ['intensifyColor', intensifyColor],
-    ['emphasizeColor', emphasizeColor],
   ])('%s', (_, fn) => {
-    it('builds the color from the input color, keeping its hue and alpha', () => {
+    it('builds the color from the input color in OKLab, keeping its alpha', () => {
       const css = fn('rgb(61 113 217 / 50%)', 0.25);
-      expect(parseRelativeColor(css).color).toBe('rgb(61 113 217 / 50%)');
-      expect(css.endsWith(' h / alpha)')).toBe(true);
+      expect(parseRelativeColor(css, OKLAB_PREFIX, OKLAB_SUFFIX).color).toBe('rgb(61 113 217 / 50%)');
     });
 
     it('leaves the color unchanged with a coefficient of 0', () => {
       expectChannels(compute(fn, orange, 0), orange);
     });
+
+    it('keeps a gray gray, with no a or b', () => {
+      const { a, b } = compute(fn, darkGray, 0.25);
+      expect(a).toBe(0);
+      expect(b).toBe(0);
+    });
   });
 
   describe('darkenColor', () => {
-    it('moves the lightness towards 0 and shrinks the chroma by the coefficient', () => {
-      expectChannels(compute(darkenColor, orange, 0.25), { l: 0.45, c: 0.15 });
+    it('moves the lightness towards 0 and shrinks a and b by the coefficient', () => {
+      expectChannels(compute(darkenColor, orange, 0.25), { l: 0.45, a: 0.09, b: 0.12 });
     });
 
     it('returns black with a coefficient of 1', () => {
-      expectChannels(compute(darkenColor, orange, 1), { l: 0, c: 0 });
+      expectChannels(compute(darkenColor, orange, 1), { l: 0, a: 0, b: 0 });
     });
   });
 
   describe('lightenColor', () => {
-    it('moves the lightness towards 1 and shrinks the chroma by the coefficient', () => {
-      expectChannels(compute(lightenColor, orange, 0.25), { l: 0.7, c: 0.15 });
+    it('moves the lightness towards 1 and shrinks a and b by the coefficient', () => {
+      expectChannels(compute(lightenColor, orange, 0.25), { l: 0.7, a: 0.09, b: 0.12 });
     });
 
     it('returns white with a coefficient of 1', () => {
-      expectChannels(compute(lightenColor, orange, 1), { l: 1, c: 0 });
-    });
-  });
-
-  describe('emphasizeColor', () => {
-    it('darkens a color lighter than 0.7937', () => {
-      expectChannels(compute(emphasizeColor, lightGray, 0.5), { l: 0.4, c: 0 });
-    });
-
-    it('lightens a color at or below lightness 0.7937', () => {
-      expectChannels(compute(emphasizeColor, darkGray, 0.5), { l: 0.895, c: 0 });
-      expectChannels(compute(emphasizeColor, orange, 0.25), { l: 0.7, c: 0.15 });
-    });
-  });
-
-  describe('intensifyColor', () => {
-    it('lightens a color lighter than 0.7937', () => {
-      expectChannels(compute(intensifyColor, lightGray, 0.5), { l: 0.9, c: 0 });
-    });
-
-    it('darkens a color at or below lightness 0.7937', () => {
-      expectChannels(compute(intensifyColor, darkGray, 0.5), { l: 0.395, c: 0 });
-      expectChannels(compute(intensifyColor, orange, 0.25), { l: 0.45, c: 0.15 });
+      expectChannels(compute(lightenColor, orange, 1), { l: 1, a: 0, b: 0 });
     });
   });
 
   describe('readableTextColor', () => {
-    // Splits `oklch(from <color> calc(…) 0 0)` into its color and its lightness expression.
-    const parseText = (css: string) => {
-      const match = css.match(/^oklch\(from (.+) (calc\(.+\)) 0 0\)$/);
-      expect(match).not.toBeNull();
-      const [, color, lightness] = match ?? [];
-      return { color, lightness };
+    const XYZ_PREFIX = 'color(from ';
+    const white = [0.9505, 1, 1.089];
+    const black = [0, 0, 0];
+
+    // Returns the CIE XYZ coordinates of the text color on a background of the given relative luminance.
+    const textOn = (background: string, luminance: number) => {
+      const { color, expressions } = parseRelativeColor(readableTextColor(background), XYZ_PREFIX, ')');
+      expect(color).toBe(`${background} xyz-d65`);
+      expect(expressions).toHaveLength(3);
+      return expressions.map((expression) => evaluateExpression(expression, { y: luminance }));
     };
 
-    it('builds the text color from the input color, with no chroma and no alpha', () => {
-      expect(parseText(readableTextColor('rgb(61 113 217)')).color).toBe('rgb(61 113 217)');
+    // Black and white text have the same contrast on a relative luminance of 0.1791.
+    it('is black on a background whose relative luminance is above 0.1791', () => {
+      expect(textOn('#6e9fff', 0.18)).toEqual(black);
+      expect(textOn('#6e9fff', 0.34)).toEqual(black);
+      expect(textOn('white', 1)).toEqual(black);
     });
 
-    // A gray at lightness 0.5646 has relative luminance 0.18, where black and white text contrast equally.
-    it('is black on a color lighter than 0.5646, such as a mid-tone blue that the overlay counts as dark', () => {
-      const { lightness } = parseText(readableTextColor('#6e9fff'));
-      expect(evaluateExpression(lightness, { l: 0.57, c: 0 })).toBe(0);
-      expect(evaluateExpression(lightness, { l: 0.72, c: 0.15 })).toBe(0);
-      expect(evaluateExpression(lightness, { l: 1, c: 0 })).toBe(0);
+    it('is white on a background whose relative luminance is at or below 0.1791', () => {
+      expect(textOn('#1f62e0', 0.17)).toEqual(white);
+      expect(textOn('black', 0)).toEqual(white);
     });
 
-    it('is white on a color at or below lightness 0.5646', () => {
-      const { lightness } = parseText(readableTextColor('#1f62e0'));
-      expect(evaluateExpression(lightness, { l: 0.56, c: 0 })).toBe(1);
-      expect(evaluateExpression(lightness, { l: 0, c: 0 })).toBe(1);
+    // #9c06ff has an OKLCH lightness of 0.5647, above that of the gray with a luminance of 0.1791, but a relative
+    // luminance of 0.144, so white text contrasts more: 5.41:1 against 3.88:1 for black.
+    it('is white on a saturated purple that a lightness split counts as light', () => {
+      expect(textOn('#9c06ff', 0.144)).toEqual(white);
     });
   });
 
@@ -243,14 +230,14 @@ describe('cssColor', () => {
     it('is black for a color lighter than 0.7937', () => {
       const { lightness } = parseOverlay(contrastingOverlay('white', 0.15));
       expect(evaluateExpression(lightness, lightGray)).toBe(0);
-      expect(evaluateExpression(lightness, { l: 1, c: 0 })).toBe(0);
+      expect(evaluateExpression(lightness, { l: 1 })).toBe(0);
     });
 
     it('is white for a color at or below lightness 0.7937', () => {
       const { lightness } = parseOverlay(contrastingOverlay('black', 0.15));
       expect(evaluateExpression(lightness, darkGray)).toBe(1);
-      expect(evaluateExpression(lightness, orange)).toBe(1);
-      expect(evaluateExpression(lightness, { l: 0, c: 0 })).toBe(1);
+      expect(evaluateExpression(lightness, { l: 0.6 })).toBe(1);
+      expect(evaluateExpression(lightness, { l: 0 })).toBe(1);
     });
   });
 });

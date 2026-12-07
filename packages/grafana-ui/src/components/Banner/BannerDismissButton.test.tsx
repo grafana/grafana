@@ -68,8 +68,8 @@ describe('BannerDismissButton', () => {
   // A mid-tone label such as #3d71d9 counts as dark, so moving it by its own lightness would darken it towards a dark
   // banner. The direction follows the theme mode instead. cssColor.test.ts checks lightenColor and darkenColor.
   it.each([
-    ['dark', 'lightens', 'oklch(from #3d71d9 calc((l + (1 - l) * 0.25)) calc(c * 0.75) h / alpha)'],
-    ['light', 'darkens', 'oklch(from #3d71d9 calc(l * 0.75) calc(c * 0.75) h / alpha)'],
+    ['dark', 'lightens', 'oklab(from #3d71d9 calc(l + (1 - l) * 0.25) calc(a * 0.75) calc(b * 0.75) / alpha)'],
+    ['light', 'darkens', 'oklab(from #3d71d9 calc(l * 0.75) calc(a * 0.75) calc(b * 0.75) / alpha)'],
   ] as const)('in a %s theme, %s its border and text on hover, away from the banner', (mode, _, expected) => {
     render(
       <ThemeContext.Provider value={createTheme({ colors: { mode } })}>

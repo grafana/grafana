@@ -36,9 +36,12 @@ describe('BannerActionButton', () => {
           rule.selectorText.endsWith(pseudo || button.classList[0])
       )?.style;
 
-  // Black or white, whichever contrasts more with the fill: 1 - (1 when the fill's lightness is above 0.5646, else 0).
-  // cssColor.test.ts checks the threshold.
-  const automaticLabel = (fill: string) => `oklch(from ${fill} calc(1 - clamp(0, (l - 0.5646) * 1000000, 1)) 0 0)`;
+  // Black or white, whichever contrasts more with the fill: white scaled by 1 - (1 when the fill's relative luminance
+  // is above 0.1791, else 0). cssColor.test.ts checks the threshold.
+  const automaticLabel = (fill: string) => {
+    const isWhite = '(1 - clamp(0, (y - 0.1791) * 1000000, 1))';
+    return `color(from ${fill} xyz-d65 calc(0.9505 * ${isWhite}) calc(1 * ${isWhite}) calc(1.089 * ${isWhite}))`;
+  };
 
   it.each(['error', 'warning', 'info', 'success'] as const)(
     'is filled with the text color of the %s severity when severity is set',
