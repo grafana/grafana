@@ -78,5 +78,7 @@ BannerActionButtonWithInternalProps.displayName = 'BannerActionButton';
  * The action button of a banner: a solid button, like a primary Button, filled with a severity's color or a custom
  * color. With neither, it's filled black in light themes and white in dark themes, for a saturated background. Its
  * styles are its own, so that they can change without affecting Button.
+ *
+ * @beta
  */
 export const BannerActionButton: (props: BannerActionButtonProps) => ReactElement = BannerActionButtonWithInternalProps;

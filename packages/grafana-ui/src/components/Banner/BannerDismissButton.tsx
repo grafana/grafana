@@ -24,6 +24,8 @@ export type BannerDismissButtonProps = Omit<
  * The text dismiss button of a Banner. It is styled like a medium outline Button, beside the banner's solid action
  * button, but takes its color as a prop and has no other appearance options. Its styles are its own, so that they can
  * change without affecting Button.
+ *
+ * @internal
  */
 export const BannerDismissButton = ({ color, saturated, ...props }: BannerDismissButtonProps) => {
   const theme = useTheme2();

@@ -109,6 +109,8 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
 
 /**
  * A banner displays a message in a prominent, full-width way.
+ *
+ * @internal
  */
 export const AbstractBanner = React.forwardRef<HTMLDivElement, AbstractBannerProps>(
   (
