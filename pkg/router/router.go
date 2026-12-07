@@ -132,6 +132,8 @@ type GrafanaRouter struct {
 	internalOpenAPIIndex atomic.Pointer[cachedDoc]
 	// viewDocs memoizes the root documents of views with a namespace.
 	viewDocs viewDocs
+	// filterFailures limits the log lines of a failing namespace filter.
+	filterFailures limitedWarn
 
 	// internalGroups and namespaceGroups decide which groups each caller
 	// sees (SetGroupVisibility). visibilityScoped is set when any caller may
@@ -171,6 +173,7 @@ type GrafanaRouter struct {
 	// backend's document back; reads don't take it.
 	openapiDocs   sync.Map
 	openapiDocsMu sync.Mutex
+	openapiSeq    uint64 // guarded by openapiDocsMu
 
 	// discoveryCache holds aggregated discovery fetched from backends that
 	// are not DiscoveryProviders, shared across callers.

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/dskit/services"
@@ -137,7 +138,7 @@ func pluginManifestsCooldown(c manifestsSourceConfig) (*cooldown, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", c.sectionName, err)
 	}
-	return newCooldown(interval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff), nil
+	return newCooldown(interval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff).withJitter(defaultAggregateJitter), nil
 }
 
 // newPluginManifestsClient builds the client that polls a plugin manifests
@@ -308,7 +309,17 @@ type cloudLoader struct {
 	singleTenantFallback *singleTenantFallback
 
 	shadowed atomic.Pointer[[]shadowedGroup]
+
+	// startedAt is set when the service starts, so construction of the rest
+	// of the server cannot consume the sources' first-poll grace period.
+	startedAt atomic.Pointer[time.Time]
 }
+
+// firstPollGrace is how long, from startup, the loader waits for a source's
+// first successful poll before it serves without it. A source that is down
+// at startup must not hold the router out of its load balancer for good, and
+// its groups join once it answers.
+const firstPollGrace = 30 * time.Second
 
 // mergeStep changes the backends a load merged from every source, by group.
 type mergeStep func(backends map[string]Backend)
@@ -341,8 +352,14 @@ func newCloudLoader(aggregateTargets []*aggregateTarget,
 		l.mergeSteps = append(l.mergeSteps, splitSingleTenantResources(singleTenantFallback))
 	}
 
-	l.BasicService = services.NewBasicService(nil, l.running, l.stopping).WithName("cloud-apps-routes-loader")
+	l.BasicService = services.NewBasicService(l.starting, l.running, l.stopping).WithName("cloud-apps-routes-loader")
 	return l, nil
+}
+
+func (l *cloudLoader) starting(context.Context) error {
+	now := time.Now()
+	l.startedAt.Store(&now)
+	return nil
 }
 
 // running drives the poll loops until ctx is cancelled. If any
@@ -377,17 +394,28 @@ func (l *cloudLoader) Notify(ctx context.Context) (<-chan struct{}, error) {
 	return l.dirty, nil // the poll loops push to this channel
 }
 
-// errFirstPollPending keeps the cloud loader from serving before each of its
-// sources has polled once.
+// errFirstPollPending keeps the cloud loader from serving while a source is
+// still waiting for its first success within the startup grace period.
 var errFirstPollPending = errors.New("router: waiting for the first poll of")
 
 func (l *cloudLoader) Load(ctx context.Context) ([]Backend, error) {
-	// Until every source has polled once, the snapshots of those that haven't
-	// are empty but not failed. Serving then would report ready with groups
-	// missing from discovery, so wait. A failed first poll ends the wait too.
+	// Until every source has polled successfully, the snapshots of those that
+	// haven't are empty. Serving then would report ready with their groups
+	// missing, and a pod that started while an operator restarted would send
+	// their requests to the single-tenant fallback. So wait for a first
+	// success, but not past firstPollGrace, and not for the fallback source:
+	// every other source overrides it, so it has nothing to wait for once its
+	// first poll has failed.
 	var pending []string
-	for _, status := range l.sourceStatuses() {
-		if status.Successes+status.Failures == 0 {
+	startedAt := l.startedAt.Load()
+	inGrace := startedAt == nil || time.Since(*startedAt) < firstPollGrace
+	for _, source := range l.sources {
+		status := source.status.status(source.source)
+		switch {
+		case status.Successes > 0:
+		case source.fallback && status.Failures > 0:
+		case !inGrace:
+		default:
 			pending = append(pending, status.Source)
 		}
 	}

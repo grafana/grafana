@@ -255,7 +255,13 @@ func (r *GrafanaRouter) serveCustomAPIOpenAPI(w http.ResponseWriter, req *http.R
 // groups v may see added, or docs itself when there are none. The published
 // documents are reused, so only the namespace's manifests are converted.
 func (r *GrafanaRouter) withCustomAPIManifests(ctx context.Context, v view, docs *manifestDocs) *manifestDocs {
-	extra := r.customAPIBackends(ctx, v)
+	return r.mergeCustomAPIManifests(ctx, docs, r.customAPIBackends(ctx, v))
+}
+
+// mergeCustomAPIManifests is withCustomAPIManifests for the backends extra,
+// already read, so a caller that also used them for something else sees the
+// same ones.
+func (r *GrafanaRouter) mergeCustomAPIManifests(ctx context.Context, docs *manifestDocs, extra []Backend) *manifestDocs {
 	if len(extra) == 0 {
 		return docs
 	}

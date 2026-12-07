@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -475,4 +476,70 @@ func TestRequestMetricsCountAPanicBeforeAnyHeaderAsAFailure(t *testing.T) {
 	require.Zero(t, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "200")))
 	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "500")))
 	require.Zero(t, testutil.ToFloat64(svc.metrics.inFlight))
+}
+
+func TestForgetGroupsDropsTheirRequestSeries(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	t.Cleanup(upstream.Close)
+	svc := metricsService(t, "test-app", upstream.URL)
+	require.Equal(t, http.StatusNoContent, instrumented(svc, "/apis/test-app/v1/namespaces/ns/things"))
+	require.Equal(t, 1, testutil.CollectAndCount(svc.metrics.requests))
+	require.Equal(t, 1, testutil.CollectAndCount(svc.metrics.duration))
+
+	svc.metrics.forgetGroups([]string{"test-app"})
+	require.Zero(t, testutil.CollectAndCount(svc.metrics.requests))
+	require.Zero(t, testutil.CollectAndCount(svc.metrics.duration))
+}
+
+// A request that outlives its group's removal must not create the series that
+// forgetGroups deleted.
+func TestRequestMetricsDoNotRecreateARetiredGroupsSeries(t *testing.T) {
+	svc := metricsService(t, "test-app", "http://127.0.0.1:1")
+	req := newAuthenticatedRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
+	svc.metrics.instrument(svc.router, httptest.NewRecorder(), req, func(w http.ResponseWriter, _ *http.Request) {
+		svc.router.snapshot.Store(&map[string]servingEntry{})
+		svc.metrics.forgetGroups([]string{"test-app"})
+		w.WriteHeader(http.StatusOK)
+	}, true)
+	require.Zero(t, svc.metrics.requests.DeletePartialMatch(prometheus.Labels{"group": "test-app"}))
+	require.Zero(t, svc.metrics.duration.DeletePartialMatch(prometheus.Labels{"group": "test-app"}))
+	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues(unknownGroupLabel, "list", routeNotFound, "200")))
+}
+
+func TestRequestMetricsRemovalDuringObservation(t *testing.T) {
+	for _, query := range []string{"", "?watch=true"} {
+		t.Run(query, func(t *testing.T) {
+			svc := metricsService(t, "test-app", "http://127.0.0.1:1")
+			snapshot := svc.router.snapshot.Load()
+			req := newAuthenticatedRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things"+query, nil)
+			for range 1000 {
+				svc.router.snapshot.Store(snapshot)
+				start := make(chan struct{})
+				var ready, done sync.WaitGroup
+				for range 8 {
+					ready.Add(1)
+					done.Go(func() {
+						svc.metrics.instrument(svc.router, httptest.NewRecorder(), req, func(w http.ResponseWriter, _ *http.Request) {
+							ready.Done()
+							<-start
+							w.WriteHeader(http.StatusOK)
+						}, true)
+					})
+				}
+				ready.Wait()
+				done.Go(func() {
+					<-start
+					svc.router.snapshot.Store(&map[string]servingEntry{})
+					svc.metrics.forgetGroups([]string{"test-app"})
+				})
+				close(start)
+				done.Wait()
+				// DeletePartialMatch counts only surviving series, without creating any.
+				match := prometheus.Labels{"group": "test-app"}
+				require.Zero(t, svc.metrics.requests.DeletePartialMatch(match))
+				require.Zero(t, svc.metrics.duration.DeletePartialMatch(match))
+				require.Zero(t, svc.metrics.longRunning.DeletePartialMatch(match))
+			}
+		})
+	}
 }
