@@ -1,11 +1,12 @@
 import { useState } from 'react';
 
 import { t } from '@grafana/i18n';
-import { Button, Stack } from '@grafana/ui';
+import { Button, Dropdown, Icon, Menu, Stack } from '@grafana/ui';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
+import { CopyDrawer } from './CopyDrawer';
 import { ImportDrawer } from './ImportDrawer';
 import { exportSettingsBundle } from './export';
 
@@ -14,6 +15,8 @@ export function SettingsBundleActions() {
   const notify = useAppNotification();
   const [exporting, setExporting] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const canImport = contextSrv.hasPermission(AccessControlAction.PluginsWrite);
 
   const onExport = async () => {
     setExporting(true);
@@ -61,15 +64,36 @@ export function SettingsBundleActions() {
       >
         {t('unified-settings.bundle.export', 'Export settings')}
       </Button>
-      <Button
-        variant="secondary"
-        icon="upload"
-        disabled={!contextSrv.hasPermission(AccessControlAction.PluginsWrite)}
-        onClick={() => setImportOpen(true)}
-      >
-        {t('unified-settings.bundle.import', 'Import settings…')}
-      </Button>
+      {/* The hub reads the first organization's settings, whichever organization is current */}
+      {contextSrv.user.orgId === 1 ? (
+        <Dropdown
+          overlay={
+            <Menu ariaLabel={t('unified-settings.bundle.import-menu', 'Import settings')}>
+              <Menu.Item
+                label={t('unified-settings.bundle.import-from-file', 'From a file…')}
+                icon="file-alt"
+                onClick={() => setImportOpen(true)}
+              />
+              <Menu.Item
+                label={t('unified-settings.bundle.import-from-stack', 'From another stack…')}
+                icon="cloud-download"
+                onClick={() => setCopyOpen(true)}
+              />
+            </Menu>
+          }
+        >
+          <Button variant="secondary" icon="upload" disabled={!canImport} aria-haspopup="menu">
+            {t('unified-settings.bundle.import-menu', 'Import settings')}
+            <Icon name="angle-down" />
+          </Button>
+        </Dropdown>
+      ) : (
+        <Button variant="secondary" icon="upload" disabled={!canImport} onClick={() => setImportOpen(true)}>
+          {t('unified-settings.bundle.import', 'Import settings…')}
+        </Button>
+      )}
       {importOpen && <ImportDrawer onClose={() => setImportOpen(false)} />}
+      {copyOpen && <CopyDrawer onClose={() => setCopyOpen(false)} />}
     </Stack>
   );
 }

@@ -3,7 +3,7 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { FlagKeys } from '../../internal/openFeature/openfeature.gen';
 import { getCachedPromise, invalidateCachedPromisesCache } from '../../utils/getCachedPromise';
 import { type BackendSrv, setBackendSrv } from '../backendSrv';
-import { initializeLoggersRegistry, setLogger } from '../logging/registry';
+import { getLogger, initializeLoggersRegistry, setLogger } from '../logging/registry';
 import { getPluginMetaFromCache } from '../pluginMeta/plugins';
 import { clockPanelMetaOnPrem, myOrgTestAppMeta } from '../pluginMeta/test-fixtures/v0alpha1Response';
 import { getCacheKey } from '../pluginUtils';
@@ -192,11 +192,28 @@ describe('plugin settings object', () => {
       ]);
     });
 
-    it('passes server errors through unchanged', async () => {
-      const error = { status: 422, data: { kind: 'Status', details: { causes: [] } } };
+    it('adds the note to an object that has no annotations yet', async () => {
+      backendSrv.get = jest
+        .fn()
+        .mockResolvedValue({ ...stored, metadata: { ...stored.metadata, annotations: undefined } });
+      backendSrv.patch = jest.fn().mockResolvedValue(stored);
+
+      await updatePluginSettingsObject('myorg-test-app', { pinned: true }, { message: 'Copied from a.example.com' });
+
+      expect(jest.mocked(backendSrv.patch).mock.calls[0][1]).toContainEqual({
+        op: 'add',
+        path: '/metadata/annotations',
+        value: { 'grafana.app/message': 'Copied from a.example.com' },
+      });
+    });
+
+    it('passes server errors through unchanged, and logs them without the request', async () => {
+      const error = { status: 422, data: { kind: 'Status', details: { causes: [] } }, config: { data: 'new key' } };
       backendSrv.patch = jest.fn().mockRejectedValue(error);
 
       await expect(updatePluginSettingsObject('myorg-test-app', { pinned: true })).rejects.toBe(error);
+      const [[logged]] = jest.mocked(getLogger('grafana/runtime.plugins.settings').logError).mock.calls;
+      expect(JSON.stringify(logged.cause)).not.toContain('new key');
     });
 
     it('uses the legacy endpoint for plugins that are not apps', async () => {
@@ -260,6 +277,15 @@ describe('plugin settings object', () => {
       );
       expect(backendSrv.get).toHaveBeenCalledTimes(2);
       expect(result).toMatchObject({ dryRun: false, dryRunSupported: true, settings: { source: 'legacy' } });
+    });
+
+    it('passes a failed write through unchanged, and logs it without the request', async () => {
+      const error = { status: 400, data: {}, config: { data: { secureJsonData: { apiKey: 'new key' } } } };
+      backendSrv.post = jest.fn().mockRejectedValue(error);
+
+      await expect(updatePluginSettingsObject('myorg-test-app', { secure: { apiKey: 'new key' } })).rejects.toBe(error);
+      const [[logged]] = jest.mocked(getLogger('grafana/runtime.plugins.settings').logError).mock.calls;
+      expect(JSON.stringify(logged.cause)).not.toContain('new key');
     });
 
     it('reports that a dry run is unsupported and sends nothing', async () => {

@@ -87,8 +87,9 @@ test.describe('unified settings: App Platform', () => {
     page.on('request', (req) => {
       written ||= ['POST', 'PUT', 'PATCH'].includes(req.method()) && !new URL(req.url()).searchParams.has('dryRun');
     });
-    await page.getByRole('button', { name: 'Import settings…' }).click();
-    const drawer = page.getByRole('dialog');
+    await page.getByRole('button', { name: 'Import settings' }).click();
+    await page.getByRole('menuitem', { name: 'From a file…' }).click();
+    const drawer = page.getByRole('dialog', { name: 'Import from a file' });
     await drawer.locator('input[type="file"]').setInputFiles(file);
 
     await expect(drawer.getByText('Dry run: nothing has been saved')).toBeVisible();

@@ -14,3 +14,8 @@ export function isTransferable(field: SettingsField): boolean {
 export function isImportable(field: SettingsField): boolean {
   return isTransferable(field) && (!field.requires || contextSrv.hasPermission(field.requires));
 }
+
+/** A secret an import may ask for: one the form lets this user edit, so not read only or behind a permission */
+export function canEnterSecret(field: SettingsField): boolean {
+  return !field.readOnly && (!field.requires || contextSrv.hasPermission(field.requires));
+}

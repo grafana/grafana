@@ -10,6 +10,7 @@ import {
   updatePluginSettingsObject,
 } from '@grafana/runtime/internal';
 
+import { uniqueTags } from '../hub/searchIndex';
 import {
   mapServerErrors,
   parseSettingsSchema,
@@ -21,7 +22,7 @@ import { buildInitialSecureState, buildInitialValues, fromSettingsObject } from 
 import { createRecord, getIn, getOwn, isEmptyValue, isObject, setIn, setOwn, type Values } from '../schema/paths';
 import { buildFieldManagement, readProvenance } from '../schema/provenance';
 
-import { isImportable } from './transfer';
+import { canEnterSecret, isImportable } from './transfer';
 import {
   OMITTED_KEYS_ANNOTATION,
   REQUIRED_SECRETS_ANNOTATION,
@@ -195,12 +196,19 @@ function emptyReport(pluginId: string, title: string, status: PluginImportReport
     status,
     changes: [],
     secretsToEnter: [],
+    missingSecrets: [],
     ignoredKeys: [],
     managedHere: [],
     errors: [],
     serverChecked: false,
     fieldTitles: {},
   };
+}
+
+interface PluginNames {
+  title: string;
+  /** The name search tags each of the plugin's settings with */
+  name: string;
 }
 
 interface Plan {
@@ -211,9 +219,10 @@ interface Plan {
 
 function planPlugin(
   model: SettingsModel,
-  title: string,
+  { title, name }: PluginNames,
   source: SettingsBundlePlugin,
-  settings: PluginSettingsObject
+  settings: PluginSettingsObject,
+  secrets?: Record<string, string>
 ): Plan {
   const current: Values = isObject(settings.jsonData) ? settings.jsonData : {};
   const { secureJsonFields } = fromSettingsObject(settings);
@@ -249,49 +258,71 @@ function planPlugin(
       after,
       // Editable but managed here: writing it moves the value away from the manager (cloud-optional)
       takesOverFrom: getOwn(management, field.key)?.manager,
+      tags: uniqueTags([name, ...field.tags]) ?? [],
     });
   }
 
   const secretsToEnter = source.secrets.filter((key) => {
     const field = getOwn(model.fieldsByKey, key);
-    return field?.secret && !getOwn(secureJsonFields, key) && !lockedHere(field);
+    // A copy asks only for the ones the form lets this user enter; a file import names them all
+    return (
+      field?.secret &&
+      !getOwn(secureJsonFields, key) &&
+      !lockedHere(field) &&
+      (!secrets || canEnterSecret(field)) &&
+      !getOwn(secrets, key)
+    );
   });
+  // Required and not set here, which the server refuses whatever the conditions say. A copy asks for them; a file
+  // import has nowhere to enter them, so the server's dry run fails the plugin.
+  const missingSecrets = secrets
+    ? model.fields
+        .filter(
+          (field) =>
+            field.secret &&
+            field.required &&
+            !lockedHere(field) &&
+            canEnterSecret(field) &&
+            !getOwn(secureJsonFields, field.key) &&
+            !getOwn(secrets, field.key)
+        )
+        .map((field) => field.key)
+    : [];
   const ignoredKeys = findIgnoredKeys(model, source.jsonData);
-  const report: PluginImportReport = {
-    ...emptyReport(source.pluginId, title, changes.length > 0 ? 'ready' : 'unchanged'),
-    changes,
-    secretsToEnter,
-    ignoredKeys,
-    managedHere,
-    fieldTitles: fieldTitles(model, [...secretsToEnter, ...ignoredKeys, ...managedHere]),
-  };
-  if (changes.length === 0) {
-    return { report };
-  }
 
-  const errors = validateSettings(
-    model,
-    buildInitialValues(model, merged),
-    buildInitialSecureState(model, secureJsonFields),
-    { isEditable: writable }
-  );
+  // A typed secret is a write of its own, even when every value already matches
+  const writes = changes.length > 0 || Object.keys(secrets ?? {}).length > 0;
+  const errors = writes
+    ? validateSettings(model, buildInitialValues(model, merged), buildInitialSecureState(model, secureJsonFields), {
+        isEditable: writable,
+      })
+    : {};
   const messages = Object.entries(errors).map(
     ([key, message]) => `${getOwn(model.fieldsByKey, key)?.title ?? key}: ${message}`
   );
-  if (messages.length > 0) {
-    return { report: { ...report, status: 'invalid', errors: messages } };
-  }
-  return { report, jsonData: merged };
+  const report: PluginImportReport = {
+    ...emptyReport(source.pluginId, title, !writes ? 'unchanged' : messages.length > 0 ? 'invalid' : 'ready'),
+    changes,
+    secretsToEnter,
+    missingSecrets,
+    ignoredKeys,
+    managedHere,
+    errors: messages,
+    fieldTitles: fieldTitles(model, [...secretsToEnter, ...missingSecrets, ...ignoredKeys, ...managedHere]),
+  };
+  return report.status === 'ready' ? { report, jsonData: merged } : { report };
 }
 
-function describeError(error: unknown, model: SettingsModel): string[] {
+/** `skipped`: fields the caller asks the admin for instead, left out of the lines */
+function describeError(error: unknown, model: SettingsModel, skipped: string[] = []): string[] {
   const cause = error instanceof Error && error.cause ? error.cause : error;
   const mapped = mapServerErrors(cause, model);
-  const lines = Object.entries(mapped.errors).map(
-    ([key, message]) => `${getOwn(model.fieldsByKey, key)?.title ?? key}: ${message}`
-  );
+  const fields = Object.entries(mapped.errors);
+  const lines = fields
+    .filter(([key]) => !skipped.includes(key))
+    .map(([key, message]) => `${getOwn(model.fieldsByKey, key)?.title ?? key}: ${message}`);
   lines.push(...mapped.unmatched);
-  if (lines.length === 0) {
+  if (fields.length === 0 && lines.length === 0) {
     lines.push(
       mapped.message ??
         (error instanceof Error && error.message
@@ -302,31 +333,30 @@ function describeError(error: unknown, model: SettingsModel): string[] {
   return lines;
 }
 
-async function pluginTitle(model: SettingsModel, pluginId: string): Promise<string> {
-  if (model.title) {
-    return model.title;
-  }
+async function pluginNames(model: SettingsModel, pluginId: string): Promise<PluginNames> {
   const meta = await getAppPluginMeta(pluginId).catch(() => null);
-  return meta?.settings?.title ?? meta?.name ?? pluginId;
+  const name = meta?.settings?.title ?? meta?.name ?? pluginId;
+  return { title: model.title || name, name };
 }
 
 /**
  * Preview: plans the merge, then asks the server to validate it in a dry run where plugin settings can. Apply:
- * plans again on freshly read settings and writes only `jsonData`, so stored secrets stay as they are.
+ * plans again on freshly read settings and writes `jsonData` and only the secrets typed for a copy, so stored
+ * secrets stay as they are.
  */
 async function importPlugin(
   item: SettingsSchema,
   source: SettingsBundlePlugin,
-  dryRun: boolean
+  { dryRun, secrets, message }: ImportOptions
 ): Promise<PluginImportReport> {
   const model = parseSettingsSchema(item);
-  const title = await pluginTitle(model, source.pluginId);
+  const names = await pluginNames(model, source.pluginId);
   let settings: PluginSettingsObject;
   try {
     settings = await getPluginSettingsObject(source.pluginId);
   } catch (error) {
     return {
-      ...emptyReport(source.pluginId, title, 'load-failed'),
+      ...emptyReport(source.pluginId, names.title, 'load-failed'),
       errors: [
         t('unified-settings.bundle.error-read', 'The current settings could not be read: {{message}}', {
           message: error instanceof Error ? error.message : String(error),
@@ -335,28 +365,46 @@ async function importPlugin(
     };
   }
 
-  const { report, jsonData } = planPlugin(model, title, source, settings);
+  // Set for a copy, even when nothing was typed for this plugin
+  const typed = secrets && (getOwn(secrets, source.pluginId) ?? {});
+  const { report, jsonData } = planPlugin(model, names, source, settings, typed);
   if (report.status !== 'ready' || !jsonData) {
     return report;
   }
   try {
     const result = await updatePluginSettingsObject(
       source.pluginId,
-      { jsonData },
-      { dryRun, resourceVersion: settings.resourceVersion }
+      { jsonData, ...(typed && Object.keys(typed).length > 0 && { secure: typed }) },
+      { dryRun, resourceVersion: settings.resourceVersion, message }
     );
     if (dryRun) {
       return { ...report, serverChecked: result.dryRunSupported };
     }
     return { ...report, status: 'applied' };
   } catch (error) {
+    // The server's dry run fails on the missing secrets too; the copy has them entered before it applies
+    const errors = describeError(error, model, dryRun ? report.missingSecrets : []);
+    if (dryRun && errors.length === 0) {
+      return { ...report, serverChecked: true };
+    }
     return {
       ...report,
       status: dryRun ? 'invalid' : 'failed',
       serverChecked: dryRun,
-      errors: describeError(error, model),
+      errors,
     };
   }
+}
+
+export interface ImportOptions {
+  dryRun: boolean;
+  /**
+   * Set for a copy: the secrets typed for each plugin. A required secret that is not set here is then listed in
+   * `missingSecrets` instead of failing the plugin.
+   */
+  secrets?: Record<string, Record<string, string>>;
+  /** The change note of each write */
+  message?: string;
 }
 
 /**
@@ -367,7 +415,7 @@ async function importPlugin(
  */
 export async function importSettingsBundle(
   bundle: ParsedSettingsBundle,
-  { dryRun }: { dryRun: boolean }
+  options: ImportOptions
 ): Promise<ImportReport> {
   const { items, error } = await loadAllSettingsSchemas();
   if (error) {
@@ -385,7 +433,7 @@ export async function importSettingsBundle(
       if (!item) {
         return emptyReport(source.pluginId, source.pluginId, 'not-installed');
       }
-      return importPlugin(item, source, dryRun);
+      return importPlugin(item, source, options);
     })
   );
   return { plugins };

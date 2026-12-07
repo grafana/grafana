@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render } from 'test/test-utils';
 
@@ -9,6 +9,7 @@ import {
   type PluginSettingsObject,
   updatePluginSettingsObject,
 } from '@grafana/runtime/internal';
+import { contextSrv } from 'app/core/services/context_srv';
 
 import {
   ANNOTATION_MANAGED_BY,
@@ -18,7 +19,9 @@ import {
 } from '../schema/provenance';
 import { fixtures, schemaItem } from '../schema/testUtils';
 
+import { CopyDrawer } from './CopyDrawer';
 import { ImportDrawer } from './ImportDrawer';
+import { SendSettingsPage, parseTargetOrigin } from './SendSettingsPage';
 import { bundleFileName, buildSettingsBundle, exportSettingsBundle } from './export';
 import {
   BundleFormatError,
@@ -52,8 +55,21 @@ const SECOND = 'second-app';
 
 const secondItem = schemaItem(SECOND, {
   type: 'object',
-  properties: { endpoint: { type: 'string', title: 'Endpoint' } },
+  properties: { endpoint: { type: 'string', title: 'Endpoint', 'x-grafana-tags': ['Network', 'second'] } },
 });
+
+const SECRET_APP = 'secret-app';
+const secretItem = schemaItem(
+  SECRET_APP,
+  {
+    type: 'object',
+    properties: {
+      endpoint: { type: 'string', title: 'Endpoint' },
+      token: { type: 'string', title: 'Token', writeOnly: true },
+    },
+  },
+  [{ key: 'token', required: true }]
+);
 
 function stored(
   jsonData: Record<string, unknown>,
@@ -115,6 +131,8 @@ function mockStored(byPlugin: Record<string, PluginSettingsObject | Error>) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // An importing admin has plugins:write: the hub requires it
+  jest.spyOn(contextSrv, 'hasPermission').mockImplementation((action) => action === 'plugins:write');
   loadSchemas.mockResolvedValue({ items: [fixtures.reference(), secondItem] });
   getMeta.mockImplementation(async (pluginId) => (pluginId === SECOND ? { name: 'Second' } : null) as never);
   updateSettings.mockImplementation(async (pluginId, _update, options) => ({
@@ -309,6 +327,7 @@ describe('importSettingsBundle', () => {
     );
     const [plugin] = report.plugins;
     expect(plugin).toMatchObject({ status: 'ready', title: 'Settings reference', serverChecked: true });
+    // Tagged like search: the plugin's name (its id here, without plugin meta), then the schema's tags
     expect(plugin.changes).toEqual([
       {
         key: 'url',
@@ -316,9 +335,17 @@ describe('importSettingsBundle', () => {
         kind: 'changed',
         before: 'https://old.example.com',
         after: 'https://new.example.com',
+        tags: [REFERENCE],
       },
-      { key: 'timeout', label: expect.any(String), kind: 'removed', before: '10s', after: undefined },
-      { key: 'maxRetries', label: expect.any(String), kind: 'added', before: undefined, after: 3 },
+      {
+        key: 'timeout',
+        label: expect.any(String),
+        kind: 'removed',
+        before: '10s',
+        after: undefined,
+        tags: [REFERENCE],
+      },
+      { key: 'maxRetries', label: expect.any(String), kind: 'added', before: undefined, after: 3, tags: [REFERENCE] },
     ]);
     expect(updateSettings).toHaveBeenCalledTimes(1);
     expect(updateSettings).toHaveBeenCalledWith(
@@ -477,11 +504,15 @@ describe('importSettingsBundle', () => {
 
   it('names the secrets that are configured at the source but not here', async () => {
     mockStored({ [REFERENCE]: stored({ url: 'https://a.example.com' }) });
-    const report = await importSettingsBundle(
-      parsed(settingsItem(REFERENCE, { url: 'https://a.example.com' }, ['apiKey'])),
-      { dryRun: true }
-    );
-    expect(report.plugins[0].secretsToEnter).toEqual(['apiKey']);
+    const bundle = parsed(settingsItem(REFERENCE, { url: 'https://a.example.com' }, ['apiKey']));
+    expect((await importSettingsBundle(bundle, { dryRun: true })).plugins[0].secretsToEnter).toEqual(['apiKey']);
+
+    // The API key needs plugins:write; the form locks it for a user without that, so a copy does not ask for it, while
+    // a file import still names it
+    jest.mocked(contextSrv.hasPermission).mockReturnValue(false);
+    const copy = await importSettingsBundle(bundle, { dryRun: true, secrets: {} });
+    expect(copy.plugins[0].secretsToEnter).toEqual([]);
+    expect((await importSettingsBundle(bundle, { dryRun: true })).plugins[0].secretsToEnter).toEqual(['apiKey']);
   });
 
   it('skips a plugin whose merged result does not validate, without asking the server', async () => {
@@ -515,7 +546,12 @@ describe('importSettingsBundle', () => {
     const byId = Object.fromEntries(report.plugins.map((plugin) => [plugin.pluginId, plugin]));
     expect(byId[REFERENCE]).toMatchObject({ status: 'failed', errors: [expect.stringContaining('is unreachable')] });
     expect(updateSettings).toHaveBeenCalledTimes(2);
-    expect(byId[SECOND]).toMatchObject({ status: 'applied', title: 'Second' });
+    // Tagged like search: the plugin's name first, then the schema's tags, each listed once whatever its case
+    expect(byId[SECOND]).toMatchObject({
+      status: 'applied',
+      title: 'Second',
+      changes: [expect.objectContaining({ tags: ['Second', 'Network'] })],
+    });
   });
 
   it('reports a plugin whose settings cannot be read and continues', async () => {
@@ -537,6 +573,54 @@ describe('importSettingsBundle', () => {
     expect(report.plugins[0].changes).toEqual([
       expect.objectContaining({ key: 'region', takesOverFrom: 'provisioning (apps.yaml)' }),
     ]);
+  });
+
+  it('asks a copy for a required secret that is not set here, then writes it with the note', async () => {
+    loadSchemas.mockResolvedValue({ items: [secretItem] });
+    mockStored({ [SECRET_APP]: stored({ endpoint: 'https://old.example.com' }) });
+    const bundle = parsed(settingsItem(SECRET_APP, { endpoint: 'https://new.example.com' }));
+    updateSettings.mockRejectedValue({
+      status: 422,
+      data: { kind: 'Status', details: { causes: [{ field: 'secure.token', message: 'is required' }] } },
+    });
+
+    expect((await importSettingsBundle(bundle, { dryRun: true })).plugins[0].status).toBe('invalid');
+    const preview = await importSettingsBundle(bundle, { dryRun: true, secrets: {} });
+    expect(preview.plugins[0]).toMatchObject({
+      status: 'ready',
+      missingSecrets: ['token'],
+      errors: [],
+      serverChecked: true,
+    });
+
+    updateSettings.mockResolvedValue({ dryRun: false, dryRunSupported: true });
+    await importSettingsBundle(bundle, {
+      dryRun: false,
+      secrets: { [SECRET_APP]: { token: 'typed' } },
+      message: 'Imported from old.example.com',
+    });
+    expect(updateSettings).toHaveBeenLastCalledWith(
+      SECRET_APP,
+      { jsonData: { endpoint: 'https://new.example.com' }, secure: { token: 'typed' } },
+      { dryRun: false, resourceVersion: '7', message: 'Imported from old.example.com' }
+    );
+  });
+
+  it('writes a plugin whose only change on a copy is a typed secret', async () => {
+    mockStored({ [REFERENCE]: stored({ url: 'https://a.example.com' }) });
+    const report = await importSettingsBundle(
+      parsed(settingsItem(REFERENCE, { url: 'https://a.example.com' }, ['apiKey'])),
+      {
+        dryRun: false,
+        secrets: { [REFERENCE]: { apiKey: 'typed' } },
+      }
+    );
+    expect(report.plugins[0]).toMatchObject({ status: 'applied', secretsToEnter: [] });
+    expect(updateSettings).toHaveBeenCalledWith(
+      REFERENCE,
+      { jsonData: { url: 'https://a.example.com' }, secure: { apiKey: 'typed' } },
+      expect.objectContaining({ dryRun: false })
+    );
   });
 });
 
@@ -573,6 +657,7 @@ describe('ImportDrawer', () => {
     expect(await screen.findByText('Dry run: nothing has been saved')).toBeInTheDocument();
     expect(screen.getByText('https://old.example.com')).toBeInTheDocument();
     expect(screen.getByText('https://new.example.com')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Tags' })).getByText(REFERENCE)).toBeInTheDocument();
     expect(screen.getByText('API key')).toBeInTheDocument();
     expect(screen.getByText('Not installed here')).toBeInTheDocument();
     expect(screen.queryByText(/Checked in the browser only/)).not.toBeInTheDocument();
@@ -633,5 +718,171 @@ describe('ImportDrawer', () => {
     expect(await screen.findByText('The file cannot be compared with this stack')).toBeInTheDocument();
     expect(screen.queryByText('Not installed here')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Apply/ })).toBeDisabled();
+  });
+});
+
+describe('CopyDrawer', () => {
+  it('previews what the pop-up posts, then applies the ticked changes with the typed secrets', async () => {
+    loadSchemas.mockResolvedValue({ items: [fixtures.reference(), secondItem, secretItem] });
+    const here = {
+      [REFERENCE]: stored({ url: 'https://a.example.com', timeout: '10s' }),
+      [SECRET_APP]: stored({ endpoint: 'https://s.example.com' }),
+    };
+    mockStored(here);
+    const popup = { closed: false, close: jest.fn() };
+    const open = jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    const user = userEvent.setup();
+    render(<CopyDrawer onClose={jest.fn()} />);
+
+    await user.type(screen.getByLabelText(/Address of the other stack/), 'https://old.example.com/grafana/');
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(open).toHaveBeenCalledWith(
+      `https://old.example.com/grafana/admin/plugin-settings/send?to=${encodeURIComponent(window.location.origin)}`,
+      '_blank',
+      expect.any(String)
+    );
+
+    const post = (origin: string, source: unknown = popup) => {
+      const bundle = listOf(
+        settingsItem(REFERENCE, { url: 'https://b.example.com', timeout: '30s' }, ['apiKey']),
+        settingsItem(SECOND, { endpoint: 'https://second.example.com' }),
+        settingsItem(SECRET_APP, { endpoint: 'https://t.example.com' })
+      );
+      const event = new MessageEvent('message', { origin, data: { type: 'grafana-settings-bundle', bundle } });
+      Object.defineProperty(event, 'source', { value: source });
+      act(() => {
+        window.dispatchEvent(event);
+      });
+    };
+    // Another window's message is ignored
+    post('https://evil.example.com', {});
+    expect(screen.getByText('Waiting for old.example.com')).toBeInTheDocument();
+    post('https://old.example.com');
+    expect(await screen.findByText('Dry run: nothing has been saved')).toBeInTheDocument();
+
+    expect(screen.getByText('Skipped: unreadable')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Import Request timeout (Settings reference)' }));
+    await user.type(screen.getByLabelText(/API key/), 'typed-key');
+    // A plugin that needs a secret first; leaving it out lifts that, and nothing of it is written
+    expect(screen.getByText('Enter the required secrets, or untick their plugins.')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: SECRET_APP }));
+    expect(screen.getByText('Not imported')).toBeInTheDocument();
+    // Readable by now, but it was not previewed: the copy leaves it out
+    mockStored({ ...here, [SECOND]: stored({}) });
+    await user.click(screen.getByRole('button', { name: 'Apply 2 changes' }));
+
+    expect(await screen.findByText('Applied')).toBeInTheDocument();
+    expect(updateSettings).toHaveBeenLastCalledWith(
+      REFERENCE,
+      { jsonData: { url: 'https://b.example.com', timeout: '10s' }, secure: { apiKey: 'typed-key' } },
+      { dryRun: false, resourceVersion: '7', message: 'Imported from old.example.com' }
+    );
+    expect(updateSettings).not.toHaveBeenCalledWith(SECOND, expect.anything(), expect.anything());
+    expect(updateSettings).not.toHaveBeenCalledWith(
+      SECRET_APP,
+      expect.anything(),
+      expect.objectContaining({ dryRun: false })
+    );
+    open.mockRestore();
+  });
+
+  it('refuses plain http beyond this machine, and does not read what a redirected pop-up sends', async () => {
+    const popup = { closed: false, close: jest.fn() };
+    const open = jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    const user = userEvent.setup();
+    render(<CopyDrawer onClose={jest.fn()} />);
+    const address = screen.getByLabelText(/Address of the other stack/);
+
+    await user.type(address, 'http://old.example.com');
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(screen.getByText(/starting with https:\/\//)).toBeInTheDocument();
+    expect(open).not.toHaveBeenCalled();
+
+    await user.clear(address);
+    await user.type(address, 'https://old.example.com');
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    const event = new MessageEvent('message', {
+      origin: 'https://other.example.com',
+      data: {
+        type: 'grafana-settings-bundle',
+        bundle: listOf(settingsItem(REFERENCE, { url: 'https://b.example.com' })),
+      },
+    });
+    Object.defineProperty(event, 'source', { value: popup });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    expect(
+      await screen.findByText(/pop-up was on https:\/\/other\.example\.com instead of https:\/\/old\.example\.com/)
+    ).toBeInTheDocument();
+    expect(popup.close).toHaveBeenCalled();
+    expect(updateSettings).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
+});
+
+describe('SendSettingsPage', () => {
+  const setOpener = (value: unknown) =>
+    Object.defineProperty(window, 'opener', { value, configurable: true, writable: true });
+  const renderAt = (to: string) =>
+    render(<SendSettingsPage />, {
+      historyOptions: { initialEntries: [`/admin/plugin-settings/send?to=${encodeURIComponent(to)}`] },
+    });
+
+  beforeEach(() => {
+    contextSrv.user.orgId = 1;
+  });
+
+  afterEach(() => {
+    setOpener(null);
+  });
+
+  it('sends the bundle only to the opener at the given origin, then closes', async () => {
+    const opener = { closed: false, postMessage: jest.fn() };
+    setOpener(opener);
+    const close = jest.spyOn(window, 'close').mockImplementation(() => {});
+    mockStored({ [REFERENCE]: stored({ url: 'https://a.example.com' }) });
+    const user = userEvent.setup();
+    renderAt('https://new.example.com');
+
+    const send = await screen.findByRole('button', { name: 'Send settings to https://new.example.com' });
+    expect(screen.getByText(`Could not read the settings of: ${SECOND}`)).toBeInTheDocument();
+    // Send waits until the window has been in front for a moment with no input, and nothing leaves before the click
+    expect(send).toBeDisabled();
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    act(() => {
+      window.dispatchEvent(new Event('pointerdown'));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(send).toBeDisabled();
+    await waitFor(() => expect(send).toBeEnabled(), { timeout: 2000 });
+    expect(opener.postMessage).not.toHaveBeenCalled();
+    // The second click of a double-click, or any click of a rapid run, does not send
+    fireEvent.click(send, { detail: 2 });
+    expect(opener.postMessage).not.toHaveBeenCalled();
+    await user.click(send);
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      { type: 'grafana-settings-bundle', bundle: expect.objectContaining({ kind: 'List' }) },
+      'https://new.example.com'
+    );
+    expect(close).toHaveBeenCalled();
+    close.mockRestore();
+  });
+
+  it('sends nothing without an opener, or to an origin that is not https', () => {
+    const { unmount } = renderAt('https://new.example.com');
+    expect(screen.getByText(/only sends to the window that opened it/)).toBeInTheDocument();
+    unmount();
+
+    setOpener({ closed: false, postMessage: jest.fn() });
+    renderAt('http://new.example.com');
+    expect(screen.getByText('The stack to send to must be an https address.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Send settings/ })).not.toBeInTheDocument();
+    // Shown as new.example.com, but its origin is evil.example.com
+    expect(parseTargetOrigin('https://new.example.com@evil.example.com')).toBeUndefined();
   });
 });

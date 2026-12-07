@@ -5,6 +5,8 @@
  * that were configured at the source, so that the importing admin knows what is left to enter.
  */
 
+import { SETTINGS_HUB_ROOT } from '../types';
+
 export const SETTINGS_LIST_API_VERSION = 'v1';
 export const SETTINGS_LIST_KIND = 'List';
 export const SETTINGS_KIND = 'Settings';
@@ -18,6 +20,11 @@ export const REQUIRED_SECRETS_ANNOTATION = 'settings.grafana.app/required-secret
  * the target's values of those keys as they are, instead of reading their absence as "clear it".
  */
 export const OMITTED_KEYS_ANNOTATION = 'settings.grafana.app/omitted-keys';
+
+/** The page of the old stack that sends its bundle to the Copy dialog of the new one */
+export const SEND_PAGE_PATH = `${SETTINGS_HUB_ROOT}/send`;
+/** `type` of the message that carries the bundle from the send page */
+export const BUNDLE_MESSAGE_TYPE = 'grafana-settings-bundle';
 
 export interface SettingsBundleItem {
   /** `<pluginId>/v0alpha1` */
@@ -60,6 +67,8 @@ export interface FieldChange {
   after?: unknown;
   /** The field is managed here but editable: the import takes it over from this manager */
   takesOverFrom?: string;
+  /** The tags search shows for the field: the plugin's name, then the schema's `x-grafana-tags` */
+  tags: string[];
 }
 
 export type PluginImportStatus =
@@ -84,6 +93,8 @@ export interface PluginImportReport {
   changes: FieldChange[];
   /** Secrets configured at the source and not configured here */
   secretsToEnter: string[];
+  /** Required here and not set. Only a copy lists them, to ask for them; a file import fails the plugin instead */
+  missingSecrets: string[];
   /** Keys in the file that the schema here does not let an import change */
   ignoredKeys: string[];
   /** Keys in the file that this stack's manager sets and locks here: left as they are, not an error */

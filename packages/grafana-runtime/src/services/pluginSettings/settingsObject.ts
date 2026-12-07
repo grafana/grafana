@@ -5,7 +5,7 @@ import { type KeyValue, type PluginMeta } from '@grafana/data';
 import { getFeatureFlagClient } from '../../internal/openFeature';
 import { FlagKeys } from '../../internal/openFeature/openfeature.gen';
 import { replaceCachedPromise } from '../../utils/getCachedPromise';
-import { getBackendSrv } from '../backendSrv';
+import { getBackendSrv, isFetchError } from '../backendSrv';
 import { getPluginMetaFromCache } from '../pluginMeta/plugins';
 import { assertPluginIdFormat, getApiVersion, getCacheKey, getNamespace } from '../pluginUtils';
 
@@ -226,7 +226,12 @@ async function updateAppPlatform(
   }
   patch.push(...compare(stored, desired));
   if (options.message) {
-    patch.push({ op: 'add', path: MESSAGE_ANNOTATION_PATH, value: options.message });
+    // An add needs its parent to exist, and an object that was never written has no annotations
+    patch.push(
+      metadata.annotations
+        ? { op: 'add', path: MESSAGE_ANNOTATION_PATH, value: options.message }
+        : { op: 'add', path: '/metadata/annotations', value: { [MESSAGE_ANNOTATION]: options.message } }
+    );
   } else if (metadata.annotations?.[MESSAGE_ANNOTATION] !== undefined) {
     patch.push({ op: 'remove', path: MESSAGE_ANNOTATION_PATH });
   }
@@ -243,9 +248,16 @@ async function updateAppPlatform(
       headers: { 'Content-Type': 'application/json-patch+json' },
     })
     .catch((err) => {
-      logPluginSettingsError('PluginSettings: updating plugin settings object failed', err, { pluginId });
+      logPluginSettingsError('PluginSettings: updating plugin settings object failed', withoutRequest(err), {
+        pluginId,
+      });
       return Promise.reject(err);
     });
+}
+
+// A failed write's request holds the secrets it sent, and the error is logged to the console
+function withoutRequest(err: unknown): unknown {
+  return isFetchError(err) ? { ...err, config: undefined } : err;
 }
 
 async function updateLegacy(pluginId: string, update: PluginSettingsObjectUpdate): Promise<PluginSettingsObject> {
@@ -266,7 +278,9 @@ async function updateLegacy(pluginId: string, update: PluginSettingsObjectUpdate
   await getBackendSrv()
     .post<void>(`/api/plugins/${pluginId}/settings`, body, { validatePath: true, showErrorAlert: false })
     .catch((err) => {
-      logPluginSettingsError('PluginSettings: updating legacy plugin settings object failed', err, { pluginId });
+      logPluginSettingsError('PluginSettings: updating legacy plugin settings object failed', withoutRequest(err), {
+        pluginId,
+      });
       return Promise.reject(err);
     });
   return fromLegacy(pluginId, await refetchCachedLegacySettings(pluginId, false));

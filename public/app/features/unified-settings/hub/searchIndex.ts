@@ -30,7 +30,7 @@ function lower(...parts: Array<string | string[] | undefined>): string {
 }
 
 // A tag that differs only in case is listed once, as the first one written
-function uniqueTags(tags: Array<string | undefined>): string[] | undefined {
+export function uniqueTags(tags: Array<string | undefined>): string[] | undefined {
   const seen = new Set<string>();
   const unique = tags.filter((tag): tag is string => {
     if (!tag || seen.has(tag.toLowerCase())) {

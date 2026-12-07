@@ -58,8 +58,9 @@ test.describe('unified settings: export and import', () => {
     const editedFile = testInfo.outputPath('bundle-edited.json');
     fs.writeFileSync(editedFile, JSON.stringify(bundle, null, 2));
 
-    await page.getByRole('button', { name: 'Import settings…' }).click();
-    const drawer = page.getByRole('dialog');
+    await page.getByRole('button', { name: 'Import settings' }).click();
+    await page.getByRole('menuitem', { name: 'From a file…' }).click();
+    const drawer = page.getByRole('dialog', { name: 'Import from a file' });
     await expect(drawer).toBeVisible();
     await drawer.locator('input[type="file"]').setInputFiles(editedFile);
 

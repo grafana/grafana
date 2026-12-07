@@ -104,13 +104,15 @@ export interface ExportResult {
   bundle: SettingsBundle;
   /** Plugins whose current settings could not be read, left out of the file */
   unreadable: string[];
+  /** Some settings were read through the legacy endpoint, which has no provenance: what a manager set is included */
+  legacyRead: boolean;
 }
 
 /**
- * Reads every schema-declared plugin, then saves the bundle through the browser. No server round trip beyond the
- * reads. Throws when the schemas cannot be listed: an empty file would look like a stack with nothing to copy.
+ * Reads every schema-declared plugin into a bundle. Throws when the schemas cannot be listed: an empty bundle would
+ * look like a stack with nothing to copy.
  */
-export async function exportSettingsBundle(): Promise<ExportResult> {
+export async function readSettingsBundle(): Promise<ExportResult> {
   const { items, error } = await loadAllSettingsSchemas();
   if (error) {
     throw error;
@@ -125,7 +127,16 @@ export async function exportSettingsBundle(): Promise<ExportResult> {
       unreadable.push(items[index].spec.pluginId);
     }
   });
-  const bundle = buildSettingsBundle(sources);
-  download(bundleFileName(window.location.hostname, new Date()), JSON.stringify(bundle, null, 2));
-  return { bundle, unreadable };
+  return {
+    bundle: buildSettingsBundle(sources),
+    unreadable,
+    legacyRead: read.some((result) => result.status === 'fulfilled' && result.value.source === 'legacy'),
+  };
+}
+
+/** Saves the bundle through the browser. No server round trip beyond the reads. */
+export async function exportSettingsBundle(): Promise<ExportResult> {
+  const result = await readSettingsBundle();
+  download(bundleFileName(window.location.hostname, new Date()), JSON.stringify(result.bundle, null, 2));
+  return result;
 }

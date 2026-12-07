@@ -3,6 +3,7 @@ import { type RouteDescriptor } from 'app/core/navigation/types';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
+import { SEND_PAGE_PATH } from './bundle/types';
 import { isSettingsHubEnabled } from './hub/enabled';
 import { SETTINGS_HUB_ROOT } from './types';
 
@@ -11,6 +12,12 @@ const canManagePlugins = () => contextSrv.evaluatePermission([AccessControlActio
 const overview = SafeDynamicImport(() =>
   import(/* webpackChunkName: "UnifiedSettings" */ './hub/SettingsOverviewPage').then((module) => ({
     default: module.SettingsOverviewPage,
+  }))
+);
+
+const send = SafeDynamicImport(() =>
+  import(/* webpackChunkName: "UnifiedSettings" */ './bundle/SendSettingsPage').then((module) => ({
+    default: module.SendSettingsPage,
   }))
 );
 
@@ -27,6 +34,7 @@ export function getUnifiedSettingsRoutes(): RouteDescriptor[] {
 
   return [
     { path: SETTINGS_HUB_ROOT, roles: canManagePlugins, component: overview },
+    { path: SEND_PAGE_PATH, roles: canManagePlugins, component: send },
     { path: `${SETTINGS_HUB_ROOT}/:pluginId`, roles: canManagePlugins, component: destination },
     { path: `${SETTINGS_HUB_ROOT}/:pluginId/:pageId`, roles: canManagePlugins, component: destination },
   ];
