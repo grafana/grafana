@@ -193,18 +193,23 @@ func TestBleveQueryBackendSearchWithAuthzMetadata(t *testing.T) {
 			Folder: folders[name],
 		}))
 	}
-	backend := &bleveQueryBackend{index: idx, request: &bleve.SearchRequest{
-		Query: bleve.NewMatchAllQuery(),
-		Sort:  search.SortOrder{&search.SortField{Field: resource.SEARCH_FIELD_TITLE, Type: search.SortFieldAsString}, &search.SortDocID{}},
-	}}
+	newBackend := func() *bleveQueryBackend {
+		return &bleveQueryBackend{index: idx, request: &bleve.SearchRequest{
+			Query: bleve.NewMatchAllQuery(),
+			Sort:  search.SortOrder{&search.SortField{Field: resource.SEARCH_FIELD_TITLE, Type: search.SortFieldAsString}, &search.SortDocID{}},
+		}}
+	}
 	for _, reverse := range []bool{false, true} {
+		// The inline search runs first on a fresh backend, as an ordinary first
+		// page does, so no earlier search has told it the match count.
+		inline, reference := newBackend(), newBackend()
 		var cursor queryCursor
 		for range 3 {
-			req := queryRequest{Size: 7, SearchAfter: cursor, Reverse: reverse}
-			want, err := backend.Search(t.Context(), req)
+			req := queryRequest{Size: 7, SearchAfter: cursor, Reverse: reverse, AuthzMetadata: true}
+			got, err := inline.Search(t.Context(), req)
 			require.NoError(t, err)
-			req.AuthzMetadata = true
-			got, err := backend.Search(t.Context(), req)
+			req.AuthzMetadata = false
+			want, err := reference.Search(t.Context(), req)
 			require.NoError(t, err)
 			require.Equal(t, want.Total, got.Total)
 			require.Len(t, got.Hits, len(want.Hits))
