@@ -134,6 +134,80 @@ func TestIntegration_CompressedAlertRuleStateOperations(t *testing.T) {
 	}
 }
 
+func TestIntegration_ListAlertInstancesByRuleUIDs(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	ctx := t.Context()
+	ng, _, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
+
+	rule1 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	rule2 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	rule3 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	otherOrgRule := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 2)
+
+	for _, rule := range []*models.AlertRule{rule1, rule2, rule3, otherOrgRule} {
+		instance := models.AlertInstanceGen(
+			models.InstanceMuts.WithOrgID(rule.OrgID),
+			models.InstanceMuts.WithRuleUID(rule.UID),
+			models.InstanceMuts.WithLabelsHash("hash-"+rule.UID),
+		)
+		require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKeyWithGroup(), []models.AlertInstance{*instance}))
+	}
+
+	ruleUIDsOf := func(instances []*models.AlertInstance) []string {
+		uids := make([]string, 0, len(instances))
+		for _, instance := range instances {
+			uids = append(uids, instance.RuleUID)
+		}
+		return uids
+	}
+
+	testCases := []struct {
+		name     string
+		query    models.ListAlertInstancesQuery
+		expected []string
+	}{
+		{
+			name:     "several rule UIDs",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1, RuleUIDs: []string{rule1.UID, rule3.UID}},
+			expected: []string{rule1.UID, rule3.UID},
+		},
+		{
+			name:     "RuleUID and RuleUIDs are combined",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1, RuleUID: rule2.UID, RuleUIDs: []string{rule3.UID}},
+			expected: []string{rule2.UID, rule3.UID},
+		},
+		{
+			name:     "no rule UIDs returns every rule in the org",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1},
+			expected: []string{rule1.UID, rule2.UID, rule3.UID},
+		},
+		{
+			name:     "rule UIDs of another org are not returned",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1, RuleUIDs: []string{rule2.UID, otherOrgRule.UID}},
+			expected: []string{rule2.UID},
+		},
+		{
+			name:     "other org",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 2},
+			expected: []string{otherOrgRule.UID},
+		},
+		{
+			name:     "unknown rule UID",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1, RuleUIDs: []string{"unknown"}},
+			expected: []string{},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			instances, err := ng.InstanceStore.ListAlertInstances(ctx, &tc.query)
+			require.NoError(t, err)
+			require.ElementsMatch(t, tc.expected, ruleUIDsOf(instances))
+		})
+	}
+}
+
 // Under MySQL's default REPEATABLE READ, INSERT ... ON DUPLICATE KEY UPDATE takes a lock on the primary key
 // supremum pseudo-record, so an open upsert of one rule blocked the state write of every other rule.
 func TestIntegration_SaveAlertInstancesForRule_DoesNotBlockOnOtherRulesMySQL(t *testing.T) {
