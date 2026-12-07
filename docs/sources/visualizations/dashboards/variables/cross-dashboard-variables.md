@@ -100,19 +100,22 @@ To edit the variable, go to **Dashboards > Variables**.
 
 ## Find and promote shared variables
 
-Available in [Grafana Enterprise](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/introduction/grafana-enterprise/) and [Grafana Cloud](https://grafana.com/docs/grafana-cloud/).
+{{< admonition type="note" >}}
+Promoting shared variables to global variables is currently in public preview. Grafana Labs offers limited support, and breaking changes might occur prior to the feature being made generally available.
+
+To use this feature, enable the `grafana.dashboardVariablesMigration` feature toggle in your Grafana configuration file or contact Support.
+
+This feature is available in [Grafana Enterprise](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/introduction/grafana-enterprise/) and [Grafana Cloud](https://grafana.com/docs/grafana-cloud/).
+{{< /admonition >}}
 
 If you already have many dashboards, the same variable is often defined separately in each one.
 The shared variables tool scans your dashboards, finds variables that are defined identically in more than one dashboard, and recommends promoting them to cross-dashboard variables.
 When you promote a variable, the tool creates a cross-dashboard variable and updates the selected dashboards to reference it instead of their own copies.
 
 The tool remains useful after your initial migration.
-As people create new dashboards or copy variables between them, run the tool again to find new duplicates.
+As users in your organization create new dashboards or copy variables between them, you can run the tool again to find new duplicates.
 
-Before you begin, ensure you have the following:
-
-- The Admin role.
-- Cross-dashboard variables enabled with the `grafana.dashboardGlobalVariables` feature flag.
+You must have the Admin role to run the tool.
 
 ### How the tool groups variables
 
@@ -121,10 +124,9 @@ For variables to be grouped, they must have the same name and the same definitio
 For query variables, the query must be identical, including any static options defined with it.
 
 The tool lists the 50 groups with the most impact, such as variables used in the largest number of dashboards.
+<!-- previous sentence is unclear -->
 
 ### Promote shared variables
-
-<!-- prettier-ignore-start -->
 
 To find and promote shared variables, follow these steps:
 
@@ -139,8 +141,6 @@ To find and promote shared variables, follow these steps:
    - **In a folder**: Available only to the dashboards in that folder.
 1. Select the dashboards that you want to update.
 1. Promote the variable.
-
-<!-- prettier-ignore-end -->
 
 If a matching cross-dashboard variable already exists, the tool doesn't create a duplicate.
 Instead, it updates the remaining dashboards to reference the existing variable, and the group shows as partly promoted until all of its dashboards reference it.
