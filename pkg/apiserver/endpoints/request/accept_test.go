@@ -1,14 +1,13 @@
 package request
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
 func TestAcceptHeader(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("should not set ctx for empty header", func(t *testing.T) {
 		out := WithAcceptHeader(ctx, "")

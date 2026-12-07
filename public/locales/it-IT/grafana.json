@@ -883,7 +883,8 @@
       "label-disabled": "Sorgente dati",
       "message": {
         "please-select-a-data-source": "Seleziona un'origine di dati"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Periodo durante il quale la condizione di soglia deve essere soddisfatta per attivare un avviso. Selezionando \"Nessuno\" si attiva l'avviso non appena viene soddisfatta la condizione.",
@@ -956,6 +957,9 @@
       },
       "delivered-to": "Consegnato a",
       "delivery-duration": "L'ultima consegna ha richiesto <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Non hai ancora punti di contatto"
       },
@@ -984,10 +988,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "Cerca per nome o tipo",
       "placeholder-search": "Cerca"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "Punti di contatto",
-      "label-notification-templates": "Modelli di notifica"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "aggiungi punto di contatto",
@@ -1496,6 +1496,68 @@
         "view-instances": ""
       },
       "interval": "",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_one": "",
+        "alert-count_other": "",
+        "converted_one": "",
+        "converted_other": "",
+        "folder-group-count_one": "",
+        "folder-group-count_other": "",
+        "recording-count_one": "",
+        "recording-count_other": "",
+        "some-plugin-managed_one": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_one": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "",
         "to": ""
@@ -1937,7 +1999,8 @@
           "title": "Origine dei dati"
         },
         "label": "Sorgente dati",
-        "required-message": "Seleziona un'origine di dati"
+        "required-message": "Seleziona un'origine di dati",
+        "rules-sources-error": ""
       },
       "error": "Impossibile importare le regole di avviso: {{error}}",
       "group": {
@@ -1996,7 +2059,6 @@
         "preview-config-aria": "Anteprima della configurazione",
         "preview-rules-aria": "Anteprima delle regole di avviso",
         "routing": "Instradamento delle notifiche",
-        "routing-none": "Nessuna struttura dei criteri selezionata",
         "routing-tree": "Struttura dei criteri: {{name}}",
         "rules-error": "",
         "rules-skipped": "Le regole di avviso non verranno importate.",
@@ -2499,6 +2561,7 @@
       "alert-rules": "Regole di avviso",
       "alerts": "Avvisi",
       "contact-points": "Punti di contatto",
+      "legacy-groups": "",
       "notification-policies": "Criteri di notifica",
       "recently-deleted": "Eliminati di recente",
       "recording-rules": "",
@@ -2622,10 +2685,6 @@
       "title-error-loading-alertmanager-config": "Errore durante il caricamento della configurazione di Alertmanager",
       "title-notification-policies-have-changed": "I criteri di notifica sono cambiati"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Criteri di Notifica",
-      "label-time-intervals": "Intervalli di tempo"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "Visualizza la struttura dei criteri di notifica"
     },
@@ -2671,10 +2730,6 @@
       },
       "text-loading-notification-templates": "Caricamento dei modelli di notifica",
       "title-failed-to-fetch-notification-templates": "Impossibile recuperare i modelli di notifica"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "Nuovo modello di notifica",
-      "create-notification-templates-customize-notifications": "Crea modelli di notifica per personalizzare le notifiche."
     },
     "notifications-list": {
       "error-fetching": "Errore durante il recupero delle notifiche",
@@ -3025,20 +3080,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -3189,6 +3235,7 @@
         },
         "group-name": "Nome del gruppo di valutazione",
         "group-text": "Tutte le regole nel gruppo selezionato vengono valutate ogni {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Intervallo di valutazione",
         "new-group": "Nuovo gruppo di valutazione",
         "pause": {
@@ -3196,8 +3243,7 @@
           "recording": "Attiva per mettere in pausa la valutazione per questa regola di registrazione."
         },
         "select-folder-first-tooltip": "",
-        "ungroup-warning": "Questa azione è irreversibile. Dopo il salvataggio, non potrai più aggiungerla nuovamente a un gruppo.",
-        "ungroup-warning-title": "Questa operazione rimuoverà la regola di avviso dal suo gruppo"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3292,6 +3338,8 @@
         "action": "Visualizza le regole in Prometheus Alerting",
         "body": "Le relative regole di avviso e registrazione non vengono più mostrate qui.",
         "inline-action": "Visualizza",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} origine dei dati è gestita dal plugin Prometheus Alerting",
         "inline_other": "{{count}} origini dei dati sono gestite dal plugin Prometheus Alerting",
         "title_one": "{{count}} origine dei dati è gestita dal plugin Prometheus Alerting",
@@ -3341,6 +3389,10 @@
       "return-button": {
         "title": "Regole di avviso"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Usa la nuova esperienza",
         "view-previous-experience-deprecated": ""
@@ -3353,6 +3405,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Errori durante il caricamento delle regole",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Impossibile caricare la configurazione delle regole di Grafana:",
       "failed-to-load-grafana-rules-state": "Impossibile caricare lo stato delle regole di Grafana:",
       "failed-to-load-rules-config": "Impossibile caricare la configurazione delle regole da <2>{{dataSource}}</2>",
@@ -4342,7 +4395,8 @@
     },
     "unified-alert-list": {
       "clear": "Cancella",
-      "text-loading": "Caricamento in corso..."
+      "text-loading": "Caricamento in corso...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Siamo spiacenti, non disponi delle autorizzazioni necessarie per leggere le regole di avviso.",
@@ -4422,6 +4476,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "Vai al contenuto principale",
     "st-loading": {
       "background-tooltip": "",
@@ -4969,6 +5034,10 @@
       "create-label": "Crea",
       "name-label": "Nome cartella"
     },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
+    },
     "new-provisioned-folder-form": {
       "button-create": "Crea",
       "button-creating": "Creazione in corso...",
@@ -5043,6 +5112,15 @@
       "failed-count_other": "{{count}} dashboard non riuscite",
       "success-count_one": "{{count}} dashboard ripristinata correttamente",
       "success-count_other": "{{count}} dashboard ripristinate correttamente"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_one": "",
+      "select-all_other": "",
+      "selected-count_one": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Condiviso con me",
     "starred-folders": "Cartelle preferite",
@@ -11697,14 +11775,12 @@
       "remove-button": "Rimuovi {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Tutte le serie selezionate",
       "clear-filters": "Cancella tutto",
       "color-picker": "Modifica colore per {{seriesName}}",
       "faceted-by-labels": "Per etichette",
       "faceted-by-name": "Per nome",
       "faceted-deselect-all": "Deseleziona tutto",
       "faceted-select-all": "Seleziona tutto",
-      "only-this-series-selected": "Solo {{label}} selezionate",
       "pin-filter": "Fissa alla barra laterale",
       "right-axis-indicator": "(asse y destro)",
       "series-visibility": "Visibilità della serie",
@@ -12769,6 +12845,8 @@
       "has-error": "Sono presenti errori",
       "has-error-fields": "",
       "has-stacktrace": "",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "È campionato",
       "show-less": "mostra meno",
       "show-more": "mostra altro",
@@ -13736,12 +13814,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -14060,6 +14132,8 @@
       "error-conflict": "Questo blocco appunti è stato modificato mentre stavi effettuando un'aggiunta. Riprova ad aggiungere il pannello alla versione più recente.",
       "error-generic": "Impossibile aggiungere il pannello al blocco appunti",
       "error-open-conflict": "",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Impossibile caricare i blocchi appunti",
       "list-error-body": "Si è verificato un errore durante il caricamento dei tuoi blocchi appunti. Riprova o creane uno nuovo.",
       "list-label": "",
@@ -14100,7 +14174,8 @@
       "conflict-confirm": "",
       "conflict-text": "",
       "conflict-title": "",
-      "error-conflict": ""
+      "error-conflict": "",
+      "error-title": ""
     },
     "delete": {
       "body": "Desideri davvero eliminare \"{{title}}\"?",
@@ -14253,6 +14328,13 @@
       "swatch-placeholder-aria-label": "Scegli un colore, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Serie di colori per",
       "reverse-label": ""
     },
@@ -14541,7 +14623,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Elemento playlist, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Più elementi trovati: {{items}}",
       "no-dashboards-found": "Nessun dashboard trovato",
       "not-found": "Non trovato: {{items}}"
@@ -14577,6 +14663,7 @@
       "add-title-label": "Aggiungi per titolo",
       "cancel": "Annulla",
       "heading": "Aggiungi dashboard",
+      "interval-invalid": "",
       "interval-label": "Intervallo",
       "interval-placeholder": "5 m",
       "interval-required": "L'intervallo è obbligatorio",
@@ -15489,6 +15576,7 @@
       "actions": "",
       "classic-file-provisioning": "Gestito da: provisioning dei file",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Gestito da: Kubectl",
       "manage-repository": "Gestisci repository",
       "plugin": "Gestito da: plug-in {{id}}",
@@ -15512,9 +15600,16 @@
     },
     "migrate": {
       "all-resources": "Tutte le risorse",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana crea questo ramo e apre la richiesta di pull al posto tuo. Modifica il nome per utilizzare un ramo diverso.",
       "branch-label": "Ramo di destinazione",
       "branch-must-differ": "Scegli un ramo diverso dal ramo configurato ({{branch}})",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "Annulla",
       "drawer-description": "Tutte le risorse non ancora gestite da Git verranno migrate nel repository selezionato. Questa è un'operazione una tantum.",
       "drawer-title": "Esegui migrazione a GitOps",
@@ -15542,6 +15637,7 @@
       "migrate-button-selected": "Esegui la migrazione delle risorse selezionate",
       "migrate-everything": "Esegui la migrazione di tutto",
       "n-of-m-managed": "{{managed}} di {{total}} gestiti",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} non sono visualizzate qui sotto, quindi questo elenco è incompleto. Selezionando tutto qui, vengono migrate solo le risorse elencate; utilizza Esegui la migrazione di tutto per includere tutte le risorse non gestite o aggiorna per caricare l'elenco completo.",
       "partial-error-title": "Impossibile caricare alcuni tipi di risorse",
       "repo-description": "Il repository in cui verranno migrate le tue risorse.",
@@ -15572,6 +15668,8 @@
       "workflow-label": "Come devono essere applicate le modifiche?",
       "workflow-write-description": "Scrivi le risorse migrate direttamente nel ramo configurato del repository.",
       "workflow-write-title": "Esegui il commit al ramo configurato",
+      "counts-error-more_one": "",
+      "counts-error-more_other": "",
       "drawer-description-selective_one": "{{count}} risorsa selezionata (e la cartella che la contiene) verrà migrata nel repository selezionato. Questa è un'operazione una tantum.",
       "drawer-description-selective_other": "{{count}} risorse selezionate (e le cartelle che le contengono) verranno migrate nel repository selezionato. Questa è un'operazione una tantum.",
       "resources-folder-summary_one": "{{count}} risorsa",
@@ -15581,7 +15679,15 @@
       "resources-to-migrate-migrate-all_one": "Esegui la migrazione di tutto ({{count}})",
       "resources-to-migrate-migrate-all_other": "Esegui la migrazione di tutto ({{count}})",
       "resources-to-migrate-migrate-selected_one": "Esegui la migrazione della risorsa selezionata ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "Esegui la migrazione delle risorse selezionate ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "Esegui la migrazione delle risorse selezionate ({{count}})",
+      "unsupported-alert-rules_one": "",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_one": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_one": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_one": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "Non è stato possibile verificare se questa cartella contiene un file di metadati. Riprova più tardi.",
@@ -15853,6 +15959,7 @@
       "status-filter-warning": "Allarmi",
       "status-pending": "In sospeso",
       "status-synced": "Sincronizzato",
+      "type-file": "",
       "view": "Visualizza"
     },
     "resource-view": {
@@ -16755,6 +16862,7 @@
     },
     "actions": {
       "created-by-me": "Creato da me",
+      "drafts-only": "",
       "include-panels": "Includi pannelli",
       "remove-datasource-filter": "Origine dati: {{datasource}}",
       "sort-placeholder": "Ordina",
@@ -17318,11 +17426,17 @@
         "label-none": "Nessuno"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Modalità colore"
     },
     "name-graph-mode": "Modalità grafico",
+    "name-layout": "",
     "name-show-percent-change": "Mostra variazione percentuale",
+    "name-size": "",
     "name-text-alignment": "Allineamento testo",
     "name-text-mode": "Modalità testo",
     "name-wide-layout": "Layout ampio",
@@ -17356,6 +17470,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat.",
@@ -18160,6 +18279,7 @@
           "binary-operation": "Operazione binaria",
           "reduce-row": "Riduci riga",
           "row-index": "Indice riga",
+          "template": "",
           "unary-operation": "Operazione unaria"
         }
       },
@@ -18862,6 +18982,18 @@
         "prepare-spatial-field": "Prepara campo spaziale",
         "transform": "Trasforma"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

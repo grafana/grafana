@@ -59,13 +59,15 @@ func watchSendError(err error) error {
 	return err
 }
 
-// queueRPCError reports a full tenant queue as 429/ResourceExhausted;
-// other failures retain rpcErrorFrom's status and cancellation semantics.
 func queueRPCError(err error) error {
-	if errors.Is(err, scheduler.ErrTenantQueueFull) {
+	switch {
+	case errors.Is(err, scheduler.ErrQueueClosed):
+		return GRPCStatusError(NewServiceUnavailableError("request queue is closed"))
+	case errors.Is(err, scheduler.ErrTenantQueueFull):
 		return GRPCStatusError(NewTooManyRequestsError("tenant queue is full, please try again later"))
+	default:
+		return rpcErrorFrom(err)
 	}
-	return rpcErrorFrom(err)
 }
 
 // rpcFailure logs res if it is a server error and returns it as the call's gRPC error.
@@ -336,6 +338,17 @@ type StorageBackend interface {
 	// ListResourceLastImportTimes returns the latest import times using the same age limit as single lookups.
 	// On failure, it may return times collected before the error so scans can still use them.
 	ListResourceLastImportTimes(ctx context.Context) (map[NamespacedResource]time.Time, error)
+}
+
+// FetchLatestRV returns the revision a current list would use for the collection.
+func FetchLatestRV(ctx context.Context, storage StorageBackend, group, resource string) (int64, error) {
+	reader, ok := storage.(interface {
+		FetchLatestRV(context.Context, string, string) (int64, error)
+	})
+	if !ok {
+		return 0, fmt.Errorf("storage backend does not support resource revision lookups")
+	}
+	return reader.FetchLatestRV(ctx, group, resource)
 }
 
 type ModifiedResource struct {
@@ -1277,6 +1290,9 @@ func (s *server) create(ctx context.Context, user claims.AuthInfo, req *resource
 	event, e := s.newEvent(ctx, user, req.Key, 0, req.Value, nil)
 	if e != nil {
 		return nil, s.rpcFailure(ctx, "server.create", req.Key, e)
+	}
+	if errs := validation.IsValidNewObjectScope(event.Key.Namespace, event.Key.Name); errs != nil {
+		return nil, s.rpcFailure(ctx, "server.create", req.Key, NewBadRequestError(errs[0]))
 	}
 
 	// If the resource already exists, the create will return an already exists or a
@@ -3023,9 +3039,7 @@ func (s *server) runInQueue(ctx context.Context, tenantID, operation string, run
 			break
 		}
 
-		s.log.Warn("failed to enqueue runnable, retrying", "tenantID", tenantID, "error", err)
-		if !boff.Ongoing() {
-			// Backoff finished (retries exhausted or context canceled).
+		if errors.Is(err, scheduler.ErrQueueClosed) || !boff.Ongoing() {
 			if errors.Is(context.Cause(queueCtx), errQueueTimeout) {
 				err = errQueueTimeout
 			} else if queueCtx.Err() != nil {
@@ -3035,6 +3049,7 @@ func (s *server) runInQueue(ctx context.Context, tenantID, operation string, run
 			finishWait(err)
 			return err
 		}
+		s.log.Warn("failed to enqueue runnable, retrying", "tenantID", tenantID, "error", err)
 		boff.Wait()
 	}
 

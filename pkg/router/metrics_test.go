@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -429,4 +431,115 @@ func TestStatusCodeLabel(t *testing.T) {
 		require.Equal(t, strconv.Itoa(status), statusCodeLabel(status), status)
 	}
 	require.Zero(t, testing.AllocsPerRun(100, func() { _ = statusCodeLabel(http.StatusOK) }))
+}
+
+// A backend that dies after sending the headers makes ReverseProxy abort the
+// handler with a panic. The request must still be counted and timed.
+func TestRequestMetricsCountAbortedResponses(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "1000")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("partial"))
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler) // closes the connection before the body is complete
+	}))
+	t.Cleanup(upstream.Close)
+	svc := metricsService(t, "test-app", upstream.URL)
+
+	// ReverseProxy panics only for requests served by a real http.Server.
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		req := newAuthenticatedRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
+		svc.metrics.instrumentRequest(svc.router, w, req.WithContext(context.WithValue(req.Context(), http.ServerContextKey, r.Context().Value(http.ServerContextKey))))
+	}))
+	t.Cleanup(front.Close)
+	resp, err := http.Get(front.URL)
+	require.NoError(t, err)
+	_, err = io.Copy(io.Discard, resp.Body)
+	require.Error(t, err, "the client sees the truncated body")
+	_ = resp.Body.Close()
+
+	require.Eventually(t, func() bool {
+		return testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeBackend, "200")) == 1
+	}, 5*time.Second, 10*time.Millisecond)
+	require.Equal(t, uint64(1), requestCount(t, svc, "test-app", "list", routeBackend, "200"))
+	require.Zero(t, testutil.ToFloat64(svc.metrics.inFlight))
+}
+
+// A handler that panics before writing a header must not be counted as the
+// recorder's default 200.
+func TestRequestMetricsCountAPanicBeforeAnyHeaderAsAFailure(t *testing.T) {
+	svc := metricsService(t, "test-app", "http://127.0.0.1:1")
+	req := newAuthenticatedRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
+	require.PanicsWithValue(t, "boom", func() {
+		svc.metrics.instrument(svc.router, httptest.NewRecorder(), req, func(http.ResponseWriter, *http.Request) { panic("boom") }, true)
+	})
+	require.Zero(t, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "200")))
+	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "500")))
+	require.Zero(t, testutil.ToFloat64(svc.metrics.inFlight))
+}
+
+func TestForgetGroupsDropsTheirRequestSeries(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	t.Cleanup(upstream.Close)
+	svc := metricsService(t, "test-app", upstream.URL)
+	require.Equal(t, http.StatusNoContent, instrumented(svc, "/apis/test-app/v1/namespaces/ns/things"))
+	require.Equal(t, 1, testutil.CollectAndCount(svc.metrics.requests))
+	require.Equal(t, 1, testutil.CollectAndCount(svc.metrics.duration))
+
+	svc.metrics.forgetGroups([]string{"test-app"})
+	require.Zero(t, testutil.CollectAndCount(svc.metrics.requests))
+	require.Zero(t, testutil.CollectAndCount(svc.metrics.duration))
+}
+
+// A request that outlives its group's removal must not create the series that
+// forgetGroups deleted.
+func TestRequestMetricsDoNotRecreateARetiredGroupsSeries(t *testing.T) {
+	svc := metricsService(t, "test-app", "http://127.0.0.1:1")
+	req := newAuthenticatedRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
+	svc.metrics.instrument(svc.router, httptest.NewRecorder(), req, func(w http.ResponseWriter, _ *http.Request) {
+		svc.router.snapshot.Store(&map[string]servingEntry{})
+		svc.metrics.forgetGroups([]string{"test-app"})
+		w.WriteHeader(http.StatusOK)
+	}, true)
+	require.Zero(t, svc.metrics.requests.DeletePartialMatch(prometheus.Labels{"group": "test-app"}))
+	require.Zero(t, svc.metrics.duration.DeletePartialMatch(prometheus.Labels{"group": "test-app"}))
+	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues(unknownGroupLabel, "list", routeNotFound, "200")))
+}
+
+func TestRequestMetricsRemovalDuringObservation(t *testing.T) {
+	for _, query := range []string{"", "?watch=true"} {
+		t.Run(query, func(t *testing.T) {
+			svc := metricsService(t, "test-app", "http://127.0.0.1:1")
+			snapshot := svc.router.snapshot.Load()
+			req := newAuthenticatedRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things"+query, nil)
+			for range 1000 {
+				svc.router.snapshot.Store(snapshot)
+				start := make(chan struct{})
+				var ready, done sync.WaitGroup
+				for range 8 {
+					ready.Add(1)
+					done.Go(func() {
+						svc.metrics.instrument(svc.router, httptest.NewRecorder(), req, func(w http.ResponseWriter, _ *http.Request) {
+							ready.Done()
+							<-start
+							w.WriteHeader(http.StatusOK)
+						}, true)
+					})
+				}
+				ready.Wait()
+				done.Go(func() {
+					<-start
+					svc.router.snapshot.Store(&map[string]servingEntry{})
+					svc.metrics.forgetGroups([]string{"test-app"})
+				})
+				close(start)
+				done.Wait()
+				// DeletePartialMatch counts only surviving series, without creating any.
+				match := prometheus.Labels{"group": "test-app"}
+				require.Zero(t, svc.metrics.requests.DeletePartialMatch(match))
+				require.Zero(t, svc.metrics.duration.DeletePartialMatch(match))
+				require.Zero(t, svc.metrics.longRunning.DeletePartialMatch(match))
+			}
+		})
+	}
 }

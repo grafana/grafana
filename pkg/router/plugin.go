@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
@@ -25,6 +27,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/api/pluginproxy"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -57,13 +60,12 @@ type PluginClientProvider = func(ctx context.Context, id string) (plugins.Client
 // must resolve the namespace and requester from each storage operation's context.
 type LegacySettingsStoreProvider func(ctx context.Context, pluginID string) (grafanarest.Storage, error)
 
-// SettingsDependencies configure the app settings API. ST supplies only the
-// legacy store; the cloud loader supplies the rest.
+// SettingsDependencies configure storage, credentials, and compatibility for app settings.
 type SettingsDependencies struct {
 	ReadOnly bool
 	// LegacyStore gets the legacy store for a plugin. Without one, settings use unified storage.
 	LegacyStore LegacySettingsStoreProvider
-	// AccessChecker replaces the default legacy app-access check.
+	// AccessChecker overrides the shared AuthZ check for ST compatibility.
 	AccessChecker pluginaccesscontrol.AppAccessChecker
 	// NamespaceAuthorizer replaces the default apiserver namespace authorizer.
 	NamespaceAuthorizer authorizer.Authorizer
@@ -80,7 +82,7 @@ type PluginDependencies struct {
 	PluginClient       plugins.Client
 	ContextProvider    appsettings.PluginContextWrapper
 	AccessControl      accesscontrol.AccessControl
-	AccessClient       types.AccessClient // runs the access checks manifest routes declare
+	AccessClient       types.AccessClient // runs app-access and manifest route checks
 	DualWrite          dualwrite.Service
 	SecureValues       secret.InlineSecureValueSupport
 	MetricsRegister    prometheus.Registerer
@@ -94,6 +96,10 @@ type PluginDependencies struct {
 	Tracer             tracing.Tracer             // needed for proxy (legacy)
 	Features           featuremgmt.FeatureToggles // needed for proxy (legacy)
 	Cfg                *setting.Cfg
+	// CustomAPIDelegates returns the clients of the plugin a CustomAPI
+	// delegates to, by plugin ID. It is nil where the router can't reach a
+	// plugin by its ID alone, as in the standalone router.
+	CustomAPIDelegates PluginClientProvider
 }
 
 type PluginLoaderDependencies struct {
@@ -148,7 +154,10 @@ func ProvidePluginLoaderDependencies(
 			PluginAuth:         pluginAuth,
 			// The settings subresources call the plugin as the caller, as in
 			// the cloud loader and as v3 calls do.
-			Settings: SettingsDependencies{AuthenticateV2: true},
+			Settings: SettingsDependencies{
+				AuthenticateV2: true,
+				AccessChecker:  localSettingsAccessChecker(accessClient, accessControl),
+			},
 		},
 	}
 	if pluginSettings != nil {
@@ -491,6 +500,9 @@ type PluginBackend struct {
 	// status page.
 	hasBackend bool
 
+	// ownedBy, when set, is the manifest handler's pluginroute.Options.OwnedBy.
+	ownedBy func(identity.Requester) bool
+
 	// acquire, when set, takes what each loaded handler holds until it is
 	// destroyed, such as a reference to a managed plugin's connection.
 	acquire func() (release func(), err error)
@@ -567,13 +579,13 @@ func (b *PluginBackend) load(ctx context.Context) (*pluginroute.Handler, error) 
 		BuildVersion:    cfg.BuildVersion,
 		MetricsRegister: b.deps.MetricsRegister,
 	}
-	if b.deps.AccessControl != nil {
-		opts.AccessChecker = pluginaccesscontrol.NewAppAccessChecker(b.deps.AccessControl)
-	}
-
 	if b.settings != nil {
 		return b.loadSettings(ctx, cfg, opts, clientV2)
 	}
+	if b.deps.AccessControl != nil {
+		opts.AccessChecker = pluginaccesscontrol.NewAppAccessChecker(b.deps.AccessControl)
+	}
+	opts.OwnedBy = b.ownedBy
 	return b.loadManifest(cfg, opts, clientV3)
 }
 
@@ -593,6 +605,7 @@ func (b *PluginBackend) settingsPluginClient(client plugins.Client) (plugins.Cli
 // loadSettings serves the settings API, which calls the plugin through its
 // v2 client only.
 func (b *PluginBackend) loadSettings(ctx context.Context, cfg *setting.Cfg, opts pluginroute.Options, client plugins.Client) (*pluginroute.Handler, error) {
+	opts.AccessChecker = pluginaccesscontrol.NewAppAccessCheckerWithClient(b.deps.AccessClient)
 	if b.deps.Settings.AccessChecker != nil {
 		opts.AccessChecker = b.deps.Settings.AccessChecker
 	}
@@ -686,6 +699,23 @@ func (e *authOutcomeExchanger) Exchange(ctx context.Context, r authn.TokenExchan
 // routes it serves, once its manifests are loaded.
 func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefinition) {
 	if err := plugin.LoadSettings(pluginproxy.MatchRoute); err != nil {
-		logging.FromContext(ctx).Warn("router: parts of the plugin settings manifest are not served", "pluginId", plugin.JSONData.ID, "reason", err)
+		// Every poll loads each plugin's manifest again, and the reason does
+		// not change until the plugin does, so say it once.
+		if _, seen := settingsManifestWarned.LoadOrStore(plugin.JSONData.ID+"\x00"+stableErrorText(err), struct{}{}); !seen {
+			logging.FromContext(ctx).Warn("router: parts of the plugin settings manifest are not served", "pluginId", plugin.JSONData.ID, "reason", err)
+		}
 	}
+}
+
+// settingsManifestWarned holds the (plugin, reason) pairs loadSettingsManifest
+// has already logged. It is bounded by the plugins and the ways their
+// settings can be wrong.
+var settingsManifestWarned sync.Map
+
+// stableErrorText is err's text with its lines sorted. LoadSettings joins the
+// errors it collects from maps, so their order changes between polls.
+func stableErrorText(err error) string {
+	lines := strings.Split(err.Error(), "\n")
+	slices.Sort(lines)
+	return strings.Join(lines, "\n")
 }

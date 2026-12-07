@@ -20,7 +20,6 @@
 # until the entry is removed.
 feature_flags:
   notebooks.dashboard.grafana.app: dashboard.notebooks
-  variables.dashboard.grafana.app: grafana.dashboardGlobalVariables
   dashboardpreferences.dashboard.grafana.app: grafana.dashboardPreferences
   dashboardtemplates.dashboardtemplates.grafana.app: grafana.customDashboardTemplates
   comments.comments.grafana.app: dashboard.notebookComments

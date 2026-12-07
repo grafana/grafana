@@ -11,10 +11,13 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
 	"github.com/grafana/grafana-app-sdk/logging"
+	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apiserver/appsdk"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/plugins"
+	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	secret "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	secretdecrypt "github.com/grafana/grafana/pkg/registry/apis/secret/decrypt"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
@@ -54,11 +57,19 @@ func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps [
 			// A bad remote services config must not stop Grafana from starting;
 			// the base groups keep serving without the remote ones.
 			logging.DefaultLogger.Warn("router: remote services not mounted", "err", err)
-			return loader, nil
+		} else {
+			loader = remote
 		}
-		return remote, nil
 	}
-	return loader, nil
+	// Outermost, so ProvideService finds the runtime groups on the loader it
+	// is given. Grafana reaches the plugins it runs by their IDs.
+	customDeps := deps.PluginDependencies
+	if deps.ClientV3Loader != nil {
+		customDeps.CustomAPIDelegates = func(_ context.Context, id string) (plugins.Client, appclientv3.Client, error) {
+			return nil, v3.NewLazyClient(deps.ClientV3Loader, id), nil
+		}
+	}
+	return withCustomAPIs(context.Background(), cfg, customDeps, deps.ACService, loader)
 }
 
 // ProvideStandaloneRoutesLoader is ProvideRoutesLoader for the standalone
@@ -66,7 +77,11 @@ func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps [
 // from constructing every installer (and their storage, NATS and so on) only
 // to discard them.
 func ProvideStandaloneRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies) (RoutesLoader, error) {
-	return provideBaseRoutesLoader(cfg, deps)
+	loader, err := provideBaseRoutesLoader(cfg, deps)
+	if err != nil {
+		return nil, err
+	}
+	return withCustomAPIs(context.Background(), cfg, deps.PluginDependencies, nil, loader)
 }
 
 func provideBaseRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies) (RoutesLoader, error) {
@@ -128,7 +143,7 @@ func ProvideCloudRoutesLoader(
 		}
 		builderMetrics = builder.ProvideBuilderMetrics(reg)
 	}
-	return NewCloudRoutesLoader(cfg, PluginDependencies{
+	deps := PluginDependencies{
 		DualWrite:       clients.DualWrite,
 		BuilderMetrics:  builderMetrics,
 		ContextProvider: cloudPluginContext{},
@@ -137,7 +152,6 @@ func ProvideCloudRoutesLoader(
 			LegacyStore:         settings.LegacyStore,
 			ReadOnly:            true,
 			AuthenticateV2:      true,
-			AccessChecker:       cloudSettingsAccessChecker(clients.LegacyAccess),
 			NamespaceAuthorizer: authorizer.AuthorizerFunc(cloudSettingsNamespaceAuthorizer),
 			Middleware: append([]backend.HandlerMiddleware{
 				clientmiddleware.NewTracingHeaderMiddleware(),
@@ -154,7 +168,12 @@ func ProvideCloudRoutesLoader(
 		Tracer:             tracer,
 		Features:           features,
 		Cfg:                cfg,
-	})
+	}
+	loader, err := NewCloudRoutesLoader(cfg, deps)
+	if err != nil || loader == nil {
+		return loader, err
+	}
+	return withCustomAPIs(context.Background(), cfg, deps, nil, loader)
 }
 
 // CloudSettingsDependencies supplies edition-specific storage and plugin credentials.

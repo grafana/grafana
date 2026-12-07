@@ -15,13 +15,13 @@ func TestGetAuthorizer(t *testing.T) {
 	auth := GetAuthorizer()
 
 	newContext := func(role authlib.RoleType) context.Context {
-		return identity.WithRequester(context.Background(), &identity.StaticRequester{OrgRole: role})
+		return identity.WithRequester(t.Context(), &identity.StaticRequester{OrgRole: role})
 	}
 
 	allRoles := []authlib.RoleType{authlib.RoleNone, authlib.RoleViewer, authlib.RoleEditor, authlib.RoleAdmin}
 
 	t.Run("non-resource requests get no opinion", func(t *testing.T) {
-		decision, _, err := auth.Authorize(context.Background(), authorizer.AttributesRecord{
+		decision, _, err := auth.Authorize(t.Context(), authorizer.AttributesRecord{
 			ResourceRequest: false,
 		})
 		require.NoError(t, err)
@@ -29,7 +29,7 @@ func TestGetAuthorizer(t *testing.T) {
 	})
 
 	t.Run("missing requester is denied", func(t *testing.T) {
-		decision, _, err := auth.Authorize(context.Background(), authorizer.AttributesRecord{
+		decision, _, err := auth.Authorize(t.Context(), authorizer.AttributesRecord{
 			ResourceRequest: true,
 			Verb:            "list",
 		})
@@ -101,7 +101,7 @@ func TestGetAuthorizer(t *testing.T) {
 		// The background cleanup job lists and deletes stale short URLs via the
 		// k8s API using a service identity (org role Admin), which must keep
 		// working.
-		ctx, _ := identity.WithServiceIdentity(context.Background(), 1)
+		ctx, _ := identity.WithServiceIdentity(t.Context(), 1)
 		for _, verb := range []string{"list", "delete"} {
 			decision, _, err := auth.Authorize(ctx, authorizer.AttributesRecord{
 				ResourceRequest: true,
