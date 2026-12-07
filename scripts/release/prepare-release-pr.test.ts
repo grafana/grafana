@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { IndependentPackage } from './lib/independent-packages.mjs';
-import { findMissingTag, hasNewVersion } from './prepare-release-pr.mjs';
+import { findMissingTag, formatNewVersions, hasNewVersion } from './prepare-release-pr.mjs';
 
 const pluginCompat: IndependentPackage = {
   name: '@grafana/plugin-compat',
@@ -61,5 +61,28 @@ describe('hasNewVersion', () => {
 
   it('is false when Nx returned nothing for the package', () => {
     expect(hasNewVersion([pluginCompat], {})).toBe(false);
+  });
+});
+
+describe('formatNewVersions', () => {
+  it('lists the old and the new version of each package that got a new version', () => {
+    const fromNx = {
+      [pluginCompat.name]: { currentVersion: '0.13.0', newVersion: '0.14.0' },
+      [other.name]: { currentVersion: '1.0.0', newVersion: '1.0.1' },
+    };
+
+    expect(formatNewVersions([pluginCompat, other], fromNx)).toBe(
+      '- `@grafana/plugin-compat`: 0.13.0 → 0.14.0\n- `@grafana/other`: 1.0.0 → 1.0.1\n'
+    );
+  });
+
+  it('leaves out packages without a new version and projects that are not independent packages', () => {
+    const fromNx = {
+      [pluginCompat.name]: { currentVersion: '0.13.0', newVersion: '0.13.1' },
+      [other.name]: { currentVersion: '1.0.0', newVersion: null },
+      '@grafana/data': { currentVersion: '13.4.0', newVersion: '13.5.0' },
+    };
+
+    expect(formatNewVersions([pluginCompat, other], fromNx)).toBe('- `@grafana/plugin-compat`: 0.13.0 → 0.13.1\n');
   });
 });

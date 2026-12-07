@@ -491,35 +491,12 @@
     }
   },
   "packages/grafana-ui/src/components/DateTimePickers/DateTimePicker/DateTimePicker.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/DateTimePickers/RelativeTimeRangePicker/RelativeTimeRangePicker.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/DateTimePickers/TimeRangeInput.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/DateTimePickers/TimeRangePicker.tsx": {
-    "react-hooks/refs": {
       "count": 1
     }
   },
   "packages/grafana-ui/src/components/DragAndDrop/useDragAndDrop.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/Drawer/Drawer.tsx": {
-    "react-hooks/refs": {
       "count": 1
     }
   },
@@ -571,11 +548,6 @@
       "count": 13
     }
   },
-  "packages/grafana-ui/src/components/InlineToast/InlineToast.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "packages/grafana-ui/src/components/Input/AutoSizeInput.tsx": {
     "react-hooks/refs": {
       "count": 4
@@ -594,11 +566,6 @@
   "packages/grafana-ui/src/components/Menu/hooks.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/Modal/ModalBase.tsx": {
-    "react-hooks/refs": {
-      "count": 2
     }
   },
   "packages/grafana-ui/src/components/Modal/ModalsContext.tsx": {
@@ -792,11 +759,6 @@
       "count": 2
     }
   },
-  "packages/grafana-ui/src/components/Typeahead/Typeahead.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "packages/grafana-ui/src/components/VizLegend/types.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -813,9 +775,6 @@
     }
   },
   "packages/grafana-ui/src/components/VizTooltip/VizTooltipRow.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 2
     }
@@ -911,7 +870,7 @@
   },
   "public/app/app.ts": {
     "@grafana/no-config-feature-toggles": {
-      "count": 2
+      "count": 1
     }
   },
   "public/app/core/TableModel.ts": {
@@ -989,9 +948,6 @@
     }
   },
   "public/app/core/components/NestedFolderPicker/NestedFolderPicker.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -1018,11 +974,6 @@
   },
   "public/app/core/components/RolePickerDrawer/RolePickerDrawer.tsx": {
     "@grafana/require-no-margin": {
-      "count": 1
-    }
-  },
-  "public/app/core/components/SuggestionsInput/SuggestionsInput.tsx": {
-    "react-hooks/refs": {
       "count": 1
     }
   },
@@ -1132,16 +1083,6 @@
       "count": 1
     }
   },
-  "public/app/features/admin/AdminEditOrgPage.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 1
-    }
-  },
-  "public/app/features/admin/UserCreatePage.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 4
-    }
-  },
   "public/app/features/admin/UserLdapSyncInfo.tsx": {
     "@grafana/no-gf-form": {
       "count": 3
@@ -1184,9 +1125,6 @@
     }
   },
   "public/app/features/alerting/unified/NotificationPoliciesPage.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -1221,31 +1159,6 @@
       "count": 1
     }
   },
-  "public/app/features/alerting/unified/components/contact-points/ContactPoints.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/contact-points/DuplicateMessageTemplate.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/contact-points/EditMessageTemplate.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/contact-points/NewMessageTemplate.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/import-to-gma/ConfirmConvertModal.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
   "public/app/features/alerting/unified/components/import-to-gma/NamespaceAndGroupFilter.tsx": {
     "@grafana/require-no-margin": {
       "count": 2
@@ -1266,24 +1179,9 @@
       "count": 1
     }
   },
-  "public/app/features/alerting/unified/components/mute-timings/EditMuteTiming.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/mute-timings/MuteTimingForm.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
   "public/app/features/alerting/unified/components/mute-timings/MuteTimingTimeInterval.tsx": {
     "@grafana/require-no-margin": {
       "count": 5
-    }
-  },
-  "public/app/features/alerting/unified/components/mute-timings/NewMuteTiming.tsx": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
     }
   },
   "public/app/features/alerting/unified/components/notification-policies/EditNotificationPolicyForm.tsx": {
@@ -1293,11 +1191,6 @@
   },
   "public/app/features/alerting/unified/components/notification-policies/PoliciesTree.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/receivers/TemplateForm.tsx": {
-    "@grafana/no-config-feature-toggles": {
       "count": 1
     }
   },
@@ -1568,26 +1461,6 @@
   "public/app/features/alerting/unified/mocks/server/db.ts": {
     "@grafana/no-config-datasources": {
       "count": 2
-    }
-  },
-  "public/app/features/alerting/unified/navigation/useAlertActivityNav.ts": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 3
-    }
-  },
-  "public/app/features/alerting/unified/navigation/useAlertRulesNav.ts": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 2
-    }
-  },
-  "public/app/features/alerting/unified/navigation/useDeletedRulesNav.ts": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/navigation/useNotificationConfigNav.ts": {
-    "@grafana/no-config-feature-toggles": {
-      "count": 3
     }
   },
   "public/app/features/alerting/unified/plugin-proxy/withRouteProxy.tsx": {
@@ -1871,14 +1744,6 @@
       "count": 1
     }
   },
-  "public/app/features/dashboard-scene/panel-edit/PanelEditNext/QueryEditor/coauthoring/QueryCoauthoringViews.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "public/app/features/dashboard-scene/panel-edit/PanelEditNext/QueryEditor/coauthoring/useQueryCoauthoringGroup.ts": {
     "react-hooks/refs": {
       "count": 1
@@ -1977,16 +1842,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 4
-    }
-  },
-  "public/app/features/dashboard-scene/scene/layout-auto-grid/AutoGridLayoutRenderer.tsx": {
-    "react-hooks/refs": {
-      "count": 8
-    }
-  },
-  "public/app/features/dashboard-scene/scene/layout-default/DashboardGridItemRenderer.tsx": {
-    "react-hooks/refs": {
-      "count": 11
     }
   },
   "public/app/features/dashboard-scene/scene/layout-default/SceneGridRowEditableElement.tsx": {
@@ -2361,11 +2216,6 @@
       "count": 1
     }
   },
-  "public/app/features/datasources/components/picker/DataSourcePicker.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "public/app/features/datasources/hooks.ts": {
     "@grafana/no-get-data-source-srv": {
       "count": 1
@@ -2465,7 +2315,7 @@
       "count": 2
     },
     "react-hooks/exhaustive-deps": {
-      "count": 5
+      "count": 1
     }
   },
   "public/app/features/explore/CorrelationTransformationAddModal.tsx": {
@@ -2532,11 +2382,6 @@
   },
   "public/app/features/explore/RichHistory/RichHistoryContainer.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "public/app/features/explore/RichHistory/RichHistoryQueriesTab.tsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -2677,11 +2522,6 @@
       "count": 1
     }
   },
-  "public/app/features/invites/SignupInvited.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 4
-    }
-  },
   "public/app/features/library-panels/components/AddLibraryPanelModal/AddLibraryPanelModal.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -2818,11 +2658,6 @@
       "count": 2
     }
   },
-  "public/app/features/notebook/scene/layout-notebook/NotebookCellRenderer.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "public/app/features/notebook/scene/layout-notebook/NotebookLayoutManager.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -2840,12 +2675,12 @@
   },
   "public/app/features/notebook/scene/layout-notebook/cells/CodeCell.tsx": {
     "react-hooks/refs": {
-      "count": 7
+      "count": 2
     }
   },
   "public/app/features/notebook/scene/layout-notebook/cells/MarkdownCellEditor.tsx": {
     "react-hooks/refs": {
-      "count": 6
+      "count": 3
     }
   },
   "public/app/features/notebook/scene/layout-notebook/cells/MarkdownFormatToolbar.tsx": {
@@ -2860,11 +2695,6 @@
   },
   "public/app/features/notifications/StoredNotifications.tsx": {
     "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "public/app/features/org/OrgProfile.tsx": {
-    "@grafana/require-no-margin": {
       "count": 1
     }
   },
@@ -2929,11 +2759,6 @@
       "count": 1
     }
   },
-  "public/app/features/plugins/components/AppRootPage.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
   "public/app/features/plugins/datasource_srv.ts": {
     "@grafana/no-get-data-source-srv": {
       "count": 1
@@ -2958,11 +2783,6 @@
     }
   },
   "public/app/features/profile/ChangePasswordForm.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 3
-    }
-  },
-  "public/app/features/profile/UserProfileEditForm.tsx": {
     "@grafana/require-no-margin": {
       "count": 3
     }
@@ -3002,16 +2822,6 @@
       "count": 1
     }
   },
-  "public/app/features/provisioning/components/BulkActions/BulkDeleteProvisionedResource.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "public/app/features/provisioning/components/BulkActions/BulkMoveProvisionedResource.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
   "public/app/features/provisioning/hooks/useDashboardRepositoryView.ts": {
     "react-hooks/refs": {
       "count": 5
@@ -3023,12 +2833,6 @@
     },
     "@typescript-eslint/consistent-type-assertions": {
       "count": 3
-    },
-    "react-hooks/rules-of-hooks": {
-      "count": 1
-    },
-    "react-prefer-function-component/react-prefer-function-component": {
-      "count": 1
     }
   },
   "public/app/features/query/state/DashboardQueryRunner/AnnotationsQueryRunner.ts": {
@@ -3385,9 +3189,6 @@
     },
     "react-hooks/immutability": {
       "count": 1
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
     }
   },
   "public/app/plugins/datasource/grafana-testdata-datasource/components/SimulationQueryEditor.tsx": {
@@ -3560,19 +3361,6 @@
   "public/app/plugins/panel/canvas/editor/LineStyleEditor.tsx": {
     "@grafana/require-no-margin": {
       "count": 1
-    },
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/canvas/editor/element/APIEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
-  "public/app/plugins/panel/canvas/editor/element/ButtonStyleEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
     }
   },
   "public/app/plugins/panel/canvas/editor/element/PlacementEditor.tsx": {
@@ -3594,12 +3382,6 @@
     }
   },
   "public/app/plugins/panel/canvas/editor/layer/TreeNavigationEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -3632,16 +3414,6 @@
   "public/app/plugins/panel/geomap/components/MeasureOverlay.tsx": {
     "react-hooks/refs": {
       "count": 2
-    }
-  },
-  "public/app/plugins/panel/geomap/editor/FitMapViewEditor.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    }
-  },
-  "public/app/plugins/panel/geomap/editor/MapViewEditor.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
     }
   },
   "public/app/plugins/panel/geomap/editor/StyleEditor.tsx": {
@@ -3713,11 +3485,6 @@
       "count": 2
     }
   },
-  "public/app/plugins/panel/logstable/LogsTable.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    }
-  },
   "public/app/plugins/panel/logstable/LogsTableDetails.test.tsx": {
     "@grafana/no-get-data-source-srv": {
       "count": 1
@@ -3764,26 +3531,6 @@
   },
   "public/app/plugins/panel/table/TableCellOptionEditor.tsx": {
     "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/table/cells/BarGaugeCellOptionsEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/table/cells/ColorBackgroundCellOptionsEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/table/cells/ImageCellOptionsEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/table/cells/MarkdownCellOptionsEditor.tsx": {
-    "react-hooks/immutability": {
       "count": 1
     }
   },
@@ -3802,11 +3549,6 @@
       "count": 4
     }
   },
-  "public/app/plugins/panel/timeseries/TimezonesEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
   "public/app/plugins/panel/timeseries/migrations.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
@@ -3821,20 +3563,12 @@
     }
   },
   "public/app/plugins/panel/timeseries/plugins/ExemplarMarker.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "public/app/plugins/panel/timeseries/plugins/ExemplarsPlugin.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/timeseries/plugins/annotations/AnnotationMarker.tsx": {
-    "react-hooks/refs": {
       "count": 2
     }
   },

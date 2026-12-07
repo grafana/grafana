@@ -4,7 +4,6 @@ import { useCallback, useDeferredValue, useEffect, useMemo } from 'react';
 
 import { isDefaultRoutingTreeName } from '@grafana/alerting';
 import { getDataSourceSrv } from '@grafana/runtime';
-import { type Matcher } from 'app/plugins/datasource/alertmanager/types';
 import { type CombinedRuleGroup, type CombinedRuleNamespace, type Rule } from 'app/types/unified-alerting';
 import { PromRuleType, type RulerGrafanaRuleDTO, isPromAlertingRuleState } from 'app/types/unified-alerting-dto';
 
@@ -18,7 +17,7 @@ import {
 import { labelsMatchMatchers, matcherToMatcherField } from '../utils/alertmanager';
 import { Annotation } from '../utils/constants';
 import { fuzzyFilter } from '../utils/fuzzySearch';
-import { parseMatcher, parsePromQLStyleMatcherLooseSafe } from '../utils/matchers';
+import { looseParseMatcher, parsePromQLStyleMatcherLooseSafe } from '../utils/matchers';
 import {
   getRuleHealth,
   isPluginProvidedRule,
@@ -334,15 +333,6 @@ const reduceGroups = (filterState: RulesFilter) => {
     return groupAcc;
   };
 };
-
-function looseParseMatcher(matcherQuery: string): Matcher | undefined {
-  try {
-    return parseMatcher(matcherQuery);
-  } catch {
-    // Try to createa a matcher than matches all values for a given key
-    return { name: matcherQuery, value: '', isRegex: true, isEqual: true };
-  }
-}
 
 const isQueryingDataSource = (rulerRule: RulerGrafanaRuleDTO, filterState: RulesFilter): boolean => {
   if (!filterState.dataSourceNames?.length) {

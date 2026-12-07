@@ -31,7 +31,6 @@ import {
 } from 'app/types/unified-alerting-dto';
 
 import { ALERTMANAGER_NAME_QUERY_KEY } from './constants';
-import * as environment from './environment';
 import {
   getErrorMessageFromApiMachineryErrorResponse,
   getErrorMessageFromCode,
@@ -269,18 +268,6 @@ export function sortAlerts(sortOrder: SortOrder, alerts: Alert[]): Alert[] {
   }
 
   return result;
-}
-
-export function isOpenSourceEdition() {
-  return environment.isOpenSourceEdition();
-}
-
-export function isAdmin() {
-  return environment.isAdmin();
-}
-
-export function isLocalDevEnv() {
-  return environment.isLocalDevEnv();
 }
 
 function isErrorLike(error: unknown): error is Error {

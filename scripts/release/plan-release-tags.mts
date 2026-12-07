@@ -3,7 +3,8 @@
 // create-release-tag.yml and then swaps the label, so this script only reads.
 //
 // Usage: node scripts/release/plan-release-tags.mts <output-file>
-// Reads its input from the environment: GITHUB_REPOSITORY, GITHUB_SHA and a GH_TOKEN that may read pull requests.
+// Reads its input from the environment: GITHUB_REPOSITORY, GITHUB_SHA, RELEASE_BRANCH and PR_TITLE (the branch and
+// the title the version pull request is created with) and a GH_TOKEN that may read pull requests.
 // Writes pr (the PR to finish, empty when there is none), tagged (a JSON list of {name, tag, commit}), matrix
 // (the same list in the form a job matrix reads), release_created and sha to the output file.
 
@@ -100,6 +101,8 @@ export function formatOutputs(plan: Plan): PlanOutputs {
 
 export interface ClosedPr {
   number: number;
+  title: string;
+  head: { ref: string };
   merged_at: string | null;
   merge_commit_sha: string | null;
   labels: Array<{ name: string }>;
@@ -111,10 +114,21 @@ const PAGE_SIZE = 100;
 // request older than that is no longer found, so a failed tag job must be fixed within that time (see the workflow).
 const MAX_PAGES = 3;
 
-export function selectPendingPrs(prs: ClosedPr[]): PendingPr[] {
+export interface ExpectedReleasePr {
+  branch: string;
+  title: string;
+}
+
+// The label alone is not enough: it can be put on any pull request, and the tags and the publish follow from the
+// commit this selects. The branch and the title are the ones the workflow creates the version pull request with.
+export function selectPendingPrs(prs: ClosedPr[], expected: ExpectedReleasePr): PendingPr[] {
   return prs
     .flatMap((pr) =>
-      pr.merged_at !== null && pr.merge_commit_sha !== null && pr.labels.some(({ name }) => name === PENDING_LABEL)
+      pr.merged_at !== null &&
+      pr.merge_commit_sha !== null &&
+      pr.head.ref === expected.branch &&
+      pr.title === expected.title &&
+      pr.labels.some(({ name }) => name === PENDING_LABEL)
         ? [{ number: pr.number, mergeCommit: pr.merge_commit_sha, mergedAt: Date.parse(pr.merged_at) }]
         : []
     )
@@ -148,9 +162,10 @@ function requireEnv(name: string): string {
 // gh pr list --label goes through GitHub's search index, which can lag right after a merge, so the plain list
 // endpoint is paged instead. Sorted by last update, a version PR that has just merged is on the first page.
 // The jq filter keeps only the fields used here: a full page of pull requests is larger than run() can buffer.
-const CLOSED_PR_FIELDS = '[.[] | {number, merged_at, merge_commit_sha, labels: [.labels[] | {name}]}]';
+const CLOSED_PR_FIELDS =
+  '[.[] | {number, title, head: {ref: .head.ref}, merged_at, merge_commit_sha, labels: [.labels[] | {name}]}]';
 
-function listMergedPendingPrs(repo: string): PendingPr[] {
+function listMergedPendingPrs(repo: string, expected: ExpectedReleasePr): PendingPr[] {
   const closed: ClosedPr[] = [];
 
   for (let page = 1; page <= MAX_PAGES; page++) {
@@ -168,7 +183,7 @@ function listMergedPendingPrs(repo: string): PendingPr[] {
     }
   }
 
-  return selectPendingPrs(closed);
+  return selectPendingPrs(closed, expected);
 }
 
 function versionsAt(commit: string, packages: IndependentPackage[]): Versions {
@@ -197,7 +212,8 @@ if (import.meta.main) {
     const packages = await getIndependentPackages();
     const repo = requireEnv('GITHUB_REPOSITORY');
     const sha = requireEnv('GITHUB_SHA');
-    const pending = listMergedPendingPrs(repo).map((pr) => ({
+    const expected = { branch: requireEnv('RELEASE_BRANCH'), title: requireEnv('PR_TITLE') };
+    const pending = listMergedPendingPrs(repo, expected).map((pr) => ({
       pr,
       inRun: isReachableStatus(
         run('gh', ['api', `repos/${repo}/compare/${pr.mergeCommit}...${sha}`, '--jq', '.status']).trim()
