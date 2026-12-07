@@ -2420,7 +2420,11 @@ describe('UnifiedDashboardScenePageStateManager', () => {
         let showPreview: (preview: PendingChangePreview) => void = () => {};
         jest.mocked(loadPendingChangePreview).mockReturnValueOnce(new Promise((resolve) => (showPreview = resolve)));
         const shown: Array<string | undefined> = [];
-        const subscription = manager.subscribeToState((state) => shown.push(state.dashboard?.state.title));
+        const subscription = manager.subscribeToState({
+          next: (state) => {
+            shown.push(state.dashboard?.state.title);
+          },
+        });
         const loading = manager.loadDashboard({
           uid: 'fake-dash',
           route: DashboardRoutes.Normal,
