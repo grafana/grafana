@@ -873,7 +873,7 @@
   },
   "public/app/app.ts": {
     "@grafana/no-config-feature-toggles": {
-      "count": 2
+      "count": 1
     }
   },
   "public/app/core/TableModel.ts": {
@@ -2843,16 +2843,6 @@
   "public/app/features/provisioning/Shared/ProgressBar.tsx": {
     "react-hooks/refs": {
       "count": 1
-    }
-  },
-  "public/app/features/provisioning/components/BulkActions/BulkDeleteProvisionedResource.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "public/app/features/provisioning/components/BulkActions/BulkMoveProvisionedResource.tsx": {
-    "react-hooks/refs": {
-      "count": 3
     }
   },
   "public/app/features/provisioning/hooks/useDashboardRepositoryView.ts": {
