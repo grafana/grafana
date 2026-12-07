@@ -131,4 +131,12 @@ export { callAppPluginProxy } from './services/pluginProxy/callAppPluginProxy';
 export { callDataSourcePluginProxy } from './services/pluginProxy/callDataSourcePluginProxy';
 export { getAPIGroup, invalidateAPIDiscovery } from './services/apiDiscovery/discovery';
 export { resolveAPIBaseURL, resolveAPIVersion, type ResolveAPIBaseURLOptions } from './services/apiDiscovery/resolve';
-export { type APIGroupInfo } from './services/apiDiscovery/types';
+export { getAppManifests } from './services/apiDiscovery/manifests';
+export {
+  type APIGroupInfo,
+  type AppManifest,
+  type AppManifestKind,
+  type AppManifestKindUI,
+  type AppManifestSpec,
+  type AppManifestVersion,
+} from './services/apiDiscovery/types';

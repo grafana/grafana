@@ -177,7 +177,7 @@ func (b *backend) ProcessBulk(ctx context.Context, setting resource.BulkSettings
 	}
 	if useParquet && b.dialect.DialectName() == "sqlite" {
 		if b.tmpDir != "" {
-			if err := os.MkdirAll(b.tmpDir, 0750); err != nil {
+			if err := os.MkdirAll(b.tmpDir, 0o750); err != nil {
 				return nil, fmt.Errorf("create tmp dir: %w", err)
 			}
 		}

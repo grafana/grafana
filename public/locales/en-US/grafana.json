@@ -957,6 +957,9 @@
       },
       "delivered-to": "Delivered to",
       "delivery-duration": "Last delivery took <1></1>",
+      "email-banner": {
+        "error-boundary": "Email integration banner failed to load"
+      },
       "empty-state": {
         "title": "You don't have any contact points yet"
       },
@@ -985,10 +988,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "Search by name or type",
       "placeholder-search": "Search"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "Contact Points",
-      "label-notification-templates": "Notification Templates"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "add contact point",
@@ -1499,6 +1498,68 @@
       "interval": "Evaluated every {{interval}}",
       "labels_one": "{{formatted}} label",
       "labels_other": "{{formatted}} labels",
+      "legacy-groups": {
+        "alert-count_one": "{{count}} alert rule",
+        "alert-count_other": "{{count}} alert rules",
+        "check-error": "Could not check the rules",
+        "checking": "Checking the rules...",
+        "consequences": "Rule UIDs and links stay the same. Alerts from moved rules carry the new folder in their grafana_folder label, so notification policies, silences and grouping that match the old folder stop matching them, and firing alerts may resolve and fire again.",
+        "convert": "Convert",
+        "convert-button": "Convert to subfolder",
+        "convert-button-label": "Convert {{group}} to subfolder",
+        "converted_one": "Moved {{count}} rule to {{path}}",
+        "converted_other": "Moved {{count}} rules to {{path}}",
+        "existing-folder": "The rules join whatever is already in that folder.",
+        "existing-folder-title": "{{path}} already exists",
+        "folder-failed": "Couldn’t create the folder: {{message}}",
+        "folder-group-count_one": "{{count}} group",
+        "folder-group-count_other": "{{count}} groups",
+        "group-empty": "This group has no rules any more",
+        "group-interval": "Every {{interval}}",
+        "groups-error": "Failed to load groups",
+        "hide-rules": "Hide rules in {{group}}",
+        "interval": "Each rule keeps the group’s evaluation interval of {{interval}}.",
+        "intro": "Evaluation groups used to bundle rules in a folder under one evaluation interval. The rule pages no longer show them: every rule keeps running on its interval and appears directly in its folder. Groups you leave here keep working, but you won't see them anywhere else. To keep a group's rules together, convert it into a subfolder named after the group.",
+        "leave-warning": "Rules are still being moved.",
+        "list-label": "Legacy evaluation groups by folder",
+        "modal-title": "Convert {{group}} to a subfolder",
+        "move-failed": "Couldn’t move {{rule}}: {{message}}",
+        "moves": "Moves ({{moveCount}})",
+        "new-folder": "Rules move into a new folder, <1>{{path}}</1>.",
+        "no-groups": "No legacy groups",
+        "no-match": "No groups match",
+        "no-match-hint": "Looking for a folder? Use the folder filter.",
+        "no-undo": "This can’t be undone",
+        "nothing-moves": "None of these rules can move",
+        "nothing-moves-body": "Each rule below says why it stays in the group.",
+        "open-folder": "Open folder",
+        "partial": "{{moved}} of {{total}} rules moved",
+        "plugin-managed": "Plugin",
+        "plugin-tooltip": "Converting groups managed by a plugin isn’t supported. The plugin manages their grouping.",
+        "progress": "Moving rules: {{moved}} of {{total}} done",
+        "provisioned": "Provisioned",
+        "provisioned-tooltip": "Converting provisioned groups isn’t supported. Change the grouping in your provisioning setup.",
+        "reason-imported": "Evaluated in order with its imported group",
+        "reason-permission": "No permission to move",
+        "reason-sequence": "In a rule sequence",
+        "reason-sequence-unknown": "Couldn’t check rule sequences",
+        "recording-count_one": "{{count}} recording rule",
+        "recording-count_other": "{{count}} recording rules",
+        "recording-rule": "Recording rule",
+        "reserved": "This group can’t become a folder",
+        "reserved-body": "“General” is reserved for the root folder.",
+        "retry": "Retry",
+        "rule-left-group": "{{rule}} was moved out of the group after this drawer opened, so it wasn’t moved. Close the drawer to see the group as it is now.",
+        "rules-in": "Rules in {{group}}",
+        "search-folder": "Filter by folder",
+        "search-group": "Search by group name",
+        "show-rules": "Show rules in {{group}}",
+        "some-plugin-managed_one": "{{count}} plugin-managed",
+        "some-plugin-managed_other": "{{count}} plugin-managed",
+        "some-provisioned_one": "{{count}} provisioned",
+        "some-provisioned_other": "{{count}} provisioned",
+        "stays": "Stays in the group ({{stayCount}})"
+      },
       "recorded-metric": {
         "records": "Records",
         "to": "to"
@@ -2500,6 +2561,7 @@
       "alert-rules": "Alert rules",
       "alerts": "Alerts",
       "contact-points": "Contact points",
+      "legacy-groups": "Legacy evaluation groups",
       "notification-policies": "Notification policies",
       "recently-deleted": "Recently deleted",
       "recording-rules": "Recording rules",
@@ -2623,10 +2685,6 @@
       "title-error-loading-alertmanager-config": "Error loading Alertmanager config",
       "title-notification-policies-have-changed": "Notification policies have changed"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Notification Policies",
-      "label-time-intervals": "Time intervals"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "View notification policy tree"
     },
@@ -2672,10 +2730,6 @@
       },
       "text-loading-notification-templates": "Loading notification templates",
       "title-failed-to-fetch-notification-templates": "Failed to fetch notification templates"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "New notification template",
-      "create-notification-templates-customize-notifications": "Create notification templates to customize your notifications."
     },
     "notifications-list": {
       "error-fetching": "Error fetching notifications",
@@ -3026,20 +3080,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "Restore",
+        "clone": "Clone",
         "review": "Review"
       },
       "empty": "No recently deleted rules found",
       "error": "Failed to load deleted rules",
-      "restore": {
-        "body": "Restore \"{{title}}\"?",
-        "confirm": "Restore",
-        "conflict": "A rule with this name already exists.",
-        "error": "Failed to restore rule. Please try again.",
-        "recording-title": "Restore recording rule",
-        "restoring": "Restoring…",
-        "title": "Restore alert rule"
-      },
       "retry": "Retry",
       "review": {
         "advanced": "Advanced",
@@ -4431,6 +4476,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "All tabs are closed",
+      "all-closed-hint": "Press {{shortcut}} to reopen the last one, or reopen them all.",
+      "close-canvas-shortcut": "Close canvas ({{shortcut}})",
+      "close-named-tab": "Close {{label}}",
+      "close-other-tabs": "Close other tabs",
+      "close-tab": "Close tab",
+      "close-tabs-right": "Close tabs to the right",
+      "open-as-page": "Open as a Grafana page",
+      "reopen-all": "Reopen all tabs"
+    },
     "skip-content-button": "Skip to main content",
     "st-loading": {
       "background-tooltip": "Preparing {{itemName}}",
@@ -4698,6 +4754,13 @@
       "palette-classic-stacked": "Palette classic stacked",
       "viridis-hue": "Viridis hue"
     },
+    "quick-edits": {
+      "bars": "Bars",
+      "color": "Color",
+      "values": "Values",
+      "values-size": "Value size",
+      "x-axis": "X axis"
+    },
     "suggestions": {
       "horizontal": "Horizontal bar chart",
       "hz-stacked": "Horizontal bar chart - stacked",
@@ -4764,6 +4827,13 @@
       "gradient-vertical_desc": "Vertical, gradient fill, no unfilled track",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horizontal, LCD style, green-yellow-red scale"
+    },
+    "quick-edits": {
+      "display": "Display",
+      "layout": "Layout",
+      "text": "Text",
+      "text-title-size": "Title size",
+      "text-value-size": "Value size"
     },
     "suggestions": {
       "basic": "Bar gauge",
@@ -5056,6 +5126,15 @@
       "success-single": "Dashboard restored",
       "view-dashboard": "View dashboard",
       "view-folder": "View folder"
+    },
+    "select-all-matching": {
+      "capped": "Only the first {{max}} of {{total}} items are selected.",
+      "load-error": "Failed to load all matching items",
+      "select-all_one": "Select the {{count}} item matching this search",
+      "select-all_other": "Select all {{count}} items matching this search",
+      "select-first": "Select the first {{max}} of {{total}} items",
+      "selected-count_one": "{{count}} item selected",
+      "selected-count_other": "{{count}} items selected"
     },
     "shared-with-me": "Shared with me",
     "starred-folders": "Starred folders",
@@ -10178,6 +10257,10 @@
       "standard": "Standard",
       "standard_desc": "Arc gauge, threshold color, with sparkline"
     },
+    "quick-edits": {
+      "gauge": "Gauge",
+      "gauge-shape": "Shape"
+    },
     "suggestions": {
       "arc": "Gauge",
       "circular": "Circular gauge"
@@ -11004,10 +11087,13 @@
         "label": "Linear threshold",
         "warning": {
           "nan": "Linear threshold must be a number",
-          "zero": "Linear threshold cannot be zero"
+          "positive": "Linear threshold must be greater than zero"
         }
       },
       "log-base": "Log base"
+    },
+    "banner": {
+      "close-button": "Close banner"
     },
     "builder": {
       "annotation-options": {
@@ -13751,12 +13837,6 @@
       "menu": "Grafana Assistant layout",
       "move": "Move Assistant",
       "navigation-assistant-page": "Navigation, Assistant and page",
-      "navigation-page-assistant": "Navigation, page and Assistant",
-      "navigation-page-assistant-below": "Navigation and page with Assistant below",
-      "navigation-page-floating-assistant": "Navigation and page with floating Assistant",
-      "page-assistant": "Page and Assistant",
-      "page-assistant-below": "Page with Assistant below",
-      "page-floating-assistant": "Page with floating Assistant",
       "page-only": "Page only",
       "pop-out": "Pop out",
       "right": "Right"
@@ -15543,9 +15623,18 @@
     },
     "migrate": {
       "all-resources": "All resources",
+      "badge-parent-unsupported": "Parent contains unsupported resources",
+      "badge-unsupported": "Contains unsupported resources",
       "branch-description-generated": "Grafana creates this branch and opens the pull request for you. Edit the name to use a different branch.",
       "branch-label": "Target branch",
       "branch-must-differ": "Choose a branch other than the configured branch ({{branch}})",
+      "checking-unsupported": "Checking folders for unsupported resources...",
+      "counts-error-body": "You may still migrate these folders but they may contain resources that will be orphaned.",
+      "counts-error-more_one": "and {{count}} more folder",
+      "counts-error-more_other": "and {{count}} more folders",
+      "counts-error-status": "Request failed ({{status}})",
+      "counts-error-title": "Failed to retrieve whether the folders contain all supported resources",
+      "counts-error-unknown": "Request failed",
       "drawer-cancel": "Cancel",
       "drawer-description": "All resources not yet managed by Git will be migrated into the selected repository. This is a one-time operation.",
       "drawer-description-selective_one": "{{count}} selected resource (and the folder that contains it) will be migrated into the selected repository. This is a one-time operation.",
@@ -15575,6 +15664,7 @@
       "migrate-button-selected": "Migrate selected",
       "migrate-everything": "Migrate everything",
       "n-of-m-managed": "{{managed}} of {{total}} managed",
+      "not-supported": "Not supported",
       "partial-error-body": "{{kinds}} aren't shown below, so this list is incomplete. Selecting everything here migrates only the resources listed; use Migrate everything to include all unmanaged resources, or refresh to load the full list.",
       "partial-error-title": "Some resource types could not be loaded",
       "repo-description": "The repository your resources will be migrated into.",
@@ -15603,11 +15693,19 @@
       "resources-to-migrate-migrate-selected_one": "Migrate selected ({{count}})",
       "resources-to-migrate-migrate-selected_other": "Migrate selected ({{count}})",
       "resources-to-migrate-search": "Search folders and resources",
-      "resources-to-migrate-subtitle": "Pick whole folders, or individual resources within them. Selecting a folder also selects everything in its subfolders.",
+      "resources-to-migrate-subtitle": "Pick whole folders to migrate. Selecting a folder also selects everything in its subfolders.",
       "retain-resources-description": "Keep the migrated resources on this instance while the pull request is open, so they stay live until the branch is merged. These resources must be manually deleted before the pull request is merged or else there will be errors during sync due to conflicting resources.",
       "retain-resources-label": "Keep existing resources during review",
       "retain-resources-warning-body": "You must delete the migrated resources yourself before merging the pull request. If they still exist when the branch merges, they will conflict with the incoming managed resources and will not be reconciled.",
       "retain-resources-warning-title": "Delete these resources before merging",
+      "unsupported-alert-rules_one": "{{count}} alert rule",
+      "unsupported-alert-rules_other": "{{count}} alert rules",
+      "unsupported-library-panels_one": "{{count}} library panel",
+      "unsupported-library-panels_other": "{{count}} library panels",
+      "unsupported-recording-rules_one": "{{count}} recording rule",
+      "unsupported-recording-rules_other": "{{count}} recording rules",
+      "unsupported-variables_one": "{{count}} variable",
+      "unsupported-variables_other": "{{count}} variables",
       "workflow-branch-description": "Write the migrated resources to a new branch and open a pull request for review.",
       "workflow-branch-title": "Open a pull request",
       "workflow-label": "How should changes be applied?",
@@ -15807,6 +15905,7 @@
       "webhook-last-event": "Last Event:",
       "webhook-url": "View Webhook"
     },
+    "repository-root-folder-tooltip": "This folder is the root of a repository and can't be moved or deleted",
     "repository-select": {
       "description": "Pick a repository to store this resource in version control and sync it from there, or leave it empty to keep it in Grafana. This can't be changed after the resource is created.",
       "label": "Repository",
@@ -15884,6 +15983,7 @@
       "status-filter-warning": "Warnings",
       "status-pending": "Pending",
       "status-synced": "Synced",
+      "type-file": "File",
       "view": "View"
     },
     "resource-view": {
@@ -16786,6 +16886,7 @@
     },
     "actions": {
       "created-by-me": "Created by me",
+      "drafts-only": "Drafts",
       "include-panels": "Include panels",
       "remove-datasource-filter": "Datasource: {{datasource}}",
       "sort-placeholder": "Sort",
@@ -17349,11 +17450,17 @@
         "label-none": "None"
       }
     },
+    "layout-options": {
+      "label-tall": "Tall",
+      "label-wide": "Wide"
+    },
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
     "name-graph-mode": "Graph mode",
+    "name-layout": "Layout",
     "name-show-percent-change": "Show percent change",
+    "name-size": "Size",
     "name-text-alignment": "Text alignment",
     "name-text-mode": "Text mode",
     "name-wide-layout": "Wide layout",
@@ -17387,6 +17494,11 @@
       "text": "Text",
       "text-title-size": "Title size",
       "text-value-size": "Value size"
+    },
+    "size-options": {
+      "label-large": "Large",
+      "label-medium": "Medium",
+      "label-small": "Small"
     },
     "suggestions": {
       "stat": "Stat",
@@ -17649,6 +17761,13 @@
     "placeholder-frozen-columns": "none",
     "placeholder-max-height": "none",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "Cell type",
+      "columns": "Columns",
+      "footer": "Footer",
+      "footer-none": "None",
+      "table": "Table"
+    },
     "tooltip-placement-options": {
       "label-auto": "Auto",
       "label-bottom": "Bottom",
