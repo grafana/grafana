@@ -27,6 +27,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
 	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana-app-sdk/plugin/appadapter"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/util/errhttp"
@@ -353,7 +354,7 @@ func buildManifestDocsFrom(ctx context.Context, sorted []Backend, builtin map[st
 		}
 		doc, seen := cache[b.Key()]
 		if !seen {
-			if body, err := appManifestJSON(manifest); err != nil {
+			if body, err := appManifestJSON(servingPluginID(b), manifest); err != nil {
 				logging.FromContext(ctx).Warn("router: not publishing app manifest", "group", b.Group().Name, "err", err)
 			} else {
 				converted := newCachedDoc("application/json", body)
@@ -500,25 +501,24 @@ func backendManifest(b Backend) (*app.ManifestData, bool) {
 }
 
 // appManifestJSON renders a manifest as an apps.grafana.app/v1alpha2
-// AppManifest named by its group, which is unique among the served manifests
-// while app names need not be. Operator is left out: its webhook URLs are
-// addresses inside the app's deployment, not part of the API clients call.
-// ExtraPermissions are kept, so whoever deploys the app's backend can read the
-// access it needs from the same document clients read.
-func appManifestJSON(manifest *app.ManifestData) ([]byte, error) {
-	data := *manifest
-	data.Operator = nil
-	spec, err := appmanifestv1alpha2.SpecFromManifestData(data)
-	if err != nil {
-		return nil, err
+// AppManifest as a backend's DiscoveryService.ListManifests does: named by its
+// group, which is unique among the served manifests while app names need not
+// be, and labeled with the ID of the plugin that serves it, if any. Operator is
+// left out: its webhook URLs are addresses inside the app's deployment, not
+// part of the API clients call. ExtraPermissions are kept, so whoever deploys
+// the app's backend can read the access it needs from the same document
+// clients read.
+func appManifestJSON(pluginID string, manifest *app.ManifestData) ([]byte, error) {
+	return appadapter.ManifestJSON(pluginID, *manifest)
+}
+
+// servingPluginID returns the ID of the plugin that serves b's group, or ""
+// for a core app.
+func servingPluginID(b Backend) string {
+	if p, ok := b.(PluginStatusProvider); ok {
+		if status, ok := p.PluginStatus(); ok {
+			return status.ID
+		}
 	}
-	return json.Marshal(struct {
-		metav1.TypeMeta `json:",inline"`
-		Metadata        metav1.ObjectMeta                   `json:"metadata"`
-		Spec            appmanifestv1alpha2.AppManifestSpec `json:"spec"`
-	}{
-		TypeMeta: metav1.TypeMeta{APIVersion: appmanifestv1alpha2.GroupVersion.String(), Kind: "AppManifest"},
-		Metadata: metav1.ObjectMeta{Name: manifest.Group},
-		Spec:     *spec,
-	})
+	return ""
 }

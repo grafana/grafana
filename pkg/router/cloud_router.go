@@ -184,13 +184,13 @@ func NewCloudRoutesLoader(cfg *setting.Cfg, deps PluginDependencies) (RoutesLoad
 		return nil, err
 	}
 
-	pluginServerConfigs, err := parsePluginServers(cfg)
+	pluginEndpointConfigs, err := parsePluginEndpoints(cfg)
 	if err != nil {
 		return nil, err
 	}
 
 	singleTenantDiscoveryURL := section.Key("st_discovery_url").MustString("")
-	if len(aggregateTargetConfigs) == 0 && len(targets) == 0 && len(pluginServerConfigs) == 0 && singleTenantDiscoveryURL == "" {
+	if len(aggregateTargetConfigs) == 0 && len(targets) == 0 && len(pluginEndpointConfigs) == 0 && singleTenantDiscoveryURL == "" {
 		// The appmanifest apiserver source was removed. Fail loudly, or a
 		// config that still relies on it would silently fall back to the
 		// dummy loader and serve no routes.
@@ -248,11 +248,11 @@ func NewCloudRoutesLoader(cfg *setting.Cfg, deps PluginDependencies) (RoutesLoad
 		}
 	}
 
-	pluginServerTargets, err := newPluginServerTargets(cfg, pluginServerConfigs, deps)
+	pluginEndpointTargets, err := newPluginEndpointTargets(cfg, pluginEndpointConfigs, deps)
 	if err != nil {
 		return nil, err
 	}
-	return newCloudLoader(pluginServerTargets, aggregateTargets, targets, singleTenantFallback)
+	return newCloudLoader(pluginEndpointTargets, aggregateTargets, targets, singleTenantFallback)
 }
 
 // buildAggregateTargets builds the polled targets for configs. tokenExchanger
@@ -335,14 +335,15 @@ type mergeStep func(backends map[string]Backend)
 
 // newCloudLoader merges its sources in this order of priority:
 //
-//  1. the plugin servers, which serve only plugin groups, and win over a
-//     plugin's plugin manifests entry while it moves to its own image;
+//  1. the plugin endpoints ([router.plugins.<name>]), which serve only plugin
+//     groups, and win over a plugin's plugin manifests entry while it moves
+//     to a plugin-server or plugin-pool;
 //  2. the plugin manifests targets, in the order given (plugins, core, bridge);
 //  3. the aggregate targets, the first one winning a shared group;
 //  4. the single-tenant fallback, which every other source overrides.
 //
 // Any of them may be nil or empty.
-func newCloudLoader(pluginServers []*pluginServerTarget,
+func newCloudLoader(pluginEndpoints []*pluginEndpointTarget,
 	aggregateTargets []*aggregateTarget,
 	manifestsTargets []*pluginManifestsTarget,
 	singleTenantFallback *singleTenantFallback,
@@ -351,7 +352,7 @@ func newCloudLoader(pluginServers []*pluginServerTarget,
 		dirty:                make(chan struct{}, 1),
 		singleTenantFallback: singleTenantFallback,
 	}
-	for _, target := range pluginServers {
+	for _, target := range pluginEndpoints {
 		l.sources = append(l.sources, &target.polledSource)
 	}
 	for _, target := range manifestsTargets {

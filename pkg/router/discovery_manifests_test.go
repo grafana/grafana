@@ -28,6 +28,7 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
+	"github.com/grafana/grafana-app-sdk/plugin/appadapter"
 )
 
 const manifestTestGroup = "widgets.ext.grafana.app"
@@ -813,4 +814,39 @@ func TestServedManifestVersionsMarksTheBackendsVersionsServed(t *testing.T) {
 	require.Equal(t, []app.ManifestVersion{{Name: "v1", Served: true}, {Name: "v2", Served: true}}, got.Versions)
 	require.Equal(t, "v2", got.PreferredVersion)
 	require.False(t, manifest.Versions[0].Served, "the compiled-in manifest is never changed")
+}
+
+type fakePluginManifestBackend struct {
+	fakeManifestBackend
+	pluginID string
+}
+
+func (b *fakePluginManifestBackend) PluginStatus() (PluginStatus, bool) {
+	return PluginStatus{ID: b.pluginID}, true
+}
+
+// TestPublishedManifestsNameTheirPlugin checks that a plugin's published
+// manifest is labeled with its plugin ID, as a backend's ListManifests labels
+// it, and a core app's is not.
+func TestPublishedManifestsNameTheirPlugin(t *testing.T) {
+	core := testManifestBackends()[0].(*fakeManifestBackend)
+	plugin := &fakePluginManifestBackend{fakeManifestBackend: *core, pluginID: "grafana-widgets-app"}
+	for _, tt := range []struct {
+		backend Backend
+		want    string
+	}{
+		{backend: core, want: `{"name":"` + manifestTestGroup + `"}`},
+		{backend: plugin, want: `{"name":"` + manifestTestGroup + `","labels":{"plugins.grafana.app/id":"grafana-widgets-app"}}`},
+	} {
+		docs, _ := buildManifestDocsFrom(t.Context(), []Backend{tt.backend}, nil, nil)
+		require.Len(t, docs.items, 1)
+		var item struct {
+			Metadata json.RawMessage `json:"metadata"`
+		}
+		require.NoError(t, json.Unmarshal(docs.items[0].body, &item))
+		require.JSONEq(t, tt.want, string(item.Metadata))
+		want, err := appadapter.ManifestJSON(servingPluginID(tt.backend), *core.manifest)
+		require.NoError(t, err)
+		require.Equal(t, string(want), string(docs.items[0].body), "the same bytes as the backend's ListManifests")
+	}
 }

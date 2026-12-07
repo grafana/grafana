@@ -43,7 +43,7 @@ func TestPublishedSettingsManifestReplacesPluginJSONRoutes(t *testing.T) {
 	require.NoError(t, err)
 	published, ok := backend.Manifest()
 	require.True(t, ok)
-	body, err := appManifestJSON(published)
+	body, err := appManifestJSON("example-app", published)
 	require.NoError(t, err)
 	require.Contains(t, string(body), routes.ExtensionProxy, "the proxy routes are published with where they forward to")
 

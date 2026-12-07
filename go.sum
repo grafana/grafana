@@ -1611,8 +1611,8 @@ github.com/grafana/gomemcache v0.0.0-20260728143316-9448343bd654 h1:d04mpP3+tVfB
 github.com/grafana/gomemcache v0.0.0-20260728143316-9448343bd654/go.mod h1:j/s0jkda4UXTemDs7Pgw/vMT06alWc42CHisvYac0qw=
 github.com/grafana/grafana-api-golang-client v0.27.0 h1:zIwMXcbCB4n588i3O2N6HfNcQogCNTd/vPkEXTr7zX8=
 github.com/grafana/grafana-api-golang-client v0.27.0/go.mod h1:uNLZEmgKtTjHBtCQMwNn3qsx2mpMb8zU+7T4Xv3NR9Y=
-github.com/grafana/grafana-app-sdk v0.62.2-0.20261207071135-0900e14bcff0 h1:oYsjsMktF+eqGKmUjOOhRpVRSEyo46ryoaEYidZqW/U=
-github.com/grafana/grafana-app-sdk v0.62.2-0.20261207071135-0900e14bcff0/go.mod h1:Kyy2kJwi6jtzvCGgEypGRR2pijo56zawSPNGh0xrqsk=
+github.com/grafana/grafana-app-sdk v0.62.2-0.20261207075323-8bdfd4d391e5 h1:UszrZn2jrxuYRN+VfiP+TbeVq90Zb9CF1BuXb/SlVYw=
+github.com/grafana/grafana-app-sdk v0.62.2-0.20261207075323-8bdfd4d391e5/go.mod h1:QERQwzjQc9NKl/0SX4uCdRoVyHKj0eZ2cfJqaAmZ+34=
 github.com/grafana/grafana-app-sdk/logging v0.64.0 h1:BruczVhB7EhwswzKZmu4PObwolxvE1Ip8qEGrjeDYJE=
 github.com/grafana/grafana-app-sdk/logging v0.64.0/go.mod h1:JpkWw7qVQA+XGAT8GJUEDAIgOxssceNpztB7oz7GWJw=
 github.com/grafana/grafana-aws-sdk v1.5.5 h1:wtmRoQmG0DAEfeWFI1kjDY3HK13kcc15xG/8AeaR164=
@@ -1625,8 +1625,8 @@ github.com/grafana/grafana-google-sdk-go v0.4.2 h1:F44hQF1y6UVJhlJPi+Mz+GCJsioVg
 github.com/grafana/grafana-google-sdk-go v0.4.2/go.mod h1:U73+w9DlbEtUonhQUzERwlXnzWTtfRoyrtKH8d3VY40=
 github.com/grafana/grafana-openapi-client-go v0.0.0-20231213163343-bd475d63fb79 h1:r+mU5bGMzcXCRVAuOrTn54S80qbfVkvTdUJZfSfTNbs=
 github.com/grafana/grafana-openapi-client-go v0.0.0-20231213163343-bd475d63fb79/go.mod h1:wc6Hbh3K2TgCUSfBC/BOzabItujtHMESZeFk5ZhdxhQ=
-github.com/grafana/grafana-plugin-sdk-go v0.303.2-0.20261207000617-fa3d9bedb5ec h1:pQak19AmJIgvVTyFoZSAfODtmShnWncIIbOVOgf2skI=
-github.com/grafana/grafana-plugin-sdk-go v0.303.2-0.20261207000617-fa3d9bedb5ec/go.mod h1:+pmJBGqFBuG2GKYpC52C/hk6/OQW06TXA+yS1l5n3Ew=
+github.com/grafana/grafana-plugin-sdk-go v0.303.2-0.20261207075119-dc0b667690df h1:I1EuhhuOp3fM/rGtKBs44LYsmZXbl3SYR+SBgLG5Mv8=
+github.com/grafana/grafana-plugin-sdk-go v0.303.2-0.20261207075119-dc0b667690df/go.mod h1:+pmJBGqFBuG2GKYpC52C/hk6/OQW06TXA+yS1l5n3Ew=
 github.com/grafana/loki/pkg/push v0.0.0-20250823105456-332df2b20000 h1:/5LKSYgLmAhwA4m6iGUD4w1YkydEWWjazn9qxCFT8W0=
 github.com/grafana/loki/pkg/push v0.0.0-20250823105456-332df2b20000/go.mod h1:/ZklAgE1i4f3Z8uriXwESmCr1VLF8lBGaJspuaGuf78=
 github.com/grafana/memberlist v0.3.1-0.20260515134459-1798cf41aca7 h1:F5hMoc+tCK4AeUKfaL1XFEVEPSg+eKQe712fsSO/JA0=
