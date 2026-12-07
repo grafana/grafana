@@ -319,8 +319,7 @@ func TestIntegrationProvisioning_FileWritesKeepUserAnnotations(t *testing.T) {
 		require.NoError(t, err)
 		helper.WriteToProvisioningPath(t, mixedPath, mixed)
 		// Local repositories never set lastRef, which common.SyncAndWait waits for.
-		helper.SyncAndWait(t, repo, nil)
-		job := helper.AwaitLatestHistoricJob(t, repo)
+		job := helper.SyncAndWait(t, repo, nil)
 		common.RequireJobWarning(t, job)
 		warnings := strings.Join(common.MustNestedStringSlice(job.Object, "status", "warnings"), "\n")
 		require.Contains(t, warnings, "Git Sync ignores 1 annotation whose value is not a string. Quote its value in the file to keep it. (file: "+mixedPath)
