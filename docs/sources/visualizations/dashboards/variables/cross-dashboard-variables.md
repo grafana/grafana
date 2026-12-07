@@ -128,7 +128,7 @@ The tool lists the 50 variable groups with the most impact, such as variables us
 If a matching cross-dashboard variable already exists, the tool doesn't create a duplicate.
 Instead, it updates the remaining dashboards to reference the existing variable, and the group shows as partly promoted until all of its dashboards reference it.
 
-By default, the tool skips the following dashboards:
+By default, the tool will not modify the following dashboards:
 
 - **Read-only dashboards:** Dashboards with the **Editable** setting set to **Read-only** in the dashboard settings.
 - **Provisioned dashboards:** Dashboards managed by provisioning.
