@@ -118,13 +118,26 @@ Choose what data to display, repeat content for each row with `{{#each}}`, and a
 
 ### Use field display values in templates
 
-In a Handlebars template, each row holds the raw value of every field under the field's name, and the formatted value under `fmt`.
-Use the `display` helper to read the rest of what Grafana resolves for a value: the value mapping text, the unit, and the color that the value mappings and thresholds give it.
-The helper uses the field configuration of the panel, including field overrides, so you don't repeat those rules in the template.
+In a Handlebars template, use the `display` helper to show a field's formatted value.
+It applies the panel's units, decimals, value mappings, and field overrides.
+
+You can also read individual display properties, such as the formatted text, unit, and color.
+This lets you use configured mappings and thresholds without repeating those rules in your template.
+
+Each row also exposes raw field values for calculations and comparisons.
+
+For example, the following template shows each host with its formatted CPU value:
+
+```handlebars
+{{#each data}}
+  {{host}}:
+  {{display 'cpu'}}
+{{/each}}
+```
 
 The helper takes a field name and an optional property:
 
-- **`{{display "<FIELD_NAME>"}}`**: Shows the formatted value, the same as `{{fmt.<FIELD_NAME>}}`.
+- **`{{display "<FIELD_NAME>"}}`**: Shows the complete formatted value, including its unit or mapped text.
 - **`{{display "<FIELD_NAME>" "<PROPERTY>"}}`**: Shows one property of the display value.
 - **`{{#display "<FIELD_NAME>"}}...{{/display}}`**: Renders the block with the display value as its context, so you can read several properties at once.
 
@@ -162,6 +175,9 @@ To read another row, or to read a row inside a block that changes the context, p
 Raw values stay available for comparisons, for example `{{#if (gt cpu 80)}}`.
 Grafana escapes display values like any other value, and sanitizes the rendered content.
 The editor suggests field names and properties as you type the helper.
+
+Existing templates that use `{{fmt.cpu}}` continue to work.
+Use `{{display "cpu"}}` in new templates to format values, and `{{display "cpu" "color"}}` to access individual display properties.
 
 ## Style content with theme colors
 
