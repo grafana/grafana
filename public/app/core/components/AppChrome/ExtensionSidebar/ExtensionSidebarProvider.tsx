@@ -18,6 +18,8 @@ import {
   useFlagGrafanaExtensionSidebarFloating,
   useFlagGrafanaExtensionSidebarPlacements,
 } from '@grafana/runtime/internal';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
+import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
 import { type ExtensionPointPluginMeta } from 'app/features/plugins/extensions/appUtils';
 import { getExtensionPointPluginMeta } from 'app/features/plugins/extensions/utils';
 import { CloseExtensionSidebarEvent, OpenExtensionSidebarEvent, ToggleExtensionSidebarEvent } from 'app/types/events';
@@ -35,14 +37,22 @@ import {
   MIN_FLOATING_EXTENSION_SIDEBAR_WIDTH,
 } from './constants';
 import {
+  canChooseExtensionSidebarDockSide,
   type ExtensionSidebarDockSide,
+  type ExtensionSidebarPlacement,
   type ExtensionSidebarPresentation,
   type FloatingExtensionSidebarHeightOptions,
   getEffectiveExtensionSidebarPresentation,
+  getExtensionSidebarLayoutVersion,
   getExtensionSidebarPlacement,
   getFloatingExtensionSidebarHeightOptions,
+  getLastMovedExtensionSidebarPlugin,
   getRequestedExtensionSidebarDockSide,
+  getFloatingStorageKey,
   getRequestedExtensionSidebarPresentation,
+  getPreferredExtensionSidebarDockSide,
+  isHeldByFloatingHolds,
+  setAutomaticExtensionSidebarDockSide,
   holdFloatingExtensionSidebar,
   isExtensionSidebarFloatingOverridden,
   isFloatingExtensionSidebarHeld,
@@ -53,9 +63,14 @@ import {
   setFloatingExtensionSidebarHeightOptions,
   subscribeToExtensionSidebarPresentation,
 } from './extensionSidebarLayout';
-import { EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, getComponentMetaFromComponentId } from './extensionSidebarUtils';
+import {
+  getComponentMetaFromComponentId,
+  getStoredOpenExtensionSidebarComponentIds,
+  storeOpenExtensionSidebarComponentIds,
+} from './extensionSidebarUtils';
 
 const EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarWidth';
+const EXTENSION_SIDEBAR_LEFT_WIDTH_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarLeftWidth';
 const EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarHeight';
 const FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarFloatingWidth';
 const FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarFloatingHeight';
@@ -70,19 +85,56 @@ const PERMITTED_EXTENSION_SIDEBAR_PLUGINS = [
   'grafana-grotfood-app',
 ];
 
+/**
+ * One open sidebar: a plugin's component, docked on an edge of the page or floating over it. While more than one can
+ * be open (`grafana.extensionSidebarPlacements`), each edge holds at most one, floating takes no edge, and at most
+ * two are open.
+ */
+export type ExtensionSidebarSlot = {
+  componentId: string;
+  pluginId: string;
+  /** How this sidebar is laid out; floating only for a plugin that supports it. */
+  presentation: ExtensionSidebarPresentation;
+  /** The edge it docks on. Only applies while `presentation` is `docked`. */
+  dockSide: ExtensionSidebarDockSide;
+  /** It floats but a page holds it hidden; see `ExtensionSidebarContextType.floatingHidden`. */
+  floatingHidden: boolean;
+  props?: Record<string, unknown>;
+};
+
 export type ExtensionSidebarContextType = {
   /**
-   * Whether the extension sidebar is open.
+   * Whether any extension sidebar is open.
    */
   isOpen: boolean;
   /**
-   * The id of the component that is currently docked in the sidebar. If the id is undefined, nothing will be rendered.
+   * Every open sidebar, oldest first. The fields below without a component of their own describe the last one.
+   */
+  slots: ExtensionSidebarSlot[];
+  /**
+   * Sidebars still open that a narrow window hides: kept mounted, not shown, so they come back as they were.
+   */
+  hiddenSlots: ExtensionSidebarSlot[];
+  /**
+   * The id of the most recently opened component. If the id is undefined, nothing is open.
    */
   dockedComponentId: string | undefined;
   /**
-   * Sest the id of the component that will be rendered in the extension sidebar.
+   * Opens `componentId`, closing whatever held its edge; `undefined` closes every open sidebar.
    */
   setDockedComponentId: (componentId: string | undefined) => void;
+  /**
+   * Whether `componentId` is open.
+   */
+  isComponentOpen: (componentId: string) => boolean;
+  /**
+   * Opens `componentId` with `props`, closing whatever held its edge.
+   */
+  openComponent: (componentId: string, props?: Record<string, unknown>) => void;
+  /**
+   * Closes `componentId`, leaving any other open sidebar as it is.
+   */
+  closeComponent: (componentId: string) => void;
   /**
    * A map of all components that are available for the extension point.
    */
@@ -95,6 +147,14 @@ export type ExtensionSidebarContextType = {
    * Set the width of the extension sidebar.
    */
   setExtensionSidebarWidth: (width: number) => void;
+  /**
+   * The width of the extension sidebar docked on the left, kept apart from the right dock's.
+   */
+  extensionSidebarLeftWidth: number;
+  /**
+   * Set the width of the extension sidebar docked on the left.
+   */
+  setExtensionSidebarLeftWidth: (width: number) => void;
   /**
    * The height of the extension sidebar docked at the bottom, kept apart from the width it docks on a side with.
    */
@@ -112,17 +172,32 @@ export type ExtensionSidebarContextType = {
    */
   setFloatingExtensionSidebarWidth: (width: number) => void;
   /**
-   * The heights the floating sidebar's extension lets core resize it between, or `null` while it lets core resize
-   * none: core then shows no top or corner handle.
+   * The width of `pluginId`'s floating sidebar: each plugin floats in a window of its own.
+   */
+  floatingWidthOf: (pluginId: string) => number;
+  /**
+   * Set the width of `pluginId`'s floating sidebar.
+   */
+  setFloatingWidthOf: (pluginId: string, width: number) => void;
+  /**
+   * The heights the Assistant's floating sidebar lets core resize it between, or `null` while it lets core resize
+   * none: core then shows no top or corner handle. `floatingHeightOptionsOf` gives any plugin's.
    */
   floatingHeightOptions: FloatingExtensionSidebarHeightOptions | null;
   /**
-   * The floating sidebar's height once the user resized it, within `floatingHeightOptions` and the window; `undefined`
-   * before, or while the extension lets core resize none, and the extension's own height applies.
+   * The Assistant's floating height once the user resized it, within `floatingHeightOptions` and the window;
+   * `undefined` before, or while it lets core resize none, and its own height applies. `floatingHeightOf` gives any
+   * plugin's.
    */
   floatingExtensionSidebarHeight: number | undefined;
-  /** Set the floating sidebar's height; `undefined` goes back to the extension's own. */
+  /** Set the Assistant's floating height; `undefined` goes back to its own. */
   setFloatingExtensionSidebarHeight: (height: number | undefined) => void;
+  /** The heights `pluginId`'s floating sidebar lets core resize it between; see `floatingHeightOptions`. */
+  floatingHeightOptionsOf: (pluginId: string) => FloatingExtensionSidebarHeightOptions | null;
+  /** `pluginId`'s floating height once the user resized it; see `floatingExtensionSidebarHeight`. */
+  floatingHeightOf: (pluginId: string) => number | undefined;
+  /** Set `pluginId`'s floating height; `undefined` goes back to its own. */
+  setFloatingHeightOf: (pluginId: string, height: number | undefined) => void;
   /**
    * How the open sidebar is laid out. `floating` takes no width from the page; the container and the
    * extension component stay mounted when this changes.
@@ -143,17 +218,29 @@ export type ExtensionSidebarContextType = {
 
 const ExtensionSidebarContext = createContext<ExtensionSidebarContextType>({
   isOpen: false,
+  slots: [],
+  hiddenSlots: [],
   dockedComponentId: undefined,
   setDockedComponentId: () => {},
+  isComponentOpen: () => false,
+  openComponent: () => {},
+  closeComponent: () => {},
   availableComponents: new Map(),
   extensionSidebarWidth: DEFAULT_EXTENSION_SIDEBAR_WIDTH,
   setExtensionSidebarWidth: () => {},
+  extensionSidebarLeftWidth: DEFAULT_EXTENSION_SIDEBAR_WIDTH,
+  setExtensionSidebarLeftWidth: () => {},
   extensionSidebarHeight: DEFAULT_EXTENSION_SIDEBAR_HEIGHT,
   setExtensionSidebarHeight: () => {},
   floatingExtensionSidebarWidth: DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH,
+  floatingWidthOf: () => DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH,
+  setFloatingWidthOf: () => {},
   setFloatingExtensionSidebarWidth: () => {},
   floatingHeightOptions: null,
   floatingExtensionSidebarHeight: undefined,
+  floatingHeightOptionsOf: () => null,
+  floatingHeightOf: () => undefined,
+  setFloatingHeightOf: () => {},
   setFloatingExtensionSidebarHeight: () => {},
   presentation: 'docked',
   dockSide: 'right',
@@ -176,12 +263,49 @@ interface ExtensionSidebarContextProps {
   children: ReactNode;
 }
 
+type OpenComponent = { componentId: string; props?: Record<string, unknown> };
+
+interface SlotLimits {
+  /** More than one sidebar may be open: `grafana.extensionSidebarPlacements`. */
+  multiple: boolean;
+  /** The window fits two docked sidebars beside the page. */
+  wide: boolean;
+}
+
+const MAX_OPEN_EXTENSION_SIDEBARS = 2;
+
+/**
+ * Which of `open` (oldest first) stay open, given where each would show: the newest wins its edge, each floating
+ * sidebar takes no edge, at most two stay, and only one docks while the window is narrow. One stays while only one
+ * may be open, as it always did.
+ */
+function keepOpenComponents(
+  open: OpenComponent[],
+  placementOf: (componentId: string) => ExtensionSidebarPlacement,
+  { multiple, wide }: SlotLimits
+): OpenComponent[] {
+  const limit = multiple ? MAX_OPEN_EXTENSION_SIDEBARS : 1;
+  const kept: OpenComponent[] = [];
+  const taken = new Set<string>();
+  let docked = 0;
+  for (let index = open.length - 1; index >= 0 && kept.length < limit; index--) {
+    const component = open[index];
+    const placement = placementOf(component.componentId);
+    // Each plugin floats in a window of its own, so floating sidebars never take each other's place.
+    const edge = placement === 'floating' ? `floating:${component.componentId}` : placement;
+    if (taken.has(edge) || (placement !== 'floating' && !wide && docked > 0)) {
+      continue;
+    }
+    taken.add(edge);
+    if (placement !== 'floating') {
+      docked++;
+    }
+    kept.unshift(component);
+  }
+  return kept;
+}
+
 export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarContextProps) => {
-  const [props, setProps] = useState<Record<string, unknown> | undefined>(undefined);
-  const requestedPresentation = useSyncExternalStore(
-    subscribeToExtensionSidebarPresentation,
-    getRequestedExtensionSidebarPresentation
-  );
   const floatingOverridden = useSyncExternalStore(
     subscribeToExtensionSidebarPresentation,
     isExtensionSidebarFloatingOverridden
@@ -190,19 +314,46 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
   const canFloat = useFlagGrafanaExtensionSidebarFloating();
   // The left and bottom docks need their own flag on top of floating's.
   const canPlace = useFlagGrafanaExtensionSidebarPlacements() && canFloat;
-  const requestedDockSide = useSyncExternalStore(
-    subscribeToExtensionSidebarPresentation,
-    getRequestedExtensionSidebarDockSide
-  );
   const floatingHeld = useSyncExternalStore(subscribeToExtensionSidebarPresentation, isFloatingExtensionSidebarHeld);
-  const storedDockedPluginId = store.get(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY);
+  // Any plugin's side changing can move one sidebar onto another's edge.
+  const layoutVersion = useSyncExternalStore(subscribeToExtensionSidebarPresentation, getExtensionSidebarLayoutVersion);
+  const wide = useMediaQueryMinWidth('xl');
   const [extensionSidebarWidth, setExtensionSidebarWidth] = useLocalStorage(
     EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY,
     DEFAULT_EXTENSION_SIDEBAR_WIDTH
   );
+  const [extensionSidebarLeftWidth, setExtensionSidebarLeftWidth] = useLocalStorage(
+    EXTENSION_SIDEBAR_LEFT_WIDTH_LOCAL_STORAGE_KEY,
+    extensionSidebarWidth ?? DEFAULT_EXTENSION_SIDEBAR_WIDTH
+  );
   const [floatingExtensionSidebarWidth, setFloatingExtensionSidebarWidth] = useLocalStorage(
     FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY,
     DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH
+  );
+  // Every plugin but the Assistant keeps its floating width under its own key.
+  const [otherFloatingWidths, setOtherFloatingWidths] = useState<Record<string, number>>({});
+  const floatingWidthOf = useCallback(
+    (pluginId: string) => {
+      const key = getFloatingStorageKey(FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY, pluginId);
+      if (key === FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY) {
+        return clampFloatingWidth(floatingExtensionSidebarWidth);
+      }
+      const stored: unknown = otherFloatingWidths[pluginId] ?? store.getObject(key);
+      return clampFloatingWidth(typeof stored === 'number' ? stored : undefined);
+    },
+    [floatingExtensionSidebarWidth, otherFloatingWidths]
+  );
+  const setFloatingWidthOf = useCallback(
+    (pluginId: string, width: number) => {
+      const key = getFloatingStorageKey(FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY, pluginId);
+      if (key === FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY) {
+        setFloatingExtensionSidebarWidth(width);
+        return;
+      }
+      store.setObject(key, width);
+      setOtherFloatingWidths((widths) => ({ ...widths, [pluginId]: width }));
+    },
+    [setFloatingExtensionSidebarWidth]
   );
   const [extensionSidebarHeight, setExtensionSidebarHeight] = useLocalStorage(
     EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY,
@@ -218,6 +369,52 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
   );
   // The bottom dock's limit follows the window, so shrinking it never leaves the page less than half.
   const { height: windowHeight } = useWindowSize();
+  // Every plugin but the Assistant keeps its floating height under its own key, and declares its own heights.
+  const [otherFloatingHeights, setOtherFloatingHeights] = useState<Record<string, number | undefined>>({});
+  const floatingHeightOptionsOf = useCallback(
+    (pluginId: string) => getFloatingExtensionSidebarHeightOptions(pluginId),
+    // The layout version changes whenever a plugin declares its heights.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [layoutVersion]
+  );
+  const floatingHeightOf = useCallback(
+    (pluginId: string): number | undefined => {
+      const options = getFloatingExtensionSidebarHeightOptions(pluginId);
+      const key = getFloatingStorageKey(FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY, pluginId);
+      const stored: unknown =
+        key === FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY
+          ? storedFloatingHeight
+          : pluginId in otherFloatingHeights
+            ? otherFloatingHeights[pluginId]
+            : store.getObject(key);
+      return options && typeof stored === 'number'
+        ? Math.min(Math.max(stored, options.minHeight), getMaxFloatingExtensionSidebarHeight(windowHeight))
+        : undefined;
+    },
+    // The layout version changes whenever a plugin declares its heights.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [storedFloatingHeight, otherFloatingHeights, windowHeight, layoutVersion]
+  );
+  const setFloatingHeightOf = useCallback(
+    (pluginId: string, height: number | undefined) => {
+      const key = getFloatingStorageKey(FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY, pluginId);
+      if (key === FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY) {
+        if (height === undefined) {
+          removeStoredFloatingHeight();
+        } else {
+          setStoredFloatingHeight(height);
+        }
+        return;
+      }
+      if (height === undefined) {
+        store.delete(key);
+      } else {
+        store.setObject(key, height);
+      }
+      setOtherFloatingHeights((heights) => ({ ...heights, [pluginId]: height }));
+    },
+    [removeStoredFloatingHeight, setStoredFloatingHeight]
+  );
 
   const [currentPath, setCurrentPath] = useState(locationService.getLocation().pathname);
 
@@ -269,53 +466,162 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     [links, pluginMap]
   );
 
-  // check if the stored docked component is still available
-  let defaultDockedComponentId: string | undefined;
-  if (storedDockedPluginId) {
-    const dockedMeta = getComponentMetaFromComponentId(storedDockedPluginId);
-    if (dockedMeta) {
-      defaultDockedComponentId = storedDockedPluginId;
-    }
-  }
-  const [dockedComponentId, setDockedComponentId] = useState<string | undefined>(defaultDockedComponentId);
-  const dockedPluginId = getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId;
-  const presentation: ExtensionSidebarPresentation = resolveExtensionSidebarPresentation(
-    requestedPresentation,
-    canFloat,
-    dockedPluginId,
-    floatingOverridden
+  const presentationOf = useCallback(
+    (pluginId: string | undefined): ExtensionSidebarPresentation =>
+      resolveExtensionSidebarPresentation(
+        getRequestedExtensionSidebarPresentation(pluginId),
+        canFloat,
+        pluginId,
+        floatingOverridden
+      ),
+    // The layout version stands for every plugin's requested layout.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [canFloat, floatingOverridden, layoutVersion]
   );
-  const floatingHidden = dockedComponentId !== undefined && presentation === 'floating' && floatingHeld;
-
-  useEffect(() => {
-    if (isLoading) {
-      return;
-    }
-
-    if (dockedComponentId) {
-      const dockedMeta = getComponentMetaFromComponentId(dockedComponentId);
-      if (dockedMeta) {
-        const plugin = availableComponents.get(dockedMeta.pluginId);
-        if (!plugin || !plugin.addedComponents.some((c) => c.title === dockedMeta.componentTitle)) {
-          setDockedComponentId(undefined);
-        }
-      } else {
-        // no component found, so we clear the docked component id
-        setDockedComponentId(undefined);
+  const placementOf = useCallback(
+    (componentId: string): ExtensionSidebarPlacement => {
+      const pluginId = getComponentMetaFromComponentId(componentId)?.pluginId;
+      if (presentationOf(pluginId) === 'floating') {
+        return 'floating';
       }
-    }
-  }, [isLoading, availableComponents, dockedComponentId]);
+      return resolveExtensionSidebarDockSide(getRequestedExtensionSidebarDockSide(pluginId), canPlace, pluginId);
+    },
+    // The layout version stands for every plugin's requested side.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [presentationOf, canPlace, layoutVersion]
+  );
+  const limits = useMemo<SlotLimits>(() => ({ multiple: canPlace, wide }), [canPlace, wide]);
 
-  const setDockedComponentWithProps = useCallback(
-    (componentId: string | undefined, props?: Record<string, unknown>) => {
-      // Any request to open it shows a floating sidebar a page holds hidden.
-      if (componentId !== undefined) {
+  // What the user has open, oldest first, restored from the last page. What shows is worked out from it below.
+  const [openComponents, setOpenComponents] = useState<OpenComponent[]>(() =>
+    getStoredOpenExtensionSidebarComponentIds().map((componentId) => ({ componentId }))
+  );
+
+  // What shows: the open components their plugins still offer, within the limits. A narrow window hides a second
+  // docked sidebar rather than closing it; it shows again once the window is wide enough.
+  const offeredComponents = useMemo(
+    () =>
+      isLoading
+        ? openComponents
+        : openComponents.filter(({ componentId }) => {
+            const meta = getComponentMetaFromComponentId(componentId);
+            return (
+              meta !== undefined &&
+              (availableComponents.get(meta.pluginId)?.addedComponents.some((c) => c.title === meta.componentTitle) ??
+                false)
+            );
+          }),
+    [openComponents, isLoading, availableComponents]
+  );
+  const shownComponents = useMemo(
+    () => keepOpenComponents(offeredComponents, placementOf, limits),
+    [offeredComponents, placementOf, limits]
+  );
+
+  // A sidebar moved onto another's edge takes it over, as one opened there does: the other closes, not the one that
+  // moved. The move comes from outside React (the menu, a shortcut, a drag, the plugin), so it is handled here.
+  const latestPlacement = useRef({ placementOf, limits });
+  useEffect(() => {
+    latestPlacement.current = { placementOf, limits };
+  }, [placementOf, limits]);
+  useEffect(
+    () =>
+      subscribeToExtensionSidebarPresentation(() => {
+        const moved = getLastMovedExtensionSidebarPlugin();
+        if (!moved || moved.version !== getExtensionSidebarLayoutVersion()) {
+          return;
+        }
+        const { placementOf: latestPlacementOf, limits: latestLimits } = latestPlacement.current;
+        setOpenComponents((open) => {
+          const isMoved = ({ componentId }: OpenComponent) =>
+            getComponentMetaFromComponentId(componentId)?.pluginId === moved.pluginId;
+          const kept = keepOpenComponents(
+            [...open.filter((component) => !isMoved(component)), ...open.filter(isMoved)],
+            latestPlacementOf,
+            { multiple: latestLimits.multiple, wide: true }
+          );
+          return kept.length === open.length ? open : kept;
+        });
+      }),
+    []
+  );
+
+  const toSlots = useCallback(
+    (components: OpenComponent[]) =>
+      components.flatMap(({ componentId, props }): ExtensionSidebarSlot[] => {
+        const meta = getComponentMetaFromComponentId(componentId);
+        if (!meta) {
+          return [];
+        }
+        const presentation = presentationOf(meta.pluginId);
+        return [
+          {
+            componentId,
+            pluginId: meta.pluginId,
+            presentation,
+            dockSide: resolveExtensionSidebarDockSide(
+              getRequestedExtensionSidebarDockSide(meta.pluginId),
+              canPlace,
+              meta.pluginId
+            ),
+            floatingHidden: presentation === 'floating' && floatingHeld && isHeldByFloatingHolds(meta.pluginId),
+            props,
+          },
+        ];
+      }),
+    // The layout version stands for every plugin's requested side.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [presentationOf, canPlace, floatingHeld, layoutVersion]
+  );
+  const slots = useMemo(() => toSlots(shownComponents), [toSlots, shownComponents]);
+  // Open but hidden by a narrow window: they stay mounted, so they keep their state and show again as they were.
+  const hiddenSlots = useMemo(
+    () => toSlots(offeredComponents.filter((component) => !shownComponents.includes(component))),
+    [toSlots, offeredComponents, shownComponents]
+  );
+  const lastSlot = slots[slots.length - 1];
+
+  const openComponent = useCallback(
+    (componentId: string, props?: Record<string, unknown>) => {
+      // Opening the Assistant shows it when a page holds it hidden; another plugin opening leaves the hold alone.
+      if (isHeldByFloatingHolds(getComponentMetaFromComponentId(componentId)?.pluginId)) {
         releaseFloatingExtensionSidebarHolds();
       }
-      setProps(props);
-      setDockedComponentId(componentId);
+      // Opening never closes another docked sidebar: a plugin whose edge is held opens on the opposite one.
+      assignAutomaticDockSide(componentId, shownComponents, presentationOf, limits);
+      // It takes over its edge; the window's width only decides what shows.
+      setOpenComponents((open) =>
+        keepOpenComponents(
+          [...open.filter((component) => component.componentId !== componentId), { componentId, props }],
+          placementOf,
+          { multiple: limits.multiple, wide: true }
+        )
+      );
     },
-    [setDockedComponentId]
+    [placementOf, presentationOf, limits, shownComponents]
+  );
+
+  const closeComponent = useCallback((componentId: string) => {
+    setOpenComponents((open) => {
+      const rest = open.filter((component) => component.componentId !== componentId);
+      return rest.length === open.length ? open : rest;
+    });
+  }, []);
+
+  const closeAll = useCallback(() => setOpenComponents((open) => (open.length === 0 ? open : [])), []);
+
+  const closePlugin = useCallback((pluginId: string) => {
+    setOpenComponents((open) => {
+      const rest = open.filter(
+        (component) => getComponentMetaFromComponentId(component.componentId)?.pluginId !== pluginId
+      );
+      return rest.length === open.length ? open : rest;
+    });
+  }, []);
+
+  const isComponentOpen = useCallback(
+    (componentId: string) => shownComponents.some((component) => component.componentId === componentId),
+    [shownComponents]
   );
 
   useEffect(() => {
@@ -329,26 +635,32 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
           .get(event.payload.pluginId)
           ?.addedComponents.some((component) => component.title === event.payload.componentTitle)
       ) {
-        setDockedComponentWithProps(
+        openComponent(
           JSON.stringify({ pluginId: event.payload.pluginId, componentTitle: event.payload.componentTitle }),
           event.payload.props
         );
       }
     };
 
-    const closeSidebarHandler = () => {
-      setDockedComponentId(undefined);
+    // A plugin closes its own sidebar; an older one, without saying which, closes every open sidebar.
+    const closeSidebarHandler = (event: CloseExtensionSidebarEvent) => {
+      const pluginId = event.payload?.pluginId;
+      if (typeof pluginId === 'string') {
+        closePlugin(pluginId);
+      } else {
+        closeAll();
+      }
     };
 
     const toggleSidebarHandler = (event: ToggleExtensionSidebarEvent) => {
-      const currentComponentMeta = getComponentMetaFromComponentId(dockedComponentId ?? '');
-      const isCurrentlyOpen =
-        currentComponentMeta?.pluginId === event.payload.pluginId &&
-        currentComponentMeta?.componentTitle === event.payload.componentTitle;
-
+      const componentId = JSON.stringify({
+        pluginId: event.payload.pluginId,
+        componentTitle: event.payload.componentTitle,
+      });
+      const slot = slots.find((candidate) => candidate.componentId === componentId);
       // Open but held hidden, it reads as closed, so a toggle shows it.
-      if (isCurrentlyOpen && !floatingHidden) {
-        closeSidebarHandler();
+      if (slot && !slot.floatingHidden) {
+        closeComponent(componentId);
       } else {
         openSidebarHandler(event);
       }
@@ -362,97 +674,167 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
       closeSubscription.unsubscribe();
       toggleSubscription.unsubscribe();
     };
-  }, [setDockedComponentWithProps, availableComponents, dockedComponentId, floatingHidden]);
+  }, [openComponent, closeComponent, closePlugin, closeAll, availableComponents, slots]);
 
-  // Closing the sidebar, or replacing its component, ends what lived in it (a Composer session).
-  const shownComponentId = useRef(dockedComponentId);
+  // Closing a sidebar, or replacing its component, ends what lived in it (a Composer session). A narrow window hiding
+  // one does not close it.
+  const openComponentIds = useRef(offeredComponents.map((component) => component.componentId));
   useEffect(() => {
-    const previous = shownComponentId.current;
-    shownComponentId.current = dockedComponentId;
-    if (previous !== undefined && previous !== dockedComponentId) {
-      notifyExtensionSidebarClosed();
-    }
-  }, [dockedComponentId]);
-  // The sizes were the shown extension's. A layout cleanup runs before the next extension's effects, where it declares
-  // its own; the close notice above runs after them, so clearing there would drop that declaration.
-  useLayoutEffect(() => () => setFloatingExtensionSidebarHeightOptions(null), [dockedComponentId]);
+    const previous = openComponentIds.current;
+    const current = offeredComponents.map((component) => component.componentId);
+    openComponentIds.current = current;
+    previous
+      .filter((componentId) => !current.includes(componentId))
+      .forEach((componentId) => notifyExtensionSidebarClosed(getComponentMetaFromComponentId(componentId)?.pluginId));
+  }, [offeredComponents]);
 
-  // update the stored docked component id when it changes
+  // Reports each sidebar that opens or closes, and saves what is open, once the plugin links have loaded.
+  const reportedComponentIds = useRef<string[] | undefined>(undefined);
   useEffect(() => {
-    // wait for the plugin links to be loaded before we update the stored docked component id
     if (isLoading) {
       return;
     }
-    const componentMeta = getComponentMetaFromComponentId(dockedComponentId ?? '');
-    const storedComponentId = store.get(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY);
-    const storedComponentMeta = getComponentMetaFromComponentId(storedComponentId ?? '');
-    const opened = dockedComponentId !== undefined;
-    // we either want to track opened events, or closed events when we have a previous component
-    if (opened || storedComponentMeta) {
-      const pluginId = (opened ? componentMeta : storedComponentMeta)?.pluginId;
+    const current = offeredComponents.map((component) => component.componentId);
+    const restored = reportedComponentIds.current === undefined;
+    const previous = reportedComponentIds.current ?? getStoredOpenExtensionSidebarComponentIds();
+    reportedComponentIds.current = current;
+    const report = (componentId: string, opened: boolean) => {
+      const componentMeta = getComponentMetaFromComponentId(componentId);
+      const pluginId = componentMeta?.pluginId;
       reportInteraction('grafana_extension_sidebar_changed', {
-        opened: opened,
-        componentTitle: (opened ? componentMeta : storedComponentMeta)?.componentTitle,
+        opened,
+        componentTitle: componentMeta?.componentTitle,
         pluginId,
-        fromLocalstorage: storedComponentId === dockedComponentId,
+        fromLocalstorage: restored && opened,
         // Read here rather than from state, so a layout switch alone does not report an open or close.
         presentation: getEffectiveExtensionSidebarPresentation(pluginId),
         // Where it opened or closed: `presentation` alone does not say which edge a docked sidebar was on.
         placement: getExtensionSidebarPlacement(pluginId),
       });
-    }
-    if (dockedComponentId) {
-      store.set(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, dockedComponentId);
-    } else {
-      store.delete(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY);
-    }
-  }, [dockedComponentId, isLoading]);
+    };
+    current.filter((id) => restored || !previous.includes(id)).forEach((id) => report(id, true));
+    previous.filter((id) => !current.includes(id)).forEach((id) => report(id, false));
+    // What the user has open is saved, including a sidebar a narrow window hides.
+    storeOpenExtensionSidebarComponentIds(offeredComponents.map((component) => component.componentId));
+  }, [offeredComponents, isLoading]);
 
   return (
     <ExtensionSidebarContext.Provider
       value={{
-        isOpen: dockedComponentId !== undefined,
-        dockedComponentId,
-        setDockedComponentId: (componentId) => setDockedComponentWithProps(componentId, undefined),
+        isOpen: lastSlot !== undefined,
+        slots,
+        hiddenSlots,
+        dockedComponentId: lastSlot?.componentId,
+        setDockedComponentId: (componentId) => (componentId === undefined ? closeAll() : openComponent(componentId)),
+        isComponentOpen,
+        openComponent,
+        closeComponent,
         availableComponents,
-        extensionSidebarWidth: Math.min(
-          Math.max(extensionSidebarWidth ?? DEFAULT_EXTENSION_SIDEBAR_WIDTH, MIN_EXTENSION_SIDEBAR_WIDTH),
-          MAX_EXTENSION_SIDEBAR_WIDTH
-        ),
+        extensionSidebarWidth: clampDockedWidth(extensionSidebarWidth),
         setExtensionSidebarWidth,
+        extensionSidebarLeftWidth: clampDockedWidth(extensionSidebarLeftWidth),
+        setExtensionSidebarLeftWidth,
         extensionSidebarHeight: Math.min(
           Math.max(extensionSidebarHeight ?? DEFAULT_EXTENSION_SIDEBAR_HEIGHT, MIN_EXTENSION_SIDEBAR_HEIGHT),
           getMaxExtensionSidebarHeight(windowHeight)
         ),
         setExtensionSidebarHeight,
-        floatingExtensionSidebarWidth: Math.min(
-          Math.max(
-            floatingExtensionSidebarWidth ?? DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH,
-            MIN_FLOATING_EXTENSION_SIDEBAR_WIDTH
-          ),
-          MAX_FLOATING_EXTENSION_SIDEBAR_WIDTH
-        ),
+        floatingExtensionSidebarWidth: clampFloatingWidth(floatingExtensionSidebarWidth),
         setFloatingExtensionSidebarWidth,
+        floatingWidthOf,
+        setFloatingWidthOf,
         floatingHeightOptions,
-        floatingExtensionSidebarHeight:
-          floatingHeightOptions && typeof storedFloatingHeight === 'number'
-            ? Math.min(
-                Math.max(storedFloatingHeight, floatingHeightOptions.minHeight),
-                getMaxFloatingExtensionSidebarHeight(windowHeight)
-              )
-            : undefined,
-        setFloatingExtensionSidebarHeight: (height) =>
-          height === undefined ? removeStoredFloatingHeight() : setStoredFloatingHeight(height),
-        presentation,
-        dockSide: resolveExtensionSidebarDockSide(requestedDockSide, canPlace, dockedPluginId),
-        floatingHidden,
-        props,
+        floatingExtensionSidebarHeight: floatingHeightOf(ASSISTANT_APP_ID),
+        setFloatingExtensionSidebarHeight: (height) => setFloatingHeightOf(ASSISTANT_APP_ID, height),
+        floatingHeightOptionsOf,
+        floatingHeightOf,
+        setFloatingHeightOf,
+        presentation: lastSlot?.presentation ?? 'docked',
+        dockSide: lastSlot?.dockSide ?? 'right',
+        floatingHidden: lastSlot?.floatingHidden ?? false,
+        props: lastSlot?.props,
       }}
     >
+      {offeredComponents.map(({ componentId }) => (
+        <FloatingHeightOwner key={componentId} componentId={componentId} />
+      ))}
       {children}
     </ExtensionSidebarContext.Provider>
   );
 };
+
+/** The edge opposite `side`, where a second docked sidebar opens: across the page, or beside a bottom dock. */
+const OPPOSITE_DOCK_SIDE: Record<ExtensionSidebarDockSide, ExtensionSidebarDockSide> = {
+  left: 'right',
+  right: 'left',
+  bottom: 'right',
+};
+
+/**
+ * Sets where `componentId`'s plugin docks as it opens: opposite the other docked sidebar when that one holds the edge
+ * it prefers (the one the user last picked, else the right), else that preferred edge. Moving a sidebar onto another's
+ * edge still takes it over; opening one never does.
+ */
+function assignAutomaticDockSide(
+  componentId: string,
+  shown: OpenComponent[],
+  presentationOf: (pluginId: string | undefined) => ExtensionSidebarPresentation,
+  { multiple }: SlotLimits
+): void {
+  const pluginId = getComponentMetaFromComponentId(componentId)?.pluginId;
+  if (
+    !pluginId ||
+    !multiple ||
+    !canChooseExtensionSidebarDockSide(pluginId) ||
+    presentationOf(pluginId) === 'floating'
+  ) {
+    return;
+  }
+  const otherSides = shown.flatMap((component): ExtensionSidebarDockSide[] => {
+    const otherPluginId = getComponentMetaFromComponentId(component.componentId)?.pluginId;
+    if (!otherPluginId || otherPluginId === pluginId || presentationOf(otherPluginId) === 'floating') {
+      return [];
+    }
+    return [getRequestedExtensionSidebarDockSide(otherPluginId)];
+  });
+  const preferred = getPreferredExtensionSidebarDockSide(pluginId);
+  const opposite = OPPOSITE_DOCK_SIDE[preferred];
+  // Opposite the other sidebar, unless that edge is held too (two docked already, so one closes as before).
+  const openOn = otherSides.includes(preferred) && !otherSides.includes(opposite) ? opposite : undefined;
+  setAutomaticExtensionSidebarDockSide(pluginId, openOn);
+}
+
+/**
+ * Owns the floating heights an open component's plugin declared: they were that component's, so they go when it
+ * closes or another component of the plugin replaces it. A layout cleanup runs before the next component's effects,
+ * where it declares its own, so clearing here never drops that declaration; another plugin's are never touched.
+ */
+function FloatingHeightOwner({ componentId }: { componentId: string }) {
+  const pluginId = getComponentMetaFromComponentId(componentId)?.pluginId;
+  useLayoutEffect(
+    () => () => {
+      if (pluginId) {
+        setFloatingExtensionSidebarHeightOptions(null, pluginId);
+      }
+    },
+    [pluginId]
+  );
+  return null;
+}
+
+function clampFloatingWidth(width: number | undefined): number {
+  return Math.min(
+    Math.max(width ?? DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH, MIN_FLOATING_EXTENSION_SIDEBAR_WIDTH),
+    MAX_FLOATING_EXTENSION_SIDEBAR_WIDTH
+  );
+}
+
+function clampDockedWidth(width: number | undefined): number {
+  return Math.min(
+    Math.max(width ?? DEFAULT_EXTENSION_SIDEBAR_WIDTH, MIN_EXTENSION_SIDEBAR_WIDTH),
+    MAX_EXTENSION_SIDEBAR_WIDTH
+  );
+}
 
 // The interactive learning plugin ID is transitioning from grafana-grafanadocsplugin-app to grafana-pathfinder-app.
 // Support both until that migration is complete.

@@ -5,13 +5,27 @@ import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { alertingAlertRuleFormSchemaApi } from 'app/features/plugins/components/restrictedGrafanaApis/alerting/alertRuleFormSchema';
 
 import { composerApi } from './composer/composerApi';
-import { extensionSidebarApi } from './extensionSidebar/extensionSidebarApi';
+import { createExtensionSidebarApi } from './extensionSidebar/extensionSidebarApi';
 
 const sharedApis: RestrictedGrafanaApisContextType = {
   alertingAlertRuleFormSchema: alertingAlertRuleFormSchemaApi.alertingAlertRuleFormSchema,
-  // Always present; `canFloat()` reports whether grafana.extensionSidebarFloating lets it float.
-  extensionSidebar: extensionSidebarApi,
 };
+
+/** One `extensionSidebar` handle per plugin, so every root and the load-time listener of a plugin get the same one. */
+const extensionSidebarApis = new Map<string, ReturnType<typeof createExtensionSidebarApi>>();
+
+/**
+ * The `extensionSidebar` API for `pluginId`, which moves only that plugin's sidebar. Always present; `canFloat()`
+ * reports whether grafana.extensionSidebarFloating lets it float.
+ */
+export function getExtensionSidebarApi(pluginId: string) {
+  let api = extensionSidebarApis.get(pluginId);
+  if (!api) {
+    api = createExtensionSidebarApi(pluginId);
+    extensionSidebarApis.set(pluginId, api);
+  }
+  return api;
+}
 
 /** Whether Composer's flag is on now: Composer exists while it is. */
 export function isComposerEnabled(): boolean {
@@ -19,18 +33,21 @@ export function isComposerEnabled(): boolean {
 }
 
 /**
- * Every restricted API Grafana offers, before the allow and block lists pick a plugin's share. Composer exists
+ * Every restricted API Grafana offers `pluginId`, before the allow and block lists pick a plugin's share. Composer exists
  * only while its flag is on.
  */
 export function getRestrictedGrafanaApis({
+  pluginId,
   composerEnabled,
   dashboardMutationAPI,
 }: {
+  pluginId: string;
   composerEnabled: boolean;
   dashboardMutationAPI?: DashboardMutationAPI;
 }): RestrictedGrafanaApisContextType {
   return {
     ...sharedApis,
+    extensionSidebar: getExtensionSidebarApi(pluginId),
     ...(dashboardMutationAPI ? { dashboardMutationAPI } : {}),
     ...(composerEnabled ? { composer: composerApi } : {}),
   };
@@ -45,7 +62,7 @@ export function getRestrictedGrafanaApis({
 export function getRestrictedGrafanaApisAtLoad(pluginId: string): RestrictedGrafanaApisContextType {
   return getAllowedRestrictedGrafanaApis({
     pluginId,
-    apis: getRestrictedGrafanaApis({ composerEnabled: isComposerEnabled() }),
+    apis: getRestrictedGrafanaApis({ pluginId, composerEnabled: isComposerEnabled() }),
     apiAllowList: config.bootData.settings.pluginRestrictedAPIsAllowList,
     apiBlockList: config.bootData.settings.pluginRestrictedAPIsBlockList,
   });

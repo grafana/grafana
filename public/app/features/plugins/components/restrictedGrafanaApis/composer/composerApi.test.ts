@@ -200,6 +200,17 @@ describe('presentation', () => {
     expect(sidebarPresentation()).toBe('docked');
   });
 
+  it("ends the session when the Assistant's sidebar closes, not when another plugin's beside it does", async () => {
+    mountDashboard();
+    const session = await composerApi.enter(DASHBOARD);
+
+    notifyExtensionSidebarClosed('grafana-pathfinder-app');
+    expect(session.signal.aborted).toBe(false);
+
+    notifyExtensionSidebarClosed('grafana-assistant-app');
+    expect(session.signal.aborted).toBe(true);
+  });
+
   it('ends a session the user docked when the sidebar closes', async () => {
     mountDashboard();
     const session = await composerApi.enter(DASHBOARD);
