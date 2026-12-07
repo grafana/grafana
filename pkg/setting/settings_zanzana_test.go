@@ -150,7 +150,7 @@ func TestInProcessZanzanaReconcilerMode(t *testing.T) {
 		mode       string
 		want       ZanzanaReconcilerMode
 	}{
-		{name: "defaults", want: ZanzanaReconcilerModeLegacy},
+		{name: "defaults", want: ZanzanaReconcilerModeMT},
 		{name: "embedded legacy", clientMode: "embedded", mode: "legacy", want: ZanzanaReconcilerModeLegacy},
 		{name: "embedded mt", clientMode: "embedded", mode: "mt", want: ZanzanaReconcilerModeMT},
 		{name: "embedded disabled", clientMode: "embedded", mode: "disabled", want: ZanzanaReconcilerModeDisabled},

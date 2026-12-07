@@ -135,8 +135,10 @@ func TestIntegrationDashboardAPIZanzanaCrossOrg(t *testing.T) {
 		DisableZanzanaCache:                 true,
 		DisableZanzanaServerCheckQueryCache: true,
 		ZanzanaReconciliationInterval:       1 * time.Second,
-		APIServerStorageType:                "unified",
-		DBMaxConns:                          10,
+		// Keep the legacy reconciler: this test needs cross-org reconciliation, and MT-mode tests run with RBACSingleOrganization.
+		ZanzanaReconcilerMode: setting.ZanzanaReconcilerModeLegacy,
+		APIServerStorageType:  "unified",
+		DBMaxConns:            10,
 		EnableFeatureToggles: []string{
 			featuremgmt.FlagZanzana,
 			featuremgmt.FlagZanzanaNoLegacyClient,
@@ -175,6 +177,7 @@ func TestIntegrationDashboardAPIZanzanaList(t *testing.T) {
 			"kubernetesAuthzZanzanaSync",
 		},
 		ZanzanaReconciliationInterval: 100 * time.Millisecond,
+		ZanzanaReconcilerMode:         setting.ZanzanaReconcilerModeLegacy,
 	})
 
 	t.Cleanup(func() {
