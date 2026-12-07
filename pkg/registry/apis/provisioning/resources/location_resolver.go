@@ -63,9 +63,8 @@ type dirFolder struct {
 	uid       string
 	onBranch  bool
 	hasFolder bool
-	// foreign marks a folder that a write to the configured branch cannot
-	// write into: another manager manages it, or nobody does.
-	foreign bool
+	// manager is the manager identity of the folder, when it has one.
+	manager string
 }
 
 // ResolvePath returns ErrUnknownFolder when the repository root has no folder.
@@ -80,12 +79,14 @@ func (s *SetResolver) ResolvePath(ctx context.Context, filePath string) (authz.L
 
 	loc := authz.Location{Folder: root.uid, Provenance: authz.ProvenanceObserved}
 	var missing []authz.MissingFolder
+	var folders []authz.PathFolder
 	for _, dir := range directoriesOf(safepath.Dir(filePath)) {
 		f, err := s.folder(ctx, dir)
 		if err != nil {
 			return authz.Location{}, nil, err
 		}
 		if f.hasFolder {
+			folders = append(folders, authz.PathFolder{Dir: dir, ManagerIdentity: f.manager})
 			loc = authz.Location{Folder: f.uid, Provenance: authz.ProvenanceObserved}
 			missing = nil
 			continue
@@ -93,6 +94,9 @@ func (s *SetResolver) ResolvePath(ctx context.Context, filePath string) (authz.L
 		missing = append(missing, authz.MissingFolder{Dir: dir, UID: f.uid, To: loc})
 		loc = inMissingFolder(loc.Folder)
 	}
+	// Only the returned location carries the path's folders; the locations of
+	// the missing folders do not.
+	loc.PathFolders = folders
 	return loc, missing, nil
 }
 
@@ -147,12 +151,12 @@ func (s *SetResolver) folder(ctx context.Context, dir string) (dirFolder, error)
 		// Instance and folderless repositories have their root in the root folder.
 		f.hasFolder = true
 	case f.onBranch:
-		hasFolder, foreign, err := s.repositoryFolderExists(ctx, f.uid, dir, parent)
+		hasFolder, manager, err := s.repositoryFolderExists(ctx, f.uid, dir, parent)
 		if err != nil {
 			return dirFolder{}, err
 		}
 		f.hasFolder = hasFolder
-		f.foreign = foreign
+		f.manager = manager
 	}
 	s.known[dir] = f
 	return f, nil
@@ -179,60 +183,38 @@ func (s *SetResolver) directoryExists(ctx context.Context, dir string) (bool, er
 // the root's path. Below the root, for a write to the configured branch, any
 // folder with the UID is the directory's folder, where storage keeps it; for a
 // write to another branch, only a folder that this repository manages is.
-// foreign reports, for a write to the configured branch of a repository that
-// syncs, a folder whose manager identity is not this repository's. parent is
-// nil for the repository root.
-func (s *SetResolver) repositoryFolderExists(ctx context.Context, folderID, dir string, parent *dirFolder) (hasFolder, foreign bool, err error) {
+// It also returns the folder's manager identity, as read. parent is nil for
+// the repository root.
+func (s *SetResolver) repositoryFolderExists(ctx context.Context, folderID, dir string, parent *dirFolder) (bool, string, error) {
 	cfg := s.reader.Config()
 	client, _, err := s.clients.Folder(ctx)
 	if err != nil {
-		return false, false, fmt.Errorf("get folder client: %w", err)
+		return false, "", fmt.Errorf("get folder client: %w", err)
 	}
 
 	ctx, _, err = identity.WithProvisioningIdentity(ctx, cfg.Namespace)
 	if err != nil {
-		return false, false, err
+		return false, "", err
 	}
 
 	obj, err := client.Get(ctx, folderID, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
-		return false, false, nil
+		return false, "", nil
 	}
 	if err != nil {
-		return false, false, fmt.Errorf("get folder %q: %w", folderID, err)
+		return false, "", fmt.Errorf("get folder %q: %w", folderID, err)
 	}
 	meta, err := utils.MetaAccessor(obj)
 	if err != nil {
-		return false, false, fmt.Errorf("get folder metadata: %w", err)
+		return false, "", fmt.Errorf("get folder metadata: %w", err)
 	}
 	manager, _ := meta.GetManagerProperties()
 	source, _ := meta.GetSourceProperties()
+	managed := isManagedByRepository(manager, cfg.Name)
 	if parent == nil {
-		return isManagedByRepository(manager, cfg.Name) && safepath.EnsureTrailingSlash(source.Path) == dir, false, nil
+		return managed && safepath.EnsureTrailingSlash(source.Path) == dir, manager.Identity, nil
 	}
 	// On another branch, a folder of another manager, or with no manager, is
 	// no folder.
-	if s.workingBranch {
-		return isManagedByRepository(manager, cfg.Name), false, nil
-	}
-	// The folder manager writes into a folder only when its manager identity is
-	// this repository, whatever the manager kind; a repository that does not
-	// sync writes nothing to storage.
-	return true, cfg.Spec.Sync.Enabled && manager.Identity != cfg.Name, nil
-}
-
-// CheckFolders returns authz.ErrFolderConflict when a directory on the path of
-// filePath has a folder that a write to the configured branch cannot write
-// into. Writes that create or update the folders on that path use it.
-func (s *SetResolver) CheckFolders(ctx context.Context, filePath string) error {
-	for _, dir := range directoriesOf(safepath.Dir(filePath)) {
-		f, err := s.folder(ctx, dir)
-		if err != nil {
-			return err
-		}
-		if f.foreign {
-			return fmt.Errorf("%w: %q", authz.ErrFolderConflict, dir)
-		}
-	}
-	return nil
+	return managed || !s.workingBranch, manager.Identity, nil
 }

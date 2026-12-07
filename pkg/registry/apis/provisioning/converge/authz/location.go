@@ -9,11 +9,6 @@ import (
 // resolve a path against.
 var ErrUnknownFolder = errors.New("destination folder does not exist")
 
-// ErrFolderConflict is returned, for a write to the configured branch of a
-// repository that syncs, when a directory on the path names a folder that
-// another manager manages or that has no manager: the write cannot use it.
-var ErrFolderConflict = errors.New("folder belongs to another manager")
-
 // MissingFolder is a directory on a path that has no folder yet.
 type MissingFolder struct {
 	// Dir is the directory, with a trailing slash.
@@ -23,6 +18,15 @@ type MissingFolder struct {
 	UID string
 	// To is the location of the parent directory, where the folder is created.
 	To Location
+}
+
+// PathFolder is the stored folder of a directory on a resolved path.
+type PathFolder struct {
+	// Dir is the directory, with a trailing slash.
+	Dir string
+	// ManagerIdentity is the identity of the folder's manager; empty for a
+	// folder with no manager.
+	ManagerIdentity string
 }
 
 // LocationResolver returns the destination of a change.
@@ -38,6 +42,8 @@ type LocationResolver interface {
 	// A directory with a folder is ProvenanceObserved, at the folder's stored
 	// location, and the directories above it are not returned as missing. A
 	// directory without one is given as the nearest folder above it,
-	// ProvenanceResolved with Ancestor set.
+	// ProvenanceResolved with Ancestor set. The location's PathFolders lists
+	// the directories on the path that have a folder, with the folder's
+	// manager, as the resolver read them.
 	ResolvePath(ctx context.Context, filePath string) (Location, []MissingFolder, error)
 }
