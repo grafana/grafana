@@ -139,3 +139,77 @@ describe('shared Grafana data and runtime', () => {
     expect(runtime.getBackendSrv).toBe(grafanaRuntime.getBackendSrv);
   });
 });
+
+describe('shared ECharts', () => {
+  const paths = [
+    'echarts/core',
+    'echarts/charts',
+    'echarts/components',
+    'echarts/features',
+    'echarts/renderers',
+  ] as const;
+
+  afterEach(() => {
+    for (const path of paths) {
+      SystemJS.delete(`package:${path}`);
+      sandboxPluginDependencies.delete(path);
+    }
+  });
+
+  it('defers factories until import and resolves concurrent imports once', async () => {
+    const factories = Object.fromEntries(paths.map((path) => [path, jest.fn(sharedDependenciesMap[path])]));
+    const imports = buildImportMap(factories);
+    expect(imports).toEqual({
+      'echarts/core': 'package:echarts/core',
+      'echarts/charts': 'package:echarts/charts',
+      'echarts/components': 'package:echarts/components',
+      'echarts/features': 'package:echarts/features',
+      'echarts/renderers': 'package:echarts/renderers',
+    });
+    for (const factory of Object.values(factories)) {
+      expect(factory).not.toHaveBeenCalled();
+    }
+    SystemJS.addImportMap({ imports });
+    const [first, second] = await Promise.all([SystemJS.import('echarts/core'), SystemJS.import('echarts/core')]);
+    expect(first).toBe(second);
+    expect(first.version).toBe('6.1.0');
+    expect(factories['echarts/core']).toHaveBeenCalledTimes(1);
+    expect(factories['echarts/charts']).not.toHaveBeenCalled();
+  });
+
+  it('registers and renders a pie through shared subpaths and preserves another chart after disposal', async () => {
+    SystemJS.addImportMap({
+      imports: buildImportMap(Object.fromEntries(paths.map((path) => [path, sharedDependenciesMap[path]]))),
+    });
+    const [core, charts, renderers] = await Promise.all([
+      SystemJS.import('echarts/core'),
+      SystemJS.import('echarts/charts'),
+      SystemJS.import('echarts/renderers'),
+    ]);
+    core.use([charts.PieChart, renderers.SVGRenderer]);
+    const first = core.init(null, null, { renderer: 'svg', ssr: true, width: 300, height: 200 });
+    const second = core.init(null, null, { renderer: 'svg', ssr: true, width: 300, height: 200 });
+    try {
+      first.setOption({ animation: false, series: [{ type: 'pie', data: [{ value: 3 }] }] });
+      second.setOption({ animation: false, series: [{ type: 'pie', data: [{ value: 5 }] }] });
+      expect(first.renderToSVGString()).toContain('<path');
+      const dependency = sandboxPluginDependencies.get('echarts/core');
+      if (typeof dependency !== 'function') {
+        throw new Error('Missing ECharts factory');
+      }
+      const bridge = await dependency();
+      expect(bridge.getInstanceById(first.id)).toBe(first);
+      first.dispose();
+      second.resize({ width: 400, height: 250 });
+      second.setOption({ series: [{ data: [{ value: 7 }] }] });
+      expect(second.getWidth()).toBe(400);
+      expect(second.getOption().series[0].data).toEqual([{ value: 7 }]);
+      expect(second.renderToSVGString()).toContain('<path');
+    } finally {
+      if (!first.isDisposed()) {
+        first.dispose();
+      }
+      second.dispose();
+    }
+  });
+});
