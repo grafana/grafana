@@ -6,6 +6,7 @@ import { createFetchResponse } from 'test/helpers/createFetchResponse';
 
 import { store } from '@grafana/data';
 import { type BackendSrv, config, locationService, setBackendSrv } from '@grafana/runtime';
+import { CustomVariable } from '@grafana/scenes';
 import {
   type Spec as DashboardV2Spec,
   defaultSpec as defaultDashboardV2Spec,
@@ -38,6 +39,9 @@ import {
 } from '../lifecycle/pendingChangePreview';
 import { reloadPendingChangesPage } from '../lifecycle/pendingChangesPageReload';
 import { DashboardScene } from '../scene/DashboardScene';
+import { V2DashboardSerializer } from '../serialization/DashboardSceneSerializer';
+import { transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
+import { transformSceneToSaveModelSchemaV2 } from '../serialization/transformSceneToSaveModelSchemaV2';
 import * as DashboardTemplateExtensionModule from '../settings/enterprise-components/DashboardTemplateExtension';
 import { DashboardInteractions } from '../utils/interactions';
 import { setupLoadDashboardMock, setupLoadDashboardMockReject } from '../utils/test-utils';
@@ -48,6 +52,7 @@ import {
   UnifiedDashboardScenePageStateManager,
   DASHBOARD_CACHE_TTL,
   getDashboardScenePageStateManager,
+  loadDraftOfTemplate,
 } from './DashboardScenePageStateManager';
 
 jest.mock('../settings/enterprise-components/DashboardTemplateExtension', () => ({
@@ -3966,5 +3971,98 @@ describe('reloading pending changes through the page', () => {
     expect(reload).toHaveBeenCalledWith({ uid: 'abc', route: DashboardRoutes.Normal });
     expect(reloaded.onEnterEditMode).toHaveBeenCalled();
     reload.mockRestore();
+  });
+});
+
+describe('loadDraftOfTemplate', () => {
+  const options = { uid: 'new-dash', route: DashboardRoutes.Normal, pendingChanges: 'chat-1' };
+
+  function setup(propose: (spec: DashboardV2Spec) => DashboardV2Spec = (spec) => spec) {
+    const manager = new UnifiedDashboardScenePageStateManager({});
+    // Built as the template page builds a template, from its classic JSON.
+    const template = transformSaveModelToScene({
+      dashboard: {
+        title: 'Template',
+        uid: '',
+        schemaVersion: 41,
+        panels: [{ id: 1, type: 'text', title: 'Notes', gridPos: { x: 0, y: 0, w: 12, h: 8 } }],
+        templating: {
+          list: [{ name: 'env', type: 'custom', query: 'dev,prod', current: { text: 'dev', value: 'dev' } }],
+        },
+      },
+      meta: { canEdit: true, canSave: true },
+    });
+    manager.setState({ dashboard: template, isLoading: false });
+    const draft: DashboardWithAccessInfo<DashboardV2Spec> = {
+      access: { canEdit: true, canSave: true },
+      apiVersion: 'v2beta1',
+      kind: 'DashboardWithAccessInfo',
+      metadata: { name: '', creationTimestamp: '', resourceVersion: '' },
+      spec: propose(transformSceneToSaveModelSchemaV2(template)),
+    };
+    const fetchDashboard = jest.spyOn(manager, 'fetchDashboard').mockResolvedValue(draft);
+    const transformResponseToScene = jest.spyOn(manager, 'transformResponseToScene');
+    const loadDashboard = jest.spyOn(manager, 'loadDashboard').mockResolvedValue();
+    return { manager, template, draft, fetchDashboard, transformResponseToScene, loadDashboard };
+  }
+
+  it('makes the template the draft when the draft proposes it as shown', async () => {
+    const { manager, template, transformResponseToScene, loadDashboard } = setup();
+
+    await loadDraftOfTemplate(manager, template, options);
+
+    expect(manager.state.dashboard?.state.key).toBe(template.state.key);
+    expect(template.serializer).toBeInstanceOf(V2DashboardSerializer);
+    expect(template.state.meta).toBe(transformResponseToScene.mock.results[0].value?.state.meta);
+    expect(template.state.isDirty).toBe(false);
+    expect(loadDashboard).not.toHaveBeenCalled();
+  });
+
+  it('compares the draft with the variable values its URL sets', async () => {
+    const { manager, template, loadDashboard } = setup();
+    // Opening the draft's URL set its value on the template; a load sets it on the draft.
+    locationService.getSearch = jest.fn().mockReturnValue(new URLSearchParams('var-env=prod'));
+    const env = template.state.$variables?.getByName('env');
+    if (env instanceof CustomVariable) {
+      env.changeValueTo('prod');
+    }
+
+    await loadDraftOfTemplate(manager, template, options);
+
+    expect(template.serializer).toBeInstanceOf(V2DashboardSerializer);
+    expect(loadDashboard).not.toHaveBeenCalled();
+  });
+
+  it('loads a draft that proposes something else', async () => {
+    const { manager, template, loadDashboard } = setup((spec) => ({ ...spec, title: 'Edited since' }));
+
+    await loadDraftOfTemplate(manager, template, options);
+
+    expect(loadDashboard).toHaveBeenCalledWith(options);
+    expect(template.serializer).not.toBeInstanceOf(V2DashboardSerializer);
+  });
+
+  it('loads the draft when fetching it fails, to show the error', async () => {
+    const { manager, template, fetchDashboard, loadDashboard } = setup();
+    fetchDashboard.mockRejectedValue(new Error('Forbidden'));
+
+    await loadDraftOfTemplate(manager, template, options);
+
+    expect(loadDashboard).toHaveBeenCalledWith(options);
+  });
+
+  it('leaves the page alone once it shows another dashboard', async () => {
+    const { manager, template, draft, fetchDashboard, loadDashboard } = setup();
+    const other = new DashboardScene({ title: 'Other' });
+    fetchDashboard.mockImplementation(async () => {
+      manager.setState({ dashboard: other });
+      return draft;
+    });
+
+    await loadDraftOfTemplate(manager, template, options);
+
+    expect(manager.state.dashboard?.state.key).toBe(other.state.key);
+    expect(template.serializer).not.toBeInstanceOf(V2DashboardSerializer);
+    expect(loadDashboard).not.toHaveBeenCalled();
   });
 });

@@ -45,7 +45,11 @@ import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { createDeferred } from '../utils/test-utils';
 
 import { DashboardScenePage, type Props } from './DashboardScenePage';
-import { DashboardScenePageStateManagerV2, getDashboardScenePageStateManager } from './DashboardScenePageStateManager';
+import {
+  DashboardScenePageStateManagerV2,
+  getDashboardScenePageStateManager,
+  loadDraftOfTemplate,
+} from './DashboardScenePageStateManager';
 
 jest.mock('app/features/library-panels/state/api', () =>
   jest
@@ -69,6 +73,11 @@ jest.mock('@grafana/runtime', () => ({
   getAppEvents: () => ({
     publish: jest.fn(),
   }),
+}));
+
+jest.mock('./DashboardScenePageStateManager', () => ({
+  ...jest.requireActual('./DashboardScenePageStateManager'),
+  loadDraftOfTemplate: jest.fn(),
 }));
 
 jest.mock('react-router-dom-v5-compat', () => ({
@@ -797,6 +806,39 @@ describe('DashboardScenePage', () => {
       expect(await screen.findByTestId('dashboard-page-error')).toBeInTheDocument();
       expect(await screen.findByTestId('dashboard-page-error')).toHaveTextContent('Runtime error');
     });
+  });
+
+  it('keeps showing a template while the draft it became loads', async () => {
+    const manager = getDashboardScenePageStateManager();
+    const load = manager.loadDashboard.bind(manager);
+    // The dashboard the test serves stands in for the template.
+    jest
+      .spyOn(manager, 'loadDashboard')
+      .mockImplementationOnce((options) => load({ ...options, uid: 'my-dash-uid', route: DashboardRoutes.Normal }));
+    (useParams as jest.Mock).mockReturnValue({});
+    const route = { ...getRouteComponentProps().route, routeName: DashboardRoutes.Template };
+    const { rerender, props } = setup({ routeProps: { route } });
+    await waitForDashboardToRender();
+    const template = manager.state.dashboard;
+    const panel = screen.getByTitle('Panel A');
+
+    // As the Assistant opens the draft: the URL changes, then the page renders for it.
+    (useParams as jest.Mock).mockReturnValue({ uid: 'new-dash' });
+    act(() => {
+      locationService.replace('/d/new-dash?pendingChanges=chat-1');
+      rerender({
+        ...props,
+        route: { ...route, routeName: DashboardRoutes.Normal },
+        location: locationService.getLocation(),
+        queryParams: { pendingChanges: 'chat-1' },
+      });
+    });
+
+    expect(screen.getByTitle('Panel A')).toBe(panel);
+    expect(manager.state.dashboard?.state.key).toBe(template?.state.key);
+    const [, shown, options] = jest.mocked(loadDraftOfTemplate).mock.calls[0];
+    expect(shown.state.key).toBe(template?.state.key);
+    expect(options).toMatchObject({ uid: 'new-dash', route: DashboardRoutes.Normal });
   });
 
   describe('UnifiedDashboardScenePageStateManager', () => {
