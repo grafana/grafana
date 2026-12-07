@@ -16,6 +16,8 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
+
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 )
 
 func TestIsRequestingChunkedResponse(t *testing.T) {
@@ -106,6 +108,49 @@ func TestRawChunkWriter_OnChunk(t *testing.T) {
 		assert.Contains(t, body, `{"refId":"test-ref","error":"test error","errorSource":"source"}`+"\n")
 	})
 
+	t.Run("errorSource without error is omitted", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		writer := NewChunkedHTTPWriter(w)
+		chunk := &pluginv2.QueryChunkedDataResponse{
+			RefId:       "test-ref",
+			Status:      http.StatusUnauthorized,
+			ErrorSource: string(backend.ErrorSourceDownstream),
+		}
+		require.NoError(t, writer.OnChunk(chunk))
+		assert.Equal(t, `{"refId":"test-ref","status":401}`+"\n", w.Body.String())
+	})
+
+	t.Run("escapes quotes and newlines into a single JSONL line", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		writer := NewChunkedHTTPWriter(w)
+		chunk := &pluginv2.QueryChunkedDataResponse{
+			RefId:       "A\"1",
+			FrameId:     "f\n1",
+			Error:       "line1\n\"line2\"",
+			ErrorSource: string(backend.ErrorSourceDownstream),
+			Status:      http.StatusBadRequest,
+		}
+		require.NoError(t, writer.OnChunk(chunk))
+		body := w.Body.String()
+		require.True(t, strings.HasSuffix(body, "\n"))
+		lines := strings.Split(strings.TrimSuffix(body, "\n"), "\n")
+		require.Len(t, lines, 1)
+
+		var got struct {
+			RefID       string `json:"refId"`
+			FrameID     string `json:"frameId"`
+			Error       string `json:"error"`
+			ErrorSource string `json:"errorSource"`
+			Status      int32  `json:"status"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(lines[0]), &got))
+		assert.Equal(t, chunk.RefId, got.RefID)
+		assert.Equal(t, chunk.FrameId, got.FrameID)
+		assert.Equal(t, chunk.Error, got.Error)
+		assert.Equal(t, chunk.ErrorSource, got.ErrorSource)
+		assert.Equal(t, chunk.Status, got.Status)
+	})
+
 	t.Run("chunk with arrow frame", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		writer := NewChunkedHTTPWriter(w)
@@ -156,6 +201,14 @@ func TestRawChunkWriter_WriteError(t *testing.T) {
 			require.Len(t, rsp.Responses["A"].Frames, 1)
 		})
 	}
+
+	t.Run("status-only without error", func(t *testing.T) {
+		recorder := httptest.NewRecorder()
+		writer := NewChunkedHTTPWriter(recorder)
+		require.NoError(t, writer.WriteError(t.Context(), "A", backend.StatusUnauthorized, nil))
+		require.Equal(t, `{"refId":"A","status":401}`+"\n", recorder.Body.String())
+		require.True(t, recorder.Flushed)
+	})
 }
 
 func TestRawChunkWriter_WriteFrame(t *testing.T) {
@@ -360,6 +413,70 @@ func TestRawChunkWriter_JSONChunksPassThrough(t *testing.T) {
 	}
 }
 
+// TestRawChunkWriter_ForwardsContinuationsWithoutJoining verifies that rawChunkWriter forwards
+// continuation chunks without joining them, preserves meta.continues on the first line of the
+// continuing frame ID, and strips the schema on later chunks of that frame ID when converting Arrow.
+func TestRawChunkWriter_ForwardsContinuationsWithoutJoining(t *testing.T) {
+	fillValue := 0.5
+	series := func(metric string, values ...float64) *data.Field {
+		return data.NewField("value", data.Labels{"metric": metric}, values)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		format backend.DataFrameFormat
+	}{
+		{name: "arrow", format: backend.DataFrameFormat_ARROW},
+		{name: "json", format: backend.DataFrameFormat_JSON},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			httpWriter := NewChunkedHTTPWriter(recorder)
+			sdkWriter := backend.NewChunkedDataWriter(tc.format, httpWriter.OnChunk)
+
+			f1 := data.NewFrame("series", series("c", 1, 2))
+			f2First := data.NewFrame("series", series("a", 40), series("c", 3)).SetMeta(&data.FrameMeta{
+				Continues: &data.FrameContinuation{FrameID: "1", Fields: []int{-1, 0}, FillValue: &fillValue},
+			})
+			f2Next := data.NewFrame("series", series("a", 50), series("c", 4))
+
+			require.NoError(t, sdkWriter.WriteFrame(t.Context(), "A", "1", f1))
+			require.NoError(t, sdkWriter.WriteFrame(t.Context(), "A", "2", f2First))
+			require.NoError(t, sdkWriter.WriteFrame(t.Context(), "A", "2", f2Next))
+
+			lines := strings.Split(strings.TrimSuffix(recorder.Body.String(), "\n"), "\n")
+			require.Len(t, lines, 3)
+
+			type lineRecord struct {
+				FrameID string                     `json:"frameId"`
+				Frame   map[string]json.RawMessage `json:"frame"`
+			}
+			var recs [3]lineRecord
+			for i, line := range lines {
+				require.NoError(t, json.Unmarshal([]byte(line), &recs[i]))
+			}
+			assert.Equal(t, "1", recs[0].FrameID)
+			assert.Contains(t, recs[0].Frame, "schema")
+			assert.Equal(t, "2", recs[1].FrameID)
+			assert.Contains(t, recs[1].Frame, "schema")
+			assert.Contains(t, string(recs[1].Frame["schema"]), `"continues"`)
+			assert.Equal(t, "2", recs[2].FrameID)
+			assert.NotContains(t, recs[2].Frame, "schema")
+
+			rsp, err := AccumulateJSONLines(strings.NewReader(recorder.Body.String()))
+			require.NoError(t, err)
+			want := data.NewFrame("series",
+				series("a", 0.5, 0.5, 40, 50),
+				series("c", 1, 2, 3, 4),
+			)
+			want.RefID = "A"
+			if diff := cmp.Diff(data.Frames{want}, rsp.Responses["A"].Frames, data.FrameTestCompareOptions()...); diff != "" {
+				t.Errorf("joined frame mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestRawChunkWriterPreservesStatus(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -469,4 +586,195 @@ func TestProcessTypedResponseErrorSourceOverHTTP(t *testing.T) {
 	require.Equal(t, backend.StatusUnauthorized, rsp.Responses["A"].Status)
 	require.EqualError(t, rsp.Responses["A"].Error, "unauthorized")
 	require.Equal(t, backend.ErrorSourceDownstream, rsp.Responses["A"].ErrorSource)
+}
+
+func TestRawChunkWriter_CorruptArrowWritesNothing(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	writer := NewChunkedHTTPWriter(recorder)
+
+	err := writer.OnChunk(&pluginv2.QueryChunkedDataResponse{
+		RefId:   "A",
+		FrameId: "1",
+		Frame:   []byte("not valid arrow"),
+		Format:  pluginv2.DataFrameFormat_ARROW,
+		Status:  http.StatusOK,
+	})
+	require.ErrorIs(t, err, ErrFrameConversion)
+	require.False(t, writer.Started())
+	require.Empty(t, recorder.Body.String())
+	require.False(t, recorder.Flushed)
+
+	// A failed conversion must not mark (A, 1) as started, so a later valid chunk keeps its schema.
+	frame := data.NewFrame("result", data.NewField("value", nil, []int64{7}))
+	arrowBytes, err := frame.MarshalArrow()
+	require.NoError(t, err)
+	require.NoError(t, writer.OnChunk(&pluginv2.QueryChunkedDataResponse{
+		RefId:   "A",
+		FrameId: "1",
+		Frame:   arrowBytes,
+		Format:  pluginv2.DataFrameFormat_ARROW,
+		Status:  http.StatusOK,
+	}))
+	require.True(t, writer.Started())
+	require.True(t, recorder.Flushed)
+
+	rsp, err := AccumulateJSONLines(recorder.Body)
+	require.NoError(t, err)
+	require.Len(t, rsp.Responses["A"].Frames, 1)
+	require.Equal(t, int64(7), rsp.Responses["A"].Frames[0].Fields[0].At(0))
+}
+
+func TestRawChunkWriter_CompactsMultilineJSONFrames(t *testing.T) {
+	t.Run("valid multiline JSON is compacted to one line", func(t *testing.T) {
+		recorder := httptest.NewRecorder()
+		writer := NewChunkedHTTPWriter(recorder)
+		prettyJSON := []byte("{\n  \"schema\": {\n    \"fields\": [{\"name\": \"v\", \"type\": \"number\", \"typeInfo\": {\"frame\": \"int64\"}}]\n  },\n  \"data\": {\n    \"values\": [[42]]\n  }\n}")
+		require.NoError(t, writer.OnChunk(&pluginv2.QueryChunkedDataResponse{
+			RefId:   "A",
+			FrameId: "1",
+			Frame:   prettyJSON,
+			Format:  pluginv2.DataFrameFormat_JSON,
+			Status:  http.StatusOK,
+		}))
+
+		body := recorder.Body.String()
+		require.True(t, strings.HasSuffix(body, "\n"))
+		lines := strings.Split(strings.TrimSuffix(body, "\n"), "\n")
+		require.Len(t, lines, 1)
+
+		rsp, err := AccumulateJSONLines(strings.NewReader(body))
+		require.NoError(t, err)
+		require.Len(t, rsp.Responses["A"].Frames, 1)
+		require.Equal(t, int64(42), rsp.Responses["A"].Frames[0].Fields[0].At(0))
+	})
+
+	t.Run("invalid multiline JSON fails with ErrFrameConversion and writes nothing", func(t *testing.T) {
+		recorder := httptest.NewRecorder()
+		writer := NewChunkedHTTPWriter(recorder)
+		err := writer.OnChunk(&pluginv2.QueryChunkedDataResponse{
+			RefId:   "A",
+			FrameId: "1",
+			Frame:   []byte("{\nnot valid json"),
+			Format:  pluginv2.DataFrameFormat_JSON,
+			Status:  http.StatusOK,
+		})
+		require.ErrorIs(t, err, ErrFrameConversion)
+		require.False(t, writer.Started())
+		require.Empty(t, recorder.Body.String())
+	})
+}
+
+type failingResponseWriter struct {
+	header http.Header
+	err    error
+}
+
+func (f *failingResponseWriter) Header() http.Header       { return f.header }
+func (f *failingResponseWriter) WriteHeader(int)           {}
+func (f *failingResponseWriter) Write([]byte) (int, error) { return 0, f.err }
+
+func TestRawChunkWriter_StartedSetEvenWhenFirstWriteReturnsZeroBytes(t *testing.T) {
+	fw := &failingResponseWriter{header: make(http.Header), err: errors.New("stream reset")}
+	writer := NewChunkedHTTPWriter(fw)
+	require.False(t, writer.Started())
+
+	err := writer.OnChunk(&pluginv2.QueryChunkedDataResponse{RefId: "A", Status: http.StatusOK})
+	require.EqualError(t, err, "stream reset")
+	require.True(t, writer.Started())
+}
+
+func TestRawChunkWriter_WriteJSONLine(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	writer := NewChunkedHTTPWriter(recorder)
+	require.False(t, writer.Started())
+
+	err := writer.WriteJSONLine(map[string]any{
+		"kind":    "Status",
+		"status":  "Failure",
+		"code":    500,
+		"message": "line1\nline2",
+	})
+	require.NoError(t, err)
+	require.True(t, writer.Started())
+	require.True(t, recorder.Flushed)
+
+	body := recorder.Body.String()
+	require.True(t, strings.HasSuffix(body, "\n"))
+	lines := strings.Split(strings.TrimSuffix(body, "\n"), "\n")
+	require.Len(t, lines, 1)
+
+	var decoded map[string]any
+	require.NoError(t, json.Unmarshal([]byte(lines[0]), &decoded))
+	assert.Equal(t, "Status", decoded["kind"])
+	assert.Equal(t, "Failure", decoded["status"])
+	assert.Equal(t, float64(500), decoded["code"])
+	assert.Equal(t, "line1\nline2", decoded["message"])
+}
+
+type recordingRawReceiver struct {
+	next   RawChunkReceiver
+	chunks []*pluginv2.QueryChunkedDataResponse
+}
+
+func (r *recordingRawReceiver) OnChunk(chunk *pluginv2.QueryChunkedDataResponse) error {
+	r.chunks = append(r.chunks, chunk)
+	return r.next.OnChunk(chunk)
+}
+
+func TestProcessRawResponse(t *testing.T) {
+	arrowBytes, err := data.NewFrame("table", data.NewField("v", nil, []int64{42})).MarshalArrow()
+	require.NoError(t, err)
+
+	rsp := &pluginv2.QueryDataResponse{
+		Responses: map[string]*pluginv2.DataResponse{
+			"A": {Frames: [][]byte{arrowBytes}, Status: http.StatusOK},
+			"B": {Status: http.StatusUnauthorized},
+			"C": {Frames: [][]byte{{}}, Status: http.StatusOK},
+			"D": {Status: http.StatusBadRequest, Error: "bad query", ErrorSource: string(backend.ErrorSourceDownstream)},
+		},
+	}
+
+	recorder := httptest.NewRecorder()
+	capture := &recordingRawReceiver{next: NewChunkedHTTPWriter(recorder)}
+	require.NotPanics(t, func() {
+		require.NoError(t, ProcessRawResponse(t.Context(), backend.DataFrameFormat_JSON, rsp, capture))
+	})
+
+	for _, chunk := range capture.chunks {
+		if len(chunk.Frame) == 0 {
+			assert.Empty(t, chunk.FrameId, "non-frame chunk for %s must omit frameId", chunk.RefId)
+			assert.Equal(t, pluginv2.DataFrameFormat_ARROW, chunk.Format, "non-frame chunk for %s must leave format unset (0)", chunk.RefId)
+		}
+	}
+
+	got, err := AccumulateJSONLines(recorder.Body)
+	require.NoError(t, err)
+	require.Len(t, got.Responses["A"].Frames, 1)
+	require.Equal(t, int64(42), got.Responses["A"].Frames[0].Fields[0].At(0))
+	require.Equal(t, backend.StatusUnauthorized, got.Responses["B"].Status)
+	require.NoError(t, got.Responses["B"].Error)
+	require.NotContains(t, got.Responses, "C", "empty frame slice must not emit a frame chunk")
+	require.Equal(t, backend.StatusBadRequest, got.Responses["D"].Status)
+	require.EqualError(t, got.Responses["D"].Error, "bad query")
+	require.Equal(t, backend.ErrorSourceDownstream, got.Responses["D"].ErrorSource)
+
+	t.Run("corrupt arrow frame returns ErrFrameConversion with safe public status", func(t *testing.T) {
+		corruptRsp := &pluginv2.QueryDataResponse{
+			Responses: map[string]*pluginv2.DataResponse{
+				"A": {Frames: [][]byte{[]byte("corrupt arrow")}, Status: http.StatusOK},
+			},
+		}
+		errRecorder := httptest.NewRecorder()
+		err := ProcessRawResponse(t.Context(), backend.DataFrameFormat_JSON, corruptRsp, NewChunkedHTTPWriter(errRecorder))
+		require.ErrorIs(t, err, ErrFrameConversion)
+		require.Empty(t, errRecorder.Body.String())
+
+		var grafanaErr errutil.Error
+		require.ErrorAs(t, err, &grafanaErr)
+		apiStatus := grafanaErr.Status()
+		assert.Equal(t, int32(http.StatusInternalServerError), apiStatus.Code)
+		assert.Equal(t, "InternalError", string(apiStatus.Reason))
+		assert.Equal(t, "Failed to encode query response", apiStatus.Message)
+		assert.NotContains(t, apiStatus.Message, "corrupt arrow")
+	})
 }

@@ -93,6 +93,27 @@ func TestInstallSchema(t *testing.T) {
 	require.Equal(t, "v1alpha1", scheme.PrioritizedVersionsForGroup("example.ext.grafana.app")[0].Version)
 }
 
+// A kind's selectable fields are field selectors its version accepts; another
+// version that doesn't declare them keeps only the defaults.
+func TestInstallSchemaRegistersSelectableFields(t *testing.T) {
+	manifest := testManifest(t)
+	manifest.Versions[1].Kinds[0].SelectableFields = []string{"spec.testField"}
+	scheme := runtime.NewScheme()
+	require.NoError(t, testBuilder(t, manifest).InstallSchema(scheme))
+
+	declared := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: manifest.Versions[1].Name, Kind: "TestKind"}
+	_, _, err := scheme.ConvertFieldLabel(declared, "spec.testField", "1")
+	require.NoError(t, err)
+	_, _, err = scheme.ConvertFieldLabel(declared, "spec.other", "1")
+	require.Error(t, err)
+
+	other := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: manifest.Versions[0].Name, Kind: "TestKind"}
+	_, _, err = scheme.ConvertFieldLabel(other, "spec.testField", "1")
+	require.Error(t, err)
+	_, _, err = scheme.ConvertFieldLabel(other, "metadata.name", "a")
+	require.NoError(t, err)
+}
+
 func TestUpdateAPIGroupInfo(t *testing.T) {
 	t.Run("every served version gets storage", func(t *testing.T) {
 		b := testBuilder(t, testManifest(t))
