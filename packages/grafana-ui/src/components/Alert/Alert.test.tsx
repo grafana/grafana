@@ -18,7 +18,8 @@ describe('Alert', () => {
       expect(screen.getByRole('alert')).toHaveStyle({ marginBottom: '0px', marginTop: '24px' });
     });
 
-    // The spacing and className are on the same element, as on main, so a className can override the spacing.
+    // The spacing and className are on the same element, as before Alert rendered a Banner, so a className can
+    // override the spacing.
     it('lets a className override the default spacing', () => {
       render(<Alert title="Quota exceeded" className={css({ marginBottom: 0 })} />);
       expect(screen.getByRole('alert')).toHaveStyle({ marginBottom: '0px' });
@@ -110,9 +111,10 @@ describe('Alert', () => {
       expect(screen.queryByRole('button', { name: /close alert/i })).not.toBeInTheDocument();
     });
 
-    it('renders dismiss X icon when only onRemove is set and announces as Close alert', () => {
+    it('renders dismiss X icon when only onRemove is set and announces as Close alert, unlike Banner', () => {
       render(<Alert title="Test" onRemove={jest.fn()} />);
-      expect(screen.getByRole('button', { name: /close alert/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close alert' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Close banner' })).not.toBeInTheDocument();
     });
   });
 });
