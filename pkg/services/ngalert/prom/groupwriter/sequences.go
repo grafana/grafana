@@ -41,6 +41,10 @@ func (w *Writer) getSequence(ctx context.Context, c *clients, name string) (*v1b
 // shrink removes the rules that the group no longer contains, as the same kind, from its sequence.
 // A rule UID is derived from the rule's position, so a re-import can turn it into the other kind.
 func (w *Writer) shrink(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup) error {
+	return w.retryOnConflict(ctx, func() error { return w.shrinkOnce(ctx, c, orgID, g) })
+}
+
+func (w *Writer) shrinkOnce(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup) error {
 	seq, err := w.getSequence(ctx, c, SequenceUID(orgID, g.FolderUID, g.Title))
 	if apierrors.IsNotFound(err) {
 		return nil
@@ -63,6 +67,10 @@ func (w *Writer) shrink(ctx context.Context, c *clients, orgID int64, g *models.
 }
 
 func (w *Writer) upsert(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup, provenance models.Provenance) error {
+	return w.retryOnConflict(ctx, func() error { return w.upsertOnce(ctx, c, orgID, g, provenance) })
+}
+
+func (w *Writer) upsertOnce(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup, provenance models.Provenance) error {
 	name := SequenceUID(orgID, g.FolderUID, g.Title)
 	recording, alerting := refs(g)
 	if len(recording) == 0 {
@@ -103,6 +111,12 @@ func (w *Writer) upsert(ctx context.Context, c *clients, orgID int64, g *models.
 	}
 	_, err = c.sequences.Update(ctx, seq, resource.UpdateOptions{ResourceVersion: seq.ResourceVersion})
 	return err
+}
+
+// retryOnConflict retries write, which reads the sequence and writes it back, while the sequence changes
+// in between. The rules app adds its finalizer to a sequence shortly after the sequence is created.
+func (w *Writer) retryOnConflict(ctx context.Context, write func() error) error {
+	return w.retry(ctx, apierrors.IsConflict, write)
 }
 
 func deleteSequence(ctx context.Context, c *clients, name string) error {

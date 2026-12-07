@@ -30,7 +30,10 @@ type Clients struct {
 	Ops        []string
 	DryRuns    []string
 	FailUpdate error
-	FailDelete error
+	// UpdateConflicts rejects that many sequence updates with a conflict, as when the sequence
+	// changed after it was read.
+	UpdateConflicts int
+	FailDelete      error
 	// TerminatingGets keeps a deleted sequence, marked as being deleted, for that many reads, the way
 	// the rules app's finalizer keeps it until the deletion is processed.
 	TerminatingGets int
@@ -137,6 +140,10 @@ func (c *sequenceClient) Create(_ context.Context, id resource.Identifier, obj r
 func (c *sequenceClient) Update(_ context.Context, id resource.Identifier, obj resource.Object, _ resource.UpdateOptions) (resource.Object, error) {
 	if c.f.FailUpdate != nil {
 		return nil, c.f.FailUpdate
+	}
+	if c.f.UpdateConflicts > 0 {
+		c.f.UpdateConflicts--
+		return nil, apierrors.NewConflict(v1beta1.RuleSequenceKind().GroupVersionResource().GroupResource(), id.Name, errors.New("the object has been modified"))
 	}
 	c.f.Record("update RuleSequence " + id.Name)
 	c.f.Sequences[id.Name] = obj.Copy().(*v1beta1.RuleSequence)
