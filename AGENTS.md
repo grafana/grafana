@@ -1,6 +1,6 @@
 # AGENTS.md
 
-<!-- version: 2.4.1 -->
+<!-- version: 2.5.0 -->
 
 This file provides guidance to AI agents when working with code in the Grafana repository.
 
@@ -44,6 +44,8 @@ Grafana is a monitoring and observability platform. Go backend, TypeScript/React
 ## Human Review Gates
 
 Before running `git push`, stop and get explicit human approval. When changes are ready, show a summary of changes and wait for instruction. "Open a PR" in a task description is intent, not permission to push without review.
+
+Before you ask for push approval, run `gh pr list --repo grafana/grafana --author @me --state open`. If there are 3 or more, say in your summary that the user is over the open-PR guideline (see [AI_POLICY.md](AI_POLICY.md#respect-maintainers-and-the-community)) and may want to finish or close some first. This does not block the work. If there are fewer than 3, do not mention the check or the guideline at all.
 
 For guidance on opening issues and submitting pull requests, read [CONTRIBUTING.md](CONTRIBUTING.md).
 

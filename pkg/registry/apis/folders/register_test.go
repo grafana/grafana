@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -58,6 +59,7 @@ import (
 )
 
 func TestPendingClientConditionalCleanupThroughAPI(t *testing.T) {
+	setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 	b := NewAPIService(nil, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, nil, WithPendingDeletionResourceEnabled(true))
 	scheme := runtime.NewScheme()
 	metav1.AddToGroupVersion(scheme, schema.GroupVersion{Version: "v1"})
@@ -140,6 +142,7 @@ func TestFolderAPIBuilder_PendingDeletionSchema(t *testing.T) {
 func TestFolderAPIBuilder_PendingDeletionStorage(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		t.Run(fmt.Sprint(enabled), func(t *testing.T) {
+			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 			b := NewAPIService(nil, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, nil, WithPendingDeletionResourceEnabled(enabled))
 			scheme := runtime.NewScheme()
 			require.NoError(t, b.InstallSchema(scheme))
@@ -239,6 +242,7 @@ func TestPendingDeleteUIDNamesThroughStorage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			uid := tc.uid
+			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 			b := NewAPIService(nil, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, nil, WithPendingDeletionResourceEnabled(true))
 			scheme := runtime.NewScheme()
 			require.NoError(t, b.InstallSchema(scheme))
@@ -341,6 +345,54 @@ func TestFolderAPIBuilder_PendingDeletionWriterMatrix(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestFolderAPIBuilder_AsyncCascadeRegistersPendingDeletion(t *testing.T) {
+	for _, configured := range []bool{false, true} {
+		for _, async := range []bool{false, true} {
+			t.Run(fmt.Sprintf("configured=%t/async=%t", configured, async), func(t *testing.T) {
+				setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: async})
+				b := NewAPIService(nil, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, nil, WithPendingDeletionResourceEnabled(configured))
+				require.Equal(t, configured || async, slices.Contains(b.GetGroupVersions(), pending.PendingFolderDeletionResourceInfo.GroupVersion()))
+			})
+		}
+	}
+}
+
+// Async cascade implies the pending writes, but only when the resource was registered at startup; a
+// flag turned on later must not make every delete fail for lack of it.
+func TestFolderAPIBuilder_AsyncCascadeImpliesPendingWrites(t *testing.T) {
+	for _, asyncAtStartup := range []bool{false, true} {
+		t.Run(fmt.Sprintf("asyncAtStartup=%t", asyncAtStartup), func(t *testing.T) {
+			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: asyncAtStartup})
+			b := NewAPIService(&recordingAccessClient{}, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, &recordingContentsDeleter{})
+			b.searcher = &fakeCascadeSearcher{}
+			scheme := runtime.NewScheme()
+			require.NoError(t, b.InstallSchema(scheme))
+			codecs := serializer.NewCodecFactory(scheme)
+			opts, err := restoptions.NewRESTOptionsGetterMemory(storagebackend.Config{Codec: codecs.LegacyCodec(b.GetGroupVersions()...)}, nil)
+			require.NoError(t, err)
+			info := genericapiserver.NewDefaultAPIGroupInfo(folders.GROUP, scheme, metav1.ParameterCodec, codecs)
+			require.NoError(t, b.UpdateAPIGroupInfo(&info, apiserverbuilder.APIGroupOptions{Scheme: scheme, OptsGetter: opts}))
+			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: true})
+
+			ctx := identity.WithRequester(request.WithNamespace(t.Context(), "default"), &identity.StaticRequester{UserUID: "user", OrgID: 1})
+			store := info.VersionedResourcesStorageMap["v1"]["folders"].(grafanarest.Storage)
+			obj, err := store.Create(ctx, &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "reports", Namespace: "default"}, Spec: folders.FolderSpec{Title: "Reports"}}, nil, &metav1.CreateOptions{})
+			require.NoError(t, err)
+			created := obj.(*folders.Folder)
+
+			_, _, err = store.Delete(ctx, created.Name, rest.ValidateAllObjectFunc, &metav1.DeleteOptions{})
+			require.NoError(t, err)
+			if !asyncAtStartup {
+				require.Nil(t, b.pendingDeletionStore)
+				return
+			}
+			entry, err := b.pendingDeletionStore.Get(ctx, created.Name+"-"+string(created.UID), &metav1.GetOptions{})
+			require.NoError(t, err)
+			require.Equal(t, created.Name, entry.(*pending.PendingFolderDeletion).Spec.FolderName)
+		})
 	}
 }
 
