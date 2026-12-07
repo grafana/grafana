@@ -77,6 +77,22 @@ func TestFromAnnotations(t *testing.T) {
 		require.ErrorContains(t, err, "inconsistent")
 	})
 
+	t.Run("rejects a manager identity with a missing or unrecognized kind", func(t *testing.T) {
+		for name, annotations := range map[string]map[string]string{
+			"missing kind":      {utils.AnnoKeyManagerIdentity: "some-id"},
+			"unrecognized kind": {utils.AnnoKeyManagerIdentity: "some-id", utils.AnnoKeyManagerKind: "bogus"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				obj := &model.TimeInterval{}
+				obj.SetAnnotations(annotations)
+
+				_, err := FromAnnotations(obj)
+
+				require.ErrorContains(t, err, "manager kind")
+			})
+		}
+	})
+
 	t.Run("rejects an unknown provenance", func(t *testing.T) {
 		obj := &model.TimeInterval{}
 		obj.SetProvenanceStatus("bogus")

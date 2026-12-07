@@ -44,6 +44,11 @@ func FromAnnotations(obj Object) (utils.ManagerProperties, error) {
 		return utils.ManagerProperties{}, fmt.Errorf("failed to get metadata: %w", err)
 	}
 	if mp, ok := meta.GetManagerProperties(); ok {
+		// A manager identity without a recognized kind would be stored as an orphaned identity on an
+		// unmanaged resource, so reject it rather than silently accept it.
+		if mp.Kind == utils.ManagerKindUnknown {
+			return utils.ManagerProperties{}, fmt.Errorf("manager identity %q is set without a recognized manager kind", mp.Identity)
+		}
 		derived := ngmodels.ManagerPropertiesToProvenance(mp)
 		if source := obj.GetProvenanceStatus(); source != "" && source != string(ngmodels.ProvenanceNone) && source != string(derived) {
 			return utils.ManagerProperties{}, fmt.Errorf("manager properties (kind=%s) and provenance annotation (%s) are inconsistent: manager properties imply provenance %q",
