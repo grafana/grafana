@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
-import { Button, copyTextToClipboard, Dropdown, Menu, ToolbarButton, type IconName } from '@grafana/ui';
+import { copyTextToClipboard, Dropdown, Menu, ToolbarButton, type IconName, type IconSize } from '@grafana/ui';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { StarToolbarButton } from 'app/features/stars/StarToolbarButton';
@@ -188,7 +188,10 @@ function UnavailableActions({ scene }: { scene: NotebookScene }) {
       {!isEmbedded && (
         <>
           {/* Only for a user the real star button renders for, or the placeholder would be what moves */}
-          {canUseStars() && <UnavailableAction icon="star" label={t('stars.mark-as-starred', 'Mark as favorite')} />}
+          {canUseStars() && (
+            // The star button draws its icon a size up
+            <UnavailableAction icon="star" iconSize="lg" label={t('stars.mark-as-starred', 'Mark as favorite')} />
+          )}
           <UnavailableAction icon="share-alt" label={t('notebooks.view.copy-link', 'Copy link')} />
         </>
       )}
@@ -199,17 +202,16 @@ function UnavailableActions({ scene }: { scene: NotebookScene }) {
 }
 
 /**
- * An action that needs a notebook that exists, disabled and saying why. A plain Button rather than an
- * IconButton: Grafana's Button swaps the native disabled attribute for aria-disabled when it has a
- * tooltip, so the reason stays reachable instead of being on an element that ignores the pointer —
- * IconButton has no such fallback.
+ * An action that needs a notebook that exists, disabled and saying why. The same ToolbarButton as the real action,
+ * so it takes the same space and nothing moves when the notebook is created. ToolbarButton keeps the native disabled
+ * attribute, so the reason shows on hover but a keyboard cannot reach it.
  */
-function UnavailableAction({ icon, label }: { icon: IconName; label: string }) {
+function UnavailableAction({ icon, iconSize, label }: { icon: IconName; iconSize?: IconSize; label: string }) {
   return (
-    <Button
-      variant="secondary"
-      size="md"
+    <ToolbarButton
+      variant="canvas"
       icon={icon}
+      iconSize={iconSize}
       disabled
       tooltip={t('notebooks.view.available-once-created', 'Available once you write something')}
       aria-label={label}

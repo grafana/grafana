@@ -554,20 +554,23 @@ describe('NotebookToolbar', () => {
       return render(<NotebookToolbar uid={undefined} scene={scene} />);
     }
 
-    it('still renders both actions, so nothing moves when the notebook is created', () => {
+    it('renders copy link and the kebab, holding the place of the real ones', () => {
       setupUnsaved();
 
       expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
     });
 
-    // aria-disabled rather than the disabled attribute: Grafana's Button switches to it when there is
-    // a tooltip, so that the reason is reachable on an element a pointer can still reach.
-    it('disables them and says why', () => {
-      setupUnsaved();
+    it('disables them and says why on hover', async () => {
+      const { user } = setupUnsaved();
+      const copyLink = screen.getByRole('button', { name: 'Copy link' });
 
-      expect(screen.getByRole('button', { name: 'Copy link' })).toHaveAttribute('aria-disabled', 'true');
-      expect(screen.getByRole('button', { name: 'More actions' })).toHaveAttribute('aria-disabled', 'true');
+      expect(copyLink).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'More actions' })).toBeDisabled();
+
+      await user.hover(copyLink);
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Available once you write something');
     });
 
     it('opens no menu, since there is nothing to act on yet', async () => {
@@ -585,7 +588,7 @@ describe('NotebookToolbar', () => {
       it('holds the place of the star button too', () => {
         setupUnsaved();
 
-        expect(screen.getByRole('button', { name: 'Mark as favorite' })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('button', { name: 'Mark as favorite' })).toBeDisabled();
       });
     });
   });
