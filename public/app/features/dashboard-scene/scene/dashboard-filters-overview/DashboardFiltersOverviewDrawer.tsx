@@ -45,13 +45,19 @@ export class DashboardFiltersOverviewDrawer extends SceneObjectBase<DashboardFil
 function DashboardFiltersOverviewDrawerRenderer({ model }: SceneComponentProps<DashboardFiltersOverviewDrawer>) {
   const styles = useStyles2(getStyles);
   const [searchQuery, setSearchQuery] = useState('');
+  // Subscribe to the variables before the early return below. The dashboard is
+  // only set once the drawer activates, so a render can run while it is still
+  // undefined; calling a hook after `return null` changes the hook count
+  // between renders and crashes React with error #310 (see #139786).
+  // Resolving the variables from the drawer itself finds the same set: the
+  // drawer is parented under the dashboard when the overlay mounts.
+  const { variables } = sceneGraph.getVariables(model).useState();
   const dashboard = model.getDashboard();
 
   if (!dashboard) {
     return null;
   }
 
-  const { variables } = sceneGraph.getVariables(dashboard).useState();
   const adHocVar = variables.find((v) => sceneUtils.isAdHocVariable(v));
   const groupByVar = variables.find((v) => sceneUtils.isGroupByVariable(v));
 
