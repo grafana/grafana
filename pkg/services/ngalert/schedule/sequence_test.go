@@ -325,6 +325,11 @@ func withEngine(items []readyToRunItem) []readyToRunItem {
 	return items
 }
 
+// engineRule decodes r on its own, as the registry does for a rule that is not in a sequence.
+func engineRule(r *models.AlertRule) *rule.Rule {
+	return rule.Decode([]*models.AlertRule{r}, nil, nil, rule.DecodeOptions{})[0]
+}
+
 func TestProcessTick_ImportedGroupsStartsAreSpreadAcrossTheTick(t *testing.T) {
 	ruleStore := newFakeRulesStore()
 	gen := models.RuleGen

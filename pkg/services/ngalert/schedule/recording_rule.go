@@ -62,7 +62,7 @@ type recordingRule struct {
 	retryConfig RetryConfig
 
 	clock       clock.Clock
-	evalFactory eval.EvaluatorFactory
+	evalFactory eval.RuleEvaluatorFactory
 	cfg         setting.RecordingRuleSettings
 	writer      RecordingWriter
 
@@ -93,7 +93,7 @@ func newRecordingRule(
 	key ngmodels.AlertRuleKeyWithGroup,
 	retryConfig RetryConfig,
 	clock clock.Clock,
-	evalFactory eval.EvaluatorFactory,
+	evalFactory eval.RuleEvaluatorFactory,
 	cfg setting.RecordingRuleSettings,
 	logger log.Logger,
 	metrics *metrics.Scheduler,
@@ -493,7 +493,7 @@ func (r *recordingRule) writeStale(ctx context.Context, markerAt time.Time, curr
 
 func (r *recordingRule) buildAndExecutePipeline(ctx context.Context, evalCtx eval.EvaluationContext, ev *Evaluation, logger log.Logger) (*backend.QueryDataResponse, error) {
 	start := r.clock.Now()
-	evaluator, err := r.evalFactory.Create(evalCtx, ev.rule.GetEvalCondition().WithSource("scheduler").WithFolder(ev.folderTitle))
+	evaluator, err := r.evalFactory.CreateForRule(evalCtx, ev.engine.GetEvalCondition().WithSource("scheduler").WithFolder(ev.folderTitle))
 	if err != nil {
 		logger.Error("Failed to build rule evaluator", "error", err)
 		return nil, err
