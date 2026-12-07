@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/go-sql-driver/mysql"
@@ -42,25 +41,23 @@ func (r sessionStatusReader) GetStorageMode(ctx context.Context, resource schema
 	if err := ctx.Err(); err != nil {
 		return contract.StorageModeLegacy, err
 	}
+	var migrated bool
+	var err error
 	if id, ok := r.migrationIDs[resource]; ok {
-		migrated, err := r.hasSuccessfulMigration(id)
-		if err != nil {
-			return contract.StorageModeLegacy, fmt.Errorf("check tenant migration status: %w", err)
-		}
-		if migrated {
-			return contract.StorageModeUnified, nil
-		}
+		migrated, err = r.hasSuccessfulMigration(id)
 	}
-	if r.cfg != nil {
-		mode := r.cfg.UnifiedStorageConfig(resource.String()).DualWriterMode
-		switch {
-		case mode >= grafanarest.Mode4:
-			return contract.StorageModeUnified, nil
-		case mode >= grafanarest.Mode1:
-			return contract.StorageModeDualWrite, nil
+	return modeAfterMigrationLookup(resource, migrated, err, func() (contract.StorageMode, error) {
+		if r.cfg != nil {
+			mode := r.cfg.UnifiedStorageConfig(resource.String()).DualWriterMode
+			switch {
+			case mode >= grafanarest.Mode4:
+				return contract.StorageModeUnified, nil
+			case mode >= grafanarest.Mode1:
+				return contract.StorageModeDualWrite, nil
+			}
 		}
-	}
-	return contract.StorageModeLegacy, nil
+		return contract.StorageModeLegacy, nil
+	})
 }
 
 // This reader only resolves storage mode; it has no served-version metadata.

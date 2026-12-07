@@ -22,7 +22,7 @@ func TestIntegrationTenantStorageResolver(t *testing.T) {
 	folders := schema.ParseGroupResource("folders.folder.grafana.app")
 	rules := schema.ParseGroupResource("teamlbacrules.iam.grafana.app")
 	tenants := map[string]*legacysql.LegacyDatabaseHelper{}
-	for _, ns := range []string{"stacks-1", "stacks-2"} {
+	for _, ns := range []string{"stacks-1", "stacks-2", "stacks-3"} {
 		store := db.NewTestStore(t, db.WithoutMigrator())
 		tenants[ns] = &legacysql.LegacyDatabaseHelper{DB: store, Table: func(name string) string { return "tenant_" + name }}
 	}
@@ -34,21 +34,28 @@ func TestIntegrationTenantStorageResolver(t *testing.T) {
 		return err
 	}))
 
+	require.NoError(t, tenants["stacks-3"].DB.WithDbSession(t.Context(), func(sess *db.Session) error {
+		_, err := sess.Exec("CREATE TABLE tenant_unifiedstorage_migration_log (migration_id VARCHAR(128))")
+		return err
+	}))
+
 	config := map[string]map[schema.GroupResource]contract.StorageMode{
 		"stacks-1": {folders: contract.StorageModeDualWrite},
 		"stacks-2": {panels: contract.StorageModeUnified, folders: contract.StorageModeLegacy},
+		"stacks-3": {panels: contract.StorageModeDualWrite},
 	}
 	for _, tc := range []struct {
 		name, ns string
 		resource schema.GroupResource
 		want     contract.StorageMode
-		wantErr  bool
+		wantErr  string
 	}{
-		{"migration overrides even unavailable config", "stacks-1", panels, contract.StorageModeUnified, false},
-		{"unsuccessful migration", "stacks-1", folders, contract.StorageModeDualWrite, false},
-		{"pending on a different stack", "stacks-2", folders, contract.StorageModeLegacy, false},
-		{"configured unified without log table", "stacks-2", panels, contract.StorageModeUnified, false},
-		{"pending with unavailable config", "stacks-2", rules, 0, true},
+		{"migration overrides even unavailable config", "stacks-1", panels, contract.StorageModeUnified, ""},
+		{"unsuccessful migration", "stacks-1", folders, contract.StorageModeDualWrite, ""},
+		{"pending on a different stack", "stacks-2", folders, contract.StorageModeLegacy, ""},
+		{"configured unified without log table", "stacks-2", panels, contract.StorageModeUnified, ""},
+		{"pending with unavailable config", "stacks-2", rules, 0, "configuration unavailable"},
+		{"unreadable log does not use config", "stacks-3", panels, 0, "check tenant migration status"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := migrations.TenantStorageResolver{
@@ -65,8 +72,8 @@ func TestIntegrationTenantStorageResolver(t *testing.T) {
 				},
 			}
 			helper, mode, err := r.Resolve(request.WithNamespace(t.Context(), tc.ns), tc.resource)
-			if tc.wantErr {
-				require.ErrorContains(t, err, "configuration unavailable")
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
 				require.Nil(t, helper)
 				return
 			}
