@@ -7,7 +7,6 @@ import (
 	"github.com/grafana/authlib/types"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
-	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
@@ -91,7 +90,7 @@ func (r *GrafanaRouter) visible(ctx context.Context, v view, group string) bool 
 	}
 	allowed, err := r.namespaceGroups.Allowed(ctx, v.namespace, group)
 	if err != nil {
-		logging.FromContext(ctx).Warn("router: hiding a group whose namespace filter failed", "group", group, "namespace", v.namespace, "err", err)
+		r.filterFailures.warn(ctx, "router: hiding a group whose namespace filter failed", "group", group, "namespace", v.namespace, "err", err)
 		return false
 	}
 	return allowed
@@ -112,8 +111,8 @@ func (r *GrafanaRouter) visibleBackends(ctx context.Context, v view, backends []
 // requested document; views without a namespace reuse the published documents.
 func (r *GrafanaRouter) apiGroupListFor(ctx context.Context, v view) *cachedDoc {
 	if v.namespace != "" {
-		doc := buildAPIGroupList(ctx, r.rootBackendsFor(ctx, v))
-		return &doc
+		entry, visible := r.scopedViewDocs(ctx, v)
+		return entry.groupList.get(func() cachedDoc { return buildAPIGroupList(ctx, visible) })
 	}
 	if v.internal {
 		return r.internalAPIGroupList.Load()
@@ -123,8 +122,8 @@ func (r *GrafanaRouter) apiGroupListFor(ctx context.Context, v view) *cachedDoc 
 
 func (r *GrafanaRouter) openAPIIndexFor(ctx context.Context, v view) *cachedDoc {
 	if v.namespace != "" {
-		doc := buildOpenAPIV3Index(ctx, r.rootBackendsFor(ctx, v))
-		return &doc
+		entry, visible := r.scopedViewDocs(ctx, v)
+		return entry.openAPI.get(func() cachedDoc { return buildOpenAPIV3Index(ctx, visible) })
 	}
 	if v.internal {
 		return r.internalOpenAPIIndex.Load()
@@ -136,13 +135,25 @@ func (r *GrafanaRouter) rootBackendsFor(ctx context.Context, v view) []Backend {
 	return append(r.visibleBackends(ctx, v, r.manifestDocs.Load().backends), r.customAPIBackends(ctx, v)...)
 }
 
-// indexDocsFor returns the markdown and HTML index for v.
+// indexDocsFor returns the markdown and HTML index for v. For a view with a
+// namespace they are built once per set of visible groups.
 func (r *GrafanaRouter) indexDocsFor(ctx context.Context, v view) (index, page *cachedDoc) {
-	docs := r.withCustomAPIManifests(ctx, v, r.manifestDocs.Load())
+	published := r.manifestDocs.Load()
 	if v.namespace == "" {
-		return docs.indexDocs(v.internal)
+		return published.indexDocs(v.internal)
 	}
-	markdown := []byte(renderManifestIndex(r.visibleBackends(ctx, v, docs.backends), docs.sources, docs.manifests))
-	md, html := newCachedDoc("text/markdown; charset=utf-8", markdown), newCachedDoc("text/html; charset=utf-8", renderIndexHTML(markdown))
-	return &md, &html
+	// One snapshot and one visibility pass decide both the entry and what is
+	// rendered into it. If either were read again inside the build, a reconcile
+	// between the reads would leave an index of one set of groups under the key
+	// of another, until that key changed.
+	extra := r.customAPIBackends(ctx, v)
+	visible := append(r.visibleBackends(ctx, v, published.backends), extra...)
+	entry := r.viewDocs.entry(visible)
+	entry.index.once.Do(func() {
+		docs := r.mergeCustomAPIManifests(ctx, published, extra)
+		markdown := []byte(renderManifestIndex(sortedManifestBackends(visible), docs.sources, docs.manifests))
+		entry.index.index = newCachedDoc("text/markdown; charset=utf-8", markdown)
+		entry.index.page = newCachedDoc("text/html; charset=utf-8", renderIndexHTML(markdown))
+	})
+	return &entry.index.index, &entry.index.page
 }

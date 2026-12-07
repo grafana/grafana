@@ -130,6 +130,10 @@ type GrafanaRouter struct {
 	openapiIndex         atomic.Pointer[cachedDoc]
 	internalAPIGroupList atomic.Pointer[cachedDoc]
 	internalOpenAPIIndex atomic.Pointer[cachedDoc]
+	// viewDocs memoizes the root documents of views with a namespace.
+	viewDocs viewDocs
+	// filterFailures limits the log lines of a failing namespace filter.
+	filterFailures limitedWarn
 
 	// internalGroups and namespaceGroups decide which groups each caller
 	// sees (SetGroupVisibility). visibilityScoped is set when any caller may
@@ -169,6 +173,7 @@ type GrafanaRouter struct {
 	// backend's document back; reads don't take it.
 	openapiDocs   sync.Map
 	openapiDocsMu sync.Mutex
+	openapiSeq    uint64 // guarded by openapiDocsMu
 
 	// discoveryCache holds aggregated discovery fetched from backends that
 	// are not DiscoveryProviders, shared across callers.
@@ -417,6 +422,21 @@ func (r *GrafanaRouter) KnownGroup(group string) bool {
 	return ok
 }
 
+// etagMatches reports whether the request's If-None-Match names etag, so the
+// router may answer 304. As RFC 9110 says for If-None-Match, it compares weakly
+// and accepts a list of tags and "*", which browsers and proxies send.
+func etagMatches(req *http.Request, etag string) bool {
+	for _, header := range req.Header.Values("If-None-Match") {
+		for tag := range strings.SplitSeq(header, ",") {
+			tag = strings.TrimPrefix(strings.TrimSpace(tag), "W/")
+			if tag == "*" || tag != "" && tag == strings.TrimPrefix(etag, "W/") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // serveCachedDoc writes a synthesized document, honoring conditional GET via
 // If-None-Match against the document's key-derived ETag. Shared by
 // serveAPIGroupList and the /openapi/v3 root doc.
@@ -427,7 +447,7 @@ func serveCachedDoc(w http.ResponseWriter, req *http.Request, doc *cachedDoc) {
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("ETag", doc.etag)
-	if req.Header.Get("If-None-Match") == doc.etag {
+	if etagMatches(req, doc.etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
