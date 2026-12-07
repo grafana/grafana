@@ -45,7 +45,7 @@ func TestRealSDKHedgeCancelsSlowRequest(t *testing.T) {
 	defer close(cleanup)
 	cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: server.Client(), BaseEndpoint: aws.String(server.URL)}
 	client := NewClient(bedrockruntime.NewFromConfig(cfg))
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	scores, err := NewRerankerWithHedgeDelay(client, "cohere.rerank-v3-5:0", 20*time.Millisecond).Score(ctx, "q", []string{"a"})
 	require.NoError(t, err)
@@ -69,7 +69,7 @@ func TestRealSDKRetryableErrorUsesDefaultAttemptLimit(t *testing.T) {
 			return retry.NewStandard(func(o *retry.StandardOptions) { o.MaxBackoff = time.Millisecond })
 		}}
 		client := NewClient(bedrockruntime.NewFromConfig(cfg))
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
 		_, err := NewRerankerWithHedgeDelay(client, "m", 0).Score(ctx, "q", []string{"a"})
 		require.Error(t, err)
@@ -90,7 +90,7 @@ func TestRealSDKTransientFailureRetriesOnce(t *testing.T) {
 	}))
 	defer server.Close()
 	cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: server.Client(), BaseEndpoint: aws.String(server.URL)}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	scores, err := NewReranker(NewClient(bedrockruntime.NewFromConfig(cfg)), "m").Score(ctx, "q", []string{"a"})
 	require.NoError(t, err)
@@ -125,7 +125,7 @@ func TestRealSDKThrottlingUsesNativeRetryLimit(t *testing.T) {
 				cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: &http.Client{Transport: transport}, BaseEndpoint: aws.String("https://bedrock.test"), Retryer: func() aws.Retryer {
 					return retry.NewStandard(func(o *retry.StandardOptions) { o.MaxBackoff = time.Millisecond })
 				}}
-				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 				defer cancel()
 				_, err := NewRerankerWithHedgeDelay(NewClient(bedrockruntime.NewFromConfig(cfg)), "m", 2*time.Second).Score(ctx, "q", []string{"a"})
 				require.Error(t, err)
@@ -155,7 +155,7 @@ func TestRealSDKAuthorizationFailureDoesNotRetry(t *testing.T) {
 	}))
 	defer server.Close()
 	cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: server.Client(), BaseEndpoint: aws.String(server.URL)}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	_, err := NewReranker(NewClient(bedrockruntime.NewFromConfig(cfg)), "m").Score(ctx, "q", []string{"a"})
 	require.Error(t, err)
@@ -195,7 +195,7 @@ func TestRealSDKV2AttemptTokenWaitHonorsCancellation(t *testing.T) {
 		})
 		retryer := &waitingRetryer{secondToken: make(chan struct{})}
 		cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: &http.Client{Transport: transport}, BaseEndpoint: aws.String("https://bedrock.test"), Retryer: func() aws.Retryer { return retryer }}
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
 		result := make(chan error, 1)
 		go func() {
@@ -261,7 +261,7 @@ func TestRealSDKEarlyThrottleSuppressesHedgeDuringNativeBackoff(t *testing.T) {
 		})
 		retryer := &observingRetryer{delay: 650 * time.Millisecond}
 		cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: &http.Client{Transport: transport}, BaseEndpoint: aws.String("https://bedrock.test"), Retryer: func() aws.Retryer { return retryer }}
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
 		start := time.Now()
 		scores, err := NewRerankerWithHedgeDelay(NewClient(bedrockruntime.NewFromConfig(cfg)), "m", 500*time.Millisecond).Score(ctx, "q", []string{"a"})
@@ -294,7 +294,7 @@ func TestRealSDKAlreadyStartedHedgeUsesConfiguredRetryLimit(t *testing.T) {
 		})
 		retryer := &observingRetryer{}
 		cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: &http.Client{Transport: transport}, BaseEndpoint: aws.String("https://bedrock.test"), Retryer: func() aws.Retryer { return retryer }}
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
 		_, err := NewRerankerWithHedgeDelay(NewClient(bedrockruntime.NewFromConfig(cfg)), "m", 20*time.Millisecond).Score(ctx, "q", []string{"a"})
 		require.Error(t, err)
@@ -314,7 +314,7 @@ func TestRealSDKRespectsStricterConfiguredAttemptCap(t *testing.T) {
 		retryer := &observingRetryer{}
 		cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: &http.Client{Transport: transport}, BaseEndpoint: aws.String("https://bedrock.test"), RetryMaxAttempts: 1, Retryer: func() aws.Retryer { return retryer }}
 		runtime := bedrockruntime.NewFromConfig(cfg)
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
 		_, err := NewRerankerWithHedgeDelay(NewClient(runtime), "m", 0).Score(ctx, "q", []string{"a"})
 		require.Error(t, err)
@@ -364,7 +364,7 @@ func TestRealSDKAdaptsLegacyConfiguredRetryer(t *testing.T) {
 		})
 		retryer := &legacyObservingRetryer{Retryer: aws.NopRetryer{}}
 		cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: &http.Client{Transport: transport}, BaseEndpoint: aws.String("https://bedrock.test"), Retryer: func() aws.Retryer { return retryer }}
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
 		scores, err := NewRerankerWithHedgeDelay(NewClient(bedrockruntime.NewFromConfig(cfg)), "m", 0).Score(ctx, "q", []string{"a"})
 		require.NoError(t, err)
@@ -385,7 +385,7 @@ func TestRealSDKCancellationDuringNativeBackoffStopsRetry(t *testing.T) {
 		})
 		retryer := &observingRetryer{delay: time.Second}
 		cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: &http.Client{Transport: transport}, BaseEndpoint: aws.String("https://bedrock.test"), Retryer: func() aws.Retryer { return retryer }}
-		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 		defer cancel()
 		_, err := NewRerankerWithHedgeDelay(NewClient(bedrockruntime.NewFromConfig(cfg)), "m", 0).Score(ctx, "q", []string{"a"})
 		require.ErrorIs(t, err, context.DeadlineExceeded)
@@ -405,7 +405,7 @@ func TestRealSDKUsesConfiguredRetryQuotaAndBackoffWithHedgingDisabled(t *testing
 		})
 		retryer := &observingRetryer{}
 		cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: &http.Client{Transport: transport}, BaseEndpoint: aws.String("https://bedrock.test"), Retryer: func() aws.Retryer { return retryer }}
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
 		scores, err := NewRerankerWithHedgeDelay(NewClient(bedrockruntime.NewFromConfig(cfg)), "m", 0).Score(ctx, "q", []string{"a"})
 		require.NoError(t, err)
@@ -427,7 +427,7 @@ func TestRealSDKPreservesConfiguredRetryerV2AttemptLimit(t *testing.T) {
 		})
 		retryer := &observingRetryer{}
 		cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: &http.Client{Transport: transport}, BaseEndpoint: aws.String("https://bedrock.test"), Retryer: func() aws.Retryer { return retryer }}
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
 		_, err := NewReranker(NewClient(bedrockruntime.NewFromConfig(cfg)), "m").Score(ctx, "q", []string{"a"})
 		require.Error(t, err)
@@ -483,7 +483,7 @@ func TestRealSDKMalformedResponseDoesNotBeatPendingSuccess(t *testing.T) {
 	defer server.Close()
 	defer close(cleanup)
 	cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: server.Client(), BaseEndpoint: aws.String(server.URL)}
-	ctx := trace.ContextWithSpan(context.Background(), &notifyingSpan{Span: trace.SpanFromContext(context.Background()), onEvent: func(name string) {
+	ctx := trace.ContextWithSpan(t.Context(), &notifyingSpan{Span: trace.SpanFromContext(t.Context()), onEvent: func(name string) {
 		if name == "hedge.attempt_failed" {
 			invalidOnce.Do(func() { close(invalidProcessed) })
 		}
@@ -528,7 +528,7 @@ func TestRealSharedSDKClientKeepsOverlappingPayloadsIndependent(t *testing.T) {
 	defer close(cleanup)
 	cfg := aws.Config{Region: "us-east-1", Credentials: credentials.NewStaticCredentialsProvider("key", "secret", ""), HTTPClient: server.Client(), BaseEndpoint: aws.String(server.URL)}
 	scorer := NewRerankerWithHedgeDelay(NewClient(bedrockruntime.NewFromConfig(cfg)), "m", 20*time.Millisecond)
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 	defer cancel()
 	type result struct {
 		query  string

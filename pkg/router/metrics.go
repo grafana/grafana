@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -26,6 +27,9 @@ const unknownGroupLabel = "unknown"
 // load. Route state, such as the groups served and breaker states, is read at
 // scrape time by routerCollector.
 type routerMetrics struct {
+	// Keep checking a request's group and recording its series atomic with
+	// removal, or an observation can recreate a series just deleted.
+	groupsMu           sync.RWMutex
 	inFlight           prometheus.Gauge
 	longRunning        *prometheus.GaugeVec
 	requests           *prometheus.CounterVec
@@ -70,7 +74,7 @@ func newRouterMetrics(reg prometheus.Registerer) *routerMetrics {
 			Namespace: "grafana",
 			Subsystem: "router",
 			Name:      "backend_failures_total",
-			Help:      "Requests whose backend could not be reached or answered, by group, plugin ID (empty for other backends) and reason: breaker_open, timeout, transport, redirect_rejected, stack_origin_mismatch or auth.",
+			Help:      "Requests whose backend could not be reached or answered, by group, plugin ID (empty for other backends) and reason: breaker_open, timeout, transport, redirect_rejected, stack_origin_mismatch, auth or loop.",
 		}, []string{"group", "plugin_id", "reason"}),
 		breakerTransitions: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Namespace: "grafana",
@@ -130,12 +134,16 @@ func (m *routerMetrics) backendFailure(group, pluginID, reason string) {
 // still running on a removed group holds its own gauge, so its end does not
 // create a series again; a group served again starts from zero.
 func (m *routerMetrics) forgetGroups(groups []string) {
+	m.groupsMu.Lock()
+	defer m.groupsMu.Unlock()
 	for _, group := range groups {
 		match := prometheus.Labels{"group": group}
 		m.backendFailures.DeletePartialMatch(match)
 		m.breakerTransitions.DeletePartialMatch(match)
 		m.discoveryResults.DeletePartialMatch(match)
 		m.longRunning.DeletePartialMatch(match)
+		m.requests.DeletePartialMatch(match)
+		m.duration.DeletePartialMatch(match)
 	}
 }
 
@@ -256,7 +264,9 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 	}
 	group := requestGroup(req.URL.Path, apiGroup)
 	metricGroup := group
-	if group != "" && !gr.KnownGroup(group) || group == "" && namesGroup(req.URL.Path) {
+	if label, ok := gr.customAPIMetricGroup(group); ok {
+		metricGroup = label
+	} else if group != "" && !gr.KnownGroup(group) || group == "" && namesGroup(req.URL.Path) {
 		metricGroup = unknownGroupLabel
 	}
 	route := func() string {
@@ -271,19 +281,33 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 		if outcome.route == routeInvalid && metricGroup != "" {
 			return unknownGroupLabel
 		}
+		// A group retired while the request ran has had its series deleted
+		// (forgetGroups), and recording under its name would create them
+		// again, for good. The router swaps its routes before deleting.
+		if metricGroup != "" && metricGroup == group && !gr.KnownGroup(group) {
+			return unknownGroupLabel
+		}
 		return metricGroup
 	}
 	finish := func(duration time.Duration) {
-		m.requests.WithLabelValues(resultGroup(), verb, route(), statusCodeLabel(rec.status)).Inc()
-		if outcome.failure != "" {
-			m.backendFailures.WithLabelValues(resultGroup(), outcome.pluginID, outcome.failure).Inc()
+		m.groupsMu.RLock()
+		label := resultGroup()
+		m.requests.WithLabelValues(label, verb, route(), statusCodeLabel(rec.status)).Inc()
+		if verb != "watch" {
+			m.duration.WithLabelValues(label, verb, route()).Observe(duration.Seconds())
 		}
+		if outcome.failure != "" {
+			m.backendFailures.WithLabelValues(label, outcome.pluginID, outcome.failure).Inc()
+		}
+		m.groupsMu.RUnlock()
 		logRequest(req, group, rec.status, duration)
 	}
 
 	if verb == "watch" {
-		watches := m.longRunning.WithLabelValues(metricGroup)
+		m.groupsMu.RLock()
+		watches := m.longRunning.WithLabelValues(resultGroup())
 		watches.Inc()
+		m.groupsMu.RUnlock()
 		defer watches.Dec()
 		defer func() { finish(time.Since(start)) }()
 		handle(rec.writer(), req)
@@ -292,10 +316,20 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 
 	m.inFlight.Inc()
 	defer m.inFlight.Dec()
+	// Deferred, because ReverseProxy panics with http.ErrAbortHandler when a
+	// body copy fails after the headers went out (a client that left, or a
+	// backend that died mid-body). Those requests must still be counted.
+	returned := false
+	defer func() {
+		if !returned && !rec.wroteHeader {
+			// A panic before any header: the server drops the connection, so
+			// the recorder's default 200 would count a failure as a success.
+			rec.status = http.StatusInternalServerError
+		}
+		finish(time.Since(start))
+	}()
 	handle(rec.writer(), req)
-	duration := time.Since(start)
-	m.duration.WithLabelValues(resultGroup(), verb, route()).Observe(duration.Seconds())
-	finish(duration)
+	returned = true
 }
 
 // metricVerbs are the verb label's values: the Kubernetes verbs, plus the

@@ -7,7 +7,7 @@ import { waitForTableLoad } from './table-utils';
 const DASHBOARDS_API = '/apis/dashboard.grafana.app/v2/namespaces/stacks-12345/dashboards';
 
 test.use({
-  openFeature: { flags: { 'table.refresh': true, 'table.refreshNewFeatures': true } },
+  openFeature: { flags: { 'table.refresh': true } },
   viewport: { width: 1600, height: 1200 },
 });
 

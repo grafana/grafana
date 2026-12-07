@@ -12,7 +12,7 @@ import {
   getFieldDisplayItems,
   isTooltipScrollable,
 } from '@grafana/ui';
-import { findNextStateIndex, fmtDuration } from 'app/core/components/TimelineChart/utils';
+import { findNextStateIndex, fmtDuration, ZERO_DURATION_END_OFFSET } from 'app/core/components/TimelineChart/utils';
 
 import { getFieldActions } from '../status-history/utils';
 import { type TimeSeriesTooltipProps } from '../timeseries/TimeSeriesTooltip';
@@ -20,6 +20,7 @@ import { type TimeSeriesTooltipProps } from '../timeseries/TimeSeriesTooltip';
 interface StateTimelineTooltipProps extends TimeSeriesTooltipProps {
   timeRange: TimeRange;
   withDuration: boolean;
+  mergeValues?: boolean;
 }
 
 export const StateTimelineTooltip = ({
@@ -32,6 +33,7 @@ export const StateTimelineTooltip = ({
   annotate,
   timeRange,
   withDuration,
+  mergeValues = true,
   maxHeight,
   replaceVariables,
   dataLinks,
@@ -52,7 +54,7 @@ export const StateTimelineTooltip = ({
   // append duration in single mode
   if (withDuration && mode === TooltipDisplayMode.Single) {
     const field = series.fields[seriesIdx!];
-    const nextStateIdx = findNextStateIndex(field, dataIdx!);
+    const nextStateIdx = findNextStateIndex(field, dataIdx!, mergeValues);
     let nextStateTs;
     if (nextStateIdx != null) {
       nextStateTs = xField.values[nextStateIdx];
@@ -61,7 +63,10 @@ export const StateTimelineTooltip = ({
     const stateTs = xField.values[dataIdx!];
     let duration: string;
 
-    if (nextStateTs) {
+    if (nextStateTs != null && nextStateTs - stateTs === ZERO_DURATION_END_OFFSET) {
+      duration = fmtDuration(0);
+      endTime = stateTs;
+    } else if (nextStateTs) {
       duration = nextStateTs && fmtDuration(nextStateTs - stateTs);
       endTime = nextStateTs;
     } else {

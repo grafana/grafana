@@ -17,6 +17,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/authlib/authn"
 	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
@@ -190,7 +191,7 @@ func TestQueryAPI(t *testing.T) {
 				reportStatus:           func(context.Context, int) {},
 			}
 
-			reqCtx := claims.WithAuthInfo(identity.WithRequester(context.Background(), mockUser{}), &mockAuthInfo{})
+			reqCtx := claims.WithAuthInfo(identity.WithRequester(t.Context(), mockUser{}), &mockAuthInfo{})
 
 			req := httptest.NewRequestWithContext(reqCtx, http.MethodPost, "/some-path", bytes.NewReader([]byte(tc.queryJSON)))
 			req.Header.Set("Content-Type", "application/json")
@@ -438,6 +439,17 @@ func TestMergeHeaders(t *testing.T) {
 			require.Equal(t, tt.expected, h1)
 		})
 	}
+}
+
+func TestExtractKnownHeaders(t *testing.T) {
+	h := http.Header{}
+	h.Set(authn.OAuthPassthroughAccessTokenHeader, "token")
+	h.Set(authn.OAuthPassthroughIDTokenHeader, "id-token")
+
+	require.Equal(t, map[string]string{
+		authn.OAuthPassthroughAccessTokenHeader: "token",
+		authn.OAuthPassthroughIDTokenHeader:     "id-token",
+	}, ExtractKnownHeaders(h))
 }
 
 type mockAuthInfo struct {
