@@ -66,7 +66,7 @@ func (r TenantStorageResolver) ResolveInSession(ctx context.Context, gr schema.G
 	if sess == nil || helper == nil {
 		return 0, errors.New("tenant storage resolution requires a tenant session and helper")
 	}
-	migrated, err := (tenantMigrationLog{sess, helper}).hasSuccessfulMigration(id)
+	migrated, err := (tenantMigrationLog{sess, helper}).lookupInSession(ctx, id)
 	return modeAfterMigrationLookup(ctx, gr, migrated, err, r.ConfiguredMode)
 }
 

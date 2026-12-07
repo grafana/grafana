@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -94,6 +95,81 @@ func TestIntegrationTenantStorageResolver(t *testing.T) {
 			require.Equal(t, tc.want, sessionMode)
 		})
 	}
+}
+
+func TestIntegrationResolveInSessionCancelsPendingLookup(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	store := db.NewTestStore(t, db.WithoutMigrator())
+	helper, err := legacysql.NewDatabaseProvider(store)(t.Context())
+	require.NoError(t, err)
+	gr := schema.ParseGroupResource("librarypanels.dashboard.grafana.app")
+	r := migrations.TenantStorageResolver{
+		MigrationIDs: map[schema.GroupResource]string{gr: "panels"},
+		ConfiguredMode: func(context.Context, schema.GroupResource) (contract.StorageMode, error) {
+			return contract.StorageModeUnified, nil
+		},
+	}
+	pool := store.GetEngine().DB().DB
+	pool.SetMaxOpenConns(1)
+	conn, err := pool.Conn(t.Context())
+	require.NoError(t, err)
+	defer conn.Close()
+	ctx := request.WithNamespace(t.Context(), "stacks-1")
+	require.NoError(t, store.WithDbSession(ctx, func(sess *db.Session) error {
+		synctest.Test(t, func(t *testing.T) {
+			op, cancel := context.WithCancel(ctx)
+			defer cancel()
+			waits := pool.Stats().WaitCount
+			done := make(chan error, 1)
+			go func() {
+				_, err := r.ResolveInSession(op, gr, sess, helper)
+				done <- err
+			}()
+			synctest.Wait()
+			require.Greater(t, pool.Stats().WaitCount, waits, "the migration read must be waiting for the held connection")
+			cancel()
+			require.ErrorIs(t, <-done, context.Canceled)
+		})
+		return nil
+	}))
+}
+
+func TestIntegrationTenantMigrationLogPostgresSearchPath(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	if !db.IsTestDbPostgres() {
+		t.Skip("Postgres-only")
+	}
+	store := db.NewTestStore(t, db.WithoutMigrator())
+	ctx := request.WithNamespace(t.Context(), "stacks-1")
+	helper, err := legacysql.NewDatabaseProvider(store)(ctx)
+	require.NoError(t, err)
+	gr := schema.ParseGroupResource("librarypanels.dashboard.grafana.app")
+	r := migrations.TenantStorageResolver{
+		MigrationIDs: map[schema.GroupResource]string{gr: "panels"},
+		ConfiguredMode: func(context.Context, schema.GroupResource) (contract.StorageMode, error) {
+			return contract.StorageModeDualWrite, nil
+		},
+	}
+	require.NoError(t, store.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+		for _, stmt := range []string{
+			"CREATE SCHEMA other_tenant",
+			"CREATE TABLE other_tenant.unifiedstorage_migration_log (migration_id TEXT, success BOOLEAN)",
+			"INSERT INTO other_tenant.unifiedstorage_migration_log VALUES ('panels', true)",
+			"SET LOCAL search_path TO public",
+		} {
+			_, err := sess.Exec(stmt)
+			require.NoError(t, err)
+		}
+		mode, err := r.ResolveInSession(ctx, gr, sess, helper)
+		require.NoError(t, err)
+		require.Equal(t, contract.StorageModeDualWrite, mode)
+		_, err = sess.Exec("SET LOCAL search_path TO other_tenant")
+		require.NoError(t, err)
+		mode, err = r.ResolveInSession(ctx, gr, sess, helper)
+		require.NoError(t, err)
+		require.Equal(t, contract.StorageModeUnified, mode)
+		return nil
+	}))
 }
 
 func TestIntegrationTenantMigrationLogPostgresPermissionDenied(t *testing.T) {

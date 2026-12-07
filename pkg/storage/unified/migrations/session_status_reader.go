@@ -44,7 +44,7 @@ func (r sessionStatusReader) GetStorageMode(ctx context.Context, resource schema
 	var migrated bool
 	var err error
 	if id, ok := r.migrationIDs[resource]; ok {
-		migrated, err = r.hasSuccessfulMigration(id)
+		migrated, err = r.lookupInSession(ctx, id)
 	}
 	return modeAfterMigrationLookup(ctx, resource, migrated, err, r.configuredMode)
 }
@@ -64,6 +64,16 @@ func (r sessionStatusReader) configuredMode(_ context.Context, resource schema.G
 
 // This reader only resolves storage mode; it has no served-version metadata.
 func (sessionStatusReader) GetFloorVersion(schema.GroupResource) (string, bool) { return "", false }
+
+func (r tenantMigrationLog) lookupInSession(ctx context.Context, id string) (bool, error) {
+	var migrated bool
+	err := r.sess.WithOperationContext(ctx, func() error {
+		var err error
+		migrated, err = r.hasSuccessfulMigration(id)
+		return err
+	})
+	return migrated, err
+}
 
 func (r tenantMigrationLog) hasSuccessfulMigration(id string) (bool, error) {
 	table := r.helper.Table(migrationLogTableName)
@@ -129,6 +139,10 @@ func (r tenantMigrationLog) logTableExists(table string) (bool, error) {
 	var query string
 	var args []any
 	switch {
+	case !qualified && r.helper.DB.GetDBType() == core.POSTGRES:
+		// Resolve the unqualified name on the same search_path as the subsequent SELECT.
+		query = "SELECT COUNT(*) WHERE pg_catalog.to_regclass(?) IS NOT NULL"
+		args = []any{r.helper.DB.Quote(table)}
 	case !qualified:
 		return r.sess.IsTableExist(table)
 	case r.helper.DB.GetDBType() == core.SQLITE:
