@@ -1,7 +1,6 @@
 package strategies
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -90,7 +89,7 @@ func TestGetLDAPConfig(t *testing.T) {
 
 	strategy := NewLDAPStrategy(cfg)
 
-	result, err := strategy.GetProviderConfig(context.Background(), "ldap")
+	result, err := strategy.GetProviderConfig(t.Context(), "ldap")
 	require.NoError(t, err)
 
 	require.Equal(t, expectedLdapConfig, result)
