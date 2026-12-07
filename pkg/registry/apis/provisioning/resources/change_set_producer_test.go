@@ -648,6 +648,38 @@ func TestChangeSetProducer_WorkingBranch(t *testing.T) {
 	})
 }
 
+// The configured branch no longer has gone/, and storage still keeps the folder
+// of gone/, named by the hash of its path, until the next sync.
+func TestChangeSetProducer_RemovedDirectoryOnWorkingBranch(t *testing.T) {
+	goneUID := ParseFolder("gone/", locationRepo).ID
+	setup := func(t *testing.T) *ChangeSetProducer {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance)
+		tt.synced(t, goneUID, "gone/")
+		return tt.producerOn("work", map[string][]byte{"gone/dash.json": dashboardFile("gone-dash")})
+	}
+
+	t.Run("a metadata update creates the folder", func(t *testing.T) {
+		cs, err := setup(t).UpdateFolder(t.Context(), "gone/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:gone/", Action: authz.ActionCreate, Resource: folderGR, Name: goneUID, Path: "gone/", To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("a move creates the folder of the new path", func(t *testing.T) {
+		cs, err := setup(t).MoveFolder(t.Context(), "gone/", "moved/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:moved/", Action: authz.ActionCreate, Resource: folderGR, Name: ParseFolder("moved/", locationRepo).ID, Path: "moved/", To: at(observedAt(""))},
+		}, cs, err)
+	})
+
+	t.Run("a delete is the delete of a folder that is not stored, in the folder of its parent", func(t *testing.T) {
+		cs, err := setup(t).DeleteFolder(t.Context(), "gone/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:gone/", Action: authz.ActionDelete, Resource: folderGR, Name: goneUID, Path: "gone/", From: at(observedAt(""))},
+		}, cs, err)
+	})
+}
+
 // The configured branch has moved x/ to b/x/ and storage still keeps the
 // folder stable-x at the root, for x/.
 func TestChangeSetProducer_ConfiguredBranchAhead(t *testing.T) {
