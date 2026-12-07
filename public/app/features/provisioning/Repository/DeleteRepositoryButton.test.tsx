@@ -65,9 +65,9 @@ beforeEach(() => {
 
 // Opens the dropdown and clicks the named menu item, returning the confirm
 // event that was published so the caller can inspect its text and fire onConfirm.
-async function openMenuAndConfirm(repository: Repository, menuItem: RegExp) {
+async function openMenuAndConfirm(repository: Repository, menuItem: RegExp, onDeleted?: () => void) {
   const publishSpy = jest.spyOn(appEvents, 'publish');
-  const { user } = render(<DeleteRepositoryButton name="test-repo" repository={repository} />);
+  const { user } = render(<DeleteRepositoryButton name="test-repo" repository={repository} onDeleted={onDeleted} />);
 
   await user.click(screen.getByRole('button', { name: /delete/i }));
   await user.click(screen.getByRole('menuitem', { name: menuItem }));
@@ -130,5 +130,31 @@ describe('DeleteRepositoryButton', () => {
 
     await waitFor(() => expect(replaceAttempted).toBe(true));
     expect(captured.deletedName).toBeUndefined();
+  });
+
+  it('tells the caller to leave once the repository is gone', async () => {
+    const onDeleted = jest.fn();
+    const event = await openMenuAndConfirm(createMockRepository(), /remove resources/i, onDeleted);
+    await confirmDelete(event);
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the caller in place when the delete fails', async () => {
+    const onDeleted = jest.fn();
+    let deleteAttempted = false;
+    server.use(
+      http.delete(`${BASE}/repositories/:name`, () => {
+        deleteAttempted = true;
+        return new HttpResponse(null, { status: 500 });
+      })
+    );
+
+    const event = await openMenuAndConfirm(createMockRepository(), /remove resources/i, onDeleted);
+    await confirmDelete(event);
+
+    // The repository is still there, so dropping the page (and its edits) is wrong.
+    await waitFor(() => expect(deleteAttempted).toBe(true));
+    expect(onDeleted).not.toHaveBeenCalled();
   });
 });

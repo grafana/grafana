@@ -1,11 +1,10 @@
 package userstorage
 
 import (
-	"context"
 	"testing"
 
+	"github.com/grafana/grafana/apps/userstorage/pkg/apis/userstorage/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/apis/userstorage/v0alpha1"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -41,7 +40,7 @@ func TestValidate(t *testing.T) {
 					Name: tt.objectName,
 				},
 			}
-			ctx := identity.WithRequester(context.Background(), requester)
+			ctx := identity.WithRequester(t.Context(), requester)
 
 			strategy := newStrategy(nil, schema.GroupVersion{}, prometheus.DefaultRegisterer)
 			errs := strategy.Validate(ctx, obj)

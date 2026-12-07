@@ -1179,6 +1179,27 @@
           }
         ]
       },
+      "FolderCascadeDeleteRequester": {
+        "type": "object",
+        "required": ["sub", "identifier", "type"],
+        "properties": {
+          "identifier": {
+            "description": "The identity's unique identifier.",
+            "type": "string",
+            "default": ""
+          },
+          "sub": {
+            "description": "The identity's subject, e.g. \"user:1\".",
+            "type": "string",
+            "default": ""
+          },
+          "type": {
+            "description": "The identity type.",
+            "type": "string",
+            "default": ""
+          }
+        }
+      },
       "FolderCascadeDeleteStatus": {
         "type": "object",
         "required": ["state"],
@@ -1199,6 +1220,14 @@
             "description": "Direct children not yet deleted, recomputed on each reconcile.",
             "type": "integer",
             "format": "int64"
+          },
+          "requester": {
+            "description": "Who requested the delete; set by the server, not by clients.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FolderCascadeDeleteRequester"
+              }
+            ]
           },
           "started": {
             "description": "When the cascade started, in Unix milliseconds.",
@@ -1416,9 +1445,9 @@
             "default": ""
           },
           "operator": {
-            "description": "Operator is \"In\", \"NotIn\" or \"All\" in v1. \"In\" matches any of the values, \"NotIn\" excludes all of them, and \"All\" requires the field to hold every value, which only a field holding a list of values can do.",
+            "description": "Operator is \"In\", \"NotIn\" or \"All\" in v1. \"In\" matches any of the values, \"NotIn\" excludes all of them, and \"All\" requires the field to hold every value, which only a field holding a list of values can do.\n\nPossible enum values:\n - `\"All\"` requires the resources whose field holds every one of the values, which only a field holding a list of values can do.\n - `\"In\"` keeps the resources whose field matches any of the values.\n - `\"NotIn\"` keeps the resources whose field matches none of them.",
             "type": "string",
-            "default": ""
+            "enum": ["All", "In", "NotIn"]
           },
           "values": {
             "type": "array",

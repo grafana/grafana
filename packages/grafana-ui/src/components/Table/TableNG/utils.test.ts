@@ -14,6 +14,7 @@ import {
   getRawDisplayProcessor,
   type GrafanaTheme2,
   type LinkModel,
+  NullValueMode,
   type ValueLinkConfig,
 } from '@grafana/data';
 import { getPillElements } from '@grafana/data/internal';
@@ -27,7 +28,6 @@ import { getJustifyContent } from './styles';
 import { type GetActionsFunctionLocal, type MeasureCellHeightEntry, type TableColumn, type TableRow } from './types';
 import {
   applySort,
-  buildCellHeightMeasurers,
   buildHeaderHeightMeasurers,
   buildInspectValue,
   buildNestedColumnWidthsMap,
@@ -53,6 +53,7 @@ import {
   getHeaderAffordanceWidth,
   getPillCellHeightMeasurer,
   getRowHeight,
+  getSparklineColumnRange,
   getTextHeightEstimator,
   getTextHeightMeasurerFromUwrapCount,
   inferPills,
@@ -1401,7 +1402,8 @@ describe('TableNG utils', () => {
       const measurer = getPillCellHeightMeasurer(
         jest.fn((str) => str.length * 5),
         PILL_SPACING,
-        PILL_GAP
+        PILL_GAP,
+        20
       );
       expect(measurer('tag1,tag2', 100, {} as Field, 0, 20)).toBe(20);
       expect(measurer('tag1,tag2,tag3,tag4,tag5,tag6', 100, {} as Field, 0, 20)).toBe(68);
@@ -1411,7 +1413,8 @@ describe('TableNG utils', () => {
       const measurer = getPillCellHeightMeasurer(
         jest.fn((str) => str.length * 5),
         PILL_SPACING,
-        PILL_GAP
+        PILL_GAP,
+        20
       );
       expect(measurer(null, 100, {} as Field, 0, 20)).toBe(0);
     });
@@ -1420,14 +1423,15 @@ describe('TableNG utils', () => {
       const measurer = getPillCellHeightMeasurer(
         jest.fn((str) => str.length * 5),
         PILL_SPACING,
-        PILL_GAP
+        PILL_GAP,
+        20
       );
       expect(measurer('', 100, {} as Field, 0, 20)).toBe(0);
     });
 
     it('caches the width measurement for the same value', () => {
       const widthMeasurement = jest.fn((str) => str.length * 5);
-      const measurer = getPillCellHeightMeasurer(widthMeasurement, PILL_SPACING, PILL_GAP);
+      const measurer = getPillCellHeightMeasurer(widthMeasurement, PILL_SPACING, PILL_GAP, 20);
       measurer('tag1,tag2,tag3,tag4,tag5,tag6', 100, {} as Field, 0, 20);
       measurer('tag1,tag2', 100, {} as Field, 0, 20);
       measurer('tag2', 200, {} as Field, 0, 20);
@@ -1437,7 +1441,7 @@ describe('TableNG utils', () => {
 
     it('does not re-measure pill text when only the column width changes (resize)', () => {
       const widthMeasurement = jest.fn((str) => str.length * 5);
-      const measurer = getPillCellHeightMeasurer(widthMeasurement, PILL_SPACING, PILL_GAP);
+      const measurer = getPillCellHeightMeasurer(widthMeasurement, PILL_SPACING, PILL_GAP, 20);
       const value = 'aaaa,bbbb,cccc';
       measurer(value, 100, {} as Field, 0, 20);
       expect(widthMeasurement).toHaveBeenCalledTimes(3); // one per unique pill
@@ -1451,7 +1455,8 @@ describe('TableNG utils', () => {
       const measurer = getPillCellHeightMeasurer(
         jest.fn((str) => str.length * 5),
         PILL_SPACING,
-        PILL_GAP
+        PILL_GAP,
+        20
       );
       const first = measurer('tag1,tag2,tag3,tag4,tag5,tag6', 100, {} as Field, 0, 20);
       // react-data-grid re-measures every row on each layout pass; repeats must be stable
@@ -1462,7 +1467,8 @@ describe('TableNG utils', () => {
       const measurer = getPillCellHeightMeasurer(
         jest.fn((str) => str.length * 5),
         PILL_SPACING,
-        PILL_GAP
+        PILL_GAP,
+        20
       );
       const wide = measurer('tag1,tag2,tag3,tag4,tag5,tag6', 400, {} as Field, 0, 20);
       const narrow = measurer('tag1,tag2,tag3,tag4,tag5,tag6', 100, {} as Field, 0, 20);
@@ -1473,24 +1479,27 @@ describe('TableNG utils', () => {
       const measureWidth = jest.fn((str: string) => str.length * 5);
       const value = 'tag1,tag2,tag3';
       // 3 pills of 20px text: 3*(20+12) + 2*4 = 104, so all three fit one 110px line.
-      expect(getPillCellHeightMeasurer(measureWidth, PILL_SPACING, PILL_GAP)(value, 110, {} as Field, 0, 20)).toBe(20);
+      expect(getPillCellHeightMeasurer(measureWidth, PILL_SPACING, PILL_GAP, 20)(value, 110, {} as Field, 0, 20)).toBe(
+        20
+      );
       // the same pills at 16px chrome need 3*(20+16) + 2*4 = 116, so one wraps to a second line.
       expect(
-        getPillCellHeightMeasurer(measureWidth, REFRESHED_PILL_SPACING, PILL_GAP)(value, 110, {} as Field, 0, 20)
+        getPillCellHeightMeasurer(measureWidth, REFRESHED_PILL_SPACING, PILL_GAP, 20)(value, 110, {} as Field, 0, 20)
       ).toBe(44);
     });
 
-    it('scales the height with the caller line height at the same width', () => {
+    it('uses the pill height regardless of the caller line height', () => {
       const measurer = getPillCellHeightMeasurer(
         jest.fn((str) => str.length * 5),
         PILL_SPACING,
-        PILL_GAP
+        PILL_GAP,
+        20
       );
       const value = 'tag1,tag2,tag3,tag4,tag5,tag6';
       // this value wraps to 3 lines at width 100: 3*20 + 2*4 = 68.
       expect(measurer(value, 100, {} as Field, 0, 20)).toBe(68);
-      // a different line height applies to the same 3 lines: 3*30 + 2*4 = 98.
-      expect(measurer(value, 100, {} as Field, 0, 30)).toBe(98);
+      // The cell text line height does not affect pill height.
+      expect(measurer(value, 100, {} as Field, 0, 30)).toBe(68);
     });
   });
 
@@ -1536,163 +1545,6 @@ describe('TableNG utils', () => {
 
       const measurers = buildHeaderHeightMeasurers(fields, ctx);
       expect(measurers).toBeUndefined();
-    });
-  });
-
-  describe('buildCellHeightMeasurers', () => {
-    const theme = createTheme();
-    const ctx = {
-      fontFamily: 'sans-serif',
-      letterSpacing: 0.15,
-      ctx: {} as CanvasRenderingContext2D,
-      measureHeight: jest.fn(() => 2),
-      estimateHeight: jest.fn(() => 2),
-      measureWidth: (text: string) => text.length * 8,
-      avgCharWidth: 7,
-      numericCharWidth: 7,
-      monoCharWidth: 7,
-    };
-
-    it('sets up text height measurers for each text column if wrapping is on', () => {
-      const fields: Field[] = [
-        { name: 'Name', type: FieldType.string, values: [], config: { custom: { wrapText: true } } },
-        {
-          name: 'Address',
-          type: FieldType.string,
-          values: [],
-          config: { custom: { wrapText: true } },
-        },
-      ];
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      expect(measurers![0].measure).toEqual(expect.any(Function));
-      expect(measurers![0].fieldIdxs).toEqual([0, 1]);
-    });
-
-    it('does not return the index of columns which are not wrapped', () => {
-      const fields: Field[] = [
-        { name: 'Name', type: FieldType.string, values: [], config: { custom: {} } },
-        {
-          name: 'Address',
-          type: FieldType.string,
-          values: [],
-          config: { custom: { wrapText: true } },
-        },
-      ];
-
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      expect(measurers![0].fieldIdxs).toEqual([1]);
-    });
-
-    it('sets up line counting for pills if present and wrapping is on', () => {
-      const fields: Field[] = [
-        {
-          name: 'Tags',
-          type: FieldType.string,
-          values: ['tag1,tag2', 'tag3', '["tag4","tag5","tag6"]'],
-          config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
-        },
-      ];
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      // pills are measured precisely (the cheap estimate was removed because it mis-ranked columns)
-      expect(measurers![0].measure).toEqual(expect.any(Function));
-      expect(measurers![0].measure('tag1,tag2', 100, fields[0], 0, 22)).toEqual(expect.any(Number));
-      expect(measurers![0].fieldIdxs).toEqual([0]);
-    });
-
-    it('sets up line counting for datalinks if present and wrapping is on', () => {
-      const fields: Field[] = [
-        {
-          name: 'Links',
-          type: FieldType.string,
-          values: ['http://example.com/1', 'http://example.com/2'],
-          config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.DataLinks } } },
-          getLinks: jest.fn((): LinkModel[] => [
-            { title: 'Link 1', href: 'http://example.com/1', target: '_blank', origin: { datasourceUid: 'test' } },
-            { title: 'Link 2', href: 'http://example.com/2', target: '_self', origin: { datasourceUid: 'test' } },
-          ]),
-        },
-      ];
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      expect(measurers![0].measure).toEqual(expect.any(Function));
-      expect(measurers![0].measure('http://example.com/1', 100, fields[0], 0, 22)).toEqual(expect.any(Number));
-      expect(measurers![0].fieldIdxs).toEqual([0]);
-    });
-
-    it('enables text counting for Time fields rendered by AutoCellRenderer', () => {
-      const fields: Field[] = [
-        { name: 'Name', type: FieldType.string, values: [], config: { custom: {} } },
-        {
-          name: 'Time',
-          type: FieldType.time,
-          values: [],
-          config: { custom: { wrapText: true } },
-          display: (v) => ({ text: '2024-03-26 14:30:00', numeric: v as number, color: undefined, title: undefined }),
-        },
-      ];
-
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      // Time fields use AutoCellRenderer (same as string fields) and can produce long formatted strings
-      expect(measurers).toBeDefined();
-      expect(measurers![0].fieldIdxs).toEqual([1]);
-    });
-
-    it('enables text counting for Number fields rendered by AutoCellRenderer', () => {
-      const fields: Field[] = [
-        {
-          name: 'Value',
-          type: FieldType.number,
-          values: [],
-          config: { custom: { wrapText: true } },
-          display: (v) => ({ text: String(v), numeric: v as number, color: undefined, title: undefined }),
-        },
-      ];
-
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      expect(measurers).toBeDefined();
-      expect(measurers![0].fieldIdxs).toEqual([0]);
-    });
-
-    it('does not enable text counting for non-AutoCellRenderer fields like Gauge', () => {
-      const fields: Field[] = [
-        { name: 'Name', type: FieldType.string, values: [], config: { custom: {} } },
-        {
-          name: 'Score',
-          type: FieldType.number,
-          values: [],
-          config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Gauge } } },
-        },
-      ];
-
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      // Gauge cells don't use AutoCellRenderer, so no measurer is set up
-      expect(measurers).toBeUndefined();
-    });
-
-    it('returns an undefined if no columns are wrapped', () => {
-      const fields: Field[] = [
-        { name: 'Name', type: FieldType.string, values: [], config: { custom: {} } },
-        { name: 'Age', type: FieldType.number, values: [], config: { custom: {} } },
-      ];
-
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      expect(measurers).toBeUndefined();
-    });
-
-    it('clamps by maxHeight if set', () => {
-      const fields: Field[] = [
-        {
-          name: 'Tags',
-          type: FieldType.string,
-          values: ['tag1,tag2', 'tag3', '["tag4","tag5","tag6"]'],
-          config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
-        },
-      ];
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      expect(measurers![0].measure!(fields[0].values[2], 20, fields[0], 2, 100)).toBeGreaterThan(50);
-
-      fields[0].config!.custom!.maxHeight = 50;
-      const measurersWithMax = buildCellHeightMeasurers(fields, ctx, theme, 50);
-      expect(measurersWithMax![0].measure!(fields[0].values[2], 20, fields[0], 2, 100)).toBe(50);
     });
   });
 
@@ -2917,9 +2769,14 @@ describe('TableNG utils', () => {
     });
 
     describe('pill columns', () => {
-      // Pill chip text is estimated from character count using the body ctx's avgCharWidth (no
-      // separate pill-font measurement), which makeTypographyCtx pins to CHAR_W. Pill geometry:
-      // 12px chip padding + 4px inter-pill gap (see the per-case comments below).
+      beforeEach(() => {
+        jest.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(
+          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+          ((text: string) => ({
+            width: text.length * (CHAR_W - 0.15),
+          })) as typeof CanvasRenderingContext2D.prototype.measureText
+        );
+      });
       const pillField = (name: string, values: unknown[]): Field => ({
         name,
         type: FieldType.other,
@@ -2938,6 +2795,27 @@ describe('TableNG utils', () => {
         // one row: "AB" (2*8+12=28) + gap 4 + "CDE" (3*8+12=36) => rowTotal 68; +CELL_CHROME 13 = 81.
         const [width] = computeWithPills([pillField('a', [['AB', 'CDE']])], 81);
         expect(width).toBe(81);
+      });
+
+      it.each([false, true])('uses pill font metrics instead of table metrics with refresh %s', (refresh) => {
+        const pillTheme = createTheme();
+        pillTheme.flags.visualDesignRefresh = refresh;
+        jest.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(function (
+          this: CanvasRenderingContext2D,
+          text: string
+        ) {
+          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+          return { width: text.length * (this.font.startsWith('12px ') ? 5.85 : 9.85) } as TextMetrics;
+        });
+        const typographyCtx = makeTypographyCtx();
+        typographyCtx.avgCharWidth = 20;
+        expect(
+          computeContentAwareColWidths([pillField('a', [['abcdefghij']])], 0, {
+            typographyCtx,
+            headerTypographyCtx: typographyCtx,
+            theme: pillTheme,
+          })
+        ).toEqual([refresh ? 89 : 85]);
       });
 
       it('uses the active theme to measure pill padding', () => {
@@ -3521,6 +3399,140 @@ describe('TableNG utils', () => {
           config: {},
         })
       ).toBeUndefined();
+    });
+  });
+
+  describe('getSparklineColumnRange', () => {
+    const sparkline = (values: Array<number | null>, config: Field['config'] = {}) =>
+      createDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: values.map((_, i) => i * 1000) },
+          { name: 'value', type: FieldType.number, values, config },
+        ],
+      });
+
+    const trendField = (values: unknown[]): Field => ({ name: 'trend', type: FieldType.frame, config: {}, values });
+
+    it('combines the sparklines of every row into one range', () => {
+      const field = trendField([sparkline([0, 5, 10]), sparkline([100, 150, 200])]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 0, max: 200, delta: 200 });
+    });
+
+    it.each([
+      {
+        desc: 'a nested min on one row lowers the shared min',
+        values: [sparkline([0, 10], { min: -50 }), sparkline([100, 200])],
+        expected: { min: -50, max: 200, delta: 250 },
+      },
+      {
+        desc: 'a nested max on one row raises the shared max',
+        values: [sparkline([0, 10]), sparkline([100, 200], { max: 500 })],
+        expected: { min: 0, max: 500, delta: 500 },
+      },
+      {
+        desc: 'a nested max on an empty row raises the shared max',
+        values: [sparkline([0, 10]), sparkline([], { max: 500 })],
+        expected: { min: 0, max: 500, delta: 500 },
+      },
+    ])('$desc', ({ values, expected }) => {
+      expect(getSparklineColumnRange(trendField(values))).toEqual(expected);
+    });
+
+    it('skips non-finite values', () => {
+      const field = trendField([sparkline([0, Infinity, NaN]), sparkline([-Infinity, 200])]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 0, max: 200, delta: 200 });
+    });
+
+    it('ignores rows that do not draw a sparkline', () => {
+      const withoutNumberField = createDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [0, 1000] },
+          { name: 'label', type: FieldType.string, values: ['a', 'b'] },
+        ],
+      });
+      const field = trendField([
+        undefined,
+        createDataFrame({ fields: [] }),
+        withoutNumberField,
+        sparkline([]),
+        sparkline([3, 7]),
+      ]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 3, max: 7, delta: 4 });
+    });
+
+    it('returns undefined when no row has a number to scale to', () => {
+      const field = trendField([sparkline([null, null]), undefined]);
+
+      expect(getSparklineColumnRange(field)).toBeUndefined();
+    });
+
+    it('recalculates the range when the column gets new values', () => {
+      const field = trendField([sparkline([0, 10])]);
+      expect(getSparklineColumnRange(field)).toEqual({ min: 0, max: 10, delta: 10 });
+
+      field.values = [sparkline([100, 200])];
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 100, max: 200, delta: 100 });
+    });
+
+    it.each([
+      { desc: 'nested min and max', values: [0, 10], config: { min: -5, max: 50 }, expected: { min: -5, max: 50 } },
+      { desc: 'nested min only', values: [0, 10], config: { min: -5 }, expected: { min: -5, max: 10 } },
+      { desc: 'nested max only', values: [0, 10], config: { max: 50 }, expected: { min: 0, max: 50 } },
+      {
+        desc: 'non-finite values',
+        values: [5, NaN, Infinity, -Infinity, 10],
+        config: {},
+        expected: { min: 5, max: 10 },
+      },
+      { desc: 'nulls', values: [null, 5, null, 10], config: {}, expected: { min: 5, max: 10 } },
+      {
+        desc: 'nulls with null value mode Null',
+        values: [null, 5, 10],
+        config: { nullValueMode: NullValueMode.Null },
+        expected: { min: 5, max: 10 },
+      },
+      {
+        desc: 'nulls with null value mode AsZero',
+        values: [null, -10, -5],
+        config: { nullValueMode: NullValueMode.AsZero },
+        expected: { min: -10, max: 0 },
+      },
+      {
+        desc: 'non-finite values with null value mode AsZero',
+        values: [NaN, Infinity, 5, 10],
+        config: { nullValueMode: NullValueMode.AsZero },
+        expected: { min: 0, max: 10 },
+      },
+    ])('scales a single row with $desc like the row on its own', ({ values, config, expected }) => {
+      const field = trendField([sparkline(values, config)]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ ...expected, delta: expected.max - expected.min });
+    });
+
+    it('takes a nested bound from a row that has no values to scale to', () => {
+      const field = trendField([sparkline([null, null], { max: 50 }), sparkline([5])]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 5, max: 50, delta: 45 });
+    });
+
+    it('does not read the values of a row with both a nested min and max', () => {
+      const frame = sparkline([0, 10], { min: -5, max: 50 });
+      const readIndexes: PropertyKey[] = [];
+      frame.fields[1].values = new Proxy(frame.fields[1].values, {
+        get: (target, prop, receiver) => {
+          if (prop !== 'length') {
+            readIndexes.push(prop);
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+
+      expect(getSparklineColumnRange(trendField([frame]))).toEqual({ min: -5, max: 50, delta: 55 });
+      expect(readIndexes).toEqual([]);
     });
   });
 

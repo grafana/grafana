@@ -20,7 +20,7 @@ import { PromAlertingRuleState } from 'app/types/unified-alerting-dto';
 import { GRAFANA_RULES_SOURCE_NAME } from '../../../../features/alerting/unified/utils/constants';
 import { type AlertInstanceTotalState, type CombinedRuleWithLocation } from '../../../../types/unified-alerting';
 import { AlertInstances } from '../AlertInstances';
-import { getStyles } from '../UnifiedAlertList';
+import { getStyles } from '../styles';
 import { type UnifiedAlertListOptions } from '../types';
 
 type Props = {

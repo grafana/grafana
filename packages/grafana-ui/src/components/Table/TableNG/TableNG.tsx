@@ -2,6 +2,7 @@ import { css } from '@emotion/css';
 import { Suspense, useMemo, useRef } from 'react';
 
 import { cacheFieldDisplayNames, type DataFrame, type Field, FieldType } from '@grafana/data';
+import { cacheFieldUniqueIds } from '@grafana/data/internal';
 
 import { useStyles2 } from '../../../themes/ThemeContext';
 import { hasGeoCell, LazyOpenLayersProvider } from '../geo';
@@ -48,6 +49,8 @@ export function TableNG(props: TableNGProps) {
         name?: string;
         refId?: string;
         meta?: DataFrame['meta'];
+        nested: boolean;
+        names: string[];
         prepared: DataFrame;
       }
     >(),
@@ -65,23 +68,31 @@ export function TableNG(props: TableNGProps) {
       return props.data;
     }
     const frame = props.data;
-    const prepare = (frame: DataFrame): DataFrame => {
+    const prepare = (frame: DataFrame, nested = false): DataFrame => {
       const hasNestedFrames = frame.fields.some((field) => field.type === FieldType.nestedFrames);
       const cached = hasNestedFrames || !props.rowTransformationsEnabled ? undefined : frameCache.get(frame);
       if (
-        cached?.fields === frame.fields &&
+        cached?.nested === nested &&
+        cached.fields === frame.fields &&
         cached.length === frame.length &&
         cached.name === frame.name &&
         cached.refId === frame.refId &&
         cached.meta === frame.meta &&
         frame.fields.every(
-          (field, index) => field.values === cached.values[index] && field.config === cached.configs[index]
+          (field, index) =>
+            field.values === cached.values[index] &&
+            field.config === cached.configs[index] &&
+            getDisplayName(field) === cached.names[index]
         )
       ) {
         return cached.prepared;
       }
       if (!hasCachedDisplayNames(frame)) {
         cacheFieldDisplayNames([frame]);
+      }
+      if (!nested) {
+        // Only top-level filters save unique ids, so nested frames skip them.
+        cacheFieldUniqueIds([frame]);
       }
       const names = frame.fields.map(getDisplayName);
       const identities = frame.fields.map((field) => JSON.stringify([field.name, field.labels]));
@@ -98,16 +109,21 @@ export function TableNG(props: TableNGProps) {
       };
       const duplicateNames = duplicates(names);
       const duplicateIdentities = duplicates(identities);
+      // A top-level filter tells fields that share a name and labels apart by unique id; a nested
+      // frame's filters resolve by name and labels alone.
+      const unfilterable = (index: number) =>
+        duplicateNames.has(names[index]) || (nested && duplicateIdentities.has(identities[index]));
+      const prepareChild = (child: DataFrame) => prepare(child, true);
       if (!props.rowTransformationsEnabled) {
         const fields = frame.fields.map((field, index) => {
-          const ambiguous = duplicateNames.has(names[index]) || duplicateIdentities.has(identities[index]);
+          const ambiguous = unfilterable(index);
           if (!ambiguous && field.type !== FieldType.nestedFrames) {
             return field;
           }
           return {
             ...field,
             ...(field.type === FieldType.nestedFrames
-              ? { values: field.values.map((children: DataFrame[] | undefined) => children?.map(prepare)) }
+              ? { values: field.values.map((children: DataFrame[] | undefined) => children?.map(prepareChild)) }
               : {}),
             ...(ambiguous
               ? { config: { ...field.config, custom: { ...field.config.custom, filterable: false } } }
@@ -121,16 +137,13 @@ export function TableNG(props: TableNGProps) {
         fields: frame.fields.map((field, index) => ({
           ...field,
           ...(field.type === FieldType.nestedFrames
-            ? { values: field.values.map((children: DataFrame[] | undefined) => children?.map(prepare)) }
+            ? { values: field.values.map((children: DataFrame[] | undefined) => children?.map(prepareChild)) }
             : {}),
           config: {
             ...field.config,
             custom: {
               ...field.config.custom,
-              filterable:
-                !duplicateNames.has(names[index]) &&
-                !duplicateIdentities.has(identities[index]) &&
-                (field.config.custom?.filterable ?? true),
+              filterable: !unfilterable(index) && (field.config.custom?.filterable ?? true),
               sortable:
                 !duplicateNames.has(names[index]) &&
                 !duplicateIdentities.has(identities[index]) &&
@@ -148,6 +161,8 @@ export function TableNG(props: TableNGProps) {
           name: frame.name,
           refId: frame.refId,
           meta: frame.meta,
+          nested,
+          names,
           prepared,
         });
       }

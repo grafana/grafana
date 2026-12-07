@@ -8,8 +8,10 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/grafana/dskit/services"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -162,7 +164,11 @@ func TestCloudLoaderSingleTenantDiscoveryFailure(t *testing.T) {
 	fail = false
 	body = `{"groups":[]}`
 	pollDiscovery(t, st)
-	backends, err = loader.Load(context.Background())
+	backends, err = loader.Load(t.Context())
+	require.NoError(t, err)
+	require.Len(t, backends, 2, "an empty result is held until a second poll agrees")
+	pollDiscovery(t, st)
+	backends, err = loader.Load(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, backends)
 	fail = true
@@ -214,9 +220,10 @@ func TestCloudLoaderReportsShadowedGroupsAndSourceStatus(t *testing.T) {
 	require.Equal(t, uint64(1), statuses[1].Failures)
 }
 
-// The router isn't ready until every source has polled once: a source that
-// hasn't has an empty snapshot that is not an error, and serving it would
-// leave its groups out of discovery. A failed first poll ends the wait too.
+// The router isn't ready until every source has polled successfully once: a
+// source that hasn't has an empty snapshot that is not an error, and serving it
+// would leave its groups out of discovery. A failed first poll keeps the wait
+// open until the first-poll grace has passed.
 func TestCloudLoaderWaitsForEverySourcesFirstPoll(t *testing.T) {
 	polled := testAggregateTarget("polled")
 	storeBackends(&polled.polledSource, priorityBackend("polled.ext.grafana.app", "polled"))
@@ -234,7 +241,61 @@ func TestCloudLoaderWaitsForEverySourcesFirstPoll(t *testing.T) {
 	require.True(t, slow.status.recordFailure(), "the first failed attempt is reported")
 	require.False(t, slow.status.recordFailure())
 	err = router.reconcile(t.Context())
-	require.NoError(t, err)
+	require.ErrorIs(t, err, errFirstPollPending, "a failed first poll does not end the wait")
+
+	startedAt := time.Now().Add(-2 * firstPollGrace)
+	loader.startedAt.Store(&startedAt)
+	err = router.reconcile(t.Context())
+	require.NoError(t, err, "the wait is bounded by the grace period")
 	require.NoError(t, router.Ready(t.Context()))
 	require.Contains(t, router.served, "polled.ext.grafana.app")
+}
+
+// The single-tenant fallback is overridden by every other source, so a failed
+// first poll of it ends its wait even inside the grace period.
+func TestCloudLoaderDoesNotWaitForFailedFallbackFirstPoll(t *testing.T) {
+	st := newTestSingleTenantFallback(t)
+	loader, err := newCloudLoader([]*aggregateTarget{priorityAggregate(priorityBackend("a.ext.grafana.app", "a"))}, nil, st)
+	require.NoError(t, err)
+
+	_, err = loader.Load(t.Context())
+	require.ErrorIs(t, err, errFirstPollPending)
+
+	st.status.recordFailure()
+	backends, err := loader.Load(t.Context())
+	require.NoError(t, err)
+	require.NotEmpty(t, backends)
+}
+
+func TestCloudLoaderGraceStartsWhenPollingStarts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		healthy, _ := newShrinkSource(shrinkBackends(1))
+		down, fetcher := newShrinkSource(nil)
+		fetcher.err = errors.New("source unavailable")
+		for _, source := range []*polledSource{healthy, down} {
+			source.cooldown = newCooldown(time.Hour, time.Hour, time.Hour)
+		}
+		loader, err := newCloudLoader(nil, nil, nil)
+		require.NoError(t, err)
+		loader.sources = []*polledSource{healthy, down}
+
+		// Building the rest of the server must not consume the polling grace.
+		synctest.Sleep(2 * firstPollGrace)
+		_, err = loader.Load(t.Context())
+		require.ErrorIs(t, err, errFirstPollPending)
+		require.NoError(t, services.StartAndAwaitRunning(t.Context(), loader))
+		defer func() {
+			require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), loader))
+		}()
+		synctest.Wait()
+		require.Equal(t, uint64(1), down.status.failures.Load())
+
+		synctest.Sleep(firstPollGrace - time.Second)
+		_, err = loader.Load(t.Context())
+		require.ErrorIs(t, err, errFirstPollPending)
+		synctest.Sleep(time.Second)
+		backends, err := loader.Load(t.Context())
+		require.NoError(t, err)
+		require.Len(t, backends, 1)
+	})
 }
