@@ -814,13 +814,11 @@ export const includeAdditionalLogs = (
                 );
               }
             }),
-            rxjsMap(
-              ({ delta }): IncludeAdditionalLogsResult => ({
-                status: 'success',
-                addedUniqueLogs: delta,
-                totalUniqueLogs: previousCount + delta,
-              })
-            )
+            rxjsMap(({ delta }): IncludeAdditionalLogsResult => ({
+              status: 'success',
+              addedUniqueLogs: delta,
+              totalUniqueLogs: previousCount + delta,
+            }))
           );
         })
       );
