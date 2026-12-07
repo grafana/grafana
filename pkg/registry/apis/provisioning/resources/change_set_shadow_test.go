@@ -348,6 +348,20 @@ func TestChangeSetShadow_Errors(t *testing.T) {
 		})
 	})
 
+	t.Run("an evaluation that the request stops records no duration, even when it ends without an error", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			tt := newShadowTest(t, true)
+			tt.client.delay = time.Second
+			failure := errors.New("unavailable")
+			require.Same(t, failure, checkCreateFolder(callerContext(t), tt.shadow(time.Minute).Authorizer(folderAuthorizer{err: failure})))
+			// The evaluation ignores the cancellation and ends a second later.
+			time.Sleep(2 * time.Second)
+			synctest.Wait()
+			count, _ := durations(t, tt.metrics, ChangeSetCreateFolder)
+			require.Zero(t, count)
+		})
+	})
+
 	t.Run("a panic is counted", func(t *testing.T) {
 		tt := newShadowTest(t, true)
 		authorizer := NewChangeSetShadow(authz.NewAuthorizer(tt.client, nil), panickingSource{}, tt.metrics, time.Second).Authorizer(folderAuthorizer{})

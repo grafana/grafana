@@ -160,7 +160,9 @@ func (s *ChangeSetShadow) start(ctx context.Context, req changeSetRequest) conte
 	duration := s.metrics.duration
 	go func() {
 		allowed, reasons, err := s.decide(running, req)
-		if err == nil || !errors.Is(running.Err(), context.Canceled) {
+		// The request stopped the evaluation when its context is canceled; a
+		// result that comes after that, error or not, is not a duration sample.
+		if !errors.Is(running.Err(), context.Canceled) {
 			duration.WithLabelValues(string(req.operation)).Observe(time.Since(started).Seconds())
 		}
 		// A result that comes after the deadline is a timeout, even when a
