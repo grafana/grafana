@@ -244,26 +244,35 @@ describe('SuggestedDashboardsList', () => {
     });
   });
 
-  it('opens the Assistant on a community dashboard only once the dashboard opens', async () => {
-    setTestFlags({ suggestedDashboardsAssistantButton: true });
-    mockFetchCommunityDashboards.mockResolvedValue({ page: 1, pages: 1, items: [communityDashboard1] });
-    const { user } = await setup({ communityDashboards: [communityDashboard1] });
-    await waitFor(() => expect(screen.getByText('Community Dashboard 1')).toBeInTheDocument());
+  describe('Customize with Assistant', () => {
+    beforeEach(() => setTestFlags({ suggestedDashboardsAssistantButton: true }));
 
-    await user.click(screen.getByRole('button', { name: 'Customize with Assistant: Community Dashboard 1' }));
+    afterEach(async () => {
+      await act(async () => {
+        setTestFlags({});
+      });
+    });
 
-    await waitFor(() => expect(onUseCommunityDashboard).toHaveBeenCalled());
-    const { assistantSource, onTemplateOpened } = jest.mocked(onUseCommunityDashboard).mock.calls[0][0];
-    expect(assistantSource).toBe('assistant_button');
-    // Fetching the dashboard and mapping its data sources come first; a failed fetch or a cancelled mapping never
-    // gets here.
-    expect(openAssistant).not.toHaveBeenCalled();
+    it('opens the Assistant on a community dashboard only once the dashboard opens', async () => {
+      mockFetchCommunityDashboards.mockResolvedValue({ page: 1, pages: 1, items: [communityDashboard1] });
+      const { user } = await setup({ communityDashboards: [communityDashboard1] });
+      await waitFor(() => expect(screen.getByText('Community Dashboard 1')).toBeInTheDocument());
 
-    onTemplateOpened?.();
+      await user.click(screen.getByRole('button', { name: 'Customize with Assistant: Community Dashboard 1' }));
 
-    expect(openAssistant).toHaveBeenCalledWith(
-      expect.objectContaining({ origin: 'dashboard-library/use-dashboard', mode: 'dashboarding', autoSend: true })
-    );
+      await waitFor(() => expect(onUseCommunityDashboard).toHaveBeenCalled());
+      const { assistantSource, onTemplateOpened } = jest.mocked(onUseCommunityDashboard).mock.calls[0][0];
+      expect(assistantSource).toBe('assistant_button');
+      // Fetching the dashboard and mapping its data sources come first; a failed fetch or a cancelled mapping never
+      // gets here.
+      expect(openAssistant).not.toHaveBeenCalled();
+
+      onTemplateOpened?.();
+
+      expect(openAssistant).toHaveBeenCalledWith(
+        expect.objectContaining({ origin: 'dashboard-library/use-dashboard', mode: 'dashboarding', autoSend: true })
+      );
+    });
   });
 
   it('should show description text', async () => {
