@@ -46,21 +46,32 @@ func (r TenantStorageResolver) Resolve(ctx context.Context, gr schema.GroupResou
 		migrated, err = (tenantMigrationLog{sess, helper}).hasSuccessfulMigration(id)
 		return err
 	})
-	if err != nil {
-		return nil, 0, fmt.Errorf("check tenant migration status for %s: %w", gr, err)
-	}
-	if migrated {
-		return helper, contract.StorageModeUnified, nil
-	}
-	mode, err := r.ConfiguredMode(ctx, gr)
+	// ConfiguredMode may call a remote service; release the SQL session first.
+	mode, err := modeAfterMigrationLookup(gr, migrated, err, func() (contract.StorageMode, error) {
+		return r.ConfiguredMode(ctx, gr)
+	})
 	if err != nil {
 		return nil, 0, err
 	}
+	return helper, mode, nil
+}
+
+func modeAfterMigrationLookup(gr schema.GroupResource, migrated bool, lookupErr error, configured func() (contract.StorageMode, error)) (contract.StorageMode, error) {
+	if lookupErr != nil {
+		return 0, fmt.Errorf("check tenant migration status for %s: %w", gr, lookupErr)
+	}
+	if migrated {
+		return contract.StorageModeUnified, nil
+	}
+	mode, err := configured()
+	if err != nil {
+		return 0, err
+	}
 	switch mode {
 	case contract.StorageModeLegacy, contract.StorageModeDualWrite, contract.StorageModeUnified:
-		return helper, mode, nil
+		return mode, nil
 	default:
-		return nil, 0, fmt.Errorf("invalid configured storage mode %d for %s", mode, gr)
+		return 0, fmt.Errorf("invalid configured storage mode %d for %s", mode, gr)
 	}
 }
 
