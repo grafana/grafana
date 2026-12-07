@@ -924,7 +924,7 @@ To unlock a rule, you need the following:
 
 - **Permission to update the rule:** The same permissions as any other update of the rule.
 - **Permission to change the provisioning status:** One of `alert.provisioning.provenance:write`, `alert.provisioning:write`, or `alert.rules.provisioning:write`. Without it, the request returns `403 Forbidden`.
-- **A rule provisioned through an API:** You can unlock rules managed by the provisioning HTTP API, Terraform, kubectl, or Prometheus rule import. Rules provisioned from files or a Git repository return `409 Conflict`, because the files remain their source of truth. Change those rules at the source instead.
+- **A rule provisioned through an API:** You can unlock rules managed by the provisioning HTTP API, Terraform, `kubectl`, or Prometheus rule import. Rules provisioned from files or a Git repository return `409 Conflict`, because the files remain their source of truth. Change those rules at the source instead.
 
 ### How updates change provenance
 
