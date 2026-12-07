@@ -68,6 +68,8 @@ func notebookActorKind(actor string) string {
 		switch kind {
 		case authlib.TypeUser:
 			return "user"
+		case authlib.TypeAccessPolicy:
+			return "access_policy"
 		case authlib.TypeServiceAccount:
 			return "service_account"
 		}

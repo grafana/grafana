@@ -52,7 +52,8 @@ func TestNotebookRevisionReplay(t *testing.T) {
 }
 
 func TestNotebookActorKind(t *testing.T) {
-	for _, actor := range []string{"", "user:", "strange:123", "access-policy:123"} {
+	require.Equal(t, "access_policy", notebookActorKind("access-policy:123"))
+	for _, actor := range []string{"", "user:", "strange:123"} {
 		require.Equal(t, "other", notebookActorKind(actor))
 	}
 }
