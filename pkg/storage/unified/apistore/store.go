@@ -545,7 +545,7 @@ func (s *Storage) Watch(ctx context.Context, key string, opts storage.ListOption
 
 	req, predicate, err := toListRequest(k, opts, s.opts.FieldSelectorsAfterDecode)
 	if err != nil {
-		return watch.NewEmptyWatch(), nil
+		return nil, err
 	}
 	if err := s.restrictSharedList(req); err != nil {
 		return nil, err

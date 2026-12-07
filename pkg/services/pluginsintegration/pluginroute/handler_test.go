@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	claims "github.com/grafana/authlib/types"
 	"github.com/prometheus/client_golang/prometheus"
@@ -477,6 +478,24 @@ func TestHandlerTrashListFieldSelectors(t *testing.T) {
 		res = get(t, handler, root+"?"+trash+"&fieldSelector="+url.QueryEscape(selector))
 		require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
 	}
+
+	t.Run("watch rejects a custom field selector", func(t *testing.T) {
+		server := httptest.NewServer(handler)
+		t.Cleanup(server.Close)
+		client := server.Client()
+		client.Timeout = 5 * time.Second
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
+			server.URL+root+"?"+trash+"&watch=true&fieldSelector="+url.QueryEscape("spec.testField=other"), nil)
+		require.NoError(t, err)
+		res, err := client.Do(req)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = res.Body.Close() })
+		require.Equal(t, http.StatusBadRequest, res.StatusCode)
+
+		var status metav1.Status
+		require.NoError(t, json.NewDecoder(res.Body).Decode(&status))
+		require.Contains(t, status.Message, "field selector spec.testField is not supported for trash requests")
+	})
 
 	for _, tc := range []struct {
 		selector string
