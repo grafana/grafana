@@ -1,4 +1,11 @@
-import { contrastingOverlay, darkenColor, emphasizeColor, intensifyColor, lightenColor } from './cssColor';
+import {
+  contrastingOverlay,
+  darkenColor,
+  emphasizeColor,
+  intensifyColor,
+  lightenColor,
+  readableTextColor,
+} from './cssColor';
 
 type Channels = { l: number; c: number };
 
@@ -187,6 +194,34 @@ describe('cssColor', () => {
     it('darkens a color at or below lightness 0.7937', () => {
       expectChannels(compute(intensifyColor, darkGray, 0.5), { l: 0.395, c: 0 });
       expectChannels(compute(intensifyColor, orange, 0.25), { l: 0.45, c: 0.15 });
+    });
+  });
+
+  describe('readableTextColor', () => {
+    // Splits `oklch(from <color> calc(…) 0 0)` into its color and its lightness expression.
+    const parseText = (css: string) => {
+      const match = css.match(/^oklch\(from (.+) (calc\(.+\)) 0 0\)$/);
+      expect(match).not.toBeNull();
+      const [, color, lightness] = match ?? [];
+      return { color, lightness };
+    };
+
+    it('builds the text color from the input color, with no chroma and no alpha', () => {
+      expect(parseText(readableTextColor('rgb(61 113 217)')).color).toBe('rgb(61 113 217)');
+    });
+
+    // A gray at lightness 0.5646 has relative luminance 0.18, where black and white text contrast equally.
+    it('is black on a color lighter than 0.5646, such as a mid-tone blue that the overlay counts as dark', () => {
+      const { lightness } = parseText(readableTextColor('#6e9fff'));
+      expect(evaluateExpression(lightness, { l: 0.57, c: 0 })).toBe(0);
+      expect(evaluateExpression(lightness, { l: 0.72, c: 0.15 })).toBe(0);
+      expect(evaluateExpression(lightness, { l: 1, c: 0 })).toBe(0);
+    });
+
+    it('is white on a color at or below lightness 0.5646', () => {
+      const { lightness } = parseText(readableTextColor('#1f62e0'));
+      expect(evaluateExpression(lightness, { l: 0.56, c: 0 })).toBe(1);
+      expect(evaluateExpression(lightness, { l: 0, c: 0 })).toBe(1);
     });
   });
 

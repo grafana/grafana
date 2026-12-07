@@ -39,6 +39,14 @@ export const intensifyColor = (color: string, coefficient: number) => {
 export const contrastingOverlay = (color: string, alpha: number) =>
   `oklch(from ${color} calc(1 - ${isGreaterThan('l', LIGHT_THRESHOLD)}) 0 0 / ${alpha})`;
 
+// The OKLCH lightness of a gray whose relative luminance is 0.18, the cube root of 0.18. Black and white text have the
+// same contrast on that gray, so above it black text contrasts more, and below it white text does.
+const READABLE_THRESHOLD = 0.5646;
+
+/** Black or white, whichever text color contrasts more with the color as a background. */
+export const readableTextColor = (color: string) =>
+  `oklch(from ${color} calc(1 - ${isGreaterThan('l', READABLE_THRESHOLD)}) 0 0)`;
+
 /** Darkens a light color and lightens any other color, by the coefficient. */
 export const emphasizeColor = (color: string, coefficient: number) => {
   const isLight = isGreaterThan('l', LIGHT_THRESHOLD);
