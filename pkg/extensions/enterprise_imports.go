@@ -282,6 +282,7 @@ import (
 	_ "github.com/grafana/grafana/pkg/registry/apis/datasource/converter"
 	_ "github.com/grafana/grafana/pkg/registry/apis/datasource/migrator"
 	_ "github.com/grafana/grafana/pkg/registry/apis/folders"
+	_ "github.com/grafana/grafana/pkg/registry/apis/folders/foldercontroller"
 	_ "github.com/grafana/grafana/pkg/registry/apis/iam"
 	_ "github.com/grafana/grafana/pkg/registry/apis/iam/authorizer"
 	_ "github.com/grafana/grafana/pkg/registry/apis/iam/common"
