@@ -11,8 +11,10 @@ import (
 
 	authnlib "github.com/grafana/authlib/authn"
 	claims "github.com/grafana/authlib/types"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -126,14 +128,17 @@ func (s *VectorStoreServer) countRows(rpc, group, resource string, n int64) {
 }
 
 // writeStatusError maps a downstream failure to its gRPC status: the
-// caller's dead context wins (Canceled/DeadlineExceeded), anything else is
-// Internal. Mirrors the VectorSearch convention.
+// caller's dead context wins (Canceled/DeadlineExceeded), transient failures
+// stay retryable, anything else is Internal. Mirrors the VectorSearch convention.
 func writeStatusError(ctx context.Context, err error, msg string) error {
 	switch ctx.Err() {
 	case context.Canceled:
 		return status.Error(codes.Canceled, msg)
 	case context.DeadlineExceeded:
 		return status.Error(codes.DeadlineExceeded, msg)
+	}
+	if retryErr := retryableEmbedError(err, msg); retryErr != nil {
+		return retryErr
 	}
 	// A downstream error that already carries an explicitly retryable gRPC
 	// code (e.g. the embedding provider's quota pressure or transient
@@ -144,6 +149,26 @@ func writeStatusError(ctx context.Context, err error, msg string) error {
 		}
 	}
 	return status.Error(codes.Internal, msg)
+}
+
+// retryableEmbedError gives a transient embedding-provider failure a retryable
+// code and the provider's delay hint so clients can back off; nil otherwise.
+func retryableEmbedError(err error, msg string) error {
+	var retryErr *embedder.RetryableError
+	if !errors.As(err, &retryErr) {
+		return nil
+	}
+	code := codes.Unavailable
+	if retryErr.Throttled {
+		code = codes.ResourceExhausted
+	}
+	st := status.New(code, msg)
+	if retryErr.RetryAfter > 0 {
+		if withDelay, detailErr := st.WithDetails(&errdetails.RetryInfo{RetryDelay: durationpb.New(retryErr.RetryAfter)}); detailErr == nil {
+			st = withDelay
+		}
+	}
+	return st.Err()
 }
 
 // writeTarget keeps caller identity separate from the namespace used for storage.

@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -827,6 +829,64 @@ func TestWriteStatusError_NilErrorIsInternal(t *testing.T) {
 	err := writeStatusError(t.Context(), nil, "boom")
 	require.Error(t, err)
 	assert.Equal(t, codes.Internal, status.Code(err))
+}
+
+func TestWriteStatusError_RetryableEmbedError(t *testing.T) {
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	expired, cancelExpired := context.WithTimeout(t.Context(), 0)
+	defer cancelExpired()
+	throttled := fmt.Errorf("embed batch: %w", &embedder.RetryableError{Err: errors.New("provider throttled"), RetryAfter: 2 * time.Second, Throttled: true})
+	for _, tt := range []struct {
+		name      string
+		ctx       context.Context
+		err       error
+		wantCode  codes.Code
+		wantDelay time.Duration
+	}{
+		{name: "throttled", ctx: t.Context(), err: throttled, wantCode: codes.ResourceExhausted, wantDelay: 2 * time.Second},
+		{name: "throttled without hint", ctx: t.Context(), err: &embedder.RetryableError{Err: errors.New("quota"), Throttled: true}, wantCode: codes.ResourceExhausted},
+		{name: "transient", ctx: t.Context(), err: &embedder.RetryableError{Err: errors.New("provider unavailable")}, wantCode: codes.Unavailable},
+		{name: "transient with hint", ctx: t.Context(), err: &embedder.RetryableError{Err: errors.New("provider unavailable"), RetryAfter: time.Second}, wantCode: codes.Unavailable, wantDelay: time.Second},
+		{name: "other", ctx: t.Context(), err: errors.New("provider rejected input"), wantCode: codes.Internal},
+		{name: "nil", ctx: t.Context(), wantCode: codes.Internal},
+		{name: "canceled wins", ctx: canceled, err: throttled, wantCode: codes.Canceled},
+		{name: "deadline wins", ctx: expired, err: throttled, wantCode: codes.DeadlineExceeded},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			st := status.Convert(writeStatusError(tt.ctx, tt.err, "embed batch"))
+			assert.Equal(t, tt.wantCode, st.Code())
+			assert.Equal(t, "embed batch", st.Message(), "provider text must not reach the client")
+			assertRetryDelay(t, st, tt.wantDelay)
+		})
+	}
+}
+
+func TestVectorStore_UpsertThrottledEmbedIsResourceExhausted(t *testing.T) {
+	store := &fakeWriteStore{}
+	s := NewVectorStoreServer(nil, newTestEmbedder(&fakeTextEmbedder{
+		dim: 4, wantErr: fmt.Errorf("bedrock: invoke: %w", &embedder.RetryableError{Err: errors.New("throttled"), RetryAfter: time.Minute, Throttled: true}),
+	}), []string{"g/r"}, nil, nil, nil)
+	s.store = store
+
+	_, err := s.Upsert(vsAuthedCtx(), validUpsertReq())
+	st := status.Convert(err)
+	assert.Equal(t, codes.ResourceExhausted, st.Code())
+	assertRetryDelay(t, st, time.Minute)
+	assert.Empty(t, store.upserts)
+}
+
+// assertRetryDelay checks the status's RetryInfo; zero means none is attached.
+func assertRetryDelay(t *testing.T, st *status.Status, want time.Duration) {
+	t.Helper()
+	if want == 0 {
+		assert.Empty(t, st.Details())
+		return
+	}
+	require.Len(t, st.Details(), 1)
+	info, ok := st.Details()[0].(*errdetails.RetryInfo)
+	require.True(t, ok, "detail is %T", st.Details()[0])
+	assert.Equal(t, want, info.GetRetryDelay().AsDuration())
 }
 
 func TestVectorStore_InternalCollectionMismatchIsNotFound(t *testing.T) {
