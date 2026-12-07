@@ -101,13 +101,13 @@ func (w *Writer) ReplaceGroups(ctx context.Context, orgID int64, groups []*model
 		}
 	}
 	for _, g := range groups {
-		if err := w.shrink(ctx, c, orgID, g); err != nil {
+		if err := w.trimSequenceWithRetry(ctx, c, orgID, g); err != nil {
 			return fmt.Errorf("remove dropped rules from the rule sequence of group %q: %w", g.Title, err)
 		}
 		if err := w.writeRules(ctx, c, orgID, g, manager, message); err != nil {
 			return err
 		}
-		if err := w.upsert(ctx, c, orgID, g, models.ManagerPropertiesToProvenance(manager)); err != nil {
+		if err := w.reconcileSequenceWithRetry(ctx, c, orgID, g, models.ManagerPropertiesToProvenance(manager)); err != nil {
 			return fmt.Errorf("write the rule sequence of group %q: %w", g.Title, err)
 		}
 	}
