@@ -1,5 +1,7 @@
 import { type DataFrame, FieldType } from '@grafana/data';
 
+import { ManagerKind } from '../../apiserver/types';
+
 import { type DashboardQueryResult } from './types';
 import {
   appendFrame,
@@ -150,6 +152,28 @@ describe('queryResultToViewItem', () => {
     const viewItem = queryResultToViewItem(makeQueryResult());
 
     expect(viewItem.description).toBeUndefined();
+  });
+
+  it.each([true, false])('carries the manager with allowEdits %s through to the view item', (allowEdits) => {
+    const viewItem = queryResultToViewItem(
+      makeQueryResult({ managedBy: { kind: ManagerKind.Plugin, id: 'my-app', allowEdits } })
+    );
+
+    expect(viewItem).toMatchObject({
+      managedBy: ManagerKind.Plugin,
+      managerId: 'my-app',
+      managerAllowsEdits: allowEdits,
+    });
+  });
+
+  it.each([
+    { name: 'the hit does not return allowEdits', managedBy: { kind: ManagerKind.Plugin, id: 'my-app' } },
+    { name: 'the manager is only a kind', managedBy: ManagerKind.Plugin },
+  ])('leaves managerAllowsEdits undefined when $name', ({ managedBy }) => {
+    const viewItem = queryResultToViewItem(makeQueryResult({ managedBy }));
+
+    expect(viewItem.managedBy).toBe(ManagerKind.Plugin);
+    expect(viewItem.managerAllowsEdits).toBeUndefined();
   });
 });
 

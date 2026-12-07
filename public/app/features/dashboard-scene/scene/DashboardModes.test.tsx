@@ -1079,7 +1079,7 @@ describe('mode instrumentation', () => {
       mockSaveDashboard.mockResolvedValue({
         data: { uid: 'modes-test', version: 2, url: '/d/modes-test', slug: 'modes-test' },
       });
-      const { result } = renderHook(() => useSaveDashboard(copy), { wrapper: TestProvider });
+      const { result } = renderHook(() => useSaveDashboard(), { wrapper: TestProvider });
       await act(async () => {
         await result.current.onSaveDashboard(dashboard, { saveAsCopy: copy });
       });

@@ -30,7 +30,6 @@ policy:
             - Workflow .github/workflows/pr-bundle-size.yml succeeded or skipped
             - Workflow .github/workflows/pr-check-conventional-commits-title.yml succeeded or skipped
             - Workflow .github/workflows/pr-checks.yml succeeded or skipped
-            - Workflow .github/workflows/pr-commands.yml succeeded or skipped
             - Workflow .github/workflows/pr-e2e-tests.yml succeeded or skipped
             - Workflow .github/workflows/pr-endpoint-feature-toggle.yml succeeded or skipped
             - Workflow .github/workflows/pr-frontend-unit-tests.yml succeeded or skipped
@@ -462,19 +461,6 @@ approval_rules:
             - success
           workflows:
             - .github/workflows/pr-checks.yml
-  - name: Workflow .github/workflows/pr-commands.yml succeeded or skipped
-    if:
-      file_not_deleted:
-        paths:
-          - ^\.github\/workflows\/pr-commands\.yml$
-    requires:
-      conditions:
-        has_workflow_result:
-          conclusions:
-            - skipped
-            - success
-          workflows:
-            - .github/workflows/pr-commands.yml
   - name: Workflow .github/workflows/pr-e2e-tests.yml succeeded or skipped
     if:
       file_not_deleted:
@@ -627,10 +613,17 @@ approval_rules:
           - ^(?:(?:[^/]*(?:/|$))*)go\.mod$
           - ^(?:(?:[^/]*(?:/|$))*)go\.sum$
           - ^apps\/(?:(?:[^/]*(?:/|$))*)$
+          - ^conf\/defaults\.ini$
+          - ^pkg\/api\/accesscontrol\.go$
+          - ^pkg\/api\/annotations(?:[^/]*)\.go$
+          - ^pkg\/api\/api\.go$
+          - ^pkg\/api\/dtos\/annotations\.go$
           - ^pkg\/api\/folder(?:[^/]*)\.go$
+          - ^pkg\/api\/http_server\.go$
           - ^pkg\/apimachinery\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/apiserver\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/apis\/(?:(?:[^/]*(?:/|$))*)$
+          - ^pkg\/components\/simplejson\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/registry\/apis\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/registry\/apps\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/services\/accesscontrol\/(?:[^/]*)\.go$
@@ -641,10 +634,14 @@ approval_rules:
           - ^pkg\/services\/accesscontrol\/permreg\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/services\/accesscontrol\/resourcepermissions\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/services\/apiserver\/(?:(?:[^/]*(?:/|$))*)$
+          - ^pkg\/services\/annotations\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/services\/authz\/rbac\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/services\/dashboards\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/services\/folder\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/services\/sqlstore\/migrations\/(?:(?:[^/]*(?:/|$))*)$
+          - ^pkg\/services\/tag\/(?:(?:[^/]*(?:/|$))*)$
+          - ^pkg\/setting\/setting\.go$
+          - ^pkg\/setting\/setting_annotations\.go$
           - ^pkg\/storage\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/tests\/apis\/helper\.go$
           - ^pkg\/tests\/compat\/(?:(?:[^/]*(?:/|$))*)$

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,6 @@ import (
 	"gopkg.in/ini.v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/util/sets"
 
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
@@ -138,7 +138,9 @@ func TestClientsServeManifestKindsFromTheAggregatedServer(t *testing.T) {
 	clients, err := factory.Clients(t.Context(), "default")
 	require.NoError(t, err)
 	widget := schema.GroupVersionKind{Group: stubRouterGroup, Version: "v1", Kind: "Widget"}
-	require.Contains(t, clients.SupportedResources(), resources.SupportedResource{GroupKind: widget.GroupKind(), Capabilities: sets.New(resources.CapabilityFolder)})
+	require.True(t, slices.ContainsFunc(clients.SupportedResources(), func(supported resources.SupportedResource) bool {
+		return supported.GroupKind == widget.GroupKind() && supported.IsFolderScoped()
+	}), "the manifest registers Widget as folder-scoped")
 
 	client, _, err := clients.ForKind(t.Context(), widget)
 	require.NoError(t, err)
@@ -176,6 +178,54 @@ func TestClientsRequireTheAggregatedServerWithTheRouterClientSetting(t *testing.
 
 	_, err := cfg.ResourceClients()
 	require.ErrorContains(t, err, "aggregated_server_url is required")
+}
+
+func TestClientsRequireTheDashboardAndFolderServersWithoutTheRouterClientSetting(t *testing.T) {
+	for _, key := range []string{"dashboards_server_url", "folders_server_url"} {
+		t.Run(key, func(t *testing.T) {
+			cfg := newClientsConfig(t, newStubSigner(t).URL, nil)
+			cfg.Cfg.Raw.Section("operator").DeleteKey(key)
+
+			_, err := cfg.ResourceClients()
+			require.ErrorContains(t, err, key+" is required")
+
+			cfg = newClientsConfig(t, newStubSigner(t).URL, map[string]string{"aggregated_server_url": "https://router.invalid"})
+			cfg.Cfg.Raw.Section("operator").DeleteKey(key)
+			cfg.Cfg.ProvisioningRouterClient = true
+
+			_, err = cfg.ResourceClients()
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestProvisioningClientServerURL(t *testing.T) {
+	repositories := "/apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories"
+	list := `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"RepositoryList","items":[]}`
+
+	for name, routerClient := range map[string]bool{"provisioning server without the router client setting": false, "router with the router client setting": true} {
+		t.Run(name, func(t *testing.T) {
+			provisioningServer := routertest.NewServer(t, map[string]string{repositories: list})
+			router := routertest.NewServer(t, map[string]string{repositories: list})
+			cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{
+				"provisioning_server_url": provisioningServer.URL,
+				"aggregated_server_url":   router.URL,
+			})
+			cfg.Cfg.ProvisioningRouterClient = routerClient
+
+			client, err := cfg.ProvisioningClient()
+			require.NoError(t, err)
+			_, err = client.ProvisioningV0alpha1().Repositories("default").List(t.Context(), metav1.ListOptions{})
+			require.NoError(t, err)
+
+			want, other := provisioningServer, router
+			if routerClient {
+				want, other = router, provisioningServer
+			}
+			require.Equal(t, "Bearer token-for-"+apisprovisioning.GROUP, want.AccessToken(repositories))
+			require.Empty(t, other.AccessToken(repositories))
+		})
+	}
 }
 
 // Production has no aggregated server yet, so the operators must run with the configured

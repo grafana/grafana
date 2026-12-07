@@ -131,7 +131,7 @@ func TestCoreProvider_loadPlugins(t *testing.T) {
 			t.Skipf("Grafana root not found at %s, skipping integration test: %v", staticRootPath, err)
 		}
 
-		require.NoError(t, os.Chdir(grafanaRoot))
+		t.Chdir(grafanaRoot)
 
 		provider := NewCoreProviderWithTTL(&logging.NoOpLogger{}, staticRootPath, false, defaultCoreTTL)
 		err = provider.loadPlugins(ctx)
@@ -145,10 +145,10 @@ func TestCoreProvider_loadPlugins(t *testing.T) {
 		tempDir := t.TempDir()
 		staticRootPath := filepath.Join(tempDir, "public")
 		pluginDir := filepath.Join(staticRootPath, "app", "plugins", "datasource", "unique-sentinel-plugin-xk92")
-		require.NoError(t, os.MkdirAll(pluginDir, 0750))
+		require.NoError(t, os.MkdirAll(pluginDir, 0o750))
 
 		pluginJSON := `{"id":"unique-sentinel-plugin-xk92","name":"Sentinel","type":"datasource","info":{"version":"1.0.0"}}`
-		require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644))
+		require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644))
 
 		provider := NewCoreProviderWithTTL(&logging.NoOpLogger{}, staticRootPath, false, defaultCoreTTL)
 		err := provider.loadPlugins(ctx)
@@ -174,18 +174,12 @@ func TestCoreProvider_loadPlugins(t *testing.T) {
 	t.Run("returns no error when no plugins found", func(t *testing.T) {
 		tempDir := t.TempDir()
 		staticRootPath := filepath.Join(tempDir, "public")
-		require.NoError(t, os.MkdirAll(filepath.Join(staticRootPath, "app", "plugins"), 0750))
+		require.NoError(t, os.MkdirAll(filepath.Join(staticRootPath, "app", "plugins"), 0o750))
 
-		oldWd, err := os.Getwd()
-		require.NoError(t, err)
-		defer func() {
-			_ = os.Chdir(oldWd)
-		}()
-
-		require.NoError(t, os.Chdir(tempDir))
+		t.Chdir(tempDir)
 
 		provider := NewCoreProviderWithTTL(&logging.NoOpLogger{}, staticRootPath, false, defaultCoreTTL)
-		err = provider.loadPlugins(ctx)
+		err := provider.loadPlugins(ctx)
 		assert.NoError(t, err)
 	})
 
@@ -195,11 +189,11 @@ func TestCoreProvider_loadPlugins(t *testing.T) {
 		datasourcePath := filepath.Join(staticRootPath, "app", "plugins", "datasource")
 		panelPath := filepath.Join(staticRootPath, "app", "plugins", "panel")
 
-		require.NoError(t, os.MkdirAll(datasourcePath, 0750))
-		require.NoError(t, os.MkdirAll(panelPath, 0750))
+		require.NoError(t, os.MkdirAll(datasourcePath, 0o750))
+		require.NoError(t, os.MkdirAll(panelPath, 0o750))
 
 		pluginDir := filepath.Join(datasourcePath, "test-datasource")
-		require.NoError(t, os.MkdirAll(pluginDir, 0750))
+		require.NoError(t, os.MkdirAll(pluginDir, 0o750))
 
 		pluginJSON := `{
 			"id": "test-datasource",
@@ -211,18 +205,12 @@ func TestCoreProvider_loadPlugins(t *testing.T) {
 			}
 		}`
 
-		require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644))
+		require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644))
 
-		oldWd, err := os.Getwd()
-		require.NoError(t, err)
-		defer func() {
-			_ = os.Chdir(oldWd)
-		}()
-
-		require.NoError(t, os.Chdir(tempDir))
+		t.Chdir(tempDir)
 
 		provider := NewCoreProviderWithTTL(&logging.NoOpLogger{}, staticRootPath, false, defaultCoreTTL)
-		err = provider.loadPlugins(ctx)
+		err := provider.loadPlugins(ctx)
 
 		if err != nil {
 			require.NoError(t, err)

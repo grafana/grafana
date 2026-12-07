@@ -51,7 +51,8 @@ export function MegaMenuHeader({ handleDockedMenu, onClose }: Props) {
                 handleDockedMenu();
               }}
               tooltip={t('navigation.megamenu.close', 'Close menu')}
-              icon="web-section-alt"
+              icon="sidebar"
+              iconSize="xl"
             />
           </Stack>
         ) : (

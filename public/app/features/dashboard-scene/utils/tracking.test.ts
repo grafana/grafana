@@ -16,7 +16,7 @@ import nestedDashboard from '../serialization/testfiles/nested_dashboard.json';
 
 import { DashboardInteractions } from './interactions';
 import { getTestDashboardSceneFromSaveModel } from './test-utils';
-import { trackDashboardSceneCreatedOrSaved, trackDashboardSceneLoaded } from './tracking';
+import { trackDashboardSceneCopied, trackDashboardSceneCreatedOrSaved, trackDashboardSceneLoaded } from './tracking';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -221,6 +221,32 @@ describe('dashboard tracking', () => {
       await trackDashboardSceneCreatedOrSaved(true, scene, { name: 'n', url: 'u', diff_count: 0 });
 
       expect(CustomDashboardTemplateInteractions.dashboardSavedFromTemplate).not.toHaveBeenCalled();
+    });
+
+    it('fires for the draft the Assistant made of the template, saved from its page with the template params', async () => {
+      setTestFlags({ 'grafana.customDashboardTemplates': true, ...defaultFlags });
+      locationService.push('/d/new-uid?pendingChanges=chat-1&dashboardTemplateUid=tpl-42');
+      const scene = buildTestScene();
+      await trackDashboardSceneCreatedOrSaved(true, scene, { name: 'n', url: 'u', diff_count: 0 });
+
+      expect(CustomDashboardTemplateInteractions.dashboardSavedFromTemplate).toHaveBeenCalledWith({
+        dashboardUid: 'dashboard-test',
+        templateUid: 'tpl-42',
+      });
+    });
+
+    it('reads the page the save happened on, though the save moves the page right after', async () => {
+      setTestFlags({ 'grafana.customDashboardTemplates': true, ...defaultFlags });
+      locationService.push('/dashboard/template?dashboardTemplateUid=tpl-42');
+      const scene = buildTestScene();
+      const tracked = trackDashboardSceneCreatedOrSaved(true, scene, { name: 'n', url: 'u', diff_count: 0 });
+      locationService.push('/d/dashboard-test/saved');
+      await tracked;
+
+      expect(CustomDashboardTemplateInteractions.dashboardSavedFromTemplate).toHaveBeenCalledWith({
+        dashboardUid: 'dashboard-test',
+        templateUid: 'tpl-42',
+      });
     });
 
     it('does not fire when dashboardTemplateUid is missing from the URL', async () => {
@@ -490,14 +516,15 @@ describe('dashboard tracking', () => {
         expect(savedUsage()).toEqual([]);
       });
 
-      it('reports a copy saved with Save as, though its usage matches the original', async () => {
+      it('reports a copy saved with Save as, though its usage matches the original', () => {
         const scene = buildSceneWithTextPanels([{}], [minMapped]);
         trackDashboardSceneLoaded(scene, 42);
         // Saving a copy gives the scene the copy's uid before the save is tracked
         scene.setState({ uid: 'copy-uid' });
 
-        await save(scene);
+        trackDashboardSceneCopied(scene, { name: 'name', url: 'url', diff_count: 0 });
 
+        expect(reportInteraction).toHaveBeenCalledWith('grafana_dashboard_copied', expect.anything());
         expect(savedUsage()).toEqual([expect.objectContaining({ options: 'min:1', dashboard_uid: 'copy-uid' })]);
       });
     });
@@ -559,7 +586,7 @@ describe('dashboard tracking', () => {
   describe('text panel usage tracking', () => {
     const mermaidMarkdown = '# Diagram\n\n```mermaid\ngraph TD;\nA-->B;\n```';
 
-    testWithFlags({ 'grafana.newTextPanel': true, 'text.newFeatures': true, ...defaultFlags });
+    testWithFlags({ 'grafana.newTextPanel': true, ...defaultFlags });
 
     it('counts the features used by every text panel on the dashboard', () => {
       const scene = buildSceneWithTextPanels([
@@ -601,9 +628,8 @@ describe('dashboard tracking', () => {
     });
 
     it.each([
-      ['the v2 panel is off', { 'text.newFeatures': true }],
-      ['the new features are off', { 'grafana.newTextPanel': true }],
-      ['both flags are off', {}],
+      ['the v2 panel is off', { 'grafana.newTextPanel': false }],
+      ['the flag is unset', {}],
     ])('does not report when %s, since none of the features would render', (_, flags) => {
       setTestFlags(flags);
 
@@ -614,8 +640,8 @@ describe('dashboard tracking', () => {
   });
 
   describe('table panel usage tracking', () => {
-    it('counts every table panel when table.refreshNewFeatures is enabled', () => {
-      setTestFlags({ 'table.refreshNewFeatures': true, ...defaultFlags });
+    it('counts every table panel when table.refresh is enabled', () => {
+      setTestFlags({ 'table.refresh': true, ...defaultFlags });
 
       trackDashboardSceneLoaded(buildSceneWithTablePanels(2), 42);
 
@@ -627,15 +653,15 @@ describe('dashboard tracking', () => {
     });
 
     it('does not report for a dashboard without a table panel', () => {
-      setTestFlags({ 'table.refreshNewFeatures': true, ...defaultFlags });
+      setTestFlags({ 'table.refresh': true, ...defaultFlags });
 
       trackDashboardSceneLoaded(buildTestScene(), 42);
 
       expect(reportInteraction).not.toHaveBeenCalledWith('dashboards_table_panel_usage', expect.anything());
     });
 
-    it('does not report when table.refreshNewFeatures is disabled', () => {
-      setTestFlags({ 'table.refreshNewFeatures': false, ...defaultFlags });
+    it('does not report when table.refresh is disabled', () => {
+      setTestFlags({ 'table.refresh': false, ...defaultFlags });
 
       trackDashboardSceneLoaded(buildSceneWithTablePanels(2), 42);
 

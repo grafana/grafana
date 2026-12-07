@@ -21,8 +21,8 @@ Keep the flag experimental and disabled by default.
   `@grafana/data`, or another shared package, first copy the necessary implementation
   into this directory and modify the local copy. This is "clone and own": Stat v2
   owns the copy while existing consumers continue using the shared implementation.
-- Use the local BigValue and VizRepeater implementations. Do not route Stat v1 or
-  other consumers to these experimental copies.
+- Use the local VizRepeater implementation. Do not route Stat v1 or other
+  consumers to this experimental copy.
 - Continue importing unchanged shared primitives where appropriate. Copy only what
   needs to evolve independently, including its necessary helpers and relevant tests.
 - Do not change shared schemas, defaults, migrations, or panel options in a way that

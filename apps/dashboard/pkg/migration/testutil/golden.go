@@ -72,7 +72,7 @@ func (s *ChecksumStore) Save() error {
 	raw = append(raw, '\n')
 
 	//nolint:gosec
-	if err := os.WriteFile(s.path, raw, 0644); err != nil {
+	if err := os.WriteFile(s.path, raw, 0o644); err != nil {
 		return fmt.Errorf("writing checksums file: %w", err)
 	}
 
