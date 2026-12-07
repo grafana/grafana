@@ -1749,11 +1749,6 @@
       "count": 1
     }
   },
-  "public/app/features/dashboard-scene/panel-edit/PanelEditNext/QueryEditor/coauthoring/QueryCoauthoringViews.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
   "public/app/features/dashboard-scene/panel-edit/PanelEditNext/QueryEditor/coauthoring/useQueryCoauthoringGroup.ts": {
     "react-hooks/refs": {
       "count": 1
@@ -3397,9 +3392,6 @@
     }
   },
   "public/app/plugins/panel/canvas/editor/layer/TreeNavigationEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -3548,26 +3540,6 @@
     }
   },
   "public/app/plugins/panel/table/TableCellOptionEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
-  "public/app/plugins/panel/table/cells/BarGaugeCellOptionsEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/table/cells/ColorBackgroundCellOptionsEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/table/cells/ImageCellOptionsEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/table/cells/MarkdownCellOptionsEditor.tsx": {
     "react-hooks/immutability": {
       "count": 1
     }
