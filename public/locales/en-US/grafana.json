@@ -10250,6 +10250,10 @@
       "standard": "Standard",
       "standard_desc": "Arc gauge, threshold color, with sparkline"
     },
+    "quick-edits": {
+      "gauge": "Gauge",
+      "gauge-shape": "Shape"
+    },
     "suggestions": {
       "arc": "Gauge",
       "circular": "Circular gauge"
