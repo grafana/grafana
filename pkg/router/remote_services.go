@@ -256,7 +256,7 @@ func newRemoteServicesLoader(ctx context.Context, cfg *setting.Cfg, base RoutesL
 	if err != nil {
 		return nil, err
 	}
-	remote, err := newCloudLoader(targets, nil, nil)
+	remote, err := newCloudLoader(nil, targets, nil, nil)
 	if err != nil {
 		return nil, err
 	}

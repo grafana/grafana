@@ -221,6 +221,7 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
 | Cloud loader: settings, source priority | `cloud_router.go`, `cloud_settings.go` |
 | Aggregate targets (`router.aggregate.<name>`) | `aggregate_*.go` |
 | Dev targets (`router.dev.<name>`), served by the local plugin loader | `dev_targets.go` |
+| Plugin servers (`router.plugin_server.<name>`): plugin backends in their own images, discovered over gRPC | `plugin_servers.go` |
 | Managed plugins (`plugins_url`), core APIs (`core_url`, `[router.core.<name>]`) and bridge (`bridge_url`) | `plugin_manifests.go`, `plugin_manifests_ac.go` |
 | Local plugin loader, `PluginBackend` and plugin roles | `plugin.go`, `plugin_roles.go` |
 | Single-tenant (ST) fallback: serving (`st_fallback.go`), stack resolution (`st_stacks.go`), its discovery poll and backends (`st_poll.go`), its per-stack discovery cache, and the `dashboard.grafana.app` split | `st_*.go` |
@@ -230,8 +231,8 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
 
 Exactly one loader serves:
 
-1. **The cloud loader**, only in the standalone router, when any `[cloud_router]` source or
-   `[router.aggregate.<name>]` target is configured (see Settings). `pkg/server` builds it through
+1. **The cloud loader**, only in the standalone router, when any `[cloud_router]` source,
+   `[router.aggregate.<name>]` target or `[router.plugin_server.<name>]` is configured (see Settings). `pkg/server` builds it through
    the edition-specific `InitializeCloudRoutesLoader` Wire graph and `ProvideCloudRoutesLoader`.
    Grafana itself never polls the cloud sources.
 2. **Otherwise the local plugin loader** (`ProvideRoutesLoader`), when plugin sources are
@@ -269,14 +270,17 @@ earlier ones:
    plugins, without `plugins_group_patterns` filtering.
 6. **Managed plugins**, from `plugins_url`. These are `PluginBackend`s reached over gRPC, wrapped to
    authenticate `X-Access-Token`.
+7. **Plugin servers**, from each `[router.plugin_server.<name>]` section, in INI section order. They
+   serve only plugin groups, and outrank every other source, so a plugin that moves to its own
+   image keeps its `plugins_url` entry until the move is done.
 
 Entries from `plugins_url` must have an app plugin ID (with a hyphen and no dots), as local plugins
 must, since the tokens the router sends them name that ID as their audience. Entries from
 `core_url`, the `[router.core.<name>]` sections and `bridge_url` may have no ID; their tokens name their API group instead.
 
 Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
-`plugins:<pluginId>:<hash>`, `core:<pluginId>:<hash>`, `dev:<pluginId>:<hash>`, `p:<hash>` or
-`st:<hash>`.
+`plugins:<pluginId>:<hash>`, `core:<pluginId>:<hash>`, `dev:<pluginId>:<hash>`,
+`plugin-server:<name>:<pluginId>:<hash>`, `p:<hash>` or `st:<hash>`.
 
 ## Serving and discovery
 
@@ -591,10 +595,35 @@ target. In middleware mode their manifest roles are declared at startup, as loca
 a change to a manifest's roles needs a restart; a target whose roles fail is logged and still
 served. Like managed plugins, dev targets get no legacy app-access check.
 
+## Settings (`[router.plugin_server.<name>]`)
+
+Each `[router.plugin_server.<name>]` section is a plugin backend running from its own image, in the
+plugin SDK's server mode. The router needs no manifest for it: each poll calls the backend's v3
+`DiscoveryService.ListManifests` on the connection its requests use, and builds a `PluginBackend`
+per manifest. The call carries the router's own service token for the plugin (an exchange with no
+subject token, namespace `*`, audience the plugin ID) in `x-access-token`; listing manifests needs
+only a valid token. Each section is a source of its own, named `plugin-server:<name>`, so `<name>`
+must be a DNS label; their gRPC metrics share the `plugin-servers` source label and are told apart
+by `plugin_id`. A failed call, or a response with no manifest, keeps the last backends found; a
+manifest that fails to build, such as one that claims a core group, is skipped. Like managed
+plugins, plugin servers get no legacy app-access check, and serve no app settings, since they have
+no `plugin.json`.
+
+| Key | Meaning |
+| --- | --- |
+| `host` | gRPC address of the plugin's headless Service, dialed with the `[router.backend_grpc]` settings. Unset skips the section. |
+| `plugin_id` | The plugin ID, the audience of the tokens it gets. Defaults to `<name>`; two sections may not share one. |
+| `poll_interval` | Positive polling duration, default `30s`. |
+
+```ini
+[router.plugin_server.grafana-example-app]
+host = grafana-example-app-server.grafana-example-app.svc.cluster.local.:50051
+```
+
 ## Settings (`[router.backend_grpc]`)
 
-These keys configure the gRPC connections to backends from `plugins_url`, `core_url`, the `[router.core.<name>]` sections, `bridge_url` and dev
-targets, and are read only when one of them is set. Like `[cloud_router]`, they are read with
+These keys configure the gRPC connections to backends from `plugins_url`, `core_url`, the `[router.core.<name>]` sections, `bridge_url`, plugin
+servers and dev targets, and are read only when one of them is set. Like `[cloud_router]`, they are read with
 `cfg.SectionWithEnvOverrides`, so environment overrides such as `GF_ROUTER_BACKEND_GRPC_RETRY_MAX`
 work without the section in the INI configuration.
 

@@ -84,7 +84,7 @@ func TestCloudLoaderSourcePriority(t *testing.T) {
 
 	loadShared := func(aggregates []*aggregateTarget, targets ...*pluginManifestsTarget) Backend {
 		t.Helper()
-		loader, err := newCloudLoader(aggregates, targets, st)
+		loader, err := newCloudLoader(nil, aggregates, targets, st)
 		require.NoError(t, err)
 		backends, err := loader.Load(t.Context())
 		require.NoError(t, err)
@@ -123,7 +123,7 @@ func TestCloudLoaderSingleTenantDiscoveryFailure(t *testing.T) {
 		}
 		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
-	loader, err := newCloudLoader(nil, nil, st)
+	loader, err := newCloudLoader(nil, nil, nil, st)
 	require.NoError(t, err)
 	_, err = loader.Load(t.Context())
 	require.ErrorIs(t, err, errFirstPollPending)
@@ -133,7 +133,7 @@ func TestCloudLoaderSingleTenantDiscoveryFailure(t *testing.T) {
 
 	mt := priorityAggregate(priorityBackend("shared", "mt-v1"))
 	stOnly := loader
-	loader, err = newCloudLoader([]*aggregateTarget{mt}, nil, st)
+	loader, err = newCloudLoader(nil, []*aggregateTarget{mt}, nil, st)
 	require.NoError(t, err)
 	backends, err := loader.Load(t.Context())
 	require.NoError(t, err)
@@ -194,7 +194,7 @@ func TestCloudLoaderReportsShadowedGroupsAndSourceStatus(t *testing.T) {
 	aggregate := testAggregateTarget("baas_apiserver")
 	storeBackends(&aggregate.polledSource, shared)
 	aggregate.status.recordSuccess(time.Now())
-	loader, err := newCloudLoader([]*aggregateTarget{aggregate}, nil, st)
+	loader, err := newCloudLoader(nil, []*aggregateTarget{aggregate}, nil, st)
 	require.NoError(t, err)
 
 	pollDiscovery(t, st)
@@ -229,7 +229,7 @@ func TestCloudLoaderWaitsForEverySourcesFirstPoll(t *testing.T) {
 	storeBackends(&polled.polledSource, priorityBackend("polled.ext.grafana.app", "polled"))
 	polled.status.recordSuccess(time.Now())
 	slow := testAggregateTarget("slow")
-	loader, err := newCloudLoader([]*aggregateTarget{polled, slow}, nil, nil)
+	loader, err := newCloudLoader(nil, []*aggregateTarget{polled, slow}, nil, nil)
 	require.NoError(t, err)
 	router := NewGrafanaRouter(loader, nil)
 
@@ -255,7 +255,7 @@ func TestCloudLoaderWaitsForEverySourcesFirstPoll(t *testing.T) {
 // first poll of it ends its wait even inside the grace period.
 func TestCloudLoaderDoesNotWaitForFailedFallbackFirstPoll(t *testing.T) {
 	st := newTestSingleTenantFallback(t)
-	loader, err := newCloudLoader([]*aggregateTarget{priorityAggregate(priorityBackend("a.ext.grafana.app", "a"))}, nil, st)
+	loader, err := newCloudLoader(nil, []*aggregateTarget{priorityAggregate(priorityBackend("a.ext.grafana.app", "a"))}, nil, st)
 	require.NoError(t, err)
 
 	_, err = loader.Load(t.Context())
@@ -275,7 +275,7 @@ func TestCloudLoaderGraceStartsWhenPollingStarts(t *testing.T) {
 		for _, source := range []*polledSource{healthy, down} {
 			source.cooldown = newCooldown(time.Hour, time.Hour, time.Hour)
 		}
-		loader, err := newCloudLoader(nil, nil, nil)
+		loader, err := newCloudLoader(nil, nil, nil, nil)
 		require.NoError(t, err)
 		loader.sources = []*polledSource{healthy, down}
 

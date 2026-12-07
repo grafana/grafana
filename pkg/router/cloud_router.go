@@ -184,8 +184,13 @@ func NewCloudRoutesLoader(cfg *setting.Cfg, deps PluginDependencies) (RoutesLoad
 		return nil, err
 	}
 
+	pluginServerConfigs, err := parsePluginServers(cfg)
+	if err != nil {
+		return nil, err
+	}
+
 	singleTenantDiscoveryURL := section.Key("st_discovery_url").MustString("")
-	if len(aggregateTargetConfigs) == 0 && len(targets) == 0 && singleTenantDiscoveryURL == "" {
+	if len(aggregateTargetConfigs) == 0 && len(targets) == 0 && len(pluginServerConfigs) == 0 && singleTenantDiscoveryURL == "" {
 		// The appmanifest apiserver source was removed. Fail loudly, or a
 		// config that still relies on it would silently fall back to the
 		// dummy loader and serve no routes.
@@ -243,7 +248,11 @@ func NewCloudRoutesLoader(cfg *setting.Cfg, deps PluginDependencies) (RoutesLoad
 		}
 	}
 
-	return newCloudLoader(aggregateTargets, targets, singleTenantFallback)
+	pluginServerTargets, err := newPluginServerTargets(cfg, pluginServerConfigs, deps)
+	if err != nil {
+		return nil, err
+	}
+	return newCloudLoader(pluginServerTargets, aggregateTargets, targets, singleTenantFallback)
 }
 
 // buildAggregateTargets builds the polled targets for configs. tokenExchanger
@@ -326,18 +335,24 @@ type mergeStep func(backends map[string]Backend)
 
 // newCloudLoader merges its sources in this order of priority:
 //
-//  1. the plugin manifests targets, in the order given (plugins, core, bridge);
-//  2. the aggregate targets, the first one winning a shared group;
-//  3. the single-tenant fallback, which every other source overrides.
+//  1. the plugin servers, which serve only plugin groups, and win over a
+//     plugin's plugin manifests entry while it moves to its own image;
+//  2. the plugin manifests targets, in the order given (plugins, core, bridge);
+//  3. the aggregate targets, the first one winning a shared group;
+//  4. the single-tenant fallback, which every other source overrides.
 //
 // Any of them may be nil or empty.
-func newCloudLoader(aggregateTargets []*aggregateTarget,
+func newCloudLoader(pluginServers []*pluginServerTarget,
+	aggregateTargets []*aggregateTarget,
 	manifestsTargets []*pluginManifestsTarget,
 	singleTenantFallback *singleTenantFallback,
 ) (*cloudLoader, error) {
 	l := &cloudLoader{
 		dirty:                make(chan struct{}, 1),
 		singleTenantFallback: singleTenantFallback,
+	}
+	for _, target := range pluginServers {
+		l.sources = append(l.sources, &target.polledSource)
 	}
 	for _, target := range manifestsTargets {
 		if target != nil {

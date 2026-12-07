@@ -298,7 +298,7 @@ func TestCustomAPIsPreserveLoaderLifecycle(t *testing.T) {
 		cfg, err := setting.NewCfgFromBytes([]byte("[router]\ncustom_apis_enabled = true"))
 		require.NoError(t, err)
 		features := featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware)
-		remote, err := newCloudLoader(nil, nil, nil)
+		remote, err := newCloudLoader(nil, nil, nil, nil)
 		require.NoError(t, err)
 		base := newOverlayLoader(noRoutesLoader{}, remote)
 		loader, err := withCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, nil, base)
