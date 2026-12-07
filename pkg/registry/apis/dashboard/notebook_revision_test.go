@@ -19,6 +19,7 @@ func TestNotebookRevisionReplay(t *testing.T) {
 	notebook.SetUID("stable-uid")
 	notebook.SetGeneration(1)
 	notebook.SetCreationTimestamp(metav1.NewTime(created))
+	notebook.SetAnnotations(map[string]string{utils.AnnoKeyCreatedBy: "service-account:123"})
 	var rows [][]any
 	record := func(msg string, args ...any) {
 		require.Equal(t, "Notebook revision persisted", msg)
@@ -30,15 +31,15 @@ func TestNotebookRevisionReplay(t *testing.T) {
 	store.AfterCreate(notebook, &metav1.CreateOptions{})
 	store.AfterUpdate(notebook, &metav1.UpdateOptions{}) // unchanged first generation
 	notebook.SetGeneration(2)
-	notebook.SetAnnotations(map[string]string{utils.AnnoKeyUpdatedTimestamp: "2026-12-03T12:00:00Z"})
+	notebook.SetAnnotations(map[string]string{utils.AnnoKeyUpdatedBy: "user:123", utils.AnnoKeyUpdatedTimestamp: "2026-12-03T12:00:00Z"})
 	store.AfterUpdate(notebook, &metav1.UpdateOptions{DryRun: []string{metav1.DryRunAll}})
 	store.AfterUpdate(notebook, &metav1.UpdateOptions{})
 	notebook.SetResourceVersion("different-storage-version")
 	store.AfterUpdate(notebook, &metav1.UpdateOptions{})
 	require.Len(t, rows, 3)
 	require.Equal(t, [][]any{
-		{"stack_id", int64(123), "notebook_uid", "stable-uid", "notebook_revision", int64(1), "operation", "create", "event_timestamp", "2026-12-01T12:00:00Z"},
-		{"stack_id", int64(123), "notebook_uid", "stable-uid", "notebook_revision", int64(2), "operation", "update", "event_timestamp", "2026-12-03T12:00:00Z"},
+		{"stack_id", int64(123), "notebook_uid", "stable-uid", "notebook_revision", int64(1), "operation", "create", "actor_kind", "service_account", "event_timestamp", "2026-12-01T12:00:00Z"},
+		{"stack_id", int64(123), "notebook_uid", "stable-uid", "notebook_revision", int64(2), "operation", "update", "actor_kind", "user", "event_timestamp", "2026-12-03T12:00:00Z"},
 	}, rows[:2])
 	require.Equal(t, rows[1], rows[2])
 	notebook.SetNamespace("default")
@@ -48,4 +49,10 @@ func TestNotebookRevisionReplay(t *testing.T) {
 	notebook.SetDeletionTimestamp(&deleted)
 	store.AfterUpdate(notebook, &metav1.UpdateOptions{})
 	require.Len(t, rows, 3)
+}
+
+func TestNotebookActorKind(t *testing.T) {
+	for _, actor := range []string{"", "user:", "strange:123", "access-policy:123"} {
+		require.Equal(t, "other", notebookActorKind(actor))
+	}
 }

@@ -37,6 +37,7 @@ func logNotebookRevision(obj runtime.Object, operation string, info func(string,
 		return
 	}
 
+	actor := meta.GetCreatedBy()
 	revision := meta.GetGeneration()
 	at := meta.GetCreationTimestamp().Time
 	switch operation {
@@ -49,6 +50,7 @@ func logNotebookRevision(obj runtime.Object, operation string, info func(string,
 		if revision <= 1 || err != nil || updated == nil {
 			return
 		}
+		actor = meta.GetUpdatedBy()
 		at = *updated
 	default:
 		return
@@ -57,5 +59,18 @@ func logNotebookRevision(obj runtime.Object, operation string, info func(string,
 		return
 	}
 	info("Notebook revision persisted", "stack_id", ns.StackID, "notebook_uid", string(meta.GetUID()),
-		"notebook_revision", revision, "operation", operation, "event_timestamp", at.UTC().Format(time.RFC3339Nano))
+		"notebook_revision", revision, "operation", operation, "actor_kind", notebookActorKind(actor), "event_timestamp", at.UTC().Format(time.RFC3339Nano))
+}
+
+func notebookActorKind(actor string) string {
+	kind, id, err := authlib.ParseTypeID(actor)
+	if err == nil && id != "" {
+		switch kind {
+		case authlib.TypeUser:
+			return "user"
+		case authlib.TypeServiceAccount:
+			return "service_account"
+		}
+	}
+	return "other"
 }
