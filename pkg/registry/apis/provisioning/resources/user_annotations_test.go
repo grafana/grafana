@@ -44,7 +44,7 @@ func TestOmitAnnotationFromFile(t *testing.T) {
 	}
 	for _, key := range omitted {
 		t.Run(key, func(t *testing.T) {
-			require.True(t, OmitAnnotationFromFile(key))
+			require.True(t, omitAnnotationFromFile(key))
 		})
 	}
 
@@ -59,7 +59,7 @@ func TestOmitAnnotationFromFile(t *testing.T) {
 	}
 	for _, key := range user {
 		t.Run("user "+key, func(t *testing.T) {
-			require.False(t, OmitAnnotationFromFile(key))
+			require.False(t, omitAnnotationFromFile(key))
 		})
 	}
 }
@@ -69,10 +69,10 @@ func TestUserAnnotationsUnderGrafanaDomain(t *testing.T) {
 	for key := range userAnnotationsUnderGrafanaDomain {
 		t.Run(key, func(t *testing.T) {
 			require.Contains(t, key, "grafana.app", "only grafana.app keys need an exception")
-			require.False(t, OmitAnnotationFromFile(key))
+			require.False(t, omitAnnotationFromFile(key))
 
 			obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{key: "value"}}}
-			require.Empty(t, omitNotUserAnnotations(obj))
+			require.Empty(t, filterAnnotationsForGrafana(obj))
 			require.Equal(t, map[string]any{key: "value"}, obj["metadata"].(map[string]any)["annotations"])
 		})
 	}
@@ -85,7 +85,7 @@ func TestInvalidAnnotationsError(t *testing.T) {
 		"Git Sync ignores 2 annotations whose values are not strings. Quote their values in the file to keep them.")
 }
 
-func TestOmitNotUserAnnotations(t *testing.T) {
+func TestFilterAnnotationsForGrafana(t *testing.T) {
 	obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
 		"example.com/owner":                   "team-a",
 		"example.com/empty":                   nil,
@@ -101,7 +101,7 @@ func TestOmitNotUserAnnotations(t *testing.T) {
 		utils.AnnoKeyKubectlLastAppliedConfig: "{}",
 	}}}
 
-	dropped := omitNotUserAnnotations(obj)
+	dropped := filterAnnotationsForGrafana(obj)
 
 	require.Equal(t, []string{"example.com/count", "example.com/flag", "example.com/list", "example.com/map", "example.com/ratio"}, dropped)
 	require.Equal(t, map[string]any{"metadata": map[string]any{"annotations": map[string]any{
@@ -109,7 +109,35 @@ func TestOmitNotUserAnnotations(t *testing.T) {
 		"example.com/empty":               nil,
 		AnnoKeyUseCrossDashboardVariables: `{"global":"all"}`,
 	}}}, obj)
-	require.Nil(t, omitNotUserAnnotations(map[string]any{"metadata": map[string]any{"name": "dash"}}))
+	require.Nil(t, filterAnnotationsForGrafana(map[string]any{"metadata": map[string]any{"name": "dash"}}))
+
+	t.Run("keeps the write inputs for the Grafana write", func(t *testing.T) {
+		obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
+			utils.AnnoKeyMessage:          "Save from API",
+			utils.AnnoKeyGrantPermissions: true, // not a string, so not kept, and ignored like its key
+			utils.AnnoKeyCreatedBy:        "user:1",
+		}}}
+		require.Empty(t, filterAnnotationsForGrafana(obj))
+		require.Equal(t, map[string]any{"metadata": map[string]any{"annotations": map[string]any{
+			utils.AnnoKeyMessage: "Save from API",
+		}}}, obj)
+	})
+}
+
+func TestFilterAnnotationsForFile(t *testing.T) {
+	obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
+		"example.com/owner":               "team-a",
+		AnnoKeyUseCrossDashboardVariables: `{"global":"all"}`,
+		"example.com/flag":                true,
+		utils.AnnoKeyMessage:              "Save from API",
+		utils.AnnoKeyGrantPermissions:     utils.AnnoGrantPermissionsDefault,
+		utils.AnnoKeyCreatedBy:            "user:1",
+	}}}
+	filterAnnotationsForFile(obj)
+	require.Equal(t, map[string]any{"metadata": map[string]any{"annotations": map[string]any{
+		"example.com/owner":               "team-a",
+		AnnoKeyUseCrossDashboardVariables: `{"global":"all"}`,
+	}}}, obj, "write inputs and Grafana metadata never reach the file")
 }
 
 func TestHasRemovedAnnotations(t *testing.T) {

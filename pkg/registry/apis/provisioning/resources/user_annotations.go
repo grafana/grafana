@@ -3,6 +3,7 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -55,9 +56,9 @@ var userAnnotationsUnderGrafanaDomain = map[string]struct{}{
 	AnnoKeyUseCrossDashboardVariables: {},
 }
 
-// OmitAnnotationFromFile reports whether Git Sync ignores the annotation in
+// omitAnnotationFromFile reports whether Git Sync ignores the annotation in
 // repository files, both when reading and when writing them.
-func OmitAnnotationFromFile(key string) bool {
+func omitAnnotationFromFile(key string) bool {
 	// The previous manifest can contain plaintext values that storage has since redacted.
 	if key == utils.AnnoKeyKubectlLastAppliedConfig {
 		return true
@@ -81,31 +82,31 @@ func HasRemovedAnnotations(path string, original, updated *unstructured.Unstruct
 	updatedKeys, _, _ := unstructured.NestedMap(updated.Object, "metadata", "annotations")
 	folderManifest := IsFolderMetadataFile(path)
 	for k := range originalKeys {
-		if _, exists := updatedKeys[k]; !exists && (folderManifest || OmitAnnotationFromFile(k)) {
+		if _, exists := updatedKeys[k]; !exists && (folderManifest || omitAnnotationFromFile(k)) {
 			return true
 		}
 	}
 	return false
 }
 
-// omitNotUserAnnotations removes from obj the annotations that are not user
-// content: the keys OmitAnnotationFromFile ignores and values that are not
-// strings. It returns the keys dropped for their values, which are reported.
-// It works on the raw map because a non-string value makes GetAnnotations lose every key.
-func omitNotUserAnnotations(obj map[string]any) []string {
-	value, _, _ := unstructured.NestedFieldNoCopy(obj, "metadata", "annotations")
-	annotations, ok := value.(map[string]any)
-	if !ok {
-		return nil
-	}
+// filterAnnotationsForGrafana prepares the annotations of a repository file or request body for
+// the Grafana write (Git to storage). It removes the keys omitAnnotationFromFile ignores, except
+// the version-history message and the request for default permissions, and the values that are
+// not strings. It returns the keys dropped for their values, which are reported.
+func filterAnnotationsForGrafana(obj map[string]any) []string {
+	annotations := rawAnnotations(obj)
 	var dropped []string
 	for key, v := range annotations {
-		if OmitAnnotationFromFile(key) {
-			delete(annotations, key)
+		_, isString := v.(string)
+		if omitAnnotationFromFile(key) {
+			// The message and the permissions request are inputs for this write, kept as before
+			// Git Sync filtered annotations. filterAnnotationsForFile still leaves them out of files.
+			if !isString || (key != utils.AnnoKeyMessage && key != utils.AnnoKeyGrantPermissions) {
+				delete(annotations, key)
+			}
 			continue
 		}
-		switch v.(type) {
-		case string, nil: // nulls are read as empty strings
+		if isString || v == nil { // nulls are read as empty strings
 			continue
 		}
 		delete(annotations, key)
@@ -113,4 +114,22 @@ func omitNotUserAnnotations(obj map[string]any) []string {
 	}
 	slices.Sort(dropped)
 	return dropped
+}
+
+// filterAnnotationsForFile leaves only user annotations in an object written to a repository
+// file (storage to Git): it removes the keys omitAnnotationFromFile ignores, the message and the
+// permissions request included, and the values that are not strings.
+func filterAnnotationsForFile(obj map[string]any) {
+	maps.DeleteFunc(rawAnnotations(obj), func(key string, v any) bool {
+		_, isString := v.(string)
+		return omitAnnotationFromFile(key) || (!isString && v != nil)
+	})
+}
+
+// rawAnnotations returns the annotations map of obj without converting it, because a non-string
+// value makes GetAnnotations lose every key.
+func rawAnnotations(obj map[string]any) map[string]any {
+	value, _, _ := unstructured.NestedFieldNoCopy(obj, "metadata", "annotations")
+	annotations, _ := value.(map[string]any)
+	return annotations
 }
