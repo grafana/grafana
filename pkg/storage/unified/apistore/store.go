@@ -540,6 +540,9 @@ func (s *Storage) Watch(ctx context.Context, key string, opts storage.ListOption
 	defer span.End()
 	k, err := s.getKey(key)
 	if err != nil {
+		if apierrors.IsBadRequest(err) {
+			return nil, err
+		}
 		return watch.NewEmptyWatch(), nil
 	}
 

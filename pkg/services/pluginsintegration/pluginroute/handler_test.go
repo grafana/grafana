@@ -30,6 +30,7 @@ import (
 	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/definition"
@@ -526,6 +527,37 @@ func TestHandlerTrashListFieldSelectors(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlerSettingsTrashWatchRejectsInvalidName(t *testing.T) {
+	plugin := testPlugin()
+	opts := allowAll(testOptions())
+	opts.Storage = UnifiedStorage(&resourceClient{}, nil, nil)
+	handler, err := NewAppSettingsHandler(plugin, opts)
+	require.NoError(t, err)
+	t.Cleanup(handler.Destroy)
+
+	query := url.Values{
+		"watch":         {"true"},
+		"labelSelector": {utils.LabelKeyGetTrash + "=true"},
+		"fieldSelector": {"metadata.name=other"},
+	}
+	path := "/apis/" + plugin.JSONData.ID + "/" + apppluginV0.VERSION + "/namespaces/default/app"
+	res := &watchResponseRecorder{httptest.NewRecorder()}
+	req := httptest.NewRequest(http.MethodGet, path+"?"+query.Encode(), nil)
+	withRequester(handler).ServeHTTP(res, req)
+	require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+
+	var status metav1.Status
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &status))
+	require.Contains(t, status.Message, "name must be \"instance\"")
+}
+
+type watchResponseRecorder struct {
+	*httptest.ResponseRecorder
+}
+
+// The apiserver preserves Flush through its wrappers only when CloseNotify is also present.
+func (*watchResponseRecorder) CloseNotify() <-chan bool { return nil }
 
 type resourceClient struct {
 	resource.ResourceClient
