@@ -9,7 +9,7 @@ import { getApiVersion, isAuthError, assertPluginIdFormat, assertApiVersion, ass
 
 interface RequestOptions extends Pick<
   BackendSrvRequest,
-  'method' | 'headers' | 'data' | 'abortSignal' | 'credentials' | 'responseType'
+  'method' | 'headers' | 'data' | 'params' | 'abortSignal' | 'credentials' | 'responseType'
 > {}
 
 interface LegacyArgs {
@@ -25,7 +25,7 @@ function callLegacyPluginProxy<T = unknown>({
   showErrorAlert,
   request,
 }: LegacyArgs): Promise<FetchResponse<T>> {
-  const { method = 'GET', headers, data, abortSignal, credentials, responseType } = request ?? {};
+  const { method = 'GET', headers, data, params, abortSignal, credentials, responseType } = request ?? {};
 
   return lastValueFrom(
     getBackendSrv().fetch<T>({
@@ -33,6 +33,7 @@ function callLegacyPluginProxy<T = unknown>({
       method,
       headers,
       data,
+      params,
       abortSignal,
       credentials,
       responseType,
@@ -65,7 +66,8 @@ interface CallArgs extends Pick<LegacyArgs, 'uid' | 'routePath' | 'request'> {
  * @param options.routePath - The route path relative to the plugin's proxy endpoint, without a leading slash.
  * @param options.apiVersion - Which api version to use for the request. Defaults to the current api version.
  * @param options.showErrorAlert - Whether to show a UI error alert if the request fails. Defaults to `false`.
- * @param options.request - Optional method, headers, body, cancellation, credentials, and response decoding options.
+ * @param options.request - Optional method, headers, body, query parameters, cancellation, credentials, and response decoding options.
+ * @param options.request.params - Raw query values. When provided, keep the query string and fragment out of `routePath`.
  * @returns The full FetchResponse, or `undefined` if the available metadata identifies a non-datasource plugin.
  * @throws If the plugin ID, UID, or API version is invalid.
  */
@@ -97,6 +99,6 @@ export async function callDataSourcePluginProxy<T = unknown>({
   const resolvedApiVersion = apiVersion ?? (await getApiVersion());
   assertApiVersion(resolvedApiVersion);
 
-  // TODO: replace with K8s /apis call once the backend supports datasource plugin proxying
+  // TODO: replace with a K8s /apis call that also forwards request.params once the backend supports datasource plugin proxying
   return callLegacyPluginProxy<T>({ uid, routePath, showErrorAlert, request });
 }
