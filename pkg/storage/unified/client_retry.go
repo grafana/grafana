@@ -11,6 +11,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/backoff"
 	"google.golang.org/grpc/codes"
+
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
 type retryConfig struct {
@@ -28,12 +30,13 @@ type retryConfig struct {
 //	`Unavailable` means that system is currently unavailable and the client should retry again.
 //
 // Resource-version conflicts require callers to re-read, so Aborted must not replay the same RPC.
+// Embedding-provider failures carry the provider's own delay and are returned at once.
 func unaryRetryInterceptor(cfg retryConfig) grpc.UnaryClientInterceptor {
-	return grpc_retry.UnaryClientInterceptor(
+	return resource.SkipEmbeddingProviderRetries(grpc_retry.UnaryClientInterceptor(
 		grpc_retry.WithMax(cfg.Max),
 		grpc_retry.WithBackoff(grpc_retry.BackoffExponentialWithJitter(cfg.Backoff, cfg.BackoffJitter)),
 		grpc_retry.WithCodes(codes.ResourceExhausted, codes.Unavailable),
-	)
+	))
 }
 
 // unaryRetryInstrument creates an interceptor to count and log retry attempts.

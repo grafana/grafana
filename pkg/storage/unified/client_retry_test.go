@@ -39,3 +39,19 @@ func TestUnaryRetryInterceptorCodes(t *testing.T) {
 		})
 	}
 }
+
+func TestUnaryRetryInterceptorReturnsEmbeddingProviderFailures(t *testing.T) {
+	// The reason unified storage gives an unavailable embedding provider.
+	st, err := status.New(codes.Unavailable, "embed query").WithDetails(&resourcepb.ErrorResult{
+		Code: http.StatusServiceUnavailable, Reason: "EmbeddingProviderUnavailable", Message: "embed query",
+	})
+	require.NoError(t, err)
+	attempts := 0
+	invoker := func(context.Context, string, interface{}, interface{}, *grpc.ClientConn, ...grpc.CallOption) error {
+		attempts++
+		return st.Err()
+	}
+	err = unaryRetryInterceptor(retryConfig{Max: 3})(t.Context(), "/test/VectorSearch", nil, nil, nil, invoker)
+	require.Equal(t, 1, attempts)
+	require.Equal(t, st.Proto(), status.Convert(err).Proto())
+}
