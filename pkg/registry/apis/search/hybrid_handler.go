@@ -109,6 +109,7 @@ func (h *HybridHandler) hybridSearchFor(kind kindRef, clusterScoped bool, prepar
 		}
 		res, err := h.client.HybridSearch(rpcCtx, req, callOptions...)
 		if err != nil {
+			resource.SetRetryAfter(w.Header(), err)
 			errhttp.Write(ctx, hybridSearchError(err), w)
 			return
 		}
