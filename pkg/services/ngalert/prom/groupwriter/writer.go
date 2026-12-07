@@ -174,6 +174,13 @@ func (w *Writer) DeleteFolder(ctx context.Context, orgID int64, folderUID string
 // deleteGroup deletes the group's sequence before its rules, because rule admission rejects deleting
 // a rule that belongs to a sequence.
 func (w *Writer) deleteGroup(ctx context.Context, c *clients, orgID int64, g GroupKey, rules []rule, manager utils.ManagerProperties) error {
+	// Check every rule before deleting anything, so that a group with a rule the manager may not
+	// delete keeps its sequence and all its rules.
+	for _, r := range rules {
+		if err := canDelete(r, manager); err != nil {
+			return fmt.Errorf("delete rule %q of group %q: %w", r.obj.GetName(), g.Title, err)
+		}
+	}
 	if err := deleteSequence(ctx, c, SequenceUID(orgID, g.FolderUID, g.Title)); err != nil {
 		return fmt.Errorf("delete the rule sequence of group %q: %w", g.Title, err)
 	}

@@ -319,6 +319,18 @@ func TestDeleteGroups(t *testing.T) {
 		require.Contains(t, stored(store), "manual")
 	})
 
+	t.Run("keeps the sequence and the rules when a rule has another manager", func(t *testing.T) {
+		w, clients, store := setup(t)
+		terraform := utils.ManagerProperties{Kind: utils.ManagerKindTerraform}
+		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, newRule("rec", true), newRule("alert", false))}, terraform, ""))
+		clients.Ops = nil
+
+		require.True(t, errors.As(w.DeleteGroups(t.Context(), orgID, []GroupKey{{FolderUID: folder, Title: "g"}}, convertedManager), &errutil.Error{}))
+		require.Empty(t, clients.Ops)
+		require.NotNil(t, clients.Sequences[seqName])
+		require.Len(t, stored(store), 2)
+	})
+
 	t.Run("keeps the rules when the sequence can't be deleted", func(t *testing.T) {
 		w, clients, store := setup(t)
 		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, newRule("rec", true))}, convertedManager, ""))
