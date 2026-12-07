@@ -231,6 +231,34 @@ describe('picking', () => {
     expect(session.isClosed).toBe(false);
   });
 
+  it.each(['select', 'remove'] as const)(
+    'with %s, leaves presses and clicks on the hover actions to them, though they are over a panel',
+    async (tool) => {
+      const { session, startPick } = setup();
+      const actions = document.createElement('div');
+      actions.setAttribute('data-testid', 'data-testid EditActionsPopover container');
+      const button = document.createElement('button');
+      const onClick = jest.fn();
+      button.addEventListener('click', onClick);
+      actions.appendChild(button);
+      const overlayRoot = screen.getByTestId('dashboard-composer-overlay').closest('[data-composer-capture-exclude]');
+      overlayRoot!.parentElement!.appendChild(actions);
+      act(() => session.setTool(tool));
+      const resolved = jest.fn();
+      startPick().then(resolved);
+
+      const down = fireEvent.pointerDown(button, { clientX: 200, clientY: 350, button: 0 });
+      fireEvent.pointerUp(button, { clientX: 200, clientY: 350, button: 0 });
+      fireEvent.click(button, { clientX: 200, clientY: 350 });
+      await act(async () => {});
+
+      expect(onClick).toHaveBeenCalledTimes(1);
+      expect(down).toBe(true); // not prevented by the overlay
+      expect(resolved).not.toHaveBeenCalled();
+      expect(session.getOverlayState().picking).toBe(true);
+    }
+  );
+
   it('leaves Escape and pointer events inside an annotation anchor to the plugin', async () => {
     const { session, startPick, annotate } = setup();
     annotate([item()]);

@@ -869,15 +869,24 @@ describe('<PanelActionsWrapper />', () => {
         ]);
       });
 
-      test("in Composer, Quick edits is not shown while a pick is pending, as presses are Composer's then", async () => {
-        const { session } = await renderInComposer({ over: 'edit' });
-        const pick = new AbortController();
+      test('in Composer, a quick edit made while a pick is pending changes the panel', async () => {
+        const { panel, session, user } = await renderInComposer({ over: 'edit' });
 
-        act(() => void session.pickElement(pick.signal));
+        act(() => void session.pickElement(new AbortController().signal));
+        await hideLegendWithQuickEdits(user);
+
+        expect(session.getOverlayState().picking).toBe(true);
+        expect(panel.state.options).toEqual({ legend: { showLegend: false } });
+      });
+
+      test('in Composer, Quick edits is not shown while a turn pauses the session', async () => {
+        const { session } = await renderInComposer({ over: 'edit' });
+
+        act(() => session.setPaused(true));
         expect(within(getToolbar()).getByRole('link', { name: 'Explore (p x)' })).toBeInTheDocument();
         expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
 
-        act(() => pick.abort());
+        act(() => session.setPaused(false));
         expect(within(getToolbar()).getByRole('button', { name: 'Quick edits' })).toBeInTheDocument();
       });
 
