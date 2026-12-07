@@ -36,6 +36,8 @@ const SQLEditor = lazy(() =>
 // Account for the editor border to prevent clipping
 const EDITOR_BORDER_ADJUSTMENT = 2; // 1px border on top and bottom
 const SCHEMA_INSPECTOR_OPEN_KEY = 'grafana.sql-expression.schema-inspector-open';
+// Function completions resolve together with column completions, so a slow schema fetch must not hold them back.
+const SCHEMA_COMPLETION_TIMEOUT_MS = 1500;
 
 export interface SqlExprProps {
   refIds: Array<SelectableValue<string>>;
@@ -101,7 +103,8 @@ export const SqlExpr = ({ onChange, refIds, query, alerting = false, queries, me
           if (!table) {
             return [];
           }
-          const currentSchemas = await getCurrentSchemas();
+          // The fetch keeps running after a timeout, so the next completion picks up its columns.
+          const currentSchemas = await resolveWithin(getCurrentSchemas(), SCHEMA_COMPLETION_TIMEOUT_MS);
           if (!currentSchemas) {
             return [];
           }
@@ -398,6 +401,14 @@ const getStyles = (theme: GrafanaTheme2) => ({
 function findTableSchema(sqlSchemas: SQLSchemas, table: string) {
   const refId = Object.keys(sqlSchemas).find((key) => key.toLowerCase() === table.toLowerCase());
   return refId === undefined ? undefined : sqlSchemas[refId];
+}
+
+function resolveWithin<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 function toSchemaColumnCompletions(columns: SQLSchemaField[] | null | undefined) {

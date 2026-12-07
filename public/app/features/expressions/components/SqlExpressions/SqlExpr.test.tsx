@@ -1113,6 +1113,62 @@ describe('Schema Inspector feature toggle', () => {
         });
       });
 
+      describe('when the schema request is slow', () => {
+        beforeEach(() => {
+          jest.useFakeTimers();
+        });
+
+        afterEach(() => {
+          jest.useRealTimers();
+        });
+
+        it('returns function completions without columns once the schema wait times out', async () => {
+          mockBackendSrv.post.mockReturnValue(new Promise(() => {}));
+
+          render(<SqlExpr {...defaultProps} queries={[{ refId: 'A' }]} />);
+          await waitFor(() => expect(mockBackendSrv.post).toHaveBeenCalledTimes(1));
+
+          const completionProvider = SqlEditorMock.mock.lastCall?.[0].completionProvider;
+          if (!completionProvider) {
+            throw new Error('Expected completion provider');
+          }
+          const sql = 'SELECT  FROM A';
+          const context = new CompletionContext(
+            EditorState.create({ doc: sql, extensions: [sqlLanguage({ dialect: MySQL })] }),
+            'SELECT '.length,
+            true
+          );
+
+          const pendingResult = getSqlCompletionSource(completionProvider)(context);
+          await act(() => jest.advanceTimersByTimeAsync(1500));
+
+          expect((await pendingResult)?.options.map((option) => option.label)).toEqual(ALLOWED_FUNCTIONS);
+        });
+
+        it('suggests columns from a timed-out schema request on the next completion without refetching', async () => {
+          let resolveSchemas: (response: unknown) => void = () => {};
+          mockBackendSrv.post.mockReturnValue(new Promise((resolve) => (resolveSchemas = resolve)));
+
+          render(<SqlExpr {...defaultProps} queries={[{ refId: 'A' }]} />);
+          await waitFor(() => expect(mockBackendSrv.post).toHaveBeenCalledTimes(1));
+
+          const timedOutColumns = getLatestColumns('A');
+          await act(() => jest.advanceTimersByTimeAsync(1500));
+          await expect(timedOutColumns).resolves.toEqual([]);
+
+          await act(async () => {
+            resolveSchemas({
+              kind: 'SQLSchemaResponse',
+              apiVersion: 'query.grafana.app/v0alpha1',
+              sqlSchemas: { A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [] } },
+            });
+          });
+
+          expect(await requestColumns('A')).toEqual([[{ label: 'cpu', insertText: 'cpu', kind: 'column', boost: 50 }]]);
+          expect(mockBackendSrv.post).toHaveBeenCalledTimes(1);
+        });
+      });
+
       it('waits for an in-flight schema fetch and suggests its columns without a metadata query', async () => {
         const runMetaSQLExprQuery = jest.spyOn(dataSource, 'runMetaSQLExprQuery');
         let resolveSchemas: (response: unknown) => void = () => {};
