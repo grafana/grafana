@@ -69,6 +69,7 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `datasources.useNewStackInfoToSettingsCache` | Use the new cache for datasource.StackInfoToSettings, backend flag                                                                  |                    |
 | `alerting.syncExternalAlertmanager`          | Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source                  |                    |
 | `grafana.dashboardSettingsRedesign`          | Redesigns dashboard settings page into Advanced Settings in a modal window                                                          | Yes                |
+| `assistant.dashboardPlanning`                | Enables the assistant-powered Generate dashboard prompt and the plan card that approves the dashboard before it is built            | Yes                |
 | `grafana.thresholdsInterpolation`            | Enables using dashboard variables in panel threshold values                                                                         | Yes                |
 | `grafana.dashboardAutoGridDefault`           | Uses auto grid as the default layout for new dashboards                                                                             | Yes                |
 
