@@ -160,7 +160,7 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
   const { megaMenuDocked, megaMenuOpen } = chrome.useState();
   // Below this the nav cannot stay docked (`useResponsiveDockedMegaMenu`), and the nav offers no dock button.
   const canDockNavigation = useMediaQueryMinWidth('xl');
-  const { setDockedComponentId } = useExtensionSidebarContext();
+  const { openComponent, closeComponent } = useExtensionSidebarContext();
   const layout = useAssistantLayout();
   // In its own window the Assistant is in none of the page's layouts; moving it to one brings it back first.
   const poppedOut = useSyncExternalStore(subscribeToExtensionSidebarPresentation, isExtensionSidebarPoppedOut);
@@ -196,14 +196,14 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
 
   const show = () => {
     if (!isOpen) {
-      setDockedComponentId(assistantComponentId);
+      openComponent(assistantComponentId);
     }
   };
 
   // Closed as the Chat button closes it, its own window included.
   const hide = () => {
     setMenuOpenedBy(undefined);
-    setDockedComponentId(undefined);
+    closeComponent(assistantComponentId);
   };
 
   const moveTo = (next: AssistantLayout, source: ChoiceSource) => {
@@ -234,7 +234,7 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
     if (preset === 'page-only') {
       // Closed as the Chat button closes it, its own window included. Not popped in first: that tells the extension
       // the user moved it, so the layout the window floated would stay floating instead of docking again.
-      setDockedComponentId(undefined);
+      closeComponent(assistantComponentId);
       return;
     }
     // Brought back from its own window, as moving it does, and shown where Move Assistant put it.
@@ -319,7 +319,11 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
     if (event.detail > 0) {
       setHoverPaused(true);
     }
-    setDockedComponentId(isOpen ? undefined : assistantComponentId);
+    if (isOpen) {
+      closeComponent(assistantComponentId);
+    } else {
+      openComponent(assistantComponentId);
+    }
   };
 
   return (

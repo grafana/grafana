@@ -631,8 +631,8 @@ describe('AssistantChatButton', () => {
       await user.keyboard('{Control>}{Alt>}3{/Alt}{/Control}');
 
       expect(reported('grafana_extension_sidebar_placement_changed')).toEqual([
-        { placement: 'left', previous_placement: 'floating', source: 'chat_menu' },
-        { placement: 'bottom', previous_placement: 'left', source: 'shortcut' },
+        { placement: 'left', previous_placement: 'floating', source: 'chat_menu', pluginId: 'grafana-assistant-app' },
+        { placement: 'bottom', previous_placement: 'left', source: 'shortcut', pluginId: 'grafana-assistant-app' },
       ]);
     });
 

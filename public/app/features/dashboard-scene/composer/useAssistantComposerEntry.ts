@@ -22,7 +22,7 @@ import { type ComposerResource, type ComposerTarget } from './types';
 export function useAssistantComposerEntry(
   resource: ComposerResource
 ): { request: (target: ComposerTarget) => void } | undefined {
-  const { availableComponents, dockedComponentId } = useExtensionSidebarContext();
+  const { availableComponents, isComponentOpen } = useExtensionSidebarContext();
   const supported = useSyncExternalStore(subscribeToComposerEnterRequests, getSupportedComposerResources);
   const componentTitle = availableComponents.get(ASSISTANT_PLUGIN_ID)?.addedComponents[0]?.title;
   if (!componentTitle || !supported.includes(resource)) {
@@ -30,7 +30,7 @@ export function useAssistantComposerEntry(
   }
   return {
     request: (target) => {
-      if (dockedComponentId === getComponentIdFromComponentMeta(ASSISTANT_PLUGIN_ID, componentTitle)) {
+      if (isComponentOpen(getComponentIdFromComponentMeta(ASSISTANT_PLUGIN_ID, componentTitle))) {
         requestComposerEnter(target);
         return;
       }

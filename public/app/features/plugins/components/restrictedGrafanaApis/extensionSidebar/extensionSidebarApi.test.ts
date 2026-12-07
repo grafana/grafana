@@ -15,7 +15,11 @@ import {
   setExtensionSidebarPresentation,
 } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
 
-import { extensionSidebarApi } from './extensionSidebarApi';
+import { createExtensionSidebarApi } from './extensionSidebarApi';
+
+const ASSISTANT = 'grafana-assistant-app';
+const PATHFINDER = 'grafana-pathfinder-app';
+const extensionSidebarApi = createExtensionSidebarApi(ASSISTANT);
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -72,8 +76,8 @@ describe('extensionSidebarApi', () => {
       placementApi().setPlacement('left');
 
       expect(reportedPlacementChanges()).toEqual([
-        { placement: 'bottom', previous_placement: 'floating', source: 'plugin' },
-        { placement: 'left', previous_placement: 'bottom', source: 'plugin' },
+        { placement: 'bottom', previous_placement: 'floating', source: 'plugin', pluginId: ASSISTANT },
+        { placement: 'left', previous_placement: 'bottom', source: 'plugin', pluginId: ASSISTANT },
       ]);
     });
 
@@ -227,5 +231,74 @@ describe('extensionSidebarApi', () => {
       expect(getRequestedExtensionSidebarPresentation()).toBe('docked');
       expect(getEffectiveExtensionSidebarPresentation('grafana-assistant-app')).toBe('docked');
     });
+  });
+
+  describe('for another plugin than the Assistant', () => {
+    const pathfinder = createExtensionSidebarApi(PATHFINDER);
+
+    function pathfinderPlacement() {
+      const { getPlacement, setPlacement } = pathfinder;
+      if (!getPlacement || !setPlacement) {
+        throw new Error('The placement members are absent');
+      }
+      return { getPlacement, setPlacement };
+    }
+
+    beforeEach(() => setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true }));
+
+    it("moves only that plugin's sidebar, leaving the Assistant's where it was", () => {
+      placementApi().setPlacement('left');
+
+      pathfinderPlacement().setPlacement('bottom');
+
+      expect(pathfinderPlacement().getPlacement()).toBe('bottom');
+      expect(getRequestedExtensionSidebarDockSide(PATHFINDER)).toBe('bottom');
+      expect(placementApi().getPlacement()).toBe('left');
+      expect(getRequestedExtensionSidebarDockSide(ASSISTANT)).toBe('left');
+    });
+
+    it('floats and docks its own sidebar only', () => {
+      placementApi().setPlacement('right');
+
+      pathfinder.setPresentation('floating');
+
+      expect(getRequestedExtensionSidebarPresentation(PATHFINDER)).toBe('floating');
+      expect(getRequestedExtensionSidebarPresentation(ASSISTANT)).toBe('docked');
+
+      pathfinder.setPresentation('docked');
+      expect(getRequestedExtensionSidebarPresentation(PATHFINDER)).toBe('docked');
+    });
+
+    it('can float and drag to float, as the Assistant can', () => {
+      expect(pathfinder.canFloat()).toBe(true);
+      expect(pathfinder.canDragToFloat()).toBe(true);
+    });
+
+    it("hears only its own sidebar's collapse requests", () => {
+      const own = jest.fn();
+      const assistants = jest.fn();
+      pathfinder.subscribeToCollapse(own);
+      extensionSidebarApi.subscribeToCollapse(assistants);
+
+      collapseFloatingExtensionSidebar(PATHFINDER);
+
+      expect(own).toHaveBeenCalledTimes(1);
+      expect(assistants).not.toHaveBeenCalled();
+    });
+
+    it("gets none of the Chat button's pop-out members", () => {
+      expect(pathfinder.subscribeToPopOut).toBeUndefined();
+      expect(pathfinder.trackPopOut).toBeUndefined();
+    });
+  });
+
+  it('cannot float a plugin without a floating surface of its own', () => {
+    setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true });
+    const other = createExtensionSidebarApi('another-app');
+
+    other.setPresentation('floating');
+
+    expect(other.canFloat()).toBe(false);
+    expect(getRequestedExtensionSidebarPresentation('another-app')).toBe('docked');
   });
 });

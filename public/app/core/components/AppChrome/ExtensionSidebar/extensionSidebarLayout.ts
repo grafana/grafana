@@ -23,10 +23,50 @@ const LEGACY_PRESENTATION_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSideb
  * Plugins that draw their own floating surface and drag handle, and can dock again through the restricted
  * `extensionSidebar` API. Any other sidebar plugin always docks.
  */
-const FLOATING_EXTENSION_SIDEBAR_PLUGINS = ['grafana-assistant-app'];
+const FLOATING_EXTENSION_SIDEBAR_PLUGINS = ['grafana-assistant-app', 'grafana-pathfinder-app'];
+
+/**
+ * Plugins that may dock on the left or at the bottom as well as on the right, and move there through the restricted
+ * `extensionSidebar` API. Each remembers its own side. Any other sidebar plugin always docks on the right.
+ */
+const DOCK_SIDE_EXTENSION_SIDEBAR_PLUGINS = ['grafana-assistant-app', 'grafana-pathfinder-app'];
+
+/**
+ * The plugin whose side and layout the unscoped functions and the older storage keys hold: the Assistant, the one
+ * plugin the sidebar placed before more than one could be open. Every other plugin's lives under its own id. Only its
+ * sidebar floats for an override (Composer) or hides for a page's hold.
+ */
+const DEFAULT_PLACEMENT_PLUGIN = FLOATING_EXTENSION_SIDEBAR_PLUGINS[0];
 
 function supportsFloating(pluginId: string | undefined): boolean {
   return pluginId !== undefined && FLOATING_EXTENSION_SIDEBAR_PLUGINS.includes(pluginId);
+}
+
+function supportsDockSide(pluginId: string | undefined): boolean {
+  return pluginId !== undefined && DOCK_SIDE_EXTENSION_SIDEBAR_PLUGINS.includes(pluginId);
+}
+
+/** Whether `pluginId` may dock on the left or at the bottom as well as on the right. */
+export function canChooseExtensionSidebarDockSide(pluginId: string | undefined): boolean {
+  return supportsDockSide(pluginId);
+}
+
+/**
+ * Whether `pluginId` may float on this page: the Assistant whenever it draws its floating surface, any other plugin
+ * only while placements are on, so with them off the Assistant is the only one that floats, as before.
+ */
+function floatsHere(pluginId: string | undefined): boolean {
+  return supportsFloating(pluginId) && (pluginId === DEFAULT_PLACEMENT_PLUGIN || canPlaceExtensionSidebar());
+}
+
+/** Whether `pluginId`'s sidebar may float now: it can float here and `grafana.extensionSidebarFloating` is on. */
+export function canPluginFloatExtensionSidebar(pluginId: string | undefined): boolean {
+  return floatsHere(pluginId) && canFloatExtensionSidebar();
+}
+
+/** Whether `pluginId` draws its own floating surface and can float. */
+export function isFloatingExtensionSidebarPlugin(pluginId: string | undefined): boolean {
+  return supportsFloating(pluginId);
 }
 
 /**
@@ -45,9 +85,33 @@ function supportsFloating(pluginId: string | undefined): boolean {
 let requested: ExtensionSidebarPresentation | undefined;
 let floatingOverride = false;
 const listeners = new Set<() => void>();
-const closeListeners = new Set<() => void>();
+const closeListeners = new Set<(pluginId: string | undefined) => void>();
+
+/** Counts changes to any plugin's requested layout, so React can tell that one changed. */
+let layoutVersion = 0;
+
+/** For `useSyncExternalStore`: changes whenever a requested presentation or dock side does. */
+export function getExtensionSidebarLayoutVersion(): number {
+  return layoutVersion;
+}
+
+/** The plugin whose sidebar moved last, and the layout version it moved at. */
+let lastMoved: { pluginId: string; version: number } | undefined;
+
+/**
+ * The plugin whose sidebar the user or the plugin moved last, while nothing has changed since. A sidebar moved onto
+ * another's edge takes it over, as one opened there does.
+ */
+export function getLastMovedExtensionSidebarPlugin(): { pluginId: string; version: number } | undefined {
+  return lastMoved;
+}
+
+function markMoved(pluginId: string) {
+  lastMoved = { pluginId, version: layoutVersion + 1 };
+}
 
 function notify() {
+  layoutVersion++;
   listeners.forEach((listener) => listener());
 }
 
@@ -86,15 +150,20 @@ export function canPlaceExtensionSidebar(): boolean {
 }
 
 /**
- * Sets the requested layout, for every page. Floating is ignored while `canFloatExtensionSidebar()` is false.
- * Docking also turns the override off: the user's choice wins, and whatever turned it on carries on docked.
+ * Sets `pluginId`'s requested layout, for every page; without a plugin, the Assistant's. Floating is ignored while
+ * `canFloatExtensionSidebar()` is false. Docking the Assistant also turns the override off: the user's choice wins,
+ * and whatever turned it on carries on docked.
  */
-export function setExtensionSidebarPresentation(presentation: ExtensionSidebarPresentation): void {
+export function setExtensionSidebarPresentation(
+  presentation: ExtensionSidebarPresentation,
+  pluginId: string = DEFAULT_PLACEMENT_PLUGIN
+): void {
   if (presentation === 'floating' && !canFloatExtensionSidebar()) {
     return;
   }
-  const endsOverride = presentation === 'docked' && floatingOverride;
-  const from = getRequestedExtensionSidebarPresentation();
+  const isDefault = pluginId === DEFAULT_PLACEMENT_PLUGIN;
+  const endsOverride = isDefault && presentation === 'docked' && floatingOverride;
+  const from = getRequestedExtensionSidebarPresentation(pluginId);
   if (presentation === from && !endsOverride) {
     return;
   }
@@ -102,12 +171,42 @@ export function setExtensionSidebarPresentation(presentation: ExtensionSidebarPr
     floatingOverride = false;
   }
   if (presentation !== from) {
-    requested = presentation;
-    store.set(PRESENTATION_LOCAL_STORAGE_KEY, presentation);
-    store.delete(LEGACY_PRESENTATION_LOCAL_STORAGE_KEY);
-    reportInteraction('grafana_extension_sidebar_presentation_changed', { from, to: presentation });
+    markMoved(pluginId);
+    try {
+      if (isDefault) {
+        requested = presentation;
+        store.set(PRESENTATION_LOCAL_STORAGE_KEY, presentation);
+        store.delete(LEGACY_PRESENTATION_LOCAL_STORAGE_KEY);
+      } else {
+        requestedByPlugin = { ...getRequestedPresentationByPlugin(), [pluginId]: presentation };
+        store.setObject(PRESENTATION_BY_PLUGIN_LOCAL_STORAGE_KEY, requestedByPlugin);
+      }
+    } catch {
+      // Kept for this page load only.
+    }
+    reportInteraction('grafana_extension_sidebar_presentation_changed', { from, to: presentation, pluginId });
   }
   notify();
+}
+
+/** The layout each plugin other than the Assistant last asked for, as `{ [pluginId]: presentation }`. */
+const PRESENTATION_BY_PLUGIN_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarPresentationByPlugin';
+
+let requestedByPlugin: Record<string, ExtensionSidebarPresentation> | undefined;
+
+function getRequestedPresentationByPlugin(): Record<string, ExtensionSidebarPresentation> {
+  if (!requestedByPlugin) {
+    try {
+      const stored: unknown = store.getObject(PRESENTATION_BY_PLUGIN_LOCAL_STORAGE_KEY, {});
+      requestedByPlugin =
+        stored && typeof stored === 'object'
+          ? Object.fromEntries(Object.entries(stored).filter((entry) => isPresentation(entry[1])))
+          : {};
+    } catch {
+      requestedByPlugin = {};
+    }
+  }
+  return requestedByPlugin;
 }
 
 /**
@@ -128,7 +227,8 @@ export function isExtensionSidebarFloatingOverridden(): boolean {
 
 /**
  * The layout `pluginId`'s sidebar shows on the current page, given the requested one: floating only for a plugin
- * that supports it, and then while the override is on or while the flag allows the requested floating.
+ * that supports it, and then while the override (the Assistant's only) is on or while the flag allows the requested
+ * floating.
  */
 export function resolveExtensionSidebarPresentation(
   requestedPresentation: ExtensionSidebarPresentation,
@@ -136,7 +236,8 @@ export function resolveExtensionSidebarPresentation(
   pluginId: string | undefined,
   floatingOverridden = false
 ): ExtensionSidebarPresentation {
-  return supportsFloating(pluginId) && (floatingOverridden || (canFloat && requestedPresentation === 'floating'))
+  const overridden = floatingOverridden && pluginId === DEFAULT_PLACEMENT_PLUGIN;
+  return floatsHere(pluginId) && (overridden || (canFloat && requestedPresentation === 'floating'))
     ? 'floating'
     : 'docked';
 }
@@ -144,17 +245,43 @@ export function resolveExtensionSidebarPresentation(
 /** The layout `pluginId`'s sidebar shows on the current page. */
 export function getEffectiveExtensionSidebarPresentation(pluginId: string | undefined): ExtensionSidebarPresentation {
   return resolveExtensionSidebarPresentation(
-    getRequestedExtensionSidebarPresentation(),
+    getRequestedExtensionSidebarPresentation(pluginId),
     canFloatExtensionSidebar(),
     pluginId,
     isExtensionSidebarFloatingOverridden()
   );
 }
 
-/** The requested layout, before the feature flag and the override apply. */
-export function getRequestedExtensionSidebarPresentation(): ExtensionSidebarPresentation {
-  requested ??= loadRequested();
-  return requested;
+/**
+ * `pluginId`'s requested layout, before the feature flag and the override apply; without a plugin, the Assistant's.
+ * Another plugin docks until it asks to float.
+ */
+export function getRequestedExtensionSidebarPresentation(
+  pluginId: string = DEFAULT_PLACEMENT_PLUGIN
+): ExtensionSidebarPresentation {
+  if (pluginId === DEFAULT_PLACEMENT_PLUGIN) {
+    requested ??= loadRequested();
+    return requested;
+  }
+  return getRequestedPresentationByPlugin()[pluginId] ?? 'docked';
+}
+
+/**
+ * Whether `pluginId` is the Assistant: the plugin core's own sidebar controls (the Chat button, its pop-out, the
+ * override and the holds) are for.
+ */
+export function isDefaultExtensionSidebarPlugin(pluginId: string | undefined): boolean {
+  return pluginId === DEFAULT_PLACEMENT_PLUGIN;
+}
+
+/** Whether a page's hold hides `pluginId`'s floating sidebar: only the Assistant's, for a page's own prompt. */
+export function isHeldByFloatingHolds(pluginId: string | undefined): boolean {
+  return isDefaultExtensionSidebarPlugin(pluginId);
+}
+
+/** Where `pluginId`'s floating sidebar remembers its position and width: the older keys for the Assistant. */
+export function getFloatingStorageKey(baseKey: string, pluginId: string | undefined): string {
+  return pluginId === undefined || pluginId === DEFAULT_PLACEMENT_PLUGIN ? baseKey : `${baseKey}.${pluginId}`;
 }
 
 /**
@@ -164,51 +291,156 @@ export function getRequestedExtensionSidebarPresentation(): ExtensionSidebarPres
 export type ExtensionSidebarDockSide = 'left' | 'right' | 'bottom';
 
 const DOCK_SIDE_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarDockSide';
+/** The side each plugin other than the floating one last docked on, as `{ [pluginId]: side }`. */
+const DOCK_SIDE_BY_PLUGIN_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarDockSideByPlugin';
 
-let requestedDockSide: ExtensionSidebarDockSide | undefined;
+/**
+ * The side core opened each plugin on because the edge it would take was held, as `{ [pluginId]: side }`: the edge
+ * opposite the other docked sidebar, so opening one never closes another. It wins over the side the plugin would
+ * take until the plugin opens again with that edge free, or the user moves it.
+ */
+const AUTOMATIC_DOCK_SIDE_BY_PLUGIN_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarAutomaticDockSideByPlugin';
 
-function loadRequestedDockSide(): ExtensionSidebarDockSide {
+/** The Assistant's chosen side: `null` while it has none, `undefined` until read. */
+let requestedDockSide: ExtensionSidebarDockSide | null | undefined;
+let requestedDockSideByPlugin: Record<string, ExtensionSidebarDockSide> | undefined;
+let automaticDockSideByPlugin: Record<string, ExtensionSidebarDockSide> | undefined;
+
+function isDockSide(value: unknown): value is ExtensionSidebarDockSide {
+  return value === 'left' || value === 'right' || value === 'bottom';
+}
+
+function loadRequestedDockSide(): ExtensionSidebarDockSide | null {
   try {
     const stored = store.get(DOCK_SIDE_LOCAL_STORAGE_KEY);
-    return stored === 'left' || stored === 'bottom' ? stored : 'right';
+    return isDockSide(stored) ? stored : null;
   } catch {
     // Blocked storage throws on access; dock where the sidebar always docked.
-    return 'right';
+    return null;
   }
 }
 
-/** The side the user last docked the sidebar on, before the feature flag applies. */
-export function getRequestedExtensionSidebarDockSide(): ExtensionSidebarDockSide {
-  requestedDockSide ??= loadRequestedDockSide();
-  return requestedDockSide;
+function loadDockSideMap(key: string): Record<string, ExtensionSidebarDockSide> {
+  try {
+    const stored: unknown = store.getObject(key, {});
+    if (!stored || typeof stored !== 'object') {
+      return {};
+    }
+    return Object.fromEntries(Object.entries(stored).filter((entry) => isDockSide(entry[1])));
+  } catch {
+    return {};
+  }
+}
+
+/** The side the user picked for `pluginId`, if any: from the menu, a shortcut, a drag or the plugin's own controls. */
+function getChosenDockSide(pluginId: string): ExtensionSidebarDockSide | undefined {
+  if (pluginId === DEFAULT_PLACEMENT_PLUGIN) {
+    if (requestedDockSide === undefined) {
+      requestedDockSide = loadRequestedDockSide();
+    }
+    return requestedDockSide ?? undefined;
+  }
+  return getRequestedDockSideByPlugin()[pluginId];
+}
+
+function getAutomaticDockSideByPlugin(): Record<string, ExtensionSidebarDockSide> {
+  automaticDockSideByPlugin ??= loadDockSideMap(AUTOMATIC_DOCK_SIDE_BY_PLUGIN_LOCAL_STORAGE_KEY);
+  return automaticDockSideByPlugin;
+}
+
+/**
+ * Docks `pluginId` on `side` instead of its preferred edge, or back on that edge (`undefined`): how core opens a
+ * plugin opposite another docked one. Not a move: it never takes over another sidebar's edge.
+ */
+export function setAutomaticExtensionSidebarDockSide(
+  pluginId: string,
+  side: ExtensionSidebarDockSide | undefined
+): void {
+  const current = getAutomaticDockSideByPlugin();
+  if (current[pluginId] === side) {
+    return;
+  }
+  const { [pluginId]: _previous, ...rest } = current;
+  automaticDockSideByPlugin = side ? { ...rest, [pluginId]: side } : rest;
+  try {
+    store.setObject(AUTOMATIC_DOCK_SIDE_BY_PLUGIN_LOCAL_STORAGE_KEY, automaticDockSideByPlugin);
+  } catch {
+    // Kept for this page load only.
+  }
+  notify();
+}
+
+/**
+ * The side `pluginId` last docked on, before the feature flag applies. Without a plugin, the floating plugin's: the
+ * side the older single sidebar had.
+ */
+export function getRequestedExtensionSidebarDockSide(
+  pluginId: string = DEFAULT_PLACEMENT_PLUGIN
+): ExtensionSidebarDockSide {
+  return getAutomaticDockSideByPlugin()[pluginId] ?? getPreferredExtensionSidebarDockSide(pluginId);
+}
+
+/** The side `pluginId` docks on when its edge is free: the one the user last picked, else the right. */
+export function getPreferredExtensionSidebarDockSide(
+  pluginId: string = DEFAULT_PLACEMENT_PLUGIN
+): ExtensionSidebarDockSide {
+  return getChosenDockSide(pluginId) ?? 'right';
 }
 
 /**
  * The side `pluginId`'s docked sidebar shows on: the requested one while placements are allowed, for a plugin that
- * supports floating; else the right. Any other plugin has no drag handle to move it back with.
+ * may choose its side; else the right. Any other plugin has no controls to move it back with.
  */
 export function resolveExtensionSidebarDockSide(
   requestedSide: ExtensionSidebarDockSide,
   canPlace: boolean,
   pluginId: string | undefined
 ): ExtensionSidebarDockSide {
-  return canPlace && supportsFloating(pluginId) ? requestedSide : 'right';
+  return canPlace && supportsDockSide(pluginId) ? requestedSide : 'right';
 }
 
-/** Sets the side the sidebar docks on, for every page; the next dock, by drag or by the extension, uses it. */
-export function setExtensionSidebarDockSide(side: ExtensionSidebarDockSide): void {
-  const from = getRequestedExtensionSidebarDockSide();
+/**
+ * Sets the side `pluginId`'s sidebar docks on, for every page; its next dock, by drag or by the extension, uses it.
+ * Without a plugin, the floating plugin's.
+ */
+export function setExtensionSidebarDockSide(
+  side: ExtensionSidebarDockSide,
+  pluginId: string = DEFAULT_PLACEMENT_PLUGIN
+): void {
+  const from = getRequestedExtensionSidebarDockSide(pluginId);
+  // Docking again where it shows (as `setPresentation('docked')` does) is not a pick: core may still move it.
   if (side === from) {
     return;
   }
-  requestedDockSide = side;
+  markMoved(pluginId);
+  // A move is the user's pick: it replaces wherever core opened the plugin.
+  if (getAutomaticDockSideByPlugin()[pluginId] !== undefined) {
+    const { [pluginId]: _opened, ...rest } = getAutomaticDockSideByPlugin();
+    automaticDockSideByPlugin = rest;
+    try {
+      store.setObject(AUTOMATIC_DOCK_SIDE_BY_PLUGIN_LOCAL_STORAGE_KEY, rest);
+    } catch {
+      // Kept for this page load only.
+    }
+  }
   try {
-    store.set(DOCK_SIDE_LOCAL_STORAGE_KEY, side);
+    if (pluginId === DEFAULT_PLACEMENT_PLUGIN) {
+      requestedDockSide = side;
+      store.set(DOCK_SIDE_LOCAL_STORAGE_KEY, side);
+    } else {
+      requestedDockSideByPlugin = { ...getRequestedDockSideByPlugin(), [pluginId]: side };
+      store.setObject(DOCK_SIDE_BY_PLUGIN_LOCAL_STORAGE_KEY, requestedDockSideByPlugin);
+    }
   } catch {
     // Kept for this page load only.
   }
-  reportInteraction('grafana_extension_sidebar_dock_side_changed', { from, to: side });
+  reportInteraction('grafana_extension_sidebar_dock_side_changed', { from, to: side, pluginId });
   notify();
+}
+
+function getRequestedDockSideByPlugin(): Record<string, ExtensionSidebarDockSide> {
+  requestedDockSideByPlugin ??= loadDockSideMap(DOCK_SIDE_BY_PLUGIN_LOCAL_STORAGE_KEY);
+  return requestedDockSideByPlugin;
 }
 
 /** Where the open sidebar shows: docked on an edge of the page, or floating over it. */
@@ -222,7 +454,11 @@ export function getExtensionSidebarPlacement(pluginId: string | undefined): Exte
   if (getEffectiveExtensionSidebarPresentation(pluginId) === 'floating') {
     return 'floating';
   }
-  return resolveExtensionSidebarDockSide(getRequestedExtensionSidebarDockSide(), canPlaceExtensionSidebar(), pluginId);
+  return resolveExtensionSidebarDockSide(
+    getRequestedExtensionSidebarDockSide(pluginId),
+    canPlaceExtensionSidebar(),
+    pluginId
+  );
 }
 
 /**
@@ -240,29 +476,45 @@ export function getFloatingExtensionSidebarPlacement(): ExtensionSidebarPlacemen
 export type ExtensionSidebarPlacementSource = 'chat_menu' | 'shortcut' | 'plugin' | 'drag';
 
 /**
- * Moves the sidebar, for every page: floating over the page, or docked on that edge. Reports the move once, with what
- * made it, when the sidebar ends up somewhere else.
+ * Moves `pluginId`'s sidebar, for every page: floating over the page, or docked on that edge. Only a plugin that
+ * supports floating floats. Reports the move once, with what made it, when the sidebar ends up somewhere else.
+ * Without a plugin, it moves the floating plugin's.
  */
 export function setExtensionSidebarPlacement(
   placement: ExtensionSidebarPlacement,
-  source: ExtensionSidebarPlacementSource
+  source: ExtensionSidebarPlacementSource,
+  pluginId: string = DEFAULT_PLACEMENT_PLUGIN
 ): void {
-  const previous = getFloatingExtensionSidebarPlacement();
+  if (placement === 'floating' && !floatsHere(pluginId)) {
+    return;
+  }
+  const previous = getExtensionSidebarPlacement(pluginId);
   if (placement === 'floating') {
-    setExtensionSidebarPresentation('floating');
+    setExtensionSidebarPresentation('floating', pluginId);
   } else {
     // The side first, so the sidebar never shows docked on the other one.
-    setExtensionSidebarDockSide(placement);
-    setExtensionSidebarPresentation('docked');
+    setExtensionSidebarDockSide(placement, pluginId);
+    if (supportsFloating(pluginId)) {
+      setExtensionSidebarPresentation('docked', pluginId);
+    }
   }
-  const next = getFloatingExtensionSidebarPlacement();
+  const next = getExtensionSidebarPlacement(pluginId);
   if (next !== previous) {
     reportInteraction('grafana_extension_sidebar_placement_changed', {
       placement: next,
       previous_placement: previous,
       source,
+      pluginId,
     });
   }
+}
+
+/**
+ * Whether the sidebar may hold more than one plugin at once: one per edge, and floating beside them. Needs what the
+ * left and bottom docks need.
+ */
+export function canOpenMultipleExtensionSidebars(): boolean {
+  return canPlaceExtensionSidebar();
 }
 
 /** For `useSyncExternalStore`. */
@@ -274,19 +526,20 @@ export function subscribeToExtensionSidebarPresentation(listener: () => void): (
 }
 
 /**
- * Calls `listener` whenever the open extension sidebar closes, or its component is replaced by another one.
- * Returns an unsubscribe. For whatever lives only while the sidebar shows, such as a Composer session.
+ * Calls `listener` whenever an open extension sidebar closes, or its component is replaced by another one, with the
+ * plugin whose sidebar closed. Returns an unsubscribe. For whatever lives only while a sidebar shows, such as a
+ * Composer session.
  */
-export function onExtensionSidebarClosed(listener: () => void): () => void {
+export function onExtensionSidebarClosed(listener: (pluginId: string | undefined) => void): () => void {
   closeListeners.add(listener);
   return () => {
     closeListeners.delete(listener);
   };
 }
 
-/** @internal Called by `ExtensionSidebarContextProvider` when the open sidebar closes. */
-export function notifyExtensionSidebarClosed(): void {
-  [...closeListeners].forEach((listener) => listener());
+/** @internal Called by `ExtensionSidebarContextProvider` when `pluginId`'s sidebar closes. */
+export function notifyExtensionSidebarClosed(pluginId?: string): void {
+  [...closeListeners].forEach((listener) => listener(pluginId));
 }
 
 /**
@@ -322,26 +575,34 @@ export function isFloatingExtensionSidebarHeld(): boolean {
   return floatingHolds.size > 0;
 }
 
-/** Who wants to hear that the user asked to collapse the floating sidebar. Module state for the same reason. */
-const collapseListeners = new Set<() => void>();
+/**
+ * Who wants to hear that the user asked to collapse a plugin's floating sidebar, by plugin. Module state for the same
+ * reason.
+ */
+const collapseListeners = new Map<string, Set<() => void>>();
 
-/** Subscribes to requests to collapse the floating sidebar; returns the unsubscribe. */
-export function subscribeToFloatingExtensionSidebarCollapse(listener: () => void): () => void {
-  collapseListeners.add(listener);
+/** Subscribes to requests to collapse `pluginId`'s floating sidebar (the Assistant's without one); returns the unsubscribe. */
+export function subscribeToFloatingExtensionSidebarCollapse(
+  listener: () => void,
+  pluginId: string = DEFAULT_PLACEMENT_PLUGIN
+): () => void {
+  const listeners = collapseListeners.get(pluginId) ?? new Set();
+  listeners.add(listener);
+  collapseListeners.set(pluginId, listeners);
   return () => {
-    collapseListeners.delete(listener);
+    listeners.delete(listener);
   };
 }
 
 /** Whether anything listens for collapse requests; extensions listen only while there is something to collapse. */
-export function canCollapseFloatingExtensionSidebar(): boolean {
-  return collapseListeners.size > 0;
+export function canCollapseFloatingExtensionSidebar(pluginId: string = DEFAULT_PLACEMENT_PLUGIN): boolean {
+  return (collapseListeners.get(pluginId)?.size ?? 0) > 0;
 }
 
-/** Asks the floating sidebar's extension to collapse. */
-export function collapseFloatingExtensionSidebar(): void {
-  collapseListeners.forEach((listener) => listener());
-  reportInteraction('grafana_extension_sidebar_floating_collapsed', { method: 'drag' });
+/** Asks `pluginId`'s floating sidebar to collapse. */
+export function collapseFloatingExtensionSidebar(pluginId: string = DEFAULT_PLACEMENT_PLUGIN): void {
+  collapseListeners.get(pluginId)?.forEach((listener) => listener());
+  reportInteraction('grafana_extension_sidebar_floating_collapsed', { method: 'drag', pluginId });
 }
 
 /**
@@ -403,11 +664,18 @@ export function popInExtensionSidebar(): void {
 export function resetExtensionSidebarPresentationForTests({ keepStorage = false } = {}): void {
   requested = undefined;
   requestedDockSide = undefined;
+  requestedDockSideByPlugin = undefined;
+  automaticDockSideByPlugin = undefined;
+  requestedByPlugin = undefined;
+  lastMoved = undefined;
   floatingOverride = false;
   if (!keepStorage) {
     store.delete(PRESENTATION_LOCAL_STORAGE_KEY);
     store.delete(LEGACY_PRESENTATION_LOCAL_STORAGE_KEY);
     store.delete(DOCK_SIDE_LOCAL_STORAGE_KEY);
+    store.delete(DOCK_SIDE_BY_PLUGIN_LOCAL_STORAGE_KEY);
+    store.delete(AUTOMATIC_DOCK_SIDE_BY_PLUGIN_LOCAL_STORAGE_KEY);
+    store.delete(PRESENTATION_BY_PLUGIN_LOCAL_STORAGE_KEY);
   }
   floatingHolds.clear();
   listeners.clear();

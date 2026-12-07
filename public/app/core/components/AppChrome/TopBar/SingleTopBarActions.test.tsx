@@ -3,10 +3,11 @@ import { render, screen } from 'test/test-utils';
 import { Components } from '@grafana/e2e-selectors';
 import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
 
+import { useExtensionSidebarContext } from '../ExtensionSidebar/ExtensionSidebarProvider';
 import {
-  type ExtensionSidebarContextType,
-  useExtensionSidebarContext,
-} from '../ExtensionSidebar/ExtensionSidebarProvider';
+  createExtensionSidebarContext,
+  createExtensionSidebarSlot,
+} from '../ExtensionSidebar/extensionSidebarTestUtils';
 
 import { SingleTopBarActions } from './SingleTopBarActions';
 
@@ -17,21 +18,8 @@ jest.mock('../ExtensionSidebar/ExtensionSidebarProvider', () => ({
   useExtensionSidebarContext: jest.fn(),
 }));
 
-const openSidebarContext: ExtensionSidebarContextType = {
-  isOpen: true,
-  dockedComponentId: 'p/c/v',
-  setDockedComponentId: jest.fn(),
-  availableComponents: new Map(),
-  extensionSidebarWidth: 300,
-  setExtensionSidebarWidth: jest.fn(),
-  extensionSidebarHeight: 320,
-  setExtensionSidebarHeight: jest.fn(),
-  floatingExtensionSidebarWidth: 480,
-  setFloatingExtensionSidebarWidth: jest.fn(),
-  presentation: 'docked',
-  dockSide: 'right',
-  floatingHidden: false,
-};
+const docked = (dockSide: 'left' | 'right' | 'bottom') => createExtensionSidebarSlot({ dockSide });
+const openSidebarContext = createExtensionSidebarContext({ slots: [docked('right')] });
 
 /** The declarations of the class rules on `element`. */
 const stylesFor = (element: Element) => {
@@ -56,9 +44,22 @@ describe('SingleTopBarActions', () => {
   });
 
   it.each(['left', 'bottom'] as const)('keeps its full width while the sidebar is docked on the %s', (dockSide) => {
-    jest.mocked(useExtensionSidebarContext).mockReturnValue({ ...openSidebarContext, dockSide });
+    jest
+      .mocked(useExtensionSidebarContext)
+      .mockReturnValue(createExtensionSidebarContext({ slots: [docked(dockSide)] }));
     render(<SingleTopBarActions actions={<button type="button">Action</button>} />);
 
     expect(stylesFor(screen.getByTestId(Components.NavToolbar.container))).not.toContain('max-width');
+  });
+
+  it('leaves room for a right dock beside a left one', () => {
+    jest.mocked(useExtensionSidebarContext).mockReturnValue(
+      createExtensionSidebarContext({
+        slots: [docked('left'), createExtensionSidebarSlot({ pluginId: 'other-plugin', dockSide: 'right' })],
+      })
+    );
+    render(<SingleTopBarActions actions={<button type="button">Action</button>} />);
+
+    expect(stylesFor(screen.getByTestId(Components.NavToolbar.container))).toContain('max-width: calc(100% - 300px)');
   });
 });

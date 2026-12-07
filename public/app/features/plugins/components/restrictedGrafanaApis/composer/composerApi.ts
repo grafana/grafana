@@ -9,6 +9,7 @@
 
 import {
   isExtensionSidebarFloatingOverridden,
+  isDefaultExtensionSidebarPlugin,
   onExtensionSidebarClosed,
   setExtensionSidebarFloatingOverride,
 } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
@@ -74,7 +75,12 @@ export const composerApi: ComposerAPI = {
       if (floating) {
         setExtensionSidebarFloatingOverride(true);
       }
-      const stopOnClose = onExtensionSidebarClosed(() => enteredSession.exit());
+      // Only the Assistant's sidebar closing ends it: another plugin docked beside it may close on its own.
+      const stopOnClose = onExtensionSidebarClosed((pluginId) => {
+        if (pluginId === undefined || isDefaultExtensionSidebarPlugin(pluginId)) {
+          enteredSession.exit();
+        }
+      });
       session.signal.addEventListener(
         'abort',
         () => {

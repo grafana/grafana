@@ -145,8 +145,21 @@ export class OpenExtensionSidebarEvent extends BusEventWithPayload<OpenExtension
   static type = 'open-extension-sidebar';
 }
 
-export class CloseExtensionSidebarEvent extends BusEventBase {
+/**
+ * Closes the extension sidebar of `pluginId`, while more than one plugin can be open at once. Without a payload, as
+ * older plugins send it, it closes every open sidebar.
+ */
+export interface CloseExtensionSidebarPayload {
+  pluginId?: string;
+}
+
+export class CloseExtensionSidebarEvent extends BusEventWithPayload<CloseExtensionSidebarPayload | undefined> {
   static type = 'close-extension-sidebar';
+
+  // Without a payload, as before it could name a plugin.
+  constructor(payload?: CloseExtensionSidebarPayload) {
+    super(payload);
+  }
 }
 
 export class ToggleExtensionSidebarEvent extends BusEventWithPayload<ToggleExtensionSidebarPayload> {

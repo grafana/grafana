@@ -9,6 +9,9 @@ import {
   canPopOutExtensionSidebar,
   collapseFloatingExtensionSidebar,
   getEffectiveExtensionSidebarPresentation,
+  getFloatingStorageKey,
+  getLastMovedExtensionSidebarPlugin,
+  getPreferredExtensionSidebarDockSide,
   getExtensionSidebarPlacement,
   getFloatingExtensionSidebarPlacement,
   getRequestedExtensionSidebarDockSide,
@@ -22,6 +25,7 @@ import {
   releaseFloatingExtensionSidebarHolds,
   resetExtensionSidebarPresentationForTests,
   resolveExtensionSidebarDockSide,
+  setAutomaticExtensionSidebarDockSide,
   setExtensionSidebarDockSide,
   setExtensionSidebarFloatingOverride,
   setExtensionSidebarPlacement,
@@ -43,6 +47,7 @@ const ASSISTANT = 'grafana-assistant-app';
 const PRESENTATION_KEY = 'grafana.navigation.extensionSidebarPresentation';
 const LEGACY_PRESENTATION_KEY = 'grafana.navigation.extensionSidebarPresentationBySurface';
 const DOCK_SIDE_KEY = 'grafana.navigation.extensionSidebarDockSide';
+const PATHFINDER = 'grafana-pathfinder-app';
 
 describe('extensionSidebarLayout', () => {
   afterEach(() => {
@@ -160,8 +165,8 @@ describe('extensionSidebarLayout', () => {
     setExtensionSidebarPresentation('floating');
 
     expect(jest.mocked(reportInteraction).mock.calls).toEqual([
-      ['grafana_extension_sidebar_presentation_changed', { from: 'floating', to: 'docked' }],
-      ['grafana_extension_sidebar_presentation_changed', { from: 'docked', to: 'floating' }],
+      ['grafana_extension_sidebar_presentation_changed', { from: 'floating', to: 'docked', pluginId: ASSISTANT }],
+      ['grafana_extension_sidebar_presentation_changed', { from: 'docked', to: 'floating', pluginId: ASSISTANT }],
     ]);
   });
 
@@ -245,7 +250,10 @@ describe('extensionSidebarLayout', () => {
 
     collapseFloatingExtensionSidebar();
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(reportInteraction).toHaveBeenCalledWith('grafana_extension_sidebar_floating_collapsed', { method: 'drag' });
+    expect(reportInteraction).toHaveBeenCalledWith('grafana_extension_sidebar_floating_collapsed', {
+      method: 'drag',
+      pluginId: ASSISTANT,
+    });
 
     unsubscribe();
     expect(canCollapseFloatingExtensionSidebar()).toBe(false);
@@ -288,7 +296,7 @@ describe('extensionSidebarLayout', () => {
       expect(listener).toHaveBeenCalledTimes(1);
       expect(store.get(DOCK_SIDE_KEY)).toBe('left');
       expect(jest.mocked(reportInteraction).mock.calls).toEqual([
-        ['grafana_extension_sidebar_dock_side_changed', { from: 'right', to: 'left' }],
+        ['grafana_extension_sidebar_dock_side_changed', { from: 'right', to: 'left', pluginId: ASSISTANT }],
       ]);
 
       resetExtensionSidebarPresentationForTests({ keepStorage: true });
@@ -313,10 +321,11 @@ describe('extensionSidebarLayout', () => {
       expect(getRequestedExtensionSidebarDockSide()).toBe('left');
     });
 
-    it('applies the left only while the sidebar can float, and only to a plugin that supports floating', () => {
+    it('applies the left only while the sidebar can float, and only to a plugin that may choose its side', () => {
       expect(resolveExtensionSidebarDockSide('left', true, ASSISTANT)).toBe('left');
       expect(resolveExtensionSidebarDockSide('left', false, ASSISTANT)).toBe('right');
-      expect(resolveExtensionSidebarDockSide('left', true, 'grafana-pathfinder-app')).toBe('right');
+      expect(resolveExtensionSidebarDockSide('left', true, 'grafana-pathfinder-app')).toBe('left');
+      expect(resolveExtensionSidebarDockSide('left', true, 'grafana-dash-app')).toBe('right');
       expect(resolveExtensionSidebarDockSide('left', true, undefined)).toBe('right');
       expect(resolveExtensionSidebarDockSide('right', true, ASSISTANT)).toBe('right');
     });
@@ -330,10 +339,11 @@ describe('extensionSidebarLayout', () => {
       expect(getRequestedExtensionSidebarDockSide()).toBe('bottom');
     });
 
-    it('applies the bottom only while the sidebar can float, and only to a plugin that supports floating', () => {
+    it('applies the bottom only while the sidebar can float, and only to a plugin that may choose its side', () => {
       expect(resolveExtensionSidebarDockSide('bottom', true, ASSISTANT)).toBe('bottom');
       expect(resolveExtensionSidebarDockSide('bottom', false, ASSISTANT)).toBe('right');
-      expect(resolveExtensionSidebarDockSide('bottom', true, 'grafana-pathfinder-app')).toBe('right');
+      expect(resolveExtensionSidebarDockSide('bottom', true, 'grafana-pathfinder-app')).toBe('bottom');
+      expect(resolveExtensionSidebarDockSide('bottom', true, 'grafana-dash-app')).toBe('right');
       expect(resolveExtensionSidebarDockSide('bottom', true, undefined)).toBe('right');
     });
   });
@@ -368,15 +378,15 @@ describe('extensionSidebarLayout', () => {
       expect(placementChanges).toEqual([
         [
           'grafana_extension_sidebar_placement_changed',
-          { placement: 'left', previous_placement: 'floating', source: 'shortcut' },
+          { placement: 'left', previous_placement: 'floating', source: 'shortcut', pluginId: ASSISTANT },
         ],
         [
           'grafana_extension_sidebar_placement_changed',
-          { placement: 'floating', previous_placement: 'left', source: 'drag' },
+          { placement: 'floating', previous_placement: 'left', source: 'drag', pluginId: ASSISTANT },
         ],
         [
           'grafana_extension_sidebar_placement_changed',
-          { placement: 'bottom', previous_placement: 'floating', source: 'plugin' },
+          { placement: 'bottom', previous_placement: 'floating', source: 'plugin', pluginId: ASSISTANT },
         ],
       ]);
     });
@@ -413,6 +423,122 @@ describe('extensionSidebarLayout', () => {
       expect(getExtensionSidebarPlacement(ASSISTANT)).toBe('right');
       setExtensionSidebarPlacement('floating', 'chat_menu');
       expect(getExtensionSidebarPlacement(ASSISTANT)).toBe('floating');
+    });
+  });
+
+  describe('per plugin', () => {
+    beforeEach(() => setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true }));
+
+    it("keeps the Assistant's side and layout under the older keys, and another plugin's under its own", () => {
+      setExtensionSidebarDockSide('left');
+      setExtensionSidebarDockSide('bottom', PATHFINDER);
+      setExtensionSidebarPresentation('floating', PATHFINDER);
+
+      expect(store.get(DOCK_SIDE_KEY)).toBe('left');
+      expect(store.getObject('grafana.navigation.extensionSidebarDockSideByPlugin')).toEqual({
+        [PATHFINDER]: 'bottom',
+      });
+      expect(store.getObject('grafana.navigation.extensionSidebarPresentationByPlugin')).toEqual({
+        [PATHFINDER]: 'floating',
+      });
+      expect(getRequestedExtensionSidebarDockSide()).toBe('left');
+      expect(getRequestedExtensionSidebarDockSide(PATHFINDER)).toBe('bottom');
+    });
+
+    it('docks another plugin than the Assistant until it asks to float', () => {
+      expect(getRequestedExtensionSidebarPresentation(PATHFINDER)).toBe('docked');
+      expect(getRequestedExtensionSidebarPresentation(ASSISTANT)).toBe('floating');
+    });
+
+    it("moves only the named plugin's sidebar, and remembers which one moved", () => {
+      setExtensionSidebarPlacement('left', 'chat_menu', ASSISTANT);
+
+      setExtensionSidebarPlacement('bottom', 'plugin', PATHFINDER);
+
+      expect(getExtensionSidebarPlacement(PATHFINDER)).toBe('bottom');
+      expect(getExtensionSidebarPlacement(ASSISTANT)).toBe('left');
+      expect(getLastMovedExtensionSidebarPlugin()?.pluginId).toBe(PATHFINDER);
+    });
+
+    it("floats Pathfinder through core, as the Assistant's sidebar floats", () => {
+      setExtensionSidebarPlacement('floating', 'plugin', PATHFINDER);
+
+      expect(getExtensionSidebarPlacement(PATHFINDER)).toBe('floating');
+      expect(getEffectiveExtensionSidebarPresentation(PATHFINDER)).toBe('floating');
+    });
+
+    it('never floats a plugin with no floating surface of its own, and keeps it on the right', () => {
+      setExtensionSidebarPlacement('floating', 'plugin', 'grafana-dash-app');
+      setExtensionSidebarPlacement('left', 'plugin', 'grafana-dash-app');
+
+      expect(getExtensionSidebarPlacement('grafana-dash-app')).toBe('right');
+    });
+
+    it('docks where core opened a plugin, opposite another, until it is moved', () => {
+      setAutomaticExtensionSidebarDockSide(PATHFINDER, 'left');
+      expect(getRequestedExtensionSidebarDockSide(PATHFINDER)).toBe('left');
+      expect(getPreferredExtensionSidebarDockSide(PATHFINDER)).toBe('right');
+
+      setExtensionSidebarDockSide('bottom', PATHFINDER);
+
+      expect(getRequestedExtensionSidebarDockSide(PATHFINDER)).toBe('bottom');
+      setAutomaticExtensionSidebarDockSide(PATHFINDER, undefined);
+      expect(getRequestedExtensionSidebarDockSide(PATHFINDER)).toBe('bottom');
+    });
+
+    it('wins over the side the user picked while core keeps the plugin opposite another', () => {
+      setExtensionSidebarDockSide('left');
+      setAutomaticExtensionSidebarDockSide(ASSISTANT, 'right');
+
+      expect(getRequestedExtensionSidebarDockSide()).toBe('right');
+      expect(getPreferredExtensionSidebarDockSide()).toBe('left');
+    });
+
+    it('is not a move to dock again on the side it already shows on', () => {
+      const listener = jest.fn();
+      subscribeToExtensionSidebarPresentation(listener);
+
+      setExtensionSidebarDockSide('right', PATHFINDER);
+
+      expect(listener).not.toHaveBeenCalled();
+      expect(getLastMovedExtensionSidebarPlugin()).toBeUndefined();
+      expect(store.getObject('grafana.navigation.extensionSidebarDockSideByPlugin', {})).toEqual({});
+    });
+
+    it("floats and holds only the Assistant's sidebar for an override or a page's hold", () => {
+      setExtensionSidebarFloatingOverride(true);
+
+      expect(getEffectiveExtensionSidebarPresentation(ASSISTANT)).toBe('floating');
+      expect(getEffectiveExtensionSidebarPresentation(PATHFINDER)).toBe('docked');
+    });
+
+    it("tells each plugin only about its own floating sidebar's collapse", () => {
+      const assistant = jest.fn();
+      const pathfinder = jest.fn();
+      subscribeToFloatingExtensionSidebarCollapse(assistant);
+      subscribeToFloatingExtensionSidebarCollapse(pathfinder, PATHFINDER);
+
+      expect(canCollapseFloatingExtensionSidebar(PATHFINDER)).toBe(true);
+      collapseFloatingExtensionSidebar(PATHFINDER);
+
+      expect(pathfinder).toHaveBeenCalledTimes(1);
+      expect(assistant).not.toHaveBeenCalled();
+      expect(canCollapseFloatingExtensionSidebar('grafana-dash-app')).toBe(false);
+    });
+
+    it('keeps the Assistant on the older floating keys and gives any other plugin its own', () => {
+      expect(getFloatingStorageKey('base', ASSISTANT)).toBe('base');
+      expect(getFloatingStorageKey('base', undefined)).toBe('base');
+      expect(getFloatingStorageKey('base', PATHFINDER)).toBe(`base.${PATHFINDER}`);
+    });
+
+    it('tells close listeners which plugin closed', () => {
+      const listener = jest.fn();
+      onExtensionSidebarClosed(listener);
+
+      notifyExtensionSidebarClosed(PATHFINDER);
+
+      expect(listener).toHaveBeenCalledWith(PATHFINDER);
     });
   });
 });
