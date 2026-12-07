@@ -594,10 +594,8 @@ export type ListConnectionApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateConnectionApiResponse = /** status 200 OK */
-  | Connection
-  | /** status 201 Created */ Connection
-  | /** status 202 Accepted */ Connection;
+export type CreateConnectionApiResponse =
+  /** status 200 OK */ Connection | /** status 201 Created */ Connection | /** status 202 Accepted */ Connection;
 export type CreateConnectionApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -825,10 +823,8 @@ export type ListJobApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateJobApiResponse = /** status 200 OK */
-  | Job
-  | /** status 201 Created */ Job
-  | /** status 202 Accepted */ Job;
+export type CreateJobApiResponse =
+  /** status 200 OK */ Job | /** status 201 Created */ Job | /** status 202 Accepted */ Job;
 export type CreateJobApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -993,10 +989,8 @@ export type ListRepositoryApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateRepositoryApiResponse = /** status 200 OK */
-  | Repository
-  | /** status 201 Created */ Repository
-  | /** status 202 Accepted */ Repository;
+export type CreateRepositoryApiResponse =
+  /** status 200 OK */ Repository | /** status 201 Created */ Repository | /** status 202 Accepted */ Repository;
 export type CreateRepositoryApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;

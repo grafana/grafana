@@ -392,8 +392,11 @@ func TestLexicalHitsFromResponseRejectsMalformedFieldValues(t *testing.T) {
 
 func TestValidateHybridSearchRequest(t *testing.T) {
 	validate := func(req *resourcepb.HybridSearchRequest) error {
-		_, err := parseHybridSearchRequest(req)
-		return err
+		keys, err := hybridSearchKeys(req)
+		if err != nil {
+			return err
+		}
+		return validateHybridSearchQuery(req, len(keys))
 	}
 	valid := func() *resourcepb.HybridSearchRequest {
 		return &resourcepb.HybridSearchRequest{Key: hybridKey(), Query: "q"}

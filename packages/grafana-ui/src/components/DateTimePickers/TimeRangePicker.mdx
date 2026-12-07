@@ -15,6 +15,8 @@ Use `DatePicker` for a single date and `TimeOfDayPicker` for a time without a da
 
 ## Do's and don'ts
 
+Place `TimeRangePicker` next to [RefreshPicker](?path=/docs/pickers-refreshpicker--docs) when the toolbar offers refresh controls.
+
 Keep `value` in sync with `onChange`. Use `quickRanges` to customize presets rather than changing the picker internals. Do not assume the picker persists `history`; supply it from the caller.
 
 ## Usage
@@ -25,7 +27,7 @@ Import the supported component from `@grafana/ui`. Supply `value`, `onChange`, a
 
 Grafana's experimental tabbed design is available through `ExperimentalTimeRangePicker` in `@grafana/ui/internal`. Its `compactDesign`, `hideHistory`, and `hideFiscalYear` options are internal and may change without notice. They are not part of `TimeRangePickerProps`.
 
-The compact design separates Relative and Absolute ranges. Search accepts custom durations such as `3h`; Enter applies a result only when search is nonempty. The inline calendar updates the date inputs; **Apply time range** commits the range after any time edits.
+The compact design separates Relative and Absolute ranges. Floating compact pickers scroll within a 500px maximum height and shrink to fit the available space. On the smallest screens, the centered modal uses the viewport height with a 32px margin. Search accepts custom durations such as `3h`; Enter applies a result only when search is nonempty. The inline calendar updates the date inputs; **Apply time range** commits the range after any time edits.
 
 ## Accessibility
 

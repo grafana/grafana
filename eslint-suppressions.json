@@ -873,7 +873,7 @@
   },
   "public/app/app.ts": {
     "@grafana/no-config-feature-toggles": {
-      "count": 2
+      "count": 1
     }
   },
   "public/app/core/TableModel.ts": {
@@ -1847,16 +1847,6 @@
       "count": 4
     }
   },
-  "public/app/features/dashboard-scene/scene/layout-auto-grid/AutoGridLayoutRenderer.tsx": {
-    "react-hooks/refs": {
-      "count": 8
-    }
-  },
-  "public/app/features/dashboard-scene/scene/layout-default/DashboardGridItemRenderer.tsx": {
-    "react-hooks/refs": {
-      "count": 11
-    }
-  },
   "public/app/features/dashboard-scene/scene/layout-default/SceneGridRowEditableElement.tsx": {
     "react-hooks/immutability": {
       "count": 2
@@ -2693,12 +2683,12 @@
   },
   "public/app/features/notebook/scene/layout-notebook/cells/CodeCell.tsx": {
     "react-hooks/refs": {
-      "count": 7
+      "count": 2
     }
   },
   "public/app/features/notebook/scene/layout-notebook/cells/MarkdownCellEditor.tsx": {
     "react-hooks/refs": {
-      "count": 6
+      "count": 3
     }
   },
   "public/app/features/notebook/scene/layout-notebook/cells/MarkdownFormatToolbar.tsx": {
@@ -2843,16 +2833,6 @@
   "public/app/features/provisioning/Shared/ProgressBar.tsx": {
     "react-hooks/refs": {
       "count": 1
-    }
-  },
-  "public/app/features/provisioning/components/BulkActions/BulkDeleteProvisionedResource.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "public/app/features/provisioning/components/BulkActions/BulkMoveProvisionedResource.tsx": {
-    "react-hooks/refs": {
-      "count": 3
     }
   },
   "public/app/features/provisioning/hooks/useDashboardRepositoryView.ts": {

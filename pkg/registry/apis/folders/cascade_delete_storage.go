@@ -689,8 +689,9 @@ func (s *cascadeDeleteStorage) walkedGone(ctx context.Context, walked *foldersv1
 // cascade folder: the controller carrying out a delete authorized at the root. Only that is exempt
 // from the contents check. A failed parent read is returned so it is not reported as a 403.
 //
-// TODO: this matches any access-policy caller, not the cascade controller itself. Once the requester
-// is recorded on the terminating folder, check subfolder deletes against them and drop this exemption.
+// TODO: this still matches any access-policy caller, not the cascade controller itself. The requester is
+// now recorded on the terminating folder, so a follow-up can check subfolder deletes against it and drop
+// this exemption.
 func (s *cascadeDeleteStorage) isCascadeSubfolderDelete(ctx context.Context, user identity.Requester, parentUID string) (bool, error) {
 	if parentUID == "" || !user.IsIdentityType(authlib.TypeAccessPolicy) {
 		return false, nil
@@ -706,12 +707,17 @@ func (s *cascadeDeleteStorage) isCascadeSubfolderDelete(ctx context.Context, use
 	return ok && parent.DeletionTimestamp != nil && hasCascadeDeleteFinalizer(parent), nil
 }
 
-// deleteAsync hands f to the cascade controller: the store stamps the finalizer in the write that marks
-// the folder terminating. The controller removes the contents as the service identity, so the
-// requester's access to them is checked first, forced or not, and before any write so a rejected
-// delete leaves nothing behind. A terminating folder was already authorized when it was marked. So was
-// a subfolder the controller deletes under a terminating folder, because the root delete was authorized.
+// deleteAsync hands f to the cascade controller: the store stamps the finalizer and records the
+// requester in the write that marks the folder terminating. The controller removes the contents as the
+// service identity, so the requester's access to them is checked first, forced or not, and before any
+// write so a rejected delete leaves nothing behind. A terminating folder was already authorized when it
+// was marked. So was a subfolder the controller deletes under a terminating folder, because the root
+// delete was authorized.
 func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.NamespaceInfo, f *foldersv1.Folder, user identity.Requester, isCascadeSubfolderDelete bool, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {
+	// The store reads nil as an immediate delete; an empty value is equivalent only while the folder strategy ignores the grace period.
+	if options == nil {
+		options = &metav1.DeleteOptions{}
+	}
 	parentUID := f.GetAnnotations()[utils.AnnoKeyFolder]
 	terminating := f.DeletionTimestamp != nil
 	if !terminating && !isCascadeSubfolderDelete {
@@ -725,10 +731,16 @@ func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.Names
 		}
 	}
 	if !terminating {
-		// TODO: stamping makes the store add the finalizer in the write that starts the delete, which
-		// apistore rejects for an orphaned repository-managed folder without it. A follow-up will make
-		// apistore accept that write.
+		// TODO: the store adds the finalizer in the write that starts the delete, and two cases of a
+		// repository-managed folder fail on it. Without the finalizer, apistore rejects the write for an
+		// orphaned folder. For a folder whose repository still exists, apistore routes the write to the
+		// provisioning files endpoint as a PUT of the folder path, which fails with "unsupported file
+		// extension" (also before the requester was recorded here). Both need apistore support, and the
+		// requester is only recorded once the write goes through.
 		ctx = withCascadeFinalizerOnDelete(ctx, true)
+		// The first delete owns the requester. It is written with the finalizer, replacing a leftover
+		// from before; callers that record none (e.g. an access policy) leave it empty.
+		ctx = withCascadeRequesterOnDelete(ctx, cascadeDeleteRequesterOf(user))
 	}
 	return s.Storage.Delete(ctx, f.Name, deleteValidation, options)
 }
@@ -830,7 +842,7 @@ type contentsAccessCheck struct {
 // checkFolderContentsAccess denies the delete unless the requester has:
 //   - alert.rules:delete and dashboards:delete on folderUID
 //   - folders:delete on folderUID, since the folder itself is deleted under the service identity
-//   - folders:write on parentUID, which covers the library elements (General for a root folder)
+//   - folders:write on folderUID, which covers the library elements; parentUID only resolves inheritance (General for a root folder)
 //   - variables:delete on folderUID, only when global variables are enabled
 //
 // parentUID lets folder permissions resolve through inheritance. No-op when no access client is wired
