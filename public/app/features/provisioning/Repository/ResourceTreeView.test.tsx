@@ -1,3 +1,4 @@
+import { act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within } from 'test/test-utils';
 
@@ -7,6 +8,7 @@ import {
   useGetRepositoryFilesQuery,
   useGetRepositoryResourcesQuery,
 } from 'app/api/clients/provisioning/v0alpha1';
+import { addKinds } from 'app/core/kinds/coreKinds';
 
 import { ResourceTreeView } from './ResourceTreeView';
 
@@ -186,8 +188,22 @@ describe('ResourceTreeView', () => {
 
   describe('resource filter', () => {
     const resources = [
-      { path: 'folder/dash.json', hash: 'aaa', name: 'dash', title: 'My Dashboard', resource: 'dashboards' },
-      { path: 'folder/widget.json', hash: 'bbb', name: 'widget', title: 'My Widget', resource: 'widgets' },
+      {
+        path: 'folder/dash.json',
+        hash: 'aaa',
+        name: 'dash',
+        title: 'My Dashboard',
+        group: 'dashboard.grafana.app',
+        resource: 'dashboards',
+      },
+      {
+        path: 'folder/widget.json',
+        hash: 'bbb',
+        name: 'widget',
+        title: 'My Widget',
+        group: 'example.grafana.app',
+        resource: 'widgets',
+      },
     ];
 
     beforeEach(() => {
@@ -195,7 +211,9 @@ describe('ResourceTreeView', () => {
     });
 
     it('should filter to the resource type in the URL', async () => {
-      render(<ResourceTreeView repo={repo} />, { historyOptions: { initialEntries: ['/?resource=widgets'] } });
+      render(<ResourceTreeView repo={repo} />, {
+        historyOptions: { initialEntries: ['/?resource=example.grafana.app/widgets'] },
+      });
 
       expect(await screen.findByText('My Widget')).toBeInTheDocument();
       expect(screen.queryByText('My Dashboard')).not.toBeInTheDocument();
@@ -209,7 +227,7 @@ describe('ResourceTreeView', () => {
 
       expect(await screen.findByText('My Dashboard')).toBeInTheDocument();
       expect(screen.queryByText('My Widget')).not.toBeInTheDocument();
-      expect(locationService.getSearchObject()).toEqual({ resource: 'dashboards' });
+      expect(locationService.getSearchObject()).toEqual({ resource: 'dashboard.grafana.app/dashboards' });
 
       await user.click(screen.getByRole('button', { name: 'Remove Dashboards' }));
 
@@ -231,8 +249,22 @@ describe('ResourceTreeView', () => {
       setupQueries(
         [{ path: 'folder/dash.json', hash: 'aaa' }],
         [
-          { path: 'folder', hash: '', name: 'folder-uid', title: 'My Folder', resource: 'folders' },
-          { path: 'folder/dash.json', hash: 'aaa', name: 'dash', title: 'My Dashboard', resource: 'dashboards' },
+          {
+            path: 'folder',
+            hash: '',
+            name: 'folder-uid',
+            title: 'My Folder',
+            group: 'folder.grafana.app',
+            resource: 'folders',
+          },
+          {
+            path: 'folder/dash.json',
+            hash: 'aaa',
+            name: 'dash',
+            title: 'My Dashboard',
+            group: 'dashboard.grafana.app',
+            resource: 'dashboards',
+          },
         ]
       );
       const { user } = render(<ResourceTreeView repo={repo} />);
@@ -251,7 +283,16 @@ describe('ResourceTreeView', () => {
     beforeEach(() => {
       setupQueries(
         [{ path: 'README.md', hash: 'aaa' }],
-        [{ path: 'orphan.json', hash: 'bbb', name: 'orphan', title: 'Orphan Dashboard', resource: 'dashboards' }]
+        [
+          {
+            path: 'orphan.json',
+            hash: 'bbb',
+            name: 'orphan',
+            title: 'Orphan Dashboard',
+            group: 'dashboard.grafana.app',
+            resource: 'dashboards',
+          },
+        ]
       );
     });
 
@@ -270,15 +311,115 @@ describe('ResourceTreeView', () => {
     });
   });
 
+  it('should link an object once a plugin adds its kind after the first render', async () => {
+    const group = 'gadgets.ext.grafana.app';
+    setupQueries(
+      [{ path: 'gadget.json', hash: 'ccc' }],
+      [{ path: 'gadget.json', hash: 'ccc', name: 'g1', title: 'My gadget', group, resource: 'gadgets' }]
+    );
+    render(<ResourceTreeView repo={repo} />);
+    const viewLink = async () =>
+      within(await screen.findByRole('row', { name: /gadget\.json|My gadget/ }))
+        .getByText('View')
+        .closest('a');
+    expect(await viewLink()).toHaveAttribute('aria-disabled', 'true');
+
+    act(() =>
+      addKinds([
+        {
+          group,
+          kind: 'Gadget',
+          resource: 'gadgets',
+          folderScoped: false,
+          getLabel: () => 'Gadget',
+          getPluralLabel: () => 'Gadgets',
+          icon: 'cube',
+          getRoute: (name) => `/a/gadget-app/gadgets/${name}`,
+        },
+      ])
+    );
+
+    expect(await viewLink()).toHaveAttribute('href', '/a/gadget-app/gadgets/g1');
+  });
+
+  it('should sanitize a route that a kind builds', async () => {
+    const group = 'scripts.ext.grafana.app';
+    addKinds([
+      {
+        group,
+        kind: 'Script',
+        resource: 'scripts',
+        folderScoped: false,
+        getLabel: () => 'Script',
+        getPluralLabel: () => 'Scripts',
+        icon: 'cube',
+        getRoute: () => 'javascript:alert(1)',
+      },
+    ]);
+    setupQueries(
+      [{ path: 'script.json', hash: 'eee' }],
+      [{ path: 'script.json', hash: 'eee', name: 's1', title: 'My script', group, resource: 'scripts' }]
+    );
+    render(<ResourceTreeView repo={repo} />);
+
+    const row = await screen.findByRole('row', { name: /My script/ });
+    expect(within(row).getByText('View').closest('a')).toHaveAttribute('href', 'about:blank');
+  });
+
+  it('should pass the title to a route that carries it', async () => {
+    const group = 'reports.ext.grafana.app';
+    addKinds([
+      {
+        group,
+        kind: 'Report',
+        resource: 'reports',
+        folderScoped: false,
+        getLabel: () => 'Report',
+        getPluralLabel: () => 'Reports',
+        icon: 'cube',
+        getRoute: (name, title) => `/a/report-app/${name}/${encodeURIComponent(title ?? '')}`,
+      },
+    ]);
+    setupQueries(
+      [{ path: 'weekly.json', hash: 'ddd' }],
+      [{ path: 'weekly.json', hash: 'ddd', name: 'r1', title: 'Weekly report', group, resource: 'reports' }]
+    );
+    render(<ResourceTreeView repo={repo} />);
+
+    const row = await screen.findByRole('row', { name: /Weekly report/ });
+    expect(within(row).getByText('View').closest('a')).toHaveAttribute('href', '/a/report-app/r1/Weekly%20report');
+  });
+
   describe('root folder', () => {
     const files = [
       { path: 'folder/_folder.json', hash: 'meta' },
       { path: 'folder/dash.json', hash: 'aaa' },
     ];
     const resources = [
-      { path: '', hash: '', name: 'test-repo', title: 'Test Repository', resource: 'folders' },
-      { path: 'folder', hash: 'meta', name: 'folder-uid', title: 'My Folder', resource: 'folders' },
-      { path: 'folder/dash.json', hash: 'aaa', name: 'dash', title: 'My Dashboard', resource: 'dashboards' },
+      {
+        path: '',
+        hash: '',
+        name: 'test-repo',
+        title: 'Test Repository',
+        group: 'folder.grafana.app',
+        resource: 'folders',
+      },
+      {
+        path: 'folder',
+        hash: 'meta',
+        name: 'folder-uid',
+        title: 'My Folder',
+        group: 'folder.grafana.app',
+        resource: 'folders',
+      },
+      {
+        path: 'folder/dash.json',
+        hash: 'aaa',
+        name: 'dash',
+        title: 'My Dashboard',
+        group: 'dashboard.grafana.app',
+        resource: 'dashboards',
+      },
     ];
 
     beforeEach(() => {

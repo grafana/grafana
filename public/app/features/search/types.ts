@@ -58,6 +58,8 @@ export interface DashboardViewItem {
   managedBy?: ManagerKind;
   /** Identity of the managing system (`grafana.app/managerId`), e.g. the repository name. */
   managerId?: string;
+  /** Whether the manager lets the item be edited outside it (`grafana.app/managerAllowsEdits`); undefined when unknown. */
+  managerAllowsEdits?: boolean;
 
   ownerReference?: {
     kind: string;
@@ -88,6 +90,7 @@ export interface SearchState {
   includePanels?: boolean;
   eventTrackingNamespace: EventTrackingNamespace;
   deleted: boolean;
+  draftsOnly?: boolean;
 }
 
 export enum SearchLayout {
@@ -104,4 +107,5 @@ export interface SearchQueryParams {
   layout?: SearchLayout | null;
   folder?: string | null;
   createdBy?: string | null;
+  draftsOnly?: boolean | null;
 }

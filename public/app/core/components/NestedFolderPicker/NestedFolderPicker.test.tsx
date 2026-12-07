@@ -3,7 +3,7 @@ import { createRef } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from 'test/test-utils';
 
 import { config, setBackendSrv } from '@grafana/runtime';
-import { getCustomSearchHandler, searchRoute } from '@grafana/test-utils/handlers';
+import { getCustomSearchHandler, PROVISIONING_API_BASE, searchRoute } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { folderHandlers, getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
@@ -134,6 +134,28 @@ describe('NestedFolderPicker', () => {
     });
     expect(within(trigger).getByTestId('icon-exchange-alt')).toBeInTheDocument();
     expect(within(trigger).queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
+  });
+
+  it('shows the lock of a selected folder in a read-only repository', async () => {
+    config.provisioningEnabled = true;
+    const folder = folderHandlers.buildFolderResource({
+      uid: folderA.item.uid,
+      title: folderA.item.title,
+      managedBy: ManagerKind.Repo,
+      managerId: 'repo-1',
+    });
+    const readOnlyRepository = { name: 'repo-1', title: 'My Repo', type: 'github', target: 'folder', workflows: [] };
+    server.use(
+      http.get(folderHandlers.FOLDER_BY_NAME, () => HttpResponse.json(folder)),
+      http.get(`${PROVISIONING_API_BASE}/settings`, () => HttpResponse.json({ items: [readOnlyRepository] }))
+    );
+
+    render(<NestedFolderPicker onChange={mockOnChange} value={folderA.item.uid} />);
+
+    const trigger = await screen.findByRole('button', {
+      name: `Select folder: ${folderA.item.title} currently selected`,
+    });
+    expect(await within(trigger).findByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
   });
 
   it('is disabled when the viewer has no access to the selected folder', async () => {

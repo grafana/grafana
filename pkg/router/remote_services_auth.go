@@ -31,18 +31,23 @@ const remoteResourceTokenExpiry = 300
 //   - Any other request, the group and OpenAPI discovery a backend serves, gets
 //     the stack's discovery token, as the router's own discovery polls do.
 //
+// The token goes in header: Authorization for the MT services behind the CAP
+// aggregator, whose auth webhook reads only that, as the aggregator sent it;
+// X-Access-Token for the MT router, which reads only that.
+//
 // The aggregator also had a non-OBO mode (aggregation.cap-token-auth.obo-signing
 // disabled), which every wave has since turned off; the router signs OBO only.
 type remoteServiceSigner struct {
 	exchanger         authnlib.TokenExchanger
 	stackNamespace    string
 	discoveryAudience string
+	header            string
 	next              http.RoundTripper
 }
 
-func newRemoteServiceSigner(exchanger authnlib.TokenExchanger, stackNamespace, discoveryAudience string) func(http.RoundTripper) http.RoundTripper {
+func newRemoteServiceSigner(exchanger authnlib.TokenExchanger, stackNamespace, discoveryAudience, header string) func(http.RoundTripper) http.RoundTripper {
 	return func(next http.RoundTripper) http.RoundTripper {
-		return &remoteServiceSigner{exchanger: exchanger, stackNamespace: stackNamespace, discoveryAudience: discoveryAudience, next: next}
+		return &remoteServiceSigner{exchanger: exchanger, stackNamespace: stackNamespace, discoveryAudience: discoveryAudience, header: header, next: next}
 	}
 }
 
@@ -60,10 +65,11 @@ func (s *remoteServiceSigner) RoundTrip(req *http.Request) (*http.Response, erro
 	}
 	out := req.Clone(ctx)
 	// The token is the request's only identity: the ID token is in its
-	// delegation chain, and the MT auth webhook reads only Authorization.
+	// delegation chain, and the backend reads only s.header.
 	out.Header.Del("X-Grafana-Id")
 	out.Header.Del(accessTokenHeader)
-	out.Header.Set("Authorization", "Bearer "+token)
+	out.Header.Del("Authorization")
+	out.Header.Set(s.header, "Bearer "+token)
 	return s.next.RoundTrip(out)
 }
 

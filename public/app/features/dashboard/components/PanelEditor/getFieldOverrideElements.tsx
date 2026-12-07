@@ -237,10 +237,7 @@ export function getFieldOverrideCategories(
 
     const reportOverrideChange = (
       item:
-        | 'change_override_matcher'
-        | 'add_override_property'
-        | 'change_override_property'
-        | 'remove_override_property',
+        'change_override_matcher' | 'add_override_property' | 'change_override_property' | 'remove_override_property',
       propertyId?: string
     ) => {
       if (item === 'change_override_matcher') {
