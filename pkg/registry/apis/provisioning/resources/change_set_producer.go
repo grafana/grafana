@@ -177,8 +177,10 @@ func (p *ChangeSetProducer) MoveFile(ctx context.Context, from, to string, data 
 		return authz.ChangeSet{}, err
 	}
 
-	// A rename deletes the stored resource that the original file declares.
-	if !src.sameResource(dst) && src.stored != nil {
+	// A rename deletes the resource that the original file declares, as the
+	// write does: from its stored folder, or, when it is not in storage, as
+	// DeleteFile checks it.
+	if !src.sameResource(dst) {
 		if err := b.deleteResource(ctx, "source:"+from, from, src); err != nil {
 			return authz.ChangeSet{}, err
 		}

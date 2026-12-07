@@ -319,6 +319,28 @@ func TestChangeSetProducer_MoveFile(t *testing.T) {
 		}, cs, err)
 	})
 
+	t.Run("a move that renames a resource that is not in storage deletes it in the folder of its directory", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "other/")
+		tt.synced(t, teamUID, "team/")
+		tt.synced(t, otherUID, "other/")
+		tt.repo.files["team/dash.json"] = dashboardFile("d1")
+
+		cs, err := tt.producer().MoveFile(t.Context(), "team/dash.json", "other/dash.json", dashboardFile("d2"))
+		requireChanges(t, []authz.Change{
+			{ID: "source:team/dash.json", Action: authz.ActionDelete, Resource: dashboardGR, Name: "d1", Path: "team/dash.json", From: at(observedAt(teamUID))},
+			{ID: "write:other/dash.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "d2", Path: "other/dash.json", To: at(observedAt(otherUID))},
+		}, cs, err)
+	})
+
+	t.Run("a move that renames a resource that is not in storage, from a directory with no folder, is ErrNoStoredLocation", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "other/")
+		tt.synced(t, otherUID, "other/")
+		tt.repo.files["team/dash.json"] = dashboardFile("d1")
+
+		_, err := tt.producer().MoveFile(t.Context(), "team/dash.json", "other/dash.json", dashboardFile("d2"))
+		require.ErrorIs(t, err, ErrNoStoredLocation)
+	})
+
 	t.Run("a move of a kind that is not folder-scoped creates the directories with no folder", func(t *testing.T) {
 		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance)
 		tt.repo.files["playlist.json"] = playlistFile("p1")
