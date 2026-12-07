@@ -130,7 +130,7 @@ func (r *Registry) Validate() error {
 		if cluster && r.external[gr] {
 			return fmt.Errorf("cluster embedding collection %s/%s overlaps external enrollment", gr.Group, gr.Resource)
 		}
-		if _, err := vector.InternalPartitionKey(gr.Group, gr.Resource); err != nil {
+		if err := vector.ValidateCollectionIdentity(gr.Group, gr.Resource); err != nil {
 			return fmt.Errorf("internal embedding collection %s/%s: %w", gr.Group, gr.Resource, err)
 		}
 		if isCustom && declared[gr] {

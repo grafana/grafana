@@ -174,9 +174,7 @@ END $$;`))
 				ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP;
 		`))
 
-	// The catalog maps each group/resource pair to its stored LIST partition
-	// key. Existing keys remain authoritative; new keys encode the pair in a
-	// bounded digest. External keys carry an "_external" suffix.
+	// The catalog preserves each pair's authoritative LIST partition key.
 	embeddingCollections := migrator.Table{
 		Name: "embedding_collections",
 		Columns: []*migrator.Column{

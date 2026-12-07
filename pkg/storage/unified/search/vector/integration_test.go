@@ -826,8 +826,7 @@ func TestIntegrationVectorReopenStaleBackfillJobs_CoversCatchAllJob(t *testing.T
 func TestIntegrationVectorReopenStaleBackfillJobs_ClusterLeavesCatchAllComplete(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	const group, resource = "catalog.example.test", "systemschemas"
-	partition, err := InternalPartitionKey(group, resource)
-	require.NoError(t, err)
+	partition := collectionPartitionKey(group, resource, false, 0)
 	t.Cleanup(func() {
 		ctx := context.WithoutCancel(t.Context())
 		_, err := engine.DB().ExecContext(ctx, `DELETE FROM vector_backfill_jobs WHERE model = $1 AND resource IN ('', $2)`, testModel, partition)
@@ -1031,15 +1030,15 @@ func makeEmbedding(a, b float32) []float32 {
 	return e
 }
 
-func TestEnsureResourcePartition_RejectsUnsafeResource(t *testing.T) {
+func TestResourcePartitionRejectsUnsafeKey(t *testing.T) {
 	b := &pgvectorBackend{}
 	for _, res := range []string{"", "Dashboards", "dash-boards", "a.b", "drop;table", "with space"} {
-		require.Error(t, b.EnsureResourcePartition(t.Context(), res),
+		require.Error(t, b.ensureResourcePartition(t.Context(), res, false),
 			"resource %q must be rejected", res)
 	}
 }
 
-func TestIntegrationVectorEnsureResourcePartition(t *testing.T) {
+func TestIntegrationTenantResourcePartitionIndexes(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	pg := backend.(*pgvectorBackend)
 
@@ -1056,7 +1055,7 @@ func TestIntegrationVectorEnsureResourcePartition(t *testing.T) {
 	require.False(t, ready)
 
 	// Create it: partition + metadata index both present.
-	require.NoError(t, backend.EnsureResourcePartition(ctx, res))
+	require.NoError(t, pg.ensureResourcePartition(ctx, res, false))
 	ready, err = pg.resourcePartitionReady(ctx, leaf, idx, "")
 	require.NoError(t, err)
 	assert.True(t, ready, "leaf attached as partition and metadata index present")
@@ -1064,15 +1063,15 @@ func TestIntegrationVectorEnsureResourcePartition(t *testing.T) {
 	// Heals a missing index: drop it, retry must recreate it.
 	_, err = engine.DB().ExecContext(ctx, fmt.Sprintf(`DROP INDEX IF EXISTS %s`, idx))
 	require.NoError(t, err)
-	require.NoError(t, backend.EnsureResourcePartition(ctx, res))
+	require.NoError(t, pg.ensureResourcePartition(ctx, res, false))
 	ready, err = pg.resourcePartitionReady(ctx, leaf, idx, "")
 	require.NoError(t, err)
 	assert.True(t, ready, "missing index recreated on retry")
 
 	// Idempotent: a second call (fast path) is a no-op, no error.
-	require.NoError(t, backend.EnsureResourcePartition(ctx, res))
+	require.NoError(t, pg.ensureResourcePartition(ctx, res, false))
 
-	// Internal partitions never get the ts index.
+	// Tenant internal partitions omit the lexical index.
 	var hasFTS bool
 	require.NoError(t, engine.DB().QueryRowContext(ctx,
 		`SELECT EXISTS (SELECT 1 FROM pg_class WHERE relname = $1 AND relkind = 'i')`,
@@ -1080,7 +1079,7 @@ func TestIntegrationVectorEnsureResourcePartition(t *testing.T) {
 	assert.False(t, hasFTS, "internal partitions must not get a ts index")
 }
 
-func TestIntegrationVectorEnsureResourcePartitionExternal(t *testing.T) {
+func TestIntegrationExternalResourcePartitionIndexes(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	pg := backend.(*pgvectorBackend)
 
@@ -1093,7 +1092,7 @@ func TestIntegrationVectorEnsureResourcePartitionExternal(t *testing.T) {
 	t.Cleanup(drop)
 
 	// External partitions get partition + metadata index + ts index.
-	require.NoError(t, backend.EnsureResourcePartition(ctx, res))
+	require.NoError(t, pg.ensureResourcePartition(ctx, res, true))
 	ready, err := pg.resourcePartitionReady(ctx, leaf, idx, ftsIdx)
 	require.NoError(t, err)
 	assert.True(t, ready, "external partition with metadata and ts indexes")
@@ -1104,7 +1103,7 @@ func TestIntegrationVectorEnsureResourcePartitionExternal(t *testing.T) {
 	ready, err = pg.resourcePartitionReady(ctx, leaf, idx, ftsIdx)
 	require.NoError(t, err)
 	require.False(t, ready, "missing ts index must not report ready")
-	require.NoError(t, backend.EnsureResourcePartition(ctx, res))
+	require.NoError(t, pg.ensureResourcePartition(ctx, res, true))
 	ready, err = pg.resourcePartitionReady(ctx, leaf, idx, ftsIdx)
 	require.NoError(t, err)
 	assert.True(t, ready, "missing ts index recreated on retry")
@@ -1703,9 +1702,8 @@ func TestIntegrationEnsureCollectionSeparatesInternalGroups(t *testing.T) {
 func TestIntegrationEnsureCollectionAllocatesAroundLegacyAlias(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	const group, resource, namespace, uid = "occupied.example.com", "widgets", "ns-occupied", "shared-uid"
-	candidate, err := collectionPartitionKey(group, resource, true, 0)
-	require.NoError(t, err)
-	_, err = engine.DB().ExecContext(ctx, `INSERT INTO embedding_collections (group_name, resource, partition_key, is_external) VALUES ($1, $2, $3, true)`, "legacy.example.com", "alias", candidate)
+	candidate := collectionPartitionKey(group, resource, true, 0)
+	_, err := engine.DB().ExecContext(ctx, `INSERT INTO embedding_collections (group_name, resource, partition_key, is_external) VALUES ($1, $2, $3, true)`, "legacy.example.com", "alias", candidate)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		cleanupCtx := context.WithoutCancel(t.Context())

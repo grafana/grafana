@@ -13,19 +13,23 @@ import (
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
-func TestInternalPartitionKeyBoundsAndValidation(t *testing.T) {
+func expectCatalogPair(mock sqlmock.Sqlmock, group, resource string) *sqlmock.ExpectedQuery {
+	return mock.ExpectQuery(`(?s)FROM embedding_collections.*WHERE.*"group_name".*"resource".*LIMIT 1`).WithArgs(group, resource)
+}
+
+func expectCatalogKey(mock sqlmock.Sqlmock, key string) *sqlmock.ExpectedQuery {
+	return mock.ExpectQuery(`(?s)FROM embedding_collections.*WHERE.*"partition_key".*LIMIT 1`).WithArgs(key)
+}
+
+func TestCollectionPartitionKeyBounds(t *testing.T) {
 	for _, resource := range []string{"widgets", "foo_external", "foo-external", strings.Repeat("a", 100), "雪🌨️"} {
-		key, err := InternalPartitionKey("a.example", resource)
-		require.NoError(t, err)
+		require.NoError(t, ValidateCollectionIdentity("a.example", resource))
+		key := collectionPartitionKey("a.example", resource, false, 0)
 		require.LessOrEqual(t, len(key), 30)
 		require.NotEqual(t, "_external", key[len(key)-len("_external"):])
 	}
-	for _, pair := range [][2]string{{"", "widgets"}, {"a.example", ""}, {strings.Repeat("a", 257), "widgets"}, {"a.example", strings.Repeat("雪", 257)}} {
-		_, err := InternalPartitionKey(pair[0], pair[1])
-		require.Error(t, err)
-	}
-	key, err := InternalPartitionKey("a.example", strings.Repeat("雪", 256))
-	require.NoError(t, err)
+	require.NoError(t, ValidateCollectionIdentity("a.example", strings.Repeat("雪", 256)))
+	key := collectionPartitionKey("a.example", strings.Repeat("雪", 256), false, 0)
 	require.LessOrEqual(t, len(key), 30)
 }
 
@@ -36,7 +40,7 @@ func TestResolveCollection_CatalogRows(t *testing.T) {
 
 	// A resource name with chars a table name can't hold maps to its
 	// catalog-assigned partition key.
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(
+	expectCatalogPair(rdb.SQLMock, "ext.example.com", "my-things").WillReturnRows(
 		sqlmock.NewRows([]string{"group_name", "resource", "partition_key", "is_external", "scope"}).
 			AddRow("ext.example.com", "my-things", "my_things", true, "tenant"))
 
@@ -47,8 +51,11 @@ func TestResolveCollection_CatalogRows(t *testing.T) {
 	require.True(t, c.IsExternal)
 
 	// Unknown pairs are not found rather than erroring.
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+	expectCatalogPair(rdb.SQLMock, "nope", "nope").WillReturnRows(emptyCatalogRows())
 	_, found, err = b.ResolveCollection(ctx, "nope", "nope")
+	require.NoError(t, err)
+	require.False(t, found)
+	_, found, err = b.ResolveCollection(ctx, "", "widgets")
 	require.NoError(t, err)
 	require.False(t, found)
 	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
@@ -80,7 +87,7 @@ func TestResolveCollection_DBErrorSurfaces(t *testing.T) {
 	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnError(errors.New("db down"))
+	expectCatalogPair(rdb.SQLMock, "ext.example.com", "my-things").WillReturnError(errors.New("db down"))
 	_, _, err := b.ResolveCollection(ctx, "ext.example.com", "my-things")
 	require.Error(t, err)
 	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
@@ -100,7 +107,7 @@ func TestEnsureCollectionRejectsScopeChange(t *testing.T) {
 func TestResolveCollectionRejectsInvalidCatalogScope(t *testing.T) {
 	rdb := test.NewDBProviderNopSQL(t)
 	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(
+	expectCatalogPair(rdb.SQLMock, "docs.example.com", "articles").WillReturnRows(
 		sqlmock.NewRows([]string{"group_name", "resource", "partition_key", "is_external", "scope"}).
 			AddRow("docs.example.com", "articles", "articles_external", true, "mystery"))
 	_, _, err := b.ResolveCollection(t.Context(), "docs.example.com", "articles")
@@ -125,7 +132,7 @@ func TestClusterCollectionScope(t *testing.T) {
 	require.Error(t, validateCollectionScope(CollectionScope("cluster"), true))
 }
 
-func TestInternalPartitionKeyUsesFullCollectionIdentity(t *testing.T) {
+func TestCollectionPartitionKeyUsesFullCollectionIdentity(t *testing.T) {
 	for _, tc := range []struct {
 		group, resource, want string
 	}{
@@ -137,8 +144,7 @@ func TestInternalPartitionKeyUsesFullCollectionIdentity(t *testing.T) {
 		{"a.example", "foo_bar", "v2_foo_ba_c44f630b55cbb55ef0f2"},
 		{"例子.test", "雪🌨️", "v2_____4b6502c39eae6a5a2823"},
 	} {
-		got, err := InternalPartitionKey(tc.group, tc.resource)
-		require.NoError(t, err)
+		got := collectionPartitionKey(tc.group, tc.resource, false, 0)
 		require.Equal(t, tc.want, got)
 	}
 }
@@ -161,12 +167,12 @@ func TestEnsureCollectionRetriesOccupiedCandidate(t *testing.T) {
 	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	first := "v2_widget_f76373f1b9b422200a51"
 	second := "v2_widget_150dd0f7aa8c46b4b2a1"
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
+	expectCatalogPair(rdb.SQLMock, "a.example", "widgets").WillReturnRows(emptyCatalogRows())
 	rdb.SQLMock.ExpectExec("INSERT INTO embedding_collections").WithArgs("a.example", "widgets", first, false, ScopeTenant).WillReturnResult(sqlmock.NewResult(0, 0))
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows().AddRow("other.example", "alias", first, false, "tenant"))
+	expectCatalogPair(rdb.SQLMock, "a.example", "widgets").WillReturnRows(emptyCatalogRows())
+	expectCatalogKey(rdb.SQLMock, first).WillReturnRows(emptyCatalogRows().AddRow("other.example", "alias", first, false, "tenant"))
 	rdb.SQLMock.ExpectExec("INSERT INTO embedding_collections").WithArgs("a.example", "widgets", second, false, ScopeTenant).WillReturnResult(sqlmock.NewResult(0, 1))
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows().AddRow("a.example", "widgets", second, false, "tenant"))
+	expectCatalogPair(rdb.SQLMock, "a.example", "widgets").WillReturnRows(emptyCatalogRows().AddRow("a.example", "widgets", second, false, "tenant"))
 	rdb.SQLMock.ExpectQuery("SELECT").WithArgs("embeddings", "embeddings_"+second, "embeddings_"+second+"_metadata_idx", "").WillReturnRows(sqlmock.NewRows([]string{"ready"}).AddRow(true))
 	got, err := b.EnsureCollection(t.Context(), "a.example", "widgets", false)
 	require.NoError(t, err)
@@ -201,8 +207,7 @@ func TestEnsureCollectionExhaustsOccupiedCandidates(t *testing.T) {
 	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
 	for i := uint32(0); i < maxCollectionKeyCandidates; i++ {
-		key, err := collectionPartitionKey("a.example", "widgets", false, i)
-		require.NoError(t, err)
+		key := collectionPartitionKey("a.example", "widgets", false, i)
 		rdb.SQLMock.ExpectExec("INSERT INTO embedding_collections").WithArgs("a.example", "widgets", key, false, ScopeTenant).WillReturnResult(sqlmock.NewResult(0, 0))
 		rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
 		rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows().AddRow("other.example", "alias", key, false, "tenant"))
@@ -219,7 +224,7 @@ func TestEnsureCollectionPreservesCollisionLookupError(t *testing.T) {
 	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
 	rdb.SQLMock.ExpectExec("INSERT INTO embedding_collections").WillReturnResult(sqlmock.NewResult(0, 0))
 	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnError(failure)
+	expectCatalogKey(rdb.SQLMock, "v2_widget_f76373f1b9b422200a51").WillReturnError(failure)
 	_, err := b.EnsureCollection(t.Context(), "a.example", "widgets", false)
 	require.ErrorIs(t, err, failure)
 	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
@@ -238,8 +243,7 @@ func TestEnsureCollectionRejectsMissingOwnerAfterInsert(t *testing.T) {
 }
 
 func TestCollectionPartitionKeyFitsDerivedIdentifiers(t *testing.T) {
-	key, err := collectionPartitionKey("a.example", strings.Repeat("r", 100), true, 0)
-	require.NoError(t, err)
+	key := collectionPartitionKey("a.example", strings.Repeat("r", 100), true, 0)
 	require.Len(t, key, maxPartitionKeyLen)
 	require.LessOrEqual(t, len(subtreeName(key)+"_metadata_idx"), pgMaxIdentifierLen)
 	require.LessOrEqual(t, len(subtreeName(key)+"_ts_idx"), pgMaxIdentifierLen)
@@ -254,4 +258,11 @@ func TestEnsureCollectionHonorsCancellation(t *testing.T) {
 	_, err := b.EnsureCollection(ctx, "a.example", "widgets", false)
 	require.ErrorIs(t, err, context.Canceled)
 	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+}
+
+func TestValidateCollectionIdentity(t *testing.T) {
+	require.NoError(t, ValidateCollectionIdentity(strings.Repeat("雪", 256), "widgets"))
+	for _, pair := range [][2]string{{"", "widgets"}, {"a.example", ""}, {strings.Repeat("雪", 257), "widgets"}, {"a.example", strings.Repeat("雪", 257)}} {
+		require.Error(t, ValidateCollectionIdentity(pair[0], pair[1]))
+	}
 }

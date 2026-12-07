@@ -30,9 +30,7 @@ const (
 
 var ErrCollectionScopeMismatch = errors.New("collection scope mismatch")
 
-// Collection is one row of the embedding_collections catalog. Its stored
-// partition key remains authoritative, including for collections created
-// before pair-aware keys were introduced.
+// Collection holds the catalog's authoritative partition key for a resource pair.
 type Collection struct {
 	Group        string
 	Resource     string
@@ -43,19 +41,18 @@ type Collection struct {
 
 const maxCollectionKeyCandidates = 16
 
-// InternalPartitionKey validates an enrolled pair and returns its initial
-// candidate. The catalog may allocate a different candidate if it is owned.
-func InternalPartitionKey(group, resource string) (string, error) {
-	return collectionPartitionKey(group, resource, false, 0)
-}
-
-func collectionPartitionKey(group, resource string, external bool, candidate uint32) (string, error) {
+// ValidateCollectionIdentity enforces the catalog's logical field limits.
+func ValidateCollectionIdentity(group, resource string) error {
 	if group == "" || resource == "" {
-		return "", fmt.Errorf("group and resource must not be empty")
+		return fmt.Errorf("group and resource must not be empty")
 	}
 	if utf8.RuneCountInString(group) > 256 || utf8.RuneCountInString(resource) > 256 {
-		return "", fmt.Errorf("group and resource must each be at most 256 characters")
+		return fmt.Errorf("group and resource must each be at most 256 characters")
 	}
+	return nil
+}
+
+func collectionPartitionKey(group, resource string, external bool, candidate uint32) string {
 	encoded := make([]byte, 8+len(group)+len(resource))
 	binary.BigEndian.PutUint32(encoded, uint32(len(group)))
 	copy(encoded[4:], group)
@@ -76,31 +73,24 @@ func collectionPartitionKey(group, resource string, external bool, candidate uin
 	if external {
 		key += "_external"
 	}
-	return key, nil
+	return key
 }
 
 func (b *pgvectorBackend) ResolveCollection(ctx context.Context, group, resource string) (Collection, bool, error) {
-	collections, err := b.listCollections(ctx)
-	if err != nil {
-		return Collection{}, false, err
+	if group == "" || resource == "" {
+		return Collection{}, false, nil
 	}
-	for _, c := range collections {
-		if c.Group == group && c.Resource == resource {
-			return c, true, nil
-		}
-	}
-	return Collection{}, false, nil
+	return b.lookupCollection(ctx, &sqlVectorCatalogLookupRequest{GroupName: group, Resource: resource})
 }
 
-// EnsureCollection resolves a stored key or provisions a new catalog row.
-// Delete paths only resolve; repeated ensures repair a prior failed DDL.
+// EnsureCollection resolves or provisions a collection and repairs incomplete partition DDL.
 func (b *pgvectorBackend) EnsureCollection(ctx context.Context, group, resource string, isExternal bool) (Collection, error) {
 	return b.EnsureCollectionWithScope(ctx, group, resource, isExternal, ScopeTenant)
 }
 
 func (b *pgvectorBackend) EnsureCollectionWithScope(ctx context.Context, group, resource string, isExternal bool, scope CollectionScope) (Collection, error) {
-	if group == "" || resource == "" {
-		return Collection{}, fmt.Errorf("group and resource must not be empty")
+	if err := ValidateCollectionIdentity(group, resource); err != nil {
+		return Collection{}, err
 	}
 	if err := validateCollectionScope(scope, isExternal); err != nil {
 		return Collection{}, err
@@ -117,10 +107,7 @@ func (b *pgvectorBackend) EnsureCollectionWithScope(ctx context.Context, group, 
 		if err := ctx.Err(); err != nil {
 			return Collection{}, fmt.Errorf("provision collection %s/%s: %w", group, resource, err)
 		}
-		key, err := collectionPartitionKey(group, resource, isExternal, candidate)
-		if err != nil {
-			return Collection{}, err
-		}
+		key := collectionPartitionKey(group, resource, isExternal, candidate)
 		_, err = dbutil.Exec(ctx, b.db, sqlVectorCatalogInsert, &sqlVectorCatalogInsertRequest{
 			SQLTemplate:  sqltemplate.New(b.dialect),
 			GroupName:    group,
@@ -133,8 +120,7 @@ func (b *pgvectorBackend) EnsureCollectionWithScope(ctx context.Context, group, 
 			return Collection{}, fmt.Errorf("provision collection %s/%s: %w", group, resource, err)
 		}
 
-		// A concurrent provisioner may have won with any key, including a
-		// legacy one. Always inspect the requested pair first.
+		// Resolve the pair first because a concurrent provisioner may use another key.
 		c, found, err = b.ResolveCollection(ctx, group, resource)
 		if err != nil {
 			return Collection{}, err
@@ -169,45 +155,34 @@ func (b *pgvectorBackend) ensureStoredCollection(ctx context.Context, c Collecti
 	return c, nil
 }
 
-// hasPartitionKey reports whether any catalog row owns the given partition
-// key. Internal callers (reconciler, backfill) work in partition keys
-// directly, so validateResource checks this side of the mapping.
 func (b *pgvectorBackend) collectionByPartitionKey(ctx context.Context, key string) (Collection, bool, error) {
-	collections, err := b.listCollections(ctx)
-	if err != nil {
-		return Collection{}, false, err
+	if key == "" {
+		return Collection{}, false, nil
 	}
-	for _, c := range collections {
-		if c.PartitionKey == key {
-			return c, true, nil
-		}
-	}
-	return Collection{}, false, nil
+	return b.lookupCollection(ctx, &sqlVectorCatalogLookupRequest{PartitionKey: key})
 }
 
-func (b *pgvectorBackend) listCollections(ctx context.Context) ([]Collection, error) {
-	req := &sqlVectorCatalogListRequest{
-		SQLTemplate: sqltemplate.New(b.dialect),
-		Response:    &sqlVectorCatalogListResponse{},
-	}
-	rows, err := dbutil.Query(ctx, b.db, sqlVectorCatalogList, req)
+func (b *pgvectorBackend) lookupCollection(ctx context.Context, req *sqlVectorCatalogLookupRequest) (Collection, bool, error) {
+	req.SQLTemplate = sqltemplate.New(b.dialect)
+	req.Response = &sqlVectorCatalogLookupResponse{}
+	rows, err := dbutil.Query(ctx, b.db, sqlVectorCatalogLookup, req)
 	if err != nil {
-		return nil, fmt.Errorf("list embedding collections: %w", err)
+		return Collection{}, false, fmt.Errorf("lookup embedding collection: %w", err)
 	}
-	out := make([]Collection, 0, len(rows))
-	for _, r := range rows {
-		if err := validateCollectionScope(CollectionScope(r.Scope), r.IsExternal); err != nil {
-			return nil, fmt.Errorf("collection %s/%s: %w", r.GroupName, r.Resource, err)
-		}
-		out = append(out, Collection{
-			Group:        r.GroupName,
-			Resource:     r.Resource,
-			PartitionKey: r.PartitionKey,
-			IsExternal:   r.IsExternal,
-			Scope:        CollectionScope(r.Scope),
-		})
+	if len(rows) == 0 {
+		return Collection{}, false, nil
 	}
-	return out, nil
+	r := rows[0]
+	if err := validateCollectionScope(CollectionScope(r.Scope), r.IsExternal); err != nil {
+		return Collection{}, false, fmt.Errorf("collection %s/%s: %w", r.GroupName, r.Resource, err)
+	}
+	return Collection{
+		Group:        r.GroupName,
+		Resource:     r.Resource,
+		PartitionKey: r.PartitionKey,
+		IsExternal:   r.IsExternal,
+		Scope:        CollectionScope(r.Scope),
+	}, true, nil
 }
 
 func validateCollectionScope(scope CollectionScope, isExternal bool) error {

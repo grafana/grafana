@@ -237,6 +237,8 @@ func TestRegistryPartitionValidation(t *testing.T) {
 		{name: "reserved external suffix", resources: []string{"widgets-external"}, groups: []string{"a.test"}},
 		{name: "partition too long", resources: []string{strings.Repeat("a", 40)}, groups: []string{"a.test"}},
 		{name: "logical resource preserved", resources: []string{"foo-bar"}, groups: []string{"a.test"}},
+		{name: "catalog resource limit", resources: []string{strings.Repeat("雪", 257)}, groups: []string{"a.test"}, wantError: "at most 256 characters"},
+		{name: "catalog group limit", resources: []string{"widgets"}, groups: []string{strings.Repeat("g", 257)}, wantError: "at most 256 characters"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			allowed := make([]string, 0, len(tt.resources))

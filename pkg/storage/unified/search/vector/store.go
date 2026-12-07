@@ -31,9 +31,7 @@ type VectorBackend interface {
 	// not provisioned — callers surface NOT_FOUND.
 	ResolveCollection(ctx context.Context, group, resource string) (c Collection, found bool, err error)
 
-	// EnsureCollection resolves (group, resource), provisioning the catalog
-	// row and partition on first use. The stored key may differ from the
-	// initial candidate after a collision. Only upsert paths may call this.
+	// EnsureCollection uses the stored key, which may differ from its initial candidate.
 	EnsureCollection(ctx context.Context, group, resource string, isExternal bool) (Collection, error)
 	EnsureCollectionWithScope(ctx context.Context, group, resource string, isExternal bool, scope CollectionScope) (Collection, error)
 
@@ -122,9 +120,6 @@ type VectorBackend interface {
 	// other embedder models from observing (and erroring on) jobs they don't
 	// own. Operators add rows via SQL migrations; the resource embedder drains them.
 	ListIncompleteBackfillJobs(ctx context.Context, model string) ([]BackfillJob, error)
-
-	// EnsureResourcePartition creates the embeddings_<resource> partition leaf (idempotent).
-	EnsureResourcePartition(ctx context.Context, resource string) error
 
 	// CreateBackfillJob creates a job stamped with the builder's contentVersion; no-op if one exists for (model, resource).
 	CreateBackfillJob(ctx context.Context, model, resource string, stoppingRV int64, contentVersion int) error
