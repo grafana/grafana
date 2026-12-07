@@ -150,7 +150,7 @@ describe('NotebookScenePage', () => {
       // Copying a link to a notebook and exporting one both need a notebook that exists, so the
       // actions are refused until the first save creates it. The bar itself is rendered anyway: it
       // used to be hidden, and then it appeared under whoever was typing and shifted the document.
-      expect(screen.getByRole('button', { name: 'Copy link' })).toHaveAttribute('aria-disabled', 'true');
+      expect(screen.getByRole('button', { name: 'Copy link' })).toBeDisabled();
     });
 
     // Its first save creates the notebook, and from then on the url has to point at the real thing.
