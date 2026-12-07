@@ -91,6 +91,8 @@ type IdentityAccessManagementAPIBuilder struct {
 	userSearchClient                  *dualwrite.Selector[user.SearchBackend]
 	teamSearchClient                  *dualwrite.Selector[team.SearchBackend]
 	userSearchHandler                 *user.SearchHandler
+	standaloneUserSearchLegacy        user.SearchBackend
+	standaloneAuthLabels              user.AuthLabelProvider
 	teamSearchHandler                 *team.SearchHandler
 	resourcePermissionsSearchHandler  *resourcepermission.ResourcePermissionsSearchHandler
 	externalGroupMappingSearchHandler externalgroupmapping.SearchHandler

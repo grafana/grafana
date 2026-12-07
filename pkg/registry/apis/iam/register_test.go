@@ -121,7 +121,7 @@ func TestNewAPIService_WiresLegacyTeamStore(t *testing.T) {
 		tracing.InitializeTracerForTest(),
 		resourcepermission.NewMappersRegistry(),
 		nil,
-		features,
+		features, nil,
 	)
 
 	require.NotNil(t, b.legacyTeamStore)
@@ -133,7 +133,7 @@ func TestNewAPIService_ServesTeamLBACForSubjectWithoutTeamAPI(t *testing.T) {
 		ProvideNoopRoleBindingApiInstaller(), ProvideNoopRoleApiInstaller(),
 		ProvideNoopGlobalRoleApiInstaller(), standaloneSubjectRuleInstaller{ProvideNoopTeamLBACApiInstaller()},
 		nil, prometheus.NewRegistry(), nil, nil, tracing.InitializeTracerForTest(),
-		resourcepermission.NewMappersRegistry(), nil, Features{TeamLBACRulesAPI: true},
+		resourcepermission.NewMappersRegistry(), nil, Features{TeamLBACRulesAPI: true}, nil,
 	)
 	scheme := runtime.NewScheme()
 	require.NoError(t, b.InstallSchema(scheme))
@@ -219,7 +219,7 @@ func TestNewAPIService_WiresResourcePermissionsSearch(t *testing.T) {
 		tracing.InitializeTracerForTest(),
 		resourcepermission.NewMappersRegistry(),
 		nil,
-		Features{ResourcePermissionsAPI: true},
+		Features{ResourcePermissionsAPI: true}, nil,
 	)
 
 	routes := b.GetAPIRoutes(legacyiamv0.SchemeGroupVersion)
@@ -249,7 +249,7 @@ func TestNewAPIService_WiresSSOStore(t *testing.T) {
 		tracing.InitializeTracerForTest(),
 		resourcepermission.NewMappersRegistry(),
 		nil,
-		Features{},
+		Features{}, nil,
 	)
 
 	// Standalone must wire the read-only SSO store so the SSOSetting kind is served
@@ -273,7 +273,7 @@ func TestNewAPIService_AuthorizesWhoami(t *testing.T) {
 		tracing.InitializeTracerForTest(),
 		resourcepermission.NewMappersRegistry(),
 		nil,
-		Features{},
+		Features{}, nil,
 	)
 
 	for _, tc := range []struct {
@@ -336,7 +336,7 @@ func TestNewAPIService_AuthorizesDisplay(t *testing.T) {
 		tracing.InitializeTracerForTest(),
 		resourcepermission.NewMappersRegistry(),
 		nil,
-		Features{},
+		Features{}, nil,
 	)
 
 	for _, tc := range []struct {
@@ -389,7 +389,7 @@ func TestNewAPIService_AuthorizesSSOSettings(t *testing.T) {
 		tracing.InitializeTracerForTest(),
 		resourcepermission.NewMappersRegistry(),
 		nil,
-		Features{},
+		Features{}, nil,
 	)
 
 	t.Run("denies provider access for every identity type and verb", func(t *testing.T) {
@@ -459,7 +459,7 @@ func TestNewAPIService_AuthorizesAuthInfo(t *testing.T) {
 		tracing.InitializeTracerForTest(),
 		resourcepermission.NewMappersRegistry(),
 		nil,
-		Features{},
+		Features{}, nil,
 	)
 
 	readPermission := []string{"iam.grafana.app/authinfos:get"}
@@ -567,7 +567,7 @@ func TestNewAPIService_LoginConfigGate(t *testing.T) {
 				tracing.InitializeTracerForTest(),
 				resourcepermission.NewMappersRegistry(),
 				tt.settings,
-				tt.features,
+				tt.features, nil,
 			)
 
 			found := false
@@ -771,7 +771,7 @@ func TestNewAPIService_WiresUserPreferencesCleanup(t *testing.T) {
 			tracing.InitializeTracerForTest(),
 			resourcepermission.NewMappersRegistry(),
 			nil,
-			Features{UsersAPI: true},
+			Features{UsersAPI: true}, nil,
 		)
 	}
 
@@ -1018,4 +1018,55 @@ func TestPostProcessOpenAPI_PermissionItems(t *testing.T) {
 	require.NotNil(t, permissions.Items)
 	require.NotNil(t, permissions.Items.Schema)
 	require.Equal(t, "#/components/schemas/"+legacyiamv0.OpenAPIPrefix+"UserPermission", permissions.Items.Schema.Ref.String())
+}
+
+func TestStandaloneUserSearch_FollowsStorageMode(t *testing.T) {
+	userGR := iamv0.UserResourceInfo.GroupResource().String()
+	build := func(mode grafanarest.DualWriterMode) *IdentityAccessManagementAPIBuilder {
+		b := NewAPIService(nil, nil, legacysql.NewDatabaseProvider(nil),
+			ProvideNoopRoleBindingApiInstaller(), ProvideNoopRoleApiInstaller(),
+			ProvideNoopGlobalRoleApiInstaller(), ProvideNoopTeamLBACApiInstaller(),
+			nil, prometheus.NewRegistry(), nil, nil, tracing.InitializeTracerForTest(),
+			resourcepermission.NewMappersRegistry(), nil, Features{UsersAPI: true}, nil,
+		)
+		require.Nil(t, b.userSearchHandler, "the handler needs install-time storage dependencies")
+		require.False(t, hasSearchUsersRoute(b))
+
+		dw := dualwrite.ProvideServiceForTests(&setting.Cfg{UnifiedStorage: map[string]setting.UnifiedStorageConfig{
+			userGR: {DualWriterMode: mode},
+		}})
+		getter := apistore.NewRESTOptionsGetterForClient(resource.NewMockResourceClient(t), nil, storagebackend.Config{}, nil, nil)
+		b.initStandaloneUserSearch(builder.APIGroupOptions{OptsGetter: getter, DualWriteService: dw})
+		require.NotNil(t, b.userSearchHandler)
+		require.True(t, hasSearchUsersRoute(b))
+		return b
+	}
+
+	for _, mode := range []grafanarest.DualWriterMode{grafanarest.Mode0, grafanarest.Mode1, grafanarest.Mode2, grafanarest.Mode3} {
+		t.Run(fmt.Sprintf("mode %d uses the legacy backend", mode), func(t *testing.T) {
+			b := build(mode)
+			backend, err := b.userSearchClient.Resolve(t.Context())
+			require.NoError(t, err)
+			require.Same(t, b.standaloneUserSearchLegacy, backend)
+		})
+	}
+
+	for _, mode := range []grafanarest.DualWriterMode{grafanarest.Mode4, grafanarest.Mode5} {
+		t.Run(fmt.Sprintf("mode %d uses the unified backend", mode), func(t *testing.T) {
+			b := build(mode)
+			backend, err := b.userSearchClient.Resolve(t.Context())
+			require.NoError(t, err)
+			require.NotNil(t, backend)
+			require.NotSame(t, b.standaloneUserSearchLegacy, backend)
+		})
+	}
+}
+
+func hasSearchUsersRoute(b *IdentityAccessManagementAPIBuilder) bool {
+	for _, r := range b.GetAPIRoutes(iamv0.SchemeGroupVersion).Namespace {
+		if r.Path == "searchUsers" {
+			return true
+		}
+	}
+	return false
 }

@@ -67,6 +67,21 @@ func ProvideServiceWithPreferencesCleanup(sql legacysql.LegacyDatabaseProvider, 
 	return s, nil
 }
 
+// OrgUserSearcher searches the users of an org straight from the legacy database.
+// It exists for servers that only have a legacy database provider, such as the
+// standalone IAM apiserver, and so cannot build the full Service.
+type OrgUserSearcher struct {
+	store *sqlStore
+}
+
+func NewOrgUserSearcher(sql legacysql.LegacyDatabaseProvider, cfg *setting.Cfg) *OrgUserSearcher {
+	return &OrgUserSearcher{store: &sqlStore{sql: sql, log: log.New("org user searcher"), cfg: cfg}}
+}
+
+func (s *OrgUserSearcher) SearchOrgUsers(ctx context.Context, query *org.SearchOrgUsersQuery) (*org.SearchOrgUsersQueryResult, error) {
+	return s.store.SearchOrgUsers(ctx, query)
+}
+
 func (s *Service) Usage(ctx context.Context, scopeParams *quota.ScopeParameters) (*quota.Map, error) {
 	return s.store.Count(ctx, scopeParams)
 }

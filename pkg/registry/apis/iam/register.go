@@ -66,6 +66,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/login"
 	"github.com/grafana/grafana/pkg/services/login/authinfoimpl"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/org/orgimpl"
 	settingsvc "github.com/grafana/grafana/pkg/services/setting"
 	"github.com/grafana/grafana/pkg/services/ssosettings"
 	"github.com/grafana/grafana/pkg/services/ssosettings/ssosettingsimpl"
@@ -218,6 +219,7 @@ func RegisterAPIService(
 	return builder, nil
 }
 
+// NewAPIService builds the standalone IAM apiserver.
 func NewAPIService(
 	accessClient types.AccessClient,
 	userPermissionsClient types.UserPermissionsClient,
@@ -234,6 +236,7 @@ func NewAPIService(
 	mappers *resourcepermission.MappersRegistry,
 	settingService settingsvc.Service,
 	features Features,
+	authLabels user.AuthLabelProvider,
 ) *IdentityAccessManagementAPIBuilder {
 	store := legacy.NewLegacySQLStores(dbProvider)
 	resourcePermissionsStorage := resourcepermission.ProvideStorageBackend(dbProvider, mappers)
@@ -398,6 +401,9 @@ func NewAPIService(
 	if ssoCfgProvider != nil {
 		builder.ssoLoginConfig = sso.NewLoginConfigHandler(ssoCfgProvider, ssoReadService)
 	}
+	// Like the legacy user store, the legacy search reads through the database provider.
+	builder.standaloneUserSearchLegacy = user.NewUserLegacySearchClient(orgimpl.NewOrgUserSearcher(dbProvider, &setting.Cfg{}), tracingService, nil, builder.hiddenUsers)
+	builder.standaloneAuthLabels = authLabels
 	return builder
 }
 
@@ -547,6 +553,7 @@ func (b *IdentityAccessManagementAPIBuilder) UpdateAPIGroupInfo(apiGroupInfo *ge
 	}
 
 	if enableUserApi {
+		b.initStandaloneUserSearch(opts)
 		if err := b.UpdateUsersAPIGroup(opts, storage, enableZanzanaSync, enableTeamsApi); err != nil {
 			return err
 		}
@@ -1560,6 +1567,25 @@ func NewLocalStore(resourceInfo utils.ResourceInfo, scheme *runtime.Scheme, defa
 
 	store, err := grafanaregistry.NewRegistryStoreWithSelectableFields(scheme, resourceInfo, optsGetter, selectableFieldsOpts)
 	return store, err
+}
+
+// initStandaloneUserSearch builds the searchUsers handler for the standalone
+// apiserver, whose storage dependencies only exist at install time.
+func (b *IdentityAccessManagementAPIBuilder) initStandaloneUserSearch(opts builder.APIGroupOptions) {
+	if b.userSearchHandler != nil || opts.DualWriteService == nil {
+		return
+	}
+	getter, ok := opts.OptsGetter.(*apistore.RESTOptionsGetter)
+	if !ok || getter.ResourceIndexClient() == nil {
+		return
+	}
+	unified := user.NewUnifiedSearchClient(getter.ResourceIndexClient(), nil, b.hiddenUsers)
+	b.userSearchClient = dualwrite.NewSelector[user.SearchBackend](opts.DualWriteService, iamv0.UserResourceInfo.GroupResource(), b.standaloneUserSearchLegacy, unified)
+	b.userSearchHandler = user.NewSearchHandler(b.tracing, b.userSearchClient, b.accessClient, b.standaloneAuthLabels)
+}
+
+func (b *IdentityAccessManagementAPIBuilder) hiddenUsers(ctx context.Context) (map[string]struct{}, error) {
+	return user.ReadHiddenUsers(ctx, b.cfgProvider, b.settingService)
 }
 
 func (b *IdentityAccessManagementAPIBuilder) isSingleOrgSetup() bool {
