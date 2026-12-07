@@ -60,8 +60,13 @@ func BenchmarkBleveBuildIndexStorageSelection(b *testing.B) {
 // not measure real authorization service latency.
 func BenchmarkBlevePostRankExactCount(b *testing.B) {
 	for _, total := range []int{1000, 5000, 10000} {
+		limits := []int64{10, 50}
+		if total == 1000 {
+			// The default overfetch makes the first window cover every match.
+			limits = append(limits, 200)
+		}
 		for _, visible := range []int{0, 10, 50, 100} {
-			for _, limit := range []int64{10, 50} {
+			for _, limit := range limits {
 				for _, exact := range []bool{false, true} {
 					if visible == 0 && exact {
 						continue // Both modes already exhaust every match when all access is denied.
@@ -96,7 +101,8 @@ func benchmarkPostRankExactCount(b *testing.B, total, visible int, limit int64, 
 	res, err := index.Search(ctx, ac, q, nil, nil)
 	require.NoError(b, err)
 	require.Len(b, res.Rows, min(int(limit), total*visible/100))
-	if exact || visible == 0 {
+	// A scan that cannot fill the page exhausts every match.
+	if exact || total*visible/100 < int(limit) {
 		require.True(b, res.TotalHitsExact)
 		require.Equal(b, int64(total*visible/100), res.TotalHits)
 	} else {

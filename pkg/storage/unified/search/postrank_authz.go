@@ -68,10 +68,15 @@ func (c PostRankAuthzConfig) effective() PostRankAuthzConfig {
 // their own counting policies. Eligibility alone does not prove an exact total:
 // the scan must still exhaust the matches.
 func (s *postRankSearch) countSmallResultSet(req *resourcepb.ResourceSearchRequest, total uint64, trashAuthz *resource.TrashAuthorizer) bool {
-	threshold := s.config.ExactCountThreshold
+	return s.mayCountExactly(req, trashAuthz) && total <= uint64(s.config.ExactCountThreshold)
+}
+
+// mayCountExactly reports whether a request can qualify for an exact count,
+// before its first window reports the total.
+func (s *postRankSearch) mayCountExactly(req *resourcepb.ResourceSearchRequest, trashAuthz *resource.TrashAuthorizer) bool {
 	return s.key.IsGlobal() && trashAuthz == nil && req.Limit > 0 && len(req.Facet) == 0 &&
 		len(req.SearchAfter) == 0 && len(req.SearchBefore) == 0 &&
-		threshold > 0 && total <= uint64(threshold)
+		s.config.ExactCountThreshold > 0
 }
 
 func (c PostRankAuthzConfig) windowSize(limit int) int {
@@ -144,16 +149,10 @@ func windowDocInfo(hit *queryHit, resources map[string]string, metadata map[stri
 // authzMetadataWithRanking reports whether the first window may read
 // authorization metadata with its ranking. A hit removed since is then
 // authorized as ranked, which validation corrects only for hits it returns:
-// windows that skip an offset or count every hit read it separately instead,
-// and so do cursor windows, which rank more matches than they return.
-func authzMetadataWithRanking(offset int, countEveryHit bool, req queryRequest) bool {
-	return offset == 0 && !countEveryHit && len(req.SearchAfter) == 0
-}
-
-func clearAuthzMetadata(hits []*queryHit) {
-	for _, hit := range hits {
-		hit.Authz = nil
-	}
+// windows that skip an offset or may count every hit read it separately
+// instead, and so do cursor windows, which rank more matches than they return.
+func authzMetadataWithRanking(offset int, countEveryHit, mayCountExactly bool, req queryRequest) bool {
+	return offset == 0 && !countEveryHit && !mayCountExactly && len(req.SearchAfter) == 0
 }
 
 // readAuthzMetadata reads the metadata of the hits whose window did not return
@@ -450,7 +449,7 @@ func (s *postRankSearch) run(
 	// after authorization.
 	windowReq := firstReq
 	windowReq.Fields = nil
-	windowReq.AuthzMetadata = authzMetadataWithRanking(offset, countEveryHit, firstReq)
+	windowReq.AuthzMetadata = authzMetadataWithRanking(offset, countEveryHit, s.mayCountExactly(req, trashAuthz), firstReq)
 	// Existing callers treat a short page as exhaustion. Only count-only scans
 	// and counting beyond a full page may stop at the budget.
 	budgetSpent := func() bool { return candidates >= maxCandidates && page.full() }
@@ -470,8 +469,6 @@ windows:
 				countEveryHit = true
 				// This budget is independent of count-only and trash scans.
 				maxCandidates = int64(cfg.ExactCountThreshold)
-				// Exact counts read metadata separately, as above.
-				clearAuthzMetadata(res.Hits)
 			}
 		}
 

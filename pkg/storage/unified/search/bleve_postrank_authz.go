@@ -131,17 +131,13 @@ func endsWithDocID(order search.SortOrder) bool {
 // searchWithAuthzMetadata reads the folder and deleter of each hit with its
 // ranking, from the same index snapshot, by sorting on them after the unique
 // document ID: they never change the order, and bleve reads them from doc
-// values while collecting, so no separate metadata search is needed.
+// values while collecting, so no separate metadata search is needed. Only a
+// first window, without a cursor, reads them this way.
 func (b *bleveQueryBackend) searchWithAuthzMetadata(ctx context.Context, req *bleve.SearchRequest) (queryResult, error) {
 	order := req.Sort
 	withAuthz := append(order.Copy(), authzSortField(resource.SEARCH_FIELD_FOLDER), authzSortField(resource.SEARCH_FIELD_DELETED_BY))
 	ranked := *req
 	ranked.Sort = withAuthz
-	if len(req.SearchAfter) > 0 {
-		// The cursor's own document compares below these values and stays
-		// excluded; every other document is ordered before the extra keys.
-		ranked.SearchAfter = append(slices.Clone(req.SearchAfter), search.HighTerm, search.HighTerm)
-	}
 	res, err := searchInContext(ctx, b.index, &ranked)
 	if err != nil {
 		return queryResult{}, err

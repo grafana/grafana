@@ -207,6 +207,25 @@ func TestPostRankSearchSkipsHitsRemovedAfterRanking(t *testing.T) {
 		require.Equal(t, int64(3), response.TotalHits)
 	})
 
+	t.Run("exact count eligible requests read metadata separately", func(t *testing.T) {
+		// The threshold is below the total, so the count is not exact, but the
+		// request was eligible before its first window reported the total.
+		for _, threshold := range []int{5, 13} {
+			ctx, runner, backend, req := newMemoryPostRankSearch(t)
+			runner.key = resource.GlobalSearchKey("default")
+			runner.config.ExactCountThreshold = threshold
+			runner.config.OverFetchFactor, runner.config.MaxWindow = 13, 13
+			backend.inlineAuthz = true
+			req.Limit = 1
+			_, err := runner.run(ctx, verbAccessClient{}, req, queryRequest{}, nil, &resourcepb.ResourceSearchResponse{}, nil)
+			require.NoError(t, err)
+			require.NotEmpty(t, backend.requests)
+			for _, r := range backend.requests {
+				require.False(t, r.AuthzMetadata, "threshold=%d", threshold)
+			}
+		}
+	})
+
 	t.Run("count only", func(t *testing.T) {
 		ctx, runner, backend, req := newMemoryPostRankSearch(t)
 		runner.config.MaxCandidates, runner.config.MaxWindow = 13, 13
