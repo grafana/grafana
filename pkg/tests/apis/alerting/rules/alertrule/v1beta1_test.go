@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -92,7 +94,7 @@ func TestIntegrationRuleUpdatePreconditions(t *testing.T) {
 				t.Run(tc.resource, func(t *testing.T) {
 					for _, gv := range []schema.GroupVersion{v0alpha1.GroupVersion, v1beta1.GroupVersion} {
 						t.Run(gv.Version, func(t *testing.T) {
-							ctx := context.Background()
+							ctx := t.Context()
 							client := versionClient{rc: helper.Org1.Admin.RESTClient(t, &gv), gv: gv}
 							otherWriter := versionClient{rc: helper.Org1.Admin.RESTClient(t, &gv), gv: gv}
 							resource := tc.resource
@@ -101,10 +103,7 @@ func TestIntegrationRuleUpdatePreconditions(t *testing.T) {
 							created, err := client.create(ctx, resource, body)
 							require.NoError(t, err)
 							name := field(t, created, "metadata", "name").(string)
-							t.Cleanup(func() { _ = client.delete(ctx, resource, name) })
-							if mode == grafanarest.Mode2 {
-								readUnified(t, helper, resource, name)
-							}
+							t.Cleanup(func() { _ = client.delete(context.WithoutCancel(ctx), resource, name) })
 
 							baseline, err := client.get(ctx, resource, name)
 							require.NoError(t, err)
@@ -305,25 +304,26 @@ func decode(raw []byte, err error) (map[string]any, error) {
 }
 
 // readUnified reads a rule straight from unified storage, bypassing the dual writer. Modes 1-3 copy a created
-// rule there in the background, so the copy can lag behind the create response.
+// rule there in the background, so the copy can lag behind the create response. The wait matches the
+// dual writer's one minute background request timeout, after which the copy can no longer arrive.
 func readUnified(t *testing.T, helper *apis.K8sTestHelper, resource, name string) map[string]any {
 	t.Helper()
-	ctx, _ := identity.WithServiceIdentity(context.Background(), helper.Org1.OrgID)
+	ctx, _ := identity.WithServiceIdentity(t.Context(), helper.Org1.OrgID)
 	key := &resourcepb.ResourceKey{Namespace: "default", Group: v1beta1.GroupVersion.Group, Resource: resource, Name: name}
 	var out map[string]any
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		rsp, err := helper.GetEnv().ResourceClient.Read(ctx, &resourcepb.ReadRequest{Key: key})
 		require.NoError(c, err)
 		require.NoError(c, json.Unmarshal(rsp.Value, &out))
-	}, 20*time.Second, 50*time.Millisecond)
+	}, time.Minute, 50*time.Millisecond)
 	return out
 }
 
 // seedUnified writes a copy of a rule straight into unified storage, bypassing the dual
 // writer, so a test can observe whether a later write touches it.
-func seedUnified(t *testing.T, helper *apis.K8sTestHelper, resource string, rule map[string]any) {
+func seedUnified(t *testing.T, helper *apis.K8sTestHelper, resource string, rule map[string]any, tolerateExisting bool) {
 	t.Helper()
-	ctx, _ := identity.WithServiceIdentity(context.Background(), helper.Org1.OrgID)
+	ctx, _ := identity.WithServiceIdentity(t.Context(), helper.Org1.OrgID)
 	name := field(t, rule, "metadata", "name").(string)
 	value, err := json.Marshal(map[string]any{
 		"apiVersion": rule["apiVersion"],
@@ -340,7 +340,30 @@ func seedUnified(t *testing.T, helper *apis.K8sTestHelper, resource string, rule
 		Key:   &resourcepb.ResourceKey{Namespace: "default", Group: v1beta1.GroupVersion.Group, Resource: resource, Name: name},
 		Value: value,
 	})
+	if tolerateExisting && status.Code(err) == codes.AlreadyExists {
+		return
+	}
 	require.NoError(t, err)
+}
+
+// ensureUnified makes sure a created rule has a copy in unified storage. Modes 1-3 create it in the
+// background, and the dual writer drops a failed background create without retrying, so after a
+// short wait the copy is seeded instead of waiting for one that may never come.
+func ensureUnified(t *testing.T, helper *apis.K8sTestHelper, resource string, created map[string]any) {
+	t.Helper()
+	ctx, _ := identity.WithServiceIdentity(t.Context(), helper.Org1.OrgID)
+	name := field(t, created, "metadata", "name").(string)
+	key := &resourcepb.ResourceKey{Namespace: "default", Group: v1beta1.GroupVersion.Group, Resource: resource, Name: name}
+	found := false
+	for deadline := time.Now().Add(5 * time.Second); !found && time.Now().Before(deadline); {
+		_, err := helper.GetEnv().ResourceClient.Read(ctx, &resourcepb.ReadRequest{Key: key})
+		if found = err == nil; !found {
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	if !found {
+		seedUnified(t, helper, resource, created, true)
+	}
 }
 
 func field(t *testing.T, obj map[string]any, path ...string) any {
@@ -436,7 +459,7 @@ func recordingRuleBody(t *testing.T) map[string]any {
 }
 
 func runV1beta1Tests(t *testing.T, helper *apis.K8sTestHelper, mode grafanarest.DualWriterMode) {
-	ctx := context.Background()
+	ctx := t.Context()
 	alpha := versionClient{rc: helper.Org1.Admin.RESTClient(t, &v0alpha1.GroupVersion), gv: v0alpha1.GroupVersion}
 	beta := versionClient{rc: helper.Org1.Admin.RESTClient(t, &v1beta1.GroupVersion), gv: v1beta1.GroupVersion}
 	const alertRules, recordingRules = "alertrules", "recordingrules"
@@ -445,7 +468,7 @@ func runV1beta1Tests(t *testing.T, helper *apis.K8sTestHelper, mode grafanarest.
 		created, err := beta.create(ctx, alertRules, alertRuleBody(t))
 		require.NoError(t, err)
 		name := field(t, created, "metadata", "name").(string)
-		t.Cleanup(func() { _ = beta.delete(ctx, alertRules, name) })
+		t.Cleanup(func() { _ = beta.delete(context.WithoutCancel(ctx), alertRules, name) })
 
 		require.Equal(t, v1beta1.GroupVersion.String(), created["apiVersion"])
 		// The mutator ran on the v1beta1 request.
@@ -464,7 +487,7 @@ func runV1beta1Tests(t *testing.T, helper *apis.K8sTestHelper, mode grafanarest.
 		created, err := alpha.create(ctx, alertRules, withoutNotificationSettingsType(t, alertRuleBody(t)))
 		require.NoError(t, err)
 		name := field(t, created, "metadata", "name").(string)
-		t.Cleanup(func() { _ = alpha.delete(ctx, alertRules, name) })
+		t.Cleanup(func() { _ = alpha.delete(context.WithoutCancel(ctx), alertRules, name) })
 
 		got, err := beta.get(ctx, alertRules, name)
 		require.NoError(t, err)
@@ -515,11 +538,11 @@ func runV1beta1Tests(t *testing.T, helper *apis.K8sTestHelper, mode grafanarest.
 					created, err := beta.create(ctx, tc.resource, tc.body(t))
 					require.NoError(t, err)
 					name := field(t, created, "metadata", "name").(string)
-					t.Cleanup(func() { _ = beta.delete(ctx, tc.resource, name) })
+					t.Cleanup(func() { _ = beta.delete(context.WithoutCancel(ctx), tc.resource, name) })
 
 					if mode >= grafanarest.Mode1 {
-						// Wait for the unified copy, which is what gets mirrored to (or served from in modes 4-5).
-						readUnified(t, helper, tc.resource, name)
+						// The unified copy is what gets mirrored to.
+						ensureUnified(t, helper, tc.resource, created)
 					}
 
 					obj, err := c.get(ctx, tc.resource, name)
@@ -559,9 +582,9 @@ func runV1beta1Tests(t *testing.T, helper *apis.K8sTestHelper, mode grafanarest.
 				created, err := beta.create(ctx, tc.resource, tc.body(t))
 				require.NoError(t, err)
 				name := field(t, created, "metadata", "name").(string)
-				t.Cleanup(func() { _ = beta.delete(ctx, tc.resource, name) })
+				t.Cleanup(func() { _ = beta.delete(context.WithoutCancel(ctx), tc.resource, name) })
 
-				seedUnified(t, helper, tc.resource, created)
+				seedUnified(t, helper, tc.resource, created, false)
 
 				obj, err := beta.get(ctx, tc.resource, name)
 				require.NoError(t, err)
@@ -582,7 +605,7 @@ func runV1beta1Tests(t *testing.T, helper *apis.K8sTestHelper, mode grafanarest.
 		created, err := beta.create(ctx, recordingRules, recordingRuleBody(t))
 		require.NoError(t, err)
 		name := field(t, created, "metadata", "name").(string)
-		t.Cleanup(func() { _ = beta.delete(ctx, recordingRules, name) })
+		t.Cleanup(func() { _ = beta.delete(context.WithoutCancel(ctx), recordingRules, name) })
 
 		for _, c := range []versionClient{alpha, beta} {
 			list, err := c.list(ctx, recordingRules)

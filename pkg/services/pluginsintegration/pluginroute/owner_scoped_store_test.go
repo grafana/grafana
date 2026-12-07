@@ -12,10 +12,12 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/registry/rest"
+	apistorage "k8s.io/apiserver/pkg/storage"
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/resource"
@@ -147,16 +149,48 @@ func TestOwnedListStoreList(t *testing.T) {
 		items, err := meta.ExtractList(got)
 		require.NoError(t, err)
 		require.Equal(t, []string{"team-t1"}, namesOf(t, items))
+	})
 
-		other, err := fields.ParseSelector("spec.foo=bar")
-		require.NoError(t, err)
-		_, err = store.List(ctxFor(user), &metainternalversion.ListOptions{FieldSelector: other})
-		require.True(t, apierrors.IsBadRequest(err))
+	t.Run("other field selectors filter only what the caller may read", func(t *testing.T) {
+		// The scheme refuses a field the kind doesn't declare before List
+		// runs; the Store's predicate decides how a declared one matches.
+		foo := map[string]string{"user-abc": "bar", "user-other": "bar", "team-t1": "baz", "namespace": "bar"}
+		store, _ := newTestOwnerScopedStore(t, "preferences", "user-abc", "user-other", "team-t1", "team-t2", "namespace")
+		stored := store.stored
+		store.stored = func(ctx context.Context, name string, opts *metav1.GetOptions) (runtime.Object, error) {
+			obj, err := stored(ctx, name, opts)
+			if err == nil {
+				_ = unstructured.SetNestedField(obj.(*unstructured.Unstructured).Object, foo[name], "spec", "foo")
+			}
+			return obj, err
+		}
+		store.predicate = func(label labels.Selector, field fields.Selector) apistorage.SelectionPredicate {
+			return apistorage.SelectionPredicate{Label: label, Field: field, GetAttrs: func(obj runtime.Object) (labels.Set, fields.Set, error) {
+				u := obj.(*unstructured.Unstructured)
+				value, _, _ := unstructured.NestedString(u.Object, "spec", "foo")
+				return nil, fields.Set{"metadata.name": u.GetName(), "spec.foo": value}, nil
+			}}
+		}
+		selected := func(selector string) []string {
+			t.Helper()
+			parsed, err := fields.ParseSelector(selector)
+			require.NoError(t, err)
+			got, err := store.List(ctxFor(user), &metainternalversion.ListOptions{FieldSelector: parsed})
+			require.NoError(t, err, selector)
+			items, err := meta.ExtractList(got)
+			require.NoError(t, err)
+			return namesOf(t, items)
+		}
+		require.Equal(t, []string{"user-abc", "namespace"}, selected("spec.foo=bar"), "never another user's object")
+		require.Equal(t, []string{"team-t1"}, selected("spec.foo!=bar"))
+		require.Equal(t, []string{"team-t1"}, selected("metadata.name=team-t1,spec.foo=baz"))
+		require.Empty(t, selected("metadata.name=team-t1,spec.foo=bar"))
+		require.Empty(t, selected("metadata.name=user-other,spec.foo=bar"), "another user's object, by name")
 	})
 
 	t.Run("a list without a requester fails", func(t *testing.T) {
 		store, _ := newTestOwnerScopedStore(t, "preferences")
-		_, err := store.List(context.Background(), nil)
+		_, err := store.List(t.Context(), nil)
 		require.Error(t, err)
 	})
 }
@@ -179,7 +213,7 @@ func TestWithStoredResourceVersion(t *testing.T) {
 	}
 	update := func(t *testing.T, requested *unstructured.Unstructured, current *unstructured.Unstructured) string {
 		t.Helper()
-		got, err := withStoredResourceVersion{UpdatedObjectInfo: rest.DefaultUpdatedObjectInfo(requested)}.UpdatedObject(context.Background(), current)
+		got, err := withStoredResourceVersion{UpdatedObjectInfo: rest.DefaultUpdatedObjectInfo(requested)}.UpdatedObject(t.Context(), current)
 		require.NoError(t, err)
 		return got.(*unstructured.Unstructured).GetResourceVersion()
 	}
@@ -189,10 +223,10 @@ func TestWithStoredResourceVersion(t *testing.T) {
 	})
 
 	t.Run("version 0 asks for a create, so it conflicts with a stored object", func(t *testing.T) {
-		_, err := withStoredResourceVersion{UpdatedObjectInfo: rest.DefaultUpdatedObjectInfo(withRV("0"))}.UpdatedObject(context.Background(), withRV("7"))
+		_, err := withStoredResourceVersion{UpdatedObjectInfo: rest.DefaultUpdatedObjectInfo(withRV("0"))}.UpdatedObject(t.Context(), withRV("7"))
 		require.True(t, apierrors.IsConflict(err))
 
-		got, err := withStoredResourceVersion{UpdatedObjectInfo: rest.DefaultUpdatedObjectInfo(withRV("0"))}.UpdatedObject(context.Background(), withRV(""))
+		got, err := withStoredResourceVersion{UpdatedObjectInfo: rest.DefaultUpdatedObjectInfo(withRV("0"))}.UpdatedObject(t.Context(), withRV(""))
 		require.NoError(t, err)
 		require.Equal(t, "", got.(*unstructured.Unstructured).GetResourceVersion())
 	})
@@ -203,7 +237,7 @@ func TestWithStoredResourceVersion(t *testing.T) {
 
 	t.Run("the update's own failure is returned", func(t *testing.T) {
 		boom := errors.New("boom")
-		_, err := withStoredResourceVersion{UpdatedObjectInfo: failingUpdate{boom}}.UpdatedObject(context.Background(), withRV("7"))
+		_, err := withStoredResourceVersion{UpdatedObjectInfo: failingUpdate{boom}}.UpdatedObject(t.Context(), withRV("7"))
 		require.ErrorIs(t, err, boom)
 	})
 }
@@ -217,7 +251,7 @@ func (f failingUpdate) UpdatedObject(context.Context, runtime.Object) (runtime.O
 }
 
 func TestOwnerScopedStoreCreate(t *testing.T) {
-	user := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "abc", OrgRole: identity.RoleEditor}
+	user := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "abc", OrgRole: authlib.RoleEditor}
 
 	newStore := func(owned *ownerFromName) (*ownerScopedStore, *[]string) {
 		var created []string
@@ -283,7 +317,7 @@ func TestOwnerScopedStoreGrafanaAdminListsAll(t *testing.T) {
 
 func TestOwnerScopedStoreReadAll(t *testing.T) {
 	owned := &ownerFromName{owners: []resource.Owner{resource.UserResourceOwner}, ownerOfName: parseServiceUserName, readScope: readAll}
-	user := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "abc", OrgRole: identity.RoleViewer}
+	user := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "abc", OrgRole: authlib.RoleViewer}
 
 	// Every object is listed, and any one may be read...
 	_, all, err := (&ownerScopedStore{owned: owned}).ownedObjects(ctxFor(user))
@@ -294,11 +328,11 @@ func TestOwnerScopedStoreReadAll(t *testing.T) {
 		"update": authorizer.DecisionDeny, // ...but only the owner's written
 		"delete": authorizer.DecisionDeny,
 	} {
-		got, _, err := owned.authorize(context.Background(), user, authorizer.AttributesRecord{Verb: verb, Name: "svc:other", ResourceRequest: true}, nil)
+		got, _, err := owned.authorize(t.Context(), user, authorizer.AttributesRecord{Verb: verb, Name: "svc:other", ResourceRequest: true}, nil)
 		require.NoError(t, err)
 		require.Equal(t, want, got, verb)
 	}
-	got, _, err := owned.authorize(context.Background(), user, authorizer.AttributesRecord{Verb: "update", Name: "svc:abc", ResourceRequest: true}, nil)
+	got, _, err := owned.authorize(t.Context(), user, authorizer.AttributesRecord{Verb: "update", Name: "svc:abc", ResourceRequest: true}, nil)
 	require.NoError(t, err)
 	require.Equal(t, authorizer.DecisionAllow, got)
 }
@@ -320,7 +354,7 @@ func TestOwnerScopedStoreCreateGeneratedName(t *testing.T) {
 	}
 
 	// The name would be generated after the check, so it could not be authorized.
-	user := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "abc", OrgRole: identity.RoleEditor}
+	user := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "abc", OrgRole: authlib.RoleEditor}
 	_, err := store.Create(ctxFor(user), generated(), nil, &metav1.CreateOptions{})
 	require.True(t, apierrors.IsInvalid(err), "want an invalid error, got %v", err)
 	require.Zero(t, created)
@@ -332,7 +366,7 @@ func TestOwnerScopedStoreCreateGeneratedName(t *testing.T) {
 	require.Zero(t, created)
 
 	// One who may do anything to the kind may still have a name generated.
-	admin := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "root", OrgRole: identity.RoleAdmin}
+	admin := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "root", OrgRole: authlib.RoleAdmin}
 	orgAdmins := *store
 	orgAdmins.owned = namespaceUserTeamOwner()
 	orgAdmins.owned.allowOrgAdmin = true
@@ -375,7 +409,7 @@ func TestOwnerScopedStoreUpdateCreatesMissing(t *testing.T) {
 		}, checker, &created
 	}
 	// A team admin who may write the team but not create teams.
-	teamAdmin := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "abc", OrgRole: identity.RoleEditor}
+	teamAdmin := &identity.StaticRequester{Type: authlib.TypeUser, UserUID: "abc", OrgRole: authlib.RoleEditor}
 	write := func(name string) rest.UpdatedObjectInfo {
 		return rest.DefaultUpdatedObjectInfo(objectNamed(name))
 	}

@@ -71,7 +71,7 @@ func TestRegistry_CleanUpOrphanedExternalServices(t *testing.T) {
 			env := setupTestEnv(t)
 			tt.init(env)
 
-			err := env.r.CleanUpOrphanedExternalServices(context.Background())
+			err := env.r.CleanUpOrphanedExternalServices(t.Context())
 			require.NoError(t, err)
 
 			env.saReg.AssertExpectations(t)

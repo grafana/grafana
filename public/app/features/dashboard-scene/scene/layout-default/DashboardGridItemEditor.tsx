@@ -10,7 +10,7 @@ import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/Pan
 import { RepeatRowSelect2 } from 'app/features/dashboard/components/RepeatRowSelect/RepeatRowSelect';
 
 import { edit } from '../../actions/utils/edit';
-import { useConditionalRenderingEditor } from '../../conditional-rendering/hooks/useConditionalRenderingEditor';
+import { getConditionalRenderingEditor } from '../../conditional-rendering/utils/getConditionalRenderingEditor';
 import { trackPanelSettingChange } from '../../utils/trackPanelSettingChange';
 
 import { type DashboardGridItem } from './DashboardGridItem';
@@ -50,13 +50,13 @@ export function getDashboardGridItemOptions(gridItem: DashboardGridItem): Option
         id: `${categoryId}-max-per-row`,
         useShowIf: () => {
           const { variableName, repeatDirection } = gridItem.useState();
-          return Boolean(variableName) && repeatDirection === 'h';
+          return Boolean(variableName) && repeatDirection !== 'v';
         },
         render: (descriptor) => <MaxPerRowOption id={descriptor.props.id} gridItem={gridItem} />,
       })
     );
 
-  const conditionalRenderingCategory = useConditionalRenderingEditor(
+  const conditionalRenderingCategory = getConditionalRenderingEditor(
     undefined,
     <div>
       <Trans i18nKey="dashboard.conditional-rendering.editor.not-supported-for-custom-grid">

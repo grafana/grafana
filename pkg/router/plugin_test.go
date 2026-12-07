@@ -694,6 +694,8 @@ func TestPluginSettingsBackendLoad(t *testing.T) {
 		}{},
 		Unified:       &resource.MockResourceClient{},
 		AccessControl: &actest.FakeAccessControl{ExpectedEvaluate: true},
+		AccessClient:  claims.FixedAccessClient(true),
+		Settings:      SettingsDependencies{AccessChecker: localSettingsAccessChecker(claims.FixedAccessClient(true), &actest.FakeAccessControl{ExpectedEvaluate: true})},
 	}
 	client := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
 		return struct{ plugins.Client }{}, nil, nil
@@ -784,4 +786,10 @@ func TestProvideRoutesLoaderServesSettingsOnlyInGrafana(t *testing.T) {
 			require.Equal(t, tc.settings, pl.settings)
 		})
 	}
+}
+
+func TestStableErrorTextIgnoresTheOrderOfJoinedErrors(t *testing.T) {
+	a, b := errors.New("route a: bad"), errors.New("route b: bad")
+	require.Equal(t, stableErrorText(errors.Join(a, b)), stableErrorText(errors.Join(b, a)))
+	require.NotEqual(t, stableErrorText(errors.Join(a, b)), stableErrorText(a))
 }
