@@ -1,24 +1,20 @@
 import { PanelPlugin } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import {
-  BigValueColorMode,
-  BigValueGraphMode,
-  BigValueJustifyMode,
-  BigValueTextMode,
-  PercentChangeColorMode,
-} from '@grafana/schema';
+import { BigValueColorMode, BigValueGraphMode, BigValueTextMode, PercentChangeColorMode } from '@grafana/schema';
 import { commonOptionsBuilder, sharedSingleStatMigrationHandler } from '@grafana/ui';
 
 import { statPanelChangedHandler } from '../StatMigrations';
 import { addStandardDataReduceOptions, addOrientationOption } from '../common';
-import { defaultOptions, type Options } from '../panelcfg.gen';
+import { defaultOptions } from '../panelcfg.gen';
 import { statPresetsSupplier } from '../presets';
 import { getStatQuickEdits } from '../quickEdits';
 import { statSuggestionsSupplier } from '../suggestions';
 
 import { StatPanel } from './StatPanel';
+import { DEFAULT_LAYOUT, DEFAULT_SIZE } from './layout/typeSpec';
+import { type StatV2Options } from './types';
 
-export const plugin = new PanelPlugin<Options>(StatPanel)
+export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
   .useFieldConfig()
   .setPanelOptions((builder) => {
     const mainCategory = [t('stat.category-stat-styles', 'Stat styles')];
@@ -48,17 +44,30 @@ export const plugin = new PanelPlugin<Options>(StatPanel)
         defaultValue: defaultOptions.textMode,
       })
       .addRadio({
-        path: 'wideLayout',
-        name: t('stat.name-wide-layout', 'Wide layout'),
+        path: 'size',
+        name: t('stat.name-size', 'Size'),
         category: mainCategory,
         settings: {
           options: [
-            { value: true, label: t('stat.wide-layout-options.label-on', 'On') },
-            { value: false, label: t('stat.wide-layout-options.label-off', 'Off') },
+            { value: 'small', label: t('stat.size-options.label-small', 'Small') },
+            { value: 'medium', label: t('stat.size-options.label-medium', 'Medium') },
+            { value: 'large', label: t('stat.size-options.label-large', 'Large') },
           ],
         },
-        defaultValue: defaultOptions.wideLayout,
-        showIf: (config) => config.textMode === BigValueTextMode.ValueAndName,
+        defaultValue: DEFAULT_SIZE,
+      })
+      .addRadio({
+        path: 'layout',
+        name: t('stat.name-layout', 'Layout'),
+        category: mainCategory,
+        settings: {
+          options: [
+            { value: 'wide', label: t('stat.layout-options.label-wide', 'Wide') },
+            { value: 'tall', label: t('stat.layout-options.label-tall', 'Tall') },
+          ],
+        },
+        defaultValue: DEFAULT_LAYOUT,
+        showIf: (config) => config.size === 'medium' || config.size === 'large',
       });
 
     builder
@@ -92,18 +101,6 @@ export const plugin = new PanelPlugin<Options>(StatPanel)
           options: [
             { value: BigValueGraphMode.None, label: t('stat.graph-mode.options.label-none', 'None') },
             { value: BigValueGraphMode.Area, label: t('stat.graph-mode.options.label-area', 'Area') },
-          ],
-        },
-      })
-      .addRadio({
-        path: 'justifyMode',
-        name: t('stat.name-text-alignment', 'Text alignment'),
-        defaultValue: defaultOptions.justifyMode,
-        category: mainCategory,
-        settings: {
-          options: [
-            { value: BigValueJustifyMode.Auto, label: t('stat.text-alignment-options.label-auto', 'Auto') },
-            { value: BigValueJustifyMode.Center, label: t('stat.text-alignment-options.label-center', 'Center') },
           ],
         },
       })

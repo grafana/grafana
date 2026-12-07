@@ -22,6 +22,10 @@ import { getTreeData, onNodeDrop, type TreeElement } from './tree';
 
 let allowSelection = true;
 
+const setAllowSelection = (allow = true) => {
+  allowSelection = allow;
+};
+
 export const TreeNavigationEditor = ({ item }: StandardEditorProps<unknown, TreeViewEditorProps, Options>) => {
   const canvasPanelNesting = useFlagCanvasPanelNesting();
   const [treeData, setTreeData] = useState(getTreeData(item?.settings?.scene.root));
@@ -106,10 +110,6 @@ export const TreeNavigationEditor = ({ item }: StandardEditorProps<unknown, Tree
         }}
       />
     );
-  };
-
-  const setAllowSelection = (allow = true) => {
-    allowSelection = allow;
   };
 
   const onClearSelection = () => {

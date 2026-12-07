@@ -41,6 +41,9 @@ func TestNewCloudRoutesLoaderNotConfigured(t *testing.T) {
 // populated with the provided key-value pairs.
 func cfgWithCloudRouterSection(t *testing.T, kv map[string]string) *setting.Cfg {
 	cfg := setting.NewCfg()
+	// The single-tenant fallback needs both to start.
+	cfg.GrafanaComAPIURL = "https://grafana.example.invalid/api"
+	cfg.GrafanaComSSOAPIToken = "test-token"
 	section, err := cfg.Raw.NewSection(cloudRouterSection)
 	require.NoError(t, err)
 	for key, value := range kv {
@@ -342,6 +345,87 @@ func TestNewCloudRoutesLoader_CoreURLAloneActivatesWithoutCapToken(t *testing.T)
 	require.Nil(t, pluginManifestsTargetOf(loader, sourcePlugins))
 	require.Equal(t, sourceCore, pluginManifestsTargetOf(loader, sourceCore).source)
 	require.Equal(t, sourceCore, pluginManifestsTargetOf(loader, sourceCore).keyPrefix)
+}
+
+// cfgWithCoreSections adds a [router.core.<name>] section for each name, in
+// order, with the keys of sections[name].
+func cfgWithCoreSections(t *testing.T, cfg *setting.Cfg, names []string, sections map[string]map[string]string) *setting.Cfg {
+	t.Helper()
+	for _, name := range names {
+		section, err := cfg.Raw.NewSection(coreSectionPrefix + name)
+		require.NoError(t, err)
+		for key, value := range sections[name] {
+			_, err := section.NewKey(key, value)
+			require.NoError(t, err)
+		}
+	}
+	return cfg
+}
+
+func TestNewCloudRoutesLoader_CoreSections(t *testing.T) {
+	cfg := cfgWithCloudRouterSection(t, map[string]string{
+		"plugins_url": "https://plugins.invalid/plugins",
+		"core_url":    "https://core.invalid/apps",
+		"bridge_url":  "https://bridge.invalid/plugins",
+	})
+	cfgWithCoreSections(t, cfg, []string{"zeta", "alerting", "unset"}, map[string]map[string]string{
+		"zeta":     {"url": "https://zeta.invalid/apps"},
+		"alerting": {"url": "https://alerting.invalid/apps", "poll_interval": "5s"},
+	})
+	cfg.ExtJWTAuth.JWKSUrl = "https://jwks.invalid/keys"
+	cfg.ExtJWTAuth.Audiences = []string{"grafana"}
+
+	loaderIface, err := NewCloudRoutesLoader(cfg, PluginDependencies{MetricsRegister: prometheus.NewRegistry()})
+	require.NoError(t, err)
+	loader, ok := loaderIface.(*cloudLoader)
+	require.True(t, ok)
+
+	sources := make([]string, 0, len(loader.sources))
+	for _, source := range loader.sources {
+		sources = append(sources, source.source)
+	}
+	// core_url outranks the sections, which rank in file order, and a section
+	// without a url is skipped.
+	require.Equal(t, []string{sourcePlugins, sourceCore, coreSource("zeta"), coreSource("alerting"), sourceBridge}, sources)
+
+	alerting := pluginManifestsTargetOf(loader, coreSource("alerting"))
+	require.Equal(t, "https://alerting.invalid/apps", alerting.url)
+	require.Equal(t, coreSource("alerting"), alerting.keyPrefix)
+	require.Equal(t, 5*time.Second, alerting.cooldown.steady)
+	require.True(t, alerting.trusted)
+	require.True(t, pluginManifestsTargetOf(loader, sourceCore).trusted)
+	require.False(t, pluginManifestsTargetOf(loader, sourcePlugins).trusted)
+	require.False(t, pluginManifestsTargetOf(loader, sourceBridge).trusted)
+}
+
+func TestNewCloudRoutesLoader_CoreSectionAloneActivates(t *testing.T) {
+	cfg := cfgWithCoreSections(t, cfgWithCloudRouterSection(t, map[string]string{}), []string{"alerting"},
+		map[string]map[string]string{"alerting": {"url": "/just/a/path"}})
+
+	_, err := NewCloudRoutesLoader(cfg, PluginDependencies{})
+	require.ErrorContains(t, err, "router.core.alerting: router: core:alerting must be absolute")
+}
+
+func TestNewCloudRoutesLoader_CoreSectionErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		section string
+		keys    map[string]string
+		err     string
+	}{
+		{name: "a name that is not a DNS label", section: "Alerting_1", keys: map[string]string{"url": "https://alerting.invalid/apps"}, err: "router.core.Alerting_1: the name must be a DNS label"},
+		{name: "an empty name", section: "", keys: map[string]string{"url": "https://alerting.invalid/apps"}, err: "router.core.: the name must be a DNS label"},
+		{name: "an invalid poll interval", section: "alerting", keys: map[string]string{"url": "https://alerting.invalid/apps", "poll_interval": "0s"}, err: "router.core.alerting: poll_interval must be a positive duration"},
+		{name: "a missing ca_file", section: "alerting", keys: map[string]string{"url": "https://alerting.invalid/apps", "ca_file": "/does/not/exist"}, err: "router.core.alerting: url: reading ca_file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := cfgWithCoreSections(t, cfgWithCloudRouterSection(t, map[string]string{}), []string{tc.section},
+				map[string]map[string]string{tc.section: tc.keys})
+
+			_, err := NewCloudRoutesLoader(cfg, PluginDependencies{MetricsRegister: prometheus.NewRegistry()})
+			require.ErrorContains(t, err, tc.err)
+		})
+	}
 }
 
 func TestNewCloudRoutesLoader_CoreAndPluginsURLShareRegisterer(t *testing.T) {
@@ -729,6 +813,9 @@ func TestPluginManifestsPollInterval(t *testing.T) {
 	require.Len(t, targets, 2)
 	require.Equal(t, 5*time.Minute, targets[0].cooldown.steady)
 	require.Equal(t, defaultAggregatePollInterval, targets[1].cooldown.steady)
+	for _, target := range targets {
+		require.Equal(t, defaultAggregateJitter, target.cooldown.jitter, "a configured source keeps the poll jitter")
+	}
 
 	targets, err = readManifestsTargets(setting.NewCfg(), section(t, map[string]string{
 		"bridge_url":           "https://bridge.invalid/plugins",
@@ -767,4 +854,57 @@ func TestCloudLoaderStopClosesPluginConnections(t *testing.T) {
 	defer target.connectionsMu.Unlock()
 	require.True(t, target.closed)
 	require.Empty(t, target.connections)
+}
+
+func TestCloudLoaderSingleTenantConfigIsValidatedAtStartup(t *testing.T) {
+	build := func(t *testing.T, keys map[string]string, edit func(*setting.Cfg)) error {
+		t.Helper()
+		keys["st_discovery_url"] = "https://play.grafana.org/"
+		cfg := cfgWithCloudRouterSection(t, keys)
+		if edit != nil {
+			edit(cfg)
+		}
+		_, err := NewCloudRoutesLoader(cfg, PluginDependencies{})
+		return err
+	}
+	for key, bad := range map[string]string{
+		"st_cache_size":            "lots",
+		"st_breaker_cache_size":    "-1",
+		"st_lookup_rate":           "fast",
+		"st_lookup_burst":          "1.5",
+		"st_discovery_cache_bytes": "1MB",
+	} {
+		t.Run(key, func(t *testing.T) {
+			require.ErrorContains(t, build(t, map[string]string{key: bad}, nil), key+" must be a non-negative")
+		})
+	}
+	t.Run("no grafana.com token", func(t *testing.T) {
+		require.ErrorContains(t, build(t, map[string]string{}, func(cfg *setting.Cfg) { cfg.GrafanaComSSOAPIToken = "" }), "sso_api_token")
+	})
+	for _, raw := range []string{"", "/api", "grafana.com/api"} {
+		t.Run("grafana.com url "+raw, func(t *testing.T) {
+			require.ErrorContains(t, build(t, map[string]string{}, func(cfg *setting.Cfg) { cfg.GrafanaComAPIURL = raw }), "absolute [grafana_com] api_url")
+		})
+	}
+	t.Run("without a fallback neither is needed", func(t *testing.T) {
+		cfg := cfgWithCloudRouterSection(t, map[string]string{"plugins_url": "https://plugins.invalid/plugins"})
+		cfg.GrafanaComAPIURL, cfg.GrafanaComSSOAPIToken = "", ""
+		_, err := NewCloudRoutesLoader(cfg, PluginDependencies{})
+		require.NoError(t, err)
+	})
+}
+
+func TestPollIntervalHasAFloor(t *testing.T) {
+	for _, value := range []string{"1ns", "10ms", "999ms"} {
+		t.Run(value, func(t *testing.T) {
+			cfg := setting.NewCfg()
+			addAggregateSection(t, cfg, "custom", map[string]string{"url": "https://example.invalid", "poll_interval": value})
+			_, err := parseAggregateTargets(cfg)
+			require.ErrorContains(t, err, "poll_interval must be a positive duration of at least 1s")
+		})
+	}
+	cfg := setting.NewCfg()
+	addAggregateSection(t, cfg, "custom", map[string]string{"url": "https://example.invalid", "poll_interval": "1s"})
+	_, err := parseAggregateTargets(cfg)
+	require.NoError(t, err)
 }
