@@ -20,8 +20,8 @@ import (
 	"github.com/grafana/grafana/pkg/util/xorm/core"
 )
 
-// NewSessionStatusReader reads migration status through an already resolved tenant session.
-// It does not cache results or bootstrap the migration log. Use it only within that session.
+// NewSessionStatusReader reads migration status using an existing session and cfg as the fallback.
+// Callers using a TenantStorageResolver should use its ResolveInSession method to retain tenant-specific config.
 func NewSessionStatusReader(sess *sqlstore.DBSession, helper *legacysql.LegacyDatabaseHelper, cfg *setting.Cfg, migrationIDs map[schema.GroupResource]string) contract.MigrationStatusReader {
 	return sessionStatusReader{tenantMigrationLog: tenantMigrationLog{sess, helper}, cfg: cfg, migrationIDs: migrationIDs}
 }
@@ -44,24 +44,36 @@ func (r sessionStatusReader) GetStorageMode(ctx context.Context, resource schema
 	var migrated bool
 	var err error
 	if id, ok := r.migrationIDs[resource]; ok {
-		migrated, err = r.hasSuccessfulMigration(id)
+		migrated, err = r.lookupInSession(ctx, id)
 	}
-	return modeAfterMigrationLookup(resource, migrated, err, func() (contract.StorageMode, error) {
-		if r.cfg != nil {
-			mode := r.cfg.UnifiedStorageConfig(resource.String()).DualWriterMode
-			switch {
-			case mode >= grafanarest.Mode4:
-				return contract.StorageModeUnified, nil
-			case mode >= grafanarest.Mode1:
-				return contract.StorageModeDualWrite, nil
-			}
+	return modeAfterMigrationLookup(ctx, resource, migrated, err, r.configuredMode)
+}
+
+func (r sessionStatusReader) configuredMode(_ context.Context, resource schema.GroupResource) (contract.StorageMode, error) {
+	if r.cfg != nil {
+		mode := r.cfg.UnifiedStorageConfig(resource.String()).DualWriterMode
+		switch {
+		case mode >= grafanarest.Mode4:
+			return contract.StorageModeUnified, nil
+		case mode >= grafanarest.Mode1:
+			return contract.StorageModeDualWrite, nil
 		}
-		return contract.StorageModeLegacy, nil
-	})
+	}
+	return contract.StorageModeLegacy, nil
 }
 
 // This reader only resolves storage mode; it has no served-version metadata.
 func (sessionStatusReader) GetFloorVersion(schema.GroupResource) (string, bool) { return "", false }
+
+func (r tenantMigrationLog) lookupInSession(ctx context.Context, id string) (bool, error) {
+	var migrated bool
+	err := r.sess.WithOperationContext(ctx, func() error {
+		var err error
+		migrated, err = r.hasSuccessfulMigration(id)
+		return err
+	})
+	return migrated, err
+}
 
 func (r tenantMigrationLog) hasSuccessfulMigration(id string) (bool, error) {
 	table := r.helper.Table(migrationLogTableName)
@@ -75,11 +87,7 @@ func (r tenantMigrationLog) hasSuccessfulMigration(id string) (bool, error) {
 
 	// Query the table itself: information_schema can hide inaccessible tables, and
 	// the proxy selects the tenant schema without supporting system schema queries.
-	quoted := r.helper.DB.Quote(table)
-	if database, name, qualified := strings.Cut(table, "."); qualified {
-		quoted = r.helper.DB.Quote(database) + "." + r.helper.DB.Quote(name)
-	}
-	rows, err := r.sess.QueryRows("SELECT COUNT(*) FROM "+quoted+" WHERE migration_id = ? AND success = ?", id, true)
+	rows, err := r.sess.QueryRows("SELECT COUNT(*) FROM "+r.helper.DB.Quote(table)+" WHERE migration_id = ? AND success = ?", id, true)
 	if err != nil {
 		if isMySQLMissingTable(err) {
 			return false, nil
@@ -131,13 +139,19 @@ func (r tenantMigrationLog) logTableExists(table string) (bool, error) {
 	var query string
 	var args []any
 	switch {
+	case !qualified && r.helper.DB.GetDBType() == core.POSTGRES:
+		// Resolve the unqualified name on the same search_path as the subsequent SELECT.
+		query = "SELECT COUNT(*) WHERE pg_catalog.to_regclass(?) IS NOT NULL"
+		args = []any{r.helper.DB.Quote(table)}
 	case !qualified:
 		return r.sess.IsTableExist(table)
 	case r.helper.DB.GetDBType() == core.SQLITE:
 		query = "SELECT COUNT(*) FROM " + r.helper.DB.Quote(database) + ".sqlite_master WHERE type = 'table' AND name = ?"
 		args = []any{name}
 	default:
-		query = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = ?"
+		// PostgreSQL's information_schema hides tables the role cannot read.
+		// Check existence independently so the subsequent read reports the permission error.
+		query = "SELECT COUNT(*) FROM pg_catalog.pg_tables WHERE schemaname = ? AND tablename = ?"
 		args = []any{database, name}
 	}
 	count, err := r.sess.SQL(query, args...).Count()

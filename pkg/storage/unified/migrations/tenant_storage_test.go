@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana/pkg/infra/db"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/unified/migrations"
 	"github.com/grafana/grafana/pkg/storage/unified/migrations/contract"
@@ -71,17 +73,146 @@ func TestIntegrationTenantStorageResolver(t *testing.T) {
 					return mode, nil
 				},
 			}
-			helper, mode, err := r.Resolve(request.WithNamespace(t.Context(), tc.ns), tc.resource)
+			ctx := request.WithNamespace(t.Context(), tc.ns)
+			tenant := tenants[tc.ns]
+			helper, mode, err := r.Resolve(ctx, tc.resource)
+			var sessionMode contract.StorageMode
+			sessionErr := tenant.DB.InTransaction(ctx, func(txCtx context.Context) error {
+				var err error
+				sessionMode, err = r.ResolveInSession(txCtx, tc.resource, sqlstore.SessionFromContext(txCtx), tenant)
+				return err
+			})
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
+				require.ErrorContains(t, sessionErr, tc.wantErr)
 				require.Nil(t, helper)
 				return
 			}
 			require.NoError(t, err)
-			require.Same(t, tenants[tc.ns], helper)
+			require.NoError(t, sessionErr)
+			require.Same(t, tenant, helper)
 			require.Equal(t, tc.want, mode)
+			require.Equal(t, tc.want, sessionMode)
 		})
 	}
+}
+
+func TestIntegrationResolveInSessionCancelsPendingLookup(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	store := db.NewTestStore(t, db.WithoutMigrator())
+	helper, err := legacysql.NewDatabaseProvider(store)(t.Context())
+	require.NoError(t, err)
+	gr := schema.ParseGroupResource("librarypanels.dashboard.grafana.app")
+	r := migrations.TenantStorageResolver{
+		MigrationIDs: map[schema.GroupResource]string{gr: "panels"},
+		ConfiguredMode: func(context.Context, schema.GroupResource) (contract.StorageMode, error) {
+			return contract.StorageModeUnified, nil
+		},
+	}
+	pool := store.GetEngine().DB().DB
+	pool.SetMaxOpenConns(1)
+	conn, err := pool.Conn(t.Context())
+	require.NoError(t, err)
+	defer conn.Close()
+	ctx := request.WithNamespace(t.Context(), "stacks-1")
+	require.NoError(t, store.WithDbSession(ctx, func(sess *db.Session) error {
+		synctest.Test(t, func(t *testing.T) {
+			op, cancel := context.WithCancel(ctx)
+			defer cancel()
+			waits := pool.Stats().WaitCount
+			done := make(chan error, 1)
+			go func() {
+				_, err := r.ResolveInSession(op, gr, sess, helper)
+				done <- err
+			}()
+			synctest.Wait()
+			require.Greater(t, pool.Stats().WaitCount, waits, "the migration read must be waiting for the held connection")
+			cancel()
+			require.ErrorIs(t, <-done, context.Canceled)
+		})
+		return nil
+	}))
+}
+
+func TestIntegrationTenantMigrationLogPostgresSearchPath(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	if !db.IsTestDbPostgres() {
+		t.Skip("Postgres-only")
+	}
+	store := db.NewTestStore(t, db.WithoutMigrator())
+	ctx := request.WithNamespace(t.Context(), "stacks-1")
+	helper, err := legacysql.NewDatabaseProvider(store)(ctx)
+	require.NoError(t, err)
+	gr := schema.ParseGroupResource("librarypanels.dashboard.grafana.app")
+	r := migrations.TenantStorageResolver{
+		MigrationIDs: map[schema.GroupResource]string{gr: "panels"},
+		ConfiguredMode: func(context.Context, schema.GroupResource) (contract.StorageMode, error) {
+			return contract.StorageModeDualWrite, nil
+		},
+	}
+	require.NoError(t, store.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+		for _, stmt := range []string{
+			"CREATE SCHEMA other_tenant",
+			"CREATE TABLE other_tenant.unifiedstorage_migration_log (migration_id TEXT, success BOOLEAN)",
+			"INSERT INTO other_tenant.unifiedstorage_migration_log VALUES ('panels', true)",
+			"SET LOCAL search_path TO public",
+		} {
+			_, err := sess.Exec(stmt)
+			require.NoError(t, err)
+		}
+		mode, err := r.ResolveInSession(ctx, gr, sess, helper)
+		require.NoError(t, err)
+		require.Equal(t, contract.StorageModeDualWrite, mode)
+		_, err = sess.Exec("SET LOCAL search_path TO other_tenant")
+		require.NoError(t, err)
+		mode, err = r.ResolveInSession(ctx, gr, sess, helper)
+		require.NoError(t, err)
+		require.Equal(t, contract.StorageModeUnified, mode)
+		return nil
+	}))
+}
+
+func TestIntegrationTenantMigrationLogPostgresPermissionDenied(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	if !db.IsTestDbPostgres() {
+		t.Skip("Postgres-only")
+	}
+	store := db.NewTestStore(t, db.WithoutMigrator())
+	helper := &legacysql.LegacyDatabaseHelper{DB: store, Table: func(name string) string { return "public." + name }}
+	gr := schema.ParseGroupResource("librarypanels.dashboard.grafana.app")
+	ctx := t.Context()
+	err := store.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+		_, err := sess.Exec("CREATE TABLE public.unifiedstorage_migration_log (migration_id TEXT, success BOOLEAN)")
+		require.NoError(t, err)
+		_, err = sess.Exec("INSERT INTO public.unifiedstorage_migration_log VALUES (?, ?)", "panels", true)
+		require.NoError(t, err)
+		_, err = sess.Exec("SET LOCAL ROLE pg_read_all_settings")
+		require.NoError(t, err)
+		reader := migrations.NewSessionStatusReader(sess, helper, nil, map[schema.GroupResource]string{gr: "panels"})
+		_, err = reader.GetStorageMode(ctx, gr)
+		return err
+	})
+	require.ErrorContains(t, err, "permission denied for table unifiedstorage_migration_log")
+}
+
+func TestTenantStorageResolverRejectsOpenTransaction(t *testing.T) {
+	gr := schema.ParseGroupResource("librarypanels.dashboard.grafana.app")
+	r := migrations.TenantStorageResolver{
+		SQL: func(context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+			t.Fatal("an existing transaction must be rejected before tenant lookup")
+			return nil, nil
+		},
+		MigrationIDs: map[schema.GroupResource]string{gr: "panels"},
+		ConfiguredMode: func(context.Context, schema.GroupResource) (contract.StorageMode, error) {
+			t.Fatal("an existing transaction must not use a configured fallback")
+			return 0, nil
+		},
+	}
+	ctx := request.WithNamespace(t.Context(), "stacks-1")
+	ctx = context.WithValue(ctx, sqlstore.ContextSessionKey{}, &db.Session{})
+	helper, _, err := r.Resolve(ctx, gr)
+	require.ErrorContains(t, err, "existing SQL transaction")
+	require.Nil(t, helper)
 }
 
 func TestTenantStorageResolverRefusesUnknownTenant(t *testing.T) {
