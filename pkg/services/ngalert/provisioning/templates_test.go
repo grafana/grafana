@@ -2249,7 +2249,7 @@ func TestTemplateService_ExternalURLJoin(t *testing.T) {
 			Title:            "link",
 			Content:          content,
 			Kind:             v1.TemplateKindGrafana,
-			ResourceMetadata: v1.ResourceMetadata{Provenance: models.ProvenanceAPI},
+			ResourceMetadata: v1.ResourceMetadata{Manager: models.ProvenanceToManagerProperties(models.ProvenanceAPI)},
 		}
 	}
 	revisionWithStored := func(content string) *legacy_storage.ConfigRevision {
@@ -2295,7 +2295,7 @@ func TestTemplateService_ExternalURLJoin(t *testing.T) {
 					store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 						return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
 					}
-					prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+					prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
 					_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(content))
 
@@ -2309,7 +2309,7 @@ func TestTemplateService_ExternalURLJoin(t *testing.T) {
 			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 				return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
 			}
-			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
 			_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(badContent))
 
@@ -2325,7 +2325,7 @@ func TestTemplateService_ExternalURLJoin(t *testing.T) {
 			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 				return revisionWithStored(badContent), nil
 			}
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
 			tmpl := newTmpl(badContent)
 			tmpl.UID = stored.UID
 
@@ -2340,8 +2340,8 @@ func TestTemplateService_ExternalURLJoin(t *testing.T) {
 			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 				return revisionWithStored(badContent), nil
 			}
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
-			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 			tmpl := newTmpl(goodContent)
 			tmpl.UID = stored.UID
 
@@ -2355,8 +2355,8 @@ func TestTemplateService_ExternalURLJoin(t *testing.T) {
 			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 				return revisionWithStored(badContent), nil
 			}
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
-			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 			tmpl := newTmpl(badContent)
 			tmpl.UID = stored.UID
 
@@ -2400,8 +2400,8 @@ func TestTemplateService_ExternalURLJoin(t *testing.T) {
 
 		t.Run("upsert allows an unchanged bad template", func(t *testing.T) {
 			sut, prov := newSut(badContent)
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
-			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
 			_, err := sut.UpsertTemplate(t.Context(), orgID, newTmpl(badContent))
 
@@ -2410,7 +2410,7 @@ func TestTemplateService_ExternalURLJoin(t *testing.T) {
 
 		t.Run("upsert rejects a changed bad template", func(t *testing.T) {
 			sut, prov := newSut(badContent)
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
 
 			_, err := sut.UpsertTemplate(t.Context(), orgID, newTmpl(`{{ define "link" }}x{{ .ExternalURL }}/d/abc{{ end }}`))
 
