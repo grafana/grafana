@@ -179,6 +179,7 @@ export class UnifiedSearcher implements GrafanaSearcher {
     }
 
     let loadMax = 0;
+    let loadPageSize: number | undefined;
     let pending: Promise<void> | undefined = undefined;
 
     // This is the frame we will return. We keep this in closure of the getNextPage function, which may be appending
@@ -188,7 +189,8 @@ export class UnifiedSearcher implements GrafanaSearcher {
     const getNextPage = async () => {
       while (view.dataFrame.length < Math.min(loadMax, meta.count)) {
         const offset = view.dataFrame.length;
-        const nextPageUrl = `${uri}&offset=${offset}`;
+        const pageUri = loadPageSize ? uri.replace(/([?&])limit=\d+/, `$1limit=${loadPageSize}`) : uri;
+        const nextPageUrl = `${pageUri}&offset=${offset}`;
         const resp = await this.fetchResponse(nextPageUrl);
         if (resp.hits.length === 0) {
           // The initial total can be an upper bound. No more visible rows can advance this offset.
@@ -226,10 +228,14 @@ export class UnifiedSearcher implements GrafanaSearcher {
       // This will be mutated when loadMoreItems is called.
       view,
 
-      loadMoreItems: async (stopIndex: number): Promise<void> => {
+      loadMoreItems: async (stopIndex: number, pageSize?: number): Promise<void> => {
         loadMax = Math.max(loadMax, stopIndex + 1);
+        if (pageSize) {
+          loadPageSize = Math.max(loadPageSize ?? 0, pageSize);
+        }
         pending ??= getNextPage().finally(() => {
           pending = undefined;
+          loadPageSize = undefined;
         });
         return pending;
       },

@@ -18,6 +18,9 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		AlertRuleQualityPolicyList{}.OpenAPIModelName(): schema_pkg_apis_alertrulequality_v0alpha1_AlertRuleQualityPolicyList(ref),
 		AlertRuleQualityPolicySpec{}.OpenAPIModelName(): schema_pkg_apis_alertrulequality_v0alpha1_AlertRuleQualityPolicySpec(ref),
 		FieldRequirement{}.OpenAPIModelName():           schema_pkg_apis_alertrulequality_v0alpha1_FieldRequirement(ref),
+		Finding{}.OpenAPIModelName():                    schema_pkg_apis_alertrulequality_v0alpha1_Finding(ref),
+		NonCompliantRule{}.OpenAPIModelName():           schema_pkg_apis_alertrulequality_v0alpha1_NonCompliantRule(ref),
+		NonCompliantRuleList{}.OpenAPIModelName():       schema_pkg_apis_alertrulequality_v0alpha1_NonCompliantRuleList(ref),
 	}
 }
 
@@ -189,5 +192,174 @@ func schema_pkg_apis_alertrulequality_v0alpha1_FieldRequirement(ref common.Refer
 				Required: []string{"key"},
 			},
 		},
+	}
+}
+
+func schema_pkg_apis_alertrulequality_v0alpha1_Finding(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "Finding is one required field a rule misses.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"kind": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Kind is \"annotation\" or \"label\".",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"key": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+					"enforced": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Enforced Findings block rule writes, the others are detect-only.",
+							Default:     false,
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+				},
+				Required: []string{"kind", "key", "enforced"},
+			},
+		},
+	}
+}
+
+func schema_pkg_apis_alertrulequality_v0alpha1_NonCompliantRule(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "NonCompliantRule is an alert rule that misses at least one required field.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"ruleUID": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+					"folderUID": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+					"folderTitle": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+					"group": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+					"title": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+					"managerKind": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ManagerKind tells who manages the rule, e.g. \"terraform\", empty when managed in the UI.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"findings": {
+						VendorExtensible: spec.VendorExtensible{
+							Extensions: spec.Extensions{
+								"x-kubernetes-list-type": "atomic",
+							},
+						},
+						SchemaProps: spec.SchemaProps{
+							Type: []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Ref: ref(Finding{}.OpenAPIModelName()),
+									},
+								},
+							},
+						},
+					},
+				},
+				Required: []string{"ruleUID", "folderUID", "folderTitle", "group", "title", "findings"},
+			},
+		},
+		Dependencies: []string{
+			Finding{}.OpenAPIModelName()},
+	}
+}
+
+func schema_pkg_apis_alertrulequality_v0alpha1_NonCompliantRuleList(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "NonCompliantRuleList is the response of the Non-compliant rules endpoint.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"rules": {
+						VendorExtensible: spec.VendorExtensible{
+							Extensions: spec.Extensions{
+								"x-kubernetes-list-type": "atomic",
+							},
+						},
+						SchemaProps: spec.SchemaProps{
+							Description: "Page of Non-compliant rules.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Ref: ref(NonCompliantRule{}.OpenAPIModelName()),
+									},
+								},
+							},
+						},
+					},
+					"nonCompliant": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Number of Non-compliant rules, across all pages.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
+					"total": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Number of rules checked, across all pages.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
+					"complianceScore": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ComplianceScore is the share of Compliant rules on a 0 to 10 scale, absent when the policy requires nothing.",
+							Type:        []string{"number"},
+							Format:      "double",
+						},
+					},
+				},
+				Required: []string{"rules", "nonCompliant", "total"},
+			},
+		},
+		Dependencies: []string{
+			NonCompliantRule{}.OpenAPIModelName()},
 	}
 }

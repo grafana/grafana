@@ -174,7 +174,7 @@ function getQueryRunnerForAlertHistoryDataSource() {
  * This function creates a SceneFlexItem with a timeseries panel that shows the events.
  * The query uses a runtime datasource that fetches the events from the history api.
  */
-export function getEventsScenesFlexItem() {
+function getEventsScenesFlexItem() {
   return new SceneFlexItem({
     minHeight: 300,
     ySizing: 'content',
@@ -204,7 +204,7 @@ export function getEventsScenesFlexItem() {
   });
 }
 
-export class ClearFilterButtonScenesObject extends SceneObjectBase {
+class ClearFilterButtonScenesObject extends SceneObjectBase {
   public static Component = ClearFilterButtonObjectRenderer;
 
   protected _variableDependency = new VariableDependencyConfig(this, {
@@ -212,7 +212,7 @@ export class ClearFilterButtonScenesObject extends SceneObjectBase {
   });
 }
 
-export function ClearFilterButtonObjectRenderer({ model }: SceneComponentProps<ClearFilterButtonScenesObject>) {
+function ClearFilterButtonObjectRenderer({ model }: SceneComponentProps<ClearFilterButtonScenesObject>) {
   // This make sure the component is re-rendered when the variables change
   model.useState();
 

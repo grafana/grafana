@@ -25,7 +25,6 @@ import (
 	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/extensions"
 	"github.com/grafana/grafana/pkg/infra/db"
-	"github.com/grafana/grafana/pkg/infra/fs"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/services/apiserver/options"
@@ -50,10 +49,10 @@ import (
 	_ "github.com/grafana/grafana/pkg/server/bootstrap/wire"
 )
 
-// findTestLicense returns the absolute path to the enterprise test license
+// FindTestLicense returns the absolute path to the enterprise test license
 // fixture, or "" if it is not present. Used when wiring MT-mode
 // Zanzana tests that need FeatureAccessControl enabled.
-func findTestLicense() string {
+func FindTestLicense() string {
 	_, thisFile, _, ok := runtime.Caller(0)
 	if !ok {
 		return ""
@@ -63,7 +62,7 @@ func findTestLicense() string {
 		filepath.Join(rootDir, "pkg", "extensions", "apiserver", "testdata", "valid", "license.jwt"),
 		filepath.Join(rootDir, "..", "grafana-enterprise", "pkg", "apiserver", "testdata", "valid", "license.jwt"),
 	} {
-		if exists, err := fs.Exists(candidate); err == nil && exists {
+		if _, err := os.Stat(candidate); err == nil {
 			return candidate
 		}
 	}
@@ -304,6 +303,8 @@ func createGrafDir(t *testing.T, tmpDir string, opts GrafanaOpts) (string, strin
 	require.NoError(t, err)
 	logsDir := filepath.Join(tmpDir, "logs")
 	pluginsDir := filepath.Join(tmpDir, "plugins")
+	err = os.MkdirAll(pluginsDir, 0o750)
+	require.NoError(t, err)
 	publicDir := filepath.Join(tmpDir, "public")
 	err = os.MkdirAll(publicDir, 0o750)
 	require.NoError(t, err)
@@ -1047,7 +1048,7 @@ func createGrafDir(t *testing.T, tmpDir string, opts GrafanaOpts) (string, strin
 		// in its CRD list, so without a license the reconciler can never complete a
 		// namespace. Wire a test license if one is present in the merged enterprise tree.
 		if extensions.IsEnterprise && opts.LicensePath == "" {
-			if licensePath := findTestLicense(); licensePath != "" {
+			if licensePath := FindTestLicense(); licensePath != "" {
 				enterpriseSect, err := cfg.NewSection("enterprise")
 				require.NoError(t, err)
 				_, err = enterpriseSect.NewKey("license_path", licensePath)
@@ -1079,6 +1080,15 @@ func createGrafDir(t *testing.T, tmpDir string, opts GrafanaOpts) (string, strin
 		require.NoError(t, err)
 		_, err = section.NewKey("runtime_config", opts.APIServerRuntimeConfig)
 		require.NoError(t, err)
+	}
+
+	if len(opts.RouterSettings) > 0 {
+		section, err := getOrCreateSection("router")
+		require.NoError(t, err)
+		for k, v := range opts.RouterSettings {
+			_, err = section.NewKey(k, v)
+			require.NoError(t, err)
+		}
 	}
 
 	if opts.EnableGlobalSearch {
@@ -1140,7 +1150,7 @@ func createGrafDir(t *testing.T, tmpDir string, opts GrafanaOpts) (string, strin
 	err = cfg.SaveTo(cfgPath)
 	require.NoError(t, err)
 
-	err = fs.CopyFile(filepath.Join(rootDir, "conf", "defaults.ini"), filepath.Join(cfgDir, "defaults.ini"))
+	err = os.Symlink(filepath.Join(rootDir, "conf", "defaults.ini"), filepath.Join(cfgDir, "defaults.ini"))
 	require.NoError(t, err)
 
 	return tmpDir, cfgPath
@@ -1329,6 +1339,9 @@ type GrafanaOpts struct {
 
 	// Enables Scope Api
 	ScopesApiEnabled bool
+
+	// RouterSettings sets [router] keys, such as custom_apis_enabled.
+	RouterSettings map[string]string
 }
 
 func CreateUser(t *testing.T, store db.DB, cfg *setting.Cfg, cmd user.CreateUserCommand) *user.User {
