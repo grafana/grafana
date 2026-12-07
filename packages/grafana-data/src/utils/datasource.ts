@@ -4,7 +4,6 @@ import { type DataSourceRef } from '@grafana/schema';
 
 import { type KeyValue } from '../types/data';
 import {
-  type DataSourceInstanceSettings,
   type DataSourceJsonData,
   type DataSourcePluginOptionsEditorProps,
   type DataSourceSettings,
@@ -16,7 +15,7 @@ import { type SelectableValue } from '../types/select';
  *
  * @public
  */
-export function getDataSourceRef(ds: Pick<DataSourceInstanceSettings, 'uid' | 'type' | 'apiVersion'>): DataSourceRef {
+export function getDataSourceRef(ds: { uid: string; type: string; apiVersion?: string }): DataSourceRef {
   const ref: DataSourceRef = { uid: ds.uid, type: ds.type };
   if (ds.apiVersion) {
     ref.apiVersion = ds.apiVersion;
