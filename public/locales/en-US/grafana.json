@@ -4960,8 +4960,8 @@
     "delete-counts": {
       "alert-rules_one": "{{count}} alert rule",
       "alert-rules_other": "{{count}} alert rules",
-      "caption": "Direct contents: {{resources}}.",
-      "caption-with-subfolders": "Direct contents: {{resources}}. Resources inside subfolders will also be deleted.",
+      "caption": "Direct contents: {{resources, list}}.",
+      "caption-with-subfolders": "Direct contents: {{resources, list}}. Resources inside subfolders will also be deleted.",
       "dashboards_one": "{{count}} dashboard",
       "dashboards_other": "{{count}} dashboards",
       "library-panels_one": "{{count}} library panel",

@@ -11,7 +11,7 @@ import { type DescendantCount } from 'app/types/folders';
 import { type DashboardTreeSelection } from '../../types';
 import { getSelectedUIDs } from '../../utils/dashboards';
 
-import { getFolderIsEmpty } from './utils';
+import { getFolderContents, getFolderIsEmpty } from './utils';
 
 interface Props {
   selectedItems: Pick<DashboardTreeSelection, 'folder' | 'dashboard'>;
@@ -21,7 +21,7 @@ interface Props {
   emptyMessage?: string;
   /** Title of the warning alert shown when the selected folders contain other resources. Omit to render nothing. */
   nonEmptyMessage?: string;
-  /** Details to show below the warning title when counts are available. */
+  /** Details to show below the warning title using counts that exclude explicitly selected items. */
   nonEmptyDetails?: (counts: DescendantCount) => ReactNode;
 }
 
@@ -61,13 +61,14 @@ export function AffectedFolderContents({
         />
       );
     } else if (data) {
-      const folderIsEmpty = getFolderIsEmpty(data, selectedItems);
+      const folderContents = getFolderContents(data, selectedItems);
+      const folderIsEmpty = getFolderIsEmpty(folderContents);
       contents = (
         <>
           {folderIsEmpty && emptyMessage && <Alert className={styles.alert} severity="success" title={emptyMessage} />}
           {!folderIsEmpty && nonEmptyMessage && (
             <Alert className={styles.alert} severity="warning" title={nonEmptyMessage}>
-              {nonEmptyDetails?.(data)}
+              {nonEmptyDetails?.(folderContents)}
             </Alert>
           )}
         </>
