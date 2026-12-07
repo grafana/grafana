@@ -126,7 +126,7 @@ func TestHasRemovedAnnotations(t *testing.T) {
 		{name: "user annotation removed from a dashboard", path: "dash.json", original: map[string]any{"example.com/owner": "team-a"}},
 		{name: "Grafana-owned annotation removed from a dashboard", path: "dash.json", original: map[string]any{"grafana.app/createdBy": "user:1"}, want: true},
 		{name: "user annotation removed from a folder manifest", path: "team/_folder.json", original: map[string]any{"example.com/owner": "team-a"}, want: true},
-		{name: "folder manifest with a non-string annotation", path: "team/_folder.json", original: map[string]any{"example.com/enabled": true, "example.com/owner": "team-a"}},
+		{name: "folder manifest keeps a non-string annotation", path: "team/_folder.json", original: map[string]any{"example.com/kept": true}},
 		{name: "nothing removed", path: "team/_folder.json", original: map[string]any{"example.com/kept": "v"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

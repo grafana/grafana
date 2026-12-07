@@ -82,7 +82,8 @@ type fileChangeInfo struct {
 	PreviewURL           string
 	PreviewScreenshotURL string
 
-	// HasRemovedMetadata controls the notice about metadata stripped from the file.
+	// HasRemovedMetadata is true when the file on the default branch contains
+	// metadata fields (namespace, labels, annotations) that the PR file lost.
 	HasRemovedMetadata bool
 }
 
@@ -287,16 +288,23 @@ func (e *evaluator) evaluateFile(ctx context.Context, repo repository.Reader, ba
 		return info
 	}
 
+	if change.Action == repository.FileActionUpdated {
+		// Read the file from the default branch (empty ref) and compare its
+		// metadata against the PR-branch file. Both are compared unparsed, since
+		// Parse drops the annotations Git Sync ignores and stamps its own.
+		baseFileInfo, baseErr := repo.Read(ctx, change.Path, "")
+		if baseErr == nil && baseFileInfo != nil {
+			baseObj, _, _, parseErr := resources.ParseFileResource(ctx, baseFileInfo)
+			headObj, _, _, headErr := resources.ParseFileResource(ctx, fileInfo)
+			if parseErr == nil && baseObj != nil && headErr == nil && headObj != nil {
+				info.HasRemovedMetadata = hasRemovedMetadata(change.Path, baseObj, headObj)
+			}
+		}
+	}
+
 	// Find a name within the file
 	obj := info.Parsed.Obj
 	info.Title = info.Parsed.Meta.FindTitle(obj.GetName())
-
-	if change.Action == repository.FileActionUpdated {
-		base, readErr := repo.Read(ctx, change.Path, "")
-		if readErr == nil && base != nil {
-			info.HasRemovedMetadata = fileHasRemovedMetadata(ctx, base, fileInfo, obj)
-		}
-	}
 
 	// Check what happens when we apply changes
 	// NOTE: this will also invoke any server side validation
@@ -471,19 +479,9 @@ func renderPath(grafanaBaseURL, urlPath string) string {
 	return path
 }
 
-func fileHasRemovedMetadata(ctx context.Context, base, head *repository.FileInfo, parsed *unstructured.Unstructured) bool {
-	original, _, _, err := resources.ParseFileResource(ctx, base)
-	if err != nil {
-		return false
-	}
-	if resources.IsFolderMetadataFile(head.Path) {
-		return hasRemovedMetadata(head.Path, original, parsed)
-	}
-	// Compare repository contents before Parse drops or stamps annotations.
-	updated, _, _, err := resources.ParseFileResource(ctx, head)
-	return err == nil && hasRemovedMetadata(head.Path, original, updated)
-}
-
+// hasRemovedMetadata returns true if the original object contains metadata
+// fields (namespace, labels, annotations) that are absent or different in the
+// updated object.
 func hasRemovedMetadata(path string, original, updated *unstructured.Unstructured) bool {
 	if original.GetNamespace() != "" && updated.GetNamespace() != original.GetNamespace() {
 		return true

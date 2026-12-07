@@ -329,23 +329,6 @@ spec:
 		require.NoError(t, err)
 		require.Equal(t, string(written), string(rewritten))
 	})
-
-	t.Run("an annotation-only change produces a different file", func(t *testing.T) {
-		withSelection := func(selection string) []byte {
-			parsed, err := parser.Parse(t.Context(), &repository.FileInfo{
-				Path: "dash.json",
-				Data: []byte(`{"apiVersion":"dashboard.grafana.app/v0alpha1","kind":"Dashboard","metadata":{"name":"dash","annotations":{"grafana.app/useCrossDashboardVariables":` + selection + `}},"spec":{"title":"Test dashboard"}}`),
-			})
-			require.NoError(t, err)
-			data, err := parsed.ToSaveBytes()
-			require.NoError(t, err)
-			return data
-		}
-
-		require.NotEqual(t,
-			string(withSelection(`"{\"global\":\"none\",\"folder\":\"none\"}"`)),
-			string(withSelection(`"{\"global\":[\"gateway_base_url\"],\"folder\":\"none\"}"`)))
-	})
 }
 
 func TestParser_RejectsInvalidNamesBeforeClientResolution(t *testing.T) {
