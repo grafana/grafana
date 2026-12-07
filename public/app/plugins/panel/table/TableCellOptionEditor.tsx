@@ -26,10 +26,8 @@ interface Props {
   id?: string;
 }
 
-export const TableCellOptionEditor = ({ value, onChange, id }: Props) => {
-  const jsonSyntaxHighlightingEnabled = useFlagTableRefresh();
-  const cellType = value.type;
-  const cellDisplayModeOptions: Array<ComboboxOption<TableCellOptions['type']>> = [
+export function getCellDisplayModeOptions(): Array<ComboboxOption<TableCellOptions['type']>> {
+  return [
     { value: TableCellDisplayMode.Auto, label: t('table.cell-types.auto', 'Auto') },
     { value: TableCellDisplayMode.ColorText, label: t('table.cell-types.color-text', 'Colored text') },
     {
@@ -45,6 +43,12 @@ export const TableCellOptionEditor = ({ value, onChange, id }: Props) => {
     { value: TableCellDisplayMode.Image, label: t('table.cell-types.image', 'Image') },
     { value: TableCellDisplayMode.Actions, label: t('table.cell-types.actions', 'Actions') },
   ];
+}
+
+export const TableCellOptionEditor = ({ value, onChange, id }: Props) => {
+  const jsonSyntaxHighlightingEnabled = useFlagTableRefresh();
+  const cellType = value.type;
+  const cellDisplayModeOptions = getCellDisplayModeOptions();
   const currentMode = cellDisplayModeOptions.find((o) => o.value === cellType)!;
 
   let [settingCache, setSettingCache] = useState<Record<string, TableCellOptions>>({});
