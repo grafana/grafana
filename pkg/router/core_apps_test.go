@@ -56,12 +56,14 @@ func TestWithOwnAccessKinds(t *testing.T) {
 	manifest := &app.ManifestData{
 		Group: "rules.alerting.grafana.app",
 		Versions: []app.ManifestVersion{{Name: "v0alpha1", Served: true, Kinds: []app.ManifestVersionKind{
-			{Kind: "RuleSequence", Plural: "RuleSequences"},
-			{Kind: "Other", Plural: "others"},
+			{Kind: "RuleSequence", Plural: "RuleSequences", Resource: "rulesequences"},
+			{Kind: "Other", Plural: "others", Resource: "others"},
 		}}},
 		ExtraPermissions: &app.Permissions{AccessKinds: []app.KindPermission{
 			{Group: "folder.grafana.app", Resource: "folders", Actions: []app.KindPermissionAction{"get"}},
 			{Group: "rules.alerting.grafana.app", Resource: "others", Actions: []app.KindPermissionAction{"get"}},
+		}, DelegatedAccessKinds: []app.KindPermission{
+			{Group: "dashboard.grafana.app", Resource: "dashboards", Actions: []app.KindPermissionAction{"create"}},
 		}},
 	}
 	got := withOwnAccessKinds(manifest)
@@ -71,5 +73,6 @@ func TestWithOwnAccessKinds(t *testing.T) {
 		{Group: "rules.alerting.grafana.app", Resource: "others", Actions: []app.KindPermissionAction{"get"}},
 		{Group: "rules.alerting.grafana.app", Resource: "rulesequences", Actions: ownAccessActions},
 	}, got.ExtraPermissions.AccessKinds, "its own kinds are added, and what the manifest asks for is kept")
+	require.Equal(t, manifest.ExtraPermissions.DelegatedAccessKinds, got.ExtraPermissions.DelegatedAccessKinds, "delegated kinds are kept")
 	require.Len(t, manifest.ExtraPermissions.AccessKinds, 2, "the served manifest is not changed")
 }

@@ -18,6 +18,7 @@ import {
   type ComposerApplyOptions,
   type ComposerDashboardSpec,
   type ComposerElement,
+  type ComposerExitReason,
   type ComposerExitResult,
   type ComposerSessionAPI,
   type ComposerTarget,
@@ -128,6 +129,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   public readonly retrySave?: () => Promise<ComposerExitResult>;
 
   private readonly controller = new AbortController();
+  private exitReason?: ComposerExitReason;
   private resolveClosed!: (result: ComposerExitResult) => void;
   private ended = false;
   private pendingPick?: (pick: PickResult) => void;
@@ -200,6 +202,14 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return TOOLS;
   }
 
+  /**
+   * Presses reach the dashboard while no pick is pending, so a consumer can offer a pointer mode (Select off)
+   * that drags panels, rows and tabs. A core without it blocks them for the whole session.
+   */
+  public get passthrough(): true {
+    return true;
+  }
+
   public get tool(): ComposerTool {
     return this.overlayState.tool;
   }
@@ -262,7 +272,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     const client = getFeatureFlagClient();
     const onFlagsChanged = () => {
       if (!this.document.isEnabled()) {
-        this.exit();
+        this.exit('flag_off');
       }
     };
     client.addHandler(ClientProviderEvents.ConfigurationChanged, onFlagsChanged);
@@ -392,28 +402,26 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     if (this.ended) {
       return;
     }
-    const annotations = items.map(
-      ({ id, ref, point, label, state, alsoRefs, tone, textRects }): OverlayAnnotation => ({
-        id,
-        ref: { ...ref },
-        point: { x: clamp01(point.x), y: clamp01(point.y) },
-        label: label.slice(0, 3),
-        state,
-        ...(Array.isArray(alsoRefs) && alsoRefs.length > 0 ? { alsoRefs: alsoRefs.map((also) => ({ ...also })) } : {}),
-        ...(tone === 'remove' ? { tone } : {}),
-        ...(Array.isArray(textRects) && textRects.length > 0 && ref.kind !== 'region'
-          ? {
-              textRects: textRects.slice(0, MAX_TEXT_RECTS).map((rect) => ({
-                x: clamp01(rect.x),
-                y: clamp01(rect.y),
-                width: clamp01(rect.width),
-                height: clamp01(rect.height),
-              })),
-            }
-          : {}),
-        ...this.findTextClone(ref, point, Array.isArray(textRects) ? textRects : []),
-      })
-    );
+    const annotations = items.map(({ id, ref, point, label, state, alsoRefs, tone, textRects }): OverlayAnnotation => ({
+      id,
+      ref: { ...ref },
+      point: { x: clamp01(point.x), y: clamp01(point.y) },
+      label: label.slice(0, 3),
+      state,
+      ...(Array.isArray(alsoRefs) && alsoRefs.length > 0 ? { alsoRefs: alsoRefs.map((also) => ({ ...also })) } : {}),
+      ...(tone === 'remove' ? { tone } : {}),
+      ...(Array.isArray(textRects) && textRects.length > 0 && ref.kind !== 'region'
+        ? {
+            textRects: textRects.slice(0, MAX_TEXT_RECTS).map((rect) => ({
+              x: clamp01(rect.x),
+              y: clamp01(rect.y),
+              width: clamp01(rect.width),
+              height: clamp01(rect.height),
+            })),
+          }
+        : {}),
+      ...this.findTextClone(ref, point, Array.isArray(textRects) ? textRects : []),
+    }));
     const ids = new Set(annotations.map(({ id }) => id));
     for (const [id, anchor] of this.anchors) {
       if (!ids.has(id)) {
@@ -542,13 +550,20 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return stop;
   }
 
-  public exit(): void | Promise<ComposerExitResult> {
+  /** Without a reason, the caller is the plugin: core's own paths name theirs. */
+  public exit(reason: ComposerExitReason = 'plugin_exit'): void | Promise<ComposerExitResult> {
     if (!this.ended) {
+      this.noteExitReason(reason);
       this.document.detach();
       // The scene closes the session when it leaves Composer; this covers a scene already out of it.
       this.close();
     }
     return this.document.reportsSave ? this.closed : undefined;
+  }
+
+  /** @internal The first reason noted wins, so the path that started the exit is the one reported. */
+  public noteExitReason(reason: ComposerExitReason): void {
+    this.exitReason ??= reason;
   }
 
   /** @internal Called by the scene when it leaves Composer, and by `exit`. */
@@ -558,7 +573,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     }
     this.ended = true;
     this.cancelPick();
-    this.controller.abort();
+    this.controller.abort(this.exitReason);
     this.cleanups.splice(0).forEach((cleanup) => cleanup());
     this.anchors.forEach((anchor) => anchor.remove());
     this.anchors.clear();

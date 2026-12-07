@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,8 +23,9 @@ import (
 )
 
 // The router target's /readyz stays not ready until each of its sources has
-// polled once. A source that is down counts once its first poll fails, so it
-// can't hold the router unready on its own.
+// polled successfully once. A source that is down holds it until the source
+// answers (or the first-poll grace period passes), so a pod that starts while
+// an operator restarts does not serve without that operator's groups.
 func TestRouterReadyzWaitsForEverySourcesFirstPoll(t *testing.T) {
 	release := make(chan struct{})
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -38,8 +40,16 @@ func TestRouterReadyzWaitsForEverySourcesFirstPoll(t *testing.T) {
 		}}})
 	}))
 	t.Cleanup(slow.Close)
+	var downUp atomic.Bool
 	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
+		if !downUp.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(metav1.APIGroupList{Groups: []metav1.APIGroup{{
+			Name:     "down.ext.grafana.app",
+			Versions: []metav1.GroupVersionForDiscovery{{GroupVersion: "down.ext.grafana.app/v1", Version: "v1"}},
+		}}})
 	}))
 	t.Cleanup(down.Close)
 
@@ -72,7 +82,7 @@ discovery_auth = none
 		default:
 			close(release)
 		}
-		require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc))
+		require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc))
 	})
 
 	readyz := func() int {
@@ -84,6 +94,12 @@ discovery_auth = none
 	// failed its first poll, but the slow one hasn't answered.
 	require.Never(t, func() bool { return readyz() == http.StatusOK }, 2*time.Second, 50*time.Millisecond)
 
+	// The slow one answered, but a failed first poll does not end the wait for
+	// the down one.
 	close(release)
-	require.Eventually(t, func() bool { return readyz() == http.StatusOK }, 10*time.Second, 50*time.Millisecond)
+	require.Never(t, func() bool { return readyz() == http.StatusOK }, 2*time.Second, 50*time.Millisecond)
+
+	// Its next poll, after the first backoff, succeeds.
+	downUp.Store(true)
+	require.Eventually(t, func() bool { return readyz() == http.StatusOK }, 20*time.Second, 50*time.Millisecond)
 }

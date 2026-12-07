@@ -13,8 +13,9 @@ import { BigValueGraphMode, BigValueTextMode } from '@grafana/schema';
 
 import { getPanelProps } from '../test-utils';
 
-import { StatPanel } from './StatPanel';
+import { StatPanel as StatPanelV1 } from './StatPanel';
 import { defaultOptions, type Options } from './panelcfg.gen';
+import { StatPanel as StatPanelV2 } from './v2/StatPanel';
 
 const defaultPanelOptions: Options = {
   ...defaultOptions,
@@ -38,30 +39,37 @@ function createTimeSeriesFrame(values = [10, 20, 30]): DataFrame {
   });
 }
 
-function renderStatPanel(
-  optionsOverrides?: Partial<Options>,
-  dataOverrides?: Partial<{ series: DataFrame[] }>,
-  fieldConfig?: Partial<FieldConfigSource>,
-  propOverrides?: Partial<{ title: string }>
-) {
-  const props = getPanelProps<Options>(
-    { ...defaultPanelOptions, ...optionsOverrides },
-    {
-      data: {
-        state: LoadingState.Done,
-        series: [createNumericFrame()],
-        timeRange: getDefaultTimeRange(),
-        ...dataOverrides,
-      },
-      fieldConfig: { defaults: {}, overrides: [], ...fieldConfig } as FieldConfigSource,
-      replaceVariables: (v: string) => v,
-      ...propOverrides,
-    }
-  );
-  return render(<StatPanel {...props} />);
-}
+describe.each([
+  ['v1', StatPanelV1],
+  ['v2', StatPanelV2],
+] as const)('StatPanel %s', (version, StatPanel) => {
+  // The v2 layout shell has no text mode, chart or comparison yet. Those return in later steps of the
+  // v2 stack, which should turn these back into regular tests.
+  const itUntilV2Parity = version === 'v2' ? it.skip : it;
 
-describe('StatPanel', () => {
+  function renderStatPanel(
+    optionsOverrides?: Partial<Options>,
+    dataOverrides?: Partial<{ series: DataFrame[] }>,
+    fieldConfig?: Partial<FieldConfigSource>,
+    propOverrides?: Partial<{ title: string }>
+  ) {
+    const props = getPanelProps<Options>(
+      { ...defaultPanelOptions, ...optionsOverrides },
+      {
+        data: {
+          state: LoadingState.Done,
+          series: [createNumericFrame()],
+          timeRange: getDefaultTimeRange(),
+          ...dataOverrides,
+        },
+        fieldConfig: { defaults: {}, overrides: [], ...fieldConfig } as FieldConfigSource,
+        replaceVariables: (v: string) => v,
+        ...propOverrides,
+      }
+    );
+    return render(<StatPanel {...props} />);
+  }
+
   it('renders the reduced value for numeric data', () => {
     renderStatPanel();
 
@@ -107,13 +115,13 @@ describe('StatPanel', () => {
     expect(screen.getByText('30')).toBeInTheDocument();
   });
 
-  it('renders no value text when textMode is None', () => {
+  itUntilV2Parity('renders no value text when textMode is None', () => {
     renderStatPanel({ textMode: BigValueTextMode.None });
 
     expect(screen.queryByText('30')).not.toBeInTheDocument();
   });
 
-  it('renders a sparkline chart alongside the value when graphMode is Area', () => {
+  itUntilV2Parity('renders a sparkline chart alongside the value when graphMode is Area', () => {
     // A time + number frame produces a sparkline, exercising the sparkline.timeRange branch.
     const frame = createTimeSeriesFrame();
 
@@ -133,7 +141,7 @@ describe('StatPanel', () => {
     expect(container.querySelector('.uplot')).not.toBeInTheDocument();
   });
 
-  it('renders the value with percent change enabled', () => {
+  itUntilV2Parity('renders the value with percent change enabled', () => {
     const frame = createTimeSeriesFrame();
 
     renderStatPanel({ showPercentChange: true }, { series: [frame] });

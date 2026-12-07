@@ -23,8 +23,10 @@ import {
   type FieldOverrideEnv,
   findNumericFieldMinMax,
   getLinksSupplier,
+  getValueDataContext,
   setDynamicConfigValue,
   setFieldConfigDefaults,
+  setVarMappingsEnabledResolver,
   validateFieldConfig,
 } from './fieldOverrides';
 import { getFieldDisplayName } from './fieldState';
@@ -599,6 +601,9 @@ describe('applyFieldOverrides', () => {
     // `currentConfig == null` gate always lets defaults (and their varMappings) run.
     const numField = toDataFrame([{ value: 10 }, { value: 20 }]);
 
+    beforeAll(() => setVarMappingsEnabledResolver(() => true));
+    afterAll(() => setVarMappingsEnabledResolver(() => false));
+
     function makeReplaceVariables(variables: Record<string, unknown>): InterpolateFunction {
       // Mimics the function-format calling convention shared by sceneGraph.interpolate and
       // templateSrv.replace: the custom format function receives the raw variable value, which
@@ -641,6 +646,35 @@ describe('applyFieldOverrides', () => {
       expect(config.decimals).toEqual(3); // $missing is an unknown variable -> fallback to stored value
       // Resolved field configs never carry varMappings
       expect(config.varMappings).toBeUndefined();
+    });
+
+    describe('while resolution is turned off', () => {
+      beforeAll(() => setVarMappingsEnabledResolver(() => false));
+      afterAll(() => setVarMappingsEnabledResolver(() => true));
+
+      it('ignores varMappings from defaults and overrides and keeps the stored values', () => {
+        const data = applyFieldOverrides({
+          data: [numField],
+          fieldConfig: {
+            defaults: { min: 0, varMappings: { min: '$minVar' } },
+            overrides: [
+              {
+                matcher: { id: FieldMatcherID.byName, options: 'value' },
+                properties: [
+                  { id: 'max', value: 100 },
+                  { id: 'varMappings.max', value: '$maxVar' },
+                ],
+              },
+            ],
+          },
+          replaceVariables: makeReplaceVariables({ minVar: '5', maxVar: '50' }),
+          theme: createTheme(),
+          fieldConfigRegistry: customFieldRegistry,
+        })[0];
+
+        expect(data.fields[0].config.min).toEqual(0);
+        expect(data.fields[0].config.max).toEqual(100);
+      });
     });
 
     it('accepts a field config without defaults', () => {
@@ -2048,6 +2082,128 @@ describe('getLinksSupplier', () => {
     expect(replaceSpy).toHaveBeenCalledTimes(5);
     // check that onClick variable replacer has scoped vars bound to it
     expect(replaceSpy.mock.calls[1][1]).toHaveProperty('foo', { text: 'bar', value: 'bar' });
+  });
+
+  it('keeps links available when Canvas has no query data', () => {
+    locationUtil.initialize({
+      config: { appSubUrl: '' } as GrafanaConfig,
+      getVariablesUrlParams: () => ({}),
+      getTimeRangeForUrl: () => ({ from: 'now-7d', to: 'now' }),
+    });
+    const frames: DataFrame[] = [];
+    const frame = frames[0];
+    const field: Field = {
+      name: 'Default field',
+      type: FieldType.string,
+      values: [],
+      config: { links: [{ title: 'Open', url: '/help' }] },
+    };
+    const scopedVars: ScopedVars = { __dataContext: { value: { data: frames, frame, field } } };
+    let linkScopedVars: ScopedVars | undefined;
+    const replaceVariables: InterpolateFunction = (value, scopedVars) => {
+      linkScopedVars = scopedVars;
+      return value;
+    };
+
+    const [link] = getLinksSupplier(frame, field, scopedVars, replaceVariables)({ valueRowIndex: 0 });
+
+    expect(link).toMatchObject({ title: 'Open', href: '/help' });
+    const dataContext = linkScopedVars?.__dataContext?.value;
+    expect(dataContext).toMatchObject({ data: [], field });
+    expect(dataContext?.rowIndex).toBeUndefined();
+  });
+
+  // A dashboard refresh empties the previous result's field values in place.
+  it('keeps the clicked row for onClick links when the panel data is emptied before the click', () => {
+    locationUtil.initialize({
+      config: {} as GrafanaConfig,
+      getVariablesUrlParams: () => ({}),
+      getTimeRangeForUrl: () => ({ from: 'now-7d', to: 'now' }),
+    });
+    let clickScopedVars: ScopedVars | undefined;
+    const replaceVariables: InterpolateFunction = (value, scopedVars) => {
+      clickScopedVars = scopedVars;
+      return value;
+    };
+    const f0 = createDataFrame({
+      fields: [
+        {
+          name: 'Host',
+          type: FieldType.string,
+          values: ['host-a', 'host-b'],
+          config: {
+            links: [{ title: 'Open', url: '', onClick: (evt) => evt.replaceVariables?.('${__data.fields.Host}') }],
+          },
+        },
+      ],
+    });
+
+    const [link] = getLinksSupplier(f0, f0.fields[0], {}, replaceVariables)({ valueRowIndex: 1 });
+    f0.fields[0].values.length = 0;
+    link.onClick!({});
+
+    const { frame, rowIndex } = clickScopedVars!.__dataContext!.value;
+    expect(frame.fields[0].values[rowIndex!]).toBe('host-b');
+  });
+});
+
+describe('getValueDataContext', () => {
+  it('copies the row so it survives the original field values being emptied', () => {
+    const frame = createDataFrame({
+      fields: [
+        { name: 'Time', type: FieldType.time, values: [1000, 2000], nanos: [11, 22] },
+        { name: 'Host', type: FieldType.string, values: ['host-a', 'host-b'] },
+      ],
+    });
+    const hostField = frame.fields[1];
+
+    const { value } = getValueDataContext(frame, hostField, {}, { valueRowIndex: 1 });
+    for (const field of frame.fields) {
+      field.values.length = 0;
+    }
+    frame.fields[0].nanos!.length = 0;
+
+    expect(value.rowIndex).toBe(0);
+    expect(value.frame.length).toBe(1);
+    expect(value.frame.fields.map((f) => f.values)).toEqual([[2000], ['host-b']]);
+    expect(value.frame.fields[0].nanos).toEqual([22]);
+    expect(value.field).toBe(value.frame.fields[1]);
+  });
+
+  it('copies the row from the field state data context when there is one', () => {
+    const panelFrame = createDataFrame({ fields: [{ name: 'Host', type: FieldType.string, values: ['x', 'y'] }] });
+    const contextFrame = createDataFrame({
+      fields: [{ name: 'Host', type: FieldType.string, values: ['host-a', 'host-b'] }],
+    });
+    const scopedVars: ScopedVars = {
+      __dataContext: { value: { frame: contextFrame, field: contextFrame.fields[0], data: [contextFrame] } },
+    };
+
+    const { value } = getValueDataContext(panelFrame, panelFrame.fields[0], scopedVars, { valueRowIndex: 1 });
+
+    expect(value.field.values).toEqual(['host-b']);
+    expect(value.data).toEqual([contextFrame]);
+  });
+
+  it('copies the row of a field that is not part of the frame', () => {
+    const frame = createDataFrame({ fields: [{ name: 'Host', type: FieldType.string, values: ['host-a', 'host-b'] }] });
+    const joinedField: Field = { name: 'Status', type: FieldType.string, values: ['up', 'down'], config: {} };
+
+    const { value } = getValueDataContext(frame, joinedField, {}, { valueRowIndex: 1 });
+
+    expect(value.field.values).toEqual(['down']);
+    expect(value.frame.fields.map((f) => f.values)).toEqual([['host-b']]);
+  });
+
+  it('uses the calculated value and keeps the original frame for reduced values', () => {
+    const frame = createDataFrame({ fields: [{ name: 'Count', type: FieldType.number, values: [1, 2] }] });
+    const calculatedValue = { numeric: 3, text: '3' };
+
+    const { value } = getValueDataContext(frame, frame.fields[0], {}, { calculatedValue });
+
+    expect(value.calculatedValue).toBe(calculatedValue);
+    expect(value.rowIndex).toBeUndefined();
+    expect(value.frame).toBe(frame);
   });
 });
 

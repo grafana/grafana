@@ -10,6 +10,7 @@ import { useGetFrontendSettingsQuery } from 'app/api/clients/provisioning/v0alph
 import { useIsMobileEditDeprecated } from 'app/features/dashboard-scene/utils/mobileEditDeprecation';
 import { FolderReadmePanel } from 'app/features/provisioning/components/Folders/FolderReadmePanel';
 import { useIsProvisionedInstance } from 'app/features/provisioning/hooks/useIsProvisionedInstance';
+import { type ManagedResourceItem } from 'app/features/provisioning/utils/managedResource';
 import { useSearchStateManager } from 'app/features/search/state/SearchStateManager';
 import { type DashboardViewItem } from 'app/features/search/types';
 import { useDispatch, useSelector } from 'app/types/store';
@@ -39,6 +40,8 @@ interface BrowseViewProps {
   height: number;
   width: number;
   folderUID: string | undefined;
+  /** The folder in view, if any; it is the parent of the top-level rows. */
+  folder?: ManagedResourceItem;
   permissions: BrowseDashboardsPermissions;
   isReadOnlyRepo?: boolean;
   isProvisionedFolder?: boolean;
@@ -46,6 +49,7 @@ interface BrowseViewProps {
 
 export function BrowseView({
   folderUID,
+  folder,
   width,
   height,
   permissions,
@@ -54,7 +58,7 @@ export function BrowseView({
 }: BrowseViewProps) {
   const status = useBrowseLoadingStatus(folderUID);
   const dispatch = useDispatch();
-  const flatTree = useFlatTreeState(folderUID);
+  const flatTree = useFlatTreeState(folderUID, folder);
   const selectedItems = useCheckboxSelectionState();
   const childrenByParentUID = useChildrenByParentUIDState();
   const canSelect = canSelectItems(permissions);

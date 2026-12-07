@@ -47,7 +47,7 @@ func newTestSetup(t *testing.T) *testSetup {
 	wrapper := New(mockStore, testResource, mockAuth)
 
 	ctx := identity.WithRequester(
-		context.Background(),
+		t.Context(),
 		&identity.StaticRequester{UserUID: "u001", Type: types.TypeUser},
 	)
 
@@ -60,7 +60,7 @@ func newTestSetupWithPreserveIdentity(t *testing.T) *testSetup {
 	wrapper := New(mockStore, testResource, mockAuth, WithPreserveIdentity())
 
 	ctx := identity.WithRequester(
-		context.Background(),
+		t.Context(),
 		&identity.StaticRequester{UserUID: "u001", Type: types.TypeUser},
 	)
 
@@ -131,7 +131,7 @@ func TestWrapper_Observer(t *testing.T) {
 		observer := &fakeObserver{}
 		resource := schema.GroupResource{Group: "iam.grafana.app", Resource: "resourcepermissions"}
 		wrapper := New(mockStore, resource, mockAuth, WithObserver(observer))
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{UserUID: "u001", Type: types.TypeUser})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{UserUID: "u001", Type: types.TypeUser})
 
 		obj := &fakeObject{}
 		createOpts := &metaV1.CreateOptions{}
@@ -156,7 +156,7 @@ func TestWrapper_Observer(t *testing.T) {
 		observer := &fakeObserver{}
 		resource := schema.GroupResource{Group: "iam.grafana.app", Resource: "resourcepermissions"}
 		wrapper := New(mockStore, resource, mockAuth, WithObserver(observer))
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{UserUID: "u001", Type: types.TypeUser})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{UserUID: "u001", Type: types.TypeUser})
 
 		obj := &fakeObject{}
 		mockAuth.On("BeforeCreate", mock.MatchedBy(matchesOriginalUser()), obj).Return(ErrUnauthorized)
@@ -186,8 +186,12 @@ func TestWrapper_Delete(t *testing.T) {
 		// Verify original user identity is used for authorization
 		setup.mockAuth.On("BeforeDelete", mock.MatchedBy(matchesOriginalUser()), obj).Return(nil)
 
-		// Verify service identity is used to call the underlying store
-		setup.mockStore.On("Delete", mock.MatchedBy(matchesServiceIdentity()), "to-delete", mock.Anything, deleteOpts).Return(expectedObj, true, nil)
+		// Verify service identity is used to call the underlying store, and that it still names the
+		// requester as the metadata identity so storage attributes the deletion to them.
+		setup.mockStore.On("Delete", mock.MatchedBy(func(ctx context.Context) bool {
+			uid, ok := identity.MetadataIdentityUIDFrom(ctx)
+			return matchesServiceIdentity()(ctx) && ok && uid == "user:u001"
+		}), "to-delete", mock.Anything, deleteOpts).Return(expectedObj, true, nil)
 
 		result, deleted, err := setup.wrapper.Delete(setup.ctx, "to-delete", nil, deleteOpts)
 
@@ -355,7 +359,7 @@ func TestWrapper_Update(t *testing.T) {
 
 	// Now verify that the authorization is performed inside UpdatedObject
 	setup.mockAuth.On("BeforeUpdate", mock.MatchedBy(matchesOriginalUser()), oldObj, oldObj).Return(nil)
-	obj, err := authzInfo.UpdatedObject(context.Background(), oldObj)
+	obj, err := authzInfo.UpdatedObject(t.Context(), oldObj)
 	require.NoError(t, err)
 	assert.Equal(t, oldObj, obj)
 
@@ -373,7 +377,7 @@ func TestWrapper_UpdateAuthorizationUsesExecutionContext(t *testing.T) {
 	mockAuth := &FakeAuthorizer{}
 	wrapper := New(mockStore, testResource, mockAuth)
 	requester := &identity.StaticRequester{UserUID: "fake-user-uid", Type: types.TypeUser}
-	requestCtx, cancelRequest := context.WithCancel(identity.WithRequester(context.Background(), requester))
+	requestCtx, cancelRequest := context.WithCancel(identity.WithRequester(t.Context(), requester))
 	requestCtx = context.WithValue(requestCtx, authorizationContextKey, "fake-request-value")
 
 	oldObj := &fakeObject{ObjectMeta: metaV1.ObjectMeta{Name: "fake-object"}}
@@ -413,7 +417,7 @@ func TestWrapper_UpdateAuthorizationUsesExecutionContext(t *testing.T) {
 		oldObj,
 	).Return(nil)
 
-	executionCtx := context.WithValue(context.Background(), authorizationContextKey, "fake-execution-value")
+	executionCtx := context.WithValue(t.Context(), authorizationContextKey, "fake-execution-value")
 	_, err = authzInfo.UpdatedObject(executionCtx, oldObj)
 	require.NoError(t, err)
 
@@ -423,9 +427,9 @@ func TestWrapper_UpdateAuthorizationUsesExecutionContext(t *testing.T) {
 
 func TestWrapper_UpdateFailsClosedWithoutOriginalIdentity(t *testing.T) {
 	testCases := map[string]context.Context{
-		"no auth values": context.Background(),
+		"no auth values": t.Context(),
 		"AuthInfo without requester": types.WithAuthInfo(
-			context.Background(),
+			t.Context(),
 			&identity.StaticRequester{UserUID: "fake-user-uid", Type: types.TypeUser},
 		),
 	}
@@ -557,7 +561,11 @@ func TestWrapper_WithPreserveIdentity(t *testing.T) {
 
 		setup.mockStore.On("Get", mock.MatchedBy(matchesOriginalUser()), "to-delete", mock.Anything).Return(obj, nil)
 		setup.mockAuth.On("BeforeDelete", mock.MatchedBy(matchesOriginalUser()), obj).Return(nil)
-		setup.mockStore.On("Delete", mock.MatchedBy(matchesOriginalUser()), "to-delete", mock.Anything, deleteOpts).Return(obj, true, nil)
+		// The caller is already the user, so storage records them directly: no metadata override.
+		setup.mockStore.On("Delete", mock.MatchedBy(func(ctx context.Context) bool {
+			_, overridden := identity.MetadataIdentityUIDFrom(ctx)
+			return matchesOriginalUser()(ctx) && !overridden
+		}), "to-delete", mock.Anything, deleteOpts).Return(obj, true, nil)
 
 		result, deleted, err := setup.wrapper.Delete(setup.ctx, "to-delete", nil, deleteOpts)
 
