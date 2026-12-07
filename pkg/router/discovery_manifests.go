@@ -174,7 +174,9 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 		_ = errhttp.Write(req.Context(), apierrors.NewMethodNotSupported(manifestsResource, "watch"), w)
 		return
 	}
-	docs := r.withCustomAPIManifests(req.Context(), v, r.manifestDocs.Load())
+	// Only the list and a manifest need the namespace's manifests merged with
+	// the published ones, which is not free when the namespace has custom APIs.
+	docs := func() *manifestDocs { return r.withCustomAPIManifests(req.Context(), v, r.manifestDocs.Load()) }
 	if r.visibilityScoped {
 		w.Header().Set("Cache-Control", "private")
 	}
@@ -184,7 +186,7 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 	case manifestDiscoveryPrefix:
 		serveCachedDoc(w, req, &discoveryResourcesDoc)
 	case manifestDiscoveryList:
-		r.serveManifestList(w, req, docs, v)
+		r.serveManifestList(w, req, docs(), v)
 	case manifestDiscoveryStatus:
 		r.serveRouterStatus(w, req)
 	case discoveryAgentsMD:
@@ -201,7 +203,7 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 			_ = errhttp.Write(req.Context(), apierrors.NewGenericServerResponse(http.StatusNotFound, req.Method, schema.GroupResource{}, "", "", 0, false), w)
 			return
 		}
-		doc, found := docs.manifests[group]
+		doc, found := docs().manifests[group]
 		if !found || hidden {
 			_ = errhttp.Write(req.Context(), apierrors.NewNotFound(manifestsResource, group), w)
 			return
@@ -240,7 +242,7 @@ func (r *GrafanaRouter) serveManifestList(w http.ResponseWriter, req *http.Reque
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("ETag", etag)
-	if req.Header.Get("If-None-Match") == etag {
+	if etagMatches(req, etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -499,13 +501,13 @@ func backendManifest(b Backend) (*app.ManifestData, bool) {
 
 // appManifestJSON renders a manifest as an apps.grafana.app/v1alpha2
 // AppManifest named by its group, which is unique among the served manifests
-// while app names need not be. Operator and ExtraPermissions describe how the
-// app's own backend is deployed and authorized, not the API clients call, so
-// they are left out.
+// while app names need not be. Operator is left out: its webhook URLs are
+// addresses inside the app's deployment, not part of the API clients call.
+// ExtraPermissions are kept, so whoever deploys the app's backend can read the
+// access it needs from the same document clients read.
 func appManifestJSON(manifest *app.ManifestData) ([]byte, error) {
 	data := *manifest
 	data.Operator = nil
-	data.ExtraPermissions = nil
 	spec, err := appmanifestv1alpha2.SpecFromManifestData(data)
 	if err != nil {
 		return nil, err
