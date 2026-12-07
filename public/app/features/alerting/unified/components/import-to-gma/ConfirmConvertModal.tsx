@@ -116,7 +116,7 @@ export const ConfirmConversionModal = ({ importPayload, isOpen, onDismiss }: Mod
       );
       return emptyObject;
     }
-  }, [importSource, yamlFile]);
+  }, [importSource, yamlFile, appNotification]);
 
   // filter the rules to be imported from the datasource
   const { filteredConfig: rulerRulesToPayload, someRulesAreSkipped } = useMemo(() => {

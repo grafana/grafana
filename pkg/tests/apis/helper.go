@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -38,10 +39,12 @@ import (
 	githubRepository "github.com/grafana/grafana/apps/provisioning/pkg/repository/github"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
 	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/localcache"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/registry/apis/search"
 	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/ossaccesscontrol"
@@ -60,6 +63,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/services/user/userimpl"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 )
@@ -89,6 +93,16 @@ var (
 	}
 )
 
+// NewIsolatedHTTPClient gives a test its own connection pool with the default test
+// HTTP settings.
+func NewIsolatedHTTPClient(t *testing.T) *http.Client {
+	t.Helper()
+	client := *sharedHTTPClient
+	client.Transport = sharedHTTPClient.Transport.(*http.Transport).Clone()
+	t.Cleanup(client.CloseIdleConnections)
+	return &client
+}
+
 type K8sTestHelper struct {
 	t               *testing.T
 	listenerAddress string
@@ -115,7 +129,7 @@ type K8sTestHelperOpts struct {
 	Org1Users *OrgUsers
 	OrgBUsers *OrgUsers
 	// CustomHTTPClient replaces the shared HTTP client for this helper only.
-	// When nil, the shared default client is used.
+	// Discovery and resource clients reuse its transport when supplied.
 	CustomHTTPClient *http.Client
 	// ReuseExistingUsers looks up the default test users by login instead of failing when
 	// they already exist, so a new process can start against a database provisioned by
@@ -206,7 +220,7 @@ func buildK8sTestHelper(t *testing.T, opts K8sTestHelperOpts, listenerAddress st
 
 	cfgProvider, err := configprovider.ProvideService(c.env.Cfg)
 	require.NoError(c.t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(c.env.SQLStore), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(c.env.SQLStore), cfgProvider)
 	orgSvc, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(c.env.SQLStore), c.env.Cfg, quotaService)
 	require.NoError(c.t, err)
 	c.orgSvc = orgSvc
@@ -247,7 +261,7 @@ func buildK8sTestHelper(t *testing.T, opts K8sTestHelperOpts, listenerAddress st
 	c.loadAPIGroups()
 
 	// ensure unified storage is alive and running
-	ctx := identity.WithRequester(context.Background(), c.Org1.Admin.Identity)
+	ctx := identity.WithRequester(t.Context(), c.Org1.Admin.Identity)
 	rsp, err := c.env.ResourceClient.IsHealthy(ctx, &resourcepb.HealthCheckRequest{}) //nolint:staticcheck
 	require.NoError(t, err, "unable to read resource client health check")
 	require.Equal(t, resourcepb.HealthCheckResponse_SERVING, rsp.Status)
@@ -371,6 +385,13 @@ func newOptimizedRestConfig(host string) *rest.Config {
 	}
 }
 
+func (c *K8sTestHelper) restConfigWithCustomTransport(cfg *rest.Config) *rest.Config {
+	if c.httpClient != sharedHTTPClient && c.httpClient.Transport != nil {
+		cfg.Transport = c.httpClient.Transport
+	}
+	return cfg
+}
+
 // This will set the expected Group/Version/Resource and return the discovery info if found
 func (c *K8sTestHelper) GetResourceClient(args ResourceClientArgs) *K8sResourceClient {
 	c.t.Helper()
@@ -388,17 +409,15 @@ func (c *K8sTestHelper) GetResourceClient(args ResourceClientArgs) *K8sResourceC
 		}
 	}
 
-	var client dynamic.Interface
-	var clientErr error
-
+	var cfg *rest.Config
 	if args.User != (User{}) {
-		client, clientErr = dynamic.NewForConfig(args.User.NewRestConfig())
+		cfg = args.User.NewRestConfig()
 	} else {
 		// Use service account token for authentication
-		cfg := newOptimizedRestConfig(fmt.Sprintf("http://%s", c.env.Server.HTTPServer.Listener.Addr()))
+		cfg = newOptimizedRestConfig(fmt.Sprintf("http://%s", c.env.Server.HTTPServer.Listener.Addr()))
 		cfg.BearerToken = args.ServiceAccountToken
-		client, clientErr = dynamic.NewForConfig(cfg)
 	}
+	client, clientErr := dynamic.NewForConfig(c.restConfigWithCustomTransport(cfg))
 	require.NoError(c.t, clientErr)
 
 	return &K8sResourceClient{
@@ -752,7 +771,8 @@ func (c *K8sTestHelper) List(user User, namespace string, gvr schema.GroupVersio
 }
 
 func DoRequest[T any](c *K8sTestHelper, params RequestParams, result *T) K8sResponse[T] {
-	c.t.Helper()
+	t := c.t
+	t.Helper()
 
 	if params.Method == "" {
 		params.Method = http.MethodGet
@@ -783,7 +803,7 @@ func DoRequest[T any](c *K8sTestHelper, params RequestParams, result *T) K8sResp
 		baseUrl,
 		params.Path,
 	), body)
-	require.NoError(c.t, err)
+	require.NoError(t, err, "%s %s", params.Method, params.Path)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
@@ -795,7 +815,7 @@ func DoRequest[T any](c *K8sTestHelper, params RequestParams, result *T) K8sResp
 	}
 
 	rsp, err := c.httpClient.Do(req)
-	require.NoError(c.t, err)
+	require.NoError(t, err, "%s %s", params.Method, params.Path)
 
 	r := K8sResponse[T]{
 		Response: rsp,
@@ -804,7 +824,8 @@ func DoRequest[T any](c *K8sTestHelper, params RequestParams, result *T) K8sResp
 	defer func() {
 		_ = rsp.Body.Close() // ignore any close errors
 	}()
-	r.Body, _ = io.ReadAll(rsp.Body)
+	r.Body, err = io.ReadAll(rsp.Body)
+	require.NoError(t, err, "read %s %s response", params.Method, params.Path)
 	if json.Valid(r.Body) {
 		_ = json.Unmarshal(r.Body, r.Result)
 
@@ -1060,7 +1081,7 @@ func (c *K8sTestHelper) NewAdminRestConfig() *rest.Config {
 	cfg := newOptimizedRestConfig(baseUrl)
 	cfg.Username = c.Org1.Admin.Identity.GetLogin()
 	cfg.Password = c.Org1.Admin.password
-	return cfg
+	return c.restConfigWithCustomTransport(cfg)
 }
 
 func (c *K8sTestHelper) NewDiscoveryClient() *discovery.DiscoveryClient {
@@ -1165,10 +1186,21 @@ func VerifyOpenAPISnapshots(t *testing.T, dir string, gv schema.GroupVersion, h 
 			}
 		}
 
+		// Types a distribution adds to the global search are named apart, so this
+		// snapshot covers only what every build serves.
+		if dropAddedGlobalSearchTypes(rsp.Result) {
+			body, err = rsp.Result.MarshalJSON()
+			require.NoError(t, err)
+		}
+
 		var prettyJSON bytes.Buffer
 		err = json.Indent(&prettyJSON, body, "", "  ")
 		require.NoError(t, err)
-		pretty := prettyJSON.String()
+		// The extension is served so unknown fields are kept, but the API client
+		// generator ignores it and relies on the additionalProperties next to it, so
+		// it stays out of the snapshots the clients are built from.
+		// TODO: remove once the client generator understands the extension.
+		pretty := dropPreserveUnknownFields(prettyJSON.String())
 
 		write := false
 		fpath := filepath.Join(dir, fmt.Sprintf("%s-%s.json", gv.Group, gv.Version))
@@ -1194,6 +1226,31 @@ func VerifyOpenAPISnapshots(t *testing.T, dir string, gv schema.GroupVersion, h 
 			}
 		}
 	})
+}
+
+// globalSearchPath is the global search route as the search group's OpenAPI
+// spec names it.
+const globalSearchPath = "/apis/" + searchv0.APIVERSION + "/namespaces/{namespace}/" + resource.GlobalSearchResource + "/" + searchv0.SearchPathSegment
+
+// dropAddedGlobalSearchTypes removes the final paragraph of the global search
+// description when it names the types a distribution adds, and reports whether
+// it did. Nothing else is touched, so the snapshot still catches any other
+// change to that description or to another route.
+func dropAddedGlobalSearchTypes(api *spec3.OpenAPI) bool {
+	if api == nil || api.Paths == nil {
+		return false
+	}
+	path := api.Paths.Paths[globalSearchPath]
+	if path == nil || path.Post == nil {
+		return false
+	}
+	description := path.Post.Description
+	last := strings.LastIndex(description, "\n\n")
+	if last < 0 || !strings.HasPrefix(description[last+len("\n\n"):], search.GlobalSearchDeploymentTypesPrefix) {
+		return false
+	}
+	path.Post.Description = description[:last]
+	return true
 }
 
 // CreateServiceAccount creates a service account with the specified name, organization, and role using the HTTP API
@@ -1373,15 +1430,7 @@ func (e *SearchDownTestEnv) RestartWithSearchDown(t *testing.T) *K8sTestHelper {
 	helper.Shutdown()
 
 	// Preserve DB data across restart
-	oldSkipTruncate := os.Getenv("SKIP_DB_TRUNCATE")
-	require.NoError(t, os.Setenv("SKIP_DB_TRUNCATE", "true"))
-	t.Cleanup(func() {
-		if oldSkipTruncate == "" {
-			_ = os.Unsetenv("SKIP_DB_TRUNCATE")
-		} else {
-			_ = os.Setenv("SKIP_DB_TRUNCATE", oldSkipTruncate)
-		}
-	})
+	t.Setenv("SKIP_DB_TRUNCATE", "true")
 
 	// Step 2: Start with search failures, reusing orgs/users from step 1
 	step2Opts := e.baseOpts
@@ -1404,15 +1453,7 @@ func NewSearchDownTestEnv(t *testing.T, baseOpts testinfra.GrafanaOpts) *SearchD
 	if db.IsTestDbSQLite() {
 		tmpDir := t.TempDir()
 		dbPath := tmpDir + "/no-search-graceful-degradation-test.db"
-		oldVal := os.Getenv("SQLITE_TEST_DB")
-		require.NoError(t, os.Setenv("SQLITE_TEST_DB", dbPath))
-		t.Cleanup(func() {
-			if oldVal == "" {
-				_ = os.Unsetenv("SQLITE_TEST_DB")
-			} else {
-				_ = os.Setenv("SQLITE_TEST_DB", oldVal)
-			}
-		})
+		t.Setenv("SQLITE_TEST_DB", dbPath)
 	}
 
 	// Step 1: Start normally (search working) with DB cleanup disabled
@@ -1423,4 +1464,28 @@ func NewSearchDownTestEnv(t *testing.T, baseOpts testinfra.GrafanaOpts) *SearchD
 		helper:   helper,
 		baseOpts: baseOpts,
 	}
+}
+
+var (
+	emptyAdditionalProperties = regexp.MustCompile(`("model": \{\n\s*"type": "object",\n\s*)"additionalProperties": true,\n\s*"x-kubernetes-preserve-unknown-fields": true`)
+	unstructuredSchema        = regexp.MustCompile(`((?:Unstructured|jsonData|valueListDefinition|properties)": \{\n(?:\s*"description": "[^\n]*",\n)?\s*"type": "object",\n\s*"additionalProperties": true,\n\s*)"x-kubernetes-preserve-unknown-fields"`)
+	// preserveUnknownFieldsMiddle matches the extension followed by more keys.
+	preserveUnknownFieldsMiddle = regexp.MustCompile(`\n\s*"x-kubernetes-preserve-unknown-fields": true,`)
+	// preserveUnknownFieldsLast matches the extension as the final key, along with
+	// the comma on the key before it.
+	preserveUnknownFieldsLast = regexp.MustCompile(`,\n\s*"x-kubernetes-preserve-unknown-fields": true(\n\s*\})`)
+)
+
+// dropPreserveUnknownFields removes x-kubernetes-preserve-unknown-fields from an
+// indented OpenAPI document without reordering its keys.
+func dropPreserveUnknownFields(pretty string) string {
+	// app-sdk publishes "additionalProperties: {}" the same way as "true", so the
+	// alert rule expression model, which has always been the former, is put back.
+	pretty = emptyAdditionalProperties.ReplaceAllString(pretty, `${1}"additionalProperties": {}`)
+	// Hand-written schemas (Unstructured, datasource jsonData, queries valueListDefinition and properties) have always declared
+	// the extension themselves.
+	pretty = unstructuredSchema.ReplaceAllString(pretty, "${1}@@keep@@")
+	pretty = preserveUnknownFieldsMiddle.ReplaceAllString(pretty, "")
+	pretty = preserveUnknownFieldsLast.ReplaceAllString(pretty, "$1")
+	return strings.ReplaceAll(pretty, "@@keep@@", `"x-kubernetes-preserve-unknown-fields"`)
 }

@@ -13,7 +13,7 @@ function renderTable(rules: AlertRule[], overrides = {}) {
       folderPaths={{ 'folder-uid': 'Platform / Infra' }}
       userNames={{ 'user-uid-123': 'Alice Smith' }}
       onReview={jest.fn()}
-      onRestore={jest.fn()}
+      onClone={jest.fn()}
       hasMore={false}
       isLoadingMore={false}
       onLoadMore={jest.fn()}
@@ -58,11 +58,11 @@ describe('DeletedRulesTable', () => {
     expect(onReview).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.any(Object) }));
   });
 
-  it('calls onRestore when Restore button is clicked', async () => {
-    const onRestore = jest.fn();
-    renderTable([makeDeletedRule()], { onRestore });
-    await userEvent.click(screen.getByRole('button', { name: /Restore/i }));
-    expect(onRestore).toHaveBeenCalled();
+  it('calls onClone when Clone button is clicked', async () => {
+    const onClone = jest.fn();
+    renderTable([makeDeletedRule()], { onClone });
+    await userEvent.click(screen.getByRole('button', { name: /Clone/i }));
+    expect(onClone).toHaveBeenCalled();
   });
 
   it('shows Load more button when hasMore is true', () => {

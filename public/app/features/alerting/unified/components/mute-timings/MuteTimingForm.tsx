@@ -3,7 +3,7 @@ import { FormProvider, useForm } from 'react-hook-form';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { config, isFetchError, locationService } from '@grafana/runtime';
+import { isFetchError, locationService } from '@grafana/runtime';
 import { Alert, Button, Field, FieldSet, Input, LinkButton, LoadingPlaceholder, useStyles2 } from '@grafana/ui';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import {
@@ -76,11 +76,7 @@ const MuteTimingForm = ({ muteTiming, showError, loading, provenance, editMode }
 
   const updating = formApi.formState.isSubmitting;
 
-  // V2 nav has dedicated time intervals page, legacy nav uses tab parameter
-  const useV2Nav = config.featureToggles.alertingNavigationV2;
-  const returnLink = useV2Nav
-    ? makeAMLink(ALERTING_PATHS.TIME_INTERVALS, selectedAlertmanager!)
-    : makeAMLink(ALERTING_PATHS.ROUTES + '/', selectedAlertmanager!, { tab: 'time_intervals' });
+  const returnLink = makeAMLink(ALERTING_PATHS.TIME_INTERVALS, selectedAlertmanager!);
 
   const onSubmit = async (values: MuteTimingFields) => {
     const interval = createMuteTiming(values);
