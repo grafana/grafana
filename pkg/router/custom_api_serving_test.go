@@ -726,3 +726,35 @@ func TestCustomAPIHandlersBuildGetsTheWholeTimeoutAfterWaiting(t *testing.T) {
 		require.Equal(t, timeout, <-queued.remaining, "the build starts with a full timeout")
 	})
 }
+
+// shiftingCustomAPIs answers the first read of a namespace with its backends
+// and every later one with others, as a source does when it refreshes between
+// two reads of one request.
+type shiftingCustomAPIs struct {
+	*fakeCustomAPIs
+	others []Backend
+	reads  atomic.Int64
+}
+
+func (s *shiftingCustomAPIs) Backends(ctx context.Context, namespace string) ([]Backend, error) {
+	if s.reads.Add(1) > 1 {
+		return s.others, nil
+	}
+	return s.fakeCustomAPIs.Backends(ctx, namespace)
+}
+
+// The agents index is built into the entry for the groups the caller saw. It
+// must describe those groups, not the ones a second read of the source
+// returns, or the entry would keep an index of other groups until its key
+// changed.
+func TestAgentsIndexDescribesTheGroupsItsEntryIsKeyedBy(t *testing.T) {
+	f := newNSFixture(t, CustomAPILimits{})
+	other := newNSBackend("other.stacks-1"+nsGroupSuffix, "k2")
+	f.router.customAPIs = &shiftingCustomAPIs{fakeCustomAPIs: f.apis, others: []Backend{other}}
+	require.NoError(t, f.router.SetGroupVisibility(nil, &fakeNamespaceGroups{installed: map[string][]string{}}))
+
+	rec := f.serve(newRequestAs(http.MethodGet, discoveryAgentsMD, userIn1))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), nsGroup)
+	require.NotContains(t, rec.Body.String(), "other.stacks-1")
+}
