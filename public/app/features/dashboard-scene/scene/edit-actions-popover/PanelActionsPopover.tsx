@@ -179,7 +179,6 @@ function PanelActions({
 
   const isExpanded = Boolean(viewPanel);
   const isRepeat = isRepeatCloneOrChildOf(panel);
-  const offersQuickEdits = useOffersQuickEdits(panel) && isEditing;
   // Like isEditEntryBlocked, which the panel menu checks: on small screens, editing can't be started from here.
   const isEditEntryBlocked = useIsMobileEditDeprecated() && !isEditing;
   // Like the panel menu: no Edit in composer mode, where only the Composer session writes.
@@ -188,6 +187,8 @@ function PanelActions({
     dashboard.canEditDashboard() &&
     Boolean(editable) &&
     !isEditEntryBlocked;
+  // Offered wherever Edit is: in view mode the first quick edit switches the dashboard to edit mode.
+  const offersQuickEdits = useOffersQuickEdits(panel) && (isEditing || canEdit);
   // Repeated panels still show Edit and the layout actions, disabled, so their tooltips explain why.
   const showsLayoutActions = Boolean(isEditing);
   const panelId = getPanelIdForVizPanel(panel);

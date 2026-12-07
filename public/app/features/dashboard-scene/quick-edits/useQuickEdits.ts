@@ -13,6 +13,9 @@ import { getVisualizationOptions2 } from 'app/features/dashboard/components/Pane
 
 import { changeViewPanelFieldConfig, changeViewPanelOptions } from '../actions/panel/changeViewPanelOptions';
 import { createPresetApplyHandler } from '../panel-edit/createPresetApplyHandler';
+import type { DashboardScene } from '../scene/DashboardScene';
+import { canManuallyEditDashboard, dashboardModesEnabled } from '../scene/dashboardModes';
+import { isDashboardSceneLike } from '../scene/types/dashboard';
 
 export interface ResolvedQuickEdit {
   quickEdit: ReturnType<PanelPlugin['getQuickEdits']>[number];
@@ -28,7 +31,7 @@ export interface QuickEdits {
 
 /**
  * The quick edits the panel's plugin declares, built from the same option items as the full editor, so each control
- * is the real editor and each change is an ordinary undoable edit. A quick edit is left out when the panel offers
+ * is the real editor and each change is an ordinary undoable edit, made in edit mode. A quick edit is left out when the panel offers
  * none of its options. Building them means building the full editor's options, so nothing is built while `enabled`
  * is false.
  */
@@ -51,8 +54,10 @@ export function useQuickEdits(panel: VizPanel, enabled = true): QuickEdits {
       currentOptions: options,
       currentFieldConfig: fieldConfig,
       reportInteractionUI: 'quick-edits',
-      onOptionsChange: (next, name, category) => changeViewPanelOptions(panel, next, name, category),
-      onFieldConfigChange: (next, name, category) => changeViewPanelFieldConfig(panel, next, name, category),
+      onOptionsChange: (next, name, category) =>
+        inEditMode(panel, () => changeViewPanelOptions(panel, next, name, category)),
+      onFieldConfigChange: (next, name, category) =>
+        inEditMode(panel, () => changeViewPanelFieldConfig(panel, next, name, category)),
     });
     const byId = new Map<string, OptionsPaneItemDescriptor>();
     const collect = (category: OptionsPaneCategoryDescriptor) => {
@@ -74,9 +79,35 @@ export function useQuickEdits(panel: VizPanel, enabled = true): QuickEdits {
     });
   }, [enabled, panel, plugin, data, options, fieldConfig, _pluginInstanceState]);
 
-  const applyPreset = useMemo(() => createPresetApplyHandler(panel), [panel]);
+  const applyPreset = useMemo(() => {
+    const recordPreset = createPresetApplyHandler(panel);
+    return (preset: PanelPluginVisualizationSuggestion, prevFieldConfig: FieldConfigSource) =>
+      inEditMode(panel, () => recordPreset(preset, prevFieldConfig));
+  }, [panel]);
 
   return { edits, applyPreset };
+}
+
+/**
+ * Makes a quick edit in edit mode, switching the dashboard to it first when it is in view mode, so the change can be
+ * undone and saved. Nothing changes when edit mode can't be entered, such as on small screens.
+ */
+function inEditMode(panel: VizPanel, write: () => void) {
+  const root = panel.getRoot();
+  if (isDashboardScene(root) && !(root.state.isEditing && canManuallyEditDashboard(root.state))) {
+    const entered = dashboardModesEnabled()
+      ? root.setDashboardMode('edit', 'manual_change')
+      : root.onEnterEditMode('user', 'manual_change');
+    if (!entered) {
+      return;
+    }
+  }
+  write();
+}
+
+/** Checked without importing DashboardScene at runtime, which imports the panel renderers that hold quick edits. */
+function isDashboardScene(obj: unknown): obj is DashboardScene {
+  return isDashboardSceneLike(obj);
 }
 
 /**

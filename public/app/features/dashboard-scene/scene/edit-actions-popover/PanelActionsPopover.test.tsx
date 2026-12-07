@@ -1,7 +1,7 @@
 import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { Subscription } from 'rxjs';
-import { act, render, screen, userEvent, within } from 'test/test-utils';
+import { act, render, screen, userEvent, waitFor, within } from 'test/test-utils';
 
 import { presetsQuickEdit } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
@@ -16,6 +16,7 @@ import { appEvents } from 'app/core/app_events';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
+import { transformSceneToSaveModel } from '../../serialization/transformSceneToSaveModel';
 import { getCloneKey } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
 import { activateFullSceneTree } from '../../utils/test-utils';
@@ -777,12 +778,17 @@ describe('<PanelActionsWrapper />', () => {
         offersLegend = true;
       });
 
-      async function renderWithQuickEdits({ isEditing }: { isEditing: boolean }) {
+      async function renderWithQuickEdits({
+        isEditing,
+        ...state
+      }: { isEditing: boolean } & Partial<ConstructorParameters<typeof DashboardScene>[0]>) {
         const panel = createPanel({ pluginId: 'with-quick-edits', options: { legend: { showLegend: true } } });
-        deactivate = activateFullSceneTree(createDashboard(panel, { isEditing }));
+        const dashboard = createDashboard(panel, { isEditing, ...state });
+        dashboard.setInitialSaveModel(transformSceneToSaveModel(dashboard));
+        deactivate = activateFullSceneTree(dashboard);
         renderWrapper(panel, { isEditing });
         await hoverAndRest(screen.getByTestId('reference-child'));
-        return { panel, user: userEvent.setup() };
+        return { dashboard, panel, user: userEvent.setup() };
       }
 
       test('in edit mode, Quick edits leads the panel actions', async () => {
@@ -791,12 +797,67 @@ describe('<PanelActionsWrapper />', () => {
         expect(getToolbarLayout().slice(0, 3)).toEqual(['Quick edits', 'Edit visualization (e)', 'Panel settings']);
       });
 
-      test('in view mode, Quick edits is not shown', async () => {
+      test('in view mode, Quick edits leads the panel actions, before Edit', async () => {
+        await renderWithQuickEdits({ isEditing: false });
+
+        expect(getToolbarLayout().slice(0, 2)).toEqual(['Quick edits', 'Edit visualization (e)']);
+      });
+
+      test("in view mode, Quick edits is not shown on a dashboard that can't be edited", async () => {
+        await renderWithQuickEdits({ isEditing: false, editable: false });
+
+        expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+      });
+
+      test('in view mode on a small screen with mobile edit deprecation, Quick edits is not shown, like Edit', async () => {
+        await act(async () => {
+          setTestFlags({
+            [FlagKeys.GrafanaPanelActionsPopover]: true,
+            [FlagKeys.GrafanaPanelQuickEdits]: true,
+            [FlagKeys.GrafanaMobileEditDeprecation]: true,
+          });
+        });
+        setMobileViewport();
         await renderWithQuickEdits({ isEditing: false });
 
         expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
         expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
       });
+
+      test.each([
+        { name: 'without dashboard modes', modes: false },
+        { name: 'with dashboard modes', modes: true },
+      ])(
+        'in view mode $name, a quick edit switches the dashboard to edit mode and changes the panel as an undoable edit',
+        async ({ modes }) => {
+          await act(async () => {
+            setTestFlags({
+              [FlagKeys.GrafanaPanelActionsPopover]: true,
+              [FlagKeys.GrafanaPanelQuickEdits]: true,
+              dashboardNewLayouts: modes,
+              [FlagKeys.GrafanaDashboardPreviewMode]: modes,
+            });
+          });
+          const { dashboard, panel, user } = await renderWithQuickEdits({
+            isEditing: false,
+            ...(modes ? { mode: 'view' as const } : {}),
+          });
+
+          await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+          await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
+          await user.click(
+            within(screen.getByRole('dialog', { name: 'Legend' })).getByRole('switch', { name: 'Visibility' })
+          );
+
+          expect(panel.state.options).toEqual({ legend: { showLegend: false } });
+          expect(dashboard.state).toMatchObject({ isEditing: true, ...(modes ? { mode: 'edit' } : {}) });
+          expect(dashboard.state.sidebar.state.undoStack.map(({ description }) => description)).toEqual([
+            'Legend: Visibility',
+          ]);
+          await waitFor(() => expect(dashboard.state.isDirty).toBe(true));
+        }
+      );
 
       test('Quick edits swaps the panel actions for the quick edits, which change the panel', async () => {
         const { panel, user } = await renderWithQuickEdits({ isEditing: true });
