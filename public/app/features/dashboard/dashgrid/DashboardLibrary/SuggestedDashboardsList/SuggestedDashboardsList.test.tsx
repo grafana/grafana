@@ -14,11 +14,15 @@ import { createMockGnetDashboard, createMockPluginDashboard } from '../utils/tes
 
 import { SuggestedDashboardsList } from './SuggestedDashboardsList';
 
-jest.mock('@grafana/assistant', () => ({
-  ...jest.requireActual('@grafana/assistant'),
-  openAssistant: jest.fn(),
-  useAssistant: jest.fn(() => ({ isAvailable: true, openAssistant: jest.fn() })),
-}));
+jest.mock('@grafana/assistant', () => {
+  // The real hook returns the module's openAssistant, so a call from the card at the click shows up here too.
+  const openAssistant = jest.fn();
+  return {
+    ...jest.requireActual('@grafana/assistant'),
+    openAssistant,
+    useAssistant: jest.fn(() => ({ isAvailable: true, openAssistant })),
+  };
+});
 
 jest.mock('../api/dashboardLibraryApi', () => ({
   fetchCommunityDashboards: jest.fn(),
