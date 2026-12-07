@@ -599,6 +599,19 @@ func (p *ChangeSetProducer) stored(ctx context.Context, client dynamic.ResourceI
 // the stored folder with that UID, nil when there is none. On another branch,
 // a stored folder that this repository does not manage is nil as well.
 func (p *ChangeSetProducer) directoryFolder(ctx context.Context, dir string) (string, *unstructured.Unstructured, error) {
+	// On another branch, a directory that the configured branch does not have
+	// is missing, as SetResolver resolves it: a folder still stored under its
+	// path's UID belongs to a directory that the configured branch removed, and
+	// the next sync removes it too.
+	if !p.onConfiguredBranch() {
+		onBranch, err := p.directoryOnBranch(ctx, dir)
+		if err != nil {
+			return "", nil, err
+		}
+		if !onBranch {
+			return ParseFolder(dir, p.repo.Name).ID, nil, nil
+		}
+	}
 	uid, err := GetFolderID(ctx, p.reader, dir, "")
 	if err != nil {
 		return "", nil, fmt.Errorf("get folder of %q: %w", dir, err)
