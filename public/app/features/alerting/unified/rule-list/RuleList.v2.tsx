@@ -6,7 +6,7 @@ import { Trans, t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
 import { Box, Button, Dropdown, Icon, LinkButton, Menu, Stack } from '@grafana/ui';
 
-import { AlertOptimizerBanner } from '../components/AlertOptimizerBanner';
+import { AlertQualityBanner } from '../components/AlertQualityBanner';
 import { AlertingPageWrapper } from '../components/AlertingPageWrapper';
 import { GrafanaRulesExporter } from '../components/export/GrafanaRulesExporter';
 import { canImportRulesToGMA } from '../components/import-to-gma/useCanImportToGMA';
@@ -35,7 +35,7 @@ function RuleList() {
 
   return (
     <Stack direction="column">
-      <AlertOptimizerBanner />
+      <AlertQualityBanner />
       <Stack direction="column" gap={2}>
         <RulesFilter viewMode={viewMode} onViewModeChange={handleViewChange} />
         <Stack direction="row" grow={1} minHeight={0}>

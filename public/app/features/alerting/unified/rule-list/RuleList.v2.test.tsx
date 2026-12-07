@@ -4,7 +4,14 @@ import { byRole, byTestId } from 'testing-library-selector';
 
 import { OrgRole } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { config, setPluginComponentsHook, setPluginLinksHook, setReturnToPreviousHook } from '@grafana/runtime';
+import {
+  EchoEventType,
+  config,
+  getEchoSrv,
+  setPluginComponentsHook,
+  setPluginLinksHook,
+  setReturnToPreviousHook,
+} from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -82,15 +89,17 @@ const IMPORT_WIZARD_FLAGS = {
 alertingFactory.dataSource.build({ name: 'Mimir', uid: 'mimir' });
 alertingFactory.dataSource.build({ name: 'Prometheus', uid: 'prometheus' });
 
-describe('Alert Optimizer banner', () => {
-  const banner = byRole('status', { name: 'Alert Optimizer is now available to try in preview' });
-  const openButton = byRole('link', { name: 'Try Alert Optimizer' });
-  const dismissedKey = `grafana.alerting.alert_optimizer_banner.dismissed-org-${config.bootData.user.orgId}`;
-  const otherOrgDismissedKey = `grafana.alerting.alert_optimizer_banner.dismissed-org-${config.bootData.user.orgId + 1}`;
+describe('Alert quality banner', () => {
+  const banner = byRole('status', { name: 'Alert rule quality is now available in preview' });
+  const openButton = byRole('link', { name: 'Explore alert quality' });
+  const dismissedKey = `grafana.alerting.alert_quality_banner.dismissed-org-${config.bootData.user.orgId}`;
+  const otherOrgDismissedKey = `grafana.alerting.alert_quality_banner.dismissed-org-${config.bootData.user.orgId + 1}`;
   const originalAppSubUrl = config.appSubUrl;
   let unregisterTab: () => void;
+  let addEventSpy: jest.SpyInstance;
 
   beforeEach(() => {
+    addEventSpy = jest.spyOn(getEchoSrv(), 'addEvent');
     unregisterTab = addAlertRulesTab({
       id: 'alert-rules-quality',
       text: 'Alert quality',
@@ -101,6 +110,7 @@ describe('Alert Optimizer banner', () => {
   });
 
   afterEach(() => {
+    addEventSpy.mockRestore();
     unregisterTab();
     localStorage.removeItem(dismissedKey);
     localStorage.removeItem(otherOrgDismissedKey);
@@ -113,12 +123,12 @@ describe('Alert Optimizer banner', () => {
 
     expect(await openButton.find()).toHaveAttribute('href', `${appSubUrl}/alerting/list/quality`);
     expect(banner.get()).toHaveTextContent(
-      'Reduce alert noise: fix noisy rules and add missing labels and annotations for more actionable notifications. ' +
+      'Find rules with missing labels and annotations. ' +
         'Enforce label and annotation requirements by team or globally to keep future rules compliant.'
     );
   });
 
-  it('does not advertise Alert Optimizer when only an unrelated tab is available', async () => {
+  it('does not advertise alert quality when only an unrelated tab is available', async () => {
     unregisterTab();
     unregisterTab = addAlertRulesTab({ id: 'other-tab', text: 'Other tab', url: '/alerting/list/other' });
     render(<RuleListPage />);
@@ -127,12 +137,29 @@ describe('Alert Optimizer banner', () => {
     expect(openButton.query()).not.toBeInTheDocument();
   });
 
-  it('persists dismissal across page mounts', async () => {
+  it('tracks clicks on the alert quality link', async () => {
+    const { user } = render(<RuleListPage />);
+    const link = await openButton.find();
+    link.addEventListener('click', (event) => event.preventDefault());
+
+    await user.click(link);
+
+    expect(addEventSpy).toHaveBeenCalledWith({
+      type: EchoEventType.Interaction,
+      payload: expect.objectContaining({ interactionName: 'grafana_alerting_quality_banner_click' }),
+    });
+  });
+
+  it('tracks and persists dismissal across page mounts', async () => {
     const { user, unmount } = render(<RuleListPage />);
 
     expect(await openButton.find()).toBeInTheDocument();
     await user.click(byRole('button', { name: 'Close alert' }).get(banner.get()));
 
+    expect(addEventSpy).toHaveBeenCalledWith({
+      type: EchoEventType.Interaction,
+      payload: expect.objectContaining({ interactionName: 'grafana_alerting_quality_banner_dismiss' }),
+    });
     expect(localStorage.getItem(dismissedKey)).toBe('true');
     expect(banner.query()).not.toBeInTheDocument();
     unmount();

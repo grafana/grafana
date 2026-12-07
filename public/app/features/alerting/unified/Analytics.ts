@@ -433,3 +433,11 @@ export function trackViewExperienceToggleConfirmed(
 export function trackRuleListPageView(payload: { view: 'v1' | 'v2' }) {
   reportInteraction('grafana_alerting_rule_list_page_view', payload);
 }
+
+export function trackQualityBannerClick(): void {
+  reportInteraction('grafana_alerting_quality_banner_click');
+}
+
+export function trackQualityBannerDismiss(): void {
+  reportInteraction('grafana_alerting_quality_banner_dismiss');
+}
