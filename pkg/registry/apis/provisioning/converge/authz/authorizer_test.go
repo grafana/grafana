@@ -221,6 +221,7 @@ func TestAuthorizerAuthorize(t *testing.T) {
 	t.Run("every change allowed", func(t *testing.T) {
 		change := dashboardCreate("d1", "team")
 		change.Refs = []string{"op-1", "op-2"}
+		change.To.PathFolders = []PathFolder{{Dir: "team/", ManagerIdentity: "repo"}}
 		cs := ChangeSet{Namespace: "default", Changes: []Change{change}}
 
 		authorized, err := NewAuthorizer(&fakeAccessClient{}, nil).Authorize(t.Context(), alice, cs)
@@ -231,12 +232,16 @@ func TestAuthorizerAuthorize(t *testing.T) {
 
 		cs.Changes[0].To.Folder = "elsewhere"
 		cs.Changes[0].Refs[0] = "changed"
+		cs.Changes[0].To.PathFolders[0].ManagerIdentity = "changed"
 		got := authorized.Changes()
 		require.Equal(t, "team", got[0].To.Folder, "the sealed set keeps its own copy")
 		require.Equal(t, []string{"op-1", "op-2"}, got[0].Refs)
+		require.Equal(t, []PathFolder{{Dir: "team/", ManagerIdentity: "repo"}}, got[0].To.PathFolders)
 
 		got[0].To.Folder = "elsewhere"
+		got[0].To.PathFolders[0].ManagerIdentity = "changed"
 		require.Equal(t, "team", authorized.Changes()[0].To.Folder)
+		require.Equal(t, "repo", authorized.Changes()[0].To.PathFolders[0].ManagerIdentity)
 	})
 
 	t.Run("the sealed set is the checked set", func(t *testing.T) {

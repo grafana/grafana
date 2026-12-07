@@ -499,9 +499,15 @@ type mutatingRule struct{}
 func (mutatingRule) Checks(_ context.Context, _ authlib.AuthInfo, c Change) ([]authlib.BatchCheckItem, bool, error) {
 	if c.From != nil {
 		c.From.Folder = "elsewhere"
+		for i := range c.From.PathFolders {
+			c.From.PathFolders[i].ManagerIdentity = "elsewhere"
+		}
 	}
 	if c.To != nil {
 		c.To.Folder = "elsewhere"
+		for i := range c.To.PathFolders {
+			c.To.PathFolders[i].ManagerIdentity = "elsewhere"
+		}
 	}
 	return nil, false, nil
 }
@@ -526,6 +532,8 @@ func TestRuleSetKeepsItsOwnChange(t *testing.T) {
 
 	t.Run("changes a rule makes to its copy", func(t *testing.T) {
 		move := Change{Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("team"), To: observed("other")}
+		move.From.PathFolders = []PathFolder{{Dir: "team/", ManagerIdentity: "repo"}}
+		move.To.PathFolders = []PathFolder{{Dir: "other/", ManagerIdentity: "repo"}}
 		e, err := append(RuleSet{mutatingRule{}}, DefaultRules()...).Evaluate(t.Context(), alice, move)
 		require.NoError(t, err)
 		require.Equal(t, []authlib.BatchCheckItem{
@@ -534,6 +542,8 @@ func TestRuleSetKeepsItsOwnChange(t *testing.T) {
 		}, withoutIDs(e.Checks()))
 		require.Equal(t, "team", move.From.Folder)
 		require.Equal(t, "other", move.To.Folder)
+		require.Equal(t, "repo", move.From.PathFolders[0].ManagerIdentity)
+		require.Equal(t, "repo", move.To.PathFolders[0].ManagerIdentity)
 	})
 }
 
