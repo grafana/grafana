@@ -25,7 +25,7 @@ export interface Props {
 export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
   const { hasChanges, hasMigratedToV2, changedSaveModel } = changeInfo;
 
-  const { state, onSaveDashboard } = useSaveDashboard(false);
+  const { state, onSaveDashboard } = useSaveDashboard();
   const k8sMeta = dashboard.serializer.getK8SMetadata();
   const [options, setOptions] = useState<SaveDashboardOptions>({
     folderUid: dashboard.state.meta.folderUid,

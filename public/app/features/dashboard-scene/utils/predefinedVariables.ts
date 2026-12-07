@@ -83,7 +83,7 @@ const PREDEFINED_VARIABLES_CACHE_TTL = 30_000;
  * keep-current (refresh). An empty array means a successful fetch with no variables.
  */
 export async function fetchPredefinedVariables(folderUid?: string): Promise<VariableKind[] | null> {
-  if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false)) {
+  if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, true)) {
     return [];
   }
 
