@@ -58,8 +58,6 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage"
 	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 	"github.com/grafana/grafana/pkg/services/ngalert/provisioning"
-	"github.com/grafana/grafana/pkg/services/ngalert/remote"
-	remoteClient "github.com/grafana/grafana/pkg/services/ngalert/remote/client"
 	"github.com/grafana/grafana/pkg/services/ngalert/rulesync"
 	"github.com/grafana/grafana/pkg/services/ngalert/schedule"
 	"github.com/grafana/grafana/pkg/services/ngalert/sender"
@@ -89,6 +87,7 @@ func ProvideService(
 	expressionService *expr.Service,
 	dataProxy *datasourceproxy.DataSourceProxyService,
 	ruleMutationValidator provisioning.RuleMutationValidator,
+	remoteAlertmanagerProvider RemoteAlertmanagerProvider,
 	quotaService quota.Service,
 	secretsService secrets.Service, //nolint:staticcheck // SA1019: Legacy envelope encryption for single-tenant feature
 	notificationService notifications.Service,
@@ -127,6 +126,7 @@ func ProvideService(
 		ExpressionService:         expressionService,
 		DataProxy:                 dataProxy,
 		ruleMutationValidator:     ruleMutationValidator,
+		remoteAMProvider:          remoteAlertmanagerProvider,
 		QuotaService:              quotaService,
 		SecretsService:            secretsService,
 		Metrics:                   m,
@@ -179,6 +179,7 @@ type AlertNG struct {
 	ExpressionService     *expr.Service
 	DataProxy             *datasourceproxy.DataSourceProxyService
 	ruleMutationValidator provisioning.RuleMutationValidator
+	remoteAMProvider      RemoteAlertmanagerProvider
 	QuotaService          quota.Service
 	SecretsService        secrets.Service //nolint:staticcheck // SA1019: Legacy envelope encryption for single-tenant feature
 	Metrics               *metrics.NGAlert
@@ -265,37 +266,17 @@ func (ng *AlertNG) init() error {
 	// is removed from Alertmanager.
 	compat.InitFromFlags(logging.NewSlogLogger(ng.Log), featurecontrol.NoopFlags{})
 
-	// Configure the remote Alertmanager.
-	var opts []notifier.Option
-	var skipClustering bool
 	moaLogger := log.New("ngalert.multiorg.alertmanager")
-	crypto := notifier.NewCrypto(ng.SecretsService, ng.store, moaLogger)
-	//nolint:staticcheck // not yet migrated to OpenFeature
-	remoteAMEnabled := ng.FeatureToggles.IsEnabled(initCtx, featuremgmt.FlagAlertmanagerRemotePrimary)
-	if remoteAMEnabled {
-		m := ng.Metrics.GetRemoteAlertmanagerMetrics()
-		runtimeConfig := remoteClient.RuntimeConfig{
-			DispatchTimer: notifier.GetDispatchTimer(ng.FeatureToggles).String(),
-		}
-
-		cfg := remote.AlertmanagerConfig{
-			BasicAuthPassword: ng.Cfg.UnifiedAlerting.RemoteAlertmanager.Password,
-			DefaultConfig:     ng.Cfg.UnifiedAlerting.DefaultConfiguration,
-			TenantID:          ng.Cfg.UnifiedAlerting.RemoteAlertmanager.TenantID,
-			URL:               ng.Cfg.UnifiedAlerting.RemoteAlertmanager.URL,
-			ExternalURL:       ng.Cfg.AppURL,
-			SmtpConfig:        remote.LiveSmtpConfig(ng.cfgProvider, ng.Cfg),
-			Timeout:           ng.Cfg.UnifiedAlerting.RemoteAlertmanager.Timeout,
-			RuntimeConfig:     runtimeConfig,
-		}
-
-		ng.Log.Debug("Starting Grafana with remote Alertmanager enabled")
-		metrics.RegisterRemoteAlertmanagerInfo(ng.Metrics.Registerer)
-		override := remote.NewFactory(cfg, ng.KVStore, crypto, m, ng.tracer, ng.FeatureToggles)
-		skipClustering = true
-
-		opts = append(opts, notifier.WithAlertmanagerOverride(override))
-	}
+	remoteAM := ng.remoteAMProvider.Setup(initCtx, RemoteAlertmanagerDeps{
+		Cfg:            ng.Cfg,
+		CfgProvider:    ng.cfgProvider,
+		FeatureToggles: ng.FeatureToggles,
+		KVStore:        ng.KVStore,
+		Crypto:         notifier.NewCrypto(ng.SecretsService, ng.store, moaLogger),
+		Metrics:        ng.Metrics,
+		Tracer:         ng.tracer,
+		Log:            ng.Log,
+	})
 
 	notificationHistorian, err := configureNotificationHistorian(
 		initCtx,
@@ -342,9 +323,9 @@ func (ng *AlertNG) init() error {
 		ng.SecretsService,
 		ng.FeatureToggles,
 		notificationHistorian,
-		skipClustering,
+		remoteAM.SkipClustering,
 		externalAMSyncer,
-		opts...,
+		remoteAM.Options...,
 	)
 	if err != nil {
 		return err
@@ -556,37 +537,7 @@ func (ng *AlertNG) init() error {
 		ng.MultiOrgAlertmanager,
 	)
 
-	// Create limits provider depending on whether the remote Alertmanager is enabled.
-	// The provider is used for both template and silence limit validation.
-	// Both provisioning.LimitsProvider and notifier.LimitsProvider interfaces have identical
-	// signatures, so NoopLimitsProvider and RemoteLimitsProvider satisfy both via structural typing.
-	var limitsProvider provisioning.LimitsProvider
-	if remoteAMEnabled {
-		// For remote alertmanager, create a MimirClient to fetch limits
-		remoteURL, err := url.Parse(ng.Cfg.UnifiedAlerting.RemoteAlertmanager.URL)
-		if err != nil {
-			ng.Log.Warn("Failed to parse remote alertmanager URL for limits provider, using noop limits", "error", err)
-			limitsProvider = &provisioning.NoopLimitsProvider{}
-		} else {
-			mimirCfg := &remoteClient.Config{
-				URL:      remoteURL,
-				TenantID: ng.Cfg.UnifiedAlerting.RemoteAlertmanager.TenantID,
-				Password: ng.Cfg.UnifiedAlerting.RemoteAlertmanager.Password,
-				Logger:   log.New("ngalert.remote.limits"),
-				Timeout:  ng.Cfg.UnifiedAlerting.RemoteAlertmanager.Timeout,
-			}
-			mimirClient, err := remoteClient.New(mimirCfg, ng.Metrics.GetRemoteAlertmanagerMetrics(), ng.tracer)
-			if err != nil {
-				ng.Log.Warn("Failed to create MimirClient for limits provider, using noop limits", "error", err)
-				limitsProvider = &provisioning.NoopLimitsProvider{}
-			} else {
-				limitsProvider = provisioning.NewRemoteLimitsProvider(mimirClient)
-			}
-		}
-	} else {
-		// For local alertmanager, skip limit validation (limits are enforced at runtime by the alerting library)
-		limitsProvider = &provisioning.NoopLimitsProvider{}
-	}
+	limitsProvider := remoteAM.LimitsProvider
 
 	// Provisioning
 	policyService := provisioning.NewNotificationPolicyService(configStore, ng.provenanceStore, ng.store, provisionRouteService, ng.Cfg.UnifiedAlerting, ng.Log, validation.NewPermissionAwareValidator(ng.accesscontrol))
