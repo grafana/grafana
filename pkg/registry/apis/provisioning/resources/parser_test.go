@@ -1,7 +1,6 @@
 package resources
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -308,7 +307,7 @@ spec:
   "status": {}
 }`)
 		info := &repository.FileInfo{Path: "team-a/dash.json", Data: body}
-		first, err := parser.Parse(context.Background(), info)
+		first, err := parser.Parse(t.Context(), info)
 		require.NoError(t, err)
 		require.Empty(t, first.InvalidAnnotations)
 		written, err := first.ToSaveBytes()
@@ -324,7 +323,7 @@ spec:
 			},
 		}, file["metadata"])
 
-		second, err := parser.Parse(context.Background(), &repository.FileInfo{Path: info.Path, Data: written})
+		second, err := parser.Parse(t.Context(), &repository.FileInfo{Path: info.Path, Data: written})
 		require.NoError(t, err)
 		rewritten, err := second.ToSaveBytes()
 		require.NoError(t, err)
@@ -333,7 +332,7 @@ spec:
 
 	t.Run("an annotation-only change produces a different file", func(t *testing.T) {
 		withSelection := func(selection string) []byte {
-			parsed, err := parser.Parse(context.Background(), &repository.FileInfo{
+			parsed, err := parser.Parse(t.Context(), &repository.FileInfo{
 				Path: "dash.json",
 				Data: []byte(`{"apiVersion":"dashboard.grafana.app/v0alpha1","kind":"Dashboard","metadata":{"name":"dash","annotations":{"grafana.app/useCrossDashboardVariables":` + selection + `}},"spec":{"title":"Test dashboard"}}`),
 			})

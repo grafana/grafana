@@ -2010,7 +2010,7 @@ func TestDualReadWriter_UpdateResourceWritesOnlyUserAnnotations(t *testing.T) {
 	parser.On("Parse", mock.Anything, mock.Anything).Return(parsed, nil)
 
 	dw := NewDualReadWriter(rw, parser, NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind), stubAuthorizer{}, 0)
-	_, err = dw.UpdateResource(context.Background(), DualWriteOptions{Path: path, Message: "msg"})
+	_, err = dw.UpdateResource(t.Context(), DualWriteOptions{Path: path, Message: "msg"})
 	require.NoError(t, err)
 
 	var saved map[string]any

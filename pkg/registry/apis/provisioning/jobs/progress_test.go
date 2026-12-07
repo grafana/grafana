@@ -475,7 +475,7 @@ func TestUpdateSummary_TotalChanges(t *testing.T) {
 }
 
 func TestUpdateSummary_CountsWritesWithAnnotationWarnings(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	noop := func(ctx context.Context, status provisioning.JobStatus) error { return nil }
 	recorder := NewJobProgressRecorder(noop, nil, provisioning.JobActionPull).(*jobProgressRecorder)
 

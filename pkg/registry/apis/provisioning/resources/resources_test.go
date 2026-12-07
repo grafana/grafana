@@ -1,7 +1,6 @@
 package resources
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -262,7 +261,7 @@ func TestReplaceResourceFromFile(t *testing.T) {
 		mockParser.On("Parse", mock.Anything, fileInfo).Return(parsed, nil)
 
 		mgr := NewResourcesManager(repo, nil, mockParser, emptyClients(t))
-		name, _, _, err := mgr.ReplaceResourceFromFile(context.Background(), "alerts/rule.json", "", "same-uid", replaceTestGVR)
+		name, _, _, err := mgr.ReplaceResourceFromFile(t.Context(), "alerts/rule.json", "", "same-uid", replaceTestGVR)
 
 		var invalid *InvalidAnnotationsError
 		require.ErrorAs(t, err, &invalid)
@@ -299,7 +298,7 @@ func TestReplaceResourceFromFile(t *testing.T) {
 			deleteClient.On("Delete", mock.Anything, "old-uid", metav1.DeleteOptions{}, mock.Anything).Return(tt.deleteErr).Maybe()
 
 			mgr := NewResourcesManager(repo, nil, mockParser, mockClients)
-			_, _, _, err := mgr.ReplaceResourceFromFile(context.Background(), "alerts/rule.json", "", "old-uid", replaceTestGVR)
+			_, _, _, err := mgr.ReplaceResourceFromFile(t.Context(), "alerts/rule.json", "", "old-uid", replaceTestGVR)
 
 			require.Error(t, err)
 			require.Equal(t, tt.wantSkip, errors.Is(err, ErrResourceManagedByOtherFile))
@@ -326,7 +325,7 @@ func TestReplaceResourceFromFile(t *testing.T) {
 		deleteClient.On("Delete", mock.Anything, "old-uid", metav1.DeleteOptions{}, mock.Anything).Return(nil)
 
 		mgr := NewResourcesManager(repo, nil, mockParser, mockClients)
-		name, _, _, err := mgr.ReplaceResourceFromFile(context.Background(), "alerts/rule.json", "", "old-uid", replaceTestGVR)
+		name, _, _, err := mgr.ReplaceResourceFromFile(t.Context(), "alerts/rule.json", "", "old-uid", replaceTestGVR)
 
 		require.ErrorIs(t, err, ErrInvalidAnnotations)
 		require.Equal(t, "new-uid", name)

@@ -1074,7 +1074,7 @@ func TestRenameResourceFile(t *testing.T) {
 		mockClient.On("Update", mock.Anything, newObj, mock.Anything, mock.Anything).Return(newObj, nil)
 
 		mgr := NewResourcesManager(repo, nil, mockParser, emptyClients(t))
-		name, _, _, _, err := mgr.RenameResourceFile(context.Background(), "old/x.json", "old-ref", "new/x.json", "new-ref", nil)
+		name, _, _, _, err := mgr.RenameResourceFile(t.Context(), "old/x.json", "old-ref", "new/x.json", "new-ref", nil)
 
 		require.ErrorIs(t, err, ErrInvalidAnnotations)
 		require.EqualError(t, err, "Git Sync ignores 1 annotation whose value is not a string. Quote its value in the file to keep it.")
