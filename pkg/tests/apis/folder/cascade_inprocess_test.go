@@ -1,7 +1,6 @@
 package folder
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -12,9 +11,7 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
-	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -22,7 +19,6 @@ import (
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
-	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
@@ -41,18 +37,7 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 		opts.DisableAnonymous = true
 		opts.APIServerStorageType = "unified"
 		helper := apis.NewK8sTestHelper(t, opts)
-		dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
-		require.NoError(t, err)
-		orgID := helper.Org1.Admin.Identity.GetOrgID()
-		ns := helper.Namespacer(orgID)
-		return &cascadeEnv{
-			t:       t,
-			ctx:     identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID),
-			folders: dyn.Resource(folders.FolderResourceInfo.GroupVersionResource()).Namespace(ns),
-			dashes:  dyn.Resource(dashv1.DashboardResourceInfo.GroupVersionResource()).Namespace(ns),
-			lister:  cascadedelete.NewSearchChildLister(helper.GetEnv().ResourceClient),
-			ns:      ns,
-		}, helper
+		return newCascadeEnv(t, helper), helper
 	}
 	newEnv := func(t *testing.T, opts testinfra.GrafanaOpts) *cascadeEnv {
 		t.Helper()

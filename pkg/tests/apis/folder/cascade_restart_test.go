@@ -1,20 +1,14 @@
 package folder
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"k8s.io/client-go/dynamic"
 
-	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
-	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
@@ -40,7 +34,7 @@ func TestIntegrationFolderCascadeRecoversAfterRestart(t *testing.T) {
 		DisableControllers: true,
 	}
 	first := apis.NewK8sTestHelper(t, opts)
-	e := newRestartCascadeEnv(t, first)
+	e := newCascadeEnv(t, first)
 	e.createFolder("restart-a", "")
 	e.createFolder("restart-b", "restart-a")
 	e.createFolder("restart-keep", "")
@@ -58,7 +52,7 @@ func TestIntegrationFolderCascadeRecoversAfterRestart(t *testing.T) {
 		Org1Users:   &first.Org1,
 		OrgBUsers:   &first.OrgB,
 	})
-	e = newRestartCascadeEnv(t, second)
+	e = newCascadeEnv(t, second)
 	// Recovery may finish before this point, so the folder itself cannot prove the data survived. An
 	// unrelated folder can: nothing deletes it.
 	require.NotNil(t, e.getFolder("restart-keep"), "the first server's data must survive the restart")
@@ -67,20 +61,4 @@ func TestIntegrationFolderCascadeRecoversAfterRestart(t *testing.T) {
 	poll(t, func() bool { return e.getFolder("restart-a") == nil })
 	require.Nil(t, e.getFolder("restart-b"), "the child folder should be gone")
 	require.False(t, e.dashboardExists("restart-b1"), "the dashboard should be gone")
-}
-
-func newRestartCascadeEnv(t *testing.T, helper *apis.K8sTestHelper) *cascadeEnv {
-	t.Helper()
-	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
-	require.NoError(t, err)
-	orgID := helper.Org1.Admin.Identity.GetOrgID()
-	ns := helper.Namespacer(orgID)
-	return &cascadeEnv{
-		t:       t,
-		ctx:     identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID),
-		folders: dyn.Resource(folders.FolderResourceInfo.GroupVersionResource()).Namespace(ns),
-		dashes:  dyn.Resource(dashv1.DashboardResourceInfo.GroupVersionResource()).Namespace(ns),
-		lister:  cascadedelete.NewSearchChildLister(helper.GetEnv().ResourceClient),
-		ns:      ns,
-	}
 }
