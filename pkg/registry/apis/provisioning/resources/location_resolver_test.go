@@ -447,10 +447,10 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 		require.Empty(t, missing)
 	})
 
-	t.Run("directory without a folder below a folder of this repository at another path, on another branch", func(t *testing.T) {
+	t.Run("directory without a folder below a folder of this repository at another path is at the nearest folder that stands for its path, on another branch", func(t *testing.T) {
 		loc, missing, err := belowUnsynced(t).resolveOnWorkingBranch(t, "team/new/sub/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, onPath(inMissingFolder(newUID), ours("team/new/")), loc)
+		require.Equal(t, onPath(inMissingFolder(""), ours("team/new/")), loc)
 		require.Equal(t, []authz.MissingFolder{{Dir: "team/new/sub/", UID: subUID, To: observedAt(newUID)}}, missing)
 	})
 
@@ -474,6 +474,51 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, inMissingFolder(""), loc)
 		require.Equal(t, []authz.MissingFolder{{Dir: "team/", UID: teamUID, To: observedAt("")}}, missing)
+	})
+}
+
+func TestResolvePathAncestorAtPath(t *testing.T) {
+	t.Run("a directory without a folder below a moved folder of this repository is at the root", func(t *testing.T) {
+		tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
+		tt.folders.folders[teamUID] = newManagedAncestorFolder(t, tt.cfg, teamUID, "old/")
+
+		loc, missing, err := tt.resolve(t, "team/dash.json")
+		require.NoError(t, err)
+		require.Equal(t, onPath(observedAt(teamUID), ours("team/")), loc, "the directory's own folder is where storage keeps it")
+		require.Empty(t, missing)
+
+		loc, missing, err = tt.resolve(t, "team/new/dash.json")
+		require.NoError(t, err)
+		require.Equal(t, onPath(inMissingFolder(""), ours("team/")), loc)
+		require.Equal(t, []authz.MissingFolder{{Dir: "team/new/", UID: newUID, To: observedAt(teamUID)}}, missing)
+	})
+
+	t.Run("a directory without a folder below a copied UID is at the root, and below the folder's own directory in it", func(t *testing.T) {
+		tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "copy/", "copy/new/")
+		tt.synced(t, teamUID, "team/")
+		tt.repo.files["copy/_folder.json"] = folderMetadata(teamUID)
+		copyNewUID := ParseFolder("copy/new/", locationRepo).ID
+
+		loc, missing, err := tt.resolve(t, "copy/new/dash.json")
+		require.NoError(t, err)
+		require.Equal(t, onPath(inMissingFolder(""), ours("copy/")), loc)
+		require.Equal(t, []authz.MissingFolder{{Dir: "copy/new/", UID: copyNewUID, To: observedAt(teamUID)}}, missing)
+
+		loc, missing, err = tt.resolve(t, "team/new/dash.json")
+		require.NoError(t, err)
+		require.Equal(t, onPath(inMissingFolder(teamUID), ours("team/")), loc)
+		require.Equal(t, []authz.MissingFolder{{Dir: "team/new/", UID: newUID, To: observedAt(teamUID)}}, missing)
+	})
+
+	t.Run("a directory without a folder below a folder of another manager is at the root in a repository that does not sync", func(t *testing.T) {
+		tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
+		tt.folders.folders[teamUID] = folderManagedBy(t, teamUID, "team/", &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "other-repo"})
+		require.False(t, tt.cfg.Spec.Sync.Enabled)
+
+		loc, missing, err := tt.resolve(t, "team/new/dash.json")
+		require.NoError(t, err)
+		require.Equal(t, onPath(inMissingFolder(""), tt.storedOn(t, "team/", teamUID)), loc)
+		require.Equal(t, []authz.MissingFolder{{Dir: "team/new/", UID: newUID, To: observedAt(teamUID)}}, missing)
 	})
 }
 

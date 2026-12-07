@@ -63,6 +63,12 @@ type dirFolder struct {
 	uid       string
 	onBranch  bool
 	hasFolder bool
+	// atPath marks a folder that stands for this directory's path: this
+	// repository manages it, and storage keeps it with this directory as its
+	// source path (isRepositoryFolderAt). A folder can be the directory's folder
+	// without standing for its path, for example after a push moved it. The
+	// root of an instance or folderless repository always stands for its path.
+	atPath bool
 	// manager is the manager identity of the folder, when it has one.
 	manager string
 }
@@ -78,6 +84,13 @@ func (s *SetResolver) ResolvePath(ctx context.Context, filePath string) (authz.L
 	}
 
 	loc := authz.Location{Folder: root.uid, Provenance: authz.ProvenanceObserved}
+	// ancestor is the nearest folder so far that stands for its own path. A
+	// directory without a folder is located at it, as FindExistingAncestor
+	// resolves it: a folder that storage keeps at another path, or that another
+	// manager owns, does not stand for the path that names it, so it says
+	// nothing about where the directories below that path belong. The root
+	// always stands for its path here.
+	ancestor := root.uid
 	var missing []authz.MissingFolder
 	var folders []authz.PathFolder
 	for _, dir := range directoriesOf(safepath.Dir(filePath)) {
@@ -87,12 +100,17 @@ func (s *SetResolver) ResolvePath(ctx context.Context, filePath string) (authz.L
 		}
 		if f.hasFolder {
 			folders = append(folders, authz.PathFolder{Dir: dir, ManagerIdentity: f.manager})
+			// A directory's own folder is the one its UID names, wherever storage
+			// keeps it, as today's checks use it, so it needs no atPath.
 			loc = authz.Location{Folder: f.uid, Provenance: authz.ProvenanceObserved}
+			if f.atPath {
+				ancestor = f.uid
+			}
 			missing = nil
 			continue
 		}
 		missing = append(missing, authz.MissingFolder{Dir: dir, UID: f.uid, To: loc})
-		loc = inMissingFolder(loc.Folder)
+		loc = inMissingFolder(ancestor)
 	}
 	// Only the returned location carries the path's folders; the locations of
 	// the missing folders do not.
@@ -101,7 +119,8 @@ func (s *SetResolver) ResolvePath(ctx context.Context, filePath string) (authz.L
 }
 
 // inMissingFolder is the location of a directory without a folder: the
-// nearest folder above it, which is the root folder when there is none.
+// nearest folder above it that stands for its own path, which is the root
+// folder when there is none.
 func inMissingFolder(ancestor string) authz.Location {
 	return authz.Location{Folder: ancestor, Provenance: authz.ProvenanceResolved, Ancestor: true}
 }
@@ -150,13 +169,11 @@ func (s *SetResolver) folder(ctx context.Context, dir string) (dirFolder, error)
 	case f.uid == "":
 		// Instance and folderless repositories have their root in the root folder.
 		f.hasFolder = true
+		f.atPath = true
 	case f.onBranch:
-		hasFolder, manager, err := s.repositoryFolderExists(ctx, f.uid, dir, parent)
-		if err != nil {
+		if err := s.readStoredFolder(ctx, &f, dir, parent == nil); err != nil {
 			return dirFolder{}, err
 		}
-		f.hasFolder = hasFolder
-		f.manager = manager
 	}
 	s.known[dir] = f
 	return f, nil
@@ -178,43 +195,48 @@ func (s *SetResolver) directoryExists(ctx context.Context, dir string) (bool, er
 	}
 }
 
-// repositoryFolderExists reports whether the folder exists and is the
-// directory's folder; the root's folder must also be this repository's, for
-// the root's path. Below the root, for a write to the configured branch, any
-// folder with the UID is the directory's folder, where storage keeps it; for a
-// write to another branch, only a folder that this repository manages is.
-// It also returns the folder's manager identity, as read. parent is nil for
-// the repository root.
-func (s *SetResolver) repositoryFolderExists(ctx context.Context, folderID, dir string, parent *dirFolder) (bool, string, error) {
+// readStoredFolder reads the folder with f's UID and sets whether it is the
+// directory's folder, whether it stands for the directory's path (atPath), and
+// its manager identity. The root's folder must stand for the root's path.
+// Below the root, for a write to the configured branch, any folder with the
+// UID is the directory's folder, where storage keeps it; for a write to
+// another branch, only a folder that this repository manages is.
+func (s *SetResolver) readStoredFolder(ctx context.Context, f *dirFolder, dir string, root bool) error {
 	cfg := s.reader.Config()
 	client, _, err := s.clients.Folder(ctx)
 	if err != nil {
-		return false, "", fmt.Errorf("get folder client: %w", err)
+		return fmt.Errorf("get folder client: %w", err)
 	}
 
 	ctx, _, err = identity.WithProvisioningIdentity(ctx, cfg.Namespace)
 	if err != nil {
-		return false, "", err
+		return err
 	}
 
-	obj, err := client.Get(ctx, folderID, metav1.GetOptions{})
+	obj, err := client.Get(ctx, f.uid, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
-		return false, "", nil
+		return nil
 	}
 	if err != nil {
-		return false, "", fmt.Errorf("get folder %q: %w", folderID, err)
+		return fmt.Errorf("get folder %q: %w", f.uid, err)
 	}
 	meta, err := utils.MetaAccessor(obj)
 	if err != nil {
-		return false, "", fmt.Errorf("get folder metadata: %w", err)
+		return fmt.Errorf("get folder metadata: %w", err)
 	}
 	manager, _ := meta.GetManagerProperties()
 	source, _ := meta.GetSourceProperties()
-	managed := isManagedByRepository(manager, cfg.Name)
-	if parent == nil {
-		return managed && safepath.EnsureTrailingSlash(source.Path) == dir, manager.Identity, nil
+	f.manager = manager.Identity
+	f.atPath = isRepositoryFolderAt(manager, source, cfg.Name, dir)
+	switch {
+	case root:
+		f.hasFolder = f.atPath
+	case s.workingBranch:
+		// On another branch, a folder of another manager, or with no manager,
+		// is no folder.
+		f.hasFolder = isManagedByRepository(manager, cfg.Name)
+	default:
+		f.hasFolder = true
 	}
-	// On another branch, a folder of another manager, or with no manager, is
-	// no folder.
-	return managed || !s.workingBranch, manager.Identity, nil
+	return nil
 }
