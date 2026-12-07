@@ -63,8 +63,10 @@ export class ConditionalRenderingData extends SceneObjectBase<ConditionalRenderi
     const owner = this.parent?.parent;
     if (owner) {
       this._subs.add(
-        owner.subscribeToEvent(SceneObjectStateChangedEvent, () => {
-          if (this._getObjectDataProvider() !== this._dataProvider) {
+        owner.subscribeToEvent(SceneObjectStateChangedEvent, ({ payload: { changedObject, partialUpdate } }) => {
+          const mayChangeProvider =
+            changedObject === owner || (changedObject instanceof VizPanel && '$data' in partialUpdate);
+          if (mayChangeProvider && this._getObjectDataProvider() !== this._dataProvider) {
             this._bindDataProvider();
           }
         })
