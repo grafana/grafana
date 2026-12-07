@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -451,7 +452,7 @@ func TestHandlerResourceStorage(t *testing.T) {
 	require.Contains(t, res.Body.String(), errStubRoute.Error())
 }
 
-func TestHandlerRejectsCustomFieldSelectorsForTrashLists(t *testing.T) {
+func TestHandlerTrashListFieldSelectors(t *testing.T) {
 	plugin := testPlugin()
 	plugin.Manifests[0].Versions[0].Kinds[0].SelectableFields = []string{".spec.testField"}
 	client := &resourceClient{list: &resourcepb.ListResponse{
@@ -472,9 +473,27 @@ func TestHandlerRejectsCustomFieldSelectorsForTrashLists(t *testing.T) {
 	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
 	require.Contains(t, res.Body.String(), "hello")
 
-	for _, selector := range []string{"spec.testField%3Dother", ".spec.testField%3D"} {
-		res = get(t, handler, root+"?"+trash+"&fieldSelector="+selector)
+	for _, selector := range []string{"spec.testField=other", ".spec.testField="} {
+		res = get(t, handler, root+"?"+trash+"&fieldSelector="+url.QueryEscape(selector))
 		require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+	}
+
+	for _, tc := range []struct {
+		selector string
+		want     int
+	}{
+		{"metadata.name=example", 1},
+		{"metadata.name=other", 0},
+		{"metadata.name!=example", 0},
+		{"metadata.namespace=default", 1},
+		{"metadata.namespace!=default", 0},
+		{"metadata.name=example,metadata.namespace!=default", 0},
+	} {
+		t.Run(tc.selector, func(t *testing.T) {
+			var list metav1.PartialObjectMetadataList
+			getJSON(t, handler, root+"?"+trash+"&fieldSelector="+url.QueryEscape(tc.selector), &list)
+			require.Len(t, list.Items, tc.want)
+		})
 	}
 }
 

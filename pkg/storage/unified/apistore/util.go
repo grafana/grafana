@@ -79,10 +79,12 @@ func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions, fieldsAf
 
 				switch v {
 				case utils.LabelKeyGetTrash:
-					if err := validateTrashSelectors(vals[0], opts.Predicate.Field); err != nil {
+					trashPredicate, err := trashListPredicate(vals[0], predicate.Field)
+					if err != nil {
 						return nil, predicate, err
 					}
 					req.Source = resourcepb.ListRequest_TRASH
+					return req, trashPredicate, nil
 				case utils.LabelKeyGetHistory:
 					req.Source = resourcepb.ListRequest_HISTORY
 					if opts.Predicate.Field == nil || opts.Predicate.Field.Empty() {
@@ -122,18 +124,25 @@ func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions, fieldsAf
 	return req, predicate, nil
 }
 
-func validateTrashSelectors(value string, selector fields.Selector) error {
+func trashListPredicate(value string, selector fields.Selector) (storage.SelectionPredicate, error) {
 	if value != "true" {
-		return apierrors.NewBadRequest("expecting true for: " + utils.LabelKeyGetTrash)
+		return storage.Everything, apierrors.NewBadRequest("expecting true for: " + utils.LabelKeyGetTrash)
 	}
-	if selector != nil {
-		for _, requirement := range selector.Requirements() {
-			if !isMetadataField(requirement.Field) {
-				return apierrors.NewBadRequest("field selector " + requirement.Field + " is not supported for trash requests")
-			}
+	if selector == nil || selector.Empty() {
+		return storage.Everything, nil
+	}
+	for _, requirement := range selector.Requirements() {
+		if !isMetadataField(requirement.Field) {
+			return storage.Everything, apierrors.NewBadRequest("field selector " + requirement.Field + " is not supported for trash requests")
 		}
 	}
-	return nil
+
+	// The trash label selects the storage source. Match the fields against
+	// decoded objects, since the trash RPC does not accept field requirements.
+	predicate := storage.Everything
+	predicate.Field = selector
+	predicate.GetAttrs = storage.DefaultNamespaceScopedAttr
+	return predicate, nil
 }
 
 // storageFieldRequirements are the field comparisons the search index can answer.
