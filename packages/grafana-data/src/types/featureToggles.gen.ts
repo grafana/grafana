@@ -259,6 +259,11 @@ export interface FeatureToggles {
   */
   createAlertRuleFromPanel?: boolean;
   /**
+  * Enable Grafana to have a remote Alertmanager instance as the primary Alertmanager.
+  * @default false
+  */
+  alertmanagerRemotePrimary?: boolean;
+  /**
   * Change the way annotation permissions work by scoping them to folders and dashboards.
   * @default true
   */
