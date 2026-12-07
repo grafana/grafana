@@ -32,7 +32,7 @@ func setupTempFile(t *testing.T) (string, func()) {
 
 	// Create a temporary file
 	tmpFile := filepath.Join(tmpDir, "test.png")
-	err := os.WriteFile(tmpFile, []byte("test"), 0644)
+	err := os.WriteFile(tmpFile, []byte("test"), 0o644)
 	require.NoError(t, err)
 
 	// Return cleanup function

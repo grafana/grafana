@@ -38,7 +38,9 @@ func (b *APIBuilder) RegisterHTTPRoutes(rr routing.RouteRegister) {
 	rr.Group("/apis/features.grafana.app/v0alpha1/namespaces/:namespace/ofrep", routes)
 }
 
-// Setup is used by the standalone enterprise features.grafana.app APIServer
+// Setup is used by the standalone enterprise features.grafana.app APIServer.
+//
+// Deprecated: MTFF (features.grafana.app) will be removed, together with its standalone APIServer.
 func (b *APIBuilder) Setup(m *k8smux.PathRecorderMux) {
 	r := mux.NewRouter()
 	r.Methods(http.MethodPost).Path("/ofrep/v1/evaluate/flags").HandlerFunc(b.allFlagsHandler)

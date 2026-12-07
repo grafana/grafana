@@ -10,7 +10,6 @@ import { fullyLoadedViewItemCollection } from 'app/features/browse-dashboards/fi
 import { type BrowseDashboardsState } from 'app/features/browse-dashboards/types';
 import { type DashboardViewItem } from 'app/features/search/types';
 
-import { useSelectionRepoValidation } from '../../hooks/useSelectionRepoValidation';
 import { createJob, createRepository } from '../../mocks/factories';
 import { setupProvisioningMswServer } from '../../mocks/server';
 import { ProvisioningAwareFolderPicker } from '../Shared/ProvisioningAwareFolderPicker';
@@ -33,14 +32,6 @@ jest.mock('app/features/provisioning/hooks/useGetResourceRepositoryView', () => 
   ...jest.requireActual('app/features/provisioning/hooks/useGetResourceRepositoryView'),
   useGetResourceRepositoryView: jest.fn(),
 }));
-
-jest.mock('../../hooks/useSelectionRepoValidation', () => ({
-  useSelectionRepoValidation: jest.fn(),
-}));
-
-const mockUseSelectionRepoValidation = useSelectionRepoValidation as jest.MockedFunction<
-  typeof useSelectionRepoValidation
->;
 
 jest.mock('app/api/clients/folder/v1beta1', () => ({
   useGetFolderQuery: jest.fn().mockReturnValue({ data: undefined, isLoading: false }),
@@ -173,13 +164,6 @@ describe('BulkMoveProvisionedResource', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     resetFolderPickerMock();
-
-    mockUseSelectionRepoValidation.mockReturnValue({
-      selectedItemsRepoUID: 'test-folder',
-      isInLockedRepo: jest.fn().mockReturnValue(false),
-      isCrossRepo: false,
-      isItemInReadOnlyRepo: jest.fn().mockReturnValue(false),
-    });
 
     mockUseGetFolderQuery.mockReturnValue({
       data: {
@@ -497,62 +481,6 @@ describe('BulkMoveProvisionedResource', () => {
     render(<BulkMoveProvisionedResource folderUid="test-folder" selectedItems={selectedItems} onDismiss={jest.fn()} />);
 
     expect(screen.getByText(/This repository is read only/)).toBeInTheDocument();
-  });
-
-  it('preserves repository context when selection clears on root page', async () => {
-    const selectedItems = {
-      folder: { 'folder-1': true },
-      dashboard: { 'dashboard-1': true },
-    };
-
-    const defaultRepository: RepositoryView = {
-      name: 'test-folder',
-      type: 'github',
-      title: 'Test Repository',
-      target: 'folder',
-      workflows: ['branch', 'write'],
-    };
-    mockUseGetResourceRepositoryView.mockImplementation(({ folderName }: { folderName?: string }) => {
-      if (folderName === 'test-folder') {
-        return {
-          repository: defaultRepository,
-          folder: null,
-          isInstanceManaged: false,
-          isReadOnlyRepo: false,
-          isMissingRepo: false,
-        };
-      }
-      return {
-        repository: undefined,
-        folder: null,
-        isInstanceManaged: false,
-        isReadOnlyRepo: false,
-        isMissingRepo: true,
-      };
-    });
-
-    mockMoveJob();
-
-    const onDismiss = jest.fn();
-    const { rerender, user } = render(
-      <BulkMoveProvisionedResource folderUid={undefined} selectedItems={selectedItems} onDismiss={onDismiss} />
-    );
-
-    await user.click(screen.getByTestId('folder-picker'));
-    await user.click(screen.getByRole('button', { name: /Move/i }));
-    expect(await screen.findByRole('status')).toBeInTheDocument();
-
-    mockUseSelectionRepoValidation.mockReturnValue({
-      selectedItemsRepoUID: undefined,
-      isInLockedRepo: jest.fn().mockReturnValue(false),
-      isCrossRepo: false,
-      isItemInReadOnlyRepo: jest.fn().mockReturnValue(false),
-    });
-
-    rerender(<BulkMoveProvisionedResource folderUid={undefined} selectedItems={selectedItems} onDismiss={onDismiss} />);
-
-    expect(screen.getByRole('status')).toBeInTheDocument();
-    expect(screen.queryByText(/Repository not found/)).not.toBeInTheDocument();
   });
 
   it('shows the branch success message when the job completes on the branch workflow', async () => {

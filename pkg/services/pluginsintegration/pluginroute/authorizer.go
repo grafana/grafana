@@ -105,7 +105,7 @@ func (b *manifestBuilder) GetAuthorizer() authorizer.Authorizer {
 				}
 			}
 
-			if !serviceTokenGrants(requester, attr) {
+			if !b.serviceTokenGrants(requester, attr) {
 				decision, reason, err := b.accessChecker(ctx, requester, b.pluginID)
 				if decision != authorizer.DecisionAllow {
 					return decision, reason, err
@@ -117,15 +117,24 @@ func (b *manifestBuilder) GetAuthorizer() authorizer.Authorizer {
 }
 
 // serviceTokenGrants reports whether requester is an access policy whose token
-// permissions grant the request. That stands in for app access, which an
-// access policy can only hold for every app plugin at once. authorizeKind then
-// holds it to the same permissions.
-func serviceTokenGrants(requester identity.Requester, attr authorizer.Attributes) bool {
+// permissions, or ownership of the group, grant the request. That stands in
+// for app access, which an access policy can only hold for every app plugin at
+// once. authorizeKind then holds it to the same rule.
+func (b *manifestBuilder) serviceTokenGrants(requester identity.Requester, attr authorizer.Attributes) bool {
 	if !authlib.IsIdentityType(requester.GetIdentityType(), authlib.TypeAccessPolicy) {
 		return false
 	}
-	decision, _, _ := authorizeTokenPermissions(requester, attr)
+	decision, _, _ := b.authorizeAccessPolicy(requester, attr)
 	return decision == authorizer.DecisionAllow
+}
+
+// authorizeAccessPolicy allows the group's owner everything and holds any
+// other access policy to its token's permissions.
+func (b *manifestBuilder) authorizeAccessPolicy(requester identity.Requester, attr authorizer.Attributes) (authorizer.Decision, string, error) {
+	if b.opts.OwnedBy != nil && b.opts.OwnedBy(requester) {
+		return authorizer.DecisionAllow, "", nil
+	}
+	return authorizeTokenPermissions(requester, attr)
 }
 
 // authorizeKind applies to a manifest kind the rules apiextensions applies to a
@@ -161,7 +170,7 @@ func (b *manifestBuilder) authorizeKind(ctx context.Context, requester identity.
 	// Storage cannot decide for an access policy,
 	// so we make the decision here.
 	if isAccessPolicy {
-		return authorizeTokenPermissions(requester, attr)
+		return b.authorizeAccessPolicy(requester, attr)
 	}
 
 	if !policy.clusterScoped {

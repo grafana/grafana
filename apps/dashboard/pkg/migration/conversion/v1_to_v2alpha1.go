@@ -985,6 +985,14 @@ func transformVariableSortToEnum(sort interface{}) dashv2alpha1.DashboardVariabl
 			return dashv2alpha1.DashboardVariableSortNumericalAsc
 		case 4:
 			return dashv2alpha1.DashboardVariableSortNumericalDesc
+		case 5:
+			return dashv2alpha1.DashboardVariableSortAlphabeticalCaseInsensitiveAsc
+		case 6:
+			return dashv2alpha1.DashboardVariableSortAlphabeticalCaseInsensitiveDesc
+		case 7:
+			return dashv2alpha1.DashboardVariableSortNaturalAsc
+		case 8:
+			return dashv2alpha1.DashboardVariableSortNaturalDesc
 		default:
 			return dashv2alpha1.DashboardVariableSortDisabled
 		}
@@ -2706,10 +2714,26 @@ func buildFieldColor(colorMap map[string]interface{}) *dashv2alpha1.DashboardFie
 		fieldColor.FixedColor = &fixedColor
 	}
 
+	// gradientColorTo (optional)
+	if gradientColorTo, ok := colorMap["gradientColorTo"].(string); ok {
+		fieldColor.GradientColorTo = &gradientColorTo
+	}
+
 	// seriesBy (optional)
 	if seriesBy, ok := colorMap["seriesBy"].(string); ok {
 		sb := dashv2alpha1.DashboardFieldColorSeriesByMode(seriesBy)
 		fieldColor.SeriesBy = &sb
+	}
+
+	// reverse (optional)
+	if reverse, ok := colorMap["reverse"].(bool); ok {
+		fieldColor.Reverse = &reverse
+	}
+
+	// assignment (optional)
+	if assignment, ok := colorMap["assignment"].(string); ok {
+		a := dashv2alpha1.DashboardFieldColorAssignment(assignment)
+		fieldColor.Assignment = &a
 	}
 
 	return &fieldColor
