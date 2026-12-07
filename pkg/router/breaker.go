@@ -169,8 +169,6 @@ func newGroupBreaker(group string) *groupBreaker {
 	return newObservedGroupBreaker(group, nil)
 }
 
-// newObservedGroupBreaker is newGroupBreaker, calling onChange with the group
-// and its new state on every transition.
 // A group's breaker opens after breakerOpenAfter consecutive failures and
 // lets a trial request through after breakerOpenFor. These are gobreaker's
 // defaults, set explicitly so the status page reports what is in force.
@@ -207,6 +205,8 @@ func (v *breakerView) RetryAt() (time.Time, bool) {
 	return time.Unix(0, v.openedAt.Load()).Add(breakerOpenFor).UTC(), true
 }
 
+// newObservedGroupBreaker is newGroupBreaker, calling onChange with the group
+// and its new state on every transition.
 func newObservedGroupBreaker(group string, onChange func(group string, to gobreaker.State)) *groupBreaker {
 	settings := gobreaker.Settings{
 		Name:    group,
