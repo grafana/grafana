@@ -64,6 +64,8 @@ jest.mock('@grafana/assistant', () => ({
   })),
   createAssistantContextItem: jest.fn((type: string, data: object) => ({ type, ...data })),
   isAssistantAvailable: jest.fn(() => of(true)),
+  isStartFromAvailable: jest.fn(() => false),
+  openAssistant: jest.fn(),
 }));
 
 describe('TemplateDashboardModal', () => {

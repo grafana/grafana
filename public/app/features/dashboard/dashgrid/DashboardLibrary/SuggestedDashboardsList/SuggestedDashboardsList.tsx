@@ -3,6 +3,7 @@ import { useBooleanFlagValue } from '@openfeature/react-sdk';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAsyncFn, useDebounce } from 'react-use';
 
+import { type OpenAssistantProps } from '@grafana/assistant';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config, isFetchError, locationService, getDataSourceInstanceSettings } from '@grafana/runtime';
@@ -20,6 +21,7 @@ import { CONTENT_KINDS, CREATION_ORIGINS, DISCOVERY_METHODS, PAGE_SIZE } from '.
 import { DashboardLibraryInteractions, SuggestedDashboardInteractions } from '../interactions';
 import { type GnetDashboard } from '../types';
 import { onUseCommunityDashboard, interpolateDashboardForCompatibilityCheck } from '../utils/communityDashboardHelpers';
+import { openTemplateForAssistant } from '../utils/openTemplateForAssistant';
 import { getPageSlice } from '../utils/suggestedDashboardHelpers';
 
 import { DashboardResultsGrid } from './DashboardResultsGrid';
@@ -308,8 +310,19 @@ export const SuggestedDashboardsList = ({
     eventLocation,
   ]);
 
-  // Provisioned dashboard click handler
-  const onClickProvisionedDashboard = (dashboard: PluginDashboard, customizeWithAssistant?: boolean) => {
+  // The modal stays up until the Assistant has the dashboard, so loading it shows on the card or the mapping form.
+  const openForAssistant = async (templateUrl: string, request: OpenAssistantProps) => {
+    await openTemplateForAssistant(templateUrl, request);
+    onDismiss();
+  };
+
+  // Provisioned dashboard click handler. With `request` (Customize with Assistant), the Assistant opens on the
+  // dashboard: from its draft where it can, so the template page never shows.
+  const onClickProvisionedDashboard = (
+    dashboard: PluginDashboard,
+    customizeWithAssistant?: boolean,
+    request?: OpenAssistantProps
+  ): Promise<void> | void => {
     SuggestedDashboardInteractions.itemClicked({
       contentKind: CONTENT_KINDS.DATASOURCE_DASHBOARD,
       datasourceTypes: [dashboard.pluginId],
@@ -339,12 +352,16 @@ export const SuggestedDashboardsList = ({
     }
 
     const templateUrl = `${DASHBOARD_LIBRARY_ROUTES.Template}?${params.toString()}`;
+    if (request) {
+      return openForAssistant(templateUrl, request);
+    }
     locationService.push(templateUrl);
   };
 
-  // Community dashboard click handler
+  // Community dashboard click handler. With `request` (Customize with Assistant), the Assistant opens once the
+  // dashboard is fetched and its data sources mapped: from its draft where it can, so the template page never shows.
   const [{ error: isPreviewDashboardError }, onClickCommunityDashboard] = useAsyncFn(
-    async (dashboard: GnetDashboard, customizeWithAssistant?: boolean) => {
+    async (dashboard: GnetDashboard, customizeWithAssistant?: boolean, request?: OpenAssistantProps) => {
       SuggestedDashboardInteractions.itemClicked({
         contentKind: CONTENT_KINDS.COMMUNITY_DASHBOARD,
         datasourceTypes: [datasourceType],
@@ -363,9 +380,10 @@ export const SuggestedDashboardsList = ({
         eventLocation,
         onShowMapping,
         assistantSource: customizeWithAssistant ? 'assistant_button' : undefined,
+        openTemplate: request ? (templateUrl) => openForAssistant(templateUrl, request) : undefined,
       });
     },
-    [datasourceType, datasourceUid, debouncedSearchQuery, onShowMapping, sourceEntryPoint, eventLocation]
+    [datasourceType, datasourceUid, debouncedSearchQuery, onShowMapping, sourceEntryPoint, eventLocation, onDismiss]
   );
 
   // Compatibility check handler
@@ -512,6 +530,10 @@ export const SuggestedDashboardsList = ({
             showAssistantButton={isSuggestedDashboardsAssistantButtonEnabled}
             onClickProvisionedDashboard={onClickProvisionedDashboard}
             onClickCommunityDashboard={onClickCommunityDashboard}
+            onCustomizeProvisionedDashboard={(dashboard, request) =>
+              onClickProvisionedDashboard(dashboard, true, request)
+            }
+            onCustomizeCommunityDashboard={(dashboard, request) => onClickCommunityDashboard(dashboard, true, request)}
             onCheckCompatibility={onCheckCompatibility}
           />
         )}

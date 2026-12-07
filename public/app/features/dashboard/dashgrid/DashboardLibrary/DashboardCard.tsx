@@ -5,7 +5,7 @@ import { useOverlay } from '@react-aria/overlays';
 import { useRef, useState } from 'react';
 import Skeleton from 'react-loading-skeleton';
 
-import { createAssistantContextItem, useAssistant } from '@grafana/assistant';
+import { createAssistantContextItem, type OpenAssistantProps, useAssistant } from '@grafana/assistant';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
@@ -68,6 +68,12 @@ interface BaseProps {
   onCompatibilityCheck?: () => void;
   /** Whether to show the "Customize with assistant" button (caller must check relevant feature flags) */
   showAssistantButton?: boolean;
+  /**
+   * Takes over "Customize with assistant": the card hands over what the Assistant opens with, instead of opening it
+   * and then the dashboard (`onClick(true)`), and closes once a returned promise settles, showing the button busy
+   * until then.
+   */
+  onCustomizeWithAssistant?: (request: OpenAssistantProps) => void | Promise<void>;
   onEdit?: () => void;
   /**
    * Handler called when the user confirms deleting the template.
@@ -111,6 +117,7 @@ function DashboardCardComponent({
   compatibilityState,
   onCompatibilityCheck,
   showAssistantButton,
+  onCustomizeWithAssistant,
   onEdit,
   onDelete,
   tags,
@@ -124,6 +131,7 @@ function DashboardCardComponent({
   const isCustomTemplate = kind === 'custom_dashboard_template';
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isOpeningAssistant, setIsOpeningAssistant] = useState(false);
 
   const onConfirmDelete = async () => {
     if (!onDelete) {
@@ -154,8 +162,8 @@ function DashboardCardComponent({
   const assistantKind: 'template_dashboard' | 'suggested_dashboard' | null =
     kind === 'custom_dashboard_template' ? null : kind;
 
-  const onUseAssistantClick = () => {
-    if (!assistantAvailable || !assistantDashboard || !assistantKind) {
+  const onUseAssistantClick = async () => {
+    if (!assistantAvailable || !assistantDashboard || !assistantKind || isOpeningAssistant) {
       return;
     }
     const templateContext = createAssistantContextItem('structured', {
@@ -163,13 +171,25 @@ function DashboardCardComponent({
       title: buildTemplateContextTitle(assistantDashboard, assistantKind),
       data: buildTemplateContextData(assistantDashboard, assistantKind),
     });
-    openAssistant?.({
+    const request: OpenAssistantProps = {
       origin: 'dashboard-library/use-dashboard',
       mode: 'dashboarding',
       prompt: buildAssistantPrompt(assistantKind),
       context: [templateContext],
       autoSend: true,
-    });
+    };
+    if (onCustomizeWithAssistant) {
+      // Loading the template can take seconds; the card stays up, busy, until the Assistant has it.
+      setIsOpeningAssistant(true);
+      try {
+        await onCustomizeWithAssistant(request);
+      } finally {
+        setIsOpeningAssistant(false);
+        onClose?.();
+      }
+      return;
+    }
+    openAssistant?.(request);
     // these both close the modal and redirect the user to the template dashboard url
     onClose?.();
     onClick?.(true);
@@ -298,11 +318,12 @@ function DashboardCardComponent({
           </div>
         )}
         {!onSelect && (
-          <div className={styles.thumbnailOverlay}>
+          <div className={cx(styles.thumbnailOverlay, isOpeningAssistant && styles.thumbnailOverlayShown)}>
             <Button
               variant="secondary"
               className={styles.overlayButton}
               onClick={() => onClick()}
+              disabled={isOpeningAssistant}
               aria-label={
                 kind === 'template_dashboard'
                   ? t('dashboard-library.card.view-template-button-label', 'View template: {{title}}', { title })
@@ -324,7 +345,8 @@ function DashboardCardComponent({
                 variant="secondary"
                 className={styles.overlayButton}
                 onClick={onUseAssistantClick}
-                icon="ai-sparkle"
+                icon={isOpeningAssistant ? 'spinner' : 'ai-sparkle'}
+                disabled={isOpeningAssistant}
                 aria-label={t(
                   'dashboard-library.card.customize-with-assistant-button-label',
                   'Customize with Assistant: {{title}}',
@@ -608,6 +630,9 @@ function getStyles(theme: GrafanaTheme2) {
       },
     }),
     thumbnailOverlay,
+    thumbnailOverlayShown: css({
+      opacity: 1,
+    }),
     // Quieter than the template modal's cards: the picker sits inside a bordered panel. Hover only tints the
     // background, like the viz picker's items, so a picked card keeps its accent border under the pointer.
     selectableCard: css({

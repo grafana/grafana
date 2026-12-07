@@ -40,7 +40,7 @@ export interface MappingContext {
   unmappedDsInputs: DataSourceInput[];
   constantInputs: DashboardInput[];
   existingMappings: InputMapping[];
-  onInterpolateAndNavigate: (mappings: InputMapping[]) => void;
+  onInterpolateAndNavigate: (mappings: InputMapping[]) => void | Promise<void>;
   // Tracking context for analytics
   contentKind: ContentKind;
 }
@@ -132,9 +132,7 @@ export const SuggestedDashboardsModal = ({
             constantInputs={mappingContext.constantInputs}
             existingMappings={mappingContext.existingMappings}
             onBack={handleBackToDashboards}
-            onPreview={(allMappings) => {
-              mappingContext.onInterpolateAndNavigate(allMappings);
-            }}
+            onPreview={(allMappings) => mappingContext.onInterpolateAndNavigate(allMappings)}
             dashboardName={mappingContext.dashboardName}
             libraryItemId={String(mappingContext.dashboardJson.gnetId || '')}
             contentKind={mappingContext.contentKind}
