@@ -1,3 +1,4 @@
+import { css } from '@emotion/css';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -6,9 +7,34 @@ import { Button } from '../Button/Button';
 import { Alert } from './Alert';
 
 describe('Alert', () => {
+  describe('spacing', () => {
+    it('puts 16px below the alert and none above it by default', () => {
+      render(<Alert title="Quota exceeded" />);
+      expect(screen.getByRole('alert')).toHaveStyle({ marginBottom: '16px', marginTop: '0px' });
+    });
+
+    it('takes bottomSpacing and topSpacing in theme spacing units', () => {
+      render(<Alert title="Quota exceeded" bottomSpacing={0} topSpacing={3} />);
+      expect(screen.getByRole('alert')).toHaveStyle({ marginBottom: '0px', marginTop: '24px' });
+    });
+
+    // The spacing and className are on the same element, as on main, so a className can override the spacing.
+    it('lets a className override the default spacing', () => {
+      render(<Alert title="Quota exceeded" className={css({ marginBottom: 0 })} />);
+      expect(screen.getByRole('alert')).toHaveStyle({ marginBottom: '0px' });
+    });
+  });
+
   it('sets the accessible label correctly based on the title if there is no aria-label set', () => {
     render(<Alert title="Uh oh spagghettios!" />);
     expect(screen.getByRole('alert', { name: 'Uh oh spagghettios!' })).toBeInTheDocument();
+  });
+
+  // The check is the @ts-expect-error, which fails type checking if Alert's title becomes optional like Banner's.
+  it('requires a title, unlike Banner', () => {
+    // @ts-expect-error Alert keeps the required title of its original API.
+    render(<Alert>Content only</Alert>);
+    expect(screen.getByRole('alert')).toHaveTextContent('Content only');
   });
 
   it('prefers the aria-label attribute over the title if it is set', () => {

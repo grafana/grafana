@@ -34,9 +34,7 @@ func newStructuralSchema(kindSchema spec.Schema, defs map[string]common.OpenAPID
 	// Refs are expanded because a structural schema cannot carry one; the
 	// validator resolves them the same way, from the same trimmed root.
 	expanded := expandSchemaRefs(schemaRoot(kindSchema), defs, map[string]bool{})
-	// A ref beside a description or default is written as an allOf around it,
-	// which leaves the referenced type inside a junction once expanded.
-	liftAllOf(&expanded)
+	normalizeStructuralSchema(&expanded)
 
 	// Routed through JSON because the two schema types describe the same
 	// document and nothing converts between them directly.
@@ -81,16 +79,16 @@ func (s *Store) pruneAndDefault(u *unstructured.Unstructured) {
 	structuraldefaulting.Default(u.Object, s.structural)
 }
 
-// liftAllOf moves what a structural schema forbids inside allOf -- types,
+// normalizeStructuralSchema moves what a structural schema forbids inside allOf -- types,
 // properties, descriptions, defaults and the rest -- out of each branch and into
 // the schema that holds it, the way a CRD author would write the same schema.
 // What only validates values, such as required, enum, oneOf and not, stays in
 // the branch, so the schema accepts the same objects. A branch that disagrees
 // with its parent keeps what conflicts and the schema stays unstructural.
-func liftAllOf(s *spec.Schema) {
+func normalizeStructuralSchema(s *spec.Schema) {
 	branches := s.AllOf[:0]
 	for _, branch := range s.AllOf {
-		liftAllOf(&branch)
+		normalizeStructuralSchema(&branch)
 		mergeStructure(s, &branch)
 		if !isEmptySchema(branch) {
 			branches = append(branches, branch)
@@ -102,14 +100,19 @@ func liftAllOf(s *spec.Schema) {
 	}
 
 	for k, v := range s.Properties {
-		liftAllOf(&v)
+		normalizeStructuralSchema(&v)
 		s.Properties[k] = v
 	}
-	if s.AdditionalProperties != nil && s.AdditionalProperties.Schema != nil {
-		liftAllOf(s.AdditionalProperties.Schema)
+	if ap := s.AdditionalProperties; ap != nil {
+		// An allOf branch may have supplied the preservation marker.
+		if hasOpenMapValues(*s) {
+			s.AdditionalProperties = nil
+		} else if ap.Schema != nil {
+			normalizeStructuralSchema(ap.Schema)
+		}
 	}
 	if s.Items != nil && s.Items.Schema != nil {
-		liftAllOf(s.Items.Schema)
+		normalizeStructuralSchema(s.Items.Schema)
 	}
 }
 

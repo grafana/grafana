@@ -30,6 +30,8 @@ Git Sync functionalities are constantly evolving. [Contact Grafana](https://graf
 
 Using provisioning, you can choose to store your dashboard JSON files in either Git repositories using Git Sync or a local path, and manage them through the Grafana interface. Dashboards and folders synchronized using Git Sync or a local path are referred to as _provisioned_ resources. **Git Sync is the recommended method for provisioning your dashboards**.
 
+Because Git Sync keeps these resources in sync with the repository after it creates them, they're also _managed_ by Git Sync. To learn how provisioned and managed resources differ, refer to [Provisioned and managed resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/#provisioned-and-managed-resources).
+
 ## Manage dashboards provisioned with Git Sync
 
 Using Git Sync, you can manage your dashboards in the UI and synchronize them with your configured Git repository. If you push a change in the repository, those changes are mirrored in your Grafana instance.

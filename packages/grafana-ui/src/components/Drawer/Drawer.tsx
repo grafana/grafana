@@ -95,7 +95,10 @@ export function Drawer({
   const dragStyles = useStyles2(getDragStyles);
   const titleId = useId();
 
-  const { context, refs } = useFloating({
+  const {
+    context,
+    refs: { setFloating },
+  } = useFloating({
     open: true,
     onOpenChange: (open) => {
       if (!open) {
@@ -146,7 +149,7 @@ export function Drawer({
       autoFocus={false}
     >
       <FloatingFocusManager context={context} modal getInsideElements={getDrawerInsideElements}>
-        <div className={styles.container} ref={refs.setFloating}>
+        <div className={styles.container} ref={setFloating}>
           {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
           <div
             className={cx(dragStyles.dragHandleVertical, styles.resizer)}

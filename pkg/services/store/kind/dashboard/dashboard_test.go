@@ -116,7 +116,7 @@ func TestReadDashboard(t *testing.T) {
 		}
 
 		if update {
-			_ = os.WriteFile(savedPath, out, 0600)
+			_ = os.WriteFile(savedPath, out, 0o600)
 		}
 	}
 }

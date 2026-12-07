@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -168,6 +169,10 @@ func (f *fakeVectorBackend) SetLatestRV(context.Context, int64) error   { return
 func (f *fakeVectorBackend) TryAcquireReconcilerLock(context.Context) (func(), bool, error) {
 	return func() {}, true, nil
 }
+func (f *fakeVectorBackend) BackfillContentVersion(context.Context, string, string) (int, error) {
+	return 0, nil
+}
+
 func (f *fakeVectorBackend) ListIncompleteBackfillJobs(context.Context, string) ([]vector.BackfillJob, error) {
 	return nil, nil
 }
@@ -392,6 +397,28 @@ func TestVectorSearch_EmbedderErrorReturnsInternal(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.Equal(t, codes.Internal, status.Code(err))
+}
+
+func TestVectorSearch_RetryableEmbedderErrorIsRetryable(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		err       *embedder.RetryableError
+		wantCode  codes.Code
+		wantDelay time.Duration
+	}{
+		{name: "throttled", err: &embedder.RetryableError{Err: errors.New("throttled"), RetryAfter: 30 * time.Second, Throttled: true}, wantCode: codes.ResourceExhausted, wantDelay: 30 * time.Second},
+		{name: "transient", err: &embedder.RetryableError{Err: errors.New("provider unavailable")}, wantCode: codes.Unavailable},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			emb := newTestEmbedder(&fakeTextEmbedder{dim: 4, wantErr: fmt.Errorf("bedrock: invoke: %w", tt.err)})
+			s := newTestSearchServer(emb, &fakeVectorBackend{})
+			_, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{Key: validKey(), Query: "q"})
+			st := status.Convert(err)
+			assert.Equal(t, tt.wantCode, st.Code())
+			assert.Equal(t, "embed query", st.Message())
+			assertRetryDelay(t, st, tt.wantDelay)
+		})
+	}
 }
 
 func TestVectorSearch_BackendErrorReturnsInternal(t *testing.T) {
