@@ -150,18 +150,9 @@ function datasourceEndpointUrl(endpoint: 'resources' | 'health', settings: DataS
     : `/api/datasources/uid/${settings.uid}/${endpoint}`;
 }
 
-/**
- * Health check URL for the datasource `uid`, on the route the datasource API rollout selects. Needs only the uid, so
- * callers do not have to load the plugin. The settings lookup can make a network request and falls back to the
- * legacy route when settings are unavailable.
- *
- * @alpha
- */
-export async function getDatasourceHealthUrl(uid: string): Promise<string> {
-  const settings = await getDataSourceInstanceSettings(uid).catch(() => undefined);
-  return settings
-    ? datasourceEndpointUrl('health', settings)
-    : `/api/datasources/uid/${encodeURIComponent(uid)}/health`;
+/** Health check URL for resolved datasource settings, using the route selected by the rollout flag. */
+export function getDataSourceHealthUrl(settings: DataSourceInstanceSettings): string {
+  return datasourceEndpointUrl('health', settings);
 }
 
 interface PreparedQuery {
@@ -470,7 +461,7 @@ class DataSourceWithBackend<
    * Run the datasource healthcheck
    */
   async callHealthCheck(): Promise<HealthCheckResult> {
-    const healthCheckURL = datasourceEndpointUrl('health', this.datasourceInstanceSettings);
+    const healthCheckURL = getDataSourceHealthUrl(this.datasourceInstanceSettings);
 
     return lastValueFrom(
       getBackendSrv().fetch<DatasourcesV0HealthCheckResult>({

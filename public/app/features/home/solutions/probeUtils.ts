@@ -8,10 +8,10 @@ import {
   getBackendSrv,
   getDataSourceInstance,
   getDataSourceInstanceList,
-  getDatasourceHealthUrl,
+  getDataSourceInstanceSettings,
   getDefaultDataSourceInstanceListItem,
 } from '@grafana/runtime';
-import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { FlagKeys, getDataSourceHealthUrl, getFeatureFlagClient } from '@grafana/runtime/internal';
 
 /**
  * A lazily-started, shared solution fact derived from the solution's datasource: the first read
@@ -232,12 +232,15 @@ export function isDatasourceHealthy(uid: string): Promise<boolean> {
   if (!cache) {
     cache = createTtlCachedPromise(
       () =>
-        // The URL lookup can fetch datasource settings, so it shares the health check's cutoff.
         withDeadline(HEALTH_CHECK_TIMEOUT_MS, undefined, async (signal) => {
-          const url = await getDatasourceHealthUrl(uid);
-          if (signal.aborted) {
+          const settings = await getDataSourceInstanceSettings({ uid }).catch(() => undefined);
+          // Settings lookup can resolve aliases and template variables. The probe targets the candidate's UID.
+          if (signal.aborted || (settings && (settings.uid !== uid || settings.rawRef))) {
             return false;
           }
+          const url = settings
+            ? getDataSourceHealthUrl(settings)
+            : `/api/datasources/uid/${encodeURIComponent(uid)}/health`;
           const result = await getBackendSrv().get<{ status?: string }>(url, undefined, undefined, {
             showErrorAlert: false,
             abortSignal: signal,

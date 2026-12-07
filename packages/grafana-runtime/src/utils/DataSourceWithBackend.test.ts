@@ -19,7 +19,7 @@ import { type BackendSrv, type BackendSrvRequest, type FetchResponse } from '../
 
 import {
   DataSourceWithBackend,
-  getDatasourceHealthUrl,
+  getDataSourceHealthUrl,
   type HealthCheckResult,
   HealthStatus,
   standardStreamOptionsProvider,
@@ -1117,7 +1117,7 @@ function createMockDatasource(settingsOverrides: Partial<DataSourceInstanceSetti
   return { ds, mock: mockDatasourceRequest.mock };
 }
 
-describe('getDatasourceHealthUrl', () => {
+describe('getDataSourceHealthUrl', () => {
   const settings = {
     uid: 'abc',
     type: 'alias',
@@ -1131,47 +1131,28 @@ describe('getDatasourceHealthUrl', () => {
     );
   }
 
-  beforeEach(() => {
-    mockGetDataSourceInstanceSettings.mockReset().mockResolvedValue(settings);
-  });
-
   afterEach(() => {
     mockGetObjectValue.mockReturnValue({ types: ['prometheus'] });
-    mockGetDataSourceInstanceSettings.mockReset().mockImplementation(defaultInstanceSettings);
   });
 
-  test('uses the legacy URL when the plugin is not in the health list', async () => {
+  test('uses the legacy URL when the plugin is not in the health list', () => {
     allowHealth([]);
 
-    await expect(getDatasourceHealthUrl('abc')).resolves.toBe('/api/datasources/uid/abc/health');
-    expect(mockGetDataSourceInstanceSettings).toHaveBeenCalledWith('abc');
+    expect(getDataSourceHealthUrl(settings)).toBe('/api/datasources/uid/abc/health');
   });
 
-  test('uses the datasource API server URL, by plugin id, when the plugin is in the health list', async () => {
+  test('uses the datasource API server URL, by plugin id, when the plugin is in the health list', () => {
     allowHealth(['canonical-id']);
 
-    await expect(getDatasourceHealthUrl('abc')).resolves.toBe(
+    expect(getDataSourceHealthUrl(settings)).toBe(
       `/apis/canonical-id.datasource.grafana.app/v0alpha1/namespaces/${config.namespace}/datasources/abc/health`
     );
   });
 
-  test('keeps OAuth pass-through datasources on the legacy URL', async () => {
+  test('keeps OAuth pass-through datasources on the legacy URL', () => {
     allowHealth(['canonical-id']);
-    mockGetDataSourceInstanceSettings.mockResolvedValue({
-      ...settings,
-      jsonData: { oauthPassThru: true },
-    } as DataSourceInstanceSettings);
+    const jsonData = { ...settings.jsonData, oauthPassThru: true };
 
-    await expect(getDatasourceHealthUrl('abc')).resolves.toBe('/api/datasources/uid/abc/health');
-  });
-
-  test.each([
-    ['fails', () => mockGetDataSourceInstanceSettings.mockRejectedValue(new Error('unavailable'))],
-    ['finds nothing', () => mockGetDataSourceInstanceSettings.mockResolvedValue(undefined)],
-  ])('falls back to the legacy URL when the settings lookup %s', async (_, arrange) => {
-    allowHealth(['canonical-id']);
-    arrange();
-
-    await expect(getDatasourceHealthUrl('a/b')).resolves.toBe('/api/datasources/uid/a%2Fb/health');
+    expect(getDataSourceHealthUrl({ ...settings, jsonData })).toBe('/api/datasources/uid/abc/health');
   });
 });

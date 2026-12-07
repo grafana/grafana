@@ -1,16 +1,16 @@
 import { lastValueFrom, Observable, of } from 'rxjs';
 
-import { type DataSourceInstanceListItem } from '@grafana/data';
+import { type DataSourceInstanceListItem, type DataSourceInstanceSettings } from '@grafana/data';
 import {
   type BackendSrv,
   type DataSourceWithBackend,
   getBackendSrv,
   getDataSourceInstance,
   getDataSourceInstanceList,
-  getDatasourceHealthUrl,
+  getDataSourceInstanceSettings,
   getDefaultDataSourceInstanceListItem,
 } from '@grafana/runtime';
-import { FlagKeys } from '@grafana/runtime/internal';
+import { FlagKeys, setDataSourceInstanceSettings } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import {
@@ -29,14 +29,19 @@ import {
 import { detectSignal, SIGNAL_BUDGET_MS } from './solutionState';
 import { backendInstance, deferred } from './test-utils';
 
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  getBackendSrv: jest.fn(),
-  getDataSourceInstance: jest.fn(),
-  getDataSourceInstanceList: jest.fn(),
-  getDatasourceHealthUrl: jest.fn(),
-  getDefaultDataSourceInstanceListItem: jest.fn(),
-}));
+jest.mock('@grafana/runtime', () => {
+  const runtime = jest.requireActual<{ getDataSourceInstanceSettings: typeof getDataSourceInstanceSettings }>(
+    '@grafana/runtime'
+  );
+  return {
+    ...runtime,
+    getBackendSrv: jest.fn(),
+    getDataSourceInstance: jest.fn(),
+    getDataSourceInstanceList: jest.fn(),
+    getDataSourceInstanceSettings: jest.fn(runtime.getDataSourceInstanceSettings),
+    getDefaultDataSourceInstanceListItem: jest.fn(),
+  };
+});
 const getDataSourceInstanceListMock = jest.mocked(getDataSourceInstanceList);
 const healthGetMock = jest.fn();
 
@@ -327,14 +332,22 @@ describe('listProbeCandidates', () => {
 });
 
 describe('isDatasourceHealthy', () => {
+  const settings: DataSourceInstanceSettings = {
+    ...listItem({ name: 'Loki', uid: 'rolled-out' }),
+    access: 'proxy',
+    readOnly: false,
+    jsonData: {},
+  };
+
   beforeEach(() => {
     resetProbeHealth();
     healthGetMock.mockReset();
     jest.mocked(getBackendSrv).mockReturnValue({ get: healthGetMock } as unknown as BackendSrv);
-    jest
-      .mocked(getDatasourceHealthUrl)
-      .mockReset()
-      .mockImplementation(async (uid) => `/api/datasources/uid/${uid}/health`);
+  });
+
+  afterEach(() => {
+    setDataSourceInstanceSettings({});
+    setTestFlags({});
   });
 
   it('reports a datasource whose health check answers OK as healthy', async () => {
@@ -348,13 +361,13 @@ describe('isDatasourceHealthy', () => {
   });
 
   it('checks health on the route the datasource API rollout selects for the datasource', async () => {
-    jest.mocked(getDatasourceHealthUrl).mockResolvedValue('/apis/loki.datasource.grafana.app/rolled-out/health');
+    setDataSourceInstanceSettings({ Loki: settings });
+    setTestFlags({ 'datasources.apiserver.fe-allowed-types': { health: ['loki'] } });
     healthGetMock.mockResolvedValue({ status: 'OK' });
 
     await expect(isDatasourceHealthy('rolled-out')).resolves.toBe(true);
-    expect(getDatasourceHealthUrl).toHaveBeenCalledWith('rolled-out');
     expect(healthGetMock).toHaveBeenCalledWith(
-      '/apis/loki.datasource.grafana.app/rolled-out/health',
+      '/apis/loki.datasource.grafana.app/v0alpha1/namespaces/default/datasources/rolled-out/health',
       undefined,
       undefined,
       {
@@ -362,6 +375,30 @@ describe('isDatasourceHealthy', () => {
         abortSignal: expect.any(AbortSignal),
       }
     );
+  });
+
+  it('uses the candidate UID in the legacy URL when the settings lookup fails', async () => {
+    jest.mocked(getDataSourceInstanceSettings).mockRejectedValueOnce(new Error('unavailable'));
+    healthGetMock.mockResolvedValue({ status: 'OK' });
+
+    await expect(isDatasourceHealthy('a/b')).resolves.toBe(true);
+    expect(healthGetMock).toHaveBeenCalledWith('/api/datasources/uid/a%2Fb/health', undefined, undefined, {
+      showErrorAlert: false,
+      abortSignal: expect.any(AbortSignal),
+    });
+  });
+
+  it('does not use a template variable as the resolved datasource UID', async () => {
+    jest.mocked(getDataSourceInstanceSettings).mockResolvedValueOnce({
+      ...settings,
+      uid: '${ds}',
+      rawRef: { uid: 'rolled-out', type: 'loki' },
+    });
+    setTestFlags({ 'datasources.apiserver.fe-allowed-types': { health: ['loki'] } });
+    healthGetMock.mockResolvedValue({ status: 'OK' });
+
+    await expect(isDatasourceHealthy('${ds}')).resolves.toBe(false);
+    expect(healthGetMock).not.toHaveBeenCalled();
   });
 
   it('reports a non-OK status as unhealthy', async () => {
@@ -391,18 +428,18 @@ describe('isDatasourceHealthy', () => {
     }
   });
 
-  it('does not send a health request when the URL lookup finishes after the cutoff', async () => {
+  it('does not send a health request when the settings lookup finishes after the cutoff', async () => {
     jest.useFakeTimers();
     try {
-      const lookup = deferred<string>();
-      jest.mocked(getDatasourceHealthUrl).mockReturnValueOnce(lookup.promise);
+      const lookup = deferred<DataSourceInstanceSettings>();
+      jest.mocked(getDataSourceInstanceSettings).mockReturnValueOnce(lookup.promise);
       healthGetMock.mockResolvedValue({ status: 'OK' });
 
       const health = isDatasourceHealthy('slow-lookup');
       await jest.advanceTimersByTimeAsync(HEALTH_CHECK_TIMEOUT_MS);
       await expect(health).resolves.toBe(false);
 
-      lookup.resolve('/api/datasources/uid/slow-lookup/health');
+      lookup.resolve({ ...settings, uid: 'slow-lookup' });
       await lookup.promise;
       expect(healthGetMock).not.toHaveBeenCalled();
     } finally {
