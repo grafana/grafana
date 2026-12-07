@@ -291,7 +291,7 @@ var (
 		},
 		{
 			Name:            "appPlatform.sdkNatsInformers",
-			Description:     "Use Grafana App SDK informers for supported controllers in NATS-enabled deployments",
+			Description:     "Use Grafana App SDK informers for supported controllers",
 			Stage:           FeatureStageExperimental,
 			RequiresRestart: true,
 			Expression:      "false",
@@ -533,6 +533,14 @@ var (
 			Generate:    Generate{Go: true},
 		},
 		{
+			Name:        "datasources.chunkedQueries",
+			Description: "Use QueryChunkedData instead of QueryData for backend plugin queries, falling back to QueryData when unsupported",
+			Stage:       FeatureStageExperimental,
+			Expression:  "false",
+			Owner:       grafanaDatasourcesCoreServicesSquad,
+			Generate:    Generate{Go: true},
+		},
+		{
 			Name:            "datasourceLegacyIdApi",
 			Description:     "Register legacy datasource apis that use the numeric id",
 			Stage:           FeatureStageExperimental,
@@ -684,10 +692,10 @@ var (
 		{
 			Name:        "grafana.mobileEditDeprecation",
 			Description: "Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports",
-			Stage:       FeatureStagePublicPreview,
+			Stage:       FeatureStageGeneralAvailability,
 			Generate:    Generate{React: true},
 			Owner:       grafanaDashboardsSquad,
-			Expression:  "false",
+			Expression:  "true",
 		},
 		{
 			Name:        "dashboards.libraryPanelRepeatFromServerResolution",
@@ -746,6 +754,14 @@ var (
 			Expression:  "false",
 		},
 		{
+			Name:        "dashboard.notebookAnnotations",
+			Description: "Copies the annotations a dashboard panel shows into a notebook when the panel is added to it",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaSharingSquad,
+			Expression:  "false",
+		},
+		{
 			Name:        "grafana.dashboardComposer",
 			Description: "Enables Composer mode for editing dashboards with Grafana Assistant",
 			Stage:       FeatureStageExperimental,
@@ -772,10 +788,10 @@ var (
 		{
 			Name:        "dashboardUndoRedo",
 			Description: "Enables undo/redo in dynamic dashboards",
-			Stage:       FeatureStagePublicPreview,
+			Stage:       FeatureStageGeneralAvailability,
 			Generate:    Generate{LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
 			Owner:       grafanaDashboardsSquad,
-			Expression:  "false",
+			Expression:  "true",
 		},
 		{
 			Name:        "perPanelNonApplicableDrilldowns",
@@ -1946,7 +1962,7 @@ var (
 		{
 			Name:         "alertingImportAlertmanagerAPI",
 			Description:  "Enables the API to import Alertmanager configuration",
-			Stage:        FeatureStagePublicPreview,
+			Stage:        FeatureStageGeneralAvailability,
 			Owner:        grafanaAlertingSquad,
 			HideFromDocs: false,
 			Expression:   "false",
@@ -2026,8 +2042,8 @@ var (
 		},
 		{
 			Name:        "text.newFeatures",
-			Description: "Enables the new features in text panel",
-			Stage:       FeatureStagePublicPreview,
+			Description: "Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect.",
+			Stage:       FeatureStageDeprecated,
 			Owner:       grafanaDatavizSquad,
 			Generate:    Generate{React: true},
 			Expression:  "false",
@@ -2117,6 +2133,14 @@ var (
 		{
 			Name:        "dataviz.reverseColorScheme",
 			Description: "Enable the option to reverse by value color schemes",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaDatavizSquad,
+			Expression:  "false",
+		},
+		{
+			Name:        "dataviz.colorByValue",
+			Description: "Enable the option to color categorical palettes by value",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{React: true},
 			Owner:       grafanaDatavizSquad,
@@ -2266,10 +2290,10 @@ var (
 		{
 			Name:        "grafana.dashboardGlobalVariables",
 			Description: "Enables global and folder-scoped dashboard variables via dashboard.grafana.app",
-			Stage:       FeatureStagePublicPreview,
+			Stage:       FeatureStageGeneralAvailability,
 			Generate:    Generate{Go: true, React: true},
 			Owner:       grafanaDashboardsSquad,
-			Expression:  "false",
+			Expression:  "true",
 		},
 		{
 			Name:        "grafana.dashboardVariablesMigration",
@@ -2901,7 +2925,7 @@ var (
 		{
 			Name:            "alerting.syncExternalAlertmanager",
 			Description:     "Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source",
-			Stage:           FeatureStagePrivatePreview,
+			Stage:           FeatureStageGeneralAvailability,
 			Generate:        Generate{Go: true, React: true, LegacyFrontend: true},
 			Owner:           grafanaAlertingSquad,
 			RequiresRestart: true,
@@ -3080,40 +3104,12 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
-			Name:         "table.paginationPageSize",
-			Description:  "Enables configuring a fixed page size for paginated tables instead of deriving it from the panel height",
-			Stage:        FeatureStageExperimental,
-			Owner:        grafanaDatavizSquad,
-			HideFromDocs: true,
-			Expression:   "false",
-			Generate:     Generate{React: true},
-		},
-		{
-			Name:         "table.autoColumnWidths",
-			Description:  "Sizes TableNG auto-width columns to fit their content instead of distributing evenly",
-			Stage:        FeatureStageExperimental,
-			Owner:        grafanaDatavizSquad,
-			HideFromDocs: true,
-			Expression:   "false",
-			Generate:     Generate{React: true},
-		},
-		{
-			Name:         "table.refresh",
-			Description:  "Enables the refreshed table experience: reworked column headers and ad hoc column interactions",
-			Stage:        FeatureStageExperimental,
-			Owner:        grafanaDatavizSquad,
-			HideFromDocs: true,
-			Expression:   "false",
-			Generate:     Generate{React: true},
-		},
-		{
-			Name:         "table.refreshNewFeatures",
-			Description:  "Catch-all toggle for new features developed as part of the Q3 table panel refresh",
-			Stage:        FeatureStageExperimental,
-			Owner:        grafanaDatavizSquad,
-			HideFromDocs: true,
-			Expression:   "false",
-			Generate:     Generate{React: true},
+			Name:        "table.refresh",
+			Description: "Enables the refreshed table experience: reworked column headers and column interactions",
+			Stage:       FeatureStagePublicPreview,
+			Owner:       grafanaDatavizSquad,
+			Expression:  "false",
+			Generate:    Generate{React: true},
 		},
 		{
 			Name:         "table.inspectDataTableNG",
@@ -3140,15 +3136,6 @@ var (
 			Owner:       grafanaDatavizSquad,
 			Expression:  "false",
 			Generate:    Generate{React: true},
-		},
-		{
-			Name:         "datetime.useLuxon",
-			Description:  "Uses the Luxon-backed compatibility implementation for Grafana date and time APIs",
-			Stage:        FeatureStageGeneralAvailability,
-			Owner:        grafanaFrontendPlatformSquad,
-			HideFromDocs: true,
-			Expression:   "true",
-			Generate:     Generate{Go: true},
 		},
 		{
 			Name:        "grafana.preserveDashboardLoginTabTitle",
@@ -3273,9 +3260,9 @@ var (
 		{
 			Name:        "assistant.dashboardPlanning",
 			Description: "Enables the assistant-powered Generate dashboard prompt and the plan card that approves the dashboard before it is built",
-			Stage:       FeatureStageExperimental,
+			Stage:       FeatureStageGeneralAvailability,
 			Owner:       grafanaDashboardsSquad,
-			Expression:  "false",
+			Expression:  "true",
 			Generate:    Generate{React: true},
 		},
 		{
@@ -3549,6 +3536,14 @@ var (
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{React: true},
 			Owner:       grafanaFrontendNavigation,
+			Expression:  "false",
+		},
+		{
+			Name:        "grafana.assistantPageCanvas",
+			Description: "Lets Grafana Assistant show a conversation's canvas as tabs above the page",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",
 		},
 		{

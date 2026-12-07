@@ -32,8 +32,7 @@ interface RadialArcPathEndpointMarksPropsWithGradient extends RadialArcPathEndpo
 }
 
 export type RadialArcPathEndpointMarksProps =
-  | RadialArcPathEndpointMarksPropsWithColor
-  | RadialArcPathEndpointMarksPropsWithGradient;
+  RadialArcPathEndpointMarksPropsWithColor | RadialArcPathEndpointMarksPropsWithGradient;
 
 const ENDPOINT_MARKER_MIN_ANGLE = 10;
 const DOT_OPACITY = 0.5;

@@ -34,13 +34,15 @@ func ParseTracingConfig(cfg *setting.Cfg) (*tracing.TracingConfig, error) {
 	tc.ServiceName = "grafana"
 	tc.ServiceVersion = cfg.BuildVersion
 
-	legacyAddress, legacyTags := "", ""
+	legacyAddress, legacyTags, legacySource := "", "", ""
 	if section, err := cfg.Raw.GetSection("tracing.jaeger"); err == nil {
 		legacyAddress = section.Key("address").MustString("")
+		legacySource = "tracing.jaeger.address"
 		if legacyAddress == "" {
 			host, port := os.Getenv(envJaegerAgentHost), os.Getenv(envJaegerAgentPort)
 			if host != "" || port != "" {
 				legacyAddress = fmt.Sprintf("%s:%s", host, port)
+				legacySource = envJaegerAgentHost + "/" + envJaegerAgentPort
 			}
 		}
 		legacyTags = section.Key("always_included_tag").MustString("")
@@ -83,11 +85,17 @@ func ParseTracingConfig(cfg *setting.Cfg) (*tracing.TracingConfig, error) {
 	section = cfg.Raw.Section("tracing.opentelemetry.jaeger")
 	tc.Exporter = tracing.NoopExporter
 
+	jaegerSource := "tracing.opentelemetry.jaeger.address"
+	if section.Key("address").String() == "" {
+		jaegerSource = legacySource
+	}
 	// we default to legacy Jaeger agent address if the new config value is empty
 	tc.Address = section.Key("address").MustString(legacyAddress)
 	tc.Propagation = section.Key("propagation").MustString("")
 	if tc.Address != "" {
 		tc.Exporter = tracing.JaegerExporter
+		cfg.Logger.Warn("[Deprecated] The Jaeger trace exporter is deprecated and will be removed in Grafana 14. "+
+			"Configure [tracing.opentelemetry.otlp] instead. Jaeger accepts OTLP natively.", "configuredBy", jaegerSource)
 		return tc, nil
 	}
 
