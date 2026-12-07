@@ -1,4 +1,4 @@
-import { CustomVariable, SceneVariableSet, TextBoxVariable } from '@grafana/scenes';
+import { CustomVariable, sceneGraph, SceneVariableSet, TextBoxVariable } from '@grafana/scenes';
 import { AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types';
 
 import { DashboardScene } from '../scene/DashboardScene';
@@ -145,6 +145,38 @@ describe('predefined variable values', () => {
       env: { origin: 'global', text: 'prod', value: 'prod' },
       note,
       zone,
+    });
+  });
+
+  describe('definition without a default', () => {
+    function setupWithoutDefault(annotation: unknown) {
+      const { dashboard } = setup(annotation);
+      sceneGraph.getVariables(dashboard).setState({
+        variables: [
+          new CustomVariable({
+            name: 'zone',
+            query: 'a,b',
+            value: 'a',
+            text: 'a',
+            origin: toControlSourceRef({ type: 'global' }),
+          }),
+        ],
+      });
+      return dashboard;
+    }
+
+    it('does not save the value the scene picked', () => {
+      const dashboard = setupWithoutDefault({ global: 'all', folder: 'all' });
+
+      expect(getPredefinedVariableValues(dashboard)).toEqual({});
+      expect(hasPredefinedVariableValueChanges(dashboard)).toBe(false);
+    });
+
+    it('keeps a value already saved for it', () => {
+      const zone = { origin: 'global', text: 'b', value: 'b' };
+      const dashboard = setupWithoutDefault({ global: 'all', folder: 'all', values: { zone } });
+
+      expect(hasPredefinedVariableValueChanges(dashboard)).toBe(false);
     });
   });
 

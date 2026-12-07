@@ -100,17 +100,15 @@ type PredefinedValuesHost = CrossDashboardVariablesHost & SceneObject;
 /**
  * Live values of this dashboard's predefined variables that differ from their definition's
  * `current`. Only overrides are kept, so a later change to the definition's default still
- * reaches dashboards that never picked their own value.
+ * reaches dashboards that never picked their own value. A definition with no `current` has no
+ * default to compare against (the scene picks one when options load), so it is skipped.
  */
 export function getPredefinedVariableValues(dashboard: SceneObject): Record<string, PredefinedVariableValue> {
   const values: Record<string, PredefinedVariableValue> = {};
   for (const variable of sceneGraph.getVariables(dashboard).state.variables) {
     const origin = getPredefinedOrigin(variable.state.origin);
-    const current = origin ? getLiveCurrent(variable) : undefined;
-    if (!origin || !current) {
-      continue;
-    }
-    if (origin.defaultCurrent && isSameValue(current.value, origin.defaultCurrent.value)) {
+    const current = origin?.defaultCurrent ? getLiveCurrent(variable) : undefined;
+    if (!origin?.defaultCurrent || !current || isSameValue(current.value, origin.defaultCurrent.value)) {
       continue;
     }
     values[variable.state.name] =
@@ -123,8 +121,8 @@ export function getPredefinedVariableValues(dashboard: SceneObject): Record<stri
 
 /**
  * The selection with `values` rebuilt from the live variables, or `undefined` when not opted in.
- * Saved values for names with no injected variable (the fetch failed, or a local variable shadows
- * it) are kept, since there is no live value to replace them with.
+ * Saved values are kept for names with no injected variable (the fetch failed, or a local variable
+ * shadows it) or whose definition has no default, since no live value replaces them.
  */
 function getSelectionWithLiveValues(dashboard: PredefinedValuesHost): UseCrossDashboardVariables | undefined {
   const selection = parseUseCrossDashboardVariablesFromHost(dashboard);
@@ -132,13 +130,13 @@ function getSelectionWithLiveValues(dashboard: PredefinedValuesHost): UseCrossDa
     return undefined;
   }
   const scopes = { global: selection.global, folder: selection.folder };
-  const injectedNames = new Set(
+  const rebuiltNames = new Set(
     sceneGraph
       .getVariables(dashboard)
-      .state.variables.filter((variable) => getPredefinedOrigin(variable.state.origin))
+      .state.variables.filter((variable) => getPredefinedOrigin(variable.state.origin)?.defaultCurrent)
       .map((variable) => variable.state.name)
   );
-  const carried = Object.entries(selection.values ?? {}).filter(([name]) => !injectedNames.has(name));
+  const carried = Object.entries(selection.values ?? {}).filter(([name]) => !rebuiltNames.has(name));
   const values = { ...Object.fromEntries(carried), ...getPredefinedVariableValues(dashboard) };
   return Object.keys(values).length > 0 ? { ...scopes, values } : scopes;
 }
