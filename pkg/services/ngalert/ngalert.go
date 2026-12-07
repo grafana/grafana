@@ -271,12 +271,8 @@ func (ng *AlertNG) init() error {
 	moaLogger := log.New("ngalert.multiorg.alertmanager")
 	crypto := notifier.NewCrypto(ng.SecretsService, ng.store, moaLogger)
 	//nolint:staticcheck // not yet migrated to OpenFeature
-	remoteAMToggle := ng.FeatureToggles.IsEnabled(initCtx, featuremgmt.FlagAlertmanagerRemotePrimary)
-	remoteAMSetting := ng.Cfg.UnifiedAlerting.RemoteAlertmanager.Enabled
-	remoteAMEnabled := remoteAMToggle || remoteAMSetting
-	if remoteAMToggle && !remoteAMSetting {
-		ng.Log.Info("Remote Alertmanager enabled through the alertmanagerRemotePrimary feature toggle, which is deprecated. Set [remote.alertmanager] enabled = true instead")
-	}
+	remoteAMEnabled := ng.FeatureToggles.IsEnabled(initCtx, featuremgmt.FlagAlertmanagerRemotePrimary) ||
+		ng.Cfg.UnifiedAlerting.RemoteAlertmanager.Enabled
 	if remoteAMEnabled {
 		m := ng.Metrics.GetRemoteAlertmanagerMetrics()
 		runtimeConfig := remoteClient.RuntimeConfig{
