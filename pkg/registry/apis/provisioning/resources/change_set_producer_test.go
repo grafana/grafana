@@ -30,16 +30,19 @@ var (
 
 type producerTest struct {
 	*resolverTest
-	stored *storedFolders
+	stored    *storedFolders
+	playlists *storedFolders
 }
 
-// newProducerTest stores dashboards and playlists in tt.stored, by name.
+// newProducerTest stores dashboards in tt.stored and playlists in
+// tt.playlists, by name, so that a dashboard and a playlist can share a name.
 // Playlists are not folder-scoped.
 func newProducerTest(t *testing.T, target provisioning.SyncTargetType, dirs ...string) *producerTest {
 	t.Helper()
 	tt := &producerTest{
 		resolverTest: newResolverTest(t, target, dirs...),
 		stored:       &storedFolders{folders: map[string]*unstructured.Unstructured{}, errs: map[string]error{}, gets: map[string]int{}},
+		playlists:    &storedFolders{folders: map[string]*unstructured.Unstructured{}, errs: map[string]error{}, gets: map[string]int{}},
 	}
 	tt.clients.EXPECT().ForKind(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, gvk schema.GroupVersionKind) (dynamic.ResourceInterface, schema.GroupVersionResource, error) {
@@ -47,7 +50,7 @@ func newProducerTest(t *testing.T, target provisioning.SyncTargetType, dirs ...s
 			case DashboardKind.GroupKind():
 				return tt.stored, DashboardResource, nil
 			case playlistGroupKind:
-				return tt.stored, playlistResource, nil
+				return tt.playlists, playlistResource, nil
 			}
 			return nil, schema.GroupVersionResource{}, fmt.Errorf("unexpected kind %v", gvk)
 		}).Maybe()
@@ -155,6 +158,19 @@ func TestChangeSetProducer_WriteFile(t *testing.T) {
 		requireChanges(t, []authz.Change{
 			{ID: "write:team/dash.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "team/dash.json", To: at(observedAt(teamUID))},
 			{ID: "displaced:team/dash.json", Action: authz.ActionDelete, Resource: dashboardGR, Name: "old", Path: "team/dash.json", From: at(observedAt(teamUID))},
+		}, cs, err)
+	})
+
+	t.Run("a write that changes the kind at the path and keeps the name deletes the old resource", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.synced(t, teamUID, "team/")
+		tt.repo.files["team/x.json"] = dashboardFile("x")
+		tt.storeIn(t, "x", teamUID)
+
+		cs, err := tt.producer().WriteFile(t.Context(), "team/x.json", playlistFile("x"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:team/x.json", Action: authz.ActionCreate, Resource: playlistResource.GroupResource(), Name: "x", Path: "team/x.json", To: at(authz.Location{Provenance: authz.ProvenanceObserved})},
+			{ID: "displaced:team/x.json", Action: authz.ActionDelete, Resource: dashboardGR, Name: "x", Path: "team/x.json", From: at(observedAt(teamUID))},
 		}, cs, err)
 	})
 
@@ -339,6 +355,19 @@ func TestChangeSetProducer_MoveFile(t *testing.T) {
 
 		_, err := tt.producer().MoveFile(t.Context(), "team/dash.json", "other/dash.json", dashboardFile("d2"))
 		require.ErrorIs(t, err, ErrNoStoredLocation)
+	})
+
+	t.Run("a move that changes the kind and keeps the name deletes the old resource and creates the new one", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "other/")
+		tt.synced(t, otherUID, "other/")
+		tt.repo.files["team/x.json"] = dashboardFile("x")
+		tt.storeIn(t, "x", teamUID)
+
+		cs, err := tt.producer().MoveFile(t.Context(), "team/x.json", "other/x.json", playlistFile("x"))
+		requireChanges(t, []authz.Change{
+			{ID: "source:team/x.json", Action: authz.ActionDelete, Resource: dashboardGR, Name: "x", Path: "team/x.json", From: at(observedAt(teamUID))},
+			{ID: "write:other/x.json", Action: authz.ActionCreate, Resource: playlistResource.GroupResource(), Name: "x", Path: "other/x.json", To: at(authz.Location{Provenance: authz.ProvenanceObserved})},
+		}, cs, err)
 	})
 
 	t.Run("a move of a kind that is not folder-scoped creates the directories with no folder", func(t *testing.T) {
