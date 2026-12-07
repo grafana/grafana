@@ -4754,6 +4754,13 @@
       "palette-classic-stacked": "Palette classic stacked",
       "viridis-hue": "Viridis hue"
     },
+    "quick-edits": {
+      "bars": "Bars",
+      "color": "Color",
+      "values": "Values",
+      "values-size": "Value size",
+      "x-axis": "X axis"
+    },
     "suggestions": {
       "horizontal": "Horizontal bar chart",
       "hz-stacked": "Horizontal bar chart - stacked",
