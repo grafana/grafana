@@ -3,8 +3,7 @@ import uPlot from 'uplot';
 import { getDefaultTimeRange, createTheme } from '@grafana/data';
 import { VisibilityMode } from '@grafana/schema';
 
-import { getConfig, type TimelineCoreOptions, shouldDrawYValue } from './timeline';
-import { TimelineMode } from './utils';
+import { getConfig, type TimelineCoreOptions, shouldDrawYValue, TimelineMode } from './timeline';
 
 jest.mock('uplot');
 
