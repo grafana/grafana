@@ -597,10 +597,10 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				errNil: false,
 			},
 			{
-				name:   "should not be able to update from provenance api to none",
+				name:   "should be able to update from provenance api to none",
 				from:   models.ProvenanceAPI,
 				to:     models.ProvenanceNone,
-				errNil: false,
+				errNil: true,
 			},
 			{
 				name:   "should not be able to update from provenance file to api",
@@ -614,6 +614,18 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				to:     models.ProvenanceNone,
 				errNil: false,
 			},
+			{
+				name:   "should be able to update from provenance 'converted prometheus' to none",
+				from:   models.ProvenanceConvertedPrometheus,
+				to:     models.ProvenanceNone,
+				errNil: true,
+			},
+			{
+				name:   "should not be able to update from provenance api to 'converted prometheus'",
+				from:   models.ProvenanceAPI,
+				to:     models.ProvenanceConvertedPrometheus,
+				errNil: false,
+			},
 		}
 		for _, test := range tests {
 			t.Run(test.name, func(t *testing.T) {
@@ -624,6 +636,9 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				_, err = ruleService.UpdateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(test.to))
 				if test.errNil {
 					require.NoError(t, err)
+					_, stored, err := ruleService.GetAlertRule(t.Context(), u, rule.UID)
+					require.NoError(t, err)
+					require.Equal(t, models.ProvenanceToManagerProperties(test.to), stored)
 				} else {
 					require.Error(t, err)
 					require.True(t, errProvenanceMismatch.Base.Is(err))

@@ -721,7 +721,8 @@ func (service *AlertRuleService) UpdateAlertRule(ctx context.Context, user ident
 	if err != nil {
 		return models.AlertRule{}, err
 	}
-	if storedManager.Kind != manager.Kind && storedManager.Kind != utils.ManagerKindUnknown {
+	// Same transition rules as replacing a rule group.
+	if !validation.CanUpdateManagerInRuleGroup(storedManager, manager) {
 		return models.AlertRule{}, validation.MakeErrRuleProvenanceMismatch("update", storedManager, manager)
 	}
 	if rule.NotificationSettings != nil {
