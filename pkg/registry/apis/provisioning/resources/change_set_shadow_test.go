@@ -302,6 +302,30 @@ func TestChangeSetShadow_Errors(t *testing.T) {
 		})
 	})
 
+	t.Run("an evaluation that fails after its timeout is a timeout, even when the check ends later", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			tt := newShadowTest(t, true)
+			tt.client.delay = 3 * time.Second
+			tt.client.err = errors.New("unavailable")
+			authorizer := tt.shadow(2 * time.Second).Authorizer(folderAuthorizer{delay: 5 * time.Second})
+			require.NoError(t, checkCreateFolder(callerContext(t), authorizer))
+			require.Equal(t, 1.0, tt.errors(ChangeSetCreateFolder, "timeout"))
+			require.Zero(t, tt.errors(ChangeSetCreateFolder, "error"))
+		})
+	})
+
+	t.Run("an evaluation that fails before its timeout is an error, even when the check ends later", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			tt := newShadowTest(t, true)
+			tt.client.delay = time.Second
+			tt.client.err = errors.New("unavailable")
+			authorizer := tt.shadow(2 * time.Second).Authorizer(folderAuthorizer{delay: 5 * time.Second})
+			require.NoError(t, checkCreateFolder(callerContext(t), authorizer))
+			require.Equal(t, 1.0, tt.errors(ChangeSetCreateFolder, "error"))
+			require.Zero(t, tt.errors(ChangeSetCreateFolder, "timeout"))
+		})
+	})
+
 	t.Run("an evaluation that ends after its timeout is a timeout, even when the check ends later", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			tt := newShadowTest(t, true)

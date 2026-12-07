@@ -165,9 +165,10 @@ func (s *ChangeSetShadow) start(ctx context.Context, req changeSetRequest) conte
 		if !errors.Is(running.Err(), context.Canceled) {
 			duration.WithLabelValues(string(req.operation)).Observe(time.Since(started).Seconds())
 		}
-		// A result that comes after the deadline is a timeout, even when a
-		// check that outlasted the deadline still finds it.
-		if err == nil {
+		// A result that comes after the deadline is a timeout, a decision and an
+		// error alike, even when a check that outlasted the deadline still finds
+		// it.
+		if err == nil || errors.Is(running.Err(), context.DeadlineExceeded) {
 			err = running.Err()
 		}
 		s.result <- shadowResult{allowed: allowed, reasons: reasons, err: err}
