@@ -123,24 +123,7 @@ The tool groups dashboard variables only when they match exactly, not when they'
 For variables to be grouped, they must have the same name and the same definition.
 For query variables, the query must be identical, including any static options defined with it.
 
-The tool lists the 50 groups with the most impact, such as variables used in the largest number of dashboards.
-<!-- previous sentence is unclear -->
-
-### Promote shared variables
-
-To find and promote shared variables, follow these steps:
-
-1. Navigate to **Dashboards > Variables**.
-1. Click **Find shared variables**.
-
-   The tool scans every dashboard in your organization. On instances with many dashboards, the scan can take a few minutes.
-
-1. Review the recommended groups.
-1. For the group you want to promote, choose where to create the cross-dashboard variable:
-   - **Globally**: Available to all dashboards in the organization.
-   - **In a folder**: Available only to the dashboards in that folder.
-1. Select the dashboards that you want to update.
-1. Promote the variable.
+The tool lists the 50 variable groups with the most impact, such as variables used in the largest number of dashboards.
 
 If a matching cross-dashboard variable already exists, the tool doesn't create a duplicate.
 Instead, it updates the remaining dashboards to reference the existing variable, and the group shows as partly promoted until all of its dashboards reference it.
@@ -150,7 +133,29 @@ By default, the tool skips the following dashboards:
 - **Read-only dashboards:** Dashboards with the **Editable** setting set to **Read-only** in the dashboard settings.
 - **Provisioned dashboards:** Dashboards managed by provisioning.
 
-### Revert a promotion
+### Promote shared variables
+
+To find and promote shared variables, follow these steps:
+
+1. Navigate to **Dashboards > Variables**.
+1. Click **Find shared variables**.
+
+   The tool scans every dashboard in your organization and generates a list of variables for promotion. On instances with many dashboards, the scan can take a few minutes.
+
+1. On the **Shared variables** page, select a variable to promote.
+1. Review the recommended groups.
+1. For the group you want to promote, choose where to create the cross-dashboard variable:
+   - **Globally**: Available to all dashboards in the organization. Click **For all dashboards**.
+   - **In a folder**: Available only to the dashboards in that folder. Click the name of the folder.
+1. Select the dashboards that you want to update.
+1. Click **Promote and update dashboards**.
+
+   The button label includes the number of dashboards being updated.
+
+1. Click **Promote** in the confirmation dialog box.
+1. (Optional) To run the tool again, click **Rescan**.
+
+### Revert a dashboard after a promotion
 
 Promoting a variable saves a new version of each updated dashboard.
 If a dashboard doesn't behave as expected after a promotion, restore its previous version from the dashboard version history.
