@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/dskit/services"
@@ -133,11 +134,11 @@ func readManifestsTargets(cfg *setting.Cfg, section *setting.DynamicSection, dep
 // pluginManifestsCooldown paces a plugin manifests source by its poll_interval
 // key, with the same default and backoff as an aggregate target.
 func pluginManifestsCooldown(c manifestsSourceConfig) (*cooldown, error) {
-	interval, err := parsePositiveDurationKey(c.section, c.keyName("poll_interval"), defaultAggregatePollInterval)
+	interval, err := parsePollIntervalKey(c.section, c.keyName("poll_interval"), defaultAggregatePollInterval)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", c.sectionName, err)
 	}
-	return newCooldown(interval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff), nil
+	return newCooldown(interval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff).withJitter(defaultAggregateJitter), nil
 }
 
 // newPluginManifestsClient builds the client that polls a plugin manifests
@@ -232,15 +233,11 @@ func NewCloudRoutesLoader(cfg *setting.Cfg, deps PluginDependencies) (RoutesLoad
 			return nil, fmt.Errorf("%s: st_discovery_url: %w", cloudRouterSection, err)
 		}
 
-		singleTenantFallback, err = newSingleTenantFallback(singleTenantFallbackOptions{
-			cacheSize:           section.Key("st_cache_size").MustInt(defaultSingleTenantCacheSize),
-			breakerCacheSize:    section.Key("st_breaker_cache_size").MustInt(defaultSingleTenantBreakerCacheSize),
-			lookupRate:          section.Key("st_lookup_rate").MustFloat64(defaultSingleTenantLookupRate),
-			lookupBurst:         section.Key("st_lookup_burst").MustInt(defaultSingleTenantLookupBurst),
-			discoveryCacheBytes: section.Key("st_discovery_cache_bytes").MustInt(defaultSingleTenantDiscoveryCacheBytes),
-			resolveHost:         newGComURLResolver(cfg.GrafanaComAPIURL, cfg.GrafanaComSSOAPIToken),
-			discoveryHost:       discoURL,
-		})
+		opts, err := singleTenantFallbackOptionsFrom(cfg, section, discoURL)
+		if err != nil {
+			return nil, err
+		}
+		singleTenantFallback, err = newSingleTenantFallback(opts)
 		if err != nil {
 			return nil, fmt.Errorf("%s: st_discovery_url: %w", cloudRouterSection, err)
 		}
@@ -312,7 +309,17 @@ type cloudLoader struct {
 	singleTenantFallback *singleTenantFallback
 
 	shadowed atomic.Pointer[[]shadowedGroup]
+
+	// startedAt is set when the service starts, so construction of the rest
+	// of the server cannot consume the sources' first-poll grace period.
+	startedAt atomic.Pointer[time.Time]
 }
+
+// firstPollGrace is how long, from startup, the loader waits for a source's
+// first successful poll before it serves without it. A source that is down
+// at startup must not hold the router out of its load balancer for good, and
+// its groups join once it answers.
+const firstPollGrace = 30 * time.Second
 
 // mergeStep changes the backends a load merged from every source, by group.
 type mergeStep func(backends map[string]Backend)
@@ -345,8 +352,14 @@ func newCloudLoader(aggregateTargets []*aggregateTarget,
 		l.mergeSteps = append(l.mergeSteps, splitSingleTenantResources(singleTenantFallback))
 	}
 
-	l.BasicService = services.NewBasicService(nil, l.running, l.stopping).WithName("cloud-apps-routes-loader")
+	l.BasicService = services.NewBasicService(l.starting, l.running, l.stopping).WithName("cloud-apps-routes-loader")
 	return l, nil
+}
+
+func (l *cloudLoader) starting(context.Context) error {
+	now := time.Now()
+	l.startedAt.Store(&now)
+	return nil
 }
 
 // running drives the poll loops until ctx is cancelled. If any
@@ -381,17 +394,28 @@ func (l *cloudLoader) Notify(ctx context.Context) (<-chan struct{}, error) {
 	return l.dirty, nil // the poll loops push to this channel
 }
 
-// errFirstPollPending keeps the cloud loader from serving before each of its
-// sources has polled once.
+// errFirstPollPending keeps the cloud loader from serving while a source is
+// still waiting for its first success within the startup grace period.
 var errFirstPollPending = errors.New("router: waiting for the first poll of")
 
 func (l *cloudLoader) Load(ctx context.Context) ([]Backend, error) {
-	// Until every source has polled once, the snapshots of those that haven't
-	// are empty but not failed. Serving then would report ready with groups
-	// missing from discovery, so wait. A failed first poll ends the wait too.
+	// Until every source has polled successfully, the snapshots of those that
+	// haven't are empty. Serving then would report ready with their groups
+	// missing, and a pod that started while an operator restarted would send
+	// their requests to the single-tenant fallback. So wait for a first
+	// success, but not past firstPollGrace, and not for the fallback source:
+	// every other source overrides it, so it has nothing to wait for once its
+	// first poll has failed.
 	var pending []string
-	for _, status := range l.sourceStatuses() {
-		if status.Successes+status.Failures == 0 {
+	startedAt := l.startedAt.Load()
+	inGrace := startedAt == nil || time.Since(*startedAt) < firstPollGrace
+	for _, source := range l.sources {
+		status := source.status.status(source.source)
+		switch {
+		case status.Successes > 0:
+		case source.fallback && status.Failures > 0:
+		case !inGrace:
+		default:
 			pending = append(pending, status.Source)
 		}
 	}
@@ -542,4 +566,37 @@ func buildAggregateTLSConfig(caFile string, insecure bool) (*tls.Config, error) 
 		tlsCfg.RootCAs = pool
 	}
 	return tlsCfg, nil
+}
+
+// singleTenantFallbackOptionsFrom reads the st_* keys and checks what the
+// stack lookups need, so a typo or a missing setting stops the router at
+// startup, not at its first lookup.
+func singleTenantFallbackOptionsFrom(cfg *setting.Cfg, section *setting.DynamicSection, discoveryHost *url.URL) (singleTenantFallbackOptions, error) {
+	var err error
+	opts := singleTenantFallbackOptions{discoveryHost: discoveryHost}
+	if opts.cacheSize, err = parseNonNegativeIntKey(section, "st_cache_size", defaultSingleTenantCacheSize); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	if opts.breakerCacheSize, err = parseNonNegativeIntKey(section, "st_breaker_cache_size", defaultSingleTenantBreakerCacheSize); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	if opts.lookupRate, err = parseNonNegativeFloatKey(section, "st_lookup_rate", defaultSingleTenantLookupRate); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	if opts.lookupBurst, err = parseNonNegativeIntKey(section, "st_lookup_burst", defaultSingleTenantLookupBurst); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	if opts.discoveryCacheBytes, err = parseNonNegativeIntKey(section, "st_discovery_cache_bytes", defaultSingleTenantDiscoveryCacheBytes); err != nil {
+		return opts, fmt.Errorf("%s: %w", cloudRouterSection, err)
+	}
+	// The stack lookups go to grafana.com. Without these, every lookup
+	// would fail at request time, long after the router started.
+	if gcom, err := url.Parse(cfg.GrafanaComAPIURL); err != nil || !gcom.IsAbs() || gcom.Host == "" {
+		return opts, fmt.Errorf("%s: st_discovery_url needs an absolute [grafana_com] api_url, got %q", cloudRouterSection, cfg.GrafanaComAPIURL)
+	}
+	if cfg.GrafanaComSSOAPIToken == "" {
+		return opts, fmt.Errorf("%s: st_discovery_url needs [grafana_com] sso_api_token", cloudRouterSection)
+	}
+	opts.resolveHost = newGComURLResolver(cfg.GrafanaComAPIURL, cfg.GrafanaComSSOAPIToken)
+	return opts, nil
 }

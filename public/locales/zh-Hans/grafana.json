@@ -952,6 +952,9 @@
       },
       "delivered-to": "发送目标",
       "delivery-duration": "上次发送用时 <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "您还没有任何联络点"
       },
@@ -17261,11 +17264,17 @@
         "label-none": "无"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "颜色模式"
     },
     "name-graph-mode": "图形模式",
+    "name-layout": "",
     "name-show-percent-change": "显示百分比变化",
+    "name-size": "",
     "name-text-alignment": "文字对齐",
     "name-text-mode": "文字模式",
     "name-wide-layout": "宽布局",
@@ -17299,6 +17308,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "统计",

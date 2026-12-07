@@ -967,6 +967,9 @@
       },
       "delivered-to": "Место доставки:",
       "delivery-duration": "Последняя доставка заняла <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "У вас еще нет точек контакта"
       },
@@ -17732,11 +17735,17 @@
         "label-none": "Нет"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Цветовой режим"
     },
     "name-graph-mode": "Режим графа",
+    "name-layout": "",
     "name-show-percent-change": "Показать процентное изменение",
+    "name-size": "",
     "name-text-alignment": "Выравнивание текста",
     "name-text-mode": "Текстовый режим",
     "name-wide-layout": "Широкий макет",
@@ -17770,6 +17779,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Статистика",

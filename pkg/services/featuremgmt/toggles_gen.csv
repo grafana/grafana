@@ -235,7 +235,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2025-07-31,favoriteDatasources,experimental,@grafana/grafana-catalog,false,false,true
 2025-07-31,newClickhouseConfigPageDesign,GA,@grafana/data-sources-plugins,false,false,false
 2026-07-20,grafana.newTextPanel,preview,@grafana/dataviz-squad,false,false,true
-2026-08-12,text.newFeatures,preview,@grafana/dataviz-squad,false,false,true
+2026-08-12,text.newFeatures,deprecated,@grafana/dataviz-squad,false,false,true
 2025-10-22,interactiveLearning,preview,@grafana/pathfinder,false,false,false
 2025-07-31,alertingTriage,deprecated,@grafana/alerting-squad,false,false,false
 2025-07-31,graphiteBackendMode,privatePreview,@grafana/data-sources-plugins,false,false,false
@@ -358,10 +358,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-07-16,assistant.fullscreenWorkspace,experimental,@grafana/grafana-frontend-platform,false,false,true
 2026-10-21,assistant.dashboard.artifacts,experimental,@grafana/dashboards-squad,false,false,true
 2026-06-19,splunk.useLegacyResultsApi,experimental,@grafana/data-sources-plugins,false,false,false
-2026-07-30,table.paginationPageSize,experimental,@grafana/dataviz-squad,false,false,true
-2026-07-29,table.autoColumnWidths,experimental,@grafana/dataviz-squad,false,false,true
-2026-08-18,table.refresh,experimental,@grafana/dataviz-squad,false,false,true
-2026-09-14,table.refreshNewFeatures,experimental,@grafana/dataviz-squad,false,false,true
+2026-08-18,table.refresh,preview,@grafana/dataviz-squad,false,false,true
 2026-08-12,table.inspectDataTableNG,GA,@grafana/dataviz-squad,false,false,true
 2026-06-23,dataviz.experimentalColorSchemes,experimental,@grafana/dataviz-squad,false,false,true
 2026-10-02,dataviz.tabularNums,preview,@grafana/dataviz-squad,false,false,true

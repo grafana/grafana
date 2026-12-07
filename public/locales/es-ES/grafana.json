@@ -957,6 +957,9 @@
       },
       "delivered-to": "Entregado a",
       "delivery-duration": "La última entrega tardó <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Aún no tienes ningún punto de contacto"
       },
@@ -17418,11 +17421,17 @@
         "label-none": "Ninguno"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Modo de color"
     },
     "name-graph-mode": "Modo gráfico",
+    "name-layout": "",
     "name-show-percent-change": "Mostrar cambio porcentual",
+    "name-size": "",
     "name-text-alignment": "Alineación de texto",
     "name-text-mode": "Modo texto",
     "name-wide-layout": "Diseño ancho",
@@ -17456,6 +17465,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Estadística",

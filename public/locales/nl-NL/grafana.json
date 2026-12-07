@@ -957,6 +957,9 @@
       },
       "delivered-to": "Afgeleverd bij",
       "delivery-duration": "Laatste levering duurde <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Je hebt nog geen contactpunten"
       },
@@ -17418,11 +17421,17 @@
         "label-none": "Geen"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Kleurenmodus"
     },
     "name-graph-mode": "Grafiekmodus",
+    "name-layout": "",
     "name-show-percent-change": "Procentuele verandering",
+    "name-size": "",
     "name-text-alignment": "Tekstuitlijning",
     "name-text-mode": "Tekstmodus",
     "name-wide-layout": "Brede layout",
@@ -17456,6 +17465,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat",
