@@ -24,12 +24,16 @@ import (
 // NewSessionStatusReader reads migration status through an already resolved tenant session.
 // It does not cache results or bootstrap the migration log. Use it only within that session.
 func NewSessionStatusReader(sess *sqlstore.DBSession, helper *legacysql.LegacyDatabaseHelper, cfg *setting.Cfg, migrationIDs map[schema.GroupResource]string) contract.MigrationStatusReader {
-	return sessionStatusReader{sess: sess, helper: helper, cfg: cfg, migrationIDs: migrationIDs}
+	return sessionStatusReader{tenantMigrationLog: tenantMigrationLog{sess, helper}, cfg: cfg, migrationIDs: migrationIDs}
+}
+
+type tenantMigrationLog struct {
+	sess   *sqlstore.DBSession
+	helper *legacysql.LegacyDatabaseHelper
 }
 
 type sessionStatusReader struct {
-	sess         *sqlstore.DBSession
-	helper       *legacysql.LegacyDatabaseHelper
+	tenantMigrationLog
 	cfg          *setting.Cfg
 	migrationIDs map[schema.GroupResource]string
 }
@@ -48,7 +52,7 @@ func (r sessionStatusReader) GetStorageMode(ctx context.Context, resource schema
 		}
 	}
 	if r.cfg != nil {
-		mode := r.cfg.UnifiedStorage[resource.String()].DualWriterMode
+		mode := r.cfg.UnifiedStorageConfig(resource.String()).DualWriterMode
 		switch {
 		case mode >= grafanarest.Mode4:
 			return contract.StorageModeUnified, nil
@@ -62,9 +66,9 @@ func (r sessionStatusReader) GetStorageMode(ctx context.Context, resource schema
 // This reader only resolves storage mode; it has no served-version metadata.
 func (sessionStatusReader) GetFloorVersion(schema.GroupResource) (string, bool) { return "", false }
 
-func (r sessionStatusReader) hasSuccessfulMigration(id string) (bool, error) {
+func (r tenantMigrationLog) hasSuccessfulMigration(id string) (bool, error) {
 	table := r.helper.Table(migrationLogTableName)
-	if strings.Contains(table, ".") || r.helper.DB.GetDBType() != core.MYSQL {
+	if r.helper.DB.GetDBType() != core.MYSQL {
 		exists, err := r.logTableExists(table)
 		if err != nil || !exists {
 			return false, err
@@ -72,8 +76,13 @@ func (r sessionStatusReader) hasSuccessfulMigration(id string) (bool, error) {
 		return hasSuccessfulMigration(r.sess, table, id)
 	}
 
-	// The proxy selects the tenant schema and does not support system schema queries.
-	rows, err := r.sess.QueryRows("SELECT COUNT(*) FROM "+r.helper.DB.Quote(table)+" WHERE migration_id = ? AND success = ?", id, true)
+	// Query the table itself: information_schema can hide inaccessible tables, and
+	// the proxy selects the tenant schema without supporting system schema queries.
+	quoted := r.helper.DB.Quote(table)
+	if database, name, qualified := strings.Cut(table, "."); qualified {
+		quoted = r.helper.DB.Quote(database) + "." + r.helper.DB.Quote(name)
+	}
+	rows, err := r.sess.QueryRows("SELECT COUNT(*) FROM "+quoted+" WHERE migration_id = ? AND success = ?", id, true)
 	if err != nil {
 		if isMySQLMissingTable(err) {
 			return false, nil
@@ -120,7 +129,7 @@ func isMySQLMissingTable(err error) bool {
 	return false
 }
 
-func (r sessionStatusReader) logTableExists(table string) (bool, error) {
+func (r tenantMigrationLog) logTableExists(table string) (bool, error) {
 	database, name, qualified := strings.Cut(table, ".")
 	var query string
 	var args []any

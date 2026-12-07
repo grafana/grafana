@@ -1,0 +1,111 @@
+package migrations_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/endpoints/request"
+
+	"github.com/grafana/grafana/pkg/infra/db"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
+	"github.com/grafana/grafana/pkg/storage/unified/migrations"
+	"github.com/grafana/grafana/pkg/storage/unified/migrations/contract"
+	"github.com/grafana/grafana/pkg/util/testutil"
+)
+
+func TestIntegrationTenantStorageResolver(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	panels := schema.ParseGroupResource("librarypanels.dashboard.grafana.app")
+	folders := schema.ParseGroupResource("folders.folder.grafana.app")
+	rules := schema.ParseGroupResource("teamlbacrules.iam.grafana.app")
+	tenants := map[string]*legacysql.LegacyDatabaseHelper{}
+	for _, ns := range []string{"stacks-1", "stacks-2"} {
+		store := db.NewTestStore(t, db.WithoutMigrator())
+		tenants[ns] = &legacysql.LegacyDatabaseHelper{DB: store, Table: func(name string) string { return "tenant_" + name }}
+	}
+	require.NoError(t, tenants["stacks-1"].DB.WithDbSession(t.Context(), func(sess *db.Session) error {
+		if _, err := sess.Exec("CREATE TABLE tenant_unifiedstorage_migration_log (migration_id VARCHAR(128), success BOOLEAN)"); err != nil {
+			return err
+		}
+		_, err := sess.Exec("INSERT INTO tenant_unifiedstorage_migration_log (migration_id, success) VALUES (?, ?), (?, ?)", "panels", true, "folders", false)
+		return err
+	}))
+
+	config := map[string]map[schema.GroupResource]contract.StorageMode{
+		"stacks-1": {folders: contract.StorageModeDualWrite},
+		"stacks-2": {panels: contract.StorageModeUnified, folders: contract.StorageModeLegacy},
+	}
+	for _, tc := range []struct {
+		name, ns string
+		resource schema.GroupResource
+		want     contract.StorageMode
+		wantErr  bool
+	}{
+		{"migration overrides even unavailable config", "stacks-1", panels, contract.StorageModeUnified, false},
+		{"unsuccessful migration", "stacks-1", folders, contract.StorageModeDualWrite, false},
+		{"pending on a different stack", "stacks-2", folders, contract.StorageModeLegacy, false},
+		{"configured unified without log table", "stacks-2", panels, contract.StorageModeUnified, false},
+		{"pending with unavailable config", "stacks-2", rules, 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := migrations.TenantStorageResolver{
+				SQL: func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+					return tenants[request.NamespaceValue(ctx)], nil
+				},
+				MigrationIDs: map[schema.GroupResource]string{panels: "panels", folders: "folders", rules: "rules"},
+				ConfiguredMode: func(ctx context.Context, gr schema.GroupResource) (contract.StorageMode, error) {
+					mode, ok := config[request.NamespaceValue(ctx)][gr]
+					if !ok {
+						return 0, errors.New("configuration unavailable")
+					}
+					return mode, nil
+				},
+			}
+			helper, mode, err := r.Resolve(request.WithNamespace(t.Context(), tc.ns), tc.resource)
+			if tc.wantErr {
+				require.ErrorContains(t, err, "configuration unavailable")
+				require.Nil(t, helper)
+				return
+			}
+			require.NoError(t, err)
+			require.Same(t, tenants[tc.ns], helper)
+			require.Equal(t, tc.want, mode)
+		})
+	}
+}
+
+func TestTenantStorageResolverRefusesUnknownTenant(t *testing.T) {
+	gr := schema.ParseGroupResource("librarypanels.dashboard.grafana.app")
+	unavailable := errors.New("stack unavailable")
+	for _, tc := range []struct {
+		namespace  string
+		wantLookup bool
+	}{
+		{"", false}, {"*", false}, {"stacks-1", true},
+	} {
+		t.Run("namespace="+tc.namespace, func(t *testing.T) {
+			var called bool
+			r := migrations.TenantStorageResolver{
+				SQL: func(context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+					called = true
+					return nil, unavailable
+				},
+				MigrationIDs: map[schema.GroupResource]string{gr: "panels"},
+				ConfiguredMode: func(context.Context, schema.GroupResource) (contract.StorageMode, error) {
+					t.Fatal("an unknown tenant must not use a configured fallback")
+					return 0, nil
+				},
+			}
+			helper, _, err := r.Resolve(request.WithNamespace(t.Context(), tc.namespace), gr)
+			require.Nil(t, helper)
+			require.Error(t, err)
+			require.Equal(t, tc.wantLookup, called)
+			if tc.wantLookup {
+				require.ErrorIs(t, err, unavailable)
+			}
+		})
+	}
+}

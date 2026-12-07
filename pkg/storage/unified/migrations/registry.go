@@ -27,6 +27,9 @@ type ValidatorOptions struct {
 	EnableSQLKVBackend bool
 }
 
+// LibraryPanelsMigrationLogID is shared by the migration writer and tenant readers.
+const LibraryPanelsMigrationLogID = "librarypanels migration"
+
 // MigratorFunc is the signature for resource migration functions.
 type MigratorFunc = func(ctx context.Context, orgId int64, opts MigrateOptions, stream resourcepb.BulkStore_BulkProcessClient) error
 
