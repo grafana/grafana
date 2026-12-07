@@ -21,7 +21,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcewatch/natsbus"
+	"github.com/grafana/grafana/pkg/storage/unified/informer/natsbus"
 )
 
 var ConnectionOperator = NewConnectionOperator(withRegisteredRunnerOptions())
