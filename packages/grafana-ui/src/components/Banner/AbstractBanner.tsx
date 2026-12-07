@@ -85,13 +85,13 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
   /**
    * Space below the banner, in theme spacing units. Defaults to 0. Only Alert sets it: Banner's props leave it out.
    *
-   * @deprecated Kept only for Alert, and removed when Alert is removed.
+   * @deprecated Kept only for Alert, and removed with it in a future major release of Grafana UI.
    */
   bottomSpacing?: number;
   /**
    * Space above the banner, in theme spacing units. Defaults to 0. Only Alert sets it: Banner's props leave it out.
    *
-   * @deprecated Kept only for Alert, and removed when Alert is removed.
+   * @deprecated Kept only for Alert, and removed with it in a future major release of Grafana UI.
    */
   topSpacing?: number;
   /**

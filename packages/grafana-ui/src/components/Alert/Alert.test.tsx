@@ -18,7 +18,8 @@ describe('Alert', () => {
       expect(screen.getByRole('alert')).toHaveStyle({ marginBottom: '0px', marginTop: '24px' });
     });
 
-    // The spacing and className are on the same element, as on main, so a className can override the spacing.
+    // The spacing and className are on the same element, as before Alert rendered a Banner, so a className can
+    // override the spacing.
     it('lets a className override the default spacing', () => {
       render(<Alert title="Quota exceeded" className={css({ marginBottom: 0 })} />);
       expect(screen.getByRole('alert')).toHaveStyle({ marginBottom: '0px' });

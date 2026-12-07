@@ -25,8 +25,8 @@ export interface Props extends HTMLAttributes<HTMLDivElement> {
 /**
  * An alert displays an important message in a way that attracts the user's attention without interrupting the user's task.
  *
- * @deprecated Use `Banner` instead: `<Banner variant={severity}>`. Alert renders a Banner with the same props, with
- * `severity` (default `error`) as `variant`.
+ * @deprecated Use `Banner` instead: `<Banner variant={severity}>`. Alert will be removed in a future major release of
+ * Grafana UI. Alert renders a Banner with the same props, with `severity` (default `error`) as `variant`.
  *
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/information-banner--docs
  */
