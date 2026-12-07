@@ -67,6 +67,12 @@ import {
 import { initializeLoggersRegistry } from '@grafana/runtime/unstable';
 import { loadResources as loadScenesResources, sceneUtils } from '@grafana/scenes';
 import config, { updateConfig } from 'app/core/config';
+// Entry point for the extensions. Resolves to public/app/extensions when it is present, and to a
+// no-op stub otherwise, so this import works with and without extensions.
+// See scripts/rspack/rspack.common.ts. This is the one place core is allowed to import
+// app/extensions, which is why the repo-wide ban is disabled for this line only.
+// eslint-disable-next-line no-restricted-imports
+import * as extensions from 'app/extensions';
 import { getStandardTransformers } from 'app/features/transformers/standardTransformers';
 
 import getDefaultMonacoLanguages from '../lib/monaco-languages';
@@ -158,12 +164,6 @@ import { dispatch, getState } from './store/store';
 // Mini does not initialize the English validation messages that Classic provided.
 // TODO: Can we lazily pull in other Zod locales to match the user's chosen language?
 z.config(z.locales.en());
-
-// Only the top-level overlay entrypoint is loaded; scanning the entire app follows pnpm workspace symlinks.
-const extensionsIndex = require.context('./extensions', false, /^\.\/index\.ts$/);
-const extensionsExports = extensionsIndex.keys().map((key) => {
-  return extensionsIndex(key);
-});
 
 export interface AppInitOptions {
   // Preferences fetched during boot (see initPreferences). Passed through so we
@@ -455,15 +455,11 @@ function notifyAppPluginMetasError(err: unknown) {
 }
 
 function addExtensionReducers() {
-  if (extensionsExports.length > 0) {
-    extensionsExports[0].addExtensionReducers();
-  }
+  extensions.addExtensionReducers();
 }
 
 function initExtensions() {
-  if (extensionsExports.length > 0) {
-    extensionsExports[0].init();
-  }
+  extensions.init();
 }
 
 export default new GrafanaApp();
