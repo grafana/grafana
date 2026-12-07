@@ -430,19 +430,13 @@ export const FlagKeys = {
   SuggestedDashboards: "suggestedDashboards",
   /** Enables the 'Customize with Assistant' button on suggested dashboard cards */
   SuggestedDashboardsAssistantButton: "suggestedDashboardsAssistantButton",
-  /** Sizes TableNG auto-width columns to fit their content instead of distributing evenly */
-  TableAutoColumnWidths: "table.autoColumnWidths",
   /** Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT) */
   TableInspectDataTableNG: "table.inspectDataTableNG",
-  /** Enables configuring a fixed page size for paginated tables instead of deriving it from the panel height */
-  TablePaginationPageSize: "table.paginationPageSize",
-  /** Enables the refreshed table experience: reworked column headers and ad hoc column interactions */
+  /** Enables the refreshed table experience: reworked column headers and column interactions */
   TableRefresh: "table.refresh",
-  /** Catch-all toggle for new features developed as part of the Q3 table panel refresh */
-  TableRefreshNewFeatures: "table.refreshNewFeatures",
   /** Enables shared crosshair in table panel */
   TableSharedCrosshair: "tableSharedCrosshair",
-  /** Enables the new features in text panel */
+  /** Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect. */
   TextNewFeatures: "text.newFeatures",
   /** Show transformation quick-start cards in empty transformations state */
   TransformationsEmptyPlaceholder: "transformationsEmptyPlaceholder",
@@ -844,10 +838,10 @@ export const useFlagAssistantDashboardPlanEditing = (options?: ReactFlagEvaluati
  *
  * **Details:**
  * - flag key: `assistant.dashboardPlanning`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagAssistantDashboardPlanning = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("assistant.dashboardPlanning", false, options).value;
+  return useFlag("assistant.dashboardPlanning", true, options).value;
 };
 
 /**
@@ -1779,10 +1773,10 @@ export const useFlagGrafanaMegaMenuPeekAndDock = (options?: ReactFlagEvaluationO
  *
  * **Details:**
  * - flag key: `grafana.mobileEditDeprecation`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaMobileEditDeprecation = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.mobileEditDeprecation", false, options).value;
+  return useFlag("grafana.mobileEditDeprecation", true, options).value;
 };
 
 /**
@@ -2743,17 +2737,6 @@ export const useFlagSuggestedDashboardsAssistantButton = (options?: ReactFlagEva
 };
 
 /**
- * Sizes TableNG auto-width columns to fit their content instead of distributing evenly
- *
- * **Details:**
- * - flag key: `table.autoColumnWidths`
- * - default value: `false`
- */
-export const useFlagTableAutoColumnWidths = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("table.autoColumnWidths", false, options).value;
-};
-
-/**
  * Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT)
  *
  * **Details:**
@@ -2765,18 +2748,7 @@ export const useFlagTableInspectDataTableNG = (options?: ReactFlagEvaluationOpti
 };
 
 /**
- * Enables configuring a fixed page size for paginated tables instead of deriving it from the panel height
- *
- * **Details:**
- * - flag key: `table.paginationPageSize`
- * - default value: `false`
- */
-export const useFlagTablePaginationPageSize = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("table.paginationPageSize", false, options).value;
-};
-
-/**
- * Enables the refreshed table experience: reworked column headers and ad hoc column interactions
+ * Enables the refreshed table experience: reworked column headers and column interactions
  *
  * **Details:**
  * - flag key: `table.refresh`
@@ -2784,17 +2756,6 @@ export const useFlagTablePaginationPageSize = (options?: ReactFlagEvaluationOpti
  */
 export const useFlagTableRefresh = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("table.refresh", false, options).value;
-};
-
-/**
- * Catch-all toggle for new features developed as part of the Q3 table panel refresh
- *
- * **Details:**
- * - flag key: `table.refreshNewFeatures`
- * - default value: `false`
- */
-export const useFlagTableRefreshNewFeatures = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("table.refreshNewFeatures", false, options).value;
 };
 
 /**
@@ -2809,7 +2770,7 @@ export const useFlagTableSharedCrosshair = (options?: ReactFlagEvaluationOptions
 };
 
 /**
- * Enables the new features in text panel
+ * Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect.
  *
  * **Details:**
  * - flag key: `text.newFeatures`

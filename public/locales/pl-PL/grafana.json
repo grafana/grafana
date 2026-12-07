@@ -967,6 +967,9 @@
       },
       "delivered-to": "Dostarczono do",
       "delivery-duration": "Ostatnia dostawa odbyła się <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Nie masz jeszcze żadnych punktów kontaktowych"
       },
@@ -1508,25 +1511,62 @@
       },
       "interval": "Oceniane co {{interval}}",
       "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
         "group-interval": "",
         "groups-error": "",
         "hide-rules": "",
+        "interval": "",
         "intro": "",
+        "leave-warning": "",
         "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
         "no-groups": "",
         "no-match": "",
         "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
         "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
         "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
         "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
         "rules-in": "",
         "search-folder": "",
         "search-group": "",
         "show-rules": "",
+        "stays": "",
         "alert-count_one": "",
         "alert-count_few": "",
         "alert-count_many": "",
         "alert-count_other": "",
+        "converted_one": "",
+        "converted_few": "",
+        "converted_many": "",
+        "converted_other": "",
         "folder-group-count_one": "",
         "folder-group-count_few": "",
         "folder-group-count_many": "",
@@ -3100,20 +3140,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -5191,6 +5222,19 @@
       "success-count_few": "{{count}} pulpitu zostało przywrócone",
       "success-count_many": "{{count}} pulpitu zostało przywrócone",
       "success-count_other": "{{count}} pulpitu zostało przywrócone"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_one": "",
+      "select-all_few": "",
+      "select-all_many": "",
+      "select-all_other": "",
+      "selected-count_one": "",
+      "selected-count_few": "",
+      "selected-count_many": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Udostępnione mnie",
     "starred-folders": "Foldery oznaczone gwiazdką",
@@ -17696,11 +17740,17 @@
         "label-none": "Brak"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Tryb koloru"
     },
     "name-graph-mode": "Tryb wykresu",
+    "name-layout": "",
     "name-show-percent-change": "Pokaż procent zmian",
+    "name-size": "",
     "name-text-alignment": "Wyrównanie tekstu",
     "name-text-mode": "Tryb tekstowy",
     "name-wide-layout": "Szeroki układ",
@@ -17734,6 +17784,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Statystyka",
