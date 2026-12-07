@@ -51,6 +51,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-11-11,folder.pendingDeletionWrites,experimental,@grafana/grafana-search-and-storage,false,false,false
 2026-10-28,folder.asyncCascadeDeleteThroughController,experimental,@grafana/grafana-search-and-storage,false,false,false
 2026-05-26,grafana.kubernetesAnnotationsClient,experimental,@grafana/dashboards-squad,false,false,true
+2026-12-07,grafana.annotationsProxyAPIVersion,experimental,@grafana/grafana-backend-services-squad,false,false,false
 2026-06-19,grafana.newPanelQueryErrorsUI,GA,@grafana/dashboards-squad,false,false,true
 2025-08-29,useKubernetesShortURLsAPI,GA,@grafana/sharing-squad,false,false,true
 2025-08-29,kubernetesCorrelations,experimental,@grafana/dataviz-squad,false,true,false

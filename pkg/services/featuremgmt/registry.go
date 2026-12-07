@@ -461,6 +461,15 @@ var (
 			Generate:        Generate{React: true},
 		},
 		{
+			Name:         "grafana.annotationsProxyAPIVersion",
+			Description:  "The annotation.grafana.app API version used by the legacy API migration proxy.",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaBackendServicesSquad,
+			HideFromDocs: true,
+			Expression:   "v0alpha1",
+			Generate:     Generate{Go: true},
+		},
+		{
 			Name:            "grafana.newPanelQueryErrorsUI",
 			Description:     "Enables a new UI for query errors and notices",
 			Stage:           FeatureStageGeneralAvailability,
