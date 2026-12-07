@@ -84,6 +84,8 @@ For the complete list of variable settings and type-specific steps, refer to [Ad
 
 ## Variables in panel options
 
+{{< docs/public-preview product="Variables in panel options" featureFlag="`grafana.panelOptionInterpolation`" >}}
+
 You can use variables in field options that have a number field, and in the text options listed in this section.
 Field options are the options in **Standard options** and the options that a visualization applies to each field, such as axis settings.
 Most panel-wide options, such as legend, tooltip, and text size settings, don't accept variables, even if they have a number field.
