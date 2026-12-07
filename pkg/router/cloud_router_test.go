@@ -813,6 +813,9 @@ func TestPluginManifestsPollInterval(t *testing.T) {
 	require.Len(t, targets, 2)
 	require.Equal(t, 5*time.Minute, targets[0].cooldown.steady)
 	require.Equal(t, defaultAggregatePollInterval, targets[1].cooldown.steady)
+	for _, target := range targets {
+		require.Equal(t, defaultAggregateJitter, target.cooldown.jitter, "a configured source keeps the poll jitter")
+	}
 
 	targets, err = readManifestsTargets(setting.NewCfg(), section(t, map[string]string{
 		"bridge_url":           "https://bridge.invalid/plugins",

@@ -117,7 +117,7 @@ func newPluginManifestsTarget(
 	t.polledSource = polledSource{
 		source:   source,
 		fetcher:  t,
-		cooldown: newCooldown(defaultAggregatePollInterval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff),
+		cooldown: newCooldown(defaultAggregatePollInterval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff).withJitter(defaultAggregateJitter),
 	}
 	return t, nil
 }

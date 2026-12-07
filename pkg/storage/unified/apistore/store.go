@@ -540,12 +540,19 @@ func (s *Storage) Watch(ctx context.Context, key string, opts storage.ListOption
 	defer span.End()
 	k, err := s.getKey(key)
 	if err != nil {
+		if apierrors.IsBadRequest(err) {
+			return nil, err
+		}
 		return watch.NewEmptyWatch(), nil
 	}
 
 	req, predicate, err := toListRequest(k, opts, s.opts.FieldSelectorsAfterDecode)
 	if err != nil {
-		return watch.NewEmptyWatch(), nil
+		return nil, err
+	}
+	// WatchRequest has no source option and the backend streams live objects.
+	if req.GetSource() == resourcepb.ListRequest_TRASH {
+		return nil, apierrors.NewBadRequest("watch is not supported for trash requests")
 	}
 	if err := s.restrictSharedList(req); err != nil {
 		return nil, err

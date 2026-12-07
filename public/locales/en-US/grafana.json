@@ -4754,6 +4754,13 @@
       "palette-classic-stacked": "Palette classic stacked",
       "viridis-hue": "Viridis hue"
     },
+    "quick-edits": {
+      "bars": "Bars",
+      "color": "Color",
+      "values": "Values",
+      "values-size": "Value size",
+      "x-axis": "X axis"
+    },
     "suggestions": {
       "horizontal": "Horizontal bar chart",
       "hz-stacked": "Horizontal bar chart - stacked",
@@ -4820,6 +4827,13 @@
       "gradient-vertical_desc": "Vertical, gradient fill, no unfilled track",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horizontal, LCD style, green-yellow-red scale"
+    },
+    "quick-edits": {
+      "display": "Display",
+      "layout": "Layout",
+      "text": "Text",
+      "text-title-size": "Title size",
+      "text-value-size": "Value size"
     },
     "suggestions": {
       "basic": "Bar gauge",
@@ -10243,6 +10257,10 @@
       "standard": "Standard",
       "standard_desc": "Arc gauge, threshold color, with sparkline"
     },
+    "quick-edits": {
+      "gauge": "Gauge",
+      "gauge-shape": "Shape"
+    },
     "suggestions": {
       "arc": "Gauge",
       "circular": "Circular gauge"
@@ -11073,6 +11091,9 @@
         }
       },
       "log-base": "Log base"
+    },
+    "banner": {
+      "close-button": "Close banner"
     },
     "builder": {
       "annotation-options": {
@@ -15884,6 +15905,7 @@
       "webhook-last-event": "Last Event:",
       "webhook-url": "View Webhook"
     },
+    "repository-root-folder-tooltip": "This folder is the root of a repository and can't be moved or deleted",
     "repository-select": {
       "description": "Pick a repository to store this resource in version control and sync it from there, or leave it empty to keep it in Grafana. This can't be changed after the resource is created.",
       "label": "Repository",
@@ -17739,6 +17761,13 @@
     "placeholder-frozen-columns": "none",
     "placeholder-max-height": "none",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "Cell type",
+      "columns": "Columns",
+      "footer": "Footer",
+      "footer-none": "None",
+      "table": "Table"
+    },
     "tooltip-placement-options": {
       "label-auto": "Auto",
       "label-bottom": "Bottom",

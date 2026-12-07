@@ -775,9 +775,6 @@
     }
   },
   "packages/grafana-ui/src/components/VizTooltip/VizTooltipRow.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 2
     }
@@ -1084,11 +1081,6 @@
   "public/app/features/actions/utils.ts": {
     "@grafana/no-config-feature-toggles": {
       "count": 1
-    }
-  },
-  "public/app/features/admin/UserCreatePage.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 4
     }
   },
   "public/app/features/admin/UserLdapSyncInfo.tsx": {
@@ -1749,11 +1741,6 @@
   },
   "public/app/features/dashboard-scene/panel-edit/PanelEditNext/QueryEditor/Sidebar/useCompactOnOverflow.ts": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "public/app/features/dashboard-scene/panel-edit/PanelEditNext/QueryEditor/coauthoring/QueryCoauthoringViews.tsx": {
-    "react-hooks/immutability": {
       "count": 1
     }
   },
@@ -2535,11 +2522,6 @@
       "count": 1
     }
   },
-  "public/app/features/invites/SignupInvited.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 4
-    }
-  },
   "public/app/features/library-panels/components/AddLibraryPanelModal/AddLibraryPanelModal.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -2777,11 +2759,6 @@
       "count": 1
     }
   },
-  "public/app/features/plugins/components/AppRootPage.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
   "public/app/features/plugins/datasource_srv.ts": {
     "@grafana/no-get-data-source-srv": {
       "count": 1
@@ -2843,16 +2820,6 @@
   "public/app/features/provisioning/Shared/ProgressBar.tsx": {
     "react-hooks/refs": {
       "count": 1
-    }
-  },
-  "public/app/features/provisioning/components/BulkActions/BulkDeleteProvisionedResource.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "public/app/features/provisioning/components/BulkActions/BulkMoveProvisionedResource.tsx": {
-    "react-hooks/refs": {
-      "count": 3
     }
   },
   "public/app/features/provisioning/hooks/useDashboardRepositoryView.ts": {
@@ -3394,19 +3361,6 @@
   "public/app/plugins/panel/canvas/editor/LineStyleEditor.tsx": {
     "@grafana/require-no-margin": {
       "count": 1
-    },
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/canvas/editor/element/APIEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
-  "public/app/plugins/panel/canvas/editor/element/ButtonStyleEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
     }
   },
   "public/app/plugins/panel/canvas/editor/element/PlacementEditor.tsx": {
@@ -3428,9 +3382,6 @@
     }
   },
   "public/app/plugins/panel/canvas/editor/layer/TreeNavigationEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -3580,26 +3531,6 @@
   },
   "public/app/plugins/panel/table/TableCellOptionEditor.tsx": {
     "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/table/cells/BarGaugeCellOptionsEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/table/cells/ColorBackgroundCellOptionsEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/table/cells/ImageCellOptionsEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/table/cells/MarkdownCellOptionsEditor.tsx": {
-    "react-hooks/immutability": {
       "count": 1
     }
   },
@@ -3616,11 +3547,6 @@
   "public/app/plugins/panel/text/v2/editor/TextNGEditor.tsx": {
     "react-hooks/refs": {
       "count": 4
-    }
-  },
-  "public/app/plugins/panel/timeseries/TimezonesEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
     }
   },
   "public/app/plugins/panel/timeseries/migrations.ts": {
