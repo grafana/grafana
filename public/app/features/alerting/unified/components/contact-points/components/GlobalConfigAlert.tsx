@@ -12,7 +12,9 @@ interface GlobalConfigAlertProps {
 }
 
 export const GlobalConfigAlert = ({ alertManagerName }: GlobalConfigAlertProps) => {
-  const { isVanilla: isVanillaAM, isLoading } = useIsVanillaPrometheusAlertmanager(alertManagerName);
+  const { isVanilla, isLoading, isTypeUnknown } = useIsVanillaPrometheusAlertmanager(alertManagerName);
+  // After a failed lookup, link to the global config without the promise that it can be edited.
+  const isVanillaAM = isVanilla || isTypeUnknown;
   const canUpdate = isGranted(useExternalAlertmanagerAbility(ExternalAlertmanagerAction.UpdateExternalConfiguration));
 
   // The button label depends on the Alertmanager type, so wait for it.

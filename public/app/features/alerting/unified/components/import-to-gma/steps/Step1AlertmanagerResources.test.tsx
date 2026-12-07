@@ -6,7 +6,11 @@ import React, { useEffect } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { getWrapper, render, screen, testWithFeatureToggles, waitFor, within } from 'test/test-utils';
 
-import { type AlertManagerDataSourceJsonData, AlertManagerImplementation } from '@grafana/alerting/internal';
+import {
+  type AlertManagerDataSourceJsonData,
+  AlertManagerImplementation,
+  useAlertmanagerDataSources,
+} from '@grafana/alerting/internal';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { setupMswServer } from 'app/features/alerting/unified/mockApi';
@@ -33,6 +37,11 @@ const server = setupMswServer();
 // Toasts are reported through app notifications, so that is where drop-confirmation text has to be
 // asserted — it never reaches the DOM from here.
 jest.mock('app/core/copy/appNotification');
+jest.mock('@grafana/alerting/internal', () =>
+  jest.requireActual('test/helpers/partialMock').partialMock(jest.requireActual('@grafana/alerting/internal'), {
+    useAlertmanagerDataSources: jest.fn(),
+  })
+);
 const notifySuccess = jest.fn();
 
 // Wrapper to provide react-hook-form context
@@ -120,6 +129,9 @@ describe('Step1AlertmanagerResources', () => {
   });
 
   beforeEach(() => {
+    jest
+      .mocked(useAlertmanagerDataSources)
+      .mockImplementation(jest.requireActual('@grafana/alerting/internal').useAlertmanagerDataSources);
     setupDataSources(alertmanagerDataSource);
     grantUserPermissions([AccessControlAction.AlertingNotificationsWrite]);
     notifySuccess.mockClear();
@@ -682,6 +694,25 @@ describe('Step1AlertmanagerResources', () => {
       await user.click(screen.getByText('Alertmanager'));
 
       // Nothing was picked, so the name isn't filled in from it.
+      expect(screen.getByPlaceholderText(/prometheus-prod/i)).toHaveValue('');
+    });
+
+    it('shows an error and disables every option when the Alertmanager types fail to load', async () => {
+      jest
+        .mocked(useAlertmanagerDataSources)
+        .mockReturnValue({ items: [], isLoading: false, error: new Error('list request failed') });
+      const user = userEvent.setup();
+      render(
+        <TestWrapper defaultValues={{ notificationsSource: 'datasource', policyTreeName: '' }}>
+          <Step1Content {...defaultStep1Props} />
+        </TestWrapper>
+      );
+
+      expect(screen.getByText('Failed to load the Alertmanager data sources')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('combobox'));
+      await user.click(screen.getByText('Alertmanager'));
+
       expect(screen.getByPlaceholderText(/prometheus-prod/i)).toHaveValue('');
     });
   });

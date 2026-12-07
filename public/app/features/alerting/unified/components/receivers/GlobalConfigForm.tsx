@@ -33,9 +33,8 @@ export const GlobalConfigForm = ({ config, alertManagerSourceName }: Props) => {
   useCleanup((state) => (state.unifiedAlerting.saveAMConfig = initialAsyncRequestState));
 
   const { loading, error } = useUnifiedAlertingSelector((state) => state.saveAMConfig);
-  const { isVanilla, isLoading: isLoadingAlertmanagerType } =
-    useIsVanillaPrometheusAlertmanager(alertManagerSourceName);
-  const readOnly = isVanilla || isLoadingAlertmanagerType;
+  const { isVanilla, isTypeUnknown } = useIsVanillaPrometheusAlertmanager(alertManagerSourceName);
+  const readOnly = isVanilla || isTypeUnknown;
 
   const formAPI = useForm<FormValues>({
     // making a copy here beacuse react-hook-form will mutate these, and break if the object is frozen. for real.

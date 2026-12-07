@@ -41,7 +41,7 @@ const { useGetAlertmanagerConfigurationQuery } = alertmanagerApi;
 export const CloudReceiverForm = ({ contactPoint, alertManagerSourceName, readOnly = false, editMode }: Props) => {
   const { isLoading, data: config } = useGetAlertmanagerConfigurationQuery(alertManagerSourceName);
 
-  const { isVanilla: isVanillaAM, isLoading: isLoadingAlertmanagerType } =
+  const { isVanilla: isVanillaAM, isTypeUnknown: isAlertmanagerTypeUnknown } =
     useIsVanillaPrometheusAlertmanager(alertManagerSourceName);
   const [createContactPoint] = useCreateContactPoint({ alertmanager: alertManagerSourceName });
   const [updateContactPoint] = useUpdateContactPoint({ alertmanager: alertManagerSourceName });
@@ -67,11 +67,11 @@ export const CloudReceiverForm = ({ contactPoint, alertManagerSourceName, readOn
 
   // this basically checks if we can manage the selected alert manager data source, either because it's a Grafana Managed one
   // or a Mimir-based AlertManager
-  const isManageableAlertManagerDataSource = !readOnly && !isVanillaAM && !isLoadingAlertmanagerType;
+  const isManageableAlertManagerDataSource = !readOnly && !isVanillaAM && !isAlertmanagerTypeUnknown;
 
   return (
     <>
-      {!isVanillaAM && !isLoadingAlertmanagerType && (
+      {!isVanillaAM && !isAlertmanagerTypeUnknown && (
         <Alert title={t('alerting.cloud-receiver-form.title-info', 'Info')} severity="info">
           <Trans i18nKey="alerting.cloud-receiver-form.body-info">
             Note that empty string values will be replaced with global defaults where appropriate.

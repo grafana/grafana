@@ -323,17 +323,21 @@ function AlertmanagerDataSourceSelect({ autoSyncEligibleAlertmanagers }: Alertma
     annotateAutoSync: shouldAnnotateAutoSync,
   });
 
-  const { names: vanillaAlertmanagerNames, isLoading: isLoadingAlertmanagerTypes } =
-    useVanillaPrometheusAlertmanagerNames();
+  const {
+    names: vanillaAlertmanagerNames,
+    isLoading: isLoadingAlertmanagerTypes,
+    error: alertmanagerTypesError,
+  } = useVanillaPrometheusAlertmanagerNames();
+  // Without the types, a Prometheus option looks supported, so no option can be selected.
+  const canSelect = !isLoadingAlertmanagerTypes && !alertmanagerTypesError;
 
   // A plain Prometheus Alertmanager has no config endpoint. It only shares its configuration through its
   // status page, with every credential replaced by "<secret>", so importing from it would leave contact
   // points that can't send. Its YAML file has the real values.
-  // Until the Alertmanager types load, no option can be selected.
   const options = useMemo(
     () =>
       alertmanagerOptions.map((option) => {
-        if (isLoadingAlertmanagerTypes) {
+        if (!canSelect) {
           return { ...option, isDisabled: true };
         }
         if (typeof option.label === 'string' && vanillaAlertmanagerNames.has(option.label)) {
@@ -348,13 +352,18 @@ function AlertmanagerDataSourceSelect({ autoSyncEligibleAlertmanagers }: Alertma
         }
         return option;
       }),
-    [alertmanagerOptions, isLoadingAlertmanagerTypes, vanillaAlertmanagerNames]
+    [alertmanagerOptions, canSelect, vanillaAlertmanagerNames]
   );
 
   return (
     <DataSourceSelectField
       options={options}
       isLoading={isLoadingAlertmanagerTypes}
+      loadError={
+        alertmanagerTypesError
+          ? t('alerting.import-to-gma.step1.datasource-types-error', 'Failed to load the Alertmanager data sources')
+          : undefined
+      }
       noOptionsMessage={t('alerting.import-to-gma.step1.no-datasources', 'No Alertmanager data sources found')}
     />
   );
@@ -364,10 +373,12 @@ interface DataSourceSelectFieldProps {
   options: Array<SelectableValue<string>>;
   noOptionsMessage: string;
   isLoading: boolean;
+  /** Shown on the field when the options cannot be checked. */
+  loadError?: string;
 }
 
 /** Select + autofill logic for the Alertmanager data source picker. */
-function DataSourceSelectField({ options, noOptionsMessage, isLoading }: DataSourceSelectFieldProps) {
+function DataSourceSelectField({ options, noOptionsMessage, isLoading, loadError }: DataSourceSelectFieldProps) {
   const {
     control,
     setValue,
@@ -400,8 +411,8 @@ function DataSourceSelectField({ options, noOptionsMessage, isLoading }: DataSou
   return (
     <Field
       label={t('alerting.import-to-gma.step1.datasource', 'Alertmanager data source')}
-      invalid={!!errors.notificationsDatasourceUID}
-      error={errors.notificationsDatasourceUID?.message}
+      invalid={!!loadError || !!errors.notificationsDatasourceUID}
+      error={loadError ?? errors.notificationsDatasourceUID?.message}
       noMargin
       data-testid={selectors.pages.Alerting.ImportToGMA.alertmanagerDataSourceField}
     >

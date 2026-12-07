@@ -2,7 +2,11 @@ import { renderHook, waitFor } from '@testing-library/react';
 
 import { config } from '@grafana/runtime';
 
-import { getAlertmanagerDataSources, isVanillaPrometheusAlertmanager } from './alertmanagers';
+import {
+  getAlertmanagerDataSources,
+  isVanillaPrometheusAlertmanager,
+  isVanillaPrometheusAlertmanagerInSettings,
+} from './alertmanagers';
 import { useAlertmanagerDataSources } from './hooks';
 import { DataSourceInstanceSettingsFactory, setupDataSources } from './testSetup/DataSources';
 import { type AlertManagerDataSourceJsonData, AlertManagerImplementation } from './types';
@@ -83,5 +87,27 @@ describe('isVanillaPrometheusAlertmanager', () => {
     [undefined, false],
   ])('for implementation %s, returns %s', (implementation, expected) => {
     expect(isVanillaPrometheusAlertmanager({ implementation })).toBe(expected);
+  });
+});
+
+describe('isVanillaPrometheusAlertmanagerInSettings', () => {
+  // Only an Alertmanager data source counts, even with the same setting.
+  const promJsonData: AlertManagerDataSourceJsonData = { implementation: AlertManagerImplementation.prometheus };
+
+  beforeEach(() => {
+    setupDataSources(
+      alertmanager('vanilla', { implementation: AlertManagerImplementation.prometheus }),
+      alertmanager('mimir', { implementation: AlertManagerImplementation.mimir }),
+      DataSourceInstanceSettingsFactory.build({ uid: 'prom', name: 'prom', type: 'prometheus', jsonData: promJsonData })
+    );
+  });
+
+  it.each([
+    ['vanilla', true],
+    ['mimir', false],
+    ['prom', false],
+    ['unknown', false],
+  ])('for the data source %s, returns %s', (name, expected) => {
+    expect(isVanillaPrometheusAlertmanagerInSettings(name)).toBe(expected);
   });
 });

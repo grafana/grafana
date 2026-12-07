@@ -251,9 +251,7 @@ export const alertmanagerApi = alertingApi.injectEndpoints({
     getAlertmanagerConfiguration: build.query<AlertManagerCortexConfig, string>({
       queryFn: async (alertmanagerSourceName: string) => {
         const isGrafanaManagedAlertmanager = alertmanagerSourceName === GRAFANA_RULES_SOURCE_NAME;
-        const isVanillaPrometheusAlertmanager = await withSerializedError(
-          isVanillaPrometheusAlertmanagerByName(alertmanagerSourceName)
-        );
+        const isVanillaPrometheusAlertmanager = await isVanillaPrometheusAlertmanagerByName(alertmanagerSourceName);
 
         // for vanilla prometheus, there is no config endpoint. Only fetch config from status
         if (isVanillaPrometheusAlertmanager) {

@@ -2101,6 +2101,7 @@
         "datasource": "Alertmanager data source",
         "datasource-autosync-badge": "Auto-sync",
         "datasource-prometheus-unsupported": "Doesn't share its full configuration. Upload its YAML file instead.",
+        "datasource-types-error": "Failed to load the Alertmanager data sources",
         "embedded-yaml-parse-error": "The YAML in \"alertmanager_config\" has a syntax error: {{message}}",
         "heading": "Import notification configuration",
         "invalid-alertmanager-config": "The \"alertmanager_config\" key must be an Alertmanager configuration object or a YAML string",

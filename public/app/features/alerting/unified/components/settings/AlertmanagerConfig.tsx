@@ -33,9 +33,9 @@ export default function AlertmanagerConfig({ alertmanagerName, onDismiss, onSave
   const isGrafanaManagedAlertmanager = alertmanagerName === GRAFANA_RULES_SOURCE_NAME;
 
   // ⚠️ provisioned data sources should not prevent the configuration from being edited
-  const { isVanilla: immutableDataSource, isLoading: isLoadingAlertmanagerType } =
+  const { isVanilla: immutableDataSource, isTypeUnknown: isAlertmanagerTypeUnknown } =
     useIsVanillaPrometheusAlertmanager(alertmanagerName);
-  const readOnly = immutableDataSource || isLoadingAlertmanagerType || isGrafanaManagedAlertmanager;
+  const readOnly = immutableDataSource || isAlertmanagerTypeUnknown || isGrafanaManagedAlertmanager;
 
   const styles = useStyles2(getStyles);
 

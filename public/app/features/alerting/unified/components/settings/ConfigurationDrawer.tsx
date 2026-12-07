@@ -19,9 +19,9 @@ export function useEditConfigurationDrawer() {
   const { updateAlertmanagerSettings, resetAlertmanagerSettings } = useSettings();
 
   const isGrafanaManagedAlertmanager = dataSourceName === GRAFANA_RULES_SOURCE_NAME;
-  const { isVanilla: immutableDataSource, isLoading: isLoadingAlertmanagerType } =
+  const { isVanilla: immutableDataSource, isTypeUnknown: isAlertmanagerTypeUnknown } =
     useIsVanillaPrometheusAlertmanager(dataSourceName);
-  const readOnly = immutableDataSource || isLoadingAlertmanagerType || isGrafanaManagedAlertmanager;
+  const readOnly = immutableDataSource || isAlertmanagerTypeUnknown || isGrafanaManagedAlertmanager;
 
   const showConfiguration = (dataSourceName: string) => {
     setDataSourceName(dataSourceName);

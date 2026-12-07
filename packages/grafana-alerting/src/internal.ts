@@ -25,6 +25,7 @@ export {
   type AlertmanagerDataSourceInstance,
   getAlertmanagerDataSources,
   isVanillaPrometheusAlertmanager,
+  isVanillaPrometheusAlertmanagerInSettings,
 } from './grafana/dataSources/alertmanagers';
 export {
   type AlertmanagerDataSourcesResult,

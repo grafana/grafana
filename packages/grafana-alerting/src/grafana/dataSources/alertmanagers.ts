@@ -1,7 +1,7 @@
 import { type DataSourceInstanceListItem } from '@grafana/data';
 import { type GetDataSourceInstanceListFilters, getDataSourceInstanceList } from '@grafana/runtime/unstable';
 
-import { getAlertingDataSourceSettings } from './bootDataSettings';
+import { getAlertingDataSourceSettings, getAlertingDataSourceSettingsByName } from './bootDataSettings';
 import { isAlertManagerWithConfigAPI } from './predicates';
 import { type AlertManagerDataSourceJsonData, AlertManagerImplementation } from './types';
 
@@ -70,4 +70,17 @@ export async function getAlertmanagerDataSources(): Promise<AlertmanagerDataSour
  */
 export function isVanillaPrometheusAlertmanager(am: Pick<AlertmanagerDataSourceInstance, 'implementation'>): boolean {
   return am.implementation === AlertManagerImplementation.prometheus;
+}
+
+/**
+ * Checks the settings of the Alertmanager with this name, without the data source list. Use it only when the
+ * list fails, for requests that must pick the right endpoint. `false` for an unknown name.
+ */
+export function isVanillaPrometheusAlertmanagerInSettings(name: string): boolean {
+  const settings = getAlertingDataSourceSettingsByName(name);
+  if (settings?.type !== ALERTMANAGER_TYPE) {
+    return false;
+  }
+  const jsonData: AlertManagerDataSourceJsonData = settings.jsonData;
+  return isVanillaPrometheusAlertmanager(jsonData);
 }
