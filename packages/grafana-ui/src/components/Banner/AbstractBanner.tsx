@@ -41,7 +41,7 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
    * spinner is labelled, and so that the loading state is described by what it means rather than by how it looks.
    */
   loading?: boolean;
-  /** Reduces the banner's padding to 4px top and bottom and 12px left and right, for a shorter banner. */
+  /** Reduces the banner's padding to 4px top and bottom, 12px on the left and 8px on the right, to shorten it. */
   compact?: boolean;
   /** Fill color of the banner. */
   backgroundColor: string;

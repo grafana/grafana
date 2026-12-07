@@ -36,12 +36,12 @@ describe('AbstractBanner', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('uses 8px 16px padding by default and 4px 12px when compact is set', () => {
+  it('uses 8px 16px padding by default, and 4px 8px 4px 12px when compact is set', () => {
     const { rerender } = render(<AbstractBanner {...defaultProps} title="Test" dataTestId="container" />);
     expect(screen.getByTestId('container')).toHaveStyle({ padding: '8px 16px' });
 
     rerender(<AbstractBanner {...defaultProps} title="Test" dataTestId="container" compact />);
-    expect(screen.getByTestId('container')).toHaveStyle({ padding: '4px 12px' });
+    expect(screen.getByTestId('container')).toHaveStyle({ padding: '4px 8px 4px 12px' });
   });
 
   it('applies dataTestId to the inner container and keeps a passed-through data-testid on the outer element', () => {
