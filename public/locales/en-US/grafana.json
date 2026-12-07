@@ -11092,6 +11092,9 @@
       },
       "log-base": "Log base"
     },
+    "banner": {
+      "close-button": "Close banner"
+    },
     "builder": {
       "annotation-options": {
         "canvas-controls-desc": "Hides annotation indicator lines and shaded regions",
