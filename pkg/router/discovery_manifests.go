@@ -501,13 +501,13 @@ func backendManifest(b Backend) (*app.ManifestData, bool) {
 
 // appManifestJSON renders a manifest as an apps.grafana.app/v1alpha2
 // AppManifest named by its group, which is unique among the served manifests
-// while app names need not be. Operator and ExtraPermissions describe how the
-// app's own backend is deployed and authorized, not the API clients call, so
-// they are left out.
+// while app names need not be. Operator is left out: its webhook URLs are
+// addresses inside the app's deployment, not part of the API clients call.
+// ExtraPermissions are kept, so whoever deploys the app's backend can read the
+// access it needs from the same document clients read.
 func appManifestJSON(manifest *app.ManifestData) ([]byte, error) {
 	data := *manifest
 	data.Operator = nil
-	data.ExtraPermissions = nil
 	spec, err := appmanifestv1alpha2.SpecFromManifestData(data)
 	if err != nil {
 		return nil, err
