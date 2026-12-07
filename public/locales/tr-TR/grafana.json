@@ -957,6 +957,9 @@
       },
       "delivered-to": "Teslim alan:",
       "delivery-duration": "Son teslimat zamanı: <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Henüz herhangi bir iletişim noktanız yok"
       },
@@ -1494,23 +1497,58 @@
       },
       "interval": "Değerlendirme aralığı: {{interval}}",
       "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
         "group-interval": "",
         "groups-error": "",
         "hide-rules": "",
+        "interval": "",
         "intro": "",
+        "leave-warning": "",
         "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
         "no-groups": "",
         "no-match": "",
         "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
         "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
         "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
         "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
         "rules-in": "",
         "search-folder": "",
         "search-group": "",
         "show-rules": "",
+        "stays": "",
         "alert-count_one": "",
         "alert-count_other": "",
+        "converted_one": "",
+        "converted_other": "",
         "folder-group-count_one": "",
         "folder-group-count_other": "",
         "recording-count_one": "",
@@ -3042,20 +3080,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -5083,6 +5112,15 @@
       "failed-count_other": "{{count}} pano geri yüklenemedi",
       "success-count_one": "{{count}} pano başarıyla geri yüklendi",
       "success-count_other": "{{count}} pano başarıyla geri yüklendi"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_one": "",
+      "select-all_other": "",
+      "selected-count_one": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Benimle paylaşılan",
     "starred-folders": "Yıldızlı klasörler",
@@ -17388,11 +17426,17 @@
         "label-none": "Yok"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Renk modu"
     },
     "name-graph-mode": "Grafik modu",
+    "name-layout": "",
     "name-show-percent-change": "Yüzde değişimini göster",
+    "name-size": "",
     "name-text-alignment": "Metin hizalama",
     "name-text-mode": "Metin modu",
     "name-wide-layout": "Geniş düzen",
@@ -17426,6 +17470,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "İstatistik",

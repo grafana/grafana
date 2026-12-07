@@ -1196,15 +1196,18 @@
     {
       "metadata": {
         "name": "assistant.dashboardPlanning",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-08-05T14:53:48Z"
+        "resourceVersion": "1796651949950",
+        "creationTimestamp": "2026-08-05T14:53:48Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-07 13:59:09.950838 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Enables the assistant-powered Generate dashboard prompt and the plan card that approves the dashboard before it is built",
-        "stage": "experimental",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -3264,17 +3267,17 @@
     {
       "metadata": {
         "name": "grafana.dashboardGlobalVariables",
-        "resourceVersion": "1793113326569",
+        "resourceVersion": "1796236520202",
         "creationTimestamp": "2026-08-05T08:40:28Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-10-27 15:02:06.569934 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-02 18:35:20.202272 +0000 UTC"
         }
       },
       "spec": {
         "description": "Enables global and folder-scoped dashboard variables via dashboard.grafana.app",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -3704,15 +3707,18 @@
     {
       "metadata": {
         "name": "grafana.mobileEditDeprecation",
-        "resourceVersion": "1792599255577",
-        "creationTimestamp": "2026-10-21T16:14:15Z"
+        "resourceVersion": "1796653343284",
+        "creationTimestamp": "2026-10-21T16:14:15Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-07 14:22:23.284088 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -6940,7 +6946,8 @@
       "metadata": {
         "name": "table.autoColumnWidths",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-07-29T15:28:46Z"
+        "creationTimestamp": "2026-07-29T15:28:46Z",
+        "deletionTimestamp": "2026-12-02T20:24:38Z"
       },
       "spec": {
         "description": "Sizes TableNG auto-width columns to fit their content instead of distributing evenly",
@@ -6973,7 +6980,8 @@
       "metadata": {
         "name": "table.paginationPageSize",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-07-30T21:52:44Z"
+        "creationTimestamp": "2026-07-30T21:52:44Z",
+        "deletionTimestamp": "2026-12-02T20:24:38Z"
       },
       "spec": {
         "description": "Enables configuring a fixed page size for paginated tables instead of deriving it from the panel height",
@@ -6987,15 +6995,17 @@
     {
       "metadata": {
         "name": "table.refresh",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-08-18T17:28:38Z"
+        "resourceVersion": "1796244101746",
+        "creationTimestamp": "2026-08-18T17:28:38Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-02 20:41:41.74686 +0000 UTC"
+        }
       },
       "spec": {
-        "description": "Enables the refreshed table experience: reworked column headers and ad hoc column interactions",
-        "stage": "experimental",
+        "description": "Enables the refreshed table experience: reworked column headers and column interactions",
+        "stage": "preview",
         "codeowner": "@grafana/dataviz-squad",
         "frontend": true,
-        "hideFromDocs": true,
         "expression": "false"
       }
     },
@@ -7003,7 +7013,8 @@
       "metadata": {
         "name": "table.refreshNewFeatures",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-09-14T15:30:22Z"
+        "creationTimestamp": "2026-09-14T15:30:22Z",
+        "deletionTimestamp": "2026-12-02T20:24:38Z"
       },
       "spec": {
         "description": "Catch-all toggle for new features developed as part of the Q3 table panel refresh",
@@ -7125,15 +7136,15 @@
     {
       "metadata": {
         "name": "text.newFeatures",
-        "resourceVersion": "1792435530884",
+        "resourceVersion": "1796243748172",
         "creationTimestamp": "2026-08-12T12:33:51Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-10-19 18:45:30.884278 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-02 20:35:48.172046 +0000 UTC"
         }
       },
       "spec": {
-        "description": "Enables the new features in text panel",
-        "stage": "preview",
+        "description": "Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect.",
+        "stage": "deprecated",
         "codeowner": "@grafana/dataviz-squad",
         "frontend": true,
         "expression": "false"

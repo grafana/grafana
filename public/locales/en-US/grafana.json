@@ -978,6 +978,9 @@
       },
       "delivered-to": "Delivered to",
       "delivery-duration": "Last delivery took <1></1>",
+      "email-banner": {
+        "error-boundary": "Email integration banner failed to load"
+      },
       "empty-state": {
         "title": "You don't have any contact points yet"
       },
@@ -3098,20 +3101,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "Restore",
+        "clone": "Clone",
         "review": "Review"
       },
       "empty": "No recently deleted rules found",
       "error": "Failed to load deleted rules",
-      "restore": {
-        "body": "Restore \"{{title}}\"?",
-        "confirm": "Restore",
-        "conflict": "A rule with this name already exists.",
-        "error": "Failed to restore rule. Please try again.",
-        "recording-title": "Restore recording rule",
-        "restoring": "Restoring…",
-        "title": "Restore alert rule"
-      },
       "retry": "Retry",
       "review": {
         "advanced": "Advanced",
@@ -4781,6 +4775,13 @@
       "palette-classic-stacked": "Palette classic stacked",
       "viridis-hue": "Viridis hue"
     },
+    "quick-edits": {
+      "bars": "Bars",
+      "color": "Color",
+      "values": "Values",
+      "values-size": "Value size",
+      "x-axis": "X axis"
+    },
     "suggestions": {
       "horizontal": "Horizontal bar chart",
       "hz-stacked": "Horizontal bar chart - stacked",
@@ -4847,6 +4848,13 @@
       "gradient-vertical_desc": "Vertical, gradient fill, no unfilled track",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horizontal, LCD style, green-yellow-red scale"
+    },
+    "quick-edits": {
+      "display": "Display",
+      "layout": "Layout",
+      "text": "Text",
+      "text-title-size": "Title size",
+      "text-value-size": "Value size"
     },
     "suggestions": {
       "basic": "Bar gauge",
@@ -5139,6 +5147,15 @@
       "success-single": "Dashboard restored",
       "view-dashboard": "View dashboard",
       "view-folder": "View folder"
+    },
+    "select-all-matching": {
+      "capped": "Only the first {{max}} of {{total}} items are selected.",
+      "load-error": "Failed to load all matching items",
+      "select-all_one": "Select the {{count}} item matching this search",
+      "select-all_other": "Select all {{count}} items matching this search",
+      "select-first": "Select the first {{max}} of {{total}} items",
+      "selected-count_one": "{{count}} item selected",
+      "selected-count_other": "{{count}} items selected"
     },
     "shared-with-me": "Shared with me",
     "starred-folders": "Starred folders",
@@ -10261,6 +10278,10 @@
       "standard": "Standard",
       "standard_desc": "Arc gauge, threshold color, with sparkline"
     },
+    "quick-edits": {
+      "gauge": "Gauge",
+      "gauge-shape": "Shape"
+    },
     "suggestions": {
       "arc": "Gauge",
       "circular": "Circular gauge"
@@ -11087,7 +11108,7 @@
         "label": "Linear threshold",
         "warning": {
           "nan": "Linear threshold must be a number",
-          "zero": "Linear threshold cannot be zero"
+          "positive": "Linear threshold must be greater than zero"
         }
       },
       "log-base": "Log base"
@@ -15902,6 +15923,7 @@
       "webhook-last-event": "Last Event:",
       "webhook-url": "View Webhook"
     },
+    "repository-root-folder-tooltip": "This folder is the root of a repository and can't be moved or deleted",
     "repository-select": {
       "description": "Pick a repository to store this resource in version control and sync it from there, or leave it empty to keep it in Grafana. This can't be changed after the resource is created.",
       "label": "Repository",
@@ -17446,11 +17468,17 @@
         "label-none": "None"
       }
     },
+    "layout-options": {
+      "label-tall": "Tall",
+      "label-wide": "Wide"
+    },
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
     "name-graph-mode": "Graph mode",
+    "name-layout": "Layout",
     "name-show-percent-change": "Show percent change",
+    "name-size": "Size",
     "name-text-alignment": "Text alignment",
     "name-text-mode": "Text mode",
     "name-wide-layout": "Wide layout",
@@ -17484,6 +17512,11 @@
       "text": "Text",
       "text-title-size": "Title size",
       "text-value-size": "Value size"
+    },
+    "size-options": {
+      "label-large": "Large",
+      "label-medium": "Medium",
+      "label-small": "Small"
     },
     "suggestions": {
       "stat": "Stat",
@@ -17746,6 +17779,13 @@
     "placeholder-frozen-columns": "none",
     "placeholder-max-height": "none",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "Cell type",
+      "columns": "Columns",
+      "footer": "Footer",
+      "footer-none": "None",
+      "table": "Table"
+    },
     "tooltip-placement-options": {
       "label-auto": "Auto",
       "label-bottom": "Bottom",

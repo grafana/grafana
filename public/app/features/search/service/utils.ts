@@ -114,6 +114,18 @@ export function extractManagerId(managedBy?: ManagedBy | ManagerKind): string | 
   return typeof managedBy === 'object' ? managedBy?.id : undefined;
 }
 
+/** A hit's manager as view item fields; legacy hits carry only the manager kind. */
+export function extractManagerFields(
+  managedBy?: ManagedBy | ManagerKind
+): Pick<DashboardViewItem, 'managedBy' | 'managerId' | 'managerAllowsEdits'> {
+  const manager = typeof managedBy === 'object' ? managedBy : undefined;
+  return {
+    managedBy: extractManagerKind(managedBy),
+    managerId: manager?.id,
+    managerAllowsEdits: manager?.allowEdits,
+  };
+}
+
 export function queryResultToViewItem(
   item: DashboardQueryResult,
   view?: DataFrameView<DashboardQueryResult>
@@ -128,8 +140,7 @@ export function queryResultToViewItem(
     description: item.description,
     url: item.url,
     tags: item.tags ?? [],
-    managedBy: extractManagerKind(item.managedBy),
-    managerId: extractManagerId(item.managedBy),
+    ...extractManagerFields(item.managedBy),
   };
 
   // Set enterprise sort value property
