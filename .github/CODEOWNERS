@@ -239,8 +239,10 @@
 /pkg/tests/api/admin/encryption/ @grafana/grafana-operator-experience-squad
 /pkg/tests/ha/ @grafana/grafana-search-and-storage
 /pkg/tests/compat/ @grafana/grafana-search-and-storage
+/pkg/tests/compat/annotations/ @grafana/grafana-backend-services-squad
 /pkg/tests/compat/dashboards/ @grafana/grafana-search-and-storage
 /pkg/tests/compat/folders/ @grafana/grafana-search-and-storage
+/pkg/tests/compat/iam/ @grafana/identity-access-team
 /pkg/tests/compat/scopes/ @grafana/grafana-operator-experience-squad
 /pkg/tests/compat/securevalues/ @grafana/grafana-operator-experience-squad
 /pkg/tsdb/grafanads/ @grafana/grafana-backend-services-squad
