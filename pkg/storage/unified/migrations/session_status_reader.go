@@ -20,8 +20,8 @@ import (
 	"github.com/grafana/grafana/pkg/util/xorm/core"
 )
 
-// NewSessionStatusReader reads migration status through an already resolved tenant session.
-// It does not cache results or bootstrap the migration log. Use it only within that session.
+// NewSessionStatusReader reads migration status using an existing session and cfg as the fallback.
+// Callers using a TenantStorageResolver should use its ResolveInSession method to retain tenant-specific config.
 func NewSessionStatusReader(sess *sqlstore.DBSession, helper *legacysql.LegacyDatabaseHelper, cfg *setting.Cfg, migrationIDs map[schema.GroupResource]string) contract.MigrationStatusReader {
 	return sessionStatusReader{tenantMigrationLog: tenantMigrationLog{sess, helper}, cfg: cfg, migrationIDs: migrationIDs}
 }
@@ -46,18 +46,20 @@ func (r sessionStatusReader) GetStorageMode(ctx context.Context, resource schema
 	if id, ok := r.migrationIDs[resource]; ok {
 		migrated, err = r.hasSuccessfulMigration(id)
 	}
-	return modeAfterMigrationLookup(resource, migrated, err, func() (contract.StorageMode, error) {
-		if r.cfg != nil {
-			mode := r.cfg.UnifiedStorageConfig(resource.String()).DualWriterMode
-			switch {
-			case mode >= grafanarest.Mode4:
-				return contract.StorageModeUnified, nil
-			case mode >= grafanarest.Mode1:
-				return contract.StorageModeDualWrite, nil
-			}
+	return modeAfterMigrationLookup(ctx, resource, migrated, err, r.configuredMode)
+}
+
+func (r sessionStatusReader) configuredMode(_ context.Context, resource schema.GroupResource) (contract.StorageMode, error) {
+	if r.cfg != nil {
+		mode := r.cfg.UnifiedStorageConfig(resource.String()).DualWriterMode
+		switch {
+		case mode >= grafanarest.Mode4:
+			return contract.StorageModeUnified, nil
+		case mode >= grafanarest.Mode1:
+			return contract.StorageModeDualWrite, nil
 		}
-		return contract.StorageModeLegacy, nil
-	})
+	}
+	return contract.StorageModeLegacy, nil
 }
 
 // This reader only resolves storage mode; it has no served-version metadata.

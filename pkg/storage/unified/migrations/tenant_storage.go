@@ -24,17 +24,14 @@ type TenantStorageResolver struct {
 
 // Resolve returns the same tenant helper used for the lookup so legacy work does not
 // need to resolve the stack again. The caller owns any subsequent SQL sessions.
-// Inside a known tenant session, use NewSessionStatusReader instead.
+// Inside a known tenant session, use ResolveInSession on the same resolver.
 func (r TenantStorageResolver) Resolve(ctx context.Context, gr schema.GroupResource) (*legacysql.LegacyDatabaseHelper, contract.StorageMode, error) {
-	if ns := request.NamespaceValue(ctx); ns == "" || ns == "*" {
-		return nil, 0, errors.New("storage resolution requires a concrete namespace")
-	}
-	id := r.MigrationIDs[gr]
-	if id == "" || r.SQL == nil || r.ConfiguredMode == nil {
-		return nil, 0, fmt.Errorf("incomplete tenant storage configuration for %s", gr)
-	}
-	if err := ctx.Err(); err != nil {
+	id, err := r.migrationID(ctx, gr)
+	if err != nil {
 		return nil, 0, err
+	}
+	if r.SQL == nil {
+		return nil, 0, fmt.Errorf("missing tenant database provider for %s", gr)
 	}
 	if sqlstore.IsInTransaction(ctx) {
 		return nil, 0, errors.New("cannot resolve tenant storage inside an existing SQL transaction")
@@ -51,23 +48,47 @@ func (r TenantStorageResolver) Resolve(ctx context.Context, gr schema.GroupResou
 		return err
 	})
 	// ConfiguredMode may call a remote service; release the SQL session first.
-	mode, err := modeAfterMigrationLookup(gr, migrated, err, func() (contract.StorageMode, error) {
-		return r.ConfiguredMode(ctx, gr)
-	})
+	mode, err := modeAfterMigrationLookup(ctx, gr, migrated, err, r.ConfiguredMode)
 	if err != nil {
 		return nil, 0, err
 	}
 	return helper, mode, nil
 }
 
-func modeAfterMigrationLookup(gr schema.GroupResource, migrated bool, lookupErr error, configured func() (contract.StorageMode, error)) (contract.StorageMode, error) {
+// ResolveInSession uses the same policy as Resolve without opening another session.
+// The caller must supply a session and helper already bound to the namespace in ctx.
+// If needed, ConfiguredMode runs while the caller owns the session.
+func (r TenantStorageResolver) ResolveInSession(ctx context.Context, gr schema.GroupResource, sess *sqlstore.DBSession, helper *legacysql.LegacyDatabaseHelper) (contract.StorageMode, error) {
+	id, err := r.migrationID(ctx, gr)
+	if err != nil {
+		return 0, err
+	}
+	if sess == nil || helper == nil {
+		return 0, errors.New("tenant storage resolution requires a tenant session and helper")
+	}
+	migrated, err := (tenantMigrationLog{sess, helper}).hasSuccessfulMigration(id)
+	return modeAfterMigrationLookup(ctx, gr, migrated, err, r.ConfiguredMode)
+}
+
+func (r TenantStorageResolver) migrationID(ctx context.Context, gr schema.GroupResource) (string, error) {
+	if ns := request.NamespaceValue(ctx); ns == "" || ns == "*" {
+		return "", errors.New("storage resolution requires a concrete namespace")
+	}
+	id := r.MigrationIDs[gr]
+	if id == "" || r.ConfiguredMode == nil {
+		return "", fmt.Errorf("incomplete tenant storage configuration for %s", gr)
+	}
+	return id, ctx.Err()
+}
+
+func modeAfterMigrationLookup(ctx context.Context, gr schema.GroupResource, migrated bool, lookupErr error, configured func(context.Context, schema.GroupResource) (contract.StorageMode, error)) (contract.StorageMode, error) {
 	if lookupErr != nil {
 		return 0, fmt.Errorf("check tenant migration status for %s: %w", gr, lookupErr)
 	}
 	if migrated {
 		return contract.StorageModeUnified, nil
 	}
-	mode, err := configured()
+	mode, err := configured(ctx, gr)
 	if err != nil {
 		return 0, err
 	}

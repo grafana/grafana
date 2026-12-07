@@ -72,15 +72,26 @@ func TestIntegrationTenantStorageResolver(t *testing.T) {
 					return mode, nil
 				},
 			}
-			helper, mode, err := r.Resolve(request.WithNamespace(t.Context(), tc.ns), tc.resource)
+			ctx := request.WithNamespace(t.Context(), tc.ns)
+			tenant := tenants[tc.ns]
+			helper, mode, err := r.Resolve(ctx, tc.resource)
+			var sessionMode contract.StorageMode
+			sessionErr := tenant.DB.InTransaction(ctx, func(txCtx context.Context) error {
+				var err error
+				sessionMode, err = r.ResolveInSession(txCtx, tc.resource, sqlstore.SessionFromContext(txCtx), tenant)
+				return err
+			})
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
+				require.ErrorContains(t, sessionErr, tc.wantErr)
 				require.Nil(t, helper)
 				return
 			}
 			require.NoError(t, err)
-			require.Same(t, tenants[tc.ns], helper)
+			require.NoError(t, sessionErr)
+			require.Same(t, tenant, helper)
 			require.Equal(t, tc.want, mode)
+			require.Equal(t, tc.want, sessionMode)
 		})
 	}
 }
