@@ -19,6 +19,7 @@ import (
 	authlib "github.com/grafana/authlib/types"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/storage/unified/resourceclient/resourceutil"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/search/embed/embedder"
 	"github.com/grafana/grafana/pkg/storage/unified/search/vector"
@@ -838,26 +839,29 @@ func TestWriteStatusError_RetryableEmbedError(t *testing.T) {
 	defer cancelExpired()
 	throttled := fmt.Errorf("embed batch: %w", &embedder.RetryableError{Err: errors.New("provider throttled"), RetryAfter: 2 * time.Second, Throttled: true})
 	for _, tt := range []struct {
-		name      string
-		ctx       context.Context
-		err       error
-		wantCode  codes.Code
-		wantDelay time.Duration
+		name       string
+		ctx        context.Context
+		err        error
+		wantCode   codes.Code
+		wantDelay  time.Duration
+		wantReason string
 	}{
-		{name: "throttled", ctx: t.Context(), err: throttled, wantCode: codes.ResourceExhausted, wantDelay: 2 * time.Second},
-		{name: "throttled without hint", ctx: t.Context(), err: &embedder.RetryableError{Err: errors.New("quota"), Throttled: true}, wantCode: codes.ResourceExhausted},
-		{name: "transient", ctx: t.Context(), err: &embedder.RetryableError{Err: errors.New("provider unavailable")}, wantCode: codes.Unavailable},
-		{name: "transient with hint", ctx: t.Context(), err: &embedder.RetryableError{Err: errors.New("provider unavailable"), RetryAfter: time.Second}, wantCode: codes.Unavailable, wantDelay: time.Second},
+		{name: "throttled", ctx: t.Context(), err: throttled, wantCode: codes.ResourceExhausted, wantDelay: 2 * time.Second, wantReason: embeddingThrottledReason},
+		{name: "throttled without hint", ctx: t.Context(), err: &embedder.RetryableError{Err: errors.New("quota"), Throttled: true}, wantCode: codes.ResourceExhausted, wantReason: embeddingThrottledReason},
+		{name: "transient", ctx: t.Context(), err: &embedder.RetryableError{Err: errors.New("provider unavailable")}, wantCode: codes.Unavailable, wantReason: embeddingUnavailableReason},
+		{name: "transient with hint", ctx: t.Context(), err: &embedder.RetryableError{Err: errors.New("provider unavailable"), RetryAfter: time.Second}, wantCode: codes.Unavailable, wantDelay: time.Second, wantReason: embeddingUnavailableReason},
 		{name: "other", ctx: t.Context(), err: errors.New("provider rejected input"), wantCode: codes.Internal},
 		{name: "nil", ctx: t.Context(), wantCode: codes.Internal},
 		{name: "canceled wins", ctx: canceled, err: throttled, wantCode: codes.Canceled},
 		{name: "deadline wins", ctx: expired, err: throttled, wantCode: codes.DeadlineExceeded},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			st := status.Convert(writeStatusError(tt.ctx, tt.err, "embed batch"))
+			err := writeStatusError(tt.ctx, tt.err, "embed batch")
+			st := status.Convert(err)
 			assert.Equal(t, tt.wantCode, st.Code())
 			assert.Equal(t, "embed batch", st.Message(), "provider text must not reach the client")
 			assertRetryDelay(t, st, tt.wantDelay)
+			assert.Equal(t, tt.wantReason, resourceutil.ErrorResultFromGRPCDetails(err).GetReason())
 		})
 	}
 }
@@ -879,14 +883,18 @@ func TestVectorStore_UpsertThrottledEmbedIsResourceExhausted(t *testing.T) {
 // assertRetryDelay checks the status's RetryInfo; zero means none is attached.
 func assertRetryDelay(t *testing.T, st *status.Status, want time.Duration) {
 	t.Helper()
+	var infos []*errdetails.RetryInfo
+	for _, detail := range st.Details() {
+		if info, ok := detail.(*errdetails.RetryInfo); ok {
+			infos = append(infos, info)
+		}
+	}
 	if want == 0 {
-		assert.Empty(t, st.Details())
+		assert.Empty(t, infos)
 		return
 	}
-	require.Len(t, st.Details(), 1)
-	info, ok := st.Details()[0].(*errdetails.RetryInfo)
-	require.True(t, ok, "detail is %T", st.Details()[0])
-	assert.Equal(t, want, info.GetRetryDelay().AsDuration())
+	require.Len(t, infos, 1)
+	assert.Equal(t, want, infos[0].GetRetryDelay().AsDuration())
 }
 
 func TestVectorStore_InternalCollectionMismatchIsNotFound(t *testing.T) {
