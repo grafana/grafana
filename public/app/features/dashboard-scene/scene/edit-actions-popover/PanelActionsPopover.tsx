@@ -35,8 +35,6 @@ import {
 import { PanelEditActionsBulk, PanelEditActionsWrapper } from './PanelEditActions';
 import { PanelActionsWithQuickEdits, useOffersQuickEdits } from './PanelQuickEditActions';
 
-const POPOVER_OFFSET = { mainAxis: -8, alignmentAxis: 8 };
-
 type PanelActionItem = 'view' | 'restore' | 'edit' | 'explore' | 'settings' | 'duplicate' | 'delete' | 'more_actions';
 
 /**
@@ -91,7 +89,6 @@ function PanelActionsPopoverWrapper({
   children: JSX.Element;
 }) {
   const theme = useTheme2();
-  const styles = useStyles2(getStyles);
   const { getPortalRoot, getSidebarShiftPadding } = useEditActionsLayout();
   const { viewPanel } = dashboard.useState();
   const { menu } = panel.useState();
@@ -131,12 +128,10 @@ function PanelActionsPopoverWrapper({
           openOnTap
           keepOpen={hasOpenOverlay || isGroupByPickerOpen}
           placement="top-end"
-          offset={POPOVER_OFFSET}
           portalRoot={getPortalRoot}
           zIndex={theme.zIndex.dropdown}
           shiftPadding={getSidebarShiftPadding}
           ariaLabel={t('dashboard-scene.panel-actions-popover.aria-label', 'Panel actions')}
-          actionsClassName={styles.actions}
         >
           {children}
         </EditActionsPopover>
@@ -417,15 +412,8 @@ function ExploreLink({ href, label, onClick }: { href: string; label: string; on
 }
 
 function ActionsSeparator({ className }: { className?: string }) {
-  const styles = useStyles2(getStyles);
   const actionStyles = useStyles2(getActionStyles);
-  return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      className={cx(actionStyles.actionsDivider, styles.separator, className)}
-    />
-  );
+  return <div role="separator" aria-orientation="vertical" className={cx(actionStyles.actionsDivider, className)} />;
 }
 
 /**
@@ -470,12 +458,6 @@ function useIsGroupByPickerOpen(panel: VizPanel): boolean {
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
-  actions: css({
-    gap: theme.spacing(1),
-    padding: theme.spacing(1),
-    // The popover offset alone sets the 8px overlap with the panel's top edge.
-    top: 0,
-  }),
   moreActions: css({
     display: 'inline-flex',
   }),
@@ -492,9 +474,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
     [theme.breakpoints.down('md')]: {
       display: 'none',
     },
-  }),
-  separator: css({
-    backgroundColor: theme.colors.border.strong,
   }),
   headerSlot: css({
     // Header items join the toolbar's flex layout and 8px gap; items that render nothing leave no gap.

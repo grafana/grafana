@@ -98,7 +98,7 @@ audience = disabled
 	require.NoError(t, err)
 	now := time.Now()
 	target.cooldown.OnSuccess(now)
-	require.Equal(t, 10*time.Minute, target.cooldown.Until(now))
+	require.InDelta(t, float64(10*time.Minute), float64(target.cooldown.Until(now)), defaultAggregateJitter*float64(10*time.Minute), "the configured interval, spread by the jitter")
 }
 
 func TestParseAggregateTargets_EnvOverrides(t *testing.T) {

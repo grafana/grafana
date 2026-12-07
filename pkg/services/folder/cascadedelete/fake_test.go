@@ -203,6 +203,9 @@ func (m *memStore) childrenOf(folderUID string, kind ChildKind) []Child {
 				out = append(out, Child{Kind: ChildDashboard, Name: name})
 			}
 		}
+	case ChildLibraryPanel:
+		// Panel tests supply their own search or SQL store; this fake holds no panels.
+		return nil
 	case ChildAlertRule:
 		for _, parent := range m.rules {
 			if parent == folderUID {
@@ -239,6 +242,8 @@ func (m *memStore) Delete(ctx context.Context, _, parentUID string, c Child) (De
 		return 0, err
 	}
 	switch c.Kind {
+	case ChildLibraryPanel:
+		return DeleteOutcomeGone, nil
 	case ChildDashboard:
 		if parent, ok := m.dashboards[c.Name]; !ok || parent != parentUID {
 			return DeleteOutcomeGone, nil
@@ -338,7 +343,7 @@ func reconcileOnce(t *testing.T, r *Reconciler, m *memStore, name string) (Resul
 	t.Helper()
 	f := m.get(name)
 	require.NotNil(t, f, "folder %q is gone", name)
-	return r.Reconcile(context.Background(), f)
+	return r.Reconcile(t.Context(), f)
 }
 
 // drain reconciles every terminating folder until a pass changes nothing, standing in for the
