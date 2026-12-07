@@ -17,15 +17,12 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
-	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
-	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
@@ -100,31 +97,7 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 			UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5}},
 		})
 		orgID := helper.Org1.Admin.Identity.GetOrgID()
-		const baseInterval = 10 * time.Second
-		ruleStore := &rules.RuleStore{
-			Cfg:            setting.UnifiedAlertingSettings{BaseInterval: baseInterval, DeletedRuleRetention: setting.DefaultDeletedRuleRetention},
-			FeatureToggles: featuremgmt.WithFeatures(),
-			Logger:         log.New("cascade-test.rulestore"),
-			SQLStore:       helper.GetEnv().SQLStore,
-		}
-		insertRule := func(folderUID, title string) {
-			t.Helper()
-			rule := ngmodels.RuleGen.With(
-				ngmodels.RuleMuts.WithOrgID(orgID),
-				ngmodels.RuleMuts.WithNamespaceUID(folderUID),
-				ngmodels.RuleMuts.WithTitle(title),
-				ngmodels.RuleMuts.WithIntervalMatching(baseInterval),
-			).Generate()
-			usr := ngmodels.UserUID("cascade-test")
-			_, err := ruleStore.InsertAlertRules(e.ctx, &usr, []ngmodels.InsertRule{{AlertRule: rule}})
-			require.NoError(t, err)
-		}
-		rulesIn := func(folderUID string) []string {
-			t.Helper()
-			uids, err := ruleStore.ListAlertRuleUIDsInFolder(e.ctx, orgID, folderUID)
-			require.NoError(t, err)
-			return uids
-		}
+		rf := newRuleFixture(e.ctx, helper.GetEnv().SQLStore, orgID)
 		dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
 		require.NoError(t, err)
 		panels := dyn.Resource(dashv0.LibraryPanelResourceInfo.GroupVersionResource()).Namespace(e.ns)
@@ -150,18 +123,18 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 		e.createFolder("inproc-rp-keep", "")
 		createPanel("inproc-rp", "inproc-rp-panel")
 		createPanel("inproc-rp-keep", "inproc-rp-keep-panel")
-		insertRule("inproc-rp", "inproc-rp-rule")
-		insertRule("inproc-rp-keep", "inproc-rp-keep-rule")
-		require.Len(t, rulesIn("inproc-rp"), 1)
+		rf.insert(t, "inproc-rp", "inproc-rp-rule")
+		rf.insert(t, "inproc-rp-keep", "inproc-rp-keep-rule")
+		require.Len(t, rf.in(t, "inproc-rp"), 1)
 		e.waitIndexed("inproc-rp", 1)
 
 		zero := int64(0)
 		require.NoError(t, e.folders.Delete(e.ctx, "inproc-rp", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
 		poll(t, func() bool { return e.getFolder("inproc-rp") == nil })
 
-		require.Empty(t, rulesIn("inproc-rp"), "an alert rule was left behind after the folder was deleted")
+		require.Empty(t, rf.in(t, "inproc-rp"), "an alert rule was left behind after the folder was deleted")
 		require.False(t, panelExists("inproc-rp-panel"), "a library panel was left behind after the folder was deleted")
-		require.Len(t, rulesIn("inproc-rp-keep"), 1, "a rule in another folder must survive")
+		require.Len(t, rf.in(t, "inproc-rp-keep"), 1, "a rule in another folder must survive")
 		require.True(t, panelExists("inproc-rp-keep-panel"), "a panel in another folder must survive")
 		require.NotNil(t, e.getFolder("inproc-rp-keep"))
 	})
