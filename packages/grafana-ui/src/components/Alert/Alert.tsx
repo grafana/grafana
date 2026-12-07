@@ -1,6 +1,8 @@
 import { type HTMLAttributes, type ReactNode } from 'react';
 import * as React from 'react';
 
+import { t } from '@grafana/i18n';
+
 import { Banner } from '../Banner/Banner';
 import { type BannerSeverity } from '../Banner/types';
 
@@ -32,11 +34,12 @@ export interface Props extends HTMLAttributes<HTMLDivElement> {
  */
 export const Alert = React.forwardRef<HTMLDivElement, Props>(
   ({ severity = 'error', bottomSpacing = 2, ...restProps }, ref) => {
-    // Banner's props leave out the spacing props, so that only Alert has them. A spread isn't checked for excess
-    // props, so it passes them on to AbstractBanner, which sets them as the margin of the element that also takes
-    // className, as on main.
-    const spacingProps = { bottomSpacing };
-    return <Banner ref={ref} variant={severity} {...spacingProps} {...restProps} />;
+    // Banner's props leave out the spacing props and the close label, so that only Alert has them. A spread isn't
+    // checked for excess props, so it passes them on to AbstractBanner, which sets the spacing as the margin of the
+    // element that also takes className, as Alert did before it rendered a Banner, and keeps Alert's close label of
+    // "Close alert".
+    const alertOnlyProps = { bottomSpacing, closeLabel: t('grafana-ui.alert.close-button', 'Close alert') };
+    return <Banner ref={ref} variant={severity} {...alertOnlyProps} {...restProps} />;
   }
 );
 

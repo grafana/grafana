@@ -81,6 +81,18 @@ describe('Banner', () => {
       });
     });
 
+    // The check for the prop is the @ts-expect-error, which fails type checking if Banner takes closeLabel again.
+    it('names its dismiss X icon Close banner, and takes no closeLabel, which only Alert has', () => {
+      render(
+        <>
+          <Banner title="Try the new editor" icon="rocket" onRemove={jest.fn()} />
+          {/* @ts-expect-error closeLabel is Alert's, not Banner's. */}
+          <Banner title="Labelled" variant="info" closeLabel="Close" />
+        </>
+      );
+      expect(screen.getByRole('button', { name: 'Close banner' })).toBeInTheDocument();
+    });
+
     it('shows the icon passed in', () => {
       render(<Banner title="Try the new editor" icon="rocket" />);
       expect(screen.getByTestId('icon-rocket')).toBeInTheDocument();

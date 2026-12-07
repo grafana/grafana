@@ -95,6 +95,13 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
    */
   topSpacing?: number;
   /**
+   * The accessible label of the dismiss X icon. Defaults to "Close banner". Only Alert sets it, to keep "Close alert":
+   * Banner's props leave it out.
+   *
+   * @deprecated Kept only for Alert, and removed with it in a future major release of Grafana UI.
+   */
+  closeLabel?: string;
+  /**
    * The banner's one action, rendered in its button area beside the dismiss control: a single `Button` or
    * `LinkButton`, which may be wrapped, for example in a `Tooltip`. Don't pass several buttons or other content here.
    */
@@ -127,6 +134,7 @@ export const AbstractBanner = React.forwardRef<HTMLDivElement, AbstractBannerPro
       elevated,
       bottomSpacing,
       topSpacing,
+      closeLabel: closeLabelProp,
       className,
       action,
       ...restProps
@@ -183,7 +191,7 @@ export const AbstractBanner = React.forwardRef<HTMLDivElement, AbstractBannerPro
           ? { 'aria-labelledby': titleId }
           : {};
 
-    const closeLabel = t('grafana-ui.alert.close-button', 'Close alert');
+    const closeLabel = closeLabelProp ?? t('grafana-ui.banner.close-button', 'Close banner');
 
     return (
       <div

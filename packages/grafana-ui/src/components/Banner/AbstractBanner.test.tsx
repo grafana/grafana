@@ -64,7 +64,7 @@ describe('AbstractBanner', () => {
   it('keeps the dismiss X icon while loading, so the banner can still be dismissed', async () => {
     const onRemove = jest.fn();
     render(<AbstractBanner {...defaultProps} title="Loading data" loading onRemove={onRemove} />);
-    await userEvent.click(screen.getByRole('button', { name: /close alert/i }));
+    await userEvent.click(screen.getByRole('button', { name: /close banner/i }));
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
@@ -196,7 +196,7 @@ describe('AbstractBanner', () => {
         />
       );
       expect(screen.getByRole('button', { name: 'Request increase' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /close alert/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /close banner/i })).toBeInTheDocument();
     });
 
     it('calls the action handler when clicked', async () => {
@@ -212,7 +212,7 @@ describe('AbstractBanner', () => {
     it('uses visible string buttonContent as the accessible name', () => {
       render(<AbstractBanner {...defaultProps} title="Test" buttonContent="Go back" onRemove={jest.fn()} />);
       expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /close alert/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /close banner/i })).not.toBeInTheDocument();
     });
 
     it('uses visible element buttonContent as the accessible name', () => {
@@ -220,7 +220,7 @@ describe('AbstractBanner', () => {
         <AbstractBanner {...defaultProps} title="Test" buttonContent={<span>Go back</span>} onRemove={jest.fn()} />
       );
       expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /close alert/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /close banner/i })).not.toBeInTheDocument();
     });
 
     it('wraps buttonContent that is not a Button in a button that calls onRemove', async () => {
@@ -288,16 +288,22 @@ describe('AbstractBanner', () => {
       );
     });
 
-    it('renders dismiss X icon when only onRemove is set and announces as Close alert', () => {
+    it('renders dismiss X icon when only onRemove is set and announces as Close banner', () => {
       render(<AbstractBanner {...defaultProps} title="Test" onRemove={jest.fn()} />);
-      expect(screen.getByRole('button', { name: /close alert/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close banner' })).toBeInTheDocument();
+    });
+
+    it('names the dismiss X icon with closeLabel when it is set', () => {
+      render(<AbstractBanner {...defaultProps} title="Test" onRemove={jest.fn()} closeLabel="Close alert" />);
+      expect(screen.getByRole('button', { name: 'Close alert' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Close banner' })).not.toBeInTheDocument();
     });
 
     it('calls onRemove when the dismiss X icon is clicked', async () => {
       const user = userEvent.setup();
       const onRemove = jest.fn();
       render(<AbstractBanner {...defaultProps} title="Test" onRemove={onRemove} />);
-      await user.click(screen.getByRole('button', { name: /close alert/i }));
+      await user.click(screen.getByRole('button', { name: 'Close banner' }));
       expect(onRemove).toHaveBeenCalledTimes(1);
     });
   });

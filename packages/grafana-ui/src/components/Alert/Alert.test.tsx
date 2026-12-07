@@ -111,9 +111,10 @@ describe('Alert', () => {
       expect(screen.queryByRole('button', { name: /close alert/i })).not.toBeInTheDocument();
     });
 
-    it('renders dismiss X icon when only onRemove is set and announces as Close alert', () => {
+    it('renders dismiss X icon when only onRemove is set and announces as Close alert, unlike Banner', () => {
       render(<Alert title="Test" onRemove={jest.fn()} />);
-      expect(screen.getByRole('button', { name: /close alert/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close alert' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Close banner' })).not.toBeInTheDocument();
     });
   });
 });
