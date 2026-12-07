@@ -21,7 +21,11 @@ const (
 // the mounted resource and the request's namespace. Embedding declarations do not
 // grant filtering capabilities: both search legs must support every filter.
 func TranslateHybridSearchQuery(q *searchv0.HybridSearchQuery, gvr schema.GroupVersionResource, namespace string) (*resourcepb.HybridSearchRequest, field.ErrorList) {
-	errs := validateHybridSearchQuery(q, gvr.GroupResource())
+	return translateResourceHybridSearchQuery(q, gvr, namespace, false)
+}
+
+func translateResourceHybridSearchQuery(q *searchv0.HybridSearchQuery, gvr schema.GroupVersionResource, namespace string, clusterScoped bool) (*resourcepb.HybridSearchRequest, field.ErrorList) {
+	errs := validateHybridSearchQuery(q, gvr.GroupResource(), clusterScoped)
 	if q.Resources != nil {
 		errs = append(errs, field.Forbidden(field.NewPath("resources"), "only supported by global hybrid search"))
 	}
@@ -30,6 +34,11 @@ func TranslateHybridSearchQuery(q *searchv0.HybridSearchQuery, gvr schema.GroupV
 	}
 
 	req := translateHybridSearchQuery(q)
+	if clusterScoped {
+		req.RequireHybridEnabled = true
+		req.Resources = []*resourcepb.HybridSearchRequest_Resource{{Group: gvr.Group, Resource: gvr.Resource}}
+		return req, nil
+	}
 	req.Key = &resourcepb.ResourceKey{ //nolint:staticcheck // Older search servers require key.
 		Namespace: namespace,
 		Group:     gvr.Group,
@@ -45,7 +54,7 @@ func TranslateGlobalHybridSearchQuery(q *searchv0.HybridSearchQuery, namespace s
 	if len(q.Resources) == 1 {
 		gr = schema.GroupResource{Group: q.Resources[0].Group, Resource: q.Resources[0].Resource}
 	}
-	errs := validateHybridSearchQuery(q, gr)
+	errs := validateHybridSearchQuery(q, gr, false)
 	if len(q.Resources) == 0 {
 		errs = append(errs, field.Required(field.NewPath("resources"), "must contain at least one resource type"))
 	}
@@ -83,7 +92,7 @@ func TranslateGlobalHybridSearchQuery(q *searchv0.HybridSearchQuery, namespace s
 	return req, nil
 }
 
-func validateHybridSearchQuery(q *searchv0.HybridSearchQuery, gr schema.GroupResource) field.ErrorList {
+func validateHybridSearchQuery(q *searchv0.HybridSearchQuery, gr schema.GroupResource, clusterScoped bool) field.ErrorList {
 	errs := validateEnvelope(q.TypeMeta, searchv0.KindHybridSearchQuery)
 	if strings.TrimSpace(q.Query) == "" {
 		errs = append(errs, field.Required(field.NewPath("query"), "must not be empty or whitespace"))
@@ -108,7 +117,7 @@ func validateHybridSearchQuery(q *searchv0.HybridSearchQuery, gr schema.GroupRes
 			errs = append(errs, field.Invalid(field.NewPath("minRelevance"), q.MinRelevance, "cannot be combined with skipRerank"))
 		}
 	}
-	return append(errs, validateHybridFilters(q.Filters, gr)...)
+	return append(errs, validateHybridFilters(q.Filters, gr, clusterScoped)...)
 }
 
 func translateHybridSearchQuery(q *searchv0.HybridSearchQuery) *resourcepb.HybridSearchRequest {
@@ -132,10 +141,13 @@ func translateHybridSearchQuery(q *searchv0.HybridSearchQuery) *resourcepb.Hybri
 	return req
 }
 
-func validateHybridFilters(filters []searchv0.HybridSearchFilter, gr schema.GroupResource) field.ErrorList {
-	allowed := []string{"uid", "folder"}
-	if gr.Group == "dashboard.grafana.app" && gr.Resource == "dashboards" {
-		allowed = append(allowed, "datasource_uid", "language")
+func validateHybridFilters(filters []searchv0.HybridSearchFilter, gr schema.GroupResource, clusterScoped bool) field.ErrorList {
+	allowed := []string{"uid"}
+	if !clusterScoped {
+		allowed = append(allowed, "folder")
+		if gr.Group == "dashboard.grafana.app" && gr.Resource == "dashboards" {
+			allowed = append(allowed, "datasource_uid", "language")
+		}
 	}
 	seen := make(map[string]bool, len(filters))
 	totalValues := 0

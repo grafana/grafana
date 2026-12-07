@@ -126,14 +126,17 @@ func (s *VectorStoreServer) countRows(rpc, group, resource string, n int64) {
 }
 
 // writeStatusError maps a downstream failure to its gRPC status: the
-// caller's dead context wins (Canceled/DeadlineExceeded), anything else is
-// Internal. Mirrors the VectorSearch convention.
+// caller's dead context wins (Canceled/DeadlineExceeded), transient failures
+// stay retryable, anything else is Internal. Mirrors the VectorSearch convention.
 func writeStatusError(ctx context.Context, err error, msg string) error {
 	switch ctx.Err() {
 	case context.Canceled:
 		return status.Error(codes.Canceled, msg)
 	case context.DeadlineExceeded:
 		return status.Error(codes.DeadlineExceeded, msg)
+	}
+	if retryErr := retryableEmbedError(err, msg); retryErr != nil {
+		return retryErr
 	}
 	// A downstream error that already carries an explicitly retryable gRPC
 	// code (e.g. the embedding provider's quota pressure or transient

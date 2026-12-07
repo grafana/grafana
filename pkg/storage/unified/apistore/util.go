@@ -8,9 +8,11 @@ package apistore
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apiserver/pkg/storage"
 
@@ -18,7 +20,10 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
-func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions) (*resourcepb.ListRequest, storage.SelectionPredicate, error) {
+// toListRequest builds the storage request for a list or watch. With
+// fieldsAfterDecode, only the metadata field selectors are sent; the returned
+// predicate still holds them all, and is applied to every decoded object.
+func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions, fieldsAfterDecode bool) (*resourcepb.ListRequest, storage.SelectionPredicate, error) {
 	predicate := opts.Predicate
 	req := &resourcepb.ListRequest{
 		Limit: opts.Predicate.Limit,
@@ -74,10 +79,12 @@ func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions) (*resour
 
 				switch v {
 				case utils.LabelKeyGetTrash:
-					req.Source = resourcepb.ListRequest_TRASH
-					if vals[0] != "true" {
-						return nil, predicate, apierrors.NewBadRequest("expecting true for: " + v)
+					trashPredicate, err := trashListPredicate(vals[0], predicate.Field)
+					if err != nil {
+						return nil, predicate, err
 					}
+					req.Source = resourcepb.ListRequest_TRASH
+					return req, trashPredicate, nil
 				case utils.LabelKeyGetHistory:
 					req.Source = resourcepb.ListRequest_HISTORY
 					if opts.Predicate.Field == nil || opts.Predicate.Field.Empty() {
@@ -111,15 +118,60 @@ func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions) (*resour
 	}
 
 	if opts.Predicate.Field != nil && !opts.Predicate.Field.Empty() {
-		requirements := opts.Predicate.Field.Requirements()
-		for _, r := range requirements {
-			requirement := &resourcepb.Requirement{Key: r.Field, Operator: string(r.Operator)}
-			if r.Value != "" {
-				requirement.Values = append(requirement.Values, r.Value)
-			}
-			req.Options.Fields = append(req.Options.Fields, requirement)
-		}
+		req.Options.Fields = append(req.Options.Fields, storageFieldRequirements(opts.Predicate.Field, fieldsAfterDecode)...)
 	}
 
 	return req, predicate, nil
+}
+
+func trashListPredicate(value string, selector fields.Selector) (storage.SelectionPredicate, error) {
+	if value != "true" {
+		return storage.Everything, apierrors.NewBadRequest("expecting true for: " + utils.LabelKeyGetTrash)
+	}
+	if selector == nil || selector.Empty() {
+		return storage.Everything, nil
+	}
+	for _, requirement := range selector.Requirements() {
+		if !isMetadataField(requirement.Field) {
+			return storage.Everything, apierrors.NewBadRequest("field selector " + requirement.Field + " is not supported for trash requests")
+		}
+	}
+
+	// The trash label selects the storage source. Match the fields against
+	// decoded objects, since the trash RPC does not accept field requirements.
+	predicate := storage.Everything
+	predicate.Field = selector
+	predicate.GetAttrs = storage.DefaultNamespaceScopedAttr
+	return predicate, nil
+}
+
+// storageFieldRequirements are the field comparisons the search index can answer.
+// The rest are left to the predicate, which is applied to decoded objects.
+func storageFieldRequirements(selector fields.Selector, fieldsAfterDecode bool) []*resourcepb.Requirement {
+	var out []*resourcepb.Requirement
+	for _, r := range selector.Requirements() {
+		// Kubernetes treats missing fields as empty. Index term queries cannot
+		// express that, so leave empty comparisons to the decoded predicate.
+		if r.Value == "" {
+			continue
+		}
+		custom := !isMetadataField(r.Field)
+		if fieldsAfterDecode && custom {
+			continue
+		}
+		// The search adapters trim the term, so a value with surrounding
+		// whitespace would miss objects stored with it. The decoded predicate
+		// compares the literal value instead.
+		if custom && r.Value != strings.TrimSpace(r.Value) {
+			continue
+		}
+		out = append(out, &resourcepb.Requirement{
+			Key: r.Field, Operator: string(r.Operator), Values: []string{r.Value},
+		})
+	}
+	return out
+}
+
+func isMetadataField(field string) bool {
+	return field == "metadata.name" || field == "metadata.namespace"
 }

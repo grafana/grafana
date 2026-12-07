@@ -7,7 +7,7 @@ import { type StoreState } from 'app/types/store';
 import { ChangePasswordForm } from './ChangePasswordForm';
 import { changePassword, loadUser } from './state/actions';
 
-export interface OwnProps {}
+interface OwnProps {}
 
 function mapStateToProps(state: StoreState) {
   const userState = state.user;
