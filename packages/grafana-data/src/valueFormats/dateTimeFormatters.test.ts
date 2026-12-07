@@ -249,7 +249,22 @@ describe('duration', () => {
     expect(formattedValueToString(toCompactDurationInSeconds(1, 0))).toBe('1s');
   });
   it('compact: 90 seconds default (no decimals specified)', () => {
-    expect(formattedValueToString(toCompactDurationInSeconds(90, undefined))).toBe('1m 30s');
+    expect(formattedValueToString(toCompactDurationInSeconds(90, undefined))).toBe('1m');
+  });
+  it('compact: 12345.678 seconds default renders only the largest unit', () => {
+    expect(formattedValueToString(toCompactDurationInSeconds(12345.678, undefined))).toBe('3h');
+  });
+  it('compact: 20000 seconds default renders only the largest unit', () => {
+    expect(formattedValueToString(toCompactDurationInSeconds(20000, undefined))).toBe('5h');
+  });
+  it('compact: 20000 seconds decimals=1', () => {
+    expect(formattedValueToString(toCompactDurationInSeconds(20000, 1))).toBe('5h 33m');
+  });
+  it('compact: 3600.5 seconds decimals=1 counts the hidden 0m unit as a decimal slot', () => {
+    expect(formattedValueToString(toCompactDurationInSeconds(3600.5, 1))).toBe('1h');
+  });
+  it('compact: 1.001 seconds decimals=1 has no float noise', () => {
+    expect(formattedValueToString(toCompactDurationInSeconds(1.001, 1))).toBe('1s 1ms');
   });
   it('compact: 76 seconds decimals=1', () => {
     expect(formattedValueToString(toCompactDurationInSeconds(76, 1))).toBe('1m 16s');
@@ -258,7 +273,7 @@ describe('duration', () => {
     expect(formattedValueToString(toCompactDurationInSeconds(76, 0))).toBe('1m');
   });
   it('compact: 90061 seconds default (no decimals specified)', () => {
-    expect(formattedValueToString(toCompactDurationInSeconds(90061, undefined))).toBe('1d 1h 1m 1s');
+    expect(formattedValueToString(toCompactDurationInSeconds(90061, undefined))).toBe('1d');
   });
   it('compact: 90061 seconds (1d 1h 1m 1s) decimals=3', () => {
     expect(formattedValueToString(toCompactDurationInSeconds(90061, 3))).toBe('1d 1h 1m 1s');
@@ -273,11 +288,11 @@ describe('duration', () => {
     expect(formattedValueToString(toCompactDurationInMilliseconds(500, 0))).toBe('500ms');
   });
   it('compact: months uses mo unit label', () => {
-    expect(formattedValueToString(toCompactDurationInSeconds(531536200, undefined))).toBe('16y 10mo 1w 5d 56m 40s');
+    expect(formattedValueToString(toCompactDurationInSeconds(531536200, 4))).toBe('16y 10mo 1w 5d');
   });
-  it('compact: decimals skips intermediate zeros and does not consume depth budget', () => {
-    // 86400 (1d) + 60 (1m) = 86460s (0h intermediate). With decimals=1, expect '1d 1m', not '1d 0h'
-    expect(formattedValueToString(toCompactDurationInSeconds(86460, 1))).toBe('1d 1m');
+  it('compact: zero-valued intermediate unit consumes a decimal slot', () => {
+    // 86400 (1d) + 60 (1m) = 86460s. The 0h unit is hidden but uses the decimal slot, so decimals=1 gives '1d'.
+    expect(formattedValueToString(toCompactDurationInSeconds(86460, 1))).toBe('1d');
   });
   it('86399 dtdhms', () => {
     const str = toDurationInDaysHoursMinutesSeconds(86399);

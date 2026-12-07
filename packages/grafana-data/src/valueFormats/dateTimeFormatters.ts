@@ -336,23 +336,23 @@ export function toCompactDuration(size: number, decimals: DecimalCount, timeScal
     size = -size;
   }
 
-  // convert to milliseconds
-  size *= INTERVALS_IN_SECONDS[timeScale] * 1000;
+  // Round off float noise (1.001 s -> 1000.9999999999999 ms); the 1e6 keeps sub-ms values.
+  size = Math.round(size * INTERVALS_IN_SECONDS[timeScale] * 1000 * 1e6) / 1e6;
 
   const strings: string[] = [];
-  const hasDecimals = decimals !== null && decimals !== undefined;
-  let decimalsCount = hasDecimals ? decimals : Infinity;
-
+  let decimalsCount = decimals ?? 0;
+  let started = false;
   for (let i = 0; i < UNITS.length && decimalsCount >= 0; i++) {
     const interval = INTERVALS_IN_SECONDS[UNITS[i]] * 1000;
     const value = size / interval;
-    if (value >= 1) {
+    if (value >= 1 || started) {
+      started = true;
       const floor = Math.floor(value);
-      strings.push(floor + COMPACT_UNIT_LABELS[UNITS[i]]);
-      size = size % interval;
-      if (hasDecimals) {
-        decimalsCount--;
+      if (floor > 0) {
+        strings.push(floor + COMPACT_UNIT_LABELS[UNITS[i]]);
       }
+      size = size % interval;
+      decimalsCount--;
     }
   }
 
