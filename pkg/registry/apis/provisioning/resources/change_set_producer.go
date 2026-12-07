@@ -246,16 +246,6 @@ func (p *ChangeSetProducer) UpdateFolder(ctx context.Context, dir string) (authz
 	if err != nil {
 		return authz.ChangeSet{}, err
 	}
-	if stored == nil {
-		// On another branch, the folder that the branch's _folder.json names,
-		// when Grafana has it as this repository's.
-		if stored, err = p.branchFolder(ctx, dir); err != nil {
-			return authz.ChangeSet{}, err
-		}
-		if stored != nil {
-			uid = stored.GetName()
-		}
-	}
 	// No folder to update: the write creates one.
 	if stored == nil {
 		if err := b.createFolder(ctx, dir, uid); err != nil {
@@ -273,24 +263,15 @@ func (p *ChangeSetProducer) UpdateFolder(ctx context.Context, dir string) (authz
 	return b.set, nil
 }
 
-// DeleteFolder is a delete of the directory dir. On another branch, a
-// directory without a stored folder takes the folder that branchFolder
-// returns. A directory with no folder of this repository is deleted as a
-// resource that is not stored is: a delete named by the hash of its path, in
-// the folder of its parent directory.
+// DeleteFolder is a delete of the directory dir. A directory with no folder of
+// this repository is deleted as a resource that is not stored is: a delete
+// named by the hash of its path, in the folder of its parent directory.
 func (p *ChangeSetProducer) DeleteFolder(ctx context.Context, dir string) (authz.ChangeSet, error) {
 	b := p.newSet()
 	// The folder that the configured branch gives dir, when storage has it.
 	_, stored, err := p.directoryFolder(ctx, dir)
 	if err != nil {
 		return authz.ChangeSet{}, err
-	}
-	if stored == nil {
-		// On another branch, the folder that the branch's _folder.json names,
-		// when Grafana has it as this repository's.
-		if stored, err = p.branchFolder(ctx, dir); err != nil {
-			return authz.ChangeSet{}, err
-		}
 	}
 	var uid string
 	var from *authz.Location
@@ -314,35 +295,20 @@ func (p *ChangeSetProducer) DeleteFolder(ctx context.Context, dir string) (authz
 }
 
 // MoveFolder is a move of the directory 'from' to 'to'. A folder whose
-// directory has a _folder.json is moved. A folder without one is deleted, and
-// the folder of 'to' is created with the hash of 'to'. On another branch, a
-// directory without a stored folder takes the folder that branchFolder
-// returns, and that folder is moved.
+// directory has a _folder.json on the configured branch is moved. A folder
+// without one is deleted, and the folder of 'to' is created with the hash of
+// 'to'.
 func (p *ChangeSetProducer) MoveFolder(ctx context.Context, from, to string) (authz.ChangeSet, error) {
 	b := p.newSet()
 	uid, stored, err := p.directoryFolder(ctx, from)
 	if err != nil {
 		return authz.ChangeSet{}, err
 	}
-	// hasMetadata reports whether the folder keeps its UID at 'to'.
-	hasMetadata := false
-	if stored == nil {
-		// On another branch, a folder that the branch's _folder.json names
-		// keeps that UID.
-		if stored, err = p.branchFolder(ctx, from); err != nil {
-			return authz.ChangeSet{}, err
-		}
-		if stored != nil {
-			uid = stored.GetName()
-			hasMetadata = true
-		}
-	}
 	// A folder whose directory has a _folder.json on the configured branch keeps
-	// its UID.
-	if !hasMetadata {
-		if hasMetadata, err = p.hasFolderMetadata(ctx, from); err != nil {
-			return authz.ChangeSet{}, err
-		}
+	// its UID at 'to'.
+	hasMetadata, err := p.hasFolderMetadata(ctx, from)
+	if err != nil {
+		return authz.ChangeSet{}, err
 	}
 	// Without one, the folder of 'to' has the hash of its path.
 	movedUID := uid
@@ -481,11 +447,6 @@ func (b *changeSetBuilder) destination(ctx context.Context, path string, folderS
 	if err := b.p.folderConflict(loc); err != nil {
 		return nil, err
 	}
-	// On another branch, a missing directory can be one that the branch's
-	// _folder.json names.
-	if loc, missing, err = b.namedOnBranch(ctx, loc, missing); err != nil {
-		return nil, err
-	}
 	for _, m := range missing {
 		b.addFolderCreate(m)
 	}
@@ -520,33 +481,6 @@ func (p *ChangeSetProducer) folderConflict(loc authz.Location) error {
 func changeLocation(loc authz.Location) *authz.Location {
 	loc.PathFolders = nil
 	return &loc
-}
-
-// namedOnBranch returns loc and missing with the deepest missing directory for
-// which branchFolder returns a folder as the destination: that folder, at its
-// stored location, with only the directories below it still missing. It
-// returns loc and missing unchanged when there is none.
-func (b *changeSetBuilder) namedOnBranch(ctx context.Context, loc authz.Location, missing []authz.MissingFolder) (authz.Location, []authz.MissingFolder, error) {
-	// From the deepest directory up: the first one named wins.
-	for i := len(missing) - 1; i >= 0; i-- {
-		folder, err := b.p.branchFolder(ctx, missing[i].Dir)
-		if err != nil {
-			return authz.Location{}, nil, err
-		}
-		if folder == nil {
-			continue
-		}
-		// The directories below the named one are created under its folder.
-		named := authz.Location{Folder: folder.GetName(), Provenance: authz.ProvenanceObserved}
-		to := named
-		var below []authz.MissingFolder
-		for _, m := range missing[i+1:] {
-			below = append(below, authz.MissingFolder{Dir: m.Dir, UID: m.UID, To: to})
-			to = inMissingFolder(named.Folder)
-		}
-		return to, below, nil
-	}
-	return loc, missing, nil
 }
 
 // addedDirectories adds a folder create for each directory on path that is
@@ -688,35 +622,6 @@ func (p *ChangeSetProducer) directoryFolder(ctx context.Context, dir string) (st
 		return uid, nil, nil
 	}
 	return uid, stored, nil
-}
-
-// branchFolder returns the folder that the _folder.json of dir names on the
-// producer's branch, when that is not the configured branch and Grafana has
-// the folder as this repository's; nil otherwise.
-func (p *ChangeSetProducer) branchFolder(ctx context.Context, dir string) (*unstructured.Unstructured, error) {
-	if p.onConfiguredBranch() {
-		return nil, nil
-	}
-	meta, _, err := ReadFolderMetadata(ctx, p.reader, dir, p.ref)
-	// A missing or invalid _folder.json names no folder.
-	if _, invalid := errors.AsType[*InvalidFolderMetadata](err); invalid || isMissing(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read folder metadata of %q on %q: %w", dir, p.ref, err)
-	}
-	client, _, err := p.clients.Folder(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("get folder client: %w", err)
-	}
-	folder, err := p.stored(ctx, client, meta.Name)
-	if err != nil || folder == nil {
-		return nil, err
-	}
-	if managed, err := p.managedByRepository(folder); err != nil || !managed {
-		return nil, err
-	}
-	return folder, nil
 }
 
 // managedByRepository reports whether this repository manages obj.

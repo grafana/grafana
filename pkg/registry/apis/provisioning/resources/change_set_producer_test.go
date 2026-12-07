@@ -568,56 +568,12 @@ func TestChangeSetProducer_WorkingBranch(t *testing.T) {
 		return files
 	}
 
-	t.Run("an update of the moved folder is an update of the stored folder in its stored parent", func(t *testing.T) {
-		tt := setup(t)
-
-		cs, err := tt.producerOn("work", moved(folderMetadata("stable-x"))).UpdateFolder(t.Context(), "b/x/")
-		requireChanges(t, []authz.Change{
-			{ID: "folder:b/x/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-x", Path: "b/x/", From: at(observedAt("")), To: at(observedAt(""))},
-		}, cs, err)
-	})
-
-	t.Run("a dashboard in the moved folder is created in the stored folder", func(t *testing.T) {
-		tt := setup(t)
-
-		cs, err := tt.producerOn("work", moved(folderMetadata("stable-x"))).WriteFile(t.Context(), "b/x/new.json", dashboardFile("new"))
-		requireChanges(t, []authz.Change{
-			{ID: "write:b/x/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "b/x/new.json", To: at(observedAt("stable-x"))},
-		}, cs, err)
-	})
-
-	t.Run("a directory below the moved folder is created in the stored folder", func(t *testing.T) {
-		tt := setup(t)
-		subUID := ParseFolder("b/x/sub/", locationRepo).ID
-
-		cs, err := tt.producerOn("work", moved(folderMetadata("stable-x"))).WriteFile(t.Context(), "b/x/sub/new.json", dashboardFile("new"))
-		requireChanges(t, []authz.Change{
-			{ID: "folder:b/x/sub/", Action: authz.ActionCreate, Resource: folderGR, Name: subUID, Path: "b/x/sub/", To: at(observedAt("stable-x"))},
-			{ID: "write:b/x/sub/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "b/x/sub/new.json", To: at(inAncestor("stable-x"))},
-		}, cs, err)
-	})
-
-	t.Run("a move of the moved folder moves the stored folder", func(t *testing.T) {
-		tt := setup(t)
-		cUID := ParseFolder("c/", locationRepo).ID
-
-		cs, err := tt.producerOn("work", moved(folderMetadata("stable-x"))).MoveFolder(t.Context(), "b/x/", "c/x/")
-		requireChanges(t, []authz.Change{
-			{ID: "folder:c/", Action: authz.ActionCreate, Resource: folderGR, Name: cUID, Path: "c/", To: at(observedAt(""))},
-			{ID: "folder:b/x/", Action: authz.ActionUpdate, Resource: folderGR, Name: "stable-x", Path: "c/x/", From: at(observedAt("")), To: at(inAncestor(""))},
-		}, cs, err)
-	})
-
-	t.Run("a delete of the moved folder deletes the stored folder", func(t *testing.T) {
-		tt := setup(t)
-
-		cs, err := tt.producerOn("work", moved(folderMetadata("stable-x"))).DeleteFolder(t.Context(), "b/x/")
-		requireChanges(t, []authz.Change{
-			{ID: "folder:b/x/", Action: authz.ActionDelete, Resource: folderGR, Name: "stable-x", Path: "b/x/", From: at(observedAt(""))},
-		}, cs, err)
-	})
-
-	notNamed := map[string]func(t *testing.T, tt *producerTest) []byte{
+	// The branch's _folder.json never names the folder: only the configured
+	// branch does.
+	branchFolderJSON := map[string]func(t *testing.T, tt *producerTest) []byte{
+		"with the UID of this repository's folder": func(*testing.T, *producerTest) []byte {
+			return folderMetadata("stable-x")
+		},
 		"without _folder.json": func(*testing.T, *producerTest) []byte { return nil },
 		"with a UID that Grafana does not have": func(*testing.T, *producerTest) []byte {
 			return folderMetadata("unknown")
@@ -627,7 +583,7 @@ func TestChangeSetProducer_WorkingBranch(t *testing.T) {
 			return folderMetadata("foreign")
 		},
 	}
-	for name, folderJSON := range notNamed {
+	for name, folderJSON := range branchFolderJSON {
 		t.Run("a moved directory "+name+" is a new folder", func(t *testing.T) {
 			tt := setup(t)
 			p := tt.producerOn("work", moved(folderJSON(t, tt)))
