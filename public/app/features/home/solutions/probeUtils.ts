@@ -233,14 +233,17 @@ export function isDatasourceHealthy(uid: string): Promise<boolean> {
     cache = createTtlCachedPromise(
       () =>
         // The URL lookup can fetch datasource settings, so it shares the health check's cutoff.
-        withDeadline(HEALTH_CHECK_TIMEOUT_MS, undefined, async (signal) =>
-          getBackendSrv().get<{ status?: string }>(await getDatasourceHealthUrl(uid), undefined, undefined, {
+        withDeadline(HEALTH_CHECK_TIMEOUT_MS, undefined, async (signal) => {
+          const url = await getDatasourceHealthUrl(uid);
+          if (signal.aborted) {
+            return false;
+          }
+          const result = await getBackendSrv().get<{ status?: string }>(url, undefined, undefined, {
             showErrorAlert: false,
             abortSignal: signal,
-          })
-        )
-          .then((res) => res?.status === 'OK')
-          .catch(() => false),
+          });
+          return result?.status === 'OK';
+        }).catch(() => false),
       PROBE_TTL_MS
     );
     healthCache.set(uid, cache);

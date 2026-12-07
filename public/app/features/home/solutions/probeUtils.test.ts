@@ -391,6 +391,25 @@ describe('isDatasourceHealthy', () => {
     }
   });
 
+  it('does not send a health request when the URL lookup finishes after the cutoff', async () => {
+    jest.useFakeTimers();
+    try {
+      const lookup = deferred<string>();
+      jest.mocked(getDatasourceHealthUrl).mockReturnValueOnce(lookup.promise);
+      healthGetMock.mockResolvedValue({ status: 'OK' });
+
+      const health = isDatasourceHealthy('slow-lookup');
+      await jest.advanceTimersByTimeAsync(HEALTH_CHECK_TIMEOUT_MS);
+      await expect(health).resolves.toBe(false);
+
+      lookup.resolve('/api/datasources/uid/slow-lookup/health');
+      await lookup.promise;
+      expect(healthGetMock).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('skips the legacy health request and reads as healthy on a multi-tenant homepage', async () => {
     setTestFlags({ [FlagKeys.GrafanaMultiTenantHomepage]: true });
     try {
