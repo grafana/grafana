@@ -32,6 +32,7 @@ import {
   type StreamingFrameOptions,
 } from '../services';
 import { getDataSourceInstanceSettings } from '../services/dataSource/settings';
+import { assertApiVersion } from '../services/pluginUtils';
 
 import { ExpressionDatasourceRef, isExpressionReference } from './expressionRef';
 import { publicDashboardQueryHandler } from './publicDashboardQueryHandler';
@@ -128,10 +129,7 @@ function toHealthCheckResult(v: DatasourcesV0HealthCheckResult): HealthCheckResu
  * legacy `/api/datasources/...` routes. Reads only instance settings, so callers can decide without loading
  * the plugin.
  */
-function supportsDatasourceApi(
-  endpoint: 'resources' | 'health' | 'proxy',
-  settings: DataSourceInstanceSettings
-): boolean {
+function isDatasourceApiAllowed(endpoint: 'resources' | 'health' | 'proxy', pluginId: string): boolean {
   // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
   const allowedTypes = getFeatureFlagClient().getObjectValue('datasources.apiserver.fe-allowed-types', {
     resources: [],
@@ -141,15 +139,18 @@ function supportsDatasourceApi(
     return false;
   }
   const pluginIds = allowedTypes[endpoint];
-  return (
-    Array.isArray(pluginIds) &&
-    (pluginIds.includes('*') || pluginIds.includes(settings.meta?.id ?? settings.type)) &&
-    isDatasourceAuthCompatible(settings)
-  );
+  return Array.isArray(pluginIds) && (pluginIds.includes('*') || pluginIds.includes(pluginId));
 }
 
-function datasourceApiBaseUrl(settings: DataSourceInstanceSettings): string {
-  return `/apis/${settings.meta?.id ?? settings.type}.datasource.grafana.app/v0alpha1/namespaces/${config.namespace}/datasources/${settings.uid}`;
+function supportsDatasourceApi(
+  endpoint: 'resources' | 'health' | 'proxy',
+  settings: DataSourceInstanceSettings
+): boolean {
+  return isDatasourceApiAllowed(endpoint, settings.meta?.id ?? settings.type) && isDatasourceAuthCompatible(settings);
+}
+
+function datasourceApiBaseUrl(settings: DataSourceInstanceSettings, apiVersion = 'v0alpha1'): string {
+  return `/apis/${settings.meta?.id ?? settings.type}.datasource.grafana.app/${apiVersion}/namespaces/${config.namespace}/datasources/${settings.uid}`;
 }
 
 function buildHealthCheckUrl(settings: DataSourceInstanceSettings): string {
@@ -162,8 +163,8 @@ function buildHealthCheckUrl(settings: DataSourceInstanceSettings): string {
  * A failed or empty lookup reads as no settings, so the URL getters below fall back to the legacy routes. On stacks
  * that load datasource settings from the API server this fetches, so callers should bound it with their own deadline.
  */
-async function lookupInstanceSettings(uid: string): Promise<DataSourceInstanceSettings | undefined> {
-  return getDataSourceInstanceSettings(uid).catch(() => undefined);
+async function lookupInstanceSettings(ref: string | DataSourceRef): Promise<DataSourceInstanceSettings | undefined> {
+  return getDataSourceInstanceSettings(ref).catch(() => undefined);
 }
 
 /**
@@ -181,23 +182,41 @@ function stripLeadingSlashes(path: string): string {
   return path.replace(/^\/+/, '');
 }
 
-function buildProxyUrl(settings: DataSourceInstanceSettings, path: string): string {
-  return supportsDatasourceApi('proxy', settings)
-    ? `${datasourceApiBaseUrl(settings)}/proxy/${stripLeadingSlashes(path)}`
-    : `/api/datasources/proxy/uid/${settings.uid}/${stripLeadingSlashes(path)}`;
+function buildProxyUrl(settings: DataSourceInstanceSettings, path: string, apiVersion?: string): string {
+  if (supportsDatasourceApi('proxy', settings)) {
+    if (apiVersion !== undefined) {
+      assertApiVersion(apiVersion);
+    }
+    return `${datasourceApiBaseUrl(settings, apiVersion)}/proxy/${stripLeadingSlashes(path)}`;
+  }
+  return `/api/datasources/proxy/uid/${settings.uid}/${stripLeadingSlashes(path)}`;
 }
 
 /**
  * Datasource HTTP proxy URL for `path` on the datasource `uid`, on the route the datasource API rollout selects.
  * Needs only the uid, so callers do not have to load the plugin.
+ * Pass an expected plugin ID to select the namespaced API only when that plugin owns the datasource.
  *
  * @alpha
  */
-export async function getDatasourceProxyUrl(uid: string, path: string): Promise<string> {
-  const settings = await lookupInstanceSettings(uid);
-  return settings
-    ? buildProxyUrl(settings, path)
-    : `/api/datasources/proxy/uid/${encodeURIComponent(uid)}/${stripLeadingSlashes(path)}`;
+export async function getDatasourceProxyUrl(
+  uid: string,
+  path: string,
+  { pluginId, apiVersion }: { pluginId?: string; apiVersion?: string } = {}
+): Promise<string> {
+  const legacyUrl = `/api/datasources/proxy/uid/${encodeURIComponent(uid)}/${stripLeadingSlashes(path)}`;
+  if (pluginId !== undefined && !isDatasourceApiAllowed('proxy', pluginId)) {
+    return legacyUrl;
+  }
+
+  const settings = await lookupInstanceSettings(pluginId === undefined ? uid : { uid });
+  if (
+    !settings ||
+    (pluginId !== undefined && (settings.uid !== uid || (settings.meta?.id ?? settings.type) !== pluginId))
+  ) {
+    return legacyUrl;
+  }
+  return buildProxyUrl(settings, path, apiVersion);
 }
 
 interface PreparedQuery {

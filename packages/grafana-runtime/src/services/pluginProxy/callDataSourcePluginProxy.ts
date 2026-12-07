@@ -2,13 +2,17 @@ import { lastValueFrom } from 'rxjs';
 
 import { getFeatureFlagClient } from '../../internal/openFeature';
 import { FlagKeys } from '../../internal/openFeature/openfeature.gen';
+import { getDatasourceProxyUrl } from '../../utils/DataSourceWithBackend';
 import { getBackendSrv, type BackendSrvRequest, type FetchResponse } from '../backendSrv';
 import { getPluginMetaFromCache } from '../pluginMeta/plugins';
 import { logPluginSettingsDebug, logPluginSettingsError } from '../pluginSettings/logging';
 import { getApiVersion, isAuthError, assertPluginIdFormat, assertApiVersion, assertUIDFormat } from '../pluginUtils';
 
 interface RequestOptions
-  extends Pick<BackendSrvRequest, 'method' | 'headers' | 'data' | 'abortSignal' | 'credentials' | 'responseType'> {}
+  extends Pick<
+    BackendSrvRequest,
+    'method' | 'headers' | 'data' | 'params' | 'abortSignal' | 'credentials' | 'responseType'
+  > {}
 
 interface LegacyArgs {
   uid: string;
@@ -17,20 +21,19 @@ interface LegacyArgs {
   request?: RequestOptions;
 }
 
-function callLegacyPluginProxy<T = unknown>({
-  routePath,
-  uid,
-  showErrorAlert,
-  request,
-}: LegacyArgs): Promise<FetchResponse<T>> {
-  const { method = 'GET', headers, data, abortSignal, credentials, responseType } = request ?? {};
+function callPluginProxy<T>(
+  { routePath, uid, showErrorAlert, request }: LegacyArgs,
+  url: string
+): Promise<FetchResponse<T>> {
+  const { method = 'GET', headers, data, params, abortSignal, credentials, responseType } = request ?? {};
 
   return lastValueFrom(
     getBackendSrv().fetch<T>({
-      url: `/api/datasources/proxy/uid/${uid}/${routePath}`,
+      url,
       method,
       headers,
       data,
+      params,
       abortSignal,
       credentials,
       responseType,
@@ -44,7 +47,8 @@ function callLegacyPluginProxy<T = unknown>({
       return Promise.reject(err);
     }
 
-    logPluginSettingsError('PluginProxy: calling legacy datasource plugin proxy failed', err, { uid, routePath });
+    const endpoint = url.startsWith('/apis/') ? 'datasource API proxy' : 'legacy datasource plugin proxy';
+    logPluginSettingsError(`PluginProxy: calling ${endpoint} failed`, err, { uid, routePath });
     return Promise.reject(err);
   });
 }
@@ -63,7 +67,8 @@ interface CallArgs extends Pick<LegacyArgs, 'uid' | 'routePath' | 'request'> {
  * @param options.routePath - The route path relative to the plugin's proxy endpoint, without a leading slash.
  * @param options.apiVersion - Which api version to use for the request. Defaults to the current api version.
  * @param options.showErrorAlert - Whether to show a UI error alert if the request fails. Defaults to `false`.
- * @param options.request - Optional method, headers, body, cancellation, credentials, and response decoding options.
+ * @param options.request - Optional method, headers, body, query parameters, cancellation, credentials, and response decoding options.
+ * @param options.request.params - Raw query values. When provided, keep the query string and fragment out of `routePath`.
  * @returns The full FetchResponse, or `undefined` if the available metadata identifies a non-datasource plugin.
  * @throws If the plugin ID, UID, or API version is invalid.
  */
@@ -78,23 +83,19 @@ export async function callDataSourcePluginProxy<T = unknown>({
   assertPluginIdFormat(pluginId);
   assertUIDFormat(uid);
 
-  if (!getFeatureFlagClient().getBooleanValue(FlagKeys.PluginsUseMTPluginSettings, false)) {
-    return callLegacyPluginProxy<T>({ uid, routePath, showErrorAlert, request });
-  }
-
-  const meta = await getPluginMetaFromCache(pluginId);
-  if (!meta) {
-    logPluginSettingsDebug('PluginProxy: falling back to calling legacy datasource plugin proxy', { pluginId });
-    return callLegacyPluginProxy<T>({ uid, routePath, showErrorAlert, request });
-  }
-
-  if (meta.spec.pluginJson.type !== 'datasource') {
+  const useMTPluginSettings = getFeatureFlagClient().getBooleanValue(FlagKeys.PluginsUseMTPluginSettings, false);
+  const meta = useMTPluginSettings ? await getPluginMetaFromCache(pluginId) : null;
+  if (meta && meta.spec.pluginJson.type !== 'datasource') {
     return undefined;
   }
 
-  const resolvedApiVersion = apiVersion ?? (await getApiVersion());
-  assertApiVersion(resolvedApiVersion);
+  if (meta) {
+    assertApiVersion(apiVersion ?? (await getApiVersion()));
+  }
+  const url = await getDatasourceProxyUrl(uid, routePath, { pluginId, apiVersion });
+  if (useMTPluginSettings && !meta && !url.startsWith('/apis/')) {
+    logPluginSettingsDebug('PluginProxy: falling back to calling legacy datasource plugin proxy', { pluginId });
+  }
 
-  // TODO: replace with K8s /apis call once the backend supports datasource plugin proxying
-  return callLegacyPluginProxy<T>({ uid, routePath, showErrorAlert, request });
+  return callPluginProxy<T>({ uid, routePath, showErrorAlert, request }, url);
 }

@@ -1,11 +1,14 @@
 import { of, throwError } from 'rxjs';
 
+import { type DataSourceInstanceSettings, type DataSourceJsonData, PluginType } from '@grafana/data';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
+import { config } from '../../config';
 import { FlagKeys } from '../../internal';
 import { TracedError } from '../../utils/TracedError';
 import { type MonitoringLogger } from '../../utils/logging';
 import { type BackendSrv, type FetchResponse, setBackendSrv } from '../backendSrv';
+import { setDataSourceInstanceSettings } from '../dataSource/settings';
 import { initializeLoggersRegistry, setLogger } from '../logging/registry';
 import { getPluginMetaFromCache } from '../pluginMeta/plugins';
 import { v0alpha1Response } from '../pluginMeta/test-fixtures/v0alpha1Response';
@@ -67,6 +70,137 @@ describe('datasource plugin proxy', () => {
     jest.mocked(backendSrv.fetch).mockReturnValue(of(proxyResponse));
   });
 
+  describe('datasource API rollout', () => {
+    const pluginId = 'grafana-testdata-datasource';
+    const datasourceSettings: DataSourceInstanceSettings = {
+      uid: 'testdata-dev',
+      name: 'TestData',
+      type: pluginId,
+      access: 'proxy',
+      readOnly: false,
+      jsonData: {},
+      meta: {
+        id: pluginId,
+        name: 'TestData',
+        type: PluginType.datasource,
+        module: '',
+        baseUrl: '',
+        info: {
+          author: { name: '' },
+          description: '',
+          links: [],
+          logos: { small: '', large: '' },
+          screenshots: [],
+          updated: '',
+          version: '',
+        },
+      },
+    };
+
+    beforeEach(() => {
+      jest.replaceProperty(config, 'namespace', 'stacks-42');
+      setDataSourceInstanceSettings({ TestData: datasourceSettings });
+    });
+
+    afterEach(() => {
+      setTestFlags({});
+      setDataSourceInstanceSettings({});
+      jest.restoreAllMocks();
+    });
+
+    it('sends the request and its options to the namespaced API for an allowed plugin', async () => {
+      setTestFlags({ 'datasources.apiserver.fe-allowed-types': { proxy: [pluginId] } });
+      const request = {
+        method: 'POST' as const,
+        params: { query: 'cpu{pod=~"a..b%"}' },
+        headers: { 'Content-Type': 'application/json' },
+        data: { limit: 10 },
+        abortSignal: new AbortController().signal,
+        credentials: 'same-origin' as const,
+        responseType: 'blob' as const,
+      };
+
+      await expect(
+        callDataSourcePluginProxy({ pluginId, uid: 'testdata-dev', routePath: 'profile/render', request })
+      ).resolves.toEqual(proxyResponse);
+
+      expect(backendSrv.fetch).toHaveBeenCalledTimes(1);
+      expect(backendSrv.fetch).toHaveBeenCalledWith({
+        ...request,
+        url: '/apis/grafana-testdata-datasource.datasource.grafana.app/v0alpha1/namespaces/stacks-42/datasources/testdata-dev/proxy/profile/render',
+        showErrorAlert: false,
+        validatePath: true,
+      });
+    });
+
+    it.each<{ name: string; allowedTypes: Record<string, string | string[]> }>([
+      { name: 'only resources and health are enabled', allowedTypes: { resources: ['*'], health: ['*'] } },
+      { name: 'another plugin is enabled for proxy', allowedTypes: { proxy: ['other-datasource'] } },
+      { name: 'the proxy allowlist is malformed', allowedTypes: { proxy: '*' } },
+    ])('uses the legacy endpoint when $name', async ({ allowedTypes }) => {
+      setTestFlags({ 'datasources.apiserver.fe-allowed-types': allowedTypes });
+
+      await callDataSourcePluginProxy({ pluginId, uid: 'testdata-dev', routePath: 'profile/render' });
+
+      expect(backendSrv.fetch).toHaveBeenCalledTimes(1);
+      expect(backendSrv.fetch).toHaveBeenCalledWith(
+        expect.objectContaining({ url: '/api/datasources/proxy/uid/testdata-dev/profile/render' })
+      );
+    });
+
+    it('uses the legacy endpoint for an allowed datasource configured with OAuth passthrough', async () => {
+      setTestFlags({ 'datasources.apiserver.fe-allowed-types': { proxy: [pluginId] } });
+      const jsonData: DataSourceJsonData & { oauthPassThru: boolean } = { oauthPassThru: true };
+      setDataSourceInstanceSettings({ TestData: { ...datasourceSettings, jsonData } });
+
+      await callDataSourcePluginProxy({ pluginId, uid: 'testdata-dev', routePath: 'profile/render' });
+
+      expect(backendSrv.fetch).toHaveBeenCalledTimes(1);
+      expect(backendSrv.fetch).toHaveBeenCalledWith(
+        expect.objectContaining({ url: '/api/datasources/proxy/uid/testdata-dev/profile/render' })
+      );
+    });
+
+    it('uses the legacy endpoint when the datasource belongs to a different plugin', async () => {
+      setTestFlags({ 'datasources.apiserver.fe-allowed-types': { proxy: ['*'] } });
+
+      await callDataSourcePluginProxy({
+        pluginId: 'other-datasource',
+        uid: 'testdata-dev',
+        routePath: 'profile/render',
+      });
+
+      expect(backendSrv.fetch).toHaveBeenCalledTimes(1);
+      expect(backendSrv.fetch).toHaveBeenCalledWith(
+        expect.objectContaining({ url: '/api/datasources/proxy/uid/testdata-dev/profile/render' })
+      );
+    });
+
+    it('does not retry a failed POST when proxy is enabled by wildcard', async () => {
+      setTestFlags({ 'datasources.apiserver.fe-allowed-types': { proxy: ['*'] } });
+      const error = { status: 404, data: { message: 'Profile not found' } };
+      jest.mocked(backendSrv.fetch).mockReturnValue(throwError(() => error));
+
+      await expect(
+        callDataSourcePluginProxy({
+          pluginId,
+          uid: 'testdata-dev',
+          routePath: 'profile/render',
+          apiVersion: 'v1alpha1',
+          request: { method: 'POST' },
+        })
+      ).rejects.toEqual(error);
+
+      expect(backendSrv.fetch).toHaveBeenCalledTimes(1);
+      expect(backendSrv.fetch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/apis/grafana-testdata-datasource.datasource.grafana.app/v1alpha1/namespaces/stacks-42/datasources/testdata-dev/proxy/profile/render',
+          method: 'POST',
+        })
+      );
+    });
+  });
+
   describe('when plugins.useMTPluginSettings flag is enabled', () => {
     beforeAll(() => {
       setTestFlags({ [FlagKeys.PluginsUseMTPluginSettings]: true });
@@ -124,11 +258,12 @@ describe('datasource plugin proxy', () => {
         const response = await callDataSourcePluginProxy<Blob>({
           pluginId: 'grafana-testdata-datasource',
           uid: 'tempo-dev',
-          routePath: 'render?format=pprof',
+          routePath: 'render',
           request: {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             data: { query: 'cpu' },
+            params: { query: 'cpu{pod=~"a..b%"}' },
             abortSignal,
             credentials: 'same-origin',
             responseType: 'blob',
@@ -140,10 +275,11 @@ describe('datasource plugin proxy', () => {
         expect(backendSrv.fetch).toHaveBeenCalledTimes(1);
         expect(backendSrv.fetch).toHaveBeenCalledWith(
           expect.objectContaining({
-            url: '/api/datasources/proxy/uid/tempo-dev/render?format=pprof',
+            url: '/api/datasources/proxy/uid/tempo-dev/render',
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             data: { query: 'cpu' },
+            params: { query: 'cpu{pod=~"a..b%"}' },
             credentials: 'same-origin',
             responseType: 'blob',
             showErrorAlert: false,
