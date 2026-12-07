@@ -11,7 +11,7 @@ import {
   getDataSourceInstanceSettings,
   getDefaultDataSourceInstanceListItem,
 } from '@grafana/runtime';
-import { FlagKeys, getDataSourceHealthUrl, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { datasourceEndpointUrl, FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 
 /**
  * A lazily-started, shared solution fact derived from the solution's datasource: the first read
@@ -239,7 +239,7 @@ export function isDatasourceHealthy(uid: string): Promise<boolean> {
             return false;
           }
           const url = settings
-            ? getDataSourceHealthUrl(settings)
+            ? datasourceEndpointUrl('health', settings)
             : `/api/datasources/uid/${encodeURIComponent(uid)}/health`;
           const result = await getBackendSrv().get<{ status?: string }>(url, undefined, undefined, {
             showErrorAlert: false,

@@ -19,7 +19,7 @@ import { type BackendSrv, type BackendSrvRequest, type FetchResponse } from '../
 
 import {
   DataSourceWithBackend,
-  getDataSourceHealthUrl,
+  datasourceEndpointUrl,
   type HealthCheckResult,
   HealthStatus,
   standardStreamOptionsProvider,
@@ -1117,7 +1117,7 @@ function createMockDatasource(settingsOverrides: Partial<DataSourceInstanceSetti
   return { ds, mock: mockDatasourceRequest.mock };
 }
 
-describe('getDataSourceHealthUrl', () => {
+describe('datasourceEndpointUrl', () => {
   const settings = {
     uid: 'abc',
     type: 'alias',
@@ -1138,13 +1138,13 @@ describe('getDataSourceHealthUrl', () => {
   test('uses the legacy URL when the plugin is not in the health list', () => {
     allowHealth([]);
 
-    expect(getDataSourceHealthUrl(settings)).toBe('/api/datasources/uid/abc/health');
+    expect(datasourceEndpointUrl('health', settings)).toBe('/api/datasources/uid/abc/health');
   });
 
   test('uses the datasource API server URL, by plugin id, when the plugin is in the health list', () => {
     allowHealth(['canonical-id']);
 
-    expect(getDataSourceHealthUrl(settings)).toBe(
+    expect(datasourceEndpointUrl('health', settings)).toBe(
       `/apis/canonical-id.datasource.grafana.app/v0alpha1/namespaces/${config.namespace}/datasources/abc/health`
     );
   });
@@ -1153,6 +1153,6 @@ describe('getDataSourceHealthUrl', () => {
     allowHealth(['canonical-id']);
     const jsonData = { ...settings.jsonData, oauthPassThru: true };
 
-    expect(getDataSourceHealthUrl({ ...settings, jsonData })).toBe('/api/datasources/uid/abc/health');
+    expect(datasourceEndpointUrl('health', { ...settings, jsonData })).toBe('/api/datasources/uid/abc/health');
   });
 });

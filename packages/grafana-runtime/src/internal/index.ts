@@ -19,7 +19,7 @@ export { type LegacyFeatureToggleMode } from '../utils/legacyFeatureToggles';
 export { setSettingsAccessReporter, type SettingsAccessSource } from '../utils/trackSettingsAccess';
 export { ExpressionDatasourceRef } from '../utils/expressionRef';
 export {
-  getDataSourceHealthUrl,
+  datasourceEndpointUrl,
   standardStreamOptionsProvider,
   toStreamingDataResponse,
 } from '../utils/DataSourceWithBackend';

@@ -144,15 +144,10 @@ function supportsDatasourceApi(endpoint: 'resources' | 'health', settings: DataS
   );
 }
 
-function datasourceEndpointUrl(endpoint: 'resources' | 'health', settings: DataSourceInstanceSettings): string {
+export function datasourceEndpointUrl(endpoint: 'resources' | 'health', settings: DataSourceInstanceSettings): string {
   return supportsDatasourceApi(endpoint, settings)
     ? `/apis/${settings.meta?.id ?? settings.type}.datasource.grafana.app/v0alpha1/namespaces/${config.namespace}/datasources/${settings.uid}/${endpoint}`
     : `/api/datasources/uid/${settings.uid}/${endpoint}`;
-}
-
-/** Health check URL for resolved datasource settings, using the route selected by the rollout flag. */
-export function getDataSourceHealthUrl(settings: DataSourceInstanceSettings): string {
-  return datasourceEndpointUrl('health', settings);
 }
 
 interface PreparedQuery {
@@ -461,7 +456,7 @@ class DataSourceWithBackend<
    * Run the datasource healthcheck
    */
   async callHealthCheck(): Promise<HealthCheckResult> {
-    const healthCheckURL = getDataSourceHealthUrl(this.datasourceInstanceSettings);
+    const healthCheckURL = datasourceEndpointUrl('health', this.datasourceInstanceSettings);
 
     return lastValueFrom(
       getBackendSrv().fetch<DatasourcesV0HealthCheckResult>({
