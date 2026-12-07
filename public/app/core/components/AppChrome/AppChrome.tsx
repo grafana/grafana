@@ -10,6 +10,8 @@ import { Trans } from '@grafana/i18n';
 import { locationSearchToObject, locationService, useScopes } from '@grafana/runtime';
 import {
   useFlagGrafanaAssistantPageCanvas,
+  useFlagGrafanaExtensionSidebarFloating,
+  useFlagGrafanaExtensionSidebarPlacements,
   useFlagGrafanaMegaMenuPeekAndDock,
   useFlagGrafanaScopesDashboardsMegaMenu,
   useFlagGrafanaVisualDesignRefresh,
@@ -32,6 +34,7 @@ import {
   MIN_EXTENSION_SIDEBAR_WIDTH,
 } from './ExtensionSidebar/constants';
 import { type ExtensionSidebarDockSide } from './ExtensionSidebar/extensionSidebarLayout';
+import { DOCKED_SIDEBAR_ATTRIBUTE } from './ExtensionSidebar/useFloatingDrag';
 import { LazyFeatureControlFloating } from './FeatureControl/LazyFeatureControl';
 import { MegaMenu } from './MegaMenu/MegaMenu';
 import { MENU_WIDTH, SCOPES_PANEL_WIDTH } from './MegaMenu/menuWidth';
@@ -61,6 +64,10 @@ export function AppChrome({ children }: Props) {
   const scopesMegaMenuEnabled = useFlagGrafanaScopesDashboardsMegaMenu();
   const megaMenuPeekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
   useApplyMegaMenuWidth();
+  // The provider's limit: more than one sidebar may be open only with both flags on.
+  const extensionSidebarFloating = useFlagGrafanaExtensionSidebarFloating();
+  const extensionSidebarPlacements = useFlagGrafanaExtensionSidebarPlacements();
+  const multipleExtensionSidebars = extensionSidebarFloating && extensionSidebarPlacements;
   const {
     slots: extensionSidebarSlots,
     hiddenSlots: hiddenExtensionSidebarSlots,
@@ -120,8 +127,7 @@ export function AppChrome({ children }: Props) {
     visualRefreshEnabled,
     extensionSidebarLeftWidth,
     isExtensionSidebarDockedLeft,
-    isExtensionSidebarDockedRight,
-    isExtensionSidebarDockedBottom
+    isExtensionSidebarDockedRight
   );
   const dragStyles = useStyles2(getDragStyles, 'middle');
   const isSmallScreen = !useMediaQueryMinWidth('sm');
@@ -279,16 +285,18 @@ export function AppChrome({ children }: Props) {
             renderPage(false)
           )}
           {!state.chromeless &&
-            [...extensionSidebarSlots, ...hiddenExtensionSidebarSlots].map((slot) => {
+            [...extensionSidebarSlots, ...hiddenExtensionSidebarSlots].map((slot, index) => {
               const hidden = slot.floatingHidden || hiddenExtensionSidebarSlots.includes(slot);
               const floating = slot.presentation === 'floating';
               const dockedLeft = !floating && slot.dockSide === 'left';
               const dockedBottom = !floating && slot.dockSide === 'bottom';
               const width = dockedLeft ? extensionSidebarLeftWidth : extensionSidebarWidth;
-              // Keyed by component, so a sidebar moving to another edge, or floating, never remounts.
+              // Keyed by component, so a sidebar moving to another edge, or floating, never remounts. While only one
+              // sidebar may be open, the one container stays mounted as one component replaces another, as it always did.
+              const key = multipleExtensionSidebars ? slot.componentId : index;
               return isSmallScreen ? (
                 <div
-                  key={slot.componentId}
+                  key={key}
                   className={cx(
                     styles.sidebarContainerFloating,
                     floating && [
@@ -309,7 +317,7 @@ export function AppChrome({ children }: Props) {
                 // right edge, and docking at the bottom moves it below the page, between the side docks, resized
                 // from its top edge.
                 <Resizable
-                  key={slot.componentId}
+                  key={key}
                   className={cx(styles.sidebarContainer, {
                     [styles.sidebarContainerDockedLeft]: dockedLeft,
                     [styles.sidebarContainerDockedBottom]: dockedBottom,
@@ -317,8 +325,6 @@ export function AppChrome({ children }: Props) {
                     [contentSizeStyles.sidebarBetweenDocks]: dockedBottom,
                     [styles.sidebarContainerFloatingBar]: floating,
                     [floatingWidthStyle(floatingWidthOf(slot.pluginId))]: floating,
-                    // Floating beside a docked sidebar, it keeps to the page rather than covering the dock.
-                    [contentSizeStyles.floatingBesideDocks]: floating,
                     [styles.sidebarContainerHidden]: hidden,
                   })}
                   // Docked at the bottom it spans the page; on a side, the page's full height.
@@ -349,6 +355,7 @@ export function AppChrome({ children }: Props) {
                   minHeight={dockedBottom ? MIN_EXTENSION_SIDEBAR_HEIGHT : undefined}
                   maxHeight={dockedBottom ? getMaxExtensionSidebarHeight(windowHeight) : undefined}
                   {...floatingSidebarAttributes(slot)}
+                  {...(floating || hidden ? {} : { [DOCKED_SIDEBAR_ATTRIBUTE]: slot.dockSide })}
                 >
                   <ExtensionSidebar slot={slot} />
                 </Resizable>
@@ -671,8 +678,7 @@ const getContentSizeStyles = (
   visualRefreshEnabled = false,
   extensionSidebarLeftWidth = 0,
   dockedLeft = false,
-  dockedRight = false,
-  dockedBottom = false
+  dockedRight = false
 ) => {
   // Past the nav and the side panel, where the page content starts
   const pageOffset = sidePanelWidth
@@ -708,10 +714,6 @@ const getContentSizeStyles = (
     // The page keeps its width and ends where the sidebar starts, rather than scrolling under it.
     contentDockedBottom: css({
       maxHeight: `calc(100% - ${extensionSidebarHeight}px) !important`,
-    }),
-    floatingBesideDocks: css({
-      right: `calc(${dockedRight ? extensionSidebarWidth : 0}px + ${theme.spacing(2)})`,
-      bottom: `calc(${dockedBottom ? extensionSidebarHeight : 0}px + ${theme.spacing(2)})`,
     }),
   };
 };

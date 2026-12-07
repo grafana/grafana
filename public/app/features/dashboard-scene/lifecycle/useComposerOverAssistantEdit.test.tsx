@@ -11,6 +11,7 @@ import {
   getEffectiveExtensionSidebarPresentation,
   resetExtensionSidebarPresentationForTests,
 } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
+import { createExtensionSidebarContext } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarTestUtils';
 import { OpenExtensionSidebarEvent } from 'app/types/events';
 
 import { addComposerEnterRequestListener, resetComposerEnterRequestsForTests } from '../composer/composerEntryRequests';
@@ -37,7 +38,7 @@ function sidebarContext(assistant: 'available' | 'loading'): ExtensionSidebarCon
     assistant === 'available'
       ? new Map([[ASSISTANT, { addedComponents: [{ title: TITLE, targets: [], description: '' }], addedLinks: [] }]])
       : new Map();
-  return { dockedComponentId: undefined, availableComponents: components } as unknown as ExtensionSidebarContextType;
+  return createExtensionSidebarContext({ availableComponents: components });
 }
 
 /** The page asking once: the marker is set for `dash-1` until taken. */

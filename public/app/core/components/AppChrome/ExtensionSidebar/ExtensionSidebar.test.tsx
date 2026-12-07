@@ -502,11 +502,20 @@ describe('ExtensionSidebar', () => {
       expect(mockUseDockedDrag.mock.lastCall?.[1]).toMatchObject({ dockSide, dockHeight: 280 });
     });
 
-    it('docks on the other side, at its docked width, when the drag asks it to', () => {
+    it.each(['left', 'right'] as const)(
+      'previews the width each edge gives a docked sidebar, whichever edge %s it is docked on',
+      (dockSide) => {
+        setTestFlags({ 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true });
+        renderDocked(FloatingCapable, { dockSide, extensionSidebarWidth: 420, extensionSidebarLeftWidth: 300 });
+
+        expect(mockUseDockedDrag.mock.lastCall?.[1]).toMatchObject({ dockWidths: { left: 300, right: 420 } });
+      }
+    );
+
+    it('docks on the other side when the drag asks it to', () => {
       setTestFlags({ 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true });
       renderDocked(FloatingCapable, { extensionSidebarWidth: 420 });
 
-      expect(mockUseDockedDrag.mock.lastCall?.[1]).toMatchObject({ dockWidth: 420 });
       mockUseDockedDrag.mock.lastCall?.[1].onDock('left');
 
       expect(setExtensionSidebarPlacement).toHaveBeenCalledWith('left', 'drag', floatingPluginId);

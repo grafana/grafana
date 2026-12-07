@@ -33,6 +33,7 @@ import {
   createExtensionSidebarContext,
   createExtensionSidebarSlot,
 } from './ExtensionSidebar/extensionSidebarTestUtils';
+import { DOCKED_SIDEBAR_ATTRIBUTE } from './ExtensionSidebar/useFloatingDrag';
 import { DOCK_MENU_BUTTON_ID } from './MegaMenu/MegaMenuHeader';
 import { type PageCanvasModel, type PageCanvasProps } from './PageCanvas/types';
 import { SectionSidePanel } from './SectionNav/SectionSidePanel';
@@ -1421,17 +1422,70 @@ describe('AppChrome', () => {
         expect(pageStyles).toContain('max-height: calc(100% - 320px)');
       });
 
-      it('keeps a floating sidebar beside a right dock rather than over it', async () => {
+      it('takes nothing from the page for a floating sidebar, and marks a docked one with its edge', async () => {
         mockUseMediaQueryMinWidth.mockReturnValue(true);
         mockUseExtensionSidebarContext.mockReturnValue(
           twoSidebars({ dockSide: 'right' }, { presentation: 'floating' })
         );
         setup(<Page navId="child1">Children</Page>);
 
+        const docked = await containerOf('plugin-0');
         const floating = await containerOf('plugin-1');
-        expect(stylesFor(floating)).toContain('right: calc(300px + 16px)');
-        // Floating takes nothing from the page; the right dock does.
+        expect(docked).toHaveAttribute(DOCKED_SIDEBAR_ATTRIBUTE, 'right');
+        expect(floating).not.toHaveAttribute(DOCKED_SIDEBAR_ATTRIBUTE);
+        // Only the right dock takes room from the page; the floating sidebar keeps out of its way by being re-clamped as
+        // the page resizes (see `useFloatingDrag`), so its place is its own.
+        expect(stylesFor(floating)).toContain('right: 16px');
         expect(stylesFor(document.getElementById('pageContent')!)).toContain('max-width: calc(100% - 300px)');
+      });
+    });
+
+    describe('while only one sidebar may be open', () => {
+      const FLAGS = { 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true };
+      const slotOf = (pluginId: string) =>
+        createExtensionSidebarContext({
+          slots: [createExtensionSidebarSlot({ componentId: `${pluginId}/c`, pluginId })],
+        });
+
+      const replaceOnePanelWithAnother = async () => {
+        mockUseMediaQueryMinWidth.mockReturnValue(true);
+        mockSidebarLifecycle.mounts = 0;
+        mockSidebarLifecycle.unmounts = 0;
+        mockUseExtensionSidebarContext.mockReturnValue(slotOf('plugin-a'));
+        const { rerender } = setup(<Page navId="child1">Children</Page>);
+        const container = (await screen.findByTestId('ext-sidebar-stub')).parentElement;
+        mockUseExtensionSidebarContext.mockReturnValue(slotOf('plugin-b'));
+        rerender();
+        await waitFor(() => expect(screen.getByTestId('ext-sidebar-stub')).toHaveAttribute('data-plugin', 'plugin-b'));
+        return { container, replacement: screen.getByTestId('ext-sidebar-stub').parentElement };
+      };
+
+      it.each([
+        ['both flags are off', {}],
+        ['placements are off', { 'grafana.extensionSidebarFloating': true }],
+        ['floating is off', { 'grafana.extensionSidebarPlacements': true }],
+      ])('keeps the one container mounted as a panel replaces another while %s', async (_name, flags) => {
+        await act(async () => {
+          setTestFlags(flags);
+        });
+
+        const { container, replacement } = await replaceOnePanelWithAnother();
+
+        expect(replacement).toBe(container);
+        expect(mockSidebarLifecycle.mounts).toBe(1);
+        expect(mockSidebarLifecycle.unmounts).toBe(0);
+      });
+
+      it('gives each panel its own container once more than one may be open', async () => {
+        await act(async () => {
+          setTestFlags(FLAGS);
+        });
+
+        const { container, replacement } = await replaceOnePanelWithAnother();
+
+        expect(replacement).not.toBe(container);
+        expect(mockSidebarLifecycle.mounts).toBe(2);
+        expect(mockSidebarLifecycle.unmounts).toBe(1);
       });
     });
 

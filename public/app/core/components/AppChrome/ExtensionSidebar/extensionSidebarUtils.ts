@@ -11,11 +11,12 @@ export const EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY = 'grafana.navigation.exte
 
 /**
  * The sidebar components open when the page last saved them, oldest first: the open list, or the single docked
- * component a page from before the list saved.
+ * component a page from before the list saved. While only one sidebar may be open (`multiple` false) the open list is
+ * not read: it is not saved either, and the older key alone says what is open, as it always did.
  */
-export function getStoredOpenExtensionSidebarComponentIds(): string[] {
+export function getStoredOpenExtensionSidebarComponentIds(multiple = true): string[] {
   try {
-    const stored: unknown = store.getObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY);
+    const stored: unknown = multiple ? store.getObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY) : undefined;
     if (Array.isArray(stored)) {
       return stored.filter(
         (id): id is string => typeof id === 'string' && getComponentMetaFromComponentId(id) !== undefined
@@ -28,8 +29,12 @@ export function getStoredOpenExtensionSidebarComponentIds(): string[] {
   }
 }
 
-/** Saves the open sidebar components, oldest first, and the most recent one under the older key. */
-export function storeOpenExtensionSidebarComponentIds(componentIds: string[]): void {
+/**
+ * Saves the open sidebar components, oldest first, and the most recent one under the older key. While only one may be
+ * open (`multiple` false) only the older key is saved, with the meaning it always had, and a list an earlier page
+ * saved is removed so a reader of it never sees a stale one.
+ */
+export function storeOpenExtensionSidebarComponentIds(componentIds: string[], multiple = true): void {
   try {
     const mostRecent = componentIds[componentIds.length - 1];
     if (mostRecent === undefined) {
@@ -37,7 +42,11 @@ export function storeOpenExtensionSidebarComponentIds(componentIds: string[]): v
       store.delete(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY);
       return;
     }
-    store.setObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY, componentIds);
+    if (multiple) {
+      store.setObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY, componentIds);
+    } else {
+      store.delete(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY);
+    }
     store.set(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, mostRecent);
   } catch {
     // Kept for this page load only.

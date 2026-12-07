@@ -5,6 +5,7 @@ import { reportInteraction } from '@grafana/runtime';
 
 import { FloatingHeightHandle } from './FloatingHeightHandle';
 import {
+  DOCKED_SIDEBAR_ATTRIBUTE,
   FLOATING_DRAG_HANDLE_ATTRIBUTE,
   FLOATING_SNAP_DURATION_MS,
   keepFloatingBottomEdge,
@@ -38,6 +39,8 @@ let handleOutset = 0;
 const onHandleClick = jest.fn();
 const onDock = jest.fn();
 const onCollapse = jest.fn();
+/** The width a sidebar docked on each edge gets, whichever edge it comes from. */
+let dockWidths = { left: 360, right: 360 };
 /** Whether the extension has anything to collapse. */
 let collapsible = true;
 /** Whether pushing against the left edge docks there; off, like the flag that turns it on. */
@@ -48,7 +51,7 @@ let bottomDockable = false;
 function Floating({ children }: { children?: ReactNode }) {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const preview = useFloatingDrag(element, {
-    dockWidth: 360,
+    dockWidths,
     dockHeight: 320,
     onDock,
     canDockLeft: () => leftDockable,
@@ -72,6 +75,7 @@ function Floating({ children }: { children?: ReactNode }) {
 beforeEach(() => {
   natural = { left: 312, top: 500, width: 400, height: 244 };
   handleOutset = 0;
+  dockWidths = { left: 360, right: 360 };
   onHandleClick.mockClear();
   onDock.mockClear();
   onCollapse.mockClear();
@@ -668,7 +672,7 @@ describe('the room a remembered height is held to', () => {
     const [element, setElement] = useState<HTMLDivElement | null>(null);
     const room = useFloatingHeightRoom(element);
     useFloatingDrag(element, {
-      dockWidth: 360,
+      dockWidths,
       dockHeight: 320,
       onDock,
       canDockLeft: () => false,
@@ -760,7 +764,7 @@ describe('dragged from the docked sidebar', () => {
     const [element, setElement] = useState<HTMLDivElement | null>(null);
     const [isFloating, setIsFloating] = useState(false);
     useFloatingDrag(isFloating ? element : null, {
-      dockWidth: 360,
+      dockWidths,
       dockHeight: 320,
       onDock,
       canDockLeft: () => false,
@@ -770,7 +774,7 @@ describe('dragged from the docked sidebar', () => {
     });
     const preview = useDockedDrag(isFloating ? null : element, {
       dockSide,
-      dockWidth: 360,
+      dockWidths,
       dockHeight: 320,
       floatingWidth,
       onFloat: () => {
@@ -1187,5 +1191,330 @@ describe('dragged from the docked sidebar', () => {
       // Top left corner at (536, 284): centred on the pointer, short of the page's right edge by the gutter.
       expect(floating().style.transform).toBe('translate(224px, -216px)');
     });
+  });
+});
+
+describe('docking where another sidebar is docked', () => {
+  const box = (left: number, top: number, width: number, height: number) =>
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a measured box without toJSON
+    ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top }) as DOMRect;
+
+  /** The page, shrunk beside the docked sidebars, as the layout leaves it. */
+  function setPage(page: DOMRect) {
+    const pageContent = document.createElement('div');
+    pageContent.id = 'pageContent';
+    pageContent.getBoundingClientRect = () => page;
+    document.body.append(pageContent);
+  }
+
+  /** A docked sidebar's container, marked with the edge it holds. */
+  function addDocked(side: string, dockedBox: DOMRect) {
+    const docked = document.createElement('div');
+    docked.setAttribute(DOCKED_SIDEBAR_ATTRIBUTE, side);
+    docked.getBoundingClientRect = () => dockedBox;
+    document.body.append(docked);
+  }
+
+  const preview = () => JSON.parse(screen.getByTestId('preview').textContent ?? '');
+
+  beforeEach(() => {
+    leftDockable = true;
+    bottomDockable = true;
+  });
+
+  afterEach(() => {
+    document.querySelectorAll(`[${DOCKED_SIDEBAR_ATTRIBUTE}]`).forEach((docked) => docked.remove());
+  });
+
+  describe('dragging a floating sidebar', () => {
+    it('previews the right dock over the sidebar docked there, which docking closes, not beside it', () => {
+      setPage(box(0, 0, 664, 768));
+      addDocked('right', box(664, 0, 360, 768));
+      render(<Floating />);
+
+      fireEvent.pointerDown(handle(), { clientX: 500, clientY: 520, button: 0 });
+      // Within 32px of the page's right edge, which is the docked sidebar's left edge.
+      fireEvent.pointerMove(handle(), { clientX: 650, clientY: 300 });
+      expect(preview()).toEqual({ action: 'dock', side: 'right', top: 0, left: 664, width: 360, height: 768 });
+
+      // Over the docked sidebar itself, it is the same preview.
+      fireEvent.pointerMove(handle(), { clientX: 900, clientY: 300 });
+      expect(preview()).toEqual({ action: 'dock', side: 'right', top: 0, left: 664, width: 360, height: 768 });
+
+      fireEvent.pointerUp(handle(), { clientX: 900, clientY: 300 });
+      fireEvent.click(handle());
+      expect(onDock).toHaveBeenCalledWith('right');
+    });
+
+    it('previews the left dock at the left edge of the room the sidebar docked there leaves', () => {
+      setPage(box(360, 0, 664, 768));
+      addDocked('left', box(0, 0, 360, 768));
+      render(<Floating />);
+
+      fireEvent.pointerDown(handle(), { clientX: 500, clientY: 520, button: 0 });
+      fireEvent.pointerMove(handle(), { clientX: 370, clientY: 300 });
+
+      expect(preview()).toEqual({ action: 'dock', side: 'left', top: 0, left: 0, width: 360, height: 768 });
+    });
+
+    it('previews the bottom dock where the sidebar docked at the bottom leaves room', () => {
+      setPage(box(0, 0, 1024, 448));
+      addDocked('bottom', box(0, 448, 1024, 320));
+      render(<Floating />);
+
+      fireEvent.pointerDown(handle(), { clientX: 500, clientY: 220, button: 0 });
+      fireEvent.pointerMove(handle(), { clientX: 500, clientY: 440 });
+
+      expect(preview()).toEqual({ action: 'dock', side: 'bottom', top: 448, left: 0, width: 1024, height: 320 });
+    });
+
+    it('previews an edge nobody holds beside the sidebar docked on another, which stays open', () => {
+      setPage(box(0, 0, 664, 768));
+      addDocked('right', box(664, 0, 360, 768));
+      render(<Floating />);
+
+      fireEvent.pointerDown(handle(), { clientX: 300, clientY: 520, button: 0 });
+      fireEvent.pointerMove(handle(), { clientX: 300, clientY: 750 });
+      // Across the page only: the right dock keeps its column.
+      expect(preview()).toEqual({ action: 'dock', side: 'bottom', top: 448, left: 0, width: 664, height: 320 });
+
+      fireEvent.pointerMove(handle(), { clientX: 10, clientY: 300 });
+      expect(preview()).toEqual({ action: 'dock', side: 'left', top: 0, left: 0, width: 360, height: 768 });
+    });
+
+    it('moves a box that does not fit beside a left dock to the left edge of the room, not under the dock', () => {
+      // 1024 wide, the nav docked at 320 and a sidebar docked at 360 after it; a 360 wide box 16px from the right.
+      natural = { left: 648, top: 500, width: 360, height: 244 };
+      setPage(box(680, 0, 344, 768));
+      addDocked('left', box(320, 0, 360, 768));
+      render(<Floating />);
+
+      // The room's left edge (680) plus the 8px gutter, less where the box sits (648).
+      expect(floating().style.transform).toBe('translate(40px, 0px)');
+    });
+
+    it('previews the width the held edge keeps, which the sidebar replacing it gets, not the width of another edge', () => {
+      dockWidths = { left: 300, right: 420 };
+      // The room the right dock leaves the page, 420 wide, is what docking there takes back.
+      setPage(box(0, 0, 604, 768));
+      addDocked('right', box(604, 0, 420, 768));
+      render(<Floating />);
+
+      fireEvent.pointerDown(handle(), { clientX: 500, clientY: 520, button: 0 });
+      fireEvent.pointerMove(handle(), { clientX: 590, clientY: 300 });
+
+      // The box the docked layout gives the right edge after the drop: it starts where the old one did.
+      expect(preview()).toEqual({ action: 'dock', side: 'right', top: 0, left: 604, width: 420, height: 768 });
+    });
+
+    it.each([
+      ['left', { left: 300, right: 420 }, { top: 0, left: 0, width: 300, height: 768 }, { x: 10, y: 300 }],
+      ['right', { left: 300, right: 420 }, { top: 0, left: 604, width: 420, height: 768 }, { x: 1010, y: 300 }],
+      ['bottom', { left: 300, right: 420 }, { top: 448, left: 0, width: 1024, height: 320 }, { x: 500, y: 760 }],
+    ] as const)('previews the width the empty %s edge gets', (side, widths, box, to) => {
+      dockWidths = widths;
+      bottomDockable = true;
+      leftDockable = true;
+      render(<Floating />);
+
+      fireEvent.pointerDown(handle(), { clientX: 500, clientY: 520, button: 0 });
+      fireEvent.pointerMove(handle(), { clientX: to.x, clientY: to.y });
+
+      expect(preview()).toEqual({ action: 'dock', side, ...box });
+    });
+
+    it('previews the page edges when no sidebar is docked', () => {
+      render(<Floating />);
+
+      fireEvent.pointerDown(handle(), { clientX: 500, clientY: 520, button: 0 });
+      fireEvent.pointerMove(handle(), { clientX: 1010, clientY: 300 });
+
+      expect(preview()).toEqual({ action: 'dock', side: 'right', top: 0, left: 664, width: 360, height: 768 });
+    });
+  });
+
+  describe('dragging a docked sidebar', () => {
+    function Docked({ dockSide }: { dockSide: 'left' | 'right' }) {
+      const [element, setElement] = useState<HTMLDivElement | null>(null);
+      const dockPreview = useDockedDrag(element, {
+        dockSide,
+        dockWidths,
+        dockHeight: 320,
+        floatingWidth: 480,
+        onFloat: jest.fn(),
+        onDock,
+        canDockLeft: () => leftDockable,
+        canDockBottom: () => bottomDockable,
+      });
+      return (
+        <>
+          <div ref={setElement} data-testid="floating">
+            <button type="button" {...{ [FLOATING_DRAG_HANDLE_ATTRIBUTE]: '' }}>
+              Move
+            </button>
+          </div>
+          {dockPreview && <div data-testid="preview">{JSON.stringify(dockPreview)}</div>}
+        </>
+      );
+    }
+
+    it('previews the width of the edge it docks on, not the width of the edge it comes from', () => {
+      dockWidths = { left: 300, right: 420 };
+      leftDockable = true;
+      natural = { left: 664, top: 0, width: 360, height: 768 };
+      setPage(box(0, 0, 664, 768));
+      render(<Docked dockSide="right" />);
+
+      fireEvent.pointerDown(handle(), { clientX: 800, clientY: 60, button: 0 });
+      fireEvent.pointerMove(handle(), { clientX: 10, clientY: 300 });
+
+      expect(preview()).toEqual({ action: 'dock', side: 'left', top: 0, left: 0, width: 300, height: 768 });
+    });
+
+    it('previews the width of the sidebar docked on the edge it replaces', () => {
+      dockWidths = { left: 300, right: 420 };
+      natural = { left: 0, top: 0, width: 300, height: 768 };
+      setPage(box(300, 0, 304, 768));
+      addDocked('right', box(604, 0, 420, 768));
+      render(<Docked dockSide="left" />);
+
+      fireEvent.pointerDown(handle(), { clientX: 100, clientY: 60, button: 0 });
+      fireEvent.pointerMove(handle(), { clientX: 1000, clientY: 300 });
+
+      expect(preview()).toEqual({ action: 'dock', side: 'right', top: 0, left: 604, width: 420, height: 768 });
+    });
+
+    it('previews the edge another docked sidebar holds over that sidebar, which docking closes', () => {
+      // Docked on the left and the right: the page sits between them.
+      natural = { left: 0, top: 0, width: 360, height: 768 };
+      setPage(box(360, 0, 304, 768));
+      addDocked('right', box(664, 0, 360, 768));
+      render(<Docked dockSide="left" />);
+
+      fireEvent.pointerDown(handle(), { clientX: 100, clientY: 60, button: 0 });
+      fireEvent.pointerMove(handle(), { clientX: 1000, clientY: 300 });
+
+      // The room the right dock holds, now free of both: the whole window, not the sliver between the docks.
+      expect(preview()).toEqual({ action: 'dock', side: 'right', top: 0, left: 664, width: 360, height: 768 });
+      fireEvent.pointerUp(handle(), { clientX: 1000, clientY: 300 });
+      expect(onDock).toHaveBeenCalledWith('right');
+    });
+  });
+});
+
+describe('beside a docked sidebar that opens and closes', () => {
+  const box = (left: number, top: number, width: number, height: number) =>
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a measured box without toJSON
+    ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top }) as DOMRect;
+
+  let pageWidth: number;
+  let pageContent: HTMLElement;
+  let docked: HTMLElement | undefined;
+  let observed: Element[];
+  let resizeCallbacks: Array<() => void>;
+
+  /** The page content changed size, as a docked sidebar opening or closing does. */
+  const pageResized = () => act(() => resizeCallbacks.forEach((callback) => callback()));
+
+  const openDocked = () => {
+    pageWidth = 664;
+    docked = document.createElement('div');
+    docked.setAttribute(DOCKED_SIDEBAR_ATTRIBUTE, 'right');
+    docked.getBoundingClientRect = () => box(664, 0, 360, 768);
+    document.body.append(docked);
+    pageResized();
+  };
+
+  const closeDocked = () => {
+    docked?.remove();
+    docked = undefined;
+    pageWidth = 1024;
+    pageResized();
+  };
+
+  beforeEach(() => {
+    pageWidth = 1024;
+    observed = [];
+    resizeCallbacks = [];
+    pageContent = document.createElement('div');
+    pageContent.id = 'pageContent';
+    pageContent.getBoundingClientRect = () => box(0, 0, pageWidth, 768);
+    document.body.append(pageContent);
+    class FakeResizeObserver {
+      constructor(callback: () => void) {
+        resizeCallbacks.push(callback);
+      }
+      observe(target: Element) {
+        observed.push(target);
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    Object.defineProperty(window, 'ResizeObserver', { value: FakeResizeObserver, configurable: true, writable: true });
+  });
+
+  afterEach(() => {
+    docked?.remove();
+    docked = undefined;
+    Reflect.deleteProperty(window, 'ResizeObserver');
+  });
+
+  it('watches the page content, which a docked sidebar resizes', () => {
+    render(<Floating />);
+
+    expect(observed).toContain(pageContent);
+  });
+
+  it('leaves a box dragged left where it is when a docked sidebar opens, and when it closes', () => {
+    render(<Floating />);
+    drag({ x: 500, y: 520 }, { x: 300, y: 520 });
+    expect(floating().style.transform).toBe('translate(-200px, 0px)');
+
+    openDocked();
+    expect(floating().style.transform).toBe('translate(-200px, 0px)');
+
+    closeDocked();
+    expect(floating().style.transform).toBe('translate(-200px, 0px)');
+  });
+
+  it('moves a box at the default place clear of the docked sidebar, and back once it closes', () => {
+    render(<Floating />);
+    expect(floating().style.transform).toBe('');
+
+    openDocked();
+    // Its right edge (712) goes to the gutter (8px) before the docked sidebar's left edge (664).
+    expect(floating().style.transform).toBe('translate(-56px, 0px)');
+
+    closeDocked();
+    expect(floating().style.transform).toBe('');
+  });
+
+  it('moves a box dragged under the docked sidebar only as far as it needs to, and returns it to where it was left', () => {
+    render(<Floating />);
+    drag({ x: 500, y: 520 }, { x: 700, y: 520 });
+    expect(floating().style.transform).toBe('translate(200px, 0px)');
+
+    openDocked();
+    expect(floating().style.transform).toBe('translate(-56px, 0px)');
+    // Where it was left is what is remembered, not where it had to go.
+    expect(
+      JSON.parse(window.localStorage.getItem('grafana.navigation.extensionSidebarFloatingOffset') ?? '{}')
+    ).toMatchObject({ x: 200 });
+
+    closeDocked();
+    expect(floating().style.transform).toBe('translate(200px, 0px)');
+  });
+
+  it('leaves a box where the pointer has it while it is dragged, when the page resizes', () => {
+    render(<Floating />);
+    fireEvent.pointerDown(handle(), { clientX: 500, clientY: 520, button: 0 });
+    fireEvent.pointerMove(handle(), { clientX: 300, clientY: 520 });
+    expect(floating().style.transform).toBe('translate(-200px, 0px)');
+
+    pageResized();
+    expect(floating().style.transform).toBe('translate(-200px, 0px)');
+
+    fireEvent.pointerUp(handle(), { clientX: 300, clientY: 520 });
+    expect(floating().style.transform).toBe('translate(-200px, 0px)');
   });
 });

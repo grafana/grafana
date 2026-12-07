@@ -322,10 +322,16 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY,
     DEFAULT_EXTENSION_SIDEBAR_WIDTH
   );
-  const [extensionSidebarLeftWidth, setExtensionSidebarLeftWidth] = useLocalStorage(
-    EXTENSION_SIDEBAR_LEFT_WIDTH_LOCAL_STORAGE_KEY,
-    extensionSidebarWidth ?? DEFAULT_EXTENSION_SIDEBAR_WIDTH
-  );
+  // Only a resize of a left dock saves this key, so a page that never docks on the left writes nothing for it.
+  const [storedLeftWidth, setStoredLeftWidth] = useState<number | undefined>(() => {
+    const stored: unknown = store.getObject(EXTENSION_SIDEBAR_LEFT_WIDTH_LOCAL_STORAGE_KEY);
+    return typeof stored === 'number' ? stored : undefined;
+  });
+  const extensionSidebarLeftWidth = storedLeftWidth ?? extensionSidebarWidth ?? DEFAULT_EXTENSION_SIDEBAR_WIDTH;
+  const setExtensionSidebarLeftWidth = useCallback((width: number) => {
+    setStoredLeftWidth(width);
+    store.setObject(EXTENSION_SIDEBAR_LEFT_WIDTH_LOCAL_STORAGE_KEY, width);
+  }, []);
   const [floatingExtensionSidebarWidth, setFloatingExtensionSidebarWidth] = useLocalStorage(
     FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY,
     DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH
@@ -492,9 +498,15 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
   );
   const limits = useMemo<SlotLimits>(() => ({ multiple: canPlace, wide }), [canPlace, wide]);
 
-  // What the user has open, oldest first, restored from the last page. What shows is worked out from it below.
+  // What the user has open, oldest first, restored from the last page. A stored list that opening could not have
+  // produced (more than two, or two for one edge) closes the older ones, as opening would. What shows is worked out
+  // from it below.
   const [openComponents, setOpenComponents] = useState<OpenComponent[]>(() =>
-    getStoredOpenExtensionSidebarComponentIds().map((componentId) => ({ componentId }))
+    keepOpenComponents(
+      getStoredOpenExtensionSidebarComponentIds(canPlace).map((componentId) => ({ componentId })),
+      placementOf,
+      { multiple: canPlace, wide: true }
+    )
   );
 
   // What shows: the open components their plugins still offer, within the limits. A narrow window hides a second
@@ -642,10 +654,11 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
       }
     };
 
-    // A plugin closes its own sidebar; an older one, without saying which, closes every open sidebar.
+    // A plugin closes its own sidebar; an older one, without saying which, closes every open sidebar. While only one
+    // may be open the name is ignored, as it always was: the close shuts the one that is open.
     const closeSidebarHandler = (event: CloseExtensionSidebarEvent) => {
       const pluginId = event.payload?.pluginId;
-      if (typeof pluginId === 'string') {
+      if (limits.multiple && typeof pluginId === 'string') {
         closePlugin(pluginId);
       } else {
         closeAll();
@@ -674,7 +687,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
       closeSubscription.unsubscribe();
       toggleSubscription.unsubscribe();
     };
-  }, [openComponent, closeComponent, closePlugin, closeAll, availableComponents, slots]);
+  }, [openComponent, closeComponent, closePlugin, closeAll, availableComponents, slots, limits.multiple]);
 
   // Closing a sidebar, or replacing its component, ends what lived in it (a Composer session). A narrow window hiding
   // one does not close it.
@@ -696,7 +709,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     }
     const current = offeredComponents.map((component) => component.componentId);
     const restored = reportedComponentIds.current === undefined;
-    const previous = reportedComponentIds.current ?? getStoredOpenExtensionSidebarComponentIds();
+    const previous = reportedComponentIds.current ?? getStoredOpenExtensionSidebarComponentIds(canPlace);
     reportedComponentIds.current = current;
     const report = (componentId: string, opened: boolean) => {
       const componentMeta = getComponentMetaFromComponentId(componentId);
@@ -715,8 +728,11 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     current.filter((id) => restored || !previous.includes(id)).forEach((id) => report(id, true));
     previous.filter((id) => !current.includes(id)).forEach((id) => report(id, false));
     // What the user has open is saved, including a sidebar a narrow window hides.
-    storeOpenExtensionSidebarComponentIds(offeredComponents.map((component) => component.componentId));
-  }, [offeredComponents, isLoading]);
+    storeOpenExtensionSidebarComponentIds(
+      offeredComponents.map((component) => component.componentId),
+      canPlace
+    );
+  }, [offeredComponents, isLoading, canPlace]);
 
   return (
     <ExtensionSidebarContext.Provider

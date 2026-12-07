@@ -58,18 +58,6 @@ const mockPathfinderMeta = {
   addedLinks: [],
 };
 
-// Mock the store
-jest.mock('@grafana/data', () => ({
-  ...jest.requireActual('@grafana/data'),
-  store: {
-    get: jest.fn(),
-    set: jest.fn(),
-    delete: jest.fn(),
-    getObject: jest.fn().mockImplementation((_key: string, defaultValue: unknown) => defaultValue),
-    setObject: jest.fn(),
-  },
-}));
-
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   reportInteraction: jest.fn(),
@@ -133,13 +121,12 @@ describe('ExtensionSidebarProvider', () => {
     };
     (locationService.getLocationObservable as jest.Mock).mockReturnValue(locationObservableMock);
 
-    (store.get as jest.Mock).mockReturnValue(undefined);
-    (store.set as jest.Mock).mockImplementation(() => {});
-    (store.delete as jest.Mock).mockImplementation(() => {});
+    localStorage.clear();
   });
 
   afterEach(() => {
     setAppEvents(originalAppEvents);
+    localStorage.clear();
   });
 
   const TestComponent = () => {
@@ -168,7 +155,7 @@ describe('ExtensionSidebarProvider', () => {
 
   it('should load docked component from storage if available', () => {
     const componentId = getComponentIdFromComponentMeta(mockPluginMeta.pluginId, mockComponent.title);
-    (store.get as jest.Mock).mockReturnValue(componentId);
+    store.set(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, componentId);
 
     render(
       <ExtensionSidebarContextProvider>
@@ -215,13 +202,13 @@ describe('ExtensionSidebarProvider', () => {
       screen.getByText('Set Component').click();
     });
 
-    expect(store.set).toHaveBeenCalledWith(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, componentId);
+    expect(store.get(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY)).toBe(componentId);
 
     act(() => {
       screen.getByText('Clear Component').click();
     });
 
-    expect(store.delete).toHaveBeenCalledWith(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY);
+    expect(store.exists(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY)).toBe(false);
   });
 
   it('should only include permitted plugins in available components', () => {
@@ -461,7 +448,7 @@ describe('ExtensionSidebarProvider', () => {
 
   it('should toggle to different component when receiving ToggleExtensionSidebarEvent for different component', () => {
     const componentId = getComponentIdFromComponentMeta(mockPluginMeta.pluginId, mockComponent.title);
-    (store.get as jest.Mock).mockReturnValue(componentId);
+    store.set(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, componentId);
 
     const TestComponentWithProps = () => {
       const context = useExtensionSidebarContext();
@@ -676,7 +663,10 @@ describe('ExtensionSidebarProvider', () => {
       <div data-testid="presentation">{useExtensionSidebarContext().presentation}</div>
     );
     const renderPresentation = (pluginId = mockPluginMeta.pluginId) => {
-      (store.get as jest.Mock).mockReturnValue(getComponentIdFromComponentMeta(pluginId, mockComponent.title));
+      store.set(
+        EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY,
+        getComponentIdFromComponentMeta(pluginId, mockComponent.title)
+      );
       render(
         <ExtensionSidebarContextProvider>
           <PresentationComponent />
@@ -706,7 +696,7 @@ describe('ExtensionSidebarProvider', () => {
         await act(async () => {
           setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true });
         });
-        (store.get as jest.Mock).mockReturnValue(componentId());
+        store.set(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, componentId());
         render(
           <ExtensionSidebarContextProvider>
             <HiddenComponent />
@@ -896,7 +886,8 @@ describe('ExtensionSidebarProvider', () => {
       await act(async () => {
         setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true });
       });
-      (store.get as jest.Mock).mockReturnValue(
+      store.set(
+        EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY,
         getComponentIdFromComponentMeta(mockPluginMeta.pluginId, mockComponent.title)
       );
       render(
@@ -993,6 +984,14 @@ describe('ExtensionSidebarProvider', () => {
   describe('more than one open sidebar', () => {
     const ASSISTANT = mockPluginMeta.pluginId;
     const PATHFINDER = mockPathfinderMeta.pluginId;
+    // A permitted plugin that can neither float nor choose its side, so it always docks on the right.
+    const DASH = 'grafana-dash-app';
+    const mockDashMeta = { pluginId: DASH, addedComponents: [mockComponent], addedLinks: [] };
+    const SHORT_NAMES: Record<string, string> = {
+      [ASSISTANT]: 'assistant',
+      [PATHFINDER]: 'pathfinder',
+      [DASH]: 'dash',
+    };
     const FLAGS = { 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true };
     const idOf = (pluginId: string) => getComponentIdFromComponentMeta(pluginId, mockComponent.title);
 
@@ -1004,7 +1003,7 @@ describe('ExtensionSidebarProvider', () => {
           {slots
             .map((slot) => {
               const layout = slot.presentation === 'floating' ? 'floating' : `docked-${slot.dockSide}`;
-              return `${slot.pluginId === ASSISTANT ? 'assistant' : 'pathfinder'}:${layout}`;
+              return `${SHORT_NAMES[slot.pluginId]}:${layout}`;
             })
             .join(',')}
         </div>
@@ -1030,6 +1029,7 @@ describe('ExtensionSidebarProvider', () => {
         links: [
           { pluginId: ASSISTANT, title: mockComponent.title },
           { pluginId: PATHFINDER, title: mockComponent.title },
+          { pluginId: DASH, title: mockComponent.title },
         ],
         isLoading: false,
       }));
@@ -1038,6 +1038,7 @@ describe('ExtensionSidebarProvider', () => {
         value: new Map([
           [mockPluginMeta.pluginId, mockPluginMeta],
           [mockPathfinderMeta.pluginId, mockPathfinderMeta],
+          [DASH, mockDashMeta],
         ]),
       });
       await act(async () => {
@@ -1245,23 +1246,190 @@ describe('ExtensionSidebarProvider', () => {
       open(ASSISTANT);
       open(PATHFINDER);
 
-      expect(store.setObject).toHaveBeenLastCalledWith(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY, [
-        idOf(ASSISTANT),
-        idOf(PATHFINDER),
-      ]);
-      expect(store.set).toHaveBeenLastCalledWith(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, idOf(PATHFINDER));
+      expect(store.getObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY)).toEqual([idOf(ASSISTANT), idOf(PATHFINDER)]);
+      expect(store.get(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY)).toBe(idOf(PATHFINDER));
     });
 
     it('restores what was open from the open list', () => {
       setExtensionSidebarDockSide('left');
-      (store.getObject as jest.Mock).mockImplementation((key: string, defaultValue: unknown) =>
-        key === EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY ? [idOf(ASSISTANT), idOf(PATHFINDER)] : defaultValue
-      );
+      store.setObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY, [idOf(ASSISTANT), idOf(PATHFINDER)]);
 
       renderSlots();
 
       expect(slots()).toBe('assistant:docked-left,pathfinder:docked-right');
-      (store.getObject as jest.Mock).mockImplementation((_key: string, defaultValue: unknown) => defaultValue);
+    });
+
+    it('keeps the width the user gave the left dock, and writes none before then', () => {
+      const WidthComponent = () => {
+        const { extensionSidebarLeftWidth, setExtensionSidebarLeftWidth } = useExtensionSidebarContext();
+        return (
+          <>
+            <div data-testid="left-width">{extensionSidebarLeftWidth}</div>
+            <button onClick={() => setExtensionSidebarLeftWidth(420)}>Resize</button>
+          </>
+        );
+      };
+      const renderWidth = () =>
+        render(
+          <ExtensionSidebarContextProvider>
+            <WidthComponent />
+          </ExtensionSidebarContextProvider>
+        );
+
+      const first = renderWidth();
+      expect(store.exists('grafana.navigation.extensionSidebarLeftWidth')).toBe(false);
+
+      act(() => screen.getByText('Resize').click());
+      expect(screen.getByTestId('left-width')).toHaveTextContent('420');
+      first.unmount();
+
+      renderWidth();
+      expect(screen.getByTestId('left-width')).toHaveTextContent('420');
+    });
+
+    it('opens the same sidebars again after a reload', () => {
+      setExtensionSidebarDockSide('left');
+      const first = renderSlots();
+      open(ASSISTANT);
+      open(PATHFINDER);
+      first.unmount();
+
+      renderSlots();
+
+      expect(slots()).toBe('assistant:docked-left,pathfinder:docked-right');
+    });
+
+    it('closes the oldest sidebar when a third plugin opens, not the one that holds the other edge', () => {
+      setExtensionSidebarDockSide('left');
+      renderSlots();
+      open(ASSISTANT);
+      open(PATHFINDER);
+
+      open(DASH);
+
+      expect(slots()).toBe('assistant:docked-left,dash:docked-right');
+      expect(store.getObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY)).toEqual([idOf(ASSISTANT), idOf(DASH)]);
+    });
+
+    it('keeps the two newest when a restored list holds more than two', () => {
+      setExtensionSidebarDockSide('left');
+      act(() => setExtensionSidebarPlacement('floating', 'plugin', PATHFINDER));
+      store.setObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY, [idOf(ASSISTANT), idOf(PATHFINDER), idOf(DASH)]);
+
+      renderSlots();
+
+      expect(slots()).toBe('pathfinder:floating,dash:docked-right');
+      expect(store.getObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY)).toEqual([idOf(PATHFINDER), idOf(DASH)]);
+    });
+
+    it('closes the older of two restored sidebars that share an edge, so closing the newer does not bring it back', () => {
+      store.setObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY, [idOf(ASSISTANT), idOf(PATHFINDER)]);
+
+      renderSlots();
+      expect(slots()).toBe('pathfinder:docked-right');
+      expect(store.getObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY)).toEqual([idOf(PATHFINDER)]);
+
+      act(() => getAppEvents().publish(new CloseExtensionSidebarEvent({ pluginId: PATHFINDER })));
+
+      expect(slots()).toBe('');
+    });
+
+    it('leaves a sidebar open when a close names another plugin', () => {
+      renderSlots();
+      open(ASSISTANT);
+
+      act(() => getAppEvents().publish(new CloseExtensionSidebarEvent({ pluginId: PATHFINDER })));
+
+      expect(slots()).toBe('assistant:docked-right');
+    });
+
+    describe('while only one sidebar may be open', () => {
+      // A list an earlier page saved with the flags on: nothing reads it while only one sidebar may be open.
+      const seedStaleOpenList = (ids: string[]) => store.setObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY, ids);
+
+      describe.each([
+        ['placements are off', { 'grafana.extensionSidebarFloating': true }],
+        ['floating is off', { 'grafana.extensionSidebarPlacements': true }],
+        ['both are off', {}],
+      ])('when %s', (_name, flags) => {
+        beforeEach(async () => {
+          await act(async () => {
+            setTestFlags(flags);
+          });
+        });
+
+        it('closes the open sidebar for a close that names another plugin, as it always did', () => {
+          renderSlots();
+          open(ASSISTANT);
+
+          act(() => getAppEvents().publish(new CloseExtensionSidebarEvent({ pluginId: PATHFINDER })));
+
+          expect(slots()).toBe('');
+        });
+
+        it('closes the open sidebar for a close that names it, and for one that names none', () => {
+          renderSlots();
+          open(ASSISTANT);
+          act(() => getAppEvents().publish(new CloseExtensionSidebarEvent({ pluginId: ASSISTANT })));
+          expect(slots()).toBe('');
+
+          open(PATHFINDER);
+          act(() => getAppEvents().publish(new CloseExtensionSidebarEvent()));
+          expect(slots()).toBe('');
+        });
+
+        it('saves only the older key, as the one open sidebar, and clears a list an earlier page saved', () => {
+          seedStaleOpenList([idOf(ASSISTANT), idOf(PATHFINDER)]);
+          renderSlots();
+          open(ASSISTANT);
+          open(PATHFINDER);
+
+          expect(store.get(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY)).toBe(idOf(PATHFINDER));
+          expect(store.exists(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY)).toBe(false);
+        });
+
+        it('forgets the older key when the sidebar closes', () => {
+          renderSlots();
+          open(ASSISTANT);
+          expect(store.get(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY)).toBe(idOf(ASSISTANT));
+
+          act(() => getAppEvents().publish(new CloseExtensionSidebarEvent()));
+
+          expect(store.exists(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY)).toBe(false);
+        });
+
+        it('opens the same sidebar again after a reload', () => {
+          const first = renderSlots();
+          open(PATHFINDER);
+          first.unmount();
+
+          renderSlots();
+
+          expect(slots()).toBe('pathfinder:docked-right');
+        });
+
+        it('restores the sidebar the older key holds, not the open list', () => {
+          store.set(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, idOf(PATHFINDER));
+          seedStaleOpenList([idOf(PATHFINDER), idOf(ASSISTANT)]);
+
+          renderSlots();
+
+          expect(slots()).toBe('pathfinder:docked-right');
+        });
+
+        it('writes only the storage keys main writes', () => {
+          renderSlots();
+          open(ASSISTANT);
+
+          expect(Object.keys(localStorage).sort()).toEqual([
+            'grafana.navigation.extensionSidebarDocked',
+            'grafana.navigation.extensionSidebarFloatingWidth',
+            'grafana.navigation.extensionSidebarHeight',
+            'grafana.navigation.extensionSidebarPresentation',
+            'grafana.navigation.extensionSidebarWidth',
+          ]);
+        });
+      });
     });
 
     it('tells close listeners which plugin closed', () => {
