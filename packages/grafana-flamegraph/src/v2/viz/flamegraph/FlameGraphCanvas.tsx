@@ -17,7 +17,7 @@ import {
 } from '../../../types';
 import { useMeasure } from '../../internal/hooks';
 
-import { getBarX, useFlameRender } from './render';
+import { FOCUS_GAP, getBarX, useFlameRender } from './render';
 
 type Props = {
   data: FlameGraphDataContainer;
@@ -126,7 +126,9 @@ const FlameGraphCanvas = ({
         pixelsPerTick,
         totalViewTicks,
         rangeMin,
-        collapsedMap
+        collapsedMap,
+        focusedItemData?.item,
+        FOCUS_GAP
       );
 
       // if clicking on a block in the canvas
@@ -142,7 +144,7 @@ const FlameGraphCanvas = ({
         setClickedItemData(undefined);
       }
     },
-    [data, rangeMin, rangeMax, totalViewTicks, root, direction, depth, collapsedMap]
+    [data, rangeMin, rangeMax, totalViewTicks, root, direction, depth, collapsedMap, focusedItemData]
   );
 
   const [mousePosition, setMousePosition] = useState<{ x: number; y: number }>();
@@ -160,7 +162,9 @@ const FlameGraphCanvas = ({
           pixelsPerTick,
           totalViewTicks,
           rangeMin,
-          collapsedMap
+          collapsedMap,
+          focusedItemData?.item,
+          FOCUS_GAP
         );
 
         if (item) {
@@ -169,7 +173,7 @@ const FlameGraphCanvas = ({
         }
       }
     },
-    [rangeMin, rangeMax, totalViewTicks, clickedItemData, setMousePosition, root, direction, depth, collapsedMap]
+    [rangeMin, rangeMax, totalViewTicks, clickedItemData, setMousePosition, root, direction, depth, collapsedMap, focusedItemData]
   );
 
   const onGraphMouseLeave = useCallback(() => {
@@ -289,17 +293,26 @@ export const convertPixelCoordinatesToBarCoordinates = (
   pixelsPerTick: number,
   totalTicks: number,
   rangeMin: number,
-  collapsedMap: CollapsedMap
+  collapsedMap: CollapsedMap,
+  focusedItem: LevelItem | undefined,
+  focusGap: number
 ): LevelItem | undefined => {
   let next: LevelItem | undefined = root;
   let currentLevel = direction === 'children' ? 0 : depth - 1;
-  const levelIndex = Math.floor(pos.y / PIXELS_PER_LEVEL);
+  let yOffset = 0;
   let found = undefined;
 
   while (next) {
     const node: LevelItem = next;
     next = undefined;
-    if (currentLevel === levelIndex) {
+
+    // Mirror the render-side gap: the focused node and its subtree are shifted down by focusGap, so match by the
+    // node's actual vertical extent rather than a plain level index.
+    if (node === focusedItem) {
+      yOffset += focusGap;
+    }
+    const barTop = currentLevel * PIXELS_PER_LEVEL + yOffset;
+    if (pos.y >= barTop && pos.y < barTop + PIXELS_PER_LEVEL) {
       found = node;
       break;
     }

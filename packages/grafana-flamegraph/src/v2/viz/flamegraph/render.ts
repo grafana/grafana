@@ -78,7 +78,8 @@ export function useFlameRender(options: RenderOptions) {
     collapsedMap,
   } = options;
   const theme = useTheme2();
-  const { ctx, devicePixelRatio } = useSetupCanvas(canvasRef, wrapperWidth, depth, theme);
+  const focused = focusedItemData !== undefined;
+  const { ctx, devicePixelRatio } = useSetupCanvas(canvasRef, wrapperWidth, depth, theme, focused ? FOCUS_GAP : 0);
 
   // There is a bit of dependency injections here that does not add readability, mainly to prevent recomputing some
   // common stuff for all the nodes in the graph when only once is enough. perf/readability tradeoff.
@@ -110,6 +111,7 @@ export function useFlameRender(options: RenderOptions) {
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 
     const mutedPath2D = new Path2D();
+    const focusGap = (focusedItemData ? FOCUS_GAP : 0) * devicePixelRatio;
 
     //
     // Walk the tree and compute the dimensions for each item in the flamegraph.
@@ -123,6 +125,8 @@ export function useFlameRender(options: RenderOptions) {
       rangeMax,
       wrapperWidth,
       collapsedMap,
+      focusedItemData?.item,
+      focusGap,
       (item, x, y, width, height, label, muted) => {
         if (muted) {
           // We do a bit of optimization for muted regions, and we render them all in single fill later on as they don't
@@ -152,8 +156,12 @@ export function useFlameRender(options: RenderOptions) {
     collapsedMap,
     mutedColor,
     devicePixelRatio,
+    focusedItemData,
   ]);
 }
+
+// Vertical gap (CSS px) opened above the focused node so its subtree detaches from the lightened ancestors above it.
+export const FOCUS_GAP = 8;
 
 type RenderFunc = (item: LevelItem, x: number, y: number, width: number, height: number, label: string) => void;
 
@@ -294,20 +302,23 @@ export function walkTree(
   rangeMax: number,
   wrapperWidth: number,
   collapsedMap: CollapsedMap,
+  // The focused node and its subtree are shifted down by focusGap (device px) to open a gap below the ancestors.
+  focusedItem: LevelItem | undefined,
+  focusGap: number,
   renderFunc: RenderFuncWrap,
   devicePixelRatio = window.devicePixelRatio
 ) {
   // The levelOffset here is to keep track if items that we don't render because they are collapsed into single row.
   // That means we have to render next items with an offset of some rows up in the stack.
-  const stack: Array<{ item: LevelItem; levelOffset: number }> = [];
-  stack.push({ item: root, levelOffset: 0 });
+  const stack: Array<{ item: LevelItem; levelOffset: number; yOffset: number }> = [];
+  stack.push({ item: root, levelOffset: 0, yOffset: 0 });
 
   const dpr = devicePixelRatio;
   const pixelsPerTick = (wrapperWidth * dpr) / totalViewTicks / (rangeMax - rangeMin);
   let collapsedItemRendered: LevelItem | undefined = undefined;
 
   while (stack.length > 0) {
-    const { item, levelOffset } = stack.shift()!;
+    const { item, levelOffset, yOffset } = stack.shift()!;
     let curBarTicks = item.value;
     const muted = curBarTicks * pixelsPerTick <= MUTE_THRESHOLD * dpr;
     const width = curBarTicks * pixelsPerTick - (muted ? 0 : BAR_BORDER_WIDTH * dpr * 2);
@@ -336,9 +347,12 @@ export function walkTree(
       collapsedItemRendered = undefined;
     }
 
+    // The focused node and everything below it get pushed down by the gap; ancestors stay put.
+    const nodeYOffset = yOffset + (item === focusedItem ? focusGap : 0);
+
     if (!skipRender) {
       const barX = getBarX(item.start, totalViewTicks, rangeMin, pixelsPerTick);
-      const barY = (item.level + levelOffset) * PIXELS_PER_LEVEL * dpr;
+      const barY = (item.level + levelOffset) * PIXELS_PER_LEVEL * dpr + nodeYOffset;
 
       let label = data.getLabel(item.itemIndexes[0]);
       if (isCollapsedItem) {
@@ -350,7 +364,9 @@ export function walkTree(
 
     const nextList = direction === 'children' ? item.children : item.parents;
     if (nextList) {
-      stack.unshift(...nextList.map((c) => ({ item: c, levelOffset: levelOffset + offsetModifier })));
+      stack.unshift(
+        ...nextList.map((c) => ({ item: c, levelOffset: levelOffset + offsetModifier, yOffset: nodeYOffset }))
+      );
     }
   }
 }
@@ -428,7 +444,8 @@ function useSetupCanvas(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   wrapperWidth: number,
   numberOfLevels: number,
-  theme: GrafanaTheme2
+  theme: GrafanaTheme2,
+  extraHeight: number
 ) {
   const [ctx, setCtx] = useState<CanvasRenderingContext2D>();
   const devicePixelRatio = useDevicePixelRatio();
@@ -439,7 +456,7 @@ function useSetupCanvas(
     }
     const ctx = canvasRef.current.getContext('2d')!;
 
-    const height = PIXELS_PER_LEVEL * devicePixelRatio * numberOfLevels;
+    const height = PIXELS_PER_LEVEL * devicePixelRatio * numberOfLevels + extraHeight * devicePixelRatio;
     canvasRef.current.width = Math.round(wrapperWidth * devicePixelRatio);
     canvasRef.current.height = Math.round(height);
     canvasRef.current.style.width = `${wrapperWidth}px`;
@@ -449,7 +466,7 @@ function useSetupCanvas(
     ctx.font = 12 * devicePixelRatio + 'px monospace';
     ctx.strokeStyle = theme.colors.background.primary;
     setCtx(ctx);
-  }, [canvasRef, setCtx, wrapperWidth, numberOfLevels, devicePixelRatio, theme]);
+  }, [canvasRef, setCtx, wrapperWidth, numberOfLevels, devicePixelRatio, theme, extraHeight]);
   return { ctx, devicePixelRatio };
 }
 
