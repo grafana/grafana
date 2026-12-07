@@ -25,7 +25,6 @@ import { getFeatureFlagClient } from '../internal/openFeature';
 import { FlagKeys } from '../internal/openFeature/openfeature.gen';
 import {
   type BackendSrvRequest,
-  type FetchResponse,
   getBackendSrv,
   getGrafanaLiveSrv,
   StreamingFrameAction,
@@ -145,33 +144,24 @@ function supportsDatasourceApi(endpoint: 'resources' | 'health', settings: DataS
   );
 }
 
-function datasourceApiBaseUrl(settings: DataSourceInstanceSettings): string {
-  return `/apis/${settings.meta?.id ?? settings.type}.datasource.grafana.app/v0alpha1/namespaces/${config.namespace}/datasources/${settings.uid}`;
-}
-
-function buildHealthCheckUrl(settings: DataSourceInstanceSettings): string {
-  return supportsDatasourceApi('health', settings)
-    ? `${datasourceApiBaseUrl(settings)}/health`
-    : `/api/datasources/uid/${settings.uid}/health`;
-}
-
-/**
- * A failed or empty lookup reads as no settings, so the URL getters below fall back to the legacy routes. On stacks
- * that load datasource settings from the API server this fetches, so callers should bound it with their own deadline.
- */
-async function lookupInstanceSettings(uid: string): Promise<DataSourceInstanceSettings | undefined> {
-  return getDataSourceInstanceSettings(uid).catch(() => undefined);
+function datasourceEndpointUrl(endpoint: 'resources' | 'health', settings: DataSourceInstanceSettings): string {
+  return supportsDatasourceApi(endpoint, settings)
+    ? `/apis/${settings.meta?.id ?? settings.type}.datasource.grafana.app/v0alpha1/namespaces/${config.namespace}/datasources/${settings.uid}/${endpoint}`
+    : `/api/datasources/uid/${settings.uid}/${endpoint}`;
 }
 
 /**
  * Health check URL for the datasource `uid`, on the route the datasource API rollout selects. Needs only the uid, so
- * callers do not have to load the plugin.
+ * callers do not have to load the plugin. The settings lookup can make a network request and falls back to the
+ * legacy route when settings are unavailable.
  *
  * @alpha
  */
 export async function getDatasourceHealthUrl(uid: string): Promise<string> {
-  const settings = await lookupInstanceSettings(uid);
-  return settings ? buildHealthCheckUrl(settings) : `/api/datasources/uid/${encodeURIComponent(uid)}/health`;
+  const settings = await getDataSourceInstanceSettings(uid).catch(() => undefined);
+  return settings
+    ? datasourceEndpointUrl('health', settings)
+    : `/api/datasources/uid/${encodeURIComponent(uid)}/health`;
 }
 
 interface PreparedQuery {
@@ -473,53 +463,24 @@ class DataSourceWithBackend<
    */
   buildResourcesDatasourceUrl(rawPath: string): string {
     const path = rawPath.replace(/^\/+/, '');
-    if (supportsDatasourceApi('resources', this.datasourceInstanceSettings)) {
-      // example:
-      // /apis/prometheus.datasource.grafana.app/v0alpha1/namespaces/stacks-1/datasources/local-prometheus/resources/api/v1/labels
-      const apiVersion = 'v0alpha1';
-      return `/apis/${this.meta?.id ?? this.type}.datasource.grafana.app/${apiVersion}/namespaces/${config.namespace}/datasources/${this.uid}/resources/${path}`;
-    }
-    return `/api/datasources/uid/${this.uid}/resources/${path}`;
+    return `${datasourceEndpointUrl('resources', this.datasourceInstanceSettings)}/${path}`;
   }
 
   /**
    * Run the datasource healthcheck
    */
   async callHealthCheck(): Promise<HealthCheckResult> {
-    const useNewApi = supportsDatasourceApi('health', this.datasourceInstanceSettings);
-    const healthCheckURL = buildHealthCheckUrl(this.datasourceInstanceSettings);
-
-    if (useNewApi) {
-      return lastValueFrom(
-        getBackendSrv().fetch<DatasourcesV0HealthCheckResult>({
-          method: 'GET',
-          url: healthCheckURL,
-          showErrorAlert: false,
-          headers: this.getRequestHeaders(),
-        })
-      )
-        .then((v: FetchResponse<DatasourcesV0HealthCheckResult>) => toHealthCheckResult(v.data))
-        .catch((err) => {
-          const properties: Record<string, string> = {
-            plugin_id: this.meta?.id || '',
-            plugin_version: this.meta?.info?.version || '',
-            datasource_healthcheck_status: err?.data?.status || 'error',
-            datasource_healthcheck_message: err?.data?.message || '',
-          };
-          reportInteraction('datasource_health_check_completed', properties);
-          return err?.data;
-        });
-    }
+    const healthCheckURL = datasourceEndpointUrl('health', this.datasourceInstanceSettings);
 
     return lastValueFrom(
-      getBackendSrv().fetch<HealthCheckResult>({
+      getBackendSrv().fetch<DatasourcesV0HealthCheckResult>({
         method: 'GET',
         url: healthCheckURL,
         showErrorAlert: false,
         headers: this.getRequestHeaders(),
       })
     )
-      .then((v: FetchResponse<HealthCheckResult>) => v.data)
+      .then(({ data }) => toHealthCheckResult(data))
       .catch((err) => {
         const properties: Record<string, string> = {
           plugin_id: this.meta?.id || '',
