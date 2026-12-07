@@ -95,16 +95,17 @@ describe('Banner', () => {
       });
     });
 
-    // The check for the prop is the @ts-expect-error, which fails type checking if Banner takes closeLabel again.
-    it('names its dismiss X icon Close banner, and takes no closeLabel, which only Alert has', () => {
-      render(
-        <>
-          <Banner title="Try the new editor" icon="rocket" onRemove={jest.fn()} />
-          {/* @ts-expect-error closeLabel is Alert's, not Banner's. */}
-          <Banner title="Labelled" variant="info" closeLabel="Close" />
-        </>
-      );
+    it('names its dismiss X icon Close banner', () => {
+      render(<Banner title="Try the new editor" icon="rocket" onRemove={jest.fn()} />);
       expect(screen.getByRole('button', { name: 'Close banner' })).toBeInTheDocument();
+    });
+
+    // The check is the @ts-expect-error, which fails type checking if Banner takes closeLabel again. At runtime a
+    // closeLabel still reaches AbstractBanner, as Alert's does.
+    it('takes no closeLabel, which only Alert has', () => {
+      // @ts-expect-error closeLabel is Alert's, not Banner's.
+      render(<Banner title="Labelled" variant="info" onRemove={jest.fn()} closeLabel="Close" />);
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
     });
 
     it('shows the icon passed in', () => {
@@ -297,9 +298,9 @@ describe('Banner', () => {
     });
 
     // The classic themes' banner backgrounds are translucent, so the label takes an opaque version of the background.
-    // The theme's hover shade would turn a prominent banner's white fill grey, so its action tints the fill towards the
-    // banner's background and moves the label, which is that background, away from the fill. A neutral banner's action
-    // keeps the theme's shade.
+    // The button's own hover moves the fill away from its label, which would leave a prominent banner's white fill
+    // white, so a prominent banner's action tints the fill towards the banner's background and moves the label, which
+    // is that background, away from the fill. A neutral banner's action keeps the button's own hover.
     it("tints a prominent banner's action towards its background on hover, and moves the label away", () => {
       const theme = withRefresh(
         createTheme({
@@ -324,18 +325,23 @@ describe('Banner', () => {
     });
 
     // In light themes with the visual refresh, a prominent banner's text is black, so its action takes the severity's
-    // own colors instead of a black fill: a fill halfway between its text and emphasized text colors, and the pale subtle background as the label.
-    it("fills a prominent banner's action halfway between the severity's text and emphasized text colors in a refresh light theme", () => {
+    // own colors instead of a black fill: a fill halfway between its text and emphasized text colors, and the pale
+    // subtle background as the label. Its label isn't the banner's background, so it keeps the button's own hover.
+    it("fills a refresh light prominent banner's action with its severity's colors, and keeps the button's hover", () => {
       const theme = withRefresh(createTheme({ colors: { mode: 'light' } }));
       renderWithTheme(theme, <Banner title="Overdue" variant="error" prominent action={<Button>Pay now</Button>} />);
       const button = screen.getByRole('button', { name: 'Pay now' });
-      expect(ruleStyle(button)?.background).toBe(
-        `color-mix(in oklab, ${theme.colors.error.text}, ${theme.colors.error.textEmphasis})`
-      );
-      expect(ruleStyle(button)?.color).toMatch(
+      const fill = `color-mix(in oklab, ${theme.colors.error.text}, ${theme.colors.error.textEmphasis})`;
+      const label = ruleStyle(button)?.color;
+      expect(ruleStyle(button)?.background).toBe(fill);
+      expect(label).toMatch(
         new RegExp(`^rgb\\(from ${theme.colors.error.subtleBackground.replace(/[()]/g, '\\$&')} .* / 1\\)$`)
       );
-      expect(ruleStyle(button, ':hover')?.background).toMatch(/^color-mix\(in oklab, /);
+      const hover = ruleStyle(button, ':hover');
+      expect(hover?.background).toBe(
+        `color-mix(in oklab, ${fill}, oklch(from ${label} calc(1 - clamp(0, (l - 0.7937) * 1000000, 1)) 0 0 / 1) 15%)`
+      );
+      expect(hover?.color).toBe(label);
     });
 
     it("labels an action with the banner's background, made opaque", () => {
@@ -356,7 +362,7 @@ describe('Banner', () => {
     // A prominent banner's background is saturated, so the text dismiss button's hover darkens or lightens it instead
     // of tinting it with the label color, which would lower the label's contrast. BannerDismissButton.test.tsx checks
     // the overlay itself.
-    it("gives a prominent banner's text dismiss button the saturated hover, and a neutral banner's the tinted hover", () => {
+    it("gives a prominent banner's text dismiss button the saturated hover, and a neutral one's the tinted hover", () => {
       const theme = withRefresh(
         createTheme({
           components: {

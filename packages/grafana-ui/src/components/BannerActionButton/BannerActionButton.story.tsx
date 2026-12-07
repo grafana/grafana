@@ -35,30 +35,23 @@ Basic.args = {
   onClick: action('Action button clicked'),
 };
 
-// Inside a prominent Banner, which gives the button its colors, its label and its hover.
+// In the content of a prominent Banner, which gives the button its colors, its label and its hover.
 const ProminentExample = ({ severity }: { severity: BannerSeverity }) => (
-  <Banner
-    title={`Prominent: ${severity}`}
-    variant={severity}
-    prominent
-    compact
-    action={<BannerActionButton onClick={action('Action button clicked')}>Request increase</BannerActionButton>}
-  />
+  <Banner title={`Prominent: ${severity}`} variant={severity} prominent>
+    <BannerActionButton onClick={action('Action button clicked')}>Request increase</BannerActionButton>
+  </Banner>
 );
 
-// Inside a Banner with the hard-coded palettes from the Banner examples, which fills the button with the icon color
-// and labels it with the banner's background.
+// In the content of a Banner with the hard-coded palettes from the Banner examples, which fills the button with the
+// icon color and labels it with the banner's background.
 const CustomColorExample = ({ palette }: { palette: (typeof hardCodedPalettes)[number] }) => {
   const theme = useTheme2();
   const colors = theme.isDark ? palette.dark : palette.light;
 
   return (
-    <Banner
-      title={`Custom: ${palette.name}`}
-      {...colors}
-      compact
-      action={<BannerActionButton onClick={action('Action button clicked')}>Request increase</BannerActionButton>}
-    />
+    <Banner title={`Custom: ${palette.name}`} {...colors}>
+      <BannerActionButton onClick={action('Action button clicked')}>Request increase</BannerActionButton>
+    </Banner>
   );
 };
 
@@ -73,14 +66,14 @@ export const Examples: StoryFn<typeof BannerActionButton> = () => (
         ))}
       </Stack>
     </StoryExample>
-    <StoryExample name="In Banners with the hard-coded palettes">
+    <StoryExample name="In the content of Banners with the hard-coded palettes">
       <Stack direction="column">
         {hardCodedPalettes.map((palette) => (
           <CustomColorExample palette={palette} key={palette.name} />
         ))}
       </Stack>
     </StoryExample>
-    <StoryExample name="In prominent Banners">
+    <StoryExample name="In the content of prominent Banners">
       <Stack direction="column">
         {severities.map((severity) => (
           <ProminentExample severity={severity} key={severity} />

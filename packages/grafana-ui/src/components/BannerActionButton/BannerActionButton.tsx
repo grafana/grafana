@@ -33,13 +33,17 @@ export type BannerActionButtonProps = DistributiveOmit<
 
 type InternalProps = {
   /**
-   * Internal to Banner, which sets it to its own background, so that the label matches the banner. Without it, the
-   * label is black on a light fill and white on a dark one, as the button can't know the background it sits on.
+   * Internal to Banner, which sets it to its own background, so that the label matches the banner. A prominent banner
+   * in light themes with the visual refresh sets it to its severity's subtle background instead, the label of its
+   * severity-colored fill. Without it, the label is black or white, whichever contrasts more with the fill, as the
+   * button can't know the background it sits on.
    */
   textColor?: string;
   /**
-   * Internal to Banner, which sets both for a prominent banner's buttons, in place of the theme's hover shade, which
-   * would turn a white fill grey. Banner tints the fill towards its background and moves the label away from the fill.
+   * Internal to Banner, which sets both for a prominent banner's buttons, except in light themes with the visual
+   * refresh. They replace the button's own hover, which moves the fill away from the label: a prominent banner's fill
+   * is its text color, which is often black or white already, so it would not change. Banner tints the fill towards its
+   * background and moves the label away from the fill.
    */
   hoverColors?: { background: string; text: string };
 };

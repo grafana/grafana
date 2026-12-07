@@ -109,10 +109,10 @@ export const getBannerColors = (theme: GrafanaTheme2, options: BannerColorOption
 };
 
 /**
- * The hover colors of a prominent banner's solid action button, in place of the theme's hover shade, which would turn a
- * white fill grey. The fill takes a 15% tint of the banner's background, which is also the button's label, so the
- * label moves 25% away from the fill to keep their contrast: towards black behind a light fill and towards white
- * behind a dark one.
+ * The hover colors of a prominent banner's solid action button, in place of the button's own hover, which moves the
+ * fill away from its label and would leave a white fill white. The fill takes a 15% tint of the banner's background,
+ * which is also the button's label, so the label moves 25% away from the fill to keep their contrast: towards black
+ * behind a light fill and towards white behind a dark one.
  */
 export const getSaturatedActionHoverColors = (fill: string, label: string) => ({
   background: `color-mix(in srgb, ${fill}, ${label} 15%)`,

@@ -23,7 +23,7 @@ BannerActionButton is a solid button for actions inside a banner, like a primary
 ## Do's and don'ts
 
 - Do set `severity` for a banner in a severity's colors, or `customColor` for any other banner. They can't be used together. With neither, the button is filled black in light themes and white in dark themes, for a saturated background.
-- Do use a color for `customColor` that meets a 4.5:1 contrast ratio against the banner's background. Inside a `Banner`, the button's label is the banner's background, so that ratio is the label's contrast. Outside one, the label is black or white, whichever contrasts more with the fill. On hover the fill moves away from the label, so the contrast rises.
+- Do use a color for `customColor` that meets a 4.5:1 contrast ratio against the banner's background, so that the button stands out from the banner. The label is black or white, whichever contrasts more with the fill, and on hover the fill moves away from the label, so their contrast rises. Inside a `Banner`, don't set `customColor`: `Banner` replaces the button's colors with its own.
 - Do render a link, with `as="a"` and an `href`, for an action that navigates.
 
 <Canvas of={BannerActionButtonStories.Examples} />

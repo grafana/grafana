@@ -35,7 +35,9 @@ type ActionLabelColors = {
 
 /**
  * The colors of a banner's action buttons: the fill, which is a severity's color or a custom color, the label's
- * `textColor`, which Banner sets to its own background, and `hoverColors`, which Banner sets on a prominent banner.
+ * `textColor`, and `hoverColors`. Banner sets `textColor` to its own background, and sets `hoverColors` on a prominent
+ * banner. A prominent banner in light themes with the visual refresh is the exception: its fill is a severity's color
+ * with the severity's subtle background as `textColor`, and it sets no `hoverColors`.
  */
 export type BannerActionColor =
   | ({ severity: BannerSeverity; customColor: undefined } & ActionLabelColors)

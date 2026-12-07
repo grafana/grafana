@@ -29,7 +29,21 @@ See the Do's and don'ts in the `Banner` docs.
 <Banner title="Quota limit reached" variant="warning" elevated onRemove={onDismiss} />
 ```
 
-`severity` defaults to `error`. A `Banner` without a `variant` is `neutral`, so pass the severity when you move a call site.
+When you move a call site from `Alert` to `Banner`:
+
+- Pass the severity as `variant`. `severity` defaults to `error`, but a `Banner` without a `variant` is `neutral`.
+- Add the space around the banner where the layout needs it. `Alert` has 16px of space below it by default, set with `bottomSpacing`, and takes `topSpacing`. `Banner` has no outer margin and takes neither prop, so put the space in the surrounding layout, or wrap the banner in a `Box`.
+- Update tests that find the close icon button by its label. It is "Close alert" on an `Alert` and "Close banner" on a `Banner`.
+
+```tsx
+// Before
+<Alert title="Quota limit reached" severity="warning" />
+
+// After
+<Box marginBottom={2}>
+  <Banner title="Quota limit reached" variant="warning" />
+</Box>
+```
 
 ## Accessibility
 
