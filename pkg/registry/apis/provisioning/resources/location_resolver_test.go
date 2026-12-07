@@ -114,14 +114,6 @@ func (tt *resolverTest) resolveOnWorkingBranch(t *testing.T, filePath string) (a
 	return NewLocationResolver(tt.repo, tt.clients).ForWorkingBranch().ResolvePath(callerContext(t), filePath)
 }
 
-func (tt *resolverTest) checkFolders(t *testing.T, filePath string) error {
-	return NewLocationResolver(tt.repo, tt.clients).ForSet().CheckFolders(callerContext(t), filePath)
-}
-
-func (tt *resolverTest) checkFoldersOnWorkingBranch(t *testing.T, filePath string) error {
-	return NewLocationResolver(tt.repo, tt.clients).ForWorkingBranch().CheckFolders(callerContext(t), filePath)
-}
-
 // inFolder sets the parent folder of folder.
 func inFolder(t *testing.T, folder *unstructured.Unstructured, parent string) *unstructured.Unstructured {
 	t.Helper()
@@ -153,6 +145,27 @@ func observedAt(folder string) authz.Location {
 	return authz.Location{Folder: folder, Provenance: authz.ProvenanceObserved}
 }
 
+// onPath returns loc with the stored folders on its path.
+func onPath(loc authz.Location, folders ...authz.PathFolder) authz.Location {
+	loc.PathFolders = folders
+	return loc
+}
+
+// ours is the stored folder of dir when this repository manages it.
+func ours(dir string) authz.PathFolder {
+	return authz.PathFolder{Dir: dir, ManagerIdentity: locationRepo}
+}
+
+// storedOn is the stored folder of dir, with the manager of the folder that tt
+// stores under uid.
+func (tt *resolverTest) storedOn(t *testing.T, dir, uid string) authz.PathFolder {
+	t.Helper()
+	meta, err := utils.MetaAccessor(tt.folders.folders[uid])
+	require.NoError(t, err)
+	manager, _ := meta.GetManagerProperties()
+	return authz.PathFolder{Dir: dir, ManagerIdentity: manager.Identity}
+}
+
 func folderMetadata(uid string) []byte {
 	return []byte(`{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{"name":"` + uid + `"},"spec":{"title":"Folder"}}`)
 }
@@ -170,7 +183,7 @@ func TestResolvePathExistingFolders(t *testing.T) {
 
 		loc, missing, err := tt.resolve(t, "team/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, observedAt(teamUID), loc)
+		require.Equal(t, onPath(observedAt(teamUID), ours("team/")), loc)
 		require.Empty(t, missing)
 	})
 
@@ -181,7 +194,7 @@ func TestResolvePathExistingFolders(t *testing.T) {
 
 		loc, missing, err := tt.resolve(t, "team/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, observedAt("stable-team"), loc)
+		require.Equal(t, onPath(observedAt("stable-team"), ours("team/")), loc)
 		require.Empty(t, missing)
 	})
 
@@ -191,7 +204,7 @@ func TestResolvePathExistingFolders(t *testing.T) {
 
 		loc, missing, err := tt.resolve(t, "team/child/")
 		require.NoError(t, err)
-		require.Equal(t, observedAt(teamUID), loc)
+		require.Equal(t, onPath(observedAt(teamUID), ours("team/")), loc)
 		require.Empty(t, missing)
 	})
 
@@ -202,7 +215,7 @@ func TestResolvePathExistingFolders(t *testing.T) {
 
 		loc, missing, err := tt.resolve(t, "team/new/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, observedAt(newUID), loc)
+		require.Equal(t, onPath(observedAt(newUID), ours("team/"), ours("team/new/")), loc)
 		require.Empty(t, missing)
 	})
 
@@ -212,7 +225,7 @@ func TestResolvePathExistingFolders(t *testing.T) {
 
 		loc, _, err := tt.resolve(t, "team/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, observedAt(teamUID), loc)
+		require.Equal(t, onPath(observedAt(teamUID), ours("team/")), loc)
 	})
 
 	t.Run("top-level folder of a folder repository", func(t *testing.T) {
@@ -222,7 +235,7 @@ func TestResolvePathExistingFolders(t *testing.T) {
 
 		loc, missing, err := tt.resolve(t, "team/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, observedAt(teamUID), loc)
+		require.Equal(t, onPath(observedAt(teamUID), ours("team/")), loc)
 		require.Empty(t, missing)
 	})
 
@@ -257,7 +270,7 @@ func TestResolvePathMissingFolders(t *testing.T) {
 
 		loc, missing, err := tt.resolve(t, "team/new/sub/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, inMissingFolder(teamUID), loc)
+		require.Equal(t, onPath(inMissingFolder(teamUID), ours("team/")), loc)
 		require.Equal(t, []authz.MissingFolder{
 			{Dir: "team/new/", UID: newUID, To: observedAt(teamUID)},
 			{Dir: "team/new/sub/", UID: subUID, To: inMissingFolder(teamUID)},
@@ -274,7 +287,7 @@ func TestResolvePathMissingFolders(t *testing.T) {
 
 		loc, missing, err := tt.resolve(t, "team/new/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, inMissingFolder(teamUID), loc)
+		require.Equal(t, onPath(inMissingFolder(teamUID), ours("team/")), loc)
 		require.Equal(t, []authz.MissingFolder{{Dir: "team/new/", UID: "stable-new", To: observedAt(teamUID)}}, missing)
 	})
 
@@ -284,7 +297,7 @@ func TestResolvePathMissingFolders(t *testing.T) {
 
 		loc, missing, err := tt.resolve(t, "team/new/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, inMissingFolder(teamUID), loc)
+		require.Equal(t, onPath(inMissingFolder(teamUID), ours("team/")), loc)
 		require.Equal(t, []authz.MissingFolder{{Dir: "team/new/", UID: newUID, To: observedAt(teamUID)}}, missing)
 		require.Equal(t, 1, tt.repo.reads["team/new/_folder.json"])
 		require.Equal(t, 1, tt.folders.gets[newUID])
@@ -345,15 +358,24 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 
 	for name, folder := range others {
 		t.Run(name+" is the directory's folder on the configured branch", func(t *testing.T) {
-			loc, missing, err := setup(t, folder).resolve(t, "team/new/dash.json")
+			tt := setup(t, folder)
+			loc, missing, err := tt.resolve(t, "team/new/dash.json")
 			require.NoError(t, err)
-			require.Equal(t, observedAt(newUID), loc)
+			require.Equal(t, onPath(observedAt(newUID), ours("team/"), tt.storedOn(t, "team/new/", newUID)), loc)
+			require.Empty(t, missing)
+		})
+		t.Run(name+" is the directory's folder on the configured branch of a repository that syncs", func(t *testing.T) {
+			tt := setup(t, folder)
+			tt.cfg.Spec.Sync.Enabled = true
+			loc, missing, err := tt.resolve(t, "team/new/dash.json")
+			require.NoError(t, err)
+			require.Equal(t, onPath(observedAt(newUID), ours("team/"), tt.storedOn(t, "team/new/", newUID)), loc)
 			require.Empty(t, missing)
 		})
 		t.Run(name+" is no folder on another branch", func(t *testing.T) {
 			loc, missing, err := setup(t, folder).resolveOnWorkingBranch(t, "team/new/dash.json")
 			require.NoError(t, err)
-			require.Equal(t, inMissingFolder(teamUID), loc)
+			require.Equal(t, onPath(inMissingFolder(teamUID), ours("team/")), loc)
 			require.Equal(t, []authz.MissingFolder{{Dir: "team/new/", UID: newUID, To: observedAt(teamUID)}}, missing)
 		})
 	}
@@ -362,13 +384,13 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 		t.Run(name+" is the directory's folder on the configured branch", func(t *testing.T) {
 			loc, missing, err := setup(t, folder).resolve(t, "team/new/dash.json")
 			require.NoError(t, err)
-			require.Equal(t, observedAt(newUID), loc)
+			require.Equal(t, onPath(observedAt(newUID), ours("team/"), ours("team/new/")), loc)
 			require.Empty(t, missing)
 		})
 		t.Run(name+" is the directory's folder on another branch", func(t *testing.T) {
 			loc, missing, err := setup(t, folder).resolveOnWorkingBranch(t, "team/new/dash.json")
 			require.NoError(t, err)
-			require.Equal(t, observedAt(newUID), loc)
+			require.Equal(t, onPath(observedAt(newUID), ours("team/"), ours("team/new/")), loc)
 			require.Empty(t, missing)
 		})
 	}
@@ -382,7 +404,7 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 	t.Run("folder of this repository below a directory that is not synced is the directory's folder on the configured branch", func(t *testing.T) {
 		loc, missing, err := belowUnsynced(t).resolve(t, "team/new/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, observedAt(newUID), loc)
+		require.Equal(t, onPath(observedAt(newUID), ours("team/new/")), loc)
 		require.Empty(t, missing)
 	})
 
@@ -400,35 +422,35 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 	t.Run("UID that the folder's stored directory also has is that folder on the configured branch", func(t *testing.T) {
 		loc, missing, err := copied(t, "stable-new").resolve(t, "team/copy/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, observedAt("stable-new"), loc)
+		require.Equal(t, onPath(observedAt("stable-new"), ours("team/"), ours("team/copy/")), loc)
 		require.Empty(t, missing)
 	})
 
 	t.Run("UID that the folder's stored directory also has is that folder on another branch", func(t *testing.T) {
 		loc, missing, err := copied(t, "stable-new").resolveOnWorkingBranch(t, "team/copy/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, observedAt("stable-new"), loc)
+		require.Equal(t, onPath(observedAt("stable-new"), ours("team/"), ours("team/copy/")), loc)
 		require.Empty(t, missing)
 	})
 
 	t.Run("folder of this repository whose stored directory has another UID is the directory's folder on the configured branch", func(t *testing.T) {
 		loc, missing, err := copied(t, "").resolve(t, "team/copy/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, observedAt("stable-new"), loc)
+		require.Equal(t, onPath(observedAt("stable-new"), ours("team/"), ours("team/copy/")), loc)
 		require.Empty(t, missing)
 	})
 
 	t.Run("folder of this repository below a directory that is not synced is the directory's folder on another branch", func(t *testing.T) {
 		loc, missing, err := belowUnsynced(t).resolveOnWorkingBranch(t, "team/new/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, observedAt(newUID), loc)
+		require.Equal(t, onPath(observedAt(newUID), ours("team/new/")), loc)
 		require.Empty(t, missing)
 	})
 
 	t.Run("directory without a folder below a folder of this repository at another path, on another branch", func(t *testing.T) {
 		loc, missing, err := belowUnsynced(t).resolveOnWorkingBranch(t, "team/new/sub/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, inMissingFolder(newUID), loc)
+		require.Equal(t, onPath(inMissingFolder(newUID), ours("team/new/")), loc)
 		require.Equal(t, []authz.MissingFolder{{Dir: "team/new/sub/", UID: subUID, To: observedAt(newUID)}}, missing)
 	})
 
@@ -439,7 +461,7 @@ func TestResolvePathFoldersOfOtherOwners(t *testing.T) {
 
 		loc, missing, err := tt.resolve(t, "team/new/dash.json")
 		require.NoError(t, err)
-		require.Equal(t, inMissingFolder(teamUID), loc)
+		require.Equal(t, onPath(inMissingFolder(teamUID), ours("team/")), loc)
 		require.Equal(t, []authz.MissingFolder{{Dir: "team/new/", UID: newUID, To: observedAt(teamUID)}}, missing)
 		require.Zero(t, tt.folders.gets[newUID])
 	})
@@ -557,42 +579,5 @@ func TestResolvePathErrors(t *testing.T) {
 
 		_, _, err := tt.resolve(t, "dash.json")
 		require.ErrorIs(t, err, failure)
-	})
-}
-
-func TestCheckFoldersOfOtherManagers(t *testing.T) {
-	setup := func(t *testing.T, manager *utils.ManagerProperties, syncEnabled bool) *resolverTest {
-		tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/new/")
-		tt.cfg.Spec.Sync.Enabled = syncEnabled
-		tt.synced(t, teamUID, "team/")
-		tt.folders.folders[newUID] = folderManagedBy(t, newUID, "team/new/", manager)
-		return tt
-	}
-	otherRepo := &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "other-repo"}
-	sameIdentity := &utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: locationRepo}
-
-	for name, manager := range map[string]*utils.ManagerProperties{"folder of another repository": otherRepo, "unmanaged folder": nil} {
-		t.Run(name+" is a conflict for a write to the configured branch", func(t *testing.T) {
-			tt := setup(t, manager, true)
-			require.ErrorIs(t, tt.checkFolders(t, "team/new/dash.json"), authz.ErrFolderConflict)
-			require.ErrorIs(t, tt.checkFolders(t, "team/new/sub/dash.json"), authz.ErrFolderConflict)
-			require.NoError(t, tt.checkFolders(t, "team/dash.json"))
-		})
-		t.Run(name+" is no conflict when the repository does not sync", func(t *testing.T) {
-			require.NoError(t, setup(t, manager, false).checkFolders(t, "team/new/dash.json"))
-		})
-		t.Run(name+" is no conflict for a write to another branch", func(t *testing.T) {
-			require.NoError(t, setup(t, manager, true).checkFoldersOnWorkingBranch(t, "team/new/dash.json"))
-		})
-	}
-
-	t.Run("folder of another kind of manager with the repository's identity is no conflict", func(t *testing.T) {
-		require.NoError(t, setup(t, sameIdentity, true).checkFolders(t, "team/new/dash.json"))
-	})
-
-	t.Run("folder of this repository at another path is no conflict", func(t *testing.T) {
-		tt := setup(t, nil, true)
-		tt.folders.folders[newUID] = inFolder(t, newManagedAncestorFolder(t, tt.cfg, newUID, "team/old/"), teamUID)
-		require.NoError(t, tt.checkFolders(t, "team/new/dash.json"))
 	})
 }

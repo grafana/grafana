@@ -42,6 +42,9 @@ type Location struct {
 	// Folder is its current folder.
 	// It needs ProvenanceResolved.
 	Ancestor bool
+	// PathFolders are the stored folders on the path a LocationResolver
+	// resolved, top first, without the root. The write rule does not read them.
+	PathFolders []PathFolder
 }
 
 // Change is one change to one resource. A move is an update whose From and To
