@@ -159,8 +159,8 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 		require.NoError(t, e.folders.Delete(e.ctx, "inproc-rp", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
 		poll(t, func() bool { return e.getFolder("inproc-rp") == nil })
 
-		require.Empty(t, rulesIn("inproc-rp"), "the folder was released before its alert rules were gone")
-		require.False(t, panelExists("inproc-rp-panel"), "the folder was released before its library panel was gone")
+		require.Empty(t, rulesIn("inproc-rp"), "an alert rule was left behind after the folder was deleted")
+		require.False(t, panelExists("inproc-rp-panel"), "a library panel was left behind after the folder was deleted")
 		require.Len(t, rulesIn("inproc-rp-keep"), 1, "a rule in another folder must survive")
 		require.True(t, panelExists("inproc-rp-keep-panel"), "a panel in another folder must survive")
 		require.NotNil(t, e.getFolder("inproc-rp-keep"))
