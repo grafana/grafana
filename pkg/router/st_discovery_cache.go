@@ -222,7 +222,7 @@ func serveStackDiscovery(w http.ResponseWriter, req *http.Request, header http.H
 	maps.Copy(w.Header(), header)
 	if entry.etag != "" {
 		w.Header().Set("ETag", entry.etag)
-		if req.Header.Get("If-None-Match") == entry.etag {
+		if etagMatches(req, entry.etag) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}

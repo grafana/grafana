@@ -120,7 +120,7 @@ func TestMTSettingsStrategies_GetProviderConfig(t *testing.T) {
 			{Section: "auth.generic_oauth", Key: "auth_url", Value: "http://localhost:8087/auth"},
 		}}
 
-		config, err := NewMTSettingsOAuthStrategy(lister, true).GetProviderConfig(context.Background(), social.GenericOAuthProviderName)
+		config, err := NewMTSettingsOAuthStrategy(lister, true).GetProviderConfig(t.Context(), social.GenericOAuthProviderName)
 
 		require.NoError(t, err)
 		require.Equal(t, map[string]any{
@@ -134,7 +134,7 @@ func TestMTSettingsStrategies_GetProviderConfig(t *testing.T) {
 	t.Run("an absent section yields an empty map", func(t *testing.T) {
 		lister := &fakeSettingsLister{}
 
-		config, err := NewMTSettingsSAMLStrategy(lister, true).GetProviderConfig(context.Background(), social.SAMLProviderName)
+		config, err := NewMTSettingsSAMLStrategy(lister, true).GetProviderConfig(t.Context(), social.SAMLProviderName)
 
 		require.NoError(t, err)
 		require.Empty(t, config)
@@ -148,7 +148,7 @@ func TestMTSettingsStrategies_GetProviderConfig(t *testing.T) {
 			{Section: "auth.generic_oauth", Key: "enabled", Value: "true"},
 		}}
 
-		config, err := NewMTSettingsOAuthStrategy(lister, true).GetProviderConfig(context.Background(), social.GenericOAuthProviderName)
+		config, err := NewMTSettingsOAuthStrategy(lister, true).GetProviderConfig(t.Context(), social.GenericOAuthProviderName)
 
 		require.NoError(t, err)
 		require.Equal(t, map[string]any{"enabled": "true"}, config)
@@ -158,14 +158,14 @@ func TestMTSettingsStrategies_GetProviderConfig(t *testing.T) {
 		listErr := errors.New("settings service unavailable")
 		lister := &fakeSettingsLister{err: listErr}
 
-		config, err := NewMTSettingsOAuthStrategy(lister, true).GetProviderConfig(context.Background(), social.GitHubProviderName)
+		config, err := NewMTSettingsOAuthStrategy(lister, true).GetProviderConfig(t.Context(), social.GitHubProviderName)
 
 		require.Nil(t, config)
 		require.ErrorIs(t, err, listErr)
 	})
 
 	t.Run("a missing client fails loudly", func(t *testing.T) {
-		config, err := NewMTSettingsOAuthStrategy(nil, true).GetProviderConfig(context.Background(), social.GenericOAuthProviderName)
+		config, err := NewMTSettingsOAuthStrategy(nil, true).GetProviderConfig(t.Context(), social.GenericOAuthProviderName)
 
 		require.Nil(t, config)
 		require.ErrorIs(t, err, ssosettings.ErrMTSettingsClientNotConfigured)
@@ -176,7 +176,7 @@ func TestMTSettingsStrategies_GetProviderConfig(t *testing.T) {
 			{Section: "auth.ldap", Key: "enabled", Value: "true"},
 		}}
 
-		config, err := NewMTSettingsLDAPStrategy(lister, true).GetProviderConfig(context.Background(), social.LDAPProviderName)
+		config, err := NewMTSettingsLDAPStrategy(lister, true).GetProviderConfig(t.Context(), social.LDAPProviderName)
 
 		require.Nil(t, config)
 		require.ErrorIs(t, err, ssosettings.ErrMTSettingsNotImplemented)

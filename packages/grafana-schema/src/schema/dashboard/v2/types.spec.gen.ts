@@ -185,12 +185,80 @@ export interface PanelQuerySpec {
 	query: DataQueryKind;
 	refId: string;
 	hidden: boolean;
+	// When set, the query only runs while the group evaluates to visible
+	conditionalRendering?: QueryConditionalRenderingGroupKind;
 }
 
 export const defaultPanelQuerySpec = (): PanelQuerySpec => ({
 	query: defaultDataQueryKind(),
 	refId: "A",
 	hidden: false,
+});
+
+/**
+ * Conditional rendering group of a panel query. Same as ConditionalRenderingGroupKind without the data item, which
+ * cannot be evaluated for a query since it would depend on the data that the query produces.
+ */
+export interface QueryConditionalRenderingGroupKind {
+	kind: "ConditionalRenderingGroup";
+	spec: QueryConditionalRenderingGroupSpec;
+}
+
+export const defaultQueryConditionalRenderingGroupKind = (): QueryConditionalRenderingGroupKind => ({
+	kind: "ConditionalRenderingGroup",
+	spec: defaultQueryConditionalRenderingGroupSpec(),
+});
+
+export interface QueryConditionalRenderingGroupSpec {
+	visibility: "show" | "hide";
+	condition: "and" | "or";
+	items: (ConditionalRenderingVariableKind | ConditionalRenderingTimeRangeSizeKind)[];
+}
+
+export const defaultQueryConditionalRenderingGroupSpec = (): QueryConditionalRenderingGroupSpec => ({
+	visibility: "show",
+	condition: "and",
+	items: [],
+});
+
+export interface ConditionalRenderingVariableKind {
+	kind: "ConditionalRenderingVariable";
+	spec: ConditionalRenderingVariableSpec;
+}
+
+export const defaultConditionalRenderingVariableKind = (): ConditionalRenderingVariableKind => ({
+	kind: "ConditionalRenderingVariable",
+	spec: defaultConditionalRenderingVariableSpec(),
+});
+
+export interface ConditionalRenderingVariableSpec {
+	variable: string;
+	operator: "equals" | "notEquals" | "matches" | "notMatches";
+	value: string;
+}
+
+export const defaultConditionalRenderingVariableSpec = (): ConditionalRenderingVariableSpec => ({
+	variable: "",
+	operator: "equals",
+	value: "",
+});
+
+export interface ConditionalRenderingTimeRangeSizeKind {
+	kind: "ConditionalRenderingTimeRangeSize";
+	spec: ConditionalRenderingTimeRangeSizeSpec;
+}
+
+export const defaultConditionalRenderingTimeRangeSizeKind = (): ConditionalRenderingTimeRangeSizeKind => ({
+	kind: "ConditionalRenderingTimeRangeSize",
+	spec: defaultConditionalRenderingTimeRangeSizeSpec(),
+});
+
+export interface ConditionalRenderingTimeRangeSizeSpec {
+	value: string;
+}
+
+export const defaultConditionalRenderingTimeRangeSizeSpec = (): ConditionalRenderingTimeRangeSizeSpec => ({
+	value: "",
 });
 
 export interface TransformationKind {
@@ -560,6 +628,10 @@ export interface FieldColor {
 	gradientColorTo?: string;
 	// Some visualizations need to know how to assign a series color from by value color schemes.
 	seriesBy?: FieldColorSeriesByMode;
+	// Reverse the order of the colors in a by value color scheme.
+	reverse?: boolean;
+	// How a categorical palette assigns its colors. Defaults to the palette's own assignment.
+	assignment?: FieldColorAssignment;
 }
 
 export const defaultFieldColor = (): FieldColor => ({
@@ -606,6 +678,14 @@ export const defaultFieldColorModeId = (): FieldColorModeId => ("thresholds");
 export type FieldColorSeriesByMode = "min" | "max" | "last";
 
 export const defaultFieldColorSeriesByMode = (): FieldColorSeriesByMode => ("min");
+
+/**
+ * How a categorical palette picks a color: by the position of the series (seriesIndex),
+ * by hashing the series name (seriesName), or by hashing each value (value).
+ */
+export type FieldColorAssignment = "seriesIndex" | "seriesName" | "value";
+
+export const defaultFieldColorAssignment = (): FieldColorAssignment => ("seriesIndex");
 
 export interface Action {
 	type: ActionType;
@@ -852,6 +932,8 @@ export interface RowsLayoutRowSpec {
 	layout: GridLayoutKind | AutoGridLayoutKind | TabsLayoutKind | RowsLayoutKind;
 	variables?: VariableKind[];
 	annotations?: AnnotationQueryKind[];
+	// Prompts viewers can run on the panels in this row, offered by plugins in the row's controls.
+	prompts?: Prompt[];
 }
 
 export const defaultRowsLayoutRowSpec = (): RowsLayoutRowSpec => ({
@@ -880,28 +962,6 @@ export const defaultConditionalRenderingGroupSpec = (): ConditionalRenderingGrou
 	items: [],
 });
 
-export interface ConditionalRenderingVariableKind {
-	kind: "ConditionalRenderingVariable";
-	spec: ConditionalRenderingVariableSpec;
-}
-
-export const defaultConditionalRenderingVariableKind = (): ConditionalRenderingVariableKind => ({
-	kind: "ConditionalRenderingVariable",
-	spec: defaultConditionalRenderingVariableSpec(),
-});
-
-export interface ConditionalRenderingVariableSpec {
-	variable: string;
-	operator: "equals" | "notEquals" | "matches" | "notMatches";
-	value: string;
-}
-
-export const defaultConditionalRenderingVariableSpec = (): ConditionalRenderingVariableSpec => ({
-	variable: "",
-	operator: "equals",
-	value: "",
-});
-
 export interface ConditionalRenderingDataKind {
 	kind: "ConditionalRenderingData";
 	spec: ConditionalRenderingDataSpec;
@@ -918,24 +978,6 @@ export interface ConditionalRenderingDataSpec {
 
 export const defaultConditionalRenderingDataSpec = (): ConditionalRenderingDataSpec => ({
 	value: false,
-});
-
-export interface ConditionalRenderingTimeRangeSizeKind {
-	kind: "ConditionalRenderingTimeRangeSize";
-	spec: ConditionalRenderingTimeRangeSizeSpec;
-}
-
-export const defaultConditionalRenderingTimeRangeSizeKind = (): ConditionalRenderingTimeRangeSizeKind => ({
-	kind: "ConditionalRenderingTimeRangeSize",
-	spec: defaultConditionalRenderingTimeRangeSizeSpec(),
-});
-
-export interface ConditionalRenderingTimeRangeSizeSpec {
-	value: string;
-}
-
-export const defaultConditionalRenderingTimeRangeSizeSpec = (): ConditionalRenderingTimeRangeSizeSpec => ({
-	value: "",
 });
 
 export interface RowRepeatOptions {
@@ -1050,6 +1092,8 @@ export interface TabsLayoutTabSpec {
 	repeat?: TabRepeatOptions;
 	variables?: VariableKind[];
 	annotations?: AnnotationQueryKind[];
+	// Prompts viewers can run on the panels in this tab, offered by plugins in the tab's controls.
+	prompts?: Prompt[];
 }
 
 export const defaultTabsLayoutTabSpec = (): TabsLayoutTabSpec => ({
@@ -1581,6 +1625,34 @@ export const defaultSwitchVariableSpec = (): SwitchVariableSpec => ({
 });
 
 /**
+ * A prompt viewers can run on a dashboard, row, or tab, offered by plugins in its controls.
+ */
+export interface Prompt {
+	// The prompt that is run. Viewers see it on the dashboard unless it has a title.
+	text: string;
+	// A short title viewers see on the dashboard instead of the prompt. Unset to show the prompt.
+	title?: string;
+	// The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on.
+	sources?: PromptSource[];
+}
+
+export const defaultPrompt = (): Prompt => ({
+	text: "",
+});
+
+/**
+ * A panel that a prompt is answered from.
+ */
+export interface PromptSource {
+	// The panel, by its name in dashboard.spec.elements.
+	element: ElementReference;
+}
+
+export const defaultPromptSource = (): PromptSource => ({
+	element: defaultElementReference(),
+});
+
+/**
  * Links with references to other dashboards or external resources
  */
 export interface DashboardLink {
@@ -1746,6 +1818,8 @@ export interface Spec {
 	title: string;
 	// Configured template variables.
 	variables: VariableKind[];
+	// Prompts viewers can run on the dashboard, offered by plugins in the dashboard controls.
+	prompts?: Prompt[];
 	preferences?: Preferences;
 }
 
