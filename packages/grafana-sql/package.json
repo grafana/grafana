@@ -2,7 +2,7 @@
   "author": "Grafana Labs",
   "license": "AGPL-3.0-only",
   "name": "@grafana/sql",
-  "version": "13.4.0-pre",
+  "version": "13.4.0",
   "description": "Shared UI components and utilities used by SQL-based datasource plugins",
   "sideEffects": false,
   "repository": {
