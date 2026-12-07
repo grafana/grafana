@@ -6,7 +6,9 @@ import * as BannerActionButtonStories from './BannerActionButton.story';
 
 # BannerActionButton
 
-BannerActionButton is an outline button for actions inside a banner. It takes its colors from a severity, or from a custom color that matches the banner behind it.
+BannerActionButton is a solid button for actions inside a banner, like a primary Button. It is filled with a severity's color, or with a custom color that matches the banner behind it.
+
+`BannerActionButton` is available from Grafana 13.4, so a plugin that supports earlier versions of Grafana can't import it.
 
 ## When to use
 
@@ -20,8 +22,8 @@ BannerActionButton is an outline button for actions inside a banner. It takes it
 
 ## Do's and don'ts
 
-- Do set `severity` for a banner in a severity's colors, or `customColor` for any other banner. They can't be used together. With neither, the button is black in light themes and white in dark themes, for a saturated background.
-- Do use a color for `customColor` that meets a 4.5:1 contrast ratio against the banner's background. Its hover colors are derived from it.
+- Do set `severity` for a banner in a severity's colors, or `customColor` for any other banner. They can't be used together. With neither, the button is filled black in light themes and white in dark themes, for a saturated background.
+- Do use a color for `customColor` that meets a 4.5:1 contrast ratio against the banner's background. Inside a `Banner`, the button's label is the banner's background, so that ratio is the label's contrast. Outside one, the label is black or white, whichever contrasts more with the fill. On hover the fill moves away from the label, so the contrast rises.
 - Do render a link, with `as="a"` and an `href`, for an action that navigates.
 
 <Canvas of={BannerActionButtonStories.Examples} />

@@ -6,7 +6,13 @@ import { useTheme2 } from '../../themes/ThemeContext';
 import { type IconName } from '../../types/icon';
 
 import { AbstractBanner, type AbstractBannerProps } from './AbstractBanner';
-import { type BannerCustomColors, type BannerThemeColor, getBannerColors } from './Banner.styles';
+import { getOpaqueBackgroundColor } from './AbstractBanner.styles';
+import {
+  type BannerCustomColors,
+  type BannerThemeColor,
+  getBannerColors,
+  getSaturatedActionHoverColors,
+} from './Banner.styles';
 import { type BannerSeverity } from './types';
 import { getIconFromSeverity, recolorContentButtons, restyleAction, rolesBySeverity } from './utils';
 
@@ -23,8 +29,8 @@ type DerivedProps =
   | 'textColor'
   | 'emphasisColor'
   | 'dismissIconColor'
-  | 'dismissButtonBackgroundColor'
-  | 'dismissButtonTextColor'
+  | 'dismissButtonColor'
+  | 'saturated'
   | 'dataTestId';
 
 type NoCustomColors = { [K in keyof BannerCustomColors]?: never };
@@ -113,10 +119,24 @@ export const Banner = React.forwardRef<HTMLDivElement, BannerProps>(
       backgroundColor !== undefined && borderColor !== undefined && iconColor !== undefined && textColor !== undefined
         ? { backgroundColor, borderColor, iconColor, textColor }
         : undefined;
-    const { actionColor, ...colors } = getBannerColors(
+    const { actionColor: fillColor, ...colors } = getBannerColors(
       theme,
       severity ? { severity, prominent } : { themeColor, customColors }
     );
+    // An action button's label takes the banner's background, so that it reads as cut out of the banner, unless the
+    // colors set their own. The classic themes' banner backgrounds are translucent, so the label takes an opaque
+    // version of it.
+    const label = fillColor.textColor ?? getOpaqueBackgroundColor(theme, colors.backgroundColor);
+    // A prominent banner's own hover colors apply only where the label is the saturated background. Where the colors
+    // set their own label, the button's hover moves the fill away from that label instead.
+    const actionColor = {
+      ...fillColor,
+      textColor: label,
+      hoverColors:
+        colors.saturated && fillColor.customColor && !fillColor.textColor
+          ? getSaturatedActionHoverColors(fillColor.customColor, label)
+          : undefined,
+    };
 
     return (
       <AbstractBanner
@@ -124,7 +144,7 @@ export const Banner = React.forwardRef<HTMLDivElement, BannerProps>(
         role={role ?? (severity ? rolesBySeverity[severity] : undefined)}
         icon={icon ?? (severity ? getIconFromSeverity(severity) : undefined)}
         dataTestId={severity ? selectors.components.Alert.alertV2(severity) : selectors.components.Banner.container}
-        // A severity's outline colors don't contrast with the saturated background of the same severity, so a
+        // A severity's fill doesn't contrast with the saturated background of the same severity, so a
         // prominent banner replaces an action button's own colors.
         action={restyleAction(action, actionColor, Boolean(severity && prominent))}
         {...colors}

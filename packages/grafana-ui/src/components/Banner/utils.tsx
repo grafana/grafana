@@ -28,13 +28,18 @@ export const getIconFromSeverity = (severity: BannerSeverity): IconName => {
   }
 };
 
+type ActionLabelColors = {
+  textColor?: string;
+  hoverColors?: { background: string; text: string };
+};
+
 /**
- * The colors of a banner's action buttons: a severity's outline colors, or a custom color, which is `saturated` on a
- * prominent banner's background.
+ * The colors of a banner's action buttons: the fill, which is a severity's color or a custom color, the label's
+ * `textColor`, which Banner sets to its own background, and `hoverColors`, which Banner sets on a prominent banner.
  */
 export type BannerActionColor =
-  | { severity: BannerSeverity; customColor: undefined; saturated?: undefined }
-  | { severity: undefined; customColor: string; saturated?: boolean };
+  | ({ severity: BannerSeverity; customColor: undefined } & ActionLabelColors)
+  | ({ severity: undefined; customColor: string } & ActionLabelColors);
 
 const isButton = (element: ReactElement<unknown>): element is ReactElement<ButtonProps> => element.type === Button;
 

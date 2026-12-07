@@ -20,7 +20,11 @@ export interface Props extends HTMLAttributes<HTMLDivElement> {
   bottomSpacing?: number;
   /** Space above the alert, in theme spacing units. Defaults to 0. */
   topSpacing?: number;
-  /** Custom action element rendered in the alert's button area, independently from the dismiss button. */
+  /**
+   * The alert's action, rendered beside the dismiss control. It is restyled as Banner restyles its action, so that an
+   * Alert looks the same as a Banner: a Button or LinkButton becomes a solid BannerActionButton in the alert's colors,
+   * and its variant, fill, size, fullWidth and className are ignored. A destructive one stays destructive.
+   */
   action?: ReactNode;
 }
 

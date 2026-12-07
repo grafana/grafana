@@ -3,93 +3,60 @@ import { css } from '@emotion/css';
 import { type GrafanaTheme2 } from '@grafana/data';
 
 import { getButtonFocusStyles, getMouseFocusStyles } from '../../themes/mixins';
-import { contrastingOverlay, emphasizeColor, intensifyColor } from '../../utils/cssColor';
+import { contrastingOverlay, readableTextColor } from '../../utils/cssColor';
 import { type BannerSeverity } from '../Banner/types';
 
 // The medium button size, in theme spacing units.
 const PADDING = 1.5;
 
+type HoverColors = { background: string; text: string };
+
 /**
- * The foreground for a saturated banner background: black in light themes and white in dark ones. Hardcoded because
- * the theme has no token that is pure black or pure white in every theme.
+ * The fill for a saturated banner background: black in light themes and white in dark ones. Hardcoded because the
+ * theme has no token that is pure black or pure white in every theme.
  */
 const getSaturatedForeground = (theme: GrafanaTheme2) => (theme.isLight ? '#000000' : '#ffffff');
 
-// The outline styles of the Button variant for a severity: destructive for error, and warning, info and success for
-// the matching severities.
-const getSeverityStyles = (theme: GrafanaTheme2, severity: BannerSeverity) => {
-  const color = theme.colors[severity];
-  const visualRefreshEnabled = theme.flags.visualDesignRefresh;
+// The hover fill moves 15% away from the label, towards black behind a light label and towards white behind a dark
+// one, so that their contrast rises on hover. The theme's own solid-button shade follows the theme mode instead, and
+// on a light banner it lightens a dark fill towards the banner-colored label.
+const getHoverFill = (fill: string, label: string) =>
+  `color-mix(in oklab, ${fill}, ${contrastingOverlay(label, 1)} 15%)`;
 
-  return {
-    background: 'transparent',
-    color: color.text,
-    border: `1px solid ${color.border}`,
-    '&:hover': {
-      background: visualRefreshEnabled ? color.subtleBackground : color.transparent,
-      borderColor: visualRefreshEnabled ? color.borderEmphasis : emphasizeColor(color.border, 0.25),
-      color: visualRefreshEnabled ? color.textEmphasis : color.text,
-    },
-    '&:active': {
-      background: 'transparent',
-    },
-  };
+// The fill: a severity's text color, which is the icon color of a banner of that severity, the custom color, or the
+// saturated foreground.
+const getFillColor = (theme: GrafanaTheme2, severity?: BannerSeverity, customColor?: string) => {
+  if (severity) {
+    return theme.colors[severity].text;
+  }
+
+  return customColor ?? getSaturatedForeground(theme);
 };
 
-// The hover overlay for a saturated background: 15% black behind a light label and 15% white behind a dark one. A tint
-// of the label's own color would move the background towards a label that can't get any lighter or darker, and lower
-// their contrast.
-const getSaturatedHoverBackground = (color: string) => contrastingOverlay(color, 0.15);
-
-// An outline in a custom color. On hover the background takes a 15% tint of the color, or on a saturated background
-// the contrasting overlay, and the border and text move 25% further from mid-tones: a light color gets lighter and a
-// dark one darker, which raises its contrast with the banner behind it. 25% is the step Button takes for its outline
-// border on hover.
-const getCustomColorStyles = (color: string, saturated?: boolean) => {
-  const hoverColor = intensifyColor(color, 0.25);
-
-  return {
-    background: 'transparent',
-    color,
-    border: `1px solid ${color}`,
-    '&:hover': {
-      background: saturated ? getSaturatedHoverBackground(color) : `color-mix(in srgb, ${color} 15%, transparent)`,
-      borderColor: hoverColor,
-      color: hoverColor,
-    },
-    '&:active': {
-      background: 'transparent',
-    },
-  };
-};
-
+// A solid fill, like a primary Button. The text is the color passed, which Banner sets to its own background, or
+// otherwise black or white, whichever contrasts more with the fill, as the button can't know what it sits on. The
+// hover moves the fill away from the label, unless Banner passes its own hover colors.
 const getAppearanceStyles = (
   theme: GrafanaTheme2,
   severity?: BannerSeverity,
   customColor?: string,
-  saturated?: boolean
+  textColor?: string,
+  hoverColors?: HoverColors
 ) => {
-  if (severity) {
-    return getSeverityStyles(theme, severity);
-  }
-
-  return customColor ? getCustomColorStyles(customColor, saturated) : getDefaultStyles(theme);
-};
-
-const getDefaultStyles = (theme: GrafanaTheme2) => {
-  const color = getSaturatedForeground(theme);
+  const fill = getFillColor(theme, severity, customColor);
+  const text = textColor ?? readableTextColor(fill);
 
   return {
-    background: 'transparent',
-    color,
-    border: `1px solid ${color}`,
+    background: fill,
+    color: text,
+    border: '1px solid transparent',
     '&:hover': {
-      background: getSaturatedHoverBackground(color),
-      borderColor: color,
-      color,
+      background: hoverColors?.background ?? getHoverFill(fill, text),
+      borderColor: 'transparent',
+      color: hoverColors?.text ?? text,
     },
     '&:active': {
-      background: 'transparent',
+      background: fill,
     },
   };
 };
@@ -99,7 +66,8 @@ export const getStyles = (
   iconOnly: boolean,
   severity?: BannerSeverity,
   customColor?: string,
-  saturated?: boolean
+  textColor?: string,
+  hoverColors?: HoverColors
 ) => {
   const height = theme.components.height.md;
   const disabledStyles = {
@@ -132,7 +100,7 @@ export const getStyles = (
       '&:focus': focusStyle,
       '&:focus-visible': focusStyle,
       '&:focus:not(:focus-visible)': getMouseFocusStyles(theme),
-      ...getAppearanceStyles(theme, severity, customColor, saturated),
+      ...getAppearanceStyles(theme, severity, customColor, textColor, hoverColors),
       ':disabled': disabledStyles,
       '&[disabled]': disabledStyles,
 

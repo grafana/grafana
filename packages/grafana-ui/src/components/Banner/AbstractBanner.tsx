@@ -13,7 +13,7 @@ import { Stack } from '../Layout/Stack/Stack';
 import { Spinner } from '../Spinner/Spinner';
 import { Text } from '../Text/Text';
 
-import { getOpaqueBackgroundColor, getStyles } from './AbstractBanner.styles';
+import { getStyles } from './AbstractBanner.styles';
 import { BannerDismissButton } from './BannerDismissButton';
 
 export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
@@ -58,13 +58,13 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
   emphasisColor?: string;
   /** Color of the dismiss X icon. Defaults to the secondary IconButton color. */
   dismissIconColor?: string;
-  /** Fill of the text dismiss button that wraps `buttonContent`. Defaults to `iconColor`. */
-  dismissButtonBackgroundColor?: string;
+  /** Color of the outline and text of the text dismiss button that wraps `buttonContent`. Defaults to `iconColor`. */
+  dismissButtonColor?: string;
   /**
-   * Text color of the text dismiss button that wraps `buttonContent`. Defaults to `backgroundColor` in the refresh
-   * themes, and to an opaque version of it in the others, whose banner backgrounds are translucent.
+   * The background is saturated, such as a prominent banner's. The text dismiss button's hover then darkens behind a
+   * light color and lightens behind a dark one, instead of taking a tint of its color, which would lower the contrast.
    */
-  dismissButtonTextColor?: string;
+  saturated?: boolean;
   /**
    * Test id applied to the banner's inner container. A `data-testid` passed as an HTML attribute goes on the outer
    * element.
@@ -78,8 +78,7 @@ export interface AbstractBannerProps extends HTMLAttributes<HTMLDivElement> {
   elevated?: boolean;
   /**
    * Replaces the X icon with a text dismiss button, and requires `onRemove`. The content is wrapped in a
-   * `BannerDismissButton` that calls `onRemove`, colored with `dismissButtonBackgroundColor` and
-   * `dismissButtonTextColor`.
+   * `BannerDismissButton` that calls `onRemove`: an outline button in `dismissButtonColor`.
    */
   buttonContent?: React.ReactNode | string;
   /**
@@ -125,8 +124,8 @@ export const AbstractBanner = React.forwardRef<HTMLDivElement, AbstractBannerPro
       textColor,
       emphasisColor,
       dismissIconColor,
-      dismissButtonBackgroundColor,
-      dismissButtonTextColor,
+      dismissButtonColor,
+      saturated,
       dataTestId,
       onRemove,
       children,
@@ -228,11 +227,7 @@ export const AbstractBanner = React.forwardRef<HTMLDivElement, AbstractBannerPro
             <Stack alignItems="center" wrap="wrap">
               {action}
               {showDismissButton && (
-                <BannerDismissButton
-                  backgroundColor={dismissButtonBackgroundColor ?? iconColor}
-                  textColor={dismissButtonTextColor ?? getOpaqueBackgroundColor(theme, backgroundColor)}
-                  onClick={onRemove}
-                >
+                <BannerDismissButton color={dismissButtonColor ?? iconColor} saturated={saturated} onClick={onRemove}>
                   {buttonContent}
                 </BannerDismissButton>
               )}

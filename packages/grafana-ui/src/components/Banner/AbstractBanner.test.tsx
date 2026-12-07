@@ -1,12 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { createTheme, ThemeContext } from '@grafana/data';
-
 import { Button } from '../Button/Button';
 
 import { AbstractBanner, type AbstractBannerProps } from './AbstractBanner';
-import { getOpaqueBackgroundColor } from './AbstractBanner.styles';
 import { BannerDismissButton } from './BannerDismissButton';
 
 const defaultProps: Pick<
@@ -233,55 +230,48 @@ describe('AbstractBanner', () => {
       expect(onRemove).toHaveBeenCalledTimes(1);
     });
 
-    it('colors the wrapping button with dismissButtonBackgroundColor and dismissButtonTextColor', () => {
+    it('outlines the wrapping button in iconColor by default', () => {
       render(
-        <AbstractBanner
-          {...defaultProps}
-          title="Test"
-          dismissButtonBackgroundColor="rgb(61, 113, 217)"
-          dismissButtonTextColor="rgb(255, 255, 255)"
-          onRemove={jest.fn()}
-          buttonContent={<span>Dismiss</span>}
-        />
-      );
-      expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveStyle({
-        backgroundColor: 'rgb(61, 113, 217)',
-        color: 'rgb(255, 255, 255)',
-      });
-    });
-
-    // With the visual refresh flag on, themes other than the refresh themes still have translucent subtle backgrounds.
-    it('uses an opaque version of a translucent backgroundColor for the wrapping button text with the visual refresh', () => {
-      const theme = createTheme();
-      theme.flags = { ...theme.flags, visualDesignRefresh: true };
-      render(
-        <ThemeContext.Provider value={theme}>
+        <>
           <AbstractBanner {...defaultProps} title="Test" onRemove={jest.fn()} buttonContent={<span>Dismiss</span>} />
-          <BannerDismissButton
-            backgroundColor={defaultProps.iconColor}
-            textColor={getOpaqueBackgroundColor(theme, defaultProps.backgroundColor)}
-          >
-            Reference
-          </BannerDismissButton>
-        </ThemeContext.Provider>
+          <BannerDismissButton color={defaultProps.iconColor}>Reference</BannerDismissButton>
+        </>
       );
       expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveClass(
         screen.getByRole('button', { name: 'Reference' }).className
       );
     });
 
-    it('uses an opaque version of backgroundColor for the wrapping button text by default in the other themes', () => {
-      const theme = createTheme();
+    it('outlines the wrapping button in dismissButtonColor when it is set', () => {
       render(
-        <ThemeContext.Provider value={theme}>
-          <AbstractBanner {...defaultProps} title="Test" onRemove={jest.fn()} buttonContent={<span>Dismiss</span>} />
-          <BannerDismissButton
-            backgroundColor={defaultProps.iconColor}
-            textColor={getOpaqueBackgroundColor(theme, defaultProps.backgroundColor)}
-          >
+        <AbstractBanner
+          {...defaultProps}
+          title="Test"
+          dismissButtonColor="rgb(61, 113, 217)"
+          onRemove={jest.fn()}
+          buttonContent={<span>Dismiss</span>}
+        />
+      );
+      expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveStyle({
+        border: '1px solid rgb(61, 113, 217)',
+        color: 'rgb(61, 113, 217)',
+      });
+    });
+
+    it('gives the wrapping button the saturated hover when the background is saturated', () => {
+      render(
+        <>
+          <AbstractBanner
+            {...defaultProps}
+            title="Test"
+            saturated
+            onRemove={jest.fn()}
+            buttonContent={<span>Dismiss</span>}
+          />
+          <BannerDismissButton color={defaultProps.iconColor} saturated>
             Reference
           </BannerDismissButton>
-        </ThemeContext.Provider>
+        </>
       );
       expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveClass(
         screen.getByRole('button', { name: 'Reference' }).className
