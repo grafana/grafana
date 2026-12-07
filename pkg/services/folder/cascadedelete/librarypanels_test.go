@@ -18,6 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
+	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/migrations"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
@@ -38,12 +39,14 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 	a.SetLabels(map[string]string{utils.LabelKeyDeprecatedInternalID: "11"})
 	folderClient := NewDynamicClients(newFake(a, unstructuredFolder("b", true)))
 	var calls []string
-	h := &libraryPanels{provider: func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+	handler := NewLibraryPanelHandler(func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
 		ns, ok := request.NamespaceFrom(ctx)
 		require.True(t, ok)
 		require.Equal(t, testNamespace, ns)
 		return provider(ctx)
-	}, folders: folderClient, cfg: cfg, search: search, unified: tagDeleter{&calls}}
+	}, cfg, search, folderClient, 0, 0)
+	h := handler.Lister.(*libraryPanels)
+	h.unified = tagDeleter{&calls}
 	r := &Reconciler{Handlers: []KindHandler{{ChildLibraryPanel, h, h}}, Folders: m}
 	insert := func(org int64, uid, folder string, folderID int64) {
 		t.Helper()
@@ -118,6 +121,7 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 	insert(1, "p1", "b", 22)
 	insert(1, "p2", "b", 22)
 	cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{libraryPanelGVR.GroupResource().String(): {DualWriterMode: grafanarest.Mode1}}
+	h.storage.ConfiguredMode = dualwrite.NewConfigBasedMigrationStatusReader(cfg).GetStorageMode
 	page, total := list("b", 1, 1)
 	require.Equal(t, int64(2), total)
 	require.Equal(t, []Child{{ChildLibraryPanel, "p2"}}, page)
