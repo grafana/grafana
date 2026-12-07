@@ -3357,12 +3357,15 @@
     {
       "metadata": {
         "name": "grafana.dashboardVariablesMigration",
-        "resourceVersion": "1792033601704",
-        "creationTimestamp": "2026-10-15T03:06:41Z"
+        "resourceVersion": "1796673512300",
+        "creationTimestamp": "2026-10-15T03:06:41Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-07 19:58:32.300401 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables",
-        "stage": "experimental",
+        "stage": "preview",
         "codeowner": "@grafana/dashboards-squad",
         "expression": "false"
       }
