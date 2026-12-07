@@ -24,6 +24,7 @@ type TenantStorageResolver struct {
 
 // Resolve returns the same tenant helper used for the lookup so legacy work does not
 // need to resolve the stack again. The caller owns any subsequent SQL sessions.
+// Inside a known tenant session, use NewSessionStatusReader instead.
 func (r TenantStorageResolver) Resolve(ctx context.Context, gr schema.GroupResource) (*legacysql.LegacyDatabaseHelper, contract.StorageMode, error) {
 	if ns := request.NamespaceValue(ctx); ns == "" || ns == "*" {
 		return nil, 0, errors.New("storage resolution requires a concrete namespace")
@@ -34,6 +35,9 @@ func (r TenantStorageResolver) Resolve(ctx context.Context, gr schema.GroupResou
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
+	}
+	if sqlstore.IsInTransaction(ctx) {
+		return nil, 0, errors.New("cannot resolve tenant storage inside an existing SQL transaction")
 	}
 	lookupCtx := sqldriver.WithQueryName(ctx, "storage.migration_status")
 	helper, err := r.SQL(lookupCtx)

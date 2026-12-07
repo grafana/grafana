@@ -75,11 +75,7 @@ func (r tenantMigrationLog) hasSuccessfulMigration(id string) (bool, error) {
 
 	// Query the table itself: information_schema can hide inaccessible tables, and
 	// the proxy selects the tenant schema without supporting system schema queries.
-	quoted := r.helper.DB.Quote(table)
-	if database, name, qualified := strings.Cut(table, "."); qualified {
-		quoted = r.helper.DB.Quote(database) + "." + r.helper.DB.Quote(name)
-	}
-	rows, err := r.sess.QueryRows("SELECT COUNT(*) FROM "+quoted+" WHERE migration_id = ? AND success = ?", id, true)
+	rows, err := r.sess.QueryRows("SELECT COUNT(*) FROM "+r.helper.DB.Quote(table)+" WHERE migration_id = ? AND success = ?", id, true)
 	if err != nil {
 		if isMySQLMissingTable(err) {
 			return false, nil
@@ -137,7 +133,9 @@ func (r tenantMigrationLog) logTableExists(table string) (bool, error) {
 		query = "SELECT COUNT(*) FROM " + r.helper.DB.Quote(database) + ".sqlite_master WHERE type = 'table' AND name = ?"
 		args = []any{name}
 	default:
-		query = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = ?"
+		// PostgreSQL's information_schema hides tables the role cannot read.
+		// Check existence independently so the subsequent read reports the permission error.
+		query = "SELECT COUNT(*) FROM pg_catalog.pg_tables WHERE schemaname = ? AND tablename = ?"
 		args = []any{database, name}
 	}
 	count, err := r.sess.SQL(query, args...).Count()
