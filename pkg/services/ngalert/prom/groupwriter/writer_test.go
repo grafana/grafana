@@ -200,6 +200,28 @@ func TestReplaceGroups(t *testing.T) {
 		require.Contains(t, stored(store), "alert")
 	})
 
+	t.Run("retries a sequence write when the sequence changed after it was read", func(t *testing.T) {
+		t.Run("when removing dropped rules", func(t *testing.T) {
+			w, clients, _ := setup(t)
+			w.backoff.Duration = 0
+			require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec, alert)}, convertedManager, ""))
+			clients.UpdateConflicts = 1
+
+			require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec)}, convertedManager, ""))
+			require.Empty(t, clients.Sequences[seqName].Spec.AlertRules)
+		})
+
+		t.Run("when writing the sequence", func(t *testing.T) {
+			w, clients, _ := setup(t)
+			w.backoff.Duration = 0
+			require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec)}, convertedManager, ""))
+			clients.UpdateConflicts = 1
+
+			require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 120, rec)}, convertedManager, ""))
+			require.Equal(t, v1beta1.RuleSequencePromDuration("2m"), clients.Sequences[seqName].Spec.Trigger.Interval)
+		})
+	})
+
 	t.Run("a rule of another manager is not deleted", func(t *testing.T) {
 		w, _, store := setup(t)
 		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec, alert)}, convertedManager, ""))
