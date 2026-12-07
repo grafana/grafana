@@ -2,6 +2,7 @@ package folder
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -25,7 +26,9 @@ func TestIntegrationFolderCascadeRecoversAfterRestart(t *testing.T) {
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite, the restart reuses the database file")
 	}
-	t.Setenv("SQLITE_TEST_DB", filepath.Join(t.TempDir(), "cascade-restart.db"))
+	dbDir, err := os.MkdirTemp(restartDBDir, "")
+	require.NoError(t, err)
+	t.Setenv("SQLITE_TEST_DB", filepath.Join(dbDir, "cascade-restart.db"))
 
 	opts := testinfra.GrafanaOpts{
 		AppModeProduction:    true,
