@@ -612,6 +612,29 @@ describe('PanelEditor', () => {
       expect(gridItem.state.body.getRuntimeTransformations().get(TABLE_TRANSFORMATIONS_OWNER)).toEqual(hideB);
     });
 
+    it('shares the panel data with the undo history instead of copying it', async () => {
+      setTestFlags({ dashboardNewLayouts: true });
+      const { dashboard, panel, gridItem } = await setup();
+      const timeRange = dashboard.state.$timeRange!.state.value;
+      const editedData = { state: LoadingState.Done, series: [toDataFrame({ fields: [] })], timeRange };
+      getQueryRunnerFor(panel)!.setState({ data: editedData });
+      panel.setState({ title: 'changed title' });
+      deactivate!();
+      dashboard.setState({ editPanel: undefined });
+      deactivate = activateFullSceneTree(dashboard);
+      const { sidebar } = dashboard.state;
+      const getData = () => getQueryRunnerFor(gridItem.state.body)!.state.data;
+
+      sidebar.undoAction();
+      const originalData = getData();
+      sidebar.redoAction();
+      const redoneData = getData();
+      sidebar.undoAction();
+
+      expect(redoneData).toBe(editedData);
+      expect(getData()).toBe(originalData);
+    });
+
     it('leaves the edited panel as it is when going back to the dashboard', async () => {
       setTestFlags({ dashboardNewLayouts: true });
       const { dashboard, panel } = await setup();

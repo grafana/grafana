@@ -10,6 +10,7 @@ import {
   NewSceneObjectAddedEvent,
   PanelBuilders,
   type SceneComponentProps,
+  type SceneDataProvider,
   type SceneObject,
   SceneDataTransformer,
   sceneGraph,
@@ -287,6 +288,7 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
       repeatedPanels: layoutState.repeatedPanels,
       repeatedConditionalRendering: layoutState.repeatedConditionalRendering,
     });
+    shareData(layoutState.body?.state.$data, changedState.body?.state.$data);
     const changedAdHocTransformations = collectAdHocTransformations(layoutItem);
     const originalState = this._layoutItemState!;
     const originalAdHocTransformations = this._layoutItemAdHocTransformations;
@@ -798,12 +800,23 @@ function getRestoredLayoutItemState(layoutItem: DashboardLayoutItem, snapshot: P
 function restoreVizPanelState(panel: VizPanel, snapshot: VizPanel) {
   const { menu } = panel.state;
   const state = sceneUtils.cloneSceneObjectState(snapshot.state, menu ? { menu } : undefined);
+  shareData(snapshot.state.$data, state.$data);
 
   panel.setState({ ...getRemovedKeys(panel.state, state), ...state });
 
   const plugin = panel.getPlugin();
   if (plugin && plugin.meta.id !== state.pluginId) {
     panel.changePluginType(state.pluginId, state.options, state.fieldConfig);
+  }
+}
+
+function shareData(source: SceneDataProvider | undefined, target: SceneDataProvider | undefined) {
+  while (source && target) {
+    if (target.state.data) {
+      target.setState({ data: source.state.data });
+    }
+    source = source.state.$data;
+    target = target.state.$data;
   }
 }
 
