@@ -392,8 +392,9 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     discovery reports.
   - The version segment is the `AppManifest` kind version the documents use (`v1alpha2`). A new
     manifest format gets a new tree; don't change the shape of an existing one.
-  - `Operator` and `ExtraPermissions` are dropped: they describe how the app's backend is deployed
-    and authorized, not the API.
+  - `Operator` is dropped: its webhook URLs are addresses inside the app's deployment. Keep
+    `ExtraPermissions`: whoever deploys the app's backend reads the access it needs from them, and
+    plugin manifests are already public in the plugin bundle.
   - `discovery` is reserved. A target that is itself a router lists it, so `discoverGroupResources`
     drops it for the aggregate and single-tenant sources, quietly and without counting a skip.
     Plugin groups need a dot, so plugin sources can't report it. `reconcile` skips, with a warning,
