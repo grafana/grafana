@@ -24,6 +24,9 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
   snapshots always go to the stacks; otherwise users' writes go to the stacks, and reads and every
   request from a non-user identity (access policies, service accounts) stay on its backend. That
   group is still one backend, and its discovery and OpenAPI still come from the backend that owns it.
+  The other split is per version, in middleware mode: a remote services backend serves only its
+  own versions, so the embedded API server keeps the versions it doesn't serve
+  (`remote_versions.go`, see "Serving and discovery").
   Cloud app settings use the same plugin backend and settings/subresource handlers as ST.
   The namespace identifies the tenant; storage and credential dependencies are supplied by the
   cloud loader.
@@ -212,6 +215,7 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
 | Circuit breaker, status recorder | `breaker.go`, `plugin_breaker.go` |
 | dskit service, middleware entry point | `service.go` |
 | The embedded API server's groups (middleware mode) | `embedded.go` |
+| A remote service's group with the embedded server's other versions | `remote_versions.go` |
 | Poll pacing | `cooldown.go` |
 | Watch handling, upgrade rejection, verb classification | `watch.go` |
 | Outbound header policy, proxy failure labels, request outcomes | `outbound.go`, `proxy_errors.go`, `request_outcome.go` |
@@ -302,7 +306,15 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
   over with `Service.SetUpstream` once it has started. So `/apis` and `/openapi/v3` are built from the
   snapshot like any other groups, with no per-request call to the server. A routed group replaces all
   of the embedded server's versions of that group (`embeddedLoader` drops the embedded one), and its
-  requests never reach the server. Embedded groups bypass the group breaker: the server runs in this
+  requests never reach the server. The exception is a group mounted from the remote services file,
+  which replaces the kube-aggregator: an APIService overrode one group-version, so the remote
+  serves only the versions it lists, and the embedded server keeps the rest (`remote_versions.go`).
+  `overlayLoader` marks those backends, and `embeddedLoader` joins each with the embedded group
+  when the server has versions the remote doesn't list. The group lists the remote's versions, then
+  the server's others, and the remote's preferred version stays preferred. Each request goes to its
+  version's backend (`requestRouter`), so a failing remote never blocks the server's versions. The
+  router answers `/apis/<group>` itself, since neither backend lists every version. Once the remote
+  lists a version, it takes that version over. Embedded groups bypass the group breaker: the server runs in this
   process, so failing fast would protect nothing.
 - **Standalone with the ST fallback:** root discovery merges the router's groups with the
   fallback's. The fallback answers it from the requester's own stack, so `/apis` and
