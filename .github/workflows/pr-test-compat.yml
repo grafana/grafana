@@ -16,6 +16,7 @@ on:
       - pkg/api/accesscontrol.go
       - pkg/api/annotations*.go
       - pkg/api/api.go
+      - pkg/api/dashboard.go
       - pkg/api/dtos/annotations.go
       - pkg/api/folder*.go
       - pkg/api/http_server.go
@@ -28,17 +29,22 @@ on:
       - pkg/services/accesscontrol/*.go
       - pkg/services/accesscontrol/acimpl/**
       - pkg/services/accesscontrol/database/**
+      - pkg/services/accesscontrol/ossaccesscontrol/dashboard.go
       - pkg/services/accesscontrol/ossaccesscontrol/folder.go
       - pkg/services/accesscontrol/permissioncache/**
       - pkg/services/accesscontrol/permreg/**
       - pkg/services/accesscontrol/resourcepermissions/**
       - pkg/services/apiserver/**
       - pkg/services/annotations/**
+      - pkg/services/authz/*.go
       - pkg/services/authz/rbac/**
       - pkg/services/dashboards/**
       - pkg/services/folder/**
+      - pkg/services/serviceaccounts/**
       - pkg/services/sqlstore/migrations/**
       - pkg/services/tag/**
+      - pkg/services/team/**
+      - pkg/services/user/**
       - pkg/setting/setting.go
       - pkg/setting/setting_annotations.go
       - pkg/storage/**
