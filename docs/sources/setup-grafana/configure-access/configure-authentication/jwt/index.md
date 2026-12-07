@@ -149,6 +149,8 @@ JSON web token integrity needs to be verified so cryptographic signature is used
 
 Grafana accepts tokens signed with `EdDSA`, `HS256`, `HS384`, `HS512`, `RS256`, `RS512`, `ES256`, `ES384`, `ES512`, `PS256`, `PS384`, `PS512`, `ML-DSA-44`, `ML-DSA-65`, and `ML-DSA-87`. You can provide ML-DSA public keys as PEM-encoded keys or as JSON Web Keys with key type `AKP`.
 
+ML-DSA signatures are much larger than RSA or ECDSA signatures, so ML-DSA tokens range from about 3.5 KB with `ML-DSA-44` to over 6 KB with `ML-DSA-87`. If a proxy in front of Grafana limits request header size, make sure the limit fits these tokens, or the proxy may reject requests with a `400` or `431` error.
+
 You have a variety of options on how to specify where the keys are located.
 
 ### Verify token using a JSON Web Key Set loaded from https endpoint
