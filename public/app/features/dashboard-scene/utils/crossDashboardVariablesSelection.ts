@@ -1,6 +1,11 @@
 import { type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types';
 
+import {
+  getIntervalVariableIntervals,
+  getIntervalVariableStartingValue,
+  getTextVariableStartingValue,
+} from '../serialization/v2VariableStartingValue';
 import { getVariableName } from '../variables/utils';
 
 import { getPredefinedOrigin, type PredefinedVariableCurrent, toControlSourceRef } from './predefinedVariables';
@@ -368,17 +373,24 @@ export function predefinedValueMatchesOrigin(value: PredefinedVariableValue, ori
 }
 
 /**
- * The `{text, value}` current of kinds a dashboard can save a value for, or `undefined` for
- * kinds it can't (ad hoc filters, group by, constant, switch).
+ * The `{text, value}` a definition loads with, for kinds a dashboard can save a value for, or
+ * `undefined` for kinds it can't (ad hoc filters, group by, constant, switch). Text and Interval
+ * follow the scene's own fallbacks, so an untouched variable matches its default.
  */
 function getSupportedCurrent(variable: VariableKind): PredefinedVariableCurrent | undefined | null {
   switch (variable.kind) {
     case 'QueryVariable':
     case 'CustomVariable':
     case 'DatasourceVariable':
-    case 'IntervalVariable':
-    case 'TextVariable':
       return variable.spec.current ? { text: variable.spec.current.text, value: variable.spec.current.value } : null;
+    case 'IntervalVariable': {
+      const value = getIntervalVariableStartingValue(variable, getIntervalVariableIntervals(variable));
+      return value ? { text: value, value } : null;
+    }
+    case 'TextVariable': {
+      const value = getTextVariableStartingValue(variable);
+      return { text: value, value };
+    }
     default:
       return undefined;
   }

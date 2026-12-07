@@ -1,7 +1,9 @@
 import {
   defaultCustomVariableSpec,
   defaultDatasourceVariableSpec,
+  defaultIntervalVariableSpec,
   defaultQueryVariableSpec,
+  defaultTextVariableSpec,
   type VariableKind,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types';
@@ -643,6 +645,30 @@ describe('saved predefined variable values', () => {
       current: { text: 'prod', value: 'prod' },
       origin: { type: 'global', defaultCurrent: { text: 'dev', value: 'dev' } },
     });
+  });
+
+  it('records the query as the default of a Text variable with an empty current', () => {
+    const text: VariableKind = {
+      kind: 'TextVariable',
+      spec: { ...defaultTextVariableSpec(), name: 'host', query: 'web-1', origin: makeOrigin('global') },
+    };
+    const [variable] = resolvePredefinedVariablesForDashboard([text], {
+      annotations: annotation({ global: 'all', folder: 'none' }),
+    });
+
+    expect(variable.spec.origin).toMatchObject({ defaultCurrent: { text: 'web-1', value: 'web-1' } });
+  });
+
+  it('records the first interval as the default of an Interval variable with an empty current', () => {
+    const interval: VariableKind = {
+      kind: 'IntervalVariable',
+      spec: { ...defaultIntervalVariableSpec(), name: 'step', query: '5m,1h', origin: makeOrigin('global') },
+    };
+    const [variable] = resolvePredefinedVariablesForDashboard([interval], {
+      annotations: annotation({ global: 'all', folder: 'none' }),
+    });
+
+    expect(variable.spec.origin).toMatchObject({ defaultCurrent: { text: '5m', value: '5m' } });
   });
 
   it('ignores a value saved for the global variable once a folder variable shadows it', () => {

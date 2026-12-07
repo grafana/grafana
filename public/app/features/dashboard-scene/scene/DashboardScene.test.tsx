@@ -4215,6 +4215,29 @@ describe('DashboardScene', () => {
       deactivate();
     });
 
+    it('registers one activation handler for repeated calls while the variable set is inactive', () => {
+      const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
+      const variableSet = sceneGraph.getVariables(scene);
+      const globalVar = [
+        {
+          kind: 'CustomVariable' as const,
+          spec: {
+            name: 'globalVar',
+            current: { text: 'a', value: 'a' },
+            query: 'a,b',
+            origin: toControlSourceRef({ type: 'global' }),
+          },
+        },
+      ] as VariableKind[];
+      const addActivationHandler = jest.spyOn(variableSet, 'addActivationHandler');
+
+      scene.setPredefinedVariables(globalVar);
+      scene.setPredefinedVariables(globalVar);
+      scene.setPredefinedVariables(globalVar);
+
+      expect(addActivationHandler).toHaveBeenCalledTimes(1);
+    });
+
     it('should replace previous predefined variables on subsequent calls', () => {
       const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
       const existingVarCount = sceneGraph.getVariables(scene).state.variables.length;

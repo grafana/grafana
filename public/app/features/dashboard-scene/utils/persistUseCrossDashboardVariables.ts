@@ -121,14 +121,25 @@ export function getPredefinedVariableValues(dashboard: SceneObject): Record<stri
   return values;
 }
 
-/** The selection with `values` rebuilt from the live variables, or `undefined` when not opted in. */
+/**
+ * The selection with `values` rebuilt from the live variables, or `undefined` when not opted in.
+ * Saved values for names with no injected variable (the fetch failed, or a local variable shadows
+ * it) are kept, since there is no live value to replace them with.
+ */
 function getSelectionWithLiveValues(dashboard: PredefinedValuesHost): UseCrossDashboardVariables | undefined {
   const selection = parseUseCrossDashboardVariablesFromHost(dashboard);
   if (!selection) {
     return undefined;
   }
   const scopes = { global: selection.global, folder: selection.folder };
-  const values = getPredefinedVariableValues(dashboard);
+  const injectedNames = new Set(
+    sceneGraph
+      .getVariables(dashboard)
+      .state.variables.filter((variable) => getPredefinedOrigin(variable.state.origin))
+      .map((variable) => variable.state.name)
+  );
+  const carried = Object.entries(selection.values ?? {}).filter(([name]) => !injectedNames.has(name));
+  const values = { ...Object.fromEntries(carried), ...getPredefinedVariableValues(dashboard) };
   return Object.keys(values).length > 0 ? { ...scopes, values } : scopes;
 }
 

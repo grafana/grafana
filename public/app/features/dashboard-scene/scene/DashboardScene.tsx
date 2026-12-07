@@ -543,6 +543,11 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    */
   private _predefinedVariablesRefreshId = 0;
 
+  /** Replaced predefined variables to load once their variable set activates. */
+  private _replacedVariablesToValidate: SceneVariable[] = [];
+  /** The variable set that has the activation handler draining `_replacedVariablesToValidate`. */
+  private _replacedVariablesHandlerSet?: SceneObject;
+
   public serializer: DashboardSceneSerializerLike<
     Dashboard | DashboardV2Spec,
     DashboardMeta | DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
@@ -770,10 +775,28 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     // The variable set records values by name when it deactivates and then skips validating
     // variables with a recorded name, assuming their options are already loaded. Replacements of
     // previously injected variables are new objects with those names, so load them here.
-    validateReplacedVariables(
+    this._validateReplacedVariables(
       variableSet,
       predefinedVarObjects.filter((v) => previousByName.has(v.state.name))
     );
+  }
+
+  private _validateReplacedVariables(variableSet: SceneObject, variables: SceneVariable[]) {
+    if (variableSet.isActive) {
+      validateVariablesInSet(variableSet, variables);
+      return;
+    }
+    // Each call replaces every predefined variable, so earlier pending ones are already gone.
+    this._replacedVariablesToValidate = variables;
+    // Scenes never removes activation handlers, so register one per variable set rather than per call.
+    if (this._replacedVariablesHandlerSet !== variableSet) {
+      this._replacedVariablesHandlerSet = variableSet;
+      variableSet.addActivationHandler(() => {
+        const pending = this._replacedVariablesToValidate;
+        this._replacedVariablesToValidate = [];
+        validateVariablesInSet(variableSet, pending);
+      });
+    }
   }
 
   /**
@@ -2772,27 +2795,11 @@ class DashboardVariableDependency implements SceneVariableDependencyConfigLike {
   }
 }
 
-function validateReplacedVariables(variableSet: SceneObject, variables: SceneVariable[]) {
-  if (variables.length === 0) {
-    return;
-  }
-  const validate = () => {
-    for (const variable of variables) {
-      // Skip variables that a later refresh already replaced.
-      if (variable.parent === variableSet) {
-        variable.validateAndUpdate?.().subscribe();
-      }
+function validateVariablesInSet(variableSet: SceneObject, variables: SceneVariable[]) {
+  for (const variable of variables) {
+    // Skip variables that a later refresh already replaced.
+    if (variable.parent === variableSet) {
+      variable.validateAndUpdate?.().subscribe();
     }
-  };
-  if (variableSet.isActive) {
-    validate();
-    return;
   }
-  let validated = false;
-  variableSet.addActivationHandler(() => {
-    if (!validated) {
-      validated = true;
-      validate();
-    }
-  });
 }

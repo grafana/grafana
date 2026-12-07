@@ -131,6 +131,23 @@ describe('predefined variable values', () => {
     expect(hasPredefinedVariableValueChanges(setup(saved).dashboard)).toBe(true);
   });
 
+  it('keeps saved values for names with no injected variable', () => {
+    const zone = { origin: 'global', text: 'b', value: 'b' };
+    const note = { origin: 'global', text: 'shadowed', value: 'shadowed' };
+    const saved = { global: 'all', folder: 'all', values: { zone, note } };
+    const { dashboard } = setup(saved, { env: 'prod' });
+
+    expect(hasPredefinedVariableValueChanges(setup(saved).dashboard)).toBe(false);
+
+    writePredefinedVariableValues(dashboard);
+
+    expect(parseUseCrossDashboardVariablesFromHost(dashboard)?.values).toEqual({
+      env: { origin: 'global', text: 'prod', value: 'prod' },
+      note,
+      zone,
+    });
+  });
+
   it('reports no change when the dashboard is not opted in', () => {
     expect(hasPredefinedVariableValueChanges(setup(undefined, { env: 'prod' }).dashboard)).toBe(false);
   });
