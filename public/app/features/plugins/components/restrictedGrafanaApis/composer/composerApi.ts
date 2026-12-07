@@ -78,7 +78,7 @@ export const composerApi: ComposerAPI = {
       // Only the Assistant's sidebar closing ends it: another plugin docked beside it may close on its own.
       const stopOnClose = onExtensionSidebarClosed((pluginId) => {
         if (pluginId === undefined || isDefaultExtensionSidebarPlugin(pluginId)) {
-          enteredSession.exit();
+          enteredSession.exit('sidebar_closed');
         }
       });
       session.signal.addEventListener(

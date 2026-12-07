@@ -10,11 +10,11 @@ import (
 	"github.com/grafana/authlib/types"
 )
 
-// provisioningServiceAudience is the API group the provisioning (Git Sync) service token carries
-// as an audience in multi-tenant deployments. It mirrors the provisioning apiserver's group
+// provisioningServiceIdentity is the service identity the provisioning (Git Sync) service token
+// carries in multi-tenant deployments. It mirrors the provisioning apiserver's group
 // ("provisioning.grafana.app"); it is duplicated here as a literal to keep apimachinery free of
 // dependencies on app packages.
-const provisioningServiceAudience = "provisioning.grafana.app"
+const provisioningServiceIdentity = "provisioning.grafana.app"
 
 type ctxUserKey struct{}
 type metadataIdentityUIDKey struct{}
@@ -107,7 +107,7 @@ func newInternalIdentity(name string, namespace string, orgID int64, opts ...Ide
 		UserUID:        name,
 		AuthID:         name,
 		Login:          name,
-		OrgRole:        RoleAdmin,
+		OrgRole:        types.RoleAdmin,
 		Namespace:      namespace,
 		IsGrafanaAdmin: true,
 		OrgID:          orgID,
@@ -206,9 +206,9 @@ var serviceIdentityPermissions = getWildcardPermissions(
 	"playlists:write",       // playlist.ActionPlaylistsWrite
 	"alert.provisioning:write",
 	"alert.provisioning.secrets:read",
-	"rules.alerting.grafana.app/configs:delete",         // Config cleanup on org deletion; not granted to human roles.
-	"notifications.alerting.grafana.app/configs:get",    // accesscontrol.ActionAlertingConfigRead — ExternalAMSyncer reads spec.externalAlertmanagerSync.datasourceUid.
-	"notifications.alerting.grafana.app/configs:update", // accesscontrol.ActionAlertingConfigUpdate — ExternalAMSyncer creates the Config singleton on first sync.
+	"rules.alerting.grafana.app/configs:delete",      // Config cleanup on org deletion; not granted to human roles.
+	"notifications.alerting.grafana.app/configs:get", // accesscontrol.ActionAlertingConfigRead — ExternalAMSyncer reads spec.externalAlertmanagerSync.datasourceUid.
+	"notifications.alerting.grafana.app/configs:update",        // accesscontrol.ActionAlertingConfigUpdate — ExternalAMSyncer creates the Config singleton on first sync.
 	"notifications.alerting.grafana.app/configs/status:update", // accesscontrol.ActionAlertingConfigStatusUpdate — service-only; humans never write status directly.
 	"alert.notifications.external:read",                        // accesscontrol.ActionAlertingNotificationsExternalRead — the Alertmanager datasource plugin's GET api/v1/alerts route requires this; ExternalAMSyncer fetches the upstream config through it.
 	"rules.alerting.grafana.app/configs:get",                   // accesscontrol.ActionAlertingRulesConfigRead — ExternalRulerSyncer reads spec.externalRulerSync.datasourceUid.
@@ -241,12 +241,15 @@ var serviceIdentityTokenPermissions = []string{
 	"historian.alerting.grafana.app:*",
 	"notifications.alerting.grafana.app:*",
 	"rules.alerting.grafana.app:*",
+	"alertenrichment.grafana.app:*",
 	"alertingassistant.grafana.app/alert-rule-reviews:get",
 	"alertingassistant.grafana.app/alert-rule-reviews:create",
 	"alertingassistant.grafana.app/alert-rule-reviews:update",
 	"advisor.grafana.app:*",
 	"annotation.grafana.app:*",
+	"banners.grafana.app:*",
 	"setting.grafana.app:*",
+	"custom.grafana.app:*", // CustomAPI and CustomKind definitions
 
 	// allow access to all datasource types
 	"*.datasource.grafana.app:*",
@@ -296,8 +299,8 @@ func IsServiceIdentityAuth(auth types.AuthInfo) bool {
 }
 
 // IsProvisioningServiceIdentity reports whether auth is the provisioning (Git Sync) service
-// identity — identified either by its access-policy UID (single-tenant / OSS) or by carrying the
-// provisioning API group as a token audience (multi-tenant). Use it to grant the provisioning
+// identity — identified either by its access-policy UID (single-tenant / OSS) or by the service
+// identity of its access token (multi-tenant). Use it to grant the provisioning
 // service write paths that are otherwise closed to regular users. The unified storage backend
 // enforces the same rule on managed resources (pkg/storage/unified/apistore); this is the shared
 // predicate so legacy services that bypass that backend can apply it consistently.
@@ -306,5 +309,5 @@ func IsProvisioningServiceIdentity(auth types.AuthInfo) bool {
 		return false
 	}
 	return auth.GetUID() == types.NewTypeID(types.TypeAccessPolicy, serviceNameForProvisioning) ||
-		slices.Contains(auth.GetAudience(), provisioningServiceAudience)
+		(auth.GetIdentityType() == types.TypeAccessPolicy && slices.Contains(auth.GetExtra()[authn.ServiceIdentityKey], provisioningServiceIdentity))
 }

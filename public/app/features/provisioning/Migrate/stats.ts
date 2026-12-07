@@ -1,11 +1,6 @@
-import { API_GROUP as FOLDER_BUCKET } from '@grafana/api-clients/rtkq/folder/v1beta1';
+import { type KindInfo } from '@grafana/runtime/unstable';
 import { type ResourceStats } from 'app/api/clients/provisioning/v0alpha1';
-
-import { type ResourceKindInfo, resourceKindInfos } from '../utils/resourceKinds';
-
-// `folders` is the legacy storage group; the app-platform group is FOLDER_BUCKET.
-// Folders are the only kind the stats endpoint reports under two group names.
-const FOLDER_GROUPS: string[] = [FOLDER_BUCKET, 'folders'];
+import { CORE_KINDS, findKindByResource } from 'app/core/kinds/coreKinds';
 
 /** Total and managed counts for a single resource type, shown in a KPI card. */
 interface MigrationTotals {
@@ -15,7 +10,7 @@ interface MigrationTotals {
 
 /** Per-kind totals: the kind plus its instance/managed counts. */
 export interface KindTotals {
-  kind: ResourceKindInfo;
+  kind: KindInfo;
   totals: MigrationTotals;
 }
 
@@ -32,7 +27,7 @@ export interface FolderCounts {
  * not be counted as dashboards. Managed means anything already owned by a
  * manager (Git Sync or another tool), so it isn't a migration candidate.
  */
-function totalsForKind(data: ResourceStats | undefined, kind: ResourceKindInfo): MigrationTotals {
+function totalsForKind(data: ResourceStats | undefined, kind: KindInfo): MigrationTotals {
   let instanceTotal = 0;
   let managed = 0;
   data?.instance?.forEach((c) => {
@@ -55,19 +50,17 @@ function totalsForKind(data: ResourceStats | undefined, kind: ResourceKindInfo):
  * cards off the active kinds keeps the overview generic — a newly enabled kind
  * gets a card without touching this file.
  */
-export function computeKindTotals(data: ResourceStats | undefined, kinds: ResourceKindInfo[]): KindTotals[] {
+export function computeKindTotals(data: ResourceStats | undefined, kinds: KindInfo[]): KindTotals[] {
   return kinds.map((kind) => ({ kind, totals: totalsForKind(data, kind) }));
 }
 
 /**
  * Managed and total folder counts. Folders aren't a migratable content kind in
  * the table (they're the container others nest under), but the count still gates
- * the empty/all-managed states, so it's computed separately and folds the legacy
- * `folders` group into the app-platform one.
+ * the empty/all-managed states, so it's computed separately.
  */
 export function computeFolderCounts(data: ResourceStats | undefined): FolderCounts {
-  const isFolder = (group: string, resource: string) =>
-    FOLDER_GROUPS.includes(group) && resource === resourceKindInfos.folder.resource;
+  const isFolder = (group: string, resource: string) => findKindByResource(group, resource) === CORE_KINDS.folder;
 
   let total = 0;
   let managed = 0;

@@ -25,7 +25,7 @@ env:
   # community-triage logic version this repo is pinned to.
   # Bump deliberately; re-resolve with:
   #   git ls-remote https://github.com/grafana/community-triage main
-  TRIAGE_REF: 14b053c379d54f666617273b7d4f63ade313c08e # trufflehog:ignore
+  TRIAGE_REF: 95ae47424472d4e243e28a94169703b1f51b9bf8 # trufflehog:ignore
 
 jobs:
   triage:

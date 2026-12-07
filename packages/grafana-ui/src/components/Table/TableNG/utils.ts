@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import memoize from 'micro-memoize';
+import { memoize } from 'micro-memoize';
 import { type CSSProperties } from 'react';
 import tinycolor from 'tinycolor2';
 import { type Count, type uWrap, varPreLine } from 'uwrap';
@@ -16,6 +16,7 @@ import {
   type DisplayProcessor,
   isDataFrame,
   isDataFrameWithValue,
+  isTimeSeriesFrame,
   reduceField,
   ReducerID,
   type FieldSparkline,
@@ -32,11 +33,11 @@ import {
 } from '@grafana/schema';
 
 import { getTextColorForAlphaBackground } from '../../../utils/colors';
+import { getTagDimensions } from '../../Tags/Tag';
 import { TableCellInspectorMode } from '../TableCellInspector';
 import { type OpenLayersContextValue, isGeometry } from '../geo';
 import { type TableCellOptions } from '../types';
 
-import { AutoCellRenderer, getAutoRendererDisplayMode, getCellRenderer } from './Cells/renderers';
 import { getCellLinks } from './cellLinks';
 import {
   CELL_HORIZONTAL_CHROME,
@@ -64,7 +65,6 @@ import type {
   MeasureCellHeightEntry,
   GetActionsFunctionLocal,
   TableColumn,
-  TextWrapFallback,
 } from './types';
 
 // inferPills lives here rather than in PillCell.tsx to avoid a circular dependency:
@@ -125,6 +125,24 @@ export function shouldTextWrap(field: Field): boolean {
   return Boolean(field.config.custom?.wrapText);
 }
 
+/** @internal */
+export function getAutoRendererDisplayMode(field: Field): TableCellOptions['type'] {
+  if (field.type === FieldType.geo) {
+    return TableCellDisplayMode.Geo;
+  }
+  if (field.type === FieldType.frame) {
+    const firstValue = field.values[0];
+    if (isDataFrame(firstValue) && isTimeSeriesFrame(firstValue)) {
+      return TableCellDisplayMode.Sparkline;
+    }
+  }
+  // `other` values have no scalar form, so Auto pretty-prints them as JSON.
+  if (field.type === FieldType.other) {
+    return TableCellDisplayMode.JSONView;
+  }
+  return TableCellDisplayMode.Auto;
+}
+
 /**
  * @internal
  * Returns true if the field's cells pretty-print their value as JSON. An `other` field only does so
@@ -136,16 +154,6 @@ export function rendersAsJson(field: Field, cellType = getCellOptions(field).typ
     ((cellType == null || cellType === TableCellDisplayMode.Auto) &&
       getAutoRendererDisplayMode(field) === TableCellDisplayMode.JSONView)
   );
-}
-
-/**
- * @internal wrap a cell height measurer to clamp its output to the maxHeight defined in the field, if any.
- */
-function clampByMaxHeight(measurer: MeasureCellHeight, maxHeight = Infinity): MeasureCellHeight {
-  return (value, width, field, rowIdx, lineHeight) => {
-    const rawHeight = measurer(value, width, field, rowIdx, lineHeight);
-    return Math.min(rawHeight, maxHeight);
-  };
 }
 
 /**
@@ -295,17 +303,21 @@ export function getDataLinksHeightMeasurer(): MeasureCellHeight {
   };
 }
 
-const getPillMetrics = (theme?: GrafanaTheme2) => {
+export const getPillMetrics = (theme?: GrafanaTheme2) => {
   if (!theme) {
     throw new Error('A theme is required to measure pill cells');
   }
 
   const refreshed = theme.flags.visualDesignRefresh;
-  const fontSize = refreshed ? theme.typography.size.xs : theme.typography.size.sm;
-  const horizontalPadding = refreshed ? theme.spacing.x1 : theme.spacing(0.75);
+  const tagDimensions = getTagDimensions(theme);
+  const fontSize = refreshed ? tagDimensions.fontSize : theme.typography.size.sm;
+  const lineHeight = refreshed ? tagDimensions.lineHeight : theme.typography.bodySmall.lineHeight;
+  const horizontalPadding = refreshed ? tagDimensions.paddingInline : theme.spacing(0.75);
+  const verticalPadding = refreshed ? tagDimensions.paddingBlock : extractPixelValue(theme.spacing(0.25));
 
   return {
     fontSize: extractPixelValue(fontSize),
+    height: extractPixelValue(fontSize) * lineHeight + 2 * verticalPadding,
     spacing: 2 * extractPixelValue(horizontalPadding),
     gap: extractPixelValue(theme.spacing(0.5)),
   };
@@ -321,7 +333,8 @@ const ACTION_GAP = 6; // theme.spacing(0.75) gap between action buttons
 export function getPillCellHeightMeasurer(
   measureWidth: (value: string) => number,
   spacing: number,
-  gap: number
+  gap: number,
+  pillHeight: number
 ): MeasureCellHeight {
   // Per-pill intrinsic width, keyed by the pill string — shared across values (e.g. an actor who
   // appears in many rows) and across column widths, so a resize never re-measures pill text.
@@ -333,7 +346,7 @@ export function getPillCellHeightMeasurer(
   // the current table structure and are bounded by its distinct values.
   const pillWidthsByValue = new Map<string, number[]>();
 
-  return (value, width, _field, _rowIdx, lineHeight) => {
+  return (value, width) => {
     if (value == null) {
       return 0;
     }
@@ -370,9 +383,7 @@ export function getPillCellHeightMeasurer(
       }
     }
 
-    // default line height happens to be the height of a pill, but maybe we need a custom
-    // const here to make sure this doesn't get out of sync with the actual pill height.
-    return lines * lineHeight + (lines - 1) * gap;
+    return lines * pillHeight + (lines - 1) * gap;
   };
 }
 
@@ -400,88 +411,6 @@ export function buildHeaderHeightMeasurers(
 }
 
 const spaceRegex = /[\s-]/;
-
-/**
- * @internal return a text height measurer for every field which has wrapHeaderText enabled. we do this once as we're rendering
- * the table, and then getRowHeight uses the output of this to caluclate the height of each row.
- */
-export function buildCellHeightMeasurers(
-  fields: Field[],
-  typographyCtx: TypographyCtx,
-  theme: GrafanaTheme2,
-  maxHeight?: number,
-  wrapFallback?: TextWrapFallback
-): MeasureCellHeightEntry[] | undefined {
-  const result: Record<string, MeasureCellHeightEntry> = {};
-  let wrappedFields = 0;
-
-  const measurerFactory: Record<
-    TableCellDisplayMode.Auto | TableCellDisplayMode.DataLinks | TableCellDisplayMode.Pill,
-    () => [MeasureCellHeight, MeasureCellHeight?]
-  > = {
-    // for string fields, we estimate the length of a line using `avgCharWidth` to limit expensive calls `count`.
-    [TableCellDisplayMode.Auto]: () => [typographyCtx.measureHeight, typographyCtx.estimateHeight],
-    [TableCellDisplayMode.DataLinks]: () => [getDataLinksHeightMeasurer(), undefined],
-    // pills use a different font size, so they require their own typography context.
-    [TableCellDisplayMode.Pill]: () => {
-      const { fontSize, spacing, gap } = getPillMetrics(theme);
-      const pillTypographyCtx = createTypographyContext(
-        fontSize,
-        typographyCtx.fontFamily,
-        typographyCtx.letterSpacing
-      );
-      return [
-        getPillCellHeightMeasurer((value) => pillTypographyCtx.ctx.measureText(value).width, spacing, gap),
-        undefined,
-      ];
-    },
-  } as const;
-
-  const setupMeasurerForIdx = (measurerFactoryKey: keyof typeof measurerFactory, fieldIdx: number) => {
-    if (!result[measurerFactoryKey]) {
-      const [measure, estimate] = measurerFactory[measurerFactoryKey]();
-      const guard = (measurer: MeasureCellHeight): MeasureCellHeight => {
-        if (measurerFactoryKey !== TableCellDisplayMode.Auto || wrapFallback == null) {
-          return measurer;
-        }
-        return (value, width, field, rowIdx, lineHeight) =>
-          wrapFallback.shouldDisable(field, value) ? -1 : measurer(value, width, field, rowIdx, lineHeight);
-      };
-      result[measurerFactoryKey] = {
-        measure: guard(clampByMaxHeight(measure, maxHeight)),
-        estimate: estimate != null ? guard(clampByMaxHeight(estimate, maxHeight)) : undefined,
-        fieldIdxs: [],
-      };
-    }
-    result[measurerFactoryKey].fieldIdxs.push(fieldIdx);
-  };
-
-  for (let fieldIdx = 0; fieldIdx < fields.length; fieldIdx++) {
-    const field = fields[fieldIdx];
-    if (shouldTextWrap(field) && !wrapFallback?.disabledFields.has(getDisplayName(field))) {
-      wrappedFields++;
-
-      const cellType = getCellOptions(field).type;
-      if (cellType === TableCellDisplayMode.DataLinks) {
-        setupMeasurerForIdx(TableCellDisplayMode.DataLinks, fieldIdx);
-      } else if (cellType === TableCellDisplayMode.Pill) {
-        setupMeasurerForIdx(TableCellDisplayMode.Pill, fieldIdx);
-      } else if (rendersAsJson(field) || getCellRenderer(field, getCellOptions(field)) === AutoCellRenderer) {
-        // JSON and Auto cells can produce multiline formatted strings, so both need measurement.
-        setupMeasurerForIdx(TableCellDisplayMode.Auto, fieldIdx);
-      } else {
-        // no measurer was configured for this cell type
-        wrappedFields--;
-      }
-    }
-  }
-
-  if (wrappedFields === 0) {
-    return undefined;
-  }
-
-  return Object.values(result);
-}
 
 // in some cases, the estimator might return a value that is less than 1, but when calculated by the measurer, it actually
 // realizes that it's a multi-line cell. to avoid this, we want to give a little buffer away from 1 before we fully trust
@@ -992,9 +921,7 @@ export function getComparator(sortColumnType: FieldType): Comparator {
 }
 
 type TableCellGaugeDisplayModes =
-  | TableCellDisplayMode.BasicGauge
-  | TableCellDisplayMode.GradientGauge
-  | TableCellDisplayMode.LcdGauge;
+  TableCellDisplayMode.BasicGauge | TableCellDisplayMode.GradientGauge | TableCellDisplayMode.LcdGauge;
 const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisplayModes, BarGaugeDisplayMode> = {
   [TableCellDisplayMode.BasicGauge]: BarGaugeDisplayMode.Basic,
   [TableCellDisplayMode.GradientGauge]: BarGaugeDisplayMode.Gradient,
@@ -1002,8 +929,7 @@ const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisp
 };
 
 type TableCellColorBackgroundDisplayModes =
-  | TableCellDisplayMode.ColorBackground
-  | TableCellDisplayMode.ColorBackgroundSolid;
+  TableCellDisplayMode.ColorBackground | TableCellDisplayMode.ColorBackgroundSolid;
 const TABLE_CELL_COLOR_BACKGROUND_DISPLAY_MODES_TO_DISPLAY_MODES: Record<
   TableCellColorBackgroundDisplayModes,
   TableCellBackgroundDisplayMode
@@ -1485,14 +1411,15 @@ const measureGraphicalColWidth: MeasureColWidth = () => COLUMN.DEFAULT_WIDTH;
 const measureImageColWidth: MeasureColWidth = () => COLUMN.IMAGE_WIDTH;
 
 const measurePillColWidth: MeasureColWidth = (field, sampleSize, { typographyCtx, theme }) => {
-  const { spacing, gap } = getPillMetrics(theme);
+  const { fontSize, spacing, gap } = getPillMetrics(theme);
+  const pillTypographyCtx = createTypographyContext(fontSize, typographyCtx.fontFamily, typographyCtx.letterSpacing);
   return (
     measureInlineRunWidth(
       sampleIndices(field.values.length, sampleSize),
       // PillCell renders formattedValueToString(field.display(pill)); estimate from that same text so
       // value mappings/units are reflected. formatCellValue falls back to String() with no display.
       (i) => inferPills(field.values[i]).map((pill) => formatCellValue(field, pill)),
-      typographyCtx.avgCharWidth,
+      pillTypographyCtx.avgCharWidth,
       spacing,
       gap
     ) + CELL_HORIZONTAL_CHROME

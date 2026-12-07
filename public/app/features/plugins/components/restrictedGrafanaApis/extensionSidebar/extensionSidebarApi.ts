@@ -3,11 +3,13 @@ import {
   canPlaceExtensionSidebar,
   canPluginFloatExtensionSidebar,
   type ExtensionSidebarPlacement,
+  type FloatingExtensionSidebarHeightOptions,
   getExtensionSidebarPlacement,
   getRequestedExtensionSidebarDockSide,
   isFloatingExtensionSidebarPlugin,
   isDefaultExtensionSidebarPlugin,
   setExtensionSidebarPlacement,
+  setFloatingExtensionSidebarHeightOptions,
   subscribeToExtensionSidebarPopOut,
   subscribeToExtensionSidebarPresentation,
   subscribeToFloatingExtensionSidebarCollapse,
@@ -18,6 +20,28 @@ const PLACEMENTS: readonly ExtensionSidebarPlacement[] = ['left', 'right', 'bott
 
 function isPlacement(value: unknown): value is ExtensionSidebarPlacement {
   return PLACEMENTS.some((placement) => placement === value);
+}
+
+function isPositiveNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/**
+ * The floating height in what a plugin passed to `setSizing`, which untyped code calls too: without a usable `min`
+ * core shows no height handles, and a `collapsed` that is not below `min` is left out.
+ */
+function toFloatingHeightOptions(sizing: unknown): FloatingExtensionSidebarHeightOptions | null {
+  const height = isRecord(sizing) && isRecord(sizing.floating) ? sizing.floating.height : undefined;
+  if (!isRecord(height) || !isPositiveNumber(height.min)) {
+    return null;
+  }
+  const minHeight = Math.round(height.min);
+  const collapsedHeight = isPositiveNumber(height.collapsed) ? Math.round(height.collapsed) : 0;
+  return collapsedHeight > 0 && collapsedHeight < minHeight ? { minHeight, collapsedHeight } : { minHeight };
 }
 
 /**
@@ -63,6 +87,10 @@ export function createExtensionSidebarApi(pluginId: string): ExtensionSidebarAPI
       return subscribeToFloatingExtensionSidebarCollapse(listener, pluginId);
     },
     canDragToFloat: canFloat,
+    // Not behind the floating flag: Composer floats the sidebar without it. Each plugin declares its own heights.
+    setSizing: (sizing) => {
+      setFloatingExtensionSidebarHeightOptions(toFloatingHeightOptions(sizing), pluginId);
+    },
     // Absent while placements are off, so an extension keeps the controls it shows on a core without them. Read when
     // the extension reads them, after the flags load. Core's pop-out controls are the Chat button's, so the Assistant's.
     get subscribeToPopOut() {

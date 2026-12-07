@@ -576,14 +576,24 @@ export function isFloatingExtensionSidebarHeld(): boolean {
 }
 
 /**
+/**
+ * A request to collapse the floating sidebar: `drag` when the user dragged it to the bottom edge, `resize` when they
+ * resized it down to the extension's collapsed height; and whether the pointer or the keyboard asked.
+ */
+export interface FloatingExtensionSidebarCollapseRequest {
+  method: 'drag' | 'resize';
+  input: 'pointer' | 'keyboard';
+}
+
+/**
  * Who wants to hear that the user asked to collapse a plugin's floating sidebar, by plugin. Module state for the same
  * reason.
  */
-const collapseListeners = new Map<string, Set<() => void>>();
+const collapseListeners = new Map<string, Set<(request: FloatingExtensionSidebarCollapseRequest) => void>>();
 
 /** Subscribes to requests to collapse `pluginId`'s floating sidebar (the Assistant's without one); returns the unsubscribe. */
 export function subscribeToFloatingExtensionSidebarCollapse(
-  listener: () => void,
+  listener: (request: FloatingExtensionSidebarCollapseRequest) => void,
   pluginId: string = DEFAULT_PLACEMENT_PLUGIN
 ): () => void {
   const listeners = collapseListeners.get(pluginId) ?? new Set();
@@ -599,10 +609,56 @@ export function canCollapseFloatingExtensionSidebar(pluginId: string = DEFAULT_P
   return (collapseListeners.get(pluginId)?.size ?? 0) > 0;
 }
 
-/** Asks `pluginId`'s floating sidebar to collapse. */
-export function collapseFloatingExtensionSidebar(pluginId: string = DEFAULT_PLACEMENT_PLUGIN): void {
-  collapseListeners.get(pluginId)?.forEach((listener) => listener());
-  reportInteraction('grafana_extension_sidebar_floating_collapsed', { method: 'drag', pluginId });
+/** Asks `pluginId`'s floating sidebar (the Assistant's without one) to collapse. */
+export function collapseFloatingExtensionSidebar(
+  request: FloatingExtensionSidebarCollapseRequest = { method: 'drag', input: 'pointer' },
+  pluginId: string = DEFAULT_PLACEMENT_PLUGIN
+): void {
+  collapseListeners.get(pluginId)?.forEach((listener) => listener(request));
+  reportInteraction('grafana_extension_sidebar_floating_collapsed', { method: request.method, pluginId });
+}
+
+/** The floating heights the sidebar's extension declared with `setSizing`. */
+export interface FloatingExtensionSidebarHeightOptions {
+  minHeight: number;
+  collapsedHeight?: number;
+}
+
+/**
+ * The floating heights each plugin declared, by plugin: while a plugin declares none, core shows no top or corner
+ * handle on its floating sidebar and leaves the height to it. Module state for the same reason as the layout.
+ */
+const floatingHeightOptions = new Map<string, FloatingExtensionSidebarHeightOptions>();
+
+/**
+ * Sets the floating heights `pluginId` (the Assistant without one) declared. A call that changes nothing notifies no
+ * one.
+ */
+export function setFloatingExtensionSidebarHeightOptions(
+  options: FloatingExtensionSidebarHeightOptions | null,
+  pluginId: string = DEFAULT_PLACEMENT_PLUGIN
+): void {
+  const current = floatingHeightOptions.get(pluginId);
+  // The extension calls this whenever its surface resizes, which a resize itself does.
+  if (options?.minHeight === current?.minHeight && options?.collapsedHeight === current?.collapsedHeight) {
+    return;
+  }
+  if (options) {
+    floatingHeightOptions.set(pluginId, options);
+  } else {
+    floatingHeightOptions.delete(pluginId);
+  }
+  notify();
+}
+
+/**
+ * The floating heights `pluginId` (the Assistant without one) declared. Subscribe with
+ * `subscribeToExtensionSidebarPresentation`.
+ */
+export function getFloatingExtensionSidebarHeightOptions(
+  pluginId: string = DEFAULT_PLACEMENT_PLUGIN
+): FloatingExtensionSidebarHeightOptions | null {
+  return floatingHeightOptions.get(pluginId) ?? null;
 }
 
 /**
@@ -680,6 +736,7 @@ export function resetExtensionSidebarPresentationForTests({ keepStorage = false 
   floatingHolds.clear();
   listeners.clear();
   collapseListeners.clear();
+  floatingHeightOptions.clear();
   popOutListeners.clear();
   popIn = undefined;
   closeListeners.clear();

@@ -10,6 +10,7 @@ import {
   NewSceneObjectAddedEvent,
   PanelBuilders,
   type SceneComponentProps,
+  type SceneObject,
   SceneDataTransformer,
   SceneObjectBase,
   type SceneObjectRef,
@@ -30,13 +31,16 @@ import { createDefaultQuery } from 'app/features/query/state/queryDefaults';
 import { DashboardSceneChangeTracker } from '../saving/DashboardSceneChangeTracker';
 import { type LibraryPanelBehavior } from '../scene/LibraryPanelBehavior';
 import { UNCONFIGURED_PANEL_PLUGIN_ID } from '../scene/UnconfiguredPanel';
+import { AutoGridItem } from '../scene/layout-auto-grid/AutoGridItem';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
 import {
   type AdHocTransformationsByPanelKey,
   collectAdHocTransformations,
   restoreAdHocTransformations,
 } from '../scene/panel-actions/adHocTransformations';
+import { getUpdatedHoverHeader } from '../scene/panel-timerange/utils';
 import { type DashboardLayoutItem, isDashboardLayoutItem } from '../scene/types/DashboardLayoutItem';
+import { serializeAutoGridItem } from '../serialization/layoutSerializers/AutoGridLayoutSerializer';
 import { vizPanelToPanel } from '../serialization/transformSceneToSaveModel';
 import { DashboardEditActionEvent } from '../sidebar/events';
 import { SIDEBAR_COLLAPSED_KEY } from '../sidebar/shared';
@@ -44,7 +48,7 @@ import { clearDefaultQuery } from '../utils/clearDefaultQuery';
 import { findVizPanelByKey } from '../utils/findVizPanel';
 import { DashboardInteractions } from '../utils/interactions';
 import { getEmptyQueryRunnerState } from '../utils/queryRunnerState';
-import { getDashboardSceneFor, getLibraryPanelBehavior } from '../utils/utils';
+import { getDashboardSceneFor, getLibraryPanelBehavior, isInV2Dashboard } from '../utils/utils';
 import { getPanelIdForVizPanel } from '../utils/utils-panels';
 
 import { DataProviderSharer } from './PanelDataPane/DataProviderSharer';
@@ -52,8 +56,6 @@ import { type PanelDataPane } from './PanelDataPane/PanelDataPane';
 import { createPanelDataPane } from './PanelDataPane/PanelDataPaneFactory';
 import { type PanelDataPaneNext } from './PanelEditNext/PanelDataPaneNext';
 import { PanelEditorRendererNext } from './PanelEditNext/PanelEditorRendererNext';
-import { QUERY_EDITOR_V2_PREFERENCE_KEY } from './PanelEditNext/constants';
-import { getLocalStorageWithTTL, setLocalStorageWithTTL } from './PanelEditNext/localStorageWithTTL';
 import { trackEditorVersionToggle } from './PanelEditNext/tracking';
 import { PanelEditorRenderer } from './PanelEditorRenderer';
 import { PanelOptionsPane } from './PanelOptionsPane';
@@ -107,16 +109,23 @@ export interface PanelEditorState extends SceneObjectState {
   useQueryExperienceNext?: boolean;
 }
 
+interface PanelLayoutSnapshot extends SceneObjectState {
+  body?: VizPanel;
+  repeatedPanels?: VizPanel[];
+  variableName?: string;
+}
+
 export class PanelEditor extends SceneObjectBase<PanelEditorState> {
   static Component = ({ model }: SceneComponentProps<PanelEditor>) => {
     const { useQueryExperienceNext } = model.useState();
     return useQueryExperienceNext ? <PanelEditorRendererNext model={model} /> : <PanelEditorRenderer model={model} />;
   };
 
-  private _layoutItemState?: SceneObjectState;
+  private _layoutItemState?: PanelLayoutSnapshot;
   private _layoutItemAdHocTransformations?: AdHocTransformationsByPanelKey;
   private _layoutItem: DashboardLayoutItem;
   private _originalSaveModel!: Panel;
+  private _reloadBaseline!: ReturnType<PanelEditor['getReloadModel']>;
   private _changesHaveBeenMade = false;
   // Analytics only: the baseline excludes what the editor itself sets up (default query, plugin defaults),
   // unlike _originalSaveModel, so it can tell which areas the user changed.
@@ -124,6 +133,7 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
   // A discard after a save inside the editor only reverts what changed since that save.
   private _savedBaseline?: PanelEditSnapshot;
   private _savedInEditor = false;
+  private _libraryPanelSave?: Promise<void>;
   private _discardSummary?: PanelEditSummary;
   private _queryChangeCount = 0;
   private _lastQueryEditAt = -Infinity;
@@ -305,12 +315,86 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
     this.gotPanelPlugin(plugin);
   }
 
-  private setOriginalState(panelRef: SceneObjectRef<VizPanel>) {
+  public hasUnsavedChangesForReload(): boolean {
+    const { subtitle, ...current } = this.getReloadModel(this.getPanel());
+    const { subtitle: originalSubtitle, ...original } = this._reloadBaseline;
+    return !deepEqual(original, current) || (isInV2Dashboard(this._layoutItem) && subtitle !== originalSubtitle);
+  }
+
+  public hasUnsavedLibraryPanelChanges(): boolean {
+    const panel = this.getPanel();
+    // Discard replaces the panel in the layout while the editor is still open.
+    return (
+      findVizPanelByKey(getDashboardSceneFor(this), panel.state.key) === panel &&
+      (Boolean(this.state.isDirty) ||
+        !deepEqual(this._reloadBaseline.libraryContent, this.getLibraryPanelContent(panel)))
+    );
+  }
+
+  private getLibraryPanelContent(panel: VizPanel) {
+    if (!getLibraryPanelBehavior(panel)) {
+      return undefined;
+    }
+
+    const content = vizPanelToPanel(panel.clone({ $behaviors: undefined }));
+    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.PreferLibraryPanelTitle, false)) {
+      delete content.title;
+    }
+    return content;
+  }
+
+  private getReloadModel(panel: VizPanel) {
+    const gridItem = this._layoutItem instanceof DashboardGridItem ? this._layoutItem : undefined;
+    // The dashboard serializer only emits a reference for a linked panel. Reload also loses its shared draft.
+    const libraryContent = this.getLibraryPanelContent(panel);
+    return {
+      panel: vizPanelToPanel(panel, undefined, false, gridItem),
+      libraryContent,
+      subtitle: libraryContent ? undefined : panel.state.subtitle,
+      layout: this._layoutItem instanceof AutoGridItem ? serializeAutoGridItem(this._layoutItem) : undefined,
+      repeat:
+        libraryContent && gridItem?.state.variableName
+          ? {
+              variable: gridItem.state.variableName,
+              direction: gridItem.state.repeatDirection,
+              maxPerRow: gridItem.state.maxPerRow,
+            }
+          : undefined,
+    };
+  }
+
+  private setOriginalState(panelRef: SceneObjectRef<VizPanel>, dashboardSaved = false) {
     const panel = panelRef.resolve();
 
+    const reloadModel = this.getReloadModel(panel);
+    const originalPanel = this._layoutItemState?.body;
+    const layoutState: PanelLayoutSnapshot = sceneUtils.cloneSceneObjectState(this._layoutItem.state);
+    const keepLibraryContent =
+      dashboardSaved &&
+      reloadModel.libraryContent &&
+      originalPanel &&
+      !deepEqual(reloadModel.libraryContent, this._reloadBaseline.libraryContent);
+
+    if (keepLibraryContent) {
+      // Discard should restore the published content inside the saved layout, including repeated instances.
+      layoutState.body = cloneLibraryContentForInstance(originalPanel, panel);
+      layoutState.repeatedPanels = layoutState.repeatedPanels?.map((instance) =>
+        cloneLibraryContentForInstance(originalPanel, instance)
+      );
+    } else {
+      this._layoutItemAdHocTransformations = collectAdHocTransformations(this._layoutItem);
+    }
+
+    // Saving the dashboard leaves shared library edits unpublished.
+    if (dashboardSaved && reloadModel.libraryContent) {
+      reloadModel.libraryContent = this._reloadBaseline.libraryContent;
+      if (!isInV2Dashboard(this._layoutItem)) {
+        reloadModel.repeat = this._reloadBaseline.repeat;
+      }
+    }
+    this._reloadBaseline = reloadModel;
     this._originalSaveModel = vizPanelToPanel(panel);
-    this._layoutItemState = sceneUtils.cloneSceneObjectState(this._layoutItem.state);
-    this._layoutItemAdHocTransformations = collectAdHocTransformations(this._layoutItem);
+    this._layoutItemState = layoutState;
   }
 
   /**
@@ -353,6 +437,8 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
       this.setOriginalState(this.state.panelRef);
       this._setupChangeDetection();
       this._updateDataPane(plugin);
+      // The editor may install a default query while opening an untouched panel.
+      this._reloadBaseline = this.getReloadModel(panel);
       this.resetChangeBaseline();
 
       // Setup options pane
@@ -443,6 +529,11 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
   }
 
   public onDiscard = () => {
+    this.discardChanges();
+    locationService.partial({ editPanel: null });
+  };
+
+  public discardChanges() {
     // Summarize before reverting, while the discarded changes are still on the panel. Discarding a new panel
     // removes it, saved or not, so it drops everything since the editor opened.
     this._discardSummary = this.getEditSummary(this.state.isNewPanel ? undefined : this._savedBaseline);
@@ -461,9 +552,7 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
       // Revert any layout element changes
       setLayoutItemState(this._layoutItem, this._layoutItemState!, this._layoutItemAdHocTransformations);
     }
-
-    locationService.partial({ editPanel: null });
-  };
+  }
 
   /**
    * Called when a query editor changes a query. Editors report every keystroke, so edits less than
@@ -478,8 +567,8 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
 
   public dashboardSaved() {
     this._savedInEditor = true;
-    this._savedBaseline = takePanelEditSnapshot(this.getPanel(), this._layoutItem);
-    this.setOriginalState(this.state.panelRef);
+    this.setOriginalState(this.state.panelRef, true);
+    this._savedBaseline = takePanelEditSnapshot(this._layoutItemState?.body ?? this.getPanel(), this._layoutItem);
     this.setState({ isDirty: false });
 
     // Remember that we have done changes
@@ -488,6 +577,29 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
 
   public getLibraryPanelBehavior(): LibraryPanelBehavior | undefined {
     return getLibraryPanelBehavior(this.getPanel());
+  }
+
+  public copyPublishedLibraryPanelTo(layout: SceneObject) {
+    const publishedPanel = this._layoutItemState?.body;
+    const libraryUid = this.getLibraryPanelBehavior()?.state.uid;
+    if (!publishedPanel || !libraryUid || getLibraryPanelBehavior(publishedPanel)?.state.uid !== libraryUid) {
+      return;
+    }
+
+    const instance = findVizPanelByKey(layout, publishedPanel.state.key);
+    if (!instance || getLibraryPanelBehavior(instance)?.state.uid !== libraryUid) {
+      return;
+    }
+
+    const item = instance.parent;
+    if (item instanceof AutoGridItem || item instanceof DashboardGridItem) {
+      item.setState({
+        body: cloneLibraryContentForInstance(publishedPanel, instance),
+        repeatedPanels: item.state.repeatedPanels?.map((repeat) =>
+          cloneLibraryContentForInstance(publishedPanel, repeat)
+        ),
+      });
+    }
   }
 
   public onSaveLibraryPanel = () => {
@@ -500,11 +612,31 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
     DashboardInteractions.panelActionClicked(item, getPanelIdForVizPanel(panel), 'panel_editor', panel.state.pluginId);
   }
 
-  public onConfirmSaveLibraryPanel = () => {
+  public saveLibraryPanel() {
+    this._libraryPanelSave ??= this.publishLibraryPanel().finally(() => {
+      this._libraryPanelSave = undefined;
+    });
+    return this._libraryPanelSave;
+  }
+
+  private async publishLibraryPanel() {
+    const dashboard = getDashboardSceneFor(this);
+    await saveLibPanel(this.getPanel());
     this._savedInEditor = true;
-    saveLibPanel(this.state.panelRef.resolve());
+    if (this._layoutItem instanceof AutoGridItem || this._layoutItem instanceof DashboardGridItem) {
+      this._layoutItem.handleEditChange();
+    }
+    this.setOriginalState(this.state.panelRef);
+    dashboard.updateSavedLibraryPanel(this);
     this.setState({ isDirty: false });
-    locationService.partial({ editPanel: null });
+  }
+
+  public onConfirmSaveLibraryPanel = async () => {
+    const dashboard = getDashboardSceneFor(this);
+    await this.saveLibraryPanel();
+    if (dashboard.state.editPanel === this) {
+      locationService.partial({ editPanel: null });
+    }
   };
 
   public onDismissLibraryPanelSaveModal = () => {
@@ -561,8 +693,6 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
     trackEditorVersionToggle(newUseQueryExperienceNext ? 'upgrade' : 'downgrade');
     const dataPane = createPanelDataPane(this.getPanel(), newUseQueryExperienceNext);
 
-    setLocalStorageWithTTL(QUERY_EDITOR_V2_PREFERENCE_KEY, newUseQueryExperienceNext);
-
     this.setState({
       useQueryExperienceNext: newUseQueryExperienceNext,
       dataPane,
@@ -573,22 +703,44 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
   };
 }
 
+function cloneLibraryContentForInstance(publishedPanel: VizPanel, instance: VizPanel) {
+  const title = getFeatureFlagClient().getBooleanValue(FlagKeys.PreferLibraryPanelTitle, false)
+    ? publishedPanel.state.title
+    : instance.state.title;
+  return publishedPanel.clone({
+    key: instance.state.key,
+    repeatSourceKey: instance.state.repeatSourceKey,
+    $variables: instance.state.$variables?.clone(),
+    title,
+    hoverHeader: getUpdatedHoverHeader(title ?? '', publishedPanel.state.$timeRange?.state),
+  });
+}
+
 function setLayoutItemState(
   layoutItem: DashboardLayoutItem,
-  state: SceneObjectState,
+  state: PanelLayoutSnapshot,
   baseline?: AdHocTransformationsByPanelKey
 ) {
   const adHocTransformations = collectAdHocTransformations(layoutItem);
-  layoutItem.setState(state);
+  const libraryPanel = state.body && getLibraryPanelBehavior(state.body);
+  if (libraryPanel && state.variableName && layoutItem instanceof DashboardGridItem) {
+    // Start repeat sizing from the live height so variable expansion does not move neighbours twice.
+    layoutItem.setState({ ...state, height: layoutItem.state.height });
+    layoutItem.handleEditChange();
+  } else {
+    layoutItem.setState(state);
+  }
+  if (libraryPanel && layoutItem instanceof AutoGridItem) {
+    layoutItem.handleEditChange();
+    const { body, conditionalRendering, repeatedConditionalRendering, repeatedPanels } = layoutItem.state;
+    conditionalRendering?.setTarget(body);
+    repeatedConditionalRendering?.forEach((group, index) => group.setTarget(repeatedPanels?.[index]));
+  }
   restoreAdHocTransformations(layoutItem, adHocTransformations, baseline);
 }
 
 export function buildPanelEditScene(panel: VizPanel, isNewPanel = false): PanelEditor {
-  const isQueryEditorNextEnabled = getFeatureFlagClient().getBooleanValue(FlagKeys.QueryEditorNext, false);
-  const storedPreference = isQueryEditorNextEnabled
-    ? getLocalStorageWithTTL<boolean>(QUERY_EDITOR_V2_PREFERENCE_KEY)
-    : null;
-  const useQueryExperienceNext = storedPreference ?? isQueryEditorNextEnabled;
+  const useQueryExperienceNext = getFeatureFlagClient().getBooleanValue(FlagKeys.QueryEditorNext, true);
 
   return new PanelEditor({
     useQueryExperienceNext,

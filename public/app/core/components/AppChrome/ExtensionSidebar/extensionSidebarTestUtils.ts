@@ -24,7 +24,10 @@ export function createExtensionSidebarContext(
 ): ExtensionSidebarContextType {
   const slots = overrides.slots ?? [];
   const last = slots[slots.length - 1];
-  return {
+  const context: Omit<
+    ExtensionSidebarContextType,
+    'floatingHeightOptionsOf' | 'floatingHeightOf' | 'setFloatingHeightOf'
+  > = {
     isOpen: last !== undefined,
     dockedComponentId: last?.componentId,
     setDockedComponentId: jest.fn(),
@@ -42,6 +45,9 @@ export function createExtensionSidebarContext(
     setFloatingExtensionSidebarWidth: jest.fn(),
     floatingWidthOf: () => 480,
     setFloatingWidthOf: jest.fn(),
+    floatingHeightOptions: null,
+    floatingExtensionSidebarHeight: undefined,
+    setFloatingExtensionSidebarHeight: jest.fn(),
     presentation: last?.presentation ?? 'docked',
     dockSide: last?.dockSide ?? 'right',
     floatingHidden: last?.floatingHidden ?? false,
@@ -49,5 +55,13 @@ export function createExtensionSidebarContext(
     hiddenSlots: [],
     ...overrides,
     slots,
+  };
+  // Per plugin, these read the single sidebar's fields unless a test passes its own.
+  return {
+    ...context,
+    floatingHeightOptionsOf: overrides.floatingHeightOptionsOf ?? (() => context.floatingHeightOptions),
+    floatingHeightOf: overrides.floatingHeightOf ?? (() => context.floatingExtensionSidebarHeight),
+    setFloatingHeightOf:
+      overrides.setFloatingHeightOf ?? ((_pluginId, height) => context.setFloatingExtensionSidebarHeight(height)),
   };
 }

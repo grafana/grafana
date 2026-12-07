@@ -1,6 +1,7 @@
 import { HttpResponse, http } from 'msw';
-import { render, screen, userEvent } from 'test/test-utils';
+import { render, screen, userEvent, waitFor } from 'test/test-utils';
 
+import { locationService } from '@grafana/runtime';
 import server from '@grafana/test-utils/server';
 
 jest.mock('@grafana/runtime', () => ({
@@ -9,6 +10,7 @@ jest.mock('@grafana/runtime', () => ({
 }));
 
 import { setupMswServer } from '../../mockApi';
+import { confirmClone } from '../deleted-rules/deletedRulesPageFixture';
 import { FOLDER_PARENTS_URL, TRASH_RULES_URL, makeDeletedRule, mockTrashRules } from '../mocks/handlers';
 
 import { AlertRulesDeletedView } from './AlertRulesDeletedView';
@@ -62,18 +64,30 @@ describe('AlertRulesDeletedView', () => {
   it('opens Review drawer when Review is clicked', async () => {
     mockTrashRules([makeDeletedRule()]);
     render(<AlertRulesDeletedView />);
-    // Wait for IAM user-name resolution to settle before clicking
     await screen.findByText('Test Admin');
     await userEvent.click(screen.getByRole('button', { name: /Review/i }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
-  it('opens Restore modal when Restore is clicked', async () => {
+  it('navigates to the create form when Clone is clicked', async () => {
     mockTrashRules([makeDeletedRule()]);
     render(<AlertRulesDeletedView />);
-    await screen.findByText('Test Admin');
-    await userEvent.click(screen.getByRole('button', { name: /Restore/i }));
-    expect(await screen.findByText(/Restore "Deleted rule"/i)).toBeInTheDocument();
+    await confirmClone('Test Admin');
+    await waitFor(() => expect(locationService.getLocation().pathname).toBe('/alerting/new'));
+  });
+
+  it('keeps the loaded rules and shows the error when Load more fails', async () => {
+    server.use(
+      http.get(TRASH_RULES_URL, ({ request }) =>
+        new URL(request.url).searchParams.has('continue')
+          ? HttpResponse.json({ message: 'boom' }, { status: 500 })
+          : HttpResponse.json({ metadata: { continue: 'page-2' }, items: [makeDeletedRule()] })
+      )
+    );
+    render(<AlertRulesDeletedView />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('Failed to load more results')).toBeInTheDocument();
+    expect(screen.getByText('Deleted rule')).toBeInTheDocument();
   });
 
   it('shows error state with retry on fetch failure', async () => {

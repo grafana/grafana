@@ -147,6 +147,23 @@ const DEFAULT_PLACEMENT: Placement = { ...ORIGIN, anchor: 'bottom' };
  */
 let pendingFloatDrop: { left: number; top: number } | undefined;
 
+/** Set by each mounted floating container; see `keepFloatingBottomEdge`. Module state for the same reason. */
+const keepBottomEdges = new Map<HTMLElement, () => void>();
+
+/** Told when the remembered placement changes, so the room a remembered height is held to follows the anchor. */
+const placementListeners = new Set<() => void>();
+
+/**
+ * Keeps the floating container's bottom edge where it is from now on, whichever edge it was anchored to. Called as
+ * core resizes its height from the top edge, so that edge follows the user, as the right edge stays put while the
+ * width changes; the next move picks the anchor again.
+ */
+export function keepFloatingBottomEdge(element: HTMLElement | null): void {
+  if (element) {
+    keepBottomEdges.get(element)?.();
+  }
+}
+
 function reportMoved(method: 'drag' | 'reset', anchor: Anchor): void {
   reportInteraction('grafana_extension_sidebar_floating_moved', { method, anchor });
 }
@@ -163,8 +180,9 @@ function reportMoved(method: 'drag' | 'reset', anchor: Anchor): void {
  * with the side or, after snapping to the bottom, `onCollapse`. The
  * arrow keys move it in steps without snapping, docking or collapsing. Left in the top half of the
  * page, it keeps its top edge and grows downward; in the bottom half, it keeps its bottom edge and grows
- * upward. The placement is remembered in local storage, so floating again, or a reload, puts it back; a
- * re-clamp never overwrites it, so it returns once there is room.
+ * upward. Resized from its top edge, it keeps its bottom edge until it is moved again. The placement is remembered
+ * in local storage, so floating again, or a reload, puts it back; a re-clamp never overwrites it, so it returns once
+ * there is room.
  */
 export function useFloatingDrag(
   element: HTMLElement | null,
@@ -208,18 +226,22 @@ export function useFloatingDrag(
     [element, apply]
   );
 
-  const remember = useCallback(() => {
-    if (!element) {
-      return;
-    }
-    const placement = offsetToPlacement(element, offsetRef.current);
-    chosenRef.current = placement;
-    if (placement.anchor === 'bottom' && isOrigin(placement)) {
-      store.delete(storageKey);
-    } else {
-      store.setObject(storageKey, placement);
-    }
-  }, [element, storageKey]);
+  const remember = useCallback(
+    (chosen?: Placement) => {
+      if (!element) {
+        return;
+      }
+      const placement = chosen ?? offsetToPlacement(element, offsetRef.current);
+      chosenRef.current = placement;
+      if (placement.anchor === 'bottom' && isOrigin(placement)) {
+        store.delete(storageKey);
+      } else {
+        store.setObject(storageKey, placement);
+      }
+      placementListeners.forEach((listener) => listener());
+    },
+    [element, storageKey]
+  );
 
   // Floating starts where a drag from the docked sidebar let go, or else where the user left it; docking (the
   // element going away) only clears the transform.
@@ -279,6 +301,15 @@ export function useFloatingDrag(
       remember();
       reportMoved('reset', 'bottom');
     };
+    // A bottom anchor keeps the translation, so the container's own bottom anchoring holds that edge as it resizes.
+    const keepBottom = () => {
+      const { x, y } = offsetRef.current;
+      const chosen = chosenRef.current;
+      if (chosen.anchor !== 'bottom' || chosen.x !== x || chosen.y !== y) {
+        remember({ x, y, anchor: 'bottom' });
+      }
+    };
+    keepBottomEdges.set(element, keepBottom);
 
     const onPointerDown = (event: PointerEvent) => {
       const handle = event.target instanceof Element ? event.target.closest(HANDLE_SELECTOR) : null;
@@ -407,6 +438,9 @@ export function useFloatingDrag(
     element.addEventListener('dblclick', onDoubleClick);
     element.addEventListener('keydown', onKeyDown);
     return () => {
+      if (keepBottomEdges.get(element) === keepBottom) {
+        keepBottomEdges.delete(element);
+      }
       endSnap();
       setPreview(null);
       window.removeEventListener('resize', reclamp);
@@ -468,8 +502,7 @@ export function useDockedDrag(
       return;
     }
     let drag:
-      | { pointerId: number; x: number; y: number; dragging: boolean; preview: EdgeActionPreview | null }
-      | undefined;
+      { pointerId: number; x: number; y: number; dragging: boolean; preview: EdgeActionPreview | null } | undefined;
     let swallowClick = false;
 
     const onPointerDown = (event: PointerEvent) => {
@@ -812,6 +845,59 @@ function clampOffset(element: HTMLElement, current: Offset, next: Offset): Offse
     x: clampAxis(next.x, bounds.left - left, bounds.right - (left + rect.width)),
     y: clampAxis(next.y, bounds.top - top, bounds.bottom - (top + rect.height)),
   };
+}
+
+/**
+ * The most height the floating sidebar `element` can take with its bottom edge where it is: up to the page content's
+ * top, less the gutter the drag keeps, so growing it never covers the top bar.
+ */
+export function getFloatingHeightRoom(element: HTMLElement): number {
+  const { bottom, height } = element.getBoundingClientRect();
+  // Not laid out yet: there is nothing to measure against, so only the window caps it.
+  if (!(height > 0) || !Number.isFinite(bottom)) {
+    return Infinity;
+  }
+  return Math.max(0, Math.floor(bottom - (contentEdges().top + GUTTER)));
+}
+
+/**
+ * The most height the floating sidebar `element` can be given where the user left it, kept current as the window
+ * resizes, so a height remembered in a taller window still fits on the page. `Infinity` without an element.
+ */
+export function useFloatingHeightRoom(
+  element: HTMLElement | null,
+  storageKey: string = FLOATING_OFFSET_LOCAL_STORAGE_KEY
+): number {
+  const [room, setRoom] = useState(Infinity);
+  useLayoutEffect(() => {
+    if (!element) {
+      return;
+    }
+    const update = () => setRoom(getPlacedFloatingHeightRoom(element, storageKey));
+    update();
+    window.addEventListener('resize', update);
+    // A move, or a resize from the top edge that keeps the bottom edge from then on, changes where the room is.
+    placementListeners.add(update);
+    return () => {
+      window.removeEventListener('resize', update);
+      placementListeners.delete(update);
+    };
+  }, [element, storageKey]);
+  return element ? room : Infinity;
+}
+
+/**
+ * Kept at its top edge, the container grows downward, so its room runs from that edge, placed no higher than the
+ * gutter, down to the gutter above the page content's bottom. Read from the stored placement rather than measured,
+ * since the room is first read before the container is placed. Kept at its bottom edge, it is `getFloatingHeightRoom`.
+ */
+function getPlacedFloatingHeightRoom(element: HTMLElement, storageKey: string): number {
+  const placement = readStoredPlacement(storageKey);
+  if (placement.anchor === 'bottom') {
+    return getFloatingHeightRoom(element);
+  }
+  const content = contentEdges();
+  return Math.max(0, Math.floor(content.bottom - GUTTER - (content.top + Math.max(GUTTER, placement.y))));
 }
 
 /**
