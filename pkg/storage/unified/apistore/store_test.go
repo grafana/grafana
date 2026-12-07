@@ -32,6 +32,21 @@ func TestWatchRejectsInvalidListOptions(t *testing.T) {
 			}},
 			want: "field selector spec.foo is not supported for trash requests",
 		},
+		{
+			name: "metadata field selector on trash",
+			options: storage.ListOptions{Predicate: storage.SelectionPredicate{
+				Label: labels.SelectorFromSet(labels.Set{utils.LabelKeyGetTrash: "true"}),
+				Field: fields.OneTermNotEqualSelector("metadata.name", "test"),
+			}},
+			want: "watch is not supported for trash requests",
+		},
+		{
+			name: "trash without a field selector",
+			options: storage.ListOptions{Predicate: storage.SelectionPredicate{
+				Label: labels.SelectorFromSet(labels.Set{utils.LabelKeyGetTrash: "true"}),
+			}},
+			want: "watch is not supported for trash requests",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := testStorage(t, resourceclient.NewMockResourceClient(t))

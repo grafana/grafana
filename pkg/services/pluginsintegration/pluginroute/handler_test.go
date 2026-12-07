@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -479,22 +480,32 @@ func TestHandlerTrashListFieldSelectors(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
 	}
 
-	t.Run("watch rejects a custom field selector", func(t *testing.T) {
+	t.Run("watch rejects trash requests", func(t *testing.T) {
 		server := httptest.NewServer(handler)
 		t.Cleanup(server.Close)
 		client := server.Client()
 		client.Timeout = 5 * time.Second
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
-			server.URL+root+"?"+trash+"&watch=true&fieldSelector="+url.QueryEscape("spec.testField=other"), nil)
-		require.NoError(t, err)
-		res, err := client.Do(req)
-		require.NoError(t, err)
-		t.Cleanup(func() { _ = res.Body.Close() })
-		require.Equal(t, http.StatusBadRequest, res.StatusCode)
+		for _, tc := range []struct {
+			selector string
+			want     string
+		}{
+			{"spec.testField=other", "field selector spec.testField is not supported for trash requests"},
+			{"metadata.name!=example", "watch is not supported for trash requests"},
+		} {
+			t.Run(tc.selector, func(t *testing.T) {
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
+					server.URL+root+"?"+trash+"&watch=true&fieldSelector="+url.QueryEscape(tc.selector), nil)
+				require.NoError(t, err)
+				res, err := client.Do(req)
+				require.NoError(t, err)
+				t.Cleanup(func() { _ = res.Body.Close() })
+				require.Equal(t, http.StatusBadRequest, res.StatusCode)
 
-		var status metav1.Status
-		require.NoError(t, json.NewDecoder(res.Body).Decode(&status))
-		require.Contains(t, status.Message, "field selector spec.testField is not supported for trash requests")
+				var status metav1.Status
+				require.NoError(t, json.NewDecoder(res.Body).Decode(&status))
+				require.Contains(t, status.Message, tc.want)
+			})
+		}
 	})
 
 	for _, tc := range []struct {
@@ -535,6 +546,10 @@ func (c *resourceClient) Read(_ context.Context, req *resourcepb.ReadRequest, _ 
 
 func (c *resourceClient) List(_ context.Context, _ *resourcepb.ListRequest, _ ...grpc.CallOption) (*resourcepb.ListResponse, error) {
 	return c.list, nil
+}
+
+func (c *resourceClient) Watch(context.Context, *resourcepb.WatchRequest, ...grpc.CallOption) (resourcepb.ResourceStore_WatchClient, error) {
+	return nil, io.EOF
 }
 
 func TestHandlerAdmission(t *testing.T) {
