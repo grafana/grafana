@@ -2,7 +2,6 @@ package folder
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -82,7 +81,7 @@ func TestIntegrationPendingDeletionResource(t *testing.T) {
 	}
 	client, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
 	require.NoError(t, err)
-	_, err = client.Resource(schema.GroupVersionResource{Group: folders.GROUP, Version: "v1alpha1", Resource: "pendingfolderdeletions"}).Namespace("default").List(context.Background(), metav1.ListOptions{})
+	_, err = client.Resource(schema.GroupVersionResource{Group: folders.GROUP, Version: "v1alpha1", Resource: "pendingfolderdeletions"}).Namespace("default").List(t.Context(), metav1.ListOptions{})
 	require.True(t, apierrors.IsForbidden(err), "admin user must not access internal intents: %v", err)
 	apis.VerifyOpenAPISnapshots(t, "../openapi_snapshots", schema.GroupVersion{Group: folders.GROUP, Version: "v1alpha1"}, helper)
 }
@@ -239,11 +238,13 @@ func TestIntegrationFolderStatusSubresource(t *testing.T) {
 		APIServerStorageType: "unified",
 		// The finalizer is server-owned, so it can only get onto a folder through a flag-on create.
 		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
+		// These tests inspect the finalizer, which the in-process controller would release.
+		DisableControllers: true,
 	})
 
 	for _, version := range []string{"v1", "v1beta1"} {
 		t.Run(version, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			gvr := schema.GroupVersionResource{Group: folders.GROUP, Version: version, Resource: folders.RESOURCE}
 			admin := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 			viewer := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Viewer, GVR: gvr})
@@ -369,7 +370,7 @@ func TestIntegrationFolderCascadeDeleteFinalizer(t *testing.T) {
 		t.Skip("test only on sqlite for now")
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("flag off strips a client-sent finalizer", func(t *testing.T) {
 		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
@@ -395,6 +396,7 @@ func TestIntegrationFolderCascadeDeleteFinalizer(t *testing.T) {
 			DisableAnonymous:     true,
 			APIServerStorageType: "unified",
 			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
+			DisableControllers:   true,
 		})
 		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 		expected := []string{folders.CascadeDeleteFinalizer}
@@ -542,6 +544,7 @@ func TestIntegrationFolderCascadeDeleteFinalizer(t *testing.T) {
 			DisableAnonymous:     true,
 			APIServerStorageType: "unified",
 			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, featuremgmt.FlagKubernetesAuthzResourcePermissionApis},
+			DisableControllers:   true,
 		})
 		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 
@@ -632,7 +635,7 @@ func TestIntegrationFolderDeletionBlockedByAlertRules(t *testing.T) {
 		_ = api.PostRulesGroup(t, folderUID, &group, false)
 
 		// Attempt to delete the folder via K8s API. This should be blocked by alert rules.
-		err := client.Resource.Delete(context.Background(), folderUID, metav1.DeleteOptions{})
+		err := client.Resource.Delete(t.Context(), folderUID, metav1.DeleteOptions{})
 		require.Error(t, err, "expected folder deletion to be blocked when alert rules exist")
 
 		// Delete the rule group from ruler.
@@ -640,7 +643,7 @@ func TestIntegrationFolderDeletionBlockedByAlertRules(t *testing.T) {
 		require.Equalf(t, http.StatusAccepted, status, body)
 
 		// Now we should be able to delete the folder.
-		err = client.Resource.Delete(context.Background(), folderUID, metav1.DeleteOptions{})
+		err = client.Resource.Delete(t.Context(), folderUID, metav1.DeleteOptions{})
 		require.NoError(t, err)
 	})
 }
@@ -691,7 +694,7 @@ func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper
 			"status": {}}`
 
 		// Get should return the same result
-		found, err := client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+		found, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 		require.NoError(t, err)
 		require.JSONEq(t, expectedResult, client.SanitizeJSON(found))
 	})
@@ -708,7 +711,7 @@ func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper
 		})
 
 		// Create the folder "test"
-		first, err := client.Resource.Create(context.Background(),
+		first, err := client.Resource.Create(t.Context(),
 			helper.LoadYAMLOrJSONFile("testdata/folder-test-create.yaml"),
 			metav1.CreateOptions{},
 		)
@@ -718,7 +721,7 @@ func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper
 
 		// Create (with name generation) two folders
 		for range 2 {
-			out, err := client.Resource.Create(context.Background(),
+			out, err := client.Resource.Create(t.Context(),
 				helper.LoadYAMLOrJSONFile("testdata/folder-generate.yaml"),
 				metav1.CreateOptions{},
 			)
@@ -726,12 +729,12 @@ func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper
 			uids = append(uids, out.GetName())
 
 			// Update with same body will keep the same RV
-			again, err := client.Resource.Update(context.Background(), out, metav1.UpdateOptions{})
+			again, err := client.Resource.Update(t.Context(), out, metav1.UpdateOptions{})
 			require.NoError(t, err)
 			require.Equal(t, out.GetResourceVersion(), again.GetResourceVersion())
 
 			// Viewer should not be able to edit the same folder
-			_, err = clientViewer.Resource.Update(context.Background(), out, metav1.UpdateOptions{})
+			_, err = clientViewer.Resource.Update(t.Context(), out, metav1.UpdateOptions{})
 			require.Error(t, err)
 			require.True(t, apierrors.IsForbidden(err))
 		}
@@ -743,7 +746,7 @@ func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper
 		}
 
 		// PUT :: Update the title
-		updated, err := client.Resource.Update(context.Background(),
+		updated, err := client.Resource.Update(t.Context(),
 			helper.LoadYAMLOrJSONFile("testdata/folder-test-replace.yaml"),
 			metav1.UpdateOptions{},
 		)
@@ -763,7 +766,7 @@ func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper
 		// require.Less(t, first.GetResourceVersion(), updated.GetResourceVersion())
 
 		// ensure that we get 4 items when listing via k8s
-		l, err := client.Resource.List(context.Background(), metav1.ListOptions{})
+		l, err := client.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 		folders, err := meta.ExtractList(l)
 		require.NoError(t, err)
@@ -771,7 +774,7 @@ func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper
 		require.Equal(t, len(folders), 4)
 
 		// delete test
-		errDelete := client.Resource.Delete(context.Background(), first.GetName(), metav1.DeleteOptions{})
+		errDelete := client.Resource.Delete(t.Context(), first.GetName(), metav1.DeleteOptions{})
 		require.NoError(t, errDelete)
 	})
 	return helper
@@ -787,7 +790,7 @@ func getFromBothAPIs(t *testing.T,
 ) *unstructured.Unstructured {
 	t.Helper()
 
-	found, err := client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+	found, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 	require.NoError(t, err)
 	require.Equal(t, uid, found.GetName())
 
@@ -959,10 +962,10 @@ func doCreateCircularReferenceFolderTest(t *testing.T, helper *apis.K8sTestHelpe
 
 	// Move parent under its own child via the k8s api (legacy /api/folders
 	// move uses a separate PATCH endpoint; this exercises validateOnUpdate).
-	got, err := client.Resource.Get(context.Background(), "circ-parent", metav1.GetOptions{})
+	got, err := client.Resource.Get(t.Context(), "circ-parent", metav1.GetOptions{})
 	require.NoError(t, err)
 	got.SetAnnotations(map[string]string{utils.AnnoKeyFolder: "circ-child"})
-	_, err = client.Resource.Update(context.Background(), got, metav1.UpdateOptions{})
+	_, err = client.Resource.Update(t.Context(), got, metav1.UpdateOptions{})
 	require.Error(t, err)
 	require.Truef(t, apierrors.IsBadRequest(err),
 		"expected 400 BadRequest from circular move; got: %v (%T)", err, err)
@@ -1009,7 +1012,7 @@ func checkListRequest(t *testing.T, limit int64, client *apis.K8sResourceClient)
 	fetchItemsPerCall := make([]int, 0, 3)
 	continueToken := ""
 	for {
-		res, err := client.Resource.List(context.Background(), metav1.ListOptions{
+		res, err := client.Resource.List(t.Context(), metav1.ListOptions{
 			Limit:    limit,
 			Continue: continueToken,
 		})
@@ -1319,7 +1322,7 @@ func TestIntegrationFolderCreatePermissionsK8S(t *testing.T) {
 				})
 			}
 
-			_, err := client.Resource.Create(context.Background(), obj, metav1.CreateOptions{})
+			_, err := client.Resource.Create(t.Context(), obj, metav1.CreateOptions{})
 			if tc.expectedCode == http.StatusCreated {
 				require.NoError(t, err)
 			} else {
@@ -1935,11 +1938,11 @@ func TestIntegrationFolderDeletionBlockedByLibraryElements(t *testing.T) {
 	require.Equal(t, http.StatusOK, libCreate.Response.StatusCode)
 
 	// Attempt to delete the folder via K8s API. This should be blocked (ErrFolderNotEmpty)
-	err := client.Resource.Delete(context.Background(), folderUID, metav1.DeleteOptions{})
+	err := client.Resource.Delete(t.Context(), folderUID, metav1.DeleteOptions{})
 	require.Error(t, err, "expected folder deletion to be blocked when library panels exist")
 
 	// Verify the folder still exists
-	_, getErr := client.Resource.Get(context.Background(), folderUID, metav1.GetOptions{})
+	_, getErr := client.Resource.Get(t.Context(), folderUID, metav1.GetOptions{})
 	require.NoError(t, getErr, "folder should still exist after failed deletion")
 }
 
@@ -2014,13 +2017,13 @@ func TestIntegrationRootFolderDeletionBlockedByLibraryElementsInSubfolder(t *tes
 	require.Equal(t, http.StatusOK, libCreate.Response.StatusCode)
 
 	// Attempt to delete the parent folder; should be blocked because child folder contains a library panel
-	err := client.Resource.Delete(context.Background(), parentUID, metav1.DeleteOptions{})
+	err := client.Resource.Delete(t.Context(), parentUID, metav1.DeleteOptions{})
 	require.Error(t, err, "expected parent folder deletion to be blocked when child contains library panels")
 
 	// Verify both folders still exist
-	_, getParentErr := client.Resource.Get(context.Background(), parentUID, metav1.GetOptions{})
+	_, getParentErr := client.Resource.Get(t.Context(), parentUID, metav1.GetOptions{})
 	require.NoError(t, getParentErr, "parent folder should still exist after failed deletion")
-	_, getChildErr := client.Resource.Get(context.Background(), childUID, metav1.GetOptions{})
+	_, getChildErr := client.Resource.Get(t.Context(), childUID, metav1.GetOptions{})
 	require.NoError(t, getChildErr, "child folder should still exist after failed deletion")
 }
 
@@ -2077,9 +2080,9 @@ func TestIntegrationFolderDeletionBlockedByConnectedLibraryPanels(t *testing.T) 
 	require.Equal(t, http.StatusForbidden, parentDelete.Response.StatusCode)
 
 	// Verify both folders still exist
-	_, getParentErr := client.Resource.Get(context.Background(), parentUID, metav1.GetOptions{})
+	_, getParentErr := client.Resource.Get(t.Context(), parentUID, metav1.GetOptions{})
 	require.NoError(t, getParentErr, "parent folder should still exist after failed deletion")
-	_, getChildErr := client.Resource.Get(context.Background(), childUID, metav1.GetOptions{})
+	_, getChildErr := client.Resource.Get(t.Context(), childUID, metav1.GetOptions{})
 	require.NoError(t, getChildErr, "child folder should still exist after failed deletion")
 
 	// Verify library panels still exist
@@ -2133,9 +2136,9 @@ func TestIntegrationFolderDeletionWithDanglingLibraryPanels(t *testing.T) {
 		Path:   "/api/folders/" + parentUID,
 	}, &folder.Folder{})
 	require.Equal(t, http.StatusOK, parentDelete.Response.StatusCode, parentDelete.Body)
-	_, getParentErr := client.Resource.Get(context.Background(), parentUID, metav1.GetOptions{})
+	_, getParentErr := client.Resource.Get(t.Context(), parentUID, metav1.GetOptions{})
 	require.Error(t, getParentErr, "parent folder should not exist after deletion")
-	_, getChildErr := client.Resource.Get(context.Background(), childUID, metav1.GetOptions{})
+	_, getChildErr := client.Resource.Get(t.Context(), childUID, metav1.GetOptions{})
 	require.Error(t, getChildErr, "child folder should not exist after deletion")
 
 	// Verify dangling library panels were cleaned up
@@ -2345,7 +2348,7 @@ func TestIntegrationMoveNestedFolderToRootK8S(t *testing.T) {
 	require.Equal(t, "", get.Result.ParentUID)
 
 	// Check that we can get the same folder using metadata.name selector
-	results, err := client.Resource.List(context.Background(), metav1.ListOptions{
+	results, err := client.Resource.List(t.Context(), metav1.ListOptions{
 		FieldSelector: "metadata.name=" + get.Result.UID,
 	})
 	require.NoError(t, err)
@@ -2413,7 +2416,7 @@ func TestIntegrationDeleteNestedFoldersPostorder(t *testing.T) {
 
 	// Verify the structure before deletion
 	verifyFolderExists := func(uid string, shouldExist bool) {
-		_, err := client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+		_, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 		if shouldExist {
 			require.NoError(t, err, "folder %s should exist", uid)
 		} else {
@@ -2509,7 +2512,7 @@ func TestIntegrationDeleteFolderWithProvisionedDashboards(t *testing.T) {
 		}
 	}, 10*time.Second, 25*time.Millisecond)
 
-	_, err := client.Resource.Get(context.Background(), folderUID, metav1.GetOptions{})
+	_, err := client.Resource.Get(t.Context(), folderUID, metav1.GetOptions{})
 	require.NoError(t, err, "folder %s should exist", folderUID)
 	// Verify dashboards exist
 	verifyDashboardExists := func(shouldExist bool) {
@@ -2539,14 +2542,14 @@ func TestIntegrationDeleteFolderWithProvisionedDashboards(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, parentDeleteNoForce.Response.StatusCode, "deletion should fail without forceDeleteRules")
 		require.Contains(t, string(parentDeleteNoForce.Body), dashboards.ErrDashboardCannotDeleteProvisionedDashboard.Reason, "error message should indicate provisioned dashboards cannot be deleted")
 		// Verify folders still exist
-		_, err := client.Resource.Get(context.Background(), folderUID, metav1.GetOptions{})
+		_, err := client.Resource.Get(t.Context(), folderUID, metav1.GetOptions{})
 		require.NoError(t, err, "parent folder %s should still exist", folderUID)
 		// Verify dashboard still exist
 		verifyDashboardExists(true)
 	})
 
 	t.Run("Deletion should succeed when forceDeleteRules=true and delete provisioned dashboards", func(t *testing.T) {
-		_, err = client.Resource.Get(context.Background(), folderUID, metav1.GetOptions{})
+		_, err = client.Resource.Get(t.Context(), folderUID, metav1.GetOptions{})
 		require.NoError(t, err, "parent folder %s should still exist", folderUID)
 		// Delete the parent folder with forceDeleteRules=true
 		parentDelete := apis.DoRequest(helper, apis.RequestParams{
@@ -2558,7 +2561,7 @@ func TestIntegrationDeleteFolderWithProvisionedDashboards(t *testing.T) {
 		require.Equal(t, http.StatusOK, parentDelete.Response.StatusCode, "deletion should succeed with forceDeleteRules")
 
 		// Verify folders was deleted
-		_, err := client.Resource.Get(context.Background(), folderUID, metav1.GetOptions{})
+		_, err := client.Resource.Get(t.Context(), folderUID, metav1.GetOptions{})
 		require.Error(t, err, "parent folder %s should not exist", folderUID)
 		// Verify provisioned dashboard is deleted
 		verifyDashboardExists(false)
@@ -2634,7 +2637,7 @@ func TestIntegrationFolderSearchWithOwner(t *testing.T) {
 		},
 	}
 	folder.SetName("folderA")
-	out, err := client.Resource.Create(context.Background(), folder, metav1.CreateOptions{})
+	out, err := client.Resource.Create(t.Context(), folder, metav1.CreateOptions{})
 	require.NoError(t, err)
 	require.Equal(t, folder.GetName(), out.GetName())
 
@@ -2658,17 +2661,17 @@ func TestIntegrationFolderSearchWithOwner(t *testing.T) {
 		Name:       "testing",
 		UID:        "123457", // required by k8s
 	}})
-	out, err = client.Resource.Create(context.Background(), folder, metav1.CreateOptions{})
+	out, err = client.Resource.Create(t.Context(), folder, metav1.CreateOptions{})
 	require.NoError(t, err)
 	require.Equal(t, folder.GetName(), out.GetName())
 
 	// Get everything
-	results, err := client.Resource.List(context.Background(), metav1.ListOptions{})
+	results, err := client.Resource.List(t.Context(), metav1.ListOptions{})
 	require.NoError(t, err)
 	require.Equal(t, []string{"folderA", "folderB"}, getNames(results.Items))
 
 	// Verify folderB has owner references set
-	folderB, err := client.Resource.Get(context.Background(), "folderB", metav1.GetOptions{})
+	folderB, err := client.Resource.Get(t.Context(), "folderB", metav1.GetOptions{})
 	require.NoError(t, err)
 	owners := folderB.GetOwnerReferences()
 	require.Len(t, owners, 2, "folderB should have 2 owner references")
@@ -2722,7 +2725,7 @@ func callSearch(t *testing.T, user apis.User, params string) *v0alpha1.SearchRes
 			req = req.Param(parts[0], parts[1])
 		}
 	}
-	res := req.Do(context.Background()).StatusCode(&statusCode)
+	res := req.Do(t.Context()).StatusCode(&statusCode)
 	require.NoError(t, res.Error())
 	require.Equal(t, http.StatusOK, statusCode)
 	var sr v0alpha1.SearchResults
@@ -2759,19 +2762,19 @@ func TestIntegrationFolderDryRun(t *testing.T) {
 		},
 	}
 	folderObj.SetGenerateName("dryrun-test-")
-	created, err := client.Resource.Create(context.Background(), folderObj, metav1.CreateOptions{})
+	created, err := client.Resource.Create(t.Context(), folderObj, metav1.CreateOptions{})
 	require.NoError(t, err)
 	createdName := created.GetName()
 	require.NotEmpty(t, createdName)
 
 	t.Run("delete with dry-run should not actually delete", func(t *testing.T) {
-		err := client.Resource.Delete(context.Background(), createdName, metav1.DeleteOptions{
+		err := client.Resource.Delete(t.Context(), createdName, metav1.DeleteOptions{
 			DryRun: []string{metav1.DryRunAll},
 		})
 		require.NoError(t, err)
 
 		// Folder should still exist
-		got, err := client.Resource.Get(context.Background(), createdName, metav1.GetOptions{})
+		got, err := client.Resource.Get(t.Context(), createdName, metav1.GetOptions{})
 		require.NoError(t, err, "folder should still exist after dry-run delete")
 		require.Equal(t, createdName, got.GetName())
 	})
@@ -2785,19 +2788,19 @@ func TestIntegrationFolderDryRun(t *testing.T) {
 			},
 		}
 		dryRunFolder.SetName("dryrun-create-test")
-		_, err := client.Resource.Create(context.Background(), dryRunFolder, metav1.CreateOptions{
+		_, err := client.Resource.Create(t.Context(), dryRunFolder, metav1.CreateOptions{
 			DryRun: []string{metav1.DryRunAll},
 		})
 		require.NoError(t, err)
 
 		// Folder should NOT exist
-		_, err = client.Resource.Get(context.Background(), "dryrun-create-test", metav1.GetOptions{})
+		_, err = client.Resource.Get(t.Context(), "dryrun-create-test", metav1.GetOptions{})
 		require.Error(t, err, "folder should not exist after dry-run create")
 	})
 
 	t.Run("update with dry-run should not actually update", func(t *testing.T) {
 		// Get the current folder
-		current, err := client.Resource.Get(context.Background(), createdName, metav1.GetOptions{})
+		current, err := client.Resource.Get(t.Context(), createdName, metav1.GetOptions{})
 		require.NoError(t, err)
 
 		// Modify the title
@@ -2806,20 +2809,20 @@ func TestIntegrationFolderDryRun(t *testing.T) {
 		spec["title"] = "DryRun Updated Title"
 		current.Object["spec"] = spec
 
-		_, err = client.Resource.Update(context.Background(), current, metav1.UpdateOptions{
+		_, err = client.Resource.Update(t.Context(), current, metav1.UpdateOptions{
 			DryRun: []string{metav1.DryRunAll},
 		})
 		require.NoError(t, err)
 
 		// Title should be unchanged
-		got, err := client.Resource.Get(context.Background(), createdName, metav1.GetOptions{})
+		got, err := client.Resource.Get(t.Context(), createdName, metav1.GetOptions{})
 		require.NoError(t, err)
 		gotSpec := got.Object["spec"].(map[string]any)
 		require.Equal(t, originalTitle, gotSpec["title"], "title should not change after dry-run update")
 	})
 
 	// Clean up
-	err = client.Resource.Delete(context.Background(), createdName, metav1.DeleteOptions{})
+	err = client.Resource.Delete(t.Context(), createdName, metav1.DeleteOptions{})
 	require.NoError(t, err)
 }
 
@@ -2901,7 +2904,7 @@ func TestIntegrationFolderValidationReturns400(t *testing.T) {
 		{
 			name: "create inside k6 folder",
 			setup: func(t *testing.T) string {
-				out, err := client.Resource.Create(context.Background(),
+				out, err := client.Resource.Create(t.Context(),
 					makeFolder(accesscontrol.K6FolderUID, "k6", ""), metav1.CreateOptions{})
 				require.NoError(t, err, "creating the k6 folder itself should succeed")
 				return out.GetName()
@@ -2917,7 +2920,7 @@ func TestIntegrationFolderValidationReturns400(t *testing.T) {
 			setup: func(t *testing.T) string {
 				parentUID := ""
 				for i := 1; i <= 5; i++ {
-					out, err := client.Resource.Create(context.Background(),
+					out, err := client.Resource.Create(t.Context(),
 						makeFolder(fmt.Sprintf("max-depth-%d", i), fmt.Sprintf("Max depth %d", i), parentUID),
 						metav1.CreateOptions{})
 					require.NoErrorf(t, err, "creating folder at depth %d should succeed", i)
@@ -2939,7 +2942,7 @@ func TestIntegrationFolderValidationReturns400(t *testing.T) {
 			if tc.setup != nil {
 				parentUID = tc.setup(t)
 			}
-			_, err := client.Resource.Create(context.Background(), tc.folder(parentUID), metav1.CreateOptions{})
+			_, err := client.Resource.Create(t.Context(), tc.folder(parentUID), metav1.CreateOptions{})
 			require.Error(t, err)
 			require.Falsef(t, apierrors.IsInternalError(err),
 				"apiserver surfaced as HTTP 500 (regression of alert #1782995): %v", err)
@@ -2987,13 +2990,13 @@ func TestIntegrationFolderValidationReturns400(t *testing.T) {
 
 	for _, uc := range updateCases {
 		t.Run("update: "+uc.name, func(t *testing.T) {
-			created, err := client.Resource.Create(context.Background(),
+			created, err := client.Resource.Create(t.Context(),
 				makeFolder(uc.uid, "Update Source", ""), metav1.CreateOptions{})
 			require.NoError(t, err)
 
 			uc.mutate(created)
 
-			_, err = client.Resource.Update(context.Background(), created, metav1.UpdateOptions{})
+			_, err = client.Resource.Update(t.Context(), created, metav1.UpdateOptions{})
 			require.Error(t, err)
 			require.Falsef(t, apierrors.IsInternalError(err),
 				"validateOnUpdate surfaced as HTTP 500: %v", err)
@@ -3010,11 +3013,11 @@ func TestIntegrationFolderValidationReturns400(t *testing.T) {
 	}
 
 	t.Run("nested title General is allowed but cannot be moved to root", func(t *testing.T) {
-		parent, err := client.Resource.Create(context.Background(),
+		parent, err := client.Resource.Create(t.Context(),
 			makeFolder("nested-general-parent", "Nested General Parent", ""), metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		nested, err := client.Resource.Create(context.Background(),
+		nested, err := client.Resource.Create(t.Context(),
 			makeFolder("nested-general", "General", parent.GetName()), metav1.CreateOptions{})
 		require.NoError(t, err, "a nested folder may be titled General")
 
@@ -3022,7 +3025,7 @@ func TestIntegrationFolderValidationReturns400(t *testing.T) {
 		delete(annotations, utils.AnnoKeyFolder)
 		nested.SetAnnotations(annotations)
 
-		_, err = client.Resource.Update(context.Background(), nested, metav1.UpdateOptions{})
+		_, err = client.Resource.Update(t.Context(), nested, metav1.UpdateOptions{})
 		require.Error(t, err)
 		require.Truef(t, apierrors.IsBadRequest(err),
 			"expected HTTP 400 BadRequest; got: %v (%T)", err, err)
@@ -3067,15 +3070,15 @@ func TestIntegrationK6SubfolderCreateByServiceAccount(t *testing.T) {
 		GVR:                 gvr,
 	})
 
-	_, err := saClient.Resource.Create(context.Background(),
+	_, err := saClient.Resource.Create(t.Context(),
 		makeFolder(accesscontrol.K6FolderUID, "k6", ""), metav1.CreateOptions{})
 	require.NoError(t, err)
 
-	child, err := saClient.Resource.Create(context.Background(),
+	child, err := saClient.Resource.Create(t.Context(),
 		makeFolder("k6-sa-child", "k6 child", accesscontrol.K6FolderUID), metav1.CreateOptions{})
 	require.NoError(t, err, "a service account must be able to create folders inside the k6 tree")
 
-	_, err = saClient.Resource.Create(context.Background(),
+	_, err = saClient.Resource.Create(t.Context(),
 		makeFolder("k6-sa-grandchild", "k6 grandchild", child.GetName()), metav1.CreateOptions{})
 	require.NoError(t, err, "a service account must be able to create folders deeper in the k6 tree")
 }
@@ -3146,7 +3149,7 @@ func TestDeleteFolderWithParallelDashboardDeletes(t *testing.T) {
 	permissionCount := func(t *testing.T, uid string) int64 {
 		t.Helper()
 		var count int64
-		err := helper.GetEnv().SQLStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err := helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 			var err error
 			count, err = sess.Table("permission").Where("scope = ?", dashboards.ScopeDashboardsProvider.GetResourceScopeUID(uid)).Count()
 			return err

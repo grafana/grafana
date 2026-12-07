@@ -952,6 +952,9 @@
       },
       "delivered-to": "Dikirimkan ke",
       "delivery-duration": "Pengiriman terakhir membutuhkan waktu <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Anda belum memiliki titik kontak"
       },
@@ -978,10 +981,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "Cari berdasarkan nama atau jenis",
       "placeholder-search": "Cari"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "Titik Kontak",
-      "label-notification-templates": "Templat Pemberitahuan"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "tambah titik kontak",
@@ -1490,6 +1489,62 @@
         "view-instances": ""
       },
       "interval": "Dievaluasi setiap {{interval}}",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_other": "",
+        "converted_other": "",
+        "folder-group-count_other": "",
+        "recording-count_other": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "Rekaman",
         "to": "ke"
@@ -2484,6 +2539,7 @@
       "alert-rules": "Aturan peringatan",
       "alerts": "Peringatan",
       "contact-points": "Titik kontak",
+      "legacy-groups": "",
       "notification-policies": "Kebijakan notifikasi",
       "recently-deleted": "Baru dihapus",
       "recording-rules": "",
@@ -2604,10 +2660,6 @@
       "title-error-loading-alertmanager-config": "Kesalahan saat memuat konfigurasi Alertmanager",
       "title-notification-policies-have-changed": "Kebijakan pemberitahuan telah berubah"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Kebijakan Pemberitahuan",
-      "label-time-intervals": "Interval waktu"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "Lihat pohon kebijakan notifikasi"
     },
@@ -2653,10 +2705,6 @@
       },
       "text-loading-notification-templates": "Memuat templat pemberitahuan",
       "title-failed-to-fetch-notification-templates": "Gagal mengambil templat pemberitahuan"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "Templat notifikasi baru",
-      "create-notification-templates-customize-notifications": "Buat templat pemberitahuan untuk menyesuaikan pemberitahuan Anda."
     },
     "notifications-list": {
       "error-fetching": "Terjadi kendala saat mengambil notifikasi",
@@ -3002,20 +3050,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -3166,6 +3205,7 @@
         },
         "group-name": "Nama grup evaluasi",
         "group-text": "Semua aturan dalam grup yang dipilih dievaluasi setiap {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Interval evaluasi",
         "new-group": "Grup evaluasi baru",
         "pause": {
@@ -3173,8 +3213,7 @@
           "recording": "Aktifkan untuk menjeda evaluasi untuk aturan pencatatan ini."
         },
         "select-folder-first-tooltip": "Pilih folder terlebih dahulu",
-        "ungroup-warning": "Tindakan ini tidak dapat dibatalkan. Setelah Anda menyimpan, Anda tidak akan dapat menambahkannya kembali ke grup.",
-        "ungroup-warning-title": "Ini akan menghapus aturan peringatan dari grupnya"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3269,6 +3308,8 @@
         "action": "Lihat aturan di Prometheus Alerting",
         "body": "Aturan peringatan dan perekamannya tidak lagi ditampilkan di sini.",
         "inline-action": "Lihat",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}} sumber data dikelola oleh plugin Prometheus Alerting",
         "title_other": "{{count}} sumber data dikelola oleh plugin Prometheus Alerting"
       },
@@ -3315,6 +3356,10 @@
       "recording-rules": "Aturan perekaman",
       "return-button": {
         "title": "Aturan peringatan"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "Gunakan pengalaman baru",
@@ -4386,6 +4431,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "Lewati ke konten utama",
     "st-loading": {
       "background-tooltip": "Menyiapkan {{itemName}}",
@@ -4926,6 +4982,10 @@
       "create-label": "Buat",
       "name-label": "Nama folder"
     },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
+    },
     "new-provisioned-folder-form": {
       "button-create": "Buat",
       "button-creating": "Membuat...",
@@ -4997,6 +5057,13 @@
       "all-failed_other": "Gagal memulihkan {{count}} dasbor.",
       "failed-count_other": "{{count}} dasbor gagal",
       "success-count_other": "{{count}} dasbor berhasil dipulihkan"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_other": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Dibagikan kepada saya",
     "starred-folders": "Folder yang dibintangi",
@@ -11613,14 +11680,12 @@
       "remove-button": "Hapus {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Semua seri dipilih",
       "clear-filters": "Hapus semua",
       "color-picker": "Edit warna untuk {{seriesName}}",
       "faceted-by-labels": "Berdasarkan label",
       "faceted-by-name": "Berdasarkan nama",
       "faceted-deselect-all": "Batalkan pilihan semua",
       "faceted-select-all": "Pilih semua",
-      "only-this-series-selected": "Hanya {{label}} dipilih",
       "pin-filter": "Sematkan ke bilah sisi",
       "right-axis-indicator": "(sumbu y kanan)",
       "series-visibility": "Visibilitas seri",
@@ -12663,6 +12728,8 @@
       "has-error": "Memiliki kesalahan",
       "has-error-fields": "Memiliki bidang kesalahan",
       "has-stacktrace": "Memiliki jejak stack (stack trace)",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Diambil sampelnya",
       "show-less": "tampilkan lebih sedikit",
       "show-more": "tampilkan lebih banyak",
@@ -13630,12 +13697,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -13949,6 +14010,8 @@
       "error-conflict": "Notebook ini berubah saat Anda menambahkan isinya. Coba lagi untuk menambahkan panel ke versi terbaru.",
       "error-generic": "Gagal menambahkan panel ke notebook",
       "error-open-conflict": "Notebook ini berubah sejak dibuka. Muat ulang dan coba lagi.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Gagal memuat notebook",
       "list-error-body": "Terjadi kesalahan saat memuat notebook Anda. Coba lagi, atau buat yang baru.",
       "list-label": "Notebook",
@@ -13989,7 +14052,8 @@
       "conflict-confirm": "Simpan dan timpa",
       "conflict-text": "Ingin tetap menyimpan buku catatan ini?",
       "conflict-title": "Orang lain telah memperbarui notebook ini",
-      "error-conflict": "Orang lain telah menyimpan notebook ini lebih dulu."
+      "error-conflict": "Orang lain telah menyimpan notebook ini lebih dulu.",
+      "error-title": ""
     },
     "delete": {
       "body": "Yakin ingin menghapus '{{title}}'?",
@@ -14141,6 +14205,13 @@
       "swatch-placeholder-aria-label": "Pilih warna, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Seri warna berdasarkan",
       "reverse-label": ""
     },
@@ -14429,7 +14500,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Item daftar putar, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Beberapa item ditemukan: {{items}}",
       "no-dashboards-found": "Tidak ada dasbor yang ditemukan",
       "not-found": "Tidak ditemukan: {{items}}"
@@ -14465,6 +14540,7 @@
       "add-title-label": "Tambahkan dengan judul",
       "cancel": "Batalkan",
       "heading": "Tambahkan dasbor",
+      "interval-invalid": "",
       "interval-label": "Interval",
       "interval-placeholder": "5m",
       "interval-required": "Interval wajib diisi",
@@ -15372,6 +15448,7 @@
       "actions": "",
       "classic-file-provisioning": "Dikelola oleh: Penyediaan file",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Dikelola oleh: Kubectl",
       "manage-repository": "Kelola repositori",
       "plugin": "Dikelola oleh: Plugin {{id}}",
@@ -15395,9 +15472,16 @@
     },
     "migrate": {
       "all-resources": "Semua sumber daya",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana membuat cabang ini dan mengajukan pull request untuk Anda. Edit nama untuk menggunakan cabang lain.",
       "branch-label": "Cabang target",
       "branch-must-differ": "Pilih cabang selain cabang yang dikonfigurasi ({{branch}})",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "Batalkan",
       "drawer-description": "Semua sumber daya yang belum dikelola oleh Git akan dimigrasikan ke repositori yang dipilih. Ini adalah operasi satu kali.",
       "drawer-title": "Bermigrasi ke GitOps",
@@ -15425,6 +15509,7 @@
       "migrate-button-selected": "Migrasikan yang dipilih",
       "migrate-everything": "Migrasikan semuanya",
       "n-of-m-managed": "{{managed}} dari {{total}} yang dikelola",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} tidak ditampilkan di bawah ini, jadi daftar ini tidak lengkap. Memilih semua di sini hanya akan memigrasikan sumber daya yang terdaftar; gunakan Migrasikan semuanya untuk menyertakan semua sumber daya yang tidak dikelola, atau muat ulang untuk menampilkan daftar lengkap.",
       "partial-error-title": "Beberapa jenis sumber daya tidak dapat dimuat",
       "repo-description": "Repositori tujuan migrasi sumber daya Anda.",
@@ -15445,7 +15530,7 @@
       "resources-to-migrate-empty": "Tidak ada folder atau sumber daya yang cocok dengan pencarian saat ini.",
       "resources-to-migrate-heading": "Sumber daya untuk dimigrasikan",
       "resources-to-migrate-search": "Cari folder dan sumber daya",
-      "resources-to-migrate-subtitle": "Pilih seluruh folder, atau sumber daya secara satu per satu di dalamnya. Memilih folder juga akan memilih semua yang ada di subfoldernya.",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "Simpan sumber daya yang dimigrasikan pada instans ini selagi pull request terbuka, sehingga sumber daya tersebut tetap aktif hingga cabang digabungkan. Sumber daya ini harus dihapus secara manual sebelum pull request digabungkan atau akan terjadi kesalahan selama sinkronisasi karena sumber daya yang saling bertentangan.",
       "retain-resources-label": "Pertahankan sumber daya yang ada selama peninjauan",
       "retain-resources-warning-body": "Anda harus menghapus sumber daya yang Anda migrasikan sendiri sebelum menggabungkan pull request. Jika masih ada saat cabang digabungkan, sumber daya tersebut akan bertentangan dengan sumber daya terkelola yang masuk dan tidak akan direkonsiliasi.",
@@ -15455,11 +15540,16 @@
       "workflow-label": "Bagaimana seharusnya perubahan diterapkan?",
       "workflow-write-description": "Tulis sumber daya yang dimigrasikan langsung ke cabang repositori yang dikonfigurasi.",
       "workflow-write-title": "Commit ke cabang yang dikonfigurasi",
+      "counts-error-more_other": "",
       "drawer-description-selective_other": "{{count}} sumber daya yang dipilih (dan folder yang berisi sumber daya tersebut) akan dimigrasikan ke repositori yang dipilih. Ini adalah operasi satu kali.",
       "resources-folder-summary_other": "{{count}} sumber daya",
       "resources-to-migrate-footer_other": "Menampilkan {{from}}–{{to}} dari {{count}} folder",
       "resources-to-migrate-migrate-all_other": "Migrasikan semua ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "Migrasikan yang dipilih ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "Migrasikan yang dipilih ({{count}})",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "Tidak dapat memverifikasi apakah folder ini memiliki file metadata. Coba lagi nanti.",
@@ -15723,6 +15813,7 @@
       "status-filter-warning": "Himbauan",
       "status-pending": "Tertunda",
       "status-synced": "Disinkronkan",
+      "type-file": "",
       "view": "Lihat"
     },
     "resource-view": {
@@ -16615,6 +16706,7 @@
     },
     "actions": {
       "created-by-me": "Dibuat oleh saya",
+      "drafts-only": "",
       "include-panels": "Sertakan panel",
       "remove-datasource-filter": "Sumber data: {{datasource}}",
       "sort-placeholder": "Urutkan",
@@ -17177,11 +17269,17 @@
         "label-none": "Tidak ada"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Mode warna"
     },
     "name-graph-mode": "Mode diagram",
+    "name-layout": "",
     "name-show-percent-change": "Tampilkan perubahan persen",
+    "name-size": "",
     "name-text-alignment": "Perataan teks",
     "name-text-mode": "Mode teks",
     "name-wide-layout": "Tata letak lebar",
@@ -17215,6 +17313,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat",

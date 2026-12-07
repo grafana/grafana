@@ -131,11 +131,11 @@ describe('RepositoryListItem', () => {
 
       expect(screen.getByRole('link', { name: '2 dashboards' })).toHaveAttribute(
         'href',
-        '/admin/provisioning/test-repo?tab=resources&resource=dashboards'
+        '/admin/provisioning/test-repo?tab=resources&resource=dashboard.grafana.app/dashboards'
       );
       expect(screen.getByRole('link', { name: '3 widgets' })).toHaveAttribute(
         'href',
-        '/admin/provisioning/test-repo?tab=resources&resource=widgets'
+        '/admin/provisioning/test-repo?tab=resources&resource=example.grafana.app/widgets'
       );
     });
   });

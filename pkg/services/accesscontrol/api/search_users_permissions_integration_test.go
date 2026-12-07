@@ -145,7 +145,7 @@ func testPermissionSearchBasicRoles(t *testing.T, enabled bool) {
 			Grants: []string{grant.role},
 		}))
 	}
-	require.NoError(t, f.service.RegisterFixedRoles(context.Background()))
+	require.NoError(t, f.service.RegisterFixedRoles(t.Context()))
 	stored := f.createRole(t, f.orgID, "managed:read", []accesscontrol.Permission{
 		{Action: "test:read", Scope: "tests:id:basic"},
 		{Action: "test:read", Scope: "tests:id:stored"},
@@ -254,7 +254,7 @@ func testPermissionSearchStaticScopes(t *testing.T, enabled bool) {
 		}},
 		Grants: []string{string(org.RoleViewer)},
 	}))
-	require.NoError(t, f.service.RegisterFixedRoles(context.Background()))
+	require.NoError(t, f.service.RegisterFixedRoles(t.Context()))
 	tests := []struct {
 		scope string
 		want  map[string][]string
@@ -306,7 +306,7 @@ func TestIntegrationSearchUsersPermissions_ActionSets(t *testing.T) {
 func testPermissionSearchActionSets(t *testing.T, enabled bool) {
 	f := newSearchPermissionsFixture(t, enabled)
 	alice := f.createUser(t, user.CreateUserCommand{UID: "alice", OrgID: f.orgID, DefaultOrgRole: "None"})
-	require.NoError(t, f.orgs.AddOrgUser(context.Background(), &org.AddOrgUserCommand{OrgID: f.otherOrgID, UserID: alice.ID, Role: org.RoleNone}))
+	require.NoError(t, f.orgs.AddOrgUser(t.Context(), &org.AddOrgUserCommand{OrgID: f.otherOrgID, UserID: alice.ID, Role: org.RoleNone}))
 	f.actions.StoreActionSet("dashboards:edit", []string{"dashboards:read", "dashboards:write", "dashboards.permissions:read"})
 	role := f.createRole(t, f.orgID, "managed:action-set", []accesscontrol.Permission{
 		{Action: "dashboards:edit", Scope: "dashboards:uid:one"},
@@ -463,7 +463,7 @@ func testPermissionSearchCacheIsolation(t *testing.T, enabled bool) {
 	f := newSearchPermissionsFixture(t, enabled)
 	alice := f.createUser(t, user.CreateUserCommand{UID: "alice", OrgID: f.orgID, DefaultOrgRole: "None"})
 	bob := f.createUser(t, user.CreateUserCommand{UID: "bob", OrgID: f.orgID, DefaultOrgRole: "None"})
-	require.NoError(t, f.orgs.AddOrgUser(context.Background(), &org.AddOrgUserCommand{OrgID: f.otherOrgID, UserID: alice.ID, Role: org.RoleNone}))
+	require.NoError(t, f.orgs.AddOrgUser(t.Context(), &org.AddOrgUserCommand{OrgID: f.otherOrgID, UserID: alice.ID, Role: org.RoleNone}))
 	role := f.createRole(t, f.orgID, "managed:alice", []accesscontrol.Permission{
 		{Action: "test:read", Scope: "tests:id:one"}, {Action: "test:read", Scope: "tests:id:two"}, {Action: "test:write", Scope: "tests:id:one"},
 	})
@@ -553,9 +553,9 @@ func newSearchPermissionsFixture(t *testing.T, enabled bool) *searchPermissionsF
 
 	orgs, err := orgimpl.ProvideService(provider, cfg, quotatest.New(false, nil))
 	require.NoError(t, err)
-	orgID, err := orgs.GetOrCreate(context.Background(), "permission-search")
+	orgID, err := orgs.GetOrCreate(t.Context(), "permission-search")
 	require.NoError(t, err)
-	otherOrgID, err := orgs.GetOrCreate(context.Background(), "other-org")
+	otherOrgID, err := orgs.GetOrCreate(t.Context(), "other-org")
 	require.NoError(t, err)
 
 	cfg.AutoAssignOrg = true
@@ -594,14 +594,14 @@ func (f *searchPermissionsFixture) createUser(t *testing.T, cmd user.CreateUserC
 	t.Helper()
 	cmd.Login = cmd.UID
 	cmd.Email = cmd.UID + "@example.com"
-	usr, err := f.users.Create(context.Background(), &cmd)
+	usr, err := f.users.Create(t.Context(), &cmd)
 	require.NoError(t, err)
 	return usr
 }
 
 func (f *searchPermissionsFixture) insert(t *testing.T, table string, value any) {
 	t.Helper()
-	require.NoError(t, f.sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, f.sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Table(table).Insert(value)
 		return err
 	}))

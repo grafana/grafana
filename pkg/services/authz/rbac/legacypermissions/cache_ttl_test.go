@@ -30,7 +30,7 @@ func testPermissionCacheTTL(t *testing.T, source string, newCache func() permiss
 	synctest.Test(t, func(t *testing.T) {
 		loader := &Loader{cache: newCache()}
 		WithPermissionCacheTTL(time.Second)(loader)
-		ctx := context.WithValue(context.Background(), remoteNamespaceKey{}, "stacks-1")
+		ctx := context.WithValue(t.Context(), remoteNamespaceKey{}, "stacks-1")
 		calls := 0
 		load := func(context.Context) ([]ac.Permission, error) { calls++; return []ac.Permission{{Action: source}}, nil }
 		get := func(reload bool) {
@@ -57,7 +57,7 @@ func TestPermissionCacheTTLDisabled(t *testing.T) {
 		t.Run(source, func(t *testing.T) {
 			loader := &Loader{cache: localPermissionCache{cache: localcache.New(time.Hour, 0)}}
 			WithPermissionCacheTTL(0)(loader)
-			ctx := context.WithValue(context.Background(), remoteNamespaceKey{}, "stacks-1")
+			ctx := context.WithValue(t.Context(), remoteNamespaceKey{}, "stacks-1")
 			key := tenantCacheKey(ctx, source)
 			localStore(loader).Set(key, []ac.Permission{{Action: "stale"}}, time.Hour)
 			calls := 0
@@ -90,7 +90,7 @@ func TestDefaultPermissionCacheTTL(t *testing.T) {
 		calls := 0
 		load := func(context.Context) ([]ac.Permission, error) { calls++; return nil, nil }
 		get := func() {
-			_, err := loader.cached(context.Background(), "direct", "key", ac.Options{}, load)
+			_, err := loader.cached(t.Context(), "direct", "key", ac.Options{}, load)
 			require.NoError(t, err)
 		}
 		get()

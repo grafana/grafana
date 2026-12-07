@@ -787,3 +787,9 @@ func TestProvideRoutesLoaderServesSettingsOnlyInGrafana(t *testing.T) {
 		})
 	}
 }
+
+func TestStableErrorTextIgnoresTheOrderOfJoinedErrors(t *testing.T) {
+	a, b := errors.New("route a: bad"), errors.New("route b: bad")
+	require.Equal(t, stableErrorText(errors.Join(a, b)), stableErrorText(errors.Join(b, a)))
+	require.NotEqual(t, stableErrorText(errors.Join(a, b)), stableErrorText(a))
+}

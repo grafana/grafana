@@ -67,7 +67,7 @@ func TestDenseEmbedder_EmbedText_ChunksAtDefaultBatchSize(t *testing.T) {
 	for i := range texts {
 		texts[i] = "x"
 	}
-	out, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: texts})
+	out, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: texts})
 	require.NoError(t, err)
 	require.Len(t, out.Embeddings, 130)
 
@@ -95,7 +95,7 @@ func TestDenseEmbedder_EmbedText_HonorsConfiguredBatchSize(t *testing.T) {
 	for i := range texts {
 		texts[i] = "x"
 	}
-	_, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: texts})
+	_, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: texts})
 	require.NoError(t, err)
 
 	fc.mu.Lock()
@@ -110,7 +110,7 @@ func TestDenseEmbedder_EmbedText_HonorsConfiguredBatchSize(t *testing.T) {
 func TestDenseEmbedder_EmbedText_PassesTaskType(t *testing.T) {
 	fc := &fakeClient{dim: 3, failAfter: -1}
 	e := NewDenseEmbedder(fc, "text-embedding-005", 0, 50)
-	_, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{
+	_, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{
 		Texts: []string{"a"},
 		Task:  embedder.TaskRetrievalQuery,
 	})
@@ -121,7 +121,7 @@ func TestDenseEmbedder_EmbedText_PassesTaskType(t *testing.T) {
 func TestDenseEmbedder_EmbedText_DefaultsToDocumentTask(t *testing.T) {
 	fc := &fakeClient{dim: 3, failAfter: -1}
 	e := NewDenseEmbedder(fc, "text-embedding-005", 0, 50)
-	_, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: []string{"a"}})
+	_, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: []string{"a"}})
 	require.NoError(t, err)
 	assert.Equal(t, "RETRIEVAL_DOCUMENT", fc.wantTask)
 }
@@ -131,7 +131,7 @@ func TestDenseEmbedder_EmbedText_NormalizesWhenAsked(t *testing.T) {
 	// scale to unit length.
 	fc := &fakeClient{dim: 3, failAfter: -1}
 	e := NewDenseEmbedder(fc, "text-embedding-005", 0, 50)
-	out, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{
+	out, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{
 		Texts:     []string{"abcd"},
 		Normalize: true,
 	})
@@ -146,7 +146,7 @@ func TestDenseEmbedder_EmbedText_NormalizesWhenAsked(t *testing.T) {
 func TestDenseEmbedder_EmbedText_EmptyInput(t *testing.T) {
 	fc := &fakeClient{dim: 3, failAfter: -1}
 	e := NewDenseEmbedder(fc, "text-embedding-005", 0, 50)
-	out, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{})
+	out, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{})
 	require.NoError(t, err)
 	assert.Empty(t, out.Embeddings)
 	assert.Empty(t, fc.calls, "no client call when no texts")
@@ -155,7 +155,7 @@ func TestDenseEmbedder_EmbedText_EmptyInput(t *testing.T) {
 func TestDenseEmbedder_EmbedText_PropagatesError(t *testing.T) {
 	fc := &fakeClient{dim: 3, failAfter: 1}
 	e := NewDenseEmbedder(fc, "text-embedding-005", 0, 50)
-	_, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: []string{"a", "b"}})
+	_, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: []string{"a", "b"}})
 	require.Error(t, err)
 }
 
@@ -163,7 +163,7 @@ func TestDenseEmbedder_EmbedText_PropagatesError(t *testing.T) {
 func TestDenseEmbedder_EmbedText_PartialFailureReportsTokens(t *testing.T) {
 	c := &fakeClient{dim: 4, tokens: 7, failAfter: 2}
 	e := NewDenseEmbedder(c, "m", 4, 1) // batch size 1: 3 texts = 3 chunks, 2nd fails
-	out, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: []string{"a", "b", "c"}})
+	out, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: []string{"a", "b", "c"}})
 	require.Error(t, err)
 	assert.Empty(t, out.Embeddings)
 	// two chunks succeeded before/around the failure; their 14 tokens were billed
@@ -180,7 +180,7 @@ func TestDenseEmbedder_EmbedText_SumsTokensAcrossChunks(t *testing.T) {
 	for i := range texts {
 		texts[i] = "x"
 	}
-	out, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: texts})
+	out, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: texts})
 	require.NoError(t, err)
 	assert.Equal(t, 21, out.InputTokens)
 }
