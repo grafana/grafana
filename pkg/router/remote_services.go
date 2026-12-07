@@ -323,7 +323,12 @@ func (l *overlayLoader) Load(ctx context.Context) ([]Backend, error) {
 		return backends, nil
 	}
 	l.shadowed.Store(overlaidGroups(backends, remote))
-	return append(backends, remote...), nil
+	// Marked, so the embedded server keeps the versions they don't serve; see
+	// remote_versions.go.
+	for _, b := range remote {
+		backends = append(backends, markRemoteService(b))
+	}
+	return backends, nil
 }
 
 // overlaidGroups returns the groups of base that over also serves, and so
