@@ -129,6 +129,23 @@ describe('BannerActionButton', () => {
       expect(hover?.color).toBe(automaticLabel('#3d71d9'));
     });
 
+    it.each([
+      ['light', '#000000'],
+      ['dark', '#ffffff'],
+    ] as const)(
+      'in a %s theme, moves the saturated foreground towards its label, as it cannot move further away',
+      (mode, fill) => {
+        render(
+          <ThemeContext.Provider value={createTheme({ colors: { mode } })}>
+            <BannerActionButton>Request increase</BannerActionButton>
+          </ThemeContext.Provider>
+        );
+        const hover = ruleStyle(screen.getByRole('button', { name: 'Request increase' }), ':hover');
+        expect(hover?.background).toBe(`color-mix(in srgb, ${fill}, ${automaticLabel(fill)} 15%)`);
+        expect(hover?.color).toBe(automaticLabel(fill));
+      }
+    );
+
     it('moves the fill away from the internal textColor that Banner sets', () => {
       render(
         // @ts-expect-error textColor is internal to Banner.

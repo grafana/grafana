@@ -23,6 +23,10 @@ const getSaturatedForeground = (theme: GrafanaTheme2) => (theme.isLight ? '#0000
 const getHoverFill = (fill: string, label: string) =>
   `color-mix(in oklab, ${fill}, ${contrastingOverlay(label, 1)} 15%)`;
 
+// The saturated foreground is already black or white, as far from its label as it can be, so moving it away from the
+// label would not change it. Its hover moves it 15% towards the label instead, which keeps a contrast of about 15:1.
+const getSaturatedForegroundHoverFill = (fill: string, label: string) => `color-mix(in srgb, ${fill}, ${label} 15%)`;
+
 // The fill: a severity's text color, which is the icon color of a banner of that severity, the custom color, or the
 // saturated foreground.
 const getFillColor = (theme: GrafanaTheme2, severity?: BannerSeverity, customColor?: string) => {
@@ -35,7 +39,8 @@ const getFillColor = (theme: GrafanaTheme2, severity?: BannerSeverity, customCol
 
 // A solid fill, like a primary Button. The text is the color passed, which Banner sets to its own background, or
 // otherwise black or white, whichever contrasts more with the fill, as the button can't know what it sits on. The
-// hover moves the fill away from the label, unless Banner passes its own hover colors.
+// hover moves the fill away from the label, or towards it for the saturated foreground, unless Banner passes its own
+// hover colors.
 const getAppearanceStyles = (
   theme: GrafanaTheme2,
   severity?: BannerSeverity,
@@ -45,13 +50,14 @@ const getAppearanceStyles = (
 ) => {
   const fill = getFillColor(theme, severity, customColor);
   const text = textColor ?? readableTextColor(fill);
+  const hoverFill = severity || customColor ? getHoverFill(fill, text) : getSaturatedForegroundHoverFill(fill, text);
 
   return {
     background: fill,
     color: text,
     border: '1px solid transparent',
     '&:hover': {
-      background: hoverColors?.background ?? getHoverFill(fill, text),
+      background: hoverColors?.background ?? hoverFill,
       borderColor: 'transparent',
       color: hoverColors?.text ?? text,
     },
