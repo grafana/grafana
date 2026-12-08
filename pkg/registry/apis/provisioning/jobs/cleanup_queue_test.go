@@ -99,7 +99,7 @@ func TestCountRunning_CountsClaimedJobsForRepository(t *testing.T) {
 	fakeClient := newFilteringClientset()
 	store := newTestStore(fakeClient.ProvisioningV0alpha1())
 
-	ctx, _, err := identity.WithProvisioningIdentity(context.Background(), "stacks-123")
+	ctx, _, err := identity.WithProvisioningIdentity(t.Context(), "stacks-123")
 	require.NoError(t, err)
 
 	claimed := map[string]string{LabelRepository: "repo-a", LabelJobClaim: "123456789", LabelJobClaimOwner: "worker-1"}

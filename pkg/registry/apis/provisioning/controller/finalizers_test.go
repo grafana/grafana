@@ -1378,7 +1378,7 @@ func TestProcess_OrphanFinalizers_WaitForRunningJobs(t *testing.T) {
 			repo := mockRepo{name: "my-repo", namespace: "default"}
 			cfg := repo.Config()
 			cfg.Finalizers = tc.finalizers
-			err := f.process(context.Background(), cfg)
+			err := f.process(t.Context(), cfg)
 
 			if tc.blockingFinalizer == "" {
 				assert.ErrorIs(t, err, errJobsRunning)

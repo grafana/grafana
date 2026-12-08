@@ -2310,7 +2310,7 @@ func TestRepositoryController_process_DeleteWaitsForRunningJobs(t *testing.T) {
 			status: provisioning.RepositoryStatus{
 				DeleteError: staleDeleteError,
 				Deletion:    staleDeletion,
-				Health: provisioning.HealthStatus{
+				Health: provisioning.RepositoryHealthStatus{
 					Healthy: false,
 					Error:   provisioning.HealthFailureHealth,
 					Checked: 1234,
@@ -2327,7 +2327,7 @@ func TestRepositoryController_process_DeleteWaitsForRunningJobs(t *testing.T) {
 				removeOp("/status/deleteError"),
 				removeOp("/status/deletion"),
 				mock.MatchedBy(func(op map[string]interface{}) bool {
-					health, ok := op["value"].(provisioning.HealthStatus)
+					health, ok := op["value"].(provisioning.RepositoryHealthStatus)
 					return op["path"] == "/status/health" && ok && health.Healthy && len(health.Message) == 0 &&
 						health.Checked == 1234
 				}),
@@ -2343,7 +2343,7 @@ func TestRepositoryController_process_DeleteWaitsForRunningJobs(t *testing.T) {
 			status: provisioning.RepositoryStatus{
 				DeleteError: staleDeleteError,
 				Deletion:    staleDeletion,
-				Health: provisioning.HealthStatus{
+				Health: provisioning.RepositoryHealthStatus{
 					Healthy: false,
 					Error:   provisioning.HealthFailureHealth,
 					Message: []string{"authentication failed"},

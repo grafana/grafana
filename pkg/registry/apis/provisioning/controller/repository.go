@@ -562,7 +562,7 @@ func (rc *RepositoryController) clearDeleteStatus(ctx context.Context, obj *prov
 		ops = append(ops, map[string]interface{}{"op": "remove", "path": "/status/deletion"})
 	}
 	if slices.Equal(obj.Status.Health.Message, []string{deleteErrorHealthMessage}) {
-		healthyStatus := provisioning.HealthStatus{
+		healthyStatus := provisioning.RepositoryHealthStatus{
 			Healthy: true,
 			Checked: obj.Status.Health.Checked,
 		}
