@@ -5,6 +5,7 @@ package unifiedstorage
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -54,17 +55,22 @@ func TestCompatSetup(t *testing.T) {
 		}
 	}
 	cursors := s.check(t, false, phaseData{Versions: versions})
-	s.save(t, versions, cursors)
+	s.save(t, phaseData{Versions: versions, Cursors: cursors})
 }
 
 func TestCompatUpdate(t *testing.T) {
 	previous := loadPhaseData(t)
 	s := startPhase(t, "update", previous)
 	versions := previous.Versions
-	s.check(t, false, previous)
+	before := s.check(t, false, previous)
 	s.checkIndexHandoff(t)
 
+	snapshot := keysSnapshot{Versions: maps.Clone(versions), Cursors: make(map[string]listCursor, len(fixtureKinds))}
 	for _, kind := range fixtureKinds {
+		cursor := before[kind.gvr.Resource].ListKeys
+		require.NotEqual(t, kind.deleted, cursor.FirstName, "the deleted key must be on a later page")
+		snapshot.Cursors[kind.gvr.Resource] = cursor
+
 		client := s.resources(kind.gvr)
 		obj, err := client.Get(t.Context(), kind.changed.name, metav1.GetOptions{})
 		require.NoError(t, err)
@@ -78,11 +84,14 @@ func TestCompatUpdate(t *testing.T) {
 		delete(versions, kind.deleted)
 	}
 	cursors := s.check(t, true, phaseData{Versions: versions})
-	s.save(t, versions, cursors)
+	s.save(t, phaseData{Versions: versions, Cursors: cursors, KeysBeforeUpdate: &snapshot})
 }
 
 func TestCompatVerify(t *testing.T) {
 	previous := loadPhaseData(t)
+	if os.Getenv(compat.EnvSameBuild) == "1" {
+		require.NotNil(t, previous.KeysBeforeUpdate, "Update must save a list-keys snapshot before writing")
+	}
 	s := startPhase(t, "verify", previous)
 	s.check(t, true, previous)
 	s.checkIndexHandoff(t)
@@ -193,10 +202,16 @@ func recordVersion(t *testing.T, versions map[string]string, obj *unstructured.U
 }
 
 type phaseData struct {
-	IndexDir string
+	IndexDir         string
+	Versions         map[string]string
+	Newer            bool
+	Cursors          map[string]collectionCursors
+	KeysBeforeUpdate *keysSnapshot `json:",omitempty"`
+}
+
+type keysSnapshot struct {
 	Versions map[string]string
-	Newer    bool
-	Cursors  map[string]collectionCursors
+	Cursors  map[string]listCursor
 }
 
 type collectionCursors struct {
@@ -277,88 +292,6 @@ func startPhase(t *testing.T, name string, producer phaseData) *phase {
 	return s
 }
 
-func (s *phase) save(t *testing.T, versions map[string]string, cursors map[string]collectionCursors) {
-	t.Helper()
-	s.diskIndexes(t)
-	data, err := json.Marshal(phaseData{
-		IndexDir: filepath.Base(s.indexPath),
-		Versions: versions,
-		Newer:    compat.IsNewer(),
-		Cursors:  cursors,
-	})
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(compat.Dir(t), phaseDataFile), data, 0o600))
-}
-
-type indexHandoff struct {
-	file  os.FileInfo
-	reuse bool
-}
-
-// Bleve keeps the kind's parent directory in place when replacing an index,
-// so capture the inner directory that holds the index itself.
-func (s *phase) diskIndexes(t *testing.T) map[string]os.FileInfo {
-	t.Helper()
-	indexes := make(map[string]os.FileInfo)
-	for _, kind := range fixtureKinds {
-		prefix := filepath.Join(s.indexPath, s.namespace, kind.gvr.GroupResource().String())
-		entries, err := os.ReadDir(prefix)
-		require.NoError(t, err, "%s must have a file index", prefix)
-		for _, entry := range entries {
-			if entry.IsDir() {
-				path := filepath.Join(prefix, entry.Name())
-				info, err := entry.Info()
-				require.NoError(t, err, path)
-				require.NotContains(t, indexes, prefix, "multiple indexes under %s", prefix)
-				indexes[prefix] = info
-			}
-		}
-		require.Contains(t, indexes, prefix, "%s must have a file index", prefix)
-	}
-	return indexes
-}
-
-func (s *phase) checkIndexHandoff(t *testing.T) {
-	t.Helper()
-	current := s.diskIndexes(t)
-	for prefix, before := range s.previous {
-		require.Equal(t, before.reuse, os.SameFile(before.file, current[prefix]), "file index reuse under %s", prefix)
-	}
-}
-
-func expectIndexReuse(t *testing.T, path string) bool {
-	t.Helper()
-	// Let Grafana be the first writer to the producer's index.
-	index, err := bleve.OpenUsing(path, map[string]any{"read_only": true, "bolt_timeout": "1s"})
-	if err != nil {
-		t.Logf("expecting a rebuild of %s because Bleve could not open it: %v", path, err)
-		return false
-	}
-	defer func() { require.NoError(t, index.Close()) }()
-
-	raw, err := index.GetInternal([]byte("build_info"))
-	var info struct {
-		Features           []resource.IndexFeature `json:"features"`
-		ReaderRequirements []resource.IndexFeature `json:"reader_requirements"`
-	}
-	if err == nil && len(raw) > 0 {
-		err = json.Unmarshal(raw, &info)
-	}
-	if err != nil {
-		t.Logf("expecting a rebuild of %s because its build info could not be read: %v", path, err)
-		return false
-	}
-	missing := resource.MissingFeatures(info.Features, resource.RequiredIndexFeatures())
-	unknown := resource.UnknownIndexRequirements(info.ReaderRequirements)
-	reuse := len(missing) == 0 && len(unknown) == 0
-	t.Logf("handoff for %s: reuse=%t, missing features=%v, unknown reader requirements=%v", path, reuse, missing, unknown)
-	return reuse
-}
-
-func (s *phase) resources(gvr schema.GroupVersionResource) dynamic.ResourceInterface {
-	return s.dynamic.Resource(gvr).Namespace(s.namespace)
-}
-
 func (s *phase) check(t *testing.T, afterUpdate bool, input phaseData) map[string]collectionCursors {
 	t.Helper()
 	versions := input.Versions
@@ -395,6 +328,11 @@ func (s *phase) check(t *testing.T, afterUpdate bool, input phaseData) map[strin
 			next.LabelList = s.checkSelectorList(t, kind.gvr, want, versions, listCursor{})
 		})
 		t.Run(kind.gvr.Resource+"/list-keys", func(t *testing.T) {
+			if snapshot := input.KeysBeforeUpdate; snapshot != nil {
+				cursor := snapshot.Cursors[kind.gvr.Resource]
+				require.NotEmpty(t, cursor.Token, "list-keys cursor from before Update wrote its changes")
+				s.checkKeys(t, kind.gvr, kind.before, snapshot.Versions, cursor)
+			}
 			if previous.ListKeys.Token != "" {
 				s.checkKeys(t, kind.gvr, want, versions, previous.ListKeys)
 			}
@@ -635,4 +573,83 @@ func readJSON(t *testing.T, req *rest.Request, result any) error {
 	require.Equal(t, http.StatusOK, status)
 	require.NoError(t, json.Unmarshal(body, result), "%s", body)
 	return nil
+}
+
+func (s *phase) resources(gvr schema.GroupVersionResource) dynamic.ResourceInterface {
+	return s.dynamic.Resource(gvr).Namespace(s.namespace)
+}
+
+func (s *phase) save(t *testing.T, data phaseData) {
+	t.Helper()
+	s.diskIndexes(t)
+	data.IndexDir = filepath.Base(s.indexPath)
+	data.Newer = compat.IsNewer()
+	raw, err := json.Marshal(data)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(compat.Dir(t), phaseDataFile), raw, 0o600))
+}
+
+type indexHandoff struct {
+	file  os.FileInfo
+	reuse bool
+}
+
+func (s *phase) checkIndexHandoff(t *testing.T) {
+	t.Helper()
+	current := s.diskIndexes(t)
+	for prefix, before := range s.previous {
+		require.Equal(t, before.reuse, os.SameFile(before.file, current[prefix]), "file index reuse under %s", prefix)
+	}
+}
+
+// Bleve keeps the kind's parent directory in place when replacing an index,
+// so capture the inner directory that holds the index itself.
+func (s *phase) diskIndexes(t *testing.T) map[string]os.FileInfo {
+	t.Helper()
+	indexes := make(map[string]os.FileInfo)
+	for _, kind := range fixtureKinds {
+		prefix := filepath.Join(s.indexPath, s.namespace, kind.gvr.GroupResource().String())
+		entries, err := os.ReadDir(prefix)
+		require.NoError(t, err, "%s must have a file index", prefix)
+		for _, entry := range entries {
+			if entry.IsDir() {
+				path := filepath.Join(prefix, entry.Name())
+				info, err := entry.Info()
+				require.NoError(t, err, path)
+				require.NotContains(t, indexes, prefix, "multiple indexes under %s", prefix)
+				indexes[prefix] = info
+			}
+		}
+		require.Contains(t, indexes, prefix, "%s must have a file index", prefix)
+	}
+	return indexes
+}
+
+func expectIndexReuse(t *testing.T, path string) bool {
+	t.Helper()
+	// Let Grafana be the first writer to the producer's index.
+	index, err := bleve.OpenUsing(path, map[string]any{"read_only": true, "bolt_timeout": "1s"})
+	if err != nil {
+		t.Logf("expecting a rebuild of %s because Bleve could not open it: %v", path, err)
+		return false
+	}
+	defer func() { require.NoError(t, index.Close()) }()
+
+	raw, err := index.GetInternal([]byte("build_info"))
+	var info struct {
+		Features           []resource.IndexFeature `json:"features"`
+		ReaderRequirements []resource.IndexFeature `json:"reader_requirements"`
+	}
+	if err == nil && len(raw) > 0 {
+		err = json.Unmarshal(raw, &info)
+	}
+	if err != nil {
+		t.Logf("expecting a rebuild of %s because its build info could not be read: %v", path, err)
+		return false
+	}
+	missing := resource.MissingFeatures(info.Features, resource.RequiredIndexFeatures())
+	unknown := resource.UnknownIndexRequirements(info.ReaderRequirements)
+	reuse := len(missing) == 0 && len(unknown) == 0
+	t.Logf("handoff for %s: reuse=%t, missing features=%v, unknown reader requirements=%v", path, reuse, missing, unknown)
+	return reuse
 }

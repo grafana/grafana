@@ -1,7 +1,9 @@
 package compatphase
 
 import (
+	"bytes"
 	_ "embed"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -198,14 +200,19 @@ func TestPhaseRunner(t *testing.T) {
 			)
 			output, runErr := cmd.CombinedOutput()
 			require.Contains(t, string(output), "--- PASS: TestCompatSetup")
-			smokeEvents, err := os.ReadFile(filepath.Join(dir, "phase-smoke.json"))
-			require.NoError(t, err)
-			require.Contains(t, string(smokeEvents), "same build="+sameBuild+" role=older")
+			smokeOutput := phaseOutput(t, filepath.Join(dir, "phase-smoke.json"))
+			require.Contains(t, smokeOutput, "same build="+sameBuild+" role=older")
 			if tc.distinctBinary {
-				newerOnlyEvents, err := os.ReadFile(filepath.Join(dir, "phase-unifiedstorage.json"))
+				olderSmoke, err := filepath.EvalSymlinks(filepath.Join(olderBinaries, "smoke.test"))
 				require.NoError(t, err)
-				require.Contains(t, string(newerOnlyEvents), "same build=1 role=newer")
-				require.Contains(t, string(newerOnlyEvents), filepath.Join("newer-checkout", "pkg", "tests", "compat", "unifiedstorage"))
+				require.Contains(t, smokeOutput, "executable="+olderSmoke+"\n")
+
+				newerOnlyOutput := phaseOutput(t, filepath.Join(dir, "phase-unifiedstorage.json"))
+				require.Contains(t, newerOnlyOutput, "same build=1 role=newer")
+				require.Contains(t, newerOnlyOutput, filepath.Join("newer-checkout", "pkg", "tests", "compat", "unifiedstorage"))
+				newerOnly, err := filepath.EvalSymlinks(filepath.Join(newerBinaries, "unifiedstorage.test"))
+				require.NoError(t, err)
+				require.Contains(t, newerOnlyOutput, "executable="+newerOnly+"\n")
 			}
 			written, err := os.ReadFile(summary)
 			require.NoError(t, err)
@@ -230,4 +237,17 @@ func TestPhaseRunner(t *testing.T) {
 			}
 		})
 	}
+}
+
+func phaseOutput(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var output strings.Builder
+	for line := range bytes.Lines(data) {
+		var event struct{ Output string }
+		require.NoError(t, json.Unmarshal(line, &event))
+		output.WriteString(event.Output)
+	}
+	return output.String()
 }

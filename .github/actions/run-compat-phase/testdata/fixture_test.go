@@ -3,6 +3,7 @@ package fixture
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -29,4 +30,13 @@ func TestCompatSetup(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("same build=%s role=%s cwd=%s", os.Getenv("GRAFANA_COMPAT_SAME_BUILD"), os.Getenv("GRAFANA_COMPAT_ROLE"), cwd)
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	executable, err = filepath.EvalSymlinks(executable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("executable=%s", executable)
 }
