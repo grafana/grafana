@@ -34,8 +34,6 @@ export const FlagKeys = {
   AlertingRuleQualityFix: "alerting.ruleQualityFix",
   /** Enable bulk fixes for alert rule quality issues on the alert quality page. */
   AlertingRuleQualityFixAll: "alerting.ruleQualityFixAll",
-  /** Enable team-scoped alert rule quality policies, one per team, alongside the org policy. */
-  AlertingRuleQualityTeamPolicies: "alerting.ruleQualityTeamPolicies",
   /** Enable assistant reviews on the alert quality page. */
   AlertingRuleReviews: "alerting.ruleReviews",
   /** Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source */
@@ -556,17 +554,6 @@ export const useFlagAlertingRuleQualityFix = (options?: ReactFlagEvaluationOptio
  */
 export const useFlagAlertingRuleQualityFixAll = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alerting.ruleQualityFixAll", false, options).value;
-};
-
-/**
- * Enable team-scoped alert rule quality policies, one per team, alongside the org policy.
- *
- * **Details:**
- * - flag key: `alerting.ruleQualityTeamPolicies`
- * - default value: `false`
- */
-export const useFlagAlertingRuleQualityTeamPolicies = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("alerting.ruleQualityTeamPolicies", false, options).value;
 };
 
 /**
