@@ -322,7 +322,7 @@ const COMPACT_UNIT_LABELS: Record<Interval, string> = {
   [Interval.Millisecond]: 'ms',
 };
 
-export function toCompactDuration(size: number, decimals: DecimalCount, timeScale: Interval): FormattedValue {
+function toCompactDuration(size: number, decimals: DecimalCount, timeScale: Interval): FormattedValue {
   if (size === null) {
     return { text: '' };
   }
