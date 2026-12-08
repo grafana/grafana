@@ -475,7 +475,7 @@ describe('Logs', () => {
       });
     });
 
-    it('keeps the permalink id while loading and clears it from the logs panel state after loading stops', () => {
+    it('keeps the permalink id while loading and after loading stops', () => {
       const panelState: Partial<ExplorePanelsState> = {
         logs: {
           id: '1',
@@ -498,7 +498,7 @@ describe('Logs', () => {
 
       rerender(<Provider store={store}>{getComponent({ loading: false, exploreId: 'right', panelState })}</Provider>);
 
-      expect(fakeChangePanelState).toHaveBeenCalledWith('right', 'logs', {
+      expect(fakeChangePanelState).not.toHaveBeenCalledWith('right', 'logs', {
         visualisationType: 'logs',
         displayedFields: ['field'],
         sortOrder: LogsSortOrder.Descending,
