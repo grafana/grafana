@@ -68,9 +68,10 @@ export const Details = ({ rule }: DetailsProps) => {
     ? rule.rulerRule.grafana_alert.record?.target_datasource_uid
     : null;
 
-  const { item: datasource } = useDataSourceInstanceListItem(targetDatasourceUid);
+  const { item: datasource, isLoading: isLoadingDatasource } = useDataSourceInstanceListItem(targetDatasourceUid);
 
-  const showTargetDatasource = targetDatasourceUid && targetDatasourceUid !== 'grafana';
+  // Wait for the lookup, or the link points at an undefined uid and has no name
+  const showTargetDatasource = targetDatasourceUid && targetDatasourceUid !== 'grafana' && !isLoadingDatasource;
 
   const evaluationDuration = rule.promRule?.evaluationTime;
   const evaluationTimestamp = rule.promRule?.lastEvaluation;
