@@ -170,11 +170,13 @@ func TestPhaseRunner(t *testing.T) {
 			summary := filepath.Join(dir, "summary.md")
 			log := filepath.Join(dir, "phase.log")
 			require.NoError(t, os.WriteFile(summary, nil, 0o600))
-			newerBinaries, olderBinaries, scenario, sameBuild := binaries, binaries, tc.name, "1"
+			newerCheckout, newerBinaries, olderBinaries := checkout, binaries, binaries
+			scenario, sameBuild := tc.name, "1"
 			if tc.distinctBinary {
 				newerBinaries = t.TempDir()
 				olderBinaries, scenario, sameBuild = older, "pass", "0"
-				require.NoError(t, os.MkdirAll(filepath.Join(checkout, "pkg", "tests", "compat", "unifiedstorage"), 0o750))
+				newerCheckout = filepath.Join(dir, "newer-checkout")
+				require.NoError(t, os.MkdirAll(filepath.Join(newerCheckout, "pkg", "tests", "compat", "unifiedstorage"), 0o750))
 				require.NoError(t, os.WriteFile(filepath.Join(newerBinaries, "smoke.test"), binary, 0o750))
 				require.NoError(t, os.WriteFile(filepath.Join(newerBinaries, "unifiedstorage.test"), binary, 0o750))
 			}
@@ -184,7 +186,7 @@ func TestPhaseRunner(t *testing.T) {
 			cmd.Stdin = strings.NewReader(action.Runs.Steps[0].Run)
 			cmd.Env = append(os.Environ(),
 				"CHECKOUT="+checkout,
-				"NEWER_CHECKOUT="+checkout,
+				"NEWER_CHECKOUT="+newerCheckout,
 				"NEWER_BINARIES="+newerBinaries,
 				"OLDER_BINARIES="+olderBinaries,
 				"GRAFANA_COMPAT_ROLE=older",
@@ -198,11 +200,12 @@ func TestPhaseRunner(t *testing.T) {
 			require.Contains(t, string(output), "--- PASS: TestCompatSetup")
 			smokeEvents, err := os.ReadFile(filepath.Join(dir, "phase-smoke.json"))
 			require.NoError(t, err)
-			require.Contains(t, string(smokeEvents), "same build="+sameBuild)
+			require.Contains(t, string(smokeEvents), "same build="+sameBuild+" role=older")
 			if tc.distinctBinary {
 				newerOnlyEvents, err := os.ReadFile(filepath.Join(dir, "phase-unifiedstorage.json"))
 				require.NoError(t, err)
-				require.Contains(t, string(newerOnlyEvents), "same build=1")
+				require.Contains(t, string(newerOnlyEvents), "same build=1 role=newer")
+				require.Contains(t, string(newerOnlyEvents), filepath.Join("newer-checkout", "pkg", "tests", "compat", "unifiedstorage"))
 			}
 			written, err := os.ReadFile(summary)
 			require.NoError(t, err)

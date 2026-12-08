@@ -24,5 +24,9 @@ func TestMain(m *testing.M) {
 }
 
 func TestCompatSetup(t *testing.T) {
-	t.Logf("same build=%s", os.Getenv("GRAFANA_COMPAT_SAME_BUILD"))
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("same build=%s role=%s cwd=%s", os.Getenv("GRAFANA_COMPAT_SAME_BUILD"), os.Getenv("GRAFANA_COMPAT_ROLE"), cwd)
 }

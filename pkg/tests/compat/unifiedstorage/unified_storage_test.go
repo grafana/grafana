@@ -288,7 +288,13 @@ func (s *phase) check(t *testing.T, afterUpdate bool, versions map[string]string
 				"field": {resource.SEARCH_FIELD_RV},
 			}
 			s.checkSearch(t, params, kind.gvr.Resource, want, versions)
+			params.Set("query", "control")
+			controls := slices.DeleteFunc(slices.Clone(want), func(f fixture) bool {
+				return !strings.Contains(f.title, "control")
+			})
+			s.checkSearch(t, params, kind.gvr.Resource, controls, versions)
 			if kind.name == "Dashboard" {
+				params.Set("query", "Compat search")
 				params.Set("tag", dashboardTag)
 				tagged := slices.DeleteFunc(slices.Clone(want), func(f fixture) bool {
 					return !slices.Contains(f.tags, dashboardTag)
