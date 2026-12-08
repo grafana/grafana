@@ -325,6 +325,7 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
     const panel = this.getPanel();
     // Discard replaces the panel in the layout while the editor is still open.
     return (
+      getLibraryPanelBehavior(panel) !== undefined &&
       findVizPanelByKey(getDashboardSceneFor(this), panel.state.key) === panel &&
       (Boolean(this.state.isDirty) ||
         !deepEqual(this._reloadBaseline.libraryContent, this.getLibraryPanelContent(panel)))
