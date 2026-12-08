@@ -37,12 +37,19 @@ func TestPhaseRunner(t *testing.T) {
 	build := exec.CommandContext(t.Context(), "go", "test", "-c", "-o", filepath.Join(binaries, "smoke.test"), "testdata/fixture_test.go")
 	output, err := build.CombinedOutput()
 	require.NoError(t, err, "%s", output)
+	older := filepath.Join(work, "older")
+	require.NoError(t, os.Mkdir(older, 0o750))
+	binary, err := os.ReadFile(filepath.Join(binaries, "smoke.test"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(older, "smoke.test"), binary, 0o750))
 
 	for _, tc := range []struct {
-		name      string
-		ownership string
+		name           string
+		ownership      string
+		distinctBinary bool
 	}{
 		{name: "pass"},
+		{name: "distinct-binaries", distinctBinary: true},
 		{name: "post-pass-failure", ownership: "package owned by @example/compat"},
 		{name: "unknown-owner", ownership: "owners unknown"},
 	} {
@@ -51,6 +58,10 @@ func TestPhaseRunner(t *testing.T) {
 			summary := filepath.Join(dir, "summary.md")
 			log := filepath.Join(dir, "phase.log")
 			require.NoError(t, os.WriteFile(summary, nil, 0o600))
+			olderBinaries, scenario, sameBuild := binaries, tc.name, "1"
+			if tc.distinctBinary {
+				olderBinaries, scenario, sameBuild = older, "pass", "0"
+			}
 
 			// Match the Bash options GitHub Actions uses for the inline step.
 			cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc", "-eo", "pipefail")
@@ -59,16 +70,17 @@ func TestPhaseRunner(t *testing.T) {
 				"CHECKOUT="+checkout,
 				"NEWER_CHECKOUT="+checkout,
 				"NEWER_BINARIES="+binaries,
-				"OLDER_BINARIES="+binaries,
+				"OLDER_BINARIES="+olderBinaries,
 				"GRAFANA_COMPAT_ROLE=older",
 				"TEST=TestCompatSetup",
-				"COMPAT_TEST_SCENARIO="+tc.name,
+				"COMPAT_TEST_SCENARIO="+scenario,
 				"GRAFANA_COMPAT_DIR="+filepath.Join(dir, tc.name),
 				"GITHUB_STEP_SUMMARY="+summary,
 				"LOG="+log,
 			)
 			output, runErr := cmd.CombinedOutput()
 			require.Contains(t, string(output), "--- PASS: TestCompatSetup")
+			require.Contains(t, string(output), "same build="+sameBuild)
 			written, err := os.ReadFile(summary)
 			require.NoError(t, err)
 			if tc.ownership == "" {
