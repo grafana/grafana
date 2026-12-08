@@ -5,6 +5,14 @@ describe('formatPredefinedVariablesAnnotationLabel', () => {
     expect(formatPredefinedVariablesAnnotationLabel(undefined)).toBe('None');
   });
 
+  it('lists the values the dashboard saved for its variables', () => {
+    expect(
+      formatPredefinedVariablesAnnotationLabel(
+        '{"global":"all","folder":"none","values":{"region":{"origin":"global","text":["eu","us"],"value":["eu","us"]},"env":{"origin":"global","text":"prod","value":"prod"}}}'
+      )
+    ).toBe('All / None · env = prod; region = eu, us');
+  });
+
   it('labels both-all as All / All', () => {
     expect(formatPredefinedVariablesAnnotationLabel('{"global":"all","folder":"all"}')).toBe('All / All');
   });
