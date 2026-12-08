@@ -2951,7 +2951,9 @@ func TestCascadeDelete_AsyncDeleteIsAccepted(t *testing.T) {
 	t.Run("a failed delete is not", func(t *testing.T) {
 		setCascadeToggles(t, false, true)
 		opts := &metav1.DeleteOptions{}
-		_, _, err := (&cascadeDeleteStorage{Storage: newStore(false)}).Delete(ctxWithNamespace(), "missing", nil, opts)
+		// Fails in the store, past the initial Get, so the error has to reach acceptedIfPending.
+		reject := func(context.Context, runtime.Object) error { return errors.New("rejected") }
+		_, _, err := (&cascadeDeleteStorage{Storage: newStore(false)}).Delete(ctxWithNamespace(), "root", reject, opts)
 		require.Error(t, err)
 		require.Nil(t, orphanDependents(opts))
 	})
