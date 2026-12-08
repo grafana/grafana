@@ -940,6 +940,30 @@ An update changes who manages a rule only when the request asks for it. The foll
 
 Omitting the annotations doesn't unlock a rule, so a client that drops annotations it doesn't know can't unlock a rule by accident.
 
+## Errors
+
+When the alert rule quality policy rejects a write, the response is a `400` `Status` object.
+Each rejected rule appears as one entry in `details.causes`, with the type `RuleQualityPolicyViolation`.
+The `message` of each cause is a JSON string with the rule and the missing fields, and the policies that require them.
+
+```json
+{
+  "kind": "Status",
+  "status": "Failure",
+  "code": 400,
+  "details": {
+    "causes": [
+      {
+        "type": "RuleQualityPolicyViolation",
+        "message": "{\"ruleUID\":\"fe6x2abc\",\"folderUID\":\"folder-uid\",\"group\":\"my-group\",\"title\":\"High CPU\",\"missingFields\":[{\"field\":\"annotations.summary\",\"policies\":[{\"name\":\"default\",\"uid\":\"default\"}]}]}"
+      }
+    ]
+  }
+}
+```
+
+The `ruleUID` and `group` fields are omitted when empty.
+
 ## Status codes
 
 The following sections list the status codes that the endpoints on this page return, by resource.

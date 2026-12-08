@@ -95,6 +95,7 @@ import (
 //
 //     Responses:
 //       202: ConvertPrometheusResponse
+//       400: RuleRejectionError
 //       403: ForbiddenError
 
 // swagger:route POST /convert/api/prom/rules convert_prometheus stable RouteConvertPrometheusCortexPostRuleGroups
@@ -110,6 +111,7 @@ import (
 //
 //     Responses:
 //       202: ConvertPrometheusResponse
+//       400: RuleRejectionError
 //       403: ForbiddenError
 
 // Route for mimirtool
@@ -127,6 +129,7 @@ import (
 //
 //     Responses:
 //       202: ConvertPrometheusResponse
+//       400: RuleRejectionError
 //       403: ForbiddenError
 //
 //     Extensions:
@@ -147,6 +150,7 @@ import (
 //
 //     Responses:
 //       202: ConvertPrometheusResponse
+//       400: RuleRejectionError
 //       403: ForbiddenError
 //
 //     Extensions:

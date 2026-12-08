@@ -94,6 +94,7 @@ import (
 //
 //     Responses:
 //       202: UpdateRuleGroupResponse
+//       400: RuleRejectionError
 //       403: ForbiddenError
 //
 
@@ -106,6 +107,7 @@ import (
 //
 //     Responses:
 //       202: UpdateNamespaceRulesResponse
+//       400: RuleRejectionError
 //       403: ForbiddenError
 //       404: NotFound
 //

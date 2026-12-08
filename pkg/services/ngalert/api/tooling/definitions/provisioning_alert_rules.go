@@ -72,7 +72,7 @@ import (
 //
 //     Responses:
 //       201: ProvisionedAlertRule
-//       400: ValidationError
+//       400: RuleRejectionError
 //       403: ForbiddenError
 
 // swagger:route PUT /v1/provisioning/alert-rules/{UID} provisioning stable RoutePutAlertRule
@@ -86,7 +86,7 @@ import (
 //
 //     Responses:
 //       200: ProvisionedAlertRule
-//       400: ValidationError
+//       400: RuleRejectionError
 //       403: ForbiddenError
 
 // swagger:route DELETE /v1/provisioning/alert-rules/{UID} provisioning stable RouteDeleteAlertRule
@@ -270,7 +270,7 @@ func StrfmtDuration(d model.Duration) string {
 //
 //     Responses:
 //       200: AlertRuleGroup
-//       400: ValidationError
+//       400: RuleRejectionError
 //       403: ForbiddenError
 
 // swagger:parameters RouteGetAlertRuleGroup RoutePutAlertRuleGroup RouteGetAlertRuleGroupExport RouteDeleteAlertRuleGroup
