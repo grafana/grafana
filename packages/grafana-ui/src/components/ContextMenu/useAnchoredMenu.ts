@@ -1,3 +1,4 @@
+import { autoUpdate } from '@floating-ui/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { SCROLL_DISMISS_DISTANCE } from '../../utils/floating';
@@ -71,7 +72,11 @@ export function useAnchoredMenu(anchor: MenuAnchor | undefined, onClose?: () => 
       }
     });
     observer.observe(reference.contextElement.ownerDocument, { childList: true, subtree: true });
-    update();
+    // Match Floating UI's resize and layout-shift tracking even when it owns positioning.
+    const stopAutoUpdate = autoUpdate(reference.contextElement, null, update, {
+      ancestorScroll: false,
+      ancestorResize: false,
+    });
 
     const ownerWindow = reference.contextElement.ownerDocument.defaultView ?? window;
 
@@ -80,6 +85,7 @@ export function useAnchoredMenu(anchor: MenuAnchor | undefined, onClose?: () => 
     ownerWindow.addEventListener('resize', update);
     return () => {
       observer.disconnect();
+      stopAutoUpdate();
       ownerWindow.removeEventListener('scroll', update, true);
       ownerWindow.removeEventListener('resize', update);
     };
