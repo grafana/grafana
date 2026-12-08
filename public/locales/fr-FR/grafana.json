@@ -4754,6 +4754,13 @@
       "palette-classic-stacked": "Palette classique empilée",
       "viridis-hue": "Teinte Viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Graphique à barres horizontales",
       "hz-stacked": "Graphique à barres horizontales – empilé",
@@ -4820,6 +4827,13 @@
       "gradient-vertical_desc": "Verticale, remplissage en dégradé, pas de piste non remplie",
       "retro-lcd": "LCD rétro",
       "retro-lcd_desc": "Horizontal, style LCD, échelle vert-jaune-rouge"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Jauge à barres",
@@ -10243,6 +10257,10 @@
       "standard": "Standard",
       "standard_desc": "Jauge en arc, couleur du seuil, avec graphique sparkline"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Jauge",
       "circular": "Jauge circulaire"
@@ -11067,10 +11085,13 @@
         "label": "Seuil linéaire",
         "warning": {
           "nan": "Le seuil linéaire doit être un nombre",
-          "zero": "Le seuil linéaire ne peut pas être égal à zéro"
+          "positive": ""
         }
       },
       "log-base": "Base du journal"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15882,6 +15903,7 @@
       "webhook-last-event": "Dernier événement :",
       "webhook-url": "Voir le webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Choisissez un référentiel pour stocker cette ressource dans le contrôle de version et la synchroniser depuis cet emplacement, ou laissez vide pour la conserver dans Grafana. Ce choix ne pourra plus être modifié après la création de la ressource.",
       "label": "Référentiel",
@@ -17737,6 +17759,13 @@
     "placeholder-frozen-columns": "aucun",
     "placeholder-max-height": "",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",

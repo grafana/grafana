@@ -4844,6 +4844,13 @@
       "palette-classic-stacked": "Paleta klasyczna skumulowana",
       "viridis-hue": "Odcień Viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Wykres słupkowy poziomy",
       "hz-stacked": "Wykres słupkowy poziomy – skumulowany",
@@ -4910,6 +4917,13 @@
       "gradient-vertical_desc": "Pionowo, wypełnienie gradientem, bez niewypełnionego śladu",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Poziomo, styl LCD, skala zielono-żółto-czerwona"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Wskaźnik słupkowy",
@@ -10407,6 +10421,10 @@
       "standard": "Standardowy",
       "standard_desc": "Wskaźnik łukowy, kolor określany na podstawie progów, z miniwykresem"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Wskaźnik",
       "circular": "Wskaźnik kołowy"
@@ -11255,10 +11273,13 @@
         "label": "Próg liniowy",
         "warning": {
           "nan": "Próg liniowy musi być liczbą",
-          "zero": "Próg liniowy nie może wynosić 0"
+          "positive": ""
         }
       },
       "log-base": "Baza logów"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -16174,6 +16195,7 @@
       "webhook-last-event": "Ostatnie zdarzenie:",
       "webhook-url": "Wyświetl element webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Wybierz repozytorium, aby przechowywać ten zasób w systemie kontroli wersji i synchronizować go z tego miejsca, lub pozostaw to pole puste, aby zachować go w Grafanie. Po utworzeniu zasobu nie można tego zmienić.",
       "label": "Repozytorium",
@@ -18053,6 +18075,13 @@
     "placeholder-frozen-columns": "brak",
     "placeholder-max-height": "",
     "placeholder-page-size": "automatycznie",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",

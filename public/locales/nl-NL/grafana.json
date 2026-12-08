@@ -4754,6 +4754,13 @@
       "palette-classic-stacked": "Klassiek palet, gestapeld",
       "viridis-hue": "Viridis-kleurtoon"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Horizontaal staafdiagram",
       "hz-stacked": "Horizontaal staafdiagram - gestapeld",
@@ -4820,6 +4827,13 @@
       "gradient-vertical_desc": "Verticaal, opvulverloop, geen onopgevulde balk",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horizontaal, LCD-stijl, groen-geel-rode schaal"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Balkmeter",
@@ -10243,6 +10257,10 @@
       "standard": "Standaard",
       "standard_desc": "Boogmeter, drempelkleur, met sparkline"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Meter",
       "circular": "Cirkelvormige meter"
@@ -11067,10 +11085,13 @@
         "label": "Lineaire drempelwaarde",
         "warning": {
           "nan": "Lineaire drempelwaarde moet een getal zijn",
-          "zero": "Lineaire drempelwaarde kan niet nul zijn"
+          "positive": ""
         }
       },
       "log-base": "Logboekbase"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15882,6 +15903,7 @@
       "webhook-last-event": "Laatste gebeurtenis:",
       "webhook-url": "Webhook bekijken"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Kies een repository om deze bron in versiebeheer op te slaan en vanaf daar te synchroniseren, of laat het leeg om het in Grafana te houden. Dit kan niet worden gewijzigd nadat de bron is gemaakt.",
       "label": "Repository",
@@ -17737,6 +17759,13 @@
     "placeholder-frozen-columns": "geen",
     "placeholder-max-height": "",
     "placeholder-page-size": "automatisch",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "Onder",
