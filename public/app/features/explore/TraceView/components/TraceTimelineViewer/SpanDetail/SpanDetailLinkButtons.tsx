@@ -31,7 +31,7 @@ import { type TraceSpan } from '../../types/trace';
 import { getLogsButtonCTA, LogsLinkButton, LogsLinkMenuItem } from './LogsLink';
 import { ShareSpanButton } from './ShareSpanButton';
 
-export type ProfilesButtonContext = {
+type ProfilesButtonContext = {
   serviceName: string;
   profileTypeId: string;
   spanSelector: string[];

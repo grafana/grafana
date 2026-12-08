@@ -637,29 +637,6 @@ func (dr *DashboardServiceImpl) GetProvisionedDashboardDataByDashboardID(ctx con
 	return nil, nil
 }
 
-func (dr *DashboardServiceImpl) GetProvisionedDashboardDataByDashboardUID(ctx context.Context, orgID int64, dashboardUID string) (*dashboards.DashboardProvisioning, error) {
-	if dashboardUID == "" {
-		return nil, nil
-	}
-
-	res, err := dr.searchProvisionedDashboardsThroughK8s(ctx, &dashboards.FindPersistedDashboardsQuery{
-		ManagedBy:     utils.ManagerKindClassicFP, // nolint:staticcheck
-		OrgId:         orgID,
-		DashboardUIDs: []string{dashboardUID},
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	if len(res) == 1 {
-		return &res[0].DashboardProvisioning, nil
-	} else if len(res) > 1 {
-		return nil, fmt.Errorf("found more than one provisioned dashboard with UID %s", dashboardUID)
-	}
-
-	return nil, nil
-}
-
 func (dr *DashboardServiceImpl) ValidateBasicDashboardProperties(title string, uid string, message string) error {
 	if title == "" {
 		return dashboards.ErrDashboardTitleEmpty
@@ -1886,6 +1863,8 @@ func (dr *DashboardServiceImpl) saveDashboardThroughK8s(ctx context.Context, cmd
 	return dr.UnstructuredToLegacyDashboard(ctx, out, orgID)
 }
 
+const includeDraftsSelector = utils.LabelKeyIncludeDrafts + "=true"
+
 func (dr *DashboardServiceImpl) deleteAllDashboardThroughK8s(ctx context.Context, orgID int64) error {
 	err := dr.k8sclient.DeleteCollection(ctx, orgID, v1.ListOptions{})
 	if err == nil || !apierrors.IsMethodNotSupported(err) {
@@ -1900,6 +1879,8 @@ func (dr *DashboardServiceImpl) deleteAllDashboardThroughK8s(ctx context.Context
 		list, err := dr.k8sclient.List(ctx, orgID, v1.ListOptions{
 			Limit:    listAllDashboardsLimit,
 			Continue: continueToken,
+			// Drafts are hidden from lists by default, but org deletion must remove them too.
+			LabelSelector: includeDraftsSelector,
 		})
 		if err != nil {
 			return err
@@ -1951,6 +1932,8 @@ func (dr *DashboardServiceImpl) listDashboardsThroughK8s(ctx context.Context, or
 		out, err := dr.k8sclient.List(ctx, orgID, v1.ListOptions{
 			Limit:    listAllDashboardsLimit,
 			Continue: continueToken,
+			// Callers such as the cloud migration need every dashboard, drafts included.
+			LabelSelector: includeDraftsSelector,
 		})
 		if err != nil {
 			return nil, err

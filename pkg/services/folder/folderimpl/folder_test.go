@@ -1,7 +1,6 @@
 package folderimpl
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +24,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
 	"github.com/grafana/grafana/pkg/services/apiserver/client"
+	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -63,6 +63,9 @@ func TestToFolderErrorStorageClassification(t *testing.T) {
 	t.Run("wrapped namespace mismatch", func(t *testing.T) {
 		err := fmt.Errorf("search: %w", claims.ErrNamespaceMismatch)
 		require.Same(t, folder.ErrAccessDenied, toFolderError(err))
+	})
+	t.Run("dashboard not found", func(t *testing.T) {
+		require.Equal(t, errFolderNotFound, toFolderError(dashboards.ErrDashboardNotFound))
 	})
 	t.Run("ordinary error unchanged", func(t *testing.T) {
 		err := errors.New("connection refused")
@@ -208,7 +211,7 @@ func TestGetUIDFromLegacyID(t *testing.T) {
 	const orgID int64 = 1
 
 	user := &user.SignedInUser{OrgID: orgID, UserID: 1}
-	ctx := identity.WithRequester(context.Background(), user)
+	ctx := identity.WithRequester(t.Context(), user)
 
 	fakeK8s := new(client.MockK8sHandler)
 	store := folder.NewFakeStore()

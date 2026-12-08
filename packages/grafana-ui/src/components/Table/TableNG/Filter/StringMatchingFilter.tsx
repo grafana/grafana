@@ -1,9 +1,9 @@
 import { css } from '@emotion/css';
-import memoize from 'micro-memoize';
+import { memoize } from 'micro-memoize';
 import { useMemo, useState, type KeyboardEventHandler, type RefObject } from 'react';
 
 import { type Field, type GrafanaTheme2, type SelectableValue } from '@grafana/data';
-import { isPillCellField } from '@grafana/data/internal';
+import { isPillCellField } from '@grafana/data/unstable';
 import { t, Trans } from '@grafana/i18n';
 
 import { useStyles2 } from '../../../../themes/ThemeContext';

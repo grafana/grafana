@@ -13,6 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
@@ -71,7 +72,7 @@ func testIntegrationTeams(t *testing.T) {
 
 func doTeamCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should create/get/update/delete team using the new APIs as a GrafanaAdmin", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -142,7 +143,7 @@ func doTeamCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 			helper.Org1.Viewer,
 		} {
 			t.Run(fmt.Sprintf("with basic role_%s", user.Identity.GetOrgRole()), func(t *testing.T) {
-				ctx := context.Background()
+				ctx := t.Context()
 				teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 					User:      user,
 					Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -159,7 +160,7 @@ func doTeamCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should not be able to create team without a title", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -177,7 +178,7 @@ func doTeamCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should not be able to create provisioned team as a user", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -195,7 +196,7 @@ func doTeamCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should not be able to set externalUID when not provisioned", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -213,7 +214,7 @@ func doTeamCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should return AlreadyExists when creating a team with a taken name", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -222,7 +223,9 @@ func doTeamCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 
 		created, err := teamClient.Resource.Create(ctx, helper.LoadYAMLOrJSONFile("../testdata/team-test-create-v0.yaml"), metav1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = teamClient.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}) })
+		t.Cleanup(func() {
+			_ = teamClient.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{})
+		})
 
 		_, err = teamClient.Resource.Create(ctx, helper.LoadYAMLOrJSONFile("../testdata/team-test-create-v0.yaml"), metav1.CreateOptions{})
 		require.Error(t, err)
@@ -232,7 +235,7 @@ func doTeamCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should create team with generateName and get it using the new APIs as a GrafanaAdmin", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -269,7 +272,7 @@ func doTeamCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should list teams correctly", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -317,7 +320,9 @@ func doTeamTitleUniquenessTests(t *testing.T, helper *apis.K8sTestHelper) {
 	mustCreate := func(t *testing.T, ctx context.Context, teamClient *apis.K8sResourceClient, generateName, title string) *unstructured.Unstructured {
 		created, err := teamClient.Resource.Create(ctx, newTeam(generateName, title), metav1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = teamClient.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}) })
+		t.Cleanup(func() {
+			_ = teamClient.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{})
+		})
 		return created
 	}
 
@@ -330,7 +335,7 @@ func doTeamTitleUniquenessTests(t *testing.T, helper *apis.K8sTestHelper) {
 	}
 
 	t.Run("should reject creating a team with a duplicate title", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -344,7 +349,7 @@ func doTeamTitleUniquenessTests(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should reject creating a team with a case-variant of an existing title", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -358,7 +363,7 @@ func doTeamTitleUniquenessTests(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should reject renaming a team to a taken title but allow a free one", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -389,7 +394,7 @@ func doTeamTitleUniquenessTests(t *testing.T, helper *apis.K8sTestHelper) {
 // to end across both the legacy and unified storage backends.
 func doTeamListFilteringTest(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("list returns only the teams the user can read", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		adminClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -402,7 +407,7 @@ func doTeamListFilteringTest(t *testing.T, helper *apis.K8sTestHelper) {
 		visible := createNamedTeam(t, ctx, helper, adminClient, "list-filter-visible", "Visible Team", "list-filter-visible@example.com")
 		hidden := createNamedTeam(t, ctx, helper, adminClient, "list-filter-hidden", "Hidden Team", "list-filter-hidden@example.com")
 		t.Cleanup(func() {
-			cleanupCtx := context.Background()
+			cleanupCtx := context.WithoutCancel(t.Context())
 			_ = adminClient.Resource.Delete(cleanupCtx, visible.GetName(), metav1.DeleteOptions{})
 			_ = adminClient.Resource.Delete(cleanupCtx, hidden.GetName(), metav1.DeleteOptions{})
 		})
@@ -465,7 +470,7 @@ func createNamedTeam(t *testing.T, ctx context.Context, helper *apis.K8sTestHelp
 // (dual-write mode < 4), so the caller gates on mode.
 func doTeamDeleteCascadesLegacyMembersTest(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("delete team cascades legacy team_member rows", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		env := helper.GetEnv()
 
 		teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
@@ -526,7 +531,7 @@ func doTeamDeleteCascadesLegacyMembersTest(t *testing.T, helper *apis.K8sTestHel
 
 func doTeamCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sTestHelper, mode rest.DualWriterMode) {
 	t.Run("should create team using legacy APIs and get/update/delete it using the new APIs", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -639,14 +644,90 @@ func doTeamSpecMembersTests(t *testing.T, helper *apis.K8sTestHelper) {
 		}
 	}
 
+	t.Run("writer with a redacted roster cannot replace or patch the team", func(t *testing.T) {
+		ctx := t.Context()
+		obj := newTeamWithMembers("team-roster-write-", []map[string]interface{}{memberSpec(editorUID, "member", false)})
+		created, err := teamClient.Resource.Create(ctx, obj, metav1.CreateOptions{})
+		require.NoError(t, err)
+		name := created.GetName()
+		t.Cleanup(func() {
+			_ = teamClient.Resource.Delete(context.WithoutCancel(t.Context()), name, metav1.DeleteOptions{})
+		})
+		actions := []string{accesscontrol.ActionTeamsRead, accesscontrol.ActionTeamsWrite}
+		writer := helper.CreateUser("team-roster-writer", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+			{Actions: actions, Resource: "teams", ResourceAttribute: "id", ResourceID: created.GetLabels()[utils.LabelKeyDeprecatedInternalID]},
+			{Actions: actions, Resource: "teams", ResourceAttribute: "uid", ResourceID: name},
+		})
+		client := helper.GetResourceClient(apis.ResourceClientArgs{User: writer, Namespace: created.GetNamespace(), GVR: gvrTeams})
+		visible, err := client.Resource.Get(ctx, name, metav1.GetOptions{})
+		require.NoError(t, err)
+		members, _, err := unstructured.NestedSlice(visible.Object, "spec", "members")
+		require.NoError(t, err)
+		require.Empty(t, members)
+		require.NoError(t, unstructured.SetNestedField(visible.Object, "Renamed", "spec", "title"))
+		_, err = client.Resource.Update(ctx, visible, metav1.UpdateOptions{})
+		require.True(t, errors.IsForbidden(err), "%v", err)
+		_, err = client.Resource.Patch(ctx, name, types.MergePatchType, []byte(`{"spec":{"title":"Renamed"}}`), metav1.PatchOptions{})
+		require.True(t, errors.IsForbidden(err), "%v", err)
+		stored, err := teamClient.Resource.Get(ctx, name, metav1.GetOptions{})
+		require.NoError(t, err)
+		require.Equal(t, created.Object["spec"], stored.Object["spec"])
+	})
+
+	t.Run("team editor with roster read can rename but cannot change members", func(t *testing.T) {
+		ctx := t.Context()
+		fixture := newTeamWithMembers("members-auth-", []map[string]interface{}{memberSpec(editorUID, "member", false)})
+		fixture.SetGenerateName("")
+		fixture.SetName("members-auth")
+		created, err := teamClient.Resource.Create(ctx, fixture, metav1.CreateOptions{})
+		require.NoError(t, err)
+		name := created.GetName()
+		t.Cleanup(func() { _ = teamClient.Resource.Delete(context.WithoutCancel(ctx), name, metav1.DeleteOptions{}) })
+		actions := []string{accesscontrol.ActionTeamsWrite, accesscontrol.ActionTeamsRead, accesscontrol.ActionTeamsPermissionsRead}
+		editor := helper.CreateUser("membership-reader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+			{Actions: actions, Resource: "teams", ResourceAttribute: "id", ResourceID: created.GetLabels()[utils.LabelKeyDeprecatedInternalID]},
+			{Actions: actions, Resource: "teams", ResourceAttribute: "uid", ResourceID: name},
+		})
+		client := helper.GetResourceClient(apis.ResourceClientArgs{User: editor, Namespace: created.GetNamespace(), GVR: gvrTeams})
+		obj, err := client.Resource.Get(ctx, name, metav1.GetOptions{})
+		require.NoError(t, err)
+		require.NoError(t, unstructured.SetNestedField(obj.Object, "Membership permission test", "spec", "title"))
+		obj, err = client.Resource.Update(ctx, obj, metav1.UpdateOptions{})
+		require.NoError(t, err)
+		require.NoError(t, unstructured.SetNestedSlice(obj.Object, []interface{}{}, "spec", "members"))
+		_, err = client.Resource.Update(ctx, obj, metav1.UpdateOptions{})
+		require.True(t, errors.IsForbidden(err), "%v", err)
+		// Kubernetes treats an object without metadata.uid as missing for merge patches.
+		if obj.GetUID() != "" {
+			_, err = client.Resource.Patch(ctx, name, types.MergePatchType, []byte(`{"spec":{"members":[]}}`), metav1.PatchOptions{})
+			require.True(t, errors.IsForbidden(err), "%v", err)
+		}
+		for _, route := range []string{"addmember", "removemember"} {
+			path := fmt.Sprintf("/apis/iam.grafana.app/v0alpha1/namespaces/%s/teams/%s/%s", created.GetNamespace(), name, route)
+			rsp := apis.DoRequest(helper, apis.RequestParams{User: editor, Method: "POST", Path: path, Body: []byte(fmt.Sprintf(`{"name":%q}`, editorUID))}, &map[string]interface{}{})
+			require.Equal(t, http.StatusForbidden, rsp.Response.StatusCode, "%s: %s", route, rsp.Body)
+		}
+		manager := helper.CreateUser("membership-writer", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+			{Actions: []string{accesscontrol.ActionTeamsRead, accesscontrol.ActionTeamsWrite, accesscontrol.ActionTeamsPermissionsWrite}, Resource: "teams", ResourceAttribute: "uid", ResourceID: name},
+		})
+		path := fmt.Sprintf("/apis/iam.grafana.app/v0alpha1/namespaces/%s/teams/%s/", created.GetNamespace(), name)
+		body := []byte(fmt.Sprintf(`{"name":%q,"permission":"member"}`, viewerUID))
+		added := apis.DoRequest(helper, apis.RequestParams{User: manager, Method: http.MethodPost, Path: path + "addmember", Body: body}, &map[string]interface{}{})
+		require.Equal(t, http.StatusCreated, added.Response.StatusCode, "%s", added.Body)
+		removed := apis.DoRequest(helper, apis.RequestParams{User: manager, Method: http.MethodPost, Path: path + "removemember", Body: []byte(fmt.Sprintf(`{"name":%q}`, viewerUID))}, &map[string]interface{}{})
+		require.Equal(t, http.StatusOK, removed.Response.StatusCode, "%s", removed.Body)
+	})
+
 	t.Run("should create team with members and hydrate on Get", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := newTeamWithMembers("team-members-", []map[string]interface{}{
 			memberSpec(editorUID, "member", false),
 		})
 		created, err := teamClient.Resource.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = teamClient.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}) })
+		t.Cleanup(func() {
+			_ = teamClient.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{})
+		})
 
 		fetched, err := teamClient.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
@@ -662,13 +743,15 @@ func doTeamSpecMembersTests(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should add, update permission, and remove members via Update", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := newTeamWithMembers("team-members-upd-", []map[string]interface{}{
 			memberSpec(editorUID, "member", false),
 		})
 		created, err := teamClient.Resource.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = teamClient.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}) })
+		t.Cleanup(func() {
+			_ = teamClient.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{})
+		})
 
 		// Add viewer as admin alongside editor
 		fetched, err := teamClient.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
@@ -713,13 +796,15 @@ func doTeamSpecMembersTests(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("should reject toggling external on an existing member", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := newTeamWithMembers("team-members-ext-", []map[string]interface{}{
 			memberSpec(editorUID, "member", false),
 		})
 		created, err := teamClient.Resource.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = teamClient.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}) })
+		t.Cleanup(func() {
+			_ = teamClient.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{})
+		})
 
 		require.NoError(t, unstructured.SetNestedSlice(created.Object, []interface{}{
 			memberSpec(editorUID, "member", true),
@@ -738,11 +823,13 @@ func doTeamSpecMembersTests(t *testing.T, helper *apis.K8sTestHelper) {
 	// UNIQUE(org_id, team_id, user_id) constraint and the store must surface a
 	// 409 (not a 500) so the client can retry.
 	t.Run("concurrent adds of the same member never return 500", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := newTeamWithMembers("team-members-race-", []map[string]interface{}{})
 		created, err := teamClient.Resource.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = teamClient.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}) })
+		t.Cleanup(func() {
+			_ = teamClient.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{})
+		})
 
 		const parallel = 10
 		var wg sync.WaitGroup
@@ -800,11 +887,13 @@ func doTeamSpecMembersTests(t *testing.T, helper *apis.K8sTestHelper) {
 	// 201 on a fresh insert and 200 on a re-add, removeMember returns 200
 	// whether or not the row existed.
 	t.Run("addMember/removeMember subresources are atomic and idempotent", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := newTeamWithMembers("team-members-subres-", []map[string]interface{}{})
 		created, err := teamClient.Resource.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = teamClient.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}) })
+		t.Cleanup(func() {
+			_ = teamClient.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{})
+		})
 		teamUID := created.GetName()
 		namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
 
@@ -872,11 +961,13 @@ func doTeamSpecMembersTests(t *testing.T, helper *apis.K8sTestHelper) {
 	// always end up on the team. The handler returns 409 Conflict on
 	// RV-collision (no in-handler retry), so callers must retry.
 	t.Run("concurrent addMember of different users preserves every membership", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := newTeamWithMembers("team-members-subres-race-", []map[string]interface{}{})
 		created, err := teamClient.Resource.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = teamClient.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}) })
+		t.Cleanup(func() {
+			_ = teamClient.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{})
+		})
 		teamUID := created.GetName()
 		namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
 		addPath := fmt.Sprintf("/apis/iam.grafana.app/v0alpha1/namespaces/%s/teams/%s/addmember", namespace, teamUID)
@@ -947,11 +1038,13 @@ func doTeamSpecMembersTests(t *testing.T, helper *apis.K8sTestHelper) {
 	// keeping a stale snapshot in memory while another writer commits, then
 	// replaying the stale snapshot.
 	t.Run("stale-RV update with different members must not silently drop members", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := newTeamWithMembers("team-members-stalerv-", []map[string]interface{}{})
 		created, err := teamClient.Resource.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = teamClient.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}) })
+		t.Cleanup(func() {
+			_ = teamClient.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{})
+		})
 
 		// Stale snapshot taken before interface{} member is added.
 		stale, err := teamClient.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
@@ -1009,7 +1102,7 @@ func doTeamSpecExternalGroupsOSSTests(t *testing.T, helper *apis.K8sTestHelper) 
 	})
 
 	t.Run("spec.externalGroups: validation rejects duplicates after lowercasing", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		body := map[string]interface{}{
 			"apiVersion": "iam.grafana.app/v0alpha1",
 			"kind":       "Team",
@@ -1155,7 +1248,7 @@ func readScopedTeamAsAdmin(t *testing.T, helper *apis.K8sTestHelper, path string
 func createScopedTeamTargets(t *testing.T, helper *apis.K8sTestHelper, index int) (string, string) {
 	t.Helper()
 
-	ctx := context.Background()
+	ctx := t.Context()
 	admin := helper.GetResourceClient(apis.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvrTeams,
@@ -1167,7 +1260,7 @@ func createScopedTeamTargets(t *testing.T, helper *apis.K8sTestHelper, index int
 		title := fmt.Sprintf("Scope %d %s", index, suffix)
 		created := createNamedTeam(t, ctx, helper, admin, name, title, "")
 		t.Cleanup(func() {
-			require.NoError(t, admin.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}))
+			require.NoError(t, admin.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{}))
 		})
 
 		id := created.GetLabels()[utils.LabelKeyDeprecatedInternalID]

@@ -37,7 +37,7 @@ import {
 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
-import { useFlagLogsTablePanelNG } from '@grafana/runtime/internal';
+import { useFlagGrafanaLogsInfiniteScrollTop, useFlagLogsTablePanelNG } from '@grafana/runtime/internal';
 import { type DataQuery, DataTopic, type TableSortByFieldState } from '@grafana/schema';
 import {
   Button,
@@ -225,6 +225,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   const toggleLegendRef = useRef<(name: string | undefined, mode: SeriesVisibilityChangeMode) => void>(() => {});
   const [filterLevels, setFilterLevels] = useState<LogLevel[] | undefined>(undefined);
   const enableNewLogsTable = useFlagLogsTablePanelNG();
+  const infiniteScrollTopEnabled = useFlagGrafanaLogsInfiniteScrollTop();
 
   const tableHeight = getLogsTableHeight();
   const setWrapperLineWrapStyles = wrapLogMessage || visualisationType === 'table';
@@ -803,32 +804,30 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
           displayedFields={displayedFields}
         />
       )}
-      <div className={styles.logsVolumePanel}>
-        <PanelChrome
-          title={t('explore.unthemed-logs.title-logs-volume', 'Logs volume')}
-          collapsible
-          loadingState={logsVolumeData?.state}
-          collapsed={!logsVolumeEnabled}
-          onToggleCollapse={onToggleLogsVolumeCollapse}
-        >
-          {logsVolumeEnabled && (
-            <LogsVolumePanelList
-              toggleLegendRef={toggleLegendRef}
-              absoluteRange={absoluteRange}
-              width={width}
-              logsVolumeData={logsVolumeData}
-              onUpdateTimeRange={onChangeTime}
-              timeZone={timeZone}
-              splitOpen={splitOpen}
-              onLoadLogsVolume={loadLogsVolumeData}
-              onDisplayedSeriesChanged={onDisplayedSeriesChanged}
-              eventBus={logsVolumeEventBus}
-              onClose={() => onToggleLogsVolumeCollapse(true)}
-              logs={logRows}
-            />
-          )}
-        </PanelChrome>
-      </div>
+      <PanelChrome
+        title={t('explore.unthemed-logs.title-logs-volume', 'Logs volume')}
+        collapsible
+        loadingState={logsVolumeData?.state}
+        collapsed={!logsVolumeEnabled}
+        onToggleCollapse={onToggleLogsVolumeCollapse}
+      >
+        {logsVolumeEnabled && (
+          <LogsVolumePanelList
+            toggleLegendRef={toggleLegendRef}
+            absoluteRange={absoluteRange}
+            width={width}
+            logsVolumeData={logsVolumeData}
+            onUpdateTimeRange={onChangeTime}
+            timeZone={timeZone}
+            splitOpen={splitOpen}
+            onLoadLogsVolume={loadLogsVolumeData}
+            onDisplayedSeriesChanged={onDisplayedSeriesChanged}
+            eventBus={logsVolumeEventBus}
+            onClose={() => onToggleLogsVolumeCollapse(true)}
+            logs={logRows}
+          />
+        )}
+      </PanelChrome>
       <PanelChrome
         titleItems={[
           visualisationType === 'logs' ? null : (
@@ -894,6 +893,8 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
               height={tableHeight}
               onClickFilterLabel={onClickFilterLabel}
               onClickFilterOutLabel={onClickFilterOutLabel}
+              onClickFilterString={props.onClickFilterString}
+              onClickFilterOutString={props.onClickFilterOutString}
               onOptionsChange={onTableOptionsChange}
               onChangeTimeRange={onChangeTime}
             />
@@ -944,6 +945,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
                   filterLevels={filterLevels}
                   getFieldLinks={getFieldLinks}
                   getRowContextQuery={getRowContextQuery}
+                  infiniteScrollTop={infiniteScrollTopEnabled}
                   isLabelFilterActive={props.isFilterLabelActive}
                   loadingState={loadingState}
                   loadMore={infiniteScrollAvailable ? loadMoreLogs : undefined}
@@ -1090,9 +1092,6 @@ const getStyles = (theme: GrafanaTheme2, wrapLogMessage: boolean, tableHeight: n
     stickyNavigation: css({
       overflow: 'visible',
       marginBottom: '0px',
-    }),
-    logsVolumePanel: css({
-      marginBottom: theme.spacing(1.5),
     }),
   };
 };

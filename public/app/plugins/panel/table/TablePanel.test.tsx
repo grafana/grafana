@@ -21,7 +21,7 @@ import { setPluginImportUtils } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { SceneDataNode, SceneDataTransformer, SceneObjectStateChangedEvent, VizPanel } from '@grafana/scenes';
 import { TableCellDisplayMode, TableCellHeight, type TableOptions } from '@grafana/schema';
-import { mockClientSize } from '@grafana/test-utils';
+import { mockBoundingClientRect } from '@grafana/test-utils';
 import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unstable';
 import { PanelContextProvider } from '@grafana/ui';
 import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/components/OptionsUI/registry';
@@ -65,11 +65,11 @@ setPluginImportUtils({
   getPanelPluginFromCache: (id) => (id === 'table' ? plugin : getPanelPlugin({ id })),
 });
 
-beforeAll(() => mockClientSize({ width: 800, height: 600 }));
+beforeAll(() => mockBoundingClientRect({ width: 800, height: 600 }));
 afterEach(() => setTestFlags({}));
 
 it.each(['defaults', 'override'])('preserves image cell %s when rebuilding ad-hoc source fields', (mode) => {
-  setTestFlags({ [FlagKeys.TableRefresh]: true, [FlagKeys.TableRefreshNewFeatures]: true });
+  setTestFlags({ [FlagKeys.TableRefresh]: true });
   const cellOptions = { type: TableCellDisplayMode.Image, alt: 'Server icon' };
   const imageConfig = {
     defaults: mode === 'defaults' ? { custom: { cellOptions } } : {},
@@ -122,13 +122,13 @@ it.each(['defaults', 'override'])('preserves image cell %s when rebuilding ad-ho
 });
 
 it('renders empty query results with refreshed features enabled', () => {
-  setTestFlags({ [FlagKeys.TableRefresh]: true, [FlagKeys.TableRefreshNewFeatures]: true });
+  setTestFlags({ [FlagKeys.TableRefresh]: true });
   setup(true);
   expect(screen.getByText('Unable to render data: .')).toBeInTheDocument();
 });
 
 it('retains saved-sort callbacks with experimental features enabled', async () => {
-  setTestFlags({ [FlagKeys.TableRefresh]: true, [FlagKeys.TableRefreshNewFeatures]: true });
+  setTestFlags({ [FlagKeys.TableRefresh]: true });
   const props = setup();
   await userEvent.setup().click(screen.getByRole('button', { name: 'Value' }));
   expect(screen.getAllByRole('gridcell').map((cell) => cell.textContent)).toEqual(['1', '2', '3']);
@@ -144,7 +144,7 @@ it('retains saved-sort callbacks with experimental features disabled', async () 
 it.each(['hide-first', 'filter-first'])(
   'composes %s filtering, reordering and hiding in Scenes without saving panel options',
   async (order) => {
-    setTestFlags({ [FlagKeys.TableRefresh]: true, [FlagKeys.TableRefreshNewFeatures]: true });
+    setTestFlags({ [FlagKeys.TableRefresh]: true });
     const source = new SceneDataNode({
       data: {
         state: LoadingState.Done,
@@ -317,7 +317,7 @@ describe('fit-content max height', () => {
   });
 
   it('keeps an explicit page size when uncapped', () => {
-    setTestFlags({ [FlagKeys.TablePaginationPageSize]: true });
+    setTestFlags({ [FlagKeys.TableRefresh]: true });
     const { container } = renderFitContentTable({
       series: [makeRowsFrame(50, 'frame')],
       tableOptions: { ...pagedOptions, pageSize: 5 },
@@ -376,7 +376,7 @@ describe('fit-content max height', () => {
   });
 
   it('honours a configured page size under a cap', () => {
-    setTestFlags({ [FlagKeys.TablePaginationPageSize]: true });
+    setTestFlags({ [FlagKeys.TableRefresh]: true });
     const { container } = renderFitContentTable({
       series: [makeRowsFrame(50, 'frame')],
       fitMaxHeight: 320,

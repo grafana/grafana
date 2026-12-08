@@ -1,10 +1,12 @@
 import { cx } from '@emotion/css';
+import { useMergeRefs } from '@floating-ui/react';
 import { useCombobox } from 'downshift';
 import React, { type ComponentProps, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { t } from '@grafana/i18n';
 
 import { useStyles2 } from '../../themes/ThemeContext';
+import { pickDataAttributes } from '../../utils/dataAttributes';
 import { useFieldContext } from '../Forms/FieldContext';
 import { Icon } from '../Icon/Icon';
 import { AutoSizeInput } from '../Input/AutoSizeInput';
@@ -15,19 +17,19 @@ import { ComboboxList } from './ComboboxList';
 import { SuffixIcon } from './SuffixIcon';
 import { itemToString } from './filter';
 import { getComboboxStyles } from './getComboboxStyles';
+import { blockStaleOptions, useHighlightFreshOptions } from './staleOptions';
 import { type ComboboxOption } from './types';
 import { useComboboxFloat } from './useComboboxFloat';
 import { useOptions } from './useOptions';
-import { isKeyboardEvent } from './utils';
+import { getComboboxOptionId, isKeyboardEvent } from './utils';
 
 // TODO: It would be great if ComboboxOption["label"] was more generic so that if consumers do pass it in (for async),
 // then the onChange handler emits ComboboxOption with the label as non-undefined.
 
-interface ComboboxStaticProps<T extends string | number>
-  extends Pick<
-    InputProps,
-    'placeholder' | 'autoFocus' | 'id' | 'aria-label' | 'aria-labelledby' | 'disabled' | 'loading' | 'invalid'
-  > {
+interface ComboboxStaticProps<T extends string | number> extends Pick<
+  InputProps,
+  'placeholder' | 'autoFocus' | 'id' | 'aria-label' | 'aria-labelledby' | 'disabled' | 'loading' | 'invalid'
+> {
   /**
    * Allows the user to set a value which is not in the list of options.
    */
@@ -62,7 +64,12 @@ interface ComboboxStaticProps<T extends string | number>
    * */
   width?: number | 'auto';
 
+  inputRef?: React.Ref<HTMLInputElement>;
+
   ['data-testid']?: string;
+
+  /** Custom data attributes (for example `data-analytics-id`), rendered on the combobox input */
+  [key: `data-${string}`]: string | undefined;
 
   /**
    * Called when the input loses focus.
@@ -166,6 +173,7 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
     'aria-label': ariaLabel,
     'data-testid': dataTestId,
     autoFocus,
+    inputRef: externalInputRef,
     onBlur,
     disabled: disabledProp,
     invalid: invalidProp,
@@ -174,7 +182,9 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
     isOpen: isOpenProp,
     onIsOpenChange: onIsOpenChangeProp,
     loading: loadingProp,
+    ...restProps
   } = props;
+  const dataAttributes = pickDataAttributes(restProps);
   const fieldContext = useFieldContext();
   const id = idProp ?? fieldContext.id;
   const disabled = disabledProp ?? fieldContext.disabled;
@@ -191,10 +201,13 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
     updateOptions,
     asyncLoading,
     asyncError,
+    asyncOptionsStale,
+    isOptionStale,
     resetSearch,
   } = useOptions(allOptions, createCustomValue, customValueDescription);
   const isAsync = typeof allOptions === 'function';
   const searchTermRef = useRef('');
+  const typedSinceOpenRef = useRef(false);
 
   useEffect(() => {
     if (isOpenProp === undefined) {
@@ -248,6 +261,9 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
   const onIsOpenChangeHandler = useCallback(
     (changes: { isOpen: boolean; inputValue?: string }) => {
       onIsOpenChangeProp?.(changes.isOpen);
+      if (changes.isOpen) {
+        typedSinceOpenRef.current = false;
+      }
 
       if (isOpenProp === undefined) {
         if (changes.isOpen && (changes.inputValue ?? '') === '') {
@@ -272,14 +288,16 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
     getItemProps,
 
     selectItem,
+    setHighlightedIndex,
   } = useCombobox({
     menuId,
     labelId,
     inputId: id,
     items: filteredOptions,
+    getItemId: (index) => getComboboxOptionId(filteredOptions[index]),
     itemToString,
     selectedItem,
-    isItemDisabled: (item) => !!item?.infoOption,
+    isItemDisabled: (item) => !!item?.infoOption || isOptionStale(item),
 
     // Don't change downshift state in the onBlahChange handlers. Instead, use the stateReducer to make changes.
     // Downshift calls change handlers on the render after so you can get sync/flickering issues if you change its state
@@ -316,6 +334,7 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
 
       switch (type) {
         case useCombobox.stateChangeTypes.InputChange: {
+          typedSinceOpenRef.current = true;
           const searchTerm = newInputValue ?? '';
           searchTermRef.current = searchTerm;
           updateOptions(searchTerm);
@@ -328,6 +347,17 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
     },
     stateReducer(state, actionAndChanges) {
       let { changes } = actionAndChanges;
+      changes = blockStaleOptions(
+        state,
+        { ...actionAndChanges, changes },
+        filteredOptions,
+        asyncOptionsStale,
+        isOptionStale
+      );
+      if (changes === state) {
+        return changes;
+      }
+
       const menuBeingOpened = state.isOpen === false && changes.isOpen === true;
       const menuBeingClosed = state.isOpen === true && changes.isOpen === false;
 
@@ -361,7 +391,25 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
     },
   });
 
+  // A parent can close a controlled menu without Downshift reporting it, so forget the typing on any close.
+  useEffect(() => {
+    if (!isOpen) {
+      typedSinceOpenRef.current = false;
+    }
+  }, [isOpen]);
+
+  useHighlightFreshOptions({
+    stale: asyncOptionsStale,
+    isOpen,
+    hasTyped: () => typedSinceOpenRef.current,
+    highlightedIndex,
+    options: filteredOptions,
+    isOptionStale,
+    setHighlightedIndex,
+  });
+
   const { inputRef, floatingRef, floatStyles, scrollRef } = useComboboxFloat(filteredOptions, isOpen);
+  const mergedInputRef = useMergeRefs([inputRef, externalInputRef]);
 
   const isAutoSize = width === 'auto';
   const InputComponent = isAutoSize ? AutoSizeInput : Input;
@@ -414,7 +462,8 @@ export const Combobox = <T extends string | number>(props: ComboboxProps<T>) => 
         className={styles.input}
         suffix={inputSuffix}
         {...getInputProps({
-          ref: inputRef,
+          ...dataAttributes,
+          ref: mergedInputRef,
           onChange: noop, // Empty onCall to avoid TS error https://github.com/downshift-js/downshift/issues/718
           'aria-labelledby': ariaLabelledBy, // Label should be handled with the Field component
           'aria-label': ariaLabel,

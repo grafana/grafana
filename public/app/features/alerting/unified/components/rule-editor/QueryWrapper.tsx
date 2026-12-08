@@ -8,12 +8,14 @@ import Skeleton from 'react-loading-skeleton';
 import {
   CoreApp,
   type DataSourceApi,
+  type DataSourceInstanceListItem,
   type DataSourceInstanceSettings,
   type GrafanaTheme2,
   LoadingState,
   type PanelData,
   type RelativeTimeRange,
   type ThresholdsConfig,
+  getDataSourceRef,
   getDefaultRelativeTimeRange,
   rangeUtil,
 } from '@grafana/data';
@@ -49,7 +51,7 @@ interface Props {
   query: AlertQuery;
   queries: AlertQuery[];
   dsSettings: DataSourceInstanceSettings;
-  onChangeDataSource: (settings: DataSourceInstanceSettings, index: number) => void;
+  onChangeDataSource: (settings: DataSourceInstanceListItem, index: number) => void;
   onChangeQuery: (query: DataQuery, index: number) => void;
   onChangeTimeRange?: (timeRange: RelativeTimeRange, index: number) => void;
   onRemoveQuery: (query: DataQuery) => void;
@@ -166,7 +168,11 @@ export const QueryWrapper = ({
     return (
       <Stack direction="row" alignItems="center" gap={1}>
         <SelectingDataSourceTooltip />
-        <AlertingRuleQueryExtensionPoint query={Object.assign({}, query.model)} extensionsToShow="queryless" />
+        {/* A new rule's default query model has no datasource, which the extensions filter on */}
+        <AlertingRuleQueryExtensionPoint
+          query={{ ...query.model, datasource: getDataSourceRef(dsSettings) }}
+          extensionsToShow="queryless"
+        />
         <QueryOptions
           onChangeTimeRange={onChangeTimeRange}
           query={query}
