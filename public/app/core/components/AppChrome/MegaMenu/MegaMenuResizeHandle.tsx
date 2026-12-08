@@ -56,11 +56,6 @@ export function MegaMenuResizeHandle({ width: savedWidth, controls, onWidthChang
   const hintId = useId();
   const drag = useRef<Drag | null>(null);
 
-  const commit = (next: number, method: 'drag' | 'reset') => {
-    onWidthChange(next);
-    reportInteraction('grafana_mega_menu_resized', { method, width: next });
-  };
-
   // Keys repeat, so the width shows at once and is saved and reported when they pause.
   const settleKeyboardWidth = useMemo(
     () =>
@@ -70,6 +65,13 @@ export function MegaMenuResizeHandle({ width: savedWidth, controls, onWidthChang
       }, KEY_SETTLE_DELAY),
     [onWidthChange]
   );
+
+  const commit = (next: number, method: 'drag' | 'reset') => {
+    // A key press still waiting to save would overwrite this width.
+    settleKeyboardWidth.cancel();
+    onWidthChange(next);
+    reportInteraction('grafana_mega_menu_resized', { method, width: next });
+  };
 
   const endDrag = (active: Drag) => {
     active.stopListening();
@@ -154,11 +156,13 @@ export function MegaMenuResizeHandle({ width: savedWidth, controls, onWidthChang
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       const next = withinWindow(width + (event.key === 'ArrowRight' ? step : -step));
-      onWidthChange(next, false);
-      settleKeyboardWidth(next);
+      // A press that changes nothing visible, at the window's limit, must not save the limited width over the saved one.
+      if (next !== width) {
+        onWidthChange(next, false);
+        settleKeyboardWidth(next);
+      }
     } else if (event.key === 'Home') {
       event.preventDefault();
-      settleKeyboardWidth.cancel();
       reset();
     }
   };

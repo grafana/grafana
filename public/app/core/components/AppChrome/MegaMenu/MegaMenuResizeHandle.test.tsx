@@ -88,7 +88,7 @@ describe('MegaMenuResizeHandle', () => {
 
     await user.keyboard('{ArrowLeft}');
 
-    expect(onWidthChange).toHaveBeenLastCalledWith(240, false);
+    expect(onWidthChange).not.toHaveBeenCalled();
   });
 
   it('goes back to the default with Home or a double-click', async () => {
@@ -193,5 +193,40 @@ describe('MegaMenuResizeHandle', () => {
 
     expect(document.documentElement.style.getPropertyValue(MENU_WIDTH_VARIABLE)).toBe('');
     expect(document.documentElement).not.toHaveAttribute('data-mega-menu-resizing');
+  });
+
+  it('does not save a key press that changes nothing at the limit of the window', () => {
+    jest.useFakeTimers();
+    try {
+      window.innerWidth = 1000;
+      const { handle, onWidthChange } = setup(560);
+
+      fireEvent.keyDown(handle, { key: 'ArrowRight' });
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+
+      expect(onWidthChange).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('drops a waiting key press when the width is set another way', () => {
+    jest.useFakeTimers();
+    try {
+      const { handle, onWidthChange } = setup(320);
+
+      fireEvent.keyDown(handle, { key: 'ArrowRight' });
+      fireEvent.doubleClick(handle);
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+
+      expect(onWidthChange).not.toHaveBeenCalledWith(336);
+      expect(onWidthChange).toHaveBeenLastCalledWith(320);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
