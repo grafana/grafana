@@ -2,6 +2,11 @@
 
 # 13.3.3 (2026-12-08)
 
+### Security
+
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-88965
+
 ### Bug fixes
 
 - **Homepage:** Fix firing alerts failing to load for users in many teams [#139098](https://github.com/grafana/grafana/pull/139098), [@grafana-writer[bot]](https://github.com/grafana-writer[bot])

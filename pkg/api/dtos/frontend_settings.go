@@ -242,7 +242,7 @@ type FrontendSettingsDTO struct {
 	PluginAdminExternalManageEnabled    bool                           `json:"pluginAdminExternalManageEnabled"`
 	PluginCatalogHiddenPlugins          []string                       `json:"pluginCatalogHiddenPlugins"`
 	PluginCatalogManagedPlugins         []string                       `json:"pluginCatalogManagedPlugins"`
-	PluginCatalogPreinstalledPlugins    []setting.InstallPlugin        `json:"pluginCatalogPreinstalledPlugins"`
+	PluginCatalogPreinstalledPlugins    []PreinstalledPlugin           `json:"pluginCatalogPreinstalledPlugins"`
 	PluginCatalogPreinstalledAutoUpdate bool                           `json:"pluginCatalogPreinstalledAutoUpdate"`
 	ExpressionsEnabled                  bool                           `json:"expressionsEnabled"`
 	AwsAllowedAuthProviders             []string                       `json:"awsAllowedAuthProviders"`
@@ -304,4 +304,23 @@ type FrontendSettingsDTO struct {
 	ListScopesEndpoint          string            `json:"listScopesEndpoint"`
 	ListDashboardScopesEndpoint string            `json:"listDashboardScopesEndpoint"`
 	OpenFeatureContext          map[string]string `json:"openFeatureContext"`
+}
+
+// PreinstalledPlugin is the subset of setting.InstallPlugin exposed to the frontend.
+// The URL is deliberately omitted: it may embed credentials for a private plugin catalog
+// and this payload is served by unauthenticated endpoints such as /bootdata.
+type PreinstalledPlugin struct {
+	ID      string `json:"id"`
+	Version string `json:"version"`
+}
+
+// NewPreinstalledPlugins converts the configured preinstall plugins into their frontend representation.
+func NewPreinstalledPlugins(plugins ...[]setting.InstallPlugin) []PreinstalledPlugin {
+	res := []PreinstalledPlugin{}
+	for _, list := range plugins {
+		for _, p := range list {
+			res = append(res, PreinstalledPlugin{ID: p.ID, Version: p.Version})
+		}
+	}
+	return res
 }
