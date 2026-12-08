@@ -1611,10 +1611,10 @@ github.com/grafana/gomemcache v0.0.0-20260728143316-9448343bd654 h1:d04mpP3+tVfB
 github.com/grafana/gomemcache v0.0.0-20260728143316-9448343bd654/go.mod h1:j/s0jkda4UXTemDs7Pgw/vMT06alWc42CHisvYac0qw=
 github.com/grafana/grafana-api-golang-client v0.27.0 h1:zIwMXcbCB4n588i3O2N6HfNcQogCNTd/vPkEXTr7zX8=
 github.com/grafana/grafana-api-golang-client v0.27.0/go.mod h1:uNLZEmgKtTjHBtCQMwNn3qsx2mpMb8zU+7T4Xv3NR9Y=
-github.com/grafana/grafana-app-sdk v0.64.0 h1:n8cTB9CLRvyn62Ag9BPTfSTFMNb8262WzYyVJiaZqx8=
-github.com/grafana/grafana-app-sdk v0.64.0/go.mod h1:kqE41t/GaueJ4fpgV/GBKunK4b2cPcZ51RahJZUmBLE=
-github.com/grafana/grafana-app-sdk/logging v0.64.0 h1:BruczVhB7EhwswzKZmu4PObwolxvE1Ip8qEGrjeDYJE=
-github.com/grafana/grafana-app-sdk/logging v0.64.0/go.mod h1:JpkWw7qVQA+XGAT8GJUEDAIgOxssceNpztB7oz7GWJw=
+github.com/grafana/grafana-app-sdk v0.64.2 h1:bHVYe483d+yatbgmoXXYnTjUWjlDR2AHrB6YsU8wqAU=
+github.com/grafana/grafana-app-sdk v0.64.2/go.mod h1:bxXew0fYOrzQkX/ChG/HbPoE8za9umg/r279ng6dyA4=
+github.com/grafana/grafana-app-sdk/logging v0.64.2 h1:T1sN/Fyb70DWJjK4yAG02SpoA5qigIyJ1bMjTl9++MI=
+github.com/grafana/grafana-app-sdk/logging v0.64.2/go.mod h1:JpkWw7qVQA+XGAT8GJUEDAIgOxssceNpztB7oz7GWJw=
 github.com/grafana/grafana-aws-sdk v1.5.5 h1:wtmRoQmG0DAEfeWFI1kjDY3HK13kcc15xG/8AeaR164=
 github.com/grafana/grafana-aws-sdk v1.5.5/go.mod h1:KQ4I5Y3mECh4RxTf1fe68YWEry1djBam9mcq6mvrzK4=
 github.com/grafana/grafana-azure-sdk-go/v2 v2.4.1 h1:moFDZEb2kTIrUo5u3Bekg1weABQQjy1EK1biP4I6L+0=
