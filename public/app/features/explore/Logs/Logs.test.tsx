@@ -518,7 +518,7 @@ describe('Logs', () => {
         visualisationType: 'logs',
         displayedFields: ['field'],
         sortOrder: LogsSortOrder.Descending,
-      }
+      });
     });  
 
     it('should call createAndCopyShortLink on permalinkClick - logs', async () => {
