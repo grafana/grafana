@@ -797,30 +797,6 @@ func readV2ElementInfo(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 	return panel, kind == "Panel" || kind == "LibraryPanel"
 }
 
-type jsonStringValue struct {
-	value string
-	valid bool
-}
-
-// Only materialize the indexed strings, since plugin configuration can be large.
-func readObjectStrings(iter *dashboardJSONReader, names ...string) []jsonStringValue {
-	values := make([]jsonStringValue, len(names))
-	for name := range iter.object() {
-		index := slices.Index(names, name)
-		if index < 0 {
-			iter.skip()
-			continue
-		}
-		values[index] = jsonStringValue{}
-		if iter.kind() == jsontext.KindString {
-			values[index] = jsonStringValue{value: iter.string(), valid: true}
-		} else {
-			iter.skip()
-		}
-	}
-	return values
-}
-
 func readV2PanelSpec(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[string]any) PanelSummaryInfo {
 	panel := PanelSummaryInfo{}
 	for field := range iter.object() {
@@ -861,6 +837,33 @@ func readV2PanelSpec(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[
 		}
 	}
 	panel.Datasource = filterSpecialDatasourcesFromRefs(panel.Datasource)
+	return panel
+}
+
+func readV2LibraryPanelSpec(iter *dashboardJSONReader, lc map[string]any) PanelSummaryInfo {
+	panel := PanelSummaryInfo{}
+	for field := range iter.object() {
+		if iter.kind() == jsontext.KindNull {
+			iter.skip()
+			continue
+		}
+		switch field {
+		case "title":
+			if checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
+				panel.Title = iter.string()
+			}
+		case "libraryPanel":
+			if iter.kind() == jsontext.KindBeginObject {
+				if uid := readObjectStrings(iter, "uid")[0]; uid.valid {
+					panel.LibraryPanel = uid.value
+				}
+			} else {
+				iter.skip()
+			}
+		default:
+			iter.skip()
+		}
+	}
 	return panel
 }
 
@@ -934,29 +937,26 @@ func readV2QueryDatasource(iter *dashboardJSONReader) DataSourceRef {
 	return ref
 }
 
-func readV2LibraryPanelSpec(iter *dashboardJSONReader, lc map[string]any) PanelSummaryInfo {
-	panel := PanelSummaryInfo{}
-	for field := range iter.object() {
-		if iter.kind() == jsontext.KindNull {
+type jsonStringValue struct {
+	value string
+	valid bool
+}
+
+// Only materialize the indexed strings, since plugin configuration can be large.
+func readObjectStrings(iter *dashboardJSONReader, names ...string) []jsonStringValue {
+	values := make([]jsonStringValue, len(names))
+	for name := range iter.object() {
+		index := slices.Index(names, name)
+		if index < 0 {
 			iter.skip()
 			continue
 		}
-		switch field {
-		case "title":
-			if checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
-				panel.Title = iter.string()
-			}
-		case "libraryPanel":
-			if iter.kind() == jsontext.KindBeginObject {
-				if uid := readObjectStrings(iter, "uid")[0]; uid.valid {
-					panel.LibraryPanel = uid.value
-				}
-			} else {
-				iter.skip()
-			}
-		default:
+		values[index] = jsonStringValue{}
+		if iter.kind() == jsontext.KindString {
+			values[index] = jsonStringValue{value: iter.string(), valid: true}
+		} else {
 			iter.skip()
 		}
 	}
-	return panel
+	return values
 }

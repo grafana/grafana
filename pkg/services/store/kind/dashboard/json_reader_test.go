@@ -69,6 +69,48 @@ func TestReadDashboardStreaming(t *testing.T) {
 	assert.Equal(t, "second", dash.Panels[1].Title)
 }
 
+func TestReadDashboardUnicode(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		input   string
+		title   string
+		wantErr bool
+	}{
+		{"high surrogate", `{"title":"\uD800"}`, "\uFFFD", false},
+		{"low surrogate", `{"title":"\uDC00"}`, "\uFFFD", false},
+		{"surrogate pair", `{"title":"\uD83D\uDE00"}`, "😀", false},
+		{"unpaired then paired", `{"title":"\uD800\uD83D\uDE00"}`, "\uFFFD😀", false},
+		{"literal escape", `{"title":"\\uD800"}`, `\uD800`, false},
+		{"skipped surrogate", `{"ignored":{"\uD800":"\uDC00"},"title":"ok"}`, "ok", false},
+		{"typed surrogate", `{"title":"ok","panels":[{"datasource":{"uid":"\uD800"}}]}`, "ok", false},
+		{"raw Unicode", `{"title":"¢한😀�"}`, "¢한😀�", false},
+		{"invalid byte", "{\"title\":\"\xff\"}", "", true},
+		{"invalid skipped byte", "{\"ignored\":\"\xff\"}", "", true},
+		{"raw surrogate", "{\"title\":\"\xed\xa0\x80\"}", "", true},
+		{"overlong encoding", "{\"title\":\"\xc0\xaf\"}", "", true},
+		{"invalid continuation", "{\"title\":\"\xe2x\xa1\"}", "", true},
+		{"truncated rune", "{\"title\":\"\xf0\x9f", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			check := func(reader io.Reader) {
+				t.Helper()
+				dash, err := ReadDashboard(reader, dsLookupForTests())
+				if tc.wantErr {
+					require.Error(t, err)
+				} else {
+					require.NoError(t, err)
+					assert.Equal(t, tc.title, dash.Title)
+				}
+			}
+			for split := 0; split <= len(tc.input); split++ {
+				check(io.MultiReader(strings.NewReader(tc.input[:split]), strings.NewReader(tc.input[split:])))
+			}
+			check(iotest.OneByteReader(strings.NewReader(tc.input)))
+			check(iotest.DataErrReader(strings.NewReader(tc.input)))
+		})
+	}
+}
+
 func TestReadDashboardEmptyNames(t *testing.T) {
 	input := `{"":{"ignored":true},"title":"dashboard","panels":[{"":[],"title":"panel","targets":{"":{"datasource":"sqlite-1"}},"transformations":[{"":null,"id":"reduce"}]}],"templating":{"":0,"list":[{"":false,"name":"ds","type":"datasource","query":"sqlite-datasource","current":{"":"ignored","value":"sqlite-2"}}]}}`
 	dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())

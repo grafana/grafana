@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // fuzzNopLookup is a do-nothing DatasourceLookup. Returning nil from both
@@ -38,6 +39,7 @@ func (fuzzNopLookup) ByType(string) []DataSourceRef       { return nil }
 func FuzzReadDashboard(f *testing.F) {
 	for _, seed := range []string{
 		`{}`,
+		`{"title":"\uD800","description":"한글 😀"}`,
 		`{"spec":{"title":"dashboard","panels":[{"id":1}]}}`,
 		`{"elements":{"":{"kind":"Panel","spec":{"title":"panel"}}}}`,
 		`{"templating":{"list":[{"name":"ds","current":{"value":[null,"sqlite-1"]}}]}}`,
@@ -88,7 +90,7 @@ func FuzzReadDashboard(f *testing.F) {
 			t.Skip()
 		}
 		_, err := ReadDashboard(bytes.NewReader(data), fuzzNopLookup{})
-		if err == nil && (!json.Valid(data) || !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{"))) {
+		if err == nil && (!utf8.Valid(data) || !json.Valid(data) || !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{"))) {
 			t.Fatalf("accepted invalid dashboard JSON: %q", data)
 		}
 	})

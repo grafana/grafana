@@ -4,20 +4,24 @@ import (
 	jsonv1 "encoding/json"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 // dashboardJSONReader keeps the first decoding error so tolerant field readers
 // can skip unexpected types without hiding malformed JSON or reader failures.
 type dashboardJSONReader struct {
-	decoder *jsontext.Decoder
-	err     error
-	stream  io.Reader
-	readErr error
+	decoder     *jsontext.Decoder
+	err         error
+	stream      io.Reader
+	readErr     error
+	utf8Tail    [utf8.UTFMax]byte
+	utf8TailLen int
 }
 
 var dashboardJSONDecoders = sync.Pool{
@@ -28,7 +32,8 @@ func newDashboardJSONReader(stream io.Reader) *dashboardJSONReader {
 	decoder := dashboardJSONDecoders.Get().(*jsontext.Decoder)
 	r := &dashboardJSONReader{decoder: decoder, stream: stream}
 	// Existing dashboards may contain duplicate names; keep processing them in order.
-	decoder.Reset(r, jsontext.AllowDuplicateNames(true))
+	// Allow lone surrogate escapes as before; Read separately validates raw UTF-8.
+	decoder.Reset(r, jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
 	return r
 }
 
@@ -40,7 +45,43 @@ func (r *dashboardJSONReader) Read(p []byte) (int, error) {
 	}
 	n, err := r.stream.Read(p)
 	r.readErr = err
+	if !r.validUTF8(p[:n], err != nil) {
+		if err == nil || errors.Is(err, io.EOF) {
+			r.readErr = errors.New("invalid UTF-8 in dashboard JSON")
+		}
+		return 0, r.readErr
+	}
 	return n, err
+}
+
+// validUTF8 carries an incomplete rune across reads without buffering the document.
+func (r *dashboardJSONReader) validUTF8(p []byte, atEOF bool) bool {
+	if r.utf8TailLen > 0 {
+		for len(p) > 0 && !utf8.FullRune(r.utf8Tail[:r.utf8TailLen]) {
+			r.utf8Tail[r.utf8TailLen] = p[0]
+			r.utf8TailLen++
+			p = p[1:]
+		}
+		if !utf8.FullRune(r.utf8Tail[:r.utf8TailLen]) {
+			return !atEOF
+		}
+		if !utf8.Valid(r.utf8Tail[:r.utf8TailLen]) {
+			return false
+		}
+		r.utf8TailLen = 0
+	}
+	if utf8.Valid(p) {
+		return true
+	}
+	start := len(p) - 1
+	for start > 0 && !utf8.RuneStart(p[start]) {
+		start--
+	}
+	if atEOF || utf8.FullRune(p[start:]) || !utf8.Valid(p[:start]) {
+		return false
+	}
+	r.utf8TailLen = copy(r.utf8Tail[:], p[start:])
+	return true
 }
 
 func (r *dashboardJSONReader) release() {
