@@ -90,6 +90,54 @@ func seededCatalogRows() *sqlmock.Rows {
 	return emptyCatalogRows().AddRow("dashboard.grafana.app", "dashboards", "dashboards", false, "tenant")
 }
 
+func TestPgvectorBackend_CountStoredEmbeddings(t *testing.T) {
+	rdb := test.NewDBProviderNopSQL(t)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
+	rdb.SQLMock.ExpectQuery(`(?s)FROM \(.*FROM embeddings.*GROUP BY resource, model.*LEFT JOIN embedding_collections.*partition_key = counts.resource`).
+		WillReturnRows(sqlmock.NewRows([]string{"resource", "model", "count", "api_group", "api_resource"}).
+			AddRow("dashboards", "model-a", 7, "dashboard.grafana.app", "dashboards").
+			AddRow("generated-key", "model-a", 3, "a.example.com", "widgets").
+			AddRow("orphan-key", "model-b", 2, "", ""))
+
+	counts, err := backend.CountStoredEmbeddings(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, []EmbeddingCount{
+		{Resource: "dashboards", Model: "model-a", Count: 7, APIGroup: "dashboard.grafana.app", APIResource: "dashboards"},
+		{Resource: "generated-key", Model: "model-a", Count: 3, APIGroup: "a.example.com", APIResource: "widgets"},
+		{Resource: "orphan-key", Model: "model-b", Count: 2},
+	}, counts)
+	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+}
+
+func TestPgvectorBackend_CountStoredEmbeddingsErrors(t *testing.T) {
+	query := `(?s)FROM \(.*FROM embeddings.*GROUP BY resource, model.*LEFT JOIN embedding_collections`
+	columns := []string{"resource", "model", "count", "api_group", "api_resource"}
+	for _, tc := range []struct {
+		name     string
+		rows     *sqlmock.Rows
+		queryErr error
+	}{
+		{name: "query", queryErr: errors.New("query failed")},
+		{name: "scan", rows: sqlmock.NewRows(columns).AddRow("key", "model", int64(1), "group", "resource").AddRow("key-2", "model", "not-an-integer", "group", "resource")},
+		{name: "iteration", rows: sqlmock.NewRows(columns).AddRow("key", "model", int64(1), "group", "resource").AddRow("key-2", "model", int64(2), "group", "resource").RowError(1, errors.New("row failed"))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rdb := test.NewDBProviderNopSQL(t)
+			backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
+			expect := rdb.SQLMock.ExpectQuery(query)
+			if tc.queryErr != nil {
+				expect.WillReturnError(tc.queryErr)
+			} else {
+				expect.WillReturnRows(tc.rows)
+			}
+			counts, err := backend.CountStoredEmbeddings(t.Context())
+			require.Error(t, err)
+			require.Nil(t, counts)
+			require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+		})
+	}
+}
+
 func TestPgvectorBackend_Upsert_UnknownResource_Rejected(t *testing.T) {
 	// Unknown resource has no catalog row; validation happens before the
 	// transaction opens, so no Begin/Rollback is expected — only the
