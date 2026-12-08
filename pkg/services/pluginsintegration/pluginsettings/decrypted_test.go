@@ -18,7 +18,7 @@ import (
 const testAPIVersion = "something.grafana.app/v7beta6"
 
 func TestEmptyDecryptedSecureJSONLoader(t *testing.T) {
-	out, err := EmptyDecryptedSecureJSONLoader(context.Background())
+	out, err := EmptyDecryptedSecureJSONLoader(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, out)
 	require.NotNil(t, out)
@@ -26,7 +26,7 @@ func TestEmptyDecryptedSecureJSONLoader(t *testing.T) {
 
 func TestSecureContextShim(t *testing.T) {
 	t.Run("WithDecryptedValues without shim is a no-op", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		// Should not panic; later GetDecryptedSecureJSONLoader must fall through
 		// to the decrypter.
 		WithDecryptedValues(ctx, func(context.Context) (map[string]string, error) {
@@ -44,7 +44,7 @@ func TestSecureContextShim(t *testing.T) {
 	})
 
 	t.Run("WithSecureContextShim + WithDecryptedValues short-circuits decrypter", func(t *testing.T) {
-		ctx := WithSecureContextShim(context.Background())
+		ctx := WithSecureContextShim(t.Context())
 
 		stashed := map[string]string{"token": "abc"}
 		WithDecryptedValues(ctx, func(context.Context) (map[string]string, error) {
@@ -65,7 +65,7 @@ func TestSecureContextShim(t *testing.T) {
 	})
 
 	t.Run("WithSecureContextShim without WithDecryptedValues falls through", func(t *testing.T) {
-		ctx := WithSecureContextShim(context.Background())
+		ctx := WithSecureContextShim(t.Context())
 
 		obj := newTestObject(t, "ns", testAPIVersion, "DataSource", nil)
 		loader, err := GetDecryptedSecureJSONLoader(ctx, obj, nil)
@@ -79,9 +79,9 @@ func TestSecureContextShim(t *testing.T) {
 func TestGetDecryptedSecureJSONLoader(t *testing.T) {
 	t.Run("no secure values returns empty loader", func(t *testing.T) {
 		obj := newTestObject(t, "ns", testAPIVersion, "DataSource", resource.InlineSecureValues{})
-		loader, err := GetDecryptedSecureJSONLoader(context.Background(), obj, nil)
+		loader, err := GetDecryptedSecureJSONLoader(t.Context(), obj, nil)
 		require.NoError(t, err)
-		out, err := loader(context.Background())
+		out, err := loader(t.Context())
 		require.NoError(t, err)
 		require.Empty(t, out)
 	})
@@ -95,7 +95,7 @@ func TestGetDecryptedSecureJSONLoader(t *testing.T) {
 		obj, err := utils.MetaAccessor(u)
 		require.NoError(t, err)
 
-		_, err = GetDecryptedSecureJSONLoader(context.Background(), obj, &stubDecrypter{})
+		_, err = GetDecryptedSecureJSONLoader(t.Context(), obj, &stubDecrypter{})
 		require.Error(t, err)
 	})
 
@@ -103,7 +103,7 @@ func TestGetDecryptedSecureJSONLoader(t *testing.T) {
 		obj := newTestObject(t, "ns", testAPIVersion, "DataSource", resource.InlineSecureValues{
 			"token": {Name: "secret-token"},
 		})
-		_, err := GetDecryptedSecureJSONLoader(context.Background(), obj, nil)
+		_, err := GetDecryptedSecureJSONLoader(t.Context(), obj, nil)
 		require.ErrorContains(t, err, "no decrypter configured")
 	})
 
@@ -111,7 +111,7 @@ func TestGetDecryptedSecureJSONLoader(t *testing.T) {
 		obj := newTestObject(t, "ns", testAPIVersion, "DataSource", resource.InlineSecureValues{
 			"token": {Name: ""},
 		})
-		_, err := GetDecryptedSecureJSONLoader(context.Background(), obj, &stubDecrypter{})
+		_, err := GetDecryptedSecureJSONLoader(t.Context(), obj, &stubDecrypter{})
 		require.ErrorContains(t, err, "missing secure value name")
 		require.ErrorContains(t, err, "token")
 	})
@@ -129,10 +129,10 @@ func TestDecryptLoader_Success(t *testing.T) {
 		"token": {Name: "secret-token"},
 	})
 
-	loader, err := GetDecryptedSecureJSONLoader(context.Background(), obj, dec)
+	loader, err := GetDecryptedSecureJSONLoader(t.Context(), obj, dec)
 	require.NoError(t, err)
 
-	out, err := loader(context.Background())
+	out, err := loader(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{"token": "super-secret"}, out)
 
@@ -157,10 +157,10 @@ func TestDecryptLoader_MultipleValues(t *testing.T) {
 		"password": {Name: "name-password"},
 	})
 
-	loader, err := GetDecryptedSecureJSONLoader(context.Background(), obj, dec)
+	loader, err := GetDecryptedSecureJSONLoader(t.Context(), obj, dec)
 	require.NoError(t, err)
 
-	out, err := loader(context.Background())
+	out, err := loader(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{
 		"token":    "token-v",
@@ -178,10 +178,10 @@ func TestDecryptLoader_DecrypterErrorPropagated(t *testing.T) {
 	obj := newTestObject(t, "ns", testAPIVersion, "DataSource", resource.InlineSecureValues{
 		"token": {Name: "secret-token"},
 	})
-	loader, err := GetDecryptedSecureJSONLoader(context.Background(), obj, dec)
+	loader, err := GetDecryptedSecureJSONLoader(t.Context(), obj, dec)
 	require.NoError(t, err)
 
-	_, err = loader(context.Background())
+	_, err = loader(t.Context())
 	require.ErrorContains(t, err, "error decrypting secure values")
 	require.ErrorContains(t, err, "boom")
 }
@@ -195,10 +195,10 @@ func TestDecryptLoader_MissingResultForName(t *testing.T) {
 	obj := newTestObject(t, "ns", testAPIVersion, "DataSource", resource.InlineSecureValues{
 		"token": {Name: "secret-token"},
 	})
-	loader, err := GetDecryptedSecureJSONLoader(context.Background(), obj, dec)
+	loader, err := GetDecryptedSecureJSONLoader(t.Context(), obj, dec)
 	require.NoError(t, err)
 
-	_, err = loader(context.Background())
+	_, err = loader(t.Context())
 	require.ErrorContains(t, err, "unable to find secure value")
 	require.ErrorContains(t, err, "secret-token")
 	require.ErrorContains(t, err, "token")
@@ -214,10 +214,10 @@ func TestDecryptLoader_PerValueErrorPropagated(t *testing.T) {
 	obj := newTestObject(t, "ns", testAPIVersion, "DataSource", resource.InlineSecureValues{
 		"token": {Name: "secret-token"},
 	})
-	loader, err := GetDecryptedSecureJSONLoader(context.Background(), obj, dec)
+	loader, err := GetDecryptedSecureJSONLoader(t.Context(), obj, dec)
 	require.NoError(t, err)
 
-	_, err = loader(context.Background())
+	_, err = loader(t.Context())
 	require.ErrorContains(t, err, "error decrypting secure value")
 	require.ErrorContains(t, err, "token")
 	require.ErrorContains(t, err, "forbidden")
@@ -235,10 +235,10 @@ func TestDecryptLoader_NilValueIsSkipped(t *testing.T) {
 	obj := newTestObject(t, "ns", testAPIVersion, "DataSource", resource.InlineSecureValues{
 		"token": {Name: "secret-token"},
 	})
-	loader, err := GetDecryptedSecureJSONLoader(context.Background(), obj, dec)
+	loader, err := GetDecryptedSecureJSONLoader(t.Context(), obj, dec)
 	require.NoError(t, err)
 
-	out, err := loader(context.Background())
+	out, err := loader(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, out)
 }
@@ -260,9 +260,9 @@ func TestDecryptLoader_GroupAndNamespaceFromTypedObject(t *testing.T) {
 	meta, err := utils.MetaAccessor(u)
 	require.NoError(t, err)
 
-	loader, err := GetDecryptedSecureJSONLoader(context.Background(), meta, dec)
+	loader, err := GetDecryptedSecureJSONLoader(t.Context(), meta, dec)
 	require.NoError(t, err)
-	_, err = loader(context.Background())
+	_, err = loader(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, "g.example.com", dec.gotGroup)
 	require.Equal(t, "ns-1", dec.gotNamespace)

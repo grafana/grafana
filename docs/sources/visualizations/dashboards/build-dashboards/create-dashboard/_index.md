@@ -23,43 +23,43 @@ description: Create and edit a dashboard
 weight: 1
 image_maps:
   - key: sidebar-toolbar
-    src: /media/docs/grafana/dashboards/screenshot-edit-mode-imagemap-v13.3.png
+    src: /media/docs/grafana/dashboards/screenshot-edit-mode-imagemap-v13.3.2.png
     alt: An annotated image of the sidebar and toolbar
     points:
       - x_coord: 101
-        y_coord: 17
+        y_coord: 18
         content: |
           **Add new element**: Click to open the sidebar with add options. Click again to close. Edit mode only.
       - x_coord: 101
-        y_coord: 23
+        y_coord: 24
         content: |
           **Dashboard options**: Click the icon to open the sidebar and access dashboard options. Click again to close. Edit mode only.
       - x_coord: 101
-        y_coord: 29.5
+        y_coord: 30.5
         content: |
           **Feedback**: Submit feedback on the new editing experience. Edit mode only.
       - x_coord: 101
-        y_coord: 35.5
+        y_coord: 36.5
         content: |
           **Edit as code**: Edit the dashboard JSON. Click again to close. Edit mode only.
       - x_coord: 101
-        y_coord: 43.5
+        y_coord: 44.5
         content: |
           **Export**: Click to display [export](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/share-dashboards-panels/#export-dashboards) options.
       - x_coord: 101
-        y_coord: 50
+        y_coord: 51
         content: |
           **Content outline**: Navigate a dashboard using the [Content outline](#navigate-using-the-content-outline).
       - x_coord: 101
-        y_coord: 56
+        y_coord: 57
         content: |
           **Filters overview**: Open the filters overview drawer.
       - x_coord: 101
-        y_coord: 62
+        y_coord: 63.5
         content: |
           **Dashboard insights**: View [dashboard analytics](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/assess-dashboard-usage/) including information about users, activity, and query counts.
       - x_coord: 101
-        y_coord: 70
+        y_coord: 73
         content: |
           **Hide**: Click to hide the sidebar and toolbar.
 ---
@@ -91,10 +91,10 @@ To create a dashboard, follow these steps:
 1. Click **Dashboards** in the main menu.
 1. Click **New** and select **New dashboard**.
 1. Do one of the following:
-   - Create a dashboard with Grafana Assistant by describing what you want to build. Make sure to save your dashboard.
+   - Create a dashboard with Grafana Assistant by describing what you want to build. You can also [attach a template](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-template-dashboards/#start-from-an-empty-dashboard) for Assistant to adapt (public preview only). Make sure to save your dashboard.
    - Click **+ Add visualization**. Then proceed to the next step.
 
-   {{< figure src="/media/docs/grafana/dashboards/screenshot-empty-dashboard-v13.3.png" max-width="750px" alt="Empty dashboard" >}}
+   {{< figure src="/media/docs/grafana/dashboards/screenshot-empty-dashboard-v13.4.png" max-width="750px" alt="Empty dashboard" >}}
 
 {{< /shared >}}
 
@@ -162,7 +162,7 @@ Now that you've created a basic dashboard, you can augment it with more options,
 - [The sidebar and toolbar](#the-sidebar-and-toolbar): Learn about editing without leaving the dashboard.
 - [Navigate using the content outline](#navigate-using-the-content-outline): Learn how to quickly navigate to any dashboard element with the content outline.
 - [Edit a dashboard](#edit-a-dashboard): Learn how to edit a dashboard.
-- [Undo and redo changes](#undo-and-redo-changes): Learn how to revert and reinstate changes while you edit. (Public preview)
+- [Undo and redo changes](#undo-and-redo-changes): Learn how to revert and reinstate changes while you edit.
 
 ### The sidebar and toolbar
 
@@ -175,13 +175,34 @@ Hover your cursor over the numbers to display descriptions of the toolbar option
 
 {{< image-map key="sidebar-toolbar" >}}
 
-The toolbar is displayed in both edit and view mode, but the **Dashboard options**, **Feedback**, and **Edit as code**, **Undo**, and **Redo** icons aren't available in view mode (Undo and redo are in public preview).
+The toolbar is displayed in both edit and view mode, but the **Dashboard options**, **Feedback**, and **Edit as code** icons aren't available in view mode.
 
 The available configuration options in the sidebar differ depending on the selected dashboard element:
 
 - **Dashboards**: High-level options are in the sidebar and further configuration options are in the **Settings** page.
 - **Groupings (rows and tabs)**: All configuration options are available in the sidebar.
 - **Panels**: High-level options are in the sidebar and further configuration options are in the **Edit panel** view.
+
+#### Open the sidebar for an element
+
+In edit mode, open the sidebar for an element or dashboard control by hovering over it to display the actions tooltip, and then click the element's settings icon.
+
+This applies to:
+
+- Panels
+- Rows and tabs (groupings)
+- Dashboard controls: filters, variables, annotations, and links
+
+The actions tooltip is also displayed when keyboard focus moves onto the element.
+Press `Tab` to move into the tooltip actions and `Escape` to close it.
+
+You can also open the sidebar in the following ways, independent of an element:
+
+- **Dashboard options icon**: Click the **Dashboard options** icon in the toolbar to open the sidebar with the dashboard options.
+- **Adding a dashboard element**: When you add any dashboard element, the sidebar opens with the configuration options for the new element.
+- **Edit auto layout**: When you try to resize a panel in an auto grid layout, click **Edit auto layout** to open the layout options in the sidebar.
+
+When the sidebar is already open, selecting another element updates the sidebar to show that element's options.
 
 #### Docked and undocked sidebar
 
@@ -216,7 +237,7 @@ Your resizing changes persist until you change them.
 The **Content outline** provides a tree-like structure that shows you all the parts of the dashboard and their relationships to each other, including panels, rows, tabs, and variables.
 The outline also lets you quickly navigate the dashboard and is available in both view and edit modes (note that variables are only included in edit mode).
 
-{{< figure src="/media/docs/grafana/dashboards/screenshot-content-outline-v13.3.png" max-width="750px" alt="Dashboard with outline open" >}}
+{{< figure src="/media/docs/grafana/dashboards/screenshot-content-outline-v13.3.2.png" max-width="750px" alt="Dashboard with outline open" >}}
 
 To navigate the dashboard using the outline, follow these steps:
 
@@ -229,6 +250,9 @@ To navigate the dashboard using the outline, follow these steps:
 1. Click the tree item to navigate that part of the dashboard.
 
 ### Edit a dashboard
+
+When you're editing a dashboard, clicking an element selects it and clicking it again clears the selection.
+To open the sidebar for the element, hover over it and select the element's settings icon.
 
 To edit a dashboard, follow these steps:
 
@@ -247,13 +271,13 @@ Editing a dashboard, including building one with Grafana Assistant, isn't availa
    | Edit dashboard settings | Click the **Dashboard options** icon to access dashboard settings in the sidebar. |
    | Add more panels        | <p>Click the **Add new element** icon and select **Panel**.</p><p>You can also hover your cursor on the dashboard to display the **Add panel** button. This is helpful if you want to ensure that you add a new panel within a grouping.</p>   |
    | Add dashboard controls | Click **Add new element** and select one of the following: <ul><li>[Filter and Group by](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/dashboard-controls/#add-filters-and-group-by-controls)</li><li>[Variable](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/dashboard-controls/#add-variables)</li><li>[Annotation query](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/dashboard-controls/#add-annotation-queries)</li><li>[Link](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/dashboard-controls/#add-links)</li></ul> |
-   | Group panels           | Group panels in any of the following ways depending on your needs:<ul><li>Click the **Add new element** icon and select **Add row/Group into rows** or **Add tab/Group into tabs**.</li><li>Hover your cursor on the dashboard to display the **Group panels** button and select a grouping option.</li><li>Hold `Shift` and click the panels you want to group, and then select a grouping option from the sidebar or [the bulk actions tooltip](#group-or-delete-multiple-panels-with-bulk-actions).</li></ul><p>For more information on groupings, refer to [Panel groupings](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/dashboard-groupings/).</p>   |
-   | Edit panels | <p>Hover your cursor over any part of a panel to display the actions tooltip, which has the following options: **Settings**, **Edit visualization**, **Copy**, **Duplicate**, **Delete**.</p><p>Click **Settings** to access high-level panel options in the sidebar, or **Edit visualization** to open the panel editor.</p>  |
-   | Delete multiple panels | Hold `Shift` and click the panels you want to update, hover your cursor over one of them to display the [bulk actions tooltip](#group-or-delete-multiple-panels-with-bulk-actions), and then click **Delete**. |
-   | Edit dashboard controls | <p>Hover your cursor over any part of a dashboard control to display the actions tooltip, which has the following options: **Settings**, **Duplicate**, and **Delete**. Click **Settings** to access options in the sidebar. For some controls, the tooltip also includes an **Edit query** or **Edit values** option. |
-   | Edit rows and tabs | Click a row or tab to access grouping settings in the sidebar. |
-   | Change layouts         | Click a row, tab, or the **Dashboard options** icon to open the sidebar and access layout options. For more information, refer to [panel layout options](#panel-layouts).   |
-   | Undo or redo changes   | Click the **Undo** or **Redo** icon in the toolbar. For more information, refer to [Undo and redo changes](#undo-and-redo-changes). (Public preview) |
+   | Group panels           | Group panels in any of the following ways depending on your needs:<ul><li>Click the **Add new element** icon and select **Add row/Group into rows** or **Add tab/Group into tabs**.</li><li>Hover your cursor on the dashboard to display the **Group panels** button and select a grouping option.</li><li>Hold `Shift` and click the panels you want to group, and then select a grouping option from the sidebar or [the bulk actions tooltip](#group-and-delete-multiple-panels-with-bulk-actions).</li></ul><p>For more information on groupings, refer to [Panel groupings](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/dashboard-groupings/).</p>   |
+   | Edit panels | <p>Hover your cursor over any part of a panel to display the [actions tooltip](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/panels-visualizations/panel-overview/#actions-tooltip), which has the following options: **Edit visualization**, **Panel settings**, **Duplicate**, **Remove**, **Expand**, and **More actions**.</p><p>Click the **Edit visualization** icon to open the panel editor, or the **Panel settings** icon to access high-level panel options in the sidebar. To copy the panel, click the **More actions** menu icon and select **More > Copy**.</p>  |
+   | Delete multiple panels | Hold `Shift` and click the panels you want to update, hover your cursor over one of them to display the [bulk actions tooltip](#group-and-delete-multiple-panels-with-bulk-actions), and then click **Delete**. |
+   | Edit dashboard controls | <p>Hover your cursor over any part of a dashboard control to display the actions tooltip, which has the following options: a settings icon, such as **Variable settings** or **Filter settings**, **Duplicate**, and **Delete**. Click the settings icon to access options in the sidebar. For some controls, the tooltip also includes an **Edit query** or **Edit values** option. |
+   | Edit rows and tabs | <p>Hover your cursor over any part of a row header or a tab to display the actions tooltip, which has the following options: **Row settings** or **Tab settings**, **Copy to clipboard**, **Duplicate**, and **Delete**.</p><p>Click **Row settings** or **Tab settings** to access grouping settings in the sidebar.</p> |
+   | Change layouts         | Hover your cursor over a row or tab and click **Row settings** or **Tab settings**, or click the **Dashboard options** icon, to open the sidebar and access layout options. For more information, refer to [panel layout options](#panel-layouts).   |
+   | Undo or redo changes   | Click the **Undo** or **Redo** icon at the top of the dashboard, next to the **Save** button. For more information, refer to [Undo and redo changes](#undo-and-redo-changes). |
 
 1. When you've finished making changes, click **Save**.
 1. (Optional) Enter a description of the changes you've made.
@@ -297,9 +321,8 @@ When grouping isn't available for your selection, for example because the select
 
 ### Undo and redo changes
 
-{{< docs/public-preview product="Dashboard undo and redo" featureFlag="`dashboardUndoRedo`" >}}
-
-While you're editing a dashboard, you can revert a change with the **Undo** option and reinstate it with **Redo** in the toolbar:
+While you're editing a dashboard, you can revert a change with the **Undo** option and reinstate it with **Redo**.
+The **Undo** and **Redo** icons are at the top of the dashboard, next to the **Save** button:
 
 - Click the **Undo** icon to revert the most recent change.
 - Click the **Redo** icon to reinstate the change you most recently reverted.
@@ -308,7 +331,7 @@ Grafana keeps up to 100 changes in the undo and redo history.
 That means you can continue clicking **Undo** to keep undoing changes you've made, or **Redo** to keep reinstating changes, even if you've saved the dashboard.
 Hover your cursor over the icons to display a tooltip with the change you're about to revert or reinstate:
 
-{{< video-embed src="/media/docs/grafana/dashboards/screenrecord-undo-redo-stack-v13.3.mp4" alt="Screen recording of three changes being reverted and reinstated" >}}
+{{< video-embed src="/media/docs/grafana/dashboards/screenrecord-undo-redo-stack-v13.4.mp4" alt="Screen recording of three changes being reverted and one reinstated" >}}
 
 While the undo and redo options aren't available when you're in the panel editor, you can undo and redo those panel changes when you go back to the dashboard.
 If you make multiple changes to the panel before returning to the dashboard, all the changes are reverted or reinstated as a batch.
@@ -335,16 +358,20 @@ However, you can change this default in the dashboard settings.
 In the auto grid layout, panels are automatically sized and positioned as you add them.
 There are default parameters to constrain the layout, and you can update these to have more control over the display:
 
-| Option            | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Min column width  | Choose from **Standard**, **Narrow**, **Wide**, or **Custom**, for which you can enter the minimum width in pixels.                                                                                                                                                                                                                                                                                                                                                                                      |
-| Max columns       | Set a number up to 10.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Row height        | Choose from **Standard**, **Short**, **Tall**, and **Custom**, for which you can enter the row height in pixels. The named sizes are the same as for **Row height**: **Short** is 168 pixels, **Standard** is 320 pixels, and **Tall** is 512 pixels.                                                                                                                                                                                                                                                    |
+<!-- prettier-ignore-start -->
+
+| Option            | Description                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Min column width  | Choose from **Standard**, **Narrow**, **Wide**, or **Custom**, for which you can enter the minimum width in pixels. |
+| Max columns       | Set a number up to 10. |
+| Row height        | Choose from **Standard**, **Short**, **Tall**, and **Custom**, for which you can enter the row height in pixels. The named sizes are the same as for **Row height**: **Short** is 168 pixels, **Standard** is 320 pixels, and **Tall** is 512 pixels. |
 | Fill screen       | <p>Toggle the switch on to have the panel fill the entire height of the screen. If the panel is in a row, the **Fill screen** toggle for the row must also be enabled (refer to [grouping configuration options](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/dashboard-groupings/#grouping-configuration-options)).</p><p>When **Fill screen** is toggled on, the [Auto fit](#auto-fit-panels-to-content) option isn't available.</p> |
-| Auto fit          | Toggle the switch on to size panels to their content instead of to a fixed row height. This option is available only when the **Fill screen** option is toggled off, and Grafana hides **Fill screen** when **Auto fit** is toggled on. For more information, refer to [Auto fit panels to content](#auto-fit-panels-to-content). (Public preview)                                                                                                                                                       |
-| Min height        | Only displayed when **Auto fit** is toggled on. The smallest height a panel can have. Choose from **None**, **Short**, **Standard**, **Tall**, or **Custom**. For **Custom**, enter a height in pixels from 50 to 2000. When you select **None**, a panel can shrink to the height of its content.                                                                                                                                                                                                       |
-| Max height        | Only displayed when **Auto fit** is toggled on. The largest height to which a panel can grow. Choose from **Unlimited**, **Short**, **Standard**, **Tall**, or **Custom**. For **Custom**, enter a height in pixels from 50 to 10000. The default is **Unlimited**.                                                                                                                                                                                                                                      |
-| Match row heights | Only displayed when **Auto fit** is toggled on. Controls how panels that share a row line up. This option is on by default, which stretches all panels in a row to the height of the tallest panel. Turn it off to have each panel keep its own height. Panels that don't auto fit maintain the row height.                                                                                                                                                                                              |
+| Auto fit          | Toggle the switch on to size panels to their content instead of to a fixed row height. This option is available only when the **Fill screen** option is toggled off, and Grafana hides **Fill screen** when **Auto fit** is toggled on. For more information, refer to [Auto fit panels to content](#auto-fit-panels-to-content). (Public preview) |
+| Min height        | Only displayed when **Auto fit** is toggled on. The smallest height a panel can have. Choose from **None**, **Short**, **Standard**, **Tall**, or **Custom**. For **Custom**, enter a height in pixels from 50 to 2000. When you select **None**, a panel can shrink to the height of its content. |
+| Max height        | Only displayed when **Auto fit** is toggled on. The largest height to which a panel can grow. Choose from **Unlimited**, **Short**, **Standard**, **Tall**, or **Custom**. For **Custom**, enter a height in pixels from 50 to 10000. The default is **Unlimited**. |
+| Match row heights | Only displayed when **Auto fit** is toggled on. Controls how panels that share a row line up. This option is on by default, which stretches all panels in a row to the height of the tallest panel. Turn it off to have each panel keep its own height. Panels that don't auto fit maintain the row height. |
+
+<!-- prettier-ignore-end -->
 
 If you try to resize a panel in auto grid layout, a dialog box opens with the following options:
 
@@ -353,7 +380,7 @@ If you try to resize a panel in auto grid layout, a dialog box opens with the fo
 
 If you're working in a tab, the layout type indicator is automatically displayed. To see which layout type is active for a row, hover your cursor over that row to display the indicator.
 
-{{< figure src="/media/docs/grafana/dashboards/screenshot-auto-layout-indicators-v13.3.png" max-width="750px" alt="Dashboard showing auto layout indicators" >}}
+{{< figure src="/media/docs/grafana/dashboards/screenshot-auto-layout-indicators-v13.3.2.png" max-width="750px" alt="Dashboard showing auto layout indicators" >}}
 
 For repeated panels, this interaction is available on the last panel in the group.
 
@@ -394,8 +421,10 @@ To update the panel layout, follow these steps:
 
 1. Navigate to the dashboard you want to update.
 1. Select **Editing** in the dashboard mode drop-down list.
-1. Click the dashboard or the grouping that contains the panel layout you want to update.
-1. Click the **Dashboard options** icon to open the sidebar, if needed.
+1. Do one of the following:
+   - To update the dashboard layout, click the **Dashboard options** icon to open the sidebar.
+   - To update the layout of a row or tab, hover your cursor over it and click **Row settings** or **Tab settings** in the actions tooltip to open the sidebar.
+
 1. Under **Layout**, select **Custom** or **Auto**.
 1. Click **Save**.
 1. (Optional) Enter a description of the changes you've made.
@@ -415,7 +444,7 @@ To configure repeats, follow these steps:
 
 1. Navigate to the dashboard you want to update.
 1. Select **Editing** in the dashboard mode drop-down list.
-1. Click the panel, row, or tab you want to update to open the sidebar, or click the **Dashboard options** icon to open it.
+1. Hover your cursor over the panel, row, or tab you want to update and click its settings icon, for example **Panel settings**, in the actions tooltip to open the sidebar, or click the **Dashboard options** icon to open it.
 
    If the dashboard is large, open the **Content outline** and use it to navigate to the part of the dashboard you want to update.
 
@@ -531,7 +560,7 @@ To configure a show/hide rule, follow these steps:
 
 1. Navigate to the dashboard you want to update.
 1. Select **Editing** in the dashboard mode drop-down list.
-1. Click the panel, row, or tab you want to update to open the sidebar, or click the **Dashboard options** icon to open it.
+1. Hover your cursor over the panel, row, or tab you want to update and click its settings icon, for example **Panel settings**, in the actions tooltip to open the sidebar, or click the **Dashboard options** icon to open it.
 
    If the dashboard is large, open the **Content outline** and use it to navigate to the part of the dashboard you want to update.
 
@@ -567,6 +596,8 @@ To move a panel, follow these steps:
 
 1. Click the panel title and drag the panel to another row or tab, or to a new position on the dashboard.
 
+   If the panel doesn't have a title, hover your cursor over the panel to display the actions tooltip, and drag the panel by the drag handle in the tooltip.
+
    If the dashboard has groupings, you can only move the panel to another grouping.
 
 1. When the new position is highlighted in a solid blue line, drop the panel.
@@ -595,28 +626,37 @@ To resize a panel, follow these steps:
 
 ## Copy, duplicate, or delete dashboard elements
 
-You can copy and paste, duplicate, or delete any dashboard elements using the sidebar.
-To delete several panels at once, you can also use the actions tooltip; refer to [Edit multiple panels](#group-or-delete-multiple-panels-with-bulk-actions).
+You can copy and paste, duplicate, or delete any dashboard element using the actions tooltip or the sidebar.
+To delete several panels at once, you can also use the bulk actions tooltip; refer to [Group and delete multiple panels with bulk actions](#group-and-delete-multiple-panels-with-bulk-actions).
 
 To manage dashboard elements, follow these steps:
 
 1. Navigate to the dashboard you want to update.
 1. Select **Editing** in the dashboard mode drop-down list.
-1. Do one of the following:
-   - For panels, rows, or tabs, click the element you want to update to open the sidebar. If the dashboard is large, open the **Content outline** and use it to navigate to the part of the dashboard you want to update.
-   - For dashboard controls&mdash;filters, variables, annotations, or links&mdash; click the control at the top of the dashboard to display the edit and delete options, and then click the edit icon for the control. This opens the sidebar.
+1. Hover your cursor over the panel, row, tab, or dashboard control you want to update to display the actions tooltip.
 
-1. At the top of the sidebar, do one of the following:
-   - Click **Copy**.
-   - Click **Duplicate**. The duplicated element is added next to the original one. Proceed to step 6.
-   - Click **Delete** and then confirm you want to delete the control. Proceed to step 7.
+   If the dashboard is large, open the **Content outline** and use it to navigate to the part of the dashboard you want to update.
 
-1. If you selected **Copy**, navigate to the part of the dashboard where you want to add the copied element, and click **Paste panel**, **Paste row**, or **Paste tab**.
+1. In the actions tooltip, do one of the following:
+   - To copy a panel, click the **More actions** menu icon and select **More > Copy**.
+   - To copy a row or tab, click the **Copy to clipboard** icon.
+   - To duplicate an element, click **Duplicate**. The duplicated element is added next to the original one. Proceed to step 6.
+   - To delete an element, click **Remove** for a panel or **Delete** for any other element, and then confirm you want to delete it. Proceed to step 7. Grafana deletes a row or tab that doesn't contain any panels without asking for confirmation.
+
+   Dashboard controls can't be copied.
+   Alternatively, click the settings icon in the actions tooltip to open the sidebar, and then use the **Copy**, **Duplicate**, or **Delete** options at the top of the sidebar.
+
+1. If you copied an element, navigate to the part of the dashboard where you want to add the copied element, and click **Paste panel**, **Paste row**, or **Paste tab**.
 1. Update the copied or duplicated element if needed.
 1. Click **Save**.
 1. (Optional) Enter a description of the changes you've made.
 1. Click **Save**.
 1. Select **Viewing** in the dashboard mode drop-down list.
+
+{{< admonition type="note" >}}
+For repeated instances of a row or tab, the **Copy to clipboard**, **Duplicate**, and **Delete** options are disabled in the actions tooltip, because you can't act on a repeated instance individually.
+Use these options on the original row or tab instead.
+{{< /admonition >}}
 
 ## Copy a dashboard
 

@@ -64,6 +64,7 @@ type API struct {
 	QuotaService          quota.Service
 	TransactionManager    provisioning.TransactionManager
 	ProvenanceStore       provisioning.ProvisioningStore
+	RuleMutationValidator provisioning.RuleMutationValidator
 	RuleStore             RuleStore
 	AlertingStore         store.AlertingStore
 	AdminConfigStore      store.AdminConfigurationStore
@@ -162,6 +163,7 @@ func (api *API) RegisterAPIEndpoints(m *metrics.API) {
 			amRefresher:        api.MultiOrgAlertmanager,
 			featureManager:     api.FeatureManager,
 			userService:        api.UserService,
+			ruleValidator:      api.RuleMutationValidator,
 		},
 	), m)
 	api.RegisterTestingApiEndpoints(NewTestingApi(

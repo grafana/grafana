@@ -1,6 +1,6 @@
 import { type FormEvent, Fragment, useCallback } from 'react';
 
-import { type DataSourceInstanceSettings, type MetricFindValue, type SelectableValue, readCSV } from '@grafana/data';
+import { type DataSourceInstanceListItem, type MetricFindValue, type SelectableValue, readCSV } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { EditorField } from '@grafana/plugin-ui';
@@ -16,7 +16,7 @@ import { VariableLegend } from './VariableLegend';
 
 export interface GroupByVariableFormProps {
   datasource?: DataSourceRef;
-  onDataSourceChange: (dsSettings: DataSourceInstanceSettings) => void;
+  onDataSourceChange: (dsSettings: DataSourceInstanceListItem) => void;
   onDefaultOptionsChange: (options?: MetricFindValue[]) => void;
   infoText?: string;
   defaultOptions?: MetricFindValue[];
