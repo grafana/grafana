@@ -71,16 +71,6 @@ export const usePluginDetailsTabs = (
       });
     }
 
-    if (isPublished && isCatalogDocsEnabled && docsVersion) {
-      navModelChildren.push({
-        text: PluginTabLabels.DOCUMENTATION,
-        id: PluginTabIds.DOCUMENTATION,
-        icon: 'book',
-        url: `${pathname}?page=${PluginTabIds.DOCUMENTATION}`,
-        active: PluginTabIds.DOCUMENTATION === currentPageId,
-      });
-    }
-
     if (isPublished && plugin?.details?.screenshots?.length) {
       navModelChildren.push({
         text: PluginTabLabels.SCREENSHOTS,
@@ -88,6 +78,16 @@ export const usePluginDetailsTabs = (
         icon: 'camera',
         url: `${pathname}?page=${PluginTabIds.SCREENSHOTS}`,
         active: PluginTabIds.SCREENSHOTS === currentPageId,
+      });
+    }
+
+    if (isPublished && isCatalogDocsEnabled && docsVersion) {
+      navModelChildren.push({
+        text: PluginTabLabels.DOCUMENTATION,
+        id: PluginTabIds.DOCUMENTATION,
+        icon: 'book',
+        url: `${pathname}?page=${PluginTabIds.DOCUMENTATION}`,
+        active: PluginTabIds.DOCUMENTATION === currentPageId,
       });
     }
 

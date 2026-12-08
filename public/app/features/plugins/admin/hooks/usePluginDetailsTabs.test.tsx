@@ -152,11 +152,12 @@ describe('usePluginDetailsTabs', () => {
   });
 
   describe('documentation tab', () => {
-    const makePlugin = (hasDocumentation: boolean): CatalogPlugin => ({
+    const makePlugin = (hasDocumentation: boolean, hasScreenshots = true): CatalogPlugin => ({
       ...mockPlugin,
       installedVersion: '1.0.0',
       details: {
         changelog: '<p>changes</p>',
+        screenshots: hasScreenshots ? [{ name: 'shot', path: 'img/shot.png' }] : null,
         versions: [
           { version: '1.0.0', createdAt: '2023-01-01', isCompatible: true, grafanaDependency: null, hasDocumentation },
         ],
@@ -172,11 +173,21 @@ describe('usePluginDetailsTabs', () => {
       mockUsePluginConfig.mockReturnValue({ loading: false, error: undefined, value: mockPluginConfig });
     });
 
-    it('includes the documentation tab right after the changelog when the flag is on and docs exist', () => {
+    it('includes the documentation tab right after the screenshots when the flag is on and docs exist', () => {
       setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
 
       const ids = getTabIds(makePlugin(true));
 
+      expect(ids?.indexOf('screenshots')).toBeGreaterThanOrEqual(0);
+      expect(ids?.indexOf('documentation')).toBe((ids?.indexOf('screenshots') ?? -2) + 1);
+    });
+
+    it('puts the documentation tab right after the changelog when there are no screenshots', () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+
+      const ids = getTabIds(makePlugin(true, false));
+
+      expect(ids).not.toContain('screenshots');
       expect(ids?.indexOf('changelog')).toBeGreaterThanOrEqual(0);
       expect(ids?.indexOf('documentation')).toBe((ids?.indexOf('changelog') ?? -2) + 1);
     });
