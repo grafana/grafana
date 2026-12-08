@@ -12,6 +12,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
+	claims "github.com/grafana/authlib/types"
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
@@ -26,6 +27,14 @@ var _ SearchBackend = (*legacySearchClient)(nil)
 
 var wildcardsMatcher = regexp.MustCompile(`[\*\?\\]`)
 
+// NewNamespaceScopedLegacySearchClient scopes the search to the request namespace's org
+// and skips the caller's legacy org permissions, which access-policy callers lack.
+func NewNamespaceScopedLegacySearchClient(orgService OrgUserSearcher, tracer trace.Tracer, hidden HiddenUsersFunc) *legacySearchClient {
+	c := NewUserLegacySearchClient(orgService, tracer, nil, hidden)
+	c.namespaceScoped = true
+	return c
+}
+
 // OrgUserSearcher is the part of the org service the legacy search needs.
 type OrgUserSearcher interface {
 	SearchOrgUsers(ctx context.Context, query *org.SearchOrgUsersQuery) (*org.SearchOrgUsersQueryResult, error)
@@ -36,6 +45,8 @@ type legacySearchClient struct {
 	tracer     trace.Tracer
 	cfg        *setting.Cfg
 	hidden     HiddenUsersFunc
+	// namespaceScoped takes the org from the request namespace; the route authorizes access.
+	namespaceScoped bool
 }
 
 // NewUserLegacySearchClient builds the SQL-backed search. hidden resolves the hidden
@@ -71,12 +82,25 @@ func (c *legacySearchClient) Search(ctx context.Context, req SearchQuery) (*iamv
 		req.Page = 1
 	}
 
+	orgID := signedInUser.GetOrgID()
+	if c.namespaceScoped {
+		info, err := claims.ParseNamespace(req.Namespace)
+		if err != nil {
+			return nil, fmt.Errorf("invalid namespace %q: %w", req.Namespace, err)
+		}
+		if info.OrgID < 1 {
+			return nil, fmt.Errorf("expected valid orgId in namespace %q", req.Namespace)
+		}
+		orgID = info.OrgID
+	}
+
 	query := &org.SearchOrgUsersQuery{
-		OrgID:    signedInUser.GetOrgID(),
-		Limit:    int(req.Limit),
-		Page:     int(req.Page),
-		SortOpts: legacyUserSortOptions(req.Sort),
-		User:     signedInUser,
+		OrgID:                    orgID,
+		DontEnforceAccessControl: c.namespaceScoped,
+		Limit:                    int(req.Limit),
+		Page:                     int(req.Page),
+		SortOpts:                 legacyUserSortOptions(req.Sort),
+		User:                     signedInUser,
 		// Like the user resource, service identities bypass hidden user filtering.
 		ExcludeHiddenUsers: !identity.IsServiceIdentity(ctx),
 	}

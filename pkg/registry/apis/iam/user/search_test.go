@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 
 	iamapis "github.com/grafana/grafana/apps/iam/pkg/apis"
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
@@ -708,5 +709,18 @@ func TestParseResults(t *testing.T) {
 			},
 		})
 		require.ErrorContains(t, err, "field index 0 is out of range")
+	})
+}
+
+func TestRequestNamespace(t *testing.T) {
+	requester := &legacyuser.SignedInUser{Namespace: "*"}
+
+	t.Run("prefers the namespace the route was called on", func(t *testing.T) {
+		ctx := genericapirequest.WithNamespace(t.Context(), "stacks-12435")
+		require.Equal(t, "stacks-12435", requestNamespace(ctx, requester))
+	})
+
+	t.Run("falls back to the requester's namespace", func(t *testing.T) {
+		require.Equal(t, "*", requestNamespace(t.Context(), requester))
 	})
 }

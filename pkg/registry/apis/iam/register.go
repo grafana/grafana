@@ -2,6 +2,7 @@ package iam
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -236,7 +237,6 @@ func NewAPIService(
 	mappers *resourcepermission.MappersRegistry,
 	settingService settingsvc.Service,
 	features Features,
-	authLabels user.AuthLabelProvider,
 ) *IdentityAccessManagementAPIBuilder {
 	store := legacy.NewLegacySQLStores(dbProvider)
 	resourcePermissionsStorage := resourcepermission.ProvideStorageBackend(dbProvider, mappers)
@@ -402,8 +402,7 @@ func NewAPIService(
 		builder.ssoLoginConfig = sso.NewLoginConfigHandler(ssoCfgProvider, ssoReadService)
 	}
 	// Like the legacy user store, the legacy search reads through the database provider.
-	builder.standaloneUserSearchLegacy = user.NewUserLegacySearchClient(orgimpl.NewOrgUserSearcher(dbProvider, &setting.Cfg{}), tracingService, nil, builder.hiddenUsers)
-	builder.standaloneAuthLabels = authLabels
+	builder.standaloneUserSearchLegacy = user.NewNamespaceScopedLegacySearchClient(orgimpl.NewOrgUserSearcher(dbProvider, &setting.Cfg{}), tracingService, builder.hiddenUsers)
 	return builder
 }
 
@@ -1575,13 +1574,19 @@ func (b *IdentityAccessManagementAPIBuilder) initStandaloneUserSearch(opts build
 	if b.userSearchHandler != nil || opts.DualWriteService == nil {
 		return
 	}
-	getter, ok := opts.OptsGetter.(*apistore.RESTOptionsGetter)
-	if !ok || getter.ResourceIndexClient() == nil {
-		return
+	// Legacy modes only need the database, so no index client is required.
+	unified := user.SearchBackend(unavailableUserSearch{})
+	if getter, ok := opts.OptsGetter.(*apistore.RESTOptionsGetter); ok && getter.ResourceIndexClient() != nil {
+		unified = user.NewUnifiedSearchClient(getter.ResourceIndexClient(), nil, b.hiddenUsers)
 	}
-	unified := user.NewUnifiedSearchClient(getter.ResourceIndexClient(), nil, b.hiddenUsers)
-	b.userSearchClient = dualwrite.NewSelector[user.SearchBackend](opts.DualWriteService, iamv0.UserResourceInfo.GroupResource(), b.standaloneUserSearchLegacy, unified)
-	b.userSearchHandler = user.NewSearchHandler(b.tracing, b.userSearchClient, b.accessClient, b.standaloneAuthLabels)
+	b.userSearchClient = dualwrite.NewSelector(opts.DualWriteService, iamv0.UserResourceInfo.GroupResource(), user.SearchBackend(b.standaloneUserSearchLegacy), unified)
+	b.userSearchHandler = user.NewSearchHandler(b.tracing, b.userSearchClient, b.accessClient, nil)
+}
+
+type unavailableUserSearch struct{}
+
+func (unavailableUserSearch) Search(context.Context, user.SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+	return nil, errors.New("user search index is not available in this server")
 }
 
 func (b *IdentityAccessManagementAPIBuilder) hiddenUsers(ctx context.Context) (map[string]struct{}, error) {
