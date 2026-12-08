@@ -39,7 +39,7 @@ whats_new_grafana_version: 13.4
 weight: -58
 ---
 
-# What's new in Grafana v13.4
+Welcome to Grafana 13.4! This release brings improvements to iterating on dashboards - whether using the Grafana Assistant or manually editing, some long requested enhancements like individual times for dashboards in playlists, several graduations to general availability, and heaps more features and fixes.
 
 Welcome to Grafana 13.4!
 
