@@ -196,12 +196,43 @@ func (r failingDashboardReader) Read([]byte) (int, error) {
 	return 0, r.err
 }
 
+type finalErrorDashboardReader struct {
+	*strings.Reader
+	err error
+}
+
+func (r finalErrorDashboardReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if n > 0 && r.Len() == 0 {
+		return n, r.err
+	}
+	return n, err
+}
+
 func TestReadDashboardReaderErrors(t *testing.T) {
 	want := errors.New("reader failed")
 	for _, prefix := range []string{"", `{"title":`, `{"spec":{}}`} {
 		reader := io.MultiReader(strings.NewReader(prefix), failingDashboardReader{err: want})
 		_, err := ReadDashboard(reader, dsLookupForTests())
 		require.ErrorIs(t, err, want)
+	}
+	for _, input := range []string{`{}`, `{"spec":{}}`, `{"title":"done"} `} {
+		for _, split := range []int{0, len(input) - 1} {
+			for _, readErr := range []error{want, io.EOF} {
+				t.Run(fmt.Sprintf("%s/split=%d/error=%v", input, split, readErr), func(t *testing.T) {
+					reader := io.MultiReader(strings.NewReader(input[:split]), finalErrorDashboardReader{
+						Reader: strings.NewReader(input[split:]),
+						err:    readErr,
+					})
+					_, err := ReadDashboard(reader, dsLookupForTests())
+					if errors.Is(readErr, io.EOF) {
+						require.NoError(t, err)
+					} else {
+						require.ErrorIs(t, err, readErr)
+					}
+				})
+			}
+		}
 	}
 }
 

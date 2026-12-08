@@ -15,7 +15,7 @@ func BenchmarkReadDashboard(b *testing.B) {
 		"testdata/repeated-datasource-variables.json",
 	} {
 		b.Run(filepath.Base(name), func(b *testing.B) {
-			data, err := os.ReadFile(name)
+			data, err := os.ReadFile(name) //nolint:gosec // G304: paths come from the hardcoded benchmark fixture list.
 			if err != nil {
 				b.Fatal(err)
 			}

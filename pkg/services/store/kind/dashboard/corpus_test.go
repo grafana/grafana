@@ -35,7 +35,7 @@ func testReadDashboardCorpus(t *testing.T, root string) {
 		}
 		count++
 		t.Run(name, func(t *testing.T) {
-			data, err := os.ReadFile(path)
+			data, err := os.ReadFile(path) //nolint:gosec // G304: paths are discovered under hardcoded repository fixture directories.
 			require.NoError(t, err)
 			dash, err := ReadDashboard(bytes.NewReader(data), lookup)
 			require.NoError(t, err)

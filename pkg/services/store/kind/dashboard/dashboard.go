@@ -124,7 +124,7 @@ func ReadDashboardWithLogContext(stream io.Reader, lookup DatasourceLookup, logC
 		return dash, err
 	}
 	// A dashboard is one JSON document; validate the entire wrapper and trailing input.
-	if _, err := iter.decoder.ReadToken(); err != io.EOF {
+	if _, err := iter.decoder.ReadToken(); !errors.Is(err, io.EOF) {
 		if err == nil {
 			err = errors.New("unexpected data after dashboard JSON")
 		}

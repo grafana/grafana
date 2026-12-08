@@ -16,6 +16,8 @@ import (
 type dashboardJSONReader struct {
 	decoder *jsontext.Decoder
 	err     error
+	stream  io.Reader
+	readErr error
 }
 
 var dashboardJSONDecoders = sync.Pool{
@@ -24,9 +26,21 @@ var dashboardJSONDecoders = sync.Pool{
 
 func newDashboardJSONReader(stream io.Reader) *dashboardJSONReader {
 	decoder := dashboardJSONDecoders.Get().(*jsontext.Decoder)
+	r := &dashboardJSONReader{decoder: decoder, stream: stream}
 	// Existing dashboards may contain duplicate names; keep processing them in order.
-	decoder.Reset(stream, jsontext.AllowDuplicateNames(true))
-	return &dashboardJSONReader{decoder: decoder}
+	decoder.Reset(r, jsontext.AllowDuplicateNames(true))
+	return r
+}
+
+func (r *dashboardJSONReader) Read(p []byte) (int, error) {
+	// The decoder may retry after consuming bytes returned alongside an error.
+	// Keep that error even if the underlying reader would subsequently return EOF.
+	if r.readErr != nil {
+		return 0, r.readErr
+	}
+	n, err := r.stream.Read(p)
+	r.readErr = err
+	return n, err
 }
 
 func (r *dashboardJSONReader) release() {
