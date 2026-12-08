@@ -78,6 +78,9 @@ runs:
           dockerfile:
             - 'Dockerfile'
             - 'Makefile'
+            - 'packaging/docker/**'
+            - '.github/workflows/build-docker-variants.yml'
+            - '${{ inputs.self }}'
           makefile:
             - 'Makefile'
             - '**/Makefile'

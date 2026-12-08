@@ -173,6 +173,13 @@ jobs:
         env:
           GRAFANA_URL: http://localhost:3001
           CI: true
+          # Playwright hands each shard an equal number of tests, but the tests of the last shards
+          # are the slow dashboard ones, so the last shard finished about three minutes after the
+          # others. These weights (one per shard, colon separated) size the shards by test duration
+          # instead: the summed test durations are within 2% of each other, where they were
+          # 780s to 1300s. They need one weight per shard in shardTotal. Re-derive them from a
+          # Playwright report if the suite changes a lot.
+          PWTEST_SHARD_WEIGHTS: '101:84:74:87:97:100:79:59'
 
       - name: Show failure instructions
         if: failure()

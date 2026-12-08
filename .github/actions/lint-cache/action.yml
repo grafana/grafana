@@ -1,0 +1,36 @@
+name: Lint tool cache
+description: >
+  Restores the on-disk cache of a lint tool (ESLint, Prettier) saved by the most recent push to a
+  branch, so pull requests only re-check files that changed. Only pushes save a cache, so pull
+  requests never add entries to the repository cache.
+
+inputs:
+  name:
+    description: Cache name, for example `eslint`.
+    required: true
+  path:
+    description: Path of the tool's cache file or directory.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The exact key never exists on a pull request, so the prefix match picks the newest entry
+    # from the pull request's base branch.
+    - name: Restore ${{ inputs.name }} cache
+      if: github.event_name != 'push'
+      uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4 zizmor: ignore[cache-poisoning]
+      with:
+        path: ${{ inputs.path }}
+        key: lint-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+        restore-keys: |
+          lint-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Restore and save ${{ inputs.name }} cache
+      if: github.event_name == 'push'
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0 zizmor: ignore[cache-poisoning]
+      with:
+        path: ${{ inputs.path }}
+        key: lint-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+        restore-keys: |
+          lint-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-

@@ -25,16 +25,25 @@ jobs:
         uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Setup Go
-        uses: ./.github/actions/setup-go
-      - run: go version
       - name: Setup Node
         uses: ./.github/actions/setup-node
       - name: Install frontend dependencies
         uses: ./.github/actions/install-frontend-deps
       - name: Install Playwright browsers
         uses: ./.github/actions/setup-playwright
+      # Same key as the backend build in the End-to-end tests workflow, so a pull request that does
+      # not change the backend reuses the binary instead of compiling it again.
+      - name: Cache backend build
+        uses: actions/cache@v5  # zizmor: ignore[cache-poisoning] key derived only from hashFiles of tracked source
+        id: backend-cache
+        with:
+          key: "e2e-build-backend-${{ runner.os }}-${{ hashFiles('**/go.mod', '**/go.sum', 'go.work', 'go.work.sum', 'pkg/**/*.go', 'apps/**/*.go', '!**_test.go', 'Makefile', 'embed.go') }}"
+          path: bin
+      - name: Setup Go
+        if: steps.backend-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/setup-go
       - name: Build Grafana backend
+        if: steps.backend-cache.outputs.cache-hit != 'true'
         run: make build-go
       - name: Build Grafana frontend
         uses: ./.github/actions/build-frontend

@@ -73,7 +73,15 @@ mkdir -p "${DIR}/plugins-bundled"
 cp -a "${FRONTEND}" "${DIR}/public"
 
 mkdir -p dist
-(cd "${STAGING}" && tar -czf "${REPO_ROOT}/dist/${FILENAME}" "${ROOT}")
+# pigz compresses on every core; gzip is the fallback. Throwaway builds (pull requests) can lower
+# TARGZ_GZIP_LEVEL to trade a bigger archive for a much shorter build.
+GZIP_LEVEL="${TARGZ_GZIP_LEVEL:-6}"
+if command -v pigz >/dev/null 2>&1; then
+  COMPRESSOR="pigz -${GZIP_LEVEL}"
+else
+  COMPRESSOR="gzip -${GZIP_LEVEL}"
+fi
+(cd "${STAGING}" && tar --use-compress-program="${COMPRESSOR}" -cf "${REPO_ROOT}/dist/${FILENAME}" "${ROOT}")
 rm -rf "${STAGING}"
 
 echo "created dist/${FILENAME}"

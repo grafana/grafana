@@ -56,8 +56,21 @@ jobs:
       uses: ./.github/actions/setup-node
     - name: Install frontend dependencies
       uses: ./.github/actions/install-frontend-deps
-    - run: pnpm run prettier:check
-    - run: pnpm run lint
+    - name: Restore Prettier cache
+      uses: ./.github/actions/lint-cache
+      with:
+        name: prettier
+        path: node_modules/.cache/prettier
+    - name: Restore ESLint cache
+      uses: ./.github/actions/lint-cache
+      with:
+        name: eslint
+        path: .eslintcache
+    # Content hashing, because a fresh checkout has new mtimes on every file.
+    - name: Check formatting
+      run: pnpm run prettier:check --cache --cache-strategy content
+    - name: Lint
+      run: pnpm run lint:ts --cache-strategy content
     - name: Verify generated theme styles
       run: |
         pnpm run themes-generate
@@ -92,8 +105,21 @@ jobs:
         token: ${{ steps.get-github-app-token.outputs.token }}
     - name: Install frontend dependencies
       uses: ./.github/actions/install-frontend-deps
-    - run: pnpm run prettier:check
-    - run: pnpm run lint
+    - name: Restore Prettier cache
+      uses: ./.github/actions/lint-cache
+      with:
+        name: prettier
+        path: node_modules/.cache/prettier
+    - name: Restore ESLint cache
+      uses: ./.github/actions/lint-cache
+      with:
+        name: eslint
+        path: .eslintcache
+    # Content hashing, because a fresh checkout has new mtimes on every file.
+    - name: Check formatting
+      run: pnpm run prettier:check --cache --cache-strategy content
+    - name: Lint
+      run: pnpm run lint:ts --cache-strategy content
     - name: Verify generated theme styles
       run: |
         pnpm run themes-generate
@@ -202,16 +228,13 @@ jobs:
       uses: ./.github/actions/setup-node
     - name: Install frontend dependencies
       uses: ./.github/actions/install-frontend-deps
-    - name: Free up disk space
-      run: |
-        sudo rm -rf /usr/local/lib/android || true
-        sudo rm -rf /usr/share/dotnet || true
-        sudo rm -rf /opt/ghc || true
-        sudo rm -rf /usr/local/.ghcup || true
-    - name: Generate OpenAPI specs
+    # The OpenAPI snapshots, public/openapi3.json and the generated package are all committed.
+    # Regenerating the Swagger and OpenAPI 3 specs from Go sources is verified by the Swagger
+    # generated code workflow, so this job only needs to prove the package matches its inputs.
+    - name: Generate OpenAPI package
       run: |
         extract_error_message='ERROR! OpenAPI generation failed!'
-        pnpm run generate:openapi || (echo "${extract_error_message}" && false)
+        pnpm --filter @grafana/openapi --fail-if-no-match run process-specs || (echo "${extract_error_message}" && false)
     - name: Verify generated specs
       run: |
         git add -N .
@@ -308,15 +331,17 @@ jobs:
       uses: ./pr/.github/actions/install-frontend-deps
       with:
         cwd: './pr'
-    - name: Check circular dependencies on PR
+    # madge takes about a minute, so it runs in the background while main is checked out and
+    # its dependencies are installed. The comparison step below waits for it.
+    - name: Start circular dependencies check on PR
       # the first sed command is used to clean the output
       working-directory: ./pr
       run: |
-        pnpm --silent run lint:circular &> /tmp/pr-circular.txt || true
-        sed -n '/.*Found \([0-9]*\) circular.*/,$p' /tmp/pr-circular.txt > /tmp/pr-circular-clean.txt
-        echo "Circular dependencies on PR:"
-        pr_count=$(sed -n 's/.*Found \([0-9]*\) circular.*/\1/p' /tmp/pr-circular-clean.txt)
-        echo "$pr_count"
+        (
+          pnpm --silent run lint:circular &> /tmp/pr-circular.txt || true
+          sed -n '/.*Found \([0-9]*\) circular.*/,$p' /tmp/pr-circular.txt > /tmp/pr-circular-clean.txt
+          touch /tmp/pr-circular.done
+        ) > /dev/null 2>&1 &
     - name: Checkout main branch
       uses: actions/checkout@v5
       with:
@@ -343,6 +368,14 @@ jobs:
         echo "$main_count"
     - name: Compare circular dependencies
       run: |
+        for _ in $(seq 1 300); do
+          [ -e /tmp/pr-circular.done ] && break
+          sleep 1
+        done
+        if [ ! -e /tmp/pr-circular.done ]; then
+          echo "The circular dependencies check on the PR did not finish in time"
+          exit 1
+        fi
         main_count=$(sed -n 's/.*Found \([0-9]*\) circular.*/\1/p' /tmp/main-circular-clean.txt)
         pr_count=$(sed -n 's/.*Found \([0-9]*\) circular.*/\1/p' /tmp/pr-circular-clean.txt)
         echo "Main branch circular dependencies: $main_count lines"

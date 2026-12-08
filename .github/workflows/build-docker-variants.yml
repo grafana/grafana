@@ -11,9 +11,28 @@ on:
   workflow_call:
     inputs:
       targz-artifact-name:
-        description: Name of the Actions artifact containing the source tarball
+        description: >
+          Name of the Actions artifact containing the source tarball. Leave empty and set
+          frontend-artifact and backend-artifact to assemble the tarball inside each variant job
+          instead, which saves a job hop when only a few variants are built.
         type: string
-        required: true
+        required: false
+        default: ''
+      frontend-artifact:
+        description: Name of the Actions artifact containing dist/frontend/, used when targz-artifact-name is empty
+        type: string
+        required: false
+        default: ''
+      backend-artifact:
+        description: Name of the Actions artifact containing the compiled binary, used when targz-artifact-name is empty
+        type: string
+        required: false
+        default: ''
+      gzip-level:
+        description: Gzip level of a tarball assembled from frontend-artifact and backend-artifact
+        type: string
+        required: false
+        default: ''
       name:
         description: Arch label used in artifact names, e.g. "linux-amd64"
         type: string
@@ -49,10 +68,52 @@ on:
         type: string
         required: false
         default: ''
+      variants:
+        description: >
+          JSON array of the variants to build, from alpine, alpine-slim, ubuntu, ubuntu-slim,
+          distroless and distroless-slim.
+        type: string
+        required: false
+        default: '["alpine","alpine-slim","ubuntu","ubuntu-slim","distroless","distroless-slim"]'
 
 jobs:
+  # A job-level matrix cannot be filtered by an input, so the variants to build are selected here.
+  plan:
+    name: Plan variants
+    runs-on: ubuntu-x64-small
+    permissions: {}
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Select variants
+        id: plan
+        env:
+          VARIANTS: ${{ inputs.variants }}
+        run: |
+          set -euo pipefail
+          # alpine has no tag suffix, matching the existing VERSION-ARCH tag convention.
+          matrix=$(jq -c --argjson wanted "$VARIANTS" '[.[] | select(.variant as $v | $wanted | index($v))]' <<'EOF'
+          [
+            {"variant": "alpine", "make-target": "build-docker", "slim": false,
+             "artifact-glob": "dist/*.docker.tar.gz", "artifact-name-prefix": "artifacts-docker", "tag-suffix": ""},
+            {"variant": "alpine-slim", "make-target": "build-docker", "slim": true,
+             "artifact-glob": "dist/*-slim.docker.tar.gz", "artifact-name-prefix": "artifacts-docker-alpine-slim", "tag-suffix": "-slim"},
+            {"variant": "ubuntu", "make-target": "build-docker-ubuntu", "slim": false,
+             "artifact-glob": "dist/*.ubuntu.docker.tar.gz", "artifact-name-prefix": "artifacts-docker-ubuntu", "tag-suffix": "-ubuntu"},
+            {"variant": "ubuntu-slim", "make-target": "build-docker-ubuntu", "slim": true,
+             "artifact-glob": "dist/*.ubuntu-slim.docker.tar.gz", "artifact-name-prefix": "artifacts-docker-ubuntu-slim", "tag-suffix": "-ubuntu-slim"},
+            {"variant": "distroless", "make-target": "build-docker-distroless", "slim": false,
+             "artifact-glob": "dist/*.distroless.docker.tar.gz", "artifact-name-prefix": "artifacts-docker-distroless", "tag-suffix": "-distroless"},
+            {"variant": "distroless-slim", "make-target": "build-docker-distroless", "slim": true,
+             "artifact-glob": "dist/*.distroless-slim.docker.tar.gz", "artifact-name-prefix": "artifacts-docker-distroless-slim", "tag-suffix": "-distroless-slim"}
+          ]
+          EOF
+          )
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.variant }}
+    needs: plan
     runs-on: ubuntu-x64-large
     permissions:
       contents: read
@@ -60,44 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - variant: alpine
-            make-target: build-docker
-            slim: false
-            artifact-glob: "dist/*.docker.tar.gz"
-            artifact-name-prefix: artifacts-docker
-            # Tag: VERSION-ARCH  (no variant prefix — matches existing convention)
-            tag-suffix: ""
-          - variant: alpine-slim
-            make-target: build-docker
-            slim: true
-            artifact-glob: "dist/*-slim.docker.tar.gz"
-            artifact-name-prefix: artifacts-docker-alpine-slim
-            tag-suffix: "-slim"
-          - variant: ubuntu
-            make-target: build-docker-ubuntu
-            slim: false
-            artifact-glob: "dist/*.ubuntu.docker.tar.gz"
-            artifact-name-prefix: artifacts-docker-ubuntu
-            tag-suffix: "-ubuntu"
-          - variant: ubuntu-slim
-            make-target: build-docker-ubuntu
-            slim: true
-            artifact-glob: "dist/*.ubuntu-slim.docker.tar.gz"
-            artifact-name-prefix: artifacts-docker-ubuntu-slim
-            tag-suffix: "-ubuntu-slim"
-          - variant: distroless
-            make-target: build-docker-distroless
-            slim: false
-            artifact-glob: "dist/*.distroless.docker.tar.gz"
-            artifact-name-prefix: artifacts-docker-distroless
-            tag-suffix: "-distroless"
-          - variant: distroless-slim
-            make-target: build-docker-distroless
-            slim: true
-            artifact-glob: "dist/*.distroless-slim.docker.tar.gz"
-            artifact-name-prefix: artifacts-docker-distroless-slim
-            tag-suffix: "-distroless-slim"
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: grafana/shared-workflows/actions/dockerhub-login@dockerhub-login/v3.0.0
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
@@ -105,10 +129,24 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        if: inputs.targz-artifact-name != ''
         with:
           name: ${{ inputs.targz-artifact-name }}
           path: dist
+      - uses: ./.github/actions/build-targz
+        if: inputs.targz-artifact-name == ''
+        with:
+          os: ${{ inputs.os }}
+          arch: ${{ inputs.arch }}
+          arm: ${{ inputs.arm }}
+          build-number: ${{ inputs.build-number }}
+          build-version: ${{ inputs.version }}
+          frontend-artifact: ${{ inputs.frontend-artifact }}
+          backend-artifact: ${{ inputs.backend-artifact }}
+          gzip-level: ${{ inputs.gzip-level }}
+      # Emulation is only needed to build images for a different architecture than the runner's.
       - name: Set up QEMU
+        if: inputs.arch != 'amd64'
         uses: docker/setup-qemu-action@7e10951aea186e886cef2f1a25a7bbf4e593d710
         with:
           image: docker.io/tonistiigi/binfmt:qemu-v10.2.1-65
@@ -161,4 +199,6 @@ jobs:
         with:
           name: ${{ matrix.artifact-name-prefix }}-${{ inputs.name }}
           path: upload/${{ matrix.artifact-name-prefix }}-${{ inputs.name }}
+          # The images are already gzipped, so zipping them again only costs time.
+          compression-level: 0
           retention-days: 1

@@ -33,6 +33,9 @@ jobs:
         steps.detect-changes.outputs.backend-src == 'true' }}
       # Meticulous only exercises frontend changes, so it gates on this alone.
       frontend-src: ${{ steps.detect-changes.outputs.frontend-src }}
+      # Only these changes can alter how a Docker variant is built, so other pull requests build
+      # the one image that the follow-up jobs consume instead of all six.
+      dockerfile: ${{ steps.detect-changes.outputs.dockerfile }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -45,9 +48,10 @@ jobs:
         with:
           self: .github/workflows/pr-build-grafana.yml
 
-  # Prod-like build: compile frontend + backend in parallel → assemble tarball
-  # → build all 6 Docker variants. Mirrors the release-build.yml structure so
-  # the same code paths are exercised on every PR.
+  # Prod-like build: compile frontend + backend in parallel → assemble the tarball and build the
+  # Docker image in one job. Mirrors the release-build.yml structure so the same code paths are
+  # exercised on every PR. Only the alpine image is built, unless the Dockerfile or packaging
+  # changes, in which case all six variants are built.
 
   build-frontend:
     needs: detect-changes
@@ -75,7 +79,8 @@ jobs:
     needs: detect-changes
     if: needs.detect-changes.outputs.changed == 'true'
     name: build / backend (linux-amd64)
-    runs-on: ubuntu-x64-large
+    # The Go compile scales with cores, and it is the longest job on the critical path.
+    runs-on: ubuntu-x64-xlarge
     permissions:
       contents: read
     outputs:
@@ -94,48 +99,31 @@ jobs:
           path: bin/linux/amd64
           retention-days: 1
 
-  build-source-targz:
-    name: build / source tarball
-    runs-on: ubuntu-x64-large
+  # The tarball is assembled inside the Docker variant job rather than in a job of its own, which
+  # removes one job hop (runner start-up, upload and download) from the critical path.
+  build-docker-variants:
+    name: build / variants
     needs:
+      - detect-changes
       - build-frontend
       - build-backend
-    permissions:
-      contents: read
-    outputs:
-      version: ${{ needs.build-backend.outputs.version }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/build-targz
-        with:
-          build-number: ${{ github.run_id }}
-          build-version: ${{ needs.build-backend.outputs.version }}
-          frontend-artifact: pr-frontend
-          backend-artifact: pr-backend-linux-amd64
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        with:
-          name: pr-source-targz
-          path: dist/*.tar.gz
-          retention-days: 1
-
-  build-docker-variants:
-    name: build / variants (targz)
-    needs: build-source-targz
     permissions:
       contents: read
       id-token: write
     uses: ./.github/workflows/build-docker-variants.yml
     with:
-      targz-artifact-name: pr-source-targz
+      frontend-artifact: pr-frontend
+      backend-artifact: pr-backend-linux-amd64
+      # The tarball is throwaway, so trade a bigger archive for a much shorter build.
+      gzip-level: '1'
       name: linux-amd64
       os: linux
       arch: amd64
       arch-tag: amd64
-      version: ${{ needs.build-source-targz.outputs.version }}
+      version: ${{ needs.build-backend.outputs.version }}
       build-number: ${{ github.run_id }}
       tag-prefix: 'grafana/grafana-image-tags:'
+      variants: ${{ needs.detect-changes.outputs.dockerfile == 'true' && 'all' || 'alpine' }}
 
   run-meticulous-tests:
     name: Run Meticulous tests
