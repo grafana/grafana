@@ -17,6 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/serverlock"
+	"github.com/grafana/grafana/pkg/infra/serverready"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -93,6 +94,7 @@ func ProvideService(
 	promTypeMigrationProvider promtypemigration.PromTypeMigrationProvider,
 	serverLockService *serverlock.ServerLockService,
 	routesPermissions accesscontrol.RoutePermissionsService,
+	serverReady *serverready.Service,
 ) (*ProvisioningServiceImpl, error) {
 	s := &ProvisioningServiceImpl{
 		ruleMutationValidator:        ruleMutationValidator,
@@ -127,6 +129,7 @@ func ProvideService(
 		dual:                         dual,
 		serverLock:                   serverLockService,
 		routesPermissions:            routesPermissions,
+		serverReady:                  serverReady,
 
 		dashboardProvisionRetries:      defaultDashboardProvisionRetries,
 		dashboardProvisionRetryBackoff: defaultDashboardProvisionRetryBackoff,
@@ -134,7 +137,7 @@ func ProvideService(
 
 	s.NamedService = services.NewBasicService(s.starting, s.running, nil).WithName(ServiceName)
 
-	if err := s.setDashboardProvisioner(); err != nil {
+	if err := s.setDashboardProvisioner(context.Background()); err != nil {
 		return nil, err
 	}
 
@@ -165,6 +168,13 @@ func (ps *ProvisioningServiceImpl) starting(ctx context.Context) error {
 		return err
 	}
 
+	if ps.Cfg.ClassicProvisioningDashboardsWaitForReady {
+		return nil
+	}
+	return ps.provisionDashboardsOnStartup(ctx)
+}
+
+func (ps *ProvisioningServiceImpl) provisionDashboardsOnStartup(ctx context.Context) error {
 	if err := ps.provisionDashboardsWithRetry(ctx); err != nil {
 		ps.log.Error("Failed to provision dashboard", "error", err)
 		// Consider the allow list of errors for which running the provisioning service should not
@@ -236,14 +246,37 @@ func (ps *ProvisioningServiceImpl) provisionDashboardsWithRetry(ctx context.Cont
 }
 
 func (ps *ProvisioningServiceImpl) running(ctx context.Context) error {
+	if ps.Cfg.ClassicProvisioningDashboardsWaitForReady {
+		// HTTP startup depends on this service reaching Running, so the readiness
+		// wait must happen here rather than in starting.
+		ps.log.Info("Waiting for Grafana readiness before provisioning dashboards")
+		if err := ps.serverReady.Wait(ctx); err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		if err := ps.provisionDashboardsOnStartup(ctx); err != nil {
+			if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+				return nil
+			}
+			return err
+		}
+	}
+
 	for {
 		// Wait for unlock. This is tied to new dashboardProvisioner to be instantiated before we start polling.
 		ps.mutex.Lock()
+		if ctx.Err() != nil {
+			ps.cancelPolling()
+			ps.mutex.Unlock()
+			return nil
+		}
 		// Using background here because otherwise if root context was canceled the select later on would
 		// non-deterministically take one of the route possibly going into one polling loop before exiting.
 		pollingContext, cancelFun := context.WithCancel(context.Background())
 		ps.pollingCtxCancel = cancelFun
-		ps.dashboardProvisioner.PollChanges(pollingContext)
+		ps.getDashboardProvisioner().PollChanges(pollingContext)
 		ps.mutex.Unlock()
 
 		select {
@@ -252,20 +285,30 @@ func (ps *ProvisioningServiceImpl) running(ctx context.Context) error {
 			continue
 		case <-ctx.Done():
 			// Root server context was cancelled so cancel polling and leave.
+			ps.mutex.Lock()
 			ps.cancelPolling()
+			ps.mutex.Unlock()
 			return nil
 		}
 	}
 }
 
-func (ps *ProvisioningServiceImpl) setDashboardProvisioner() error {
+func (ps *ProvisioningServiceImpl) setDashboardProvisioner(ctx context.Context) error {
 	dashboardPath := filepath.Join(ps.Cfg.ProvisioningPath, "dashboards")
-	dashProvisioner, err := ps.newDashboardProvisioner(context.Background(), dashboardPath, ps.dashboardProvisioningService, ps.Cfg, ps.orgService, ps.dashboardService, ps.folderService, ps.serverLock)
+	dashProvisioner, err := ps.newDashboardProvisioner(ctx, dashboardPath, ps.dashboardProvisioningService, ps.Cfg, ps.orgService, ps.dashboardService, ps.folderService, ps.serverLock)
 	if err != nil {
 		return fmt.Errorf("%v: %w", "Failed to create provisioner", err)
 	}
+	ps.dashboardProvisionerMutex.Lock()
 	ps.dashboardProvisioner = dashProvisioner
+	ps.dashboardProvisionerMutex.Unlock()
 	return nil
+}
+
+func (ps *ProvisioningServiceImpl) getDashboardProvisioner() dashboards.DashboardProvisioner {
+	ps.dashboardProvisionerMutex.RLock()
+	defer ps.dashboardProvisionerMutex.RUnlock()
+	return ps.dashboardProvisioner
 }
 
 type ProvisioningService interface {
@@ -294,6 +337,7 @@ func newProvisioningServiceImpl(
 		provisionPlugins:        provisionPlugins,
 		Cfg:                     setting.NewCfg(),
 		migratePrometheusType:   migratePrometheusType,
+		serverReady:             serverready.ProvideService(),
 
 		dashboardProvisionRetries:      defaultDashboardProvisionRetries,
 		dashboardProvisionRetryBackoff: defaultDashboardProvisionRetryBackoff,
@@ -301,7 +345,7 @@ func newProvisioningServiceImpl(
 
 	s.NamedService = services.NewBasicService(s.starting, s.running, nil).WithName(ServiceName)
 
-	if err := s.setDashboardProvisioner(); err != nil {
+	if err := s.setDashboardProvisioner(context.Background()); err != nil {
 		return nil, err
 	}
 
@@ -327,6 +371,8 @@ type ProvisioningServiceImpl struct {
 	pollingCtxCancel             context.CancelFunc
 	newDashboardProvisioner      dashboards.DashboardProvisionerFactory
 	dashboardProvisioner         dashboards.DashboardProvisioner
+	dashboardProvisionerMutex    sync.RWMutex
+	serverReady                  *serverready.Service
 	provisionDatasources         func(context.Context, string, datasources.BaseDataSourceService, datasources.CorrelationsStore, org.Service) error
 	provisionPlugins             func(context.Context, string, pluginstore.Store, pluginsettings.Service, org.Service) error
 	provisionAlerting            func(context.Context, prov_alerting.ProvisionerConfig) error
@@ -390,21 +436,27 @@ func (ps *ProvisioningServiceImpl) ProvisionPlugins(ctx context.Context) error {
 }
 
 func (ps *ProvisioningServiceImpl) ProvisionDashboards(ctx context.Context) error {
-	err := ps.setDashboardProvisioner()
-	if err != nil {
-		return fmt.Errorf("%v: %w", "Failed to create provisioner", err)
+	if ps.Cfg.ClassicProvisioningDashboardsWaitForReady {
+		if err := ps.serverReady.Wait(ctx); err != nil {
+			return err
+		}
 	}
 
 	ps.mutex.Lock()
 	defer ps.mutex.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ps.setDashboardProvisioner(ctx); err != nil {
+		return fmt.Errorf("%v: %w", "Failed to create provisioner", err)
+	}
 
 	ps.cancelPolling()
-	ps.dashboardProvisioner.CleanUpOrphanedDashboards(ctx)
+	provisioner := ps.getDashboardProvisioner()
+	provisioner.CleanUpOrphanedDashboards(ctx)
 
-	err = ps.dashboardProvisioner.Provision(ctx)
+	err := provisioner.Provision(ctx)
 	if err != nil {
-		// If we fail to provision with the new provisioner, the mutex will unlock and the polling will restart with the
-		// old provisioner as we did not switch them yet.
 		return fmt.Errorf("%v: %w", "Failed to provision dashboards", err)
 	}
 	return nil
@@ -478,11 +530,11 @@ func (ps *ProvisioningServiceImpl) ProvisionAlerting(ctx context.Context) error 
 }
 
 func (ps *ProvisioningServiceImpl) GetDashboardProvisionerResolvedPath(name string) string {
-	return ps.dashboardProvisioner.GetProvisionerResolvedPath(name)
+	return ps.getDashboardProvisioner().GetProvisionerResolvedPath(name)
 }
 
 func (ps *ProvisioningServiceImpl) GetAllowUIUpdatesFromConfig(name string) bool {
-	return ps.dashboardProvisioner.GetAllowUIUpdatesFromConfig(name)
+	return ps.getDashboardProvisioner().GetAllowUIUpdatesFromConfig(name)
 }
 
 func (ps *ProvisioningServiceImpl) cancelPolling() {

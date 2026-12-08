@@ -3176,6 +3176,20 @@ ha_engine_address = rediss://redis.example.com:6380
 
 <hr>
 
+### `[classic_provisioning]`
+
+These settings control classic file provisioning configured in the [provisioning directory](#provisioning).
+
+#### `dashboards_wait_for_ready`
+
+Set to `true` to delay dashboard file sync until the local HTTP server is listening and its `/api/health` checks pass. This delays orphaned dashboard cleanup, the initial dashboard import, and watching or polling dashboard files. Manual dashboard provisioning reloads also wait for readiness. Default is `false`.
+
+The delay applies once each time Grafana starts. Grafana can serve requests before the sync completes, so dashboards can be missing or out of date during that time. Later health check failures don't pause dashboard sync.
+
+This setting requires a restart. You can also set it with the `GF_CLASSIC_PROVISIONING_DASHBOARDS_WAIT_FOR_READY` environment variable.
+
+<hr>
+
 ### `[provisioning]`
 
 #### `allowed_targets`

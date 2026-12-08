@@ -42,6 +42,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/metrics/metricutil"
 	"github.com/grafana/grafana/pkg/infra/remotecache"
+	"github.com/grafana/grafana/pkg/infra/serverready"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/infra/usagestats"
 	"github.com/grafana/grafana/pkg/login/social"
@@ -221,6 +222,7 @@ type HTTPServer struct {
 	promRegister                    prometheus.Registerer
 	promGatherer                    prometheus.Gatherer
 	clientConfigProvider            grafanaapiserver.DirectRestConfigProvider
+	serverReady                     *serverready.Service
 	clientGenerator                 resource.ClientGenerator
 	namespacer                      request.NamespaceMapper
 	anonService                     anonymous.Service
@@ -285,6 +287,7 @@ func ProvideHTTPServer(opts ServerOptions, cfg *setting.Cfg, routeRegister routi
 	starApi *starApi.API, promRegister prometheus.Registerer, anonService anonymous.Service,
 	clientConfigProvider grafanaapiserver.DirectRestConfigProvider, clientGenerator resource.ClientGenerator,
 	userVerifier user.Verifier, pluginPreinstall pluginchecker.Preinstall, publicDashboardsService publicdashboards.Service,
+	serverReady *serverready.Service,
 ) (*HTTPServer, error) {
 	web.Env = cfg.Env
 	m := web.New()
@@ -387,6 +390,7 @@ func ProvideHTTPServer(opts ServerOptions, cfg *setting.Cfg, routeRegister routi
 		promRegister:                 promRegister,
 		promGatherer:                 promGatherer,
 		clientConfigProvider:         clientConfigProvider,
+		serverReady:                  serverReady,
 		clientGenerator:              clientGenerator,
 		namespacer:                   request.GetNamespaceMapper(cfg),
 		anonService:                  anonService,
@@ -460,6 +464,8 @@ func (w *customErrorLogger) Write(msg []byte) (int, error) {
 const httpShutdownGracePeriod = 10 * time.Second
 
 func (hs *HTTPServer) Run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	hs.context = ctx
 
 	hs.applyRoutes()
@@ -526,7 +532,7 @@ func (hs *HTTPServer) Run(ctx context.Context) error {
 		}
 	})
 
-	errg, _ := errgroup.WithContext(ctx)
+	errg, servingCtx := errgroup.WithContext(ctx)
 
 	for _, listener := range listeners {
 		errg.Go(func() error {
@@ -554,6 +560,12 @@ func (hs *HTTPServer) Run(ctx context.Context) error {
 				return fmt.Errorf("unhandled protocol %q", hs.Cfg.Protocol)
 			}
 			return nil
+		})
+	}
+
+	if hs.Cfg.ClassicProvisioningDashboardsWaitForReady {
+		wg.Go(func() {
+			hs.waitForReadiness(servingCtx)
 		})
 	}
 
@@ -819,31 +831,7 @@ func (hs *HTTPServer) apiHealthHandler(ctx *web.Context) {
 		return
 	}
 
-	data := healthResponse{
-		Database: "ok",
-	}
-	if !hs.Cfg.Anonymous.HideVersion {
-		data.Version = hs.Cfg.BuildVersion
-		data.Commit = hs.Cfg.BuildCommit
-		if hs.Cfg.EnterpriseBuildCommit != "NA" && hs.Cfg.EnterpriseBuildCommit != "" {
-			data.EnterpriseCommit = hs.Cfg.EnterpriseBuildCommit
-		}
-	}
-
-	healthy := true
-
-	if !hs.databaseHealthy(ctx.Req.Context()) {
-		data.Database = "failing"
-		healthy = false
-	}
-
-	// Check apiserver readiness. This gates the health endpoint on apiserver
-	// boot sequence completion, including remote APIService initialization —
-	// preventing Kubernetes from routing traffic before aggregated services are ready.
-	if hs.clientConfigProvider != nil && !hs.clientConfigProvider.IsReady() {
-		data.APIServer = "not ready"
-		healthy = false
-	}
+	data, healthy := hs.healthStatus(ctx.Req.Context())
 
 	ctx.Resp.Header().Set("Content-Type", "application/json; charset=UTF-8")
 	if healthy {

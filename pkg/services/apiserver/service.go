@@ -753,7 +753,7 @@ func (s *service) serveRouted(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *service) IsReady() bool {
-	return s.handler != nil
+	return s.State() == services.Running
 }
 
 func (s *service) running(ctx context.Context) error {

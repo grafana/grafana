@@ -236,6 +236,7 @@ func TestProvisioningServiceImpl(t *testing.T) {
 		// The second dashboard provisioner instantiation takes place when
 		// Run(ctx) is executed.
 		serviceTest.startService()
+		serviceTest.waitForPollChanges()
 
 		serviceTest.cancel()
 		serviceTest.waitForStop()

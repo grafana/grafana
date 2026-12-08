@@ -240,6 +240,7 @@ type Cfg struct {
 	PluginsPaths []string
 
 	// Classic Provisioning settings
+	ClassicProvisioningDashboardsWaitForReady                 bool
 	ClassicProvisioningDashboardsServerLockMaxIntervalSeconds int64
 	ClassicProvisioningDashboardsServerLockMinWaitMs          int64
 	ClassicProvisioningDashboardsServerLockMaxWaitMs          int64
@@ -2643,6 +2644,7 @@ func (cfg *Cfg) readLiveSettings(iniFile *ini.File) error {
 }
 
 func (cfg *Cfg) readClassicProvisioningSettings(iniFile *ini.File) {
+	cfg.ClassicProvisioningDashboardsWaitForReady = iniFile.Section("classic_provisioning").Key("dashboards_wait_for_ready").MustBool(false)
 	cfg.ClassicProvisioningDashboardsServerLockMinWaitMs = iniFile.Section("classic_provisioning").Key("dashboards_server_lock_min_wait_ms").MustInt64(100)
 	cfg.ClassicProvisioningDashboardsServerLockMaxWaitMs = iniFile.Section("classic_provisioning").Key("dashboards_server_lock_max_wait_ms").MustInt64(1000)
 	cfg.ClassicProvisioningDashboardsServerLockMaxIntervalSeconds = iniFile.Section("classic_provisioning").Key("dashboards_server_lock_max_interval_seconds").MustInt64(15)
