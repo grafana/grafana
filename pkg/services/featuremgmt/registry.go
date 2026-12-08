@@ -3715,6 +3715,14 @@ var (
 			Expression:   "false",
 			Generate:     Generate{React: true, Go: true},
 		},
+		{
+			Name:        "grafana.pluginCatalogDocs",
+			Description: "Shows a Documentation tab on the plugin details page for plugins that ship catalog docs",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaCatalogSquad,
+			Generate:    Generate{React: true},
+			Expression:  "false",
+		},
 
 		// tl;dr: name your new flag `component.featureName`, specify Go and/or React generation targets, and use with OpenFeature!
 		//

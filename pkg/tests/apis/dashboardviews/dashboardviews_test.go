@@ -269,6 +269,17 @@ func TestIntegrationSavedDashboardViews(t *testing.T) {
 		require.NotContains(t, listNames(t, ctx, other, metav1.ListOptions{}), v.GetName())
 	})
 
+	t.Run("a dashboard editor who deletes someone else's view is the one who sees it in the trash", func(t *testing.T) {
+		editor := viewsClient(helper, helper.Org1.Editor, ns)
+		v, err := viewer.Resource.Create(ctx, buildView(dashInFolder, "deleted-by-editor", nil), metav1.CreateOptions{})
+		require.NoError(t, err)
+		require.NoError(t, editor.Resource.Delete(ctx, v.GetName(), metav1.DeleteOptions{}))
+
+		trash := metav1.ListOptions{LabelSelector: utils.LabelKeyGetTrash + "=true"}
+		require.Contains(t, listNames(t, ctx, editor, trash), v.GetName())
+		require.NotContains(t, listNames(t, ctx, viewer, trash), v.GetName())
+	})
+
 	t.Run("another org's admin can't reach this org's views", func(t *testing.T) {
 		v, err := admin.Resource.Create(ctx, buildView(dashInFolder, "org1", nil), metav1.CreateOptions{})
 		require.NoError(t, err)

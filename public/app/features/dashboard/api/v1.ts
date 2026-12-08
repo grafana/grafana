@@ -114,9 +114,8 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
     delete obj.spec.id;
     delete obj.metadata.labels?.[DeprecatedInternalId];
 
-    const draftExtension = getDraftDashboardExtension();
-    const createLabels =
-      !options.publish && draftExtension?.isEnabled() ? await draftExtension.getCreateLabels() : undefined;
+    // Not gated on isEnabled(): that value is cached and can be stale, so the extension decides on a fresh read
+    const createLabels = options.publish ? undefined : await getDraftDashboardExtension()?.getCreateLabels();
     if (createLabels && Object.keys(createLabels).length > 0) {
       obj.metadata.labels = { ...obj.metadata.labels, ...createLabels };
     }
