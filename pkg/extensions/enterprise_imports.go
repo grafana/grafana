@@ -595,7 +595,6 @@ import (
 	_ "github.com/grafana/grafana/pkg/storage/unified/federated"
 	_ "github.com/grafana/grafana/pkg/storage/unified/informer"
 	_ "github.com/grafana/grafana/pkg/storage/unified/migrations"
-	_ "github.com/grafana/grafana/pkg/storage/unified/migrations/contract"
 	_ "github.com/grafana/grafana/pkg/storage/unified/resource"
 	_ "github.com/grafana/grafana/pkg/storage/unified/resource/kv"
 	_ "github.com/grafana/grafana/pkg/storage/unified/resourcepb"
