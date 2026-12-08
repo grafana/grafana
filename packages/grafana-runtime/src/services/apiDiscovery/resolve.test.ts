@@ -1,10 +1,9 @@
 import { config } from '../../config';
 
 import { invalidateAPIDiscovery, setAPIDiscoveryForTesting } from './discovery';
-import { resolveAPIBaseURL, resolveAPIVersion, resolveAPIVersionOutcome } from './resolve';
+import { resolveAPIBaseURL, resolveAPIVersion } from './resolve';
 
 const originalNamespace = config.namespace;
-const originalUser = config.bootData.user;
 
 const dashboardGroup = {
   group: 'dashboard.grafana.app',
@@ -26,7 +25,6 @@ beforeEach(() => {
 afterAll(() => {
   invalidateAPIDiscovery();
   config.namespace = originalNamespace;
-  config.bootData.user = originalUser;
 });
 
 describe('resolveAPIVersion', () => {
@@ -65,29 +63,5 @@ describe('resolveAPIBaseURL', () => {
 
   it('returns undefined when no version resolves', async () => {
     await expect(resolveAPIBaseURL('annotation.grafana.app', ['v1beta1'])).resolves.toBeUndefined();
-  });
-});
-
-describe('resolveAPIVersionOutcome', () => {
-  it('returns the version of a served group', async () => {
-    await expect(resolveAPIVersionOutcome('dashboard.grafana.app', ['v0alpha1', 'v1beta1'])).resolves.toEqual({
-      kind: 'known',
-      value: 'v1beta1',
-    });
-  });
-
-  it.each([
-    ['is not served', 'annotation.grafana.app'],
-    ['is served in no supported version', 'dashboard.grafana.app'],
-  ])('is known with no version when the group %s', async (_, group) => {
-    await expect(resolveAPIVersionOutcome(group, ['v2'])).resolves.toEqual({ kind: 'known', value: undefined });
-  });
-
-  it('is unknown when discovery cannot answer', async () => {
-    // Without a session discovery can't ask the server.
-    invalidateAPIDiscovery();
-    config.bootData.user = undefined as unknown as typeof config.bootData.user;
-
-    await expect(resolveAPIVersionOutcome('dashboard.grafana.app', ['v1beta1'])).resolves.toEqual({ kind: 'unknown' });
   });
 });

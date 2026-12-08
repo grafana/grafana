@@ -554,13 +554,15 @@ describe('API versions from discovery', () => {
     expect(unknownWarnings).toEqual([[MT_API_DISCOVERY_UNKNOWN_WARNING, { group: 'datasource.grafana.app' }]]);
   });
 
-  it('fails the fill without requesting connections when datasource.grafana.app is not served', async () => {
-    setAPIDiscoveryForTesting([served('prometheus.datasource.grafana.app')]);
+  it('treats datasource.grafana.app missing from discovery as discovery not answering', async () => {
+    setAPIDiscoveryForTesting([]);
     initDataSourceInstanceSettings({}, '');
 
-    await expect(getDataSourceInstanceList()).rejects.toBeInstanceOf(DataSourceListFetchError);
-    expect(backendGet).not.toHaveBeenCalled();
-    expect(logError.mock.calls.map(([error]) => error.message)).toContain(MT_FILL_FAILED);
+    expect((await getDataSourceInstanceList()).map((item) => item.uid)).toEqual(['uid-prom', 'grafana']);
+    expect(await getDataSourceInstanceSettings('uid-prom')).toMatchObject({ name: 'Prom', apiVersion: 'v0alpha1' });
+    expect(backendGet.mock.calls.map(([url]) => url)).toEqual([CONNECTIONS_URL, PROM_URL]);
+    expect(logWarning).toHaveBeenCalledWith(MT_API_DISCOVERY_UNKNOWN_WARNING, { group: 'datasource.grafana.app' });
+    expect(logWarning).not.toHaveBeenCalledWith(MT_GROUP_NOT_SERVED_DROPPED_WARNING, expect.anything());
   });
 
   it('shares one discovery request between the fill and every settings load', async () => {

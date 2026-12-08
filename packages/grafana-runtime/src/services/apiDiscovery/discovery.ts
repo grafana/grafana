@@ -8,14 +8,10 @@ import { invalidateAppManifests } from './manifests';
 import { getDiscoveryDocument } from './request';
 import { type APIGroupInfo } from './types';
 
-/** `unknown` means discovery could not answer. It is never cached, so the next caller asks again. */
-export type Outcome<T> = { kind: 'known'; value: T } | { kind: 'unknown' };
-
 type GroupsByName = ReadonlyMap<string, APIGroupInfo>;
 
 const ROOT_URL = '/apis';
 const ROOT_CACHE_KEY = 'grafana-runtime:api-discovery:root';
-const UNKNOWN: Outcome<never> = { kind: 'unknown' };
 // A DNS subdomain, as Kubernetes requires for group names. The name ends up in a URL path.
 const GROUP_NAME_PATTERN = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/;
 
@@ -43,26 +39,14 @@ const groupsFromFallback = new Map<string, Promise<APIGroupInfo | undefined>>();
  * @alpha
  */
 export async function getAPIGroup(group: string): Promise<APIGroupInfo | undefined> {
-  const outcome = await getAPIGroupOutcome(group);
-  return outcome.kind === 'known' ? outcome.value : undefined;
-}
-
-/**
- * Like {@link getAPIGroup}, but tells a group the server does not serve (`known` with `undefined`)
- * apart from discovery that could not answer (`unknown`).
- *
- * @internal
- */
-export async function getAPIGroupOutcome(group: string): Promise<Outcome<APIGroupInfo | undefined>> {
-  const outcome = await findAPIGroup(group);
   // A copy, so a caller changing it can't change the answer for other callers, plugins included.
-  return outcome.kind === 'known' ? { kind: 'known', value: structuredClone(outcome.value) } : outcome;
+  return structuredClone(await findAPIGroup(group));
 }
 
-async function findAPIGroup(group: string): Promise<Outcome<APIGroupInfo | undefined>> {
+async function findAPIGroup(group: string): Promise<APIGroupInfo | undefined> {
   if (!GROUP_NAME_PATTERN.test(group)) {
     logAPIDiscoveryWarning('API discovery: not a valid API group name, such as dashboard.grafana.app', { group });
-    return { kind: 'known', value: undefined };
+    return undefined;
   }
 
   if (groupsFromFallback.has(group)) {
@@ -71,7 +55,7 @@ async function findAPIGroup(group: string): Promise<Outcome<APIGroupInfo | undef
 
   try {
     const groups = await getCachedPromise(fetchAPIGroupList, { cacheKey: ROOT_CACHE_KEY });
-    return { kind: 'known', value: groups.get(group) };
+    return groups.get(group);
   } catch {
     return getAPIGroupFromFallback(group);
   }
@@ -116,18 +100,18 @@ function groupCacheKey(group: string): string {
   return `grafana-runtime:api-discovery:group:${group}`;
 }
 
-async function getAPIGroupFromFallback(group: string): Promise<Outcome<APIGroupInfo | undefined>> {
+async function getAPIGroupFromFallback(group: string): Promise<APIGroupInfo | undefined> {
   const request = getCachedPromise(() => fetchAPIGroup(group), { cacheKey: groupCacheKey(group) });
   groupsFromFallback.set(group, request);
   try {
-    return { kind: 'known', value: await request };
+    return await request;
   } catch {
     // A newer request may answer the group by now, after an invalidation. Removing the group would
     // hide that request's cache entry from the next invalidation.
     if (groupsFromFallback.get(group) === request) {
       groupsFromFallback.delete(group);
     }
-    return UNKNOWN;
+    return undefined;
   }
 }
 

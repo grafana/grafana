@@ -1,6 +1,6 @@
 import { getNamespace } from '../pluginUtils';
 
-import { getAPIGroup, getAPIGroupOutcome, type Outcome } from './discovery';
+import { getAPIGroup } from './discovery';
 import { selectAPIVersion } from './versions';
 
 /**
@@ -59,27 +59,9 @@ export async function resolveAPIBaseURL(
   { namespaced = true }: ResolveAPIBaseURLOptions = {}
 ): Promise<string | undefined> {
   const version = await resolveAPIVersion(group, supported);
-  return version ? toBaseURL(group, version, namespaced) : undefined;
-}
-
-/**
- * Like {@link resolveAPIVersion}, but tells a group that is not served in a supported version
- * (`known` with `undefined`) apart from discovery that could not answer (`unknown`).
- *
- * @internal
- */
-export async function resolveAPIVersionOutcome<V extends string>(
-  group: string,
-  supported: readonly V[]
-): Promise<Outcome<V | undefined>> {
-  const outcome = await getAPIGroupOutcome(group);
-  if (outcome.kind === 'unknown') {
-    return outcome;
+  if (!version) {
+    return undefined;
   }
-  return { kind: 'known', value: outcome.value && selectAPIVersion(outcome.value, supported) };
-}
-
-export function toBaseURL(group: string, version: string, namespaced = true): string {
   const base = `/apis/${group}/${version}`;
   return namespaced ? `${base}/namespaces/${getNamespace()}` : base;
 }

@@ -21,6 +21,7 @@ import { logDataSourceInstanceError, logDataSourceWarning } from '../../logging'
 import { type DataSourceCacheSource, type DataSourceListSnapshot } from '../types';
 
 import {
+  CONNECTIONS_GROUP,
   type DataSourceGroupVersion,
   fetchConnections,
   fetchDataSourceResource,
@@ -137,23 +138,26 @@ export class MTDataSource implements DataSourceCacheSource {
 
   private async fetchList(generation: number): Promise<ListFetchResult> {
     const isCurrent = () => generation === this.listGeneration;
-    let discoveryUnknown = false;
-    const onDiscoveryUnknown = (group: string) => {
-      discoveryUnknown = true;
-      this.logDiscoveryUnknown(group);
-    };
     try {
-      const list = await fetchConnections({ requestId: this.listKey, isCurrent, onDiscoveryUnknown });
+      // Every server with the MT APIs serves this group, so a missing version means discovery could
+      // not answer. Only then is a missing data source group not proof that it isn't served.
+      const connectionsVersion = await resolveMTApiVersion(CONNECTIONS_GROUP);
+      if (!connectionsVersion && !this.loggedDiscoveryUnknown) {
+        this.loggedDiscoveryUnknown = true;
+        logDataSourceWarning(MT_API_DISCOVERY_UNKNOWN_WARNING, { group: CONNECTIONS_GROUP });
+      }
+      const list = await fetchConnections(connectionsVersion ?? LEGACY_MT_API_VERSION, {
+        requestId: this.listKey,
+        isCurrent,
+      });
       if (!list) {
         return { status: 'superseded' };
       }
       const metas = await getDatasourcePluginMetas();
       const connections = list.items ?? [];
       const groupsByUid = getDataSourceGroupsByUid(connections, metas);
-      // Discovery never caches an unknown answer, so asking again in this fill would only repeat its timeouts.
-      const resolveVersion = discoveryUnknown
-        ? async () => LEGACY_MT_API_VERSION
-        : (group: string) => resolveMTApiVersion(group, onDiscoveryUnknown);
+      // Discovery doesn't cache an answer it couldn't give, so asking again in this fill would only repeat its timeouts.
+      const resolveVersion = connectionsVersion ? resolveMTApiVersion : async () => LEGACY_MT_API_VERSION;
       const versionsByUid = await resolveVersionsByUid(groupsByUid, resolveVersion);
       if (!isCurrent()) {
         return { status: 'superseded' };
@@ -167,13 +171,6 @@ export class MTDataSource implements DataSourceCacheSource {
       if (isCurrent()) {
         invalidateCachedPromise(this.listKey);
       }
-    }
-  }
-
-  private logDiscoveryUnknown(group: string): void {
-    if (!this.loggedDiscoveryUnknown) {
-      this.loggedDiscoveryUnknown = true;
-      logDataSourceWarning(MT_API_DISCOVERY_UNKNOWN_WARNING, { group });
     }
   }
 
