@@ -159,6 +159,10 @@ const (
 	// Enable finalizer-driven asynchronous cascade deletion of folder.grafana.app folders: deleting a folder marks it terminating and a controller removes its descendants, reporting progress in status.cascadeDelete
 	FlagFolderAsyncCascadeDeleteThroughController = "folder.asyncCascadeDeleteThroughController"
 
+	// FlagGrafanaAnnotationsProxyAPIVersion
+	// The annotation.grafana.app API version used by the legacy API migration proxy.
+	FlagGrafanaAnnotationsProxyAPIVersion = "grafana.annotationsProxyAPIVersion"
+
 	// FlagKubernetesCorrelations
 	// Adds support for Kubernetes correlations
 	FlagKubernetesCorrelations = "kubernetesCorrelations"
