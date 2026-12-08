@@ -2024,6 +2024,8 @@ export type DashboardSpec = {
   elements: {
     [key: string]: DashboardPanelKindOrLibraryPanelKind;
   };
+  /** When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode. */
+  hideControlsInKiosk?: boolean;
   layout: DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind;
   /** Links with references to other dashboards or external websites. */
   links: DashboardDashboardLink[];

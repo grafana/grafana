@@ -37,6 +37,38 @@ func TestV1ToV2Editable(t *testing.T) {
 	}
 }
 
+func TestHideControlsInKioskRoundTrip(t *testing.T) {
+	scheme := newTestScheme(t)
+	for _, tc := range []struct {
+		name  string
+		value *bool
+		want  *bool
+	}{
+		{name: "omitted", want: nil},
+		{name: "false", value: ptr.To(false), want: nil},
+		{name: "true", value: ptr.To(true), want: ptr.To(true)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := map[string]any{"title": "Kiosk", "schemaVersion": int64(41)}
+			if tc.value != nil {
+				spec["hideControlsInKiosk"] = *tc.value
+			}
+			inV1 := &dashv1.Dashboard{Spec: dashv1.DashboardSpec{Object: spec}}
+			outV2 := &dashv2.Dashboard{}
+			require.NoError(t, scheme.Convert(inV1, outV2, nil))
+			require.Equal(t, tc.want, outV2.Spec.HideControlsInKiosk)
+
+			roundTripV1 := &dashv1.Dashboard{}
+			require.NoError(t, scheme.Convert(outV2, roundTripV1, nil))
+			if tc.want == nil {
+				require.NotContains(t, roundTripV1.Spec.Object, "hideControlsInKiosk")
+			} else {
+				require.Equal(t, *tc.want, roundTripV1.Spec.Object["hideControlsInKiosk"])
+			}
+		})
+	}
+}
+
 func TestV1ToV2SeparatesQueryMetadataFromPluginOptions(t *testing.T) {
 	scheme := newTestScheme(t)
 	for _, tc := range []struct {
