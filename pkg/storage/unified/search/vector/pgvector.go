@@ -904,7 +904,14 @@ func (b *pgvectorBackend) CountStoredEmbeddings(ctx context.Context) (counts []E
 	}()
 
 	rows, err := b.db.QueryContext(ctx,
-		`SELECT resource, model, COUNT(*) FROM embeddings GROUP BY resource, model`)
+		`SELECT counts.resource, counts.model, counts.count,
+			COALESCE(c.group_name, ''), COALESCE(c.resource, '')
+		FROM (
+			SELECT resource, model, COUNT(*) AS count
+			FROM embeddings
+			GROUP BY resource, model
+		) AS counts
+		LEFT JOIN embedding_collections AS c ON c.partition_key = counts.resource`)
 	if err != nil {
 		return nil, fmt.Errorf("count stored embeddings: %w", err)
 	}
@@ -914,7 +921,7 @@ func (b *pgvectorBackend) CountStoredEmbeddings(ctx context.Context) (counts []E
 	var total int64
 	for rows.Next() {
 		var c EmbeddingCount
-		if err := rows.Scan(&c.Resource, &c.Model, &c.Count); err != nil {
+		if err := rows.Scan(&c.Resource, &c.Model, &c.Count, &c.APIGroup, &c.APIResource); err != nil {
 			return nil, fmt.Errorf("scan embedding count: %w", err)
 		}
 		total += c.Count

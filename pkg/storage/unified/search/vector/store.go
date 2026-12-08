@@ -183,9 +183,11 @@ type BackfillJob struct {
 
 // EmbeddingCount is the stored row count for one (partition key, model).
 type EmbeddingCount struct {
-	Resource string
-	Model    string
-	Count    int64
+	Resource    string
+	Model       string
+	Count       int64
+	APIGroup    string
+	APIResource string
 }
 
 // Vector is one embeddable subresource (e.g. a dashboard panel).
