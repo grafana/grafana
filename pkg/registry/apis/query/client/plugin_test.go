@@ -24,6 +24,7 @@ import (
 	fakeDatasources "github.com/grafana/grafana/pkg/services/datasources/fakes"
 	"github.com/grafana/grafana/pkg/services/dsquerierclient"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/clientmiddleware"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginconfig"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/plugincontext"
@@ -57,7 +58,7 @@ func (p *recordingPlugin) queryData(_ context.Context, req *backend.QueryDataReq
 // /apis/query.grafana.app, and checks the headers the plugin gets.
 func TestExpressionHeadersReachPluginThroughQueryService(t *testing.T) {
 	ds := &datasources.DataSource{ID: 1, OrgID: 1, UID: "ds1", Type: "test"}
-	signedInUser := &user.SignedInUser{OrgID: 1, Login: "admin", OrgRole: identity.RoleAdmin, Namespace: "default"}
+	signedInUser := &user.SignedInUser{OrgID: 1, Login: "admin", OrgRole: org.RoleAdmin, Namespace: "default"}
 
 	queries := []expr.Query{
 		{
