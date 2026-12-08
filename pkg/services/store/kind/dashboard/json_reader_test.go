@@ -1,0 +1,189 @@
+package dashboard
+
+import (
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"testing/iotest"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestReadDashboardInvalidJSON(t *testing.T) {
+	for name, input := range map[string]string{
+		"empty":                     "",
+		"non-object":                `[]`,
+		"null":                      `null`,
+		"missing colon":             `{"title" "dashboard"}`,
+		"missing comma":             `{"title":"dashboard" "id":1}`,
+		"trailing comma":            `{"title":"dashboard",}`,
+		"invalid escape":            `{"title":"\x"}`,
+		"invalid UTF-8":             "{\"title\":\"\xff\"}",
+		"invalid skipped value":     `{"unknown":{"value":invalid}}`,
+		"invalid skipped number":    `{"unknown":01}`,
+		"invalid typed value":       `{"panels":[{"datasource":{"uid":1}}]}`,
+		"invalid integer":           `{"id":1.5}`,
+		"exponent integer":          `{"id":1e3}`,
+		"integer overflow":          `{"id":9223372036854775808}`,
+		"integer underflow":         `{"id":-9223372036854775809}`,
+		"invalid spec":              `{"spec":[]}`,
+		"unclosed wrapper":          `{"spec":{"title":"dashboard"}`,
+		"invalid wrapper suffix":    `{"spec":{},"metadata":invalid}`,
+		"invalid ignored duplicate": `{"spec":{},"spec":invalid}`,
+		"trailing value":            `{} {}`,
+		"trailing garbage":          `{} invalid`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestReadDashboardTruncatedJSON(t *testing.T) {
+	input := `{"spec":{"title":"test","id":42,"tags":["tag"],"time":{"from":"now-1h"},"panels":[{"id":1,"datasource":{"uid":"sqlite-1"},"targets":[{"datasource":null}],"transformations":[{"id":"reduce"}]}],"templating":{"list":[{"name":"ds","current":{"value":["sqlite-1"]}}]}},"metadata":{}}`
+	lookup := dsLookupForTests()
+	for end := 0; end < len(input); end++ {
+		_, err := ReadDashboard(strings.NewReader(input[:end]), lookup)
+		require.Error(t, err, "accepted truncated JSON at byte %d", end)
+	}
+	_, err := ReadDashboard(strings.NewReader(input), lookup)
+	require.NoError(t, err)
+}
+
+func TestReadDashboardStreaming(t *testing.T) {
+	input := `{"id":9223372036854775807,"title":"한글 \u263a \"title\"","panels":[{"id":-9223372036854775808,"title":"first"},{"id":"9007199254740993","title":"second"}]}`
+	dash, err := ReadDashboard(iotest.OneByteReader(strings.NewReader(input)), dsLookupForTests())
+	require.NoError(t, err)
+	assert.Equal(t, int64(9223372036854775807), dash.ID)
+	assert.Equal(t, "한글 ☺ \"title\"", dash.Title)
+	require.Len(t, dash.Panels, 2)
+	assert.Equal(t, int64(-9223372036854775808), dash.Panels[0].ID)
+	assert.Equal(t, int64(9007199254740993), dash.Panels[1].ID)
+	assert.Equal(t, "first", dash.Panels[0].Title)
+	assert.Equal(t, "second", dash.Panels[1].Title)
+}
+
+func TestReadDashboardEmptyNames(t *testing.T) {
+	input := `{"":{"ignored":true},"title":"dashboard","panels":[{"":[],"title":"panel","targets":{"":{"datasource":"sqlite-1"}},"transformations":[{"":null,"id":"reduce"}]}],"templating":{"":0,"list":[{"":false,"name":"ds","type":"datasource","query":"sqlite-datasource","current":{"":"ignored","value":"sqlite-2"}}]}}`
+	dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+	require.NoError(t, err)
+	assert.Equal(t, "dashboard", dash.Title)
+	require.Len(t, dash.Panels, 1)
+	assert.Equal(t, "panel", dash.Panels[0].Title)
+	assert.Equal(t, []DataSourceRef{{UID: "sqlite-1", Type: "sqlite-datasource"}}, dash.Panels[0].Datasource)
+	assert.Equal(t, []string{"reduce"}, dash.Panels[0].Transformer)
+	assert.Equal(t, []string{"ds"}, dash.TemplateVars)
+}
+
+func TestReadDashboardLegacyJSON(t *testing.T) {
+	input := `{"title":"old","title":"new","schemaVersion":"42","editable":false,"refresh":false,"tags":[null,1,"tag"],"panels":[{"id":"7","datasource":{"UID":"sqlite-1","TYPE":"sqlite-datasource"}}]}`
+	dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+	require.NoError(t, err)
+	assert.Equal(t, "new", dash.Title)
+	assert.Equal(t, int64(42), dash.SchemaVersion)
+	assert.True(t, dash.ReadOnly)
+	assert.Empty(t, dash.Refresh)
+	assert.Equal(t, []string{"tag"}, dash.Tags)
+	require.Len(t, dash.Panels, 1)
+	assert.Equal(t, int64(7), dash.Panels[0].ID)
+	assert.Equal(t, []DataSourceRef{{UID: "sqlite-1", Type: "sqlite-datasource"}}, dash.Panels[0].Datasource)
+
+	for _, input := range []string{
+		`{"editable":true,"refresh":true}`,
+		`{"editable":"true","refresh":null}`,
+		`{"editable":null,"refresh":null}`,
+	} {
+		dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+		require.NoError(t, err)
+		assert.False(t, dash.ReadOnly)
+		assert.Empty(t, dash.Refresh)
+	}
+}
+
+func TestReadDashboardWrapper(t *testing.T) {
+	input := `{"title":"before","spec":{"title":"dashboard"},"title":"after","metadata":{"ignored":[1,2,3]}} `
+	dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+	require.NoError(t, err)
+	assert.Equal(t, "dashboard", dash.Title)
+}
+
+func TestReadDashboardProjectedFields(t *testing.T) {
+	input := `{
+		"time":{"from":"first","to":"now"},
+		"time":{"from":null,"to":42},
+		"panels":[{"libraryPanel":{"uid":"library"},"libraryPanel":{"uid":false}}],
+		"elements":{"panel":{"kind":"Panel","spec":{
+			"vizConfig":{"kind":"timeseries","group":123,"spec":{"ignored":[1,2,3]}},
+			"data":{"spec":{
+				"transformations":[null,1,{"id":"reduce","id":"merge"},{"id":""},{"id":42}],
+				"queries":[
+					{"datasource":{"uid":"sqlite-1","type":"sqlite-datasource"}},
+					{"datasource":{"uid":42,"type":"ignored"}},
+					{"datasource":{"uid":"sqlite-1"},"datasource":{"uid":"sqlite-2","type":null}},
+					{"datasource":{"uid":"discarded"},"datasource":false}
+				]
+			}}
+		}}}
+	}`
+	dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+	require.NoError(t, err)
+	assert.Equal(t, "first", dash.TimeFrom)
+	assert.Equal(t, "now", dash.TimeTo)
+	require.Len(t, dash.Panels, 2)
+	assert.Equal(t, "library", dash.Panels[0].LibraryPanel)
+	assert.Equal(t, "timeseries", dash.Panels[1].Type)
+	assert.Equal(t, []string{"merge", ""}, dash.Panels[1].Transformer)
+	assert.Equal(t, []DataSourceRef{{UID: "sqlite-1", Type: "sqlite-datasource"}, {UID: "sqlite-2"}}, dash.Panels[1].Datasource)
+}
+
+func TestReadDashboardProjectedDuplicateFields(t *testing.T) {
+	for _, data := range []string{
+		`{"spec":{"transformations":[{"id":"old"}],"queries":[{"datasource":{"uid":"old"}}]},"spec":{}}`,
+		`{"spec":{"transformations":[{"id":"old"}],"queries":[{"datasource":{"uid":"old"}}]},"spec":null}`,
+		`{"spec":{"transformations":[{"id":"old"}],"transformations":[],"queries":[{"datasource":{"uid":"old"}}],"queries":[]}}`,
+		`{"spec":{"transformations":[{"id":"old"}],"transformations":false,"queries":[{"datasource":{"uid":"old"}}],"queries":false}}`,
+	} {
+		input := `{"elements":{"panel":{"kind":"Panel","spec":{"data":` + data + `}}}}`
+		dash, err := ReadDashboard(strings.NewReader(input), fuzzNopLookup{})
+		require.NoError(t, err)
+		require.Len(t, dash.Panels, 1)
+		assert.Empty(t, dash.Panels[0].Transformer)
+		assert.Empty(t, dash.Panels[0].Datasource)
+	}
+}
+
+func TestReadDashboardConcurrent(t *testing.T) {
+	for range 16 {
+		t.Run("reader", func(t *testing.T) {
+			t.Parallel()
+			lookup := dsLookupForTests()
+			for range 10 {
+				_, err := ReadDashboard(strings.NewReader(`{"spec":`), lookup)
+				require.Error(t, err)
+				dash, err := ReadDashboard(strings.NewReader(`{"title":"dashboard"}`), lookup)
+				require.NoError(t, err)
+				assert.Equal(t, "dashboard", dash.Title)
+			}
+		})
+	}
+}
+
+type failingDashboardReader struct {
+	err error
+}
+
+func (r failingDashboardReader) Read([]byte) (int, error) {
+	return 0, r.err
+}
+
+func TestReadDashboardReaderErrors(t *testing.T) {
+	want := errors.New("reader failed")
+	for _, prefix := range []string{"", `{"title":`, `{"spec":{}}`} {
+		reader := io.MultiReader(strings.NewReader(prefix), failingDashboardReader{err: want})
+		_, err := ReadDashboard(reader, dsLookupForTests())
+		require.ErrorIs(t, err, want)
+	}
+}

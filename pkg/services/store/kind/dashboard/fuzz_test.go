@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,7 +23,7 @@ func (fuzzNopLookup) ByType(string) []DataSourceRef       { return nil }
 // the goal is to flush out panics, unbounded recursion, and divergence
 // bugs on adversarial input.
 //
-// Invariant: must not panic. Any error is acceptable.
+// Invariants: must not panic, and successful reads must consume a valid JSON object.
 //
 // Coverage caveat: Go's built-in fuzzer is format-agnostic and mutates
 // inputs at the byte level. On a deeply structured format like dashboard
@@ -35,6 +36,15 @@ func (fuzzNopLookup) ByType(string) []DataSourceRef       { return nil }
 // mutator (e.g. gosentry) or hand-written dashboard generators, tracked
 // as follow-ups.
 func FuzzReadDashboard(f *testing.F) {
+	for _, seed := range []string{
+		`{}`,
+		`{"spec":{"title":"dashboard","panels":[{"id":1}]}}`,
+		`{"elements":{"":{"kind":"Panel","spec":{"title":"panel"}}}}`,
+		`{"templating":{"list":[{"name":"ds","current":{"value":[null,"sqlite-1"]}}]}}`,
+		`{"links":[`,
+	} {
+		f.Add([]byte(seed))
+	}
 	seedDirs := []string{
 		"testdata",
 		"../../../../storage/unified/search/testdata",
@@ -77,6 +87,9 @@ func FuzzReadDashboard(f *testing.F) {
 		if len(data) > 1<<20 {
 			t.Skip()
 		}
-		_, _ = ReadDashboard(bytes.NewReader(data), fuzzNopLookup{})
+		_, err := ReadDashboard(bytes.NewReader(data), fuzzNopLookup{})
+		if err == nil && (!json.Valid(data) || !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{"))) {
+			t.Fatalf("accepted invalid dashboard JSON: %q", data)
+		}
 	})
 }
