@@ -542,18 +542,13 @@ export class RowsLayoutManager
           continue;
         }
 
-        const conditionalRendering = tab.state.conditionalRendering;
-        conditionalRendering?.clearParent();
-        // We need to clear the target since we don't want to point the original tab anymore (if it was set)
-        conditionalRendering?.setTarget(undefined);
-
         rows.push(
           new RowItem({
             layout: tab.state.layout.clone(),
             title: tab.state.title,
-            conditionalRendering,
+            conditionalRendering: tab.state.conditionalRendering?.clone(),
             repeatByVariable: tab.state.repeatByVariable,
-            $variables: tab.state.$variables,
+            $variables: tab.state.$variables?.clone(),
           })
         );
       }

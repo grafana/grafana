@@ -1,12 +1,22 @@
 import { waitFor } from '@testing-library/react';
 
-import { ConstantVariable, LocalValueVariable, SceneGridLayout, SceneVariableSet, VizPanel } from '@grafana/scenes';
+import {
+  ConstantVariable,
+  CustomVariable,
+  LocalValueVariable,
+  SceneGridLayout,
+  SceneVariableSet,
+  VizPanel,
+} from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { ShowConfirmModalEvent, ShowModalReactEvent } from 'app/types/events';
 
 import { moveElement } from '../../actions/element/moveElement';
 import { removeElement } from '../../actions/element/removeElement';
+import { ConditionalRenderingVariable } from '../../conditional-rendering/conditions/ConditionalRenderingVariable';
+import { ConditionalRenderingGroup } from '../../conditional-rendering/group/ConditionalRenderingGroup';
+import { activateFullSceneTree } from '../../utils/test-utils';
 import { getLegacySlugForRowOrTab } from '../../utils/utils';
 import { DashboardScene } from '../DashboardScene';
 import { AutoGridLayoutManager } from '../layout-auto-grid/AutoGridLayoutManager';
@@ -14,7 +24,7 @@ import { DashboardGridItem } from '../layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../layout-default/DefaultGridLayoutManager';
 import { RowItem } from '../layout-rows/RowItem';
 import { RowsLayoutManager } from '../layout-rows/RowsLayoutManager';
-import { GridLayoutType } from '../layouts-shared/utils';
+import { changeLayoutTo, GridLayoutType } from '../layouts-shared/utils';
 
 import { TabItem } from './TabItem';
 import { getTabsLayoutUrlKeysToTry, TabsLayoutManager } from './TabsLayoutManager';
@@ -56,6 +66,24 @@ function buildTabsLayoutManager(tabs: TabItem[] = []) {
   const tabsLayoutManager = new TabsLayoutManager({ key: 'test-TabsLayoutManager', tabs });
   new DashboardScene({ body: tabsLayoutManager });
   return tabsLayoutManager;
+}
+
+function buildRowWithSectionVariable() {
+  const svc = new CustomVariable({ name: 'svc', query: 's1,s2', value: 's1', text: 's1' });
+  const row = new RowItem({
+    title: 'Prod',
+    $variables: new SceneVariableSet({ variables: [svc] }),
+    conditionalRendering: new ConditionalRenderingGroup({
+      condition: 'and',
+      visibility: 'show',
+      conditions: [
+        new ConditionalRenderingVariable({ variable: 'svc', operator: '=', value: 's1', result: undefined }),
+      ],
+      result: true,
+      renderHidden: false,
+    }),
+  });
+  return { row, svc };
 }
 
 afterEach(() => setTestFlags({}));
@@ -547,6 +575,33 @@ describe('TabsLayoutManager', () => {
       expect(tabsManager.state.tabs).toHaveLength(2);
       expect(tabsManager.state.tabs[0].state.title).toBe('New row');
       expect(tabsManager.state.tabs[1].state.title).toBe('New tab');
+    });
+
+    it('gives each tab its own copy of the row variables and show/hide rules', () => {
+      const { row } = buildRowWithSectionVariable();
+
+      const [tab] = TabsLayoutManager.createFromLayout(new RowsLayoutManager({ rows: [row] })).state.tabs;
+
+      expect(row.state.$variables?.parent === row).toBe(true);
+      expect(row.state.conditionalRendering?.parent === row).toBe(true);
+      expect(tab.state.$variables?.parent === tab).toBe(true);
+      expect(tab.state.$variables?.getByName('svc')?.getValue()).toBe('s1');
+      expect(tab.state.conditionalRendering?.parent === tab).toBe(true);
+      expect(tab.state.conditionalRendering?.serialize().spec.items).toEqual([
+        { kind: 'ConditionalRenderingVariable', spec: { variable: 'svc', operator: 'equals', value: 's1' } },
+      ]);
+    });
+
+    it('keeps row variables driving the row show/hide rules after undoing a switch to tabs', () => {
+      const { row, svc } = buildRowWithSectionVariable();
+      const rowsLayout = new RowsLayoutManager({ rows: [row] });
+      activateFullSceneTree(new DashboardScene({ body: rowsLayout }));
+
+      changeLayoutTo(rowsLayout, TabsLayoutManager.descriptor);
+      lastEditUndo!();
+      svc.changeValueTo('s2');
+
+      expect(row.state.conditionalRendering?.state.result).toBe(false);
     });
   });
 
