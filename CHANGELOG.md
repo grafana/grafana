@@ -2,6 +2,12 @@
 
 # 13.1.12 (2026-12-08)
 
+### Security
+
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-88965
+- Security: Fix CVE-2026-89048
+
 <!-- 13.1.12 END -->
 <!-- 13.1.11 START -->
 

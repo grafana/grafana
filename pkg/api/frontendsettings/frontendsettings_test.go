@@ -1,11 +1,13 @@
 package frontendsettings
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/plugins/config"
 	"github.com/grafana/grafana/pkg/plugins/pluginscdn"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
@@ -41,6 +43,27 @@ func TestGetBaseFrontendSettings(t *testing.T) {
 		// RbacEnabled and LiveNamespaced are always true.
 		assert.True(t, settings.RbacEnabled)
 		assert.True(t, settings.LiveNamespaced)
+	})
+
+	t.Run("does not expose preinstalled plugin URLs", func(t *testing.T) {
+		cfg := setting.NewCfg()
+		cfg.PreinstallPluginsAsync = []setting.InstallPlugin{{ID: "async-app", Version: "1.0.0", URL: "https://user:secret@catalog.example.com/async-app.zip"}}
+		cfg.PreinstallPluginsSync = []setting.InstallPlugin{{ID: "sync-app", Version: "2.0.0", URL: "https://user:secret@catalog.example.com/sync-app.zip"}}
+
+		license := &licensing.OSSLicensingService{Cfg: cfg}
+
+		settings, err := GetBaseFrontendSettings(newTestReqContext(), cfg, license, nil)
+		require.NoError(t, err)
+
+		assert.Equal(t, []dtos.PreinstalledPlugin{
+			{ID: "async-app", Version: "1.0.0"},
+			{ID: "sync-app", Version: "2.0.0"},
+		}, settings.PluginCatalogPreinstalledPlugins)
+
+		b, err := json.Marshal(settings)
+		require.NoError(t, err)
+		assert.NotContains(t, string(b), "secret")
+		assert.NotContains(t, string(b), "catalog.example.com")
 	})
 
 	t.Run("maps values from config", func(t *testing.T) {
