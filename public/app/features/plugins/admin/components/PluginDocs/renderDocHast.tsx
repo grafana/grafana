@@ -10,7 +10,7 @@ import { Alert, type AlertVariant, ClipboardButton, Text, TextLink, useStyles2 }
 import { DocsCollapsible } from './DocsCollapsible';
 import { YouTubeFacade } from './YouTubeFacade';
 import { getDocsStyles } from './styles';
-import { buildDocsUrl } from './utils';
+import { buildDocsUrl, resolveRootRelativeUrl } from './utils';
 
 export interface DocRenderContext {
   pages: Page[];
@@ -174,7 +174,7 @@ function DocAnchor(props: ComponentPropsWithoutRef<'a'> & ExtraProps) {
       }
       if (link.href.startsWith('/')) {
         return (
-          <TextLink {...rest} href={`https://grafana.com${link.href}`} external>
+          <TextLink {...rest} href={resolveRootRelativeUrl(link.href)} external>
             {children}
           </TextLink>
         );
@@ -240,8 +240,19 @@ function DocTable(props: ComponentPropsWithoutRef<'table'> & ExtraProps) {
 }
 
 function DocImage(props: ComponentPropsWithoutRef<'img'> & ExtraProps) {
-  const { alt = '', ...rest } = withoutNode(props);
-  return <img loading="lazy" decoding="async" alt={alt} {...rest} />;
+  const { alt = '', src, ...rest } = withoutNode(props);
+  return <img loading="lazy" decoding="async" alt={alt} {...rest} src={src && resolveRootRelativeUrl(String(src))} />;
+}
+
+function DocVideo(props: ComponentPropsWithoutRef<'video'> & ExtraProps) {
+  const { src, children, ...rest } = withoutNode(props);
+  return (
+    // markdown has no way to provide captions for a docs video
+    // eslint-disable-next-line jsx-a11y/media-has-caption
+    <video {...rest} src={src && resolveRootRelativeUrl(src)}>
+      {children}
+    </video>
+  );
 }
 
 const components: Partial<Components> = {
@@ -257,6 +268,7 @@ const components: Partial<Components> = {
   p: DocParagraph,
   pre: DocPre,
   table: DocTable,
+  video: DocVideo,
 };
 
 export function renderDocHast(tree: HastRoot, context: DocRenderContext): ReactNode {

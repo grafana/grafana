@@ -1,4 +1,16 @@
-import { buildDocsUrl } from './utils';
+import { buildDocsUrl, resolveRootRelativeUrl } from './utils';
+
+describe('resolveRootRelativeUrl', () => {
+  it('points a root-relative path at grafana.com', () => {
+    expect(resolveRootRelativeUrl('/logout')).toBe('https://grafana.com/logout');
+  });
+
+  it('leaves absolute, protocol-relative and relative urls alone', () => {
+    expect(resolveRootRelativeUrl('https://cdn.example.com/a.png')).toBe('https://cdn.example.com/a.png');
+    expect(resolveRootRelativeUrl('//cdn.example.com/a.png')).toBe('//cdn.example.com/a.png');
+    expect(resolveRootRelativeUrl('img/a.png')).toBe('img/a.png');
+  });
+});
 
 describe('buildDocsUrl', () => {
   it('links to the landing page without a doc param', () => {

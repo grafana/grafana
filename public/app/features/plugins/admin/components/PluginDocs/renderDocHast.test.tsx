@@ -185,6 +185,13 @@ describe('renderDocHast', () => {
       expect(img?.getAttribute('src')).toMatch(/^https:\/\/cdn\.example\.com\/docs\//);
     });
 
+    it('loads root-relative images and videos from grafana.com instead of the current Grafana', () => {
+      const { container } = render(<Docs markdown={'![](/logout)\n\n![demo](/media/demo.mp4)'} />);
+
+      expect(container.querySelector('img')).toHaveAttribute('src', 'https://grafana.com/logout');
+      expect(container.querySelector('video')).toHaveAttribute('src', 'https://grafana.com/media/demo.mp4');
+    });
+
     it('wraps tables in a focusable scroll container', () => {
       const { container } = render(<Docs markdown={'| A | B |\n| - | - |\n| 1 | 2 |'} />);
 
