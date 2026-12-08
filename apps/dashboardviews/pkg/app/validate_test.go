@@ -103,6 +103,12 @@ func TestValidateSavedDashboardView(t *testing.T) {
 			label := strings.Repeat("x", n)
 			v.Spec.Variables[1].Filters[0].KeyLabel = &label
 		}, maxTextRunes},
+		{"origin filter count", "spec.variables[1].originFilters", func(v *v0alpha1.SavedDashboardView, n int) {
+			v.Spec.Variables[1].OriginFilters = slices.Repeat([]v0alpha1.SavedDashboardViewSavedViewOriginFilter{{Key: "k", Operator: "=", Value: "v"}}, n)
+		}, maxFilters},
+		{"origin filter values", "spec.variables[1].originFilters[0].values", func(v *v0alpha1.SavedDashboardView, n int) {
+			v.Spec.Variables[1].OriginFilters = []v0alpha1.SavedDashboardViewSavedViewOriginFilter{{Key: "k", Operator: "=|", Value: "v", Values: slices.Repeat([]string{"a"}, n)}}
+		}, maxValues},
 		{"section count", "spec.sectionFilters", func(v *v0alpha1.SavedDashboardView, n int) {
 			v.Spec.SectionFilters = slices.Repeat([]v0alpha1.SavedDashboardViewSavedViewSectionFilter{{SectionKind: "tab", SectionKey: "/tabs/0", Variables: []v0alpha1.SavedDashboardViewSavedViewVariable{}}}, n)
 		}, maxSectionFilters},
@@ -214,6 +220,9 @@ func TestValidateSavedDashboardViewRequiredFields(t *testing.T) {
 		}},
 		{"multi-value filter without values", "spec.variables[1].filters[0].values", func(v *v0alpha1.SavedDashboardView) {
 			v.Spec.Variables[1].Filters[0].Operator = "=|"
+		}},
+		{"multi-value origin filter without values", "spec.variables[1].originFilters[0].values", func(v *v0alpha1.SavedDashboardView) {
+			v.Spec.Variables[1].OriginFilters = []v0alpha1.SavedDashboardViewSavedViewOriginFilter{{Key: "k", Operator: "=|", Value: "v"}}
 		}},
 		{"negated multi-value filter without values", "spec.variables[1].filters[0].values", func(v *v0alpha1.SavedDashboardView) {
 			v.Spec.Variables[1].Filters[0].Operator = "!=|"
