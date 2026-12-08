@@ -108,7 +108,7 @@ func TestTokenPermissionExpanderTranslateK8sPermissions(t *testing.T) {
 		t.Run(tc.grant, func(t *testing.T) {
 			expander := newTestTokenPermissionExpander(t, nil)
 			actual := expander.TranslateK8sPermissions(t.Context(), []string{tc.grant})
-			var expected []accesscontrol.Permission
+			expected := make([]accesscontrol.Permission, 0, len(tc.actions))
 			for _, action := range tc.actions {
 				expected = append(expected, accesscontrol.Permission{Action: action, Scope: "datasources:uid:*"})
 			}
