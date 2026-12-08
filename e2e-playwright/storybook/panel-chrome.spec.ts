@@ -36,6 +36,8 @@ test('hover-only header actions use space only while hovered or keyboard focused
   await expect(panels.first()).toBeFocused();
   await expect(panels.first().getByRole('button', { name: 'Group by', exact: true })).toBeVisible();
   await panel.focus();
+  // The title is only focusable while truncated, and it truncates a frame after focus reveals the actions.
+  await expect(panel.getByRole('heading')).toHaveAttribute('tabindex', '0');
   await page.keyboard.press('Tab');
   await expect(panel.getByRole('heading')).toBeFocused();
   await page.keyboard.press('Tab');
