@@ -19,6 +19,7 @@ Until the first eligible 13.4 tag exists, CI uses the `release-13.4.0` branch fo
 For later release cycles without an eligible tag, CI runs this commit against itself.
 It runs the Enterprise build (`-tags=enterprise`) for internal pull requests and `main`, and the OSS build for pull requests from forks, which cannot clone grafana-enterprise.
 For Enterprise, this commit pairs with the grafana-enterprise branch of the same name, or main, and the older version uses the matching release branch or tag.
+CI only selects a stable Enterprise baseline tag once both repositories have published it.
 Each version runs the tests it ships with, so a change here reaches the older side only through a release that contains it.
 A package only the newer version ships runs against the newer version alone, on its own database, until a release that contains it is the older version.
 The job summary lists the commits that were tested and whether the run was really cross-version.

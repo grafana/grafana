@@ -48,9 +48,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Get GitHub App token
+        if: inputs.edition == 'enterprise'
+        id: get-github-app-token
+        uses: grafana/shared-workflows/actions/create-github-app-token@46f48da11e78ebdba7a8747ae456b11062fac83e # create-github-app-token/v0.3.1
+        with:
+          github_app: grafana-ci-bot
+
       - name: Resolve older version
         id: old
         env:
+          EDITION: ${{ inputs.edition }}
+          ENTERPRISE_TOKEN: ${{ steps.get-github-app-token.outputs.token }}
           OLD_REF: ${{ inputs.old_ref }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
@@ -86,9 +95,22 @@ jobs:
             pattern="v$((major - 1)).*"
           fi
 
-          # Newest stable release of the previous minor.
-          tag=$(git ls-remote --tags --refs "$REPO_URL" "refs/tags/${pattern}" |
-            sed 's|.*refs/tags/||' | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -n 1)
+          stable_tags() {
+            awk '$2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ {sub("^refs/tags/", "", $2); print $2}' | LC_ALL=C sort -u
+          }
+          tags=$(git ls-remote --tags --refs "$REPO_URL" "refs/tags/$pattern" | stable_tags)
+          if [ "$EDITION" = enterprise ] && [ -n "$tags" ]; then
+            # The two repositories can publish the same release tag at different times.
+            auth="$(printf 'x-access-token:%s' "$ENTERPRISE_TOKEN" | base64 | tr -d '\n')"
+            echo "::add-mask::$auth"
+            enterprise_tags=$(
+              COMPAT_ENTERPRISE_AUTH="Authorization: Basic $auth" \
+                git --config-env=http.https://github.com/.extraheader=COMPAT_ENTERPRISE_AUTH \
+                ls-remote --tags --refs https://github.com/grafana/grafana-enterprise.git "refs/tags/$pattern" | stable_tags
+            )
+            tags=$(LC_ALL=C comm -12 <(printf '%s\n' "$tags") <(printf '%s\n' "$enterprise_tags"))
+          fi
+          tag=$(printf '%s\n' "$tags" | sort -V | tail -n 1)
           ref="$tag"
           if [ -z "$tag" ] || [ "$(printf '%s\n' "$MIN_OLD_VERSION" "$tag" | sort -V | head -n 1)" != "$MIN_OLD_VERSION" ]; then
             if [[ "$MIN_OLD_VERSION" == $pattern ]]; then
@@ -138,13 +160,6 @@ jobs:
         with:
           path: ${{ env.OLDER_BIN }}
           key: ${{ steps.older-key.outputs.key }}
-
-      - name: Get GitHub App token
-        if: inputs.edition == 'enterprise'
-        id: get-github-app-token
-        uses: grafana/shared-workflows/actions/create-github-app-token@46f48da11e78ebdba7a8747ae456b11062fac83e # create-github-app-token/v0.3.1
-        with:
-          github_app: grafana-ci-bot
 
       # Checks out the grafana-enterprise branch with this branch's name, else main.
       - name: Setup Enterprise for this commit
