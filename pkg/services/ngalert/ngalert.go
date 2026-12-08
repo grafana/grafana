@@ -640,6 +640,7 @@ func (ng *AlertNG) init() error {
 		AlertingStore:         ng.store,
 		AdminConfigStore:      ng.store,
 		ProvenanceStore:       ng.provenanceStore,
+		RuleMutationValidator: ng.ruleMutationValidator,
 		MultiOrgAlertmanager:  ng.MultiOrgAlertmanager,
 		StateManager:          apiStateManager,
 		RuleMutator:           ruleMutator,
