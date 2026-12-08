@@ -98,8 +98,8 @@ export function AppChrome({ children }: Props) {
   // matching `pageContainerMenuDocked*`. A left-docked sidebar sits there.
   const navOffset = [
     '0px',
-    menuDockedAndOpen ? MENU_WIDTH : SCOPES_PANEL_WIDTH,
-    `calc(${MENU_WIDTH} + ${SCOPES_PANEL_WIDTH})`,
+    menuDockedAndOpen ? MENU_WIDTH : `${SCOPES_PANEL_WIDTH}px`,
+    `calc(${MENU_WIDTH} + ${SCOPES_PANEL_WIDTH}px)`,
   ][Number(menuDockedAndOpen) + Number(isScopesDashboardsOpen)];
 
   const headerLevels = useChromeHeaderLevels();
@@ -576,10 +576,10 @@ const getStyles = (theme: GrafanaTheme2, headerLevels: number, headerHeight: num
       paddingLeft: MENU_WIDTH,
     }),
     pageContainerScopesDocked: css({
-      paddingLeft: SCOPES_PANEL_WIDTH,
+      paddingLeft: `${SCOPES_PANEL_WIDTH}px`,
     }),
     pageContainerMenuDockedScopes: css({
-      paddingLeft: `calc(${MENU_WIDTH} + ${SCOPES_PANEL_WIDTH})`,
+      paddingLeft: `calc(${MENU_WIDTH} + ${SCOPES_PANEL_WIDTH}px)`,
     }),
     pageContainer: css({
       label: 'page-container',
