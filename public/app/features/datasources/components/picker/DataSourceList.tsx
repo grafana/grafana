@@ -3,12 +3,7 @@ import { useEffect } from 'react';
 import * as React from 'react';
 import { type Observable } from 'rxjs';
 
-import {
-  type DataSourceInstanceSettings,
-  type DataSourceJsonData,
-  type DataSourceRef,
-  type GrafanaTheme2,
-} from '@grafana/data';
+import { type DataSourceInstanceListItem, type DataSourceRef, type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { type FavoriteDatasources, getTemplateSrv } from '@grafana/runtime';
@@ -28,15 +23,15 @@ import { buildDataSourceComparator, buildDataSourcePickerLookups, buildDataSourc
  */
 export interface DataSourceListProps {
   className?: string;
-  onChange: (ds: DataSourceInstanceSettings) => void;
-  current: DataSourceRef | DataSourceInstanceSettings | string | null | undefined;
+  onChange: (ds: DataSourceInstanceListItem) => void;
+  current: DataSourceRef | DataSourceInstanceListItem | string | null | undefined;
   keyboardEvents?: Observable<React.KeyboardEvent>;
   searchTerm?: string;
-  nonSearchFilter?: (dataSource: DataSourceInstanceSettings) => boolean;
+  nonSearchFilter?: (dataSource: DataSourceInstanceListItem) => boolean;
   onClickEmptyStateCTA?: () => void;
   enableKeyboardNavigation?: boolean;
   /** The data sources to list, already fetched with the list filter flags by the owner of the list */
-  dataSources: Array<DataSourceInstanceSettings<DataSourceJsonData>>;
+  dataSources: DataSourceInstanceListItem[];
   favoriteDataSources: FavoriteDatasources;
   /** Ref to the scroll container element, used by the virtualizer */
   scrollRef: React.RefObject<HTMLDivElement | null>;
@@ -124,7 +119,7 @@ export function DataSourceList(props: DataSourceListProps) {
 
 function useSortedDataSources(
   props: DataSourceListProps,
-  current: DataSourceRef | DataSourceInstanceSettings | string | null | undefined,
+  current: DataSourceRef | DataSourceInstanceListItem | string | null | undefined,
   recentlyUsedDataSources: string[],
   favoriteDataSources: FavoriteDatasources
 ) {
@@ -139,7 +134,7 @@ function useSortedDataSources(
   );
   const matchesSearch = buildDataSourceSearchMatcher(lookups, searchTerm ?? '');
 
-  const results: DataSourceInstanceSettings[] = [];
+  const results: DataSourceInstanceListItem[] = [];
   for (const ds of dataSources) {
     if (nonSearchFilter && !nonSearchFilter(ds)) {
       continue;

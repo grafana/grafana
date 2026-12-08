@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type * as React from 'react';
 import type { Observable } from 'rxjs';
 
-import type { DataSourceInstanceSettings, DataSourceRef, GrafanaTheme2 } from '@grafana/data';
+import type { DataSourceInstanceListItem, DataSourceRef, GrafanaTheme2 } from '@grafana/data';
 import type { FavoriteDatasources } from '@grafana/runtime';
 import { useStyles2 } from '@grafana/ui';
 import { getFocusStyles } from '@grafana/ui/internal';
@@ -21,13 +21,13 @@ const ESTIMATED_ITEM_HEIGHT = 48;
 const SCROLL_PADDING_END = 8;
 
 export type VirtualizedListProps = {
-  sortedDataSources: DataSourceInstanceSettings[];
+  sortedDataSources: DataSourceInstanceListItem[];
   enableKeyboardNavigation?: boolean;
   keyboardEvents?: Observable<React.KeyboardEvent>;
-  current: DataSourceRef | DataSourceInstanceSettings | string | null | undefined;
+  current: DataSourceRef | DataSourceInstanceListItem | string | null | undefined;
   favoriteDataSources: FavoriteDatasources;
-  onChange: (ds: DataSourceInstanceSettings) => void;
-  pushRecentlyUsedDataSource: (ds: DataSourceInstanceSettings) => void;
+  onChange: (ds: DataSourceInstanceListItem) => void;
+  pushRecentlyUsedDataSource: (ds: DataSourceInstanceListItem) => void;
   scrollRef: React.RefObject<HTMLDivElement | null>;
   /** DOM id of the listbox, used to build option ids for aria-activedescendant */
   listboxId?: string;
