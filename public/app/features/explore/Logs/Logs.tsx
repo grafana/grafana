@@ -303,13 +303,12 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   }, [outlineItems, getPinnedLogsCount]);
 
   useEffect(() => {
-    if (loading && !previousLoading && panelState?.logs?.id) {
+    if (!loading && previousLoading && panelState?.logs?.id) {
       // loading stopped, so we need to remove any permalinked log lines
-      delete panelState.logs.id;
-
       dispatch(
         changePanelState(exploreId, 'logs', {
-          ...panelState,
+          ...panelState.logs,
+          id: undefined,
         })
       );
     }
@@ -320,7 +319,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
     if (!panelState?.logs?.sortOrder) {
       dispatch(
         changePanelState(exploreId, 'logs', {
-          ...panelState,
+          ...panelState?.logs,
           sortOrder: logsSortOrder,
         })
       );
