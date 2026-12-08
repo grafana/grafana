@@ -266,7 +266,7 @@ importers:
         version: 0.27.20(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@formatjs/intl-durationformat':
         specifier: ^0.13.0
-        version: 0.13.2
+        version: 0.13.3
       '@grafana/alerting':
         specifier: workspace:*
         version: link:packages/grafana-alerting
@@ -1806,7 +1806,7 @@ importers:
     dependencies:
       '@formatjs/intl-durationformat':
         specifier: ^0.13.0
-        version: 0.13.2
+        version: 0.13.3
       '@typescript-eslint/utils':
         specifier: ^8.33.1
         version: 8.58.0(@typescript/typescript6@6.0.2)(eslint@9.32.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)
@@ -3762,11 +3762,11 @@ packages:
   '@formatjs/fast-memoize@3.1.8':
     resolution: {integrity: sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA==}
 
-  '@formatjs/intl-durationformat@0.13.2':
-    resolution: {integrity: sha512-fP3mpM/8S1L9OXQPkli28xmQhZMEfg/EGub1Yw7/nYKkQqqhdX7xMFZ1QTUFC8epbhM5eIgtGmTqXZ/tNRcAuw==}
+  '@formatjs/intl-durationformat@0.13.3':
+    resolution: {integrity: sha512-eer9mCYlwayKWQYWBhaTibexwiIiie8RqOC4l3YVpewpct6IbYxG3CSNVedjmNfYlP2dbJMyd495skBZWwz/vQ==}
 
-  '@formatjs/intl-localematcher@0.10.3':
-    resolution: {integrity: sha512-qHGNMjYbewa1uteT7VFPot2+q9glcBMVRQhmQNXgNYia35Arzln7vJ4Zyj6ktm6POzRc3SW/CTAhhSnMQSFvJg==}
+  '@formatjs/intl-localematcher@0.10.4':
+    resolution: {integrity: sha512-G8uaHxciSKWiKRuBsB/kXd1401ZFXn9OB6N6wXH831b5ffJAnTUOH0dNOvPbMojAntwzvIohGoB8Av+D/yiB+A==}
 
   '@grafana/assistant@0.1.36':
     resolution: {integrity: sha512-hM1Ivubikx+4ZHliIQfZ83cQlmxHX8v4z7twe2cz3BdVSI2FNjkcZ1caTwdNO+RA03Dl1afT/YFPnQaQOqjwhQ==}
@@ -16342,12 +16342,12 @@ snapshots:
 
   '@formatjs/fast-memoize@3.1.8': {}
 
-  '@formatjs/intl-durationformat@0.13.2':
+  '@formatjs/intl-durationformat@0.13.3':
     dependencies:
       '@formatjs/bigdecimal': 0.2.12
-      '@formatjs/intl-localematcher': 0.10.3
+      '@formatjs/intl-localematcher': 0.10.4
 
-  '@formatjs/intl-localematcher@0.10.3':
+  '@formatjs/intl-localematcher@0.10.4':
     dependencies:
       '@formatjs/fast-memoize': 3.1.8
 
