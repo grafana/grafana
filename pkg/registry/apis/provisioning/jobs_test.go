@@ -1430,6 +1430,35 @@ func TestJobsConnector_AuthorizeJobCreate(t *testing.T) {
 		require.NoError(t, c.AuthorizeJobCreate(ctx, job))
 	})
 
+	for _, action := range []provisioning.JobAction{provisioning.JobActionPush, provisioning.JobActionMigrate} {
+		exportJob := job.DeepCopy()
+		exportJob.Spec.Action = action
+		exportJob.Spec.Pull = nil
+		exportJob.Spec.Push = &provisioning.ExportJobOptions{}
+		exportJob.Spec.Migrate = &provisioning.MigrateJobOptions{}
+
+		t.Run("non-admin cannot create a "+string(action)+" job", func(t *testing.T) {
+			repo := repository.NewMockReaderWriter(t)
+			repo.EXPECT().Config().Return(cfg)
+			c := &jobsConnector{repoGetter: &fakeRepoGetter{repo: repo}, access: newAccess(t, forbidden)}
+
+			err := c.AuthorizeJobCreate(ctx, exportJob)
+			require.True(t, apierrors.IsForbidden(err))
+		})
+
+		t.Run("admin passes the admin check for a "+string(action)+" job", func(t *testing.T) {
+			writableCfg := cfg.DeepCopy()
+			writableCfg.Spec.Workflows = []provisioning.Workflow{provisioning.WriteWorkflow}
+			repo := repository.NewMockReaderWriter(t)
+			repo.EXPECT().Config().Return(writableCfg)
+			c := &jobsConnector{repoGetter: &fakeRepoGetter{repo: repo}, access: newAccess(t, nil)}
+
+			// Later checks can still reject the job, for example when a feature flag is off.
+			err := c.AuthorizeJobCreate(ctx, exportJob)
+			require.False(t, apierrors.IsForbidden(err))
+		})
+	}
+
 	t.Run("missing repository requires admin", func(t *testing.T) {
 		notFound := apierrors.NewNotFound(provisioning.RepositoryResourceInfo.GroupResource(), "my-repo")
 		c := &jobsConnector{repoGetter: &fakeRepoGetter{err: notFound}, access: newAccess(t, forbidden)}
