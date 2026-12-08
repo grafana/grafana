@@ -25,11 +25,22 @@ jest.mock('./api', () => ({
 
 const api = jest.mocked(savedDashboardViewsApi);
 
-function buildView(name: string, specOverrides?: Partial<SavedDashboardView['spec']>): SavedDashboardView {
+const TEST_USER_UID = 'test-user';
+
+function buildView(
+  name: string,
+  specOverrides?: Partial<SavedDashboardView['spec']>,
+  createdBy = `user:${TEST_USER_UID}`
+): SavedDashboardView {
   return {
     apiVersion: 'dashboardviews.grafana.app/v0alpha1',
     kind: 'SavedDashboardView',
-    metadata: { name, resourceVersion: '1', creationTimestamp: '' },
+    metadata: {
+      name,
+      resourceVersion: '1',
+      creationTimestamp: '',
+      annotations: { 'grafana.app/createdBy': createdBy },
+    },
     spec: {
       dashboardUID: 'dash-1',
       name,
@@ -45,10 +56,11 @@ function WrapSidebar({ children }: { children: ReactNode }) {
   return <Sidebar contextValue={sidebarContext}>{children}</Sidebar>;
 }
 
-function renderPane(savedViews?: SavedDashboardView[]) {
+function renderPane(savedViews?: SavedDashboardView[], meta: DashboardScene['state']['meta'] = {}) {
   const scene = new DashboardScene({
     title: 'hello',
     uid: 'dash-1',
+    meta,
     savedViews,
     $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now' }),
   });
@@ -65,6 +77,7 @@ function renderPane(savedViews?: SavedDashboardView[]) {
 describe('SavedViewsPane', () => {
   beforeEach(() => {
     contextSrv.isSignedIn = true;
+    contextSrv.user.uid = TEST_USER_UID;
   });
 
   afterEach(() => {
@@ -87,6 +100,48 @@ describe('SavedViewsPane', () => {
       await userEvent.click(screen.getByRole('button', { name: 'My view' }));
       expect(scene.state.viewFilter).toBe('view-1');
     });
+  });
+
+  describe("other people's views", () => {
+    const others = () => [buildView('view-1', { name: 'Theirs' }, 'user:someone-else')];
+
+    it('can be applied but not changed by a viewer', async () => {
+      renderPane(others());
+      await userEvent.click(screen.getByRole('button', { name: 'Theirs' }));
+
+      expect(screen.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+    });
+
+    it('can be edited and deleted by someone who can write to the dashboard', async () => {
+      renderPane(others(), { canSave: true });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Actions' }));
+
+      expect(screen.getByRole('menuitem', { name: 'Edit title' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+    });
+
+    it('still offers a viewer their own views alongside', async () => {
+      renderPane([...others(), buildView('view-2', { name: 'Mine' })]);
+
+      const actions = screen.getAllByRole('button', { name: 'Actions' });
+      expect(actions).toHaveLength(1);
+      await userEvent.click(actions[0]);
+      expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+    });
+  });
+
+  it('closes the delete prompt when the delete fails', async () => {
+    api.remove.mockRejectedValue(new Error('forbidden'));
+    renderPane([buildView('view-1', { name: 'Mine' })]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(api.remove).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText(/This cannot be undone/)).not.toBeInTheDocument());
   });
 
   it('caps the new view title at the length the API accepts', async () => {
