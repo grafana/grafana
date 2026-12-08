@@ -14,7 +14,7 @@ import {
 import { DashboardScene } from '../scene/DashboardScene';
 
 import { applySavedViewState, applySavedViewStateAsDefault, captureSavedViewState, getSavedViewDiff } from './state';
-import { type SavedDashboardViewSpec } from './types';
+import { type SavedDashboardViewSpec, type SavedViewOriginFilter } from './types';
 
 function buildScene(overrides?: { from?: string; to?: string; adhocFilters?: AdHocVariableFilter[]; env?: string }) {
   const adhoc = new AdHocFiltersVariable({
@@ -632,6 +632,38 @@ describe('getSavedViewDiff', () => {
 
     expect(getSavedViewDiff(withValues(['a', 'b']), withValues(['a']))).toBe(true);
     expect(getSavedViewDiff(withValues(['a', 'b']), withValues(['a', 'b']))).toBe(false);
+  });
+
+  describe('for edits to a dashboard default filter or group-by', () => {
+    const withOrigin = (originFilters?: SavedViewOriginFilter[]): SavedDashboardViewSpec => ({
+      ...base,
+      variables: [{ name: 'adhoc', type: 'adhoc', filters: [], ...(originFilters ? { originFilters } : {}) }],
+    });
+    const envDev = { key: 'env', operator: '=', value: 'dev' };
+    const clusterDismissed = { key: 'cluster', operator: 'groupBy', value: '', dismissed: true };
+
+    it('is true when the viewer changed a default the stored view leaves alone', () => {
+      expect(getSavedViewDiff(withOrigin([envDev]), withOrigin())).toBe(true);
+    });
+
+    it('is true when the viewer removed a default group-by', () => {
+      expect(getSavedViewDiff(withOrigin([clusterDismissed]), withOrigin())).toBe(true);
+    });
+
+    it('is true when the stored view has an edit the dashboard does not', () => {
+      expect(getSavedViewDiff(withOrigin(), withOrigin([envDev]))).toBe(true);
+    });
+
+    it('is false when both sides hold the same edits, however the server shapes them', () => {
+      // The server drops empty lists and false flags.
+      const served = [{ key: 'env', operator: '=', value: 'dev' }, { ...clusterDismissed }];
+      const captured = [{ ...clusterDismissed }, { ...envDev, values: [] }];
+      expect(getSavedViewDiff(withOrigin(captured), withOrigin(served))).toBe(false);
+    });
+
+    it('is false when neither side has edits', () => {
+      expect(getSavedViewDiff(withOrigin([]), withOrigin())).toBe(false);
+    });
   });
 
   it('is true when the time range differs', () => {

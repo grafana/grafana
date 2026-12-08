@@ -345,14 +345,34 @@ function variableEqual(a: SavedViewVariable | undefined, b: SavedViewVariable | 
   if (!a || !b) {
     return a === b;
   }
-  if (a.filters || b.filters) {
-    return JSON.stringify(normalizeFilters(a.filters)) === JSON.stringify(normalizeFilters(b.filters));
+  if (a.filters || b.filters || a.originFilters || b.originFilters) {
+    return (
+      JSON.stringify(normalizeFilters(a.filters)) === JSON.stringify(normalizeFilters(b.filters)) &&
+      JSON.stringify(normalizeOriginFilters(a.originFilters)) ===
+        JSON.stringify(normalizeOriginFilters(b.originFilters))
+    );
   }
   return JSON.stringify(normalizeValue(a.value)) === JSON.stringify(normalizeValue(b.value));
 }
 
 function normalizeFilters(filters: SavedViewVariable['filters']) {
   return (filters ?? []).map(({ key, operator, value, values }) => ({ key, operator, value, values: values ?? [] }));
+}
+
+function normalizeOriginFilters(filters: SavedViewVariable['originFilters']) {
+  return (filters ?? [])
+    .map(({ key, operator, value, values, dismissed }) => ({
+      key,
+      operator,
+      value,
+      values: values ?? [],
+      dismissed: Boolean(dismissed),
+    }))
+    .sort((a, b) => compareStrings(`${a.key}|${a.operator}`, `${b.key}|${b.operator}`));
+}
+
+function compareStrings(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function normalizeValue(value: SavedViewVariable['value']): unknown[] {
