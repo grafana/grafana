@@ -1,7 +1,8 @@
 import { OpenFeatureProvider } from '@openfeature/react-sdk';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { TestProvider } from 'test/helpers/TestProvider';
 
+import { selectors } from '@grafana/e2e-selectors';
 import { getTestFeatureFlagClient } from '@grafana/test-utils/unstable';
 import { configureStore } from 'app/store/configureStore';
 
@@ -31,32 +32,14 @@ jest.mock('./ExploreTimeControls', () => ({
   ),
 }));
 
-let observedButtonRowWidth = 0;
+let resizeObserverCallbacks: Array<() => void> = [];
 
 class MockResizeObserver implements ResizeObserver {
-  constructor(private callback: ResizeObserverCallback) {}
-
-  observe(target: Element) {
-    this.callback(
-      [
-        {
-          target,
-          contentRect: {
-            x: 0,
-            y: 0,
-            top: 0,
-            left: 0,
-            bottom: 500,
-            right: observedButtonRowWidth,
-            width: observedButtonRowWidth,
-            height: 500,
-          },
-          contentBoxSize: [{ inlineSize: observedButtonRowWidth, blockSize: 500 }],
-        } as unknown as ResizeObserverEntry,
-      ],
-      this
-    );
+  constructor(private callback: ResizeObserverCallback) {
+    resizeObserverCallbacks.push(() => this.callback([], this));
   }
+
+  observe() {}
 
   unobserve() {}
 
@@ -73,6 +56,10 @@ afterAll(() => {
   global.ResizeObserver = originalResizeObserver;
 });
 
+beforeEach(() => {
+  resizeObserverCallbacks = [];
+});
+
 const setup = (containerWidth: number) => {
   const store = configureStore({
     explore: {
@@ -83,7 +70,7 @@ const setup = (containerWidth: number) => {
     },
   });
 
-  return render(
+  const view = render(
     <TestProvider store={store}>
       <OpenFeatureProvider client={getTestFeatureFlagClient()}>
         <ExploreToolbar
@@ -95,19 +82,31 @@ const setup = (containerWidth: number) => {
       </OpenFeatureProvider>
     </TestProvider>
   );
+
+  return {
+    ...view,
+    setButtonRowWidth: (width: number) => {
+      const buttonRow = view.getByTestId(selectors.pages.Explore.toolbar.bar).lastElementChild;
+      expect(buttonRow).toBeInTheDocument();
+      Object.defineProperty(buttonRow, 'clientWidth', { configurable: true, get: () => width });
+      act(() => {
+        resizeObserverCallbacks.forEach((callback) => callback());
+      });
+    },
+  };
 };
 
 describe('ExploreToolbar', () => {
   it('collapses the time controls when the button row is too narrow even if the results area is wide', async () => {
-    observedButtonRowWidth = 900;
-    setup(2000);
+    const { setButtonRowWidth } = setup(2000);
+    setButtonRowWidth(900);
 
     expect(await screen.findByText('compact-time-controls')).toBeInTheDocument();
   });
 
   it('expands the time controls when the button row is wide enough', async () => {
-    observedButtonRowWidth = 1300;
-    setup(900);
+    const { setButtonRowWidth } = setup(900);
+    setButtonRowWidth(1300);
 
     expect(await screen.findByText('expanded-time-controls')).toBeInTheDocument();
   });

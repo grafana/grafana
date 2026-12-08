@@ -1,8 +1,7 @@
 import { css, cx } from '@emotion/css';
 import { pick } from 'lodash';
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { shallowEqual } from 'react-redux';
-import { useMeasure } from 'react-use';
 
 import { type DataSourceInstanceSettings, type RawTimeRange, type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -71,6 +70,28 @@ interface Props {
   isContentOutlineOpen: boolean;
 }
 
+function useButtonRowWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) {
+      return;
+    }
+
+    const updateWidth = () => setWidth(element.clientWidth);
+    // Read once before paint so the labels don't render expanded and then collapse.
+    updateWidth();
+
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return [ref, width] as const;
+}
+
 export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle, isContentOutlineOpen }: Props) {
   const visualRefreshEnabled = useFlagGrafanaVisualDesignRefresh();
   const dispatch = useDispatch();
@@ -88,12 +109,10 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
   );
   const loading = useSelector(selectIsWaitingForData(exploreId));
   const isLargerPane = useSelector((state: StoreState) => state.explore.largerExploreId === exploreId);
-  const [buttonRowRef, { width: buttonRowWidth }] = useMeasure<HTMLDivElement>();
-  const containerWidth = useSelector((state: StoreState) => state.explore.panes[exploreId]!.containerWidth);
+  const [buttonRowRef, buttonRowWidth] = useButtonRowWidth();
   // The results area can be wider than the button row, which also shares the toolbar with the left-side controls.
   // Measure the row so the labels collapse before the controls overflow.
-  const availableButtonWidth = buttonRowWidth > 0 ? buttonRowWidth : containerWidth;
-  const showSmallTimePicker = splitted || availableButtonWidth < 1210;
+  const showSmallTimePicker = splitted || buttonRowWidth < 1210;
   const showSmallDataSourcePicker = useSelector(
     (state) => state.explore.panes[exploreId]!.containerWidth < (splitted ? 700 : 800)
   );
