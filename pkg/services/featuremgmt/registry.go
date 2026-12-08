@@ -2907,14 +2907,6 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
-			Name:        "datasources.useNewStackInfoToSettingsCache",
-			Description: "Use the new cache for datasource.StackInfoToSettings, backend flag",
-			Stage:       FeatureStageGeneralAvailability,
-			Generate:    Generate{Go: true},
-			Owner:       grafanaDatasourcesCoreServicesSquad,
-			Expression:  "false",
-		},
-		{
 			Name:            "plugins.marketplaceLicensing",
 			Description:     "Enables marketplace plugin licensing",
 			Stage:           FeatureStageExperimental,
