@@ -245,7 +245,8 @@ func (c *jobsConnector) AuthorizeJobCreate(ctx context.Context, job *provisionin
 
 // authorizeJobCreate runs every authorization check required to queue a job for a repository.
 func (c *jobsConnector) authorizeJobCreate(ctx context.Context, repo repository.Repository, cfg *provisioning.Repository, spec provisioning.JobSpec) error {
-	if spec.Action == provisioning.JobActionPull {
+	if spec.Action == provisioning.JobActionPull ||
+		spec.Action == provisioning.JobActionPush || spec.Action == provisioning.JobActionMigrate {
 		if err := c.authorizeAdminJob(ctx, cfg); err != nil {
 			return err
 		}
@@ -358,7 +359,7 @@ func (c *jobsConnector) authorizeJob(ctx context.Context, repo repository.Reposi
 		}
 	case provisioning.JobActionPull, provisioning.JobActionPullRequest, provisioning.JobActionFixFolderMetadata:
 		// Read-only operations don't require pre-flight resource authorization.
-		// Pull is authorized inline in Connect.
+		// Pull is admin-only. authorizeJobCreate checks this.
 	case provisioning.JobActionReleaseResources, provisioning.JobActionDeleteResources:
 		// Orphan cleanup actions are handled separately via handleOrphanCleanupJob
 		// and never reach authorizeJob.
@@ -430,7 +431,8 @@ func (c *jobsConnector) authorizeResourceRefs(ctx context.Context, authorizer re
 //
 // We check repositories:write (an admin-only RBAC action) rather than
 // jobs:create, because jobs:create is granted to Editor and would let editors
-// trigger admin-restricted jobs (pull, releaseResources, deleteResources).
+// trigger admin-restricted jobs (pull, push, migrate, releaseResources,
+// deleteResources).
 // The fallback role still allows admins whose RBAC isn't explicitly set up.
 func (c *jobsConnector) authorizeAdminJob(ctx context.Context, cfg *provisioning.Repository) error {
 	return c.access.WithFallbackRole(identity.RoleAdmin).Check(ctx, authlib.CheckRequest{
