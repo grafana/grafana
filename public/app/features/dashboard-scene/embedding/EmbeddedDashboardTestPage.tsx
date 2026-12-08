@@ -7,7 +7,7 @@ import { Page } from 'app/core/components/Page/Page';
 
 import { EmbeddedDashboard } from './EmbeddedDashboard';
 
-export function EmbeddedDashboardTestPage() {
+function EmbeddedDashboardTestPage() {
   const [state, setState] = useState('?from=now-5m&to=now');
 
   return (

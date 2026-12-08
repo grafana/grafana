@@ -548,7 +548,9 @@ export function PanelChrome({
               )}
             </div>
             {!collapsed && (subHeaderContent || subtitleContent) && (
-              <div className={styles.subHeader} ref={subHeaderRef}>
+              // Outside the header and the content, which select the panel, so without this a click here would fall
+              // through to the layout around the panel, e.g. a row, and select that instead.
+              <div className={styles.subHeader} ref={subHeaderRef} onPointerDown={onContentPointerDown}>
                 {subtitleContent}
                 {subHeaderContent}
               </div>

@@ -11,6 +11,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/attribute"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"k8s.io/utils/ptr"
@@ -263,30 +266,152 @@ func TestNewSearchServerEnforcesAllowedReadServices(t *testing.T) {
 	require.NotNil(t, index.gotReq)
 }
 
-func TestHybridSearch_GlobalMetricLabels(t *testing.T) {
-	s, _ := newHybridResourcesTestServer(nil)
-	registry := prometheus.NewRegistry()
-	registry.MustRegister(s.vectorMetrics.HybridSearchDuration)
-	for _, name := range []string{"widgets", "gadgets"} {
-		_, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{
-			Namespace: "ns", Query: "cpu", RequireHybridEnabled: true,
-			Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: name + ".example.com", Resource: name}},
+func TestHybridSearch_MetricLabels(t *testing.T) {
+	const group = "catalog.example.com"
+	const optedOutResource = "archives"
+	manifests := []*app.ManifestData{{
+		Group: group, Versions: []app.ManifestVersion{{Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{
+			{Kind: "Widget", Resource: "widgets", Scope: "Cluster", Search: &app.ManifestVersionKindSearch{Hybrid: ptr.To(true)}},
+			{Kind: "Gadget", Resource: "gadgets", Scope: "Cluster", Search: &app.ManifestVersionKindSearch{Hybrid: ptr.To(true)}},
+			{Kind: "Archive", Resource: optedOutResource, Scope: "Cluster", Search: &app.ManifestVersionKindSearch{Hybrid: ptr.To(false)}},
+			{Kind: "Report", Resource: "reports", Scope: "Namespaced"},
+		}}},
+	}}
+	config := NewHybridSearchConfigRegistry(manifests)
+
+	t.Run("global requests share labels", func(t *testing.T) {
+		s, _ := newHybridResourcesTestServer(nil)
+		for _, name := range []string{"widgets", "gadgets"} {
+			_, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{
+				Namespace: "ns", Query: "cpu", RequireHybridEnabled: true,
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: name + ".example.com", Resource: name}},
+			})
+			require.Equal(t, codes.InvalidArgument, status.Code(err))
+		}
+		requireHybridSearchMetric(t, s.vectorMetrics.HybridSearchDuration, GlobalSearchGroup, GlobalSearchResource, codes.InvalidArgument, 2)
+	})
+
+	t.Run("cluster requests share metric labels and preserve span attributes", func(t *testing.T) {
+		s, _ := newHybridResourcesTestServer(nil)
+		s.collectionAllowlist = vector.NewCollectionAllowlist([]string{group + "/widgets", group + "/gadgets"}, nil)
+		s.hybridSearchConfig = config
+		recorder := tracetest.NewSpanRecorder()
+		provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+		originalTracer := tracer
+		tracer = provider.Tracer("hybrid-search-test")
+		t.Cleanup(func() {
+			tracer = originalTracer
+			require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context())))
 		})
-		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		for i, name := range []string{"widgets", "gadgets"} {
+			_, err := s.HybridSearch(t.Context(), &resourcepb.HybridSearchRequest{
+				Query: "cpu", RequireHybridEnabled: i == 0,
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: name}},
+			})
+			require.Equal(t, codes.Unauthenticated, status.Code(err))
+		}
+		spans := recorder.Ended()
+		require.Len(t, spans, 2)
+		assert.Contains(t, spans[0].Attributes(), attribute.String("group", GlobalSearchGroup))
+		assert.Contains(t, spans[0].Attributes(), attribute.String("resource", GlobalSearchResource))
+		assert.Contains(t, spans[1].Attributes(), attribute.String("group", group))
+		assert.Contains(t, spans[1].Attributes(), attribute.String("resource", "gadgets"))
+		requireHybridSearchMetric(t, s.vectorMetrics.HybridSearchDuration, "search.grafana.app", "cluster_search", codes.Unauthenticated, 2)
+	})
+
+	t.Run("namespace validation and metrics use the same manifest snapshot", func(t *testing.T) {
+		s, _ := newHybridResourcesTestServer(nil)
+		s.collectionAllowlist = vector.NewCollectionAllowlist([]string{group + "/widgets"}, nil)
+		registry := NewHybridSearchConfigRegistry(manifests)
+		lookups := 0
+		s.hybridSearchConfig = hybridSearchConfigLookupFunc(func(group, resource string) hybridSearchConfig {
+			current := registry.lookup(group, resource)
+			lookups++
+			if lookups == 1 {
+				registry.Reload(nil)
+			}
+			return current
+		})
+
+		_, err := s.HybridSearch(t.Context(), &resourcepb.HybridSearchRequest{
+			Query: "cpu", Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: "widgets"}},
+		})
+		require.Equal(t, codes.Unauthenticated, status.Code(err))
+		require.Equal(t, 1, lookups)
+		requireHybridSearchMetric(t, s.vectorMetrics.HybridSearchDuration, "search.grafana.app", "cluster_search", codes.Unauthenticated, 1)
+	})
+
+	optedOutTarget := []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: optedOutResource}}
+	t.Run("cluster opt-out counts as a cluster error", func(t *testing.T) {
+		s, _ := newHybridResourcesTestServer(nil)
+		s.hybridSearchConfig = config
+		s.collectionAllowlist = vector.NewCollectionAllowlist([]string{group + "/" + optedOutResource}, nil)
+		s.embeddingBuilders = embeddingBuilderProvider{has: func(g, r string) bool { return g == group && r == optedOutResource }}
+		ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
+			Type: authlib.TypeAccessPolicy, Namespace: "*", AccessToken: "verified",
+			AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{
+				Permissions: []string{group + "/" + optedOutResource + ":get"},
+			}},
+		})
+		_, err := s.HybridSearch(ctx, &resourcepb.HybridSearchRequest{Resources: optedOutTarget, Query: "cpu", RequireHybridEnabled: true})
+		require.Equal(t, codes.NotFound, status.Code(err))
+		require.Equal(t, "cluster collection not enabled", status.Convert(err).Message())
+		requireHybridSearchMetric(t, s.vectorMetrics.HybridSearchDuration, "search.grafana.app", "cluster_search", codes.NotFound, 1)
+	})
+
+	targets := []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: "widgets"}}
+	for _, tc := range []struct {
+		name        string
+		req         *resourcepb.HybridSearchRequest
+		wantMessage string
+		namespaced  bool
+	}{
+		{name: "unenrolled opted-out cluster target", req: &resourcepb.HybridSearchRequest{Resources: optedOutTarget, Query: "cpu"}, wantMessage: "missing namespace"},
+		{name: "empty query", req: &resourcepb.HybridSearchRequest{Resources: targets}, wantMessage: "query must not be empty"},
+		{name: "legacy key", req: &resourcepb.HybridSearchRequest{Key: &resourcepb.ResourceKey{Group: group, Resource: "widgets"}}, wantMessage: "query must not be empty"},
+		{name: "namespaced target missing namespace", req: &resourcepb.HybridSearchRequest{Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: "reports"}}, Query: "cpu"}, namespaced: true, wantMessage: "missing namespace"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := newHybridResourcesTestServer(nil)
+			s.hybridSearchConfig = config
+			if tc.namespaced {
+				s.collectionAllowlist = vector.NewCollectionAllowlist([]string{group + "/reports"}, nil)
+			}
+			_, err := s.HybridSearch(t.Context(), tc.req)
+			require.Equal(t, codes.InvalidArgument, status.Code(err))
+			require.Equal(t, tc.wantMessage, status.Convert(err).Message())
+			wantGroup, wantResource := "search.grafana.app", "cluster_search"
+			if tc.namespaced {
+				wantGroup, wantResource = "unknown", "unknown"
+			}
+			requireHybridSearchMetric(t, s.vectorMetrics.HybridSearchDuration, wantGroup, wantResource, codes.InvalidArgument, 1)
+		})
 	}
+}
+
+type hybridSearchConfigLookupFunc func(group, resource string) hybridSearchConfig
+
+func (f hybridSearchConfigLookupFunc) lookup(group, resource string) hybridSearchConfig {
+	return f(group, resource)
+}
+
+func requireHybridSearchMetric(t *testing.T, duration *prometheus.HistogramVec, group, resource string, code codes.Code, samples uint64) {
+	t.Helper()
+	registry := prometheus.NewRegistry()
+	registry.MustRegister(duration)
 	metrics, err := registry.Gather()
 	require.NoError(t, err)
 	require.Len(t, metrics, 1)
-	require.Len(t, metrics[0].Metric, 1, "rejected resource names must not create separate metric series")
+	require.Len(t, metrics[0].Metric, 1)
 	metric := metrics[0].Metric[0]
-	labels := make(map[string]string, len(metric.Label))
+	labels := make(prometheus.Labels, len(metric.Label))
 	for _, label := range metric.Label {
 		labels[label.GetName()] = label.GetValue()
 	}
-	assert.Equal(t, map[string]string{
-		"group": GlobalSearchGroup, "resource": GlobalSearchResource, "status_code": codes.InvalidArgument.String(), "source": "unknown",
+	require.Equal(t, prometheus.Labels{
+		"group": group, "resource": resource, "status_code": code.String(), "source": "unknown",
 	}, labels)
-	assert.Equal(t, uint64(2), metric.GetHistogram().GetSampleCount())
+	require.Equal(t, samples, metric.GetHistogram().GetSampleCount())
 }
 
 func TestHybridSearch_RequiresManifestOptIn(t *testing.T) {
@@ -406,7 +531,8 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 			Kind: "SystemSchema", Resource: plural, Scope: "Cluster", Search: &app.ManifestVersionKindSearch{Hybrid: ptr.To(true)},
 		}}}},
 	}}
-	s.hybridSearchConfig = NewHybridSearchConfigRegistry(manifest)
+	config := NewHybridSearchConfigRegistry(manifest)
+	s.hybridSearchConfig = config
 	lexical := &fakeLexicalSearcher{hits: []vector.LexicalHit{{
 		UID: "network-policy", Title: "Network policy", Subresource: "description", Content: "database connectivity rules",
 	}}}
@@ -471,6 +597,7 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 					require.False(t, lexical.called)
 				}
 			}
+			s.vectorMetrics.HybridSearchDuration.Reset()
 			hybrid, err := s.HybridSearch(ctx, req)
 			require.Equal(t, tc.want, status.Code(err), "%v", err)
 			checkMetric()
@@ -483,6 +610,7 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 			require.Equal(t, tc.want, status.Code(err), "%v", err)
 			checkMetric()
 			if tc.want == codes.OK {
+				requireHybridSearchMetric(t, s.vectorMetrics.HybridSearchDuration, "search.grafana.app", "cluster_search", codes.OK, 1)
 				require.Len(t, hybrid.GetResults(), 2)
 				require.Equal(t, "database", hybrid.GetResults()[0].GetKey().GetName())
 				require.Empty(t, hybrid.GetResults()[0].GetKey().GetNamespace())
@@ -584,9 +712,60 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 		require.Equal(t, codes.ResourceExhausted, status.Code(vectorSearch(serviceContext(""))))
 		require.Equal(t, int64(2), limiter.counts[ClusterNamespace])
 	})
+	t.Run("proxy tenant quota protects the shared service budget", func(t *testing.T) {
+		const proxy = "search-proxy"
+		limiter := &perBucketRateLimiter{counts: map[string]int64{}}
+		s.rateLimiter, s.rateLimitPerTenant, s.rateLimitWindow = limiter, 3, time.Minute
+		t.Cleanup(func() {
+			s.rateLimiter = nil
+			s.allowedReadServices = nil
+		})
+		search := func(service, resourceNamespace, quotaTenant, grant string) error {
+			ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
+				Type: authlib.TypeAccessPolicy, Namespace: "*", AccessToken: "verified",
+				AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{
+					ServiceIdentity: service, Permissions: []string{group + "/" + plural + ":" + grant},
+				}},
+			})
+			_, err := s.HybridSearch(ctx, &resourcepb.HybridSearchRequest{
+				Namespace: resourceNamespace, QuotaTenantNamespace: quotaTenant,
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: plural}},
+				Query:     "database", SkipRerank: true,
+			})
+			return err
+		}
+
+		require.Equal(t, codes.PermissionDenied, status.Code(search(proxy, "", "stacks-1", "get")), "attribution requires an explicit collection reader")
+		s.allowedReadServices = map[string][]string{group + "/" + plural: {proxy, "another-reader"}}
+		require.Equal(t, codes.PermissionDenied, status.Code(search("unlisted-reader", "", "stacks-1", "get")))
+		require.Equal(t, codes.PermissionDenied, status.Code(search(proxy, "", "stacks-1", "update")))
+		require.Equal(t, codes.InvalidArgument, status.Code(search(proxy, "", "*", "get")))
+		require.Equal(t, codes.InvalidArgument, status.Code(search(proxy, "stacks-1", "stacks-2", "get")))
+		require.Empty(t, limiter.counts)
+
+		require.NoError(t, search(proxy, "", "stacks-1", "get"))
+		require.Equal(t, codes.ResourceExhausted, status.Code(search(proxy, "", "stacks-001", "get")))
+		require.Equal(t, codes.ResourceExhausted, status.Code(search(proxy, "", "stacks-1", "get")))
+		require.NoError(t, search(proxy, "", "stacks-2", "get"))
+		require.NoError(t, search(proxy, "", "", "get"), "unattributed calls use the existing shared service quota")
+		require.Equal(t, codes.ResourceExhausted, status.Code(search(proxy, "", "stacks-3", "get")))
+		require.NoError(t, search("another-reader", "", "", "get"))
+
+		s.rateLimitPerTenant = 10
+		require.NoError(t, search(proxy, "", "stacks-4", "get"))
+		require.NoError(t, search(proxy, "", "stacks-4", "get"))
+		require.Equal(t, codes.ResourceExhausted, status.Code(search(proxy, "", "stacks-4", "get")))
+
+		s.rateLimitPerTenant = 1
+		require.Equal(t, codes.FailedPrecondition, status.Code(search(proxy, "", "stacks-4", "get")))
+		s.rateLimiter = nil
+		require.NoError(t, search(proxy, "", "stacks-4", "get"))
+		require.Equal(t, codes.PermissionDenied, status.Code(search("unlisted-reader", "", "stacks-4", "get")))
+		require.Equal(t, codes.InvalidArgument, status.Code(search(proxy, "", "*", "get")))
+	})
 	t.Run("removed opt-in disables both RPCs", func(t *testing.T) {
 		manifest[0].Versions[0].Kinds[0].Search.Hybrid = ptr.To(false)
-		s.hybridSearchConfig.Reload(manifest)
+		config.Reload(manifest)
 		ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
 			Type: authlib.TypeAccessPolicy, Namespace: "*", AccessToken: "verified",
 			AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{

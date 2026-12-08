@@ -642,8 +642,7 @@ export class PanelPlugin<
   setSuggestionsSupplier(supplier: VisualizationSuggestionsSupplier<TOptions, TFieldConfigOptions>): this;
   setSuggestionsSupplier(
     supplier:
-      | VisualizationSuggestionsSupplier<TOptions, TFieldConfigOptions>
-      | VisualizationSuggestionsSupplierDeprecated
+      VisualizationSuggestionsSupplier<TOptions, TFieldConfigOptions> | VisualizationSuggestionsSupplierDeprecated
   ): this {
     if (typeof supplier !== 'function') {
       deprecationWarning(
