@@ -1,7 +1,14 @@
-import { fireEvent, render, screen } from 'test/test-utils';
+import { act, fireEvent, render, screen } from 'test/test-utils';
+
+import { reportInteraction } from '@grafana/runtime';
 
 import { MegaMenuResizeHandle } from './MegaMenuResizeHandle';
 import { MENU_WIDTH_VARIABLE } from './menuWidth';
+
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  reportInteraction: jest.fn(),
+}));
 
 const setup = (width = 320) => {
   const onWidthChange = jest.fn();
@@ -66,13 +73,13 @@ describe('MegaMenuResizeHandle', () => {
     handle.focus();
 
     await user.keyboard('{ArrowRight}');
-    expect(onWidthChange).toHaveBeenLastCalledWith(336);
+    expect(onWidthChange).toHaveBeenLastCalledWith(336, false);
 
     await user.keyboard('{ArrowLeft}');
-    expect(onWidthChange).toHaveBeenLastCalledWith(304);
+    expect(onWidthChange).toHaveBeenLastCalledWith(304, false);
 
     await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
-    expect(onWidthChange).toHaveBeenLastCalledWith(384);
+    expect(onWidthChange).toHaveBeenLastCalledWith(384, false);
   });
 
   it('keeps the width within its limits', async () => {
@@ -81,7 +88,7 @@ describe('MegaMenuResizeHandle', () => {
 
     await user.keyboard('{ArrowLeft}');
 
-    expect(onWidthChange).toHaveBeenLastCalledWith(240);
+    expect(onWidthChange).toHaveBeenLastCalledWith(240, false);
   });
 
   it('goes back to the default with Home or a double-click', async () => {
@@ -119,5 +126,72 @@ describe('MegaMenuResizeHandle', () => {
     fireEvent.pointerUp(handle, { pointerId: 1, clientX: 1200 });
 
     expect(onWidthChange).toHaveBeenCalledWith(560);
+  });
+
+  it('saves and reports a run of key presses once they pause', () => {
+    jest.useFakeTimers();
+    try {
+      const { handle, onWidthChange } = setup(320);
+      jest.mocked(reportInteraction).mockClear();
+
+      fireEvent.keyDown(handle, { key: 'ArrowRight' });
+      fireEvent.keyDown(handle, { key: 'ArrowRight' });
+      expect(onWidthChange).not.toHaveBeenCalledWith(expect.any(Number));
+      expect(reportInteraction).not.toHaveBeenCalled();
+
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+
+      expect(onWidthChange).toHaveBeenCalledWith(336);
+      expect(reportInteraction).toHaveBeenCalledTimes(1);
+      expect(reportInteraction).toHaveBeenCalledWith('grafana_mega_menu_resized', { method: 'keyboard', width: 336 });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('saves a pending key press when the handle unmounts', () => {
+    jest.useFakeTimers();
+    try {
+      const onWidthChange = jest.fn();
+      const { unmount } = render(
+        <MegaMenuResizeHandle width={320} controls="menu-nav" onWidthChange={onWidthChange} />
+      );
+      fireEvent.keyDown(screen.getByRole('separator'), { key: 'ArrowRight' });
+
+      unmount();
+
+      expect(onWidthChange).toHaveBeenLastCalledWith(336);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('cancels a drag with Escape, and leaves the menu to the saved width', () => {
+    const { handle, onWidthChange } = setup(320);
+    document.documentElement.style.setProperty(MENU_WIDTH_VARIABLE, 'clamp(240px, 320px, 40vw)');
+
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 320 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 420 });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 420 });
+
+    expect(document.documentElement.style.getPropertyValue(MENU_WIDTH_VARIABLE)).toBe('clamp(240px, 320px, 40vw)');
+    expect(document.documentElement).not.toHaveAttribute('data-mega-menu-resizing');
+    expect(onWidthChange).not.toHaveBeenCalled();
+  });
+
+  it('cancels a drag when the handle unmounts', () => {
+    const onWidthChange = jest.fn();
+    const { unmount } = render(<MegaMenuResizeHandle width={320} controls="menu-nav" onWidthChange={onWidthChange} />);
+    const handle = screen.getByRole('separator');
+
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 320 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 420 });
+    unmount();
+
+    expect(document.documentElement.style.getPropertyValue(MENU_WIDTH_VARIABLE)).toBe('');
+    expect(document.documentElement).not.toHaveAttribute('data-mega-menu-resizing');
   });
 });

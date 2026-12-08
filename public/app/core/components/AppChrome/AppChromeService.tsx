@@ -194,9 +194,11 @@ export class AppChromeService {
     return Number.isFinite(stored) && stored > 0 ? clampMenuWidth(stored) : DEFAULT_MENU_WIDTH;
   }
 
-  public setMegaMenuWidth = (width: number) => {
+  public setMegaMenuWidth = (width: number, updatePersistedState = true) => {
     const clamped = clampMenuWidth(width);
-    store.set(MENU_WIDTH_LOCAL_STORAGE_KEY, clamped);
+    if (updatePersistedState) {
+      store.set(MENU_WIDTH_LOCAL_STORAGE_KEY, clamped);
+    }
     this.update({ megaMenuWidth: clamped });
   };
 
