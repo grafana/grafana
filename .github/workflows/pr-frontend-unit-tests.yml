@@ -139,8 +139,7 @@ jobs:
         fail-on-cache-miss: true
     - run: pnpm run test:ci
       env:
-        # The runners have 8 vCPUs; measured on one shard, 4 workers took 186s, 6 took 151s and 8 took 148s.
-        TEST_MAX_WORKERS: 6
+        TEST_MAX_WORKERS: 4
         TEST_SHARD: ${{ matrix.shard }}
         TEST_SHARD_TOTAL: ${{ matrix.total }}
         JEST_SHARD_DURATIONS: ${{ needs.detect-changes.outputs.durations-key != '' && 'jest-durations.json' || '' }}
@@ -204,8 +203,7 @@ jobs:
         fail-on-cache-miss: true
     - run: pnpm run test:ci --reporters=./public/test/jest-durations-reporter.js
       env:
-        # The runners have 8 vCPUs; measured on one shard, 4 workers took 186s, 6 took 151s and 8 took 148s.
-        TEST_MAX_WORKERS: 6
+        TEST_MAX_WORKERS: 4
         TEST_SHARD: ${{ matrix.shard }}
         TEST_SHARD_TOTAL: ${{ matrix.total }}
         JEST_SHARD_DURATIONS: ${{ needs.detect-changes.outputs.durations-key != '' && 'jest-durations.json' || '' }}
