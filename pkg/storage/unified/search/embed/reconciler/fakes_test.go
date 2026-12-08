@@ -513,15 +513,6 @@ func (f *fakeVector) SetLatestRV(_ context.Context, rv int64) error {
 func (f *fakeVector) ListIncompleteBackfillJobs(context.Context, string) ([]vector.BackfillJob, error) {
 	return nil, nil
 }
-func (f *fakeVector) EnsureResourcePartition(_ context.Context, res string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.ensurePartitionErr != nil {
-		return f.ensurePartitionErr
-	}
-	f.ensuredPartitions = append(f.ensuredPartitions, res)
-	return nil
-}
 func (f *fakeVector) CreateBackfillJob(_ context.Context, model, res string, stoppingRV int64, contentVersion int) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

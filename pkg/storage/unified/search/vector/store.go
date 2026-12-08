@@ -31,9 +31,7 @@ type VectorBackend interface {
 	// not provisioned — callers surface NOT_FOUND.
 	ResolveCollection(ctx context.Context, group, resource string) (c Collection, found bool, err error)
 
-	// EnsureCollection resolves (group, resource), provisioning the catalog
-	// row and partition on first use. isExternal appends "_external" to the
-	// derived partition key. Only upsert paths may call this.
+	// EnsureCollection uses the stored key, which may differ from its initial candidate.
 	EnsureCollection(ctx context.Context, group, resource string, isExternal bool) (Collection, error)
 	EnsureCollectionWithScope(ctx context.Context, group, resource string, isExternal bool, scope CollectionScope) (Collection, error)
 
@@ -123,9 +121,6 @@ type VectorBackend interface {
 	// own. Operators add rows via SQL migrations; the resource embedder drains them.
 	ListIncompleteBackfillJobs(ctx context.Context, model string) ([]BackfillJob, error)
 
-	// EnsureResourcePartition creates the embeddings_<resource> partition leaf (idempotent).
-	EnsureResourcePartition(ctx context.Context, resource string) error
-
 	// CreateBackfillJob creates a job stamped with the builder's contentVersion; no-op if one exists for (model, resource).
 	CreateBackfillJob(ctx context.Context, model, resource string, stoppingRV int64, contentVersion int) error
 
@@ -188,9 +183,11 @@ type BackfillJob struct {
 
 // EmbeddingCount is the stored row count for one (partition key, model).
 type EmbeddingCount struct {
-	Resource string
-	Model    string
-	Count    int64
+	Resource    string
+	Model       string
+	Count       int64
+	APIGroup    string
+	APIResource string
 }
 
 // Vector is one embeddable subresource (e.g. a dashboard panel).

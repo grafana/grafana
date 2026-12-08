@@ -8,8 +8,8 @@ require (
 	github.com/google/go-github/v82 v82.0.0
 	github.com/grafana/authlib/types v0.0.0-20261123164828-55facb65d32c
 	github.com/grafana/grafana v0.0.0-00010101000000-000000000000
-	github.com/grafana/grafana-app-sdk v0.64.0
-	github.com/grafana/grafana-app-sdk/logging v0.64.0
+	github.com/grafana/grafana-app-sdk v0.64.2
+	github.com/grafana/grafana-app-sdk/logging v0.64.2
 	github.com/grafana/grafana-plugin-sdk-go v0.303.1
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0
 	github.com/grafana/grafana/pkg/apiserver v0.0.0

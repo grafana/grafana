@@ -13,7 +13,7 @@ import {
   FilterByValueType,
   FilterByValueMatch,
   type FilterByValueConfig,
-} from '@grafana/data/internal';
+} from '@grafana/data/unstable';
 
 export interface RowFilterContext {
   source: DataFrame;

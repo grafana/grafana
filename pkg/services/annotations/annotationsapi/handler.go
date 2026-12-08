@@ -421,10 +421,6 @@ func itemToAnnotation(item *annotations.Item) (*annotationV0.Annotation, error) 
 	}
 
 	anno := &annotationV0.Annotation{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: annotationV0.GroupVersion.String(),
-			Kind:       annotationV0.AnnotationKind().Kind(),
-		},
 		ObjectMeta: metav1.ObjectMeta{
 			GenerateName: "a-",
 		},

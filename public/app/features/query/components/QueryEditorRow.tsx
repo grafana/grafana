@@ -6,6 +6,7 @@ import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo,
 import {
   CoreApp,
   type DataSourceApi,
+  type DataSourceInstanceListItem,
   type DataSourceInstanceSettings,
   DataSourcePluginContextProvider,
   type PluginExtensionQueryEditorRowAdaptiveTelemetryV1Context,
@@ -66,7 +67,7 @@ export interface Props<TQuery extends DataQuery> {
   id: string;
   index: number;
   dataSource: DataSourceInstanceSettings;
-  onChangeDataSource?: (dsSettings: DataSourceInstanceSettings) => void;
+  onChangeDataSource?: (dsSettings: DataSourceInstanceListItem) => void;
   onDataSourceLoaded?: (instance: DataSourceApi) => void;
   renderHeaderExtras?: () => ReactNode;
   onAddQuery: (query: TQuery) => void;

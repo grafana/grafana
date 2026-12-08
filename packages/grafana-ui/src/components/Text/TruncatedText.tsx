@@ -34,7 +34,7 @@ export const TruncatedText = React.forwardRef<HTMLElement, TruncatedTextProps>((
     return () => {
       resizeObserver.disconnect();
     };
-  }, [setIsOverflowing, resizeObserver]);
+  }, [isOverflowing, resizeObserver]);
 
   const [textContent, setTextContent] = useState('');
   // we intentionally want to update the state on every render to ensure the

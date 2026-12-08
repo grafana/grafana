@@ -19,6 +19,7 @@ import (
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/dashboards"
@@ -61,6 +62,7 @@ type RulerSrv struct {
 	conditionValidator ConditionValidator
 	authz              RuleAccessControlService
 	userService        user.Service
+	ruleValidator      provisioning.RuleMutationValidator
 
 	amConfigStore  AMConfigStore
 	amRefresher    AMRefresher
@@ -489,7 +491,7 @@ func (srv RulerSrv) updateAlertRulesInGroup(c *contextmodel.ReqContext, groupKey
 		} else if errors.Is(err, ngmodels.ErrAlertRuleNotFound) {
 			return ErrResp(http.StatusNotFound, err, "failed to update rule group")
 		} else if errors.Is(err, ngmodels.ErrAlertRuleFailedValidation) || errors.Is(err, errProvisionedResource) {
-			return ErrResp(http.StatusBadRequest, err, "failed to update rule group")
+			return validationErrResp(fmt.Errorf("failed to update rule group: %w", err))
 		} else if errors.Is(err, ngmodels.ErrQuotaReached) {
 			return ErrResp(http.StatusForbidden, err, "")
 		} else if errors.Is(err, rulestore.ErrOptimisticLock) {
@@ -579,6 +581,10 @@ func (srv RulerSrv) performUpdateAlertRules(ctx context.Context, c *contextmodel
 			return err
 		}
 
+		if err := srv.validateRuleMutations(tranCtx, groupChanges); err != nil {
+			return err
+		}
+
 		finalChanges = ngrulesvc.UpdateCalculatedRuleFields(groupChanges)
 		logger.Debug("Updating database with the authorized changes", "add", len(finalChanges.New), "update", len(finalChanges.New), "delete", len(finalChanges.Delete))
 
@@ -652,6 +658,21 @@ func (srv RulerSrv) performUpdateAlertRules(ctx context.Context, c *contextmodel
 	}
 
 	return finalChanges, dbConfig, nil
+}
+
+// validateRuleMutations gates the rules the request creates or updates. The ruler API writes no provenance, so the manager kind is unset.
+func (srv RulerSrv) validateRuleMutations(ctx context.Context, changes *ngrulesvc.GroupDelta) error {
+	rules := slices.Clone(changes.New)
+	for _, update := range changes.Update {
+		// Moving within the group, re-indexing and pausing do not make a rule fire, so they are not gated.
+		if shouldValidate(update) && !isPauseOnly(update) {
+			rules = append(rules, update.New)
+		}
+	}
+	if len(rules) == 0 {
+		return nil
+	}
+	return srv.ruleValidator.ValidateRuleMutations(ctx, rules, utils.ManagerProperties{})
 }
 
 func changesToResponse(finalChanges *ngrulesvc.GroupDelta) response.Response {
@@ -800,6 +821,19 @@ func shouldValidate(delta ngrulesvc.RuleDelta) bool {
 
 	// TODO: consider also checking if rule will be paused after the update
 	return false
+}
+
+// isPauseOnly returns true if the only effective change is pausing a rule that was not paused.
+func isPauseOnly(delta ngrulesvc.RuleDelta) bool {
+	if delta.Existing.IsPaused || !delta.New.IsPaused {
+		return false
+	}
+	for _, diff := range delta.Diff {
+		if diff.Path != "IsPaused" && !slices.Contains(ignoreFieldsForValidate[:], diff.Path) {
+			return false
+		}
+	}
+	return true
 }
 
 // getAuthorizedRuleByUid fetches the rule by uid and checks whether the user is authorized to read it.
