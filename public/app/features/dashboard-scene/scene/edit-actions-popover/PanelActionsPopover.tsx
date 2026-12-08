@@ -231,10 +231,11 @@ function PanelActions({
   };
 
   const onEdit = () => {
+    // Reported before the switch, so the click carries the mode it was made in.
+    report('edit');
     if (dashboardModesEnabled() && isViewingDashboard(dashboard.state)) {
       dashboard.setDashboardMode('edit', 'panel_actions_popover');
     }
-    report('edit');
     locationService.partial({ editPanel: panelId, viewPanel: undefined });
   };
 

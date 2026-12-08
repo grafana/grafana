@@ -22,6 +22,7 @@ import { activateFullSceneTree } from '../../utils/test-utils';
 import { tryGetExploreUrlForPanel } from '../../utils/urlBuilders';
 import { DashboardScene } from '../DashboardScene';
 import { VizPanelHeaderActions } from '../VizPanelHeaderActions';
+import { getDashboardMode } from '../dashboardModes';
 import { DashboardGridItem } from '../layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../layout-default/DefaultGridLayoutManager';
 import { RowItem } from '../layout-rows/RowItem';
@@ -521,7 +522,7 @@ describe('<PanelActionsWrapper />', () => {
       expect(trackDelete).toHaveBeenCalledWith('panel', 'actions_popover');
     });
 
-    test('clicking Edit while viewing switches to edit mode, crediting the popover', async () => {
+    test('clicking Edit while viewing switches to edit mode, crediting the popover, and reports the view mode it was clicked in', async () => {
       await act(async () => {
         setTestFlags({
           [FlagKeys.GrafanaPanelActionsPopover]: true,
@@ -531,7 +532,8 @@ describe('<PanelActionsWrapper />', () => {
       });
       const panel = createPanel();
       const dashboard = createDashboard(panel);
-      const setDashboardMode = jest.spyOn(dashboard, 'setDashboardMode').mockImplementation(() => true);
+      const setDashboardMode = jest.spyOn(dashboard, 'setDashboardMode');
+      jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
       const user = userEvent.setup();
 
       renderWrapper(panel);
@@ -539,6 +541,14 @@ describe('<PanelActionsWrapper />', () => {
       await user.click(within(getToolbar()).getByRole('button', { name: 'Edit visualization (e)' }));
 
       expect(setDashboardMode).toHaveBeenCalledWith('edit', 'panel_actions_popover');
+      expect(getDashboardMode(dashboard.state)).toBe('edit');
+      expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith(
+        'edit',
+        1,
+        'actions_popover',
+        'timeseries',
+        'view'
+      );
     });
 
     test('confirming Remove of an expanded panel removes it and returns to the dashboard', async () => {
