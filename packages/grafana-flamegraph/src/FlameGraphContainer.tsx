@@ -110,8 +110,8 @@ export type Props = {
   useTableNG?: boolean;
 
   /**
-   * Forwarded to the top table's TableNG. This package can't read feature toggles itself, so the flags
-   * TableNG expects (`table.refresh`, `table.autoColumnWidths`) have to come in from the host, otherwise
+   * Forwarded to the top table's TableNG. This package can't read feature toggles itself, so the
+   * `table.refresh` state has to come in from the host, otherwise
    * the top table renders without them while every other TableNG in Grafana has them.
    */
   tableRefreshEnabled?: boolean;
@@ -253,8 +253,8 @@ const FlameGraphContainer = ({
 
     const leftPane = (
       <FlameGraphPane
-        {...commonPaneProps}
         key="left-pane"
+        {...commonPaneProps}
         paneView={leftPaneView}
         viewMode={ViewMode.Split}
         paneViewForContextMenu={leftPaneView}
@@ -265,8 +265,8 @@ const FlameGraphContainer = ({
 
     const rightPane = (
       <FlameGraphPane
-        {...commonPaneProps}
         key="right-pane"
+        {...commonPaneProps}
         paneView={rightPaneView}
         viewMode={ViewMode.Split}
         paneViewForContextMenu={rightPaneView}

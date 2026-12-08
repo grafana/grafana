@@ -8,6 +8,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 )
 
@@ -92,4 +93,48 @@ func TestAccumulatorFrameIDs(t *testing.T) {
 			t.Errorf("frames of refID %s mismatch (-want +got):\n%s", refID, diff)
 		}
 	}
+}
+
+func TestAccumulatorErrorStatus(t *testing.T) {
+	rsp, err := AccumulateJSONLines(strings.NewReader(`
+	 {"refId":"A","status":401,"error":"unauthorized","errorSource":"downstream"}
+	`))
+	require.NoError(t, err)
+	require.Equal(t, backend.StatusUnauthorized, rsp.Responses["A"].Status)
+	require.EqualError(t, rsp.Responses["A"].Error, "unauthorized")
+	require.Equal(t, backend.ErrorSourceDownstream, rsp.Responses["A"].ErrorSource)
+
+	// A field after the bad value must not hide the error.
+	_, err = AccumulateJSONLines(strings.NewReader(`{"refId":"A","status":"bad","error":"unauthorized"}`))
+	require.ErrorContains(t, err, "expected number")
+
+	_, err = AccumulateJSONLines(strings.NewReader(`{"refId":"A","unknown":"x","error":"unauthorized"}`))
+	require.ErrorContains(t, err, "unsupported property: unknown")
+}
+
+func TestAccumulatorStatusLine(t *testing.T) {
+	t.Run("mid-stream Kubernetes Status line returns error and discards partial frames", func(t *testing.T) {
+		stream := `{"refId":"A","frameId":"1","frame":{"schema":{"name":"table","refId":"A","fields":[{"name":"v","type":"number","typeInfo":{"frame":"int64"}}]},"data":{"values":[[1]]}},"status":200}` + "\n" +
+			`{"kind":"Status","apiVersion":"v1","metadata":{},"status":"Failure","message":"request timed out","reason":"Timeout","details":{"uid":"plugin.timeout"},"code":504}` + "\n"
+		rsp, err := AccumulateJSONLines(strings.NewReader(stream))
+		require.Nil(t, rsp)
+		require.ErrorContains(t, err, "code=504")
+		require.ErrorContains(t, err, "reason=Timeout")
+		require.ErrorContains(t, err, "request timed out")
+	})
+
+	t.Run("Status line without kind still returns error", func(t *testing.T) {
+		stream := `{"status":"Failure","message":"request canceled","code":499}` + "\n"
+		rsp, err := AccumulateJSONLines(strings.NewReader(stream))
+		require.Nil(t, rsp)
+		require.ErrorContains(t, err, "code=499")
+		require.ErrorContains(t, err, "request canceled")
+	})
+
+	t.Run("non-failure Status is rejected", func(t *testing.T) {
+		stream := `{"kind":"Status","status":"Success","code":200}` + "\n"
+		rsp, err := AccumulateJSONLines(strings.NewReader(stream))
+		require.Nil(t, rsp)
+		require.ErrorContains(t, err, "unexpected non-failure Status")
+	})
 }

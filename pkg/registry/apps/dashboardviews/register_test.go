@@ -1,7 +1,6 @@
 package dashboardviews
 
 import (
-	"context"
 	"testing"
 
 	"github.com/open-feature/go-sdk/openfeature"
@@ -32,7 +31,7 @@ func TestGetAuthorizer(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			setSavedDashboardViewsFlag(t, tt.enabled)
-			decision, _, err := (&AppInstaller{}).GetAuthorizer().Authorize(context.Background(), tt.attr)
+			decision, _, err := (&AppInstaller{}).GetAuthorizer().Authorize(t.Context(), tt.attr)
 			require.NoError(t, err)
 			require.Equal(t, tt.expected, decision)
 		})

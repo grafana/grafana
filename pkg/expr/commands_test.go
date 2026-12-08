@@ -1,7 +1,6 @@
 package expr
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -119,7 +118,7 @@ func TestReduceExecute(t *testing.T) {
 				},
 			}
 
-			execute, err := cmd.Execute(context.Background(), time.Now(), vars, tracing.InitializeTracerForTest(), nil)
+			execute, err := cmd.Execute(t.Context(), time.Now(), vars, tracing.InitializeTracerForTest(), nil)
 			require.NoError(t, err)
 
 			require.Len(t, execute.Values, len(numbers))
@@ -163,7 +162,7 @@ func TestReduceExecute(t *testing.T) {
 		t.Run("drop all non numbers if mapper is DropNonNumber", func(t *testing.T) {
 			cmd, err := NewReduceCommand(util.GenerateShortUID(), randomReduceFunc(), varToReduce, &mathexp.DropNonNumber{})
 			require.NoError(t, err)
-			execute, err := cmd.Execute(context.Background(), time.Now(), vars, tracing.InitializeTracerForTest(), nil)
+			execute, err := cmd.Execute(t.Context(), time.Now(), vars, tracing.InitializeTracerForTest(), nil)
 			require.NoError(t, err)
 			require.Len(t, execute.Values, 2)
 		})
@@ -171,7 +170,7 @@ func TestReduceExecute(t *testing.T) {
 		t.Run("replace all non numbers if mapper is ReplaceNonNumberWithValue", func(t *testing.T) {
 			cmd, err := NewReduceCommand(util.GenerateShortUID(), randomReduceFunc(), varToReduce, &mathexp.ReplaceNonNumberWithValue{Value: 1})
 			require.NoError(t, err)
-			execute, err := cmd.Execute(context.Background(), time.Now(), vars, tracing.InitializeTracerForTest(), nil)
+			execute, err := cmd.Execute(t.Context(), time.Now(), vars, tracing.InitializeTracerForTest(), nil)
 			require.NoError(t, err)
 			require.Len(t, execute.Values, len(numbers))
 			for _, value := range execute.Values[1 : len(numbers)-1] {
@@ -194,7 +193,7 @@ func TestReduceExecute(t *testing.T) {
 		}
 		cmd, err := NewReduceCommand(util.GenerateShortUID(), randomReduceFunc(), varToReduce, nil)
 		require.NoError(t, err)
-		results, err := cmd.Execute(context.Background(), time.Now(), vars, tracing.InitializeTracerForTest(), nil)
+		results, err := cmd.Execute(t.Context(), time.Now(), vars, tracing.InitializeTracerForTest(), nil)
 		require.NoError(t, err)
 
 		require.Len(t, results.Values, 1)
@@ -251,7 +250,7 @@ func TestResampleCommand_Execute(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			result, err := cmd.Execute(context.Background(), time.Now(), mathexp.Vars{
+			result, err := cmd.Execute(t.Context(), time.Now(), mathexp.Vars{
 				varToReduce: mathexp.Results{Values: mathexp.Values{test.vals}},
 			}, tracing.InitializeTracerForTest(), nil)
 			if test.isError {
@@ -266,7 +265,7 @@ func TestResampleCommand_Execute(t *testing.T) {
 	}
 
 	t.Run("should return empty result if input is nil Value", func(t *testing.T) {
-		result, err := cmd.Execute(context.Background(), time.Now(), mathexp.Vars{
+		result, err := cmd.Execute(t.Context(), time.Now(), mathexp.Vars{
 			varToReduce: mathexp.Results{Values: mathexp.Values{nil}},
 		}, tracing.InitializeTracerForTest(), nil)
 		require.Empty(t, result.Values)

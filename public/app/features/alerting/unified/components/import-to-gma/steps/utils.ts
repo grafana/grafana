@@ -7,7 +7,7 @@ import { type ComboboxOption } from '@grafana/ui';
 
 import { type ValidateAlertmanagerConfigImportArgs } from '../../../api/convertToGMAApi';
 import { isAutoSyncSelected } from '../Wizard/steps';
-import { type ImportFormValues, type Step1Values } from '../types';
+import { type ImportFormValues, type RulesImportSpec, type Step1Values } from '../types';
 
 /** RFC 1123 subdomain pattern — must match the backend's identifier validation */
 const POLICY_TREE_NAME_PATTERN = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/;
@@ -99,42 +99,56 @@ export function isStep1Valid(params: Step1ValidationParams): boolean {
   return hasValidSourceSelection(notificationsSource, notificationsYamlFile, notificationsDatasourceUID);
 }
 
-/**
- * Auto-sync always returns false here, unlike isStep1Valid — it has no staged config to
- * validate, even though a selected Auto-sync datasource is sufficient for isStep1Valid.
- */
-export function canRunDryRun(params: Step1ValidationParams): boolean {
-  if (isAutoSyncSelected(params.autoSyncNotificationsEnabled, params.notificationsSource)) {
-    return false;
-  }
-  return isStep1Valid({ ...params, autoSyncNotificationsEnabled: false });
-}
+/** The form fields `buildRulesImportSpec` reads. */
+export const RULES_SPEC_FIELDS = [
+  'rulesSource',
+  'rulesDatasourceUID',
+  'rulesDatasourceName',
+  'rulesYamlFile',
+  'yamlImportTargetDatasourceUID',
+  'yamlImportTargetDatasourceName',
+  'namespace',
+  'ruleGroup',
+  'selectedRoutingTree',
+  'targetFolder',
+  'pauseAlertingRules',
+  'pauseRecordingRules',
+  'targetDatasourceUID',
+] satisfies Array<keyof ImportFormValues>;
 
-export interface Step2ValidationParams {
-  rulesSource: 'yaml' | 'datasource';
-  rulesYamlFile: File | null;
-  rulesDatasourceUID: string | null | undefined;
-  /** Selected routing tree name */
-  selectedRoutingTree: string;
-  targetDatasourceUID: string | null | undefined;
-}
+export type RulesSpecValues = Pick<ImportFormValues, (typeof RULES_SPEC_FIELDS)[number]>;
 
-/**
- * Validates that Step 2 form is complete and valid
- */
-export function isStep2Valid(params: Step2ValidationParams): boolean {
-  const { rulesSource, rulesYamlFile, rulesDatasourceUID, selectedRoutingTree, targetDatasourceUID } = params;
+/** The rules import described by the form, or undefined until the form is complete. */
+export function buildRulesImportSpec(values: RulesSpecValues): RulesImportSpec | undefined {
+  const { selectedRoutingTree, targetDatasourceUID, targetFolder, pauseAlertingRules, pauseRecordingRules } = values;
+  if (!selectedRoutingTree || !targetDatasourceUID) {
+    return undefined;
+  }
+  const settings = { selectedRoutingTree, targetDatasourceUID, targetFolder, pauseAlertingRules, pauseRecordingRules };
 
-  if (!hasValidSourceSelection(rulesSource, rulesYamlFile, rulesDatasourceUID)) {
-    return false;
+  if (values.rulesSource === 'yaml') {
+    const uid = values.yamlImportTargetDatasourceUID;
+    if (!values.rulesYamlFile || !uid) {
+      return undefined;
+    }
+    return {
+      ...settings,
+      type: 'yaml',
+      file: values.rulesYamlFile,
+      datasource: { uid, name: values.yamlImportTargetDatasourceName ?? null },
+    };
   }
-  if (!selectedRoutingTree) {
-    return false;
+
+  if (!values.rulesDatasourceUID) {
+    return undefined;
   }
-  if (!targetDatasourceUID) {
-    return false;
-  }
-  return true;
+  return {
+    ...settings,
+    type: 'datasource',
+    datasource: { uid: values.rulesDatasourceUID, name: values.rulesDatasourceName },
+    namespace: values.namespace,
+    ruleGroup: values.ruleGroup,
+  };
 }
 
 export function pickStep1Values(values: ImportFormValues): Step1Values {

@@ -100,9 +100,7 @@ describe('CheckboxCell', () => {
     mockSelectedItems();
     mockUseIsProvisionedInstance.mockReturnValue(false);
     mockUseSelectionRepoValidation.mockReturnValue({
-      selectedItemsRepoUID: undefined,
       isInLockedRepo: () => true,
-      isCrossRepo: false,
       isItemInReadOnlyRepo: () => false,
     });
   });
@@ -193,6 +191,80 @@ describe('CheckboxCell', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
+  const lockedPluginFolder = {
+    ...folderItem,
+    item: {
+      ...folderItem.item,
+      uid: 'app-root',
+      managedBy: ManagerKind.Plugin,
+      managerId: 'my-app',
+      managerAllowsEdits: false,
+    },
+  };
+
+  it('renders a disabled checkbox for a plugin-managed folder whose plugin does not allow edits', async () => {
+    const { user } = setup(lockedPluginFolder);
+
+    const checkbox = screen.getByRole('checkbox', { name: 'Select' });
+    expect(checkbox).toBeDisabled();
+    expect(checkbox).not.toBeChecked();
+    await user.hover(checkbox);
+    expect(await screen.findByText('This resource is managed externally and is read-only')).toBeInTheDocument();
+  });
+
+  it.each([
+    { name: 'checked when covered by a selected parent', state: SelectionState.Selected, checked: true, mixed: false },
+    { name: 'mixed when a descendant is selected', state: SelectionState.Mixed, checked: false, mixed: true },
+  ])('shows a disabled read-only plugin folder as $name', ({ state, checked, mixed }) => {
+    setup(lockedPluginFolder, { isSelected: () => state });
+
+    const checkbox = screen.getByRole('checkbox', { name: 'Select' });
+    expect(checkbox).toBeDisabled();
+    expect(checkbox).toHaveProperty('checked', checked);
+    expect(checkbox).toHaveProperty('indeterminate', mixed);
+  });
+
+  it('renders a spacer for a read-only plugin folder when the user cannot edit or delete folders', () => {
+    setup(lockedPluginFolder, {
+      permissions: { ...defaultPermissions, canEditFolders: false, canDeleteFolders: false },
+    });
+
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      name: 'a plugin-managed folder whose plugin allows edits',
+      item: {
+        ...folderItem,
+        item: { ...folderItem.item, managedBy: ManagerKind.Plugin, managerId: 'my-app', managerAllowsEdits: true },
+      },
+    },
+    {
+      name: 'a plugin-managed folder whose managerAllowsEdits is unknown',
+      item: { ...folderItem, item: { ...folderItem.item, managedBy: ManagerKind.Plugin, managerId: 'my-app' } },
+    },
+    {
+      name: 'a plugin-managed dashboard',
+      item: { ...dashboardItem, item: { ...dashboardItem.item, managedBy: ManagerKind.Plugin, managerId: 'my-app' } },
+    },
+    {
+      name: 'a nested repository-managed folder without managerAllowsEdits',
+      item: {
+        ...folderItem,
+        item: { ...folderItem.item, managedBy: ManagerKind.Repo, managerId: 'repo-1', parentUID: 'parent' },
+      },
+    },
+    {
+      name: 'a Terraform-managed folder without managerAllowsEdits',
+      item: { ...folderItem, item: { ...folderItem.item, managedBy: ManagerKind.Terraform, managerId: 'my-provider' } },
+    },
+  ])('renders a selectable checkbox for $name', ({ item }) => {
+    setup(item);
+
+    expect(screen.getByRole('checkbox')).toBeEnabled();
+  });
+
   it('renders a disabled checkbox for read-only repo items', () => {
     // Read-only derived from permissions on the item.
     const item = { ...dashboardItem, item: { ...dashboardItem.item, uid: 'dash-readonly' } };
@@ -211,9 +283,7 @@ describe('CheckboxCell', () => {
     // Read-only derived from the repository validation hook.
     const item = { ...dashboardItem, item: { ...dashboardItem.item, uid: 'dash-uid-readonly' } };
     mockUseSelectionRepoValidation.mockReturnValue({
-      selectedItemsRepoUID: undefined,
       isInLockedRepo: () => true,
-      isCrossRepo: false,
       isItemInReadOnlyRepo: () => true,
     });
 
@@ -239,9 +309,7 @@ describe('CheckboxCell', () => {
   it('renders a disabled checkbox when item is not in the same repo', () => {
     const item = { ...dashboardItem, item: { ...dashboardItem.item, uid: 'dash-other-repo' } };
     mockUseSelectionRepoValidation.mockReturnValue({
-      selectedItemsRepoUID: 'repo-a',
       isInLockedRepo: () => false,
-      isCrossRepo: false,
       isItemInReadOnlyRepo: () => false,
     });
     setup(item);
@@ -255,9 +323,7 @@ describe('CheckboxCell', () => {
   it('renders a disabled checkbox for provisioned items when only non-provisioned items are selected', () => {
     const item = { ...dashboardItem, item: { ...dashboardItem.item, uid: 'dash-provisioned' } };
     mockUseSelectionRepoValidation.mockReturnValue({
-      selectedItemsRepoUID: undefined,
       isInLockedRepo: () => false,
-      isCrossRepo: false,
       isItemInReadOnlyRepo: () => false,
     });
     setup(item);

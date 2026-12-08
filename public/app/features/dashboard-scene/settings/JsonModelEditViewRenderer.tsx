@@ -27,7 +27,7 @@ import { type JsonModelEditView } from './JsonModelEditView';
 import { useDashboardEditPageNav } from './utils';
 
 export function JsonModelEditViewRenderer({ model }: SceneComponentProps<JsonModelEditView>) {
-  const { state, onSaveDashboard } = useSaveDashboard(false);
+  const { state, onSaveDashboard } = useSaveDashboard();
   const [isSaving, setIsSaving] = useState(false);
   const [hasValidationErrors, setHasValidationErrors] = useState(false);
   const [resourceError, setResourceError] = useState<string | undefined>();

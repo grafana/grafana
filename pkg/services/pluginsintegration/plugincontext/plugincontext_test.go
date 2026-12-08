@@ -1,7 +1,6 @@
 package plugincontext_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -31,7 +30,7 @@ func TestGet(t *testing.T) {
 	)
 
 	preg := registry.NewInMemory()
-	require.NoError(t, preg.Add(context.Background(), &plugins.Plugin{
+	require.NoError(t, preg.Add(t.Context(), &plugins.Plugin{
 		JSONData: plugins.JSONData{
 			ID:       pluginID,
 			AliasIDs: []string{alias},
@@ -58,14 +57,14 @@ func TestGet(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Run("Get", func(t *testing.T) {
-				pCtx, err := pcp.Get(context.Background(), tc.input, identity, identity.OrgID)
+				pCtx, err := pcp.Get(t.Context(), tc.input, identity, identity.OrgID)
 				require.NoError(t, err)
 				require.Equal(t, pluginID, pCtx.PluginID)
 				require.NotNil(t, pCtx.GrafanaConfig)
 			})
 
 			t.Run("GetWithDataSource", func(t *testing.T) {
-				pCtx, err := pcp.GetWithDataSource(context.Background(), tc.input, identity, &datasources.DataSource{
+				pCtx, err := pcp.GetWithDataSource(t.Context(), tc.input, identity, &datasources.DataSource{
 					ID:       1,
 					OrgID:    1,
 					Name:     "test",
