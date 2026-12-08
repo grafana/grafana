@@ -138,7 +138,7 @@ function getUrlSearchParams(): UrlQueryMap {
       const value = decodeURIComponent(keyValuePair[1]);
       // a value wins over a bare key (`?a`), so `?a&a=b` and `?a=b&a` both give `['b']`
       const existing = params[key];
-      params[key] = Array.isArray(existing) ? [...existing, value] : [value];
+      params[key] = Array.isArray(existing) ? [...(existing as string[]), value] : [value];
     } else if (keyValuePair.length === 1) {
       // boolean param
       const key = decodeURIComponent(keyValuePair[0]);
