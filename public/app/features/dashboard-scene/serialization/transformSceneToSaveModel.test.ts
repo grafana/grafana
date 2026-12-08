@@ -210,18 +210,19 @@ describe('transformSceneToSaveModel', () => {
       expect(saveModel).toMatchSnapshot();
     });
 
-    it('Should persist hideControlsInKiosk only when enabled', () => {
-      const sceneDisabled = transformSaveModelToScene({
-        dashboard: dashboardWithCustomSettings as DashboardDataDTO,
-        meta: {},
-      });
-      expect(transformSceneToSaveModel(sceneDisabled).hideControlsInKiosk).toBeUndefined();
-
-      const sceneEnabled = transformSaveModelToScene({
-        dashboard: { ...dashboardWithCustomSettings, hideControlsInKiosk: true } as DashboardDataDTO,
-        meta: {},
-      });
-      expect(transformSceneToSaveModel(sceneEnabled).hideControlsInKiosk).toBe(true);
+    it('Should persist hideControlsInKiosk only when true and keep JSON byte-identical otherwise', () => {
+      const save = (extra?: Record<string, unknown>) =>
+        transformSceneToSaveModel(
+          transformSaveModelToScene({
+            dashboard: { ...dashboardWithCustomSettings, ...extra } as DashboardDataDTO,
+            meta: {},
+          })
+        );
+      const savedUnset = save();
+      expect('hideControlsInKiosk' in savedUnset).toBe(false);
+      expect(JSON.stringify(save({ hideControlsInKiosk: false }))).toBe(JSON.stringify(savedUnset));
+      expect(JSON.stringify(save({ hideControlsInKiosk: 'true' }))).toBe(JSON.stringify(savedUnset));
+      expect(save({ hideControlsInKiosk: true }).hideControlsInKiosk).toBe(true);
     });
 
     it('Should not transform back links that are registered by a datasource', () => {

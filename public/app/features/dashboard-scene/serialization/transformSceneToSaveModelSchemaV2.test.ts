@@ -548,16 +548,18 @@ describe('transformSceneToSaveModelSchemaV2', () => {
     expect(transformSceneToSaveModelSchemaV2(new DashboardScene({ questions: [] }))).not.toHaveProperty('prompts');
   });
 
-  it('persists hideControlsInKiosk only when enabled', () => {
+  it('persists hideControlsInKiosk only when true and keeps JSON byte-identical otherwise', () => {
+    const unset = transformSceneToSaveModelSchemaV2(new DashboardScene({ controls: new DashboardControls({}) }));
+    const disabled = transformSceneToSaveModelSchemaV2(
+      new DashboardScene({ controls: new DashboardControls({ hideControlsInKiosk: false }) })
+    );
+    expect('hideControlsInKiosk' in unset).toBe(false);
+    expect(JSON.stringify(disabled)).toBe(JSON.stringify(unset));
+
     const enabled = transformSceneToSaveModelSchemaV2(
       new DashboardScene({ controls: new DashboardControls({ hideControlsInKiosk: true }) })
     );
     expect(enabled.hideControlsInKiosk).toBe(true);
-
-    const disabled = transformSceneToSaveModelSchemaV2(
-      new DashboardScene({ controls: new DashboardControls({ hideControlsInKiosk: false }) })
-    );
-    expect(disabled.hideControlsInKiosk).toBeUndefined();
   });
 
   describe('getPersistedDSFor query', () => {

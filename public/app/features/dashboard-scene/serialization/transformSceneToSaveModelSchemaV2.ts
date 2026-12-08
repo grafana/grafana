@@ -113,7 +113,7 @@ export function transformSceneToSaveModelSchemaV2(scene: DashboardScene, isSnaps
     cursorSync: getCursorSync(sceneDash),
     liveNow: getLiveNow(sceneDash),
     preload: sceneDash.preload ?? defaultDashboardV2Spec().preload,
-    hideControlsInKiosk: controlsState?.hideControlsInKiosk || undefined,
+    ...(controlsState?.hideControlsInKiosk === true ? { hideControlsInKiosk: true } : {}),
     prompts: serializeQuestions(scene, sceneDash.questions),
     editable: sceneDash.editable ?? defaultDashboardV2Spec().editable,
     links: (sceneDash.links || [])

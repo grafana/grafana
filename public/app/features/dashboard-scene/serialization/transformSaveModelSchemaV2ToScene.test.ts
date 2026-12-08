@@ -1187,16 +1187,19 @@ describe('transformSaveModelSchemaV2ToScene', () => {
     });
 
     it('sets hideControlsInKiosk on dashboard controls when enabled in v2 spec', () => {
-      const dash = {
-        ...defaultDashboard,
-        spec: {
-          ...defaultDashboard.spec,
-          hideControlsInKiosk: true,
-        },
-      };
-
-      const scene = transformSaveModelSchemaV2ToScene(dash);
-      expect(scene.state.controls?.state.hideControlsInKiosk).toBe(true);
+      const dash = { ...defaultDashboard, spec: { ...defaultDashboard.spec, hideControlsInKiosk: true } };
+      expect(transformSaveModelSchemaV2ToScene(dash).state.controls?.state.hideControlsInKiosk).toBe(true);
     });
+
+    it.each([undefined, null, false, 'true', 1, 0, {}, []])(
+      'treats non-true hideControlsInKiosk value %p in v2 spec as undefined without throwing',
+      (value) => {
+        const dash = {
+          ...defaultDashboard,
+          spec: { ...defaultDashboard.spec, hideControlsInKiosk: value as unknown as boolean },
+        };
+        expect(transformSaveModelSchemaV2ToScene(dash).state.controls?.state.hideControlsInKiosk).toBeUndefined();
+      }
+    );
   });
 });

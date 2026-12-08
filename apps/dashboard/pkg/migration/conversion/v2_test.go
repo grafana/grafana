@@ -40,33 +40,66 @@ func TestV1ToV2Editable(t *testing.T) {
 func TestHideControlsInKioskRoundTrip(t *testing.T) {
 	scheme := newTestScheme(t)
 	for _, tc := range []struct {
-		name  string
-		value *bool
-		want  *bool
+		name   string
+		setKey bool
+		value  any
+		want   *bool
 	}{
-		{name: "omitted", want: nil},
-		{name: "false", value: ptr.To(false), want: nil},
-		{name: "true", value: ptr.To(true), want: ptr.To(true)},
+		{name: "omitted"},
+		{name: "nil", setKey: true, value: nil},
+		{name: "false", setKey: true, value: false},
+		{name: "string true", setKey: true, value: "true"},
+		{name: "number", setKey: true, value: 1},
+		{name: "object", setKey: true, value: map[string]any{"a": true}},
+		{name: "array", setKey: true, value: []any{true}},
+		{name: "true", setKey: true, value: true, want: ptr.To(true)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			spec := map[string]any{"title": "Kiosk", "schemaVersion": int64(41)}
-			if tc.value != nil {
-				spec["hideControlsInKiosk"] = *tc.value
+			if tc.setKey {
+				spec["hideControlsInKiosk"] = tc.value
 			}
-			inV1 := &dashv1.Dashboard{Spec: dashv1.DashboardSpec{Object: spec}}
-			outV2 := &dashv2.Dashboard{}
-			require.NoError(t, scheme.Convert(inV1, outV2, nil))
-			require.Equal(t, tc.want, outV2.Spec.HideControlsInKiosk)
+			v1 := &dashv1.Dashboard{Spec: dashv1.DashboardSpec{Object: spec}}
+			v2a := &dashv2alpha1.Dashboard{}
+			v2b := &dashv2beta1.Dashboard{}
+			v2 := &dashv2.Dashboard{}
+			require.NoError(t, scheme.Convert(v1, v2a, nil))
+			require.Equal(t, tc.want, v2a.Spec.HideControlsInKiosk)
+			require.NoError(t, scheme.Convert(v2a, v2b, nil))
+			require.Equal(t, tc.want, v2b.Spec.HideControlsInKiosk)
+			require.NoError(t, scheme.Convert(v2b, v2, nil))
+			require.Equal(t, tc.want, v2.Spec.HideControlsInKiosk)
 
-			roundTripV1 := &dashv1.Dashboard{}
-			require.NoError(t, scheme.Convert(outV2, roundTripV1, nil))
+			backV2b := &dashv2beta1.Dashboard{}
+			backV2a := &dashv2alpha1.Dashboard{}
+			backV1 := &dashv1.Dashboard{}
+			require.NoError(t, scheme.Convert(v2, backV2b, nil))
+			require.Equal(t, tc.want, backV2b.Spec.HideControlsInKiosk)
+			require.NoError(t, scheme.Convert(backV2b, backV2a, nil))
+			require.Equal(t, tc.want, backV2a.Spec.HideControlsInKiosk)
+			require.NoError(t, scheme.Convert(backV2a, backV1, nil))
 			if tc.want == nil {
-				require.NotContains(t, roundTripV1.Spec.Object, "hideControlsInKiosk")
+				require.NotContains(t, backV1.Spec.Object, "hideControlsInKiosk")
 			} else {
-				require.Equal(t, *tc.want, roundTripV1.Spec.Object["hideControlsInKiosk"])
+				require.Equal(t, *tc.want, backV1.Spec.Object["hideControlsInKiosk"])
 			}
 		})
 	}
+
+	t.Run("explicit false normalizes to nil across v2 conversions", func(t *testing.T) {
+		v2a, v2b, v2 := &dashv2alpha1.Dashboard{Spec: dashv2alpha1.DashboardSpec{HideControlsInKiosk: ptr.To(false)}}, &dashv2beta1.Dashboard{}, &dashv2.Dashboard{}
+		require.NoError(t, scheme.Convert(v2a, v2b, nil))
+		require.Nil(t, v2b.Spec.HideControlsInKiosk)
+		v2b.Spec.HideControlsInKiosk = ptr.To(false)
+		require.NoError(t, scheme.Convert(v2b, v2, nil))
+		require.Nil(t, v2.Spec.HideControlsInKiosk)
+		v2.Spec.HideControlsInKiosk = ptr.To(false)
+		require.NoError(t, scheme.Convert(v2, v2b, nil))
+		require.Nil(t, v2b.Spec.HideControlsInKiosk)
+		v2b.Spec.HideControlsInKiosk = ptr.To(false)
+		require.NoError(t, scheme.Convert(v2b, v2a, nil))
+		require.Nil(t, v2a.Spec.HideControlsInKiosk)
+	})
 }
 
 func TestV1ToV2SeparatesQueryMetadataFromPluginOptions(t *testing.T) {
