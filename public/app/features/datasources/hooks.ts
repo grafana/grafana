@@ -4,7 +4,7 @@ import { useLocalStorage } from 'react-use';
 import { type Observable } from 'rxjs';
 
 import { type DataSourceInstanceListItem, type DataSourceRef, type ScopedVars } from '@grafana/data';
-import { type GetDataSourceListFilters, getDataSourceSrv } from '@grafana/runtime';
+import { getDataSourceSrv } from '@grafana/runtime';
 
 const LOCAL_STORAGE_KEY = 'grafana.features.datasources.components.picker.DataSourceDropDown.history';
 
@@ -40,13 +40,6 @@ export function useRecentlyUsedDataSources(): [string[], (ds: DataSourceInstance
   );
 
   return [value, pushRecentlyUsedDataSource];
-}
-
-export function useDatasources(filters: GetDataSourceListFilters) {
-  const dataSourceSrv = getDataSourceSrv();
-  const dataSources = dataSourceSrv.getList(filters);
-
-  return dataSources;
 }
 
 export function useDatasource(

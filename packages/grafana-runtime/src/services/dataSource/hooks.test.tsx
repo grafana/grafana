@@ -263,6 +263,32 @@ describe('useDataSourceInstanceList', () => {
     await waitFor(() => expect(result.current.items.map((item) => item.name)).toEqual(['Charlie']));
   });
 
+  it('re-fetches the data source variable entries when the value of a variable changes', async () => {
+    const loki = ds({ id: 3, uid: 'uid-loki', name: 'Loki', type: 'loki' });
+    setDataSourceInstanceSettings({ ...fixtures, Loki: loki }, 'Bravo');
+    const variable = { type: 'datasource', name: 'ds', current: { value: 'uid-alpha' } };
+    setTemplateSrv({ ...templateSrv, getVariables: () => [variable] } as unknown as TemplateSrv);
+
+    try {
+      const { result, rerender } = renderHook(() => useDataSourceInstanceList({ variables: true }));
+      const variableEntry = () => result.current.items.find((item) => item.uid === '${ds}');
+      await waitFor(() => expect(variableEntry()?.type).toBe('test-db'));
+
+      // An unchanged value keeps the loaded items
+      const itemsBeforeChange = result.current.items;
+      rerender();
+      await act(async () => {});
+      expect(result.current.items).toBe(itemsBeforeChange);
+
+      variable.current = { value: 'uid-loki' };
+      rerender();
+
+      await waitFor(() => expect(variableEntry()?.type).toBe('loki'));
+    } finally {
+      setTemplateSrv(templateSrv);
+    }
+  });
+
   it('keeps the same items reference across re-renders while loading', async () => {
     const { result, rerender } = renderHook(() => useDataSourceInstanceList());
 
