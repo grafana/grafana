@@ -10,7 +10,16 @@ type Props = StandardEditorProps<string[], StringFieldConfigSettings>;
 
 export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
   const [showAdd, setShowAdd] = useState(false);
+  // Rows are keyed by value so removals remount the uncontrolled inputs, but a row edited here keeps
+  // its key so the remount does not drop focus from its remove button after Tab.
+  const [editedRow, setEditedRow] = useState<{ index: number; value: string; key: string }>();
   const styles = useStyles2(getStyles);
+
+  const getRowKey = useCallback(
+    (v: string, index: number) =>
+      editedRow && editedRow.index === index && editedRow.value === v ? editedRow.key : `${index}/${v}`,
+    [editedRow]
+  );
 
   const onRemoveString = useCallback(
     (index: number) => {
@@ -46,9 +55,10 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
 
       const copy = [...value];
       copy[idx] = v;
+      setEditedRow({ index: idx, value: v, key: getRowKey(value[idx], idx) });
       onChange(copy);
     },
-    [value, onChange, onRemoveString]
+    [value, onChange, onRemoveString, getRowKey]
   );
 
   const placeholder = item.settings?.placeholder || 'Add text';
@@ -59,14 +69,21 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
         return (
           <Input
             className={styles.textInput}
-            key={`${index}/${v}`}
+            key={getRowKey(v, index)}
             defaultValue={v || ''}
             onBlur={(e) => onValueChange(e, index)}
             onKeyDown={(e) => onValueChange(e, index)}
             suffix={
               <IconButton
                 name="trash-alt"
-                aria-label={t('options-ui.strings.remove-aria-label', 'Remove {{value}}', { value: v })}
+                aria-label={
+                  v
+                    ? t('options-ui.strings.remove-aria-label', 'Remove {{value}}', {
+                        value: v,
+                        interpolation: { escapeValue: false },
+                      })
+                    : t('options-ui.strings.remove-item-aria-label', 'Remove item {{index}}', { index: index + 1 })
+                }
                 onClick={() => onRemoveString(index)}
               />
             }

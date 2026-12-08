@@ -1,11 +1,24 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 
 import { StringArrayEditor } from './strings';
 
 describe('StringArrayEditor', () => {
   const baseItem = { settings: {} } as Parameters<typeof StringArrayEditor>[0]['item'];
   const emptyContext = { data: [] };
+
+  const StatefulEditor = ({ initial }: { initial: string[] }) => {
+    const [value, setValue] = useState(initial);
+    return (
+      <StringArrayEditor
+        value={value}
+        onChange={(next) => setValue(next ?? [])}
+        item={baseItem}
+        context={emptyContext}
+      />
+    );
+  };
 
   it('renders existing values', () => {
     render(<StringArrayEditor value={['one', 'two']} onChange={jest.fn()} item={baseItem} context={emptyContext} />);
@@ -34,16 +47,77 @@ describe('StringArrayEditor', () => {
     expect(onChange).toHaveBeenCalledWith([]);
   });
 
-  it('removes an entry with the named remove button from the keyboard', async () => {
+  it('reaches the remove button with Tab and removes the entry on Enter', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();
     render(<StringArrayEditor value={['one', 'two']} onChange={onChange} item={baseItem} context={emptyContext} />);
 
-    const removeTwo = screen.getByRole('button', { name: 'Remove two' });
-    removeTwo.focus();
+    await user.click(screen.getByDisplayValue('two'));
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Remove two' })).toHaveFocus();
+
     await user.keyboard('{Enter}');
 
+    // Leaving the input saves it on blur before the remove button fires.
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onChange).toHaveBeenLastCalledWith(['one']);
+  });
+
+  it('keeps focus on the remove button when Tab saves an edited entry', async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor initial={['one', 'two']} />);
+
+    await user.type(screen.getByDisplayValue('one'), 'X');
+    await user.tab();
+
+    expect(screen.getByRole('button', { name: 'Remove oneX' })).toHaveFocus();
+  });
+
+  it('shows the remaining entries after removing one', async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor initial={['one', 'two']} />);
+
+    await user.type(screen.getByDisplayValue('one'), 'X');
+    await user.tab();
+    await user.keyboard('{Enter}');
+
+    expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['two']);
+  });
+
+  it('removes an entry with Enter on the focused remove button', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    render(<StringArrayEditor value={['one', 'two']} onChange={onChange} item={baseItem} context={emptyContext} />);
+
+    screen.getByRole('button', { name: 'Remove two' }).focus();
+    await user.keyboard('{Enter}');
+
+    expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith(['one']);
+  });
+
+  it('removes an entry with Space on the focused remove button', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    render(<StringArrayEditor value={['one', 'two']} onChange={onChange} item={baseItem} context={emptyContext} />);
+
+    screen.getByRole('button', { name: 'Remove one' }).focus();
+    await user.keyboard(' ');
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(['two']);
+  });
+
+  it('does not HTML-escape the value in the remove button name', () => {
+    render(<StringArrayEditor value={['a/b & <c>']} onChange={jest.fn()} item={baseItem} context={emptyContext} />);
+
+    expect(screen.getByRole('button', { name: 'Remove a/b & <c>' })).toBeInTheDocument();
+  });
+
+  it('names the remove button by position when the value is empty', () => {
+    render(<StringArrayEditor value={['one', '']} onChange={jest.fn()} item={baseItem} context={emptyContext} />);
+
+    expect(screen.getByRole('button', { name: 'Remove item 2' })).toBeInTheDocument();
   });
 
   it('adds a new string from the add row on Enter', async () => {

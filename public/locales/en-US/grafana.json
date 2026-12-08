@@ -14414,7 +14414,8 @@
       }
     },
     "strings": {
-      "remove-aria-label": "Remove {{value}}"
+      "remove-aria-label": "Remove {{value}}",
+      "remove-item-aria-label": "Remove item {{index}}"
     },
     "units": {
       "clear-tooltip": "Clear unit selection"
