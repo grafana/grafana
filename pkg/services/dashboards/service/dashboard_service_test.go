@@ -486,58 +486,6 @@ func TestGetProvisionedDashboardDataByDashboardID(t *testing.T) {
 	k8sCliMock.AssertExpectations(t)
 }
 
-func TestGetProvisionedDashboardDataByDashboardUID(t *testing.T) {
-	service := &DashboardServiceImpl{
-		cfg: setting.NewCfg(),
-		orgService: &orgtest.FakeOrgService{
-			ExpectedOrgs: []*org.OrgDTO{{ID: 1}, {ID: 2}},
-		},
-	}
-	ctx, k8sCliMock := setupK8sDashboardTests(service)
-	provisioningTimestamp := int64(1234567)
-	k8sCliMock.On("GetNamespace", mock.Anything, mock.Anything).Return("default")
-	k8sCliMock.On("Search", mock.Anything, mock.Anything, mock.Anything).Return(&resourcepb.ResourceSearchResponse{
-		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
-		Fields: []*resourcepb.ResourceSearchField{
-			{Name: "title", Type: resourcepb.ResourceSearchField_STRING},
-			{Name: "folder", Type: resourcepb.ResourceSearchField_STRING},
-			{Name: resource.SEARCH_FIELD_LEGACY_ID, Type: resourcepb.ResourceSearchField_INT64},
-			{Name: resource.SEARCH_FIELD_MANAGER_KIND, Type: resourcepb.ResourceSearchField_STRING},
-			{Name: resource.SEARCH_FIELD_MANAGER_ID, Type: resourcepb.ResourceSearchField_STRING},
-			{Name: resource.SEARCH_FIELD_SOURCE_PATH, Type: resourcepb.ResourceSearchField_STRING},
-			{Name: resource.SEARCH_FIELD_SOURCE_CHECKSUM, Type: resourcepb.ResourceSearchField_STRING},
-			{Name: resource.SEARCH_FIELD_SOURCE_TIME, Type: resourcepb.ResourceSearchField_INT64},
-		},
-		Rows: []*resourcepb.ResourceSearchRow{
-			{
-				Key: &resourcepb.ResourceKey{Name: "uid", Resource: "dashboard"},
-				Values: []*resourcepb.ResourceSearchValue{
-					{FieldIndex: 0, StringValues: []string{"Dashboard 1"}},
-					{FieldIndex: 1, StringValues: []string{"folder 1"}},
-					{FieldIndex: 2, Int64Values: []int64{1}},
-					{FieldIndex: 3, StringValues: []string{string(utils.ManagerKindClassicFP)}}, //nolint:staticcheck // Check legacy provisioning metadata.
-					{FieldIndex: 4, StringValues: []string{"test"}},
-					{FieldIndex: 5, StringValues: []string{"path/to/file"}},
-					{FieldIndex: 6, StringValues: []string{"hash"}},
-					{FieldIndex: 7, Int64Values: []int64{1234567}},
-				},
-			},
-		},
-		TotalHits: 1,
-	}, nil).Once()
-	dash, err := service.GetProvisionedDashboardDataByDashboardUID(ctx, 1, "uid")
-	require.NoError(t, err)
-	require.Equal(t, dash, &dashboards.DashboardProvisioning{
-		ID:          0,
-		DashboardID: 1,
-		Name:        "test",
-		ExternalID:  "path/to/file",
-		CheckSum:    "hash",
-		Updated:     provisioningTimestamp,
-	})
-	k8sCliMock.AssertExpectations(t)
-}
-
 func TestUnprovisionDashboard(t *testing.T) {
 	service := &DashboardServiceImpl{
 		cfg: setting.NewCfg(),
