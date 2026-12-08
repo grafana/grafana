@@ -17,6 +17,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/datasources"
@@ -52,6 +53,7 @@ type expressionBuilder interface {
 
 type conditionEvaluator struct {
 	pipeline          expr.DataPipeline
+	requester         identity.Requester
 	expressionService expressionExecutor
 	condition         models.Condition
 	evalTimeout       time.Duration
@@ -71,6 +73,12 @@ func (r *conditionEvaluator) EvaluateRaw(ctx context.Context, now time.Time) (re
 		}
 	}()
 
+	// Scheduled evaluations have no requester in their execution context. Use
+	// the query requester as a fallback, preserving the authenticated identity
+	// already present for previews and backtesting rather than its snapshot.
+	if _, err := identity.GetRequester(ctx); err != nil && r.requester != nil {
+		ctx = identity.WithRequester(ctx, r.requester)
+	}
 	execCtx := ctx
 	if r.evalTimeout >= 0 {
 		timeoutCtx, cancel := context.WithTimeout(ctx, r.evalTimeout)
@@ -867,6 +875,7 @@ func (e *evaluatorImpl) create(ctx context.Context, condition models.Condition, 
 		if node.RefID() == condition.Condition {
 			return &conditionEvaluator{
 				pipeline:          pipeline,
+				requester:         req.User,
 				expressionService: e.expressionService,
 				condition:         condition,
 				evalTimeout:       e.evaluationTimeout,
