@@ -957,6 +957,9 @@
       },
       "delivered-to": "Consegnato a",
       "delivery-duration": "L'ultima consegna ha richiesto <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Non hai ancora punti di contatto"
       },
@@ -1494,23 +1497,58 @@
       },
       "interval": "",
       "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
         "group-interval": "",
         "groups-error": "",
         "hide-rules": "",
+        "interval": "",
         "intro": "",
+        "leave-warning": "",
         "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
         "no-groups": "",
         "no-match": "",
         "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
         "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
         "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
         "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
         "rules-in": "",
         "search-folder": "",
         "search-group": "",
         "show-rules": "",
+        "stays": "",
         "alert-count_one": "",
         "alert-count_other": "",
+        "converted_one": "",
+        "converted_other": "",
         "folder-group-count_one": "",
         "folder-group-count_other": "",
         "recording-count_one": "",
@@ -3042,20 +3080,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -4725,6 +4754,13 @@
       "palette-classic-stacked": "Tavolozza classica a più livelli",
       "viridis-hue": "Tonalità verde viridiano"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Grafico a barre orizzontali",
       "hz-stacked": "Grafico a barre orizzontali – in pila",
@@ -4791,6 +4827,13 @@
       "gradient-vertical_desc": "Verticale, riempimento con sfumatura, non mostrare l'area non riempita",
       "retro-lcd": "LCD retro",
       "retro-lcd_desc": "Orizzontale, stile LCD, scala verde-giallo-rosso"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Indicatore a barre",
@@ -5083,6 +5126,15 @@
       "failed-count_other": "{{count}} dashboard non riuscite",
       "success-count_one": "{{count}} dashboard ripristinata correttamente",
       "success-count_other": "{{count}} dashboard ripristinate correttamente"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_one": "",
+      "select-all_other": "",
+      "selected-count_one": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Condiviso con me",
     "starred-folders": "Cartelle preferite",
@@ -10205,6 +10257,10 @@
       "standard": "Standard",
       "standard_desc": "Indicatore ad arco, colore soglia, con grafico sparkline"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Misuratore",
       "circular": "Misuratore circolare"
@@ -11029,10 +11085,13 @@
         "label": "Soglia lineare",
         "warning": {
           "nan": "La soglia lineare deve essere un numero",
-          "zero": "La soglia lineare non può essere zero"
+          "positive": ""
         }
       },
       "log-base": "Base logaritmica"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15844,6 +15903,7 @@
       "webhook-last-event": "Ultimo evento:",
       "webhook-url": "Visualizza webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Scegli un repository in cui archiviare questa risorsa nel sistema di controllo delle versioni e sincronizzala da lì, oppure lascia il campo vuoto per mantenerla in Grafana. Una volta creata la risorsa, non è più possibile modificarla.",
       "label": "Repository",
@@ -17388,11 +17448,17 @@
         "label-none": "Nessuno"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Modalità colore"
     },
     "name-graph-mode": "Modalità grafico",
+    "name-layout": "",
     "name-show-percent-change": "Mostra variazione percentuale",
+    "name-size": "",
     "name-text-alignment": "Allineamento testo",
     "name-text-mode": "Modalità testo",
     "name-wide-layout": "Layout ampio",
@@ -17426,6 +17492,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat.",
@@ -17688,6 +17759,13 @@
     "placeholder-frozen-columns": "nessuno",
     "placeholder-max-height": "",
     "placeholder-page-size": "automatica",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "Automatico",
       "label-bottom": "",

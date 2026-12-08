@@ -1,3 +1,9 @@
+## 0.13.2 (2026-12-07)
+
+### 🚀 Features
+
+- **plugin-compat:** Add proxy query params ([#139725](https://github.com/grafana/grafana/pull/139725))
+
 ## 0.13.1 (2026-11-30)
 
 ### 🩹 Fixes

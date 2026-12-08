@@ -104,13 +104,13 @@ func TestCreateProvider(t *testing.T) {
 				}
 			}
 
-			authConfig := features.TokenExchangeConfig{
+			authConfig := features.TokenExchangeConfig{ //nolint:staticcheck // MTFF is deprecated, removal pending
 				TokenExchanger: tokenExchangeClient,
-				Namespace:      "*", // Use wildcard namespace for tests
-				Audiences:      []string{features.FeaturesProviderAudience},
+				Namespace:      "*",                                         // Use wildcard namespace for tests
+				Audiences:      []string{features.FeaturesProviderAudience}, //nolint:staticcheck // MTFF is deprecated, removal pending
 			}
 
-			httpClient, err := features.CreateAuthenticatedHTTPClient(
+			httpClient, err := features.CreateAuthenticatedHTTPClient( //nolint:staticcheck // MTFF is deprecated, removal pending
 				authConfig,
 				features.HTTPClientOptions{InsecureSkipVerify: true},
 			)

@@ -125,7 +125,7 @@ export function isReleasedByFileProvisioning(resource: ManagedResource, isRunnin
 export interface ManagedResourceItem {
   managedBy?: ManagerKind;
   managerId?: string;
-  /** `grafana.app/managerAllowsEdits`; undefined when unknown, as on search hits. */
+  /** `grafana.app/managerAllowsEdits`; undefined when unknown. */
   managerAllowsEdits?: boolean;
 }
 
@@ -146,7 +146,7 @@ export function isTopPluginManagedFolder(
 
 /**
  * True when a plugin-managed folder is known not to allow edits outside the plugin. The folder API maps a missing
- * annotation to `false`; an unknown value, as on search hits that don't carry it, doesn't count.
+ * annotation to `false`; an unknown value, as on hits from search backends that don't return it, doesn't count.
  */
 export function isPluginManagedFolderReadOnly(item?: ManagedResourceItem & { kind: string }): boolean {
   return isPluginManagedFolder(item) && item?.managerAllowsEdits === false;
@@ -155,4 +155,12 @@ export function isPluginManagedFolderReadOnly(item?: ManagedResourceItem & { kin
 /** True when a list item (folder DTO / search hit) is managed through the repository (git) flow. */
 export function isItemManagedByRepository(item?: ManagedResourceItem): boolean {
   return item?.managedBy === ManagerKind.Repo;
+}
+
+/**
+ * True when a list item is the root folder of a folder repository, which shares the repository's
+ * name. That folder can be neither moved nor deleted.
+ */
+export function isRepositoryRootFolder(item: ManagedResourceItem & { kind: string; uid: string }): boolean {
+  return item.kind === 'folder' && isItemManagedByRepository(item) && item.managerId === item.uid;
 }

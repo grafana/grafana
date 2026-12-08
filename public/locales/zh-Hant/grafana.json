@@ -952,6 +952,9 @@
       },
       "delivered-to": "已傳送至",
       "delivery-duration": "上次傳送時間為 <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "您還沒有任何聯絡點"
       },
@@ -1487,22 +1490,56 @@
       },
       "interval": "評估間隔為每 {{interval}}",
       "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
         "group-interval": "",
         "groups-error": "",
         "hide-rules": "",
+        "interval": "",
         "intro": "",
+        "leave-warning": "",
         "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
         "no-groups": "",
         "no-match": "",
         "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
         "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
         "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
         "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
         "rules-in": "",
         "search-folder": "",
         "search-group": "",
         "show-rules": "",
+        "stays": "",
         "alert-count_other": "",
+        "converted_other": "",
         "folder-group-count_other": "",
         "recording-count_other": "",
         "some-plugin-managed_other": "",
@@ -3013,20 +3050,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -4681,6 +4709,13 @@
       "palette-classic-stacked": "經典堆疊調色盤",
       "viridis-hue": "Viridis 色調"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "橫向長條圖",
       "hz-stacked": "橫向長條圖 - 堆疊",
@@ -4747,6 +4782,13 @@
       "gradient-vertical_desc": "垂直，漸變填充，無未填充軌道",
       "retro-lcd": "復古 LCD",
       "retro-lcd_desc": "橫向、LCD 樣式、綠-黃-紅色階"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "長條儀表",
@@ -5029,6 +5071,13 @@
       "all-failed_other": "無法還原 {{count}} 個儀表板。",
       "failed-count_other": "{{count}} 個儀表板失敗",
       "success-count_other": "{{count}} 個儀表板已成功還原"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_other": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "與我共用",
     "starred-folders": "已加星號的資料夾",
@@ -10126,6 +10175,10 @@
       "standard": "標準",
       "standard_desc": "弧形儀表，臨界值色彩，含迷你線圖"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "儀表",
       "circular": "圓形儀表"
@@ -10938,10 +10991,13 @@
         "label": "線性臨界值",
         "warning": {
           "nan": "線性臨界值必須為數字",
-          "zero": "線性臨界值不能為零"
+          "positive": ""
         }
       },
       "log-base": "日誌基礎"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15701,6 +15757,7 @@
       "webhook-last-event": "上次事件：",
       "webhook-url": "檢視 Webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "選取一個儲存庫，將此資源儲存在版本控制中，並從該處進行同步，或留空以將其保留在 Grafana 中。建立資源後，無法變更此項。",
       "label": "儲存庫",
@@ -17234,11 +17291,17 @@
         "label-none": "無"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "彩色模式"
     },
     "name-graph-mode": "圖表模式",
+    "name-layout": "",
     "name-show-percent-change": "顯示百分比變化",
+    "name-size": "",
     "name-text-alignment": "文字對齊",
     "name-text-mode": "文字模式",
     "name-wide-layout": "寬版面",
@@ -17272,6 +17335,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "統計資料",
@@ -17533,6 +17601,13 @@
     "placeholder-frozen-columns": "無",
     "placeholder-max-height": "",
     "placeholder-page-size": "自動",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",

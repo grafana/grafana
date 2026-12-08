@@ -2,16 +2,10 @@ module github.com/grafana/grafana/pkg/legacyapi
 
 go 1.27.4
 
-replace (
-	github.com/grafana/grafana/apps/dashboard => ../../apps/dashboard
-	github.com/grafana/grafana/pkg/apimachinery => ../apimachinery
-	github.com/grafana/grafana/pkg/infra/slugify => ../infra/slugify
-)
-
 require (
-	github.com/grafana/grafana/apps/dashboard v0.0.0
-	github.com/grafana/grafana/pkg/apimachinery v0.0.0
-	github.com/grafana/grafana/pkg/infra/slugify v0.0.0
+	github.com/grafana/grafana/apps/dashboard v0.0.0-20261203213209-25074e43ccdb
+	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261203213209-25074e43ccdb
+	github.com/grafana/grafana/pkg/infra/slugify v0.0.0-20261203213209-25074e43ccdb
 	github.com/stretchr/testify v1.12.1
 	k8s.io/apimachinery v0.37.3
 )
@@ -58,8 +52,8 @@ require (
 	github.com/grafana/authlib v0.0.0-20261123164828-55facb65d32c // indirect
 	github.com/grafana/authlib/types v0.0.0-20261123164828-55facb65d32c // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
-	github.com/grafana/grafana-app-sdk v0.63.8 // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.63.8 // indirect
+	github.com/grafana/grafana-app-sdk v0.64.2 // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.64.2 // indirect
 	github.com/grafana/grafana-plugin-sdk-go v0.303.1 // indirect
 	github.com/grafana/otel-profiling-go v0.7.0 // indirect
 	github.com/grafana/pyroscope-go/godeltaprof v0.1.12 // indirect

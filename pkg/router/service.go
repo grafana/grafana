@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -44,7 +45,7 @@ type Service struct {
 	upstream embeddedUpstream
 
 	// loaderLifecycle is the routes loader's own background lifecycle (such as
-	// cloudLoader's poll loops), which this service starts, stops and watches.
+	// sources loader's poll loops), which this service starts, stops and watches.
 	// Both are nil for a loader without one; a nil watcher's channel never fires.
 	loaderLifecycle services.Service
 	loaderFailures  *services.FailureWatcher
@@ -64,7 +65,7 @@ const (
 // ProvideService attaches. The loader depends on storage, and in-process
 // storage reads the router's published manifests (as a ManifestDiscovery), so
 // building the router first keeps the dependency graph acyclic.
-func ProvideGrafanaRouter(cfg *setting.Cfg) (*GrafanaRouter, error) {
+func ProvideGrafanaRouter(cfg *setting.Cfg, admission Admission) (*GrafanaRouter, error) {
 	var auth authn.TokenAuthenticator
 	if standaloneRouter(cfg) {
 		var err error
@@ -74,7 +75,9 @@ func ProvideGrafanaRouter(cfg *setting.Cfg) (*GrafanaRouter, error) {
 		}
 	}
 	r := NewGrafanaRouter(nil, auth)
+	r.admission = admission
 	r.statusOpenToAdmin = cfg.SectionWithEnvOverrides(routerSection).Key(statusOpenKey).MustBool(cfg.Env == setting.Dev)
+	r.podName = podName()
 	r.builtinManifests = manifestsByGroup(resource.AppManifests())
 	internalGroups, err := util.SplitStringWithError(cfg.SectionWithEnvOverrides(routerSection).Key("internal_groups").MustString(""))
 	if err != nil {
@@ -95,6 +98,9 @@ func ProvideService(cfg *setting.Cfg, features featuremgmt.FeatureToggles, loade
 		return nil, fmt.Errorf("routes loader is required")
 	}
 	router.loader = loader
+	if source, ok := loader.(customAPIsSource); ok {
+		router.SetCustomAPIs(source.CustomAPIs(), CustomAPILimits{})
+	}
 
 	s := newService(router, reg)
 	s.standalone = standaloneRouter(cfg)
@@ -140,7 +146,7 @@ func (s *Service) RegisterTargetRoutes(httpRouter *mux.Router, ready ReadyNotifi
 		s.router.unregisteredGroupHandler = loader.UnregisteredGroupHandler()
 	}
 
-	for _, path := range []string{apisPrefix, openapiV3Prefix} {
+	for _, path := range []string{APIsPrefix, OpenAPIV3Prefix} {
 		handler := s.instrumented(s.router.handlerFor(path))
 		httpRouter.Handle(path, handler)
 		httpRouter.PathPrefix(path + "/").Handler(handler)
@@ -265,4 +271,14 @@ func (s *Service) reportReady(ctx context.Context) {
 		return
 	}
 	s.ready.SetReady()
+}
+
+// podName is the pod's name: POD_NAME, set from the downward API, or else the
+// hostname, which Kubernetes sets to the pod's name.
+func podName() string {
+	if name := os.Getenv("POD_NAME"); name != "" {
+		return name
+	}
+	name, _ := os.Hostname()
+	return name
 }

@@ -193,6 +193,9 @@ type SearchOrgUsersQuery struct {
 	DontEnforceAccessControl bool
 	// Flag used to exclude hidden users from the result
 	ExcludeHiddenUsers bool
+	// HiddenUsers overrides the configured hidden logins when non-nil, for callers
+	// that resolve them per tenant.
+	HiddenUsers map[string]struct{}
 
 	User identity.Requester
 }
