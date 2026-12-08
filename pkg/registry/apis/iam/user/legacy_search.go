@@ -44,9 +44,9 @@ type legacySearchClient struct {
 	orgService OrgUserSearcher
 	tracer     trace.Tracer
 	cfg        *setting.Cfg
-	hidden     HiddenUsersFunc
 	// namespaceScoped takes the org from the request namespace; the route authorizes access.
 	namespaceScoped bool
+	hidden          HiddenUsersFunc
 }
 
 // NewUserLegacySearchClient builds the SQL-backed search. hidden resolves the hidden

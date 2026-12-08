@@ -188,6 +188,40 @@ func TestUserSortParamsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestNamespaceScopedLegacySearchClient(t *testing.T) {
+	// An access-policy caller: it has no legacy org and no org permissions.
+	caller := &user.SignedInUser{OrgID: 0, Login: "policy"}
+
+	t.Run("uses the namespace org and skips the caller's access control", func(t *testing.T) {
+		service := orgtest.NewMockService(t)
+		client := NewNamespaceScopedLegacySearchClient(service, tracing.InitializeTracerForTest(), nil)
+		service.On("SearchOrgUsers", mock.Anything, mock.MatchedBy(func(q *org.SearchOrgUsersQuery) bool {
+			return q.OrgID == 3 && q.DontEnforceAccessControl
+		})).Return(&org.SearchOrgUsersQueryResult{}, nil).Once()
+
+		_, err := client.Search(identity.WithRequester(t.Context(), caller), SearchQuery{Namespace: "org-3"})
+		require.NoError(t, err)
+	})
+
+	t.Run("rejects a namespace without an org", func(t *testing.T) {
+		client := NewNamespaceScopedLegacySearchClient(orgtest.NewMockService(t), tracing.InitializeTracerForTest(), nil)
+
+		_, err := client.Search(identity.WithRequester(t.Context(), caller), SearchQuery{Namespace: "*"})
+		require.Error(t, err)
+	})
+
+	t.Run("the caller-scoped client still uses the caller's org and access control", func(t *testing.T) {
+		service := orgtest.NewMockService(t)
+		client := NewUserLegacySearchClient(service, tracing.InitializeTracerForTest(), nil, nil)
+		service.On("SearchOrgUsers", mock.Anything, mock.MatchedBy(func(q *org.SearchOrgUsersQuery) bool {
+			return q.OrgID == 7 && !q.DontEnforceAccessControl
+		})).Return(&org.SearchOrgUsersQueryResult{}, nil).Once()
+
+		_, err := client.Search(identity.WithRequester(t.Context(), &user.SignedInUser{OrgID: 7}), SearchQuery{Namespace: "org-3"})
+		require.NoError(t, err)
+	})
+}
+
 func TestUserLegacySearchClient_HiddenUsersResolver(t *testing.T) {
 	resolved := map[string]struct{}{"hidden": {}}
 
@@ -222,39 +256,5 @@ func TestUserLegacySearchClient_HiddenUsersResolver(t *testing.T) {
 
 		_, err := client.Search(identity.WithRequester(t.Context(), &user.SignedInUser{Login: "viewer"}), SearchQuery{})
 		require.ErrorIs(t, err, wantErr)
-	})
-}
-
-func TestNamespaceScopedLegacySearchClient(t *testing.T) {
-	// An access-policy caller: it has no legacy org and no org permissions.
-	caller := &user.SignedInUser{OrgID: 0, Login: "policy"}
-
-	t.Run("uses the namespace org and skips the caller's access control", func(t *testing.T) {
-		service := orgtest.NewMockService(t)
-		client := NewNamespaceScopedLegacySearchClient(service, tracing.InitializeTracerForTest(), nil)
-		service.On("SearchOrgUsers", mock.Anything, mock.MatchedBy(func(q *org.SearchOrgUsersQuery) bool {
-			return q.OrgID == 3 && q.DontEnforceAccessControl
-		})).Return(&org.SearchOrgUsersQueryResult{}, nil).Once()
-
-		_, err := client.Search(identity.WithRequester(t.Context(), caller), SearchQuery{Namespace: "org-3"})
-		require.NoError(t, err)
-	})
-
-	t.Run("rejects a namespace without an org", func(t *testing.T) {
-		client := NewNamespaceScopedLegacySearchClient(orgtest.NewMockService(t), tracing.InitializeTracerForTest(), nil)
-
-		_, err := client.Search(identity.WithRequester(t.Context(), caller), SearchQuery{Namespace: "*"})
-		require.Error(t, err)
-	})
-
-	t.Run("the caller-scoped client still uses the caller's org and access control", func(t *testing.T) {
-		service := orgtest.NewMockService(t)
-		client := NewUserLegacySearchClient(service, tracing.InitializeTracerForTest(), nil, nil)
-		service.On("SearchOrgUsers", mock.Anything, mock.MatchedBy(func(q *org.SearchOrgUsersQuery) bool {
-			return q.OrgID == 7 && !q.DontEnforceAccessControl
-		})).Return(&org.SearchOrgUsersQueryResult{}, nil).Once()
-
-		_, err := client.Search(identity.WithRequester(t.Context(), &user.SignedInUser{OrgID: 7}), SearchQuery{Namespace: "org-3"})
-		require.NoError(t, err)
 	})
 }
