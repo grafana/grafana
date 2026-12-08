@@ -41,6 +41,19 @@ SavedViewVariable: {
 	// value is omitted for ad hoc variables, which use filters instead.
 	value?: string | [...string]
 	filters?: [...SavedViewFilter]
+	// originFilters records edits to the dashboard's own default filters and group-bys, which live
+	// apart from filters. Only entries that differ from the dashboard default are stored.
+	originFilters?: [...SavedViewOriginFilter]
+}
+
+SavedViewOriginFilter: {
+	key:      string
+	operator: string
+	value:    string
+	// values holds the selection for multi-value operators.
+	values?: [...string]
+	// dismissed marks a default group-by the viewer removed.
+	dismissed?: bool
 }
 
 SavedViewFilter: {

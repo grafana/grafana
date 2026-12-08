@@ -7,6 +7,9 @@ export interface SavedViewVariable {
 	// value is omitted for ad hoc variables, which use filters instead.
 	value?: string | string[];
 	filters?: SavedViewFilter[];
+	// originFilters records edits to the dashboard's own default filters and group-bys, which live
+	// apart from filters. Only entries that differ from the dashboard default are stored.
+	originFilters?: SavedViewOriginFilter[];
 }
 
 export const defaultSavedViewVariable = (): SavedViewVariable => ({
@@ -26,6 +29,22 @@ export interface SavedViewFilter {
 }
 
 export const defaultSavedViewFilter = (): SavedViewFilter => ({
+	key: "",
+	operator: "",
+	value: "",
+});
+
+export interface SavedViewOriginFilter {
+	key: string;
+	operator: string;
+	value: string;
+	// values holds the selection for multi-value operators.
+	values?: string[];
+	// dismissed marks a default group-by the viewer removed.
+	dismissed?: boolean;
+}
+
+export const defaultSavedViewOriginFilter = (): SavedViewOriginFilter => ({
 	key: "",
 	operator: "",
 	value: "",

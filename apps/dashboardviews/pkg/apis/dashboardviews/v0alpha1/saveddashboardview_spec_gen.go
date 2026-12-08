@@ -15,6 +15,9 @@ type SavedDashboardViewSavedViewVariable struct {
 	// value is omitted for ad hoc variables, which use filters instead.
 	Value   *SavedDashboardViewStringOrArrayOfString `json:"value,omitempty"`
 	Filters []SavedDashboardViewSavedViewFilter      `json:"filters,omitempty"`
+	// originFilters records edits to the dashboard's own default filters and group-bys, which live
+	// apart from filters. Only entries that differ from the dashboard default are stored.
+	OriginFilters []SavedDashboardViewSavedViewOriginFilter `json:"originFilters,omitempty"`
 }
 
 // NewSavedDashboardViewSavedViewVariable creates a new SavedDashboardViewSavedViewVariable object.
@@ -47,6 +50,27 @@ func NewSavedDashboardViewSavedViewFilter() *SavedDashboardViewSavedViewFilter {
 // OpenAPIModelName returns the OpenAPI model name for SavedDashboardViewSavedViewFilter.
 func (SavedDashboardViewSavedViewFilter) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.dashboardviews.pkg.apis.dashboardviews.v0alpha1.SavedDashboardViewSavedViewFilter"
+}
+
+// +k8s:openapi-gen=true
+type SavedDashboardViewSavedViewOriginFilter struct {
+	Key      string `json:"key"`
+	Operator string `json:"operator"`
+	Value    string `json:"value"`
+	// values holds the selection for multi-value operators.
+	Values []string `json:"values,omitempty"`
+	// dismissed marks a default group-by the viewer removed.
+	Dismissed *bool `json:"dismissed,omitempty"`
+}
+
+// NewSavedDashboardViewSavedViewOriginFilter creates a new SavedDashboardViewSavedViewOriginFilter object.
+func NewSavedDashboardViewSavedViewOriginFilter() *SavedDashboardViewSavedViewOriginFilter {
+	return &SavedDashboardViewSavedViewOriginFilter{}
+}
+
+// OpenAPIModelName returns the OpenAPI model name for SavedDashboardViewSavedViewOriginFilter.
+func (SavedDashboardViewSavedViewOriginFilter) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.dashboardviews.pkg.apis.dashboardviews.v0alpha1.SavedDashboardViewSavedViewOriginFilter"
 }
 
 // +k8s:openapi-gen=true
