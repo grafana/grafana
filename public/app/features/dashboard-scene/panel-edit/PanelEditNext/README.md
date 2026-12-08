@@ -174,7 +174,7 @@ Saved queries (Add saved query and Replace), queries a plugin adds through `onAd
 
 Expressions don't count. On a panel without its own datasource, the panel's one is what the runner falls back to: the datasource of the first query that isn't an expression and doesn't have a `null` ref, or the default when that query has none. Orphans run on it too, so that's the datasource they get when the panel goes Mixed. Only orphans get stamped: a query that names its datasource in any form, with or without a uid, keeps its ref. Queries and the panel datasource go out in a single `setState`, so the subscription reloads the datasource once.
 
-This only runs when `addQuery` gets a query that names a datasource, when `updateSelectedQuery` changes a query's datasource, or on `replaceQuery`. Typing, blank queries and expressions leave the panel datasource alone. The panel datasource's `getDefaultQuery()` only goes into new blank queries, a query that comes with its own datasource is added as it is.
+This only runs when `addQuery` gets a query that names a datasource, when `updateSelectedQuery` changes a query's datasource, or on `replaceQuery`. Typing, blank queries and expressions leave the panel datasource alone. The loaded datasource's `getDefaultQuery()` goes into new blank queries and into queries for that same datasource, a query for any other datasource is added as it is.
 
 Replacing a query with several saved queries goes through `replaceQuery`. The first one takes the replaced query's place and refId, the rest go right after it with new refIds and the same defaults `addQuery` would give them. The whole list is built before anything is written, so the runner gets a single update and the panel datasource never passes through one in between.
 

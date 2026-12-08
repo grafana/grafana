@@ -863,7 +863,10 @@ describe('PanelDataPaneNext', () => {
       mockQueryRunnerState.queries = [{ refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } }];
       dataPane.setState({
         dsSettings: promDsSettings,
-        datasource: { getDefaultQuery: () => ({ expr: '', range: true, instant: false }) } as unknown as DataSourceApi,
+        datasource: {
+          uid: 'prom-1',
+          getDefaultQuery: () => ({ expr: '', range: true, instant: false }),
+        } as unknown as DataSourceApi,
       });
       const savedQuery = {
         refId: 'A',
@@ -905,12 +908,15 @@ describe('PanelDataPaneNext', () => {
       });
     });
 
-    it('adds a saved query on the panel data source as saved, without the panel defaults', () => {
+    it('merges the panel data source defaults under a query for the panel data source', () => {
       mockQueryRunnerState.datasource = { type: 'prometheus', uid: 'prom-1' };
       mockQueryRunnerState.queries = [{ refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } }];
       dataPane.setState({
         dsSettings: promDsSettings,
-        datasource: { getDefaultQuery: () => ({ expr: '', range: true, instant: false }) } as unknown as DataSourceApi,
+        datasource: {
+          uid: 'prom-1',
+          getDefaultQuery: () => ({ expr: '', range: true, instant: false }),
+        } as unknown as DataSourceApi,
       });
       const savedQuery = { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'up' };
 
@@ -922,6 +928,8 @@ describe('PanelDataPaneNext', () => {
         hide: false,
         datasource: { type: 'prometheus', uid: 'prom-1' },
         expr: 'up',
+        range: true,
+        instant: false,
       });
     });
 
@@ -930,7 +938,10 @@ describe('PanelDataPaneNext', () => {
       mockQueryRunnerState.queries = [{ refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } }];
       dataPane.setState({
         dsSettings: promDsSettings,
-        datasource: { getDefaultQuery: () => ({ expr: '', range: true, instant: false }) } as unknown as DataSourceApi,
+        datasource: {
+          uid: 'prom-1',
+          getDefaultQuery: () => ({ expr: '', range: true, instant: false }),
+        } as unknown as DataSourceApi,
       });
       const expression = { datasource: { type: '__expr__', uid: '__expr__' }, type: 'math', expression: '$A * 2' };
 
@@ -1045,12 +1056,15 @@ describe('PanelDataPaneNext', () => {
       jest.mocked(mockQueryRunner.setState).mockReset();
     });
 
-    it('ends up Mixed in one update with each saved query on its own data source and kept as saved', () => {
+    it('ends up Mixed in one update with each saved query on its own data source', () => {
       mockQueryRunnerState.datasource = { type: 'prometheus', uid: 'prom-1' };
       mockQueryRunnerState.queries = [{ refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' } }];
       dataPane.setState({
         dsSettings: promDsSettings,
-        datasource: { getDefaultQuery: () => ({ expr: '', range: true, instant: false }) } as unknown as DataSourceApi,
+        datasource: {
+          uid: 'prom-1',
+          getDefaultQuery: () => ({ expr: '', range: true, instant: false }),
+        } as unknown as DataSourceApi,
       });
       const remoteQuery = { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-2' }, expr: 'up' };
       const localQuery = { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'node_load1' };
@@ -1061,7 +1075,14 @@ describe('PanelDataPaneNext', () => {
       expect(mockQueryRunnerState.datasource).toEqual({ type: 'mixed', uid: '-- Mixed --' });
       expect(mockQueryRunnerState.queries).toEqual([
         { refId: 'A', datasource: { type: 'prometheus', uid: 'prom-2' }, expr: 'up' },
-        { refId: 'B', hide: false, datasource: { type: 'prometheus', uid: 'prom-1' }, expr: 'node_load1' },
+        {
+          refId: 'B',
+          hide: false,
+          datasource: { type: 'prometheus', uid: 'prom-1' },
+          expr: 'node_load1',
+          range: true,
+          instant: false,
+        },
       ]);
     });
 

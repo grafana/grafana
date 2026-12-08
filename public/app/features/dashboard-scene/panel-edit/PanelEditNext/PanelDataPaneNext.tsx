@@ -376,7 +376,11 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
 
   private buildNewQuery(query?: Partial<DataQuery>): Partial<DataQuery> {
     const { datasource, dsSettings, defaultDatasourceRef } = this.state;
-    const defaultQuery = query?.datasource ? undefined : datasource?.getDefaultQuery?.(CoreApp.PanelEditor);
+    const callerDatasource = query?.datasource;
+    const defaultQuery =
+      !callerDatasource || callerDatasource.uid === datasource?.uid
+        ? datasource?.getDefaultQuery?.(CoreApp.PanelEditor)
+        : undefined;
 
     // Build new query with defaults.
     const newQuery: Partial<DataQuery> = {
