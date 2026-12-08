@@ -48,7 +48,6 @@ func TestElasticsearchIndexThroughAdapter(t *testing.T) {
 	}, nil)
 	opts := ElasticsearchAdapterOptions{Endpoint: endpoint, Key: indexKey, SchemaRevision: revision, Fields: provider}
 	client := startTestAdapter(t, opts)
-	cleanTestGeneration(t, opts, scope)
 	gr := resource.NewLowerGroupResource(key.Group, key.Resource)
 	builder := resource.StandardDocumentBuilder(resource.NewSearchFieldsRegistry(nil, nil, map[resource.LowerGroupResource]resource.SearchFieldsProvider{gr: provider}))
 	defs, err := resource.SearchableFieldsFromProvider(provider, key.Group, key.Resource)
@@ -88,6 +87,7 @@ func TestElasticsearchIndexThroughAdapter(t *testing.T) {
 	require.Equal(t, codes.FailedPrecondition, status.Code(write(initial)))
 	_, err = client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: scope, RequireNew: true})
 	require.NoError(t, err)
+	cleanTestGeneration(t, opts, scope)
 	_, err = client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: scope})
 	require.NoError(t, err)
 	_, err = client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: scope, RequireNew: true})
@@ -308,6 +308,14 @@ func TestElasticsearchGenerationIndexName(t *testing.T) {
 	ref.Generation += "a"
 	_, err = generationIndexName("default", ref)
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	ref.Generation = strings.Repeat("A", (255-len(prefix)-1)*5/8)
+	name, err = generationIndexName("default", ref)
+	require.NoError(t, err)
+	require.LessOrEqual(t, len(name), 255)
+	ref.Generation += "A"
+	_, err = generationIndexName("default", ref)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
 }
 
 func TestElasticsearchSeparateGenerationsAcrossAdapters(t *testing.T) {
@@ -331,9 +339,9 @@ func TestElasticsearchSeparateGenerationsAcrossAdapters(t *testing.T) {
 
 	ensure := func(scope *enginepb.IndexScope, title string, rv int64) {
 		t.Helper()
-		cleanTestGeneration(t, opts, scope)
 		_, err := writer.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: scope, RequireNew: true})
 		require.NoError(t, err)
+		cleanTestGeneration(t, opts, scope)
 		_, err = writer.WriteDocuments(ctx, &enginepb.WriteDocumentsRequest{IndexScope: scope, Writes: []*enginepb.DocumentWrite{{
 			Key: key, Action: &enginepb.DocumentWrite_Upsert{Upsert: &enginepb.SearchDocument{Title: title, ResourceVersion: rv}},
 		}}})

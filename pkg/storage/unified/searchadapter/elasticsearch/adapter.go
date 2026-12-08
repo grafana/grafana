@@ -141,17 +141,23 @@ func (s *elasticsearchAdapter) indexForScope(scope *enginepb.IndexScope) (indexT
 var indexNamePart = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*$`)
 
 func generationIndexName(namespace string, ref *enginepb.IndexReference) (string, error) {
+	const prefix = "grafana-"
+	const maxIndexNameBytes = 255
+	remaining := maxIndexNameBytes - len(prefix) - len(namespace) - len(ref.Group) - len(ref.Resource) - 3
 	generation := ref.Generation
-	if !indexNamePart.MatchString(generation) {
-		// An encoded generation starts with a dot so it cannot collide with a literal one.
-		generation = "." + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString([]byte(generation)))
-	}
-	// Underscores separate components unambiguously, even when a component contains hyphens.
-	name := "grafana-" + strings.Join([]string{namespace, ref.Group, ref.Resource, generation}, "_")
-	if len(name) > 255 {
+	if len(generation) > remaining {
 		return "", status.Error(codes.InvalidArgument, "Elasticsearch index name exceeds 255 bytes")
 	}
-	return name, nil
+	if !indexNamePart.MatchString(generation) {
+		encoding := base32.StdEncoding.WithPadding(base32.NoPadding)
+		if 1+encoding.EncodedLen(len(generation)) > remaining {
+			return "", status.Error(codes.InvalidArgument, "Elasticsearch index name exceeds 255 bytes")
+		}
+		// An encoded generation starts with a dot so it cannot collide with a literal one.
+		generation = "." + strings.ToLower(encoding.EncodeToString([]byte(generation)))
+	}
+	// Underscores separate components unambiguously, even when a component contains hyphens.
+	return prefix + strings.Join([]string{namespace, ref.Group, ref.Resource, generation}, "_"), nil
 }
 
 func (s *elasticsearchAdapter) SearchCandidates(ctx context.Context, req *enginepb.SearchCandidatesRequest) (*enginepb.SearchCandidatesResponse, error) {
