@@ -519,7 +519,7 @@ describe('Logs', () => {
         displayedFields: ['field'],
         sortOrder: LogsSortOrder.Descending,
       });
-    });  
+    });
 
     it('should call createAndCopyShortLink on permalinkClick - logs', async () => {
       const panelState: Partial<ExplorePanelsState> = {
