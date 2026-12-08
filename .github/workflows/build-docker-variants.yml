@@ -114,7 +114,7 @@ jobs:
   build:
     name: ${{ matrix.variant }}
     needs: plan
-    runs-on: ubuntu-x64-large
+    runs-on: ubuntu-x64
     permissions:
       contents: read
       id-token: write

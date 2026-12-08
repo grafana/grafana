@@ -21,7 +21,7 @@ permissions: {}
 jobs:
   run-diagnostics-e2e:
     name: Download diagnostics e2e (on-prem)
-    runs-on: ubuntu-x64-large
+    runs-on: ubuntu-x64
     timeout-minutes: 20
     permissions:
       contents: read

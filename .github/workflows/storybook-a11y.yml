@@ -36,7 +36,7 @@ jobs:
           self: .github/workflows/storybook-a11y.yml
 
   test-storybook-a11y:
-    runs-on: ubuntu-x64-large
+    runs-on: ubuntu-x64
     permissions:
       contents: read
       id-token: write

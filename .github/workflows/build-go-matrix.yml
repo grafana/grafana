@@ -31,6 +31,7 @@ on:
   push:
     branches:
       - main
+      - 'ci-bench/**'
       - release-*.*.*
 
 concurrency:
@@ -41,8 +42,9 @@ permissions: {}
 
 jobs:
   build-go:
+    # ci-bench: only verify-rpm-stig is measured
     # Run on `grafana/grafana` pushes, or on pull requests, to prevent double-running on mirrors
-    if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.repository == 'grafana/grafana'))
+    if: false
     name: Build Go (${{ matrix.goos }}/${{ matrix.arch }})
     runs-on: ubuntu-x64-large
     permissions:
@@ -122,7 +124,7 @@ jobs:
     # Run on `grafana/grafana` pushes, or on pull requests, to prevent double-running on mirrors
     if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.repository == 'grafana/grafana'))
     name: verify rpm stig (linux/amd64)
-    runs-on: ubuntu-x64-large
+    runs-on: ubuntu-x64
     permissions:
       contents: read
       id-token: write

@@ -9,6 +9,7 @@ on:
       - go.*
     branches:
       - main
+      - 'ci-bench/**'
   pull_request:
     paths:
       - '**/*.go'
@@ -27,7 +28,7 @@ jobs:
   govulncheck:
     # Run on `grafana/grafana` pushes, or on pull requests, to prevent double-running on mirrors
     if: (github.event_name == 'pull_request' || (github.event_name == 'push' && github.repository == 'grafana/grafana'))
-    runs-on: ubuntu-x64-large
+    runs-on: ubuntu-x64
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
