@@ -13927,6 +13927,9 @@
       "open": "Main menu",
       "pin-error": "Failed to update pinned menu items",
       "pinned-list-label": "Pinned items",
+      "resize": "Resize menu",
+      "resize-hint": "Use the left and right arrow keys to resize. Hold Shift for larger steps. Press Home to reset.",
+      "resize-value": "{{width}} pixels wide",
       "section-resize": "Resize navigation",
       "undock": "Undock menu"
     },
