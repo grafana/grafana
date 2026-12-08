@@ -456,7 +456,6 @@ describe('Logs', () => {
   });
 
   describe('for permalinking', () => {
-
     it('should call reportInteraction on permalinkClick', async () => {
       const panelState = { logs: { id: 'not-included' } };
       const rows = [
@@ -519,7 +518,7 @@ describe('Logs', () => {
         visualisationType: 'logs',
         displayedFields: ['field'],
         sortOrder: LogsSortOrder.Descending,
-      });
+      }
     });  
 
     it('should call createAndCopyShortLink on permalinkClick - logs', async () => {
