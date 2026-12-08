@@ -1027,7 +1027,6 @@ func (rc *RepositoryController) process(key string) (repoType string, err error)
 			if err := rc.clearDeleteStatus(ctx, obj); err != nil {
 				logger.Warn("failed to clear repository delete error while waiting for running jobs", "error", err)
 			}
-			rc.queueLag.add(key)
 			rc.queue.AddAfter(key, runningJobsRetryDelay)
 			return repoType, nil
 		}

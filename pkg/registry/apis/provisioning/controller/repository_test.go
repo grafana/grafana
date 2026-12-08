@@ -2410,6 +2410,55 @@ func TestRepositoryController_process_DeleteWaitsForRunningJobs(t *testing.T) {
 	}
 }
 
+func TestRepositoryController_process_RunningJobsWaitIsNotQueueLag(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		now := metav1.Now()
+		repo := &provisioning.Repository{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:              "test-repo",
+				Namespace:         "default",
+				DeletionTimestamp: &now,
+				Finalizers:        []string{repository.RemoveOrphanResourcesFinalizer},
+			},
+			Spec: provisioning.RepositorySpec{Type: provisioning.LocalRepositoryType},
+		}
+
+		mockNamespaceLister := &MockRepositoryNamespaceLister{}
+		mockNamespaceLister.On("Get", repo.Name).Return(repo, nil)
+		mockLister := &MockRepositoryLister{namespaceLister: mockNamespaceLister}
+
+		f := NewMockFinalizerProcessor(t)
+		f.On("process", mock.Anything, mock.Anything).Once().Return(errJobsRunning)
+
+		rc := &RepositoryController{
+			repos:     informer.NewCachedRepositoryGetter(mockLister),
+			finalizer: f,
+			logger:    logging.DefaultLogger,
+			tracer:    tracing.NewNoopTracerService(),
+		}
+		rc.queue = newWorkerQueue(&rc.queueLag, workqueue.DefaultTypedControllerRateLimiter[string](), workqueue.TypedQueueConfig[string]{})
+		t.Cleanup(rc.queue.ShutDown)
+		rc.processFn = rc.process
+
+		rc.queue.Add("default/test-repo")
+		require.True(t, rc.processNextWorkItem(t.Context()))
+		synctest.Wait()
+		require.Zero(t, rc.queue.Len())
+		assert.Zero(t, rc.queueLag.lag(), "the running-jobs wait must not count as queue lag")
+
+		time.Sleep(runningJobsRetryDelay - time.Nanosecond)
+		synctest.Wait()
+		require.Zero(t, rc.queue.Len(), "the delete retry must wait for the configured delay")
+		assert.Zero(t, rc.queueLag.lag(), "the running-jobs wait must not count as queue lag")
+
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+		require.Equal(t, 1, rc.queue.Len())
+		_, ok := rc.queueLag.get("default/test-repo")
+		assert.True(t, ok, "the requeued key must be tracked once it enters the queue")
+	})
+}
+
 // TestRepositoryController_process_DeleteStatusPatchFailure verifies how a
 // failed status write during delete-error handling is surfaced to the
 // workqueue: the patch error is returned so the delete reason is re-attempted
