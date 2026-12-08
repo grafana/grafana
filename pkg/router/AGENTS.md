@@ -247,10 +247,11 @@ Exactly one loader serves:
 3. **Otherwise no groups** (`noRoutesLoader`). The dummy loader that serves static groups is in
    `dummy_test.go`, for tests only.
 
-A sources loader serves nothing until each of its sources has polled once, successfully or not
-(`errFirstPollPending`), so the router doesn't go ready with groups missing from discovery. A
-source's first attempt wakes the router either way, even when it finds nothing. A source records a
-poll only after storing its snapshot, so a `Load` that sees the poll also sees its groups.
+A sources loader waits for each source's first successful poll (`errFirstPollPending`), for up to
+`firstPollGrace` from service startup, so the router doesn't go ready with groups missing from
+discovery. A failed first poll ends the wait for the fallback source alone. A source's first attempt
+wakes the router either way, even when it finds nothing. A source records a poll only after storing
+its snapshot, so a `Load` that sees the poll also sees its groups.
 
 Every polled source is a `PolledSource`: one poll loop, paced by its cooldown, that keeps the last
 backends it found when a poll fails. A sources loader (`NewSourcesLoader`) holds them in one ordered

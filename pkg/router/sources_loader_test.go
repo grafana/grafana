@@ -234,6 +234,16 @@ func TestNewPluginManifestsSource(t *testing.T) {
 	target := source.fetcher.(*pluginManifestsTarget)
 	require.True(t, target.trusted)
 	require.Equal(t, SourceCore, source.source)
+	require.Equal(t, time.Minute, source.cooldown.steady)
+	require.Equal(t, defaultAggregateJitter, source.cooldown.jitter, "a custom interval keeps the poll jitter")
+
+	defaultSource, err := NewPluginManifestsSource(PluginManifestsSourceOptions{
+		Source: SourcePlugins, URL: "http://plugins.invalid/plugins", Client: http.DefaultClient,
+		GRPC: defaultPluginGRPCConfig(),
+	}, PluginDependencies{MetricsRegister: prometheus.NewRegistry()})
+	require.NoError(t, err)
+	require.Equal(t, DefaultPollInterval, defaultSource.cooldown.steady)
+	require.Equal(t, defaultAggregateJitter, defaultSource.cooldown.jitter)
 
 	_, err = NewPluginManifestsSource(PluginManifestsSourceOptions{Source: SourcePlugins, URL: "/relative"}, PluginDependencies{})
 	require.ErrorContains(t, err, "must be absolute")
