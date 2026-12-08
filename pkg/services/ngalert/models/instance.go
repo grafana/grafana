@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"github.com/grafana/grafana-plugin-sdk-go/data"
 )
 
 // LastResult contains the values and condition from the most recent evaluation.
@@ -71,6 +73,15 @@ type AlertInstance struct {
 	LastResult         LastResult    `xorm:"last_result"`
 }
 
+// RecordingSeries is a series a recording rule wrote to its target data source.
+// Labels are the full label set without the metric name.
+type RecordingSeries struct {
+	TargetDatasourceUID string
+	Metric              string
+	Labels              data.Labels
+	LastUpdate          time.Time
+}
+
 type AlertInstanceKey struct {
 	RuleOrgID  int64  `xorm:"rule_org_id"`
 	RuleUID    string `xorm:"rule_uid"`
@@ -108,9 +119,18 @@ func (i InstanceStateType) IsValid() bool {
 
 // ListAlertInstancesQuery is the query list alert Instances.
 type ListAlertInstancesQuery struct {
-	RuleUID   string
+	RuleUID string
+	// RuleUIDs limits the result to these rules, in addition to RuleUID.
+	RuleUIDs  []string
 	RuleOrgID int64 `json:"-"`
 	RuleGroup string
+}
+
+// AlertInstanceQuery selects the alert states of an organization.
+type AlertInstanceQuery struct {
+	OrgID int64
+	// RuleUIDs limits the result to these rules. Empty means every rule in the organization.
+	RuleUIDs []string
 }
 
 // ValidateAlertInstance validates that the alert instance contains an alert rule id,

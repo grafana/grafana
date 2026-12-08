@@ -9,9 +9,11 @@ import { AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types'
 import { validationSrv } from 'app/features/manage-dashboards/services/ValidationSrv';
 
 import { type DashboardScene } from '../scene/DashboardScene';
+import { getAnnotationsWithPredefinedVariableValues } from '../utils/persistUseCrossDashboardVariables';
 
 import { FolderDescription } from './FolderDescription';
 import { type SaveDashboardDrawer } from './SaveDashboardDrawer';
+import { getDraftDashboardExtension } from './enterprise-components/DraftDashboardExtension';
 import { getSaveDashboardErrorInfo } from './saveErrors';
 import {
   type DashboardChangeInfo,
@@ -62,7 +64,7 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
   const { errors, isValid } = formState;
   const formValues = watch();
 
-  const { state, onSaveDashboard } = useSaveDashboard(false);
+  const { state, onSaveDashboard } = useSaveDashboard();
 
   const [contentSent, setContentSent] = useState<{ title?: string; folderUid?: string }>({});
 
@@ -108,7 +110,7 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
     [setValue, trigger]
   );
 
-  const onSave = async (overwrite: boolean) => {
+  const onSave = async (overwrite: boolean, publish = false) => {
     if (isHeld) {
       return;
     }
@@ -128,12 +130,15 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
 
     // Only forward the selection annotation. Spreading full getK8SMetadata() would include
     // name/resourceVersion and turn Save As into an update of the source dashboard.
+    // Like the dashboard's own variables, the copy keeps the global/folder values on screen.
     const useCrossDashboardVariables =
+      getAnnotationsWithPredefinedVariableValues(dashboard)?.[AnnoKeyUseCrossDashboardVariables] ??
       dashboard.state.meta.k8s?.annotations?.[AnnoKeyUseCrossDashboardVariables] ??
       dashboard.serializer.getK8SMetadata()?.annotations?.[AnnoKeyUseCrossDashboardVariables];
 
     const result = await onSaveDashboard(dashboard, {
       overwrite,
+      publish,
       folderUid: data.folder.uid,
       rawDashboardJSON: changedSaveModel,
 
@@ -176,6 +181,10 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
       <SaveButton isValid={isValid} isLoading={state.loading} disabled={isHeld} onSave={onSave} overwrite={overwrite} />
     );
   };
+  const SaveAndPublishButton = getDraftDashboardExtension()?.isEnabled()
+    ? getDraftDashboardExtension()?.SaveAndPublishButton
+    : undefined;
+
   function renderFooter(error?: Error) {
     const formValuesMatchContentSent =
       formValues.title.trim() === contentSent.title?.trim() && formValues.folder.uid === contentSent.folderUid;
@@ -190,6 +199,9 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
         {errorInfo && <SaveDashboardErrorAlert info={errorInfo} />}
         <Stack alignItems="center">
           {saveButton(false)}
+          {SaveAndPublishButton && (
+            <SaveAndPublishButton disabled={!isValid || state.loading || isHeld} onClick={() => onSave(false, true)} />
+          )}
           {cancelButton}
         </Stack>
       </>

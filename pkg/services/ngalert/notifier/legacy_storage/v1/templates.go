@@ -1,12 +1,14 @@
 package v1
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"hash/fnv"
 	"math/big"
 	"regexp"
 	"strings"
+	"text/template/parse"
 	"unsafe"
 
 	"github.com/grafana/alerting/definition"
@@ -76,6 +78,82 @@ func (t *TemplateGroup) Validate() error {
 	}
 	def := notify.PostableAPITemplateToTemplateDefinition(postable)
 	return def.Validate()
+}
+
+// ValidateExternalURLJoin rejects templates that append a path starting with '/' to ExternalURL,
+// which always ends with '/' and would produce a double slash. Only applies to Grafana templates.
+func (t *TemplateGroup) ValidateExternalURLJoin() error {
+	if t.Kind == TemplateKindMimir || !hasExternalURLJoin(t.Content) {
+		return nil
+	}
+	return fmt.Errorf("template %q appends a path starting with '/' to ExternalURL, which already ends with '/' and results in a double slash; remove the leading '/', for example {{ .ExternalURL }}alerting/list", t.Title)
+}
+
+// hasExternalURLJoin reports whether the template prints the root ExternalURL field, as .ExternalURL or
+// $.ExternalURL, directly followed by text starting with '/'. Other fields named ExternalURL, such as
+// labels, are user data and are not matched.
+func hasExternalURLJoin(content string) bool {
+	trees := map[string]*parse.Tree{}
+	// The top-level name must not be defined in the content, or Parse fails on the duplicate.
+	name := "t"
+	for strings.Contains(content, name) {
+		name += "_"
+	}
+	tree := parse.New(name)
+	tree.Mode = parse.SkipFuncCheck
+	if _, err := tree.Parse(content, "", "", trees); err != nil {
+		return false // invalid templates are rejected by the other validations
+	}
+	for _, tr := range trees {
+		if tr.Root != nil && listHasExternalURLJoin(tr.Root, true) {
+			return true
+		}
+	}
+	return false
+}
+
+// listHasExternalURLJoin walks the list. dotIsRoot is false inside range and with bodies, where only $ is the root.
+func listHasExternalURLJoin(list *parse.ListNode, dotIsRoot bool) bool {
+	if list == nil {
+		return false
+	}
+	for i, node := range list.Nodes {
+		switch n := node.(type) {
+		case *parse.ActionNode:
+			if i+1 < len(list.Nodes) && printsRootExternalURL(n.Pipe, dotIsRoot) {
+				if next, ok := list.Nodes[i+1].(*parse.TextNode); ok && bytes.HasPrefix(next.Text, []byte("/")) {
+					return true
+				}
+			}
+		case *parse.IfNode:
+			if listHasExternalURLJoin(n.List, dotIsRoot) || listHasExternalURLJoin(n.ElseList, dotIsRoot) {
+				return true
+			}
+		case *parse.RangeNode:
+			if listHasExternalURLJoin(n.List, false) || listHasExternalURLJoin(n.ElseList, dotIsRoot) {
+				return true
+			}
+		case *parse.WithNode:
+			if listHasExternalURLJoin(n.List, false) || listHasExternalURLJoin(n.ElseList, dotIsRoot) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// printsRootExternalURL reports whether the pipeline is exactly .ExternalURL (when dot is the root) or $.ExternalURL.
+func printsRootExternalURL(pipe *parse.PipeNode, dotIsRoot bool) bool {
+	if pipe == nil || len(pipe.Decl) > 0 || len(pipe.Cmds) != 1 || len(pipe.Cmds[0].Args) != 1 {
+		return false
+	}
+	switch arg := pipe.Cmds[0].Args[0].(type) {
+	case *parse.FieldNode:
+		return dotIsRoot && len(arg.Ident) == 1 && arg.Ident[0] == "ExternalURL"
+	case *parse.VariableNode:
+		return len(arg.Ident) == 2 && arg.Ident[0] == "$" && arg.Ident[1] == "ExternalURL"
+	}
+	return false
 }
 
 // NewTemplateGroup creates a new TemplateGroup with the specified UID, name, content, kind, and provenance.

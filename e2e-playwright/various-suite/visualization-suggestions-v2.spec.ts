@@ -118,8 +118,16 @@ test.describe(
       // New dashboard
       const dashboardPage = await gotoDashboardPage({});
 
-      // Press the empty-state Create new panel button
-      await dashboardPage.getByGrafanaSelector(selectors.components.Sidebar.newPanelButton).click();
+      const newPanel = dashboardPage.getByGrafanaSelector(selectors.components.Sidebar.newPanelButton);
+      const assistantLanding = page.getByRole('heading', {
+        name: 'Build your dashboard with Assistant',
+        exact: true,
+      });
+      await expect(newPanel.or(assistantLanding).first()).toBeVisible();
+      if (!(await newPanel.isVisible())) {
+        await dashboardPage.getByGrafanaSelector(selectors.pages.Dashboard.Sidebar.addButton).click();
+      }
+      await newPanel.click();
       const panelContent = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.content);
       await panelContent.hover();
       await panelContent

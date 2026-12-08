@@ -371,7 +371,7 @@ func BenchmarkServiceMiddlewareRootDiscovery(b *testing.B) {
 	next := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		b.Error("root discovery is the router's")
 	})
-	for _, path := range []string{apisPrefix, openapiV3Prefix} {
+	for _, path := range []string{APIsPrefix, OpenAPIV3Prefix} {
 		b.Run(path, func(b *testing.B) {
 			req := newAuthenticatedRequest(http.MethodGet, path, nil)
 			req.Header.Set("Accept", "application/json")
@@ -408,9 +408,9 @@ func newBenchmarkAggregateBackend(b testing.TB, group string, rt http.RoundTripp
 		b.Fatal(err)
 	}
 	discovery := benchmarkGroupDiscovery(group)
-	backend, err := newDiscoveredAggregateBackend("bench", discoveredGroup{
-		group:     metav1.APIGroup{Name: group, Versions: []metav1.GroupVersionForDiscovery{{GroupVersion: group + "/v1", Version: "v1"}}},
-		discovery: &discovery,
+	backend, err := newDiscoveredAggregateBackend("bench", DiscoveredGroup{
+		Group:     metav1.APIGroup{Name: group, Versions: []metav1.GroupVersionForDiscovery{{GroupVersion: group + "/v1", Version: "v1"}}},
+		Discovery: &discovery,
 	}, base, rt)
 	if err != nil {
 		b.Fatal(err)
@@ -428,32 +428,5 @@ func benchmarkGroupDiscovery(group string) apidiscoveryv2.APIGroupDiscovery {
 				ResponseKind: &metav1.GroupVersionKind{Group: group, Version: "v1", Kind: "Widget"},
 			}},
 		}},
-	}
-}
-
-// BenchmarkSingleTenantForward measures a namespaced request the single-tenant
-// fallback forwards to the requester's stack, which answers from memory.
-func BenchmarkSingleTenantForward(b *testing.B) {
-	st, err := newSingleTenantFallback(singleTenantFallbackOptions{cacheSize: 10, resolveHost: func(context.Context, int64) (singleTenantStack, error) {
-		return singleTenantStack{URL: "https://stack.example.com"}, nil
-	}})
-	if err != nil {
-		b.Fatal(err)
-	}
-	body := bytes.Repeat([]byte("x"), 1<<10)
-	st.transport = testFallbackTransport(func(req *http.Request) (*http.Response, error) {
-		return benchmarkRoundTripper{body: body}.RoundTrip(req)
-	})
-	req := newAuthenticatedRequest(http.MethodGet, "/apis/fallback.grafana.app/v1/namespaces/stacks-1/things", nil)
-	rec := httptest.NewRecorder()
-	st.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		b.Fatalf("got status %d: %s", rec.Code, rec.Body.String())
-	}
-	w := &benchmarkResponseWriter{header: make(http.Header)}
-	b.ReportAllocs()
-	for b.Loop() {
-		clear(w.header)
-		st.ServeHTTP(w, req)
 	}
 }

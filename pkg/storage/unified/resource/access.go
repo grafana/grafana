@@ -94,15 +94,31 @@ func checkServiceTokenPermissions(id claims.AuthInfo, group, resource, verb stri
 
 	// Tokenless callers need the underlying client's local authorization rules.
 	// A verified token with empty permissions must not receive this exemption.
-	if id.GetAccessToken() == "" && len(id.GetTokenPermissions()) == 0 && len(id.GetTokenDelegatedPermissions()) == 0 {
+	if isTokenlessCaller(id) {
 		return nil
 	}
 
+	return missingServicePermissionError(res.ServiceCall, group, resource, verb)
+}
+
+func isTokenlessCaller(id claims.AuthInfo) bool {
+	return id.GetAccessToken() == "" && len(id.GetTokenPermissions()) == 0 && len(id.GetTokenDelegatedPermissions()) == 0
+}
+
+func missingServicePermissionError(serviceCall bool, group, resource, verb string) error {
 	missing := ErrServiceCannotDelegate
-	if res.ServiceCall {
+	if serviceCall {
 		missing = ErrServicePermissionMissing
 	}
 	return fmt.Errorf("%w: %s/%s:%s", missing, group, resource, verb)
+}
+
+func recordServicePermissionFailure(counter *prometheus.CounterVec, group, resource, verb string, serviceCall, exempt bool) {
+	mode := "delegated"
+	if serviceCall {
+		mode = "direct"
+	}
+	counter.WithLabelValues(group, resource, verb, mode, strconv.FormatBool(exempt)).Inc()
 }
 
 func (c authzLimitedClient) checkServicePermission(ctx context.Context, id claims.AuthInfo, group, resource, verb string) error {
@@ -110,12 +126,8 @@ func (c authzLimitedClient) checkServicePermission(ctx context.Context, id claim
 	if err == nil {
 		return nil
 	}
-	mode := "direct"
-	if errors.Is(err, ErrServiceCannotDelegate) {
-		mode = "delegated"
-	}
 	exempt := !c.IsCompatibleWithRBAC(group, resource)
-	c.metrics.servicePermissionFailures.WithLabelValues(group, resource, verb, mode, strconv.FormatBool(exempt)).Inc()
+	recordServicePermissionFailure(c.metrics.servicePermissionFailures, group, resource, verb, !errors.Is(err, ErrServiceCannotDelegate), exempt)
 	if exempt {
 		return nil
 	}
@@ -225,22 +237,25 @@ func (s *searchServer) checkSearchServicePermission(ctx context.Context, id clai
 	if err == nil {
 		return nil
 	}
-	mode := "direct"
-	if errors.Is(err, ErrServiceCannotDelegate) {
-		mode = "delegated"
-	}
 	exempt := false
 	if access, ok := s.access.(interface{ IsCompatibleWithRBAC(string, string) bool }); ok {
 		exempt = !access.IsCompatibleWithRBAC(group, resource)
 	}
-	s.indexMetrics.SearchServicePermissionFailures.WithLabelValues(group, resource, verb, mode, strconv.FormatBool(exempt)).Inc()
+	s.recordSearchServicePermissionFailure(ctx, id, group, resource, verb, err, exempt)
 	if exempt {
 		return nil
+	}
+	return err
+}
+
+func (s *searchServer) recordSearchServicePermissionFailure(ctx context.Context, id claims.AuthInfo, group, resource, verb string, err error, exempt bool) {
+	recordServicePermissionFailure(s.indexMetrics.SearchServicePermissionFailures, group, resource, verb, !errors.Is(err, ErrServiceCannotDelegate), exempt)
+	if exempt {
+		return
 	}
 	s.log.FromContext(ctx).Warn("Search service permission check failed", "error", err,
 		"group", group, "resource", resource, "verb", verb, "subject", id.GetSubject(),
 		"required_permission", fmt.Sprintf("%s/%s:%s", group, resource, verb))
-	return err
 }
 
 // batchSizeBucket keeps the batch size out of the label value, which would

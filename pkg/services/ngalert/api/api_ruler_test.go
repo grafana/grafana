@@ -14,11 +14,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
-	"github.com/stretchr/testify/require"
-
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -31,7 +28,7 @@ import (
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/provisioning"
-	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
+	ngrulesvc "github.com/grafana/grafana/pkg/services/ngalert/rules"
 	"github.com/grafana/grafana/pkg/services/ngalert/tests/fakes"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/services/user/usertest"
@@ -39,6 +36,9 @@ import (
 	"github.com/grafana/grafana/pkg/util"
 	"github.com/grafana/grafana/pkg/util/cmputil"
 	"github.com/grafana/grafana/pkg/web"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRouteDeleteAlertRules(t *testing.T) {
@@ -76,7 +76,7 @@ func TestRouteDeleteAlertRules(t *testing.T) {
 		ruleStore := fakes.NewRuleStore(t)
 		ruleStore.Folders[orgID] = append(ruleStore.Folders[orgID], folder)
 		// add random data
-		ruleStore.PutRule(context.Background(), gen.GenerateManyRef(1, 5)...)
+		ruleStore.PutRule(t.Context(), gen.GenerateManyRef(1, 5)...)
 		return ruleStore
 	}
 
@@ -90,7 +90,7 @@ func TestRouteDeleteAlertRules(t *testing.T) {
 
 				authorizedRulesInFolder := folderGen.With(gen.WithGroupPrefix("authz-")).GenerateManyRef(1, 5)
 
-				ruleStore.PutRule(context.Background(), authorizedRulesInFolder...)
+				ruleStore.PutRule(t.Context(), authorizedRulesInFolder...)
 
 				permissions := createPermissionsForRulesWithoutDS(authorizedRulesInFolder, orgID)
 				requestCtx := createRequestContextWithPerms(orgID, permissions, nil)
@@ -102,7 +102,7 @@ func TestRouteDeleteAlertRules(t *testing.T) {
 			})
 			t.Run("return Forbidden if user is not authorized to access any group in the folder", func(t *testing.T) {
 				ruleStore := initFakeRuleStore(t)
-				ruleStore.PutRule(context.Background(), gen.With(gen.WithNamespace(folder.ToFolderReference())).GenerateManyRef(1, 5)...)
+				ruleStore.PutRule(t.Context(), gen.With(gen.WithNamespace(folder.ToFolderReference())).GenerateManyRef(1, 5)...)
 
 				request := createRequestContextWithPerms(orgID, map[int64]map[string][]string{}, nil)
 
@@ -121,12 +121,12 @@ func TestRouteDeleteAlertRules(t *testing.T) {
 
 				provisionedRulesInFolder := folderGen.With(gen.WithGroupPrefix("provisioned-")).GenerateManyRef(1, 5)
 				for _, rule := range provisionedRulesInFolder {
-					err := provisioningStore.SetProvenance(context.Background(), rule, orgID, models.ProvenanceAPI)
+					err := provisioningStore.SetProvenance(t.Context(), rule, orgID, models.ProvenanceAPI)
 					require.NoError(t, err)
 				}
 
-				ruleStore.PutRule(context.Background(), authorizedRulesInFolder...)
-				ruleStore.PutRule(context.Background(), provisionedRulesInFolder...)
+				ruleStore.PutRule(t.Context(), authorizedRulesInFolder...)
+				ruleStore.PutRule(t.Context(), provisionedRulesInFolder...)
 
 				permissions := createPermissionsForRules(append(authorizedRulesInFolder, provisionedRulesInFolder...), orgID)
 				requestCtx := createRequestContextWithPerms(orgID, permissions, nil)
@@ -143,10 +143,10 @@ func TestRouteDeleteAlertRules(t *testing.T) {
 				folderGen := gen.With(gen.WithNamespace(folder.ToFolderReference()))
 
 				provisionedRulesInFolder := folderGen.With(gen.WithSameGroup()).GenerateManyRef(1, 5)
-				err := provisioningStore.SetProvenance(context.Background(), provisionedRulesInFolder[0], orgID, models.ProvenanceAPI)
+				err := provisioningStore.SetProvenance(t.Context(), provisionedRulesInFolder[0], orgID, models.ProvenanceAPI)
 				require.NoError(t, err)
 
-				ruleStore.PutRule(context.Background(), provisionedRulesInFolder...)
+				ruleStore.PutRule(t.Context(), provisionedRulesInFolder...)
 
 				permissions := createPermissionsForRules(provisionedRulesInFolder, orgID)
 				requestCtx := createRequestContextWithPerms(orgID, permissions, nil)
@@ -172,11 +172,11 @@ func TestRouteDeleteAlertRules(t *testing.T) {
 				authorizedRulesInFolder := folderGen.With(gen.WithSameGroup()).GenerateManyRef(1, 5)
 
 				provisionedRulesInFolder := folderGen.With(gen.WithSameGroup()).GenerateManyRef(1, 5)
-				err := provisioningStore.SetProvenance(context.Background(), provisionedRulesInFolder[0], orgID, models.ProvenanceAPI)
+				err := provisioningStore.SetProvenance(t.Context(), provisionedRulesInFolder[0], orgID, models.ProvenanceAPI)
 				require.NoError(t, err)
 
-				ruleStore.PutRule(context.Background(), authorizedRulesInFolder...)
-				ruleStore.PutRule(context.Background(), provisionedRulesInFolder...)
+				ruleStore.PutRule(t.Context(), authorizedRulesInFolder...)
+				ruleStore.PutRule(t.Context(), provisionedRulesInFolder...)
 
 				permissions := createPermissionsForRules(append(authorizedRulesInFolder, provisionedRulesInFolder...), orgID)
 				requestCtx := createRequestContextWithPerms(orgID, permissions, nil)
@@ -208,7 +208,7 @@ func TestRouteDeleteAlertRules(t *testing.T) {
 				groupGen := gen.With(gen.WithNamespace(folder.ToFolderReference()), gen.WithSameGroup())
 
 				authorizedRulesInGroup := groupGen.GenerateManyRef(1, 5)
-				ruleStore.PutRule(context.Background(), authorizedRulesInGroup...)
+				ruleStore.PutRule(t.Context(), authorizedRulesInGroup...)
 
 				permissions := createPermissionsForRules([]*models.AlertRule{}, orgID)
 				requestCtx := createRequestContextWithPerms(orgID, permissions, nil)
@@ -226,10 +226,10 @@ func TestRouteDeleteAlertRules(t *testing.T) {
 				groupGen := gen.With(gen.WithNamespace(folder.ToFolderReference()), gen.WithSameGroup())
 
 				provisionedRulesInFolder := groupGen.GenerateManyRef(1, 5)
-				err := provisioningStore.SetProvenance(context.Background(), provisionedRulesInFolder[0], orgID, models.ProvenanceAPI)
+				err := provisioningStore.SetProvenance(t.Context(), provisionedRulesInFolder[0], orgID, models.ProvenanceAPI)
 				require.NoError(t, err)
 
-				ruleStore.PutRule(context.Background(), provisionedRulesInFolder...)
+				ruleStore.PutRule(t.Context(), provisionedRulesInFolder...)
 
 				permissions := createPermissionsForRules(provisionedRulesInFolder, orgID)
 				requestCtx := createRequestContextWithPerms(orgID, permissions, nil)
@@ -254,9 +254,9 @@ func TestRouteGetNamespaceRulesConfig(t *testing.T) {
 			ruleStore.Folders[orgID] = append(ruleStore.Folders[orgID], folder)
 			folderGen := gen.With(gen.WithOrgID(orgID), gen.WithNamespace(folder.ToFolderReference()), gen.WithUpdatedBy(new(models.UserUID("test-user"))))
 			queryAccessRules := folderGen.GenerateManyRef(2, 6)
-			ruleStore.PutRule(context.Background(), queryAccessRules...)
+			ruleStore.PutRule(t.Context(), queryAccessRules...)
 			noQueryAccessRules := folderGen.GenerateManyRef(2, 6)
-			ruleStore.PutRule(context.Background(), noQueryAccessRules...)
+			ruleStore.PutRule(t.Context(), noQueryAccessRules...)
 
 			allRules := make([]*models.AlertRule, 0, len(queryAccessRules)+len(noQueryAccessRules))
 			allRules = append(allRules, queryAccessRules...)
@@ -310,7 +310,7 @@ func TestRouteGetNamespaceRulesConfig(t *testing.T) {
 		ruleStore := fakes.NewRuleStore(t)
 		ruleStore.Folders[orgID] = append(ruleStore.Folders[orgID], folder)
 		expectedRules := gen.With(gen.WithOrgID(orgID), gen.WithNamespace(folder.ToFolderReference())).GenerateManyRef(2, 6)
-		ruleStore.PutRule(context.Background(), expectedRules...)
+		ruleStore.PutRule(t.Context(), expectedRules...)
 
 		fakeUserService := usertest.NewUserServiceFake()
 		userUids := make([]string, 0)
@@ -331,7 +331,7 @@ func TestRouteGetNamespaceRulesConfig(t *testing.T) {
 		rule := &models.AlertRule{
 			UID: expectedRules[0].UID,
 		}
-		err := svc.provenanceStore.SetProvenance(context.Background(), rule, orgID, models.ProvenanceAPI)
+		err := svc.provenanceStore.SetProvenance(t.Context(), rule, orgID, models.ProvenanceAPI)
 		require.NoError(t, err)
 
 		perms := createPermissionsForRules(expectedRules, orgID)
@@ -375,7 +375,7 @@ func TestRouteGetNamespaceRulesConfig(t *testing.T) {
 		for range 10 {
 			expectedRules = append(expectedRules, gen.With(gen.WithGroupKey(groupKey), gen.WithUniqueGroupIndex(), gen.WithUpdatedBy(new(models.UserUID(util.GenerateShortUID())))).GenerateManyRef(5, 10)...)
 		}
-		ruleStore.PutRule(context.Background(), expectedRules...)
+		ruleStore.PutRule(t.Context(), expectedRules...)
 
 		perms := createPermissionsForRules(expectedRules, orgID)
 		req := createRequestContextWithPerms(orgID, perms, nil)
@@ -443,7 +443,7 @@ func TestRouteGetRuleByUID(t *testing.T) {
 			gen.WithKeepFiringFor(30*time.Second),
 		).GenerateManyRef(3)
 		require.Len(t, createdRules, 3)
-		ruleStore.PutRule(context.Background(), createdRules...)
+		ruleStore.PutRule(t.Context(), createdRules...)
 
 		perms := createPermissionsForRules(createdRules, orgID)
 		req := createRequestContextWithPerms(orgID, perms, nil)
@@ -571,7 +571,7 @@ func TestRouteGetRuleByUID(t *testing.T) {
 
 		createdRules := gen.With(gen.WithUniqueGroupIndex(), gen.WithUniqueID()).GenerateManyRef(3)
 		require.Len(t, createdRules, 3)
-		ruleStore.PutRule(context.Background(), createdRules...)
+		ruleStore.PutRule(t.Context(), createdRules...)
 
 		perms := createPermissionsForRules(createdRules, orgID)
 		req := createRequestContextWithPerms(orgID, perms, nil)
@@ -609,7 +609,7 @@ func TestRouteGetRuleVersionsByUID(t *testing.T) {
 			}
 		}
 
-		ruleStore.PutRule(context.Background(), rule)
+		ruleStore.PutRule(t.Context(), rule)
 		ruleStore.History[rule.GUID] = append(ruleStore.History[rule.GUID], history...)
 
 		perms := createPermissionsForRules([]*models.AlertRule{rule}, orgID)
@@ -678,7 +678,7 @@ func TestRouteGetRuleVersionsByUID(t *testing.T) {
 		}
 		guid := uuid.NewV4().String()
 		rule := gen.With(gen.WithKey(ruleKey), gen.WithGUID(guid)).GenerateRef()
-		ruleStore.PutRule(context.Background(), rule)
+		ruleStore.PutRule(t.Context(), rule)
 		ruleStore.History[guid] = nil
 
 		perms := createPermissionsForRules([]*models.AlertRule{rule}, orgID)
@@ -702,7 +702,7 @@ func TestRouteGetRuleVersionsByUID(t *testing.T) {
 		}
 		guid := uuid.NewV4().String()
 		rule := gen.With(gen.WithGUID(guid), gen.WithKey(ruleKey), gen.WithNamespaceUID(anotherFolder.UID)).GenerateRef()
-		ruleStore.PutRule(context.Background(), rule)
+		ruleStore.PutRule(t.Context(), rule)
 		historyRules := gen.With(gen.WithGUID(guid), gen.WithKey(ruleKey)).GenerateManyRef(3)
 		history := make([]*models.AlertRuleVersion, len(historyRules))
 		for i, alertRule := range historyRules {
@@ -740,7 +740,7 @@ func TestRouteGetRulesConfig(t *testing.T) {
 
 			group1 := gen.With(gen.WithGroupKey(group1Key), gen.WithUpdatedBy(ruleUpdatedBy)).GenerateManyRef(2, 6)
 			group2 := gen.With(gen.WithGroupKey(group2Key), gen.WithUpdatedBy(ruleUpdatedBy)).GenerateManyRef(2, 6)
-			ruleStore.PutRule(context.Background(), append(group1, group2...)...)
+			ruleStore.PutRule(t.Context(), append(group1, group2...)...)
 
 			t.Run("and do not return group if user does not have access to one of rules", func(t *testing.T) {
 				permissions := createPermissionsForRules(append(group1, group2[1:]...), orgID)
@@ -782,7 +782,7 @@ func TestRouteGetRulesConfig(t *testing.T) {
 			rules = append(rules, gen.With(gen.WithGroupKey(groupKey)).GenerateRef())
 			expected = append(expected, f.UID)
 		}
-		ruleStore.PutRule(context.Background(), rules...)
+		ruleStore.PutRule(t.Context(), rules...)
 
 		req := createRequestContextWithPerms(orgID, createPermissionsForRules(rules, orgID), nil)
 		response := createService(ruleStore, usertest.NewUserServiceFake()).RouteGetRulesConfig(req)
@@ -810,7 +810,7 @@ func TestRouteGetRulesConfig(t *testing.T) {
 		ruleUpdatedBy := new(models.UserUID(util.GenerateShortUID()))
 
 		expectedRules := gen.With(gen.WithGroupKey(groupKey), gen.WithUniqueGroupIndex(), gen.WithUpdatedBy(ruleUpdatedBy)).GenerateManyRef(5, 10)
-		ruleStore.PutRule(context.Background(), expectedRules...)
+		ruleStore.PutRule(t.Context(), expectedRules...)
 
 		perms := createPermissionsForRules(expectedRules, orgID)
 		req := createRequestContextWithPerms(orgID, perms, nil)
@@ -884,7 +884,7 @@ func TestRouteGetRulesConfig(t *testing.T) {
 			IsSignedIn: true,
 			SignedInUser: &user.SignedInUser{
 				OrgID:   orgID,
-				OrgRole: identity.RoleAdmin,
+				OrgRole: authlib.RoleAdmin,
 				Permissions: map[int64]map[string][]string{
 					orgID: {datasources.ActionQuery: {datasources.ScopeAll}},
 				},
@@ -926,7 +926,7 @@ func TestRouteGetRulesGroupConfig(t *testing.T) {
 		ruleUpdatedBy := new(models.UserUID(util.GenerateShortUID()))
 
 		expectedRules := gen.With(gen.WithGroupKey(groupKey), gen.WithUniqueGroupIndex(), gen.WithUpdatedBy(ruleUpdatedBy)).GenerateManyRef(5, 10)
-		ruleStore.PutRule(context.Background(), expectedRules...)
+		ruleStore.PutRule(t.Context(), expectedRules...)
 
 		perms := createPermissionsForRules(expectedRules, orgID)
 		req := createRequestContextWithPerms(orgID, perms, nil)
@@ -967,7 +967,7 @@ func TestRouteGetRulesGroupConfig(t *testing.T) {
 		groupKey.NamespaceUID = folder.UID
 
 		expectedRules := gen.With(gen.WithGroupKey(groupKey), gen.WithUniqueGroupIndex()).GenerateManyRef(5, 10)
-		ruleStore.PutRule(context.Background(), expectedRules...)
+		ruleStore.PutRule(t.Context(), expectedRules...)
 
 		perms := createPermissionsForRules(expectedRules, orgID)
 		req := createRequestContextWithPerms(orgID, perms, nil)
@@ -999,7 +999,7 @@ func TestVerifyProvisionedRulesNotAffected(t *testing.T) {
 			affectedGroups[g] = rules
 		}
 	}
-	ch := &rulestore.GroupDelta{
+	ch := &ngrulesvc.GroupDelta{
 		GroupKey:       group,
 		AffectedGroups: affectedGroups,
 	}
@@ -1015,7 +1015,7 @@ func TestVerifyProvisionedRulesNotAffected(t *testing.T) {
 		provenanceStore := &provisioning.MockProvisioningStore{}
 		provenanceStore.EXPECT().GetProvenances(mock.Anything, orgID, "alertRule").Return(storeResult, nil)
 
-		result := verifyProvisionedRulesNotAffected(context.Background(), provenanceStore, orgID, ch)
+		result := verifyProvisionedRulesNotAffected(t.Context(), provenanceStore, orgID, ch)
 		require.Error(t, result)
 		require.ErrorIs(t, result, errProvisionedResource)
 		assert.Contains(t, result.Error(), allRules[0].GetGroupKey().String())
@@ -1031,7 +1031,7 @@ func TestVerifyProvisionedRulesNotAffected(t *testing.T) {
 		provenanceStore := &provisioning.MockProvisioningStore{}
 		provenanceStore.EXPECT().GetProvenances(mock.Anything, orgID, "alertRule").Return(storeResult, nil)
 
-		result := verifyProvisionedRulesNotAffected(context.Background(), provenanceStore, orgID, ch)
+		result := verifyProvisionedRulesNotAffected(t.Context(), provenanceStore, orgID, ch)
 		require.NoError(t, result)
 	})
 
@@ -1039,18 +1039,18 @@ func TestVerifyProvisionedRulesNotAffected(t *testing.T) {
 		provenanceStore := &provisioning.MockProvisioningStore{}
 		provenanceStore.EXPECT().GetProvenances(mock.Anything, orgID, "alertRule").Return(make(map[string]models.Provenance, len(allRules)), nil)
 
-		result := verifyProvisionedRulesNotAffected(context.Background(), provenanceStore, orgID, ch)
+		result := verifyProvisionedRulesNotAffected(t.Context(), provenanceStore, orgID, ch)
 		require.NoError(t, result)
 	})
 }
 
 func TestValidateQueries(t *testing.T) {
 	gen := models.RuleGen
-	delta := rulestore.GroupDelta{
+	delta := ngrulesvc.GroupDelta{
 		New: []*models.AlertRule{
 			gen.With(gen.WithCondition("New")).GenerateRef(),
 		},
-		Update: []rulestore.RuleDelta{
+		Update: []ngrulesvc.RuleDelta{
 			{
 				Existing: gen.With(gen.WithCondition("New")).GenerateRef(),
 				New:      gen.With(gen.WithCondition("Update_New")).GenerateRef(),
@@ -1075,7 +1075,7 @@ func TestValidateQueries(t *testing.T) {
 
 	t.Run("should not validate deleted rules or updated rules with ignored fields", func(t *testing.T) {
 		validator := &recordingConditionValidator{}
-		err := validateQueries(context.Background(), &delta, validator, nil)
+		err := validateQueries(t.Context(), &delta, validator, nil)
 		require.NoError(t, err)
 		noValidate := []string{"Deleted", "Update_Index_New"}
 		for _, condition := range validator.recorded {
@@ -1094,7 +1094,7 @@ func TestValidateQueries(t *testing.T) {
 				return nil
 			},
 		}
-		err := validateQueries(context.Background(), &delta, validator, nil)
+		err := validateQueries(t.Context(), &delta, validator, nil)
 		require.Error(t, err)
 		require.ErrorIs(t, err, models.ErrAlertRuleFailedValidation)
 	})
@@ -1107,7 +1107,7 @@ func TestValidateQueries(t *testing.T) {
 				return nil
 			},
 		}
-		err := validateQueries(context.Background(), &delta, validator, nil)
+		err := validateQueries(t.Context(), &delta, validator, nil)
 		require.Error(t, err)
 		require.ErrorIs(t, err, models.ErrAlertRuleFailedValidation)
 		require.ErrorContains(t, err, delta.Update[0].New.UID)
@@ -1139,6 +1139,7 @@ func createService(store *fakes.RuleStore, _userService *usertest.FakeUserServic
 		amRefresher:        &fakeAMRefresher{},
 		userService:        userService,
 		conditionValidator: &recordingConditionValidator{},
+		ruleValidator:      provisioning.NoopRuleMutationValidator{},
 	}
 }
 
@@ -1257,13 +1258,13 @@ func TestRouteUpdateNamespaceRules(t *testing.T) {
 			gen.WithIsPaused(false),
 		).GenerateManyRef(3)
 		for _, r := range provisionedRules {
-			err := provisioningStore.SetProvenance(context.Background(), r, orgID, models.ProvenanceAPI)
+			err := provisioningStore.SetProvenance(t.Context(), r, orgID, models.ProvenanceAPI)
 			require.NoError(t, err)
 		}
 
-		ruleStore.PutRule(context.Background(), unpausedRules...)
-		ruleStore.PutRule(context.Background(), provisionedRules...)
-		ruleStore.PutRule(context.Background(), pausedRules...)
+		ruleStore.PutRule(t.Context(), unpausedRules...)
+		ruleStore.PutRule(t.Context(), provisionedRules...)
+		ruleStore.PutRule(t.Context(), pausedRules...)
 
 		allRules := append(append(unpausedRules, provisionedRules...), pausedRules...)
 		permissions := createPermissionsForRules(allRules, orgID)
@@ -1301,13 +1302,13 @@ func TestRouteUpdateNamespaceRules(t *testing.T) {
 			gen.WithIsPaused(false),
 		).GenerateManyRef(2)
 		for _, r := range provisionedRules {
-			err := provisioningStore.SetProvenance(context.Background(), r, orgID, models.ProvenanceAPI)
+			err := provisioningStore.SetProvenance(t.Context(), r, orgID, models.ProvenanceAPI)
 			require.NoError(t, err)
 		}
 
-		ruleStore.PutRule(context.Background(), pausedRules...)
-		ruleStore.PutRule(context.Background(), provisionedRules...)
-		ruleStore.PutRule(context.Background(), unpausedRules...)
+		ruleStore.PutRule(t.Context(), pausedRules...)
+		ruleStore.PutRule(t.Context(), provisionedRules...)
+		ruleStore.PutRule(t.Context(), unpausedRules...)
 
 		allRules := append(append(pausedRules, provisionedRules...), unpausedRules...)
 		permissions := createPermissionsForRules(allRules, orgID)
@@ -1339,8 +1340,8 @@ func TestRouteUpdateNamespaceRules(t *testing.T) {
 		groupA := gen.With(gen.WithSameGroup()).GenerateManyRef(3)
 		groupB := gen.With(gen.WithSameGroup()).GenerateManyRef(2)
 
-		ruleStore.PutRule(context.Background(), groupA...)
-		ruleStore.PutRule(context.Background(), groupB...)
+		ruleStore.PutRule(t.Context(), groupA...)
+		ruleStore.PutRule(t.Context(), groupB...)
 
 		allRules := append(append([]*models.AlertRule{}, groupA...), groupB...)
 		permissions := createPermissionsForRules(allRules, orgID)
@@ -1365,12 +1366,12 @@ func TestRouteUpdateNamespaceRules(t *testing.T) {
 		nonProvisionedGroup := gen.With(gen.WithSameGroup()).GenerateManyRef(3)
 		provisionedGroup := gen.With(gen.WithSameGroup()).GenerateManyRef(2)
 		for _, r := range provisionedGroup {
-			err := provisioningStore.SetProvenance(context.Background(), r, orgID, models.ProvenanceAPI)
+			err := provisioningStore.SetProvenance(t.Context(), r, orgID, models.ProvenanceAPI)
 			require.NoError(t, err)
 		}
 
-		ruleStore.PutRule(context.Background(), nonProvisionedGroup...)
-		ruleStore.PutRule(context.Background(), provisionedGroup...)
+		ruleStore.PutRule(t.Context(), nonProvisionedGroup...)
+		ruleStore.PutRule(t.Context(), provisionedGroup...)
 
 		allRules := append(append([]*models.AlertRule{}, nonProvisionedGroup...), provisionedGroup...)
 		permissions := createPermissionsForRules(allRules, orgID)
@@ -1394,11 +1395,11 @@ func TestRouteUpdateNamespaceRules(t *testing.T) {
 
 		provisionedGroup := gen.With(gen.WithSameGroup()).GenerateManyRef(4)
 		for _, r := range provisionedGroup {
-			err := provisioningStore.SetProvenance(context.Background(), r, orgID, models.ProvenanceAPI)
+			err := provisioningStore.SetProvenance(t.Context(), r, orgID, models.ProvenanceAPI)
 			require.NoError(t, err)
 		}
 
-		ruleStore.PutRule(context.Background(), provisionedGroup...)
+		ruleStore.PutRule(t.Context(), provisionedGroup...)
 
 		permissions := createPermissionsForRules(provisionedGroup, orgID)
 		requestCtx := createRequestContextWithPerms(orgID, permissions, nil)
@@ -1426,12 +1427,12 @@ func TestRouteUpdateNamespaceRules(t *testing.T) {
 		nonProvisionedGroup := gen.With(gen.WithSameGroup(), gen.WithIsPaused(true)).GenerateManyRef(3)
 		provisionedGroup := gen.With(gen.WithSameGroup(), gen.WithIsPaused(false)).GenerateManyRef(2)
 		for _, r := range provisionedGroup {
-			err := provisioningStore.SetProvenance(context.Background(), r, orgID, models.ProvenanceAPI)
+			err := provisioningStore.SetProvenance(t.Context(), r, orgID, models.ProvenanceAPI)
 			require.NoError(t, err)
 		}
 
-		ruleStore.PutRule(context.Background(), nonProvisionedGroup...)
-		ruleStore.PutRule(context.Background(), provisionedGroup...)
+		ruleStore.PutRule(t.Context(), nonProvisionedGroup...)
+		ruleStore.PutRule(t.Context(), provisionedGroup...)
 
 		allRules := append(append([]*models.AlertRule{}, nonProvisionedGroup...), provisionedGroup...)
 		permissions := createPermissionsForRules(allRules, orgID)
@@ -1458,7 +1459,7 @@ func TestRouteUpdateNamespaceRules(t *testing.T) {
 		// Create already unpaused rules
 		rules := gen.With(gen.WithGroupPrefix("paused-"), gen.WithIsPaused(false)).GenerateManyRef(5)
 
-		ruleStore.PutRule(context.Background(), rules...)
+		ruleStore.PutRule(t.Context(), rules...)
 
 		permissions := createPermissionsForRules(rules, orgID)
 		requestCtx := createRequestContextWithPerms(orgID, permissions, nil)
@@ -1521,7 +1522,7 @@ func TestRouteUpdateNamespaceRules(t *testing.T) {
 		provisioningStore := fakes.NewFakeProvisioningStore()
 
 		rules := gen.GenerateManyRef(2)
-		ruleStore.PutRule(context.Background(), rules...)
+		ruleStore.PutRule(t.Context(), rules...)
 
 		permissions := map[int64]map[string][]string{orgID: {}}
 		requestCtx := createRequestContextWithPerms(orgID, permissions, nil)
@@ -1555,7 +1556,7 @@ func TestRouteUpdateNamespaceRules(t *testing.T) {
 			models.RuleGen.WithNamespaceUID(managedFolder.UID),
 		)
 		rules := ruleGen.GenerateManyRef(2)
-		ruleStore.PutRule(context.Background(), rules...)
+		ruleStore.PutRule(t.Context(), rules...)
 
 		permissions := createPermissionsForRules(rules, orgID)
 		requestCtx := createRequestContextWithPerms(orgID, permissions, nil)
@@ -1598,5 +1599,146 @@ func TestRoutePostNameRulesConfig(t *testing.T) {
 
 		require.Equal(t, http.StatusBadRequest, response.Status())
 		require.Contains(t, string(response.Body()), "cannot store rules in folder managed by Git Sync")
+	})
+}
+
+type recordingRuleValidator struct {
+	err      error
+	rules    []*models.AlertRule
+	managers []utils.ManagerProperties
+}
+
+func (v *recordingRuleValidator) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, manager utils.ManagerProperties) error {
+	v.rules = append(v.rules, rules...)
+	v.managers = append(v.managers, manager)
+	return v.err
+}
+
+func TestRulerWritesAreGatedByRuleValidator(t *testing.T) {
+	orgID := rand.Int63()
+	f := randFolder()
+	// Notification settings would need an Alertmanager configuration.
+	gen := models.RuleGen.With(models.RuleGen.WithOrgID(orgID), models.RuleGen.WithNamespaceUID(f.UID), func(r *models.AlertRule) { r.NotificationSettings = nil })
+	rejection := &models.RuleRejection{
+		Message: "1 of 1 alert rules do not meet an alert rule quality policy",
+		Details: []models.RuleRejectionDetail{{
+			FolderUID:     f.UID,
+			Group:         "g",
+			Title:         "t",
+			Policy:        "default",
+			MissingFields: []string{"annotations.summary"},
+		}},
+	}
+
+	setup := func(t *testing.T, existing ...*models.AlertRule) (*RulerSrv, *fakes.RuleStore, *recordingRuleValidator) {
+		ruleStore := fakes.NewRuleStore(t)
+		ruleStore.Folders[orgID] = append(ruleStore.Folders[orgID], f)
+		ruleStore.PutRule(t.Context(), existing...)
+		validator := &recordingRuleValidator{err: rejection}
+		svc := createService(ruleStore, nil)
+		svc.ruleValidator = validator
+		return svc, ruleStore, validator
+	}
+	post := func(svc *RulerSrv, group string, rules ...*models.AlertRule) response.Response {
+		submitted := make([]*models.AlertRuleWithOptionals, 0, len(rules))
+		for _, r := range rules {
+			submitted = append(submitted, &models.AlertRuleWithOptionals{AlertRule: *r, HasPause: true, HasEditorSettings: true})
+		}
+		perms := createPermissionsForRules(rules, orgID)
+		for _, a := range []string{ac.ActionAlertingRuleCreate, ac.ActionAlertingRuleDelete} {
+			perms[orgID][a] = []string{folder.ScopeFoldersProvider.GetResourceScopeUID(f.UID)}
+		}
+		key := models.AlertRuleGroupKey{OrgID: orgID, NamespaceUID: f.UID, RuleGroup: group}
+		return svc.updateAlertRulesInGroup(createRequestContextWithPerms(orgID, perms, nil), key, submitted, false)
+	}
+
+	t.Run("create, update, move and pause with another change are rejected with the structured body", func(t *testing.T) {
+		existing := gen.With(gen.WithGroupName("a"), gen.WithIsPaused(false)).GenerateRef()
+		created := gen.With(gen.WithGroupName("a")).GenerateRef()
+		created.UID = ""
+		updated := existing.Copy()
+		updated.Title = "renamed"
+		moved := existing.Copy()
+		moved.RuleGroup = "b"
+		pausedAndRenamed := existing.Copy()
+		pausedAndRenamed.IsPaused = true
+		pausedAndRenamed.Title = "renamed"
+
+		for name, tc := range map[string]struct {
+			group string
+			rules []*models.AlertRule
+		}{
+			"create":           {group: "a", rules: []*models.AlertRule{existing, created}},
+			"update":           {group: "a", rules: []*models.AlertRule{updated}},
+			"move":             {group: "b", rules: []*models.AlertRule{moved}},
+			"pause and rename": {group: "a", rules: []*models.AlertRule{pausedAndRenamed}},
+		} {
+			t.Run(name, func(t *testing.T) {
+				svc, ruleStore, validator := setup(t, existing.Copy())
+
+				resp := post(svc, tc.group, tc.rules...)
+
+				require.Equal(t, http.StatusBadRequest, resp.Status())
+				var body models.RuleRejection
+				require.NoError(t, json.Unmarshal(resp.Body(), &body))
+				require.Equal(t, rejection.Error(), body.Message)
+				require.Equal(t, rejection.Details, body.Details)
+				require.Len(t, validator.rules, 1)
+				require.Equal(t, []utils.ManagerProperties{{}}, validator.managers)
+				require.Empty(t, ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
+					_, ok := cmd.([]models.UpdateRule)
+					return cmd, ok
+				}))
+			})
+		}
+	})
+
+	t.Run("position-only, pause-only and unchanged rules are not validated", func(t *testing.T) {
+		first := gen.With(gen.WithGroupName("a"), gen.WithGroupIndex(1), gen.WithIsPaused(false)).GenerateRef()
+		second := gen.With(gen.WithGroupName("a"), gen.WithGroupIndex(2), gen.WithIsPaused(false)).GenerateRef()
+		reindexed := second.Copy()
+		reindexed.RuleGroupIndex = 1
+		paused := first.Copy()
+		paused.IsPaused = true
+
+		for name, submitted := range map[string]*models.AlertRule{
+			"position only": reindexed,
+			"pause only":    paused,
+			"no change":     first,
+		} {
+			t.Run(name, func(t *testing.T) {
+				svc, _, validator := setup(t, first.Copy(), second.Copy())
+
+				resp := post(svc, "a", submitted)
+
+				require.Equal(t, http.StatusAccepted, resp.Status())
+				require.Empty(t, validator.rules)
+			})
+		}
+	})
+
+	t.Run("a folder-wide pause is not validated", func(t *testing.T) {
+		existing := gen.With(gen.WithGroupName("a"), gen.WithIsPaused(false)).GenerateRef()
+		svc, _, validator := setup(t, existing.Copy())
+		perms := createPermissionsForRules([]*models.AlertRule{existing}, orgID)
+
+		resp := svc.RouteUpdateNamespaceRules(createRequestContextWithPerms(orgID, perms, nil), apimodels.UpdateNamespaceRulesRequest{IsPaused: new(true)}, f.UID)
+
+		require.Equal(t, http.StatusAccepted, resp.Status())
+		require.Empty(t, validator.rules)
+	})
+
+	t.Run("a folder-wide resume is rejected with the structured body", func(t *testing.T) {
+		existing := gen.With(gen.WithGroupName("a"), gen.WithIsPaused(true)).GenerateRef()
+		svc, _, _ := setup(t, existing.Copy())
+		perms := createPermissionsForRules([]*models.AlertRule{existing}, orgID)
+
+		resp := svc.RouteUpdateNamespaceRules(createRequestContextWithPerms(orgID, perms, nil), apimodels.UpdateNamespaceRulesRequest{IsPaused: new(false)}, f.UID)
+
+		require.Equal(t, http.StatusBadRequest, resp.Status())
+		var body models.RuleRejection
+		require.NoError(t, json.Unmarshal(resp.Body(), &body))
+		require.Equal(t, rejection.Error(), body.Message)
+		require.Equal(t, rejection.Details, body.Details)
 	})
 }

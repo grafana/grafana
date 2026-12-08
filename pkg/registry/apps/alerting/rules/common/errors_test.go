@@ -9,7 +9,38 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
+	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 )
+
+func TestToAPIErrorRuleRejection(t *testing.T) {
+	detail := ngmodels.RuleRejectionDetail{
+		RuleUID:       "uid",
+		FolderUID:     "folder",
+		Title:         "title",
+		Policy:        "team-a",
+		MissingFields: []string{"annotations.summary"},
+	}
+	rejection := &ngmodels.RuleRejection{Message: "1 of 1 alert rules do not meet an alert rule quality policy", Details: []ngmodels.RuleRejectionDetail{detail, detail}}
+
+	err := ToAPIError(schema.GroupResource{Group: "rules.alerting.grafana.app", Resource: "alertrules"}, "my-rule", fmt.Errorf("create failed: %w", rejection))
+
+	var statusErr *apierrors.StatusError
+	require.ErrorAs(t, err, &statusErr)
+	require.Equal(t, int32(400), statusErr.Status().Code)
+	require.Equal(t, "create failed: invalid alert rule: 1 of 1 alert rules do not meet an alert rule quality policy", statusErr.Status().Message)
+	causes := statusErr.Status().Details.Causes
+	require.Len(t, causes, 2)
+	for _, cause := range causes {
+		require.Equal(t, CauseTypeRuleQualityPolicyViolation, cause.Type)
+		require.JSONEq(t, `{
+			"ruleUID": "uid",
+			"folderUID": "folder",
+			"title": "title",
+			"policy": "team-a",
+			"missingFields": ["annotations.summary"]
+		}`, cause.Message)
+	}
+}
 
 func TestToAPIError(t *testing.T) {
 	for _, resource := range []string{"alertrules", "recordingrules"} {
@@ -20,6 +51,7 @@ func TestToAPIError(t *testing.T) {
 				err  error
 				code int32
 			}{
+				{name: "optimistic lock", err: fmt.Errorf("update failed: %w", rulestore.ErrOptimisticLock), code: 409},
 				{name: "validation", err: fmt.Errorf("%w: missing annotations.summary", ngmodels.ErrAlertRuleFailedValidation), code: 400},
 				{name: "quota", err: fmt.Errorf("create failed: %w", ngmodels.ErrQuotaReached), code: 403},
 				{name: "not found", err: fmt.Errorf("update failed: %w", ngmodels.ErrAlertRuleNotFound), code: 404},

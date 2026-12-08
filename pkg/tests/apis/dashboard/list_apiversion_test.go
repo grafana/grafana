@@ -1,7 +1,6 @@
 package dashboards
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -29,7 +28,7 @@ func TestIntegrationListItemAPIVersion(t *testing.T) {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	v1GVR := schema.GroupVersionResource{Group: dashboardV1.GROUP, Version: dashboardV1.VERSION, Resource: "dashboards"}
 	betaGVR := schema.GroupVersionResource{Group: dashboardV1beta1.GROUP, Version: dashboardV1beta1.VERSION, Resource: "dashboards"}
 

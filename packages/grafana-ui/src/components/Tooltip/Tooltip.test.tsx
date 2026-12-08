@@ -1,5 +1,5 @@
 ﻿import { FloatingFocusManager, FloatingPortal, useFloating } from '@floating-ui/react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type MutableRefObject, useState } from 'react';
 
@@ -57,6 +57,30 @@ describe('Tooltip', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
+  it('calls the onFocus and onBlur of its child and still shows the tooltip on focus', async () => {
+    const onFocus = jest.fn();
+    const onBlur = jest.fn();
+    render(
+      <>
+        <Tooltip content="Cooltip content">
+          <button onFocus={onFocus} onBlur={onBlur}>
+            Trigger
+          </button>
+        </Tooltip>
+        <button>Next</button>
+      </>
+    );
+
+    await userEvent.tab();
+    expect(onFocus).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Cooltip content');
+
+    await userEvent.tab();
+    expect(onBlur).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
   it('forwards the function ref', () => {
     const refFn = jest.fn();
 
@@ -91,6 +115,23 @@ describe('Tooltip', () => {
     expect(await screen.findByText('Tooltip content')).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByText('Tooltip content')).not.toBeInTheDocument();
+  });
+
+  it('closes when a scrollable ancestor is scrolled if dismissOnScroll is set', async () => {
+    render(
+      <div style={{ overflow: 'auto' }} data-testid="scroll-container">
+        <Tooltip content="Tooltip content" dismissOnScroll>
+          <span>On the page</span>
+        </Tooltip>
+      </div>
+    );
+
+    await userEvent.hover(screen.getByText('On the page'));
+    expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+    fireEvent.scroll(screen.getByTestId('scroll-container'));
+
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('is always visible when show prop is true', async () => {
