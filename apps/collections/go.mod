@@ -3,7 +3,7 @@ module github.com/grafana/grafana/apps/collections
 go 1.27.4
 
 require (
-	github.com/grafana/grafana-app-sdk v0.64.0
+	github.com/grafana/grafana-app-sdk v0.64.2
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260118065639-60cb766a97d6
 	github.com/stretchr/testify v1.12.1
 	k8s.io/apimachinery v0.37.3
@@ -46,7 +46,7 @@ require (
 	github.com/grafana/authlib v0.0.0-20261123164828-55facb65d32c // indirect
 	github.com/grafana/authlib/types v0.0.0-20261123164828-55facb65d32c // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.64.0 // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.64.2 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/hashicorp/errwrap v1.1.0 // indirect
 	github.com/hashicorp/go-multierror v1.1.1 // indirect

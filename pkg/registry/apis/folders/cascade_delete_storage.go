@@ -12,7 +12,9 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apiserver/pkg/registry/rest"
+	"k8s.io/apiserver/pkg/util/dryrun"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/utils/ptr"
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -195,7 +197,8 @@ func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteVa
 	// The controller's subfolder deletes stay async whatever the flag says, so a cascade already handed
 	// over still finishes after the flag is turned off.
 	if folderAsyncCascadeDeleteEnabled(ctx) || isCascadeSubfolder {
-		return s.deleteAsync(ctx, ns, f, user, isCascadeSubfolder, deleteValidation, options)
+		obj, deleted, err := s.deleteAsync(ctx, ns, f, user, isCascadeSubfolder, deleteValidation, options)
+		return acceptedIfPending(options, obj, deleted, err)
 	}
 	// Whether this delete walks the subtree itself; otherwise only the folder is deleted.
 	walksSubtree := kubernetesFolderCascadeDeleteEnabled(ctx) && forceDeleteFromDeleteOptions(options)
@@ -203,7 +206,8 @@ func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteVa
 	if hasCascadeDeleteFinalizer(f) {
 		if f.DeletionTimestamp != nil {
 			// Already in the controller's hands: the delete only (re)marks the folder terminating.
-			return s.Storage.Delete(ctx, name, deleteValidation, options)
+			obj, deleted, err := s.Storage.Delete(ctx, name, deleteValidation, options)
+			return acceptedIfPending(options, obj, deleted, err)
 		}
 		// The requester is authorized up front, as the walk deletes the contents as the service identity.
 		check := s.checkFolderDeleteAccess
@@ -743,6 +747,15 @@ func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.Names
 		ctx = withCascadeRequesterOnDelete(ctx, cascadeDeleteRequesterOf(user))
 	}
 	return s.Storage.Delete(ctx, f.Name, deleteValidation, options)
+}
+
+// acceptedIfPending makes the handler answer 202 for a folder left terminating: it reads the deprecated
+// OrphanDependents after Delete returns, so set it on the caller's options (not a copy) post-delete.
+func acceptedIfPending(options *metav1.DeleteOptions, obj runtime.Object, deleted bool, err error) (runtime.Object, bool, error) {
+	if err == nil && !deleted && options != nil && !dryrun.IsDryRun(options.DryRun) {
+		options.OrphanDependents = ptr.To(false) //nolint:staticcheck // SA1019: the field the apiserver handler reads to pick 202.
+	}
+	return obj, deleted, err
 }
 
 // checkFolderDeleteAccess denies the request unless the requester may delete the folder. No-op without

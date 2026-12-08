@@ -156,3 +156,11 @@ export function isPluginManagedFolderReadOnly(item?: ManagedResourceItem & { kin
 export function isItemManagedByRepository(item?: ManagedResourceItem): boolean {
   return item?.managedBy === ManagerKind.Repo;
 }
+
+/**
+ * True when a list item is the root folder of a folder repository, which shares the repository's
+ * name. That folder can be neither moved nor deleted.
+ */
+export function isRepositoryRootFolder(item: ManagedResourceItem & { kind: string; uid: string }): boolean {
+  return item.kind === 'folder' && isItemManagedByRepository(item) && item.managerId === item.uid;
+}
