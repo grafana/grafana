@@ -172,6 +172,8 @@ export const ConfirmConversionModal = ({ importPayload, isOpen, onDismiss }: Mod
         targetDatasourceUid: targetDatasourceUID,
         // Imported rules stay editable in the UI.
         disableProvenance: true,
+        // The wizard imports rules as they are, without the rule quality gate.
+        skipRuleValidation: true,
         source: 'wizard',
       }).unwrap();
 

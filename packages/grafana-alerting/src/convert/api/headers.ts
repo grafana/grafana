@@ -26,6 +26,8 @@ export interface ConvertRulesOptions extends ConvertSourceOption {
   versionMessage?: string;
   /** Import the rules as editable in the UI instead of marking them as managed by the convert API. */
   disableProvenance?: boolean;
+  /** Skip the rule quality gate for this import. */
+  skipRuleValidation?: boolean;
 }
 
 /** The folder rule reads and deletes work in. Defaults to the root folder. */
@@ -80,6 +82,10 @@ export function getConvertRulesHeaders(options: ConvertRulesOptions): Record<str
   // Grafana only checks that this header is present, so any value works.
   if (options.disableProvenance) {
     headers['X-Disable-Provenance'] = 'true';
+  }
+  // Grafana only checks that this header is present, so any value works.
+  if (options.skipRuleValidation) {
+    headers['X-Grafana-Skip-Rule-Validation'] = 'true';
   }
 
   return headers;
