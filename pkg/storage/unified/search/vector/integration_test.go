@@ -554,7 +554,7 @@ func TestIntegrationVectorExists(t *testing.T) {
 }
 
 func TestIntegrationVectorCountStoredEmbeddings(t *testing.T) {
-	backend, _, ctx := setupIntegrationTest(t)
+	backend, engine, ctx := setupIntegrationTest(t)
 
 	// Counts are global, and cleanIntegrationState only wipes the
 	// integration-test namespaces, so assert on the delta.
@@ -593,6 +593,60 @@ func TestIntegrationVectorCountStoredEmbeddings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, before, countFor(t, testModel))
 	assert.Equal(t, beforeOther+1, countFor(t, "other-model"))
+
+	collections := make([]Collection, 0, 4)
+	for _, group := range []string{"labels-one.example.com", "labels-two.example.com", "labels-orphan.example.com", "labels-empty.example.com"} {
+		collection, err := backend.EnsureCollection(ctx, group, "widgets", true)
+		require.NoError(t, err)
+		collections = append(collections, collection)
+		key := collection.PartitionKey
+		t.Cleanup(func() {
+			cleanupCtx := context.WithoutCancel(t.Context())
+			_, err := engine.DB().ExecContext(cleanupCtx, `DROP TABLE IF EXISTS `+subtreeName(key))
+			assert.NoError(t, err)
+			_, err = engine.DB().ExecContext(cleanupCtx, `DELETE FROM embedding_collections WHERE partition_key = $1`, key)
+			assert.NoError(t, err)
+		})
+	}
+	for i := 1; i < len(collections); i++ {
+		require.NotEqual(t, collections[0].PartitionKey, collections[i].PartitionKey)
+	}
+	makeRow := func(namespace, key, uid, model string) Vector {
+		return Vector{Namespace: namespace, Resource: key, UID: uid, Title: uid,
+			Content: uid, Embedding: makeEmbedding(0.2, 0.2), Model: model}
+	}
+	require.NoError(t, backend.Upsert(ctx, []Vector{
+		makeRow("integration-test-a", collections[0].PartitionKey, "one", testModel),
+		makeRow("integration-test-b", collections[0].PartitionKey, "two", testModel),
+		makeRow("integration-test-a", collections[0].PartitionKey, "three", "labels-other-model"),
+	}))
+	require.NoError(t, backend.Upsert(ctx, []Vector{makeRow("integration-test-a", collections[1].PartitionKey, "four", testModel)}))
+	require.NoError(t, backend.Upsert(ctx, []Vector{makeRow("integration-test-a", collections[2].PartitionKey, "five", testModel)}))
+	_, err = engine.DB().ExecContext(ctx, `DELETE FROM embedding_collections WHERE partition_key = $1`, collections[2].PartitionKey)
+	require.NoError(t, err)
+	counts, err := backend.CountStoredEmbeddings(ctx)
+	require.NoError(t, err)
+	var got []EmbeddingCount
+	foundLegacy := false
+	for _, count := range counts {
+		for _, collection := range collections {
+			if count.Resource == collection.PartitionKey {
+				got = append(got, count)
+			}
+		}
+		if count.Resource == testResource && count.Model == "other-model" {
+			foundLegacy = true
+			require.Equal(t, "dashboard.grafana.app", count.APIGroup)
+			require.Equal(t, "dashboards", count.APIResource)
+		}
+	}
+	require.True(t, foundLegacy)
+	require.ElementsMatch(t, []EmbeddingCount{
+		{Resource: collections[0].PartitionKey, Model: testModel, Count: 2, APIGroup: collections[0].Group, APIResource: "widgets"},
+		{Resource: collections[0].PartitionKey, Model: "labels-other-model", Count: 1, APIGroup: collections[0].Group, APIResource: "widgets"},
+		{Resource: collections[1].PartitionKey, Model: testModel, Count: 1, APIGroup: collections[1].Group, APIResource: "widgets"},
+		{Resource: collections[2].PartitionKey, Model: testModel, Count: 1},
+	}, got)
 }
 
 // TestIntegrationVectorContentVersion pins the MIN-across-rows contract:
@@ -826,8 +880,7 @@ func TestIntegrationVectorReopenStaleBackfillJobs_CoversCatchAllJob(t *testing.T
 func TestIntegrationVectorReopenStaleBackfillJobs_ClusterLeavesCatchAllComplete(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	const group, resource = "catalog.example.test", "systemschemas"
-	partition, err := InternalPartitionKey(resource)
-	require.NoError(t, err)
+	partition := collectionPartitionKey(group, resource, false, 0)
 	t.Cleanup(func() {
 		ctx := context.WithoutCancel(t.Context())
 		_, err := engine.DB().ExecContext(ctx, `DELETE FROM vector_backfill_jobs WHERE model = $1 AND resource IN ('', $2)`, testModel, partition)
@@ -841,6 +894,10 @@ func TestIntegrationVectorReopenStaleBackfillJobs_ClusterLeavesCatchAllComplete(
 	collection, err := backend.EnsureCollectionWithScope(ctx, group, resource, false, ScopeCluster)
 	require.NoError(t, err)
 	require.Equal(t, partition, collection.PartitionKey)
+	leaf := subtreeName(collection.PartitionKey)
+	ready, err := backend.(*pgvectorBackend).resourcePartitionReady(ctx, leaf, leaf+"_metadata_idx", leaf+"_ts_idx")
+	require.NoError(t, err)
+	require.True(t, ready, "cluster partition has its lexical index")
 
 	version, err := backend.BackfillContentVersion(ctx, testModel, partition)
 	require.NoError(t, err)
@@ -1027,15 +1084,15 @@ func makeEmbedding(a, b float32) []float32 {
 	return e
 }
 
-func TestEnsureResourcePartition_RejectsUnsafeResource(t *testing.T) {
+func TestResourcePartitionRejectsUnsafeKey(t *testing.T) {
 	b := &pgvectorBackend{}
 	for _, res := range []string{"", "Dashboards", "dash-boards", "a.b", "drop;table", "with space"} {
-		require.Error(t, b.EnsureResourcePartition(t.Context(), res),
+		require.Error(t, b.ensureResourcePartition(t.Context(), res, false),
 			"resource %q must be rejected", res)
 	}
 }
 
-func TestIntegrationVectorEnsureResourcePartition(t *testing.T) {
+func TestIntegrationTenantResourcePartitionIndexes(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	pg := backend.(*pgvectorBackend)
 
@@ -1052,7 +1109,7 @@ func TestIntegrationVectorEnsureResourcePartition(t *testing.T) {
 	require.False(t, ready)
 
 	// Create it: partition + metadata index both present.
-	require.NoError(t, backend.EnsureResourcePartition(ctx, res))
+	require.NoError(t, pg.ensureResourcePartition(ctx, res, false))
 	ready, err = pg.resourcePartitionReady(ctx, leaf, idx, "")
 	require.NoError(t, err)
 	assert.True(t, ready, "leaf attached as partition and metadata index present")
@@ -1060,15 +1117,15 @@ func TestIntegrationVectorEnsureResourcePartition(t *testing.T) {
 	// Heals a missing index: drop it, retry must recreate it.
 	_, err = engine.DB().ExecContext(ctx, fmt.Sprintf(`DROP INDEX IF EXISTS %s`, idx))
 	require.NoError(t, err)
-	require.NoError(t, backend.EnsureResourcePartition(ctx, res))
+	require.NoError(t, pg.ensureResourcePartition(ctx, res, false))
 	ready, err = pg.resourcePartitionReady(ctx, leaf, idx, "")
 	require.NoError(t, err)
 	assert.True(t, ready, "missing index recreated on retry")
 
 	// Idempotent: a second call (fast path) is a no-op, no error.
-	require.NoError(t, backend.EnsureResourcePartition(ctx, res))
+	require.NoError(t, pg.ensureResourcePartition(ctx, res, false))
 
-	// Internal partitions never get the ts index.
+	// Tenant internal partitions omit the lexical index.
 	var hasFTS bool
 	require.NoError(t, engine.DB().QueryRowContext(ctx,
 		`SELECT EXISTS (SELECT 1 FROM pg_class WHERE relname = $1 AND relkind = 'i')`,
@@ -1076,7 +1133,7 @@ func TestIntegrationVectorEnsureResourcePartition(t *testing.T) {
 	assert.False(t, hasFTS, "internal partitions must not get a ts index")
 }
 
-func TestIntegrationVectorEnsureResourcePartitionExternal(t *testing.T) {
+func TestIntegrationExternalResourcePartitionIndexes(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	pg := backend.(*pgvectorBackend)
 
@@ -1089,7 +1146,7 @@ func TestIntegrationVectorEnsureResourcePartitionExternal(t *testing.T) {
 	t.Cleanup(drop)
 
 	// External partitions get partition + metadata index + ts index.
-	require.NoError(t, backend.EnsureResourcePartition(ctx, res))
+	require.NoError(t, pg.ensureResourcePartition(ctx, res, true))
 	ready, err := pg.resourcePartitionReady(ctx, leaf, idx, ftsIdx)
 	require.NoError(t, err)
 	assert.True(t, ready, "external partition with metadata and ts indexes")
@@ -1100,23 +1157,26 @@ func TestIntegrationVectorEnsureResourcePartitionExternal(t *testing.T) {
 	ready, err = pg.resourcePartitionReady(ctx, leaf, idx, ftsIdx)
 	require.NoError(t, err)
 	require.False(t, ready, "missing ts index must not report ready")
-	require.NoError(t, backend.EnsureResourcePartition(ctx, res))
+	require.NoError(t, pg.ensureResourcePartition(ctx, res, true))
 	ready, err = pg.resourcePartitionReady(ctx, leaf, idx, ftsIdx)
 	require.NoError(t, err)
 	assert.True(t, ready, "missing ts index recreated on retry")
 }
 
-func TestIntegrationEnsureCollectionRejectsReservedSuffix(t *testing.T) {
-	backend, _, ctx := setupIntegrationTest(t)
-
-	// Internal *_external keys would be misclassified as external.
-	_, err := backend.EnsureCollection(ctx, "reserved.test.grafana.app", "foo_external", false)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "reserved partition key")
-
-	_, err = backend.EnsureCollection(ctx, "reserved.test.grafana.app", "foo-external", false)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "reserved partition key")
+func TestIntegrationEnsureCollectionAllowsInternalExternalSuffix(t *testing.T) {
+	backend, engine, ctx := setupIntegrationTest(t)
+	const group = "reserved.test.grafana.app"
+	for _, resource := range []string{"foo_external", "foo-external"} {
+		collection, err := backend.EnsureCollection(ctx, group, resource, false)
+		require.NoError(t, err)
+		require.NotContains(t, collection.PartitionKey, "_external")
+		key := collection.PartitionKey
+		t.Cleanup(func() {
+			cleanupCtx := context.WithoutCancel(t.Context())
+			_, _ = engine.DB().ExecContext(cleanupCtx, `DROP TABLE IF EXISTS `+subtreeName(key))
+			_, _ = engine.DB().ExecContext(cleanupCtx, `DELETE FROM embedding_collections WHERE partition_key = $1`, key)
+		})
+	}
 }
 
 func TestIntegrationVectorLexicalSearch(t *testing.T) {
@@ -1128,13 +1188,17 @@ func TestIntegrationVectorLexicalSearch(t *testing.T) {
 	coll, err := backend.EnsureCollection(ctx, "lexint.test.grafana.app", "lexint", true)
 	require.NoError(t, err)
 	extRes := coll.PartitionKey
-	require.Equal(t, "lexint_external", extRes)
+	require.Regexp(t, `^v2_lexint_[0-9a-f]{20}_external$`, extRes)
 	leaf := subtreeName(extRes)
-	drop := func() {
-		_, _ = engine.DB().ExecContext(ctx, fmt.Sprintf(`DROP TABLE IF EXISTS %s`, leaf))
-		_, _ = engine.DB().ExecContext(ctx, `DELETE FROM embedding_collections WHERE partition_key = $1`, extRes)
-	}
-	t.Cleanup(drop)
+	t.Cleanup(func() {
+		cleanupCtx := context.WithoutCancel(t.Context())
+		_, err := engine.DB().ExecContext(cleanupCtx, `DROP TABLE IF EXISTS `+leaf)
+		assert.NoError(t, err)
+		_, err = engine.DB().ExecContext(cleanupCtx, `DELETE FROM embedding_collections WHERE partition_key = $1`, extRes)
+		assert.NoError(t, err)
+	})
+	_, err = engine.DB().ExecContext(ctx, `DELETE FROM embeddings WHERE resource = $1 AND namespace = $2`, extRes, ns)
+	require.NoError(t, err)
 
 	row := func(uid, sub, content string, meta string) Vector {
 		return Vector{
@@ -1458,67 +1522,55 @@ func TestIntegrationVectorDeleteRows(t *testing.T) {
 
 func TestIntegrationEnsureCollection(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
+	keys := make([]string, 0, 2)
 	t.Cleanup(func() {
-		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()),
-			`DELETE FROM embedding_collections WHERE group_name = 'prov.example.com'`)
-		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DROP TABLE IF EXISTS embeddings_prov_things_external`)
+		cleanupCtx := context.WithoutCancel(t.Context())
+		for _, key := range keys {
+			_, _ = engine.DB().ExecContext(cleanupCtx, `DROP TABLE IF EXISTS `+subtreeName(key))
+		}
+		_, _ = engine.DB().ExecContext(cleanupCtx, `DELETE FROM embedding_collections WHERE group_name = 'prov.example.com'`)
 	})
 
-	// First call provisions: catalog row + partition + GIN index.
 	c, err := backend.EnsureCollection(ctx, "prov.example.com", "prov-things", true)
 	require.NoError(t, err)
-	require.Equal(t, "prov_things_external", c.PartitionKey)
+	keys = append(keys, c.PartitionKey)
+	require.Regexp(t, `^v2_prov_t_[0-9a-f]{20}_external$`, c.PartitionKey)
 	require.True(t, c.IsExternal)
+	pg := backend.(*pgvectorBackend)
+	ready, err := pg.resourcePartitionReady(ctx, subtreeName(c.PartitionKey), subtreeName(c.PartitionKey)+"_metadata_idx", subtreeName(c.PartitionKey)+"_ts_idx")
+	require.NoError(t, err)
+	require.True(t, ready, "partition leaf and indexes exist")
 
-	var ready bool
-	require.NoError(t, engine.DB().QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM pg_inherits i
-			JOIN pg_class c ON c.oid = i.inhrelid
-			JOIN pg_class p ON p.oid = i.inhparent
-			WHERE p.relname = 'embeddings' AND c.relname = 'embeddings_prov_things_external'
-		) AND EXISTS (
-			SELECT 1 FROM pg_class WHERE relname = 'embeddings_prov_things_external_metadata_idx' AND relkind = 'i'
-		)`).Scan(&ready))
-	require.True(t, ready, "partition leaf + GIN index exist")
-
-	// Idempotent.
 	c2, err := backend.EnsureCollection(ctx, "prov.example.com", "prov-things", true)
 	require.NoError(t, err)
 	require.Equal(t, c, c2)
-
-	// Writes to the new collection work end-to-end.
 	require.NoError(t, backend.Upsert(ctx, []Vector{{
 		Namespace: "ns-prov", Resource: c.PartitionKey, UID: "u1", Title: "T",
 		Content: "c", Embedding: makeEmbedding(0.3, 0.3), Model: testModel,
 	}}))
 
-	// Over-long resource names are rejected before any DB write.
-	_, err = backend.EnsureCollection(ctx, "prov.example.com", strings.Repeat("x", 60), true)
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "too long")
+	long, err := backend.EnsureCollection(ctx, "prov.example.com", strings.Repeat("x", 60), true)
+	require.NoError(t, err)
+	keys = append(keys, long.PartitionKey)
+	require.Len(t, long.PartitionKey, maxPartitionKeyLen)
 
-	// Concurrent provisioning converges on one row.
 	var wg sync.WaitGroup
 	errs := make([]error, 4)
+	collections := make([]Collection, 4)
 	for i := range errs {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			_, errs[i] = backend.EnsureCollection(ctx, "prov.example.com", "prov-race", true)
+			collections[i], errs[i] = backend.EnsureCollection(ctx, "prov.example.com", "prov-race", true)
 		}(i)
 	}
 	wg.Wait()
-	for _, e := range errs {
+	for i, e := range errs {
 		require.NoError(t, e)
+		require.Equal(t, collections[0].PartitionKey, collections[i].PartitionKey)
 	}
-	var n int
-	require.NoError(t, engine.DB().QueryRowContext(ctx,
-		`SELECT count(*) FROM embedding_collections WHERE group_name = 'prov.example.com' AND resource = 'prov-race'`).Scan(&n))
-	require.Equal(t, 1, n)
-	t.Cleanup(func() {
-		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DROP TABLE IF EXISTS embeddings_prov_race_external`)
-	})
+	keys = append(keys, collections[0].PartitionKey)
+	require.Equal(t, 1, rawCount(t, engine, `SELECT count(*) FROM embedding_collections WHERE group_name = 'prov.example.com' AND resource = 'prov-race'`))
 }
 
 // TestIntegrationEnsureCollection_FoundPathEnsuresPartition pins the fix for
@@ -1641,28 +1693,110 @@ func TestIntegrationWithEntityLock(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestIntegrationEnsureCollection_PartitionKeyConflict(t *testing.T) {
+func TestIntegrationEnsureCollectionSeparatesSanitizedAliases(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
+	collections := make([]Collection, 0, 3)
+	for _, pair := range [][2]string{{"one.example.com", "clash-things"}, {"one.example.com", "clash_things"}, {"two.example.com", "clash-things"}} {
+		collection, err := backend.EnsureCollection(ctx, pair[0], pair[1], true)
+		require.NoError(t, err)
+		collections = append(collections, collection)
+		key := collection.PartitionKey
+		t.Cleanup(func() {
+			cleanupCtx := context.WithoutCancel(t.Context())
+			_, _ = engine.DB().ExecContext(cleanupCtx, `DROP TABLE IF EXISTS `+subtreeName(key))
+			_, _ = engine.DB().ExecContext(cleanupCtx, `DELETE FROM embedding_collections WHERE partition_key = $1`, key)
+		})
+	}
+	for i, collection := range collections {
+		for j := 0; j < i; j++ {
+			require.NotEqual(t, collections[j].PartitionKey, collection.PartitionKey)
+		}
+		again, err := backend.EnsureCollection(ctx, collection.Group, collection.Resource, true)
+		require.NoError(t, err)
+		require.Equal(t, collection.PartitionKey, again.PartitionKey)
+		uid := fmt.Sprintf("alias-%d", i)
+		require.NoError(t, backend.Upsert(ctx, []Vector{{Namespace: "ns-alias", Resource: collection.PartitionKey, UID: uid, Title: uid, Content: uid, Embedding: makeEmbedding(0.2, 0.2), Model: testModel}}))
+	}
+	for i, collection := range collections {
+		rows, err := backend.Search(ctx, "ns-alias", testModel, collection.PartitionKey, makeEmbedding(0.2, 0.2), 10)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		require.Equal(t, fmt.Sprintf("alias-%d", i), rows[0].UID)
+	}
+}
+
+func TestIntegrationEnsureCollectionSeparatesInternalGroups(t *testing.T) {
+	backend, engine, ctx := setupIntegrationTest(t)
+	const resource, namespace, uid = "widgets", "ns-internal-isolation", "same-uid"
+	collections := make([]Collection, 0, 2)
+	for _, group := range []string{"internal-one.example.com", "internal-two.example.com"} {
+		collection, err := backend.EnsureCollection(ctx, group, resource, false)
+		require.NoError(t, err)
+		collections = append(collections, collection)
+		key := collection.PartitionKey
+		t.Cleanup(func() {
+			cleanupCtx := context.WithoutCancel(t.Context())
+			_, err := engine.DB().ExecContext(cleanupCtx, `DROP TABLE IF EXISTS `+subtreeName(key))
+			assert.NoError(t, err)
+			_, err = engine.DB().ExecContext(cleanupCtx, `DELETE FROM embedding_collections WHERE partition_key = $1`, key)
+			assert.NoError(t, err)
+		})
+		require.NoError(t, backend.Upsert(ctx, []Vector{{Namespace: namespace, Resource: key, UID: uid, Title: group, Content: group, Embedding: makeEmbedding(0.2, 0.2), Model: testModel}}))
+	}
+	require.NotEqual(t, collections[0].PartitionKey, collections[1].PartitionKey)
+	for _, collection := range collections {
+		rows, err := backend.Search(ctx, namespace, testModel, collection.PartitionKey, makeEmbedding(0.2, 0.2), 10)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		require.Equal(t, uid, rows[0].UID)
+		require.Equal(t, collection.Group, rows[0].Content)
+	}
+}
+
+func TestIntegrationEnsureCollectionAllocatesAroundLegacyAlias(t *testing.T) {
+	backend, engine, ctx := setupIntegrationTest(t)
+	const group, resource, namespace, uid = "occupied.example.com", "widgets", "ns-occupied", "shared-uid"
+	candidate := collectionPartitionKey(group, resource, true, 0)
+	_, err := engine.DB().ExecContext(ctx, `INSERT INTO embedding_collections (group_name, resource, partition_key, is_external) VALUES ($1, $2, $3, true)`, "legacy.example.com", "alias", candidate)
+	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()),
-			`DELETE FROM embedding_collections WHERE partition_key = 'clash_things_external'`)
-		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DROP TABLE IF EXISTS embeddings_clash_things_external`)
+		cleanupCtx := context.WithoutCancel(t.Context())
+		_, err := engine.DB().ExecContext(cleanupCtx, `DROP TABLE IF EXISTS `+subtreeName(candidate))
+		assert.NoError(t, err)
+		_, err = engine.DB().ExecContext(cleanupCtx, `DELETE FROM embedding_collections WHERE partition_key = $1`, candidate)
+		assert.NoError(t, err)
 	})
-
-	_, err := backend.EnsureCollection(ctx, "one.example.com", "clash-things", true)
+	legacy, err := backend.EnsureCollection(ctx, "legacy.example.com", "alias", true)
 	require.NoError(t, err)
+	require.Equal(t, candidate, legacy.PartitionKey)
+	require.NoError(t, backend.Upsert(ctx, []Vector{{Namespace: namespace, Resource: candidate, UID: uid, Title: "legacy", Content: "legacy content", Embedding: makeEmbedding(0.2, 0.2), Model: testModel}}))
+	assertContent := func(key, want string) {
+		t.Helper()
+		rows, err := backend.Search(ctx, namespace, testModel, key, makeEmbedding(0.2, 0.2), 10)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		require.Equal(t, uid, rows[0].UID)
+		require.Equal(t, want, rows[0].Content)
+	}
+	assertContent(candidate, "legacy content")
 
-	// Sanitize collision within a group: clash_things derives the same key.
-	_, err = backend.EnsureCollection(ctx, "one.example.com", "clash_things", true)
-	require.ErrorContains(t, err, `partition key "clash_things_external" is already owned by one.example.com/clash-things`)
-
-	// Cross-group collision on the same resource name.
-	_, err = backend.EnsureCollection(ctx, "two.example.com", "clash-things", true)
-	require.ErrorContains(t, err, `already owned by one.example.com/clash-things`)
-
-	// The owning collection keeps working.
-	_, err = backend.EnsureCollection(ctx, "one.example.com", "clash-things", true)
+	collection, err := backend.EnsureCollection(ctx, group, resource, true)
 	require.NoError(t, err)
+	require.NotEqual(t, candidate, collection.PartitionKey)
+	t.Cleanup(func() {
+		cleanupCtx := context.WithoutCancel(t.Context())
+		_, err := engine.DB().ExecContext(cleanupCtx, `DROP TABLE IF EXISTS `+subtreeName(collection.PartitionKey))
+		assert.NoError(t, err)
+		_, err = engine.DB().ExecContext(cleanupCtx, `DELETE FROM embedding_collections WHERE partition_key = $1`, collection.PartitionKey)
+		assert.NoError(t, err)
+	})
+	require.NoError(t, backend.Upsert(ctx, []Vector{{Namespace: namespace, Resource: collection.PartitionKey, UID: uid, Title: "new", Content: "new content", Embedding: makeEmbedding(0.2, 0.2), Model: testModel}}))
+	assertContent(candidate, "legacy content")
+	assertContent(collection.PartitionKey, "new content")
+	resolved, found, err := backend.ResolveCollection(ctx, "legacy.example.com", "alias")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, legacy, resolved)
 }
 
 // TestIntegrationVectorNullFolder pins that reads tolerate legacy rows whose
