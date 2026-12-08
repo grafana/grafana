@@ -59,6 +59,7 @@ done
 
 	for _, tc := range []struct {
 		name            string
+		version         string
 		edition         string
 		ossTags         string
 		enterpriseTags  string
@@ -66,29 +67,34 @@ done
 		want            string
 	}{
 		{
-			name: "Enterprise selects the newest common stable tag", edition: "enterprise",
+			name: "Enterprise selects the newest common stable tag", version: "14.0.0-pre", edition: "enterprise",
 			ossTags: "v13.4.9 v13.4.11 v13.4.10", enterpriseTags: "v13.4.10 v13.4.12 v13.4.9",
 			want: "v13.4.10",
 		},
 		{
-			name: "Enterprise keeps the release branch while the tag is missing", edition: "enterprise",
+			name: "Enterprise keeps the release branch while the tag is missing", version: "14.0.0-pre", edition: "enterprise",
 			ossTags: "v13.4.0 v13.3.3", enterpriseTags: "v13.3.3 v13.4.0-rc1",
 			want: "release-13.4.0",
 		},
 		{
-			name: "OSS can use its stable tag immediately", edition: "oss",
+			name: "Enterprise uses the release branch during the branch-off", version: "13.4.0-pre", edition: "enterprise",
+			ossTags: "v13.3.3 v13.4.0-rc1", enterpriseTags: "v13.3.3 v13.4.0-rc1",
+			want: "release-13.4.0",
+		},
+		{
+			name: "OSS can use its stable tag immediately", version: "14.0.0-pre", edition: "oss",
 			ossTags: "v13.4.0 v13.4.1-rc1", enterpriseError: true,
 			want: "v13.4.0",
 		},
 		{
-			name: "Enterprise lookup errors fail the resolver", edition: "enterprise",
+			name: "Enterprise lookup errors fail the resolver", version: "14.0.0-pre", edition: "enterprise",
 			ossTags: "v13.4.0", enterpriseError: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			refFile := filepath.Join(dir, "output")
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"version":"14.0.0-pre"}`), 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), fmt.Appendf(nil, `{"version":%q}`, tc.version), 0o600))
 			cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc")
 			cmd.Dir = dir
 			cmd.Stdin = strings.NewReader(resolver)
@@ -164,9 +170,13 @@ func TestPhaseRunner(t *testing.T) {
 			summary := filepath.Join(dir, "summary.md")
 			log := filepath.Join(dir, "phase.log")
 			require.NoError(t, os.WriteFile(summary, nil, 0o600))
-			olderBinaries, scenario, sameBuild := binaries, tc.name, "1"
+			newerBinaries, olderBinaries, scenario, sameBuild := binaries, binaries, tc.name, "1"
 			if tc.distinctBinary {
+				newerBinaries = t.TempDir()
 				olderBinaries, scenario, sameBuild = older, "pass", "0"
+				require.NoError(t, os.MkdirAll(filepath.Join(checkout, "pkg", "tests", "compat", "unifiedstorage"), 0o750))
+				require.NoError(t, os.WriteFile(filepath.Join(newerBinaries, "smoke.test"), binary, 0o750))
+				require.NoError(t, os.WriteFile(filepath.Join(newerBinaries, "unifiedstorage.test"), binary, 0o750))
 			}
 
 			// Match the Bash options GitHub Actions uses for the inline step.
@@ -175,7 +185,7 @@ func TestPhaseRunner(t *testing.T) {
 			cmd.Env = append(os.Environ(),
 				"CHECKOUT="+checkout,
 				"NEWER_CHECKOUT="+checkout,
-				"NEWER_BINARIES="+binaries,
+				"NEWER_BINARIES="+newerBinaries,
 				"OLDER_BINARIES="+olderBinaries,
 				"GRAFANA_COMPAT_ROLE=older",
 				"TEST=TestCompatSetup",
@@ -186,7 +196,14 @@ func TestPhaseRunner(t *testing.T) {
 			)
 			output, runErr := cmd.CombinedOutput()
 			require.Contains(t, string(output), "--- PASS: TestCompatSetup")
-			require.Contains(t, string(output), "same build="+sameBuild)
+			smokeEvents, err := os.ReadFile(filepath.Join(dir, "phase-smoke.json"))
+			require.NoError(t, err)
+			require.Contains(t, string(smokeEvents), "same build="+sameBuild)
+			if tc.distinctBinary {
+				newerOnlyEvents, err := os.ReadFile(filepath.Join(dir, "phase-unifiedstorage.json"))
+				require.NoError(t, err)
+				require.Contains(t, string(newerOnlyEvents), "same build=1")
+			}
 			written, err := os.ReadFile(summary)
 			require.NoError(t, err)
 			if tc.ownership == "" {
