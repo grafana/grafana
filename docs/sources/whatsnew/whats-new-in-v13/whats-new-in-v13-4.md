@@ -18,6 +18,7 @@ posts:
       - whats-new/2026-11-02-keep-more-of-your-dashboard-visible-with-grafana-assistant.md
   - title: Dashboards and visualizations
     items:
+      - whats-new/2026-10-19-more-control-over-how-you-explore-and-display-table-data.md
       - whats-new/2026-10-23-connect-git-sync-repositories-with-an-oauth-app.md
       - whats-new/2026-10-27-new-dashboard-mode-selector.md
       - whats-new/2026-10-27-revamped-query-editor-now-generally-available.md
@@ -25,9 +26,11 @@ posts:
       - whats-new/2026-11-17-create-custom-dashboard-templates.md
       - whats-new/2026-11-18-auto-fit-dashboard-panels-to-their-content.md
       - whats-new/2026-11-25-use-variables-in-numeric-panel-options.md
+      - whats-new/2026-11-26-a-more-streamlined-way-to-access-panel-actions.md
       - whats-new/2026-11-27-undo-and-redo-dashboard-changes-is-now-generally-available.md
       - whats-new/2026-12-01-cross-dashboard-variables-are-now-generally-available.md
       - whats-new/2026-12-03-add-annotation-queries-to-dashboard-rows-and-tabs.md
+      - whats-new/2026-12-07-turn-duplicate-variables-into-cross-dashboard-variables.md
   - title: Administration
     items:
       - whats-new/2026-11-25-reduce-database-polling-with-nats.md
