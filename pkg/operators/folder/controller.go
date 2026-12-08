@@ -105,9 +105,9 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 
 	folders := dynamic.New(restClient)
 	var controllerOptions []cascadedelete.ControllerOption
-	// The in-process controller runs only with async cascade delete, which records every deletion, so
-	// recovery defaults on there. A standalone operator cannot know that and keeps it opt-in.
-	if rt.Cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(in != nil) {
+	// Recovery is on unless explicitly disabled. Against an apiserver that does not serve the resource
+	// the scan fails with an error log each period and nothing else.
+	if rt.Cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(true) {
 		controllerOptions = append(controllerOptions,
 			cascadedelete.WithPendingRecovery(cascadedelete.NewPendingClient(folders)),
 			cascadedelete.WithPendingMetrics(rt.Registerer),

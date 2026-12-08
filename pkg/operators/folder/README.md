@@ -44,6 +44,8 @@ Only the folder being deleted is checked. Folder permissions are inherited and o
 
 The controller authenticates with its own access token and needs access to the folders and the dashboards servers it is pointed at (`folders_server_url` and `dashboards_server_url` in the `[operator]` section): read and list folders, update folder status and remove the finalizer, delete folders, and read, list and delete dashboards. It also needs to search library panels in unified storage and get and delete them on the dashboard server.
 
+Pending-deletion recovery is on by default (`[operator] pending_deletion_recovery = false` turns it off). It needs `folder.grafana.app/pendingfolderdeletions:get`, `list`, `update` and `delete`, and a folders server that serves the resource. A server that does not logs a scan error every five minutes. When the folders server passes the controller's token on to storage, its delegated permissions must include the same verbs.
+
 The cascade integration test in `pkg/tests/apis/folder/cascade_controller_test.go` runs it with `folder.grafana.app/folders:*`, `dashboard.grafana.app/dashboards:*`, `dashboard.grafana.app/librarypanels:get`, and `dashboard.grafana.app/librarypanels:delete`.
 
 ### The stack's legacy database

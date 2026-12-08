@@ -38,21 +38,23 @@ func unusedLegacyDB(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseP
 func TestFolderControllerOwnsNATSSubscriber(t *testing.T) {
 	foldercontroller.WithFactory(t, unusedLegacyDB)
 	for _, tc := range []struct {
-		name               string
-		recovery, resource bool
+		name     string
+		recovery string
+		resource bool
+		scans    bool
 	}{
-		{name: "default off"},
-		{name: "resource alone does not enable recovery", resource: true},
-		{name: "recovery opt in", recovery: true, resource: true},
-		{name: "recovery with unavailable resource", recovery: true},
+		{name: "default on", resource: true, scans: true},
+		{name: "default on with unavailable resource", scans: true},
+		{name: "explicitly off", recovery: "false", resource: true},
+		{name: "explicitly on", recovery: "true", resource: true, scans: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			testFolderControllerOwnsNATSSubscriber(t, tc.recovery, tc.resource)
+			testFolderControllerOwnsNATSSubscriber(t, tc.recovery, tc.resource, tc.scans)
 		})
 	}
 }
 
-func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource bool) {
+func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery string, resource, scans bool) {
 	t.Helper()
 	srv, err := natsserver.NewServer(&natsserver.Options{Host: "127.0.0.1", Port: natsserver.RANDOM_PORT, NoLog: true, NoSigs: true})
 	require.NoError(t, err)
@@ -90,8 +92,8 @@ func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource boo
 	cfg.SectionWithEnvOverrides("unified_storage").Key("grpc_address").SetValue("127.0.0.1:1")
 
 	cfg.PendingDeletionResourceEnabled = resource
-	if recovery {
-		cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").SetValue("true")
+	if recovery != "" {
+		cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").SetValue(recovery)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -111,7 +113,7 @@ func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource boo
 		stats, err := srv.Varz(nil)
 		return health.IsReady() && err == nil && stats.TotalConnections == 1 && stats.Connections == 1 && stats.Subscriptions > 0, err
 	}))
-	if recovery {
+	if scans {
 		select {
 		case request := <-pendingRequests:
 			require.Equal(t, "GET /apis/folder.grafana.app/v1alpha1/pendingfolderdeletions?limit=100", request)
