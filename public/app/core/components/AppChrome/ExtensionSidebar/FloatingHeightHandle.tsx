@@ -82,6 +82,8 @@ interface FloatingHeightHandleProps {
   height: number | undefined;
   onHeightChange: (height: number | undefined) => void;
   onWidthChange: (width: number) => void;
+  /** The plugin whose floating sidebar this resizes, and asks to collapse; the Assistant without one. */
+  pluginId?: string;
 }
 
 /**
@@ -95,6 +97,7 @@ interface FloatingHeightHandleProps {
  * each axis has its own separator. Home or a double-click goes back to the extension's own height.
  */
 export function FloatingHeightHandle({
+  pluginId,
   edge,
   options,
   height,
@@ -191,7 +194,7 @@ export function FloatingHeightHandle({
   // Core offers the collapse only while the extension listens for it, as the drag to the bottom edge does. Read when
   // the gesture starts: the listener comes and goes without a render.
   const collapsibleOptions = (): FloatingExtensionSidebarHeightOptions =>
-    canCollapseFloatingExtensionSidebar() ? options : { minHeight: options.minHeight };
+    canCollapseFloatingExtensionSidebar(pluginId) ? options : { minHeight: options.minHeight };
 
   const maxHeight = () => getMaxHeight(sidebar());
 
@@ -226,7 +229,7 @@ export function FloatingHeightHandle({
     if (!active || active.pointerId !== event.pointerId) {
       return;
     }
-    keepFloatingBottomEdge();
+    keepFloatingBottomEdge(sidebar());
     if (edge === 'corner') {
       active.width = clampWidth(active.startWidth + (active.startX - event.clientX));
       onWidthChange(active.width);
@@ -255,13 +258,13 @@ export function FloatingHeightHandle({
       return;
     }
     // A release with no move before it still resizes from the top edge.
-    keepFloatingBottomEdge();
+    keepFloatingBottomEdge(sidebar());
     if (released === 'collapse') {
       const committed = height;
       settle(from, active.floor, () => {
         // The committed height comes back for the next time the extension expands.
         write(committed);
-        collapseFloatingExtensionSidebar({ method: 'resize', input: 'pointer' });
+        collapseFloatingExtensionSidebar({ method: 'resize', input: 'pointer' }, pluginId);
       });
       return;
     }
@@ -292,13 +295,13 @@ export function FloatingHeightHandle({
       current <= options.minHeight
     ) {
       event.preventDefault();
-      collapseFloatingExtensionSidebar({ method: 'resize', input: 'keyboard' });
+      collapseFloatingExtensionSidebar({ method: 'resize', input: 'keyboard' }, pluginId);
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
       const next = clampHeight(current + (event.key === 'ArrowUp' ? step : -step), options.minHeight, maxHeight());
       // At a bound the step changes nothing, and committing it would replace a height remembered in a taller window.
       if (next !== Math.round(current)) {
-        keepFloatingBottomEdge();
+        keepFloatingBottomEdge(sidebar());
         onHeightChange(next);
         reportResized(edge, 'keyboard', { height: next });
       }

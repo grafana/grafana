@@ -1,22 +1,24 @@
 import { css, cx, keyframes } from '@emotion/css';
 import { css as cssReact, Global } from '@emotion/react';
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { type GrafanaTheme2, PluginExtensionPoints } from '@grafana/data';
 import { usePluginComponents } from '@grafana/runtime';
 import { useTheme2 } from '@grafana/ui';
 
-import { useExtensionSidebarContext } from './ExtensionSidebarProvider';
+import { type ExtensionSidebarSlot, useExtensionSidebarContext } from './ExtensionSidebarProvider';
 import { FLOATING_HEIGHT_VARIABLE, FloatingHeightHandle } from './FloatingHeightHandle';
 import { FloatingWidthHandle } from './FloatingWidthHandle';
 import {
   canCollapseFloatingExtensionSidebar,
   canFloatExtensionSidebar,
+  canChooseExtensionSidebarDockSide,
   canPlaceExtensionSidebar,
   collapseFloatingExtensionSidebar,
   type ExtensionSidebarDockSide,
   type ExtensionSidebarPresentation,
+  getFloatingStorageKey,
   resolveExtensionSidebarPresentation,
   setExtensionSidebarPlacement,
 } from './extensionSidebarLayout';
@@ -24,6 +26,7 @@ import { getComponentMetaFromComponentId } from './extensionSidebarUtils';
 import {
   type EdgeActionPreview,
   FLOATING_DRAG_HANDLE_ATTRIBUTE,
+  FLOATING_OFFSET_LOCAL_STORAGE_KEY,
   FLOATING_SNAP_DURATION_MS,
   useDockedDrag,
   useFloatingDrag,
@@ -35,30 +38,42 @@ type ExtensionSidebarComponentProps = {
   extensionSidebarPresentation?: ExtensionSidebarPresentation;
 };
 
-export function ExtensionSidebar() {
+/** One open sidebar: `slot`'s component, docked on its edge or floating. */
+export function ExtensionSidebar({ slot }: { slot: ExtensionSidebarSlot }) {
   const theme = useTheme2();
   const styles = getStyles(theme);
   const {
-    dockedComponentId,
-    presentation,
-    dockSide,
-    extensionSidebarWidth,
+    extensionSidebarWidth: rightWidth,
+    extensionSidebarLeftWidth,
     extensionSidebarHeight,
-    floatingExtensionSidebarWidth,
-    setFloatingExtensionSidebarWidth,
-    floatingHeightOptions,
-    floatingExtensionSidebarHeight,
-    setFloatingExtensionSidebarHeight,
-    props = {},
+    floatingWidthOf,
+    setFloatingWidthOf,
+    floatingHeightOptionsOf,
+    floatingHeightOf,
+    setFloatingHeightOf,
   } = useExtensionSidebarContext();
+  const { componentId: dockedComponentId, presentation, dockSide, pluginId, props = {} } = slot;
+  // Each plugin floats in a window of its own, with its own width and place.
+  const floatingExtensionSidebarWidth = floatingWidthOf(pluginId);
+  const setFloatingExtensionSidebarWidth = (width: number) => setFloatingWidthOf(pluginId, width);
+  const extensionSidebarWidth = dockSide === 'left' ? extensionSidebarLeftWidth : rightWidth;
   const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null);
   const floating = presentation === 'floating';
+  // Each plugin floats in a window of its own, with its own height too.
+  const floatingHeightOptions = floatingHeightOptionsOf(pluginId);
+  const floatingExtensionSidebarHeight = floatingHeightOf(pluginId);
+  const setFloatingExtensionSidebarHeight = (height: number | undefined) => setFloatingHeightOf(pluginId, height);
   const floatingHeightRoom = useFloatingHeightRoom(
-    floating && floatingExtensionSidebarHeight !== undefined ? wrapper : null
+    floating && floatingExtensionSidebarHeight !== undefined ? wrapper : null,
+    getFloatingStorageKey(FLOATING_OFFSET_LOCAL_STORAGE_KEY, pluginId)
   );
-  const pluginId = dockedComponentId ? getComponentMetaFromComponentId(dockedComponentId)?.pluginId : undefined;
   const canDragToFloat =
     !floating && resolveExtensionSidebarPresentation('floating', canFloatExtensionSidebar(), pluginId) === 'floating';
+  // A plugin with no floating surface still moves between the edges by its header, while placements are on.
+  const canDragToEdge = !floating && canChooseExtensionSidebarDockSide(pluginId) && canPlaceExtensionSidebar();
+  const canDragDocked = canDragToFloat || canDragToEdge;
+  const dockExtensionSidebar = (side: ExtensionSidebarDockSide) => setExtensionSidebarPlacement(side, 'drag', pluginId);
+  const floatExtensionSidebar = () => setExtensionSidebarPlacement('floating', 'drag', pluginId);
   // The drag reaches the left and bottom docks only while their flag is on.
   const floatingPreview = useFloatingDrag(floating ? wrapper : null, {
     dockWidth: extensionSidebarWidth,
@@ -66,11 +81,18 @@ export function ExtensionSidebar() {
     onDock: dockExtensionSidebar,
     canDockLeft: canPlaceExtensionSidebar,
     canDockBottom: canPlaceExtensionSidebar,
-    canCollapse: canCollapseFloatingExtensionSidebar,
-    onCollapse: collapseFloatingExtensionSidebar,
+    canCollapse: () => canCollapseFloatingExtensionSidebar(pluginId),
+    onCollapse: () => collapseFloatingExtensionSidebar({ method: 'drag', input: 'pointer' }, pluginId),
+    storageKey: getFloatingStorageKey(FLOATING_OFFSET_LOCAL_STORAGE_KEY, pluginId),
+    getDefaultShiftX: (element) => floatingShiftBeside(pluginId, element),
   });
+  // Counts as floating once its place is chosen above, so the next sidebar to float starts beside it.
+  useLayoutEffect(
+    () => (floating && wrapper ? trackFloating(pluginId, wrapper) : undefined),
+    [floating, wrapper, pluginId]
+  );
   // Docking on another edge needs what floating needs, and the left and bottom docks need their flag too.
-  const dockedPreview = useDockedDrag(canDragToFloat ? wrapper : null, {
+  const dockedPreview = useDockedDrag(canDragDocked ? wrapper : null, {
     dockSide,
     dockWidth: extensionSidebarWidth,
     dockHeight: extensionSidebarHeight,
@@ -79,13 +101,14 @@ export function ExtensionSidebar() {
     onDock: dockExtensionSidebar,
     canDockLeft: canPlaceExtensionSidebar,
     canDockBottom: canPlaceExtensionSidebar,
+    canFloat: canDragToFloat,
   });
   const edgeActionPreview = floatingPreview ?? dockedPreview;
   const { components, isLoading } = usePluginComponents<ExtensionSidebarComponentProps>({
     extensionPointId: PluginExtensionPoints.ExtensionSidebar,
   });
 
-  if (isLoading || !dockedComponentId) {
+  if (isLoading) {
     return null;
   }
 
@@ -123,7 +146,7 @@ export function ExtensionSidebar() {
         !floating && dockSide === 'left' && styles.sidebarWrapperDockedLeft,
         !floating && dockSide === 'bottom' && styles.sidebarWrapperDockedBottom,
         floating && styles.sidebarWrapperFloating,
-        (floating || canDragToFloat) && styles.sidebarWrapperDraggable
+        (floating || canDragDocked) && styles.sidebarWrapperDraggable
       )}
       style={floatingHeightStyle}
       // Lets page captures (Composer regions) leave the sidebar out.
@@ -133,6 +156,7 @@ export function ExtensionSidebar() {
           header in reading and tab order, on the edge above it. */}
       {floating && floatingHeightOptions && (
         <FloatingHeightHandle
+          pluginId={pluginId}
           edge="top"
           options={floatingHeightOptions}
           height={shownFloatingHeight}
@@ -155,6 +179,7 @@ export function ExtensionSidebar() {
       {/* The corner is pointer only, so its place in the tab order does not matter; it paints above both edges. */}
       {floating && floatingHeightOptions && (
         <FloatingHeightHandle
+          pluginId={pluginId}
           edge="corner"
           options={floatingHeightOptions}
           height={shownFloatingHeight}
@@ -176,12 +201,42 @@ export function ExtensionSidebar() {
   );
 }
 
-function dockExtensionSidebar(side: ExtensionSidebarDockSide) {
-  setExtensionSidebarPlacement(side, 'drag');
+/** The gap between two floating sidebars side by side. */
+const FLOATING_SIDE_BY_SIDE_GAP = 16;
+
+/** The floating sidebars on the page now, by plugin. One page per window, so module state. */
+const floatingSidebars = new Map<string, HTMLElement>();
+
+function trackFloating(pluginId: string, element: HTMLElement): () => void {
+  floatingSidebars.set(pluginId, element);
+  return () => {
+    if (floatingSidebars.get(pluginId) === element) {
+      floatingSidebars.delete(pluginId);
+    }
+  };
 }
 
-function floatExtensionSidebar() {
-  setExtensionSidebarPlacement('floating', 'drag');
+/**
+ * How far left `element` starts floating, when it remembers no place: clear of every sidebar already floating, where
+ * it is now, dragged or not, so two never start on top of each other. Read as it starts, from its natural place.
+ */
+function floatingShiftBeside(pluginId: string, element: HTMLElement): number {
+  const own = element.getBoundingClientRect();
+  const others = [...floatingSidebars]
+    .filter(([other]) => other !== pluginId)
+    .map(([, otherElement]) => otherElement.getBoundingClientRect());
+  let shift = 0;
+  for (let step = 0; step <= others.length; step++) {
+    const left = own.left - shift;
+    const right = own.right - shift;
+    // Side by side: floating sidebars rest on the page's bottom and grow up as they load, so only the widths count.
+    const hit = others.find((r) => r.left < right && r.right > left);
+    if (!hit) {
+      break;
+    }
+    shift = own.right - hit.left + FLOATING_SIDE_BY_SIDE_GAP;
+  }
+  return shift;
 }
 
 /**

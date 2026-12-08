@@ -499,7 +499,7 @@ function getLinkExtensionOnClick(
           );
         },
         closeSidebar: () => {
-          appEvents.publish(new CloseExtensionSidebarEvent());
+          appEvents.publish(new CloseExtensionSidebarEvent({ pluginId }));
         },
         toggleSidebar: (componentTitle, context) => {
           appEvents.publish(

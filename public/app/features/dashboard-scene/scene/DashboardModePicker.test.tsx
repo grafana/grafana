@@ -14,7 +14,10 @@ import {
   getEffectiveExtensionSidebarPresentation,
   resetExtensionSidebarPresentationForTests,
 } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
-import { getComponentIdFromComponentMeta } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarUtils';
+import {
+  createExtensionSidebarContext,
+  createExtensionSidebarSlot,
+} from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarTestUtils';
 import { OpenExtensionSidebarEvent } from 'app/types/events';
 
 import { ComposerSession } from '../composer/ComposerSession';
@@ -59,28 +62,13 @@ const TITLE = 'Grafana Assistant';
 const FLAGS = { dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true, 'grafana.dashboardComposer': true };
 
 function sidebarContext(assistant: 'available' | 'missing', docked = false): ExtensionSidebarContextType {
-  const assistantId = getComponentIdFromComponentMeta(ASSISTANT, TITLE);
-  return {
-    isOpen: docked,
-    dockedComponentId: docked ? assistantId : undefined,
-    setDockedComponentId: jest.fn(),
+  return createExtensionSidebarContext({
+    slots: docked ? [createExtensionSidebarSlot({ pluginId: ASSISTANT, componentTitle: TITLE })] : [],
     availableComponents:
       assistant === 'available'
         ? new Map([[ASSISTANT, { addedComponents: [{ title: TITLE, targets: [], description: '' }], addedLinks: [] }]])
         : new Map(),
-    extensionSidebarWidth: 300,
-    setExtensionSidebarWidth: jest.fn(),
-    extensionSidebarHeight: 320,
-    setExtensionSidebarHeight: jest.fn(),
-    floatingExtensionSidebarWidth: 480,
-    setFloatingExtensionSidebarWidth: jest.fn(),
-    floatingHeightOptions: null,
-    floatingExtensionSidebarHeight: undefined,
-    setFloatingExtensionSidebarHeight: jest.fn(),
-    presentation: 'docked',
-    dockSide: 'right',
-    floatingHidden: false,
-  };
+  });
 }
 
 let deactivate = () => {};
