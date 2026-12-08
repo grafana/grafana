@@ -359,6 +359,7 @@ func (s *SearchHandler) searchReadable(ctx context.Context, backend SearchBacken
 		return nil, errors.New("no access client to filter user search results")
 	}
 
+	query.Offset = max(query.Offset, 0)
 	want := query.Offset + query.Limit + 1
 	scan := query
 	scan.Limit = min(common.MaxListLimit, max(query.Limit, 100))

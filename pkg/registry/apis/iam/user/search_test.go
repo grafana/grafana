@@ -831,6 +831,15 @@ func TestSearchFilterByReadScope(t *testing.T) {
 		require.Equal(t, 400, code)
 	})
 
+	t.Run("treats page zero and negative offsets as the first page", func(t *testing.T) {
+		for _, url := range []string{"/searchUsers?limit=2&page=0", "/searchUsers?limit=2&offset=-5"} {
+			code, resp := search(t, newBackend(10), readable(even, new(int)), true, url)
+			require.Equal(t, 200, code, url)
+			require.Len(t, resp.Hits, 2, url)
+			require.Equal(t, "user-0", resp.Hits[0].Name, url)
+		}
+	})
+
 	t.Run("fails closed when the access check fails", func(t *testing.T) {
 		ac := &mockAccessClient{batchCheckFunc: func(context.Context, authlib.AuthInfo, authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error) {
 			return authlib.BatchCheckResponse{}, fmt.Errorf("access service unavailable")
