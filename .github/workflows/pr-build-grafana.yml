@@ -93,6 +93,8 @@ jobs:
         uses: ./.github/actions/build-go
         with:
           build-number: ${{ github.run_id }}
+          # Warmed on main by go-build-cache.yml, so only the packages the PR changed compile.
+          build-cache: server-linux-amd64-nocgo
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:
           name: pr-backend-linux-amd64

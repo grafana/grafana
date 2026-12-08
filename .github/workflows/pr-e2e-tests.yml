@@ -133,14 +133,17 @@ jobs:
       - name: Run Storybook and E2E tests
         run: pnpm run e2e:playwright:storybook
 
+  # The shards start alongside the builds instead of after them: runner start-up, dependency
+  # install, browsers and test plugins overlap the builds, and the shards then wait for them.
   run-playwright-tests:
-    needs:
-      - build-backend
-      - build-frontend
+    needs: detect-changes
+    if: needs.detect-changes.outputs.run-e2e-tests == 'true'
     name: Playwright E2E tests (${{ matrix.shard }}/${{ matrix.shardTotal }})
     runs-on: ubuntu-x64-large
-    timeout-minutes: 20
+    # Includes up to the builds' own 15-minute timeout of waiting for them.
+    timeout-minutes: 30
     permissions:
+      actions: read # wait for the build jobs
       contents: read
 
     strategy:
@@ -159,14 +162,43 @@ jobs:
       - name: Install frontend dependencies
         uses: ./.github/actions/install-frontend-deps
 
+      - name: Install Playwright browsers
+        uses: ./.github/actions/setup-playwright
+
+      # Setup Grafana for E2E tests builds them too; nx then restores this build from its cache.
+      - name: Build test plugins
+        run: pnpm run e2e:plugin:build
+
+      # A job that succeeded has uploaded its artifact. A build that fails or is cancelled fails
+      # the shard straight away rather than leaving it waiting until the timeout.
+      - name: Wait for the backend and frontend builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          while :; do
+            # filter=latest keeps the successful builds of an earlier attempt when only failed jobs are re-run.
+            states="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs?filter=latest&per_page=100" \
+              --jq '.jobs[] | select(.name == "Build backend" or .name == "Build frontend") | "\(.name)=\(.status)/\(.conclusion)"')"
+            if [ "$(grep -c '=completed/success$' <<< "$states")" -eq 2 ]; then
+              echo "Both builds finished."
+              break
+            fi
+            if grep -E '=completed/' <<< "$states" | grep -qv '/success$'; then
+              echo "::error::A build job did not succeed:"
+              echo "$states"
+              exit 1
+            fi
+            sleep 10
+          done
+
       - name: Setup Grafana for E2E tests
         uses: ./.github/actions/setup-grafana-e2e
         with:
           backend-artifact-name: grafana-backend
           frontend-artifact-name: grafana-frontend
-
-      - name: Install Playwright browsers
-        uses: ./.github/actions/setup-playwright
 
       - name: Run Playwright tests
         run: pnpm run e2e:playwright --shard=${{ matrix.shard }}/${{ matrix.shardTotal }} --reporter=dot,blob --output=playwright-test-results

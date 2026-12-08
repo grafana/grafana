@@ -31,6 +31,16 @@ inputs:
       Makefile falls back to `git rev-parse HEAD` of the checkout.
     required: false
     default: ''
+  build-cache:
+    description: >
+      Name of a dedicated Go build cache (see ./.github/actions/go-build-cache) to use instead of
+      the shared setup-go cache. Leave empty to use the shared cache.
+    required: false
+    default: ''
+  save-build-cache:
+    description: Save the dedicated Go build cache at the end of the job. Only pushes to main should set this.
+    required: false
+    default: 'false'
 
 outputs:
   version:
@@ -41,6 +51,15 @@ runs:
   using: composite
   steps:
     - uses: ./.github/actions/setup-go
+      with:
+        cache-build: ${{ inputs.build-cache == '' && 'true' || 'false' }}
+
+    - name: Go build cache
+      if: inputs.build-cache != ''
+      uses: ./.github/actions/go-build-cache
+      with:
+        name: ${{ inputs.build-cache }}
+        save: ${{ inputs.save-build-cache }}
 
     - name: Resolve build version
       id: version

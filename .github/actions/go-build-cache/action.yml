@@ -1,0 +1,51 @@
+name: Go build cache
+description: >
+  Restores a Go build cache (GOCACHE) dedicated to one build configuration, such as the
+  CGO-disabled linux/amd64 server binary. The shared cache of ./.github/actions/setup-go is saved
+  once per go.mod hash by whichever job finishes first, so it is often stale or built with other
+  flags; this one is saved from main at most every four hours, so pull requests compile only what
+  they changed. Only callers that pass `save: 'true'` (pushes to main) add cache entries.
+  Go modules are not included: use ./.github/actions/setup-go with `cache-build: 'false'`.
+
+inputs:
+  name:
+    description: Name of the build configuration, for example `server-linux-amd64-nocgo`.
+    required: true
+  save:
+    description: Save the cache at the end of the job, unless an entry for this four-hour window already exists.
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Compute Go build cache key
+      id: key
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+      run: |
+        set -euo pipefail
+        go_version="$(sed -n 's/^go //p' go.mod)"
+        # One entry per four-hour window bounds how many entries main adds per day.
+        window="$(( $(date -u +%s) / 14400 ))"
+        prefix="go-build-${NAME}-${RUNNER_OS}-${RUNNER_ARCH}-go${go_version}-"
+        echo "prefix=${prefix}" >> "$GITHUB_OUTPUT"
+        echo "key=${prefix}${window}" >> "$GITHUB_OUTPUT"
+
+    # Entries are only ever saved by pushes to main, so pull requests cannot poison them.
+    - name: Restore Go build cache
+      if: inputs.save != 'true'
+      uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4 zizmor: ignore[cache-poisoning]
+      with:
+        path: ~/.cache/go-build
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+
+    - name: Restore and save Go build cache
+      if: inputs.save == 'true'
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0 zizmor: ignore[cache-poisoning]
+      with:
+        path: ~/.cache/go-build
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}

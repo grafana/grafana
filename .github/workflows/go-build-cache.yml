@@ -1,0 +1,50 @@
+name: Warm Go build cache
+
+# Compiles the server binaries that pull requests build from scratch, on main, and saves their Go
+# build caches (see .github/actions/go-build-cache). Pull requests then restore the newest entry
+# and only compile the packages they changed. Saves at most one entry per configuration every four
+# hours.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '**/*.go'
+      - '**/go.mod'
+      - '**/go.sum'
+      - 'go.work'
+      - 'go.work.sum'
+      - 'Makefile'
+      - '.github/actions/build-go/**'
+      - '.github/actions/go-build-cache/**'
+      - '.github/actions/setup-go/**'
+      - '.github/workflows/go-build-cache.yml'
+  workflow_dispatch: {}
+
+# A newer push supersedes a pending one, but a running save is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  server-linux-amd64-nocgo:
+    # Mirrors never serve pull requests, so they have nothing to warm.
+    if: github.repository == 'grafana/grafana'
+    name: Server, linux/amd64, CGO disabled (PR Docker build)
+    runs-on: ubuntu-x64-xlarge
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # Same action and inputs as build-backend in pr-build-grafana.yml; any difference in build
+      # flags would make every pull request miss the cache.
+      - uses: ./.github/actions/build-go
+        with:
+          build-number: ${{ github.run_id }}
+          build-cache: server-linux-amd64-nocgo
+          save-build-cache: 'true'

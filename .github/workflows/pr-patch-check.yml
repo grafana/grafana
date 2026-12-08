@@ -49,17 +49,21 @@ jobs:
           github_app: grafana-releases-oss
 
       - name: "Dispatch job"
+        id: dispatch
         uses: actions/github-script@v8
         with:
           github-token: ${{ steps.get-github-app-token.outputs.token }}
           script: |
             const {HEAD_REF, BASE_REF, REPO, SENDER, SHA, PR_COMMIT_SHA} = process.env;
 
-            await github.rest.actions.createWorkflowDispatch({
+            // return_run_details makes the API return the ID of the run it created, so the wait
+            // below polls exactly that run instead of searching recent runs by branch name.
+            const { data } = await github.rest.actions.createWorkflowDispatch({
                 owner: 'grafana',
                 repo: 'security-patch-actions',
                 workflow_id: 'test-patches-event.yml',
                 ref: 'main',
+                return_run_details: true,
                 inputs: {
                   src_repo: REPO,
                   src_ref: HEAD_REF,
@@ -71,52 +75,34 @@ jobs:
                   smoke_build: true,
                 }
             })
+            if (!data || !data.workflow_run_id) {
+              core.setFailed('The dispatch did not return a workflow run ID');
+              return;
+            }
+            console.log(`Dispatched workflow run: ${data.html_url}`);
+            core.setOutput('run-id', String(data.workflow_run_id));
 
       - name: "Wait for success"
         # Only run metadata reads (status/conclusion) — never fetch logs or artifacts,
         # since the security-patch-actions workflow output must not be exposed.
         uses: actions/github-script@v8
+        env:
+          RUN_ID: ${{ steps.dispatch.outputs.run-id }}
         with:
           github-token: ${{ steps.get-github-app-token.outputs.token }}
           script: |
-            const {HEAD_REF, REPO} = process.env;
+            const runId = Number(process.env.RUN_ID);
 
             const maxWaitMs = 10 * 60 * 1000;
             const pollIntervalMs = 15 * 1000;
             const startTime = Date.now();
-            // Include a 60s lookback buffer to cover the time spent in the dispatch step.
-            const createdAfter = new Date(startTime - 60 * 1000).toISOString();
 
             const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
-            let runId = null;
 
             while (true) {
               if (Date.now() - startTime >= maxWaitMs) {
                 core.setFailed('Timed out after 10 minutes waiting for patch check to complete');
                 return;
-              }
-
-              if (!runId) {
-                const { data } = await github.rest.actions.listWorkflowRuns({
-                  owner: 'grafana',
-                  repo: 'security-patch-actions',
-                  workflow_id: 'test-patches-event.yml',
-                  branch: 'main',
-                  created: `>${createdAfter}`,
-                  per_page: 5,
-                });
-
-                const matchingRun = data.workflow_runs.find(
-                  run => run.name && run.name.includes(REPO) && run.name.includes(HEAD_REF)
-                );
-                if (matchingRun) {
-                  runId = matchingRun.id;
-                  console.log(`Dispatched workflow run: ${matchingRun.html_url}`);
-                } else {
-                  await sleep(pollIntervalMs);
-                  continue;
-                }
               }
 
               const { data: run } = await github.rest.actions.getWorkflowRun({
