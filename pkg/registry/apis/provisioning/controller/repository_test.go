@@ -2362,50 +2362,53 @@ func TestRepositoryController_process_DeleteWaitsForRunningJobs(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			now := metav1.Now()
-			repo := &provisioning.Repository{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:              "test-repo",
-					Namespace:         "default",
-					DeletionTimestamp: &now,
-					Finalizers:        []string{repository.RemoveOrphanResourcesFinalizer},
-				},
-				Spec:   provisioning.RepositorySpec{Type: provisioning.LocalRepositoryType},
-				Status: tc.status,
-			}
+			synctest.Test(t, func(t *testing.T) {
+				now := metav1.Now()
+				repo := &provisioning.Repository{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:              "test-repo",
+						Namespace:         "default",
+						DeletionTimestamp: &now,
+						Finalizers:        []string{repository.RemoveOrphanResourcesFinalizer},
+					},
+					Spec:   provisioning.RepositorySpec{Type: provisioning.LocalRepositoryType},
+					Status: tc.status,
+				}
 
-			mockNamespaceLister := &MockRepositoryNamespaceLister{}
-			mockNamespaceLister.On("Get", repo.Name).Return(repo, nil)
-			mockLister := &MockRepositoryLister{namespaceLister: mockNamespaceLister}
+				mockNamespaceLister := &MockRepositoryNamespaceLister{}
+				mockNamespaceLister.On("Get", repo.Name).Return(repo, nil)
+				mockLister := &MockRepositoryLister{namespaceLister: mockNamespaceLister}
 
-			f := NewMockFinalizerProcessor(t)
-			f.On("process", mock.Anything, mock.Anything).Once().Return(errJobsRunning)
+				f := NewMockFinalizerProcessor(t)
+				f.On("process", mock.Anything, mock.Anything).Once().Return(errJobsRunning)
 
-			patcher := mocks.NewStatusPatcher(t)
-			if tc.clearOps != nil {
-				patchArgs := append([]interface{}{mock.Anything, mock.AnythingOfType("*v0alpha1.Repository")}, tc.clearOps...)
-				patcher.On("Patch", patchArgs...).Once().Return(tc.patchErr)
-			}
-			rc := &RepositoryController{
-				repos:     informer.NewCachedRepositoryGetter(mockLister),
-				finalizer: f,
-				queue: workqueue.NewTypedRateLimitingQueueWithConfig(
-					workqueue.DefaultTypedControllerRateLimiter[string](),
-					workqueue.TypedRateLimitingQueueConfig[string]{Name: "test-running-jobs"},
-				),
-				statusPatcher: patcher,
-				logger:        logging.DefaultLogger,
-				tracer:        tracing.InitializeTracerForTest(),
-			}
-			t.Cleanup(rc.queue.ShutDown)
+				patcher := mocks.NewStatusPatcher(t)
+				if tc.clearOps != nil {
+					patchArgs := append([]interface{}{mock.Anything, mock.AnythingOfType("*v0alpha1.Repository")}, tc.clearOps...)
+					patcher.On("Patch", patchArgs...).Once().Return(tc.patchErr)
+				}
+				rc := &RepositoryController{
+					repos:     informer.NewCachedRepositoryGetter(mockLister),
+					finalizer: f,
+					queue: workqueue.NewTypedRateLimitingQueueWithConfig(
+						workqueue.DefaultTypedControllerRateLimiter[string](),
+						workqueue.TypedRateLimitingQueueConfig[string]{Name: "test-running-jobs"},
+					),
+					statusPatcher: patcher,
+					logger:        logging.DefaultLogger,
+					tracer:        tracing.NewNoopTracerService(),
+				}
+				t.Cleanup(rc.queue.ShutDown)
 
-			_, err := rc.process("default/test-repo")
-			require.NoError(t, err)
+				_, err := rc.process("default/test-repo")
+				require.NoError(t, err)
 
-			if tc.checkRequeue {
-				require.Eventually(t, func() bool { return rc.queue.Len() == 1 },
-					2*runningJobsRetryDelay, 50*time.Millisecond, "repository must be requeued while jobs run")
-			}
+				if tc.checkRequeue {
+					time.Sleep(runningJobsRetryDelay)
+					synctest.Wait()
+					require.Equal(t, 1, rc.queue.Len(), "repository must be requeued while jobs run")
+				}
+			})
 		})
 	}
 }
