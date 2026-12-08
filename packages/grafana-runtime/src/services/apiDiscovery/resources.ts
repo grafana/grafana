@@ -67,6 +67,8 @@ export async function fetchAllAPIResources(): Promise<readonly APIResourceInfo[]
     return versions.flatMap((versionDiscovery) => {
       const version = field(versionDiscovery, 'version');
       const freshness = field(versionDiscovery, 'freshness');
+      // Kubernetes leaves out the fields marked `omitempty` when they are empty, such as `resources` on a
+      // version that serves routes only.
       const listed = field(versionDiscovery, 'resources') ?? [];
       if (typeof version !== 'string' || !isOptionalString(freshness) || !Array.isArray(listed)) {
         logAPIDiscoveryWarning('API discovery: skipped a malformed API group version', { group });
@@ -113,9 +115,6 @@ function toGroupVersionResources(
   }
   return { resources: [...resources.values()], subresourceVerbs };
 }
-
-// Kubernetes writes an empty list as `null`, and leaves out the aggregated fields marked `omitempty`,
-// so the parsers below read both as empty.
 
 function toAPIResourceListEntry(group: string, version: string, value: unknown): APIResourceListEntry | undefined {
   const name = field(value, 'name');
@@ -173,6 +172,7 @@ function isAPIGroupDiscoveryList(value: unknown): value is { items: unknown[] | 
   return isNullableList(field(value, 'items'));
 }
 
+// Go writes a nil slice as `null`.
 function isNullableList(value: unknown): value is unknown[] | null {
   return value === null || Array.isArray(value);
 }
