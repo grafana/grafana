@@ -155,7 +155,7 @@ func ProvideAuthZClients(
 		}
 
 		// Register the server
-		server := rbac.NewService(
+		server, err := rbac.NewService(
 			sql,
 			folderStore,
 			legacy.NewLegacySQLStores(sql),
@@ -175,6 +175,9 @@ func ProvideAuthZClients(
 			scopeResolvers,
 			apirequest.GetNamespaceMapper(cfg),
 		)
+		if err != nil {
+			return nil, err
+		}
 
 		channel := &inprocgrpc.Channel{}
 

@@ -20,6 +20,7 @@ import (
 	sdkproxy "github.com/grafana/grafana-plugin-sdk-go/backend/proxy"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	queryV0 "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
+	"github.com/grafana/grafana/pkg/bus"
 	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/httpclient"
@@ -100,8 +101,7 @@ func ProvideService(
 		permissionsDeleter: permissionsDeleter,
 	}
 
-	ac.RegisterScopeAttributeResolver(NewNameScopeResolver(store))
-	ac.RegisterScopeAttributeResolver(NewIDScopeResolver(store))
+	s.registerScopeResolvers(db, store)
 
 	defaultLimits, err := readQuotaConfig(cfg)
 	if err != nil {
@@ -116,6 +116,33 @@ func ProvideService(
 		return nil, err
 	}
 	return s, nil
+}
+
+func (s *Service) registerScopeResolvers(database db.DB, store DataSourceRetriever) {
+	// SQL writes publish invalidation only after commit, including nested transactions.
+	// Alternate database implementations without that lifecycle keep uncached resolvers.
+	eventSource, cacheable := database.(interface{ Bus() bus.Bus })
+	if cacheable {
+		eventSource.Bus().AddEventListener(s.onScopeMappingsChanged)
+	}
+
+	register := func(prefix string, resolver accesscontrol.ScopeAttributeResolver) {
+		if cacheable {
+			resolver = accesscontrol.CacheableScopeAttributeResolverFunc(resolver.Resolve)
+		}
+		s.ac.RegisterScopeAttributeResolver(prefix, resolver)
+	}
+
+	register(NewNameScopeResolver(store))
+	register(NewIDScopeResolver(store))
+}
+
+func (s *Service) onScopeMappingsChanged(_ context.Context, event *dataSourceScopeMappingsChanged) error {
+	// AuthZ invalidates its generation, covering both ID and name mappings without
+	// an extra lookup for the previous name during rename or deletion.
+	s.ac.InvalidateResolverCache(event.orgID, datasources.ScopeProvider.GetResourceAllScope())
+
+	return nil
 }
 
 func (s *Service) Usage(ctx context.Context, scopeParams *quota.ScopeParameters) (*quota.Map, error) {

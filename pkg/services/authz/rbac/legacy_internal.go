@@ -54,8 +54,8 @@ func (s *embeddedLegacyCheckServer) legacyShadowCheck(ctx context.Context, req *
 		}
 	}()
 
-	// Shadow reads must not warm or refresh primary caches. Metadata can be reused
-	// briefly between comparisons using the embedded server's private cache.
+	// Identity and permission caches remain isolated from primary checks. Eligible
+	// scope resolutions share the AuthZ-owned cache to avoid repeated resource lookups.
 	comparison := *s.service
 	comparison.idCache = newCacheWrap[store.UserIdentifiers](s.shadowCache, comparison.logger, comparison.tracer, legacyShadowCacheTTL)
 	comparison.permCache = &noopCache[map[string]bool]{}

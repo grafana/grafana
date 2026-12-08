@@ -29,7 +29,7 @@ func TestLegacyCheck_AccessControlEvaluate(t *testing.T) {
 
 			var folders = []store.Folder{}
 			ac := acimpl.ProvideAccessControlTest()
-			service := rbac.NewTestService(
+			service, scopeResolverErr := rbac.NewTestService(
 				tc.user.GetIdentifier(),
 				permissions,
 				folders,
@@ -37,6 +37,8 @@ func TestLegacyCheck_AccessControlEvaluate(t *testing.T) {
 				acimpl.ProvideScopeResolverRegistry(ac),
 				types.OrgNamespaceFormatter,
 			)
+			require.NoError(t, scopeResolverErr)
+
 			if tc.scopeResolver != nil {
 				ac.RegisterScopeAttributeResolver(tc.resolverPrefix, tc.scopeResolver)
 			}

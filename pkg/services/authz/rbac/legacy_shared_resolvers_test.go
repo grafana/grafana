@@ -28,8 +28,12 @@ func TestWithLegacyScopeResolversCreatesNewService(t *testing.T) {
 			Scope:  "folders:uid:parent",
 		},
 	}, nil)
-	withResolvers := original.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
-	withoutResolvers := withResolvers.WithLegacyScopeResolvers(accesscontrol.NewScopeResolverRegistry(), types.OrgNamespaceFormatter)
+	withResolvers, scopeResolverErr := original.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
+	withoutResolvers, scopeResolverErr := withResolvers.WithLegacyScopeResolvers(accesscontrol.NewScopeResolverRegistry(), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	require.NotSame(t, original, withResolvers)
 	require.NotSame(t, withResolvers, withoutResolvers)
 
@@ -70,12 +74,14 @@ func TestWithLegacyScopeResolversCreatesNewService(t *testing.T) {
 
 func TestLegacyCheckReusesLateFolderRegistration(t *testing.T) {
 	ac := acimpl.ProvideAccessControlTest()
-	s := NewTestService("u-1", []accesscontrol.Permission{
+	s, scopeResolverErr := NewTestService("u-1", []accesscontrol.Permission{
 		{
 			Action: "folders:write",
 			Scope:  "folders:uid:parent",
 		},
 	}, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	req := legacyPermissionRequest("user:u-1", "folders:write", "folders:uid:child", "folders:uid:child")
 
 	got, err := s.LegacyCheck(legacyCheckContext(t), req)
@@ -136,7 +142,7 @@ func TestLegacyCheckEmbeddedNamespaceIsolation(t *testing.T) {
 			return []string{"folders:uid:parent"}, nil
 		},
 	))
-	s := NewTestService("u-1", []accesscontrol.Permission{
+	s, scopeResolverErr := NewTestService("u-1", []accesscontrol.Permission{
 		{
 			Action: "folders:write",
 			Scope:  "folders:uid:parent",
@@ -144,6 +150,8 @@ func TestLegacyCheckEmbeddedNamespaceIsolation(t *testing.T) {
 	}, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), func(int64) string {
 		return "stacks-123"
 	})
+	require.NoError(t, scopeResolverErr)
+
 	for _, tc := range []struct {
 		name          string
 		namespace     string
@@ -193,7 +201,10 @@ func TestLegacyCheckEmbeddedNamespaceIsolation(t *testing.T) {
 			req.RequesterOrgId = proto.Int64(1)
 			service := s
 			if tc.withoutMapper {
-				service = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), nil)
+				var scopeResolverErr error
+				service, scopeResolverErr = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), nil)
+				require.NoError(t, scopeResolverErr)
+
 			}
 			got, err := service.LegacyCheck(ctx, req)
 			require.NoError(t, err)
@@ -270,7 +281,7 @@ func TestLegacyResolverRequester(t *testing.T) {
 					return []string{"folders:uid:parent"}, err
 				},
 			), folder.ActionFoldersRead))
-			s := NewTestService("u-1", []accesscontrol.Permission{
+			s, scopeResolverErr := NewTestService("u-1", []accesscontrol.Permission{
 				{
 					Action: "library.panels:read",
 					Scope:  "folders:uid:parent",
@@ -280,6 +291,8 @@ func TestLegacyResolverRequester(t *testing.T) {
 					Scope:  "folders:uid:parent",
 				},
 			}, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
+
 			s.store.(*fakeStore).basicRole = tc.role
 			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Type:           types.TypeAccessPolicy,
@@ -312,12 +325,14 @@ func TestLegacyResolverIgnoresUnrelatedPermissionFailure(t *testing.T) {
 			return []string{"folders:uid:parent"}, nil
 		},
 	))
-	s := NewTestService("u-1", []accesscontrol.Permission{
+	s, scopeResolverErr := NewTestService("u-1", []accesscontrol.Permission{
 		{
 			Action: "dashboards:read",
 			Scope:  "folders:uid:parent",
 		},
 	}, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	permissions := &failingLegacyFolderPermissions{PermissionStore: s.permissionStore}
 	s.permissionStore = permissions
 	got, err := s.LegacyCheck(legacyCheckContext(t), legacyPermissionRequest("user:u-1", "dashboards:read", "dashboards:uid:one"))

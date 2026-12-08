@@ -50,6 +50,7 @@ type Service struct {
 	actionResolver           accesscontrol.ActionResolver
 	legacyScopeResolvers     *accesscontrol.ScopeResolverRegistry
 	legacyScopeNamespace     types.NamespaceFormatter
+	legacyScopeCache         *legacyScopeCache
 	identityStore            legacy.LegacyIdentityStore
 	settings                 Settings
 

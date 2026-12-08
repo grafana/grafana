@@ -69,7 +69,7 @@ func TestLegacyCheckRequesterOrgID(t *testing.T) {
 			grants := []accesscontrol.Permission{{Action: "users:read", Scope: "users:*"}}
 			service := NewTestService("checked-user", grants, nil)
 			if tc.globalStore {
-				service, _ = newLegacyGlobalTestService(grants)
+				service, _ = newLegacyGlobalTestService(t, grants)
 			}
 			req := legacyPermissionRequest("user:checked-user", "users:read", "users:id:7")
 			req.RequesterOrgId = tc.orgID
@@ -80,7 +80,10 @@ func TestLegacyCheckRequesterOrgID(t *testing.T) {
 				req.Restriction = &authzextv1.LegacyActionRestriction{Actions: []string{"users:read"}}
 			}
 			if tc.internal {
-				service = service.WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+				var scopeResolverErr error
+				service, scopeResolverErr = service.WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+				require.NoError(t, scopeResolverErr)
+
 				req.InternalIdentity = &authzextv1.LegacyInternalIdentity{Profile: "service"}
 				req.Subject, req.Restriction = "", nil
 			}
@@ -138,7 +141,10 @@ func TestLegacyCheckNamespace(t *testing.T) {
 			cfg.StackID = tc.stackID
 			service := &Service{}
 			if !tc.standalone {
-				service = service.WithLegacyScopeResolvers(nil, apirequest.GetNamespaceMapper(cfg))
+				var scopeResolverErr error
+				service, scopeResolverErr = service.WithLegacyScopeResolvers(nil, apirequest.GetNamespaceMapper(cfg))
+				require.NoError(t, scopeResolverErr)
+
 			}
 			callerNamespace := tc.callerNamespace
 			if callerNamespace == "" {

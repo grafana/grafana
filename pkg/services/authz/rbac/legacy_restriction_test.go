@@ -35,7 +35,7 @@ func TestLegacyCheckActionRestrictionParity(t *testing.T) {
 				service.actionResolver = legacyActionResolver{}
 				if orgID != 12 {
 					var globalStore *legacyGlobalPermissionStore
-					service, globalStore = newLegacyGlobalTestService(grants)
+					service, globalStore = newLegacyGlobalTestService(t, grants)
 					permissions = &globalStore.legacyPermissionStore
 				}
 				client := newEmbeddedLegacyCheckTestClient(t, service)
@@ -110,7 +110,7 @@ func TestLegacyCheckResolverActionRestriction(t *testing.T) {
 				service.permissionStore = permissions
 				if global {
 					var globalStore *legacyGlobalPermissionStore
-					service, globalStore = newLegacyGlobalTestService(grants)
+					service, globalStore = newLegacyGlobalTestService(t, grants)
 					permissions = &globalStore.legacyPermissionStore
 				}
 				actions := []string{"library.panels:read"}
@@ -135,7 +135,10 @@ func TestLegacyCheckResolverActionRestriction(t *testing.T) {
 						}
 						return []string{"folders:uid:parent"}, nil
 					}), "folders:read"))
-				service = service.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+				var scopeResolverErr error
+				service, scopeResolverErr = service.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+				require.NoError(t, scopeResolverErr)
+
 				req := legacyclient.LegacyCheckRequest{Namespace: "org-12", RequesterOrgID: ptr.To[int64](12), Subject: "user:checked-user", Evaluator: accesscontrol.EvalPermission("library.panels:read", "library.panels:uid:panel"), Restriction: &legacyclient.LegacyActionRestriction{Actions: actions}}
 				if global {
 					req.RequesterOrgID = ptr.To(int64(accesscontrol.GlobalOrgID))
@@ -157,7 +160,9 @@ func TestLegacyCheckResolverActionRestriction(t *testing.T) {
 }
 
 func TestLegacyCheckInternalRestrictionRejected(t *testing.T) {
-	service := NewTestService("checked-user", nil, nil).WithLegacyScopeResolvers(accesscontrol.NewScopeResolverRegistry(), types.OrgNamespaceFormatter)
+	service, scopeResolverErr := NewTestService("checked-user", nil, nil).WithLegacyScopeResolvers(accesscontrol.NewScopeResolverRegistry(), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	allowed, err := newEmbeddedLegacyCheckTestClient(t, service).LegacyCheck(t.Context(), legacyclient.LegacyCheckRequest{
 		Namespace: "org-12", Evaluator: accesscontrol.EvalAll(),
 		InternalIdentity: &legacyclient.LegacyInternalIdentity{Profile: legacyclient.LegacyInternalIdentityService},
