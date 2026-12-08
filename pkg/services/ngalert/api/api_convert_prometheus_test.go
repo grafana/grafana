@@ -3003,7 +3003,7 @@ func TestGrafanaNamespacesToPrometheus(t *testing.T) {
 	}
 }
 
-func TestRouteConvertPrometheusPostRuleGroup_SkipRuleValidationHeader(t *testing.T) {
+func TestRouteConvertPrometheusPostRuleGroup_SkipRuleQualityPolicyHeader(t *testing.T) {
 	group := apimodels.PrometheusRuleGroup{
 		Name:     "Test Group",
 		Interval: prommodel.Duration(1 * time.Minute),
@@ -3025,7 +3025,7 @@ func TestRouteConvertPrometheusPostRuleGroup_SkipRuleValidationHeader(t *testing
 		rc := createRequestCtx()
 		rc.Req.Header.Set(disableProvenanceHeaderName, "true")
 		if skip {
-			rc.Req.Header.Set(skipRuleValidationHeaderName, "true")
+			rc.Req.Header.Set(skipRuleQualityPolicyHeaderName, "true")
 		}
 		return srv.RouteConvertPrometheusPostRuleGroup(rc, fldr.Title, group), validator
 	}

@@ -964,7 +964,7 @@ func namespaceErrorResponse(err error) response.Response {
 
 // writeContext marks the request context to skip rule mutation validation when the skip header is present.
 func writeContext(c *contextmodel.ReqContext) context.Context {
-	if _, skip := c.Req.Header[skipRuleValidationHeaderName]; skip {
+	if _, skip := c.Req.Header[skipRuleQualityPolicyHeaderName]; skip {
 		return provisioning.WithSkippedRuleMutationValidation(c.Req.Context())
 	}
 	return c.Req.Context()
