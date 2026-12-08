@@ -1579,7 +1579,7 @@ func (b *IdentityAccessManagementAPIBuilder) initStandaloneUserSearch(opts build
 	if getter, ok := opts.OptsGetter.(*apistore.RESTOptionsGetter); ok && getter.ResourceIndexClient() != nil {
 		unified = user.NewUnifiedSearchClient(getter.ResourceIndexClient(), nil, b.hiddenUsers)
 	}
-	b.userSearchClient = dualwrite.NewSelector(opts.DualWriteService, iamv0.UserResourceInfo.GroupResource(), user.SearchBackend(b.standaloneUserSearchLegacy), unified)
+	b.userSearchClient = dualwrite.NewSelector[user.SearchBackend](opts.DualWriteService, iamv0.UserResourceInfo.GroupResource(), b.standaloneUserSearchLegacy, unified)
 	b.userSearchHandler = user.NewSearchHandler(b.tracing, b.userSearchClient, b.accessClient, nil).FilterByReadScope()
 }
 
