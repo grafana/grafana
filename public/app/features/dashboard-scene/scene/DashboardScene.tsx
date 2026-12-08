@@ -180,6 +180,7 @@ import { DashboardGridItem } from './layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from './layout-default/DefaultGridLayoutManager';
 import { addNewRowTo } from './layouts-shared/addNew';
 import { clearClipboard } from './layouts-shared/paste';
+import { getLayoutSwitchCallbacks } from './layouts-shared/utils';
 import {
   type AdHocTransformationsByPanelKey,
   collectAdHocTransformations,
@@ -2323,18 +2324,15 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   public switchLayout(layout: DashboardLayoutManager, skipUndo?: boolean) {
-    const currentLayout = this.state.body;
-    const perform = () => this.setState({ body: layout });
-    const undo = () => this.setState({ body: currentLayout });
+    const setLayout = (body: DashboardLayoutManager) => this.setState({ body });
     if (skipUndo) {
-      perform();
+      setLayout(layout);
     } else {
       edit({
         meta: { actionId: 'layout.switch', scope: 'dashboard' },
         description: t('dashboard.edit-actions.switch-layout', 'Switch layout'),
         source: this,
-        perform,
-        undo,
+        ...getLayoutSwitchCallbacks(this.state.body, layout, setLayout),
       });
     }
   }
