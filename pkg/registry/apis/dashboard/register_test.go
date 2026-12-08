@@ -1282,7 +1282,8 @@ func TestOpenAPIDefinitionsMatchV2DashboardJSON(t *testing.T) {
 		Info:              &spec.Info{InfoProps: spec.InfoProps{Title: "dashboard", Version: "test"}},
 		GetDefinitions:    apiserverbuilder.GetOpenAPIDefinitions([]apiserverbuilder.APIGroupBuilder{b}),
 		GetDefinitionName: openapinamer.NewDefinitionNamer(scheme).GetDefinitionName,
-	}, dashv2alpha1.Dashboard{}.OpenAPIModelName(), dashv2beta1.Dashboard{}.OpenAPIModelName(), dashv2.Dashboard{}.OpenAPIModelName(), dashv2beta1.Notebook{}.OpenAPIModelName())
+	}, dashv2alpha1.Dashboard{}.OpenAPIModelName(), dashv2beta1.Dashboard{}.OpenAPIModelName(), dashv2.Dashboard{}.OpenAPIModelName(), dashv2beta1.Notebook{}.OpenAPIModelName(),
+		dashv2beta1.Variable{}.OpenAPIModelName(), dashv2.Variable{}.OpenAPIModelName())
 	require.NoError(t, err)
 	converter, err := managedfields.NewTypeConverter(oas, false)
 	require.NoError(t, err)
@@ -1332,4 +1333,14 @@ func TestOpenAPIDefinitionsMatchV2DashboardJSON(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"apiVersion":"dashboard.grafana.app/v2beta1","kind":"Notebook","metadata":{"name":"n"},"spec":{"title":"t","tags":[],"timeSettings":{"from":"now-1h","to":"now"},"elements":{"a":{"kind":"Cell","spec":{"content":{"kind":"Markdown","spec":{"text":"x"}}}}},"layout":{"kind":"NotebookLayout","spec":{"cells":[{"kind":"NotebookLayoutItem","spec":{"element":{"kind":"ElementReference","name":"a"},"source":"user"}}]}}}}`), notebook))
 	_, err = converter.ObjectToTyped(notebook)
 	require.NoError(t, err, "notebook")
+
+	for apiVersion, variable := range map[string]runtime.Object{dashv2beta1.APIVERSION: &dashv2beta1.Variable{}, dashv2.APIVERSION: &dashv2.Variable{}} {
+		body := fmt.Sprintf(`{"apiVersion":%q,"kind":"Variable","metadata":{"name":"v"},"spec":{"kind":"TextVariable","spec":{"name":"v","current":{"text":"x","value":"x"},"query":"x","hide":"dontHide","skipUrlSync":false}}}`, apiVersion)
+		require.NoError(t, json.Unmarshal([]byte(body), variable))
+		_, err = converter.ObjectToTyped(variable)
+		require.NoError(t, err, apiVersion)
+	}
+	for _, specKey := range []string{dashv2beta1.VariableSpec{}.OpenAPIModelName(), dashv2.VariableSpec{}.OpenAPIModelName()} {
+		require.NotEmpty(t, oas[specKey].OneOf, specKey)
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -1598,6 +1599,14 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 					def.Schema.Properties["legacyOptions"] = legacyOptions
 					defs[defKey] = def
 				}
+			}
+		}
+
+		// VariableSpec inlines DashboardVariableKind, but the manifest describes a spec that is a CUE disjunction as an
+		// empty object, so give it the union's schema.
+		for _, specKey := range []string{dashv2beta1.VariableSpec{}.OpenAPIModelName(), dashv2.VariableSpec{}.OpenAPIModelName()} {
+			if union, ok := defs[strings.TrimSuffix(specKey, "VariableSpec")+"DashboardVariableKind"]; ok {
+				defs[specKey] = union
 			}
 		}
 

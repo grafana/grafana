@@ -4617,8 +4617,35 @@
         ]
       },
       "VariableSpec": {
-        "type": "object",
-        "additionalProperties": {}
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DashboardQueryVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardTextVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardConstantVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardDatasourceVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardIntervalVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardCustomVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardGroupByVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardAdhocVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardSwitchVariableKind"
+          }
+        ]
       },
       "Unstructured": {
         "type": "object",

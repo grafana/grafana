@@ -2656,9 +2656,16 @@ export type NotebookList = {
   kind?: string;
   metadata: ListMeta;
 };
-export type VariableSpec = {
-  [key: string]: any;
-};
+export type VariableSpec =
+  | DashboardQueryVariableKind
+  | DashboardTextVariableKind
+  | DashboardConstantVariableKind
+  | DashboardDatasourceVariableKind
+  | DashboardIntervalVariableKind
+  | DashboardCustomVariableKind
+  | DashboardGroupByVariableKind
+  | DashboardAdhocVariableKind
+  | DashboardSwitchVariableKind;
 export type Variable = {
   /** APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources */
   apiVersion: string;
