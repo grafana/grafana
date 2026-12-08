@@ -103,7 +103,7 @@ async function prepareTestDashboard(
 
   // The Assistant landing page has no layout picker, so choose the layout through dashboard options.
   await sidebar.toolbar.clickButton('Options');
-  await sidebar.dashboardOptions.gridLayoutOptions.switchLayout('Custom');
+  await sidebar.dashboardOptions.gridLayoutOptions.switchLayout('Custom', { confirm: true });
 
   await sidebar.toolbar.clickButton('Add');
   await sidebar.addOptions.addPanel();
