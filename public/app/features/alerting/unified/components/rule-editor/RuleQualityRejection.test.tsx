@@ -51,7 +51,7 @@ describe('RuleQualityRejectionAlert', () => {
     expect(screen.getAllByRole('link', { name: 'Open folder' })).toHaveLength(2);
     expect(screen.getByRole('link', { name: /policy settings/ })).toHaveAttribute(
       'href',
-      expect.stringContaining('/alerting/admin/rule-quality')
+      expect.stringContaining('/alerting/list/quality')
     );
   });
 });

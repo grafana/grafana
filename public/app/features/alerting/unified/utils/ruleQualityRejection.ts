@@ -1,6 +1,6 @@
 import { isArray, isString } from 'lodash';
 
-export const RULE_QUALITY_SETTINGS_PATH = '/alerting/admin/rule-quality';
+export const RULE_QUALITY_SETTINGS_PATH = '/alerting/list/quality';
 
 const RULE_REJECTED_CAUSE_TYPE = 'RuleQualityPolicyViolation';
 
