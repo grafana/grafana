@@ -183,6 +183,19 @@ func checkVariables(path *field.Path, variables []v0alpha1.SavedDashboardViewSav
 			errs = append(errs, checkStrings(fp.Child("values"), filter.Values, maxValues)...)
 			errs = append(errs, checkStrings(fp.Child("valueLabels"), filter.ValueLabels, maxValues)...)
 		}
+
+		origins := vp.Child("originFilters")
+		errs = append(errs, checkCount(origins, len(variable.OriginFilters), maxFilters)...)
+		for j, filter := range variable.OriginFilters {
+			op := origins.Index(j)
+			errs = append(errs, checkRunes(op.Child("key"), filter.Key, maxTextRunes)...)
+			errs = append(errs, checkRunes(op.Child("operator"), filter.Operator, maxTextRunes)...)
+			errs = append(errs, checkRunes(op.Child("value"), filter.Value, maxTextRunes)...)
+			if multiValueOperators[filter.Operator] && len(filter.Values) == 0 {
+				errs = append(errs, field.Required(op.Child("values"), "required for operator "+filter.Operator))
+			}
+			errs = append(errs, checkStrings(op.Child("values"), filter.Values, maxValues)...)
+		}
 	}
 	return errs
 }
