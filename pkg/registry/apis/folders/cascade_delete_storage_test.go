@@ -2930,6 +2930,16 @@ func TestCascadeDelete_AsyncDeleteIsAccepted(t *testing.T) {
 		require.True(t, accepted(opts))
 	})
 
+	t.Run("a terminating folder held by another finalizer is accepted", func(t *testing.T) {
+		setCascadeToggles(t, false, true)
+		store := newStore(true)
+		store.existing["root"].Finalizers = []string{"example.com/other"}
+		opts := &metav1.DeleteOptions{}
+		_, _, err := (&cascadeDeleteStorage{Storage: store}).Delete(ctxWithNamespace(), "root", nil, opts)
+		require.NoError(t, err)
+		require.True(t, accepted(opts), "the folder is not gone yet, so the caller has to wait")
+	})
+
 	t.Run("a dry run is not", func(t *testing.T) {
 		setCascadeToggles(t, false, true)
 		opts := &metav1.DeleteOptions{DryRun: []string{metav1.DryRunAll}}
