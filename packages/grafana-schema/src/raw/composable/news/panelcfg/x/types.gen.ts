@@ -10,7 +10,7 @@
 
 // Generated from public/app/plugins/panel/news/panelcfg.cue file.
 
-export const pluginVersion = "12.4.16";
+export const pluginVersion = "12.4.17";
 
 export interface Options {
   /**
