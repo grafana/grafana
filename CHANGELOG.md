@@ -1,3 +1,12 @@
+<!-- 13.3.3 START -->
+
+# 13.3.3 (2026-12-08)
+
+### Bug fixes
+
+- **Homepage:** Fix firing alerts failing to load for users in many teams [#139098](https://github.com/grafana/grafana/pull/139098), [@grafana-writer[bot]](https://github.com/grafana-writer[bot])
+
+<!-- 13.3.3 END -->
 <!-- 13.3.2 START -->
 
 # 13.3.2 (2026-11-24)
