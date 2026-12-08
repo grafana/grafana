@@ -1,6 +1,6 @@
 import { css } from '@emotion/css';
 import type Map from 'ol/Map';
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { type GrafanaTheme2, type SelectableValue } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -32,11 +32,14 @@ export const MeasureOverlay = ({ map, menuActiveState }: Props) => {
   const unit = useMemo(() => {
     const action = measures.find((m: MapMeasure) => m.value === options.action) ?? measures[0];
     const current = action.getUnit(options.unit);
-    vector.current.setOptions(options);
     return {
       current,
       options: action.units,
     };
+  }, [options]);
+
+  useLayoutEffect(() => {
+    vector.current.setOptions(options);
   }, [options]);
 
   const clearPrevious = true;

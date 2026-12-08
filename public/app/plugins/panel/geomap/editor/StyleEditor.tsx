@@ -2,12 +2,7 @@ import { capitalize } from 'lodash';
 import { useId, useMemo } from 'react';
 import { type Observable, of } from 'rxjs';
 
-import {
-  type FieldConfigPropertyItem,
-  type StandardEditorProps,
-  type StandardEditorsRegistryItem,
-  type FrameMatcher,
-} from '@grafana/data';
+import { type StandardEditorProps, type FrameMatcher } from '@grafana/data';
 import { useObservable } from '@grafana/data/unstable';
 import { t } from '@grafana/i18n';
 import {
@@ -139,9 +134,9 @@ export const StyleEditor = (props: Props) => {
   // Simple fixed value display
   if (settings?.simpleFixedValues) {
     return (
-      <>
+      <Stack direction="column" gap={2}>
         {featuresHavePoints && (
-          <>
+          <Stack direction="column" gap={2}>
             <InlineFieldRow>
               <InlineField label={t('geomap.style-editor.label-symbol', 'Symbol')}>
                 <ResourceDimensionEditor
@@ -149,43 +144,43 @@ export const StyleEditor = (props: Props) => {
                   value={value?.symbol ?? defaultStyleConfig.symbol}
                   context={context}
                   onChange={onSymbolChange}
-                  item={
-                    {
-                      settings: {
-                        resourceType: 'icon',
-                        folderName: ResourceFolderName.Marker,
-                        placeholderText: hasTextLabel
-                          ? t('geomap.style-editor.placeholderText-select-symbol', 'Select a symbol')
-                          : t(
-                              'geomap.style-editor.placeholderText-select-symbol-or-add-text',
-                              'Select a symbol or add a text label'
-                            ),
-                        placeholderValue: defaultStyleConfig.symbol.fixed,
-                        showSourceRadio: false,
-                        maxFiles,
-                      },
-                    } as StandardEditorsRegistryItem
-                  }
+                  item={{
+                    id: symbolId,
+                    name: 'symbol',
+                    settings: {
+                      resourceType: MediaType.Icon,
+                      folderName: ResourceFolderName.Marker,
+                      placeholderText: hasTextLabel
+                        ? t('geomap.style-editor.placeholderText-select-symbol', 'Select a symbol')
+                        : t(
+                            'geomap.style-editor.placeholderText-select-symbol-or-add-text',
+                            'Select a symbol or add a text label'
+                          ),
+                      placeholderValue: defaultStyleConfig.symbol.fixed,
+                      showSourceRadio: false,
+                      maxFiles,
+                    },
+                  }}
                 />
               </InlineField>
             </InlineFieldRow>
-            <Field label={t('geomap.style-editor.label-rotation-angle', 'Rotation angle')}>
+            <Field noMargin label={t('geomap.style-editor.label-rotation-angle', 'Rotation angle')}>
               <ScalarDimensionEditor
                 id={rotationAngleId}
                 value={value?.rotation ?? defaultStyleConfig.rotation}
                 context={context}
                 onChange={onRotationChange}
-                item={
-                  {
-                    settings: {
-                      min: defaultStyleConfig.rotation.min,
-                      max: defaultStyleConfig.rotation.max,
-                    },
-                  } as StandardEditorsRegistryItem
-                }
+                item={{
+                  id: rotationAngleId,
+                  name: 'rotationAngle',
+                  settings: {
+                    min: defaultStyleConfig.rotation.min,
+                    max: defaultStyleConfig.rotation.max,
+                  },
+                }}
               />
             </Field>
-          </>
+          </Stack>
         )}
         <InlineFieldRow>
           <InlineField label={t('geomap.style-editor.label-color', 'Color')} labelWidth={10}>
@@ -207,68 +202,68 @@ export const StyleEditor = (props: Props) => {
               value={value?.opacity ?? defaultStyleConfig.opacity}
               context={context}
               onChange={onOpacityChange}
-              item={
-                {
-                  settings: {
-                    min: 0,
-                    max: 1,
-                    step: 0.1,
-                  },
-                } as FieldConfigPropertyItem
-              }
+              item={{
+                id: opacityId,
+                name: 'opacity',
+                settings: {
+                  min: 0,
+                  max: 1,
+                  step: 0.1,
+                },
+              }}
             />
           </InlineField>
         </InlineFieldRow>
-      </>
+      </Stack>
     );
   }
 
   return (
-    <>
-      <Field label={t('geomap.style-editor.label-size', 'Size')}>
+    <Stack direction="column" gap={2}>
+      <Field noMargin label={t('geomap.style-editor.label-size', 'Size')}>
         <ScaleDimensionEditor
           id={sizeId}
           value={value?.size ?? defaultStyleConfig.size}
           context={context}
           onChange={onSizeChange}
-          item={
-            {
-              settings: {
-                min: 1,
-                max: 100,
-              },
-            } as StandardEditorsRegistryItem
-          }
+          item={{
+            id: sizeId,
+            name: 'size',
+            settings: {
+              min: 1,
+              max: 100,
+            },
+          }}
         />
       </Field>
       {!settings?.hideSymbol && (
-        <>
-          <Field label={t('geomap.style-editor.label-symbol', 'Symbol')}>
+        <Stack direction="column" gap={2}>
+          <Field noMargin label={t('geomap.style-editor.label-symbol', 'Symbol')}>
             <ResourceDimensionEditor
               id={symbol1Id}
               value={value?.symbol ?? defaultStyleConfig.symbol}
               context={context}
               onChange={onSymbolChange}
-              item={
-                {
-                  settings: {
-                    resourceType: MediaType.Icon,
-                    folderName: ResourceFolderName.Marker,
-                    placeholderText: hasTextLabel
-                      ? t('geomap.style-editor.placeholderText-select-symbol', 'Select a symbol')
-                      : t(
-                          'geomap.style-editor.placeholderText-select-symbol-or-add-text',
-                          'Select a symbol or add a text label'
-                        ),
-                    placeholderValue: defaultStyleConfig.symbol.fixed,
-                    showSourceRadio: false,
-                    maxFiles,
-                  },
-                } as StandardEditorsRegistryItem
-              }
+              item={{
+                id: symbol1Id,
+                name: 'symbol1',
+                settings: {
+                  resourceType: MediaType.Icon,
+                  folderName: ResourceFolderName.Marker,
+                  placeholderText: hasTextLabel
+                    ? t('geomap.style-editor.placeholderText-select-symbol', 'Select a symbol')
+                    : t(
+                        'geomap.style-editor.placeholderText-select-symbol-or-add-text',
+                        'Select a symbol or add a text label'
+                      ),
+                  placeholderValue: defaultStyleConfig.symbol.fixed,
+                  showSourceRadio: false,
+                  maxFiles,
+                },
+              }}
             />
           </Field>
-          <Field label={t('geomap.style-editor.label-symbol-vertical-align', 'Symbol vertical align')}>
+          <Field noMargin label={t('geomap.style-editor.label-symbol-vertical-align', 'Symbol vertical align')}>
             <RadioButtonGroup
               id={symbolVertId}
               value={value?.symbolAlign?.vertical ?? defaultStyleConfig.symbolAlign.vertical}
@@ -286,7 +281,7 @@ export const StyleEditor = (props: Props) => {
               ]}
             />
           </Field>
-          <Field label={t('geomap.style-editor.label-symbol-horizontal-align', 'Symbol horizontal align')}>
+          <Field noMargin label={t('geomap.style-editor.label-symbol-horizontal-align', 'Symbol horizontal align')}>
             <RadioButtonGroup
               value={value?.symbolAlign?.horizontal ?? defaultStyleConfig.symbolAlign.horizontal}
               onChange={onAlignHorizontalChange}
@@ -306,94 +301,94 @@ export const StyleEditor = (props: Props) => {
               ]}
             />
           </Field>
-        </>
+        </Stack>
       )}
-      <Field label={t('geomap.style-editor.label-color', 'Color')}>
+      <Field noMargin label={t('geomap.style-editor.label-color', 'Color')}>
         <ColorDimensionEditor
           id={color1Id}
           value={value?.color ?? defaultStyleConfig.color}
           context={context}
           onChange={onColorChange}
-          item={{} as StandardEditorsRegistryItem}
+          item={{ id: color1Id, name: 'color1' }}
         />
       </Field>
-      <Field label={t('geomap.style-editor.label-fill-opacity', 'Fill opacity')}>
+      <Field noMargin label={t('geomap.style-editor.label-fill-opacity', 'Fill opacity')}>
         <SliderValueEditor
           id={fillOpacityId}
           value={value?.opacity ?? defaultStyleConfig.opacity}
           context={context}
           onChange={onOpacityChange}
-          item={
-            {
-              settings: {
-                min: 0,
-                max: 1,
-                step: 0.1,
-              },
-            } as FieldConfigPropertyItem
-          }
+          item={{
+            id: fillOpacityId,
+            name: 'fillOpacity',
+            settings: {
+              min: 0,
+              max: 1,
+              step: 0.1,
+            },
+          }}
         />
       </Field>
       {settings?.displayRotation && (
-        <Field label={t('geomap.style-editor.label-rotation-angle', 'Rotation angle')}>
+        <Field noMargin label={t('geomap.style-editor.label-rotation-angle', 'Rotation angle')}>
           <ScalarDimensionEditor
             id={rotationAngle1Id}
             value={value?.rotation ?? defaultStyleConfig.rotation}
             context={context}
             onChange={onRotationChange}
-            item={
-              {
-                settings: {
-                  min: defaultStyleConfig.rotation.min,
-                  max: defaultStyleConfig.rotation.max,
-                },
-              } as StandardEditorsRegistryItem
-            }
+            item={{
+              id: rotationAngle1Id,
+              name: 'rotationAngle1',
+              settings: {
+                min: defaultStyleConfig.rotation.min,
+                max: defaultStyleConfig.rotation.max,
+              },
+            }}
           />
         </Field>
       )}
-      <Field label={t('geomap.style-editor.label-text-label', 'Text label')}>
+      <Field noMargin label={t('geomap.style-editor.label-text-label', 'Text label')}>
         <TextDimensionEditor
           id={textId}
           value={value?.text ?? defaultTextConfig}
           context={context}
           onChange={onTextChange}
-          item={{} as StandardEditorsRegistryItem}
+          item={{ id: textId, name: 'text' }}
         />
       </Field>
 
       {hasTextLabel && (
-        <>
+        <Stack direction="column" gap={2}>
           <Stack>
-            <Field label={t('geomap.style-editor.label-font-size', 'Font size')}>
+            <Field noMargin label={t('geomap.style-editor.label-font-size', 'Font size')}>
               <NumberValueEditor
                 id={fontSizeId}
                 value={value?.textConfig?.fontSize ?? defaultStyleConfig.textConfig.fontSize}
                 context={context}
                 onChange={onTextFontSizeChange}
-                item={{} as FieldConfigPropertyItem}
+                item={{ id: fontSizeId, name: 'fontSize' }}
               />
             </Field>
-            <Field label={t('geomap.style-editor.label-x-offset', 'X offset')}>
+            <Field noMargin label={t('geomap.style-editor.label-x-offset', 'X offset')}>
               <NumberValueEditor
                 id={xOffsetId}
                 value={value?.textConfig?.offsetX ?? defaultStyleConfig.textConfig.offsetX}
                 context={context}
                 onChange={onTextOffsetXChange}
-                item={{} as FieldConfigPropertyItem}
+                item={{ id: xOffsetId, name: 'xOffset' }}
               />
             </Field>
-            <Field label={t('geomap.style-editor.label-y-offset', 'Y offset')}>
+            <Field noMargin label={t('geomap.style-editor.label-y-offset', 'Y offset')}>
               <NumberValueEditor
                 id={yOffsetId}
                 value={value?.textConfig?.offsetY ?? defaultStyleConfig.textConfig.offsetY}
                 context={context}
                 onChange={onTextOffsetYChange}
-                item={{} as FieldConfigPropertyItem}
+                item={{ id: yOffsetId, name: 'yOffset' }}
               />
             </Field>
           </Stack>
-          <Field label={t('geomap.style-editor.label-align', 'Align')}>
+          <Field noMargin label={t('geomap.style-editor.label-align', 'Align')}>
             <RadioButtonGroup
               value={value?.textConfig?.textAlign ?? defaultStyleConfig.textConfig.textAlign}
               onChange={onTextAlignChange}
@@ -404,7 +399,7 @@ export const StyleEditor = (props: Props) => {
               ]}
             />
           </Field>
-          <Field label={t('geomap.style-editor.label-baseline', 'Baseline')}>
+          <Field noMargin label={t('geomap.style-editor.label-baseline', 'Baseline')}>
             <RadioButtonGroup
               value={value?.textConfig?.textBaseline ?? defaultStyleConfig.textConfig.textBaseline}
               onChange={onTextBaselineChange}
@@ -415,8 +410,8 @@ export const StyleEditor = (props: Props) => {
               ]}
             />
           </Field>
-        </>
+        </Stack>
       )}
-    </>
+    </Stack>
   );
 };

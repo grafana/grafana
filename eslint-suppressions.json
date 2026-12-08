@@ -3395,30 +3395,7 @@
       "count": 1
     }
   },
-  "public/app/plugins/panel/geomap/components/MeasureOverlay.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/geomap/editor/StyleEditor.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 14
-    },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 12
-    }
-  },
   "public/app/plugins/panel/geomap/layers/data/routeLayer.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
-  "public/app/plugins/panel/geomap/migrations.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "public/app/plugins/panel/geomap/utils/tooltip.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 1
     }
