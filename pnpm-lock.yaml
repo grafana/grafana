@@ -714,7 +714,7 @@ importers:
         version: 0.18.5
       '@axe-core/playwright':
         specifier: ^4.11.1
-        version: 4.11.1(playwright-core@1.64.1)
+        version: 4.11.1(playwright-core@1.65.2)
       '@bsull/augurs':
         specifier: ^0.10.2
         version: 0.10.2
@@ -744,7 +744,7 @@ importers:
         version: 0.18.1
       '@grafana/plugin-e2e':
         specifier: ^3.12.0
-        version: 3.12.0(@axe-core/playwright@4.11.1(playwright-core@1.64.1))(@playwright/test@1.64.1)
+        version: 3.12.0(@axe-core/playwright@4.11.1(playwright-core@1.65.2))(@playwright/test@1.65.2)
       '@grafana/test-utils':
         specifier: workspace:*
         version: link:packages/grafana-test-utils
@@ -755,8 +755,8 @@ importers:
         specifier: 24.1.1
         version: 24.1.1(nx@24.1.1(@swc/core@1.13.3(@swc/helpers@0.5.17))(@typescript/typescript6@6.0.2))
       '@playwright/test':
-        specifier: 1.64.1
-        version: 1.64.1
+        specifier: 1.65.2
+        version: 1.65.2
       '@react-types/shared':
         specifier: 3.37.1
         version: 3.37.1(@types/react@19.2.18)(react@19.2.8)
@@ -1094,8 +1094,8 @@ importers:
         specifier: ^1.1.1
         version: 1.1.1(supports-color@7.2.0)
       playwright:
-        specifier: 1.64.1
-        version: 1.64.1
+        specifier: 1.65.2
+        version: 1.65.2
       prettier:
         specifier: 3.10.2
         version: 3.10.2
@@ -5637,8 +5637,8 @@ packages:
     resolution: {integrity: sha512-QNqXyfVS2wm9hweSYD2O7F0G06uurj9kZ96TRQE5Y9hU7+tgdZwIkbAKc5Ocy1HxEY2kuDQa6cQ1WRs/O5LFKA==}
     engines: {node: ^12.20.0 || ^14.18.0 || >=16.0.0}
 
-  '@playwright/test@1.64.1':
-    resolution: {integrity: sha512-IaYGml/nSOiZWROfPtuIL7neuu9qDOZ3TNvNljUIrhDMxiGTgPjzj/g9p9RxpS2tSepPDRY+UwAaEeiKtUvIAg==}
+  '@playwright/test@1.65.2':
+    resolution: {integrity: sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -12716,13 +12716,13 @@ packages:
     resolution: {integrity: sha512-HRDzbaKjC+AOWVXxAU/x54COGeIv9eb+6CkDSQoNTt4XyWoIJvuPsXizxu/Fr23EiekbtZwmh1IcIG/l/a10GQ==}
     engines: {node: '>=8'}
 
-  playwright-core@1.64.1:
-    resolution: {integrity: sha512-BC4s8y6SEVA6Q1rSxZTto8hI1KUI3xXlHGZgvGqP4IqPdI/a6FX9H29IDNz7vKo9l21b6LfYosScPL6M3xxyDQ==}
+  playwright-core@1.65.2:
+    resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
     engines: {node: '>=20'}
     hasBin: true
 
-  playwright@1.64.1:
-    resolution: {integrity: sha512-HCrVhHr5QQuwYoswEUGTb7gGp522yflbv/ST8nF4sFWGuLjQCt17Q/EubpGGSNKYn1tsTCPZxqHhHCfVURu7UA==}
+  playwright@1.65.2:
+    resolution: {integrity: sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -15454,10 +15454,10 @@ snapshots:
       typescript: 5.6.1-rc
       validate-npm-package-name: 5.0.1
 
-  '@axe-core/playwright@4.11.1(playwright-core@1.64.1)':
+  '@axe-core/playwright@4.11.1(playwright-core@1.65.2)':
     dependencies:
       axe-core: 4.11.1
-      playwright-core: 1.64.1
+      playwright-core: 1.65.2
 
   '@babel/code-frame@7.26.2':
     dependencies:
@@ -16458,13 +16458,13 @@ snapshots:
       '@grafana/schema': link:packages/grafana-schema
       react: 19.2.8
 
-  '@grafana/plugin-e2e@3.12.0(@axe-core/playwright@4.11.1(playwright-core@1.64.1))(@playwright/test@1.64.1)':
+  '@grafana/plugin-e2e@3.12.0(@axe-core/playwright@4.11.1(playwright-core@1.65.2))(@playwright/test@1.65.2)':
     dependencies:
       '@grafana/e2e-selectors': link:packages/grafana-e2e-selectors
-      '@playwright/test': 1.64.1
+      '@playwright/test': 1.65.2
       yaml: 2.9.1
     optionalDependencies:
-      '@axe-core/playwright': 4.11.1(playwright-core@1.64.1)
+      '@axe-core/playwright': 4.11.1(playwright-core@1.65.2)
 
   '@grafana/plugin-ui@0.17.6(@grafana/data@packages+grafana-data)(@grafana/e2e-selectors@packages+grafana-e2e-selectors)(@grafana/runtime@packages+grafana-runtime)(@grafana/ui@packages+grafana-ui)(@testing-library/jest-dom@6.6.4)(@testing-library/react@16.3.0(@testing-library/dom@10.4.1)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@testing-library/user-event@14.6.1(@testing-library/dom@10.4.1))(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(monaco-editor@0.34.1)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(supports-color@7.2.0)':
     dependencies:
@@ -18607,9 +18607,9 @@ snapshots:
 
   '@pkgr/core@0.2.9': {}
 
-  '@playwright/test@1.64.1':
+  '@playwright/test@1.65.2':
     dependencies:
-      playwright: 1.64.1
+      playwright: 1.65.2
 
   '@polka/url@1.0.0-next.24': {}
 
@@ -19543,8 +19543,8 @@ snapshots:
       jest-serializer-html: 7.1.0
       jest-watch-typeahead: 3.0.1(jest@30.3.0(@types/node@26.6.11)(babel-plugin-macros@3.1.0)(supports-color@7.2.0)(ts-node@10.9.2(@swc/core@1.13.3(@swc/helpers@0.5.17))(@types/node@26.6.11)(@typescript/typescript6@6.0.2)))
       nyc: 15.1.0(supports-color@7.2.0)
-      playwright: 1.64.1
-      playwright-core: 1.64.1
+      playwright: 1.65.2
+      playwright-core: 1.65.2
       rimraf: 3.0.2
       storybook: 10.6.9(patch_hash=e5d6b38105a2519d4342bdf1699f4beee130aa6a5ae6b093f8709e19a94b6725)(@types/react@19.2.18)(prettier@3.10.2)(react@19.2.8)
       uuid: 8.3.2
@@ -27269,11 +27269,11 @@ snapshots:
     dependencies:
       find-up: 4.1.0
 
-  playwright-core@1.64.1: {}
+  playwright-core@1.65.2: {}
 
-  playwright@1.64.1:
+  playwright@1.65.2:
     dependencies:
-      playwright-core: 1.64.1
+      playwright-core: 1.65.2
 
   pluralize@8.0.0: {}
 
