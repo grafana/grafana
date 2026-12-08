@@ -1,3 +1,4 @@
+import { API_GROUP, API_VERSION } from '@grafana/api-clients/rtkq/dashboard/v2beta1';
 import { config } from '@grafana/runtime';
 import { type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { type Variable, type VariableSpec } from 'app/api/clients/dashboard/v2beta1';
@@ -134,6 +135,8 @@ export function getVariableEditableType(variable: Variable): EditableVariableTyp
  */
 export function buildVariableResource(kind: VariableKind, folderUid?: string): Variable {
   return {
+    apiVersion: `${API_GROUP}/${API_VERSION}`,
+    kind: 'Variable',
     metadata: folderUid ? { annotations: { [AnnoKeyFolder]: folderUid } } : {},
     spec: toWireVariableSpec(kind),
   };

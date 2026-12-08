@@ -18,6 +18,8 @@ import {
 
 function makeVariable(specName: string, folderUid?: string, spec?: object): Variable {
   return {
+    apiVersion: 'dashboard.grafana.app/v2beta1',
+    kind: 'Variable',
     metadata: {
       name: folderUid ? `${specName}--${folderUid}` : specName,
       ...(folderUid && { annotations: { [AnnoKeyFolder]: folderUid } }),
