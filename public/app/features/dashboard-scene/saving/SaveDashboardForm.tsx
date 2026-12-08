@@ -8,6 +8,7 @@ import { LabelKeyLifecycle } from 'app/features/apiserver/types';
 import { type SaveDashboardOptions } from 'app/features/dashboard/components/SaveDashboard/types';
 
 import { type DashboardScene } from '../scene/DashboardScene';
+import { writePredefinedVariableValues } from '../utils/persistUseCrossDashboardVariables';
 
 import { type SaveDashboardDrawer } from './SaveDashboardDrawer';
 import { getDraftDashboardExtension } from './enterprise-components/DraftDashboardExtension';
@@ -46,6 +47,7 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
 
   const onSave = async (overwrite: boolean, publish = false) => {
     setPublishIntent(publish);
+    const restorePredefinedValues = drawer.state.saveVariables ? writePredefinedVariableValues(dashboard) : undefined;
     // Re-merge annotations at save time so denylist edits after the form mounted still persist.
     const latestK8s = dashboard.serializer.getK8SMetadata();
     const result = await onSaveDashboard(dashboard, {
@@ -70,6 +72,8 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
       }
       dashboard.closeModal();
       drawer.state.onSaveSuccess?.();
+    } else {
+      restorePredefinedValues?.();
     }
   };
 

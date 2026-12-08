@@ -20,6 +20,7 @@ import { type DashboardChangeInfo, isNewDashboard } from '../saving/shared';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { makeExportableV1, makeExportableV2 } from '../scene/export/exporters';
 import { getVariablesCompatibility } from '../utils/getVariablesCompatibility';
+import { hasPredefinedVariableValueChanges } from '../utils/persistUseCrossDashboardVariables';
 import { hasPredefinedVariablesAnnotationChanges } from '../utils/predefinedVariablesMetadata';
 import { getVizPanelKeyForPanelId } from '../utils/utils-panels';
 
@@ -446,16 +447,21 @@ export class V2DashboardSerializer implements DashboardSceneSerializerLike<
   ) {
     const changedSaveModel =
       options.rawJson && isDashboardV2Spec(options.rawJson) ? options.rawJson : this.getSaveModel(scene);
-    const changeInfo = getRawDashboardV2Changes(
+    const rawChangeInfo = getRawDashboardV2Changes(
       this.initialSaveModel!,
       changedSaveModel,
       options.saveTimeRange,
       options.saveVariables,
       options.saveRefresh
     );
+    // Global/folder variable values live in the selection annotation, not the spec, but they
+    // share the "Update default variable values" option with the dashboard's own variables.
+    const hasPredefinedValueChanges = hasPredefinedVariableValueChanges(scene);
+    const changeInfo = hasPredefinedValueChanges ? { ...rawChangeInfo, hasVariableValueChanges: true } : rawChangeInfo;
 
     const hasFolderChanges = scene.getInitialState()?.meta.folderUid !== scene.state.meta.folderUid;
-    const hasPredefinedVariablesChanges = hasPredefinedVariablesAnnotationChanges(scene);
+    const hasPredefinedVariablesChanges =
+      hasPredefinedVariablesAnnotationChanges(scene) || Boolean(options.saveVariables && hasPredefinedValueChanges);
 
     return {
       ...changeInfo,

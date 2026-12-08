@@ -984,6 +984,27 @@ describe('DashboardScenePageStateManager v2', () => {
         expect(names).toContain('injectedGlobalVar');
       });
 
+      it('should load the value this dashboard saved for a predefined variable', async () => {
+        mockFetchPredefinedVariables.mockResolvedValueOnce([predefinedVariable]);
+        setupDashboardAPI(
+          v2Response({
+            'grafana.app/useCrossDashboardVariables': JSON.stringify({
+              global: 'all',
+              folder: 'all',
+              values: { injectedGlobalVar: { origin: 'global', text: 'c', value: 'c' } },
+            }),
+          }),
+          jest.fn()
+        );
+
+        const loader = new DashboardScenePageStateManagerV2({});
+        await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+
+        const variable = loader.state.dashboard?.state.$variables?.getByName('injectedGlobalVar');
+        expect(variable?.getValue()).toBe('c');
+        expect(variable?.state.origin).toMatchObject({ type: 'global', defaultCurrent: { text: 'a', value: 'a' } });
+      });
+
       it('should not fetch predefined variables when the denylist annotation is absent', async () => {
         const loader = new DashboardScenePageStateManagerV2({});
 
