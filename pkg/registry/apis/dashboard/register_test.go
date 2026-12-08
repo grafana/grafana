@@ -1282,7 +1282,7 @@ func TestOpenAPIDefinitionsMatchV2DashboardJSON(t *testing.T) {
 		Info:              &spec.Info{InfoProps: spec.InfoProps{Title: "dashboard", Version: "test"}},
 		GetDefinitions:    apiserverbuilder.GetOpenAPIDefinitions([]apiserverbuilder.APIGroupBuilder{b}),
 		GetDefinitionName: openapinamer.NewDefinitionNamer(scheme).GetDefinitionName,
-	}, dashv2alpha1.Dashboard{}.OpenAPIModelName(), dashv2beta1.Dashboard{}.OpenAPIModelName(), dashv2.Dashboard{}.OpenAPIModelName())
+	}, dashv2alpha1.Dashboard{}.OpenAPIModelName(), dashv2beta1.Dashboard{}.OpenAPIModelName(), dashv2.Dashboard{}.OpenAPIModelName(), dashv2beta1.Notebook{}.OpenAPIModelName())
 	require.NoError(t, err)
 	converter, err := managedfields.NewTypeConverter(oas, false)
 	require.NoError(t, err)
@@ -1327,4 +1327,9 @@ func TestOpenAPIDefinitionsMatchV2DashboardJSON(t *testing.T) {
 	require.NotZero(t, checked[dashv2alpha1.VERSION])
 	require.NotZero(t, checked[dashv2beta1.VERSION])
 	require.NotZero(t, checked[dashv2.VERSION])
+
+	notebook := &dashv2beta1.Notebook{}
+	require.NoError(t, json.Unmarshal([]byte(`{"apiVersion":"dashboard.grafana.app/v2beta1","kind":"Notebook","metadata":{"name":"n"},"spec":{"title":"t","tags":[],"timeSettings":{"from":"now-1h","to":"now"},"elements":{"a":{"kind":"Cell","spec":{"content":{"kind":"Markdown","spec":{"text":"x"}}}}},"layout":{"kind":"NotebookLayout","spec":{"cells":[{"kind":"NotebookLayoutItem","spec":{"element":{"kind":"ElementReference","name":"a"},"source":"user"}}]}}}}`), notebook))
+	_, err = converter.ObjectToTyped(notebook)
+	require.NoError(t, err, "notebook")
 }
