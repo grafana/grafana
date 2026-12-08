@@ -6,8 +6,8 @@ import { type DataSourceConnection, type DataSourceConnectionList, type DataSour
 // The MT source logs its failed requests, and a 404 is an expected answer. Neither must show an error toast.
 const REQUEST_OPTIONS = { showErrorAlert: false };
 
-const QUERY_GROUP = 'query.grafana.app';
-const SUPPORTED_VERSIONS = ['v0alpha1', 'v1beta1'];
+const QUERY_GROUP = 'datasource.grafana.app';
+const SUPPORTED_VERSIONS = ['v0alpha1'];
 // Every MT API served this version before discovery, so it is the best guess when discovery cannot answer.
 export const LEGACY_MT_API_VERSION = 'v0alpha1';
 

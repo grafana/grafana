@@ -1,6 +1,6 @@
 // Hand-written shapes of the MT responses the MT source reads. Only the fields it uses are typed.
 
-/** An item of `GET apis/query.grafana.app/v0alpha1/namespaces/{ns}/connections`. */
+/** An item of `GET apis/datasource.grafana.app/v0alpha1/namespaces/{ns}/connections`. */
 export interface DataSourceConnection {
   /** The data source name. */
   title: string;

@@ -42,14 +42,14 @@ import {
 import { MTDataSource } from './mtSource';
 import { type DataSourceConnection, type DataSourceResource } from './types';
 
-const CONNECTIONS_URL = '/apis/query.grafana.app/v0alpha1/namespaces/default/connections';
+const CONNECTIONS_URL = '/apis/datasource.grafana.app/v0alpha1/namespaces/default/connections';
 const PROM_URL = '/apis/prometheus.datasource.grafana.app/v0alpha1/namespaces/default/datasources/uid-prom';
 
 function served(group: string, versions: string[] = ['v0alpha1']): APIGroupInfo {
   return { group, versions, preferredVersion: versions[0] };
 }
 
-const defaultDiscovery = [served('query.grafana.app'), served('prometheus.datasource.grafana.app')];
+const defaultDiscovery = [served('datasource.grafana.app'), served('prometheus.datasource.grafana.app')];
 
 function meta(id: string, name: string, extra: Partial<DataSourcePluginMeta> = {}): DataSourcePluginMeta {
   return { id, name, type: 'datasource', metrics: true, ...extra } as DataSourcePluginMeta;
@@ -463,9 +463,9 @@ describe('API versions from discovery', () => {
     return backendFetch.mock.calls.map(([{ url }]) => url);
   }
 
-  it('loads the settings from the preferred version of a promoted group', async () => {
+  it('loads the settings from v0alpha1 when a group prefers a version this client does not support', async () => {
     setAPIDiscoveryForTesting([
-      served('query.grafana.app'),
+      served('datasource.grafana.app'),
       served('prometheus.datasource.grafana.app', ['v1beta1', 'v0alpha1']),
     ]);
     routes[PROM_V1BETA1_URL] = { status: 200, body: promResource };
@@ -474,23 +474,23 @@ describe('API versions from discovery', () => {
     const settings = await getDataSourceInstanceSettings('uid-prom');
     expect(settings?.name).toBe('Prom');
     // Data source refs carry this version, so it must be the one the settings came from.
-    expect(settings?.apiVersion).toBe('v1beta1');
-    expect(callsTo(PROM_V1BETA1_URL)).toBe(1);
-    expect(callsTo(PROM_URL)).toBe(0);
+    expect(settings?.apiVersion).toBe('v0alpha1');
+    expect(callsTo(PROM_URL)).toBe(1);
+    expect(callsTo(PROM_V1BETA1_URL)).toBe(0);
   });
 
-  it('lists connections from the preferred version of a promoted query.grafana.app', async () => {
-    const promotedConnectionsUrl = '/apis/query.grafana.app/v1beta1/namespaces/default/connections';
+  it('lists connections from v0alpha1 when datasource.grafana.app prefers a version this client does not support', async () => {
+    const unsupportedConnectionsUrl = '/apis/datasource.grafana.app/v1beta1/namespaces/default/connections';
     setAPIDiscoveryForTesting([
-      served('query.grafana.app', ['v1beta1', 'v0alpha1']),
+      served('datasource.grafana.app', ['v1beta1', 'v0alpha1']),
       served('prometheus.datasource.grafana.app'),
     ]);
-    routes[promotedConnectionsUrl] = routes[CONNECTIONS_URL];
+    routes[unsupportedConnectionsUrl] = routes[CONNECTIONS_URL];
     initDataSourceInstanceSettings({}, '');
 
     expect((await getDataSourceInstanceList()).map((item) => item.uid)).toEqual(['uid-prom', 'grafana']);
-    expect(callsTo(promotedConnectionsUrl)).toBe(1);
-    expect(callsTo(CONNECTIONS_URL)).toBe(0);
+    expect(callsTo(CONNECTIONS_URL)).toBe(1);
+    expect(callsTo(unsupportedConnectionsUrl)).toBe(0);
   });
 
   it('resolves an aliased plugin type through the group of its canonical plugin id', async () => {
@@ -508,7 +508,7 @@ describe('API versions from discovery', () => {
   });
 
   it('keeps a data source whose group is not served out of the list and lookups, without requesting it', async () => {
-    setAPIDiscoveryForTesting([served('query.grafana.app')]);
+    setAPIDiscoveryForTesting([served('datasource.grafana.app')]);
     initDataSourceInstanceSettings({}, '');
 
     expect((await getDataSourceInstanceList({ all: true })).map((item) => item.uid)).toEqual(['grafana']);
@@ -524,7 +524,7 @@ describe('API versions from discovery', () => {
   });
 
   it('drops a data source whose group is served in no version this client supports', async () => {
-    setAPIDiscoveryForTesting([served('query.grafana.app'), served('prometheus.datasource.grafana.app', ['v2'])]);
+    setAPIDiscoveryForTesting([served('datasource.grafana.app'), served('prometheus.datasource.grafana.app', ['v2'])]);
     initDataSourceInstanceSettings({}, '');
 
     expect((await getDataSourceInstanceList()).map((item) => item.uid)).toEqual(['grafana']);
@@ -536,7 +536,7 @@ describe('API versions from discovery', () => {
     const lokiConnection = { ...promConnection, name: 'uid-loki', title: 'Loki', labels: {} };
     const lokiUrl = '/apis/prometheus.datasource.grafana.app/v0alpha1/namespaces/default/datasources/uid-loki';
     routes['/apis'] = { status: 500 };
-    routes['/apis/query.grafana.app/'] = { status: 500 };
+    routes['/apis/datasource.grafana.app/'] = { status: 500 };
     routes['/apis/prometheus.datasource.grafana.app/'] = { status: 500 };
     routes[CONNECTIONS_URL] = { status: 200, body: { items: [promConnection, lokiConnection] } };
     routes[lokiUrl] = { status: 200, body: { metadata: { name: 'uid-loki' }, spec: { title: 'Loki', jsonData: {} } } };
@@ -544,17 +544,17 @@ describe('API versions from discovery', () => {
 
     expect((await getDataSourceInstanceList()).map((item) => item.uid)).toEqual(['uid-loki', 'uid-prom', 'grafana']);
     // The data source groups reuse the unknown answer instead of asking again.
-    expect(discoveryCalls()).toEqual(['/apis', '/apis/query.grafana.app/']);
+    expect(discoveryCalls()).toEqual(['/apis', '/apis/datasource.grafana.app/']);
     const discoveryCallsAfterFill = discoveryCalls().length;
     expect(await getDataSourceInstanceSettings('uid-prom')).toMatchObject({ name: 'Prom', apiVersion: 'v0alpha1' });
     expect((await getDataSourceInstanceSettings('uid-loki'))?.name).toBe('Loki');
     // Unknown answers are not cached, so the settings loads reuse the fill's URLs instead of asking again.
     expect(discoveryCalls()).toHaveLength(discoveryCallsAfterFill);
     const unknownWarnings = logWarning.mock.calls.filter(([message]) => message === MT_API_DISCOVERY_UNKNOWN_WARNING);
-    expect(unknownWarnings).toEqual([[MT_API_DISCOVERY_UNKNOWN_WARNING, { group: 'query.grafana.app' }]]);
+    expect(unknownWarnings).toEqual([[MT_API_DISCOVERY_UNKNOWN_WARNING, { group: 'datasource.grafana.app' }]]);
   });
 
-  it('fails the fill without requesting connections when query.grafana.app is not served', async () => {
+  it('fails the fill without requesting connections when datasource.grafana.app is not served', async () => {
     setAPIDiscoveryForTesting([served('prometheus.datasource.grafana.app')]);
     initDataSourceInstanceSettings({}, '');
 
@@ -586,7 +586,7 @@ describe('API versions from discovery', () => {
       status: 200,
       body: {
         groups: [
-          groupVersion('query.grafana.app'),
+          groupVersion('datasource.grafana.app'),
           groupVersion('prometheus.datasource.grafana.app'),
           groupVersion('loki.datasource.grafana.app'),
         ],

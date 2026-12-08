@@ -272,14 +272,14 @@ async function answersFromMT(): Promise<Answers> {
     [FlagKeys.DatasourcesConfigUiUseNewDatasourceCRUDAPIs]: true,
   });
   setAPIDiscoveryForTesting(
-    ['query.grafana.app', ...fixtures.map((f) => canonicalGroup(f.storedType))].map((group) => ({
+    ['datasource.grafana.app', ...fixtures.map((f) => canonicalGroup(f.storedType))].map((group) => ({
       group,
       versions: ['v0alpha1'],
       preferredVersion: 'v0alpha1',
     }))
   );
   const byUrl: Record<string, unknown> = {
-    '/apis/query.grafana.app/v0alpha1/namespaces/default/connections': { items: connections() },
+    '/apis/datasource.grafana.app/v0alpha1/namespaces/default/connections': { items: connections() },
     ...resources(),
   };
   setBackendSrv({
