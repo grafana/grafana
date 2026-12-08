@@ -1,4 +1,4 @@
-import { resolveAPIBaseURLOutcome, toBaseURL } from '../../../apiDiscovery/resolve';
+import { resolveAPIVersionOutcome, toBaseURL } from '../../../apiDiscovery/resolve';
 import { getBackendSrv, isFetchError } from '../../../backendSrv';
 
 import { type DataSourceConnection, type DataSourceConnectionList, type DataSourceResource } from './types';
@@ -9,29 +9,31 @@ const REQUEST_OPTIONS = { showErrorAlert: false };
 const QUERY_GROUP = 'query.grafana.app';
 const SUPPORTED_VERSIONS = ['v0alpha1', 'v1beta1'];
 // Every MT API served this version before discovery, so it is the best guess when discovery cannot answer.
-const LEGACY_VERSION = 'v0alpha1';
+export const LEGACY_MT_API_VERSION = 'v0alpha1';
 
 /** Called when discovery could not answer for `group`, and the legacy version is used instead. */
 export type OnDiscoveryUnknown = (group: string) => void;
 
+/** The API group of one data source, and the version to call it in. */
+export interface DataSourceGroupVersion {
+  group: string;
+  version: string;
+}
+
 /**
- * The base URL of `group`, or `undefined` when the server does not serve it in a supported version.
- * Discovery that cannot answer falls back to the legacy version instead of failing.
+ * The version of `group` to call, or `undefined` when the server does not serve it in a supported
+ * version. Discovery that cannot answer falls back to the legacy version instead of failing.
  */
-export async function resolveMTApiBaseUrl(
+export async function resolveMTApiVersion(
   group: string,
   onDiscoveryUnknown: OnDiscoveryUnknown
 ): Promise<string | undefined> {
-  const outcome = await resolveAPIBaseURLOutcome(group, SUPPORTED_VERSIONS);
+  const outcome = await resolveAPIVersionOutcome(group, SUPPORTED_VERSIONS);
   if (outcome.kind === 'known') {
     return outcome.value;
   }
   onDiscoveryUnknown(group);
-  return getLegacyMTApiBaseUrl(group);
-}
-
-export function getLegacyMTApiBaseUrl(group: string): string {
-  return toBaseURL(group, LEGACY_VERSION);
+  return LEGACY_MT_API_VERSION;
 }
 
 export interface FetchConnectionsOptions {
@@ -48,10 +50,11 @@ export async function fetchConnections({
   isCurrent,
   onDiscoveryUnknown,
 }: FetchConnectionsOptions): Promise<DataSourceConnectionList | undefined> {
-  const baseUrl = await resolveMTApiBaseUrl(QUERY_GROUP, onDiscoveryUnknown);
-  if (!baseUrl) {
+  const version = await resolveMTApiVersion(QUERY_GROUP, onDiscoveryUnknown);
+  if (!version) {
     throw new Error(`DataSource: ${QUERY_GROUP} is not served in a supported version`);
   }
+  const baseUrl = toBaseURL(QUERY_GROUP, version);
 
   const items: DataSourceConnection[] = [];
   let next: string | undefined;
@@ -73,14 +76,14 @@ export async function fetchConnections({
   return { items };
 }
 
-/**
- * `baseUrl` comes from {@link resolveMTApiBaseUrl}. Resolves `undefined` on a 404; every other
- * failure rejects with the `FetchError`.
- */
-export async function fetchDataSourceResource(baseUrl: string, uid: string): Promise<DataSourceResource | undefined> {
+/** Resolves `undefined` on a 404; every other failure rejects with the `FetchError`. */
+export async function fetchDataSourceResource(
+  { group, version }: DataSourceGroupVersion,
+  uid: string
+): Promise<DataSourceResource | undefined> {
   try {
     return await getBackendSrv().get<DataSourceResource>(
-      `${baseUrl}/datasources/${encodeURIComponent(uid)}`,
+      `${toBaseURL(group, version)}/datasources/${encodeURIComponent(uid)}`,
       undefined,
       undefined,
       REQUEST_OPTIONS

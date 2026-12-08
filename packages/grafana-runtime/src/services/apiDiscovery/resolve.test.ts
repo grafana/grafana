@@ -1,7 +1,7 @@
 import { config } from '../../config';
 
 import { invalidateAPIDiscovery, setAPIDiscoveryForTesting } from './discovery';
-import { resolveAPIBaseURL, resolveAPIBaseURLOutcome, resolveAPIVersion } from './resolve';
+import { resolveAPIBaseURL, resolveAPIVersion, resolveAPIVersionOutcome } from './resolve';
 
 const originalNamespace = config.namespace;
 const originalUser = config.bootData.user;
@@ -68,19 +68,19 @@ describe('resolveAPIBaseURL', () => {
   });
 });
 
-describe('resolveAPIBaseURLOutcome', () => {
-  it('returns the base URL of a served group', async () => {
-    await expect(resolveAPIBaseURLOutcome('dashboard.grafana.app', ['v0alpha1', 'v1beta1'])).resolves.toEqual({
+describe('resolveAPIVersionOutcome', () => {
+  it('returns the version of a served group', async () => {
+    await expect(resolveAPIVersionOutcome('dashboard.grafana.app', ['v0alpha1', 'v1beta1'])).resolves.toEqual({
       kind: 'known',
-      value: '/apis/dashboard.grafana.app/v1beta1/namespaces/stacks-12345',
+      value: 'v1beta1',
     });
   });
 
   it.each([
     ['is not served', 'annotation.grafana.app'],
     ['is served in no supported version', 'dashboard.grafana.app'],
-  ])('is known with no URL when the group %s', async (_, group) => {
-    await expect(resolveAPIBaseURLOutcome(group, ['v2'])).resolves.toEqual({ kind: 'known', value: undefined });
+  ])('is known with no version when the group %s', async (_, group) => {
+    await expect(resolveAPIVersionOutcome(group, ['v2'])).resolves.toEqual({ kind: 'known', value: undefined });
   });
 
   it('is unknown when discovery cannot answer', async () => {
@@ -88,12 +88,6 @@ describe('resolveAPIBaseURLOutcome', () => {
     invalidateAPIDiscovery();
     config.bootData.user = undefined as unknown as typeof config.bootData.user;
 
-    await expect(resolveAPIBaseURLOutcome('dashboard.grafana.app', ['v1beta1'])).resolves.toEqual({ kind: 'unknown' });
-  });
-
-  it('returns the cluster-scoped base URL with namespaced: false', async () => {
-    await expect(
-      resolveAPIBaseURLOutcome('dashboard.grafana.app', ['v1beta1'], { namespaced: false })
-    ).resolves.toEqual({ kind: 'known', value: '/apis/dashboard.grafana.app/v1beta1' });
+    await expect(resolveAPIVersionOutcome('dashboard.grafana.app', ['v1beta1'])).resolves.toEqual({ kind: 'unknown' });
   });
 });

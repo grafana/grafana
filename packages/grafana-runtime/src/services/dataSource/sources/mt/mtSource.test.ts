@@ -471,7 +471,10 @@ describe('API versions from discovery', () => {
     routes[PROM_V1BETA1_URL] = { status: 200, body: promResource };
     initDataSourceInstanceSettings({}, '');
 
-    expect((await getDataSourceInstanceSettings('uid-prom'))?.name).toBe('Prom');
+    const settings = await getDataSourceInstanceSettings('uid-prom');
+    expect(settings?.name).toBe('Prom');
+    // Data source refs carry this version, so it must be the one the settings came from.
+    expect(settings?.apiVersion).toBe('v1beta1');
     expect(callsTo(PROM_V1BETA1_URL)).toBe(1);
     expect(callsTo(PROM_URL)).toBe(0);
   });
@@ -543,7 +546,7 @@ describe('API versions from discovery', () => {
     // The data source groups reuse the unknown answer instead of asking again.
     expect(discoveryCalls()).toEqual(['/apis', '/apis/query.grafana.app/']);
     const discoveryCallsAfterFill = discoveryCalls().length;
-    expect((await getDataSourceInstanceSettings('uid-prom'))?.name).toBe('Prom');
+    expect(await getDataSourceInstanceSettings('uid-prom')).toMatchObject({ name: 'Prom', apiVersion: 'v0alpha1' });
     expect((await getDataSourceInstanceSettings('uid-loki'))?.name).toBe('Loki');
     // Unknown answers are not cached, so the settings loads reuse the fill's URLs instead of asking again.
     expect(discoveryCalls()).toHaveLength(discoveryCallsAfterFill);

@@ -63,22 +63,20 @@ export async function resolveAPIBaseURL(
 }
 
 /**
- * Like {@link resolveAPIBaseURL}, but tells a group that is not served in a supported version
+ * Like {@link resolveAPIVersion}, but tells a group that is not served in a supported version
  * (`known` with `undefined`) apart from discovery that could not answer (`unknown`).
  *
  * @internal
  */
-export async function resolveAPIBaseURLOutcome(
+export async function resolveAPIVersionOutcome<V extends string>(
   group: string,
-  supported: readonly string[],
-  { namespaced = true }: ResolveAPIBaseURLOptions = {}
-): Promise<Outcome<string | undefined>> {
+  supported: readonly V[]
+): Promise<Outcome<V | undefined>> {
   const outcome = await getAPIGroupOutcome(group);
   if (outcome.kind === 'unknown') {
     return outcome;
   }
-  const version = outcome.value && selectAPIVersion(outcome.value, supported);
-  return { kind: 'known', value: version ? toBaseURL(group, version, namespaced) : undefined };
+  return { kind: 'known', value: outcome.value && selectAPIVersion(outcome.value, supported) };
 }
 
 export function toBaseURL(group: string, version: string, namespaced = true): string {

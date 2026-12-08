@@ -148,20 +148,19 @@ export interface MappedSettings {
 export function toInstanceSettings(
   resource: DataSourceResource,
   item: DataSourceInstanceListItem,
-  connection: DataSourceConnection
+  connection: DataSourceConnection,
+  apiVersion: string
 ): MappedSettings {
   const { spec, metadata } = resource;
   const uid = metadata.name;
   const access = spec.access === 'direct' ? 'direct' : 'proxy';
   const jsonData: DataSourceJsonData & Record<string, unknown> = structuredClone(spec.jsonData ?? {});
 
-  const API_VERSION = 'v0alpha1';
-
   const settings: DataSourceInstanceSettings = {
     uid,
     name: spec.title,
     type: item.type,
-    apiVersion: API_VERSION,
+    apiVersion,
     meta: item.meta,
     isDefault: isDefaultConnection(connection),
     access,
