@@ -145,6 +145,19 @@ The served-version guard uses it to prevent unregistering a version that migrate
 would make that data unservable. Datasources register one floor for `datasource.grafana.app`; it also covers
 the per-plugin subgroups.
 
+### Multi-tenant callers
+
+Use `migrations.TenantStorageResolver` once per operation, with a concrete request namespace and a `GroupResource`.
+Supply the existing `legacysql.LegacyDatabaseProvider`, the migration writer's log ID for each resource,
+and a `ConfiguredMode(ctx, resource)` function. The resolver is read-only: it neither creates the log nor caches a stack's result.
+
+- A successful record selects unified. A missing table, absent record, or failed migration uses the configured mode.
+- A tenant, SQL, or configuration lookup error stops the operation. Never treat an unavailable stack as unmigrated.
+- `Resolve` returns the mode and the tenant helper. Use `helper.Table` for subsequent legacy SQL; it works with both qualified shard tables and proxy-selected schemas. `Resolve` rejects contexts carrying an open SQL transaction because the session may belong to a different tenant. If you already have the correct tenant session and helper, call `ResolveInSession` on the **same resolver**. It uses the same migration IDs and tenant-specific `ConfiguredMode` without opening another session. `NewSessionStatusReader` is for callers that explicitly want a `setting.Cfg` fallback.
+- Read-only selectors can use `ReadFromUnified`. Writers must preserve the difference between legacy and dual-write. The folder cascade, for example, removes the unified mirror before deleting a legacy panel in dual-write mode.
+
+Use the process configuration only when it represents the deployment's intended pending mode. A stack-specific source belongs in `ConfiguredMode`; do not infer it from a missing migration record or trust a client-supplied header. Keep API version validation at installation, not inside a tenant query.
+
 ## Legacy table rename
 
 After a successful migration, legacy tables listed in `RenameTables` get a `_legacy` suffix so old pods
@@ -168,7 +181,8 @@ API rejected are accounted for and do not fail validation on their own.
 
 - **`CountValidation`** — compares legacy row count with unified storage. `Where` scopes to the org,
   `Distinct` counts unique values, and `Join` adds an inner join so orphaned rows the migrator skips are not
-  counted. Uses direct table queries on SQLite and `GetStats` elsewhere.
+  counted. On SQLite it reads within the migration transaction: current KV revisions for SQLKV, or the
+  `resource` table for the SQL backend. Other databases use `GetStats`.
 - **`FolderTreeValidation`** — compares folder parent maps built from legacy and unified storage to confirm
   the hierarchy survived.
 
@@ -195,6 +209,7 @@ Global keys in `[unified_storage]`:
 | `migration_parquet_buffer` | `false` | Buffer bulk writes through parquet |
 | `migration_chunked_writes` | `false` | Commit bulk writes in multiple transactions. Needs `migration_locking` for HA read isolation. |
 | `migration_chunk_max_bytes` | `256MiB` | Soft byte budget per chunk |
+| `migration_statement_timeout` | unset | Postgres only. Overrides `statement_timeout` for the migration's own transactions (for example `15m`). |
 
 ## Adding a new resource
 
@@ -297,7 +312,7 @@ of your definition:
 
 ```go
 func MyValidation(resource schema.GroupResource) ValidatorFactory {
-    return func(client resourcepb.ResourceIndexClient, driverName string) Validator {
+    return func(client resourcepb.ResourceIndexClient, opts ValidatorOptions) Validator {
         return &MyValidator{resource: resource, client: client}
     }
 }

@@ -3,13 +3,16 @@ import { type ReactNode } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { render, renderHook, screen, waitFor } from 'test/test-utils';
 
+import { type KindInfo } from '@grafana/runtime/unstable';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 
 import { useBranchDropdownOptions } from '../../hooks/useBranchDropdownOptions';
 import { useGetRepositoryFolders } from '../../hooks/useGetRepositoryFolders';
+import { pluginKind } from '../../mocks/factories';
 import { setupProvisioningMswServer } from '../../mocks/server';
 import { type ProvisionedDashboardFormData } from '../../types/form';
 
@@ -54,12 +57,12 @@ interface SetupOptions {
   formDefaultValues?: Partial<ProvisionedDashboardFormData>;
   isNew?: boolean;
   readOnly?: boolean;
-  workflow?: 'write' | 'branch';
   repository?: RepositoryView;
   canPushToConfiguredBranch?: boolean;
   allowPathEdit?: boolean;
   lockComment?: boolean;
   commitMessage?: string;
+  kind?: KindInfo;
 }
 
 function setup(options: SetupOptions = {}) {
@@ -68,18 +71,17 @@ function setup(options: SetupOptions = {}) {
     canPushToConfiguredBranch = true,
     isNew,
     readOnly,
-    workflow,
     repository,
     allowPathEdit,
     lockComment,
     commitMessage,
+    kind = CORE_KINDS.dashboard,
   } = options;
 
   const defaultFormValues: Partial<ProvisionedDashboardFormData> = {
     path: '',
     comment: '',
     ref: '',
-    workflow: 'write',
     ...formDefaultValues,
   };
 
@@ -95,7 +97,6 @@ function setup(options: SetupOptions = {}) {
     canPushToConfiguredBranch,
     isNew,
     readOnly,
-    workflow,
     repository,
     allowPathEdit,
     lockComment,
@@ -104,7 +105,7 @@ function setup(options: SetupOptions = {}) {
 
   return render(
     <FormWrapper>
-      <ResourceEditFormSharedFields {...componentProps} resourceType="dashboard" />
+      <ResourceEditFormSharedFields {...componentProps} kind={kind} />
     </FormWrapper>
   );
 }
@@ -118,14 +119,14 @@ describe('ResourceEditFormSharedFields', () => {
       expect(screen.getByRole('textbox', { name: 'Comment' })).toBeInTheDocument();
     });
 
-    it('should not render workflow fields when repository is false', () => {
+    it('should not render the branch field when repository is false', () => {
       setup({ repository: mockRepo.local });
 
-      expect(screen.queryByText('Workflow')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/branch/i)).not.toBeInTheDocument();
     });
 
-    it('should render workflow fields when repository is true', () => {
-      setup({ repository: mockRepo.github, workflow: 'write', formDefaultValues: { workflow: 'write' } });
+    it('should render the branch field when the repository is git-backed', () => {
+      setup({ repository: mockRepo.github });
 
       expect(screen.getByRole('combobox', { name: /branch/i })).toBeInTheDocument();
     });
@@ -146,10 +147,10 @@ describe('ResourceEditFormSharedFields', () => {
       expect(commentTextarea).toBeDisabled();
     });
 
-    it('should not render workflow fields when readOnly is true and repository is true', () => {
+    it('should not render the branch field when readOnly is true and repository is true', () => {
       setup({ readOnly: true, repository: mockRepo.github });
 
-      expect(screen.queryByText('Workflow')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/branch/i)).not.toBeInTheDocument();
     });
 
     it('should make comment field readonly but not disabled when lockComment is true', () => {
@@ -163,19 +164,7 @@ describe('ResourceEditFormSharedFields', () => {
     });
   });
 
-  describe('Workflow Fields', () => {
-    it('should render branch field when workflow is write', () => {
-      setup({ formDefaultValues: { workflow: 'write' }, repository: mockRepo.github, workflow: 'write' });
-
-      expect(screen.getByRole('combobox', { name: /branch/i })).toBeInTheDocument();
-    });
-
-    it('should render branch field when workflow is branch', () => {
-      setup({ formDefaultValues: { workflow: 'branch' }, repository: mockRepo.github, workflow: 'branch' });
-
-      expect(screen.getByRole('combobox', { name: /branch/i })).toBeInTheDocument();
-    });
-
+  describe('Branch field', () => {
     it('should render a read-only branch input when only configured branch is allowed', () => {
       const restrictedRepo: RepositoryView = {
         ...mockRepo.github,
@@ -183,9 +172,8 @@ describe('ResourceEditFormSharedFields', () => {
       };
 
       setup({
-        formDefaultValues: { workflow: 'write', ref: 'main' },
+        formDefaultValues: { ref: 'main' },
         repository: restrictedRepo,
-        workflow: 'write',
         canPushToConfiguredBranch: true,
       });
 
@@ -196,9 +184,7 @@ describe('ResourceEditFormSharedFields', () => {
 
     it('should allow selecting a branch when only non-configured branches are allowed', () => {
       setup({
-        formDefaultValues: { workflow: 'write' },
         repository: mockRepo.github,
-        workflow: 'write',
         canPushToConfiguredBranch: false,
       });
 
@@ -279,6 +265,57 @@ describe('ResourceEditFormSharedFields', () => {
       expect(filenameInput).toHaveValue('test.json');
     });
 
+    it('should render folder and filename fields for a copy of the dashboard kind', () => {
+      setup({ isNew: true, kind: { ...CORE_KINDS.dashboard } });
+
+      expect(screen.getByRole('textbox', { name: /filename/i })).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: /folder/i })).toBeInTheDocument();
+    });
+
+    it.each([
+      [mockRepo.github, 'Folder inside the repository. Leave empty for the repository root.'],
+      [
+        {
+          ...mockRepo.local,
+          path: '/var/lib/grafana/dashboards',
+        },
+        'Folder inside the repository. Leave empty for the repository root.',
+      ],
+      [
+        {
+          ...mockRepo.github,
+          path: 'dashboards/production',
+        },
+        'Folder inside the repository. Leave empty for the configured repository path (dashboards/production).',
+      ],
+      [
+        {
+          ...mockRepo.github,
+          path: '/team-a/dashboards/',
+        },
+        'Folder inside the repository. Leave empty for the configured repository path (team-a/dashboards).',
+      ],
+    ])('should display correct repository folder description', (repository, expectedDescription) => {
+      setup({ isNew: true, repository });
+
+      expect(screen.getByText(expectedDescription)).toBeInTheDocument();
+    });
+
+    it('should retain neutral placeholder when repository path is configured', () => {
+      setup({
+        isNew: true,
+        repository: {
+          ...mockRepo.github,
+          path: 'dashboards/production',
+        },
+      });
+
+      expect(screen.getByRole('combobox', { name: /folder/i })).toHaveAttribute(
+        'placeholder',
+        'Select or enter folder path'
+      );
+    });
+
     it('should render folder and filename fields for existing dashboards when allowPathEdit is true', () => {
       setup({ isNew: false, allowPathEdit: true, formDefaultValues: { path: 'dashboards/my-dashboard.json' } });
 
@@ -307,26 +344,9 @@ describe('ResourceEditFormSharedFields', () => {
       expect(commentTextarea).toHaveValue('Test comment');
     });
 
-    it('should allow selecting a branch value', async () => {
+    it('accepts a typed branch name', async () => {
       const { user } = setup({
         repository: mockRepo.github,
-        workflow: 'write',
-        formDefaultValues: { workflow: 'write' },
-      });
-
-      const branchInput = screen.getByRole('combobox', { name: /branch/i });
-      await user.click(branchInput);
-      await user.type(branchInput, 'feature-branch');
-      await user.keyboard('{Enter}');
-
-      expect(branchInput).toHaveValue('feature-branch');
-    });
-
-    it('should allow typing in branch field when workflow is branch', async () => {
-      const { user } = setup({
-        formDefaultValues: { workflow: 'branch' },
-        repository: mockRepo.github,
-        workflow: 'branch',
       });
 
       const branchInput = screen.getByRole('combobox', { name: /branch/i });
@@ -344,7 +364,7 @@ describe('ResourceEditFormSharedFields', () => {
 
       const TestComponent = () => {
         const methods = useForm<ProvisionedDashboardFormData>({
-          defaultValues: { path: '', comment: '', ref: '', workflow: 'write' },
+          defaultValues: { path: '', comment: '', ref: '' },
         });
 
         // Capture form values for assertion
@@ -352,7 +372,7 @@ describe('ResourceEditFormSharedFields', () => {
 
         return (
           <FormProvider {...methods}>
-            <ResourceEditFormSharedFields canPushToConfiguredBranch={true} isNew={true} resourceType="dashboard" />
+            <ResourceEditFormSharedFields canPushToConfiguredBranch={true} isNew={true} kind={CORE_KINDS.dashboard} />
           </FormProvider>
         );
       };
@@ -374,14 +394,14 @@ describe('ResourceEditFormSharedFields', () => {
 
       const TestComponent = () => {
         const methods = useForm<ProvisionedDashboardFormData>({
-          defaultValues: { path: 'dashboards/test.json', comment: '', ref: '', workflow: 'write' },
+          defaultValues: { path: 'dashboards/test.json', comment: '', ref: '' },
         });
 
         formValues = methods.watch();
 
         return (
           <FormProvider {...methods}>
-            <ResourceEditFormSharedFields canPushToConfiguredBranch={true} isNew={true} resourceType="dashboard" />
+            <ResourceEditFormSharedFields canPushToConfiguredBranch={true} isNew={true} kind={CORE_KINDS.dashboard} />
           </FormProvider>
         );
       };
@@ -404,9 +424,8 @@ describe('ResourceEditFormSharedFields', () => {
   describe('Validation', () => {
     it('should show validation error for invalid branch name', async () => {
       const { user } = setup({
-        formDefaultValues: { workflow: 'branch' },
+        formDefaultValues: { ref: 'feature/new-branch' },
         repository: mockRepo.github,
-        workflow: 'branch',
       });
 
       const branchInput = screen.getByRole('combobox', { name: /branch/i });
@@ -419,6 +438,37 @@ describe('ResourceEditFormSharedFields', () => {
 
       // Check if validation error appears
       expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+
+    it('blocks submitting the configured branch when pushes to it are disabled', async () => {
+      // The read-only configured-branch option stays listed for context, and a typed name can match it;
+      // committing it would be a direct write the backend rejects with a 403.
+      const onValid = jest.fn();
+      const TestComponent = () => {
+        const methods = useForm<ProvisionedDashboardFormData>({
+          defaultValues: { path: 'dashboards/test.json', comment: '', ref: 'main' },
+        });
+        return (
+          <FormProvider {...methods}>
+            <form onSubmit={methods.handleSubmit(onValid)}>
+              <ResourceEditFormSharedFields
+                canPushToConfiguredBranch={false}
+                repository={{ ...mockRepo.github, branch: 'main' }}
+                kind={CORE_KINDS.dashboard}
+              />
+              <button type="submit">Submit</button>
+            </form>
+          </FormProvider>
+        );
+      };
+      const { user } = render(<TestComponent />);
+
+      await user.click(screen.getByRole('button', { name: 'Submit' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Pushing to the configured branch is disabled for this repository'
+      );
+      expect(onValid).not.toHaveBeenCalled();
     });
   });
 
@@ -458,6 +508,16 @@ describe('ResourceEditFormSharedFields', () => {
       await waitFor(() => {
         expect(screen.getByText('A file with this name already exists at this path')).toBeInTheDocument();
       });
+    });
+
+    it('should show error when a new resource of a plugin kind has a path that already exists', async () => {
+      server.use(http.get(`${BASE}/repositories/:name/files/*`, () => HttpResponse.json({ path: 'existing.json' })));
+
+      const { user } = setup({ isNew: true, kind: pluginKind, repository: mockRepo.github });
+
+      await user.type(screen.getByRole('textbox', { name: /Path/ }), 'things/existing.json');
+
+      expect(await screen.findByText('A file with this name already exists at this path')).toBeInTheDocument();
     });
 
     it('should not show error when file does not exist (404)', async () => {
@@ -547,7 +607,7 @@ describe('ResourceEditFormSharedFields', () => {
       const { user } = setup({
         isNew: true,
         repository: mockRepo.github,
-        formDefaultValues: { path: 'dashboards/test.json', ref: 'main', workflow: 'write' },
+        formDefaultValues: { path: 'dashboards/test.json', ref: 'main' },
       });
 
       // Seed the validator by editing the filename so the path field is touched.
@@ -577,8 +637,7 @@ describe('ResourceEditFormSharedFields', () => {
       const { user } = setup({
         isNew: true,
         repository: mockRepo.github,
-        workflow: 'branch',
-        formDefaultValues: { workflow: 'branch', ref: 'dashboard/2026-01-01-abc123' },
+        formDefaultValues: { ref: 'dashboard/2026-01-01-abc123' },
       });
 
       // Refs are loaded once a known remote branch shows up in the dropdown
@@ -598,8 +657,7 @@ describe('ResourceEditFormSharedFields', () => {
       setup({
         isNew: true,
         repository: mockRepo.github,
-        workflow: 'branch',
-        formDefaultValues: { workflow: 'branch', ref: 'develop' },
+        formDefaultValues: { ref: 'develop' },
       });
 
       await waitFor(() => {

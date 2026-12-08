@@ -3,18 +3,24 @@ import { type DefaultBodyType, HttpResponse, type HttpResponseResolver, type Pat
 import { type PluginMeta } from '@grafana/data';
 import { invalidatePluginSettingsCache } from '@grafana/runtime/internal';
 import server from '@grafana/test-utils/server';
-import { mockDataSource, mockFolder } from 'app/features/alerting/unified/mocks';
+import { type RulesAPIVersion } from 'app/features/alerting/unified/api/rulesApiVersion';
+import { mockDataSource } from 'app/features/alerting/unified/mocks';
 import {
   getAlertmanagerConfigHandler,
   grafanaAlertingConfigurationStatusHandler,
 } from 'app/features/alerting/unified/mocks/server/handlers/alertmanagers';
-import { getFolderHandler } from 'app/features/alerting/unified/mocks/server/handlers/folders';
+import { getFolderAccessHandler, getFolderHandlers } from 'app/features/alerting/unified/mocks/server/handlers/folders';
+import { getRulesAPIGroupHandler } from 'app/features/alerting/unified/mocks/server/handlers/k8s/alertRules.k8s';
 import { listNamespacedTimeIntervalHandler } from 'app/features/alerting/unified/mocks/server/handlers/k8s/timeIntervals.k8s';
 import {
   getDisabledPluginHandler,
   getPluginMissingHandler,
   getSpecificPluginHandler,
 } from 'app/features/alerting/unified/mocks/server/handlers/plugins';
+import {
+  type SilenceDeleteResolver,
+  silenceDeleteHandler,
+} from 'app/features/alerting/unified/mocks/server/handlers/silences';
 import {
   ALERTING_API_SERVER_BASE_URL,
   getK8sResponse,
@@ -64,18 +70,18 @@ export const setAlertmanagerChoices = (alertmanagersChoice: AlertmanagerChoice, 
 };
 
 /**
- * Makes the mock server respond with different folder access control settings
+ * Makes the mock server report the given access control for every folder. Only access is overridden: a folder outside
+ * `DEFAULT_FOLDERS` still has to be seeded with `setFolderResponse`, or `useGetCombinedFolderQuery` reports it as missing.
  */
 export const setFolderAccessControl = (accessControl: FolderDTO['accessControl']) => {
-  server.use(getFolderHandler(mockFolder({ hasAcl: true, accessControl })));
+  server.use(getFolderAccessHandler(accessControl));
 };
 
 /**
  * Makes the mock server respond with different folder response, for just the folder in question
  */
 export const setFolderResponse = (response: Partial<FolderDTO>) => {
-  const handler = http.get<{ folderUid: string }>(`/api/folders/${response.uid}`, () => HttpResponse.json(response));
-  server.use(handler);
+  server.use(...getFolderHandlers(response));
 };
 
 export const setUpdateGrafanaRulerRuleNamespaceResolver = (
@@ -91,11 +97,12 @@ export const setUpdateGrafanaRulerRuleNamespaceResolver = (
 
 export const setCreateGrafanaRuleResolver = (
   resolver: HttpResponseResolver<{ namespace: string }, DefaultBodyType, undefined>,
-  endpoint: 'alertrules' | 'recordingrules' = 'alertrules'
+  endpoint: 'alertrules' | 'recordingrules' = 'alertrules',
+  version: RulesAPIVersion = 'v1beta1'
 ) => {
   server.use(
     http.post<{ namespace: string }, DefaultBodyType, undefined>(
-      `/apis/rules.alerting.grafana.app/v0alpha1/namespaces/:namespace/${endpoint}`,
+      `/apis/rules.alerting.grafana.app/${version}/namespaces/:namespace/${endpoint}`,
       resolver
     )
   );
@@ -103,14 +110,20 @@ export const setCreateGrafanaRuleResolver = (
 
 export const setReplaceGrafanaRuleResolver = (
   resolver: HttpResponseResolver<{ namespace: string; name: string }, DefaultBodyType, undefined>,
-  endpoint: 'alertrules' | 'recordingrules' = 'alertrules'
+  endpoint: 'alertrules' | 'recordingrules' = 'alertrules',
+  version: RulesAPIVersion = 'v1beta1'
 ) => {
   server.use(
     http.put<{ namespace: string; name: string }, DefaultBodyType, undefined>(
-      `/apis/rules.alerting.grafana.app/v0alpha1/namespaces/:namespace/${endpoint}/:name`,
+      `/apis/rules.alerting.grafana.app/${version}/namespaces/:namespace/${endpoint}/:name`,
       resolver
     )
   );
+};
+
+/** Sets which versions the mocked apiserver serves for the rules API group. */
+export const setRulesAPIGroupVersions = (versions: RulesAPIVersion[]) => {
+  server.use(getRulesAPIGroupHandler(versions));
 };
 export const setUpdateRulerRuleNamespaceResolver = (
   resolver: HttpResponseResolver<{ dataSourceUid: string; namespace: string }, RulerRuleGroupDTO, undefined>
@@ -339,8 +352,12 @@ export function setPrometheusRules(ds: DataSourceLike, groups: PromRuleGroupDTO[
   server.use(http.get(`/api/prometheus/${ds.uid}/api/v1/rules`, paginatedHandlerFor(groups)));
 }
 
-export function setGrafanaPromRules(groups: GrafanaPromRuleGroupDTO[]) {
-  server.use(http.get(`/api/prometheus/grafana/api/v1/rules`, paginatedHandlerFor(groups)));
+/**
+ * Serves the Grafana Prometheus rules API from `groups`, with the server's folder and group filters.
+ * `groupsPerPage` overrides the page size the request asks for.
+ */
+export function setGrafanaPromRules(groups: GrafanaPromRuleGroupDTO[], options?: { groupsPerPage?: number }) {
+  server.use(http.get(`/api/prometheus/grafana/api/v1/rules`, paginatedHandlerFor(groups, options)));
 }
 
 /**
@@ -355,6 +372,10 @@ export const setSilenceGetResolver = (
       resolver
     )
   );
+};
+
+export const setSilenceDeleteResolver = (resolver: SilenceDeleteResolver) => {
+  server.use(silenceDeleteHandler(resolver));
 };
 
 /**

@@ -54,6 +54,7 @@ const injectedRtkApi = api
             limit: queryArg.limit,
             offset: queryArg.offset,
             page: queryArg.page,
+            member: queryArg.member,
             membercount: queryArg.membercount,
             accesscontrol: queryArg.accesscontrol,
             sort: queryArg.sort,
@@ -580,7 +581,7 @@ export type SearchExternalGroupMappingsApiArg = {
     externalGroups?: string[];
   };
 };
-export type GetSearchTeamsApiResponse = /** status 200 undefined */ any;
+export type GetSearchTeamsApiResponse = /** status 200 undefined */ GetSearchTeamsResponse;
 export type GetSearchTeamsApiArg = {
   /** team name query string (fuzzy/partial match). Mutually exclusive with title. */
   query?: string;
@@ -596,6 +597,8 @@ export type GetSearchTeamsApiArg = {
   offset?: number;
   /** page number to start from */
   page?: number;
+  /** filter by member user UID */
+  member?: string;
   /** when true, includes member count for each team in the response */
   membercount?: boolean;
   /** when true, includes access control metadata in the response */
@@ -603,7 +606,7 @@ export type GetSearchTeamsApiArg = {
   /** sortable field */
   sort?: string;
 };
-export type GetSearchUsersApiResponse = unknown;
+export type GetSearchUsersApiResponse = /** status 200 OK */ GetSearchUsersResponse;
 export type GetSearchUsersApiArg = {
   query?: string;
   /** number of results to return */
@@ -642,8 +645,8 @@ export type ListServiceAccountApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateServiceAccountApiResponse = /** status 200 OK */
-  | ServiceAccount
+export type CreateServiceAccountApiResponse =
+  | /** status 200 OK */ ServiceAccount
   | /** status 201 Created */ ServiceAccount
   | /** status 202 Accepted */ ServiceAccount;
 export type CreateServiceAccountApiArg = {
@@ -664,9 +667,8 @@ export type GetServiceAccountApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
 };
-export type ReplaceServiceAccountApiResponse = /** status 200 OK */
-  | ServiceAccount
-  | /** status 201 Created */ ServiceAccount;
+export type ReplaceServiceAccountApiResponse =
+  /** status 200 OK */ ServiceAccount | /** status 201 Created */ ServiceAccount;
 export type ReplaceServiceAccountApiArg = {
   /** name of the ServiceAccount */
   name: string;
@@ -697,9 +699,8 @@ export type DeleteServiceAccountApiArg = {
   /** Whether and how garbage collection will be performed. Either this field or OrphanDependents may be set, but not both. The default policy is decided by the existing finalizer set in the metadata.finalizers and the resource-specific default policy. Acceptable values are: 'Orphan' - orphan the dependents; 'Background' - allow the garbage collector to delete the dependents in the background; 'Foreground' - a cascading policy that deletes all dependents in the foreground. */
   propagationPolicy?: string;
 };
-export type UpdateServiceAccountApiResponse = /** status 200 OK */
-  | ServiceAccount
-  | /** status 201 Created */ ServiceAccount;
+export type UpdateServiceAccountApiResponse =
+  /** status 200 OK */ ServiceAccount | /** status 201 Created */ ServiceAccount;
 export type UpdateServiceAccountApiArg = {
   /** name of the ServiceAccount */
   name: string;
@@ -769,10 +770,8 @@ export type ListTeamLbacRuleApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateTeamLbacRuleApiResponse = /** status 200 OK */
-  | TeamLbacRule
-  | /** status 201 Created */ TeamLbacRule
-  | /** status 202 Accepted */ TeamLbacRule;
+export type CreateTeamLbacRuleApiResponse =
+  /** status 200 OK */ TeamLbacRule | /** status 201 Created */ TeamLbacRule | /** status 202 Accepted */ TeamLbacRule;
 export type CreateTeamLbacRuleApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -881,10 +880,8 @@ export type ListTeamApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateTeamApiResponse = /** status 200 OK */
-  | Team
-  | /** status 201 Created */ Team
-  | /** status 202 Accepted */ Team;
+export type CreateTeamApiResponse =
+  /** status 200 OK */ Team | /** status 201 Created */ Team | /** status 202 Accepted */ Team;
 export type CreateTeamApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -1010,10 +1007,8 @@ export type ListUserApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateUserApiResponse = /** status 200 OK */
-  | User
-  | /** status 201 Created */ User
-  | /** status 202 Accepted */ User;
+export type CreateUserApiResponse =
+  /** status 200 OK */ User | /** status 201 Created */ User | /** status 202 Accepted */ User;
 export type CreateUserApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -1202,6 +1197,61 @@ export type DisplayList = {
   /** Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds */
   kind?: string;
   metadata?: ListMeta;
+};
+export type GetSearchTeamsTeamHit = {
+  accessControl?: {
+    [key: string]: boolean;
+  };
+  email: string;
+  externalUID: string;
+  internalId?: number;
+  memberCount?: number;
+  name: string;
+  provisioned: boolean;
+  title: string;
+};
+export type GetSearchTeamsResponse = {
+  /** APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources */
+  apiVersion?: string;
+  hits: GetSearchTeamsTeamHit[];
+  /** Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds */
+  kind?: string;
+  maxScore: number;
+  offset: number;
+  queryCost: number;
+  totalHits: number;
+};
+export type GetSearchUsersUserHit = {
+  accessControl?: {
+    [key: string]: boolean;
+  };
+  /** Display labels of the auth provider the user last signed in with, e.g. "LDAP". */
+  authLabels?: string[];
+  /** Avatar URL of the user, derived from the email. Omitted when the user has no email. */
+  avatarUrl?: string;
+  /** Creation timestamp, in epoch milliseconds. */
+  created: number;
+  disabled: boolean;
+  email: string;
+  /** Auth module identifiers the user is externally synced with. */
+  externalAuthModules?: string[];
+  /** Deprecated internal (legacy SQL) id of the user. */
+  internalId: number;
+  lastSeenAt: number;
+  lastSeenAtAge: string;
+  login: string;
+  name: string;
+  provisioned: boolean;
+  role: string;
+  score: number;
+  title: string;
+};
+export type GetSearchUsersResponse = {
+  hits: GetSearchUsersUserHit[];
+  maxScore: number;
+  offset: number;
+  queryCost: number;
+  totalHits: number;
 };
 export type Time = string;
 export type FieldsV1 = object;
@@ -1545,6 +1595,10 @@ export type CurrentUserInfo = {
   namespace?: string;
   /** Role is the org role of the identity in the active organization (Admin/Editor/Viewer/None). */
   role?: string;
+  /** The user teams */
+  teams?: string[];
+  /** Username is the login/username attribute for the current identity. */
+  username?: string;
 };
 export type UserPermission = {
   action: string;

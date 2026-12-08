@@ -1,10 +1,10 @@
+import { type APIRequestContext, type Page } from '@playwright/test';
 import { execFileSync } from 'child_process';
 import { randomUUID } from 'crypto';
 import { mkdtempSync } from 'fs';
 import { createServer, type Server } from 'http';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { type APIRequestContext, type Page } from 'playwright-core';
 
 import { type BootData } from '@grafana/data';
 import { test, expect, type DashboardPage, type E2ESelectorGroups } from '@grafana/plugin-e2e';
@@ -175,7 +175,7 @@ test.describe('diagnostics: Download diagnostics drawer', { tag: ['@diagnostics'
     successUpstream = await startUpstream('success');
     failureUpstream = await startUpstream('failure');
 
-    // Unique per run: repeated/sharded runs (e.g. `yarn e2e:playwright:10x`) can execute this file
+    // Unique per run: repeated/sharded runs (e.g. `pnpm e2e:playwright:10x`) can execute this file
     // more than once concurrently, and a fixed name would race across those runs.
     const runId = randomUUID();
 

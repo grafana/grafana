@@ -25,7 +25,7 @@ import { SqlEditor } from './SqlEditor/SqlEditor';
 import { type SqlCompletionProvider } from './SqlEditor/utils';
 import { SqlQueryActions } from './SqlQueryActions';
 import { useFunctionSignatures } from './hooks/useFunctionSignatures';
-import { useSQLSchemas } from './hooks/useSQLSchemas';
+import { type SQLSchemaField, type SQLSchemas, useSQLSchemas } from './hooks/useSQLSchemas';
 
 const SQLEditor = lazy(() =>
   import('@grafana/plugin-ui').then((module) => ({
@@ -36,6 +36,8 @@ const SQLEditor = lazy(() =>
 // Account for the editor border to prevent clipping
 const EDITOR_BORDER_ADJUSTMENT = 2; // 1px border on top and bottom
 const SCHEMA_INSPECTOR_OPEN_KEY = 'grafana.sql-expression.schema-inspector-open';
+// Function completions resolve together with column completions, so a slow schema fetch must not hold them back.
+const SCHEMA_COMPLETION_TIMEOUT_MS = 1500;
 
 export interface SqlExprProps {
   refIds: Array<SelectableValue<string>>;
@@ -60,6 +62,22 @@ export const SqlExpr = ({ onChange, refIds, query, alerting = false, queries, me
   // Signature metadata is large, so it is loaded lazily only for the CodeMirror path.
   const functionSignatures = useFunctionSignatures(useCodeMirrorEditor);
 
+  const {
+    schemas,
+    loading: schemasLoading,
+    error: schemasError,
+    isFeatureEnabled: isSchemasFeatureEnabled,
+    refetch: refetchSchemas,
+    getCurrentSchemas,
+  } = useSQLSchemas({
+    queries,
+    expressionRefId: query.refId,
+    enabled: true,
+    timeRange: interpolationRange,
+    scopedVars: interpolationScopedVars,
+    filters: interpolationFilters,
+  });
+
   const completionProvider = useMemo<SqlCompletionProvider>(
     () => ({
       tables: () =>
@@ -79,6 +97,21 @@ export const SqlExpr = ({ onChange, refIds, query, alerting = false, queries, me
           return [];
         }
 
+        // Share Schema Inspector's source of truth: it reflects SQL-converted columns and includes hidden queries.
+        // Waiting for current schemas keeps completions and Schema Inspector in agreement after source queries change.
+        if (isSchemasFeatureEnabled) {
+          if (!table) {
+            return [];
+          }
+          // The fetch keeps running after a timeout, so the next completion picks up its columns.
+          const currentSchemas = await resolveWithin(getCurrentSchemas(), SCHEMA_COMPLETION_TIMEOUT_MS);
+          if (!currentSchemas) {
+            return [];
+          }
+          const tableSchema = findTableSchema(currentSchemas.sqlSchemas, table);
+          return tableSchema?.error ? [] : toSchemaColumnCompletions(tableSchema?.columns);
+        }
+
         try {
           return await fetchFields(table, queries || [], {
             range: interpolationRange,
@@ -96,7 +129,16 @@ export const SqlExpr = ({ onChange, refIds, query, alerting = false, queries, me
           kind: 'function',
         })),
     }),
-    [columnAutoCompleteEnabled, interpolationFilters, interpolationRange, interpolationScopedVars, queries, refIds]
+    [
+      columnAutoCompleteEnabled,
+      getCurrentSchemas,
+      interpolationFilters,
+      interpolationRange,
+      interpolationScopedVars,
+      isSchemasFeatureEnabled,
+      queries,
+      refIds,
+    ]
   );
 
   const legacyCompletionProvider = useMemo(
@@ -135,20 +177,6 @@ LIMIT
 
   const styles = useStyles2((theme) => getStyles(theme));
 
-  const {
-    schemas,
-    loading: schemasLoading,
-    error: schemasError,
-    isFeatureEnabled: isSchemasFeatureEnabled,
-    refetch: refetchSchemas,
-  } = useSQLSchemas({
-    queries,
-    enabled: true,
-    timeRange: interpolationRange,
-    scopedVars: interpolationScopedVars,
-    filters: interpolationFilters,
-  });
-
   const queryContext = useMemo(
     () => ({
       alerting,
@@ -168,24 +196,25 @@ LIMIT
     [alerting, metadata]
   );
 
+  const metadataData = metadata?.data;
   const errorContext = useMemo(() => {
-    if (!metadata?.data) {
+    if (!metadataData) {
       return [];
     }
 
     const errors: string[] = [];
 
     // Handle multiple errors (preferred)
-    if (metadata.data.errors?.length) {
-      errors.push(...metadata.data.errors.map((err) => err.message).filter((msg): msg is string => Boolean(msg)));
+    if (metadataData.errors?.length) {
+      errors.push(...metadataData.errors.map((err) => err.message).filter((msg): msg is string => Boolean(msg)));
     }
     // Handle legacy single error
-    else if (metadata.data.error?.message) {
-      errors.push(metadata.data.error.message);
+    else if (metadataData.error?.message) {
+      errors.push(metadataData.error.message);
     }
 
     return errors;
-  }, [metadata?.data]);
+  }, [metadataData]);
 
   const onEditorChange = (expression: string) => {
     onChange({
@@ -367,6 +396,29 @@ const getStyles = (theme: GrafanaTheme2) => ({
     borderRadius: theme.shape.radius.default,
   }),
 });
+
+// SQL expression tables resolve case-insensitively on the backend, so `FROM a` reads refId `A`.
+function findTableSchema(sqlSchemas: SQLSchemas, table: string) {
+  const refId = Object.keys(sqlSchemas).find((key) => key.toLowerCase() === table.toLowerCase());
+  return refId === undefined ? undefined : sqlSchemas[refId];
+}
+
+function resolveWithin<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function toSchemaColumnCompletions(columns: SQLSchemaField[] | null | undefined) {
+  return (columns ?? []).map(({ name }) => ({
+    label: name,
+    insertText: quoteIdentifierIfNecessary(name, SQL_EXPRESSIONS_DIALECT),
+    kind: 'column' as const,
+    boost: 50,
+  }));
+}
 
 async function fetchFields(table: string | undefined, queries: DataQuery[], options: FetchSQLFieldsOptions = {}) {
   const fields = await fetchSQLFields({ table }, queries, options);

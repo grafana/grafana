@@ -145,10 +145,11 @@ func TestLegacyCheckEmbeddedNamespaceIsolation(t *testing.T) {
 		return "stacks-123"
 	})
 	for _, tc := range []struct {
-		name      string
-		namespace string
-		want      *authzextv1.LegacyCheckResponse
-		calls     int
+		name          string
+		namespace     string
+		withoutMapper bool
+		want          *authzextv1.LegacyCheckResponse
+		calls         int
 	}{
 		{
 			name:      "local stack",
@@ -157,13 +158,29 @@ func TestLegacyCheckEmbeddedNamespaceIsolation(t *testing.T) {
 			calls:     1,
 		},
 		{
+			name:      "wildcard targets local stack",
+			namespace: "*",
+			want:      &authzextv1.LegacyCheckResponse{Allowed: true},
+			calls:     2,
+		},
+		{
 			name:      "different stack with the same org ID",
 			namespace: "stacks-456",
 			want: &authzextv1.LegacyCheckResponse{
 				Allowed: false,
-				Error:   "namespace does not belong to embedded scope resolvers",
+				Error:   `namespace "stacks-456" does not belong to embedded scope resolvers: expected "stacks-123"`,
 			},
-			calls: 1,
+			calls: 2,
+		},
+		{
+			name:          "missing namespace mapper",
+			namespace:     "stacks-123",
+			withoutMapper: true,
+			want: &authzextv1.LegacyCheckResponse{
+				Allowed: false,
+				Error:   "legacy scope namespace is not set",
+			},
+			calls: 2,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -173,7 +190,12 @@ func TestLegacyCheckEmbeddedNamespaceIsolation(t *testing.T) {
 			})
 			req := legacyPermissionRequest("user:u-1", "folders:write", "folders:uid:child")
 			req.Namespace = tc.namespace
-			got, err := s.LegacyCheck(ctx, req)
+			req.RequesterOrgId = proto.Int64(1)
+			service := s
+			if tc.withoutMapper {
+				service = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), nil)
+			}
+			got, err := service.LegacyCheck(ctx, req)
 			require.NoError(t, err)
 			require.True(t, proto.Equal(tc.want, got), "want %v, got %v", tc.want, got)
 			require.Equal(t, tc.calls, calls)
@@ -201,7 +223,7 @@ func TestLegacyResolverRequester(t *testing.T) {
 				UserUID:        "u-1",
 				OrgID:          12,
 				Namespace:      "org-12",
-				OrgRole:        identity.RoleViewer,
+				OrgRole:        types.RoleViewer,
 				IsGrafanaAdmin: false,
 				CacheKey:       "org-12:user:1",
 			},
@@ -219,7 +241,7 @@ func TestLegacyResolverRequester(t *testing.T) {
 				UserUID:        "u-1",
 				OrgID:          12,
 				Namespace:      "org-12",
-				OrgRole:        identity.RoleEditor,
+				OrgRole:        types.RoleEditor,
 				IsGrafanaAdmin: false,
 				CacheKey:       "org-12:service-account:u-1",
 			},
@@ -232,7 +254,7 @@ func TestLegacyResolverRequester(t *testing.T) {
 				UserUID:        "0",
 				OrgID:          12,
 				Namespace:      "org-12",
-				OrgRole:        identity.RoleViewer,
+				OrgRole:        types.RoleViewer,
 				IsGrafanaAdmin: false,
 				CacheKey:       "org-12:anonymous:0",
 			},
@@ -241,13 +263,13 @@ func TestLegacyResolverRequester(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ac := acimpl.ProvideAccessControlTest()
 			var observed identity.Requester
-			ac.RegisterScopeAttributeResolver("library.panels:uid:", accesscontrol.ScopeAttributeResolverFunc(
+			ac.RegisterScopeAttributeResolver("library.panels:uid:", accesscontrol.WithRequiredActions(accesscontrol.ScopeAttributeResolverFunc(
 				func(ctx context.Context, orgID int64, scope string) ([]string, error) {
 					var err error
 					observed, err = identity.GetRequester(ctx)
 					return []string{"folders:uid:parent"}, err
 				},
-			))
+			), folder.ActionFoldersRead))
 			s := NewTestService("u-1", []accesscontrol.Permission{
 				{
 					Action: "library.panels:read",
@@ -273,7 +295,7 @@ func TestLegacyResolverRequester(t *testing.T) {
 			tc.want.Permissions = map[int64]map[string][]string{
 				12: {
 					"library.panels:read": {"folders:uid:parent"},
-					"folders:read":        {"folders:uid:parent"},
+					"folders:read":        {"folders:uid:parent", acimpl.SharedWithMeFolderPermission.Scope},
 				},
 			}
 			require.Equal(t, tc.want, observed)
@@ -281,7 +303,7 @@ func TestLegacyResolverRequester(t *testing.T) {
 	}
 }
 
-func TestLegacyResolverContextFailureDenies(t *testing.T) {
+func TestLegacyResolverIgnoresUnrelatedPermissionFailure(t *testing.T) {
 	ac := acimpl.ProvideAccessControlTest()
 	calls := 0
 	ac.RegisterScopeAttributeResolver("dashboards:uid:", accesscontrol.ScopeAttributeResolverFunc(
@@ -296,15 +318,16 @@ func TestLegacyResolverContextFailureDenies(t *testing.T) {
 			Scope:  "folders:uid:parent",
 		},
 	}, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
-	s.permissionStore = &failingLegacyFolderPermissions{PermissionStore: s.permissionStore}
+	permissions := &failingLegacyFolderPermissions{PermissionStore: s.permissionStore}
+	s.permissionStore = permissions
 	got, err := s.LegacyCheck(legacyCheckContext(t), legacyPermissionRequest("user:u-1", "dashboards:read", "dashboards:uid:one"))
 	require.NoError(t, err)
 	want := &authzextv1.LegacyCheckResponse{
-		Allowed: false,
-		Error:   "could not evaluate legacy expression: could not get legacy identity scopes: could not get legacy identity permissions: could not get user permissions: folder permissions unavailable",
+		Allowed: true,
 	}
 	require.True(t, proto.Equal(want, got), "want %v, got %v", want, got)
-	require.Zero(t, calls)
+	require.Equal(t, 1, calls)
+	require.Zero(t, permissions.folderQueries)
 }
 
 type legacyResolverFolders struct {
@@ -323,6 +346,7 @@ func (s *legacyResolverFolders) GetParents(
 
 type failingLegacyFolderPermissions struct {
 	store.PermissionStore
+	folderQueries int
 }
 
 func (s *failingLegacyFolderPermissions) GetUserPermissions(
@@ -331,6 +355,7 @@ func (s *failingLegacyFolderPermissions) GetUserPermissions(
 	query store.PermissionsQuery,
 ) ([]accesscontrol.Permission, error) {
 	if query.Action == folder.ActionFoldersRead {
+		s.folderQueries++
 		return nil, errors.New("folder permissions unavailable")
 	}
 	return s.PermissionStore.GetUserPermissions(ctx, ns, query)

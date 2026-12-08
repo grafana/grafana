@@ -26,6 +26,7 @@ func TestIntegrationProvisioning_MoveJob(t *testing.T) {
 			"../testdata/timeline-demo.json": "folder/dashboard3.json",
 		},
 	}
+	common.WriteFolderMetadata(t, repo, helper.ProvisioningPath, "folder")
 	helper.CreateLocalRepo(t, testRepo)
 
 	helper.RequireRepoDashboardCount(t, repo, 3)
@@ -41,6 +42,7 @@ func TestIntegrationProvisioning_MoveJob(t *testing.T) {
 				TargetPath: "moved/",
 			},
 		}
+		common.WriteFolderMetadata(t, repo, helper.ProvisioningPath, "moved")
 		helper.TriggerJobAndWaitForSuccess(t, repo, spec)
 
 		helper.DebugState(t, repo, "AFTER MOVE SINGLE FILE")
@@ -81,6 +83,7 @@ func TestIntegrationProvisioning_MoveJob(t *testing.T) {
 				TargetPath: "archived/",
 			},
 		}
+		common.WriteFolderMetadata(t, repo, helper.ProvisioningPath, "archived")
 		helper.TriggerJobAndWaitForSuccess(t, repo, spec)
 
 		helper.DebugState(t, repo, "AFTER MOVE MULTIPLE FILES")
@@ -201,9 +204,9 @@ func TestIntegrationProvisioning_MoveJob(t *testing.T) {
 		tmpFile2 := filepath.Join(tmpDir, "move-ref-test-2.json")
 		tmpFile3 := filepath.Join(tmpDir, "move-ref-test-3.json")
 
-		require.NoError(t, os.WriteFile(tmpFile1, []byte(allPanelsModified), 0644))
-		require.NoError(t, os.WriteFile(tmpFile2, []byte(textOptionsModified), 0644))
-		require.NoError(t, os.WriteFile(tmpFile3, []byte(timelineDemoModified), 0644))
+		require.NoError(t, os.WriteFile(tmpFile1, []byte(allPanelsModified), 0o644))
+		require.NoError(t, os.WriteFile(tmpFile2, []byte(textOptionsModified), 0o644))
+		require.NoError(t, os.WriteFile(tmpFile3, []byte(timelineDemoModified), 0o644))
 
 		// Copy files to provisioning path to set up test - use refRepo's path
 		helper.CopyToProvisioningPath(t, tmpFile1, "move-source-1.json")
@@ -233,6 +236,7 @@ func TestIntegrationProvisioning_MoveJob(t *testing.T) {
 				},
 			}
 
+			common.WriteFolderMetadata(t, refRepo, helper.ProvisioningPath, "moved-by-ref")
 			helper.TriggerJobAndWaitForSuccess(t, refRepo, spec)
 			// Verify corresponding file is moved in repository
 			helper.RequireRepoFileExists(t, refRepo, "moved-by-ref", "move-source-1.json")
@@ -263,6 +267,7 @@ func TestIntegrationProvisioning_MoveJob(t *testing.T) {
 					},
 				},
 			}
+			common.WriteFolderMetadata(t, refRepo, helper.ProvisioningPath, "archived-by-ref")
 			helper.TriggerJobAndWaitForSuccess(t, refRepo, spec)
 
 			// Verify file is moved in repository
@@ -283,8 +288,9 @@ func TestIntegrationProvisioning_MoveJob(t *testing.T) {
 			// relocate the file to root, not delete it.
 			rootMoveContent := renameDashboard(t, allPanelsContent, "movetoroot1")
 			tmpRootMove := filepath.Join(tmpDir, "move-to-root-test.json")
-			require.NoError(t, os.WriteFile(tmpRootMove, []byte(rootMoveContent), 0644))
+			require.NoError(t, os.WriteFile(tmpRootMove, []byte(rootMoveContent), 0o644))
 			helper.CopyToProvisioningPath(t, tmpRootMove, "inner-folder/move-to-root.json")
+			common.WriteFolderMetadata(t, refRepo, helper.ProvisioningPath, "inner-folder")
 
 			helper.SyncAndWait(t, refRepo, nil)
 
@@ -329,8 +335,8 @@ func TestIntegrationProvisioning_MoveJob(t *testing.T) {
 			allPanelsMixed := renameDashboard(t, allPanelsContent, "mixedmove1")
 			textOptionsMixed := renameDashboard(t, textOptionsContent, "mixedmove2")
 
-			require.NoError(t, os.WriteFile(tmpMixed1, []byte(allPanelsMixed), 0644))
-			require.NoError(t, os.WriteFile(tmpMixed2, []byte(textOptionsMixed), 0644))
+			require.NoError(t, os.WriteFile(tmpMixed1, []byte(allPanelsMixed), 0o644))
+			require.NoError(t, os.WriteFile(tmpMixed2, []byte(textOptionsMixed), 0o644))
 
 			helper.CopyToProvisioningPath(t, tmpMixed1, "mixed-move-1.json") // UID: mixedmove1
 			helper.CopyToProvisioningPath(t, tmpMixed2, "mixed-move-2.json") // UID: mixedmove2
@@ -352,6 +358,7 @@ func TestIntegrationProvisioning_MoveJob(t *testing.T) {
 					},
 				},
 			}
+			common.WriteFolderMetadata(t, refRepo, helper.ProvisioningPath, "mixed-target")
 			helper.TriggerJobAndWaitForSuccess(t, refRepo, spec)
 
 			// Verify both targeted resources are moved in repository

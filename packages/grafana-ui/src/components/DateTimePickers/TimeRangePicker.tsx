@@ -1,25 +1,18 @@
 import { css, cx } from '@emotion/css';
-import { autoUpdate, offset, useFloating } from '@floating-ui/react';
+import { autoUpdate, flip, offset, shift, size, useFloating } from '@floating-ui/react';
 import { useDialog } from '@react-aria/dialog';
 import { FocusScope } from '@react-aria/focus';
 import { useOverlay } from '@react-aria/overlays';
-import { memo, useCallback, useEffect, useRef, useState, type JSX } from 'react';
+import { memo, useContext, useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import { useMedia } from 'react-use';
 
-import {
-  rangeUtil,
-  type GrafanaTheme2,
-  dateTimeFormat,
-  type TimeOption,
-  type TimeRange,
-  dateMath,
-} from '@grafana/data';
+import { rangeUtil, type GrafanaTheme2, type TimeOption, type TimeRange, dateMath, isDateTime } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t, Trans } from '@grafana/i18n';
 import { type TimeZone } from '@grafana/schema';
 
 import { useStyles2, useTheme2 } from '../../themes/ThemeContext';
-import { getPositioningMiddleware } from '../../utils/floating';
+import { BOUNDARY_ELEMENT_ID, getPositioningMiddleware } from '../../utils/floating';
 import { ButtonGroup } from '../Button/ButtonGroup';
 import { Stack } from '../Layout/Stack/Stack';
 import { getModalStyles } from '../Modal/getModalStyles';
@@ -27,12 +20,14 @@ import { getPortalContainer, Portal } from '../Portal/Portal';
 import { ToolbarButton } from '../ToolbarButton/ToolbarButton';
 import { Tooltip } from '../Tooltip/Tooltip';
 
-import { TimePickerContent } from './TimeRangePicker/TimePickerContent';
+import { TimePickerContent, useIsFullscreen } from './TimeRangePicker/TimePickerContent';
+import { TimeRangePickerContext } from './TimeRangePicker/TimeRangePickerContext';
 import { TimeZoneDescription } from './TimeZonePicker/TimeZoneDescription';
 import { getTimeZoneTitle } from './TimeZonePicker/TimeZoneTitle';
 import { getTimeZoneDisplayInfo } from './TimeZonePicker/timeZoneUtils';
 import { type WeekStart } from './WeekStartPicker';
 import { getQuickOptions } from './options';
+import { formatWithOptionalMs } from './utils';
 import { useTimeSync } from './utils/useTimeSync';
 
 /** @public */
@@ -69,6 +64,10 @@ export interface TimeRangePickerProps {
   onZoom: () => void;
   onError?: (error?: string) => void;
   history?: TimeRange[];
+  /**
+   * Replace the default quick-range presets, preserving the supplied order and labels.
+   * An empty array shows no presets. Search can still create custom relative durations.
+   */
   quickRanges?: TimeOption[];
   hideQuickRanges?: boolean;
   widthOverride?: number;
@@ -82,7 +81,20 @@ export interface TimeRangePickerProps {
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/date-time-pickers-timerangepicker--docs
  */
 export function TimeRangePicker(props: TimeRangePickerProps) {
+  return <ExperimentalTimeRangePicker {...props} />;
+}
+
+export interface ExperimentalTimeRangePickerProps extends TimeRangePickerProps {
+  /** Compact presentation. The tabbed design is opt-in. */
+  compactDesign?: 'legacy' | 'tabs';
+  /** Hide supplied history. Defaults to false; persistence remains the caller's responsibility. */
+  hideHistory?: boolean;
+  hideFiscalYear?: boolean;
+}
+
+export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerProps) {
   const [isOpen, setOpen] = useState(false);
+  const defaultCompactDesign = useContext(TimeRangePickerContext);
 
   const {
     value,
@@ -101,7 +113,7 @@ export function TimeRangePicker(props: TimeRangePickerProps) {
     quickRanges,
     hideQuickRanges,
     widthOverride,
-    isOnCanvas,
+    isOnCanvas = true,
     onToolbarTimePickerClick,
     weekStart,
     initialIsSynced,
@@ -141,25 +153,49 @@ export function TimeRangePicker(props: TimeRangePickerProps) {
   const theme = useTheme2();
   const isNarrow = useMedia(theme.breakpoints.down('sm').replace('@media ', ''));
   const placement = 'bottom-end';
-  const { refs, floatingStyles } = useFloating({
+  const isFullscreen = useIsFullscreen(widthOverride);
+  const isCompact = (props.compactDesign ?? defaultCompactDesign) === 'tabs' && !isFullscreen;
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: isOpen,
     placement,
     strategy: 'fixed',
     // a transform would misplace fixed children, like the time zone Select menu.
     transform: false,
     middleware: [
-      // gap of 16% of the reference height
-      offset(({ rects }) => ({ mainAxis: rects.reference.height * 0.16 })),
-      ...getPositioningMiddleware(placement),
+      offset(4),
+      ...(isCompact && !isNarrow
+        ? [
+            size({
+              padding: 8,
+              boundary: document.getElementById(BOUNDARY_ELEMENT_ID) ?? undefined,
+              apply: ({ availableHeight, elements }) => {
+                elements.floating.style.setProperty(
+                  '--time-picker-available-height',
+                  `${Math.max(240, availableHeight)}px`
+                );
+              },
+            }),
+            flip({
+              padding: 8,
+              boundary: document.getElementById(BOUNDARY_ELEMENT_ID) ?? undefined,
+              fallbackStrategy: 'initialPlacement',
+              flipAlignment: false,
+            }),
+            shift({ padding: 8, crossAxis: true }),
+          ]
+        : getPositioningMiddleware(placement)),
     ],
     whileElementsMounted: autoUpdate,
   });
   const setOverlayRef = useCallback(
     (node: HTMLElement | null) => {
       overlayRef.current = node;
-      refs.setFloating(node);
+      setFloating(node);
     },
-    [refs]
+    [setFloating]
   );
   const { overlayProps, underlayProps } = useOverlay(
     {
@@ -193,7 +229,7 @@ export function TimeRangePicker(props: TimeRangePickerProps) {
   const currentTimeRange = formattedRange(value, timeZone, quickRanges);
 
   return (
-    <ButtonGroup className={styles.container} ref={refs.setReference}>
+    <ButtonGroup className={styles.container} ref={setReference}>
       <ToolbarButton
         variant={variant}
         onClick={onMoveBackward}
@@ -253,7 +289,9 @@ export function TimeRangePicker(props: TimeRangePickerProps) {
                   onChange={onChange}
                   quickOptions={quickRanges || getQuickOptions()}
                   history={history}
-                  showHistory
+                  showHistory={!props.hideHistory}
+                  compactDesign={props.compactDesign ?? defaultCompactDesign}
+                  hideFiscalYear={props.hideFiscalYear}
                   widthOverride={widthOverride}
                   onChangeTimeZone={onChangeTimeZone}
                   onChangeFiscalYearStartMonth={onChangeFiscalYearStartMonth}
@@ -308,7 +346,7 @@ const ZoomOutTooltip = () => {
 
 export const TimePickerTooltip = ({ timeRange, timeZone }: { timeRange: TimeRange; timeZone?: TimeZone }) => {
   const styles = useStyles2(getLabelStyles);
-  const now = Date.now();
+  const [now] = useState(Date.now);
 
   // Get timezone info only if timeZone is provided
   const timeZoneInfo = timeZone ? getTimeZoneDisplayInfo(timeZone, now) : undefined;
@@ -316,11 +354,11 @@ export const TimePickerTooltip = ({ timeRange, timeZone }: { timeRange: TimeRang
   return (
     <Stack alignItems="center" direction="column" gap={0}>
       <div className="text-center">
-        {dateTimeFormat(timeRange.from, { timeZone })}
+        {formatWithOptionalMs(timeRange.from, timeZone)}
         <div className="text-center">
           <Trans i18nKey="time-picker.range-picker.to">to</Trans>
         </div>
-        {dateTimeFormat(timeRange.to, { timeZone })}
+        {formatWithOptionalMs(timeRange.to, timeZone)}
       </div>
       <div className={styles.container}>
         <span className={styles.utc}>{timeZoneInfo ? getTimeZoneTitle(timeZoneInfo) : ''}</span>
@@ -354,6 +392,12 @@ const formattedRange = (value: TimeRange, timeZone?: TimeZone, quickRanges?: Tim
     to: dateMath.isMathString(value.raw.to) ? value.raw.to : value.to,
     from: dateMath.isMathString(value.raw.from) ? value.raw.from : value.from,
   };
+
+  if (isDateTime(adjustedTimeRange.from) && isDateTime(adjustedTimeRange.to)) {
+    const range = { from: adjustedTimeRange.from, to: adjustedTimeRange.to };
+    return `${formatWithOptionalMs(range.from, timeZone, range)} to ${formatWithOptionalMs(range.to, timeZone, range)}`;
+  }
+
   return rangeUtil.describeTimeRange(adjustedTimeRange, timeZone, quickRanges);
 };
 

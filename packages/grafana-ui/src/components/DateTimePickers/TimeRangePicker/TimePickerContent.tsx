@@ -1,5 +1,6 @@
 import { css, cx } from '@emotion/css';
 import { memo, useMemo, useState } from 'react';
+import { useWindowSize } from 'react-use';
 
 import {
   type GrafanaTheme2,
@@ -19,15 +20,17 @@ import { getFocusStyles } from '../../../themes/mixins';
 import { FilterInput } from '../../FilterInput/FilterInput';
 import { Icon } from '../../Icon/Icon';
 import { TextLink } from '../../Link/TextLink';
+import { type ExperimentalTimeRangePickerProps as TimeRangePickerProps } from '../TimeRangePicker';
 import { type WeekStart } from '../WeekStartPicker';
 
+import { CompactTimePickerContent } from './CompactTimePickerContent';
 import { TimePickerFooter } from './TimePickerFooter';
 import { TimePickerTitle } from './TimePickerTitle';
 import { TimeRangeContent } from './TimeRangeContent';
 import { TimeRangeList } from './TimeRangeList';
 import { mapOptionToTimeRange, mapRangeToTimeOption } from './mapper';
 
-interface Props {
+interface Props extends Pick<TimeRangePickerProps, 'compactDesign' | 'hideFiscalYear'> {
   value: TimeRange;
   onChange: (timeRange: TimeRange) => void;
   onChangeTimeZone: (timeZone: TimeZone) => void;
@@ -51,8 +54,12 @@ export interface PropsWithScreenSize extends Props {
   isFullscreen: boolean;
 }
 
-interface FormProps extends Omit<Props, 'history'> {
+interface NarrowScreenFormProps extends Omit<Props, 'history'> {
   historyOptions?: TimeOption[];
+}
+
+interface FullScreenFormProps extends NarrowScreenFormProps {
+  calendarAnchor: HTMLElement | null;
 }
 
 export const TimePickerContentWithScreenSize = (props: PropsWithScreenSize) => {
@@ -79,6 +86,7 @@ export const TimePickerContentWithScreenSize = (props: PropsWithScreenSize) => {
   const historyOptions = mapToHistoryOptions(history, timeZone);
   const baseTimeOption = useTimeOption(value.raw, quickOptions);
   const [searchTerm, setSearchQuery] = useState('');
+  const [calendarAnchor, setCalendarAnchor] = useState<HTMLDivElement | null>(null);
 
   const { filteredQuickOptions, customTimeOption } = useMemo(() => {
     const filtered = quickOptions.filter((o) => o.display.toLowerCase().includes(searchTerm.toLowerCase()));
@@ -101,8 +109,21 @@ export const TimePickerContentWithScreenSize = (props: PropsWithScreenSize) => {
     return onChange(mapOptionToTimeRange(timeOption));
   };
 
+  if (!isFullscreen && props.compactDesign === 'tabs') {
+    return (
+      <CompactTimePickerContent
+        {...props}
+        quickOptions={filteredQuickOptions}
+        timeOption={timeOption}
+        searchTerm={searchTerm}
+        onSearch={setSearchQuery}
+        historyOptions={historyOptions}
+      />
+    );
+  }
+
   return (
-    <div id="TimePickerContent" className={cx(styles.container, className)}>
+    <div id="TimePickerContent" ref={setCalendarAnchor} className={cx(styles.container, className)}>
       <div className={styles.body}>
         {(!isFullscreen || !hideQuickRanges) && (
           <div className={styles.rightSide}>
@@ -125,12 +146,13 @@ export const TimePickerContentWithScreenSize = (props: PropsWithScreenSize) => {
         )}
         {isFullscreen && (
           <div className={styles.leftSide}>
-            <FullScreenForm {...props} historyOptions={historyOptions} />
+            <FullScreenForm {...props} historyOptions={historyOptions} calendarAnchor={calendarAnchor} />
           </div>
         )}
       </div>
       {!hideTimeZone && isFullscreen && (
         <TimePickerFooter
+          hideFiscalYear={props.hideFiscalYear}
           timeZone={timeZone}
           fiscalYearStartMonth={fiscalYearStartMonth}
           onChangeTimeZone={onChangeTimeZone}
@@ -141,14 +163,19 @@ export const TimePickerContentWithScreenSize = (props: PropsWithScreenSize) => {
   );
 };
 
-export const TimePickerContent = (props: Props) => {
-  const { widthOverride } = props;
+export const useIsFullscreen = (widthOverride?: number) => {
   const theme = useTheme2();
-  const isFullscreen = (widthOverride || window.innerWidth) >= theme.breakpoints.values.lg;
+  const { width } = useWindowSize();
+  const isWide = width >= theme.breakpoints.values.lg;
+  return widthOverride ? widthOverride >= theme.breakpoints.values.lg : isWide;
+};
+
+export const TimePickerContent = (props: Props) => {
+  const isFullscreen = useIsFullscreen(props.widthOverride);
   return <TimePickerContentWithScreenSize {...props} isFullscreen={isFullscreen} />;
 };
 
-const NarrowScreenForm = (props: FormProps) => {
+const NarrowScreenForm = (props: NarrowScreenFormProps) => {
   const { value, hideQuickRanges, onChange, timeZone, historyOptions = [], showHistory, onError, weekStart } = props;
   const styles = useStyles2(getNarrowScreenStyles);
   const isAbsolute = isDateTime(value.raw.from) || isDateTime(value.raw.to);
@@ -206,8 +233,18 @@ const NarrowScreenForm = (props: FormProps) => {
   );
 };
 
-const FullScreenForm = (props: FormProps) => {
-  const { onChange, value, timeZone, fiscalYearStartMonth, isReversed, historyOptions, onError, weekStart } = props;
+const FullScreenForm = (props: FullScreenFormProps) => {
+  const {
+    onChange,
+    value,
+    timeZone,
+    fiscalYearStartMonth,
+    isReversed,
+    historyOptions,
+    onError,
+    weekStart,
+    calendarAnchor,
+  } = props;
   const styles = useStyles2(getFullScreenStyles, props.hideQuickRanges);
   const onChangeTimeOption = (timeOption: TimeOption) => {
     return onChange(mapOptionToTimeRange(timeOption, timeZone));
@@ -227,6 +264,7 @@ const FullScreenForm = (props: FormProps) => {
           fiscalYearStartMonth={fiscalYearStartMonth}
           onApply={onChange}
           isFullscreen={true}
+          calendarAnchor={calendarAnchor}
           isReversed={isReversed}
           onError={onError}
           weekStart={weekStart}

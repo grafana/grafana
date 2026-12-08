@@ -1,5 +1,3 @@
-import { uniqueId } from 'lodash';
-
 import { config } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import {
@@ -9,7 +7,6 @@ import {
   ConstantVariable,
   CustomVariable,
   DataSourceVariable,
-  GroupByVariable,
   IntervalVariable,
   QueryVariable,
   SceneRefreshPicker,
@@ -31,7 +28,6 @@ import {
   defaultConstantVariableKind,
   defaultCustomVariableKind,
   defaultDatasourceVariableKind,
-  defaultGroupByVariableKind,
   defaultIntervalVariableKind,
   defaultQueryVariableKind,
   defaultTextVariableKind,
@@ -71,7 +67,7 @@ import { dashboardAnalyticsInitializer } from '../behaviors/DashboardAnalyticsIn
 import { DefaultControlsBehavior } from '../behaviors/DefaultControlsBehavior';
 import { type LoadDashboardOptions } from '../pages/DashboardScenePageStateManager';
 import { AlertStatesDataLayer } from '../scene/AlertStatesDataLayer';
-import { DashboardAnnotationsDataLayer } from '../scene/DashboardAnnotationsDataLayer';
+import { type DashboardAnnotationsDataLayer } from '../scene/DashboardAnnotationsDataLayer';
 import { DashboardControls } from '../scene/DashboardControls';
 import { DashboardDataLayerSet } from '../scene/DashboardDataLayerSet';
 import { registerDashboardMacro } from '../scene/DashboardMacro';
@@ -79,14 +75,15 @@ import { DashboardReloadBehavior } from '../scene/DashboardReloadBehavior';
 import { DashboardScene } from '../scene/DashboardScene';
 import { ReportInteractionBehavior } from '../scene/ReportInteractionBehavior';
 import { type DashboardLayoutManager } from '../scene/types/DashboardLayoutManager';
-import { applySupportsMultiValueOperators } from '../utils/applySupportsMultiValueOperators';
+import { resolveMultiValueOperatorsOnActivate } from '../utils/resolveMultiValueOperatorsOnActivate';
 import { getIntervalsFromQueryString } from '../utils/utils';
 
-import { transformV2ToV1AnnotationQuery } from './annotations';
 import { SnapshotVariable } from './custom-variables/SnapshotVariable';
 import { migrateGroupByVariablesV2 } from './groupByMigration';
 import { layoutDeserializerRegistry } from './layoutSerializers/layoutSerializerRegistry';
+import { annotationQueryKindToLayer } from './layoutSerializers/sectionAnnotations';
 import { getDataSourceForQuery, getRuntimeVariableDataSource } from './layoutSerializers/utils';
+import { deserializeQuestions } from './questionsSerializer';
 import { buildSceneTimeRange } from './shared/timeSettings';
 import { registerPanelInteractionsReporter } from './transformSaveModelToScene';
 import {
@@ -96,6 +93,11 @@ import {
   transformVariableRefreshToEnumV1,
 } from './transformToV1TypesUtils';
 import { LEGACY_STRING_VALUE_KEY } from './transformToV2TypesUtils';
+import {
+  getIntervalVariableIntervals,
+  getIntervalVariableStartingValue,
+  getTextVariableStartingValue,
+} from './v2VariableStartingValue';
 
 const DEFAULT_DATASOURCE = 'default';
 
@@ -130,20 +132,7 @@ export function transformSaveModelSchemaV2ToScene(
       annotations.unshift(getGrafanaBuiltInAnnotation());
     }
 
-    annotationLayers = annotations.map((annotation) => {
-      const annotationQuerySpec = transformV2ToV1AnnotationQuery(annotation);
-
-      const layerState = {
-        key: uniqueId('annotations-'),
-        query: annotationQuerySpec,
-        name: annotation.spec.name,
-        isEnabled: Boolean(annotation.spec.enable),
-        isHidden: Boolean(annotation.spec.hide),
-        placement: annotation.spec.placement,
-      };
-
-      return new DashboardAnnotationsDataLayer(layerState);
-    });
+    annotationLayers = annotations.map((annotation) => annotationQueryKindToLayer(annotation));
   }
 
   // Create alert states data layer if unified alerting is enabled
@@ -196,7 +185,7 @@ export function transformSaveModelSchemaV2ToScene(
 
   const layoutManager: DashboardLayoutManager = layoutDeserializerRegistry
     .get(dashboard.layout.kind)
-    .deserialize(dashboard.layout, dashboard.elements, dashboard.preload);
+    .deserialize(dashboard.layout, dashboard.elements, dashboard.preload, undefined, isSnapshot);
 
   let templateLayoutManager: DashboardLayoutManager | undefined = undefined;
   if (dashboard.preferences?.layout) {
@@ -235,8 +224,9 @@ export function transformSaveModelSchemaV2ToScene(
       description: dashboard.description,
       editable: dashboard.editable,
       preload: dashboard.preload,
+      questions: deserializeQuestions(dashboard.prompts, dashboard.elements),
       isDirty: false,
-      links: [...(options?.defaultLinks ?? []), ...dashboard.links],
+      links: [...(options?.defaultLinks ?? []), ...(dashboard.links ?? [])],
       meta,
       tags: dashboard.tags,
       title: dashboard.title,
@@ -276,7 +266,6 @@ export function transformSaveModelSchemaV2ToScene(
         refreshPicker: new SceneRefreshPicker({
           refresh: dashboard.timeSettings.autoRefresh,
           intervals: dashboard.timeSettings.autoRefreshIntervals,
-          withText: true,
         }),
         hideTimeControls: dashboard.timeSettings.hideTimepicker,
       }),
@@ -309,44 +298,50 @@ function getVariables(
 }
 
 function createVariablesForDashboard(dashboard: DashboardV2Spec, defaultVariables: VariableKind[] = []) {
-  const isDefined = (v: SceneVariable | null): v is SceneVariable => Boolean(v);
-  const variables = migrateGroupByVariablesV2(dashboard.variables ?? []);
-  const variableObjects = variables
-    .map((v) => {
-      try {
-        return createSceneVariableFromVariableModel(v);
-      } catch (err) {
-        console.error(err);
-        return null;
-      }
-    })
-    // TODO: Remove filter
-    // Added temporarily to allow skipping non-compatible variables
-    .filter(isDefined);
+  const variableObjects = createSceneVariablesFromVariableKinds(dashboard.variables ?? [], { migrateUrlState: true });
 
   // Nearest scope wins: a dashboard-local variable shadows a default (e.g. predefined
   // global/folder) variable of the same name.
   const localNames = new Set(variableObjects.map((v) => v.state.name));
-  const defaultVariableObjects = defaultVariables
-    .map((v) => {
-      try {
-        return createSceneVariableFromVariableModel(v);
-      } catch (err) {
-        console.error(err);
-        return null;
-      }
-    })
-    .filter(isDefined)
-    .filter((v) => !localNames.has(v.state.name));
+  const defaultVariableObjects = createSceneVariablesFromVariableKinds(defaultVariables, {
+    migrateUrlState: false,
+  }).filter((v) => !localNames.has(v.state.name));
 
   // Explicitly disable scopes for public dashboards
-  if (config.featureToggles.scopeFilters && !config.publicDashboardAccessToken) {
+  if (getFeatureFlagClient().getBooleanValue(FlagKeys.ScopeFilters, false) && !config.publicDashboardAccessToken) {
     variableObjects.push(new ScopesVariable({ enable: true }));
   }
 
   return new SceneVariableSet({
     variables: [...defaultVariableObjects, ...variableObjects],
   });
+}
+
+/**
+ * Builds scene variables from a list of variable kinds. Legacy GroupByVariables are merged into
+ * their adhoc variable first (see groupByMigration).
+ *
+ * Only dashboard-level variables should migrate URL state: section and default variables can have
+ * scoped (var-name-2) or shadowed URL keys, so their unscoped `var-<name>` may belong to another variable.
+ */
+export function createSceneVariablesFromVariableKinds(
+  variables: VariableKind[],
+  options: { migrateUrlState: boolean }
+): SceneVariable[] {
+  return (
+    migrateGroupByVariablesV2(variables, options)
+      .map((v) => {
+        try {
+          return createSceneVariableFromVariableModel(v);
+        } catch (err) {
+          console.error(err);
+          return null;
+        }
+      })
+      // TODO: Remove filter
+      // Added temporarily to allow skipping non-compatible variables
+      .filter((v): v is SceneVariable => Boolean(v))
+  );
 }
 
 export function createSceneVariableFromVariableModel(variable: TypedVariableModelV2): SceneVariable {
@@ -385,7 +380,7 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
       useQueriesAsFilterForOptions: true,
       applicabilityEnabled: getFeatureFlagClient().getBooleanValue(FlagKeys.PerPanelNonApplicableDrilldowns, false),
       drilldownRecommendationsEnabled: true,
-      $behaviors: [new ReportInteractionBehavior({})],
+      $behaviors: [new ReportInteractionBehavior({}), resolveMultiValueOperatorsOnActivate],
       supportsMultiValueOperators: false,
       collapsible: true,
       enableGroupBy: variable.spec.enableGroupBy ?? false,
@@ -393,9 +388,7 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
     if (variable.spec.allowCustomValue !== undefined) {
       adhocVariableState.allowCustomValue = variable.spec.allowCustomValue;
     }
-    const adhocVariable = new AdHocFiltersVariable(adhocVariableState);
-    applySupportsMultiValueOperators(adhocVariable, ds?.type);
-    return adhocVariable;
+    return new AdHocFiltersVariable(adhocVariableState);
   }
 
   if (variable.kind === defaultCustomVariableKind().kind) {
@@ -464,18 +457,8 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
       ...(variable.spec.allowCustomValue !== undefined && { allowCustomValue: variable.spec.allowCustomValue }),
     });
   } else if (variable.kind === defaultIntervalVariableKind().kind) {
-    // If query is missing/empty, extract intervals from options instead of using defaults
-    let intervals: string[];
-    if (variable.spec.query) {
-      intervals = getIntervalsFromQueryString(variable.spec.query);
-    } else if (variable.spec.options && variable.spec.options.length > 0) {
-      // Extract intervals from options when query is missing (matches backend behavior)
-      intervals = variable.spec.options.map((opt) => String(opt.value || opt.text)).filter(Boolean);
-    } else {
-      // Fallback to default intervals only if both query and options are missing
-      intervals = getIntervalsFromQueryString('');
-    }
-    const currentInterval = getCurrentValueForOldIntervalModel(variable, intervals);
+    const intervals = getIntervalVariableIntervals(variable);
+    const currentInterval = getIntervalVariableStartingValue(variable, intervals);
     return new IntervalVariable({
       ...commonProperties,
       value: currentInterval,
@@ -495,47 +478,11 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
       hide: transformVariableHideToEnumV1(variable.spec.hide),
     });
   } else if (variable.kind === defaultTextVariableKind().kind) {
-    let val;
-    if (!variable?.spec.current?.value) {
-      val = variable.spec.query;
-    } else {
-      if (typeof variable.spec.current.value === 'string') {
-        val = variable.spec.current.value;
-      } else {
-        val = variable.spec.current.value[0];
-      }
-    }
-
     return new TextBoxVariable({
       ...commonProperties,
-      value: val,
+      value: getTextVariableStartingValue(variable),
       skipUrlSync: variable.spec.skipUrlSync,
       hide: transformVariableHideToEnumV1(variable.spec.hide),
-    });
-  } else if (config.featureToggles.groupByVariable && variable.kind === defaultGroupByVariableKind().kind) {
-    const ds = getDataSourceForQuery(
-      {
-        type: variable.group,
-        uid: variable.datasource?.name,
-      },
-      variable.group
-    );
-
-    return new GroupByVariable({
-      ...commonProperties,
-      datasource: ds,
-      value: variable.spec.current?.value || [],
-      text: variable.spec.current?.text || [],
-      skipUrlSync: variable.spec.skipUrlSync,
-      isMulti: variable.spec.multi,
-      hide: transformVariableHideToEnumV1(variable.spec.hide),
-      applicabilityEnabled: getFeatureFlagClient().getBooleanValue(FlagKeys.PerPanelNonApplicableDrilldowns, false),
-      drilldownRecommendationsEnabled: true,
-      // @ts-expect-error
-      defaultOptions: variable.options,
-      defaultValue: variable.spec.defaultValue
-        ? { value: variable.spec.defaultValue.value, text: variable.spec.defaultValue.text }
-        : undefined,
     });
   } else if (variable.kind === defaultSwitchVariableKind().kind) {
     return new SwitchVariable({
@@ -555,35 +502,6 @@ function getDataQueryForVariable(variable: QueryVariableKind) {
   return LEGACY_STRING_VALUE_KEY in variable.spec.query.spec
     ? (variable.spec.query.spec[LEGACY_STRING_VALUE_KEY] ?? '')
     : variable.spec.query.spec;
-}
-
-function getCurrentValueForOldIntervalModel(variable: IntervalVariableKind, intervals: string[]): string {
-  // Handle missing current object or value
-  const currentValue = variable.spec.current?.value;
-  const selectedInterval = Array.isArray(currentValue) ? currentValue[0] : currentValue;
-
-  // If no intervals are available, return empty string (will use default from IntervalVariable)
-  if (intervals.length === 0) {
-    return '';
-  }
-
-  // If no selected interval, return the first valid interval
-  if (!selectedInterval) {
-    return intervals[0];
-  }
-
-  // If auto is eanbled and value is $__auto or older format $__auto_interval_
-  if (variable.spec.auto && selectedInterval.startsWith('$__auto')) {
-    return '$__auto';
-  }
-
-  // Check if the selected interval is valid.
-  if (intervals.includes(selectedInterval)) {
-    return selectedInterval;
-  }
-
-  // If the selected interval is not valid, return the first valid interval.
-  return intervals[0];
 }
 
 function createVariablesForSnapshot(dashboard: DashboardV2Spec): SceneVariableSet {
@@ -619,9 +537,8 @@ function createVariablesForSnapshot(dashboard: DashboardV2Spec): SceneVariableSe
             ),
             supportsMultiValueOperators: false,
             enableGroupBy: v.spec.enableGroupBy ?? false,
-            $behaviors: [new ReportInteractionBehavior({})],
+            $behaviors: [new ReportInteractionBehavior({}), resolveMultiValueOperatorsOnActivate],
           });
-          applySupportsMultiValueOperators(adhocVariable, ds?.type);
           return adhocVariable;
         }
         // for other variable types we are using the SnapshotVariable
@@ -646,7 +563,7 @@ function createSnapshotVariable(variable: TypedVariableModelV2): SceneVariable {
   let current: { value: string | string[]; text: string | string[] };
   if (variable.kind === 'IntervalVariable') {
     const intervals = getIntervalsFromQueryString(variable.spec.query);
-    const currentInterval = getCurrentValueForOldIntervalModel(variable, intervals);
+    const currentInterval = getIntervalVariableStartingValue(variable, intervals);
     snapshotVariable = new SnapshotVariable({
       name: variable.spec.name,
       label: variable.spec.label,

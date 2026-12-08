@@ -4,6 +4,7 @@ import { type Observable } from 'rxjs';
 import { type DashboardLink, type DataSourceRef } from '@grafana/schema';
 import { type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2beta1';
 
+import type { PanelStatusActions, PanelStatusActionContext, PanelStatusItem } from '../panel/PanelNotices';
 import { deprecationWarning } from '../utils/deprecationWarning';
 import { makeClassES5Compatible } from '../utils/makeClassES5Compatible';
 import { throwIfAngular } from '../utils/throwIfAngular';
@@ -394,6 +395,12 @@ abstract class DataSourceApi<
    */
   components?: DataSourcePluginComponents<DataSourceApi<TQuery, TOptions>, TQuery, TOptions>;
 
+  /** Supplies runtime actions for this datasource's query errors and notices. @alpha */
+  getPanelStatusActions?(
+    statusItem: Readonly<PanelStatusItem>,
+    context: PanelStatusActionContext
+  ): PanelStatusActions | undefined;
+
   /**
    * static information about the datasource
    */
@@ -477,8 +484,9 @@ interface DataSourceFilteringRequestOptions<TQuery extends DataQuery = DataQuery
 /**
  * Options argument to DataSourceAPI.getTagKeys
  */
-export interface DataSourceGetTagKeysOptions<TQuery extends DataQuery = DataQuery>
-  extends DataSourceFilteringRequestOptions<TQuery> {
+export interface DataSourceGetTagKeysOptions<
+  TQuery extends DataQuery = DataQuery,
+> extends DataSourceFilteringRequestOptions<TQuery> {
   /**
    * The other existing filters or base filters. New in v10.3
    */
@@ -488,8 +496,9 @@ export interface DataSourceGetTagKeysOptions<TQuery extends DataQuery = DataQuer
 /**
  * Options argument to DataSourceAPI.getTagValues
  */
-export interface DataSourceGetTagValuesOptions<TQuery extends DataQuery = DataQuery>
-  extends DataSourceFilteringRequestOptions<TQuery> {
+export interface DataSourceGetTagValuesOptions<
+  TQuery extends DataQuery = DataQuery,
+> extends DataSourceFilteringRequestOptions<TQuery> {
   key: string;
   /**
    * The other existing filters or base filters. New in v10.3
@@ -725,14 +734,16 @@ export interface MetricFindValue {
   properties?: Record<string, string>;
 }
 
-export interface DataSourceGetDrilldownsApplicabilityOptions<TQuery extends DataQuery = DataQuery>
-  extends DataSourceFilteringRequestOptions<TQuery> {
+export interface DataSourceGetDrilldownsApplicabilityOptions<
+  TQuery extends DataQuery = DataQuery,
+> extends DataSourceFilteringRequestOptions<TQuery> {
   filters?: AdHocVariableFilter[];
   groupByKeys?: string[];
 }
 
-export interface DataSourceGetRecommendedDrilldownsOptions<TQuery extends DataQuery = DataQuery>
-  extends DataSourceFilteringRequestOptions<TQuery> {
+export interface DataSourceGetRecommendedDrilldownsOptions<
+  TQuery extends DataQuery = DataQuery,
+> extends DataSourceFilteringRequestOptions<TQuery> {
   dashboardUid?: string;
   filters?: AdHocVariableFilter[];
   groupByKeys?: string[];
@@ -767,8 +778,10 @@ export interface DataSourceJsonData {
  * Data Source instance edit model.  This is returned from:
  *  /api/datasources
  */
-export interface DataSourceSettings<T extends DataSourceJsonData = DataSourceJsonData, S = {}>
-  extends WithAccessControlMetadata {
+export interface DataSourceSettings<
+  T extends DataSourceJsonData = DataSourceJsonData,
+  S = {},
+> extends WithAccessControlMetadata {
   id: number;
   uid: string;
   orgId: number;
@@ -840,14 +853,13 @@ export interface DataSourceInstanceSettings<T extends DataSourceJsonData = DataS
 
 /**
  * A lightweight view of a data source used for listing and selection. Carries
- * identity fields (`uid`, `type`, `apiVersion`) and plugin metadata (`meta`),
+ * identity fields (`uid`, `type`, `name`) and plugin metadata (`meta`),
  * but not the per-instance settings (`jsonData`, `url`, secrets, `access`, …)
  * which are fetched on demand when a data source is actually used.
  */
 export interface DataSourceInstanceListItem {
   uid: string;
   type: string;
-  apiVersion?: string;
   name: string;
   meta: DataSourcePluginMeta;
 }

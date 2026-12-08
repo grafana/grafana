@@ -648,7 +648,7 @@ func TestVerifyAgainstExistingRepositoriesValidator_Validate(t *testing.T) {
 			quotaStatus := provisioning.QuotaStatus{MaxRepositories: tt.maxRepositories}
 			quotaGetter := quotas.NewFixedQuotaGetter(quotaStatus)
 			validatorRaw := NewVerifyAgainstExistingRepositoriesValidator(lister, quotaGetter)
-			errList := validatorRaw.Validate(context.Background(), tt.cfg)
+			errList := validatorRaw.Validate(t.Context(), tt.cfg)
 
 			if tt.wantErr {
 				require.NotEmpty(t, errList, "expected validation errors")
@@ -716,7 +716,7 @@ func TestVerifyAgainstExistingRepositoriesValidator_QuotaLookupError(t *testing.
 			getter.SetError(lookupErr)
 			validator := NewVerifyAgainstExistingRepositoriesValidator(NewStorageLister(store), getter)
 
-			errList := validator.Validate(context.Background(), tt.cfg)
+			errList := validator.Validate(t.Context(), tt.cfg)
 			if tt.wantErrContains == "" {
 				assert.Empty(t, errList)
 				return

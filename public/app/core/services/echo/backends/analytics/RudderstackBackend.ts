@@ -32,11 +32,10 @@ interface Rudderstack {
       };
       queueOptions?: {
         maxAttempts?: number;
-      };
-      useBeacon?: boolean;
-      beaconQueueOptions?: {
-        maxItems?: number;
-        flushQueueInterval?: number;
+        batch?: {
+          enabled?: boolean;
+          flushInterval?: number;
+        };
       };
     }
   ) => void;
@@ -63,9 +62,10 @@ export interface RudderstackBackendOptions {
   batchInterval?: number;
 }
 
-export class RudderstackBackend
-  implements EchoBackend<PageviewEchoEvent | InteractionEchoEvent | ExperimentViewEchoEvent, RudderstackBackendOptions>
-{
+export class RudderstackBackend implements EchoBackend<
+  PageviewEchoEvent | InteractionEchoEvent | ExperimentViewEchoEvent,
+  RudderstackBackendOptions
+> {
   supportedEvents = [EchoEventType.Pageview, EchoEventType.Interaction, EchoEventType.ExperimentView];
 
   constructor(public options: RudderstackBackendOptions) {

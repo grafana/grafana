@@ -157,7 +157,7 @@ Add a row to the layout. If the target is not a RowsLayout, the existing content
 }
 ```
 
-Row `spec` may include optional **`variables`**: an array of v2 `VariableKind` objects for section-scoped template variables on that row. Behavior matches dashboard deserialization.
+Row `spec` may include optional **`variables`**: an array of v2 `VariableKind` objects for section-scoped template variables on that row. Behavior matches dashboard deserialization, except that the deprecated `GroupByVariable` kind is rejected (see Variables).
 
 **Response:**
 
@@ -789,6 +789,8 @@ Same `{ element, layoutItem }` shape as ADD_PANEL and UPDATE_PANEL. When moving 
 
 Variable commands accept optional **`parentPath`** (layout path from `GET_LAYOUT`). Default **`"/"`** targets **dashboard-level** variables. Paths ending at a **row** or **tab** (for example `"/rows/0"` or `"/tabs/1/rows/0"`) target that section’s variable set. **`UPDATE_VARIABLE`** and **`REMOVE_VARIABLE`** require an explicit **`parentPath`** when the name does not exist on the dashboard but exists on a section.
 
+The deprecated **`GroupByVariable`** kind is rejected by every command that accepts variables (`ADD_VARIABLE`, `UPDATE_VARIABLE`, and row or tab `variables`) and by `APPLY_SPEC`, with an error that names the replacement. `APPLY_SPEC` rejects it with or without `validate`, and its error lists the path of every `GroupByVariable` in the dashboard and section variables; `GET_SPEC` never returns one, since loading a dashboard converts them. To let users pick group-by keys, use an `AdhocVariable` with `spec.enableGroupBy: true`; to apply a grouping, add a `{ "key": "<key>", "operator": "groupBy", "value": "" }` filter to it.
+
 ### `ADD_VARIABLE`
 
 **Request:**
@@ -1064,6 +1066,12 @@ Today the only readable key is `grafana.app/useCrossDashboardVariables` (cross-d
 
 The value is `null` when the annotation is missing or invalid (the dashboard is not opted in). Each scope is `"all"`, `"none"`, or a name array.
 
+An optional `values` map holds the values this dashboard selects for its global/folder variables instead of their defaults, keyed by variable name. Each entry records the variable it was saved for: `origin` is `"global"` or `"folder"`, and folder entries also carry `folderUid`. An entry whose origin no longer matches the injected variable (for example, a folder variable now shadows the global one, or the dashboard moved folders) is ignored.
+
+```json
+{ "global": "all", "folder": ["cluster"], "values": { "env": { "origin": "global", "text": "prod", "value": "prod" } } }
+```
+
 ### `UPDATE_METADATA_ANNOTATIONS`
 
 Write allowlisted keys on `metadata.annotations`. This is **not** the dashboard spec and is **not** a query annotation layer (`ADD_ANNOTATION` / `UPDATE_ANNOTATION` / `LIST_ANNOTATIONS`). `GET_SPEC` / `APPLY_SPEC` do not include these annotations.
@@ -1093,6 +1101,23 @@ Requires edit permissions, the `grafana.dashboardGlobalVariables` toggle, and a 
   "payload": {
     "annotations": {
       "grafana.app/useCrossDashboardVariables": { "global": "none", "folder": "none" }
+    }
+  }
+}
+```
+
+**Saved values:** omit `values` to keep the ones already saved (only for variables that stay selected). Pass `values` to replace them, and `{}` to clear them. When `values` is passed, the live variables switch to those values, or back to their defaults.
+
+```json
+{
+  "type": "UPDATE_METADATA_ANNOTATIONS",
+  "payload": {
+    "annotations": {
+      "grafana.app/useCrossDashboardVariables": {
+        "global": "all",
+        "folder": "none",
+        "values": { "env": { "origin": "global", "text": "prod", "value": "prod" } }
+      }
     }
   }
 }

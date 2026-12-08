@@ -201,10 +201,6 @@
         window.__grafanaRenderBindingSupported = true;
       [[end]]
 
-      [[if .UseLuxon]]
-        window.__grafanaUseLuxon = true;
-      [[end]]
-
       [[if .AssetSriChecksEnabled]]
         // For enabling SRI checks on dynamically loaded Grafana assets
         window.__grafanaAssetSriChecksEnabled = true;
@@ -214,10 +210,6 @@
         window.__grafanaReduceBootdataAPI = true;
       [[end]]
 
-      [[if .OFREPRootUrlEnabled]]
-        window.__grafanaOFREPRootUrlEnabled = true;
-      [[end]]
-
       [[if .PreviewAssetsFolder]]
         // Set when the assets on this page come from a PR preview build
         window.__grafanaPreviewAssets = '[[.PreviewAssetsFolder]]';
@@ -225,6 +217,7 @@
 
       window.__grafanaLegacyAPIMode = [[.LegacyAPIMode]];
       window.__grafanaLegacyFeatureToggleMode = [[.LegacyFeatureToggleMode]];
+      window.__grafanaBootdataAnalytics = [[.BootdataAnalytics]];
       window.__grafanaPublicDashboardAccessToken = [[.PublicDashboardAccessToken]];
 
       [[if .FullSettings]]
@@ -246,6 +239,11 @@
           user: [[.DefaultUser]],
         }
       [[end]]
+
+      [[if .LiveDisabled ]]
+        window.grafanaBootData.settings.liveEnabled = false;
+      [[end]]
+
 
     </script>
 

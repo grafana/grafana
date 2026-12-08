@@ -4,6 +4,7 @@ import { FormProvider, useForm } from 'react-hook-form';
 import { Trans, t } from '@grafana/i18n';
 import { Button, Drawer, Stack } from '@grafana/ui';
 import { type Job, type RepositoryView, useCreateRepositoryJobsMutation } from 'app/api/clients/provisioning/v0alpha1';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { JobStatus } from 'app/features/provisioning/Job/JobStatus';
 import { type StepStatusInfo } from 'app/features/provisioning/Wizard/types';
 
@@ -12,10 +13,9 @@ import { useGetResourceRepositoryView } from '../../hooks/useGetResourceReposito
 import { type StatusInfo } from '../../types';
 import { type BaseProvisionedFormData } from '../../types/form';
 import { useGetActiveJob } from '../../useGetActiveJob';
-import { withSavedByTrailer } from '../../utils/currentUser';
 import { ProvisionedFormGate } from '../ProvisionedFormGate';
 import { ResourceEditFormSharedFields } from '../Shared/ResourceEditFormSharedFields';
-import { getCanPushToConfiguredBranch, getDefaultRef, getDefaultWorkflow } from '../defaults';
+import { getCanPushToConfiguredBranch, getDefaultRef } from '../defaults';
 
 interface FixFolderMetadataDrawerProps {
   repositoryName: string;
@@ -113,7 +113,6 @@ function FixFolderMetadataForm({
     path: '',
     comment: '',
     repo: repositoryName,
-    workflow: getDefaultWorkflow(repository),
     title: '',
   };
 
@@ -123,15 +122,11 @@ function FixFolderMetadataForm({
   const handleSubmitForm = async ({ ref }: BaseProvisionedFormData) => {
     onSubmitError(undefined);
     try {
-      // The Grafana-saved-by trailer rides through JobSpec.Message to the
-      // resulting git commit.
       const result = await createJob({
         name: repositoryName,
         jobSpec: {
           action: 'fixFolderMetadata',
-          message: withSavedByTrailer(
-            t('provisioning.fix-folder-metadata-drawer.default-commit-message', 'Fix folder metadata')
-          ),
+          message: t('provisioning.fix-folder-metadata-drawer.default-commit-message', 'Fix folder metadata'),
           fixFolderMetadata: { ref },
         },
       }).unwrap();
@@ -156,7 +151,7 @@ function FixFolderMetadataForm({
         <Stack direction="column" gap={2}>
           <ProvisioningAlert error={submitError} />
           <ResourceEditFormSharedFields
-            resourceType="folder"
+            kind={CORE_KINDS.folder}
             canPushToConfiguredBranch={canPushToConfiguredBranch}
             repository={repository}
             hiddenFields={['path', 'comment']}

@@ -62,7 +62,7 @@ func aggregatedDiscovery(t *testing.T, router *GrafanaRouter) map[string]apidisc
 	req := newAuthenticatedRequest(http.MethodGet, "/apis", nil)
 	req.Header.Set("Accept", aggregatedDiscoveryJSON)
 	recorder := httptest.NewRecorder()
-	router.HandleFunc(recorder, req, http.NotFoundHandler())
+	router.HandleFunc(recorder, req)
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	var list apidiscoveryv2.APIGroupDiscoveryList
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &list))
@@ -221,7 +221,7 @@ func TestAggregateBackendKeepsPolledResources(t *testing.T) {
 	base, err := url.Parse(upstream.URL)
 	require.NoError(t, err)
 
-	discovered, err := discoverGroupResources(t.Context(), upstream.Client(), upstream.URL)
+	discovered, err := DiscoverGroups(t.Context(), upstream.Client(), upstream.URL)
 	require.NoError(t, err)
 	require.Len(t, discovered, 1)
 	backend, err := newDiscoveredAggregateBackend("target", discovered[0], base, http.DefaultTransport)
@@ -232,19 +232,17 @@ func TestAggregateBackendKeepsPolledResources(t *testing.T) {
 
 	// Resources are part of the key, so a change on the target republishes discovery.
 	changed := discovered[0]
-	changedDiscovery := *changed.discovery
+	changedDiscovery := *changed.Discovery
 	changedDiscovery.Versions = nil
-	changed.discovery = &changedDiscovery
+	changed.Discovery = &changedDiscovery
 	other, err := newDiscoveredAggregateBackend("target", changed, base, http.DefaultTransport)
 	require.NoError(t, err)
 	require.NotEqual(t, backend.Key(), other.Key())
 
-	// Without resources, the key is unchanged from before resources were kept.
-	classic, err := newAggregateBackend("target", discovered[0].group, base, http.DefaultTransport)
+	// Without resources, the group is a different backend, with no polled discovery.
+	classic, err := newAggregateBackend("target", discovered[0].Group, base, http.DefaultTransport)
 	require.NoError(t, err)
-	groupJSON, err := json.Marshal(discovered[0].group)
-	require.NoError(t, err)
-	require.Equal(t, "aggregate:target:"+hashHex(string(groupJSON)), classic.Key())
+	require.NotEqual(t, backend.Key(), classic.Key())
 	_, ok = classic.(DiscoveryProvider).Discovery()
 	require.False(t, ok)
 }
@@ -310,7 +308,7 @@ func TestAggregatedDiscoveryDoesNotWaitForAHungBackend(t *testing.T) {
 
 		// The fetch is still stuck and past its deadline. Later requests neither
 		// wait on it nor join it, so they don't pile up on the stuck call.
-		_, overdue := router.discoveryCache.fetchDeadline(hungGroup + "\x00" + "1")
+		_, overdue, _ := router.discoveryCache.fetchDeadline(hungGroup + "\x00" + "1")
 		require.True(t, overdue)
 		start = time.Now()
 		for range 100 {
@@ -321,5 +319,101 @@ func TestAggregatedDiscoveryDoesNotWaitForAHungBackend(t *testing.T) {
 
 		close(release)
 		synctest.Wait()
+	})
+}
+
+func TestIncompleteFetchKeepsTheResourcesItRead(t *testing.T) {
+	const olderGroup = "older.ext.grafana.app"
+	// An older backend: no aggregated discovery, v1 answers, v2 fails.
+	older := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case "/apis/" + olderGroup + "/v1":
+			_ = json.NewEncoder(w).Encode(metav1.APIResourceList{
+				TypeMeta:     metav1.TypeMeta{Kind: "APIResourceList", APIVersion: "v1"},
+				GroupVersion: olderGroup + "/v1",
+				APIResources: []metav1.APIResource{{Name: "things", Namespaced: true, Kind: "Thing", Verbs: []string{"get", "list"}}},
+			})
+		case "/apis/" + olderGroup + "/v2":
+			w.WriteHeader(http.StatusInternalServerError)
+		default:
+			http.NotFound(w, req)
+		}
+	})
+	router := NewGrafanaRouter(staticLoader{backends: []Backend{&fakeBackend{
+		group: metav1.APIGroup{Name: olderGroup, Versions: []metav1.GroupVersionForDiscovery{
+			{GroupVersion: olderGroup + "/v1", Version: "v1"}, {GroupVersion: olderGroup + "/v2", Version: "v2"},
+		}},
+		key: "1", handler: older,
+	}}}, nil)
+	require.NoError(t, router.reconcile(t.Context()))
+
+	group := aggregatedDiscovery(t, router)[olderGroup]
+	require.Len(t, group.Versions, 2)
+	versions := map[string]apidiscoveryv2.APIVersionDiscovery{}
+	for _, v := range group.Versions {
+		versions[v.Version] = v
+	}
+	require.Equal(t, apidiscoveryv2.DiscoveryFreshnessCurrent, versions["v1"].Freshness)
+	require.Len(t, versions["v1"].Resources, 1, "the resources the fetch did read are served")
+	require.Equal(t, "things", versions["v1"].Resources[0].Resource)
+	require.Equal(t, apidiscoveryv2.DiscoveryFreshnessStale, versions["v2"].Freshness)
+}
+
+// A caller that registers a fetch deadline just as the previous fetch for the
+// same key is ending joins that call, so its own function never runs. The
+// deadline it registered must not stay behind, or the group would count as
+// overdue once it passed.
+func TestDiscoveryDeadlineIsClearedWhenACallerJoinsAFinishingFetch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const group = "joined.ext.grafana.app"
+		router := NewGrafanaRouter(staticLoader{backends: []Backend{
+			&fakeBackend{group: metav1.APIGroup{Name: group, Versions: []metav1.GroupVersionForDiscovery{{GroupVersion: group + "/v1", Version: "v1"}}}, key: "1", handler: &countingDiscoveryBackend{group: group}},
+		}}, nil)
+		require.NoError(t, router.reconcile(t.Context()))
+
+		// An earlier fetch for the key is still in singleflight's map, and has
+		// already dropped its own deadline.
+		finish := make(chan struct{})
+		router.discoveryCache.fetches.DoChan(group+"\x00"+"1", func() (any, error) {
+			<-finish
+			return fetchedDiscovery{}, nil
+		})
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			aggregatedDiscovery(t, router)
+		}()
+		synctest.Wait()
+		close(finish)
+		<-done
+
+		require.Zero(t, router.discoveryCache.overdue())
+		_, _, created := router.discoveryCache.fetchDeadline(group + "\x00" + "1")
+		require.True(t, created, "the joined caller's deadline entry was cleared")
+	})
+}
+
+// A caller that joined a finished fetch releases its own deadline. If another
+// request has started a new fetch since, the new fetch's entry stays.
+func TestReleaseDeadlineLeavesANewerFetchAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var c discoveryCache
+		stale, _, created := c.fetchDeadline("group\x00key")
+		require.True(t, created)
+		c.fetchDone("group\x00key") // the fetch ended
+
+		time.Sleep(time.Millisecond)
+		newer, _, created := c.fetchDeadline("group\x00key") // a new fetch registers its own
+		require.True(t, created)
+		require.False(t, newer.Equal(stale))
+
+		c.releaseDeadline("group\x00key", stale)
+		current, _, created := c.fetchDeadline("group\x00key")
+		require.False(t, created, "the newer fetch's deadline is still registered")
+		require.True(t, current.Equal(newer))
+
+		c.releaseDeadline("group\x00key", newer)
+		_, _, created = c.fetchDeadline("group\x00key")
+		require.True(t, created, "a caller releases its own")
 	})
 }

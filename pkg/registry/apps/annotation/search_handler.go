@@ -13,7 +13,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
 )
@@ -34,7 +34,10 @@ func newSearchHandler(
 		))
 		defer span.End()
 		start := time.Now()
-		defer func() { observe(ctx, logger, metrics.RequestDuration, "search", start, err) }()
+		defer func() {
+			err = toAPIError(err, "")
+			observe(ctx, logger, metrics.RequestDuration, "search", start, err)
+		}()
 
 		queryParams := request.URL.Query()
 		opts := listOptionsFromQueryParams(queryParams)
@@ -49,7 +52,7 @@ func newSearchHandler(
 			return err
 		}
 
-		filtered := make([]annotationV0.Annotation, 0, len(result.Items))
+		filtered := make([]annotationv1beta1.Annotation, 0, len(result.Items))
 		for i, anno := range result.Items {
 			if allowed[i] {
 				filtered = append(filtered, anno)
@@ -60,13 +63,13 @@ func newSearchHandler(
 			attribute.Int("filtered_count", len(filtered)),
 		)
 
-		response := &annotationV0.AnnotationList{
+		response := &annotationv1beta1.AnnotationList{
 			Items:    filtered,
 			ListMeta: metav1.ListMeta{Continue: result.Continue},
 		}
 
 		writer.Header().Set("Content-Type", "application/json")
-		return json.NewEncoder(writer).Encode(response)
+		return json.NewEncoder(writer).Encode(listToVersion(response, request.ResourceIdentifier.Version))
 	}
 }
 

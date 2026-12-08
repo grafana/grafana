@@ -32,7 +32,7 @@ func setupRouterTracing(t *testing.T) *tracetest.SpanRecorder {
 	t.Cleanup(func() {
 		otel.SetTracerProvider(previousProvider)
 		otel.SetTextMapPropagator(previousPropagator)
-		require.NoError(t, provider.Shutdown(context.Background()))
+		require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context())))
 	})
 	return recorder
 }
@@ -46,7 +46,7 @@ func TestBackendTracing(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/apis/test.grafana.app/v1/resources", nil)
 			otel.GetTextMapPropagator().Inject(parentCtx, propagation.HeaderCarrier(req.Header))
 			var backendContext trace.SpanContext
-			serveThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ServeThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				backendContext = trace.SpanContextFromContext(r.Context())
 				w.WriteHeader(status)
 			}), httptest.NewRecorder(), req)
@@ -68,7 +68,7 @@ func TestBackendTracing(t *testing.T) {
 }
 
 func TestProxyTracing(t *testing.T) {
-	for _, mode := range []string{"aggregate", "single-tenant"} {
+	for _, mode := range []string{"aggregate", "per-destination"} {
 		t.Run(mode, func(t *testing.T) {
 			recorder := setupRouterTracing(t)
 			upstreamContext := make(chan trace.SpanContext, 1)
@@ -89,12 +89,9 @@ func TestProxyTracing(t *testing.T) {
 				require.NoError(t, parseErr)
 				backend, err = newAggregateBackend("test", group, base, transport)
 			default:
-				handler, err = newSingleTenantFallback(singleTenantFallbackOptions{
-					cacheSize: 10, transport: transport,
-					resolveHost: func(context.Context, int64) (singleTenantStack, error) {
-						return singleTenantStack{URL: upstream.URL}, nil
-					},
-				})
+				target, parseErr := url.Parse(upstream.URL)
+				require.NoError(t, parseErr)
+				handler = newPerDestinationProxy(target, transport)
 			}
 			require.NoError(t, err)
 			if backend != nil {
@@ -107,7 +104,7 @@ func TestProxyTracing(t *testing.T) {
 			// A context parent must take precedence over an older forwarded header.
 			req.Header.Set("traceparent", "00-11111111111111111111111111111111-1111111111111111-01")
 			response := httptest.NewRecorder()
-			serveThroughBreaker(newGroupBreaker(group.Name), group.Name, handler, response, req)
+			ServeThroughBreaker(newGroupBreaker(group.Name), group.Name, handler, response, req)
 			require.Equal(t, http.StatusNoContent, response.Code)
 			propagated := <-upstreamContext
 			require.Equal(t, parent.SpanContext().TraceID(), propagated.TraceID())
@@ -131,7 +128,7 @@ func TestBackendTracingOpenCircuit(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	})
 	for range 7 {
-		serveThroughBreaker(breaker, "test.grafana.app", handler, httptest.NewRecorder(),
+		ServeThroughBreaker(breaker, "test.grafana.app", handler, httptest.NewRecorder(),
 			httptest.NewRequest(http.MethodGet, "/apis/test.grafana.app/v1", nil))
 	}
 	require.Equal(t, 6, calls)
@@ -145,7 +142,7 @@ func TestBackendTracingCancellation(t *testing.T) {
 	recorder := setupRouterTracing(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	serveThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ServeThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cancel()
 	}), httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/apis/test.grafana.app/v1", nil).WithContext(ctx))
 	spans := recorder.Ended()
@@ -162,7 +159,7 @@ func TestBackendTracingDeadline(t *testing.T) {
 	recorder := setupRouterTracing(t)
 	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer cancel()
-	serveThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ServeThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusGatewayTimeout)
 	}), httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/apis/test.grafana.app/v1", nil).WithContext(ctx))
 	spans := recorder.Ended()
@@ -174,7 +171,7 @@ func TestBackendTracingDeadline(t *testing.T) {
 
 func TestBackendTracingUnknownMethod(t *testing.T) {
 	recorder := setupRouterTracing(t)
-	serveThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ServeThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "CUSTOM", r.Method, "normalization must only affect telemetry")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}), httptest.NewRecorder(), httptest.NewRequest("CUSTOM", "/apis/test.grafana.app/v1", nil))
@@ -199,7 +196,7 @@ func TestOpenAPIBackendTracing(t *testing.T) {
 			for range 2 {
 				response := httptest.NewRecorder()
 				req := newAuthenticatedRequest(http.MethodGet, "/openapi/v3/apis/test.grafana.app/v1?hash=revision", nil)
-				router.HandleFunc(response, req, http.NotFoundHandler())
+				router.HandleFunc(response, req)
 				require.Equal(t, status, response.Code)
 			}
 			if status == http.StatusOK {
@@ -250,7 +247,7 @@ func TestDiscoveryBackendTracing(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/apis", nil).WithContext(authenticatedTestContext(ctx))
 			req.Header.Set("Accept", aggregatedDiscoveryJSON)
 			response := httptest.NewRecorder()
-			router.HandleFunc(response, req, http.NotFoundHandler())
+			router.HandleFunc(response, req)
 			require.Equal(t, http.StatusOK, response.Code)
 			expected := 1
 			if mode == "legacy" {
@@ -302,7 +299,7 @@ func TestBackendTracingResponseStatus(t *testing.T) {
 			done := make(chan struct{})
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				defer close(done)
-				serveThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) { tc.handle(w) }), w, req)
+				ServeThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) { tc.handle(w) }), w, req)
 			}))
 			defer server.Close()
 			res, err := server.Client().Get(server.URL)
@@ -330,7 +327,7 @@ func TestBackendTracingPanic(t *testing.T) {
 			recorder := setupRouterTracing(t)
 			sentinel := "private panic detail"
 			require.PanicsWithValue(t, sentinel, func() {
-				serveThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				ServeThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 					if status != 0 {
 						w.WriteHeader(status)
 					}
@@ -352,4 +349,25 @@ func TestBackendTracingPanic(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A call nested in another, such as a plugin's own span inside the router's
+// backend span, keeps the outer call's client breaker, and a proxy failure
+// inside it reaches the outer call's breaker outcome.
+func TestNestedBackendCallSharesBreakerState(t *testing.T) {
+	cb := newGroupBreaker("test.grafana.app")
+	outerRec, outerReq, outer := traceRouterRequest(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/apis/test.grafana.app/v1", nil), "router.backend", "test.grafana.app")
+	defer outerRec.endSpan()
+	outer.breaker = cb
+
+	innerRec, innerReq, inner := traceRouterRequest(httptest.NewRecorder(), outerReq, "router.plugin", "test.grafana.app")
+	defer innerRec.endSpan()
+	require.Same(t, inner, backendCallFrom(innerReq.Context()))
+	require.Same(t, cb, inner.breaker)
+
+	failure := io.ErrUnexpectedEOF
+	proxyErrorHandler(httptest.NewRecorder(), innerReq, failure)
+	require.ErrorIs(t, inner.proxyErr, failure)
+	require.ErrorIs(t, outer.proxyErr, failure)
+	require.ErrorIs(t, breakerOutcome(outerReq, http.StatusOK, outer), failure)
 }

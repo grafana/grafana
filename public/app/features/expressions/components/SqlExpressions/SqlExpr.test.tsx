@@ -1,8 +1,12 @@
+import { CompletionContext } from '@codemirror/autocomplete';
+import { MySQL, sql as sqlLanguage } from '@codemirror/lang-sql';
+import { EditorState } from '@codemirror/state';
 import { act, render, testWithFeatureToggles, userEvent, waitFor } from 'test/test-utils';
 
 import { type AdHocVariableFilter, type DataFrame, type DataQueryRequest, type ScopedVars } from '@grafana/data';
 import { SQLEditor } from '@grafana/plugin-ui';
 import { reportInteraction } from '@grafana/runtime';
+import { type DataQuery } from '@grafana/schema';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { dataSource } from '../../ExpressionDatasource';
@@ -10,6 +14,7 @@ import { type ExpressionQuery, ExpressionQueryType } from '../../types';
 import { ALLOWED_FUNCTIONS, fetchSQLFields } from '../../utils/metaSqlExpr';
 
 import { SqlEditor } from './SqlEditor/SqlEditor';
+import { getSqlCompletionSource } from './SqlEditor/utils';
 import { SqlExpr, type SqlExprProps } from './SqlExpr';
 import { SqlQueryActions } from './SqlQueryActions';
 
@@ -826,6 +831,366 @@ describe('Schema Inspector feature toggle', () => {
       expect(mockBackendSrv.post.mock.calls[0][1].queries).toEqual([sourceQuery]);
       expect(mockBackendSrv.post.mock.calls[1][1].queries).toEqual([{ ...sourceQuery, expr: 'up{job="api"}' }]);
     });
+    describe('column autocomplete', () => {
+      const SqlEditorMock = jest.mocked(SqlEditor);
+
+      const schemaColumn = (name: string, mysqlType: string) => ({
+        name,
+        mysqlType,
+        dataFrameFieldType: mysqlType,
+        nullable: true,
+      });
+
+      const mockSchemas = (sqlSchemas: Record<string, unknown>) =>
+        mockBackendSrv.post.mockResolvedValue({
+          kind: 'SQLSchemaResponse',
+          apiVersion: 'query.grafana.app/v0alpha1',
+          sqlSchemas,
+        });
+
+      const getLatestColumns = (table: string) => {
+        const columns = SqlEditorMock.mock.lastCall?.[0].completionProvider?.columns;
+        if (!columns) {
+          throw new Error('Expected columns completion provider');
+        }
+        return columns({ table });
+      };
+
+      // Completions can refetch schemas, which updates hook state, so they run inside act().
+      const requestColumns = async (...tables: string[]) => {
+        let columns: Array<Awaited<ReturnType<typeof getLatestColumns>>> = [];
+        await act(async () => {
+          columns = await Promise.all(tables.map(getLatestColumns));
+        });
+        return columns;
+      };
+
+      beforeEach(() => {
+        setTestFlags({ sqlExpressionsCodeMirror: true, sqlExpressionsColumnAutoComplete: true });
+        SqlEditorMock.mockClear();
+      });
+
+      afterEach(async () => {
+        await act(async () => {
+          setTestFlags({});
+        });
+      });
+
+      it('suggests schema columns for a hidden source query without running a metadata query', async () => {
+        const runMetaSQLExprQuery = jest.spyOn(dataSource, 'runMetaSQLExprQuery');
+        mockSchemas({
+          A: { columns: [schemaColumn('time', 'DATETIME'), schemaColumn('cpu', 'DOUBLE')], sampleRows: [] },
+        });
+
+        render(<SqlExpr {...defaultProps} queries={[{ refId: 'A', hide: true }]} />);
+
+        await waitFor(async () => {
+          await expect(getLatestColumns('A')).resolves.toEqual([
+            { label: 'time', insertText: 'time', kind: 'column', boost: 50 },
+            { label: 'cpu', insertText: 'cpu', kind: 'column', boost: 50 },
+          ]);
+        });
+        expect(runMetaSQLExprQuery).not.toHaveBeenCalled();
+
+        runMetaSQLExprQuery.mockRestore();
+      });
+
+      it('quotes schema column names that need it for quoted refIds', async () => {
+        mockSchemas({ 'table A': { columns: [schemaColumn('metric value', 'DOUBLE')], sampleRows: [] } });
+
+        render(<SqlExpr {...defaultProps} refIds={[{ value: 'table A' }]} queries={[{ refId: 'table A' }]} />);
+
+        await waitFor(async () => {
+          await expect(getLatestColumns('table A')).resolves.toEqual([
+            { label: 'metric value', insertText: '`metric value`', kind: 'column', boost: 50 },
+          ]);
+        });
+      });
+
+      it('suggests schema columns through a table alias in the editor completion source', async () => {
+        mockSchemas({ A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [] } });
+
+        render(<SqlExpr {...defaultProps} queries={[{ refId: 'A', hide: true }]} />);
+
+        const sql = 'SELECT a. FROM A AS a';
+        const pos = 'SELECT a.'.length;
+
+        await waitFor(async () => {
+          const completionProvider = SqlEditorMock.mock.lastCall?.[0].completionProvider;
+          if (!completionProvider) {
+            throw new Error('Expected completion provider');
+          }
+          const context = new CompletionContext(
+            EditorState.create({ doc: sql, extensions: [sqlLanguage({ dialect: MySQL })] }),
+            pos,
+            true
+          );
+          const result = await getSqlCompletionSource(completionProvider)(context);
+          expect(result?.options.map((option) => option.label)).toEqual(['cpu']);
+        });
+      });
+
+      it('matches schema tables case-insensitively like the SQL expression backend', async () => {
+        mockSchemas({ A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [] } });
+
+        render(<SqlExpr {...defaultProps} queries={[{ refId: 'A' }]} />);
+
+        await waitFor(async () => {
+          await expect(getLatestColumns('a')).resolves.toEqual([
+            { label: 'cpu', insertText: 'cpu', kind: 'column', boost: 50 },
+          ]);
+        });
+      });
+
+      it('drops previously loaded schema columns when a schema refetch fails', async () => {
+        mockSchemas({ A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [] } });
+        const queries = [{ refId: 'A' }];
+
+        const { rerender } = render(<SqlExpr {...defaultProps} queries={queries} />);
+
+        await waitFor(async () => {
+          await expect(getLatestColumns('A')).resolves.toEqual([
+            { label: 'cpu', insertText: 'cpu', kind: 'column', boost: 50 },
+          ]);
+        });
+
+        mockBackendSrv.post.mockRejectedValue(new Error('boom'));
+        // New interpolation context triggers a schema refetch.
+        rerender(
+          <SqlExpr
+            {...defaultProps}
+            queries={queries}
+            metadata={mockMetadata({ scopedVars: { job: { text: 'api', value: 'api' } } })}
+          />
+        );
+
+        await waitFor(() => expect(mockBackendSrv.post).toHaveBeenCalledTimes(2));
+        expect(await requestColumns('A')).toEqual([[]]);
+      });
+
+      it.each([
+        { desc: 'the schema has no entry for the table', setup: () => mockSchemas({}) },
+        {
+          desc: 'the table schema has an error',
+          setup: () =>
+            mockSchemas({
+              A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [], error: 'conversion failed' },
+            }),
+        },
+        { desc: 'the schema request fails', setup: () => mockBackendSrv.post.mockRejectedValue(new Error('boom')) },
+      ])('suggests no columns and skips the metadata query when $desc', async ({ setup }) => {
+        const runMetaSQLExprQuery = jest.spyOn(dataSource, 'runMetaSQLExprQuery');
+        setup();
+
+        render(<SqlExpr {...defaultProps} queries={[{ refId: 'A' }]} />);
+
+        // Wait for the schema request to settle so the assertion runs against the loaded state.
+        await waitFor(() => expect(mockBackendSrv.post).toHaveBeenCalled());
+        await act(async () => {});
+
+        await expect(getLatestColumns('A')).resolves.toEqual([]);
+        expect(runMetaSQLExprQuery).not.toHaveBeenCalled();
+
+        runMetaSQLExprQuery.mockRestore();
+      });
+
+      describe('when source queries change after the last schema fetch', () => {
+        const expressionQuery = defaultProps.query;
+        const queryA = { refId: 'A', datasource: { uid: 'prom', type: 'prometheus' }, expr: 'up' };
+        const editQueryA = (expr: string) => ({ ...queryA, expr });
+
+        const renderWithSourceQueries = async (queries: SqlExprProps['queries']) => {
+          const view = render(<SqlExpr {...defaultProps} queries={queries} />);
+          await waitFor(() => expect(mockBackendSrv.post).toHaveBeenCalledTimes(1));
+          return view;
+        };
+
+        it('refetches schemas and suggests columns for a newly added source query', async () => {
+          mockSchemas({ A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [] } });
+          const { rerender } = await renderWithSourceQueries([queryA, expressionQuery]);
+
+          const queryB = { refId: 'B', datasource: { uid: 'prom', type: 'prometheus' }, expr: 'mem' };
+          mockSchemas({
+            A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [] },
+            B: { columns: [schemaColumn('bytes', 'BIGINT')], sampleRows: [] },
+          });
+          rerender(
+            <SqlExpr
+              {...defaultProps}
+              refIds={[{ value: 'A' }, { value: 'B' }]}
+              queries={[queryA, queryB, expressionQuery]}
+            />
+          );
+
+          expect(await requestColumns('B')).toEqual([
+            [{ label: 'bytes', insertText: 'bytes', kind: 'column', boost: 50 }],
+          ]);
+          expect(mockBackendSrv.post).toHaveBeenCalledTimes(2);
+          expect(mockBackendSrv.post.mock.calls[1][1].queries.map((q: { refId: string }) => q.refId)).toEqual([
+            'A',
+            'B',
+            'expression_1',
+          ]);
+        });
+
+        it('refetches schemas and suggests the new columns for an edited source query', async () => {
+          mockSchemas({ A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [] } });
+          const { rerender } = await renderWithSourceQueries([queryA, expressionQuery]);
+
+          mockSchemas({ A: { columns: [schemaColumn('mem', 'DOUBLE')], sampleRows: [] } });
+          rerender(<SqlExpr {...defaultProps} queries={[editQueryA('mem'), expressionQuery]} />);
+
+          expect(await requestColumns('A')).toEqual([[{ label: 'mem', insertText: 'mem', kind: 'column', boost: 50 }]]);
+          expect(mockBackendSrv.post).toHaveBeenCalledTimes(2);
+        });
+
+        it('shows the refetched schemas in Schema Inspector after a completion', async () => {
+          mockSchemas({ A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [] } });
+          const { rerender, findByText } = await renderWithSourceQueries([queryA, expressionQuery]);
+
+          mockSchemas({ A: { columns: [schemaColumn('mem', 'DOUBLE')], sampleRows: [] } });
+          rerender(<SqlExpr {...defaultProps} queries={[editQueryA('mem'), expressionQuery]} />);
+          await requestColumns('A');
+
+          expect(await findByText('mem')).toBeInTheDocument();
+        });
+
+        it('does not refetch schemas while source queries are edited without requesting completions', async () => {
+          mockSchemas({ A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [] } });
+          const { rerender } = await renderWithSourceQueries([queryA, expressionQuery]);
+
+          for (const expr of ['m', 'me', 'mem']) {
+            rerender(<SqlExpr {...defaultProps} queries={[editQueryA(expr), expressionQuery]} />);
+          }
+          await act(async () => {});
+
+          expect(mockBackendSrv.post).toHaveBeenCalledTimes(1);
+        });
+
+        it('sends one schema request for concurrent completions after a source query change', async () => {
+          mockSchemas({ A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [] } });
+          const { rerender } = await renderWithSourceQueries([queryA, expressionQuery]);
+
+          mockSchemas({ A: { columns: [schemaColumn('mem', 'DOUBLE')], sampleRows: [] } });
+          rerender(<SqlExpr {...defaultProps} queries={[editQueryA('mem'), expressionQuery]} />);
+
+          const memColumn = [{ label: 'mem', insertText: 'mem', kind: 'column', boost: 50 }];
+          expect(await requestColumns('A', 'a')).toEqual([memColumn, memColumn]);
+          expect(mockBackendSrv.post).toHaveBeenCalledTimes(2);
+        });
+
+        it('keeps the newer schemas when an older schema request resolves last', async () => {
+          const resolvers: Array<(response: unknown) => void> = [];
+          mockBackendSrv.post.mockImplementation(() => new Promise((resolve) => resolvers.push(resolve)));
+          const schemasWith = (column: string) => ({
+            kind: 'SQLSchemaResponse',
+            apiVersion: 'query.grafana.app/v0alpha1',
+            sqlSchemas: { A: { columns: [schemaColumn(column, 'DOUBLE')], sampleRows: [] } },
+          });
+
+          const { rerender, findByText, queryByText } = await renderWithSourceQueries([queryA, expressionQuery]);
+          rerender(<SqlExpr {...defaultProps} queries={[editQueryA('mem'), expressionQuery]} />);
+
+          const pendingColumns = requestColumns('A');
+          await waitFor(() => expect(resolvers).toHaveLength(2));
+          resolvers[1](schemasWith('mem'));
+          resolvers[0](schemasWith('cpu'));
+
+          expect(await pendingColumns).toEqual([[{ label: 'mem', insertText: 'mem', kind: 'column', boost: 50 }]]);
+          expect(await findByText('mem')).toBeInTheDocument();
+          expect(queryByText('cpu')).not.toBeInTheDocument();
+        });
+
+        it('does not refetch schemas when only the SQL expression itself changes', async () => {
+          mockSchemas({ A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [] } });
+          const { rerender } = await renderWithSourceQueries([queryA, expressionQuery]);
+
+          const editedExpression = { ...expressionQuery, expression: 'SELECT cpu FROM A' };
+          rerender(<SqlExpr {...defaultProps} query={editedExpression} queries={[queryA, editedExpression]} />);
+
+          expect(await requestColumns('A')).toEqual([[{ label: 'cpu', insertText: 'cpu', kind: 'column', boost: 50 }]]);
+          expect(mockBackendSrv.post).toHaveBeenCalledTimes(1);
+        });
+      });
+
+      describe('when the schema request is slow', () => {
+        beforeEach(() => {
+          jest.useFakeTimers();
+        });
+
+        afterEach(() => {
+          jest.useRealTimers();
+        });
+
+        it('returns function completions without columns once the schema wait times out', async () => {
+          mockBackendSrv.post.mockReturnValue(new Promise(() => {}));
+
+          render(<SqlExpr {...defaultProps} queries={[{ refId: 'A' }]} />);
+          await waitFor(() => expect(mockBackendSrv.post).toHaveBeenCalledTimes(1));
+
+          const completionProvider = SqlEditorMock.mock.lastCall?.[0].completionProvider;
+          if (!completionProvider) {
+            throw new Error('Expected completion provider');
+          }
+          const sql = 'SELECT  FROM A';
+          const context = new CompletionContext(
+            EditorState.create({ doc: sql, extensions: [sqlLanguage({ dialect: MySQL })] }),
+            'SELECT '.length,
+            true
+          );
+
+          const pendingResult = getSqlCompletionSource(completionProvider)(context);
+          await act(() => jest.advanceTimersByTimeAsync(1500));
+
+          expect((await pendingResult)?.options.map((option) => option.label)).toEqual(ALLOWED_FUNCTIONS);
+        });
+
+        it('suggests columns from a timed-out schema request on the next completion without refetching', async () => {
+          let resolveSchemas: (response: unknown) => void = () => {};
+          mockBackendSrv.post.mockReturnValue(new Promise((resolve) => (resolveSchemas = resolve)));
+
+          render(<SqlExpr {...defaultProps} queries={[{ refId: 'A' }]} />);
+          await waitFor(() => expect(mockBackendSrv.post).toHaveBeenCalledTimes(1));
+
+          const timedOutColumns = getLatestColumns('A');
+          await act(() => jest.advanceTimersByTimeAsync(1500));
+          await expect(timedOutColumns).resolves.toEqual([]);
+
+          await act(async () => {
+            resolveSchemas({
+              kind: 'SQLSchemaResponse',
+              apiVersion: 'query.grafana.app/v0alpha1',
+              sqlSchemas: { A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [] } },
+            });
+          });
+
+          expect(await requestColumns('A')).toEqual([[{ label: 'cpu', insertText: 'cpu', kind: 'column', boost: 50 }]]);
+          expect(mockBackendSrv.post).toHaveBeenCalledTimes(1);
+        });
+      });
+
+      it('waits for an in-flight schema fetch and suggests its columns without a metadata query', async () => {
+        const runMetaSQLExprQuery = jest.spyOn(dataSource, 'runMetaSQLExprQuery');
+        let resolveSchemas: (response: unknown) => void = () => {};
+        mockBackendSrv.post.mockReturnValue(new Promise((resolve) => (resolveSchemas = resolve)));
+
+        render(<SqlExpr {...defaultProps} queries={[{ refId: 'A' }]} />);
+        await waitFor(() => expect(mockBackendSrv.post).toHaveBeenCalledTimes(1));
+
+        const pendingColumns = requestColumns('A');
+        resolveSchemas({
+          kind: 'SQLSchemaResponse',
+          apiVersion: 'query.grafana.app/v0alpha1',
+          sqlSchemas: { A: { columns: [schemaColumn('cpu', 'DOUBLE')], sampleRows: [] } },
+        });
+
+        expect(await pendingColumns).toEqual([[{ label: 'cpu', insertText: 'cpu', kind: 'column', boost: 50 }]]);
+        expect(mockBackendSrv.post).toHaveBeenCalledTimes(1);
+        expect(runMetaSQLExprQuery).not.toHaveBeenCalled();
+
+        runMetaSQLExprQuery.mockRestore();
+      });
+    });
   });
 
   describe('when feature disabled', () => {
@@ -874,6 +1239,26 @@ describe('fetchSQLFields', () => {
 
     expect(interpolateVariablesInQueries).toHaveBeenCalledWith([sourceQuery], scopedVars, filters);
     expect(runMetaSQLExprQuery.mock.calls[0][2]).toEqual([interpolatedQuery]);
+  });
+
+  it('interpolates sibling queries with the table query but only sends the table query', async () => {
+    const datasource = { uid: 'graphite-uid', type: 'graphite' };
+    const sibling = { refId: 'A', hide: true, datasource, target: 'metric.a' };
+    const table = { refId: 'B', datasource, target: 'sumSeries(#A)' };
+    const interpolateVariablesInQueries = jest.fn((queries: DataQuery[]) =>
+      queries.map((q) => ({ ...q, interpolated: true }))
+    );
+    const runMetaSQLExprQuery = jest
+      .spyOn(dataSource, 'runMetaSQLExprQuery')
+      .mockResolvedValue({ fields: [], length: 0 } as DataFrame);
+
+    mockDataSourceSrv.get.mockResolvedValue({ uid: 'graphite-uid', interpolateVariablesInQueries });
+
+    await fetchSQLFields({ table: 'B' }, [sibling, table]);
+
+    expect(interpolateVariablesInQueries).toHaveBeenCalledTimes(1);
+    expect(interpolateVariablesInQueries).toHaveBeenCalledWith([sibling, table], {}, undefined);
+    expect(runMetaSQLExprQuery.mock.calls[0][2]).toEqual([{ ...table, interpolated: true }]);
   });
 
   it('returns no fields without a table and skips metadata queries', async () => {

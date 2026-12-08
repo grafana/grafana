@@ -1,6 +1,7 @@
 package user
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -27,7 +28,7 @@ func TestUnifiedUserSearchQuery(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			index := &MockClient{}
 			cfg := &setting.Cfg{HiddenUsers: map[string]struct{}{"hidden": {}, "other": {}}}
-			client := NewUnifiedSearchClient(index, cfg)
+			client := NewUnifiedSearchClient(index, cfg, nil)
 			ctx := identity.WithRequester(t.Context(), tt.requester)
 
 			_, err := client.Search(ctx, SearchQuery{
@@ -70,7 +71,7 @@ func TestUnifiedUserLookup(t *testing.T) {
 					TotalHits:    1,
 					Rows:         []*resourcepb.ResourceSearchRow{{Key: &resourcepb.ResourceKey{Name: "user-1"}}},
 				}}}
-				client := NewUnifiedSearchClient(index, nil)
+				client := NewUnifiedSearchClient(index, nil, nil)
 				query := SearchQuery{Namespace: "stacks-1"}
 				if field == fieldEmail {
 					query.Email = &value
@@ -103,27 +104,24 @@ func TestUnifiedUserLookupResults(t *testing.T) {
 		response *resourcepb.ResourceSearchResponse
 		conflict bool
 	}{
-		{name: "no match", response: &resourcepb.ResourceSearchResponse{}},
-		{name: "old server table with same user", response: &resourcepb.ResourceSearchResponse{
-			TotalHits: 1,
-			Results: &resourcepb.ResourceTable{Rows: []*resourcepb.ResourceTableRow{{
-				Key: &resourcepb.ResourceKey{Name: "user-1"},
-			}}},
+		{name: "no match", response: &resourcepb.ResourceSearchResponse{ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES}},
+		{name: "same user", response: &resourcepb.ResourceSearchResponse{
+			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+			TotalHits:    1,
+			Rows:         []*resourcepb.ResourceSearchRow{{Key: &resourcepb.ResourceKey{Name: "user-1"}}},
 		}},
-		{name: "old server table with another user", conflict: true, response: &resourcepb.ResourceSearchResponse{
-			TotalHits: 1,
-			Results: &resourcepb.ResourceTable{Rows: []*resourcepb.ResourceTableRow{{
-				Key: &resourcepb.ResourceKey{Name: "other"},
-			}}},
+		{name: "another user", conflict: true, response: &resourcepb.ResourceSearchResponse{
+			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+			TotalHits:    1,
+			Rows:         []*resourcepb.ResourceSearchRow{{Key: &resourcepb.ResourceKey{Name: "other"}}},
 		}},
-		{name: "count without a table", conflict: true, response: &resourcepb.ResourceSearchResponse{TotalHits: 1}},
 		{name: "count without field-value rows", conflict: true, response: &resourcepb.ResourceSearchResponse{
 			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES, TotalHits: 1,
 		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			index := &MockClient{MockResponses: []*resourcepb.ResourceSearchResponse{tt.response}}
-			client := NewUnifiedSearchClient(index, nil)
+			client := NewUnifiedSearchClient(index, nil, nil)
 
 			err := validateEmail(t.Context(), client, "stacks-1", "user-1", "taken")
 
@@ -140,19 +138,20 @@ func TestUnifiedUserLookupInvalidResponse(t *testing.T) {
 	for _, tt := range []struct {
 		name     string
 		response *resourcepb.ResourceSearchResponse
+		err      error
 		want     string
 	}{
-		{name: "response error", response: &resourcepb.ResourceSearchResponse{
-			Error: &resourcepb.ErrorResult{Code: 500, Message: "index failed"},
-		}, want: "index failed"},
+		{name: "status detail", err: resource.GRPCStatusError(&resourcepb.ErrorResult{Code: 500, Message: "index failed"}), want: "index failed"},
 		{name: "unknown format", response: &resourcepb.ResourceSearchResponse{
 			ResultFormat: resourcepb.ResourceSearchRequest_ResultFormat(-1),
 		}, want: "unsupported search result format"},
-		{name: "nil table row", response: &resourcepb.ResourceSearchResponse{
-			Results: &resourcepb.ResourceTable{Rows: []*resourcepb.ResourceTableRow{nil}},
-		}, want: "has no resource key"},
-		{name: "table row without key", response: &resourcepb.ResourceSearchResponse{
-			Results: &resourcepb.ResourceTable{Rows: []*resourcepb.ResourceTableRow{{}}},
+		{name: "unspecified format", response: &resourcepb.ResourceSearchResponse{}, want: "unsupported search result format"},
+		{name: "table format", response: &resourcepb.ResourceSearchResponse{
+			ResultFormat: resourcepb.ResourceSearchRequest_RESOURCE_TABLE,
+		}, want: "unsupported search result format"},
+		{name: "nil field-value row", response: &resourcepb.ResourceSearchResponse{
+			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+			Rows:         []*resourcepb.ResourceSearchRow{nil},
 		}, want: "has no resource key"},
 		{name: "field-value row without key", response: &resourcepb.ResourceSearchResponse{
 			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
@@ -160,8 +159,8 @@ func TestUnifiedUserLookupInvalidResponse(t *testing.T) {
 		}, want: "has no resource key"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			index := &MockClient{MockResponses: []*resourcepb.ResourceSearchResponse{tt.response}}
-			client := NewUnifiedSearchClient(index, nil)
+			index := &MockClient{MockResponses: []*resourcepb.ResourceSearchResponse{tt.response}, MockError: tt.err}
+			client := NewUnifiedSearchClient(index, nil, nil)
 
 			err := validateEmail(t.Context(), client, "stacks-1", "user-1", "taken")
 
@@ -172,11 +171,47 @@ func TestUnifiedUserLookupInvalidResponse(t *testing.T) {
 
 func TestUnifiedUserSearchError(t *testing.T) {
 	index := &MockClient{MockError: errors.New("index unavailable")}
-	client := NewUnifiedSearchClient(index, nil)
+	client := NewUnifiedSearchClient(index, nil, nil)
 	email := "taken"
 
 	resp, err := client.Search(t.Context(), SearchQuery{Email: &email})
 
 	require.ErrorIs(t, err, index.MockError)
 	require.Nil(t, resp)
+}
+
+func TestUnifiedUserSearch_HiddenUsersResolver(t *testing.T) {
+	resolve := func(hidden map[string]struct{}, err error) HiddenUsersFunc {
+		return func(context.Context) (map[string]struct{}, error) { return hidden, err }
+	}
+	query := SearchQuery{Namespace: "stacks-1", Query: "user", Limit: 10}
+	requester := &legacyuser.SignedInUser{Login: "viewer"}
+
+	t.Run("uses the resolved hidden users instead of the config", func(t *testing.T) {
+		index := &MockClient{}
+		cfg := &setting.Cfg{HiddenUsers: map[string]struct{}{"from-config": {}}}
+		client := NewUnifiedSearchClient(index, cfg, resolve(map[string]struct{}{"resolved": {}, "viewer": {}}, nil))
+
+		_, err := client.Search(identity.WithRequester(t.Context(), requester), query)
+		require.NoError(t, err)
+		require.Len(t, index.LastSearchRequest.Options.Fields, 1)
+		require.Equal(t, []string{"resolved"}, index.LastSearchRequest.Options.Fields[0].Values)
+	})
+
+	t.Run("service identities bypass the filter", func(t *testing.T) {
+		index := &MockClient{}
+		client := NewUnifiedSearchClient(index, nil, resolve(map[string]struct{}{"resolved": {}}, nil))
+
+		_, err := client.Search(identity.WithServiceIdentityContext(t.Context(), 1), query)
+		require.NoError(t, err)
+		require.Empty(t, index.LastSearchRequest.Options.Fields)
+	})
+
+	t.Run("a resolver error fails the search", func(t *testing.T) {
+		wantErr := errors.New("settings unavailable")
+		client := NewUnifiedSearchClient(&MockClient{}, nil, resolve(nil, wantErr))
+
+		_, err := client.Search(identity.WithRequester(t.Context(), requester), query)
+		require.ErrorIs(t, err, wantErr)
+	})
 }

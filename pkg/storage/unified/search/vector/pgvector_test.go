@@ -1,7 +1,6 @@
 package vector
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"strings"
@@ -44,16 +43,15 @@ func TestVector_Validate(t *testing.T) {
 func TestValidateResource(t *testing.T) {
 	// Partition keys with a catalog row pass; anything else is rejected.
 	rdb := test.NewDBProviderNopSQL(t)
-	b := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(seededCatalogRows())
+	expectCatalogKey(rdb.SQLMock, "dashboards").WillReturnRows(seededCatalogRows())
 	require.NoError(t, b.validateResource(ctx, "dashboards"))
 
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(seededCatalogRows())
+	expectCatalogKey(rdb.SQLMock, "folders").WillReturnRows(emptyCatalogRows())
 	require.ErrorContains(t, b.validateResource(ctx, "folders"), "unsupported resource")
 
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
 	require.ErrorContains(t, b.validateResource(ctx, ""), "unsupported resource")
 
 	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
@@ -61,7 +59,7 @@ func TestValidateResource(t *testing.T) {
 
 func TestPgvectorBackend_Upsert_EmptySlice(t *testing.T) {
 	rdb := test.NewDBProviderNopSQL(t)
-	backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	require.NoError(t, backend.Upsert(ctx, nil))
@@ -71,7 +69,7 @@ func TestPgvectorBackend_Upsert_EmptySlice(t *testing.T) {
 
 func TestPgvectorBackend_Upsert_InvalidVector_Rejected(t *testing.T) {
 	rdb := test.NewDBProviderNopSQL(t)
-	backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	err := backend.Upsert(ctx, []Vector{
@@ -84,12 +82,60 @@ func TestPgvectorBackend_Upsert_InvalidVector_Rejected(t *testing.T) {
 
 // emptyCatalogRows is a zero-row embedding_collections result for sqlmock.
 func emptyCatalogRows() *sqlmock.Rows {
-	return sqlmock.NewRows([]string{"group_name", "resource", "partition_key", "is_external"})
+	return sqlmock.NewRows([]string{"group_name", "resource", "partition_key", "is_external", "scope"})
 }
 
 // seededCatalogRows mirrors the migration's dashboards seed row.
 func seededCatalogRows() *sqlmock.Rows {
-	return emptyCatalogRows().AddRow("dashboard.grafana.app", "dashboards", "dashboards", false)
+	return emptyCatalogRows().AddRow("dashboard.grafana.app", "dashboards", "dashboards", false, "tenant")
+}
+
+func TestPgvectorBackend_CountStoredEmbeddings(t *testing.T) {
+	rdb := test.NewDBProviderNopSQL(t)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
+	rdb.SQLMock.ExpectQuery(`(?s)FROM \(.*FROM embeddings.*GROUP BY resource, model.*LEFT JOIN embedding_collections.*partition_key = counts.resource`).
+		WillReturnRows(sqlmock.NewRows([]string{"resource", "model", "count", "api_group", "api_resource"}).
+			AddRow("dashboards", "model-a", 7, "dashboard.grafana.app", "dashboards").
+			AddRow("generated-key", "model-a", 3, "a.example.com", "widgets").
+			AddRow("orphan-key", "model-b", 2, "", ""))
+
+	counts, err := backend.CountStoredEmbeddings(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, []EmbeddingCount{
+		{Resource: "dashboards", Model: "model-a", Count: 7, APIGroup: "dashboard.grafana.app", APIResource: "dashboards"},
+		{Resource: "generated-key", Model: "model-a", Count: 3, APIGroup: "a.example.com", APIResource: "widgets"},
+		{Resource: "orphan-key", Model: "model-b", Count: 2},
+	}, counts)
+	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+}
+
+func TestPgvectorBackend_CountStoredEmbeddingsErrors(t *testing.T) {
+	query := `(?s)FROM \(.*FROM embeddings.*GROUP BY resource, model.*LEFT JOIN embedding_collections`
+	columns := []string{"resource", "model", "count", "api_group", "api_resource"}
+	for _, tc := range []struct {
+		name     string
+		rows     *sqlmock.Rows
+		queryErr error
+	}{
+		{name: "query", queryErr: errors.New("query failed")},
+		{name: "scan", rows: sqlmock.NewRows(columns).AddRow("key", "model", int64(1), "group", "resource").AddRow("key-2", "model", "not-an-integer", "group", "resource")},
+		{name: "iteration", rows: sqlmock.NewRows(columns).AddRow("key", "model", int64(1), "group", "resource").AddRow("key-2", "model", int64(2), "group", "resource").RowError(1, errors.New("row failed"))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rdb := test.NewDBProviderNopSQL(t)
+			backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
+			expect := rdb.SQLMock.ExpectQuery(query)
+			if tc.queryErr != nil {
+				expect.WillReturnError(tc.queryErr)
+			} else {
+				expect.WillReturnRows(tc.rows)
+			}
+			counts, err := backend.CountStoredEmbeddings(t.Context())
+			require.Error(t, err)
+			require.Nil(t, counts)
+			require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+		})
+	}
 }
 
 func TestPgvectorBackend_Upsert_UnknownResource_Rejected(t *testing.T) {
@@ -97,7 +143,7 @@ func TestPgvectorBackend_Upsert_UnknownResource_Rejected(t *testing.T) {
 	// transaction opens, so no Begin/Rollback is expected — only the
 	// catalog lookup.
 	rdb := test.NewDBProviderNopSQL(t)
-	backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
@@ -112,7 +158,7 @@ func TestPgvectorBackend_Upsert_UnknownResource_Rejected(t *testing.T) {
 
 func TestPgvectorBackend_UpsertReplaceSubresources_EmptySlice(t *testing.T) {
 	rdb := test.NewDBProviderNopSQL(t)
-	backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	require.NoError(t, backend.UpsertReplaceSubresources(ctx, "ns", "m", "dashboards", "dash", nil, nil, nil))
@@ -123,7 +169,7 @@ func TestPgvectorBackend_UpsertReplaceSubresources_EmptySlice(t *testing.T) {
 func TestPgvectorBackend_UpsertReplaceSubresources_InvalidVector_Rejected(t *testing.T) {
 	// Validate() runs before any DB work, so no Begin/Rollback expected.
 	rdb := test.NewDBProviderNopSQL(t)
-	backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(seededCatalogRows())
@@ -139,7 +185,7 @@ func TestPgvectorBackend_UpsertReplaceSubresources_InvalidVector_Rejected(t *tes
 func TestPgvectorBackend_UpsertReplaceSubresources_UnknownResource_Rejected(t *testing.T) {
 	// Unknown resource is rejected before any DB work; no tx is opened.
 	rdb := test.NewDBProviderNopSQL(t)
-	backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
@@ -154,7 +200,7 @@ func TestPgvectorBackend_UpsertReplaceSubresources_UnknownResource_Rejected(t *t
 
 func TestPgvectorBackend_DeleteRows_EmptyModel_Rejected(t *testing.T) {
 	rdb := test.NewDBProviderNopSQL(t)
-	backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	_, _, err := backend.DeleteRows(ctx, "ns", "", "dashboards", DeleteSelector{UIDs: []string{"dash-1"}})
@@ -165,7 +211,7 @@ func TestPgvectorBackend_DeleteRows_EmptyModel_Rejected(t *testing.T) {
 
 func TestPgvectorBackend_DeleteSubresources_EmptySlice_NoOp(t *testing.T) {
 	rdb := test.NewDBProviderNopSQL(t)
-	backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	require.NoError(t, backend.DeleteSubresources(ctx, "ns", "m", "dashboards", "dash-1", nil))
@@ -175,7 +221,7 @@ func TestPgvectorBackend_DeleteSubresources_EmptySlice_NoOp(t *testing.T) {
 
 func TestPgvectorBackend_GetLatestRV(t *testing.T) {
 	rdb := test.NewDBProviderNopSQL(t)
-	backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	rdb.SQLMock.ExpectQuery("SELECT latest_rv FROM vector_latest_rv").
@@ -189,7 +235,7 @@ func TestPgvectorBackend_GetLatestRV(t *testing.T) {
 
 func TestPgvectorBackend_SetLatestRV_NonPositive_NoOp(t *testing.T) {
 	rdb := test.NewDBProviderNopSQL(t)
-	backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	require.NoError(t, backend.SetLatestRV(ctx, 0))
@@ -199,7 +245,7 @@ func TestPgvectorBackend_SetLatestRV_NonPositive_NoOp(t *testing.T) {
 
 func TestPgvectorBackend_SetLatestRV_Positive_Updates(t *testing.T) {
 	rdb := test.NewDBProviderNopSQL(t)
-	backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	rdb.SQLMock.ExpectExec("UPDATE vector_latest_rv").
@@ -212,7 +258,7 @@ func TestPgvectorBackend_SetLatestRV_Positive_Updates(t *testing.T) {
 
 func TestPgvectorBackend_GetLatestRV_SeedRowMissing(t *testing.T) {
 	rdb := test.NewDBProviderNopSQL(t)
-	backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	rdb.SQLMock.ExpectQuery("SELECT latest_rv FROM vector_latest_rv").
@@ -243,7 +289,7 @@ func TestPgvectorBackend_ListIncompleteBackfillJobs(t *testing.T) {
 func TestPgvectorBackend_ContentVersion(t *testing.T) {
 	t.Run("returns MIN across the uid's rows", func(t *testing.T) {
 		rdb := test.NewDBProviderNopSQL(t)
-		backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+		backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 		ctx := testutil.NewDefaultTestContext(t)
 
 		rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(seededCatalogRows())
@@ -259,7 +305,7 @@ func TestPgvectorBackend_ContentVersion(t *testing.T) {
 
 	t.Run("absent uid returns exists=false", func(t *testing.T) {
 		rdb := test.NewDBProviderNopSQL(t)
-		backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+		backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 		ctx := testutil.NewDefaultTestContext(t)
 
 		rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(seededCatalogRows())
@@ -276,7 +322,7 @@ func TestPgvectorBackend_ContentVersion(t *testing.T) {
 
 	t.Run("unknown resource rejected before querying embeddings", func(t *testing.T) {
 		rdb := test.NewDBProviderNopSQL(t)
-		backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+		backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 		ctx := testutil.NewDefaultTestContext(t)
 
 		rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
@@ -291,7 +337,7 @@ func TestPgvectorBackend_ContentVersion(t *testing.T) {
 func TestPgvectorBackend_UpdateContentVersion(t *testing.T) {
 	t.Run("updates content_version for every row of the uid", func(t *testing.T) {
 		rdb := test.NewDBProviderNopSQL(t)
-		backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+		backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 		ctx := testutil.NewDefaultTestContext(t)
 
 		rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(seededCatalogRows())
@@ -303,7 +349,7 @@ func TestPgvectorBackend_UpdateContentVersion(t *testing.T) {
 
 	t.Run("empty model rejected", func(t *testing.T) {
 		rdb := test.NewDBProviderNopSQL(t)
-		backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+		backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 		ctx := testutil.NewDefaultTestContext(t)
 
 		err := backend.UpdateContentVersion(ctx, "ns", "", "dashboards", "dash-1", 2)
@@ -314,7 +360,7 @@ func TestPgvectorBackend_UpdateContentVersion(t *testing.T) {
 
 	t.Run("unknown resource rejected before touching embeddings", func(t *testing.T) {
 		rdb := test.NewDBProviderNopSQL(t)
-		backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+		backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 		ctx := testutil.NewDefaultTestContext(t)
 
 		rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
@@ -341,7 +387,7 @@ func TestPgvectorBackend_UpdateFolder(t *testing.T) {
 			rdb := test.NewDBProviderNopSQL(t)
 			backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 			rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(
-				emptyCatalogRows().AddRow("folder.grafana.app", "folders", partitionKey, false))
+				emptyCatalogRows().AddRow("folder.grafana.app", "folders", partitionKey, false, "tenant"))
 			exec := rdb.SQLMock.ExpectExec(`UPDATE embeddings SET "folder"`).WithArgs(tc.folder, partitionKey, "ns", "m", "folder-1")
 			if tc.err != nil {
 				exec.WillReturnError(tc.err)
@@ -438,24 +484,24 @@ func TestTruncateRunes(t *testing.T) {
 	})
 }
 
-func TestEnsureResourcePartition_RejectsOverlongResource(t *testing.T) {
+func TestResourcePartitionRejectsOverlongKey(t *testing.T) {
 	// 63-byte Postgres identifier limit minus len("embeddings_") minus
 	// len("_metadata_idx") = 39. Postgres would silently truncate a longer
 	// name, breaking the existence fast-path forever.
 	rdb := test.NewDBProviderNopSQL(t)
-	backend := NewPgvectorBackend(context.Background(), rdb.DB, 1000, 0, false, nil)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
 	ok39 := strings.Repeat("a", 39)
 	bad40 := strings.Repeat("a", 40)
 
-	err := backend.EnsureResourcePartition(ctx, bad40)
+	err := backend.ensureResourcePartition(ctx, bad40, false)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "too long")
 
 	// 39 passes the length guard (then hits the DB check — mock it minimally).
 	rdb.SQLMock.ExpectQuery("SELECT").WillReturnError(errors.New("stop here"))
-	err = backend.EnsureResourcePartition(ctx, ok39)
+	err = backend.ensureResourcePartition(ctx, ok39, false)
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "too long")
 	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())

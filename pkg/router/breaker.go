@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/sony/gobreaker/v2"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // statusRecorder is a passthrough http.ResponseWriter that records the status
@@ -19,8 +20,18 @@ type statusRecorder struct {
 	status      int
 	wroteHeader bool
 
-	// onStatus, when set, is called once with the final status as soon as it is written.
-	onStatus func(status int)
+	// Set by ServeThroughBreaker: the breaker's done, called once with the
+	// call's outcome as soon as the final status is written, and what that
+	// outcome is read from.
+	breakerDone func(error)
+	breakerReq  *http.Request
+	breakerCall *backendCall
+	reportOnce  sync.Once
+
+	// span and spanCtx are the router span traceRouterRequest started, which
+	// endSpan ends.
+	span    trace.Span
+	spanCtx context.Context
 }
 
 func newStatusRecorder(w http.ResponseWriter) *statusRecorder {
@@ -34,11 +45,16 @@ func (r *statusRecorder) WriteHeader(code int) {
 	if code >= 200 || code == http.StatusSwitchingProtocols {
 		r.status = code
 		r.wroteHeader = true
-		if r.onStatus != nil {
-			r.onStatus(code)
+		if r.breakerDone != nil {
+			r.reportBreaker(breakerOutcome(r.breakerReq, code, r.breakerCall))
 		}
 	}
 	r.ResponseWriter.WriteHeader(code)
+}
+
+// reportBreaker gives the breaker the call's outcome, once.
+func (r *statusRecorder) reportBreaker(outcome error) {
+	r.reportOnce.Do(func() { r.breakerDone(outcome) })
 }
 
 func (r *statusRecorder) Write(body []byte) (int, error) {
@@ -51,6 +67,15 @@ func (r *statusRecorder) Write(body []byte) (int, error) {
 func (r *statusRecorder) FlushError() error {
 	if !r.wroteHeader {
 		r.WriteHeader(http.StatusOK)
+	}
+	// A watch flushes after every event, so skip building a controller when
+	// the writer flushes itself.
+	switch w := r.ResponseWriter.(type) {
+	case interface{ FlushError() error }:
+		return w.FlushError()
+	case http.Flusher:
+		w.Flush()
+		return nil
 	}
 	return http.NewResponseController(r.ResponseWriter).Flush()
 }
@@ -106,29 +131,44 @@ func isBackendFailure(status int) bool {
 	return status == http.StatusBadGateway || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout
 }
 
-// clientBreakerKey carries the group breaker to handlers that gate individual
-// client calls instead of the entire HTTP request.
-type clientBreakerKey struct{}
-
-// groupBreaker is two-step, so an outcome can be reported when the response
+// GroupBreaker is two-step, so an outcome can be reported when the response
 // status is known rather than when the handler returns.
-type groupBreaker = gobreaker.TwoStepCircuitBreaker[struct{}]
+type GroupBreaker = gobreaker.TwoStepCircuitBreaker[struct{}]
 
 // errCallerGone marks a request whose own context ended: the caller left or
 // its deadline passed. That says nothing about the backend's health.
 var errCallerGone = errors.New("router: caller's request ended")
 
-// newGroupBreaker returns a circuit breaker with gobreaker's defaults (trips
-// after more than 5 consecutive failures, stays open 60s). Only errCallerGone
-// is excluded. Matching context errors instead would also exclude backend
-// timeouts, such as the transport's response-header timeout, which matches
-// context.DeadlineExceeded.
-func newGroupBreaker(group string) *groupBreaker {
-	return newObservedGroupBreaker(group, nil)
+// errNotSent marks a request the router answered itself before sending it,
+// such as one it could not sign. It is excluded rather than a success, so it
+// neither resets the failure count nor closes a half-open breaker.
+var errNotSent = errors.New("router: request never reached the backend")
+
+// ErrRouterDeadline is the cause of a deadline the router sets on its own
+// fetches, such as discovery. Unlike the caller leaving, missing it says the
+// backend was too slow, so it counts against the backend's breaker.
+var ErrRouterDeadline = errors.New("router: fetch deadline exceeded")
+
+// callerGone returns errCallerGone when ctx ended because its caller left or
+// the caller's own deadline passed, and nil otherwise, including when only a
+// deadline the router set has passed.
+func callerGone(ctx context.Context) error {
+	err := ctx.Err()
+	if err == nil || errors.Is(context.Cause(ctx), ErrRouterDeadline) {
+		return nil
+	}
+	return fmt.Errorf("%w: %w", errCallerGone, err)
 }
 
-// newObservedGroupBreaker is newGroupBreaker, calling onChange with the group
-// and its new state on every transition.
+// newGroupBreaker returns a circuit breaker with gobreaker's defaults (trips
+// after more than 5 consecutive failures, stays open 60s). Only errCallerGone
+// and errNotSent are excluded. Matching context errors instead would also
+// exclude backend timeouts, such as the transport's response-header timeout,
+// which matches context.DeadlineExceeded.
+func newGroupBreaker(group string) *GroupBreaker {
+	return NewObservedGroupBreaker(group, nil)
+}
+
 // A group's breaker opens after breakerOpenAfter consecutive failures and
 // lets a trial request through after breakerOpenFor. These are gobreaker's
 // defaults, set explicitly so the status page reports what is in force.
@@ -165,7 +205,9 @@ func (v *breakerView) RetryAt() (time.Time, bool) {
 	return time.Unix(0, v.openedAt.Load()).Add(breakerOpenFor).UTC(), true
 }
 
-func newObservedGroupBreaker(group string, onChange func(group string, to gobreaker.State)) *groupBreaker {
+// NewObservedGroupBreaker is newGroupBreaker, calling onChange with the group
+// and its new state on every transition.
+func NewObservedGroupBreaker(group string, onChange func(group string, to gobreaker.State)) *GroupBreaker {
 	settings := gobreaker.Settings{
 		Name:    group,
 		Timeout: breakerOpenFor,
@@ -173,7 +215,7 @@ func newObservedGroupBreaker(group string, onChange func(group string, to gobrea
 			return counts.ConsecutiveFailures >= breakerOpenAfter
 		},
 		IsExcluded: func(err error) bool {
-			return errors.Is(err, errCallerGone)
+			return errors.Is(err, errCallerGone) || errors.Is(err, errNotSent)
 		},
 	}
 	if onChange != nil {
@@ -185,17 +227,21 @@ func newObservedGroupBreaker(group string, onChange func(group string, to gobrea
 // breakerOutcome turns one proxy attempt into the error reported to the
 // breaker: errCallerGone if the request's own context
 // ended (checked first, so a disconnect is never counted against the
-// backend), the recorded proxy failure, a backend-failure error for
+// backend), errNotSent for a request the router answered itself, the
+// recorded proxy failure, a backend-failure error for
 // isBackendFailure statuses, or nil.
-func breakerOutcome(req *http.Request, status int, failure *proxyFailure) error {
-	if err := req.Context().Err(); err != nil {
-		return fmt.Errorf("%w: %w", errCallerGone, err)
+func breakerOutcome(req *http.Request, status int, call *backendCall) error {
+	if err := callerGone(req.Context()); err != nil {
+		return err
 	}
-	if failure.err != nil {
-		if errors.Is(failure.err, errBackendRedirect) {
+	if call.proxyErr != nil {
+		if errors.Is(call.proxyErr, errBackendRedirect) {
 			return nil // the backend answered; the router refused to relay it
 		}
-		return fmt.Errorf("router: proxy failed: %w", failure.err)
+		if local := (*localProxyError)(nil); errors.As(call.proxyErr, &local) {
+			return errNotSent
+		}
+		return fmt.Errorf("router: proxy failed: %w", call.proxyErr)
 	}
 	if isBackendFailure(status) {
 		return fmt.Errorf("router: backend returned status %d", status)
@@ -203,12 +249,87 @@ func breakerOutcome(req *http.Request, status int, failure *proxyFailure) error 
 	return nil
 }
 
-// requestRouter is a handler that hands each request to another handler.
-type requestRouter interface {
-	handlerFor(*http.Request) http.Handler
+// RequestRouter is a handler that hands each request to another handler.
+// ServeThroughBreaker applies only the chosen handler's breakers.
+type RequestRouter interface {
+	HandlerFor(*http.Request) http.Handler
+	// GroupHandler is the handler of the backend that owns the group, whose
+	// breaker the group reports.
+	GroupHandler() http.Handler
 }
 
-// serveThroughBreaker proxies one request to h through cb, streaming the
+// PerDestinationBreakers is a handler that keeps a breaker per destination
+// itself, through ServeThroughBreaker, such as a fallback that spans many
+// hosts. It is served without the group breaker, which it must not share.
+type PerDestinationBreakers interface {
+	http.Handler
+	ManagesCircuitBreaking()
+}
+
+// breakerScope is what a group's breaker counts. publish records it once
+// per entry, for metrics and the status page.
+type breakerScope int
+
+const (
+	// breakerScopeRequests counts the proxied requests.
+	breakerScopeRequests breakerScope = iota
+	// breakerScopePluginCalls counts only the plugin's client calls
+	// (breaksOnClientCalls).
+	breakerScopePluginCalls
+	// breakerScopePerDestination counts nothing here: the handler keeps a
+	// breaker per destination itself (PerDestinationBreakers).
+	breakerScopePerDestination
+	// breakerScopeNone means the group has no breaker (hasNoCircuitBreaker).
+	breakerScopeNone
+)
+
+func (s breakerScope) String() string {
+	switch s {
+	case breakerScopePluginCalls:
+		return "plugin-calls"
+	case breakerScopePerDestination:
+		return "per-destination"
+	case breakerScopeNone:
+		return "none"
+	default:
+		return "requests"
+	}
+}
+
+// counted reports whether the group breaker counts anything.
+func (s breakerScope) counted() bool {
+	return s == breakerScopeRequests || s == breakerScopePluginCalls
+}
+
+// groupBreakerScope returns the scope of the group breaker in front of h. A
+// RequestRouter reports the scope of the handler that owns the group.
+func groupBreakerScope(h http.Handler) breakerScope {
+	if router, ok := h.(RequestRouter); ok {
+		h = router.GroupHandler()
+	}
+	switch h.(type) {
+	case PerDestinationBreakers:
+		return breakerScopePerDestination
+	case interface{ hasNoCircuitBreaker() }:
+		return breakerScopeNone
+	case interface{ breaksOnClientCalls() }:
+		return breakerScopePluginCalls
+	}
+	return breakerScopeRequests
+}
+
+// withoutGroupBreaker reports whether h is served without the group breaker:
+// it keeps a breaker per destination itself (PerDestinationBreakers), which
+// must not also share a group-wide one, or it has none (hasNoCircuitBreaker, the embedded API server, in process).
+func withoutGroupBreaker(h http.Handler) bool {
+	switch h.(type) {
+	case PerDestinationBreakers, interface{ hasNoCircuitBreaker() }:
+		return true
+	}
+	return false
+}
+
+// ServeThroughBreaker proxies one request to h through cb, streaming the
 // response straight to w. An open breaker (or a half-open one already running
 // its trial request) fails fast with a local 503, unless h gates its own client
 // calls through the breaker passed in the request context.
@@ -216,48 +337,45 @@ type requestRouter interface {
 // The outcome is reported as soon as the response status is written, not when
 // the body ends. A watch streams for as long as it lasts; holding its outcome
 // until then would keep a half-open breaker's only trial slot for that long.
-func serveThroughBreaker(cb *groupBreaker, group string, h http.Handler, w http.ResponseWriter, req *http.Request) {
+func ServeThroughBreaker(cb *GroupBreaker, group string, h http.Handler, w http.ResponseWriter, req *http.Request) {
 	// A handler that sends some of a group's requests elsewhere picks the
 	// handler first, so only that handler's breakers see the request.
-	if router, ok := h.(requestRouter); ok {
-		h = router.handlerFor(req)
+	if router, ok := h.(RequestRouter); ok {
+		h = router.HandlerFor(req)
 	}
-	// A handler spanning multiple destinations must not also share a group-wide breaker.
-	if _, ownsBreakers := h.(interface{ managesCircuitBreaking() }); ownsBreakers {
+	if withoutGroupBreaker(h) {
 		h.ServeHTTP(w, req)
 		return
 	}
-	rec, req, endSpan := traceRouterRequest(w, req, "router.backend", group)
-	defer endSpan()
+	rec, req, call := traceRouterRequest(w, req, "router.backend", group)
+	defer rec.endSpan()
 	w = rec.writer()
 	// Client-scoped breakers leave requests that do not call the client available.
 	if _, clientScoped := h.(interface{ breaksOnClientCalls() }); clientScoped {
-		h.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), clientBreakerKey{}, cb)))
+		call.breaker = cb
+		h.ServeHTTP(w, req)
 		return
 	}
 	done, err := cb.Allow()
 	if err != nil {
-		setFailure(req, failureBreakerOpen)
+		SetFailure(req, failureBreakerOpen)
 		http.Error(w, "backend unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	req, failure := withProxyFailure(req)
-	var once sync.Once
-	report := func(outcome error) { once.Do(func() { done(outcome) }) }
-	rec.onStatus = func(status int) { report(breakerOutcome(req, status, failure)) }
+	rec.breakerDone, rec.breakerReq, rec.breakerCall = done, req, call
 	defer func() {
 		if p := recover(); p != nil {
-			outcome := breakerOutcome(req, rec.status, failure)
+			outcome := breakerOutcome(req, rec.status, call)
 			if outcome == nil {
 				outcome = fmt.Errorf("router: backend handler panicked: %v", p)
 			}
-			report(outcome)
+			rec.reportBreaker(outcome)
 			panic(p)
 		}
-		report(breakerOutcome(req, rec.status, failure))
-		if failure.err != nil {
-			if reason := failureReason(req, failure.err); reason != "" {
-				setFailure(req, reason)
+		rec.reportBreaker(breakerOutcome(req, rec.status, call))
+		if call.proxyErr != nil {
+			if reason := failureReason(req, call.proxyErr); reason != "" {
+				SetFailure(req, reason)
 			}
 		}
 	}()

@@ -21,7 +21,7 @@ export interface Props {
   padding?: number;
 }
 
-export interface DisplayValue {
+interface DisplayValue {
   name: string;
   value: unknown;
   valueString: string;

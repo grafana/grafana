@@ -30,13 +30,17 @@ type legacySearchClient struct {
 	orgService org.Service
 	tracer     trace.Tracer
 	cfg        *setting.Cfg
+	hidden     HiddenUsersFunc
 }
 
-func NewUserLegacySearchClient(orgService org.Service, tracer trace.Tracer, cfg *setting.Cfg) *legacySearchClient {
+// NewUserLegacySearchClient builds the SQL-backed search. hidden resolves the hidden
+// logins per tenant; when nil, the org service's configured hidden users are used.
+func NewUserLegacySearchClient(orgService org.Service, tracer trace.Tracer, cfg *setting.Cfg, hidden HiddenUsersFunc) *legacySearchClient {
 	return &legacySearchClient{
 		orgService: orgService,
 		tracer:     tracer,
 		cfg:        cfg,
+		hidden:     hidden,
 	}
 }
 
@@ -68,6 +72,18 @@ func (c *legacySearchClient) Search(ctx context.Context, req SearchQuery) (*iamv
 		Page:     int(req.Page),
 		SortOpts: legacyUserSortOptions(req.Sort),
 		User:     signedInUser,
+		// Like the user resource, service identities bypass hidden user filtering.
+		ExcludeHiddenUsers: !identity.IsServiceIdentity(ctx),
+	}
+	if query.ExcludeHiddenUsers && c.hidden != nil {
+		hiddenUsers, err := c.hidden(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if hiddenUsers == nil {
+			hiddenUsers = map[string]struct{}{}
+		}
+		query.HiddenUsers = hiddenUsers
 	}
 	if req.Email != nil {
 		query.Query = *req.Email
@@ -91,9 +107,6 @@ func (c *legacySearchClient) Search(ctx context.Context, req SearchQuery) (*iamv
 	result.TotalHits = res.TotalCount
 	result.Hits = make([]iamv0.GetSearchUsersUserHit, 0, len(res.OrgUsers))
 	for _, u := range res.OrgUsers {
-		if c.isHiddenUser(u.Login, signedInUser) {
-			continue
-		}
 		result.Hits = append(result.Hits, iamv0.GetSearchUsersUserHit{
 			Name:          u.UID,
 			Title:         u.Name,
@@ -103,19 +116,13 @@ func (c *legacySearchClient) Search(ctx context.Context, req SearchQuery) (*iamv
 			LastSeenAt:    u.LastSeenAt.Unix(),
 			LastSeenAtAge: util.GetAgeString(u.LastSeenAt),
 			Disabled:      u.IsDisabled,
+			Provisioned:   u.IsProvisioned,
 			InternalId:    u.UserID,
 			Created:       u.Created.UnixMilli(),
 		})
 	}
+	setAvatarURLs(c.cfg, result.Hits)
 	return result, nil
-}
-
-func (c *legacySearchClient) isHiddenUser(login string, signedInUser identity.Requester) bool {
-	if login == "" || signedInUser.GetIsGrafanaAdmin() || login == signedInUser.GetUsername() {
-		return false
-	}
-	_, hidden := c.cfg.HiddenUsers[login]
-	return hidden
 }
 
 // UserSortFieldMapping maps user-search sort fields to legacy SQL sort keys.

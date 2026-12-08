@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { type PropsWithChildren } from 'react';
+import userEvent from '@testing-library/user-event';
+import { type PropsWithChildren, type ReactNode } from 'react';
 
 import {
   CoreApp,
@@ -13,7 +14,8 @@ import {
 import { selectors } from '@grafana/e2e-selectors';
 import { getDataSourceInstance, getDataSourceInstanceSettings } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
-import { mockDataSource } from 'app/features/alerting/unified/mocks';
+import { mockDataSource } from 'app/features/alerting/unified/testSetup/mockDataSource';
+import { type InternalQueryEditorInsertionPropsV1 } from 'app/features/explore/SignalExplorer/internalInsertionContract';
 import { ExpressionDatasourceUID } from 'app/features/expressions/types';
 
 import { filterPanelDataToQuery, type Props, QueryEditorRow } from './QueryEditorRow';
@@ -34,7 +36,7 @@ const mockDS = mockDataSource({
 const mockQueryLibraryContext = {
   queryLibraryEnabled: true,
   renderQueryLibraryEditingHeader: jest.fn(),
-  renderSaveQueryButton: jest.fn(() => null),
+  renderSavedQueryButtons: jest.fn(() => null),
   openDrawer: jest.fn(),
   closeDrawer: jest.fn(),
   isDrawerOpen: false,
@@ -82,7 +84,16 @@ jest.mock('@grafana/runtime', () => ({
 }));
 // Draggable fails to render in tests, so we mock it out
 jest.mock('app/core/components/QueryOperationRow/QueryOperationRow', () => ({
-  QueryOperationRow: (props: PropsWithChildren) => <div>{props.children}</div>,
+  QueryOperationRow: (
+    props: PropsWithChildren<{
+      actions?: (props: { isOpen: boolean; onOpen: () => void; onClose: () => void }) => ReactNode;
+    }>
+  ) => (
+    <div>
+      {props.actions?.({ isOpen: true, onOpen: jest.fn(), onClose: jest.fn() })}
+      {props.children}
+    </div>
+  ),
 }));
 
 function makePretendRequest(requestId: string, subRequests?: DataQueryRequest[]): DataQueryRequest {
@@ -325,79 +336,51 @@ describe('frame results with warnings', () => {
     timeRange: { from: dateTime(), to: dateTime(), raw: { from: 'now-1d', to: 'now' } },
   };
 
-  it('should show both badges and de-duplicate messages', () => {
-    // @ts-ignore: there are _way_ too many props to inject here :(
-    const editorRow = new QueryEditorRow({
-      data: dataWithWarningsAndInfo,
-      query: {
-        refId: 'B',
-      },
-    });
+  const renderRow = async (data: PanelData) => {
+    render(
+      <QueryEditorRow
+        dataSource={mockDS}
+        query={{ refId: 'B' }}
+        queries={[{ refId: 'B' }]}
+        data={data}
+        id="test"
+        index={0}
+        onAddQuery={jest.fn()}
+        onRunQuery={jest.fn()}
+        onChange={jest.fn()}
+        onRemoveQuery={jest.fn()}
+        range={data.timeRange}
+      />
+    );
+    await screen.findByTestId(selectors.components.QueryEditorRows.rows);
+  };
 
-    const warningsComponent = editorRow.renderWarnings('warning');
-    expect(warningsComponent).not.toBe(null);
+  it('should show both badges and de-duplicate messages', async () => {
+    await renderRow(dataWithWarningsAndInfo);
 
-    const infosComponent = editorRow.renderWarnings('info');
-    expect(infosComponent).not.toBe(null);
-
-    render(warningsComponent!);
-    render(infosComponent!);
     expect(screen.getByText('1 warning')).toBeInTheDocument();
     expect(screen.getByText('1 info')).toBeInTheDocument();
   });
 
-  it('should show a warning badge and de-duplicate warning messages', () => {
-    // @ts-ignore: there are _way_ too many props to inject here :(
-    const editorRow = new QueryEditorRow({
-      data: dataWithWarningsOnly,
-      query: {
-        refId: 'B',
-      },
-    });
+  it('should show a warning badge and de-duplicate warning messages', async () => {
+    await renderRow(dataWithWarningsOnly);
 
-    const warningsComponent = editorRow.renderWarnings('warning');
-    expect(warningsComponent).not.toBe(null);
-
-    const infosComponent = editorRow.renderWarnings('info');
-    expect(infosComponent).toBe(null);
-
-    render(warningsComponent!);
     expect(screen.getByText('1 warning')).toBeInTheDocument();
+    expect(screen.queryByText(/info/)).not.toBeInTheDocument();
   });
 
-  it('should show an info badge and de-duplicate info messages', () => {
-    // @ts-ignore: there are _way_ too many props to inject here :(
-    const editorRow = new QueryEditorRow({
-      data: dataWithInfosOnly,
-      query: {
-        refId: 'B',
-      },
-    });
+  it('should show an info badge and de-duplicate info messages', async () => {
+    await renderRow(dataWithInfosOnly);
 
-    const warningsComponent = editorRow.renderWarnings('warning');
-    expect(warningsComponent).toBe(null);
-
-    const infosComponent = editorRow.renderWarnings('info');
-    expect(infosComponent).not.toBe(null);
-
-    render(infosComponent!);
     expect(screen.getByText('1 info')).toBeInTheDocument();
+    expect(screen.queryByText(/warning/)).not.toBeInTheDocument();
   });
 
-  it('should not show any badge when there are no warnings or info', () => {
-    // @ts-ignore: there are _way_ too many props to inject here :(
-    const editorRow = new QueryEditorRow({
-      data: dataWithoutWarningsOrInfo,
-      query: {
-        refId: 'B',
-      },
-    });
+  it('should not show any badge when there are no warnings or info', async () => {
+    await renderRow(dataWithoutWarningsOrInfo);
 
-    const warningsComponent = editorRow.renderWarnings('warning');
-    expect(warningsComponent).toBe(null);
-
-    const infosComponent = editorRow.renderWarnings('info');
-    expect(infosComponent).toBe(null);
+    expect(screen.queryByText(/warning/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/info/)).not.toBeInTheDocument();
   });
 });
 describe('QueryEditorRow', () => {
@@ -535,6 +518,48 @@ describe('QueryEditorRow', () => {
 
       // The pin is gone, so the row neither re-scrolls nor reports back — reporting would clear the
       // owner's new scroll target.
+      expect(onScrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it('reports back when the row unmounts mid-pin, so the owner flag is cleared', async () => {
+      const onScrollIntoView = jest.fn();
+      const { unmount } = render(
+        <QueryEditorRow {...props(data)} scrollIntoView onScrollIntoView={onScrollIntoView} />
+      );
+      await waitFor(() => expect(scrollIntoViewSpy).toHaveBeenCalled());
+      expect(onScrollIntoView).not.toHaveBeenCalled();
+
+      // Switching data pane tabs unmounts the row while it is still pinned.
+      unmount();
+
+      expect(onScrollIntoView).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not report again on unmount once the pin has finished', async () => {
+      const onScrollIntoView = jest.fn();
+      const { unmount } = render(
+        <QueryEditorRow {...props(data)} scrollIntoView onScrollIntoView={onScrollIntoView} />
+      );
+      await waitFor(() => expect(scrollIntoViewSpy).toHaveBeenCalled());
+
+      fireEvent.wheel(window);
+      unmount();
+
+      expect(onScrollIntoView).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not report on unmount after the scroll was retargeted at another row', async () => {
+      const onScrollIntoView = jest.fn();
+      const initialProps = props(data);
+      const { rerender, unmount } = render(
+        <QueryEditorRow {...initialProps} scrollIntoView onScrollIntoView={onScrollIntoView} />
+      );
+      await waitFor(() => expect(scrollIntoViewSpy).toHaveBeenCalled());
+
+      rerender(<QueryEditorRow {...initialProps} scrollIntoView={false} onScrollIntoView={onScrollIntoView} />);
+      unmount();
+
+      // Reporting would clear the owner's new scroll target.
       expect(onScrollIntoView).not.toHaveBeenCalled();
     });
 
@@ -726,6 +751,53 @@ describe('QueryEditorRow', () => {
     });
   });
 
+  describe('query editor insertion', () => {
+    const data: PanelData = {
+      state: LoadingState.Done,
+      series: [],
+      timeRange: { from: dateTime(), to: dateTime(), raw: { from: 'now-1d', to: 'now' } },
+    };
+    let receivedRegistrar: unknown;
+
+    function FakeQueryEditor(editorProps: InternalQueryEditorInsertionPropsV1) {
+      receivedRegistrar = editorProps.unstable_queryEditorInsertionV1;
+      return <div data-testid="fake-query-editor" />;
+    }
+
+    function resolveDatasourceAs(type: string) {
+      mockGet.mockImplementation(() =>
+        Promise.resolve({ ...mockDS, type, components: { QueryEditor: FakeQueryEditor } })
+      );
+    }
+
+    beforeEach(() => {
+      receivedRegistrar = undefined;
+    });
+
+    afterEach(() => {
+      mockGet.mockImplementation((..._args: unknown[]) => Promise.resolve(mockDS));
+    });
+
+    it('hands the registrar to a Prometheus query editor', async () => {
+      resolveDatasourceAs('prometheus');
+      const registrar = { register: jest.fn() };
+
+      render(<QueryEditorRow {...props(data)} queryEditorInsertion={registrar} />);
+
+      expect(await screen.findByTestId('fake-query-editor')).toBeInTheDocument();
+      expect(receivedRegistrar).toBe(registrar);
+    });
+
+    it('keeps the registrar from editors of other datasources', async () => {
+      resolveDatasourceAs('loki');
+
+      render(<QueryEditorRow {...props(data)} queryEditorInsertion={{ register: jest.fn() }} />);
+
+      expect(await screen.findByTestId('fake-query-editor')).toBeInTheDocument();
+      expect(receivedRegistrar).toBeUndefined();
+    });
+  });
+
   describe('Query Library Integration', () => {
     let testData: PanelData;
     let mockOnExitEdit: jest.MockedFunction<() => void>;
@@ -845,5 +917,111 @@ describe('QueryEditorRow', () => {
         expect(screen.queryByText('Replace with saved query')).not.toBeInTheDocument();
       });
     });
+  });
+});
+
+describe('QueryEditorRow analytics', () => {
+  const data: PanelData = {
+    state: LoadingState.Done,
+    series: [],
+    timeRange: { from: dateTime(), to: dateTime(), raw: { from: 'now-1d', to: 'now' } },
+  };
+
+  function EditingQueryEditor({ query, onChange }: { query: DataQuery; onChange: (query: DataQuery) => void }) {
+    return (
+      <>
+        <button onClick={() => onChange({ ...query, hide: false, datasource: { uid: 'edited' } })}>Edit query</button>
+        <button onClick={() => onChange({ ...query })}>Echo query</button>
+      </>
+    );
+  }
+
+  function renderRow(overrides: Partial<Props<DataQuery>> = {}) {
+    const onQueryEdited = jest.fn();
+    const onChange = jest.fn();
+    render(
+      <QueryEditorRow
+        dataSource={mockDS}
+        query={{ refId: 'B' }}
+        queries={[{ refId: 'B' }]}
+        data={data}
+        id="test"
+        index={0}
+        onAddQuery={jest.fn()}
+        onRunQuery={jest.fn()}
+        onChange={onChange}
+        onRemoveQuery={jest.fn()}
+        onReplace={jest.fn()}
+        onQueryEdited={onQueryEdited}
+        range={data.timeRange}
+        {...overrides}
+      />
+    );
+    return { onQueryEdited, onChange };
+  }
+
+  beforeEach(() => {
+    mockReportInteraction.mockClear();
+    mockGet.mockImplementation((..._args: unknown[]) =>
+      Promise.resolve({ ...mockDS, components: { QueryEditor: EditingQueryEditor } })
+    );
+  });
+
+  afterEach(() => {
+    mockGet.mockImplementation((..._args: unknown[]) => Promise.resolve(mockDS));
+  });
+
+  it('reports an edit from the data source query editor', async () => {
+    const { onQueryEdited, onChange } = renderRow();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit query' }));
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onQueryEdited).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not report an editor that sends back the query it was given', async () => {
+    const { onQueryEdited, onChange } = renderRow();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Echo query' }));
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onQueryEdited).not.toHaveBeenCalled();
+  });
+
+  it('does not report hiding a query as an edit', async () => {
+    const { onQueryEdited, onChange } = renderRow();
+    await screen.findByRole('button', { name: 'Edit query' });
+
+    await userEvent.click(screen.getByTestId(selectors.components.QueryEditorRow.actionButton('Hide response')));
+
+    expect(onChange).toHaveBeenCalledWith({ refId: 'B', hide: true });
+    expect(onQueryEdited).not.toHaveBeenCalled();
+  });
+
+  it('reports a query hidden in the panel editor as a classic editor action', async () => {
+    renderRow();
+    await screen.findByRole('button', { name: 'Edit query' });
+
+    await userEvent.click(screen.getByTestId(selectors.components.QueryEditorRow.actionButton('Hide response')));
+
+    expect(mockReportInteraction).toHaveBeenCalledWith(
+      'grafana_panel_edit_next_interaction',
+      { action: 'toggle_hide', item_type: 'query', source: 'content_header', editor: 'classic' },
+      undefined
+    );
+  });
+
+  it('keeps the action silent outside the panel editor', async () => {
+    renderRow({ app: CoreApp.Explore });
+    await screen.findByRole('button', { name: 'Edit query' });
+
+    await userEvent.click(screen.getByTestId(selectors.components.QueryEditorRow.actionButton('Hide response')));
+
+    expect(mockReportInteraction).toHaveBeenCalledWith(
+      'grafana_panel_edit_next_interaction',
+      { action: 'toggle_hide', item_type: 'query', source: 'content_header', editor: 'classic' },
+      { silent: true }
+    );
   });
 });
