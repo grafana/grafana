@@ -734,41 +734,115 @@ func (c *compileAccessClient) Compile(context.Context, authlib.AuthInfo, authlib
 	return c.check, nil, nil
 }
 
+// pagedBackend serves a fixed list of hits with the offset and limit it is asked for.
+type pagedBackend struct {
+	hits  []iamv0.GetSearchUsersUserHit
+	calls int
+}
+
+func (b *pagedBackend) Search(_ context.Context, q SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+	b.calls++
+	start := min(q.Offset, int64(len(b.hits)))
+	end := min(start+q.Limit, int64(len(b.hits)))
+	res := iamv0.NewGetSearchUsersResponse()
+	res.TotalHits = int64(len(b.hits))
+	res.Hits = b.hits[start:end]
+	return res, nil
+}
+
 func TestSearchFilterByReadScope(t *testing.T) {
-	search := func(t *testing.T, handler *SearchHandler) *iamv0.GetSearchUsersResponse {
+	newBackend := func(n int) *pagedBackend {
+		b := &pagedBackend{}
+		for i := range n {
+			b.hits = append(b.hits, iamv0.GetSearchUsersUserHit{Name: fmt.Sprintf("user-%d", i)})
+		}
+		return b
+	}
+	// readable allows the names for which allow returns true and counts the batches it sees.
+	readable := func(allow func(name string) bool, batches *int) *mockAccessClient {
+		return &mockAccessClient{
+			batchCheckFunc: func(_ context.Context, _ authlib.AuthInfo, req authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error) {
+				*batches++
+				results := make(map[string]authlib.BatchCheckResult, len(req.Checks))
+				for _, c := range req.Checks {
+					results[c.CorrelationID] = authlib.BatchCheckResult{Allowed: allow(c.Name)}
+				}
+				return authlib.BatchCheckResponse{Results: results}, nil
+			},
+		}
+	}
+	even := func(name string) bool {
+		var n int
+		_, err := fmt.Sscanf(name, "user-%d", &n)
+		return err == nil && n%2 == 0
+	}
+	search := func(t *testing.T, backend SearchBackend, ac authlib.AccessClient, enabled bool, url string) (int, *iamv0.GetSearchUsersResponse) {
+		handler := NewSearchHandler(tracing.NewNoopTracerService(), selectorForBackend(backend), ac, nil)
+		if enabled {
+			handler = handler.FilterByReadScope()
+		}
 		rr := httptest.NewRecorder()
-		req := httptest.NewRequest("GET", "/searchUsers", nil)
+		req := httptest.NewRequest("GET", url, nil)
 		req = req.WithContext(identity.WithRequester(req.Context(), &legacyuser.SignedInUser{Namespace: "default"}))
 		handler.DoSearch(rr, req)
-		require.Equal(t, 200, rr.Code)
 		var resp iamv0.GetSearchUsersResponse
-		require.NoError(t, json.NewDecoder(rr.Body).Decode(&resp))
-		return &resp
-	}
-	newHandler := func(ac authlib.AccessClient) *SearchHandler {
-		return NewSearchHandler(tracing.NewNoopTracerService(),
-			selectorForBackend(NewUnifiedSearchClient(mockClientWithHits(), &setting.Cfg{}, nil)), ac, nil)
+		if rr.Code == 200 {
+			require.NoError(t, json.NewDecoder(rr.Body).Decode(&resp))
+		}
+		return rr.Code, &resp
 	}
 
-	t.Run("drops hits the caller cannot read", func(t *testing.T) {
-		ac := &compileAccessClient{check: func(name, _ string) bool { return name == "user-1" }}
-
-		resp := search(t, newHandler(ac).FilterByReadScope())
-		require.Len(t, resp.Hits, 1)
-		require.Equal(t, "user-1", resp.Hits[0].Name)
-		require.Equal(t, int64(1), resp.TotalHits)
+	t.Run("fills the page from later matches when some are dropped", func(t *testing.T) {
+		var batches int
+		code, resp := search(t, newBackend(100), readable(even, &batches), true, "/searchUsers?limit=3&page=2")
+		require.Equal(t, 200, code)
+		require.Len(t, resp.Hits, 3)
+		require.Equal(t, "user-6", resp.Hits[0].Name)
+		require.Equal(t, "user-8", resp.Hits[1].Name)
+		require.Equal(t, "user-10", resp.Hits[2].Name)
+		// 100 matches are checked in batches, not one by one.
+		require.Positive(t, batches)
+		require.Less(t, batches, 100)
 	})
 
-	t.Run("fails closed without a checker", func(t *testing.T) {
-		rr := httptest.NewRecorder()
-		req := httptest.NewRequest("GET", "/searchUsers", nil)
-		req = req.WithContext(identity.WithRequester(req.Context(), &legacyuser.SignedInUser{Namespace: "default"}))
-		newHandler(&compileAccessClient{}).FilterByReadScope().DoSearch(rr, req)
-		require.NotEqual(t, 200, rr.Code)
+	t.Run("total never includes users the caller cannot read", func(t *testing.T) {
+		// 300 matches, 150 readable: stops once it knows there is a next page.
+		_, resp := search(t, newBackend(300), readable(even, new(int)), true, "/searchUsers?limit=2")
+		require.Equal(t, int64(3), resp.TotalHits)
+		require.Len(t, resp.Hits, 2)
+	})
+
+	t.Run("total is exact on the last page", func(t *testing.T) {
+		_, resp := search(t, newBackend(10), readable(even, new(int)), true, "/searchUsers?limit=2&page=2")
+		require.Equal(t, int64(5), resp.TotalHits)
+		require.Len(t, resp.Hits, 2)
+		require.Equal(t, "user-4", resp.Hits[0].Name)
+	})
+
+	t.Run("returns an empty page past the readable users", func(t *testing.T) {
+		_, resp := search(t, newBackend(10), readable(even, new(int)), true, "/searchUsers?limit=2&page=9")
+		require.Empty(t, resp.Hits)
+		require.Equal(t, int64(5), resp.TotalHits)
+	})
+
+	t.Run("rejects the search when there are too many matches to read", func(t *testing.T) {
+		none := func(string) bool { return false }
+		code, _ := search(t, newBackend(maxReadableScanned+1), readable(none, new(int)), true, "/searchUsers")
+		require.Equal(t, 400, code)
+	})
+
+	t.Run("fails closed when the access check fails", func(t *testing.T) {
+		ac := &mockAccessClient{batchCheckFunc: func(context.Context, authlib.AuthInfo, authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error) {
+			return authlib.BatchCheckResponse{}, fmt.Errorf("access service unavailable")
+		}}
+		code, _ := search(t, newBackend(2), ac, true, "/searchUsers")
+		require.NotEqual(t, 200, code)
 	})
 
 	t.Run("does not filter unless enabled", func(t *testing.T) {
-		ac := &compileAccessClient{check: func(string, string) bool { return false }}
-		require.Len(t, search(t, newHandler(ac)).Hits, 2)
+		var batches int
+		_, resp := search(t, newBackend(2), readable(func(string) bool { return false }, &batches), false, "/searchUsers")
+		require.Len(t, resp.Hits, 2)
+		require.Zero(t, batches)
 	})
 }

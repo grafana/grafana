@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/grafana/authlib/authz"
@@ -14,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 	k8scommon "k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/spec3"
@@ -320,20 +322,17 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 		errhttp.Write(ctx, err, w)
 		return
 	}
-	result, err := backend.Search(ctx, query)
+	var result *iamv0.GetSearchUsersResponse
+	if s.filterByReadScope {
+		result, err = s.searchReadable(ctx, backend, query)
+	} else {
+		result, err = backend.Search(ctx, query)
+	}
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "user search failed")
 		errhttp.Write(ctx, err, w)
 		return
-	}
-
-	if s.filterByReadScope {
-		if err := s.filterReadable(ctx, requester, query.Namespace, result); err != nil {
-			span.RecordError(err)
-			errhttp.Write(ctx, err, w)
-			return
-		}
 	}
 
 	s.addAuthLabels(ctx, result.Hits)
@@ -348,34 +347,79 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 	s.write(w, result)
 }
 
-// filterReadable keeps the hits that pass the caller's users list check. A page can
-// come back shorter than the limit, and TotalHits then counts hits the caller cannot read.
-func (s *SearchHandler) filterReadable(ctx context.Context, requester identity.Requester, namespace string, result *iamv0.GetSearchUsersResponse) error {
+// maxReadableScanned bounds how many matches are read to fill one page.
+const maxReadableScanned = 10000
+
+// searchReadable fills the page with users the caller can read, reading more matches
+// from the backend when some are dropped. The readable users are checked in batches.
+// TotalHits only counts readable users: it is exact once the last match was read, and
+// otherwise one more than the end of the requested page.
+func (s *SearchHandler) searchReadable(ctx context.Context, backend SearchBackend, query SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
 	if s.accessClient == nil {
-		return errors.New("no access client to filter user search results")
+		return nil, errors.New("no access client to filter user search results")
 	}
-	//nolint:staticcheck // SA1019: same check the user list uses
-	check, _, err := s.accessClient.Compile(ctx, requester, authlib.ListRequest{
-		Group:     iamv0.UserResourceInfo.GroupResource().Group,
-		Resource:  iamv0.UserResourceInfo.GroupResource().Resource,
-		Verb:      utils.VerbList,
-		Namespace: namespace,
-	})
-	if err != nil {
-		return err
-	}
-	if check == nil {
-		return errors.New("no access checker to filter user search results")
-	}
-	kept := result.Hits[:0]
-	for _, hit := range result.Hits {
-		if check(hit.Name, "") {
-			kept = append(kept, hit)
+
+	want := query.Offset + query.Limit + 1
+	scan := query
+	scan.Limit = min(common.MaxListLimit, max(query.Limit, 100))
+	var first *iamv0.GetSearchUsersResponse
+	var readable []iamv0.GetSearchUsersUserHit
+	exhausted := false
+	for page := int64(1); int64(len(readable)) < want; page++ {
+		if (page-1)*scan.Limit >= maxReadableScanned {
+			return nil, apierrors.NewBadRequest("too many matches to page through for this caller, narrow the query")
+		}
+		scan.Page = page
+		scan.Offset = (page - 1) * scan.Limit
+		res, err := backend.Search(ctx, scan)
+		if err != nil {
+			return nil, err
+		}
+		if first == nil {
+			first = res
+		}
+		keep, err := s.readableHits(ctx, query.Namespace, res.Hits)
+		if err != nil {
+			return nil, err
+		}
+		readable = append(readable, keep...)
+		if len(res.Hits) == 0 || scan.Offset+int64(len(res.Hits)) >= res.TotalHits {
+			exhausted = true
+			break
 		}
 	}
-	result.TotalHits -= int64(len(result.Hits) - len(kept))
-	result.Hits = kept
-	return nil
+
+	start := min(query.Offset, int64(len(readable)))
+	end := min(start+query.Limit, int64(len(readable)))
+	first.TotalHits = int64(len(readable))
+	if !exhausted {
+		first.TotalHits = min(first.TotalHits, want)
+	}
+	first.Hits = readable[start:end]
+	return first, nil
+}
+
+// readableHits returns the hits the caller can list, in their original order.
+func (s *SearchHandler) readableHits(ctx context.Context, namespace string, hits []iamv0.GetSearchUsersUserHit) ([]iamv0.GetSearchUsersUserHit, error) {
+	extractFn := func(hit iamv0.GetSearchUsersUserHit) authz.BatchCheckItem {
+		return authz.BatchCheckItem{
+			Verb:      utils.VerbList,
+			Group:     iamv0.UserResourceInfo.GroupResource().Group,
+			Resource:  iamv0.UserResourceInfo.GroupResource().Resource,
+			Namespace: namespace,
+			Name:      hit.Name,
+		}
+	}
+
+	kept := make([]iamv0.GetSearchUsersUserHit, 0, len(hits))
+	for hit, err := range authz.FilterAuthorized(ctx, s.accessClient, slices.Values(hits), extractFn,
+		authz.WithTracer(s.tracer), authz.WithSizeHint(len(hits))) {
+		if err != nil {
+			return nil, fmt.Errorf("access control check failed: %w", err)
+		}
+		kept = append(kept, hit)
+	}
+	return kept, nil
 }
 
 // requestNamespace is the namespace the route is authorized against. Platform and
