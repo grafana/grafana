@@ -1,40 +1,21 @@
 // Package features provides shared setup code for connecting to remote
-// OpenFeature-compatible feature flag providers, including
-// Grafana's Multi-tenant Feature Flag service (MTFF).
+// OpenFeature-compatible feature flag providers over OFREP
+// (OpenFeature Remote Evaluation Protocol), such as go-feature-flag.
 //
-// # Connecting to Multi-tenant Feature Flag service
+// # Connecting to an OFREP provider
 //
-//	// Create a token exchange client.
-//	// In a real app, get these from your configuration.
-//	tokenExchangeClient, err := authlib.NewTokenExchangeClient(authlib.TokenExchangeConfig{
-//		Token:            "your-service-token",
-//		TokenExchangeURL: "https://token-exchange-url",
+//	// Create an HTTP client for the provider.
+//	httpClient, err := features.CreateHTTPClient(features.HTTPClientOptions{
+//		Timeout:   10 * time.Second,
+//		CacheTTL:  time.Minute,
+//		UserAgent: "my-service",
 //	})
 //	if err != nil {
 //		return err
 //	}
 //
-//	// Create authentication config.
-//	// The namespace controls the identity scope for token exchange (not feature evaluation).
-//	authConfig := features.TokenExchangeConfig{
-//		TokenExchanger: tokenExchangeClient,
-//		Namespace:      "stacks-123", // Use "*" for multi-tenant services
-//		Audiences:      []string{features.FeaturesProviderAudience},
-//	}
-//
-//	// Create authenticated HTTP client.
-//	httpClient, err := features.CreateAuthenticatedHTTPClient(
-//		authConfig,
-//		features.HTTPClientOptions{
-//			Timeout: 10 * time.Second,
-//		},
-//	)
-//	if err != nil {
-//		return err
-//	}
-//
-//	// Initialize OpenFeature with authenticated provider.
-//	providerURL, err := url.Parse("https://features-service-url")
+//	// Initialize OpenFeature with the OFREP provider.
+//	providerURL, err := url.Parse("http://go-feature-flag:1031")
 //	if err != nil {
 //		return fmt.Errorf("failed to parse provider URL: %w", err)
 //	}

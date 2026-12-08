@@ -11,6 +11,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
 )
 
 var tracer = otel.Tracer("github.com/grafana/grafana/pkg/services/accesscontrol/database")
@@ -253,9 +254,14 @@ func (s *AccessControlStore) SearchUsersPermissions(ctx context.Context, orgID i
 			params = append(params, options.UserID)
 		}
 
-		// Find permissions
+		selectHint := ""
+		if options.UserID <= 0 && (options.Action != "" || options.ActionPrefix != "") && s.sql.GetDBType() == migrator.MySQL {
+			// Filter permissions before joining assignments so a shared role's permissions
+			// aren't scanned repeatedly for every user who inherits it.
+			selectHint = " /*+ JOIN_PREFIX(p) */"
+		}
 		q := `
-		SELECT
+		SELECT` + selectHint + `
 			user_id,
 			p.action,
 			p.scope

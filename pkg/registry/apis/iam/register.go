@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -23,6 +24,7 @@ import (
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
 	"github.com/grafana/authlib/authn"
+	authzlib "github.com/grafana/authlib/authz"
 	"github.com/grafana/authlib/types"
 
 	dashboardv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
@@ -61,6 +63,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/apiserver/versionpolicy"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana"
 	"github.com/grafana/grafana/pkg/services/dashboards/dashboardpreferences"
+	"github.com/grafana/grafana/pkg/services/login"
 	"github.com/grafana/grafana/pkg/services/login/authinfoimpl"
 	"github.com/grafana/grafana/pkg/services/org"
 	settingsvc "github.com/grafana/grafana/pkg/services/setting"
@@ -74,6 +77,7 @@ import (
 	"github.com/grafana/grafana/pkg/storage/legacysql/legacywatch"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 const MaxConcurrentZanzanaWrites = 20
@@ -106,6 +110,7 @@ func RegisterAPIService(
 	restConfig apiserver.RestConfigProvider,
 	mappers *resourcepermission.MappersRegistry,
 	legacyAuthInfoStore *authinfoimpl.Store,
+	authInfoStore login.Store,
 	remoteCache remotecache.CacheStorage,
 	legacyWatch *legacywatch.Publisher,
 ) (*IdentityAccessManagementAPIBuilder, error) {
@@ -187,7 +192,7 @@ func RegisterAPIService(
 		dual:                              dual,
 		unified:                           unified,
 		userSearchClient: dualwrite.NewSelector[user.SearchBackend](dual, iamv0.UserResourceInfo.GroupResource(),
-			user.NewUserLegacySearchClient(orgService, tracing, cfg), user.NewUnifiedSearchClient(unified, cfg)),
+			user.NewUserLegacySearchClient(orgService, tracing, cfg, nil), user.NewUnifiedSearchClient(unified, cfg, nil)),
 		teamSearchClient: dualwrite.NewSelector[team.SearchBackend](dual, iamv0.TeamResourceInfo.GroupResource(),
 			team.NewLegacyTeamSearchClient(legacyTeamSearchService(teamService), tracing), team.NewUnifiedSearchClient(unified)),
 		resourcePermissionsSearchHandler: newResourcePermissionsSearchHandler(resourcePermsSearchBackend, resourcePermsSearchAuthorizer),
@@ -205,7 +210,7 @@ func RegisterAPIService(
 		features:        features,
 		userPreferences: dashboardpreferences.ProvideUserCleaner(restConfig),
 	}
-	builder.userSearchHandler = user.NewSearchHandler(tracing, builder.userSearchClient, accessClient)
+	builder.userSearchHandler = user.NewSearchHandler(tracing, builder.userSearchClient, accessClient, authInfoStore)
 	builder.teamSearchHandler = team.NewSearchHandler(tracing, builder.teamSearchClient, accessClient)
 
 	apiregistration.RegisterAPI(builder)
@@ -242,6 +247,7 @@ func NewAPIService(
 	teamLBACUsageAuthorizer := teamLBACApiInstaller.GetTeamLBACUsageAuthorizer()
 	resourceAuthorizer := gfauthorizer.NewResourceAuthorizer(accessClient)
 	userAuthorizer := newUserAuthorizer(accessClient)
+	searchUsersAuthorizer := newSearchUsersAuthorizer(accessClient)
 	whoamiAuthorizer := newWhoamiAuthorizer()
 
 	resourceParentProvider := iamauthorizer.NewApiParentProvider(
@@ -331,6 +337,10 @@ func NewAPIService(
 					return teamLBACUsageAuthorizer.Authorize(ctx, a)
 				}
 
+				if a.GetResource() == iamv0.AuthInfoResourceInfo.GetName() {
+					return authorizeStandaloneAuthInfo(ctx, a)
+				}
+
 				if a.GetResource() == "roles" {
 					if user.GetIdentityType() != types.TypeAccessPolicy {
 						return authorizer.DecisionDeny, "only access policy identities have access for now", nil
@@ -363,6 +373,10 @@ func NewAPIService(
 					return userAuthorizer.Authorize(ctx, a)
 				}
 
+				if a.GetResource() == "searchUsers" {
+					return searchUsersAuthorizer.Authorize(ctx, a)
+				}
+
 				if a.GetResource() == iamv0.ServiceAccountResourceInfo.GetName() {
 					if user.GetIdentityType() != types.TypeAccessPolicy {
 						return authorizer.DecisionDeny, "only access policy identities have access for now", nil
@@ -385,6 +399,34 @@ func NewAPIService(
 		builder.ssoLoginConfig = sso.NewLoginConfigHandler(ssoCfgProvider, ssoReadService)
 	}
 	return builder
+}
+
+// authorizeStandaloneAuthInfo authorizes AuthInfo reads in the standalone
+// apiserver. AuthInfo exposes credentials metadata, so only direct
+// access-policy service calls with the authinfos read permission may get, list
+// or watch it, and only within their own namespace. Wildcard-namespace
+// (platform) tokens keep access to every tenant, as in the namespace
+// authorizer's treatment of "*". Writes and all other callers stay denied.
+func authorizeStandaloneAuthInfo(ctx context.Context, a authorizer.Attributes) (authorizer.Decision, string, error) {
+	user, ok := types.AuthInfoFrom(ctx)
+	if !ok {
+		return authorizer.DecisionDeny, "no identity found", nil
+	}
+	if a.GetVerb() != utils.VerbGet && a.GetVerb() != utils.VerbList && a.GetVerb() != utils.VerbWatch {
+		return authorizer.DecisionDeny, "authinfos is read-only", nil
+	}
+	if user.GetIdentityType() != types.TypeAccessPolicy {
+		return authorizer.DecisionDeny, "only access policy identities have access for now", nil
+	}
+	if !types.NamespaceMatches(user.GetNamespace(), a.GetNamespace()) {
+		return authorizer.DecisionDeny, "authinfos can only be read from the caller's namespace", nil
+	}
+	// get, list and watch all require the authinfos get permission; list is
+	// mapped to get in the check, and a list-only or watch-only grant is denied.
+	if !authzlib.CheckServicePermissions(user, a.GetAPIGroup(), a.GetResource(), utils.VerbGet).Allowed {
+		return authorizer.DecisionDeny, "calling service lacks authinfos read permission", nil
+	}
+	return authorizer.DecisionAllow, "", nil
 }
 
 func (b *IdentityAccessManagementAPIBuilder) GetGroupVersion() schema.GroupVersion {
@@ -616,17 +658,9 @@ func (b *IdentityAccessManagementAPIBuilder) UpdateTeamLBACRulesAPIGroup(
 		return fmt.Errorf("TeamLBACRule for-subject subresource requires rule getter storage")
 	}
 
-	// TeamLBAC can be enabled in ST without serving the Team Kubernetes API.
-	// Prefer the registered Team storage when present because it already
-	// reflects the configured dual-write mode; otherwise evaluate membership
-	// through the internal legacy Team store.
-	teamStorage := storage[iamv0.TeamResourceInfo.StoragePath()]
-	if teamStorage == nil && b.legacyTeamStore != nil {
-		teamStorage = b.legacyTeamStore
-	}
-	teamLister, ok := teamStorage.(rest.Lister)
-	if !ok {
-		return fmt.Errorf("TeamLBACRule for-subject subresource requires Team lister storage")
+	userTeams, err := b.newSubjectMemberships(opts)
+	if err != nil {
+		return err
 	}
 	// Kubernetes requires a separate storage-map entry for each named
 	// subresource. Its value is a Connect handler, not another persistence
@@ -639,11 +673,52 @@ func (b *IdentityAccessManagementAPIBuilder) UpdateTeamLBACRulesAPIGroup(
 	// /teamlbacrules/{name}/for-subject/{type}/{uid}.
 	storage[iamv0.TeamLBACRuleInfo.StoragePath("for-subject")] = teamlbacapi.NewRulesForSubjectREST(
 		teamLBACRuleGetter,
-		teamLister,
+		userTeams,
 		b.tracing,
 		b.reg,
 	)
 	return nil
+}
+
+func (b *IdentityAccessManagementAPIBuilder) newSubjectMemberships(opts builder.APIGroupOptions) (*dualwrite.Selector[teamlbacapi.MembershipBackend], error) {
+	mode := b.dual
+	if mode == nil {
+		mode = opts.DualWriteService
+	}
+	if mode == nil {
+		return nil, fmt.Errorf("storage-mode selection is required for Team LBAC membership reads")
+	}
+	// Standalone IAM gets its storage dependencies from the API installer.
+	var index resourcepb.ResourceIndexClient = b.unified
+	if index == nil {
+		if getter, ok := opts.OptsGetter.(*apistore.RESTOptionsGetter); ok {
+			index = getter.ResourceIndexClient()
+		}
+	}
+	unified, err := b.newUnifiedUserTeamsBackend(opts, index)
+	if err != nil {
+		return nil, err
+	}
+	return dualwrite.NewSelector(mode, iamv0.TeamResourceInfo.GroupResource(),
+		teamlbacapi.MembershipBackend{UserTeamsBackend: user.NewLegacyUserTeamsBackend(b.store, b.tracing), AllowNumericTeamKeys: true},
+		teamlbacapi.MembershipBackend{UserTeamsBackend: unified}), nil
+}
+
+func (b *IdentityAccessManagementAPIBuilder) newUnifiedUserTeamsBackend(opts builder.APIGroupOptions, index resourcepb.ResourceIndexClient) (user.UserTeamsBackend, error) {
+	if index == nil {
+		return nil, nil
+	}
+	// Use the internal getter so directory redaction can't hide memberships.
+	// LBAC can be enabled without publishing the Team API.
+	var getter rest.Getter = b.teamStorage
+	if getter == nil {
+		var err error
+		getter, err = grafanaregistry.NewRegistryStore(opts.Scheme, iamv0.TeamResourceInfo, opts.OptsGetter)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return user.NewUnifiedUserTeamsBackend(index, getter), nil
 }
 
 func (b *IdentityAccessManagementAPIBuilder) UpdateTeamsAPIGroup(opts builder.APIGroupOptions, storage map[string]rest.Storage, enableZanzanaSync bool) error {
@@ -662,27 +737,22 @@ func (b *IdentityAccessManagementAPIBuilder) UpdateTeamsAPIGroup(opts builder.AP
 		teamUniStore.BeginUpdate = b.BeginTeamUpdate
 	}
 
-	storage[teamResource.StoragePath()] = teamUniStore
-	b.teamGetter = teamUniStore
-	teamStorage := rest.Storage(teamUniStore)
-
+	var teamStorage grafanarest.Storage = teamUniStore
 	if b.legacyTeamStore != nil {
-		dw, err := opts.DualWriteBuilder(teamResource.GroupResource(), b.legacyTeamStore, teamUniStore)
+		teamStorage, err = opts.DualWriteBuilder(teamResource.GroupResource(), b.legacyTeamStore, teamUniStore)
 		if err != nil {
 			return err
 		}
-
-		storage[teamResource.StoragePath()] = dw
-		teamStorage = dw
-		if getter, ok := dw.(rest.Getter); ok {
-			b.teamGetter = getter
-		}
 	}
-
-	storage[teamResource.StoragePath("members")] = team.NewTeamMembersREST(b.teamGetter, b.tracing)
+	b.teamStorage = teamStorage
+	hiddenUsers := func(ctx context.Context) (map[string]struct{}, error) {
+		return user.ReadHiddenUsers(ctx, b.cfgProvider, b.settingService)
+	}
+	storage[teamResource.StoragePath()] = team.NewRosterStore(teamStorage, b.accessClient, b.store, hiddenUsers)
+	storage[teamResource.StoragePath("members")] = team.NewTeamMembersREST(b.teamStorage, b.tracing)
 
 	if b.teamSearchHandler != nil {
-		b.teamSearchHandler.SetTeamGetter(b.teamGetter)
+		b.teamSearchHandler.SetTeamGetter(b.teamStorage)
 	}
 
 	// addmember / removemember mutate a single Spec.Members entry through
@@ -691,7 +761,7 @@ func (b *IdentityAccessManagementAPIBuilder) UpdateTeamsAPIGroup(opts builder.AP
 	storage[teamResource.StoragePath("removemember")] = team.NewTeamRemoveMemberREST(teamStorage, b.tracing)
 
 	if b.teamGroupsHandlerProvider != nil {
-		storage[teamResource.StoragePath("groups")] = b.teamGroupsHandlerProvider(b.teamGetter)
+		storage[teamResource.StoragePath("groups")] = b.teamGroupsHandlerProvider(b.teamStorage)
 	}
 
 	return nil
@@ -831,8 +901,12 @@ func (b *IdentityAccessManagementAPIBuilder) UpdateUsersAPIGroup(opts builder.AP
 			}
 		}
 		if enableTeamsAPI {
-			backends := dualwrite.NewSelector[user.UserTeamsBackend](b.dual, iamv0.TeamResourceInfo.GroupResource(),
-				user.NewLegacyUserTeamsBackend(b.store, b.tracing), user.NewUnifiedUserTeamsBackend(b.unified, b.teamGetter))
+			unified, err := b.newUnifiedUserTeamsBackend(opts, b.unified)
+			if err != nil {
+				return err
+			}
+			backends := dualwrite.NewSelector(b.dual, iamv0.TeamResourceInfo.GroupResource(),
+				user.UserTeamsBackend(user.NewLegacyUserTeamsBackend(b.store, b.tracing)), unified)
 			storage[userResource.StoragePath("teams")] = user.NewUserTeamREST(backends, b.tracing)
 		}
 	}
@@ -1030,6 +1104,25 @@ func (b *IdentityAccessManagementAPIBuilder) PostProcessOpenAPI(oas *spec3.OpenA
 		},
 	}
 	oas.Components.Schemas[compBase+"UserPermissions"].Properties["permissions"] = schema
+
+	// The search hit refs are lost when the definitions are built without a ref resolver.
+	for _, p := range []struct{ response, hit string }{
+		{iamv0.GetSearchUsersResponse{}.OpenAPIModelName(), iamv0.GetSearchUsersUserHit{}.OpenAPIModelName()},
+		{iamv0.GetSearchTeamsResponse{}.OpenAPIModelName(), iamv0.GetSearchTeamsTeamHit{}.OpenAPIModelName()},
+	} {
+		resp := oas.Components.Schemas[p.response]
+		if resp == nil {
+			continue
+		}
+		hits := resp.Properties["hits"]
+		hits.Items = &spec.SchemaOrArray{
+			Schema: &spec.Schema{
+				SchemaProps: spec.SchemaProps{Ref: spec.MustCreateRef("#/components/schemas/" + p.hit)},
+			},
+		}
+		resp.Properties["hits"] = hits
+	}
+
 	oas.Components.Schemas[compBase+"DisplayList"].Properties["metadata"] = spec.Schema{
 		SchemaProps: spec.SchemaProps{
 			AllOf: []spec.Schema{
@@ -1210,6 +1303,27 @@ func (b *IdentityAccessManagementAPIBuilder) Validate(ctx context.Context, a adm
 	return nil
 }
 
+func (b *IdentityAccessManagementAPIBuilder) requireTeamMembershipWrite(ctx context.Context, namespace, name string) error {
+	ident, ok := types.AuthInfoFrom(ctx)
+	if !ok {
+		return apierrors.NewUnauthorized("no identity found")
+	}
+	res, err := b.accessClient.Check(ctx, ident, types.CheckRequest{
+		Verb:      utils.VerbSetPermissions,
+		Group:     iamv0.GROUP,
+		Resource:  iamv0.TeamResourceInfo.GetName(),
+		Namespace: namespace,
+		Name:      name,
+	}, "")
+	if err != nil {
+		return err
+	}
+	if !res.Allowed {
+		return apierrors.NewForbidden(iamv0.TeamResourceInfo.GroupResource(), name, fmt.Errorf("changing team members requires teams.permissions:write"))
+	}
+	return nil
+}
+
 func (b *IdentityAccessManagementAPIBuilder) validateCreate(ctx context.Context, a admission.Attributes) error {
 	switch typedObj := a.GetObject().(type) {
 	case *iamv0.User:
@@ -1217,9 +1331,14 @@ func (b *IdentityAccessManagementAPIBuilder) validateCreate(ctx context.Context,
 	case *iamv0.ServiceAccount:
 		return serviceaccount.ValidateOnCreate(ctx, typedObj)
 	case *iamv0.Team:
+		if len(typedObj.Spec.Members) > 0 {
+			if err := b.requireTeamMembershipWrite(ctx, a.GetNamespace(), typedObj.Name); err != nil {
+				return err
+			}
+		}
 		return team.ValidateOnCreate(ctx, b.teamSearchClient, typedObj, b.externalGroupReconciler)
 	case *iamv0.TeamBinding:
-		return teambinding.ValidateOnCreate(ctx, typedObj, b.teamGetter, b.userGetter)
+		return teambinding.ValidateOnCreate(ctx, typedObj, b.teamStorage, b.userGetter)
 	case *iamv0.AuthInfo:
 		return authinfo.ValidateOnCreate(ctx, typedObj, b.userGetter)
 	case *iamv0.ResourcePermission:
@@ -1262,6 +1381,11 @@ func (b *IdentityAccessManagementAPIBuilder) validateUpdate(ctx context.Context,
 		oldTeamObj, ok := oldObj.(*iamv0.Team)
 		if !ok {
 			return fmt.Errorf("expected old object to be a Team, got %T", oldObj)
+		}
+		if !slices.Equal(oldTeamObj.Spec.Members, typedObj.Spec.Members) {
+			if err := b.requireTeamMembershipWrite(ctx, a.GetNamespace(), typedObj.Name); err != nil {
+				return err
+			}
 		}
 		return team.ValidateOnUpdate(ctx, b.teamSearchClient, typedObj, oldTeamObj, b.externalGroupReconciler)
 	case *iamv0.TeamBinding:

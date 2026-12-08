@@ -8,7 +8,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { t, Trans } from '@grafana/i18n';
 
 import { useTheme2 } from '../../themes/ThemeContext';
-import { clearButtonStyles } from '../Button/Button';
+import { clearButtonStyles } from '../Button/StyledButton.styles';
 import { Icon } from '../Icon/Icon';
 import { Box } from '../Layout/Box/Box';
 import { ScrollContainer } from '../ScrollContainer/ScrollContainer';
@@ -129,21 +129,9 @@ export const VirtualizedSelectMenu = ({
     [options]
   );
 
-  // scroll the focused option into view when navigating with keyboard
-  const focusedIndex = flattenedOptions.findIndex(
-    (option: SelectableValue<unknown>) => option.value === focusedOption?.value
-  );
-  useLayoutEffect(() => {
-    listRef.current?.scrollToItem(focusedIndex);
-  }, [focusedIndex]);
-
-  if (!Array.isArray(children)) {
-    return null;
-  }
-
   // flatten the children to account for any categories
   // these will have array children that are the individual options
-  const flattenedChildren = children.flatMap((child, index) => {
+  const flattenedChildren = (Array.isArray(children) ? children : []).flatMap((child, index) => {
     if (hasArrayChildren(child)) {
       // need to remove the children from the category else they end up in the DOM twice
       const childWithoutChildren = React.cloneElement(child, {
@@ -176,6 +164,17 @@ export const VirtualizedSelectMenu = ({
         onClick={toggleAllOptions.selectAllClicked}
       ></ToggleAllOption>
     );
+  }
+
+  const focusedIndex = flattenedChildren.findIndex((child) => child.props.data === focusedOption);
+  useLayoutEffect(() => {
+    if (focusedIndex >= 0) {
+      listRef.current?.scrollToItem(focusedIndex);
+    }
+  }, [focusedIndex]);
+
+  if (!Array.isArray(children)) {
+    return null;
   }
 
   let longestOption = flattenedOptions.reduce((max, option) => {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -112,7 +113,7 @@ func newVisibilityFixture(t *testing.T, fallback bool) *visibilityFixture {
 	if fallback {
 		f.router.unregisteredGroupHandler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			f.fallback.Add(1)
-			if req.URL.Path != apisPrefix || req.Header.Get("Accept") != "application/json" {
+			if req.URL.Path != APIsPrefix || req.Header.Get("Accept") != "application/json" {
 				http.NotFound(w, req)
 				return
 			}
@@ -220,7 +221,7 @@ func TestVisibilityFiltersTheOpenAPIIndex(t *testing.T) {
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &index))
 			groups := make([]string, 0, len(index.Paths))
 			for path := range index.Paths {
-				group, _, ok := parseOpenAPIGroupVersionPath(openapiV3Prefix + "/" + path)
+				group, _, ok := ParseOpenAPIGroupVersionPath(OpenAPIV3Prefix + "/" + path)
 				require.True(t, ok, path)
 				groups = append(groups, group)
 			}
@@ -496,13 +497,61 @@ func TestVisibilityUnconfiguredChangesNothing(t *testing.T) {
 func TestProvideGrafanaRouterReadsInternalGroups(t *testing.T) {
 	cfg := setting.NewCfg()
 	cfg.Raw.Section(routerSection).Key("internal_groups").SetValue(internalGroup + ", " + stackOnlyGroup + " other.ext.grafana.app")
-	r, err := ProvideGrafanaRouter(cfg)
+	r, err := ProvideGrafanaRouter(cfg, nil)
 	require.NoError(t, err)
 	require.Equal(t, map[string]struct{}{internalGroup: {}, stackOnlyGroup: {}, "other.ext.grafana.app": {}}, r.internalGroups)
 	require.True(t, r.visibilityScoped)
 	require.False(t, r.filterNamespaces)
 
 	cfg.Raw.Section(routerSection).Key("internal_groups").SetValue(discoveryGroup)
-	_, err = ProvideGrafanaRouter(cfg)
+	_, err = ProvideGrafanaRouter(cfg, nil)
 	require.Error(t, err)
+}
+
+func userInNamespace(namespace string) identity.Requester {
+	return &identity.StaticRequester{Type: types.TypeUser, UserUID: "user", OrgID: 1, Namespace: namespace}
+}
+
+// Namespaces that see the same groups share one memoized document, a
+// namespace that sees others gets its own, and a change to a backend's key
+// builds a new one.
+func TestNamespaceViewDocumentsAreSharedAndFollowTheBackends(t *testing.T) {
+	f := newVisibilityFixture(t, false)
+	f.namespaces.install("stacks-2", publicGroup, installedGroup)
+	f.namespaces.install("stacks-3", publicGroup, installedGroup)
+
+	etag := func(target, namespace string) string {
+		t.Helper()
+		rec := f.serve(newRequestAs(http.MethodGet, target, userInNamespace(namespace)))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Header().Get("ETag")
+	}
+	for _, target := range []string{"/apis", "/openapi/v3", discoveryAgentsMD, discoveryAgentsHTML} {
+		t.Run(target, func(t *testing.T) {
+			same := etag(target, "stacks-2")
+			require.Equal(t, same, etag(target, "stacks-3"), "the same visible groups give the same document")
+			require.NotEqual(t, same, etag(target, "stacks-1"), "a namespace that sees other groups gets its own")
+		})
+	}
+	require.Equal(t, 2, f.router.viewDocs.entries.Len(), "one entry per distinct set of groups")
+
+	before := etag("/apis", "stacks-2")
+	f.backends[publicGroup].key = "changed"
+	require.NoError(t, f.router.reconcile(t.Context()))
+	require.NotEqual(t, before, etag("/apis", "stacks-2"), "a new backend key builds a new document")
+}
+
+func TestNamespaceViewDocumentsAreBounded(t *testing.T) {
+	var docs viewDocs
+	backend := func(key int) []Backend {
+		return []Backend{&fakeBackend{group: testAPIGroup("a.ext.grafana.app", "v1"), key: fmt.Sprint(key)}}
+	}
+	evicted := docs.entry(backend(0))
+	for i := 1; i < 3*maxViewDocs; i++ {
+		docs.entry(backend(i))
+	}
+	require.Equal(t, maxViewDocs, docs.entries.Len())
+	newest := docs.entry(backend(3*maxViewDocs - 1))
+	require.Same(t, newest, docs.entry(backend(3*maxViewDocs-1)), "an entry in the cache is found again")
+	require.NotSame(t, evicted, docs.entry(backend(0)), "an entry past the bound was dropped")
 }

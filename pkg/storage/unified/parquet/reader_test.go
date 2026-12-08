@@ -21,7 +21,7 @@ func TestParquetWriteThenRead(t *testing.T) {
 
 		writer, err := NewParquetWriter(file)
 		require.NoError(t, err)
-		ctx := context.Background()
+		ctx := t.Context()
 
 		require.NoError(t, writer.Write(toKeyAndBytes(ctx, "ggg", "rrr", &unstructured.Unstructured{
 			Object: map[string]any{

@@ -23,6 +23,7 @@ import (
 // produces; maxSpecBytes caps how far the per-field limits can multiply.
 const (
 	maxSpecBytes         = 64 << 10
+	maxObjectBytes       = 96 << 10
 	maxViewsPerDashboard = 100
 	maxNameRunes         = 100
 	maxTimeRangeRunes    = 64
@@ -44,14 +45,23 @@ type validator struct {
 
 func newViewCounter(client *v0alpha1.SavedDashboardViewClient) viewCounter {
 	return func(ctx context.Context, namespace, dashboardUID string, limit int) (int, error) {
-		list, err := client.List(ctx, namespace, resource.ListOptions{
-			FieldSelectors: []string{"spec.dashboardUID=" + dashboardUID},
-			Limit:          limit,
-		})
-		if err != nil {
-			return 0, err
+		// A page can end early on size, so follow continue tokens until the limit is reached.
+		count, next := 0, ""
+		for {
+			list, err := client.List(ctx, namespace, resource.ListOptions{
+				FieldSelectors: []string{"spec.dashboardUID=" + dashboardUID},
+				Limit:          limit - count,
+				Continue:       next,
+			})
+			if err != nil {
+				return 0, err
+			}
+			count += len(list.Items)
+			next = list.GetContinue()
+			if count >= limit || next == "" {
+				return count, nil
+			}
 		}
-		return len(list.Items), nil
 	}
 }
 
@@ -59,6 +69,11 @@ func (v *validator) validate(ctx context.Context, req *app.AdmissionRequest) err
 	view, ok := req.Object.(*v0alpha1.SavedDashboardView)
 	if !ok {
 		return apierrors.NewBadRequest(fmt.Sprintf("expected SavedDashboardView, got %T", req.Object))
+	}
+	if raw, err := json.Marshal(view); err != nil {
+		return apierrors.NewBadRequest("could not encode object")
+	} else if len(raw) > maxObjectBytes {
+		return apierrors.NewInvalid(savedDashboardViewGroupKind, view.Name, field.ErrorList{field.TooLong(field.NewPath("metadata"), "", maxObjectBytes)})
 	}
 	if err := validateSpec(view); err != nil {
 		return err
@@ -132,7 +147,14 @@ func validateSpec(view *v0alpha1.SavedDashboardView) error {
 	return nil
 }
 
+// multiValueOperators select from a list, so a filter using one without values is meaningless.
+var multiValueOperators = map[string]bool{"=|": true, "!=|": true}
+
 func checkVariables(path *field.Path, variables []v0alpha1.SavedDashboardViewSavedViewVariable) field.ErrorList {
+	// An explicit null is served back as null, which breaks clients that iterate it.
+	if variables == nil {
+		return field.ErrorList{field.Required(path, "must not be null")}
+	}
 	errs := checkCount(path, len(variables), maxVariables)
 	for i, variable := range variables {
 		vp := path.Index(i)
@@ -154,6 +176,9 @@ func checkVariables(path *field.Path, variables []v0alpha1.SavedDashboardViewSav
 			errs = append(errs, checkRunes(fp.Child("value"), filter.Value, maxTextRunes)...)
 			if filter.KeyLabel != nil {
 				errs = append(errs, checkRunes(fp.Child("keyLabel"), *filter.KeyLabel, maxTextRunes)...)
+			}
+			if multiValueOperators[filter.Operator] && len(filter.Values) == 0 {
+				errs = append(errs, field.Required(fp.Child("values"), "required for operator "+filter.Operator))
 			}
 			errs = append(errs, checkStrings(fp.Child("values"), filter.Values, maxValues)...)
 			errs = append(errs, checkStrings(fp.Child("valueLabels"), filter.ValueLabels, maxValues)...)
