@@ -5,6 +5,8 @@ import { fuzzySearch, type GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 import { defaultOptions } from 'app/plugins/panel/logstable/panelcfg.gen';
 
+import { LogFields } from '../logFields/LogFields';
+import { newLogFieldsComponent } from '../logFields/constants';
 import { reportInteractionOnce } from '../panel/analytics';
 
 import { FieldList } from './FieldList';
@@ -87,16 +89,20 @@ export const FieldSelector = ({
   return (
     <section className={styles.sidebar}>
       <FieldSearch collapse={collapse} onChange={onSearchInputChange} value={searchValue} />
-      <FieldList
-        activeFields={activeFields}
-        clear={clear}
-        fields={filteredFields}
-        logLevelActive={logLevelActive}
-        reorder={reorder}
-        suggestedFields={filteredSuggestedFields}
-        toggle={toggle}
-        toggleLevel={toggleLevel}
-      />
+      {newLogFieldsComponent ? (
+        <LogFields />
+      ) : (
+        <FieldList
+          activeFields={activeFields}
+          clear={clear}
+          fields={filteredFields}
+          logLevelActive={logLevelActive}
+          reorder={reorder}
+          suggestedFields={filteredSuggestedFields}
+          toggle={toggle}
+          toggleLevel={toggleLevel}
+        />
+      )}
     </section>
   );
 };
