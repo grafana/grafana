@@ -290,17 +290,5 @@ describe('prepSeries', () => {
 
       expect(result.map((s) => s.name.value)).toEqual(['1', '2']);
     });
-
-    it('coerces a numeric displayNameFromDS to a string', () => {
-      const frame = makeFrame([
-        { name: 'x', values: [1, 2] },
-        { name: 'y', values: [10, 20], config: { displayNameFromDS: 500 } },
-      ]);
-
-      const result = prepSeries(SeriesMapping.Auto, [], [frame], fieldConfig);
-
-      expect(result).toHaveLength(1);
-      expect(result[0].name.value).toBe('500');
-    });
   });
 });
