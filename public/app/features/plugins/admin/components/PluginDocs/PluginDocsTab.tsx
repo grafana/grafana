@@ -48,6 +48,10 @@ function GrafanaComLink({ pluginId }: { pluginId: string }) {
 
 function scrollToTop() {
   document.documentElement.scrollTop = 0;
+  // above a docked sidebar the page scrolls inside its card instead of the document
+  document.querySelectorAll<HTMLElement>('[data-page-card]').forEach((card) => {
+    card.scrollTop = 0;
+  });
 }
 
 interface ViewerProps {

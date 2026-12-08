@@ -93,7 +93,9 @@ export function PluginDetailsPage({
   const isDocsPage = activePageId === PluginTabIds.DOCUMENTATION && isCatalogDocsEnabled && Boolean(docsVersion);
   const docsViewerVersion = isDocsPage && docsVersion?.kind === 'docs' ? docsVersion.version : undefined;
   const docsTabItem = navModel.children?.find((tab) => tab.id === PluginTabIds.DOCUMENTATION);
-  const docsTab = docsTabItem?.url ? { url: docsTabItem.url, active: isDocsPage } : undefined;
+  const docsTab = docsTabItem?.url
+    ? { url: docsTabItem.url, active: isDocsPage, hasInAppDocs: docsVersion?.kind === 'docs' }
+    : undefined;
 
   const body = (
     <Stack gap={4} justifyContent="space-between" direction={{ xs: 'column-reverse', sm: 'row' }}>

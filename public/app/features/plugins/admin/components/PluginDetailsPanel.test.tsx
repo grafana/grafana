@@ -173,7 +173,7 @@ describe('PluginDetailsPanel', () => {
       <PluginDetailsPanel
         plugin={mockPlugin}
         pluginExtentionsInfo={mockInfo}
-        docsTab={{ url: '/plugins/test-plugin?page=documentation', active: false }}
+        docsTab={{ url: '/plugins/test-plugin?page=documentation', active: false, hasInAppDocs: true }}
       />
     );
 
@@ -192,12 +192,28 @@ describe('PluginDetailsPanel', () => {
       <PluginDetailsPanel
         plugin={mockPlugin}
         pluginExtentionsInfo={mockInfo}
-        docsTab={{ url: '/plugins/test-plugin?page=documentation', active: true }}
+        docsTab={{ url: '/plugins/test-plugin?page=documentation', active: true, hasInAppDocs: true }}
       />
     );
 
     expect(screen.queryByTestId('plugin-details-docs-tab-link')).not.toBeInTheDocument();
     expect(screen.queryByTestId('plugin-details-documentation-link')).not.toBeInTheDocument();
+  });
+
+  it('should keep the external documentation link when the docs tab only covers a newer version', () => {
+    render(
+      <PluginDetailsPanel
+        plugin={mockPlugin}
+        pluginExtentionsInfo={mockInfo}
+        docsTab={{ url: '/plugins/test-plugin?page=documentation', active: false, hasInAppDocs: false }}
+      />
+    );
+
+    expect(screen.getByTestId('plugin-details-docs-tab-link')).toBeInTheDocument();
+    expect(screen.getByTestId('plugin-details-documentation-link')).toHaveAttribute(
+      'href',
+      'https://test-plugin.com/docs'
+    );
   });
 
   it('should not render license, documentation, repository, raise issue links in custom links', () => {

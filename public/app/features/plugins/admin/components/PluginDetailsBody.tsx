@@ -15,7 +15,7 @@ import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 
 import { AssistantOverview } from '../components/AssistantOverview/AssistantOverview';
 import { Changelog } from '../components/Changelog';
-import { PluginDetailsPanel } from '../components/PluginDetailsPanel';
+import { type DocsTabLink, PluginDetailsPanel } from '../components/PluginDetailsPanel';
 import { VersionList } from '../components/VersionList';
 import { useDocsVersion } from '../hooks/useDocsVersion';
 import { usePluginConfig } from '../hooks/usePluginConfig';
@@ -32,7 +32,7 @@ type Props = {
   queryParams: UrlQueryMap;
   pageId: string;
   showDetails: boolean;
-  docsTab?: { url: string; active: boolean };
+  docsTab?: DocsTabLink;
 };
 
 type Cell<T extends keyof Permission = keyof Permission> = CellProps<Permission, Permission[T]>;

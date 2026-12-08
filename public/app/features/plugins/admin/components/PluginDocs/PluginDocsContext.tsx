@@ -28,7 +28,7 @@ export interface PluginDocsState {
 const PluginDocsContext = createContext<PluginDocsState | undefined>(undefined);
 
 function resolvePage(pages: Page[], doc: string | null): Page | null {
-  const candidate = doc ? findDocPage(pages, doc) : docsLandingPage(pages);
+  const candidate = doc ? findDocPage(pages, doc) : (docsLandingPage(pages) ?? pages.find(firstRenderablePage));
   const page = candidate?.file ? candidate : candidate && firstRenderablePage(candidate);
 
   return page?.content ? page : null;

@@ -15,7 +15,7 @@ interface Props {
   pathname: string;
 }
 
-export function PluginDocsNav({ pages, currentSlug, pathname }: Props) {
+function PluginDocsNav({ pages, currentSlug, pathname }: Props) {
   const styles = useStyles2(getDocsStyles);
   const tree = useMemo(() => toDocsTree(pages), [pages]);
 
