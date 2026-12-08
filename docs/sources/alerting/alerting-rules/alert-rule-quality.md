@@ -92,8 +92,10 @@ Enabling enforcement doesn't stop existing rules from evaluating or sending noti
 
 ### Where enforcement applies
 
-Enforcement applies to every alert rule write: the Grafana rule editor, Terraform, `kubectl`, the Alerting provisioning HTTP API, and writes that set the `X-Disable-Provenance` header.
+Enforcement applies to alert rule writes made in the Grafana rule editor, with Terraform, with `kubectl`, and through the Alerting provisioning HTTP API, including requests that set the `X-Disable-Provenance` header.
 Pausing a rule and moving it to another folder or group are writes too.
+
+File provisioning, Git Sync and Prometheus rule imports that don't set `X-Disable-Provenance` aren't enforced, but the resulting rules can still have quality findings.
 
 A rejected write returns a short message and a list of the rejected rules.
 Each entry has the rule, its folder and group, and the missing fields, with the policies that require each one.
