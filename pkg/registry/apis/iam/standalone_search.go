@@ -33,7 +33,7 @@ func (b *IdentityAccessManagementAPIBuilder) configureStandaloneAdmissionSearch(
 		return errors.New("standalone IAM admission requires a unified storage search client")
 	}
 	b.userSearchClient = dualwrite.NewSelector[user.SearchBackend](opts.DualWriteService, iamv0.UserResourceInfo.GroupResource(),
-		standaloneUserSearch{b.store}, user.NewUnifiedSearchClient(index, &setting.Cfg{}))
+		standaloneUserSearch{b.store}, user.NewUnifiedSearchClient(index, &setting.Cfg{}, nil))
 	b.teamSearchClient = dualwrite.NewSelector[team.SearchBackend](opts.DualWriteService, iamv0.TeamResourceInfo.GroupResource(),
 		standaloneTeamSearch{b.store}, team.NewUnifiedSearchClient(index))
 	return nil
