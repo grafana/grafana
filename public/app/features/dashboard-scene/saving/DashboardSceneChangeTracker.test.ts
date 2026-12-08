@@ -189,11 +189,9 @@ describe('DashboardSceneChangeTracker', () => {
     scene.setInitialSaveModel({ title: 'Initial dashboard', schemaVersion: 30 });
     const postMessage = jest.fn();
     jest.mocked(createWorker).mockReturnValue({ postMessage, terminate: jest.fn() } as unknown as CorsWorker);
-
     const tracker = new DashboardSceneChangeTracker(scene);
     tracker.startTrackingChanges();
     controls.setState({ hideControlsInKiosk: true });
-
     expect(postMessage).toHaveBeenCalledTimes(1);
     tracker.terminate();
   });

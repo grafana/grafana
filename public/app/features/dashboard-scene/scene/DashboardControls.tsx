@@ -1,5 +1,4 @@
 import { css, cx } from '@emotion/css';
-import { useEffect } from 'react';
 import Skeleton from 'react-loading-skeleton';
 
 import { type GrafanaTheme2, VariableHide } from '@grafana/data';
@@ -197,14 +196,24 @@ export class DashboardControls extends SceneObjectBase<DashboardControlsState> {
     this.addActivationHandler(() => {
       let refreshPickerDeactivation: CancelActivationHandler | undefined;
 
-      if (this.state.hideTimeControls) {
-        refreshPickerDeactivation = this.state.refreshPicker.activate();
-      }
+      // The refresh picker only auto-refreshes while activated. Its component is not rendered when the time
+      // controls are hidden, or when kiosk mode hides all controls, so the model keeps it activated instead.
+      const syncRefreshPicker = () => {
+        const keepActive = Boolean(this.state.hideTimeControls || this.state.hideControlsInKiosk);
+        if (keepActive && !refreshPickerDeactivation) {
+          refreshPickerDeactivation = this.state.refreshPicker.activate();
+        } else if (!keepActive && refreshPickerDeactivation) {
+          refreshPickerDeactivation();
+          refreshPickerDeactivation = undefined;
+        }
+      };
+
+      syncRefreshPicker();
+      const stateSub = this.subscribeToState(syncRefreshPicker);
 
       return () => {
-        if (refreshPickerDeactivation) {
-          refreshPickerDeactivation();
-        }
+        stateSub.unsubscribe();
+        refreshPickerDeactivation?.();
       };
     });
   }
@@ -266,14 +275,6 @@ function DashboardControlsRenderer({ model }: SceneComponentProps<DashboardContr
   const { kioskMode } = chrome.useState();
   const dashboardNewLayoutsEnabled = isDashboardNewLayoutsEnabled();
   const kioskHidesControls = hideControlsInKiosk === true && kioskMode === KioskMode.Full && !editPanel;
-
-  // Keep auto-refresh active when the refresh picker component is unmounted in kiosk mode.
-  useEffect(() => {
-    if (kioskHidesControls) {
-      return refreshPicker.activate();
-    }
-    return undefined;
-  }, [kioskHidesControls, refreshPicker]);
 
   if (kioskHidesControls) {
     return (

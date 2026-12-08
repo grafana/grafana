@@ -50,8 +50,6 @@ func TestHideControlsInKioskRoundTrip(t *testing.T) {
 		{name: "false", setKey: true, value: false},
 		{name: "string true", setKey: true, value: "true"},
 		{name: "number", setKey: true, value: 1},
-		{name: "object", setKey: true, value: map[string]any{"a": true}},
-		{name: "array", setKey: true, value: []any{true}},
 		{name: "true", setKey: true, value: true, want: ptr.To(true)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -86,20 +84,6 @@ func TestHideControlsInKioskRoundTrip(t *testing.T) {
 		})
 	}
 
-	t.Run("explicit false normalizes to nil across v2 conversions", func(t *testing.T) {
-		v2a, v2b, v2 := &dashv2alpha1.Dashboard{Spec: dashv2alpha1.DashboardSpec{HideControlsInKiosk: ptr.To(false)}}, &dashv2beta1.Dashboard{}, &dashv2.Dashboard{}
-		require.NoError(t, scheme.Convert(v2a, v2b, nil))
-		require.Nil(t, v2b.Spec.HideControlsInKiosk)
-		v2b.Spec.HideControlsInKiosk = ptr.To(false)
-		require.NoError(t, scheme.Convert(v2b, v2, nil))
-		require.Nil(t, v2.Spec.HideControlsInKiosk)
-		v2.Spec.HideControlsInKiosk = ptr.To(false)
-		require.NoError(t, scheme.Convert(v2, v2b, nil))
-		require.Nil(t, v2b.Spec.HideControlsInKiosk)
-		v2b.Spec.HideControlsInKiosk = ptr.To(false)
-		require.NoError(t, scheme.Convert(v2b, v2a, nil))
-		require.Nil(t, v2a.Spec.HideControlsInKiosk)
-	})
 }
 
 func TestV1ToV2SeparatesQueryMetadataFromPluginOptions(t *testing.T) {

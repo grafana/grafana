@@ -8758,7 +8758,6 @@
       "folder-label": "Folder",
       "hide-controls-in-kiosk-description": "Hide the time picker, variables, links, and other dashboard controls when in kiosk mode.",
       "hide-controls-in-kiosk-label": "Hide dashboard controls",
-      "kiosk-mode-label": "Kiosk mode",
       "panel-options-graph-tooltip-description": "Controls tooltip and hover highlight behavior across different panels. Reload the dashboard for changes to take effect",
       "panel-options-graph-tooltip-label": "Graph tooltip",
       "panel-options-label": "Panel options",
