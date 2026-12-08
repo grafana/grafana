@@ -142,7 +142,7 @@ func GetBaseFrontendSettings(reqCtx *contextmodel.ReqContext, cfg *setting.Cfg, 
 		PluginCatalogHiddenPlugins:       cfg.PluginCatalogHiddenPlugins,
 		PluginCatalogManagedPlugins:      []string{},
 
-		PluginCatalogPreinstalledPlugins:    append(cfg.PreinstallPluginsAsync, cfg.PreinstallPluginsSync...),
+		PluginCatalogPreinstalledPlugins:    dtos.NewPreinstalledPlugins(cfg.PreinstallPluginsAsync, cfg.PreinstallPluginsSync),
 		PluginCatalogPreinstalledAutoUpdate: cfg.PreinstallAutoUpdate,
 		ExpressionsEnabled:                  cfg.ExpressionsEnabled,
 		AwsAllowedAuthProviders:             cfg.AWSAllowedAuthProviders,

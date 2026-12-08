@@ -101,7 +101,11 @@ func (j *JaegerClient) Operations(ctx context.Context, s string) ([]string, erro
 	var response types.ServicesResponse
 	operations := []string{}
 
-	u, err := url.JoinPath(j.url, "/api/services/", s, "/operations")
+	if s == "." || s == ".." {
+		return operations, backend.DownstreamErrorf("invalid service name: %q", s)
+	}
+
+	u, err := url.JoinPath(j.url, "/api/services/", url.PathEscape(s), "/operations")
 	if err != nil {
 		return operations, backend.DownstreamErrorf("failed to join url: %w", err)
 	}
