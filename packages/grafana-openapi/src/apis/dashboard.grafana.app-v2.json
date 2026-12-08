@@ -1501,7 +1501,7 @@
       },
       "Dashboard": {
         "type": "object",
-        "required": ["metadata", "spec", "status"],
+        "required": ["kind", "apiVersion", "metadata", "spec"],
         "properties": {
           "apiVersion": {
             "description": "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
@@ -1520,21 +1520,10 @@
             ]
           },
           "spec": {
-            "description": "Spec is the spec of the Dashboard",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardSpec"
           },
           "status": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardStatus"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardStatus"
           }
         },
         "x-kubernetes-group-version-kind": [
@@ -1603,15 +1592,19 @@
             "type": "boolean"
           },
           "style": {
-            "$ref": "#/components/schemas/DashboardV2ActionStyle"
+            "type": "object",
+            "properties": {
+              "backgroundColor": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           },
           "title": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardActionType"
           },
           "variables": {
             "type": "array",
@@ -1619,25 +1612,32 @@
               "$ref": "#/components/schemas/DashboardActionVariable"
             }
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardActionType": {
+        "type": "string",
+        "enum": ["fetch", "infinity"]
       },
       "DashboardActionVariable": {
         "type": "object",
         "required": ["key", "name", "type"],
         "properties": {
           "key": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "name": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardActionVariableType"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardActionVariableType": {
+        "description": "Action variable type",
+        "type": "string"
       },
       "DashboardAdHocFilterWithLabels": {
         "description": "Define the AdHocFilterWithLabels type",
@@ -1652,22 +1652,19 @@
             "type": "boolean"
           },
           "key": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "keyLabel": {
             "type": "string"
           },
           "operator": {
-            "type": "string",
-            "default": ""
-          },
-          "origin": {
             "type": "string"
           },
+          "origin": {
+            "$ref": "#/components/schemas/DashboardFilterOrigin"
+          },
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "valueLabels": {
             "type": "array",
@@ -1681,7 +1678,8 @@
               "type": "string"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardAdhocVariableKind": {
         "description": "Adhoc variable kind",
@@ -1689,15 +1687,19 @@
         "required": ["kind", "group", "spec"],
         "properties": {
           "datasource": {
-            "$ref": "#/components/schemas/DashboardV2AdhocVariableKindDatasource"
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           },
           "group": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "labels": {
             "type": "object",
@@ -1706,14 +1708,10 @@
             }
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardAdhocVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardAdhocVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardAdhocVariableSpec": {
         "description": "Adhoc variable specification",
@@ -1722,7 +1720,7 @@
         "properties": {
           "allowCustomValue": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "baseFilters": {
             "type": "array",
@@ -1741,7 +1739,8 @@
           },
           "enableGroupBy": {
             "description": "Whether the group-by operator is enabled in the ad hoc filter combobox.",
-            "type": "boolean"
+            "type": "boolean",
+            "default": false
           },
           "filters": {
             "type": "array",
@@ -1750,8 +1749,7 @@
             }
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardVariableHide"
           },
           "label": {
             "type": "string"
@@ -1761,13 +1759,14 @@
             "default": ""
           },
           "origin": {
-            "$ref": "#/components/schemas/DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/DashboardControlSourceRef"
           },
           "skipUrlSync": {
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardAnnotationEventFieldMapping": {
         "description": "Annotation event field mapping. Defines how to map a data frame field to an annotation event field.",
@@ -1779,13 +1778,15 @@
           },
           "source": {
             "description": "Source type for the field value",
-            "type": "string"
+            "type": "string",
+            "default": "field"
           },
           "value": {
             "description": "Constant value to use when source is \"text\"",
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardAnnotationPanelFilter": {
         "type": "object",
@@ -1793,64 +1794,60 @@
         "properties": {
           "exclude": {
             "description": "Should the specified panels be included or excluded",
-            "type": "boolean"
+            "type": "boolean",
+            "default": false
           },
           "ids": {
             "description": "Panel IDs that should be included or excluded",
             "type": "array",
             "items": {
-              "type": "number",
-              "format": "double"
+              "type": "number"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardAnnotationQueryKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardAnnotationQuerySpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardAnnotationQuerySpec"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardAnnotationQueryPlacement": {
+        "description": "Annotation Query placement. Defines where the annotation query should be displayed.\n- \"inControlsMenu\" renders the annotation query in the dashboard controls dropdown menu",
+        "type": "string"
       },
       "DashboardAnnotationQuerySpec": {
         "type": "object",
         "required": ["query", "enable", "hide", "iconColor", "name"],
         "properties": {
           "builtIn": {
-            "type": "boolean"
-          },
-          "enable": {
             "type": "boolean",
             "default": false
+          },
+          "enable": {
+            "type": "boolean"
           },
           "filter": {
             "$ref": "#/components/schemas/DashboardAnnotationPanelFilter"
           },
           "hide": {
-            "type": "boolean",
-            "default": false
+            "type": "boolean"
           },
           "iconColor": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "legacyOptions": {
             "description": "Catch-all field for datasource-specific properties. Should not be available in as code tooling.",
             "type": "object",
-            "additionalProperties": {
-              "type": "object"
-            }
+            "additionalProperties": true
           },
           "mappings": {
             "description": "Mappings define how to convert data frame fields to annotation event fields.",
@@ -1860,40 +1857,29 @@
             }
           },
           "name": {
-            "type": "string",
-            "default": ""
-          },
-          "placement": {
-            "description": "Placement can be used to display the annotation query somewhere else on the dashboard other than the default location.",
             "type": "string"
           },
+          "placement": {
+            "$ref": "#/components/schemas/DashboardAnnotationQueryPlacement"
+          },
           "query": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardDataQueryKind"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardDataQueryKind"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardAutoGridLayoutItemKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardAutoGridLayoutItemSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardAutoGridLayoutItemSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardAutoGridLayoutItemSpec": {
         "type": "object",
@@ -1903,12 +1889,7 @@
             "$ref": "#/components/schemas/DashboardConditionalRenderingGroupKind"
           },
           "element": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardElementReference"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardElementReference"
           },
           "fitContent": {
             "type": "boolean"
@@ -1916,54 +1897,41 @@
           "repeat": {
             "$ref": "#/components/schemas/DashboardAutoGridRepeatOptions"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardAutoGridLayoutKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardAutoGridLayoutSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardAutoGridLayoutSpec"
           }
-        }
-      },
-      "DashboardAutoGridLayoutKindOrGridLayoutKind": {
-        "type": "object",
-        "properties": {
-          "AutoGridLayoutKind": {
-            "$ref": "#/components/schemas/DashboardAutoGridLayoutKind"
-          },
-          "GridLayoutKind": {
-            "$ref": "#/components/schemas/DashboardGridLayoutKind"
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardAutoGridLayoutSpec": {
         "type": "object",
         "required": ["columnWidthMode", "rowHeightMode", "items"],
         "properties": {
           "columnWidth": {
-            "type": "number",
-            "format": "double"
+            "type": "number"
           },
           "columnWidthMode": {
             "type": "string",
-            "default": ""
+            "default": "standard",
+            "enum": ["narrow", "standard", "wide", "custom"]
           },
           "fillScreen": {
-            "type": "boolean"
+            "type": "boolean",
+            "default": false
           },
           "fitContent": {
-            "type": "boolean"
+            "type": "boolean",
+            "default": false
           },
           "items": {
             "type": "array",
@@ -1972,95 +1940,86 @@
             }
           },
           "matchRowHeights": {
-            "type": "boolean"
+            "type": "boolean",
+            "default": true
           },
           "maxColumnCount": {
             "type": "number",
-            "format": "double"
+            "default": 3
           },
           "maxHeight": {
-            "type": "number",
-            "format": "double"
+            "type": "number"
           },
           "maxHeightMode": {
-            "type": "string"
+            "type": "string",
+            "enum": ["unlimited", "short", "standard", "tall", "custom"]
           },
           "minHeight": {
-            "type": "number",
-            "format": "double"
+            "type": "number"
           },
           "minHeightMode": {
-            "type": "string"
+            "type": "string",
+            "enum": ["none", "short", "standard", "tall", "custom"]
           },
           "rowHeight": {
-            "type": "number",
-            "format": "double"
+            "type": "number"
           },
           "rowHeightMode": {
             "type": "string",
-            "default": ""
+            "default": "standard",
+            "enum": ["short", "standard", "tall", "custom"]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardAutoGridRepeatOptions": {
         "type": "object",
         "required": ["mode", "value"],
         "properties": {
           "mode": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardRepeatMode"
           },
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardConditionalRenderingDataKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardConditionalRenderingDataSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardConditionalRenderingDataSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardConditionalRenderingDataSpec": {
         "type": "object",
         "required": ["value"],
         "properties": {
           "value": {
-            "type": "boolean",
-            "default": false
+            "type": "boolean"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardConditionalRenderingGroupKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardConditionalRenderingGroupSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardConditionalRenderingGroupSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardConditionalRenderingGroupSpec": {
         "type": "object",
@@ -2068,90 +2027,66 @@
         "properties": {
           "condition": {
             "type": "string",
-            "default": ""
+            "enum": ["and", "or"]
           },
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DashboardConditionalRenderingVariableKindOrConditionalRenderingDataKindOrConditionalRenderingTimeRangeSizeKind"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DashboardConditionalRenderingVariableKind"
+                },
+                {
+                  "$ref": "#/components/schemas/DashboardConditionalRenderingDataKind"
+                },
+                {
+                  "$ref": "#/components/schemas/DashboardConditionalRenderingTimeRangeSizeKind"
+                }
+              ]
             }
           },
           "visibility": {
             "type": "string",
-            "default": ""
+            "enum": ["show", "hide"]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardConditionalRenderingTimeRangeSizeKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardConditionalRenderingTimeRangeSizeSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardConditionalRenderingTimeRangeSizeSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardConditionalRenderingTimeRangeSizeSpec": {
         "type": "object",
         "required": ["value"],
         "properties": {
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardConditionalRenderingVariableKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardConditionalRenderingVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardConditionalRenderingVariableSpec"
           }
-        }
-      },
-      "DashboardConditionalRenderingVariableKindOrConditionalRenderingDataKindOrConditionalRenderingTimeRangeSizeKind": {
-        "type": "object",
-        "properties": {
-          "ConditionalRenderingDataKind": {
-            "$ref": "#/components/schemas/DashboardConditionalRenderingDataKind"
-          },
-          "ConditionalRenderingTimeRangeSizeKind": {
-            "$ref": "#/components/schemas/DashboardConditionalRenderingTimeRangeSizeKind"
-          },
-          "ConditionalRenderingVariableKind": {
-            "$ref": "#/components/schemas/DashboardConditionalRenderingVariableKind"
-          }
-        }
-      },
-      "DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind": {
-        "type": "object",
-        "properties": {
-          "ConditionalRenderingTimeRangeSizeKind": {
-            "$ref": "#/components/schemas/DashboardConditionalRenderingTimeRangeSizeKind"
-          },
-          "ConditionalRenderingVariableKind": {
-            "$ref": "#/components/schemas/DashboardConditionalRenderingVariableKind"
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardConditionalRenderingVariableSpec": {
         "type": "object",
@@ -2159,17 +2094,16 @@
         "properties": {
           "operator": {
             "type": "string",
-            "default": ""
+            "enum": ["equals", "notEquals", "matches", "notMatches"]
           },
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "variable": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardConstantVariableKind": {
         "description": "Constant variable kind",
@@ -2177,18 +2111,13 @@
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardConstantVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardConstantVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardConstantVariableSpec": {
         "description": "Constant variable specification",
@@ -2196,19 +2125,13 @@
         "required": ["name", "query", "current", "hide", "skipUrlSync"],
         "properties": {
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardVariableOption"
           },
           "description": {
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardVariableHide"
           },
           "label": {
             "type": "string"
@@ -2218,7 +2141,7 @@
             "default": ""
           },
           "origin": {
-            "$ref": "#/components/schemas/DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/DashboardControlSourceRef"
           },
           "query": {
             "type": "string",
@@ -2228,7 +2151,11 @@
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardControlSourceRef": {
+        "$ref": "#/components/schemas/DashboardDatasourceControlSourceRef"
       },
       "DashboardConversionStatus": {
         "description": "ConversionStatus is the status of the conversion of the dashboard.",
@@ -2236,23 +2163,24 @@
         "required": ["failed"],
         "properties": {
           "error": {
-            "description": "The error message from the conversion. Empty if the conversion has not failed.",
+            "description": "The error message from the conversion.\nEmpty if the conversion has not failed.",
             "type": "string"
           },
           "failed": {
-            "description": "Whether from another version has failed. If true, means that the dashboard is not valid, and the caller should instead fetch the stored version.",
-            "type": "boolean",
-            "default": false
+            "description": "Whether from another version has failed.\nIf true, means that the dashboard is not valid,\nand the caller should instead fetch the stored version.",
+            "type": "boolean"
           },
           "source": {
             "description": "The original value map[string]any",
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {}
           },
           "storedVersion": {
-            "description": "The version which was stored when the dashboard was created / updated. Fetching this version should always succeed.",
+            "description": "The version which was stored when the dashboard was created / updated.\nFetching this version should always succeed.",
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardCustomVariableKind": {
         "description": "Custom variable kind",
@@ -2260,18 +2188,13 @@
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardCustomVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardCustomVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardCustomVariableSpec": {
         "description": "Custom variable specification",
@@ -2293,22 +2216,16 @@
           },
           "allowCustomValue": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardVariableOption"
           },
           "description": {
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardVariableHide"
           },
           "includeAll": {
             "type": "boolean",
@@ -2332,7 +2249,7 @@
             }
           },
           "origin": {
-            "$ref": "#/components/schemas/DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/DashboardControlSourceRef"
           },
           "query": {
             "type": "string",
@@ -2343,9 +2260,16 @@
             "default": false
           },
           "valuesFormat": {
-            "type": "string"
+            "type": "string",
+            "enum": ["csv", "json"]
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardDashboardCursorSync": {
+        "description": "\"Off\" for no shared crosshair or tooltip (default).\n\"Crosshair\" for shared crosshair.\n\"Tooltip\" for shared crosshair AND shared tooltip.",
+        "type": "string",
+        "enum": ["Crosshair", "Tooltip", "Off"]
       },
       "DashboardDashboardLink": {
         "description": "Links with references to other dashboards or external resources",
@@ -2369,8 +2293,7 @@
           },
           "icon": {
             "description": "Icon name to be displayed with the link",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "includeVars": {
             "description": "If true, includes current template variables values in the link as query params",
@@ -2383,16 +2306,10 @@
             "default": false
           },
           "origin": {
-            "description": "The source that registered the link (if any)",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardDatasourceControlSourceRef"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardControlSourceRef"
           },
           "placement": {
-            "description": "Placement can be used to display the link somewhere else on the dashboard other than above the visualisations.",
-            "type": "string"
+            "$ref": "#/components/schemas/DashboardDashboardLinkPlacement"
           },
           "tags": {
             "description": "List of tags to limit the linked dashboards. If empty, all dashboards will be displayed. Only valid if the type is dashboards",
@@ -2408,24 +2325,30 @@
           },
           "title": {
             "description": "Title to display with the link",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "tooltip": {
             "description": "Tooltip to display when the user hovers their mouse over it",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "type": {
-            "description": "Link type. Accepted values are dashboards (to refer to another dashboard) and link (to refer to an external resource) FIXME: The type is generated as `type: DashboardLinkType | dashboardLinkType.Link;` but it should be `type: DashboardLinkType`",
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardDashboardLinkType"
           },
           "url": {
             "description": "Link URL. Only required/valid if the type is link",
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardDashboardLinkPlacement": {
+        "description": "Dashboard Link placement. Defines where the link should be displayed.\n- \"inControlsMenu\" renders the link in bottom part of the dashboard controls dropdown menu",
+        "type": "string"
+      },
+      "DashboardDashboardLinkType": {
+        "description": "Dashboard Link type. Accepted values are dashboards (to refer to another dashboard) and link (to refer to an external resource)",
+        "type": "string",
+        "enum": ["link", "dashboards"]
       },
       "DashboardDataLink": {
         "type": "object",
@@ -2435,34 +2358,33 @@
             "type": "boolean"
           },
           "title": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "url": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardDataQueryKind": {
         "type": "object",
         "required": ["kind", "group", "version", "spec"],
         "properties": {
           "datasource": {
-            "description": "New type for datasource reference Not creating a new type until we figure out how to handle DS refs for group by, adhoc, and every place that uses DataSourceRef in TS.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardV2DataQueryKindDatasource"
+            "description": "New type for datasource reference\nNot creating a new type until we figure out how to handle DS refs for group by, adhoc, and every place that uses DataSourceRef in TS.",
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
               }
-            ]
+            },
+            "additionalProperties": false
           },
           "group": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "labels": {
             "type": "object",
@@ -2472,15 +2394,19 @@
           },
           "spec": {
             "type": "object",
-            "additionalProperties": {
-              "type": "object"
-            }
+            "additionalProperties": true
           },
           "version": {
             "type": "string",
-            "default": ""
+            "default": "v0"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardDataTopic": {
+        "description": "A topic is attached to DataFrame metadata in query results.\nThis specifies where the data should be used.",
+        "type": "string",
+        "enum": ["series", "annotations", "alertStates"]
       },
       "DashboardDatasourceControlSourceRef": {
         "description": "Source information for controls (e.g. variables or links)",
@@ -2489,14 +2415,13 @@
         "properties": {
           "group": {
             "description": "The plugin type-id",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardDatasourceVariableKind": {
         "description": "Datasource variable kind",
@@ -2504,18 +2429,13 @@
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardDatasourceVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardDatasourceVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardDatasourceVariableSpec": {
         "description": "Datasource variable specification",
@@ -2539,22 +2459,16 @@
           },
           "allowCustomValue": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardVariableOption"
           },
           "description": {
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardVariableHide"
           },
           "includeAll": {
             "type": "boolean",
@@ -2578,15 +2492,14 @@
             }
           },
           "origin": {
-            "$ref": "#/components/schemas/DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/DashboardControlSourceRef"
           },
           "pluginId": {
             "type": "string",
             "default": ""
           },
           "refresh": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardVariableRefresh"
           },
           "regex": {
             "type": "string",
@@ -2596,7 +2509,8 @@
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardDynamicConfigValue": {
         "type": "object",
@@ -2607,23 +2521,35 @@
             "default": ""
           },
           "value": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {}
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardElement": {
+        "description": "Supported dashboard elements\n|* more element types in the future",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DashboardPanelKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardLibraryPanelKind"
+          }
+        ]
       },
       "DashboardElementReference": {
         "type": "object",
         "required": ["kind", "name"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "name": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardFetchOptions": {
         "type": "object",
@@ -2642,11 +2568,10 @@
             }
           },
           "method": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardHttpRequestMethod"
           },
           "queryParams": {
-            "description": "These are 2D arrays of strings, each representing a key-value pair We are defining them this way because we can't generate a go struct that that would have exactly two strings in each sub-array",
+            "description": "These are 2D arrays of strings, each representing a key-value pair\nWe are defining them this way because we can't generate a go struct that\nthat would have exactly two strings in each sub-array",
             "type": "array",
             "items": {
               "type": "array",
@@ -2656,10 +2581,10 @@
             }
           },
           "url": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardFieldColor": {
         "description": "Map a field to a color.",
@@ -2667,8 +2592,7 @@
         "required": ["mode"],
         "properties": {
           "assignment": {
-            "description": "How a categorical palette assigns its colors. Defaults to the palette's own assignment.",
-            "type": "string"
+            "$ref": "#/components/schemas/DashboardFieldColorAssignment"
           },
           "fixedColor": {
             "description": "The fixed color value for fixed or shades color modes.",
@@ -2679,22 +2603,61 @@
             "type": "string"
           },
           "mode": {
-            "description": "The main color scheme mode.",
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardFieldColorModeId"
           },
           "reverse": {
             "description": "Reverse the order of the colors in a by value color scheme.",
             "type": "boolean"
           },
           "seriesBy": {
-            "description": "Some visualizations need to know how to assign a series color from by value color schemes.",
-            "type": "string"
+            "$ref": "#/components/schemas/DashboardFieldColorSeriesByMode"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardFieldColorAssignment": {
+        "description": "How a categorical palette picks a color: by the position of the series (seriesIndex),\nby hashing the series name (seriesName), or by hashing each value (value).",
+        "type": "string",
+        "enum": ["seriesIndex", "seriesName", "value"]
+      },
+      "DashboardFieldColorModeId": {
+        "description": "Color mode for a field. You can specify a single color, or select a continuous (gradient) color schemes, based on a value.\nContinuous color interpolates a color using the percentage of a value relative to min and max.\nAccepted values are:\n`thresholds`: From thresholds. Informs Grafana to take the color from the matching threshold\n`palette-classic`: Classic palette. Grafana will assign color by looking up a color in a palette by series index. Useful for Graphs and pie charts and other categorical data visualizations\n`palette-classic-by-name`: Classic palette (by name). Grafana will assign color by looking up a color in a palette by series name. Useful for Graphs and pie charts and other categorical data visualizations\n`palette-colorblind`: Color blind safe palette. A discrete palette whose colors are distinguishable under common forms of color vision deficiency. Useful for categorical and multi-series data visualizations\n`palette-categorical-next`: Experimental categorical palette. Useful for categorical and multi-series data visualizations\n`palette-categorical-next-2`: Experimental categorical palette. Useful for categorical and multi-series data visualizations\n`palette-categorical-next-3`: Experimental categorical palette. Useful for categorical and multi-series data visualizations\n`continuous-viridis`: Continuous Viridis palette mode\n`continuous-magma`: Continuous Magma palette mode\n`continuous-plasma`: Continuous Plasma palette mode\n`continuous-inferno`: Continuous Inferno palette mode\n`continuous-cividis`: Continuous Cividis palette mode\n`continuous-GrYlRd`: Continuous Green-Yellow-Red palette mode\n`continuous-RdYlGr`: Continuous Red-Yellow-Green palette mode\n`continuous-BlYlRd`: Continuous Blue-Yellow-Red palette mode\n`continuous-YlRd`: Continuous Yellow-Red palette mode\n`continuous-BlPu`: Continuous Blue-Purple palette mode\n`continuous-YlBl`: Continuous Yellow-Blue palette mode\n`continuous-blues`: Continuous Blue palette mode\n`continuous-reds`: Continuous Red palette mode\n`continuous-greens`: Continuous Green palette mode\n`continuous-purples`: Continuous Purple palette mode\n`shades`: Shades of a single color. Specify a single color, useful in an override rule.\n`fixed`: Fixed color mode. Specify a single color, useful in an override rule.\n`gradient`: Gradient color mode. Interpolate between two colors based on value order; the start color is taken from fixedColor and the end color from gradientColorTo.",
+        "type": "string",
+        "enum": [
+          "thresholds",
+          "palette-classic",
+          "palette-classic-by-name",
+          "palette-colorblind",
+          "palette-categorical-next",
+          "palette-categorical-next-2",
+          "palette-categorical-next-3",
+          "continuous-viridis",
+          "continuous-magma",
+          "continuous-plasma",
+          "continuous-inferno",
+          "continuous-cividis",
+          "continuous-GrYlRd",
+          "continuous-RdYlGr",
+          "continuous-BlYlRd",
+          "continuous-YlRd",
+          "continuous-BlPu",
+          "continuous-YlBl",
+          "continuous-blues",
+          "continuous-reds",
+          "continuous-greens",
+          "continuous-purples",
+          "fixed",
+          "shades",
+          "gradient"
+        ]
+      },
+      "DashboardFieldColorSeriesByMode": {
+        "description": "Defines how to assign a series color from \"by value\" color schemes. For example for an aggregated data points like a timeseries, the color can be assigned by the min, max or last value.",
+        "type": "string",
+        "enum": ["min", "max", "last"]
       },
       "DashboardFieldConfig": {
-        "description": "The data model used in Grafana, namely the data frame, is a columnar-oriented table structure that unifies both time series and table query results. Each column within this structure is called a field. A field can represent a single time series or table column. Field options allow you to change how the data is displayed in your visualizations.",
+        "description": "The data model used in Grafana, namely the data frame, is a columnar-oriented table structure that unifies both time series and table query results.\nEach column within this structure is called a field. A field can represent a single time series or table column.\nField options allow you to change how the data is displayed in your visualizations.",
         "type": "object",
         "properties": {
           "actions": {
@@ -2705,24 +2668,16 @@
             }
           },
           "color": {
-            "description": "Panel color configuration",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardFieldColor"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardFieldColor"
           },
           "custom": {
-            "description": "custom is specified by the FieldConfig field in panel plugin schemas.",
+            "description": "custom is specified by the FieldConfig field\nin panel plugin schemas.",
             "type": "object",
-            "additionalProperties": {
-              "type": "object"
-            }
+            "additionalProperties": true
           },
           "decimals": {
-            "description": "Specify the number of decimals Grafana includes in the rendered value. If you leave this field blank, Grafana automatically truncates the number of decimals based on the value. For example 1.1234 will display as 1.12 and 100.456 will display as 100. To display all decimals, set the unit to `String`.",
-            "type": "number",
-            "format": "double"
+            "description": "Specify the number of decimals Grafana includes in the rendered value.\nIf you leave this field blank, Grafana automatically truncates the number of decimals based on the value.\nFor example 1.1234 will display as 1.12 and 100.456 will display as 100.\nTo display all decimals, set the unit to `String`.",
+            "type": "number"
           },
           "description": {
             "description": "Human readable field metadata",
@@ -2733,7 +2688,7 @@
             "type": "string"
           },
           "displayNameFromDS": {
-            "description": "This can be used by data sources that return and explicit naming structure for values and labels When this property is configured, this value is used rather than the default naming strategy.",
+            "description": "This can be used by data sources that return and explicit naming structure for values and labels\nWhen this property is configured, this value is used rather than the default naming strategy.",
             "type": "string"
           },
           "fieldMinMax": {
@@ -2748,52 +2703,45 @@
             "description": "The behavior when clicking on a result",
             "type": "array",
             "items": {
-              "type": "object"
+              "type": "object",
+              "additionalProperties": {}
             }
           },
           "mappings": {
             "description": "Convert input values into a display string",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DashboardValueMapOrRangeMapOrRegexMapOrSpecialValueMap"
+              "$ref": "#/components/schemas/DashboardValueMapping"
             }
           },
           "max": {
             "description": "The maximum value used in percentage threshold calculations. Leave blank for auto calculation based on all series and fields.",
-            "type": "number",
-            "format": "double"
+            "type": "number"
           },
           "min": {
             "description": "The minimum value used in percentage threshold calculations. Leave blank for auto calculation based on all series and fields.",
-            "type": "number",
-            "format": "double"
+            "type": "number"
           },
           "noValue": {
             "description": "Alternative to empty string",
             "type": "string"
           },
           "nullValueMode": {
-            "description": "How null values should be handled when calculating field stats \"null\" - Include null values, \"connected\" - Ignore nulls, \"null as zero\" - Treat nulls as zero",
-            "type": "string"
+            "$ref": "#/components/schemas/DashboardNullValueMode"
           },
           "path": {
-            "description": "An explicit path to the field in the datasource.  When the frame meta includes a path, This will default to `${frame.meta.path}/${field.name}\n\nWhen defined, this value can be used as an identifier within the datasource scope, and may be used to update the results",
+            "description": "An explicit path to the field in the datasource.  When the frame meta includes a path,\nThis will default to `${frame.meta.path}/${field.name}\n\nWhen defined, this value can be used as an identifier within the datasource scope, and\nmay be used to update the results",
             "type": "string"
           },
           "thresholds": {
-            "description": "Map numeric values to states",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardThresholdsConfig"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardThresholdsConfig"
           },
           "unit": {
-            "description": "Unit a field should use. The unit you select is applied to all fields except time. You can use the units ID available in Grafana or a custom unit. Available units in Grafana: https://github.com/grafana/grafana/blob/main/packages/grafana-data/src/valueFormats/categories.ts As custom unit, you can use the following formats: `suffix:<suffix>` for custom unit that should go after value. `prefix:<prefix>` for custom unit that should go before value. `time:<format>` For custom date time formats type for example `time:YYYY-MM-DD`. `si:<base scale><unit characters>` for custom SI units. For example: `si: mF`. This one is a bit more advanced as you can specify both a unit and the source data scale. So if your source data is represented as milli (thousands of) something prefix the unit with that SI scale character. `count:<unit>` for a custom count unit. `currency:<unit>` for custom a currency unit.",
+            "description": "Unit a field should use. The unit you select is applied to all fields except time.\nYou can use the units ID available in Grafana or a custom unit.\nAvailable units in Grafana: https://github.com/grafana/grafana/blob/main/packages/grafana-data/src/valueFormats/categories.ts\nAs custom unit, you can use the following formats:\n`suffix:<suffix>` for custom unit that should go after value.\n`prefix:<prefix>` for custom unit that should go before value.\n`time:<format>` For custom date time formats type for example `time:YYYY-MM-DD`.\n`si:<base scale><unit characters>` for custom SI units. For example: `si: mF`. This one is a bit more advanced as you can specify both a unit and the source data scale. So if your source data is represented as milli (thousands of) something prefix the unit with that SI scale character.\n`count:<unit>` for a custom count unit.\n`currency:<unit>` for custom a currency unit.",
             "type": "string"
           },
           "varMappings": {
-            "description": "Maps field-config property ids (e.g. `min`, `unit` or `custom.lineWidth`) to a dashboard-variable expression resolved at render time. The property's own value is the fallback when the expression doesn't resolve to a valid value for that property.",
+            "description": "Maps field-config property ids (e.g. `min`, `unit` or `custom.lineWidth`) to a dashboard-variable\nexpression resolved at render time. The property's own value is the fallback when the expression\ndoesn't resolve to a valid value for that property.",
             "type": "object",
             "additionalProperties": {
               "type": "string"
@@ -2803,138 +2751,98 @@
             "description": "True if data source can write a value to the path. Auth/authz are supported separately",
             "type": "boolean"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardFieldConfigSource": {
-        "description": "The data model used in Grafana, namely the data frame, is a columnar-oriented table structure that unifies both time series and table query results. Each column within this structure is called a field. A field can represent a single time series or table column. Field options allow you to change how the data is displayed in your visualizations.",
+        "description": "The data model used in Grafana, namely the data frame, is a columnar-oriented table structure that unifies both time series and table query results.\nEach column within this structure is called a field. A field can represent a single time series or table column.\nField options allow you to change how the data is displayed in your visualizations.",
         "type": "object",
         "required": ["defaults", "overrides"],
         "properties": {
           "defaults": {
-            "description": "Defaults are the options applied to all fields.",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardFieldConfig"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardFieldConfig"
           },
           "overrides": {
             "description": "Overrides are the options applied to specific fields overriding the defaults.",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DashboardV2FieldConfigSourceOverrides"
+              "type": "object",
+              "required": ["matcher", "properties"],
+              "properties": {
+                "__systemRef": {
+                  "description": "Describes config override rules created when interacting with Grafana.",
+                  "type": "string"
+                },
+                "matcher": {
+                  "$ref": "#/components/schemas/DashboardMatcherConfig"
+                },
+                "properties": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DashboardDynamicConfigValue"
+                  }
+                }
+              },
+              "additionalProperties": false
             }
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardFilterOrigin": {
+        "description": "Determine the origin of the adhoc variable filter",
+        "type": "string"
       },
       "DashboardGridLayoutItemKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardGridLayoutItemSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardGridLayoutItemSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardGridLayoutItemSpec": {
         "type": "object",
         "required": ["x", "y", "width", "height", "element"],
         "properties": {
           "element": {
-            "description": "reference to a PanelKind from dashboard.spec.elements Expressed as JSON Schema reference",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardElementReference"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardElementReference"
           },
           "height": {
-            "type": "integer",
-            "format": "int64",
-            "default": 0
+            "type": "integer"
           },
           "repeat": {
             "$ref": "#/components/schemas/DashboardRepeatOptions"
           },
           "width": {
-            "type": "integer",
-            "format": "int64",
-            "default": 0
+            "type": "integer"
           },
           "x": {
-            "type": "integer",
-            "format": "int64",
-            "default": 0
+            "type": "integer"
           },
           "y": {
-            "type": "integer",
-            "format": "int64",
-            "default": 0
+            "type": "integer"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardGridLayoutKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardGridLayoutSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardGridLayoutSpec"
           }
-        }
-      },
-      "DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind": {
-        "type": "object",
-        "properties": {
-          "AutoGridLayoutKind": {
-            "$ref": "#/components/schemas/DashboardAutoGridLayoutKind"
-          },
-          "GridLayoutKind": {
-            "$ref": "#/components/schemas/DashboardGridLayoutKind"
-          },
-          "RowsLayoutKind": {
-            "$ref": "#/components/schemas/DashboardRowsLayoutKind"
-          },
-          "TabsLayoutKind": {
-            "$ref": "#/components/schemas/DashboardTabsLayoutKind"
-          }
-        }
-      },
-      "DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind": {
-        "type": "object",
-        "properties": {
-          "AutoGridLayoutKind": {
-            "$ref": "#/components/schemas/DashboardAutoGridLayoutKind"
-          },
-          "GridLayoutKind": {
-            "$ref": "#/components/schemas/DashboardGridLayoutKind"
-          },
-          "RowsLayoutKind": {
-            "$ref": "#/components/schemas/DashboardRowsLayoutKind"
-          },
-          "TabsLayoutKind": {
-            "$ref": "#/components/schemas/DashboardTabsLayoutKind"
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardGridLayoutSpec": {
         "type": "object",
@@ -2946,7 +2854,8 @@
               "$ref": "#/components/schemas/DashboardGridLayoutItemKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardGroupByVariableKind": {
         "description": "Group variable kind",
@@ -2954,15 +2863,19 @@
         "required": ["kind", "group", "spec"],
         "properties": {
           "datasource": {
-            "$ref": "#/components/schemas/DashboardV2GroupByVariableKindDatasource"
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           },
           "group": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "labels": {
             "type": "object",
@@ -2971,14 +2884,10 @@
             }
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardGroupByVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardGroupByVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardGroupByVariableSpec": {
         "description": "GroupBy variable specification",
@@ -2986,12 +2895,7 @@
         "required": ["name", "current", "options", "multi", "hide", "skipUrlSync"],
         "properties": {
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardVariableOption"
           },
           "defaultValue": {
             "$ref": "#/components/schemas/DashboardVariableOption"
@@ -3000,8 +2904,7 @@
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardVariableHide"
           },
           "label": {
             "type": "string"
@@ -3021,13 +2924,18 @@
             }
           },
           "origin": {
-            "$ref": "#/components/schemas/DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/DashboardControlSourceRef"
           },
           "skipUrlSync": {
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardHttpRequestMethod": {
+        "type": "string",
+        "enum": ["GET", "PUT", "POST", "DELETE", "PATCH"]
       },
       "DashboardInfinityOptions": {
         "type": "object",
@@ -3037,8 +2945,7 @@
             "type": "string"
           },
           "datasourceUid": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "headers": {
             "type": "array",
@@ -3050,11 +2957,10 @@
             }
           },
           "method": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardHttpRequestMethod"
           },
           "queryParams": {
-            "description": "These are 2D arrays of strings, each representing a key-value pair We are defining them this way because we can't generate a go struct that that would have exactly two strings in each sub-array",
+            "description": "These are 2D arrays of strings, each representing a key-value pair\nWe are defining them this way because we can't generate a go struct that\nthat would have exactly two strings in each sub-array",
             "type": "array",
             "items": {
               "type": "array",
@@ -3064,10 +2970,10 @@
             }
           },
           "url": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardIntervalVariableKind": {
         "description": "Interval variable kind",
@@ -3075,18 +2981,13 @@
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardIntervalVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardIntervalVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardIntervalVariableSpec": {
         "description": "Interval variable specification",
@@ -3110,7 +3011,6 @@
           },
           "auto_count": {
             "type": "integer",
-            "format": "int64",
             "default": 0
           },
           "auto_min": {
@@ -3118,19 +3018,13 @@
             "default": ""
           },
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardVariableOption"
           },
           "description": {
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardVariableHide"
           },
           "label": {
             "type": "string"
@@ -3146,39 +3040,34 @@
             }
           },
           "origin": {
-            "$ref": "#/components/schemas/DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/DashboardControlSourceRef"
           },
           "query": {
             "type": "string",
             "default": ""
           },
           "refresh": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "skipUrlSync": {
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardLibraryPanelKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardLibraryPanelKindSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardLibraryPanelKindSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardLibraryPanelKindSpec": {
         "type": "object",
@@ -3186,41 +3075,33 @@
         "properties": {
           "id": {
             "description": "Panel ID for the library panel in the dashboard",
-            "type": "number",
-            "format": "double",
-            "default": 0
+            "type": "number"
           },
           "libraryPanel": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardLibraryPanelRef"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardLibraryPanelRef"
           },
           "title": {
             "description": "Title for the library panel in the dashboard",
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardLibraryPanelRef": {
-        "description": "A library panel is a reusable panel that you can use in any dashboard. When you make a change to a library panel, that change propagates to all instances of where the panel is used. Library panels streamline reuse of panels across multiple dashboards.",
+        "description": "A library panel is a reusable panel that you can use in any dashboard.\nWhen you make a change to a library panel, that change propagates to all instances of where the panel is used.\nLibrary panels streamline reuse of panels across multiple dashboards.",
         "type": "object",
         "required": ["name", "uid"],
         "properties": {
           "name": {
             "description": "Library panel name",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "uid": {
             "description": "Library panel uid",
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardList": {
         "type": "object",
@@ -3233,7 +3114,12 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Dashboard"
+              "default": {},
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              ]
             }
           },
           "kind": {
@@ -3257,8 +3143,13 @@
           }
         ]
       },
+      "DashboardMappingType": {
+        "description": "Supported value mapping types\n`value`: Maps text values to a color or different display text and color. For example, you can configure a value mapping so that all instances of the value 10 appear as Perfection! rather than the number.\n`range`: Maps numerical ranges to a display text and color. For example, if a value is within a certain range, you can configure a range value mapping to display Low or High rather than the number.\n`regex`: Maps regular expressions to replacement text and a color. For example, if a value is www.example.com, you can configure a regex value mapping so that Grafana displays www and truncates the domain.\n`special`: Maps special values like Null, NaN (not a number), and boolean values like true and false to a display text and color. See SpecialValueMatch to see the list of special values. For example, you can configure a special value mapping so that null values appear as N/A.",
+        "type": "string",
+        "enum": ["value", "range", "regex", "special"]
+      },
       "DashboardMatcherConfig": {
-        "description": "Matcher is a predicate configuration. Based on the config a set of field(s) or values is filtered in order to apply override / transformation. It comes with in id ( to resolve implementation from registry) and a configuration that’s specific to a particular matcher type.",
+        "description": "Matcher is a predicate configuration. Based on the config a set of field(s) or values is filtered in order to apply override / transformation.\nIt comes with in id ( to resolve implementation from registry) and a configuration that’s specific to a particular matcher type.",
         "type": "object",
         "required": ["id"],
         "properties": {
@@ -3269,13 +3160,18 @@
           },
           "options": {
             "description": "The matcher options. This is specific to the matcher implementation.",
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {}
           },
           "scope": {
-            "description": "If set, limits this matcher to fields of that type. If not set, \"series\" mode is used.",
-            "type": "string"
+            "$ref": "#/components/schemas/DashboardMatcherScope"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardMatcherScope": {
+        "type": "string",
+        "enum": ["series", "nested", "annotation", "exemplar"]
       },
       "DashboardMetricFindValue": {
         "description": "Define the MetricFindValue type",
@@ -3289,112 +3185,85 @@
             "type": "string"
           },
           "text": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "value": {
-            "$ref": "#/components/schemas/DashboardStringOrFloat64"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardNullValueMode": {
+        "description": "How null values should be handled",
+        "type": "string",
+        "enum": ["null", "connected", "null as zero"]
       },
       "DashboardPanelKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardPanelSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardPanelSpec"
           }
-        }
-      },
-      "DashboardPanelKindOrLibraryPanelKind": {
-        "description": "Supported dashboard elements |* more element types in the future",
-        "type": "object",
-        "properties": {
-          "LibraryPanelKind": {
-            "$ref": "#/components/schemas/DashboardLibraryPanelKind"
-          },
-          "PanelKind": {
-            "$ref": "#/components/schemas/DashboardPanelKind"
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardPanelQueryKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardPanelQuerySpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardPanelQuerySpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardPanelQuerySpec": {
         "type": "object",
         "required": ["query", "refId", "hidden"],
         "properties": {
           "conditionalRendering": {
-            "description": "When set, the query only runs while the group evaluates to visible",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardQueryConditionalRenderingGroupKind"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardQueryConditionalRenderingGroupKind"
           },
           "hidden": {
-            "type": "boolean",
-            "default": false
+            "type": "boolean"
           },
           "query": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardDataQueryKind"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardDataQueryKind"
           },
           "refId": {
             "type": "string",
-            "default": ""
+            "default": "A"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardPanelSpec": {
         "type": "object",
         "required": ["id", "title", "links", "data", "vizConfig"],
         "properties": {
           "data": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardQueryGroupKind"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardQueryGroupKind"
           },
           "description": {
             "description": "Shown in a info icon tooltip next to panel title",
             "type": "string"
           },
           "id": {
-            "type": "number",
-            "format": "double",
-            "default": 0
+            "type": "number"
           },
           "links": {
             "type": "array",
@@ -3407,21 +3276,16 @@
             "type": "string"
           },
           "title": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "transparent": {
             "type": "boolean"
           },
           "vizConfig": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardVizConfigKind"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardVizConfigKind"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardPreferences": {
         "description": "Dashboard specific preferences (applied per dashboard = all users using the dashboard)",
@@ -3429,13 +3293,17 @@
         "properties": {
           "layout": {
             "description": "default layout template to be used when new containers are created",
-            "allOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/DashboardAutoGridLayoutKindOrGridLayoutKind"
+                "$ref": "#/components/schemas/DashboardAutoGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/DashboardGridLayoutKind"
               }
             ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardPrompt": {
         "description": "A prompt viewers can run on a dashboard, row, or tab, offered by plugins in its controls.",
@@ -3451,14 +3319,14 @@
           },
           "text": {
             "description": "The prompt that is run. Viewers see it on the dashboard unless it has a title.",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "title": {
             "description": "A short title viewers see on the dashboard instead of the prompt. Unset to show the prompt.",
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardPromptSource": {
         "description": "A panel that a prompt is answered from.",
@@ -3466,34 +3334,24 @@
         "required": ["element"],
         "properties": {
           "element": {
-            "description": "The panel, by its name in dashboard.spec.elements.",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardElementReference"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardElementReference"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardQueryConditionalRenderingGroupKind": {
-        "description": "Conditional rendering group of a panel query. Same as ConditionalRenderingGroupKind without the data item, which cannot be evaluated for a query since it would depend on the data that the query produces.",
+        "description": "Conditional rendering group of a panel query. Same as ConditionalRenderingGroupKind without the data item, which\ncannot be evaluated for a query since it would depend on the data that the query produces.",
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardQueryConditionalRenderingGroupSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardQueryConditionalRenderingGroupSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardQueryConditionalRenderingGroupSpec": {
         "type": "object",
@@ -3501,37 +3359,40 @@
         "properties": {
           "condition": {
             "type": "string",
-            "default": ""
+            "enum": ["and", "or"]
           },
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DashboardConditionalRenderingVariableKind"
+                },
+                {
+                  "$ref": "#/components/schemas/DashboardConditionalRenderingTimeRangeSizeKind"
+                }
+              ]
             }
           },
           "visibility": {
             "type": "string",
-            "default": ""
+            "enum": ["show", "hide"]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardQueryGroupKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardQueryGroupSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardQueryGroupSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardQueryGroupSpec": {
         "type": "object",
@@ -3544,12 +3405,7 @@
             }
           },
           "queryOptions": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardQueryOptionsSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardQueryOptionsSpec"
           },
           "transformations": {
             "type": "array",
@@ -3557,7 +3413,8 @@
               "$ref": "#/components/schemas/DashboardTransformationKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardQueryOptionsSpec": {
         "type": "object",
@@ -3572,12 +3429,10 @@
             "type": "string"
           },
           "maxDataPoints": {
-            "type": "integer",
-            "format": "int64"
+            "type": "integer"
           },
           "queryCachingTTL": {
-            "type": "integer",
-            "format": "int64"
+            "type": "integer"
           },
           "timeCompare": {
             "type": "string"
@@ -3591,7 +3446,8 @@
           "timeTo": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardQueryVariableKind": {
         "description": "Query variable kind",
@@ -3599,50 +3455,13 @@
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardQueryVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardQueryVariableSpec"
           }
-        }
-      },
-      "DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind": {
-        "type": "object",
-        "properties": {
-          "AdhocVariableKind": {
-            "$ref": "#/components/schemas/DashboardAdhocVariableKind"
-          },
-          "ConstantVariableKind": {
-            "$ref": "#/components/schemas/DashboardConstantVariableKind"
-          },
-          "CustomVariableKind": {
-            "$ref": "#/components/schemas/DashboardCustomVariableKind"
-          },
-          "DatasourceVariableKind": {
-            "$ref": "#/components/schemas/DashboardDatasourceVariableKind"
-          },
-          "GroupByVariableKind": {
-            "$ref": "#/components/schemas/DashboardGroupByVariableKind"
-          },
-          "IntervalVariableKind": {
-            "$ref": "#/components/schemas/DashboardIntervalVariableKind"
-          },
-          "QueryVariableKind": {
-            "$ref": "#/components/schemas/DashboardQueryVariableKind"
-          },
-          "SwitchVariableKind": {
-            "$ref": "#/components/schemas/DashboardSwitchVariableKind"
-          },
-          "TextVariableKind": {
-            "$ref": "#/components/schemas/DashboardTextVariableKind"
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardQueryVariableSpec": {
         "description": "Query variable specification",
@@ -3667,15 +3486,10 @@
           },
           "allowCustomValue": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardVariableOption"
           },
           "definition": {
             "type": "string"
@@ -3684,8 +3498,7 @@
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardVariableHide"
           },
           "includeAll": {
             "type": "boolean",
@@ -3709,37 +3522,30 @@
             }
           },
           "origin": {
-            "$ref": "#/components/schemas/DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/DashboardControlSourceRef"
           },
           "placeholder": {
             "type": "string"
           },
           "query": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardDataQueryKind"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardDataQueryKind"
           },
           "refresh": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardVariableRefresh"
           },
           "regex": {
             "type": "string",
             "default": ""
           },
           "regexApplyTo": {
-            "type": "string"
+            "$ref": "#/components/schemas/DashboardVariableRegexApplyTo"
           },
           "skipUrlSync": {
             "type": "boolean",
             "default": false
           },
           "sort": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardVariableSort"
           },
           "staticOptions": {
             "type": "array",
@@ -3748,120 +3554,142 @@
             }
           },
           "staticOptionsOrder": {
-            "type": "string"
+            "type": "string",
+            "enum": ["before", "after", "sorted"]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardRangeMap": {
-        "description": "Maps numerical ranges to a display text and color. For example, if a value is within a certain range, you can configure a range value mapping to display Low or High rather than the number.",
+        "description": "Maps numerical ranges to a display text and color.\nFor example, if a value is within a certain range, you can configure a range value mapping to display Low or High rather than the number.",
         "type": "object",
         "required": ["type", "options"],
         "properties": {
           "options": {
             "description": "Range to match against and the result to apply when the value is within the range",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardV2RangeMapOptions"
+            "type": "object",
+            "required": ["from", "to", "result"],
+            "properties": {
+              "from": {
+                "description": "Min value of the range. It can be null which means -Infinity",
+                "type": "number",
+                "nullable": true
+              },
+              "result": {
+                "$ref": "#/components/schemas/DashboardValueMappingResult"
+              },
+              "to": {
+                "description": "Max value of the range. It can be null which means +Infinity",
+                "type": "number",
+                "nullable": true
               }
-            ]
+            },
+            "additionalProperties": false
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "default": "range",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardMappingType"
+              }
+            ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardRegexMap": {
-        "description": "Maps regular expressions to replacement text and a color. For example, if a value is www.example.com, you can configure a regex value mapping so that Grafana displays www and truncates the domain.",
+        "description": "Maps regular expressions to replacement text and a color.\nFor example, if a value is www.example.com, you can configure a regex value mapping so that Grafana displays www and truncates the domain.",
         "type": "object",
         "required": ["type", "options"],
         "properties": {
           "options": {
             "description": "Regular expression to match against and the result to apply when the value matches the regex",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardV2RegexMapOptions"
+            "type": "object",
+            "required": ["pattern", "result"],
+            "properties": {
+              "pattern": {
+                "description": "Regular expression to match against",
+                "type": "string"
+              },
+              "result": {
+                "$ref": "#/components/schemas/DashboardValueMappingResult"
               }
-            ]
+            },
+            "additionalProperties": false
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "default": "regex",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardMappingType"
+              }
+            ]
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardRepeatMode": {
+        "description": "other repeat modes will be added in the future: label, frame",
+        "type": "string"
       },
       "DashboardRepeatOptions": {
         "type": "object",
         "required": ["mode", "value"],
         "properties": {
           "direction": {
-            "type": "string"
+            "type": "string",
+            "enum": ["h", "v"]
           },
           "maxPerRow": {
-            "type": "integer",
-            "format": "int64"
+            "type": "integer"
           },
           "mode": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardRepeatMode"
           },
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardRowRepeatOptions": {
         "type": "object",
         "required": ["mode", "value"],
         "properties": {
           "mode": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardRepeatMode"
           },
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardRowsLayoutKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardRowsLayoutSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardRowsLayoutSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardRowsLayoutRowKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardRowsLayoutRowSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardRowsLayoutRowSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardRowsLayoutRowSpec": {
         "type": "object",
@@ -3886,7 +3714,20 @@
             "type": "boolean"
           },
           "layout": {
-            "$ref": "#/components/schemas/DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/DashboardAutoGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/DashboardTabsLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/DashboardRowsLayoutKind"
+              }
+            ]
           },
           "prompts": {
             "description": "Prompts viewers can run on the panels in this row, offered by plugins in the row's controls.",
@@ -3904,10 +3745,11 @@
           "variables": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind"
+              "$ref": "#/components/schemas/DashboardVariableKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardRowsLayoutSpec": {
         "type": "object",
@@ -3919,7 +3761,8 @@
               "$ref": "#/components/schemas/DashboardRowsLayoutRowKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardSpec": {
         "type": "object",
@@ -3943,9 +3786,7 @@
             }
           },
           "cursorSync": {
-            "description": "Configuration of dashboard cursor sync behavior. \"Off\" for no shared crosshair or tooltip (default). \"Crosshair\" for shared crosshair. \"Tooltip\" for shared crosshair AND shared tooltip.",
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardDashboardCursorSync"
           },
           "description": {
             "description": "Description of dashboard.",
@@ -3953,16 +3794,30 @@
           },
           "editable": {
             "description": "Whether a dashboard is editable or not.",
-            "type": "boolean"
+            "type": "boolean",
+            "default": true
           },
           "elements": {
             "type": "object",
             "additionalProperties": {
-              "$ref": "#/components/schemas/DashboardPanelKindOrLibraryPanelKind"
+              "$ref": "#/components/schemas/DashboardElement"
             }
           },
           "layout": {
-            "$ref": "#/components/schemas/DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/DashboardRowsLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/DashboardAutoGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/DashboardTabsLayoutKind"
+              }
+            ]
           },
           "links": {
             "description": "Links with references to other dashboards or external websites.",
@@ -3972,7 +3827,7 @@
             }
           },
           "liveNow": {
-            "description": "When set to true, the dashboard will redraw panels at an interval matching the pixel width. This will keep data \"moving left\" regardless of the query refresh rate. This setting helps avoid dashboards presenting stale live data.",
+            "description": "When set to true, the dashboard will redraw panels at an interval matching the pixel width.\nThis will keep data \"moving left\" regardless of the query refresh rate. This setting helps\navoid dashboards presenting stale live data.",
             "type": "boolean"
           },
           "preferences": {
@@ -3991,9 +3846,8 @@
             }
           },
           "revision": {
-            "description": "Plugins only. The version of the dashboard installed together with the plugin. This is used to determine if the dashboard should be updated when the plugin is updated.",
-            "type": "integer",
-            "format": "int32"
+            "description": "Plugins only. The version of the dashboard installed together with the plugin.\nThis is used to determine if the dashboard should be updated when the plugin is updated.",
+            "type": "integer"
           },
           "tags": {
             "description": "Tags associated with dashboard.",
@@ -4003,102 +3857,77 @@
             }
           },
           "timeSettings": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardTimeSettingsSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardTimeSettingsSpec"
           },
           "title": {
             "description": "Title of dashboard.",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "variables": {
             "description": "Configured template variables.",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind"
+              "$ref": "#/components/schemas/DashboardVariableKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardSpecialValueMap": {
-        "description": "Maps special values like Null, NaN (not a number), and boolean values like true and false to a display text and color. See SpecialValueMatch to see the list of special values. For example, you can configure a special value mapping so that null values appear as N/A.",
+        "description": "Maps special values like Null, NaN (not a number), and boolean values like true and false to a display text and color.\nSee SpecialValueMatch to see the list of special values.\nFor example, you can configure a special value mapping so that null values appear as N/A.",
         "type": "object",
         "required": ["type", "options"],
         "properties": {
           "options": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardV2SpecialValueMapOptions"
+            "type": "object",
+            "required": ["match", "result"],
+            "properties": {
+              "match": {
+                "$ref": "#/components/schemas/DashboardSpecialValueMatch"
+              },
+              "result": {
+                "$ref": "#/components/schemas/DashboardValueMappingResult"
               }
-            ]
+            },
+            "additionalProperties": false
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "default": "special",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardMappingType"
+              }
+            ]
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardSpecialValueMatch": {
+        "description": "Special value types supported by the `SpecialValueMap`",
+        "type": "string",
+        "enum": ["true", "false", "null", "nan", "null+nan", "empty"]
       },
       "DashboardStatus": {
         "type": "object",
         "properties": {
           "conversion": {
-            "description": "Optional conversion status.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardConversionStatus"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardConversionStatus"
           }
-        }
-      },
-      "DashboardStringOrArrayOfString": {
-        "type": "object",
-        "properties": {
-          "ArrayOfString": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "String": {
-            "type": "string"
-          }
-        }
-      },
-      "DashboardStringOrFloat64": {
-        "type": "object",
-        "properties": {
-          "Float64": {
-            "type": "number",
-            "format": "double"
-          },
-          "String": {
-            "type": "string"
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardSwitchVariableKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardSwitchVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardSwitchVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardSwitchVariableSpec": {
         "type": "object",
@@ -4106,22 +3935,21 @@
         "properties": {
           "current": {
             "type": "string",
-            "default": ""
+            "default": "false"
           },
           "description": {
             "type": "string"
           },
           "disabledValue": {
             "type": "string",
-            "default": ""
+            "default": "false"
           },
           "enabledValue": {
             "type": "string",
-            "default": ""
+            "default": "true"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardVariableHide"
           },
           "label": {
             "type": "string"
@@ -4131,45 +3959,40 @@
             "default": ""
           },
           "origin": {
-            "$ref": "#/components/schemas/DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/DashboardControlSourceRef"
           },
           "skipUrlSync": {
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardTabRepeatOptions": {
         "type": "object",
         "required": ["mode", "value"],
         "properties": {
           "mode": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardRepeatMode"
           },
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardTabsLayoutKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardTabsLayoutSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardTabsLayoutSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardTabsLayoutSpec": {
         "type": "object",
@@ -4181,25 +4004,21 @@
               "$ref": "#/components/schemas/DashboardTabsLayoutTabKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardTabsLayoutTabKind": {
         "type": "object",
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardTabsLayoutTabSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardTabsLayoutTabSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardTabsLayoutTabSpec": {
         "type": "object",
@@ -4215,7 +4034,20 @@
             "$ref": "#/components/schemas/DashboardConditionalRenderingGroupKind"
           },
           "layout": {
-            "$ref": "#/components/schemas/DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/DashboardRowsLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/DashboardAutoGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/DashboardTabsLayoutKind"
+              }
+            ]
           },
           "prompts": {
             "description": "Prompts viewers can run on the panels in this tab, offered by plugins in the tab's controls.",
@@ -4233,10 +4065,11 @@
           "variables": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind"
+              "$ref": "#/components/schemas/DashboardVariableKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardTextVariableKind": {
         "description": "Text variable kind",
@@ -4244,18 +4077,13 @@
         "required": ["kind", "spec"],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardTextVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardTextVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardTextVariableSpec": {
         "description": "Text variable specification",
@@ -4263,19 +4091,13 @@
         "required": ["name", "current", "query", "hide", "skipUrlSync"],
         "properties": {
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardVariableOption"
           },
           "description": {
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardVariableHide"
           },
           "label": {
             "type": "string"
@@ -4285,7 +4107,7 @@
             "default": ""
           },
           "origin": {
-            "$ref": "#/components/schemas/DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/DashboardControlSourceRef"
           },
           "query": {
             "type": "string",
@@ -4295,34 +4117,34 @@
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardThreshold": {
         "type": "object",
         "required": ["value", "color"],
         "properties": {
           "color": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "value": {
             "description": "Value null means -Infinity",
             "type": "number",
-            "format": "double"
+            "nullable": true
           },
           "valueExpr": {
             "description": "Optional dashboard-variable expression (e.g. `$myVar`) resolved at render time; `value` is the numeric fallback when the expression cannot be resolved to a single finite number.",
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardThresholdsConfig": {
         "type": "object",
         "required": ["mode", "steps"],
         "properties": {
           "mode": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/DashboardThresholdsMode"
           },
           "steps": {
             "type": "array",
@@ -4330,7 +4152,12 @@
               "$ref": "#/components/schemas/DashboardThreshold"
             }
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardThresholdsMode": {
+        "type": "string",
+        "enum": ["absolute", "percentage"]
       },
       "DashboardTimeRangeOption": {
         "type": "object",
@@ -4338,31 +4165,33 @@
         "properties": {
           "display": {
             "type": "string",
-            "default": ""
+            "default": "Last 6 hours"
           },
           "from": {
             "type": "string",
-            "default": ""
+            "default": "now-6h"
           },
           "to": {
             "type": "string",
-            "default": ""
+            "default": "now"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardTimeSettingsSpec": {
-        "description": "Time configuration It defines the default time config for the time picker, the refresh picker for the specific dashboard.",
+        "description": "Time configuration\nIt defines the default time config for the time picker, the refresh picker for the specific dashboard.",
         "type": "object",
         "required": ["from", "to", "autoRefresh", "autoRefreshIntervals", "hideTimepicker", "fiscalYearStartMonth"],
         "properties": {
           "autoRefresh": {
-            "description": "Refresh rate of dashboard. Represented via interval string, e.g. \"5s\", \"1m\", \"1h\", \"1d\". v1: refresh",
+            "description": "Refresh rate of dashboard. Represented via interval string, e.g. \"5s\", \"1m\", \"1h\", \"1d\".\nv1: refresh",
             "type": "string",
             "default": ""
           },
           "autoRefreshIntervals": {
-            "description": "Interval options available in the refresh picker dropdown. v1: timepicker.refresh_intervals",
+            "description": "Interval options available in the refresh picker dropdown.\nv1: timepicker.refresh_intervals",
             "type": "array",
+            "default": ["5s", "10s", "30s", "1m", "5m", "15m", "30m", "1h", "2h", "1d"],
             "items": {
               "type": "string"
             }
@@ -4370,25 +4199,24 @@
           "fiscalYearStartMonth": {
             "description": "The month that the fiscal year starts on. 0 = January, 11 = December",
             "type": "integer",
-            "format": "int64",
             "default": 0
           },
           "from": {
-            "description": "Start time range for dashboard. Accepted values are relative time strings like \"now-6h\" or absolute time strings like \"2020-07-10T08:00:00.000Z\".",
+            "description": "Start time range for dashboard.\nAccepted values are relative time strings like \"now-6h\" or absolute time strings like \"2020-07-10T08:00:00.000Z\".",
             "type": "string",
-            "default": ""
+            "default": "now-6h"
           },
           "hideTimepicker": {
-            "description": "Whether timepicker is visible or not. v1: timepicker.hidden",
+            "description": "Whether timepicker is visible or not.\nv1: timepicker.hidden",
             "type": "boolean",
             "default": false
           },
           "nowDelay": {
-            "description": "Override the now time by entering a time delay. Use this option to accommodate known delays in data aggregation to avoid null values. v1: timepicker.nowDelay",
+            "description": "Override the now time by entering a time delay. Use this option to accommodate known delays in data aggregation to avoid null values.\nv1: timepicker.nowDelay",
             "type": "string"
           },
           "quickRanges": {
-            "description": "Selectable options available in the time picker dropdown. Has no effect on provisioned dashboard. v1: timepicker.quick_ranges , not exposed in the UI",
+            "description": "Selectable options available in the time picker dropdown. Has no effect on provisioned dashboard.\nv1: timepicker.quick_ranges , not exposed in the UI",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DashboardTimeRangeOption"
@@ -4396,18 +4224,21 @@
           },
           "timezone": {
             "description": "Timezone of dashboard. Accepted values are IANA TZDB zone ID or \"browser\" or \"utc\".",
-            "type": "string"
+            "type": "string",
+            "default": "browser"
           },
           "to": {
-            "description": "End time range for dashboard. Accepted values are relative time strings like \"now-6h\" or absolute time strings like \"2020-07-10T08:00:00.000Z\".",
+            "description": "End time range for dashboard.\nAccepted values are relative time strings like \"now-6h\" or absolute time strings like \"2020-07-10T08:00:00.000Z\".",
             "type": "string",
-            "default": ""
+            "default": "now"
           },
           "weekStart": {
             "description": "Day when the week starts. Expressed by the name of the day in lowercase, e.g. \"monday\".",
-            "type": "string"
+            "type": "string",
+            "enum": ["saturday", "monday", "sunday"]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardTransformationKind": {
         "type": "object",
@@ -4415,25 +4246,19 @@
         "properties": {
           "group": {
             "description": "The group is the transformation ID",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardTransformationSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardTransformationSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardTransformationSpec": {
-        "description": "Transformations allow to manipulate data returned by a query before the system applies a visualization. Using transformations you can: rename fields, join time series data, perform mathematical operations across queries, use the output of one transformation as the input to another transformation, etc.",
+        "description": "Transformations allow to manipulate data returned by a query before the system applies a visualization.\nUsing transformations you can: rename fields, join time series data, perform mathematical operations across queries,\nuse the output of one transformation as the input to another transformation, etc.",
         "type": "object",
         "required": ["options"],
         "properties": {
@@ -4442,150 +4267,25 @@
             "type": "boolean"
           },
           "filter": {
-            "description": "Optional frame matcher. When missing it will be applied to all results",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardMatcherConfig"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardMatcherConfig"
           },
           "options": {
-            "description": "Options to be passed to the transformer Valid options depend on the transformer id",
-            "type": "object"
+            "description": "Options to be passed to the transformer\nValid options depend on the transformer id",
+            "type": "object",
+            "additionalProperties": {}
           },
           "refId": {
             "description": "Unique identifier of the instance of the transformer",
             "type": "string"
           },
           "topic": {
-            "description": "Where to pull DataFrames from as input to transformation",
-            "type": "string"
+            "$ref": "#/components/schemas/DashboardDataTopic"
           }
-        }
-      },
-      "DashboardV2ActionStyle": {
-        "type": "object",
-        "properties": {
-          "backgroundColor": {
-            "type": "string"
-          }
-        }
-      },
-      "DashboardV2AdhocVariableKindDatasource": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        }
-      },
-      "DashboardV2DataQueryKindDatasource": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        }
-      },
-      "DashboardV2FieldConfigSourceOverrides": {
-        "type": "object",
-        "required": ["matcher", "properties"],
-        "properties": {
-          "__systemRef": {
-            "description": "Describes config override rules created when interacting with Grafana.",
-            "type": "string"
-          },
-          "matcher": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardMatcherConfig"
-              }
-            ]
-          },
-          "properties": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DashboardDynamicConfigValue"
-            }
-          }
-        }
-      },
-      "DashboardV2GroupByVariableKindDatasource": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        }
-      },
-      "DashboardV2RangeMapOptions": {
-        "type": "object",
-        "required": ["from", "to", "result"],
-        "properties": {
-          "from": {
-            "description": "Min value of the range. It can be null which means -Infinity",
-            "type": "number",
-            "format": "double"
-          },
-          "result": {
-            "description": "Config to apply when the value is within the range",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardValueMappingResult"
-              }
-            ]
-          },
-          "to": {
-            "description": "Max value of the range. It can be null which means +Infinity",
-            "type": "number",
-            "format": "double"
-          }
-        }
-      },
-      "DashboardV2RegexMapOptions": {
-        "type": "object",
-        "required": ["pattern", "result"],
-        "properties": {
-          "pattern": {
-            "description": "Regular expression to match against",
-            "type": "string",
-            "default": ""
-          },
-          "result": {
-            "description": "Config to apply when the value matches the regex",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardValueMappingResult"
-              }
-            ]
-          }
-        }
-      },
-      "DashboardV2SpecialValueMapOptions": {
-        "type": "object",
-        "required": ["match", "result"],
-        "properties": {
-          "match": {
-            "description": "Special value to match against",
-            "type": "string",
-            "default": ""
-          },
-          "result": {
-            "description": "Config to apply when the value matches the special value",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardValueMappingResult"
-              }
-            ]
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardValueMap": {
-        "description": "Maps text values to a color or different display text and color. For example, you can configure a value mapping so that all instances of the value 10 appear as Perfection! rather than the number.",
+        "description": "Maps text values to a color or different display text and color.\nFor example, you can configure a value mapping so that all instances of the value 10 appear as Perfection! rather than the number.",
         "type": "object",
         "required": ["type", "options"],
         "properties": {
@@ -4597,27 +4297,31 @@
             }
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "default": "value",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardMappingType"
+              }
+            ]
           }
-        }
+        },
+        "additionalProperties": false
       },
-      "DashboardValueMapOrRangeMapOrRegexMapOrSpecialValueMap": {
-        "type": "object",
-        "properties": {
-          "RangeMap": {
+      "DashboardValueMapping": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DashboardValueMap"
+          },
+          {
             "$ref": "#/components/schemas/DashboardRangeMap"
           },
-          "RegexMap": {
+          {
             "$ref": "#/components/schemas/DashboardRegexMap"
           },
-          "SpecialValueMap": {
+          {
             "$ref": "#/components/schemas/DashboardSpecialValueMap"
-          },
-          "ValueMap": {
-            "$ref": "#/components/schemas/DashboardValueMap"
           }
-        }
+        ]
       },
       "DashboardValueMappingResult": {
         "description": "Result used as replacement with text and color when the value matches",
@@ -4633,14 +4337,50 @@
           },
           "index": {
             "description": "Position in the mapping array. Only used internally.",
-            "type": "integer",
-            "format": "int32"
+            "type": "integer"
           },
           "text": {
             "description": "Text to display when the value matches",
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardVariableHide": {
+        "description": "Determine if the variable shows on dashboard\nAccepted values are `dontHide` (show label and value), `hideLabel` (show value only), `hideVariable` (show nothing), `inControlsMenu` (show in a drop-down menu).",
+        "type": "string",
+        "enum": ["dontHide", "hideLabel", "hideVariable", "inControlsMenu"]
+      },
+      "DashboardVariableKind": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DashboardQueryVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardTextVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardConstantVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardDatasourceVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardIntervalVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardCustomVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardGroupByVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardAdhocVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/DashboardSwitchVariableKind"
+          }
+        ]
       },
       "DashboardVariableOption": {
         "description": "Variable option specification",
@@ -4660,21 +4400,59 @@
           },
           "text": {
             "description": "Text to be displayed for the option",
-            "allOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/DashboardStringOrArrayOfString"
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             ]
           },
           "value": {
             "description": "Value of the option",
-            "allOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/DashboardStringOrArrayOfString"
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             ]
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "DashboardVariableRefresh": {
+        "description": "Options to config when to refresh a variable\n`never`: Never refresh the variable\n`onDashboardLoad`: Queries the data source every time the dashboard loads.\n`onTimeRangeChanged`: Queries the data source when the dashboard time range changes.",
+        "type": "string",
+        "enum": ["never", "onDashboardLoad", "onTimeRangeChanged"]
+      },
+      "DashboardVariableRegexApplyTo": {
+        "description": "Determine whether regex applies to variable value or display text\nAccepted values are `value` (apply to value used in queries) or `text` (apply to display text shown to users)",
+        "type": "string",
+        "enum": ["value", "text"]
+      },
+      "DashboardVariableSort": {
+        "description": "Sort variable options\nAccepted values are:\n`disabled`: No sorting\n`alphabeticalAsc`: Alphabetical ASC\n`alphabeticalDesc`: Alphabetical DESC\n`numericalAsc`: Numerical ASC\n`numericalDesc`: Numerical DESC\n`alphabeticalCaseInsensitiveAsc`: Alphabetical Case Insensitive ASC\n`alphabeticalCaseInsensitiveDesc`: Alphabetical Case Insensitive DESC\n`naturalAsc`: Natural ASC\n`naturalDesc`: Natural DESC\nVariableSort enum with default value",
+        "type": "string",
+        "enum": [
+          "disabled",
+          "alphabeticalAsc",
+          "alphabeticalDesc",
+          "numericalAsc",
+          "numericalDesc",
+          "alphabeticalCaseInsensitiveAsc",
+          "alphabeticalCaseInsensitiveDesc",
+          "naturalAsc",
+          "naturalDesc"
+        ]
       },
       "DashboardVizConfigKind": {
         "type": "object",
@@ -4682,26 +4460,19 @@
         "properties": {
           "group": {
             "description": "The group is the plugin ID",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardVizConfigSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardVizConfigSpec"
           },
           "version": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardVizConfigSpec": {
         "description": "--- Kinds ---",
@@ -4709,20 +4480,14 @@
         "required": ["options", "fieldConfig"],
         "properties": {
           "fieldConfig": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DashboardFieldConfigSource"
-              }
-            ]
+            "$ref": "#/components/schemas/DashboardFieldConfigSource"
           },
           "options": {
             "type": "object",
-            "additionalProperties": {
-              "type": "object"
-            }
+            "additionalProperties": true
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DashboardWithAccessInfo": {
         "description": "This is like the legacy DTO where access and metadata are all returned in a single call",
@@ -4781,7 +4546,7 @@
       },
       "Variable": {
         "type": "object",
-        "required": ["metadata", "spec"],
+        "required": ["kind", "apiVersion", "metadata", "spec"],
         "properties": {
           "apiVersion": {
             "description": "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
@@ -4800,12 +4565,7 @@
             ]
           },
           "spec": {
-            "description": "Spec is the spec of the Variable",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/VariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/VariableSpec"
           }
         },
         "x-kubernetes-group-version-kind": [
@@ -4827,7 +4587,12 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Variable"
+              "default": {},
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Variable"
+                }
+              ]
             }
           },
           "kind": {
@@ -4853,35 +4618,7 @@
       },
       "VariableSpec": {
         "type": "object",
-        "properties": {
-          "AdhocVariableKind": {
-            "$ref": "#/components/schemas/DashboardAdhocVariableKind"
-          },
-          "ConstantVariableKind": {
-            "$ref": "#/components/schemas/DashboardConstantVariableKind"
-          },
-          "CustomVariableKind": {
-            "$ref": "#/components/schemas/DashboardCustomVariableKind"
-          },
-          "DatasourceVariableKind": {
-            "$ref": "#/components/schemas/DashboardDatasourceVariableKind"
-          },
-          "GroupByVariableKind": {
-            "$ref": "#/components/schemas/DashboardGroupByVariableKind"
-          },
-          "IntervalVariableKind": {
-            "$ref": "#/components/schemas/DashboardIntervalVariableKind"
-          },
-          "QueryVariableKind": {
-            "$ref": "#/components/schemas/DashboardQueryVariableKind"
-          },
-          "SwitchVariableKind": {
-            "$ref": "#/components/schemas/DashboardSwitchVariableKind"
-          },
-          "TextVariableKind": {
-            "$ref": "#/components/schemas/DashboardTextVariableKind"
-          }
-        }
+        "additionalProperties": {}
       },
       "Unstructured": {
         "type": "object",

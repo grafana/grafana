@@ -610,19 +610,20 @@ export type DashboardAnnotationEventFieldMapping = {
   /** Constant value to use when source is "text" */
   value?: string;
 };
-export type DashboardV2DataQueryKindDatasource = {
-  name?: string;
-};
+export type DashboardAnnotationQueryPlacement = string;
 export type DashboardDataQueryKind = {
-  /** New type for datasource reference Not creating a new type until we figure out how to handle DS refs for group by, adhoc, and every place that uses DataSourceRef in TS. */
-  datasource?: DashboardV2DataQueryKindDatasource;
+  /** New type for datasource reference
+    Not creating a new type until we figure out how to handle DS refs for group by, adhoc, and every place that uses DataSourceRef in TS. */
+  datasource?: {
+    name?: string;
+  };
   group: string;
   kind: string;
   labels?: {
     [key: string]: string;
   };
   spec: {
-    [key: string]: object;
+    [key: string]: any;
   };
   version: string;
 };
@@ -634,37 +635,29 @@ export type DashboardAnnotationQuerySpec = {
   iconColor: string;
   /** Catch-all field for datasource-specific properties. Should not be available in as code tooling. */
   legacyOptions?: {
-    [key: string]: object;
+    [key: string]: any;
   };
   /** Mappings define how to convert data frame fields to annotation event fields. */
   mappings?: {
     [key: string]: DashboardAnnotationEventFieldMapping;
   };
   name: string;
-  /** Placement can be used to display the annotation query somewhere else on the dashboard other than the default location. */
-  placement?: string;
+  placement?: DashboardAnnotationQueryPlacement;
   query: DashboardDataQueryKind;
 };
 export type DashboardAnnotationQueryKind = {
   kind: string;
   spec: DashboardAnnotationQuerySpec;
 };
-export type DashboardLibraryPanelRef = {
-  /** Library panel name */
-  name: string;
-  /** Library panel uid */
-  uid: string;
+export type DashboardDashboardCursorSync = 'Crosshair' | 'Tooltip' | 'Off';
+export type DashboardConditionalRenderingVariableSpec = {
+  operator: 'equals' | 'notEquals' | 'matches' | 'notMatches';
+  value: string;
+  variable: string;
 };
-export type DashboardLibraryPanelKindSpec = {
-  /** Panel ID for the library panel in the dashboard */
-  id: number;
-  libraryPanel: DashboardLibraryPanelRef;
-  /** Title for the library panel in the dashboard */
-  title: string;
-};
-export type DashboardLibraryPanelKind = {
+export type DashboardConditionalRenderingVariableKind = {
   kind: string;
-  spec: DashboardLibraryPanelKindSpec;
+  spec: DashboardConditionalRenderingVariableSpec;
 };
 export type DashboardConditionalRenderingTimeRangeSizeSpec = {
   value: string;
@@ -673,30 +666,16 @@ export type DashboardConditionalRenderingTimeRangeSizeKind = {
   kind: string;
   spec: DashboardConditionalRenderingTimeRangeSizeSpec;
 };
-export type DashboardConditionalRenderingVariableSpec = {
-  operator: string;
-  value: string;
-  variable: string;
-};
-export type DashboardConditionalRenderingVariableKind = {
-  kind: string;
-  spec: DashboardConditionalRenderingVariableSpec;
-};
-export type DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind = {
-  ConditionalRenderingTimeRangeSizeKind?: DashboardConditionalRenderingTimeRangeSizeKind;
-  ConditionalRenderingVariableKind?: DashboardConditionalRenderingVariableKind;
-};
 export type DashboardQueryConditionalRenderingGroupSpec = {
-  condition: string;
-  items: DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind[];
-  visibility: string;
+  condition: 'and' | 'or';
+  items: (DashboardConditionalRenderingVariableKind | DashboardConditionalRenderingTimeRangeSizeKind)[];
+  visibility: 'show' | 'hide';
 };
 export type DashboardQueryConditionalRenderingGroupKind = {
   kind: string;
   spec: DashboardQueryConditionalRenderingGroupSpec;
 };
 export type DashboardPanelQuerySpec = {
-  /** When set, the query only runs while the group evaluates to visible */
   conditionalRendering?: DashboardQueryConditionalRenderingGroupKind;
   hidden: boolean;
   query: DashboardDataQueryKind;
@@ -717,25 +696,29 @@ export type DashboardQueryOptionsSpec = {
   timeShift?: string;
   timeTo?: string;
 };
+export type DashboardMatcherScope = 'series' | 'nested' | 'annotation' | 'exemplar';
 export type DashboardMatcherConfig = {
   /** The matcher id. This is used to find the matcher implementation from registry. */
   id: string;
   /** The matcher options. This is specific to the matcher implementation. */
-  options?: object;
-  /** If set, limits this matcher to fields of that type. If not set, "series" mode is used. */
-  scope?: string;
+  options?: {
+    [key: string]: any;
+  };
+  scope?: DashboardMatcherScope;
 };
+export type DashboardDataTopic = 'series' | 'annotations' | 'alertStates';
 export type DashboardTransformationSpec = {
   /** Disabled transformations are skipped */
   disabled?: boolean;
-  /** Optional frame matcher. When missing it will be applied to all results */
   filter?: DashboardMatcherConfig;
-  /** Options to be passed to the transformer Valid options depend on the transformer id */
-  options: object;
+  /** Options to be passed to the transformer
+    Valid options depend on the transformer id */
+  options: {
+    [key: string]: any;
+  };
   /** Unique identifier of the instance of the transformer */
   refId?: string;
-  /** Where to pull DataFrames from as input to transformation */
-  topic?: string;
+  topic?: DashboardDataTopic;
 };
 export type DashboardTransformationKind = {
   /** The group is the transformation ID */
@@ -757,11 +740,14 @@ export type DashboardDataLink = {
   title: string;
   url: string;
 };
+export type DashboardHttpRequestMethod = 'GET' | 'PUT' | 'POST' | 'DELETE' | 'PATCH';
 export type DashboardFetchOptions = {
   body?: string;
   headers?: string[][];
-  method: string;
-  /** These are 2D arrays of strings, each representing a key-value pair We are defining them this way because we can't generate a go struct that that would have exactly two strings in each sub-array */
+  method: DashboardHttpRequestMethod;
+  /** These are 2D arrays of strings, each representing a key-value pair
+    We are defining them this way because we can't generate a go struct that
+    that would have exactly two strings in each sub-array */
   queryParams?: string[][];
   url: string;
 };
@@ -769,42 +755,70 @@ export type DashboardInfinityOptions = {
   body?: string;
   datasourceUid: string;
   headers?: string[][];
-  method: string;
-  /** These are 2D arrays of strings, each representing a key-value pair We are defining them this way because we can't generate a go struct that that would have exactly two strings in each sub-array */
+  method: DashboardHttpRequestMethod;
+  /** These are 2D arrays of strings, each representing a key-value pair
+    We are defining them this way because we can't generate a go struct that
+    that would have exactly two strings in each sub-array */
   queryParams?: string[][];
   url: string;
 };
-export type DashboardV2ActionStyle = {
-  backgroundColor?: string;
-};
+export type DashboardActionType = 'fetch' | 'infinity';
+export type DashboardActionVariableType = string;
 export type DashboardActionVariable = {
   key: string;
   name: string;
-  type: string;
+  type: DashboardActionVariableType;
 };
 export type DashboardAction = {
   confirmation?: string;
   fetch?: DashboardFetchOptions;
   infinity?: DashboardInfinityOptions;
   oneClick?: boolean;
-  style?: DashboardV2ActionStyle;
+  style?: {
+    backgroundColor?: string;
+  };
   title: string;
-  type: string;
+  type: DashboardActionType;
   variables?: DashboardActionVariable[];
 };
+export type DashboardFieldColorAssignment = 'seriesIndex' | 'seriesName' | 'value';
+export type DashboardFieldColorModeId =
+  | 'thresholds'
+  | 'palette-classic'
+  | 'palette-classic-by-name'
+  | 'palette-colorblind'
+  | 'palette-categorical-next'
+  | 'palette-categorical-next-2'
+  | 'palette-categorical-next-3'
+  | 'continuous-viridis'
+  | 'continuous-magma'
+  | 'continuous-plasma'
+  | 'continuous-inferno'
+  | 'continuous-cividis'
+  | 'continuous-GrYlRd'
+  | 'continuous-RdYlGr'
+  | 'continuous-BlYlRd'
+  | 'continuous-YlRd'
+  | 'continuous-BlPu'
+  | 'continuous-YlBl'
+  | 'continuous-blues'
+  | 'continuous-reds'
+  | 'continuous-greens'
+  | 'continuous-purples'
+  | 'fixed'
+  | 'shades'
+  | 'gradient';
+export type DashboardFieldColorSeriesByMode = 'min' | 'max' | 'last';
 export type DashboardFieldColor = {
-  /** How a categorical palette assigns its colors. Defaults to the palette's own assignment. */
-  assignment?: string;
+  assignment?: DashboardFieldColorAssignment;
   /** The fixed color value for fixed or shades color modes. */
   fixedColor?: string;
   /** The end color for the gradient color mode (smallest value). Only used when mode is gradient. */
   gradientColorTo?: string;
-  /** The main color scheme mode. */
-  mode: string;
+  mode: DashboardFieldColorModeId;
   /** Reverse the order of the colors in a by value color scheme. */
   reverse?: boolean;
-  /** Some visualizations need to know how to assign a series color from by value color schemes. */
-  seriesBy?: string;
+  seriesBy?: DashboardFieldColorSeriesByMode;
 };
 export type DashboardValueMappingResult = {
   /** Text to use when the value matches */
@@ -816,106 +830,116 @@ export type DashboardValueMappingResult = {
   /** Text to display when the value matches */
   text?: string;
 };
-export type DashboardV2RangeMapOptions = {
-  /** Min value of the range. It can be null which means -Infinity */
-  from: number;
-  /** Config to apply when the value is within the range */
-  result: DashboardValueMappingResult;
-  /** Max value of the range. It can be null which means +Infinity */
-  to: number;
-};
-export type DashboardRangeMap = {
-  /** Range to match against and the result to apply when the value is within the range */
-  options: DashboardV2RangeMapOptions;
-  type: string;
-};
-export type DashboardV2RegexMapOptions = {
-  /** Regular expression to match against */
-  pattern: string;
-  /** Config to apply when the value matches the regex */
-  result: DashboardValueMappingResult;
-};
-export type DashboardRegexMap = {
-  /** Regular expression to match against and the result to apply when the value matches the regex */
-  options: DashboardV2RegexMapOptions;
-  type: string;
-};
-export type DashboardV2SpecialValueMapOptions = {
-  /** Special value to match against */
-  match: string;
-  /** Config to apply when the value matches the special value */
-  result: DashboardValueMappingResult;
-};
-export type DashboardSpecialValueMap = {
-  options: DashboardV2SpecialValueMapOptions;
-  type: string;
-};
+export type DashboardMappingType = 'value' | 'range' | 'regex' | 'special';
 export type DashboardValueMap = {
   /** Map with <value_to_match>: ValueMappingResult. For example: { "10": { text: "Perfection!", color: "green" } } */
   options: {
     [key: string]: DashboardValueMappingResult;
   };
-  type: string;
+  type: DashboardMappingType;
 };
-export type DashboardValueMapOrRangeMapOrRegexMapOrSpecialValueMap = {
-  RangeMap?: DashboardRangeMap;
-  RegexMap?: DashboardRegexMap;
-  SpecialValueMap?: DashboardSpecialValueMap;
-  ValueMap?: DashboardValueMap;
+export type DashboardRangeMap = {
+  /** Range to match against and the result to apply when the value is within the range */
+  options: {
+    /** Min value of the range. It can be null which means -Infinity */
+    from: number | null;
+    result: DashboardValueMappingResult;
+    /** Max value of the range. It can be null which means +Infinity */
+    to: number | null;
+  };
+  type: DashboardMappingType;
 };
+export type DashboardRegexMap = {
+  /** Regular expression to match against and the result to apply when the value matches the regex */
+  options: {
+    /** Regular expression to match against */
+    pattern: string;
+    result: DashboardValueMappingResult;
+  };
+  type: DashboardMappingType;
+};
+export type DashboardSpecialValueMatch = 'true' | 'false' | 'null' | 'nan' | 'null+nan' | 'empty';
+export type DashboardSpecialValueMap = {
+  options: {
+    match: DashboardSpecialValueMatch;
+    result: DashboardValueMappingResult;
+  };
+  type: DashboardMappingType;
+};
+export type DashboardValueMapping =
+  DashboardValueMap | DashboardRangeMap | DashboardRegexMap | DashboardSpecialValueMap;
+export type DashboardNullValueMode = 'null' | 'connected' | 'null as zero';
+export type DashboardThresholdsMode = 'absolute' | 'percentage';
 export type DashboardThreshold = {
   color: string;
   /** Value null means -Infinity */
-  value: number;
+  value: number | null;
   /** Optional dashboard-variable expression (e.g. `$myVar`) resolved at render time; `value` is the numeric fallback when the expression cannot be resolved to a single finite number. */
   valueExpr?: string;
 };
 export type DashboardThresholdsConfig = {
-  mode: string;
+  mode: DashboardThresholdsMode;
   steps: DashboardThreshold[];
 };
 export type DashboardFieldConfig = {
   /** Define interactive HTTP requests that can be triggered from data visualizations. */
   actions?: DashboardAction[];
-  /** Panel color configuration */
   color?: DashboardFieldColor;
-  /** custom is specified by the FieldConfig field in panel plugin schemas. */
+  /** custom is specified by the FieldConfig field
+    in panel plugin schemas. */
   custom?: {
-    [key: string]: object;
+    [key: string]: any;
   };
-  /** Specify the number of decimals Grafana includes in the rendered value. If you leave this field blank, Grafana automatically truncates the number of decimals based on the value. For example 1.1234 will display as 1.12 and 100.456 will display as 100. To display all decimals, set the unit to `String`. */
+  /** Specify the number of decimals Grafana includes in the rendered value.
+    If you leave this field blank, Grafana automatically truncates the number of decimals based on the value.
+    For example 1.1234 will display as 1.12 and 100.456 will display as 100.
+    To display all decimals, set the unit to `String`. */
   decimals?: number;
   /** Human readable field metadata */
   description?: string;
   /** The display value for this field.  This supports template variables blank is auto */
   displayName?: string;
-  /** This can be used by data sources that return and explicit naming structure for values and labels When this property is configured, this value is used rather than the default naming strategy. */
+  /** This can be used by data sources that return and explicit naming structure for values and labels
+    When this property is configured, this value is used rather than the default naming strategy. */
   displayNameFromDS?: string;
   /** Calculate min max per field */
   fieldMinMax?: boolean;
   /** True if data source field supports ad-hoc filters */
   filterable?: boolean;
   /** The behavior when clicking on a result */
-  links?: object[];
+  links?: {
+    [key: string]: any;
+  }[];
   /** Convert input values into a display string */
-  mappings?: DashboardValueMapOrRangeMapOrRegexMapOrSpecialValueMap[];
+  mappings?: DashboardValueMapping[];
   /** The maximum value used in percentage threshold calculations. Leave blank for auto calculation based on all series and fields. */
   max?: number;
   /** The minimum value used in percentage threshold calculations. Leave blank for auto calculation based on all series and fields. */
   min?: number;
   /** Alternative to empty string */
   noValue?: string;
-  /** How null values should be handled when calculating field stats "null" - Include null values, "connected" - Ignore nulls, "null as zero" - Treat nulls as zero */
-  nullValueMode?: string;
-  /** An explicit path to the field in the datasource.  When the frame meta includes a path, This will default to `${frame.meta.path}/${field.name}
+  nullValueMode?: DashboardNullValueMode;
+  /** An explicit path to the field in the datasource.  When the frame meta includes a path,
+    This will default to `${frame.meta.path}/${field.name}
     
-    When defined, this value can be used as an identifier within the datasource scope, and may be used to update the results */
+    When defined, this value can be used as an identifier within the datasource scope, and
+    may be used to update the results */
   path?: string;
-  /** Map numeric values to states */
   thresholds?: DashboardThresholdsConfig;
-  /** Unit a field should use. The unit you select is applied to all fields except time. You can use the units ID available in Grafana or a custom unit. Available units in Grafana: https://github.com/grafana/grafana/blob/main/packages/grafana-data/src/valueFormats/categories.ts As custom unit, you can use the following formats: `suffix:<suffix>` for custom unit that should go after value. `prefix:<prefix>` for custom unit that should go before value. `time:<format>` For custom date time formats type for example `time:YYYY-MM-DD`. `si:<base scale><unit characters>` for custom SI units. For example: `si: mF`. This one is a bit more advanced as you can specify both a unit and the source data scale. So if your source data is represented as milli (thousands of) something prefix the unit with that SI scale character. `count:<unit>` for a custom count unit. `currency:<unit>` for custom a currency unit. */
+  /** Unit a field should use. The unit you select is applied to all fields except time.
+    You can use the units ID available in Grafana or a custom unit.
+    Available units in Grafana: https://github.com/grafana/grafana/blob/main/packages/grafana-data/src/valueFormats/categories.ts
+    As custom unit, you can use the following formats:
+    `suffix:<suffix>` for custom unit that should go after value.
+    `prefix:<prefix>` for custom unit that should go before value.
+    `time:<format>` For custom date time formats type for example `time:YYYY-MM-DD`.
+    `si:<base scale><unit characters>` for custom SI units. For example: `si: mF`. This one is a bit more advanced as you can specify both a unit and the source data scale. So if your source data is represented as milli (thousands of) something prefix the unit with that SI scale character.
+    `count:<unit>` for a custom count unit.
+    `currency:<unit>` for custom a currency unit. */
   unit?: string;
-  /** Maps field-config property ids (e.g. `min`, `unit` or `custom.lineWidth`) to a dashboard-variable expression resolved at render time. The property's own value is the fallback when the expression doesn't resolve to a valid value for that property. */
+  /** Maps field-config property ids (e.g. `min`, `unit` or `custom.lineWidth`) to a dashboard-variable
+    expression resolved at render time. The property's own value is the fallback when the expression
+    doesn't resolve to a valid value for that property. */
   varMappings?: {
     [key: string]: string;
   };
@@ -924,24 +948,24 @@ export type DashboardFieldConfig = {
 };
 export type DashboardDynamicConfigValue = {
   id: string;
-  value?: object;
-};
-export type DashboardV2FieldConfigSourceOverrides = {
-  /** Describes config override rules created when interacting with Grafana. */
-  __systemRef?: string;
-  matcher: DashboardMatcherConfig;
-  properties: DashboardDynamicConfigValue[];
+  value?: {
+    [key: string]: any;
+  };
 };
 export type DashboardFieldConfigSource = {
-  /** Defaults are the options applied to all fields. */
   defaults: DashboardFieldConfig;
   /** Overrides are the options applied to specific fields overriding the defaults. */
-  overrides: DashboardV2FieldConfigSourceOverrides[];
+  overrides: {
+    /** Describes config override rules created when interacting with Grafana. */
+    __systemRef?: string;
+    matcher: DashboardMatcherConfig;
+    properties: DashboardDynamicConfigValue[];
+  }[];
 };
 export type DashboardVizConfigSpec = {
   fieldConfig: DashboardFieldConfigSource;
   options: {
-    [key: string]: object;
+    [key: string]: any;
   };
 };
 export type DashboardVizConfigKind = {
@@ -967,77 +991,36 @@ export type DashboardPanelKind = {
   kind: string;
   spec: DashboardPanelSpec;
 };
-export type DashboardPanelKindOrLibraryPanelKind = {
-  LibraryPanelKind?: DashboardLibraryPanelKind;
-  PanelKind?: DashboardPanelKind;
+export type DashboardLibraryPanelRef = {
+  /** Library panel name */
+  name: string;
+  /** Library panel uid */
+  uid: string;
 };
-export type DashboardConditionalRenderingDataSpec = {
-  value: boolean;
+export type DashboardLibraryPanelKindSpec = {
+  /** Panel ID for the library panel in the dashboard */
+  id: number;
+  libraryPanel: DashboardLibraryPanelRef;
+  /** Title for the library panel in the dashboard */
+  title: string;
 };
-export type DashboardConditionalRenderingDataKind = {
+export type DashboardLibraryPanelKind = {
   kind: string;
-  spec: DashboardConditionalRenderingDataSpec;
+  spec: DashboardLibraryPanelKindSpec;
 };
-export type DashboardConditionalRenderingVariableKindOrConditionalRenderingDataKindOrConditionalRenderingTimeRangeSizeKind =
-  {
-    ConditionalRenderingDataKind?: DashboardConditionalRenderingDataKind;
-    ConditionalRenderingTimeRangeSizeKind?: DashboardConditionalRenderingTimeRangeSizeKind;
-    ConditionalRenderingVariableKind?: DashboardConditionalRenderingVariableKind;
-  };
-export type DashboardConditionalRenderingGroupSpec = {
-  condition: string;
-  items: DashboardConditionalRenderingVariableKindOrConditionalRenderingDataKindOrConditionalRenderingTimeRangeSizeKind[];
-  visibility: string;
-};
-export type DashboardConditionalRenderingGroupKind = {
-  kind: string;
-  spec: DashboardConditionalRenderingGroupSpec;
-};
+export type DashboardElement = DashboardPanelKind | DashboardLibraryPanelKind;
 export type DashboardElementReference = {
   kind: string;
   name: string;
 };
-export type DashboardAutoGridRepeatOptions = {
-  mode: string;
-  value: string;
-};
-export type DashboardAutoGridLayoutItemSpec = {
-  conditionalRendering?: DashboardConditionalRenderingGroupKind;
-  element: DashboardElementReference;
-  fitContent?: boolean;
-  repeat?: DashboardAutoGridRepeatOptions;
-};
-export type DashboardAutoGridLayoutItemKind = {
-  kind: string;
-  spec: DashboardAutoGridLayoutItemSpec;
-};
-export type DashboardAutoGridLayoutSpec = {
-  columnWidth?: number;
-  columnWidthMode: string;
-  fillScreen?: boolean;
-  fitContent?: boolean;
-  items: DashboardAutoGridLayoutItemKind[];
-  matchRowHeights?: boolean;
-  maxColumnCount?: number;
-  maxHeight?: number;
-  maxHeightMode?: string;
-  minHeight?: number;
-  minHeightMode?: string;
-  rowHeight?: number;
-  rowHeightMode: string;
-};
-export type DashboardAutoGridLayoutKind = {
-  kind: string;
-  spec: DashboardAutoGridLayoutSpec;
-};
+export type DashboardRepeatMode = string;
 export type DashboardRepeatOptions = {
-  direction?: string;
+  direction?: 'h' | 'v';
   maxPerRow?: number;
-  mode: string;
+  mode: DashboardRepeatMode;
   value: string;
 };
 export type DashboardGridLayoutItemSpec = {
-  /** reference to a PanelKind from dashboard.spec.elements Expressed as JSON Schema reference */
   element: DashboardElementReference;
   height: number;
   repeat?: DashboardRepeatOptions;
@@ -1056,8 +1039,60 @@ export type DashboardGridLayoutKind = {
   kind: string;
   spec: DashboardGridLayoutSpec;
 };
+export type DashboardConditionalRenderingDataSpec = {
+  value: boolean;
+};
+export type DashboardConditionalRenderingDataKind = {
+  kind: string;
+  spec: DashboardConditionalRenderingDataSpec;
+};
+export type DashboardConditionalRenderingGroupSpec = {
+  condition: 'and' | 'or';
+  items: (
+    | DashboardConditionalRenderingVariableKind
+    | DashboardConditionalRenderingDataKind
+    | DashboardConditionalRenderingTimeRangeSizeKind
+  )[];
+  visibility: 'show' | 'hide';
+};
+export type DashboardConditionalRenderingGroupKind = {
+  kind: string;
+  spec: DashboardConditionalRenderingGroupSpec;
+};
+export type DashboardAutoGridRepeatOptions = {
+  mode: DashboardRepeatMode;
+  value: string;
+};
+export type DashboardAutoGridLayoutItemSpec = {
+  conditionalRendering?: DashboardConditionalRenderingGroupKind;
+  element: DashboardElementReference;
+  fitContent?: boolean;
+  repeat?: DashboardAutoGridRepeatOptions;
+};
+export type DashboardAutoGridLayoutItemKind = {
+  kind: string;
+  spec: DashboardAutoGridLayoutItemSpec;
+};
+export type DashboardAutoGridLayoutSpec = {
+  columnWidth?: number;
+  columnWidthMode: 'narrow' | 'standard' | 'wide' | 'custom';
+  fillScreen?: boolean;
+  fitContent?: boolean;
+  items: DashboardAutoGridLayoutItemKind[];
+  matchRowHeights?: boolean;
+  maxColumnCount?: number;
+  maxHeight?: number;
+  maxHeightMode?: 'unlimited' | 'short' | 'standard' | 'tall' | 'custom';
+  minHeight?: number;
+  minHeightMode?: 'none' | 'short' | 'standard' | 'tall' | 'custom';
+  rowHeight?: number;
+  rowHeightMode: 'short' | 'standard' | 'tall' | 'custom';
+};
+export type DashboardAutoGridLayoutKind = {
+  kind: string;
+  spec: DashboardAutoGridLayoutSpec;
+};
 export type DashboardPromptSource = {
-  /** The panel, by its name in dashboard.spec.elements. */
   element: DashboardElementReference;
 };
 export type DashboardPrompt = {
@@ -1069,65 +1104,8 @@ export type DashboardPrompt = {
   title?: string;
 };
 export type DashboardTabRepeatOptions = {
-  mode: string;
+  mode: DashboardRepeatMode;
   value: string;
-};
-export type DashboardV2AdhocVariableKindDatasource = {
-  name?: string;
-};
-export type DashboardAdHocFilterWithLabels = {
-  /** @deprecated */
-  condition?: string;
-  forceEdit?: boolean;
-  key: string;
-  keyLabel?: string;
-  operator: string;
-  origin?: string;
-  value: string;
-  valueLabels?: string[];
-  values?: string[];
-};
-export type DashboardStringOrFloat64 = {
-  Float64?: number;
-  String?: string;
-};
-export type DashboardMetricFindValue = {
-  expandable?: boolean;
-  group?: string;
-  text: string;
-  value?: DashboardStringOrFloat64;
-};
-export type DashboardDatasourceControlSourceRef = {
-  /** The plugin type-id */
-  group: string;
-  type: string;
-};
-export type DashboardAdhocVariableSpec = {
-  allowCustomValue: boolean;
-  baseFilters: DashboardAdHocFilterWithLabels[];
-  defaultKeys: DashboardMetricFindValue[];
-  description?: string;
-  /** Whether the group-by operator is enabled in the ad hoc filter combobox. */
-  enableGroupBy?: boolean;
-  filters: DashboardAdHocFilterWithLabels[];
-  hide: string;
-  label?: string;
-  name: string;
-  origin?: DashboardDatasourceControlSourceRef;
-  skipUrlSync: boolean;
-};
-export type DashboardAdhocVariableKind = {
-  datasource?: DashboardV2AdhocVariableKindDatasource;
-  group: string;
-  kind: string;
-  labels?: {
-    [key: string]: string;
-  };
-  spec: DashboardAdhocVariableSpec;
-};
-export type DashboardStringOrArrayOfString = {
-  ArrayOfString?: string[];
-  String?: string;
 };
 export type DashboardVariableOption = {
   /** Additional properties for multi-props variables */
@@ -1137,14 +1115,73 @@ export type DashboardVariableOption = {
   /** Whether the option is selected or not */
   selected?: boolean;
   /** Text to be displayed for the option */
-  text: DashboardStringOrArrayOfString;
+  text: string | string[];
   /** Value of the option */
-  value: DashboardStringOrArrayOfString;
+  value: string | string[];
+};
+export type DashboardVariableHide = 'dontHide' | 'hideLabel' | 'hideVariable' | 'inControlsMenu';
+export type DashboardDatasourceControlSourceRef = {
+  /** The plugin type-id */
+  group: string;
+  type: string;
+};
+export type DashboardVariableRefresh = 'never' | 'onDashboardLoad' | 'onTimeRangeChanged';
+export type DashboardVariableRegexApplyTo = 'value' | 'text';
+export type DashboardVariableSort =
+  | 'disabled'
+  | 'alphabeticalAsc'
+  | 'alphabeticalDesc'
+  | 'numericalAsc'
+  | 'numericalDesc'
+  | 'alphabeticalCaseInsensitiveAsc'
+  | 'alphabeticalCaseInsensitiveDesc'
+  | 'naturalAsc'
+  | 'naturalDesc';
+export type DashboardQueryVariableSpec = {
+  allValue?: string;
+  allowCustomValue: boolean;
+  current: DashboardVariableOption;
+  definition?: string;
+  description?: string;
+  hide: DashboardVariableHide;
+  includeAll: boolean;
+  label?: string;
+  multi: boolean;
+  name: string;
+  options: DashboardVariableOption[];
+  origin?: DashboardDatasourceControlSourceRef;
+  placeholder?: string;
+  query: DashboardDataQueryKind;
+  refresh: DashboardVariableRefresh;
+  regex: string;
+  regexApplyTo?: DashboardVariableRegexApplyTo;
+  skipUrlSync: boolean;
+  sort: DashboardVariableSort;
+  staticOptions?: DashboardVariableOption[];
+  staticOptionsOrder?: 'before' | 'after' | 'sorted';
+};
+export type DashboardQueryVariableKind = {
+  kind: string;
+  spec: DashboardQueryVariableSpec;
+};
+export type DashboardTextVariableSpec = {
+  current: DashboardVariableOption;
+  description?: string;
+  hide: DashboardVariableHide;
+  label?: string;
+  name: string;
+  origin?: DashboardDatasourceControlSourceRef;
+  query: string;
+  skipUrlSync: boolean;
+};
+export type DashboardTextVariableKind = {
+  kind: string;
+  spec: DashboardTextVariableSpec;
 };
 export type DashboardConstantVariableSpec = {
   current: DashboardVariableOption;
   description?: string;
-  hide: string;
+  hide: DashboardVariableHide;
   label?: string;
   name: string;
   origin?: DashboardDatasourceControlSourceRef;
@@ -1155,32 +1192,12 @@ export type DashboardConstantVariableKind = {
   kind: string;
   spec: DashboardConstantVariableSpec;
 };
-export type DashboardCustomVariableSpec = {
-  allValue?: string;
-  allowCustomValue: boolean;
-  current: DashboardVariableOption;
-  description?: string;
-  hide: string;
-  includeAll: boolean;
-  label?: string;
-  multi: boolean;
-  name: string;
-  options: DashboardVariableOption[];
-  origin?: DashboardDatasourceControlSourceRef;
-  query: string;
-  skipUrlSync: boolean;
-  valuesFormat?: string;
-};
-export type DashboardCustomVariableKind = {
-  kind: string;
-  spec: DashboardCustomVariableSpec;
-};
 export type DashboardDatasourceVariableSpec = {
   allValue?: string;
   allowCustomValue: boolean;
   current: DashboardVariableOption;
   description?: string;
-  hide: string;
+  hide: DashboardVariableHide;
   includeAll: boolean;
   label?: string;
   multi: boolean;
@@ -1188,7 +1205,7 @@ export type DashboardDatasourceVariableSpec = {
   options: DashboardVariableOption[];
   origin?: DashboardDatasourceControlSourceRef;
   pluginId: string;
-  refresh: string;
+  refresh: DashboardVariableRefresh;
   regex: string;
   skipUrlSync: boolean;
 };
@@ -1196,37 +1213,13 @@ export type DashboardDatasourceVariableKind = {
   kind: string;
   spec: DashboardDatasourceVariableSpec;
 };
-export type DashboardV2GroupByVariableKindDatasource = {
-  name?: string;
-};
-export type DashboardGroupByVariableSpec = {
-  current: DashboardVariableOption;
-  defaultValue?: DashboardVariableOption;
-  description?: string;
-  hide: string;
-  label?: string;
-  multi: boolean;
-  name: string;
-  options: DashboardVariableOption[];
-  origin?: DashboardDatasourceControlSourceRef;
-  skipUrlSync: boolean;
-};
-export type DashboardGroupByVariableKind = {
-  datasource?: DashboardV2GroupByVariableKindDatasource;
-  group: string;
-  kind: string;
-  labels?: {
-    [key: string]: string;
-  };
-  spec: DashboardGroupByVariableSpec;
-};
 export type DashboardIntervalVariableSpec = {
   auto: boolean;
   auto_count: number;
   auto_min: string;
   current: DashboardVariableOption;
   description?: string;
-  hide: string;
+  hide: DashboardVariableHide;
   label?: string;
   name: string;
   options: DashboardVariableOption[];
@@ -1239,39 +1232,99 @@ export type DashboardIntervalVariableKind = {
   kind: string;
   spec: DashboardIntervalVariableSpec;
 };
-export type DashboardQueryVariableSpec = {
+export type DashboardCustomVariableSpec = {
   allValue?: string;
   allowCustomValue: boolean;
   current: DashboardVariableOption;
-  definition?: string;
   description?: string;
-  hide: string;
+  hide: DashboardVariableHide;
   includeAll: boolean;
   label?: string;
   multi: boolean;
   name: string;
   options: DashboardVariableOption[];
   origin?: DashboardDatasourceControlSourceRef;
-  placeholder?: string;
-  query: DashboardDataQueryKind;
-  refresh: string;
-  regex: string;
-  regexApplyTo?: string;
+  query: string;
   skipUrlSync: boolean;
-  sort: string;
-  staticOptions?: DashboardVariableOption[];
-  staticOptionsOrder?: string;
+  valuesFormat?: 'csv' | 'json';
 };
-export type DashboardQueryVariableKind = {
+export type DashboardCustomVariableKind = {
   kind: string;
-  spec: DashboardQueryVariableSpec;
+  spec: DashboardCustomVariableSpec;
+};
+export type DashboardGroupByVariableSpec = {
+  current: DashboardVariableOption;
+  defaultValue?: DashboardVariableOption;
+  description?: string;
+  hide: DashboardVariableHide;
+  label?: string;
+  multi: boolean;
+  name: string;
+  options: DashboardVariableOption[];
+  origin?: DashboardDatasourceControlSourceRef;
+  skipUrlSync: boolean;
+};
+export type DashboardGroupByVariableKind = {
+  datasource?: {
+    name?: string;
+  };
+  group: string;
+  kind: string;
+  labels?: {
+    [key: string]: string;
+  };
+  spec: DashboardGroupByVariableSpec;
+};
+export type DashboardFilterOrigin = string;
+export type DashboardAdHocFilterWithLabels = {
+  /** @deprecated */
+  condition?: string;
+  forceEdit?: boolean;
+  key: string;
+  keyLabel?: string;
+  operator: string;
+  origin?: DashboardFilterOrigin;
+  value: string;
+  valueLabels?: string[];
+  values?: string[];
+};
+export type DashboardMetricFindValue = {
+  expandable?: boolean;
+  group?: string;
+  text: string;
+  value?: string | number;
+};
+export type DashboardAdhocVariableSpec = {
+  allowCustomValue: boolean;
+  baseFilters: DashboardAdHocFilterWithLabels[];
+  defaultKeys: DashboardMetricFindValue[];
+  description?: string;
+  /** Whether the group-by operator is enabled in the ad hoc filter combobox. */
+  enableGroupBy?: boolean;
+  filters: DashboardAdHocFilterWithLabels[];
+  hide: DashboardVariableHide;
+  label?: string;
+  name: string;
+  origin?: DashboardDatasourceControlSourceRef;
+  skipUrlSync: boolean;
+};
+export type DashboardAdhocVariableKind = {
+  datasource?: {
+    name?: string;
+  };
+  group: string;
+  kind: string;
+  labels?: {
+    [key: string]: string;
+  };
+  spec: DashboardAdhocVariableSpec;
 };
 export type DashboardSwitchVariableSpec = {
   current: string;
   description?: string;
   disabledValue: string;
   enabledValue: string;
-  hide: string;
+  hide: DashboardVariableHide;
   label?: string;
   name: string;
   origin?: DashboardDatasourceControlSourceRef;
@@ -1281,41 +1334,25 @@ export type DashboardSwitchVariableKind = {
   kind: string;
   spec: DashboardSwitchVariableSpec;
 };
-export type DashboardTextVariableSpec = {
-  current: DashboardVariableOption;
-  description?: string;
-  hide: string;
-  label?: string;
-  name: string;
-  origin?: DashboardDatasourceControlSourceRef;
-  query: string;
-  skipUrlSync: boolean;
-};
-export type DashboardTextVariableKind = {
-  kind: string;
-  spec: DashboardTextVariableSpec;
-};
-export type DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind =
-  {
-    AdhocVariableKind?: DashboardAdhocVariableKind;
-    ConstantVariableKind?: DashboardConstantVariableKind;
-    CustomVariableKind?: DashboardCustomVariableKind;
-    DatasourceVariableKind?: DashboardDatasourceVariableKind;
-    GroupByVariableKind?: DashboardGroupByVariableKind;
-    IntervalVariableKind?: DashboardIntervalVariableKind;
-    QueryVariableKind?: DashboardQueryVariableKind;
-    SwitchVariableKind?: DashboardSwitchVariableKind;
-    TextVariableKind?: DashboardTextVariableKind;
-  };
+export type DashboardVariableKind =
+  | DashboardQueryVariableKind
+  | DashboardTextVariableKind
+  | DashboardConstantVariableKind
+  | DashboardDatasourceVariableKind
+  | DashboardIntervalVariableKind
+  | DashboardCustomVariableKind
+  | DashboardGroupByVariableKind
+  | DashboardAdhocVariableKind
+  | DashboardSwitchVariableKind;
 export type DashboardTabsLayoutTabSpec = {
   annotations?: DashboardAnnotationQueryKind[];
   conditionalRendering?: DashboardConditionalRenderingGroupKind;
-  layout: DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind;
+  layout: DashboardGridLayoutKind | DashboardRowsLayoutKind | DashboardAutoGridLayoutKind | DashboardTabsLayoutKind;
   /** Prompts viewers can run on the panels in this tab, offered by plugins in the tab's controls. */
   prompts?: DashboardPrompt[];
   repeat?: DashboardTabRepeatOptions;
   title?: string;
-  variables?: DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind[];
+  variables?: DashboardVariableKind[];
 };
 export type DashboardTabsLayoutTabKind = {
   kind: string;
@@ -1328,14 +1365,8 @@ export type DashboardTabsLayoutKind = {
   kind: string;
   spec: DashboardTabsLayoutSpec;
 };
-export type DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind = {
-  AutoGridLayoutKind?: DashboardAutoGridLayoutKind;
-  GridLayoutKind?: DashboardGridLayoutKind;
-  RowsLayoutKind?: DashboardRowsLayoutKind;
-  TabsLayoutKind?: DashboardTabsLayoutKind;
-};
 export type DashboardRowRepeatOptions = {
-  mode: string;
+  mode: DashboardRepeatMode;
   value: string;
 };
 export type DashboardRowsLayoutRowSpec = {
@@ -1344,12 +1375,12 @@ export type DashboardRowsLayoutRowSpec = {
   conditionalRendering?: DashboardConditionalRenderingGroupKind;
   fillScreen?: boolean;
   hideHeader?: boolean;
-  layout: DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind;
+  layout: DashboardGridLayoutKind | DashboardAutoGridLayoutKind | DashboardTabsLayoutKind | DashboardRowsLayoutKind;
   /** Prompts viewers can run on the panels in this row, offered by plugins in the row's controls. */
   prompts?: DashboardPrompt[];
   repeat?: DashboardRowRepeatOptions;
   title?: string;
-  variables?: DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind[];
+  variables?: DashboardVariableKind[];
 };
 export type DashboardRowsLayoutRowKind = {
   kind: string;
@@ -1362,12 +1393,8 @@ export type DashboardRowsLayoutKind = {
   kind: string;
   spec: DashboardRowsLayoutSpec;
 };
-export type DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind = {
-  AutoGridLayoutKind?: DashboardAutoGridLayoutKind;
-  GridLayoutKind?: DashboardGridLayoutKind;
-  RowsLayoutKind?: DashboardRowsLayoutKind;
-  TabsLayoutKind?: DashboardTabsLayoutKind;
-};
+export type DashboardDashboardLinkPlacement = string;
+export type DashboardDashboardLinkType = 'link' | 'dashboards';
 export type DashboardDashboardLink = {
   /** If true, all dashboards links will be displayed in a dropdown. If false, all dashboards links will be displayed side by side. Only valid if the type is dashboards */
   asDropdown: boolean;
@@ -1377,10 +1404,8 @@ export type DashboardDashboardLink = {
   includeVars: boolean;
   /** If true, includes current time range in the link as query params */
   keepTime: boolean;
-  /** The source that registered the link (if any) */
   origin?: DashboardDatasourceControlSourceRef;
-  /** Placement can be used to display the link somewhere else on the dashboard other than above the visualisations. */
-  placement?: string;
+  placement?: DashboardDashboardLinkPlacement;
   /** List of tags to limit the linked dashboards. If empty, all dashboards will be displayed. Only valid if the type is dashboards */
   tags: string[];
   /** If true, the link will be opened in a new tab */
@@ -1389,18 +1414,13 @@ export type DashboardDashboardLink = {
   title: string;
   /** Tooltip to display when the user hovers their mouse over it */
   tooltip: string;
-  /** Link type. Accepted values are dashboards (to refer to another dashboard) and link (to refer to an external resource) FIXME: The type is generated as `type: DashboardLinkType | dashboardLinkType.Link;` but it should be `type: DashboardLinkType` */
-  type: string;
+  type: DashboardDashboardLinkType;
   /** Link URL. Only required/valid if the type is link */
   url?: string;
 };
-export type DashboardAutoGridLayoutKindOrGridLayoutKind = {
-  AutoGridLayoutKind?: DashboardAutoGridLayoutKind;
-  GridLayoutKind?: DashboardGridLayoutKind;
-};
 export type DashboardPreferences = {
   /** default layout template to be used when new containers are created */
-  layout?: DashboardAutoGridLayoutKindOrGridLayoutKind;
+  layout?: DashboardAutoGridLayoutKind | DashboardGridLayoutKind;
 };
 export type DashboardTimeRangeOption = {
   display: string;
@@ -1408,49 +1428,58 @@ export type DashboardTimeRangeOption = {
   to: string;
 };
 export type DashboardTimeSettingsSpec = {
-  /** Refresh rate of dashboard. Represented via interval string, e.g. "5s", "1m", "1h", "1d". v1: refresh */
+  /** Refresh rate of dashboard. Represented via interval string, e.g. "5s", "1m", "1h", "1d".
+    v1: refresh */
   autoRefresh: string;
-  /** Interval options available in the refresh picker dropdown. v1: timepicker.refresh_intervals */
+  /** Interval options available in the refresh picker dropdown.
+    v1: timepicker.refresh_intervals */
   autoRefreshIntervals: string[];
   /** The month that the fiscal year starts on. 0 = January, 11 = December */
   fiscalYearStartMonth: number;
-  /** Start time range for dashboard. Accepted values are relative time strings like "now-6h" or absolute time strings like "2020-07-10T08:00:00.000Z". */
+  /** Start time range for dashboard.
+    Accepted values are relative time strings like "now-6h" or absolute time strings like "2020-07-10T08:00:00.000Z". */
   from: string;
-  /** Whether timepicker is visible or not. v1: timepicker.hidden */
+  /** Whether timepicker is visible or not.
+    v1: timepicker.hidden */
   hideTimepicker: boolean;
-  /** Override the now time by entering a time delay. Use this option to accommodate known delays in data aggregation to avoid null values. v1: timepicker.nowDelay */
+  /** Override the now time by entering a time delay. Use this option to accommodate known delays in data aggregation to avoid null values.
+    v1: timepicker.nowDelay */
   nowDelay?: string;
-  /** Selectable options available in the time picker dropdown. Has no effect on provisioned dashboard. v1: timepicker.quick_ranges , not exposed in the UI */
+  /** Selectable options available in the time picker dropdown. Has no effect on provisioned dashboard.
+    v1: timepicker.quick_ranges , not exposed in the UI */
   quickRanges?: DashboardTimeRangeOption[];
   /** Timezone of dashboard. Accepted values are IANA TZDB zone ID or "browser" or "utc". */
   timezone?: string;
-  /** End time range for dashboard. Accepted values are relative time strings like "now-6h" or absolute time strings like "2020-07-10T08:00:00.000Z". */
+  /** End time range for dashboard.
+    Accepted values are relative time strings like "now-6h" or absolute time strings like "2020-07-10T08:00:00.000Z". */
   to: string;
   /** Day when the week starts. Expressed by the name of the day in lowercase, e.g. "monday". */
-  weekStart?: string;
+  weekStart?: 'saturday' | 'monday' | 'sunday';
 };
 export type DashboardSpec = {
   annotations: DashboardAnnotationQueryKind[];
-  /** Configuration of dashboard cursor sync behavior. "Off" for no shared crosshair or tooltip (default). "Crosshair" for shared crosshair. "Tooltip" for shared crosshair AND shared tooltip. */
-  cursorSync: string;
+  cursorSync: DashboardDashboardCursorSync;
   /** Description of dashboard. */
   description?: string;
   /** Whether a dashboard is editable or not. */
   editable?: boolean;
   elements: {
-    [key: string]: DashboardPanelKindOrLibraryPanelKind;
+    [key: string]: DashboardElement;
   };
-  layout: DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind;
+  layout: DashboardGridLayoutKind | DashboardRowsLayoutKind | DashboardAutoGridLayoutKind | DashboardTabsLayoutKind;
   /** Links with references to other dashboards or external websites. */
   links: DashboardDashboardLink[];
-  /** When set to true, the dashboard will redraw panels at an interval matching the pixel width. This will keep data "moving left" regardless of the query refresh rate. This setting helps avoid dashboards presenting stale live data. */
+  /** When set to true, the dashboard will redraw panels at an interval matching the pixel width.
+    This will keep data "moving left" regardless of the query refresh rate. This setting helps
+    avoid dashboards presenting stale live data. */
   liveNow?: boolean;
   preferences?: DashboardPreferences;
   /** When set to true, the dashboard will load all panels in the dashboard when it's loaded. */
   preload: boolean;
   /** Prompts viewers can run on the dashboard, offered by plugins in the dashboard controls. */
   prompts?: DashboardPrompt[];
-  /** Plugins only. The version of the dashboard installed together with the plugin. This is used to determine if the dashboard should be updated when the plugin is updated. */
+  /** Plugins only. The version of the dashboard installed together with the plugin.
+    This is used to determine if the dashboard should be updated when the plugin is updated. */
   revision?: number;
   /** Tags associated with dashboard. */
   tags: string[];
@@ -1458,31 +1487,35 @@ export type DashboardSpec = {
   /** Title of dashboard. */
   title: string;
   /** Configured template variables. */
-  variables: DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind[];
+  variables: DashboardVariableKind[];
 };
 export type DashboardConversionStatus = {
-  /** The error message from the conversion. Empty if the conversion has not failed. */
+  /** The error message from the conversion.
+    Empty if the conversion has not failed. */
   error?: string;
-  /** Whether from another version has failed. If true, means that the dashboard is not valid, and the caller should instead fetch the stored version. */
+  /** Whether from another version has failed.
+    If true, means that the dashboard is not valid,
+    and the caller should instead fetch the stored version. */
   failed: boolean;
   /** The original value map[string]any */
-  source?: object;
-  /** The version which was stored when the dashboard was created / updated. Fetching this version should always succeed. */
+  source?: {
+    [key: string]: any;
+  };
+  /** The version which was stored when the dashboard was created / updated.
+    Fetching this version should always succeed. */
   storedVersion?: string;
 };
 export type DashboardStatus = {
-  /** Optional conversion status. */
   conversion?: DashboardConversionStatus;
 };
 export type Dashboard = {
   /** APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources */
-  apiVersion?: string;
+  apiVersion: string;
   /** Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds */
-  kind?: string;
+  kind: string;
   metadata: ObjectMeta;
-  /** Spec is the spec of the Dashboard */
   spec: DashboardSpec;
-  status: DashboardStatus;
+  status?: DashboardStatus;
 };
 export type ListMeta = {
   /** continue may be set if the user set a limit on the number of items returned, and indicates that the server has more data available. The value is opaque and may be used to issue another request to the endpoint that served this list to retrieve the next set of available objects. Continuing a consistent list may not be possible if the server configuration has changed or more than a few minutes have passed. The resourceVersion field returned when using this continue value will be identical to the value in the first response, unless you have received this token from an error message. */
@@ -1671,23 +1704,14 @@ export type DashboardWithAccessInfo = {
   status: DashboardStatus;
 };
 export type VariableSpec = {
-  AdhocVariableKind?: DashboardAdhocVariableKind;
-  ConstantVariableKind?: DashboardConstantVariableKind;
-  CustomVariableKind?: DashboardCustomVariableKind;
-  DatasourceVariableKind?: DashboardDatasourceVariableKind;
-  GroupByVariableKind?: DashboardGroupByVariableKind;
-  IntervalVariableKind?: DashboardIntervalVariableKind;
-  QueryVariableKind?: DashboardQueryVariableKind;
-  SwitchVariableKind?: DashboardSwitchVariableKind;
-  TextVariableKind?: DashboardTextVariableKind;
+  [key: string]: any;
 };
 export type Variable = {
   /** APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources */
-  apiVersion?: string;
+  apiVersion: string;
   /** Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds */
-  kind?: string;
+  kind: string;
   metadata: ObjectMeta;
-  /** Spec is the spec of the Variable */
   spec: VariableSpec;
 };
 export type VariableList = {

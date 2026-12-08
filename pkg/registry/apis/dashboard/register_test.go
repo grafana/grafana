@@ -3,10 +3,14 @@ package dashboard
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"testing/synctest"
@@ -26,14 +30,18 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/runtime/serializer"
+	"k8s.io/apimachinery/pkg/util/managedfields"
 	"k8s.io/apiserver/pkg/admission"
+	openapinamer "k8s.io/apiserver/pkg/endpoints/openapi"
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/generic"
 	"k8s.io/apiserver/pkg/registry/rest"
 	genericapiserver "k8s.io/apiserver/pkg/server"
 	"k8s.io/apiserver/pkg/storage/storagebackend"
 	"k8s.io/client-go/dynamic"
+	openapibuilder3 "k8s.io/kube-openapi/pkg/builder3"
 	kubecommon "k8s.io/kube-openapi/pkg/common"
+	"k8s.io/kube-openapi/pkg/validation/spec"
 
 	"github.com/grafana/grafana/apps/dashboard/pkg/apis"
 	dashinternal "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard"
@@ -1257,4 +1265,66 @@ func (c *stalledPermissionClient) Delete(ctx context.Context, _ string, _ metav1
 	case <-time.After(time.Hour):
 		return nil
 	}
+}
+
+// The apiserver builds its managedFields type converter from these definitions. When a v2 schema stops
+// matching the JSON on the wire (the {kind, spec} unions), every write logs "failed to update
+// managedFields" and the object is stored without them.
+func TestOpenAPIDefinitionsMatchV2DashboardJSON(t *testing.T) {
+	migration.ResetForTesting()
+	migration.Initialize(testutil.NewDataSourceProvider(testutil.StandardTestConfig), testutil.NewLibraryElementProvider(), migration.DefaultCacheTTL)
+
+	scheme := runtime.NewScheme()
+	b := &DashboardsAPIBuilder{}
+	require.NoError(t, b.InstallSchema(scheme))
+
+	oas, err := openapibuilder3.BuildOpenAPIDefinitionsForResources(&kubecommon.OpenAPIV3Config{
+		Info:              &spec.Info{InfoProps: spec.InfoProps{Title: "dashboard", Version: "test"}},
+		GetDefinitions:    apiserverbuilder.GetOpenAPIDefinitions([]apiserverbuilder.APIGroupBuilder{b}),
+		GetDefinitionName: openapinamer.NewDefinitionNamer(scheme).GetDefinitionName,
+	}, dashv2alpha1.Dashboard{}.OpenAPIModelName(), dashv2beta1.Dashboard{}.OpenAPIModelName(), dashv2.Dashboard{}.OpenAPIModelName())
+	require.NoError(t, err)
+	converter, err := managedfields.NewTypeConverter(oas, false)
+	require.NoError(t, err)
+
+	checked := map[string]int{}
+	root := "../../../../apps/dashboard/pkg/migration/conversion/testdata/input"
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".json" {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		var typeMeta metav1.TypeMeta
+		require.NoError(t, json.Unmarshal(raw, &typeMeta))
+
+		var obj runtime.Object
+		switch typeMeta.APIVersion {
+		case dashv2alpha1.APIVERSION:
+			obj = &dashv2alpha1.Dashboard{}
+		case dashv2beta1.APIVERSION:
+			obj = &dashv2beta1.Dashboard{}
+		default:
+			return nil
+		}
+		if typeMeta.Kind != "Dashboard" {
+			return nil
+		}
+		require.NoError(t, json.Unmarshal(raw, obj))
+
+		converted := &dashv2.Dashboard{}
+		require.NoError(t, scheme.Convert(obj, converted, nil))
+		converted.APIVersion = dashv2.APIVERSION
+
+		for _, o := range []runtime.Object{obj, converted} {
+			_, err := converter.ObjectToTyped(o)
+			require.NoError(t, err, "%s as %s", filepath.Base(path), o.GetObjectKind().GroupVersionKind().Version)
+			checked[o.GetObjectKind().GroupVersionKind().Version]++
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	require.NotZero(t, checked[dashv2alpha1.VERSION])
+	require.NotZero(t, checked[dashv2beta1.VERSION])
+	require.NotZero(t, checked[dashv2.VERSION])
 }

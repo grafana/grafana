@@ -1640,9 +1640,10 @@
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.Dashboard": {
         "type": "object",
         "required": [
+          "kind",
+          "apiVersion",
           "metadata",
-          "spec",
-          "status"
+          "spec"
         ],
         "properties": {
           "apiVersion": {
@@ -1662,21 +1663,10 @@
             ]
           },
           "spec": {
-            "description": "Spec is the spec of the Dashboard",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSpec"
           },
           "status": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardStatus"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardStatus"
           }
         },
         "x-kubernetes-group-version-kind": [
@@ -1756,15 +1746,19 @@
             "type": "boolean"
           },
           "style": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2ActionStyle"
+            "type": "object",
+            "properties": {
+              "backgroundColor": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           },
           "title": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardActionType"
           },
           "variables": {
             "type": "array",
@@ -1772,7 +1766,15 @@
               "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardActionVariable"
             }
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardActionType": {
+        "type": "string",
+        "enum": [
+          "fetch",
+          "infinity"
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardActionVariable": {
         "type": "object",
@@ -1783,18 +1785,20 @@
         ],
         "properties": {
           "key": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "name": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardActionVariableType"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardActionVariableType": {
+        "description": "Action variable type",
+        "type": "string"
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAdHocFilterWithLabels": {
         "description": "Define the AdHocFilterWithLabels type",
@@ -1813,22 +1817,19 @@
             "type": "boolean"
           },
           "key": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "keyLabel": {
             "type": "string"
           },
           "operator": {
-            "type": "string",
-            "default": ""
-          },
-          "origin": {
             "type": "string"
           },
+          "origin": {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFilterOrigin"
+          },
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "valueLabels": {
             "type": "array",
@@ -1842,7 +1843,8 @@
               "type": "string"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAdhocVariableKind": {
         "description": "Adhoc variable kind",
@@ -1854,15 +1856,19 @@
         ],
         "properties": {
           "datasource": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2AdhocVariableKindDatasource"
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           },
           "group": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "labels": {
             "type": "object",
@@ -1871,14 +1877,10 @@
             }
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAdhocVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAdhocVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAdhocVariableSpec": {
         "description": "Adhoc variable specification",
@@ -1895,7 +1897,7 @@
         "properties": {
           "allowCustomValue": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "baseFilters": {
             "type": "array",
@@ -1914,7 +1916,8 @@
           },
           "enableGroupBy": {
             "description": "Whether the group-by operator is enabled in the ad hoc filter combobox.",
-            "type": "boolean"
+            "type": "boolean",
+            "default": false
           },
           "filters": {
             "type": "array",
@@ -1923,8 +1926,7 @@
             }
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableHide"
           },
           "label": {
             "type": "string"
@@ -1934,13 +1936,14 @@
             "default": ""
           },
           "origin": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardControlSourceRef"
           },
           "skipUrlSync": {
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAnnotationEventFieldMapping": {
         "description": "Annotation event field mapping. Defines how to map a data frame field to an annotation event field.",
@@ -1952,13 +1955,15 @@
           },
           "source": {
             "description": "Source type for the field value",
-            "type": "string"
+            "type": "string",
+            "default": "field"
           },
           "value": {
             "description": "Constant value to use when source is \"text\"",
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAnnotationPanelFilter": {
         "type": "object",
@@ -1968,17 +1973,18 @@
         "properties": {
           "exclude": {
             "description": "Should the specified panels be included or excluded",
-            "type": "boolean"
+            "type": "boolean",
+            "default": false
           },
           "ids": {
             "description": "Panel IDs that should be included or excluded",
             "type": "array",
             "items": {
-              "type": "number",
-              "format": "double"
+              "type": "number"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAnnotationQueryKind": {
         "type": "object",
@@ -1988,18 +1994,17 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAnnotationQuerySpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAnnotationQuerySpec"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAnnotationQueryPlacement": {
+        "description": "Annotation Query placement. Defines where the annotation query should be displayed.\n- \"inControlsMenu\" renders the annotation query in the dashboard controls dropdown menu",
+        "type": "string"
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAnnotationQuerySpec": {
         "type": "object",
@@ -2012,29 +2017,25 @@
         ],
         "properties": {
           "builtIn": {
-            "type": "boolean"
-          },
-          "enable": {
             "type": "boolean",
             "default": false
+          },
+          "enable": {
+            "type": "boolean"
           },
           "filter": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAnnotationPanelFilter"
           },
           "hide": {
-            "type": "boolean",
-            "default": false
+            "type": "boolean"
           },
           "iconColor": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "legacyOptions": {
             "description": "Catch-all field for datasource-specific properties. Should not be available in as code tooling.",
             "type": "object",
-            "additionalProperties": {
-              "type": "object"
-            }
+            "additionalProperties": true
           },
           "mappings": {
             "description": "Mappings define how to convert data frame fields to annotation event fields.",
@@ -2044,22 +2045,16 @@
             }
           },
           "name": {
-            "type": "string",
-            "default": ""
-          },
-          "placement": {
-            "description": "Placement can be used to display the annotation query somewhere else on the dashboard other than the default location.",
             "type": "string"
           },
+          "placement": {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAnnotationQueryPlacement"
+          },
           "query": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDataQueryKind"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDataQueryKind"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutItemKind": {
         "type": "object",
@@ -2069,18 +2064,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutItemSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutItemSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutItemSpec": {
         "type": "object",
@@ -2092,12 +2082,7 @@
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingGroupKind"
           },
           "element": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardElementReference"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardElementReference"
           },
           "fitContent": {
             "type": "boolean"
@@ -2105,7 +2090,8 @@
           "repeat": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridRepeatOptions"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutKind": {
         "type": "object",
@@ -2115,29 +2101,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutSpec"
           }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutKindOrGridLayoutKind": {
-        "type": "object",
-        "properties": {
-          "AutoGridLayoutKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutKind"
-          },
-          "GridLayoutKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutKind"
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutSpec": {
         "type": "object",
@@ -2148,18 +2118,25 @@
         ],
         "properties": {
           "columnWidth": {
-            "type": "number",
-            "format": "double"
+            "type": "number"
           },
           "columnWidthMode": {
             "type": "string",
-            "default": ""
+            "default": "standard",
+            "enum": [
+              "narrow",
+              "standard",
+              "wide",
+              "custom"
+            ]
           },
           "fillScreen": {
-            "type": "boolean"
+            "type": "boolean",
+            "default": false
           },
           "fitContent": {
-            "type": "boolean"
+            "type": "boolean",
+            "default": false
           },
           "items": {
             "type": "array",
@@ -2168,35 +2145,54 @@
             }
           },
           "matchRowHeights": {
-            "type": "boolean"
+            "type": "boolean",
+            "default": true
           },
           "maxColumnCount": {
             "type": "number",
-            "format": "double"
+            "default": 3
           },
           "maxHeight": {
-            "type": "number",
-            "format": "double"
+            "type": "number"
           },
           "maxHeightMode": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "unlimited",
+              "short",
+              "standard",
+              "tall",
+              "custom"
+            ]
           },
           "minHeight": {
-            "type": "number",
-            "format": "double"
+            "type": "number"
           },
           "minHeightMode": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "none",
+              "short",
+              "standard",
+              "tall",
+              "custom"
+            ]
           },
           "rowHeight": {
-            "type": "number",
-            "format": "double"
+            "type": "number"
           },
           "rowHeightMode": {
             "type": "string",
-            "default": ""
+            "default": "standard",
+            "enum": [
+              "short",
+              "standard",
+              "tall",
+              "custom"
+            ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridRepeatOptions": {
         "type": "object",
@@ -2206,14 +2202,13 @@
         ],
         "properties": {
           "mode": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRepeatMode"
           },
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingDataKind": {
         "type": "object",
@@ -2223,18 +2218,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingDataSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingDataSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingDataSpec": {
         "type": "object",
@@ -2243,10 +2233,10 @@
         ],
         "properties": {
           "value": {
-            "type": "boolean",
-            "default": false
+            "type": "boolean"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingGroupKind": {
         "type": "object",
@@ -2256,18 +2246,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingGroupSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingGroupSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingGroupSpec": {
         "type": "object",
@@ -2279,19 +2264,36 @@
         "properties": {
           "condition": {
             "type": "string",
-            "default": ""
+            "enum": [
+              "and",
+              "or"
+            ]
           },
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableKindOrConditionalRenderingDataKindOrConditionalRenderingTimeRangeSizeKind"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableKind"
+                },
+                {
+                  "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingDataKind"
+                },
+                {
+                  "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingTimeRangeSizeKind"
+                }
+              ]
             }
           },
           "visibility": {
             "type": "string",
-            "default": ""
+            "enum": [
+              "show",
+              "hide"
+            ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingTimeRangeSizeKind": {
         "type": "object",
@@ -2301,18 +2303,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingTimeRangeSizeSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingTimeRangeSizeSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingTimeRangeSizeSpec": {
         "type": "object",
@@ -2321,10 +2318,10 @@
         ],
         "properties": {
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableKind": {
         "type": "object",
@@ -2334,43 +2331,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableSpec"
           }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableKindOrConditionalRenderingDataKindOrConditionalRenderingTimeRangeSizeKind": {
-        "type": "object",
-        "properties": {
-          "ConditionalRenderingDataKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingDataKind"
-          },
-          "ConditionalRenderingTimeRangeSizeKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingTimeRangeSizeKind"
-          },
-          "ConditionalRenderingVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableKind"
-          }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind": {
-        "type": "object",
-        "properties": {
-          "ConditionalRenderingTimeRangeSizeKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingTimeRangeSizeKind"
-          },
-          "ConditionalRenderingVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableKind"
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableSpec": {
         "type": "object",
@@ -2382,17 +2349,21 @@
         "properties": {
           "operator": {
             "type": "string",
-            "default": ""
+            "enum": [
+              "equals",
+              "notEquals",
+              "matches",
+              "notMatches"
+            ]
           },
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "variable": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConstantVariableKind": {
         "description": "Constant variable kind",
@@ -2403,18 +2374,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConstantVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConstantVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConstantVariableSpec": {
         "description": "Constant variable specification",
@@ -2428,19 +2394,13 @@
         ],
         "properties": {
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
           },
           "description": {
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableHide"
           },
           "label": {
             "type": "string"
@@ -2450,7 +2410,7 @@
             "default": ""
           },
           "origin": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardControlSourceRef"
           },
           "query": {
             "type": "string",
@@ -2460,7 +2420,11 @@
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardControlSourceRef": {
+        "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceControlSourceRef"
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConversionStatus": {
         "description": "ConversionStatus is the status of the conversion of the dashboard.",
@@ -2470,23 +2434,24 @@
         ],
         "properties": {
           "error": {
-            "description": "The error message from the conversion. Empty if the conversion has not failed.",
+            "description": "The error message from the conversion.\nEmpty if the conversion has not failed.",
             "type": "string"
           },
           "failed": {
-            "description": "Whether from another version has failed. If true, means that the dashboard is not valid, and the caller should instead fetch the stored version.",
-            "type": "boolean",
-            "default": false
+            "description": "Whether from another version has failed.\nIf true, means that the dashboard is not valid,\nand the caller should instead fetch the stored version.",
+            "type": "boolean"
           },
           "source": {
             "description": "The original value map[string]any",
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {}
           },
           "storedVersion": {
-            "description": "The version which was stored when the dashboard was created / updated. Fetching this version should always succeed.",
+            "description": "The version which was stored when the dashboard was created / updated.\nFetching this version should always succeed.",
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardCustomVariableKind": {
         "description": "Custom variable kind",
@@ -2497,18 +2462,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardCustomVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardCustomVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardCustomVariableSpec": {
         "description": "Custom variable specification",
@@ -2530,22 +2490,16 @@
           },
           "allowCustomValue": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
           },
           "description": {
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableHide"
           },
           "includeAll": {
             "type": "boolean",
@@ -2569,7 +2523,7 @@
             }
           },
           "origin": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardControlSourceRef"
           },
           "query": {
             "type": "string",
@@ -2580,9 +2534,23 @@
             "default": false
           },
           "valuesFormat": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "csv",
+              "json"
+            ]
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDashboardCursorSync": {
+        "description": "\"Off\" for no shared crosshair or tooltip (default).\n\"Crosshair\" for shared crosshair.\n\"Tooltip\" for shared crosshair AND shared tooltip.",
+        "type": "string",
+        "enum": [
+          "Crosshair",
+          "Tooltip",
+          "Off"
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDashboardLink": {
         "description": "Links with references to other dashboards or external resources",
@@ -2606,8 +2574,7 @@
           },
           "icon": {
             "description": "Icon name to be displayed with the link",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "includeVars": {
             "description": "If true, includes current template variables values in the link as query params",
@@ -2620,16 +2587,10 @@
             "default": false
           },
           "origin": {
-            "description": "The source that registered the link (if any)",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceControlSourceRef"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardControlSourceRef"
           },
           "placement": {
-            "description": "Placement can be used to display the link somewhere else on the dashboard other than above the visualisations.",
-            "type": "string"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDashboardLinkPlacement"
           },
           "tags": {
             "description": "List of tags to limit the linked dashboards. If empty, all dashboards will be displayed. Only valid if the type is dashboards",
@@ -2645,24 +2606,33 @@
           },
           "title": {
             "description": "Title to display with the link",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "tooltip": {
             "description": "Tooltip to display when the user hovers their mouse over it",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "type": {
-            "description": "Link type. Accepted values are dashboards (to refer to another dashboard) and link (to refer to an external resource) FIXME: The type is generated as `type: DashboardLinkType | dashboardLinkType.Link;` but it should be `type: DashboardLinkType`",
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDashboardLinkType"
           },
           "url": {
             "description": "Link URL. Only required/valid if the type is link",
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDashboardLinkPlacement": {
+        "description": "Dashboard Link placement. Defines where the link should be displayed.\n- \"inControlsMenu\" renders the link in bottom part of the dashboard controls dropdown menu",
+        "type": "string"
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDashboardLinkType": {
+        "description": "Dashboard Link type. Accepted values are dashboards (to refer to another dashboard) and link (to refer to an external resource)",
+        "type": "string",
+        "enum": [
+          "link",
+          "dashboards"
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDataLink": {
         "type": "object",
@@ -2675,14 +2645,13 @@
             "type": "boolean"
           },
           "title": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "url": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDataQueryKind": {
         "type": "object",
@@ -2694,20 +2663,20 @@
         ],
         "properties": {
           "datasource": {
-            "description": "New type for datasource reference Not creating a new type until we figure out how to handle DS refs for group by, adhoc, and every place that uses DataSourceRef in TS.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2DataQueryKindDatasource"
+            "description": "New type for datasource reference\nNot creating a new type until we figure out how to handle DS refs for group by, adhoc, and every place that uses DataSourceRef in TS.",
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
               }
-            ]
+            },
+            "additionalProperties": false
           },
           "group": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "labels": {
             "type": "object",
@@ -2717,15 +2686,23 @@
           },
           "spec": {
             "type": "object",
-            "additionalProperties": {
-              "type": "object"
-            }
+            "additionalProperties": true
           },
           "version": {
             "type": "string",
-            "default": ""
+            "default": "v0"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDataTopic": {
+        "description": "A topic is attached to DataFrame metadata in query results.\nThis specifies where the data should be used.",
+        "type": "string",
+        "enum": [
+          "series",
+          "annotations",
+          "alertStates"
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceControlSourceRef": {
         "description": "Source information for controls (e.g. variables or links)",
@@ -2737,14 +2714,13 @@
         "properties": {
           "group": {
             "description": "The plugin type-id",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceVariableKind": {
         "description": "Datasource variable kind",
@@ -2755,18 +2731,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceVariableSpec": {
         "description": "Datasource variable specification",
@@ -2790,22 +2761,16 @@
           },
           "allowCustomValue": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
           },
           "description": {
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableHide"
           },
           "includeAll": {
             "type": "boolean",
@@ -2829,15 +2794,14 @@
             }
           },
           "origin": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardControlSourceRef"
           },
           "pluginId": {
             "type": "string",
             "default": ""
           },
           "refresh": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableRefresh"
           },
           "regex": {
             "type": "string",
@@ -2847,7 +2811,8 @@
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDynamicConfigValue": {
         "type": "object",
@@ -2860,9 +2825,22 @@
             "default": ""
           },
           "value": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {}
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardElement": {
+        "description": "Supported dashboard elements\n|* more element types in the future",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPanelKind"
+          },
+          {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardLibraryPanelKind"
+          }
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardElementReference": {
         "type": "object",
@@ -2872,14 +2850,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "name": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFetchOptions": {
         "type": "object",
@@ -2901,11 +2878,10 @@
             }
           },
           "method": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardHttpRequestMethod"
           },
           "queryParams": {
-            "description": "These are 2D arrays of strings, each representing a key-value pair We are defining them this way because we can't generate a go struct that that would have exactly two strings in each sub-array",
+            "description": "These are 2D arrays of strings, each representing a key-value pair\nWe are defining them this way because we can't generate a go struct that\nthat would have exactly two strings in each sub-array",
             "type": "array",
             "items": {
               "type": "array",
@@ -2915,10 +2891,10 @@
             }
           },
           "url": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldColor": {
         "description": "Map a field to a color.",
@@ -2928,8 +2904,7 @@
         ],
         "properties": {
           "assignment": {
-            "description": "How a categorical palette assigns its colors. Defaults to the palette's own assignment.",
-            "type": "string"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldColorAssignment"
           },
           "fixedColor": {
             "description": "The fixed color value for fixed or shades color modes.",
@@ -2940,22 +2915,69 @@
             "type": "string"
           },
           "mode": {
-            "description": "The main color scheme mode.",
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldColorModeId"
           },
           "reverse": {
             "description": "Reverse the order of the colors in a by value color scheme.",
             "type": "boolean"
           },
           "seriesBy": {
-            "description": "Some visualizations need to know how to assign a series color from by value color schemes.",
-            "type": "string"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldColorSeriesByMode"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldColorAssignment": {
+        "description": "How a categorical palette picks a color: by the position of the series (seriesIndex),\nby hashing the series name (seriesName), or by hashing each value (value).",
+        "type": "string",
+        "enum": [
+          "seriesIndex",
+          "seriesName",
+          "value"
+        ]
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldColorModeId": {
+        "description": "Color mode for a field. You can specify a single color, or select a continuous (gradient) color schemes, based on a value.\nContinuous color interpolates a color using the percentage of a value relative to min and max.\nAccepted values are:\n`thresholds`: From thresholds. Informs Grafana to take the color from the matching threshold\n`palette-classic`: Classic palette. Grafana will assign color by looking up a color in a palette by series index. Useful for Graphs and pie charts and other categorical data visualizations\n`palette-classic-by-name`: Classic palette (by name). Grafana will assign color by looking up a color in a palette by series name. Useful for Graphs and pie charts and other categorical data visualizations\n`palette-colorblind`: Color blind safe palette. A discrete palette whose colors are distinguishable under common forms of color vision deficiency. Useful for categorical and multi-series data visualizations\n`palette-categorical-next`: Experimental categorical palette. Useful for categorical and multi-series data visualizations\n`palette-categorical-next-2`: Experimental categorical palette. Useful for categorical and multi-series data visualizations\n`palette-categorical-next-3`: Experimental categorical palette. Useful for categorical and multi-series data visualizations\n`continuous-viridis`: Continuous Viridis palette mode\n`continuous-magma`: Continuous Magma palette mode\n`continuous-plasma`: Continuous Plasma palette mode\n`continuous-inferno`: Continuous Inferno palette mode\n`continuous-cividis`: Continuous Cividis palette mode\n`continuous-GrYlRd`: Continuous Green-Yellow-Red palette mode\n`continuous-RdYlGr`: Continuous Red-Yellow-Green palette mode\n`continuous-BlYlRd`: Continuous Blue-Yellow-Red palette mode\n`continuous-YlRd`: Continuous Yellow-Red palette mode\n`continuous-BlPu`: Continuous Blue-Purple palette mode\n`continuous-YlBl`: Continuous Yellow-Blue palette mode\n`continuous-blues`: Continuous Blue palette mode\n`continuous-reds`: Continuous Red palette mode\n`continuous-greens`: Continuous Green palette mode\n`continuous-purples`: Continuous Purple palette mode\n`shades`: Shades of a single color. Specify a single color, useful in an override rule.\n`fixed`: Fixed color mode. Specify a single color, useful in an override rule.\n`gradient`: Gradient color mode. Interpolate between two colors based on value order; the start color is taken from fixedColor and the end color from gradientColorTo.",
+        "type": "string",
+        "enum": [
+          "thresholds",
+          "palette-classic",
+          "palette-classic-by-name",
+          "palette-colorblind",
+          "palette-categorical-next",
+          "palette-categorical-next-2",
+          "palette-categorical-next-3",
+          "continuous-viridis",
+          "continuous-magma",
+          "continuous-plasma",
+          "continuous-inferno",
+          "continuous-cividis",
+          "continuous-GrYlRd",
+          "continuous-RdYlGr",
+          "continuous-BlYlRd",
+          "continuous-YlRd",
+          "continuous-BlPu",
+          "continuous-YlBl",
+          "continuous-blues",
+          "continuous-reds",
+          "continuous-greens",
+          "continuous-purples",
+          "fixed",
+          "shades",
+          "gradient"
+        ]
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldColorSeriesByMode": {
+        "description": "Defines how to assign a series color from \"by value\" color schemes. For example for an aggregated data points like a timeseries, the color can be assigned by the min, max or last value.",
+        "type": "string",
+        "enum": [
+          "min",
+          "max",
+          "last"
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldConfig": {
-        "description": "The data model used in Grafana, namely the data frame, is a columnar-oriented table structure that unifies both time series and table query results. Each column within this structure is called a field. A field can represent a single time series or table column. Field options allow you to change how the data is displayed in your visualizations.",
+        "description": "The data model used in Grafana, namely the data frame, is a columnar-oriented table structure that unifies both time series and table query results.\nEach column within this structure is called a field. A field can represent a single time series or table column.\nField options allow you to change how the data is displayed in your visualizations.",
         "type": "object",
         "properties": {
           "actions": {
@@ -2966,24 +2988,16 @@
             }
           },
           "color": {
-            "description": "Panel color configuration",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldColor"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldColor"
           },
           "custom": {
-            "description": "custom is specified by the FieldConfig field in panel plugin schemas.",
+            "description": "custom is specified by the FieldConfig field\nin panel plugin schemas.",
             "type": "object",
-            "additionalProperties": {
-              "type": "object"
-            }
+            "additionalProperties": true
           },
           "decimals": {
-            "description": "Specify the number of decimals Grafana includes in the rendered value. If you leave this field blank, Grafana automatically truncates the number of decimals based on the value. For example 1.1234 will display as 1.12 and 100.456 will display as 100. To display all decimals, set the unit to `String`.",
-            "type": "number",
-            "format": "double"
+            "description": "Specify the number of decimals Grafana includes in the rendered value.\nIf you leave this field blank, Grafana automatically truncates the number of decimals based on the value.\nFor example 1.1234 will display as 1.12 and 100.456 will display as 100.\nTo display all decimals, set the unit to `String`.",
+            "type": "number"
           },
           "description": {
             "description": "Human readable field metadata",
@@ -2994,7 +3008,7 @@
             "type": "string"
           },
           "displayNameFromDS": {
-            "description": "This can be used by data sources that return and explicit naming structure for values and labels When this property is configured, this value is used rather than the default naming strategy.",
+            "description": "This can be used by data sources that return and explicit naming structure for values and labels\nWhen this property is configured, this value is used rather than the default naming strategy.",
             "type": "string"
           },
           "fieldMinMax": {
@@ -3009,52 +3023,45 @@
             "description": "The behavior when clicking on a result",
             "type": "array",
             "items": {
-              "type": "object"
+              "type": "object",
+              "additionalProperties": {}
             }
           },
           "mappings": {
             "description": "Convert input values into a display string",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMapOrRangeMapOrRegexMapOrSpecialValueMap"
+              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMapping"
             }
           },
           "max": {
             "description": "The maximum value used in percentage threshold calculations. Leave blank for auto calculation based on all series and fields.",
-            "type": "number",
-            "format": "double"
+            "type": "number"
           },
           "min": {
             "description": "The minimum value used in percentage threshold calculations. Leave blank for auto calculation based on all series and fields.",
-            "type": "number",
-            "format": "double"
+            "type": "number"
           },
           "noValue": {
             "description": "Alternative to empty string",
             "type": "string"
           },
           "nullValueMode": {
-            "description": "How null values should be handled when calculating field stats \"null\" - Include null values, \"connected\" - Ignore nulls, \"null as zero\" - Treat nulls as zero",
-            "type": "string"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardNullValueMode"
           },
           "path": {
-            "description": "An explicit path to the field in the datasource.  When the frame meta includes a path, This will default to `${frame.meta.path}/${field.name}\n\nWhen defined, this value can be used as an identifier within the datasource scope, and may be used to update the results",
+            "description": "An explicit path to the field in the datasource.  When the frame meta includes a path,\nThis will default to `${frame.meta.path}/${field.name}\n\nWhen defined, this value can be used as an identifier within the datasource scope, and\nmay be used to update the results",
             "type": "string"
           },
           "thresholds": {
-            "description": "Map numeric values to states",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardThresholdsConfig"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardThresholdsConfig"
           },
           "unit": {
-            "description": "Unit a field should use. The unit you select is applied to all fields except time. You can use the units ID available in Grafana or a custom unit. Available units in Grafana: https://github.com/grafana/grafana/blob/main/packages/grafana-data/src/valueFormats/categories.ts As custom unit, you can use the following formats: `suffix:\u003csuffix\u003e` for custom unit that should go after value. `prefix:\u003cprefix\u003e` for custom unit that should go before value. `time:\u003cformat\u003e` For custom date time formats type for example `time:YYYY-MM-DD`. `si:\u003cbase scale\u003e\u003cunit characters\u003e` for custom SI units. For example: `si: mF`. This one is a bit more advanced as you can specify both a unit and the source data scale. So if your source data is represented as milli (thousands of) something prefix the unit with that SI scale character. `count:\u003cunit\u003e` for a custom count unit. `currency:\u003cunit\u003e` for custom a currency unit.",
+            "description": "Unit a field should use. The unit you select is applied to all fields except time.\nYou can use the units ID available in Grafana or a custom unit.\nAvailable units in Grafana: https://github.com/grafana/grafana/blob/main/packages/grafana-data/src/valueFormats/categories.ts\nAs custom unit, you can use the following formats:\n`suffix:\u003csuffix\u003e` for custom unit that should go after value.\n`prefix:\u003cprefix\u003e` for custom unit that should go before value.\n`time:\u003cformat\u003e` For custom date time formats type for example `time:YYYY-MM-DD`.\n`si:\u003cbase scale\u003e\u003cunit characters\u003e` for custom SI units. For example: `si: mF`. This one is a bit more advanced as you can specify both a unit and the source data scale. So if your source data is represented as milli (thousands of) something prefix the unit with that SI scale character.\n`count:\u003cunit\u003e` for a custom count unit.\n`currency:\u003cunit\u003e` for custom a currency unit.",
             "type": "string"
           },
           "varMappings": {
-            "description": "Maps field-config property ids (e.g. `min`, `unit` or `custom.lineWidth`) to a dashboard-variable expression resolved at render time. The property's own value is the fallback when the expression doesn't resolve to a valid value for that property.",
+            "description": "Maps field-config property ids (e.g. `min`, `unit` or `custom.lineWidth`) to a dashboard-variable\nexpression resolved at render time. The property's own value is the fallback when the expression\ndoesn't resolve to a valid value for that property.",
             "type": "object",
             "additionalProperties": {
               "type": "string"
@@ -3064,10 +3071,11 @@
             "description": "True if data source can write a value to the path. Auth/authz are supported separately",
             "type": "boolean"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldConfigSource": {
-        "description": "The data model used in Grafana, namely the data frame, is a columnar-oriented table structure that unifies both time series and table query results. Each column within this structure is called a field. A field can represent a single time series or table column. Field options allow you to change how the data is displayed in your visualizations.",
+        "description": "The data model used in Grafana, namely the data frame, is a columnar-oriented table structure that unifies both time series and table query results.\nEach column within this structure is called a field. A field can represent a single time series or table column.\nField options allow you to change how the data is displayed in your visualizations.",
         "type": "object",
         "required": [
           "defaults",
@@ -3075,22 +3083,41 @@
         ],
         "properties": {
           "defaults": {
-            "description": "Defaults are the options applied to all fields.",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldConfig"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldConfig"
           },
           "overrides": {
             "description": "Overrides are the options applied to specific fields overriding the defaults.",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2FieldConfigSourceOverrides"
+              "type": "object",
+              "required": [
+                "matcher",
+                "properties"
+              ],
+              "properties": {
+                "__systemRef": {
+                  "description": "Describes config override rules created when interacting with Grafana.",
+                  "type": "string"
+                },
+                "matcher": {
+                  "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardMatcherConfig"
+                },
+                "properties": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDynamicConfigValue"
+                  }
+                }
+              },
+              "additionalProperties": false
             }
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFilterOrigin": {
+        "description": "Determine the origin of the adhoc variable filter",
+        "type": "string"
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutItemKind": {
         "type": "object",
@@ -3100,18 +3127,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutItemSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutItemSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutItemSpec": {
         "type": "object",
@@ -3124,38 +3146,25 @@
         ],
         "properties": {
           "element": {
-            "description": "reference to a PanelKind from dashboard.spec.elements Expressed as JSON Schema reference",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardElementReference"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardElementReference"
           },
           "height": {
-            "type": "integer",
-            "format": "int64",
-            "default": 0
+            "type": "integer"
           },
           "repeat": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRepeatOptions"
           },
           "width": {
-            "type": "integer",
-            "format": "int64",
-            "default": 0
+            "type": "integer"
           },
           "x": {
-            "type": "integer",
-            "format": "int64",
-            "default": 0
+            "type": "integer"
           },
           "y": {
-            "type": "integer",
-            "format": "int64",
-            "default": 0
+            "type": "integer"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutKind": {
         "type": "object",
@@ -3165,52 +3174,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutSpec"
           }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind": {
-        "type": "object",
-        "properties": {
-          "AutoGridLayoutKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutKind"
-          },
-          "GridLayoutKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutKind"
-          },
-          "RowsLayoutKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutKind"
-          },
-          "TabsLayoutKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutKind"
-          }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind": {
-        "type": "object",
-        "properties": {
-          "AutoGridLayoutKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutKind"
-          },
-          "GridLayoutKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutKind"
-          },
-          "RowsLayoutKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutKind"
-          },
-          "TabsLayoutKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutKind"
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutSpec": {
         "type": "object",
@@ -3224,7 +3194,8 @@
               "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutItemKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGroupByVariableKind": {
         "description": "Group variable kind",
@@ -3236,15 +3207,19 @@
         ],
         "properties": {
           "datasource": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2GroupByVariableKindDatasource"
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           },
           "group": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "labels": {
             "type": "object",
@@ -3253,14 +3228,10 @@
             }
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGroupByVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGroupByVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGroupByVariableSpec": {
         "description": "GroupBy variable specification",
@@ -3275,12 +3246,7 @@
         ],
         "properties": {
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
           },
           "defaultValue": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
@@ -3289,8 +3255,7 @@
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableHide"
           },
           "label": {
             "type": "string"
@@ -3310,13 +3275,24 @@
             }
           },
           "origin": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardControlSourceRef"
           },
           "skipUrlSync": {
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardHttpRequestMethod": {
+        "type": "string",
+        "enum": [
+          "GET",
+          "PUT",
+          "POST",
+          "DELETE",
+          "PATCH"
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardInfinityOptions": {
         "type": "object",
@@ -3330,8 +3306,7 @@
             "type": "string"
           },
           "datasourceUid": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "headers": {
             "type": "array",
@@ -3343,11 +3318,10 @@
             }
           },
           "method": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardHttpRequestMethod"
           },
           "queryParams": {
-            "description": "These are 2D arrays of strings, each representing a key-value pair We are defining them this way because we can't generate a go struct that that would have exactly two strings in each sub-array",
+            "description": "These are 2D arrays of strings, each representing a key-value pair\nWe are defining them this way because we can't generate a go struct that\nthat would have exactly two strings in each sub-array",
             "type": "array",
             "items": {
               "type": "array",
@@ -3357,10 +3331,10 @@
             }
           },
           "url": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardIntervalVariableKind": {
         "description": "Interval variable kind",
@@ -3371,18 +3345,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardIntervalVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardIntervalVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardIntervalVariableSpec": {
         "description": "Interval variable specification",
@@ -3406,7 +3375,6 @@
           },
           "auto_count": {
             "type": "integer",
-            "format": "int64",
             "default": 0
           },
           "auto_min": {
@@ -3414,19 +3382,13 @@
             "default": ""
           },
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
           },
           "description": {
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableHide"
           },
           "label": {
             "type": "string"
@@ -3442,21 +3404,21 @@
             }
           },
           "origin": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardControlSourceRef"
           },
           "query": {
             "type": "string",
             "default": ""
           },
           "refresh": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "skipUrlSync": {
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardLibraryPanelKind": {
         "type": "object",
@@ -3466,18 +3428,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardLibraryPanelKindSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardLibraryPanelKindSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardLibraryPanelKindSpec": {
         "type": "object",
@@ -3489,27 +3446,20 @@
         "properties": {
           "id": {
             "description": "Panel ID for the library panel in the dashboard",
-            "type": "number",
-            "format": "double",
-            "default": 0
+            "type": "number"
           },
           "libraryPanel": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardLibraryPanelRef"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardLibraryPanelRef"
           },
           "title": {
             "description": "Title for the library panel in the dashboard",
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardLibraryPanelRef": {
-        "description": "A library panel is a reusable panel that you can use in any dashboard. When you make a change to a library panel, that change propagates to all instances of where the panel is used. Library panels streamline reuse of panels across multiple dashboards.",
+        "description": "A library panel is a reusable panel that you can use in any dashboard.\nWhen you make a change to a library panel, that change propagates to all instances of where the panel is used.\nLibrary panels streamline reuse of panels across multiple dashboards.",
         "type": "object",
         "required": [
           "name",
@@ -3518,15 +3468,14 @@
         "properties": {
           "name": {
             "description": "Library panel name",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "uid": {
             "description": "Library panel uid",
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardList": {
         "type": "object",
@@ -3542,7 +3491,12 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.Dashboard"
+              "default": {},
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.Dashboard"
+                }
+              ]
             }
           },
           "kind": {
@@ -3566,8 +3520,18 @@
           }
         ]
       },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardMappingType": {
+        "description": "Supported value mapping types\n`value`: Maps text values to a color or different display text and color. For example, you can configure a value mapping so that all instances of the value 10 appear as Perfection! rather than the number.\n`range`: Maps numerical ranges to a display text and color. For example, if a value is within a certain range, you can configure a range value mapping to display Low or High rather than the number.\n`regex`: Maps regular expressions to replacement text and a color. For example, if a value is www.example.com, you can configure a regex value mapping so that Grafana displays www and truncates the domain.\n`special`: Maps special values like Null, NaN (not a number), and boolean values like true and false to a display text and color. See SpecialValueMatch to see the list of special values. For example, you can configure a special value mapping so that null values appear as N/A.",
+        "type": "string",
+        "enum": [
+          "value",
+          "range",
+          "regex",
+          "special"
+        ]
+      },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardMatcherConfig": {
-        "description": "Matcher is a predicate configuration. Based on the config a set of field(s) or values is filtered in order to apply override / transformation. It comes with in id ( to resolve implementation from registry) and a configuration that’s specific to a particular matcher type.",
+        "description": "Matcher is a predicate configuration. Based on the config a set of field(s) or values is filtered in order to apply override / transformation.\nIt comes with in id ( to resolve implementation from registry) and a configuration that’s specific to a particular matcher type.",
         "type": "object",
         "required": [
           "id"
@@ -3580,13 +3544,23 @@
           },
           "options": {
             "description": "The matcher options. This is specific to the matcher implementation.",
-            "type": "object"
+            "type": "object",
+            "additionalProperties": {}
           },
           "scope": {
-            "description": "If set, limits this matcher to fields of that type. If not set, \"series\" mode is used.",
-            "type": "string"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardMatcherScope"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardMatcherScope": {
+        "type": "string",
+        "enum": [
+          "series",
+          "nested",
+          "annotation",
+          "exemplar"
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardMetricFindValue": {
         "description": "Define the MetricFindValue type",
@@ -3602,13 +3576,29 @@
             "type": "string"
           },
           "text": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "value": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardStringOrFloat64"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardNullValueMode": {
+        "description": "How null values should be handled",
+        "type": "string",
+        "enum": [
+          "null",
+          "connected",
+          "null as zero"
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPanelKind": {
         "type": "object",
@@ -3618,30 +3608,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPanelSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPanelSpec"
           }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPanelKindOrLibraryPanelKind": {
-        "description": "Supported dashboard elements |* more element types in the future",
-        "type": "object",
-        "properties": {
-          "LibraryPanelKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardLibraryPanelKind"
-          },
-          "PanelKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPanelKind"
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPanelQueryKind": {
         "type": "object",
@@ -3651,18 +3624,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPanelQuerySpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPanelQuerySpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPanelQuerySpec": {
         "type": "object",
@@ -3673,30 +3641,20 @@
         ],
         "properties": {
           "conditionalRendering": {
-            "description": "When set, the query only runs while the group evaluates to visible",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryConditionalRenderingGroupKind"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryConditionalRenderingGroupKind"
           },
           "hidden": {
-            "type": "boolean",
-            "default": false
+            "type": "boolean"
           },
           "query": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDataQueryKind"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDataQueryKind"
           },
           "refId": {
             "type": "string",
-            "default": ""
+            "default": "A"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPanelSpec": {
         "type": "object",
@@ -3709,21 +3667,14 @@
         ],
         "properties": {
           "data": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryGroupKind"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryGroupKind"
           },
           "description": {
             "description": "Shown in a info icon tooltip next to panel title",
             "type": "string"
           },
           "id": {
-            "type": "number",
-            "format": "double",
-            "default": 0
+            "type": "number"
           },
           "links": {
             "type": "array",
@@ -3736,21 +3687,16 @@
             "type": "string"
           },
           "title": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "transparent": {
             "type": "boolean"
           },
           "vizConfig": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVizConfigKind"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVizConfigKind"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPreferences": {
         "description": "Dashboard specific preferences (applied per dashboard = all users using the dashboard)",
@@ -3758,13 +3704,17 @@
         "properties": {
           "layout": {
             "description": "default layout template to be used when new containers are created",
-            "allOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutKindOrGridLayoutKind"
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutKind"
               }
             ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPrompt": {
         "description": "A prompt viewers can run on a dashboard, row, or tab, offered by plugins in its controls.",
@@ -3782,14 +3732,14 @@
           },
           "text": {
             "description": "The prompt that is run. Viewers see it on the dashboard unless it has a title.",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "title": {
             "description": "A short title viewers see on the dashboard instead of the prompt. Unset to show the prompt.",
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPromptSource": {
         "description": "A panel that a prompt is answered from.",
@@ -3799,18 +3749,13 @@
         ],
         "properties": {
           "element": {
-            "description": "The panel, by its name in dashboard.spec.elements.",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardElementReference"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardElementReference"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryConditionalRenderingGroupKind": {
-        "description": "Conditional rendering group of a panel query. Same as ConditionalRenderingGroupKind without the data item, which cannot be evaluated for a query since it would depend on the data that the query produces.",
+        "description": "Conditional rendering group of a panel query. Same as ConditionalRenderingGroupKind without the data item, which\ncannot be evaluated for a query since it would depend on the data that the query produces.",
         "type": "object",
         "required": [
           "kind",
@@ -3818,18 +3763,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryConditionalRenderingGroupSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryConditionalRenderingGroupSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryConditionalRenderingGroupSpec": {
         "type": "object",
@@ -3841,19 +3781,33 @@
         "properties": {
           "condition": {
             "type": "string",
-            "default": ""
+            "enum": [
+              "and",
+              "or"
+            ]
           },
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableKind"
+                },
+                {
+                  "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingTimeRangeSizeKind"
+                }
+              ]
             }
           },
           "visibility": {
             "type": "string",
-            "default": ""
+            "enum": [
+              "show",
+              "hide"
+            ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryGroupKind": {
         "type": "object",
@@ -3863,18 +3817,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryGroupSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryGroupSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryGroupSpec": {
         "type": "object",
@@ -3891,12 +3840,7 @@
             }
           },
           "queryOptions": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryOptionsSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryOptionsSpec"
           },
           "transformations": {
             "type": "array",
@@ -3904,7 +3848,8 @@
               "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTransformationKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryOptionsSpec": {
         "type": "object",
@@ -3919,12 +3864,10 @@
             "type": "string"
           },
           "maxDataPoints": {
-            "type": "integer",
-            "format": "int64"
+            "type": "integer"
           },
           "queryCachingTTL": {
-            "type": "integer",
-            "format": "int64"
+            "type": "integer"
           },
           "timeCompare": {
             "type": "string"
@@ -3938,7 +3881,8 @@
           "timeTo": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryVariableKind": {
         "description": "Query variable kind",
@@ -3949,50 +3893,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryVariableSpec"
           }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind": {
-        "type": "object",
-        "properties": {
-          "AdhocVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAdhocVariableKind"
-          },
-          "ConstantVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConstantVariableKind"
-          },
-          "CustomVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardCustomVariableKind"
-          },
-          "DatasourceVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceVariableKind"
-          },
-          "GroupByVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGroupByVariableKind"
-          },
-          "IntervalVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardIntervalVariableKind"
-          },
-          "QueryVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryVariableKind"
-          },
-          "SwitchVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSwitchVariableKind"
-          },
-          "TextVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTextVariableKind"
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryVariableSpec": {
         "description": "Query variable specification",
@@ -4017,15 +3924,10 @@
           },
           "allowCustomValue": {
             "type": "boolean",
-            "default": false
+            "default": true
           },
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
           },
           "definition": {
             "type": "string"
@@ -4034,8 +3936,7 @@
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableHide"
           },
           "includeAll": {
             "type": "boolean",
@@ -4059,37 +3960,30 @@
             }
           },
           "origin": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardControlSourceRef"
           },
           "placeholder": {
             "type": "string"
           },
           "query": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDataQueryKind"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDataQueryKind"
           },
           "refresh": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableRefresh"
           },
           "regex": {
             "type": "string",
             "default": ""
           },
           "regexApplyTo": {
-            "type": "string"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableRegexApplyTo"
           },
           "skipUrlSync": {
             "type": "boolean",
             "default": false
           },
           "sort": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableSort"
           },
           "staticOptions": {
             "type": "array",
@@ -4098,12 +3992,18 @@
             }
           },
           "staticOptionsOrder": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "before",
+              "after",
+              "sorted"
+            ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRangeMap": {
-        "description": "Maps numerical ranges to a display text and color. For example, if a value is within a certain range, you can configure a range value mapping to display Low or High rather than the number.",
+        "description": "Maps numerical ranges to a display text and color.\nFor example, if a value is within a certain range, you can configure a range value mapping to display Low or High rather than the number.",
         "type": "object",
         "required": [
           "type",
@@ -4112,21 +4012,42 @@
         "properties": {
           "options": {
             "description": "Range to match against and the result to apply when the value is within the range",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2RangeMapOptions"
+            "type": "object",
+            "required": [
+              "from",
+              "to",
+              "result"
+            ],
+            "properties": {
+              "from": {
+                "description": "Min value of the range. It can be null which means -Infinity",
+                "type": "number",
+                "nullable": true
+              },
+              "result": {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMappingResult"
+              },
+              "to": {
+                "description": "Max value of the range. It can be null which means +Infinity",
+                "type": "number",
+                "nullable": true
               }
-            ]
+            },
+            "additionalProperties": false
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "default": "range",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardMappingType"
+              }
+            ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRegexMap": {
-        "description": "Maps regular expressions to replacement text and a color. For example, if a value is www.example.com, you can configure a regex value mapping so that Grafana displays www and truncates the domain.",
+        "description": "Maps regular expressions to replacement text and a color.\nFor example, if a value is www.example.com, you can configure a regex value mapping so that Grafana displays www and truncates the domain.",
         "type": "object",
         "required": [
           "type",
@@ -4135,18 +4056,36 @@
         "properties": {
           "options": {
             "description": "Regular expression to match against and the result to apply when the value matches the regex",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2RegexMapOptions"
+            "type": "object",
+            "required": [
+              "pattern",
+              "result"
+            ],
+            "properties": {
+              "pattern": {
+                "description": "Regular expression to match against",
+                "type": "string"
+              },
+              "result": {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMappingResult"
               }
-            ]
+            },
+            "additionalProperties": false
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "default": "regex",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardMappingType"
+              }
+            ]
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRepeatMode": {
+        "description": "other repeat modes will be added in the future: label, frame",
+        "type": "string"
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRepeatOptions": {
         "type": "object",
@@ -4156,21 +4095,23 @@
         ],
         "properties": {
           "direction": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "h",
+              "v"
+            ]
           },
           "maxPerRow": {
-            "type": "integer",
-            "format": "int64"
+            "type": "integer"
           },
           "mode": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRepeatMode"
           },
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowRepeatOptions": {
         "type": "object",
@@ -4180,14 +4121,13 @@
         ],
         "properties": {
           "mode": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRepeatMode"
           },
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutKind": {
         "type": "object",
@@ -4197,18 +4137,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutRowKind": {
         "type": "object",
@@ -4218,18 +4153,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutRowSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutRowSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutRowSpec": {
         "type": "object",
@@ -4256,7 +4186,20 @@
             "type": "boolean"
           },
           "layout": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutKind"
+              }
+            ]
           },
           "prompts": {
             "description": "Prompts viewers can run on the panels in this row, offered by plugins in the row's controls.",
@@ -4274,10 +4217,11 @@
           "variables": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind"
+              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutSpec": {
         "type": "object",
@@ -4291,7 +4235,8 @@
               "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutRowKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSpec": {
         "type": "object",
@@ -4315,9 +4260,7 @@
             }
           },
           "cursorSync": {
-            "description": "Configuration of dashboard cursor sync behavior. \"Off\" for no shared crosshair or tooltip (default). \"Crosshair\" for shared crosshair. \"Tooltip\" for shared crosshair AND shared tooltip.",
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDashboardCursorSync"
           },
           "description": {
             "description": "Description of dashboard.",
@@ -4325,16 +4268,30 @@
           },
           "editable": {
             "description": "Whether a dashboard is editable or not.",
-            "type": "boolean"
+            "type": "boolean",
+            "default": true
           },
           "elements": {
             "type": "object",
             "additionalProperties": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardPanelKindOrLibraryPanelKind"
+              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardElement"
             }
           },
           "layout": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutKind"
+              }
+            ]
           },
           "links": {
             "description": "Links with references to other dashboards or external websites.",
@@ -4344,7 +4301,7 @@
             }
           },
           "liveNow": {
-            "description": "When set to true, the dashboard will redraw panels at an interval matching the pixel width. This will keep data \"moving left\" regardless of the query refresh rate. This setting helps avoid dashboards presenting stale live data.",
+            "description": "When set to true, the dashboard will redraw panels at an interval matching the pixel width.\nThis will keep data \"moving left\" regardless of the query refresh rate. This setting helps\navoid dashboards presenting stale live data.",
             "type": "boolean"
           },
           "preferences": {
@@ -4363,9 +4320,8 @@
             }
           },
           "revision": {
-            "description": "Plugins only. The version of the dashboard installed together with the plugin. This is used to determine if the dashboard should be updated when the plugin is updated.",
-            "type": "integer",
-            "format": "int32"
+            "description": "Plugins only. The version of the dashboard installed together with the plugin.\nThis is used to determine if the dashboard should be updated when the plugin is updated.",
+            "type": "integer"
           },
           "tags": {
             "description": "Tags associated with dashboard.",
@@ -4375,29 +4331,24 @@
             }
           },
           "timeSettings": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTimeSettingsSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTimeSettingsSpec"
           },
           "title": {
             "description": "Title of dashboard.",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "variables": {
             "description": "Configured template variables.",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind"
+              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSpecialValueMap": {
-        "description": "Maps special values like Null, NaN (not a number), and boolean values like true and false to a display text and color. See SpecialValueMatch to see the list of special values. For example, you can configure a special value mapping so that null values appear as N/A.",
+        "description": "Maps special values like Null, NaN (not a number), and boolean values like true and false to a display text and color.\nSee SpecialValueMatch to see the list of special values.\nFor example, you can configure a special value mapping so that null values appear as N/A.",
         "type": "object",
         "required": [
           "type",
@@ -4405,57 +4356,52 @@
         ],
         "properties": {
           "options": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2SpecialValueMapOptions"
+            "type": "object",
+            "required": [
+              "match",
+              "result"
+            ],
+            "properties": {
+              "match": {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSpecialValueMatch"
+              },
+              "result": {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMappingResult"
               }
-            ]
+            },
+            "additionalProperties": false
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "default": "special",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardMappingType"
+              }
+            ]
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSpecialValueMatch": {
+        "description": "Special value types supported by the `SpecialValueMap`",
+        "type": "string",
+        "enum": [
+          "true",
+          "false",
+          "null",
+          "nan",
+          "null+nan",
+          "empty"
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardStatus": {
         "type": "object",
         "properties": {
           "conversion": {
-            "description": "Optional conversion status.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConversionStatus"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConversionStatus"
           }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardStringOrArrayOfString": {
-        "type": "object",
-        "properties": {
-          "ArrayOfString": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "String": {
-            "type": "string"
-          }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardStringOrFloat64": {
-        "type": "object",
-        "properties": {
-          "Float64": {
-            "type": "number",
-            "format": "double"
-          },
-          "String": {
-            "type": "string"
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSwitchVariableKind": {
         "type": "object",
@@ -4465,18 +4411,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSwitchVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSwitchVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSwitchVariableSpec": {
         "type": "object",
@@ -4491,22 +4432,21 @@
         "properties": {
           "current": {
             "type": "string",
-            "default": ""
+            "default": "false"
           },
           "description": {
             "type": "string"
           },
           "disabledValue": {
             "type": "string",
-            "default": ""
+            "default": "false"
           },
           "enabledValue": {
             "type": "string",
-            "default": ""
+            "default": "true"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableHide"
           },
           "label": {
             "type": "string"
@@ -4516,13 +4456,14 @@
             "default": ""
           },
           "origin": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardControlSourceRef"
           },
           "skipUrlSync": {
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabRepeatOptions": {
         "type": "object",
@@ -4532,14 +4473,13 @@
         ],
         "properties": {
           "mode": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRepeatMode"
           },
           "value": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutKind": {
         "type": "object",
@@ -4549,18 +4489,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutSpec": {
         "type": "object",
@@ -4574,7 +4509,8 @@
               "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutTabKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutTabKind": {
         "type": "object",
@@ -4584,18 +4520,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutTabSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutTabSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutTabSpec": {
         "type": "object",
@@ -4613,7 +4544,20 @@
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingGroupKind"
           },
           "layout": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRowsLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAutoGridLayoutKind"
+              },
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTabsLayoutKind"
+              }
+            ]
           },
           "prompts": {
             "description": "Prompts viewers can run on the panels in this tab, offered by plugins in the tab's controls.",
@@ -4631,10 +4575,11 @@
           "variables": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind"
+              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableKind"
             }
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTextVariableKind": {
         "description": "Text variable kind",
@@ -4645,18 +4590,13 @@
         ],
         "properties": {
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTextVariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTextVariableSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTextVariableSpec": {
         "description": "Text variable specification",
@@ -4670,19 +4610,13 @@
         ],
         "properties": {
           "current": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption"
           },
           "description": {
             "type": "string"
           },
           "hide": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableHide"
           },
           "label": {
             "type": "string"
@@ -4692,7 +4626,7 @@
             "default": ""
           },
           "origin": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceControlSourceRef"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardControlSourceRef"
           },
           "query": {
             "type": "string",
@@ -4702,7 +4636,8 @@
             "type": "boolean",
             "default": false
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardThreshold": {
         "type": "object",
@@ -4712,19 +4647,19 @@
         ],
         "properties": {
           "color": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "value": {
             "description": "Value null means -Infinity",
             "type": "number",
-            "format": "double"
+            "nullable": true
           },
           "valueExpr": {
             "description": "Optional dashboard-variable expression (e.g. `$myVar`) resolved at render time; `value` is the numeric fallback when the expression cannot be resolved to a single finite number.",
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardThresholdsConfig": {
         "type": "object",
@@ -4734,8 +4669,7 @@
         ],
         "properties": {
           "mode": {
-            "type": "string",
-            "default": ""
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardThresholdsMode"
           },
           "steps": {
             "type": "array",
@@ -4743,7 +4677,15 @@
               "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardThreshold"
             }
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardThresholdsMode": {
+        "type": "string",
+        "enum": [
+          "absolute",
+          "percentage"
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTimeRangeOption": {
         "type": "object",
@@ -4755,20 +4697,21 @@
         "properties": {
           "display": {
             "type": "string",
-            "default": ""
+            "default": "Last 6 hours"
           },
           "from": {
             "type": "string",
-            "default": ""
+            "default": "now-6h"
           },
           "to": {
             "type": "string",
-            "default": ""
+            "default": "now"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTimeSettingsSpec": {
-        "description": "Time configuration It defines the default time config for the time picker, the refresh picker for the specific dashboard.",
+        "description": "Time configuration\nIt defines the default time config for the time picker, the refresh picker for the specific dashboard.",
         "type": "object",
         "required": [
           "from",
@@ -4780,13 +4723,25 @@
         ],
         "properties": {
           "autoRefresh": {
-            "description": "Refresh rate of dashboard. Represented via interval string, e.g. \"5s\", \"1m\", \"1h\", \"1d\". v1: refresh",
+            "description": "Refresh rate of dashboard. Represented via interval string, e.g. \"5s\", \"1m\", \"1h\", \"1d\".\nv1: refresh",
             "type": "string",
             "default": ""
           },
           "autoRefreshIntervals": {
-            "description": "Interval options available in the refresh picker dropdown. v1: timepicker.refresh_intervals",
+            "description": "Interval options available in the refresh picker dropdown.\nv1: timepicker.refresh_intervals",
             "type": "array",
+            "default": [
+              "5s",
+              "10s",
+              "30s",
+              "1m",
+              "5m",
+              "15m",
+              "30m",
+              "1h",
+              "2h",
+              "1d"
+            ],
             "items": {
               "type": "string"
             }
@@ -4794,25 +4749,24 @@
           "fiscalYearStartMonth": {
             "description": "The month that the fiscal year starts on. 0 = January, 11 = December",
             "type": "integer",
-            "format": "int64",
             "default": 0
           },
           "from": {
-            "description": "Start time range for dashboard. Accepted values are relative time strings like \"now-6h\" or absolute time strings like \"2020-07-10T08:00:00.000Z\".",
+            "description": "Start time range for dashboard.\nAccepted values are relative time strings like \"now-6h\" or absolute time strings like \"2020-07-10T08:00:00.000Z\".",
             "type": "string",
-            "default": ""
+            "default": "now-6h"
           },
           "hideTimepicker": {
-            "description": "Whether timepicker is visible or not. v1: timepicker.hidden",
+            "description": "Whether timepicker is visible or not.\nv1: timepicker.hidden",
             "type": "boolean",
             "default": false
           },
           "nowDelay": {
-            "description": "Override the now time by entering a time delay. Use this option to accommodate known delays in data aggregation to avoid null values. v1: timepicker.nowDelay",
+            "description": "Override the now time by entering a time delay. Use this option to accommodate known delays in data aggregation to avoid null values.\nv1: timepicker.nowDelay",
             "type": "string"
           },
           "quickRanges": {
-            "description": "Selectable options available in the time picker dropdown. Has no effect on provisioned dashboard. v1: timepicker.quick_ranges , not exposed in the UI",
+            "description": "Selectable options available in the time picker dropdown. Has no effect on provisioned dashboard.\nv1: timepicker.quick_ranges , not exposed in the UI",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTimeRangeOption"
@@ -4820,18 +4774,25 @@
           },
           "timezone": {
             "description": "Timezone of dashboard. Accepted values are IANA TZDB zone ID or \"browser\" or \"utc\".",
-            "type": "string"
+            "type": "string",
+            "default": "browser"
           },
           "to": {
-            "description": "End time range for dashboard. Accepted values are relative time strings like \"now-6h\" or absolute time strings like \"2020-07-10T08:00:00.000Z\".",
+            "description": "End time range for dashboard.\nAccepted values are relative time strings like \"now-6h\" or absolute time strings like \"2020-07-10T08:00:00.000Z\".",
             "type": "string",
-            "default": ""
+            "default": "now"
           },
           "weekStart": {
             "description": "Day when the week starts. Expressed by the name of the day in lowercase, e.g. \"monday\".",
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "saturday",
+              "monday",
+              "sunday"
+            ]
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTransformationKind": {
         "type": "object",
@@ -4843,25 +4804,19 @@
         "properties": {
           "group": {
             "description": "The group is the transformation ID",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTransformationSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTransformationSpec"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTransformationSpec": {
-        "description": "Transformations allow to manipulate data returned by a query before the system applies a visualization. Using transformations you can: rename fields, join time series data, perform mathematical operations across queries, use the output of one transformation as the input to another transformation, etc.",
+        "description": "Transformations allow to manipulate data returned by a query before the system applies a visualization.\nUsing transformations you can: rename fields, join time series data, perform mathematical operations across queries,\nuse the output of one transformation as the input to another transformation, etc.",
         "type": "object",
         "required": [
           "options"
@@ -4872,163 +4827,25 @@
             "type": "boolean"
           },
           "filter": {
-            "description": "Optional frame matcher. When missing it will be applied to all results",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardMatcherConfig"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardMatcherConfig"
           },
           "options": {
-            "description": "Options to be passed to the transformer Valid options depend on the transformer id",
-            "type": "object"
+            "description": "Options to be passed to the transformer\nValid options depend on the transformer id",
+            "type": "object",
+            "additionalProperties": {}
           },
           "refId": {
             "description": "Unique identifier of the instance of the transformer",
             "type": "string"
           },
           "topic": {
-            "description": "Where to pull DataFrames from as input to transformation",
-            "type": "string"
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDataTopic"
           }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2ActionStyle": {
-        "type": "object",
-        "properties": {
-          "backgroundColor": {
-            "type": "string"
-          }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2AdhocVariableKindDatasource": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2DataQueryKindDatasource": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2FieldConfigSourceOverrides": {
-        "type": "object",
-        "required": [
-          "matcher",
-          "properties"
-        ],
-        "properties": {
-          "__systemRef": {
-            "description": "Describes config override rules created when interacting with Grafana.",
-            "type": "string"
-          },
-          "matcher": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardMatcherConfig"
-              }
-            ]
-          },
-          "properties": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDynamicConfigValue"
-            }
-          }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2GroupByVariableKindDatasource": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2RangeMapOptions": {
-        "type": "object",
-        "required": [
-          "from",
-          "to",
-          "result"
-        ],
-        "properties": {
-          "from": {
-            "description": "Min value of the range. It can be null which means -Infinity",
-            "type": "number",
-            "format": "double"
-          },
-          "result": {
-            "description": "Config to apply when the value is within the range",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMappingResult"
-              }
-            ]
-          },
-          "to": {
-            "description": "Max value of the range. It can be null which means +Infinity",
-            "type": "number",
-            "format": "double"
-          }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2RegexMapOptions": {
-        "type": "object",
-        "required": [
-          "pattern",
-          "result"
-        ],
-        "properties": {
-          "pattern": {
-            "description": "Regular expression to match against",
-            "type": "string",
-            "default": ""
-          },
-          "result": {
-            "description": "Config to apply when the value matches the regex",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMappingResult"
-              }
-            ]
-          }
-        }
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardV2SpecialValueMapOptions": {
-        "type": "object",
-        "required": [
-          "match",
-          "result"
-        ],
-        "properties": {
-          "match": {
-            "description": "Special value to match against",
-            "type": "string",
-            "default": ""
-          },
-          "result": {
-            "description": "Config to apply when the value matches the special value",
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMappingResult"
-              }
-            ]
-          }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMap": {
-        "description": "Maps text values to a color or different display text and color. For example, you can configure a value mapping so that all instances of the value 10 appear as Perfection! rather than the number.",
+        "description": "Maps text values to a color or different display text and color.\nFor example, you can configure a value mapping so that all instances of the value 10 appear as Perfection! rather than the number.",
         "type": "object",
         "required": [
           "type",
@@ -5043,27 +4860,31 @@
             }
           },
           "type": {
-            "type": "string",
-            "default": ""
+            "default": "value",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardMappingType"
+              }
+            ]
           }
-        }
+        },
+        "additionalProperties": false
       },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMapOrRangeMapOrRegexMapOrSpecialValueMap": {
-        "type": "object",
-        "properties": {
-          "RangeMap": {
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMapping": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMap"
+          },
+          {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRangeMap"
           },
-          "RegexMap": {
+          {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardRegexMap"
           },
-          "SpecialValueMap": {
+          {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSpecialValueMap"
-          },
-          "ValueMap": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMap"
           }
-        }
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardValueMappingResult": {
         "description": "Result used as replacement with text and color when the value matches",
@@ -5079,14 +4900,55 @@
           },
           "index": {
             "description": "Position in the mapping array. Only used internally.",
-            "type": "integer",
-            "format": "int32"
+            "type": "integer"
           },
           "text": {
             "description": "Text to display when the value matches",
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableHide": {
+        "description": "Determine if the variable shows on dashboard\nAccepted values are `dontHide` (show label and value), `hideLabel` (show value only), `hideVariable` (show nothing), `inControlsMenu` (show in a drop-down menu).",
+        "type": "string",
+        "enum": [
+          "dontHide",
+          "hideLabel",
+          "hideVariable",
+          "inControlsMenu"
+        ]
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableKind": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTextVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConstantVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardIntervalVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardCustomVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGroupByVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAdhocVariableKind"
+          },
+          {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSwitchVariableKind"
+          }
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableOption": {
         "description": "Variable option specification",
@@ -5109,21 +4971,66 @@
           },
           "text": {
             "description": "Text to be displayed for the option",
-            "allOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardStringOrArrayOfString"
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             ]
           },
           "value": {
             "description": "Value of the option",
-            "allOf": [
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardStringOrArrayOfString"
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             ]
           }
-        }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableRefresh": {
+        "description": "Options to config when to refresh a variable\n`never`: Never refresh the variable\n`onDashboardLoad`: Queries the data source every time the dashboard loads.\n`onTimeRangeChanged`: Queries the data source when the dashboard time range changes.",
+        "type": "string",
+        "enum": [
+          "never",
+          "onDashboardLoad",
+          "onTimeRangeChanged"
+        ]
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableRegexApplyTo": {
+        "description": "Determine whether regex applies to variable value or display text\nAccepted values are `value` (apply to value used in queries) or `text` (apply to display text shown to users)",
+        "type": "string",
+        "enum": [
+          "value",
+          "text"
+        ]
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVariableSort": {
+        "description": "Sort variable options\nAccepted values are:\n`disabled`: No sorting\n`alphabeticalAsc`: Alphabetical ASC\n`alphabeticalDesc`: Alphabetical DESC\n`numericalAsc`: Numerical ASC\n`numericalDesc`: Numerical DESC\n`alphabeticalCaseInsensitiveAsc`: Alphabetical Case Insensitive ASC\n`alphabeticalCaseInsensitiveDesc`: Alphabetical Case Insensitive DESC\n`naturalAsc`: Natural ASC\n`naturalDesc`: Natural DESC\nVariableSort enum with default value",
+        "type": "string",
+        "enum": [
+          "disabled",
+          "alphabeticalAsc",
+          "alphabeticalDesc",
+          "numericalAsc",
+          "numericalDesc",
+          "alphabeticalCaseInsensitiveAsc",
+          "alphabeticalCaseInsensitiveDesc",
+          "naturalAsc",
+          "naturalDesc"
+        ]
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVizConfigKind": {
         "type": "object",
@@ -5136,26 +5043,19 @@
         "properties": {
           "group": {
             "description": "The group is the plugin ID",
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "kind": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           },
           "spec": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVizConfigSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVizConfigSpec"
           },
           "version": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardVizConfigSpec": {
         "description": "--- Kinds ---",
@@ -5166,20 +5066,14 @@
         ],
         "properties": {
           "fieldConfig": {
-            "default": {},
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldConfigSource"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardFieldConfigSource"
           },
           "options": {
             "type": "object",
-            "additionalProperties": {
-              "type": "object"
-            }
+            "additionalProperties": true
           }
-        }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardWithAccessInfo": {
         "description": "This is like the legacy DTO where access and metadata are all returned in a single call",
@@ -5244,6 +5138,8 @@
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.Variable": {
         "type": "object",
         "required": [
+          "kind",
+          "apiVersion",
           "metadata",
           "spec"
         ],
@@ -5265,12 +5161,7 @@
             ]
           },
           "spec": {
-            "description": "Spec is the spec of the Variable",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.VariableSpec"
-              }
-            ]
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.VariableSpec"
           }
         },
         "x-kubernetes-group-version-kind": [
@@ -5295,7 +5186,12 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.Variable"
+              "default": {},
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.Variable"
+                }
+              ]
             }
           },
           "kind": {
@@ -5321,35 +5217,7 @@
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.VariableSpec": {
         "type": "object",
-        "properties": {
-          "AdhocVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardAdhocVariableKind"
-          },
-          "ConstantVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConstantVariableKind"
-          },
-          "CustomVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardCustomVariableKind"
-          },
-          "DatasourceVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardDatasourceVariableKind"
-          },
-          "GroupByVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardGroupByVariableKind"
-          },
-          "IntervalVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardIntervalVariableKind"
-          },
-          "QueryVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryVariableKind"
-          },
-          "SwitchVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardSwitchVariableKind"
-          },
-          "TextVariableKind": {
-            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardTextVariableKind"
-          }
-        }
+        "additionalProperties": {}
       },
       "com.github.grafana.grafana.pkg.apimachinery.apis.common.v0alpha1.Unstructured": {
         "type": "object",

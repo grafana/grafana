@@ -1566,7 +1566,7 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 				continue
 			}
 			for _, kind := range version.Kinds {
-				pkgPrefix := fmt.Sprintf("github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/%s", version.Name)
+				pkgPrefix := fmt.Sprintf("com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.%s", version.Name)
 				oapi, err := kind.Schema.AsKubeOpenAPI(schema.GroupVersionKind{
 					Group:   md.Group,
 					Version: version.Name,
@@ -1586,9 +1586,9 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 		// For some reason this issue occurs with both the kubernetes-generated openAPI sourced from go, _and_ the OpenAPI from the AppManifest
 		// TODO: @IfSentient this should really be addressed in the app-sdk's generation, or work out what about this particular CUE value is broken
 		for _, defKey := range []string{
-			"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2alpha1.DashboardAnnotationQuerySpec",
-			"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1.DashboardAnnotationQuerySpec",
-			"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2.DashboardAnnotationQuerySpec",
+			dashv2alpha1.DashboardAnnotationQuerySpec{}.OpenAPIModelName(),
+			dashv2beta1.DashboardAnnotationQuerySpec{}.OpenAPIModelName(),
+			dashv2.DashboardAnnotationQuerySpec{}.OpenAPIModelName(),
 		} {
 			if def, ok := defs[defKey]; ok {
 				if legacyOptions, ok := def.Schema.Properties["legacyOptions"]; ok {
