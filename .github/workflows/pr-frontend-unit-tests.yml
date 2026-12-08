@@ -242,7 +242,7 @@ jobs:
     needs:
       - detect-changes
     if: needs.detect-changes.outputs.changed == 'true'
-    runs-on: ubuntu-x64-large
+    runs-on: ubuntu-x64
     name: "Decoupled plugin tests"
     permissions:
       contents: read
@@ -260,7 +260,7 @@ jobs:
     needs:
       - detect-changes
     if: needs.detect-changes.outputs.changed == 'true'
-    runs-on: ubuntu-x64-large
+    runs-on: ubuntu-x64
     name: "Rspack plugin tests"
     permissions:
       contents: read
@@ -279,7 +279,7 @@ jobs:
     needs:
       - detect-changes
     if: needs.detect-changes.outputs.changed == 'true'
-    runs-on: ubuntu-x64-large
+    runs-on: ubuntu-x64
     name: "Packages unit tests"
     permissions:
       contents: read
