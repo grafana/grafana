@@ -82,7 +82,9 @@ type trackedRule struct {
 
 type targetSeriesCache struct {
 	*cache
-	highWater int // Largest population since allocation or compaction.
+	// The number of series the cache is sized for, like writtenSized in the scheduler.
+	// It grows with the cache and resets when the cache is rebuilt.
+	seriesSized int
 }
 
 func newTrackedRule() *trackedRule {
@@ -347,7 +349,7 @@ func (m *RecordingSeriesManager) warm(ctx context.Context, orgID int64, rules ma
 			loaded++
 		}
 		for _, c := range tr.caches {
-			c.highWater = c.ruleStateCount(key.OrgID, key.UID)
+			c.seriesSized = c.ruleStateCount(key.OrgID, key.UID)
 		}
 		tr.mtx.Unlock()
 	}
@@ -411,17 +413,17 @@ func (tr *trackedRule) compactCache(key models.AlertRuleKey, target SeriesTarget
 	switch {
 	case size == 0:
 		delete(tr.caches, target)
-	case size > c.highWater:
-		c.highWater = size
-	case size*2 < c.highWater:
-		// Deleting entries does not shrink a Go map. Compare to the high-water mark to catch gradual drops.
+	case size > c.seriesSized:
+		c.seriesSized = size
+	case size*2 < c.seriesSized:
+		// Deleting entries does not shrink a Go map. Compare to its sizing count so small drops add up.
 		states := make(map[data.Fingerprint]*State, size)
 		for _, s := range c.getStatesForRuleUID(key.OrgID, key.UID) {
 			states[s.CacheID] = s
 		}
 		c.cache = newCache()
 		c.setRuleStates(key, ruleStates{states: states})
-		c.highWater = size
+		c.seriesSized = size
 	}
 }
 

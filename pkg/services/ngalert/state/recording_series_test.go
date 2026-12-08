@@ -292,7 +292,7 @@ func TestRecordingSeriesManager_Compaction(t *testing.T) {
 		compacted := cacheOf(m)
 		require.NotSame(t, before, compacted)
 		m.Track(rule, seriesTarget1, seriesTick2.Add(2*time.Minute), seriesLabels(1, 2))
-		require.Same(t, compacted, cacheOf(m), "the watermark resets after compaction")
+		require.Same(t, compacted, cacheOf(m), "the sizing count starts over after compaction")
 		require.EqualValues(t, 2, budget.Used())
 	})
 }
