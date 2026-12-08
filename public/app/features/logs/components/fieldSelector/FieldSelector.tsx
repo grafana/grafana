@@ -86,23 +86,25 @@ export const FieldSelector = ({
     return suggestedFields.filter((_, index) => idxs.includes(index));
   }, [searchValue, suggestedFields]);
 
+  if (newLogFieldsComponent) {
+    return (
+      <LogFields activeFields={activeFields} allFieldsCount={fields.length} collapse={collapse} />
+    );
+  }
+
   return (
     <section className={styles.sidebar}>
       <FieldSearch collapse={collapse} onChange={onSearchInputChange} value={searchValue} />
-      {newLogFieldsComponent ? (
-        <LogFields />
-      ) : (
-        <FieldList
-          activeFields={activeFields}
-          clear={clear}
-          fields={filteredFields}
-          logLevelActive={logLevelActive}
-          reorder={reorder}
-          suggestedFields={filteredSuggestedFields}
-          toggle={toggle}
-          toggleLevel={toggleLevel}
-        />
-      )}
+      <FieldList
+        activeFields={activeFields}
+        clear={clear}
+        fields={filteredFields}
+        logLevelActive={logLevelActive}
+        reorder={reorder}
+        suggestedFields={filteredSuggestedFields}
+        toggle={toggle}
+        toggleLevel={toggleLevel}
+      />
     </section>
   );
 };

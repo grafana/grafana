@@ -12883,6 +12883,13 @@
         "expand-stacktrace": "Expand stack trace"
       }
     },
+    "log-fields": {
+      "clear-search": "Clear",
+      "collapse": "Collapse sidebar",
+      "search-placeholder": "Search field names and values",
+      "view-all": "All",
+      "view-displayed": "Displayed"
+    },
     "log-labels": {
       "collapse": "Collapse labels",
       "expand": "Expand labels"
