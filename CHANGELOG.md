@@ -2,6 +2,10 @@
 
 # 13.4.0 (2026-12-08)
 
+### Security
+
+- Security: Fix CVE-2026-88965
+
 ### Features and enhancements
 
 - **Alerting:** Ignore Threshold expression evaluators in rule fingerprint [#136385](https://github.com/grafana/grafana/pull/136385), [@yuri-tceretian](https://github.com/yuri-tceretian)
