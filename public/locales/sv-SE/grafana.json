@@ -957,6 +957,9 @@
       },
       "delivered-to": "Levereras till",
       "delivery-duration": "Senaste leveransen tog <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Du har inga kontaktpunkter ännu"
       },
@@ -4751,6 +4754,13 @@
       "palette-classic-stacked": "Klassisk staplad palett",
       "viridis-hue": "Viridis-färgton"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Horisontellt stapeldiagram",
       "hz-stacked": "Horisontellt stapeldiagram – staplat",
@@ -4817,6 +4827,13 @@
       "gradient-vertical_desc": "Vertikalt, tonad fyllning, inget ofyllt spår",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horisontellt, LCD-stil, grön-gul-röd skala"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Stapelmätare",
@@ -10240,6 +10257,10 @@
       "standard": "Standard",
       "standard_desc": "Bågmätare, tröskelfärg, med minidiagram"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Mätare",
       "circular": "Cirkulär mätare"
@@ -11064,10 +11085,13 @@
         "label": "Linjär tröskel",
         "warning": {
           "nan": "Linjär tröskel måste vara ett tal",
-          "zero": "Linjär tröskel kan inte vara noll"
+          "positive": ""
         }
       },
       "log-base": "Loggbas"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15879,6 +15903,7 @@
       "webhook-last-event": "Senaste händelsen:",
       "webhook-url": "Visa webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Välj en lagringsplats för resursen i versionshanteringen och synkronisera den därifrån, eller lämna fältet tomt om du vill behålla den i Grafana. Detta kan inte ändras efter att resursen har skapats.",
       "label": "Lagringsplats",
@@ -17423,11 +17448,17 @@
         "label-none": "Inget"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Färgläge"
     },
     "name-graph-mode": "Diagramläge",
+    "name-layout": "",
     "name-show-percent-change": "Visa procentuell förändring",
+    "name-size": "",
     "name-text-alignment": "Text justering",
     "name-text-mode": "Textläge",
     "name-wide-layout": "Bred layout",
@@ -17461,6 +17492,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat",
@@ -17723,6 +17759,13 @@
     "placeholder-frozen-columns": "inget",
     "placeholder-max-height": "",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",

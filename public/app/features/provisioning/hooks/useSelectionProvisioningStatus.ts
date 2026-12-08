@@ -7,9 +7,9 @@ import {
   getSelectedSearchRows,
 } from 'app/features/browse-dashboards/utils/dashboards';
 import { useIsProvisionedInstance } from 'app/features/provisioning/hooks/useIsProvisionedInstance';
-import { isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
+import { type ManagedResourceItem, isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
 import { type QueryResponse } from 'app/features/search/service/types';
-import { extractManagerKind } from 'app/features/search/service/utils';
+import { extractManagerFields } from 'app/features/search/service/utils';
 import { useSearchStateManager } from 'app/features/search/state/SearchStateManager';
 import { useSelector } from 'app/types/store';
 
@@ -18,7 +18,8 @@ import { type BrowseDashboardsState, type DashboardTreeSelection } from '../../b
 
 type SelectedItems = Omit<DashboardTreeSelection, 'panel' | '$all'>;
 type SearchRows = QueryResponse['view'];
-type Answers = Record<SelectedItemRef['kind'], Map<string, boolean>>;
+/** Who manages each item, by kind and UID. */
+type Answers = Record<SelectedItemRef['kind'], Map<string, ManagedResourceItem>>;
 
 /** What the search rows say about the selected items, with the selection and rows it was read from. */
 interface RowAnswers {
@@ -45,7 +46,7 @@ function readRowAnswers(
 
   if (searchRows) {
     for (const { kind, uid, managedBy } of getSelectedSearchRows(searchRows, selectedItems)) {
-      current[kind].set(uid, isItemManagedByRepository({ managedBy: extractManagerKind(managedBy) }));
+      current[kind].set(uid, extractManagerFields(managedBy));
     }
   }
 
@@ -61,22 +62,54 @@ function readRowAnswers(
   return { selectedItems, searchRows, current, earlier };
 }
 
-/** Whether the browse tree shows the item as provisioned. Undefined when the tree does not hold it. */
-function isProvisionedInTree(
+/** Who manages the item according to the browse tree. Undefined when the tree does not hold it. */
+function getTreeManager(
   { rootItems, childrenByParentUID }: BrowseDashboardsState,
   kind: SelectedItemRef['kind'],
   uid: string
-): boolean | undefined {
+): ManagedResourceItem | undefined {
   const items = rootItems?.items ?? [];
   const item = findItem(items, childrenByParentUID, kind, uid);
   if (!item) {
     return undefined;
   }
 
-  // Check parent folder first for dashboards
+  // An item that names its repository answers for itself: its folder must not send it to another one
+  if (isItemManagedByRepository(item) && item.managerId) {
+    return item;
+  }
+
+  // A dashboard that names none is provisioned with its folder
   const parent =
     kind === 'dashboard' && item.parentUID ? findItem(items, childrenByParentUID, 'folder', item.parentUID) : undefined;
-  return isItemManagedByRepository(parent) || isItemManagedByRepository(item);
+  return isItemManagedByRepository(parent) ? parent : item;
+}
+
+// One lookup for the status and the repository, so that the two cannot disagree about an item
+function getManager(
+  rowAnswers: RowAnswers,
+  browseState: BrowseDashboardsState,
+  { kind, uid }: SelectedItemRef
+): ManagedResourceItem | undefined {
+  return (
+    rowAnswers.current[kind].get(uid) ?? getTreeManager(browseState, kind, uid) ?? rowAnswers.earlier[kind].get(uid)
+  );
+}
+
+/** The one repository that manages every selected item. Undefined when one names none, or when two differ. */
+function getSharedRepositoryName(rowAnswers: RowAnswers, browseState: BrowseDashboardsState): string | undefined {
+  let shared: string | undefined;
+
+  for (const item of getSelectedItemRefs(rowAnswers.selectedItems)) {
+    const manager = getManager(rowAnswers, browseState, item);
+    const name = isItemManagedByRepository(manager) ? manager?.managerId : undefined;
+    if (!name || (shared && name !== shared)) {
+      return undefined;
+    }
+    shared = name;
+  }
+
+  return shared;
 }
 
 // Each selected item is read from data that is already loaded, and nothing is requested: the
@@ -97,7 +130,7 @@ export function useSelectionProvisioningStatus(selectedItems: SelectedItems, isP
     setRowAnswers(rowAnswers);
   }
 
-  return useMemo(() => {
+  const status = useMemo(() => {
     // Early returns for simple cases
     if (isProvisionedInstance || isParentProvisioned) {
       return { hasProvisioned: true, hasNonProvisioned: false };
@@ -110,13 +143,9 @@ export function useSelectionProvisioningStatus(selectedItems: SelectedItems, isP
     let hasProvisioned = false;
     let hasNonProvisioned = false;
 
-    for (const { kind, uid } of getSelectedItemRefs(rowAnswers.selectedItems)) {
+    for (const item of getSelectedItemRefs(rowAnswers.selectedItems)) {
       // An item that nothing knows counts as not provisioned
-      const isProvisioned =
-        rowAnswers.current[kind].get(uid) ??
-        isProvisionedInTree(browseState, kind, uid) ??
-        rowAnswers.earlier[kind].get(uid) ??
-        false;
+      const isProvisioned = isItemManagedByRepository(getManager(rowAnswers, browseState, item));
 
       if (isProvisioned) {
         hasProvisioned = true;
@@ -132,4 +161,9 @@ export function useSelectionProvisioningStatus(selectedItems: SelectedItems, isP
 
     return { hasProvisioned, hasNonProvisioned };
   }, [isProvisionedInstance, isParentProvisioned, provisioningEnabled, rowAnswers, browseState]);
+
+  // Read as a bulk action starts, not on every render: it looks every selected item up
+  const getRepositoryName = () => getSharedRepositoryName(rowAnswers, browseState);
+
+  return { ...status, getRepositoryName };
 }

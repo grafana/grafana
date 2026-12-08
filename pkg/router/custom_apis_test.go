@@ -257,12 +257,12 @@ func TestWithCustomAPIs(t *testing.T) {
 	}
 	middleware := PluginDependencies{Features: featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware)}
 
-	loader, err := withCustomAPIs(t.Context(), cfg(""), middleware, nil, base)
+	loader, err := WithCustomAPIs(t.Context(), cfg(""), middleware, nil, base)
 	require.NoError(t, err)
 	_, ok := loader.(customAPIsSource)
 	require.False(t, ok, "off by default")
 
-	loader, err = withCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true"), middleware, nil, base)
+	loader, err = WithCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true"), middleware, nil, base)
 	require.NoError(t, err)
 	source, ok := loader.(customAPIsSource)
 	require.True(t, ok)
@@ -273,14 +273,14 @@ func TestWithCustomAPIs(t *testing.T) {
 	require.Equal(t, "custom.grafana.app", backends[0].Group().Name)
 	require.Equal(t, sourceCustomAPIs, backends[0].Source())
 
-	loader, err = withCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true"), PluginDependencies{Features: featuremgmt.WithFeatures()}, nil, base)
+	loader, err = WithCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true"), PluginDependencies{Features: featuremgmt.WithFeatures()}, nil, base)
 	require.NoError(t, err)
 	_, ok = loader.(customAPIsSource)
 	require.False(t, ok, "Grafana serves them only in middleware mode")
 
 	standalone := cfg("[router]\ncustom_apis_enabled = true")
 	standalone.Target = []string{"router"}
-	loader, err = withCustomAPIs(t.Context(), standalone, PluginDependencies{Features: featuremgmt.WithFeatures()}, nil, base)
+	loader, err = WithCustomAPIs(t.Context(), standalone, PluginDependencies{Features: featuremgmt.WithFeatures()}, nil, base)
 	require.NoError(t, err)
 	_, ok = loader.(customAPIsSource)
 	require.True(t, ok, "the standalone router serves them")
@@ -289,7 +289,7 @@ func TestWithCustomAPIs(t *testing.T) {
 	require.Len(t, backends, 1)
 	require.Equal(t, "custom.grafana.app", backends[0].Group().Name)
 
-	_, err = withCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true\ncustom_apis_ttl = -1s"), middleware, nil, base)
+	_, err = WithCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true\ncustom_apis_ttl = -1s"), middleware, nil, base)
 	require.ErrorContains(t, err, "custom_apis_ttl")
 }
 
@@ -298,12 +298,11 @@ func TestCustomAPIsPreserveLoaderLifecycle(t *testing.T) {
 		cfg, err := setting.NewCfgFromBytes([]byte("[router]\ncustom_apis_enabled = true"))
 		require.NoError(t, err)
 		features := featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware)
-		remote, err := newCloudLoader(nil, nil, nil)
-		require.NoError(t, err)
+		remote := newSourcesLoader(SourcesLoaderOptions{})
 		base := newOverlayLoader(noRoutesLoader{}, remote)
-		loader, err := withCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, nil, base)
+		loader, err := WithCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, nil, base)
 		require.NoError(t, err)
-		router, err := ProvideGrafanaRouter(cfg)
+		router, err := ProvideGrafanaRouter(cfg, nil)
 		require.NoError(t, err)
 		svc, err := ProvideService(cfg, features, loader, prometheus.NewRegistry(), router)
 		require.NoError(t, err)
@@ -433,4 +432,47 @@ func TestAuthorizeCustomAPI(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestStoredCustomAPIsReadsHaveADeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := newTestStoredCustomAPIs(t, func(ctx context.Context, _ string) ([]customv0alpha1.CustomAPI, []customv0alpha1.CustomKind, error) {
+			<-ctx.Done() // storage that never answers
+			return nil, nil, context.Cause(ctx)
+		})
+		result := make(chan error)
+		go func() {
+			_, err := c.Backends(t.Context(), "stacks-1")
+			result <- err
+		}()
+		synctest.Wait()
+		time.Sleep(customAPIReadTimeout)
+		require.ErrorIs(t, <-result, context.DeadlineExceeded)
+
+		// The namespace can be read again once storage answers.
+		c.read = func(context.Context, string) (manifests.Definitions, error) { return manifests.Definitions{}, nil }
+		_, err := c.Backends(t.Context(), "stacks-1")
+		require.NoError(t, err)
+	})
+}
+
+func TestStoredCustomAPIsColdReadStopsWaitingForItsCaller(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		c := newTestStoredCustomAPIs(t, func(context.Context, string) ([]customv0alpha1.CustomAPI, []customv0alpha1.CustomKind, error) {
+			<-release
+			return nil, nil, nil
+		})
+		ctx, cancel := context.WithCancel(t.Context())
+		result := make(chan error)
+		go func() {
+			_, err := c.Backends(ctx, "stacks-1")
+			result <- err
+		}()
+		synctest.Wait()
+		cancel()
+		require.ErrorIs(t, <-result, context.Canceled, "a caller that leaves does not wait for the read")
+		close(release)
+		synctest.Wait()
+	})
 }

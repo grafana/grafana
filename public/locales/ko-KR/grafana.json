@@ -952,6 +952,9 @@
       },
       "delivered-to": "수신처",
       "delivery-duration": "마지막 전송에 걸린 시간: <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "아직 연락처가 없습니다."
       },
@@ -4706,6 +4709,13 @@
       "palette-classic-stacked": "클래식 팔레트 스택형",
       "viridis-hue": "비리디스 색조"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "가로 막대 차트",
       "hz-stacked": "가로 막대 차트 - 누적",
@@ -4772,6 +4782,13 @@
       "gradient-vertical_desc": "세로, 그라디언트 채우기, 채워지지 않은 트랙 없음",
       "retro-lcd": "레트로 LCD",
       "retro-lcd_desc": "가로, LCD 스타일, 녹색-노란색-빨간색 스케일"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "막대 게이지",
@@ -10158,6 +10175,10 @@
       "standard": "표준",
       "standard_desc": "아크 게이지, 임계값 색상, 스파크라인 포함"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "게이지",
       "circular": "원형 게이지"
@@ -10970,10 +10991,13 @@
         "label": "선형 임계값",
         "warning": {
           "nan": "선형 임계값은 숫자여야 합니다",
-          "zero": "선형 임계값은 0이 될 수 없습니다"
+          "positive": ""
         }
       },
       "log-base": "로그 베이스"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15733,6 +15757,7 @@
       "webhook-last-event": "마지막 이벤트:",
       "webhook-url": "웹훅 보기"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "이 리소스를 버전 관리에 저장하고 해당 리포지토리에서 동기화하려면 리포지토리를 선택하고, Grafana에 유지하려면 비워 두세요. 리소스가 생성된 후에는 변경할 수 없습니다.",
       "label": "리포지토리",
@@ -17266,11 +17291,17 @@
         "label-none": "없음"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "색상 모드"
     },
     "name-graph-mode": "그래프 모드",
+    "name-layout": "",
     "name-show-percent-change": "비율 변화 표시",
+    "name-size": "",
     "name-text-alignment": "문자 정렬",
     "name-text-mode": "텍스트 모드",
     "name-wide-layout": "와이드 레이아웃",
@@ -17304,6 +17335,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "통계",
@@ -17565,6 +17601,13 @@
     "placeholder-frozen-columns": "없음",
     "placeholder-max-height": "",
     "placeholder-page-size": "자동",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "바닥",

@@ -957,6 +957,9 @@
       },
       "delivered-to": "Livré à",
       "delivery-duration": "La dernière livraison a pris <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Vous n'avez pas encore de points de contact"
       },
@@ -4751,6 +4754,13 @@
       "palette-classic-stacked": "Palette classique empilée",
       "viridis-hue": "Teinte Viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Graphique à barres horizontales",
       "hz-stacked": "Graphique à barres horizontales – empilé",
@@ -4817,6 +4827,13 @@
       "gradient-vertical_desc": "Verticale, remplissage en dégradé, pas de piste non remplie",
       "retro-lcd": "LCD rétro",
       "retro-lcd_desc": "Horizontal, style LCD, échelle vert-jaune-rouge"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Jauge à barres",
@@ -10240,6 +10257,10 @@
       "standard": "Standard",
       "standard_desc": "Jauge en arc, couleur du seuil, avec graphique sparkline"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Jauge",
       "circular": "Jauge circulaire"
@@ -11064,10 +11085,13 @@
         "label": "Seuil linéaire",
         "warning": {
           "nan": "Le seuil linéaire doit être un nombre",
-          "zero": "Le seuil linéaire ne peut pas être égal à zéro"
+          "positive": ""
         }
       },
       "log-base": "Base du journal"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15879,6 +15903,7 @@
       "webhook-last-event": "Dernier événement :",
       "webhook-url": "Voir le webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Choisissez un référentiel pour stocker cette ressource dans le contrôle de version et la synchroniser depuis cet emplacement, ou laissez vide pour la conserver dans Grafana. Ce choix ne pourra plus être modifié après la création de la ressource.",
       "label": "Référentiel",
@@ -17423,11 +17448,17 @@
         "label-none": "Aucun"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Mode couleur"
     },
     "name-graph-mode": "Mode graphique",
+    "name-layout": "",
     "name-show-percent-change": "Afficher la variation en pourcentage",
+    "name-size": "",
     "name-text-alignment": "Alignement du texte",
     "name-text-mode": "Mode texte",
     "name-wide-layout": "Disposition large",
@@ -17461,6 +17492,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat",
@@ -17723,6 +17759,13 @@
     "placeholder-frozen-columns": "aucun",
     "placeholder-max-height": "",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",

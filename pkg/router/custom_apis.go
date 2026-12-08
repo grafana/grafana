@@ -100,7 +100,7 @@ func newStoredCustomAPIs(deps PluginDependencies, ttl time.Duration) (*storedCus
 	// The groups have no plugin settings for the legacy app-access check.
 	// The router has authenticated the caller, and the kind authorizer and
 	// storage decide the rest.
-	deps.AccessControl = pluginManifestAccessControl{}
+	deps.AccessControl = nonPluginAccessControl{}
 	c := &storedCustomAPIs{deps: deps, ttl: ttl, now: time.Now, cache: cache}
 	c.read = c.readStoredDefinitions
 	return c, nil
@@ -143,13 +143,20 @@ func (c *storedCustomAPIs) Backends(ctx context.Context, namespace string) ([]Ba
 		c.refreshCached(ctx, namespace, cached)
 		return cached.backends, nil
 	}
-	v, err, _ := c.reads.Do(namespace, func() (any, error) {
+	// The read is shared and outlives this request, so the caller stops
+	// waiting on its own context instead.
+	read := c.reads.DoChan(namespace, func() (any, error) {
 		return c.refresh(context.WithoutCancel(ctx), namespace)
 	})
-	if err != nil {
-		return nil, err
+	select {
+	case res := <-read:
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		return res.Val.(*storedNamespace).backends, nil
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
 	}
-	return v.(*storedNamespace).backends, nil
 }
 
 // refreshCached starts at most one background waiter per cached snapshot. Failed
@@ -176,9 +183,16 @@ func (c *storedCustomAPIs) refreshCached(ctx context.Context, namespace string, 
 	}()
 }
 
+// customAPIReadTimeout bounds one read of a namespace's definitions. The
+// read is detached from its request, so without a bound a hung storage call
+// would keep the namespace's refresh (and every caller waiting on it) stuck.
+const customAPIReadTimeout = 30 * time.Second
+
 // refresh reads namespace's definitions and caches its groups.
 func (c *storedCustomAPIs) refresh(ctx context.Context, namespace string) (*storedNamespace, error) {
-	defs, err := c.read(ctx, namespace)
+	readCtx, cancel := context.WithTimeout(ctx, customAPIReadTimeout)
+	defs, err := c.read(readCtx, namespace)
+	cancel()
 	if err != nil {
 		return nil, err
 	}
@@ -529,7 +543,7 @@ func (l *customAPIsLoader) sourceStatuses() []sourceStatus {
 	return nil
 }
 
-func (l *customAPIsLoader) counters() []loaderCounter {
+func (l *customAPIsLoader) counters() []LoaderCounter {
 	if s, ok := l.RoutesLoader.(loaderStatus); ok {
 		return s.counters()
 	}
@@ -543,7 +557,7 @@ func (l *customAPIsLoader) shadowedGroups() []shadowedGroup {
 	return nil
 }
 
-func (l *customAPIsLoader) durations() []loaderDuration {
+func (l *customAPIsLoader) durations() []LoaderDuration {
 	if s, ok := l.RoutesLoader.(loaderDurations); ok {
 		return s.durations()
 	}
@@ -565,13 +579,13 @@ type customAPIsSource interface {
 
 func (l *customAPIsLoader) CustomAPIs() CustomAPIs { return l.apis }
 
-// withCustomAPIs wraps loader to serve custom.grafana.app and the runtime
+// WithCustomAPIs wraps loader to serve custom.grafana.app and the runtime
 // groups when [router] custom_apis_enabled is set: by the standalone router,
 // or by the router in Grafana's middleware mode. Grafana declares the
 // definitions' roles either way, since the standalone router authorizes the
 // definitions through the AuthZ service, which reads the stack's roles from
 // Grafana's database. roles is nil in the standalone router.
-func withCustomAPIs(ctx context.Context, cfg *setting.Cfg, deps PluginDependencies, roles ac.Service, loader RoutesLoader) (RoutesLoader, error) {
+func WithCustomAPIs(ctx context.Context, cfg *setting.Cfg, deps PluginDependencies, roles ac.Service, loader RoutesLoader) (RoutesLoader, error) {
 	section := cfg.SectionWithEnvOverrides(routerSection)
 	if !section.Key(customAPIsEnabledKey).MustBool(false) {
 		return loader, nil

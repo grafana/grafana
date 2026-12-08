@@ -967,6 +967,9 @@
       },
       "delivered-to": "Doručeno",
       "delivery-duration": "Poslední doručení trvalo <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Zatím nemáte žádné kontaktní body"
       },
@@ -4841,6 +4844,13 @@
       "palette-classic-stacked": "Klasická kumulovaná paleta",
       "viridis-hue": "Odstín Viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Horizontální sloupcový graf",
       "hz-stacked": "Horizontální sloupcový graf – kumulovaný",
@@ -4907,6 +4917,13 @@
       "gradient-vertical_desc": "Vertikální, výplň s přechodem, žádná nevyplněná stopa",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horizontální, styl LCD, zeleno-žluto-červená škála"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Sloupcové metriky",
@@ -10404,6 +10421,10 @@
       "standard": "Standardní",
       "standard_desc": "Obloukový ukazatel, barva prahové hodnoty, s minigrafem"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Metrika",
       "circular": "Kruhová metrika"
@@ -11252,10 +11273,13 @@
         "label": "Lineární prahová hodnota",
         "warning": {
           "nan": "Lineární prahová hodnota musí být číslo",
-          "zero": "Lineární prahová hodnota nemůže být nula"
+          "positive": ""
         }
       },
       "log-base": "Základ protokolu"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -16171,6 +16195,7 @@
       "webhook-last-event": "Poslední událost:",
       "webhook-url": "Zobrazit webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Vyberte úložiště pro uložení tohoto zdroje ve správci verzí a synchronizujte jej odtud, nebo ponechte prázdné, aby zůstal v Grafaně. Po vytvoření zdroje nelze uložení změnit.",
       "label": "Úložiště",
@@ -17737,11 +17762,17 @@
         "label-none": "Žádné"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Barevný režim"
     },
     "name-graph-mode": "Režim grafu",
+    "name-layout": "",
     "name-show-percent-change": "Zobrazit procentuální změnu",
+    "name-size": "",
     "name-text-alignment": "Zarovnání textu",
     "name-text-mode": "Textový režim",
     "name-wide-layout": "Široké rozvržení",
@@ -17775,6 +17806,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Statistika",
@@ -18039,6 +18075,13 @@
     "placeholder-frozen-columns": "žádná",
     "placeholder-max-height": "",
     "placeholder-page-size": "auto.",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",

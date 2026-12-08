@@ -957,6 +957,9 @@
       },
       "delivered-to": "Teslim alan:",
       "delivery-duration": "Son teslimat zamanı: <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Henüz herhangi bir iletişim noktanız yok"
       },
@@ -4751,6 +4754,13 @@
       "palette-classic-stacked": "Klasik yığılmış palet",
       "viridis-hue": "Viridis tonu"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Yatay çubuk grafiği",
       "hz-stacked": "Yatay çubuk grafiği - yığılmış",
@@ -4817,6 +4827,13 @@
       "gradient-vertical_desc": "Dikey, gradyan dolgulu, boş iz yok",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Yatay, LCD stili, yeşil-sarı-kırmızı ölçek"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Çubuk gösterge",
@@ -10240,6 +10257,10 @@
       "standard": "Standart",
       "standard_desc": "Yaylı gösterge, eşik rengi, mini grafik ile"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Gösterge",
       "circular": "Dairesel gösterge"
@@ -11064,10 +11085,13 @@
         "label": "Doğrusal eşik",
         "warning": {
           "nan": "Doğrusal eşik bir sayı olmalıdır",
-          "zero": "Doğrusal eşik sıfır olamaz"
+          "positive": ""
         }
       },
       "log-base": "Günlük tabanı"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15879,6 +15903,7 @@
       "webhook-last-event": "Son Olay:",
       "webhook-url": "Web Kancasını Görüntüle"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Bu kaynağı sürüm denetiminde depolamak ve buradan eşitlemek için bir depo seçin veya kaynağı Grafana'da tutmak için boş bırakın. Bu depo, kaynak oluşturulduktan sonra değiştirilemez.",
       "label": "Depo",
@@ -17423,11 +17448,17 @@
         "label-none": "Yok"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Renk modu"
     },
     "name-graph-mode": "Grafik modu",
+    "name-layout": "",
     "name-show-percent-change": "Yüzde değişimini göster",
+    "name-size": "",
     "name-text-alignment": "Metin hizalama",
     "name-text-mode": "Metin modu",
     "name-wide-layout": "Geniş düzen",
@@ -17461,6 +17492,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "İstatistik",
@@ -17723,6 +17759,13 @@
     "placeholder-frozen-columns": "yok",
     "placeholder-max-height": "yok",
     "placeholder-page-size": "otomatik",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "Otomatik",
       "label-bottom": "Alt",

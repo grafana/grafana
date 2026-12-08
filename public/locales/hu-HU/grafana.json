@@ -957,6 +957,9 @@
       },
       "delivered-to": "Kézbesítve ide:",
       "delivery-duration": "Legutóbbi kézbesítés ideje: <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Még nincsenek kapcsolattartási pontjai"
       },
@@ -4751,6 +4754,13 @@
       "palette-classic-stacked": "Klasszikus paletta, halmozott",
       "viridis-hue": "Zöld árnyalat"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Vízszintes sávdiagram",
       "hz-stacked": "Vízszintes sávdiagram – halmozott",
@@ -4817,6 +4827,13 @@
       "gradient-vertical_desc": "Függőleges, átmenetes kitöltés, nincs kitöltetlen sáv",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Vízszintes, LCD stílusú, zöld–sárga–piros skála"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Sávdiagramos mérőeszköz",
@@ -10240,6 +10257,10 @@
       "standard": "Standard",
       "standard_desc": "Íves mérőeszköz, küszöbértékszín, értékgörbével"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Mérőeszköz",
       "circular": "Kör alakú mérőeszköz"
@@ -11064,10 +11085,13 @@
         "label": "Lineáris küszöbérték",
         "warning": {
           "nan": "A lineáris küszöbértéknek számnak kell lennie",
-          "zero": "A lineáris küszöbérték nem lehet nulla"
+          "positive": ""
         }
       },
       "log-base": "Naplóbázis"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15879,6 +15903,7 @@
       "webhook-last-event": "Legutóbbi esemény:",
       "webhook-url": "Webkapocs megtekintése"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Válasszon egy adattárat, hogy ezt az erőforrást a verziókezelésben tárolja, és onnan szinkronizálja, vagy hagyja üresen, hogy a Grafanában maradjon. Ez nem módosítható az erőforrás létrehozása után.",
       "label": "Adattár",
@@ -17423,11 +17448,17 @@
         "label-none": "Nincs"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Színezett mód"
     },
     "name-graph-mode": "Grafikonos mód",
+    "name-layout": "",
     "name-show-percent-change": "Változások százalékos arányának megjelenítése",
+    "name-size": "",
     "name-text-alignment": "Szöveg igazítása",
     "name-text-mode": "Szöveges mód",
     "name-wide-layout": "Széles elrendezés",
@@ -17461,6 +17492,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Statisztika",
@@ -17723,6 +17759,13 @@
     "placeholder-frozen-columns": "nincs",
     "placeholder-max-height": "",
     "placeholder-page-size": "automatikus",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",

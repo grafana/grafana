@@ -952,6 +952,9 @@
       },
       "delivered-to": "Dikirimkan ke",
       "delivery-duration": "Pengiriman terakhir membutuhkan waktu <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Anda belum memiliki titik kontak"
       },
@@ -4706,6 +4709,13 @@
       "palette-classic-stacked": "Palet klasik bertumpuk",
       "viridis-hue": "Rona viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Diagram batang horizontal",
       "hz-stacked": "Diagram batang horizontal - bertumpuk",
@@ -4772,6 +4782,13 @@
       "gradient-vertical_desc": "Vertikal, isian gradien, tidak ada jalur yang tidak diisi",
       "retro-lcd": "LCD Retro",
       "retro-lcd_desc": "Horizontal, gaya tampilan LCD, skala hijau-kuning-merah"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Pengukur batang",
@@ -10158,6 +10175,10 @@
       "standard": "Standar",
       "standard_desc": "Pengukur busur, warna ambang, dengan sparkline"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Alat ukur",
       "circular": "Pengukur melingkar"
@@ -10970,10 +10991,13 @@
         "label": "Ambang linier",
         "warning": {
           "nan": "Ambang linier harus berupa angka",
-          "zero": "Ambang linear tidak boleh nol"
+          "positive": ""
         }
       },
       "log-base": "Basis log"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15733,6 +15757,7 @@
       "webhook-last-event": "Peristiwa Terakhir:",
       "webhook-url": "Lihat Webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Pilih repositori untuk menyimpan sumber daya ini dalam kontrol versi dan menyinkronkannya dari sana, atau biarkan kosong untuk tetap menyimpannya di Grafana. Ini tidak dapat diubah setelah sumber daya dibuat.",
       "label": "Repositori",
@@ -17266,11 +17291,17 @@
         "label-none": "Tidak ada"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Mode warna"
     },
     "name-graph-mode": "Mode diagram",
+    "name-layout": "",
     "name-show-percent-change": "Tampilkan perubahan persen",
+    "name-size": "",
     "name-text-alignment": "Perataan teks",
     "name-text-mode": "Mode teks",
     "name-wide-layout": "Tata letak lebar",
@@ -17304,6 +17335,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat",
@@ -17565,6 +17601,13 @@
     "placeholder-frozen-columns": "tidak ada",
     "placeholder-max-height": "tidak ada",
     "placeholder-page-size": "otomatis",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "Otomatis",
       "label-bottom": "Bawah",

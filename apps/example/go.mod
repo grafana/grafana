@@ -3,8 +3,8 @@ module github.com/grafana/grafana/apps/example
 go 1.27.4
 
 require (
-	github.com/grafana/grafana-app-sdk v0.64.0
-	github.com/grafana/grafana-app-sdk/logging v0.64.0
+	github.com/grafana/grafana-app-sdk v0.64.2
+	github.com/grafana/grafana-app-sdk/logging v0.64.2
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4
 	k8s.io/apimachinery v0.37.3
 	k8s.io/apiserver v0.37.3
