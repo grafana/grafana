@@ -1,6 +1,7 @@
 package user
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -27,7 +28,7 @@ func TestUnifiedUserSearchQuery(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			index := &MockClient{}
 			cfg := &setting.Cfg{HiddenUsers: map[string]struct{}{"hidden": {}, "other": {}}}
-			client := NewUnifiedSearchClient(index, cfg)
+			client := NewUnifiedSearchClient(index, cfg, nil)
 			ctx := identity.WithRequester(t.Context(), tt.requester)
 
 			_, err := client.Search(ctx, SearchQuery{
@@ -70,7 +71,7 @@ func TestUnifiedUserLookup(t *testing.T) {
 					TotalHits:    1,
 					Rows:         []*resourcepb.ResourceSearchRow{{Key: &resourcepb.ResourceKey{Name: "user-1"}}},
 				}}}
-				client := NewUnifiedSearchClient(index, nil)
+				client := NewUnifiedSearchClient(index, nil, nil)
 				query := SearchQuery{Namespace: "stacks-1"}
 				if field == fieldEmail {
 					query.Email = &value
@@ -120,7 +121,7 @@ func TestUnifiedUserLookupResults(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			index := &MockClient{MockResponses: []*resourcepb.ResourceSearchResponse{tt.response}}
-			client := NewUnifiedSearchClient(index, nil)
+			client := NewUnifiedSearchClient(index, nil, nil)
 
 			err := validateEmail(t.Context(), client, "stacks-1", "user-1", "taken")
 
@@ -159,7 +160,7 @@ func TestUnifiedUserLookupInvalidResponse(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			index := &MockClient{MockResponses: []*resourcepb.ResourceSearchResponse{tt.response}, MockError: tt.err}
-			client := NewUnifiedSearchClient(index, nil)
+			client := NewUnifiedSearchClient(index, nil, nil)
 
 			err := validateEmail(t.Context(), client, "stacks-1", "user-1", "taken")
 
@@ -170,11 +171,47 @@ func TestUnifiedUserLookupInvalidResponse(t *testing.T) {
 
 func TestUnifiedUserSearchError(t *testing.T) {
 	index := &MockClient{MockError: errors.New("index unavailable")}
-	client := NewUnifiedSearchClient(index, nil)
+	client := NewUnifiedSearchClient(index, nil, nil)
 	email := "taken"
 
 	resp, err := client.Search(t.Context(), SearchQuery{Email: &email})
 
 	require.ErrorIs(t, err, index.MockError)
 	require.Nil(t, resp)
+}
+
+func TestUnifiedUserSearch_HiddenUsersResolver(t *testing.T) {
+	resolve := func(hidden map[string]struct{}, err error) HiddenUsersFunc {
+		return func(context.Context) (map[string]struct{}, error) { return hidden, err }
+	}
+	query := SearchQuery{Namespace: "stacks-1", Query: "user", Limit: 10}
+	requester := &legacyuser.SignedInUser{Login: "viewer"}
+
+	t.Run("uses the resolved hidden users instead of the config", func(t *testing.T) {
+		index := &MockClient{}
+		cfg := &setting.Cfg{HiddenUsers: map[string]struct{}{"from-config": {}}}
+		client := NewUnifiedSearchClient(index, cfg, resolve(map[string]struct{}{"resolved": {}, "viewer": {}}, nil))
+
+		_, err := client.Search(identity.WithRequester(t.Context(), requester), query)
+		require.NoError(t, err)
+		require.Len(t, index.LastSearchRequest.Options.Fields, 1)
+		require.Equal(t, []string{"resolved"}, index.LastSearchRequest.Options.Fields[0].Values)
+	})
+
+	t.Run("service identities bypass the filter", func(t *testing.T) {
+		index := &MockClient{}
+		client := NewUnifiedSearchClient(index, nil, resolve(map[string]struct{}{"resolved": {}}, nil))
+
+		_, err := client.Search(identity.WithServiceIdentityContext(t.Context(), 1), query)
+		require.NoError(t, err)
+		require.Empty(t, index.LastSearchRequest.Options.Fields)
+	})
+
+	t.Run("a resolver error fails the search", func(t *testing.T) {
+		wantErr := errors.New("settings unavailable")
+		client := NewUnifiedSearchClient(&MockClient{}, nil, resolve(nil, wantErr))
+
+		_, err := client.Search(identity.WithRequester(t.Context(), requester), query)
+		require.ErrorIs(t, err, wantErr)
+	})
 }

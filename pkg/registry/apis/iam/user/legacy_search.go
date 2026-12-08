@@ -30,13 +30,17 @@ type legacySearchClient struct {
 	orgService org.Service
 	tracer     trace.Tracer
 	cfg        *setting.Cfg
+	hidden     HiddenUsersFunc
 }
 
-func NewUserLegacySearchClient(orgService org.Service, tracer trace.Tracer, cfg *setting.Cfg) *legacySearchClient {
+// NewUserLegacySearchClient builds the SQL-backed search. hidden resolves the hidden
+// logins per tenant; when nil, the org service's configured hidden users are used.
+func NewUserLegacySearchClient(orgService org.Service, tracer trace.Tracer, cfg *setting.Cfg, hidden HiddenUsersFunc) *legacySearchClient {
 	return &legacySearchClient{
 		orgService: orgService,
 		tracer:     tracer,
 		cfg:        cfg,
+		hidden:     hidden,
 	}
 }
 
@@ -63,12 +67,23 @@ func (c *legacySearchClient) Search(ctx context.Context, req SearchQuery) (*iamv
 	}
 
 	query := &org.SearchOrgUsersQuery{
-		OrgID:              signedInUser.GetOrgID(),
-		Limit:              int(req.Limit),
-		Page:               int(req.Page),
-		SortOpts:           legacyUserSortOptions(req.Sort),
-		User:               signedInUser,
-		ExcludeHiddenUsers: true,
+		OrgID:    signedInUser.GetOrgID(),
+		Limit:    int(req.Limit),
+		Page:     int(req.Page),
+		SortOpts: legacyUserSortOptions(req.Sort),
+		User:     signedInUser,
+		// Like the user resource, service identities bypass hidden user filtering.
+		ExcludeHiddenUsers: !identity.IsServiceIdentity(ctx),
+	}
+	if query.ExcludeHiddenUsers && c.hidden != nil {
+		hiddenUsers, err := c.hidden(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if hiddenUsers == nil {
+			hiddenUsers = map[string]struct{}{}
+		}
+		query.HiddenUsers = hiddenUsers
 	}
 	if req.Email != nil {
 		query.Query = *req.Email
