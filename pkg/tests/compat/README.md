@@ -15,7 +15,8 @@ CI runs two round trips, each on a fresh database:
 2. Newer, older, newer: a rollback followed by a re-upgrade.
 
 In CI, `.github/workflows/pr-test-compat.yml` (with `run-compat-tests.yml`) runs this commit against the newest release of the previous minor, starting with 13.4.
-Until an eligible release exists, CI uses the `release-13.4.0` branch.
+Until the first eligible 13.4 tag exists, CI uses the `release-13.4.0` branch for the initial baseline.
+For later release cycles without an eligible tag, CI runs this commit against itself.
 It runs the Enterprise build (`-tags=enterprise`) for internal pull requests and `main`, and the OSS build for pull requests from forks, which cannot clone grafana-enterprise.
 For Enterprise, this commit pairs with the grafana-enterprise branch of the same name, or main, and the older version uses the matching release branch or tag.
 Each version runs the tests it ships with, so a change here reaches the older side only through a release that contains it.
