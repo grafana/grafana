@@ -19,7 +19,7 @@ import { useProduceNewRuleGroup } from './useProduceNewRuleGroup';
 /**
  * This hook will add a single rule to a rule group – a new rule group will be created if it does not already exist.
  */
-export function useAddRuleToRuleGroup() {
+export function useAddRuleToRuleGroup({ showErrorAlert }: { showErrorAlert?: boolean } = {}) {
   const [produceNewRuleGroup] = useProduceNewRuleGroup();
   const invalidateGmaRuleList = useInvalidateGmaRuleList();
   const [upsertRuleGroup] = alertRuleApi.endpoints.upsertRuleGroupForNamespace.useMutation();
@@ -37,7 +37,7 @@ export function useAddRuleToRuleGroup() {
       rulerConfig,
       namespace: namespaceName,
       payload: newRuleGroupDefinition,
-      notificationOptions: { successMessage },
+      notificationOptions: { successMessage, showErrorAlert },
     }).unwrap();
     invalidateGmaRuleList();
 

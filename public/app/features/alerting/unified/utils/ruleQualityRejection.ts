@@ -79,6 +79,16 @@ function parseCauseMessage(message: unknown): RuleQualityRejectionDetail | undef
   }
 }
 
+/** One line naming each rejected rule and its missing fields, for places too small for the full alert. */
+export function summarizeRuleQualityRejection(rejection: RuleQualityRejection): string {
+  return rejection.details
+    .map((detail) => {
+      const fields = detail.missingFields.map(({ field }) => field).join(', ');
+      return `${detail.title || detail.ruleUID}: ${fields}`;
+    })
+    .join('; ');
+}
+
 /**
  * Extracts a structured rule quality rejection from a failed rule write.
  * Handles the ruler and provisioning body (`details` array) and the k8s Status (`details.causes`).

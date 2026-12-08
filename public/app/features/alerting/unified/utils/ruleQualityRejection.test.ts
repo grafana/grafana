@@ -1,4 +1,4 @@
-import { parseRuleQualityRejection } from './ruleQualityRejection';
+import { parseRuleQualityRejection, summarizeRuleQualityRejection } from './ruleQualityRejection';
 
 const detail = {
   ruleUID: 'abc',
@@ -47,5 +47,14 @@ describe('parseRuleQualityRejection', () => {
       })
     ).toBeUndefined();
     expect(parseRuleQualityRejection('str')).toBeUndefined();
+  });
+});
+
+describe('summarizeRuleQualityRejection', () => {
+  it('names each rejected rule with its missing fields', () => {
+    const second = { ...detail, ruleUID: 'def', title: '' };
+    expect(summarizeRuleQualityRejection({ message: '', details: [detail, second] })).toBe(
+      'High CPU: annotations.summary; def: annotations.summary'
+    );
   });
 });

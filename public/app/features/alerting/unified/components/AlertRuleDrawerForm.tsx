@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 
 import { type GrafanaTheme2 } from '@grafana/data';
@@ -24,10 +24,12 @@ import { useUpsertUngroupedGrafanaRule } from '../hooks/useUpsertUngroupedGrafan
 import { getDefaultFormValues } from '../rule-editor/formDefaults';
 import { RuleFormType, type RuleFormValues } from '../types/rule-form';
 import { formValuesToRulerGrafanaRuleDTO, normalizeContactPoints } from '../utils/rule-form';
+import { type RuleQualityRejection, parseRuleQualityRejection } from '../utils/ruleQualityRejection';
 import { getRuleGroupLocationFromFormValues } from '../utils/rules';
 
 import { RuleConditionSection } from './RuleConditionSection';
 import { RuleNotificationSection } from './RuleNotificationSection';
+import { RuleQualityRejectionAlert } from './rule-editor/RuleQualityRejection';
 import { legacyRuleCacheTagsForUid } from './rule-editor/alert-rule-form/formValuesToAppPlatform';
 
 function getDrawerDefaultValues(prefill?: Partial<RuleFormValues>): RuleFormValues {
@@ -57,16 +59,18 @@ export function AlertRuleDrawerForm({
   });
   const styles = useStyles2(getStyles);
   const dispatch = useDispatch();
-  const [addRuleToRuleGroup] = useAddRuleToRuleGroup();
+  const [addRuleToRuleGroup] = useAddRuleToRuleGroup({ showErrorAlert: false });
   const upsertUngroupedGrafanaRule = useUpsertUngroupedGrafanaRule();
   const notifyApp = useAppNotification();
   const ruleCreatedRef = useRef(false);
+  const [rejection, setRejection] = useState<RuleQualityRejection>();
   const gmaOnlyListView = shouldUseGmaOnlyListView();
 
   // Reset form and ref when drawer opens
   useEffect(() => {
     if (isOpen) {
       ruleCreatedRef.current = false;
+      setRejection(undefined);
       methods.reset(getDrawerDefaultValues(prefill));
     }
   }, [isOpen, prefill, methods]);
@@ -83,6 +87,7 @@ export function AlertRuleDrawerForm({
   };
 
   const submit = async (values: RuleFormValues) => {
+    setRejection(undefined);
     try {
       if (gmaOnlyListView) {
         const savedUid = await upsertUngroupedGrafanaRule({ values, existingUid: undefined });
@@ -138,6 +143,11 @@ export function AlertRuleDrawerForm({
         );
       }
     } catch (err) {
+      const parsed = parseRuleQualityRejection(err);
+      if (parsed) {
+        setRejection(parsed);
+        return;
+      }
       const errorMessage = getMessageFromError(err);
       notifyApp.error(t('alerting.alert-rule-drawer.error-title', 'Failed to create alert rule'), errorMessage);
     }
@@ -162,6 +172,7 @@ export function AlertRuleDrawerForm({
           <RuleConditionSection hideEvaluationGroup={gmaOnlyListView} />
           <div className={styles.divider} aria-hidden="true" />
           <RuleNotificationSection />
+          {rejection && <RuleQualityRejectionAlert rejection={rejection} />}
           <div className={styles.footer}>
             <Stack direction="row" gap={1} alignItems="center" justifyContent="flex-end">
               <Button
