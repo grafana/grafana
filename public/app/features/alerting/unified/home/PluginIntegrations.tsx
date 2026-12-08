@@ -14,7 +14,7 @@ export function PluginIntegrations() {
   return (
     <Stack gap={2} wrap="wrap" direction="row">
       {components.map((Component, i) => (
-        <ContentBox key={i} flex={1} maxWidth="460px">
+        <ContentBox key={i} flex={1}>
           <Component />
         </ContentBox>
       ))}

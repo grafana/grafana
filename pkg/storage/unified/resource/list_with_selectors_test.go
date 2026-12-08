@@ -444,7 +444,7 @@ func TestListWithSelectors(t *testing.T) {
 	searchServerRv := int64(100)
 
 	t.Run("label selectors reach search unprefixed, fields are prefixed", func(t *testing.T) {
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		searchClient := &stubSearchClient{resp: &resourcepb.ResourceSearchResponse{ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES, ResourceVersion: searchServerRv}}
 		s := createTestServer(searchClient, 1024)
 		req := &resourcepb.ListRequest{
@@ -467,7 +467,7 @@ func TestListWithSelectors(t *testing.T) {
 	})
 
 	t.Run("returns a search status error", func(t *testing.T) {
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		result := NewBadRequestError("search failed")
 		st, err := status.New(codes.InvalidArgument, result.Message).WithDetails(result)
 		require.NoError(t, err)
@@ -489,7 +489,7 @@ func TestListWithSelectors(t *testing.T) {
 	})
 
 	t.Run("asks for the store scan when the index lacks a requested field", func(t *testing.T) {
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		searchClient := &stubSearchClient{err: selectableFieldNotIndexedGRPCError(t)}
 		s := createTestServer(searchClient, 1024)
 		req := &resourcepb.ListRequest{
@@ -506,7 +506,7 @@ func TestListWithSelectors(t *testing.T) {
 	})
 
 	t.Run("keeps the error mid-pagination, where the store scan cannot resume", func(t *testing.T) {
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		searchClient := &stubSearchClient{err: selectableFieldNotIndexedGRPCError(t)}
 		s := createTestServer(searchClient, 1024)
 		req := &resourcepb.ListRequest{
@@ -526,7 +526,7 @@ func TestListWithSelectors(t *testing.T) {
 
 	for _, continued := range []bool{false, true} {
 		t.Run(fmt.Sprintf("structured missing-field transport error with continuation=%t", continued), func(t *testing.T) {
-			ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+			ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 			searchErr := selectableFieldNotIndexedGRPCError(t)
 			s := createTestServer(&stubSearchClient{err: searchErr}, 1024)
 			req := &resourcepb.ListRequest{
@@ -553,7 +553,7 @@ func TestListWithSelectors(t *testing.T) {
 	}
 
 	t.Run("returns transport errors directly", func(t *testing.T) {
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		result := NewBadRequestError("invalid selector")
 		st, err := status.New(codes.InvalidArgument, result.Message).WithDetails(result)
 		require.NoError(t, err)
@@ -584,7 +584,7 @@ func TestListWithSelectors(t *testing.T) {
 	})
 
 	t.Run("rejects a continue token from the store path", func(t *testing.T) {
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		s := createTestServer(&stubSearchClient{resp: &resourcepb.ResourceSearchResponse{}}, 1024)
 		req := &resourcepb.ListRequest{
 			Limit:         10,
@@ -629,7 +629,7 @@ func TestListWithSelectors(t *testing.T) {
 		{name: "unlimited page with an inexact total ends", lastSortFields: []string{"s2"}, inexactTotal: true, wantItems: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+			ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 			rows := []*resourcepb.ResourceSearchRow{
 				{Key: &resourcepb.ResourceKey{Namespace: "nsx", Group: "grp", Resource: "res", Name: "a"}, ResourceVersion: 1, SortFields: []string{"s1"}},
 				{Key: &resourcepb.ResourceKey{Namespace: "nsx", Group: "grp", Resource: "res", Name: "b"}, ResourceVersion: 2, SortFields: tc.lastSortFields},
@@ -693,7 +693,7 @@ func TestListWithSelectors(t *testing.T) {
 	}
 
 	t.Run("a page left empty by authorization returns no items and no token", func(t *testing.T) {
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		searchClient := &stubSearchClient{
 			resp: &resourcepb.ResourceSearchResponse{
 				ResourceVersion: searchServerRv,
@@ -723,7 +723,7 @@ func TestListWithSelectors(t *testing.T) {
 	})
 
 	t.Run("a single field-value result preserves exact index rv and has no next page token", func(t *testing.T) {
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		const exactResourceVersion = int64(1958241239561142273)
 		searchClient := &stubSearchClient{
 			resp: &resourcepb.ResourceSearchResponse{
@@ -758,7 +758,7 @@ func TestListWithSelectors(t *testing.T) {
 	})
 
 	t.Run("skips results when Read returns forbidden", func(t *testing.T) {
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		searchClient := &stubSearchClient{
 			resp: &resourcepb.ResourceSearchResponse{
 				ResourceVersion: searchServerRv,
@@ -802,7 +802,7 @@ func TestListWithSelectors(t *testing.T) {
 	})
 
 	t.Run("first field-value page uses sort fields for the next page token", func(t *testing.T) {
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		searchClient := &stubSearchClient{
 			resp: &resourcepb.ResourceSearchResponse{
 				ResourceVersion: searchServerRv,
@@ -844,7 +844,7 @@ func TestListWithSelectors(t *testing.T) {
 	})
 
 	t.Run("can handle pagination when list request has a token present", func(t *testing.T) {
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		continueToken, err := NewSearchContinueToken([]string{"s1"}, searchServerRv)
 		require.NoError(t, err)
 
@@ -897,7 +897,7 @@ func TestListWithSelectors(t *testing.T) {
 	})
 
 	t.Run("will paginate when max page size bytes is reached", func(t *testing.T) {
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		searchClient := &stubSearchClient{
 			resp: &resourcepb.ResourceSearchResponse{
 				ResourceVersion: searchServerRv,
@@ -940,7 +940,7 @@ func TestListWithSelectors(t *testing.T) {
 	})
 
 	t.Run("a search with no rows returns an empty list", func(t *testing.T) {
-		ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+		ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 		searchClient := &stubSearchClient{
 			resp: &resourcepb.ResourceSearchResponse{ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES, ResourceVersion: searchServerRv},
 		}
@@ -985,7 +985,7 @@ func TestListFallsBackToStoreWhenIndexLacksField(t *testing.T) {
 		"gRPC error": {err: selectableFieldNotIndexedGRPCError(t)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+			ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 			backend := &countingListBackend{fakeBackend: &fakeBackend{}}
 			s := createTestServer(searchClient, 1024)
 			s.backend = backend
@@ -1010,7 +1010,7 @@ func TestListFallsBackToStoreWhenIndexLacksField(t *testing.T) {
 }
 
 func TestListWithSelectorsUsesBatchReadsAndAuthorization(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	searchClient := &stubSearchClient{resp: &resourcepb.ResourceSearchResponse{
 		ResourceVersion: 100,
 		ResultFormat:    resourcepb.ResourceSearchRequest_FIELD_VALUES,
@@ -1040,7 +1040,7 @@ func TestListWithSelectorsUsesBatchReadsAndAuthorization(t *testing.T) {
 }
 
 func TestListWithSelectorsStopsReadingAtPageCutoff(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 
 	rows := make([]*resourcepb.ResourceSearchRow, 0, 30)
 	for i := range cap(rows) {
@@ -1098,7 +1098,7 @@ func (a denyByNameAccess) BatchCheck(_ context.Context, _ claims.AuthInfo, req c
 }
 
 func TestListWithSelectorsAuthorizesBatchedRows(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	searchClient := &stubSearchClient{resp: &resourcepb.ResourceSearchResponse{
 		ResourceVersion: 100,
 		ResultFormat:    resourcepb.ResourceSearchRequest_FIELD_VALUES,
@@ -1128,7 +1128,7 @@ func TestListWithSelectorsAuthorizesBatchedRows(t *testing.T) {
 }
 
 func TestListWithSelectorsAuthorizesErroredRows(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	newSearch := func() *stubSearchClient {
 		return &stubSearchClient{resp: &resourcepb.ResourceSearchResponse{
 			ResourceVersion: 100,
@@ -1262,7 +1262,7 @@ func TestListWithSelectorsSurfacesKVRuntimeFailuresBeforeAuthorization(t *testin
 					Fields: []*resourcepb.Requirement{{Key: "spec.foo"}},
 				},
 			}
-			ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+			ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 
 			unauthorized := newServer()
 			unauthorized.access = denyByNameAccess{deny: map[string]struct{}{"failed": {}}}
@@ -1303,7 +1303,7 @@ func TestListWithSelectorsStopsAfterRuntimeFailure(t *testing.T) {
 	s := createTestServer(&stubSearchClient{resp: folderSearchResponse(listRV, rows)}, 1024)
 	s.backend = backend
 	s.access = denyByNameAccess{deny: denied}
-	resp, err := s.listWithSelectors(identity.WithServiceIdentityContext(context.Background(), 1), &resourcepb.ListRequest{
+	resp, err := s.listWithSelectors(identity.WithServiceIdentityContext(t.Context(), 1), &resourcepb.ListRequest{
 		Limit: 1,
 		Options: &resourcepb.ListOptions{
 			Key:    appsKey(""),
@@ -1337,7 +1337,7 @@ func TestListWithSelectorsStopsBeforeAnUnreadableBodyPastAFullPage(t *testing.T)
 	// One byte is enough for the first body to fill the page.
 	s := createTestServer(&stubSearchClient{resp: folderSearchResponse(listRV, rows)}, 1)
 	s.backend = backend
-	resp, err := s.listWithSelectors(identity.WithServiceIdentityContext(context.Background(), 1), &resourcepb.ListRequest{
+	resp, err := s.listWithSelectors(identity.WithServiceIdentityContext(t.Context(), 1), &resourcepb.ListRequest{
 		Options: &resourcepb.ListOptions{
 			Key:    appsKey(""),
 			Fields: []*resourcepb.Requirement{{Key: "spec.foo"}},
@@ -1536,7 +1536,7 @@ func TestDecodeSearchListPageReadsTheFolderHint(t *testing.T) {
 // list such an object, so the search-backed list leaves the row out instead of
 // failing the whole list with its NotFound.
 func TestListSkipsSearchRowsStorageNoLongerHas(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	backend := setupTestStorageBackend(t)
 	first := seedResource(t, backend, ctx, "first", "folder-1")
 	created := seedResource(t, backend, ctx, "gone", "folder-1")
@@ -1598,7 +1598,7 @@ func (a *folderAccess) Compile(context.Context, claims.AuthInfo, claims.ListRequ
 // Rows are authorized in one batch on the folder the index recorded, before any
 // is read, the way the store list authorizes keys before fetching values.
 func TestListWithSelectorsAuthorizesRowsBeforeReadingThem(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	const total = readChunkSize*2 + 5
 	rows := make([]*resourcepb.ResourceSearchRow, 0, total)
 	for i := range total {
@@ -1629,7 +1629,7 @@ func TestListWithSelectorsAuthorizesRowsBeforeReadingThem(t *testing.T) {
 // A row whose stored folder differs from the one the index recorded is checked
 // again in its stored folder, so a stale index cannot grant access.
 func TestListWithSelectorsRechecksRowsStoredInAnotherFolder(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	backend := setupTestStorageBackend(t)
 	moved := seedResource(t, backend, ctx, "moved", "private")
 	kept := seedResource(t, backend, ctx, "kept", "open")
@@ -1657,7 +1657,7 @@ func TestListWithSelectorsRechecksRowsStoredInAnotherFolder(t *testing.T) {
 // Without authorize_before_fetch_enabled every row is read, then authorized on
 // its own in its stored folder, as before.
 func TestListWithSelectorsAuthorizesRowsAfterReadingThemByDefault(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	backend := setupTestStorageBackend(t)
 	open := seedResource(t, backend, ctx, "open", "open")
 	closed := seedResource(t, backend, ctx, "closed", "closed")
@@ -1681,7 +1681,7 @@ func TestListWithSelectorsAuthorizesRowsAfterReadingThemByDefault(t *testing.T) 
 }
 
 func TestListWithSelectorsWithoutIndexedFoldersAuthorizesAfterReading(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	backend := setupTestStorageBackend(t)
 	rv := seedResource(t, backend, ctx, "item", "open")
 	searchResp := &resourcepb.ResourceSearchResponse{
@@ -1733,7 +1733,7 @@ func (a *k6Access) Compile(context.Context, claims.AuthInfo, claims.ListRequest)
 // Until authlib's BatchCheck hides the k6 folder, rows in it or naming it keep
 // the single check that does.
 func TestListWithSelectorsKeepsTheSingleCheckForTheK6Folder(t *testing.T) {
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	backend := setupTestStorageBackend(t)
 	inK6 := seedResource(t, backend, ctx, "perf-dash", k6FolderUID)
 	named := seedResource(t, backend, ctx, k6FolderUID, "open")

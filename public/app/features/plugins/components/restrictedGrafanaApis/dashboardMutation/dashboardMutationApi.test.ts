@@ -1,4 +1,4 @@
-import * as z from 'zod';
+import * as z from 'zod/mini';
 
 import { locationService } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
@@ -21,12 +21,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function createMockClient(): MutationClient {
   return {
-    execute: jest.fn(
-      async (_mutation: MutationRequest): Promise<MutationResult> => ({
-        success: true,
-        changes: [],
-      })
-    ),
+    execute: jest.fn(async (_mutation: MutationRequest): Promise<MutationResult> => ({
+      success: true,
+      changes: [],
+    })),
     getAvailableCommands: jest.fn(() => []),
   };
 }
@@ -159,6 +157,20 @@ describe('dashboardMutationApi', () => {
       expect(firstSection(dashboardMutationApi.getPayloadSchema('RENDER_PLAN'))).toEqual({
         title: 'Overview',
         panels: [{ title: 'Requests', vizType: 'stat' }],
+      });
+      // Grafana Assistant sends section variables only when this parse keeps them.
+      const scoped = dashboardMutationApi.getPayloadSchema('RENDER_PLAN')!.safeParse({
+        planId: 'section-variables-probe',
+        title: 'probe',
+        layout: 'tabs',
+        sections: [{ title: 'tab', panels: [], variables: ['pod'] }],
+        variables: [],
+      });
+      expect(scoped.success).toBe(true);
+      const scopedSection = scoped.success && isRecord(scoped.data) ? scoped.data.sections : undefined;
+      expect(Array.isArray(scopedSection) ? scopedSection[0] : undefined).toMatchObject({
+        title: 'tab',
+        variables: ['pod'],
       });
       expect(dashboardMutationApi.getPayloadSchema('GET_PLAN')).toBeNull();
 

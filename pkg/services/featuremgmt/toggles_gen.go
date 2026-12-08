@@ -91,6 +91,10 @@ const (
 	// Enable export functionality for provisioned resources
 	FlagProvisioningExport = "provisioningExport"
 
+	// FlagAppPlatformSdkNatsInformers
+	// Use Grafana App SDK informers for supported controllers
+	FlagAppPlatformSdkNatsInformers = "appPlatform.sdkNatsInformers"
+
 	// FlagGrafanaFrontendLegacyFeatureToggleHandling
 	// Controls how the frontend handles reads of the legacy config.featureToggles map. One of "off", "log" (warn in the console once per toggle), "alert" (also raise a warning alert) or "block" (console only, and resolve every toggle to undefined).
 	FlagGrafanaFrontendLegacyFeatureToggleHandling = "grafana.frontendLegacyFeatureToggleHandling"
@@ -147,9 +151,17 @@ const (
 	// Enable folder.grafana.app cascade deletion: opt-in non-empty delete via gracePeriodSeconds=0. Until cascade reconciliation exists, deleting a non-empty folder removes only the folder and leaves child dashboards, nested folders, and other contained resources orphaned
 	FlagKubernetesFolderCascadeDelete = "kubernetesFolderCascadeDelete"
 
+	// FlagFolderPendingDeletionWrites
+	// Record durable pending folder deletions before sending folder deletes to storage
+	FlagFolderPendingDeletionWrites = "folder.pendingDeletionWrites"
+
 	// FlagFolderAsyncCascadeDeleteThroughController
 	// Enable finalizer-driven asynchronous cascade deletion of folder.grafana.app folders: deleting a folder marks it terminating and a controller removes its descendants, reporting progress in status.cascadeDelete
 	FlagFolderAsyncCascadeDeleteThroughController = "folder.asyncCascadeDeleteThroughController"
+
+	// FlagGrafanaAnnotationsProxyAPIVersion
+	// The annotation.grafana.app API version used by the legacy API migration proxy.
+	FlagGrafanaAnnotationsProxyAPIVersion = "grafana.annotationsProxyAPIVersion"
 
 	// FlagKubernetesCorrelations
 	// Adds support for Kubernetes correlations
@@ -174,6 +186,10 @@ const (
 	// FlagDatasourcesChunkedQueryStreaming
 	// Allow requesting query results as chunked jsonl rather than single json blob
 	FlagDatasourcesChunkedQueryStreaming = "datasources.chunkedQueryStreaming"
+
+	// FlagDatasourcesChunkedQueries
+	// Use QueryChunkedData instead of QueryData for backend plugin queries, falling back to QueryData when unsupported
+	FlagDatasourcesChunkedQueries = "datasources.chunkedQueries"
 
 	// FlagDatasourceLegacyIdApi
 	// Register legacy datasource apis that use the numeric id
@@ -291,14 +307,6 @@ const (
 	// Enables SQL Expressions, which can execute SQL queries against data source results.
 	FlagSqlExpressions = "sqlExpressions"
 
-	// FlagKubernetesAggregator
-	// Enable grafana's embedded kube-aggregator
-	FlagKubernetesAggregator = "kubernetesAggregator"
-
-	// FlagKubernetesAggregatorCapTokenAuth
-	// Enable CAP token based authentication in grafana's embedded kube-aggregator
-	FlagKubernetesAggregatorCapTokenAuth = "kubernetesAggregatorCapTokenAuth"
-
 	// FlagScopeFilters
 	// Enables the use of scope filters in Grafana
 	FlagScopeFilters = "scopeFilters"
@@ -338,10 +346,6 @@ const (
 	// FlagPlaylistsRBAC
 	// Enables RBAC for playlists
 	FlagPlaylistsRBAC = "playlistsRBAC"
-
-	// FlagSavedQueriesRBAC
-	// Enables Saved queries (query library) RBAC permissions
-	FlagSavedQueriesRBAC = "savedQueriesRBAC"
 
 	// FlagDashboardLibrary
 	// Displays datasource provisioned dashboards in dashboard empty page, only when coming from datasource configuration page
@@ -386,6 +390,10 @@ const (
 	// FlagAuthZGRPCServer
 	// Enables the gRPC server for authorization
 	FlagAuthZGRPCServer = "authZGRPCServer"
+
+	// FlagAuthzLegacyUserPermissionsSearch
+	// Route user permission searches through embedded AuthZ.
+	FlagAuthzLegacyUserPermissionsSearch = "authz.legacyUserPermissionsSearch"
 
 	// FlagAuthzLegacyUserPermissionsShadow
 	// Compare local permissions with embedded AuthZ in the background when authz.legacyUserPermissions is enabled.
@@ -487,6 +495,10 @@ const (
 	// Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them.
 	FlagAlertingRuleQuality = "alerting.ruleQuality"
 
+	// FlagAlertingRuleQualityTeamPolicies
+	// Enable team-scoped alert rule quality policies, one per team, alongside the org policy.
+	FlagAlertingRuleQualityTeamPolicies = "alerting.ruleQualityTeamPolicies"
+
 	// FlagLokiLabelNamesQueryApi
 	// Defaults to using the Loki `/labels` API instead of `/series`
 	FlagLokiLabelNamesQueryApi = "lokiLabelNamesQueryApi"
@@ -506,6 +518,10 @@ const (
 	// FlagDatasourcesTeamHttpHeadersFromAppPlatformMT
 	// Use the IAM TeamLBACRule rules-for-subject API for team HTTP headers in multi-tenant datasource services
 	FlagDatasourcesTeamHttpHeadersFromAppPlatformMT = "datasources.teamHttpHeadersFromAppPlatformMT"
+
+	// FlagDatasourcesRejectProvisionedLBACRules
+	// Reject embedded LBAC rules in data source provisioning files
+	FlagDatasourcesRejectProvisionedLBACRules = "datasources.rejectProvisionedLBACRules"
 
 	// FlagDatasourcesTeamHttpHeadersWriteGuard
 	// Guard embedded Team LBAC rules against external datasource Kubernetes API writes
@@ -718,6 +734,10 @@ const (
 	// Enables plugins decoupling from bootdata
 	FlagPluginsUseMTPlugins = "plugins.useMTPlugins"
 
+	// FlagPluginsUseMTPluginInstall
+	// Installs, updates and uninstalls plugins through the plugins API only, and falls back to the legacy API if that call fails
+	FlagPluginsUseMTPluginInstall = "plugins.useMTPluginInstall"
+
 	// FlagGlobalDashboardVariables
 	// Enables global and folder-scoped dashboard variables via dashboard.grafana.app
 	FlagGlobalDashboardVariables = "globalDashboardVariables"
@@ -757,6 +777,14 @@ const (
 	// FlagKubernetesTeamsRedirect
 	// Redirects the request of the team endpoints to the app platform APIs
 	FlagKubernetesTeamsRedirect = "kubernetesTeamsRedirect"
+
+	// FlagResourcePermissionsBulkUserValidation
+	// Resolves and validates users in bulk when setting permissions for many users at once, such as SCIM team membership sync
+	FlagResourcePermissionsBulkUserValidation = "resourcePermissionsBulkUserValidation"
+
+	// FlagResourcePermissionsBulkUserWrites
+	// Writes managed permissions and team memberships for many users in bulk instead of one user at a time, such as for SCIM team membership sync
+	FlagResourcePermissionsBulkUserWrites = "resourcePermissionsBulkUserWrites"
 
 	// FlagKubernetesUsersApi
 	// Enables user APIs in the app platform
@@ -946,6 +974,10 @@ const (
 	// Allow recursive folder filters in per-resource search APIs
 	FlagSearchPerResourceFolderTree = "search.perResourceFolderTree"
 
+	// FlagSearchElasticsearchPilot
+	// Use the configured Elasticsearch search adapter for the pilot dashboard namespace
+	FlagSearchElasticsearchPilot = "search.elasticsearchPilot"
+
 	// FlagAlertingHybridSearch
 	// Enables hybrid (lexical and semantic) search for alert rules in unified storage
 	FlagAlertingHybridSearch = "alerting.hybridSearch"
@@ -953,10 +985,6 @@ const (
 	// FlagSplunkUseLegacyResultsApi
 	// Makes the Splunk data source use the deprecated REST API v1 search result endpoints instead of v2
 	FlagSplunkUseLegacyResultsApi = "splunk.useLegacyResultsApi"
-
-	// FlagDatetimeUseLuxon
-	// Uses the Luxon-backed compatibility implementation for Grafana date and time APIs
-	FlagDatetimeUseLuxon = "datetime.useLuxon"
 
 	// FlagAuthTokenRotationGracePeriod
 	// Keeps a recently rotated previous session token valid instead of forcing an urgent re-rotation, which should prevent multi-tab race-condition logouts
@@ -1038,6 +1066,10 @@ const (
 	// Maintain the alerting.grafana.app/has-rules label on folders that contain Grafana-managed alert or recording rules, so folders holding rules can be queried by label selector
 	FlagAlertingFolderHasRulesLabel = "alerting.folderHasRulesLabel"
 
+	// FlagAlertingRemoteSmtpDisabled
+	// Send the [smtp] enabled setting to the remote Alertmanager so it stops sending emails when SMTP is disabled
+	FlagAlertingRemoteSmtpDisabled = "alerting.remoteSmtpDisabled"
+
 	// FlagDatasourcesApiServerConnectToHostedGrafanaDatabases
 	// Connect to hosted grafana databases from datasource API servers
 	FlagDatasourcesApiServerConnectToHostedGrafanaDatabases = "datasources.apiServerConnectToHostedGrafanaDatabases"
@@ -1053,4 +1085,16 @@ const (
 	// FlagFoldersParallelDashboardDeleteConcurrency
 	// Maximum number of dashboard deletes in flight per folder deletion. 1 or less deletes the dashboards sequentially
 	FlagFoldersParallelDashboardDeleteConcurrency = "folders.parallelDashboardDeleteConcurrency"
+
+	// FlagDatasourcesGatewayRateLimits
+	// Enable support for query gateway rate limits
+	FlagDatasourcesGatewayRateLimits = "datasources.gatewayRateLimits"
+
+	// FlagDatasourcesGatewayQueryUsage
+	// Record billed query usage (Mimir samples read, Loki bytes processed) in query gateway audit events
+	FlagDatasourcesGatewayQueryUsage = "datasources.gatewayQueryUsage"
+
+	// FlagGrafanaBootdataAnalytics
+	// Enable tracking of bootdata property access
+	FlagGrafanaBootdataAnalytics = "grafana.bootdataAnalytics"
 )

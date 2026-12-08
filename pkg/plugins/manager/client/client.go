@@ -13,6 +13,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/plugins/manager/registry"
 )
 
@@ -35,6 +36,7 @@ var passthroughErrors = []error{
 	plugins.ErrPluginUnavailable,
 	plugins.ErrMethodNotImplemented,
 	plugins.ErrPluginGrpcResourceExhaustedBase,
+	chunked.ErrFrameConversion,
 }
 
 type Service struct {
@@ -59,27 +61,7 @@ func (s *Service) QueryData(ctx context.Context, req *backend.QueryDataRequest) 
 
 	resp, err := p.QueryData(ctx, req)
 	if err != nil {
-		for _, e := range passthroughErrors {
-			if errors.Is(err, e) {
-				return nil, err
-			}
-		}
-
-		// If the error is a plugin grpc connection unavailable error, return it directly
-		// This error is created dynamically based on the context, so we need to check for it here
-		if errors.Is(err, plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx)) {
-			return nil, err
-		}
-
-		if errors.Is(err, context.Canceled) {
-			return nil, plugins.ErrPluginRequestCanceledErrorBase.Errorf("client: query data request canceled: %w", err)
-		}
-
-		if s, ok := grpcstatus.FromError(err); ok && s.Code() == grpccodes.Canceled {
-			return nil, plugins.ErrPluginRequestCanceledErrorBase.Errorf("client: query data request canceled: %w", err)
-		}
-
-		return nil, plugins.ErrPluginRequestFailureErrorBase.Errorf("client: failed to query data: %w", err)
+		return nil, HandleQueryError(ctx, err, "client: query data request canceled", "client: failed to query data")
 	}
 
 	for refID, res := range resp.Responses {
@@ -108,7 +90,36 @@ func (s *Service) QueryChunkedData(ctx context.Context, req *backend.QueryChunke
 		return plugins.ErrPluginNotRegistered
 	}
 
-	return p.QueryChunkedData(ctx, req, w)
+	if err := p.QueryChunkedData(ctx, req, w); err != nil {
+		return HandleQueryError(ctx, err, "client: query chunked data request canceled", "client: failed to query chunked data")
+	}
+	return nil
+}
+
+// HandleQueryError classifies plugin query errors into passthrough errors, request cancellations,
+// or generic plugin request failures.
+func HandleQueryError(ctx context.Context, err error, canceledMsg, failureMsg string) error {
+	for _, e := range passthroughErrors {
+		if errors.Is(err, e) {
+			return err
+		}
+	}
+
+	// If the error is a plugin grpc connection unavailable error, return it directly
+	// This error is created dynamically based on the context, so we need to check for it here
+	if errors.Is(err, plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx)) {
+		return err
+	}
+
+	if errors.Is(err, context.Canceled) {
+		return plugins.ErrPluginRequestCanceledErrorBase.Errorf("%s: %w", canceledMsg, err)
+	}
+
+	if s, ok := grpcstatus.FromError(err); ok && s.Code() == grpccodes.Canceled {
+		return plugins.ErrPluginRequestCanceledErrorBase.Errorf("%s: %w", canceledMsg, err)
+	}
+
+	return plugins.ErrPluginRequestFailureErrorBase.Errorf("%s: %w", failureMsg, err)
 }
 
 func (s *Service) CallResource(ctx context.Context, req *backend.CallResourceRequest, sender backend.CallResourceResponseSender) error {
@@ -258,48 +269,6 @@ func (s *Service) RunStream(ctx context.Context, req *backend.RunStreamRequest, 
 	}
 
 	return plugin.RunStream(ctx, req, sender)
-}
-
-// ConvertObject implements plugins.Client.
-func (s *Service) ConvertObjects(ctx context.Context, req *backend.ConversionRequest) (*backend.ConversionResponse, error) {
-	if req == nil {
-		return nil, errNilRequest
-	}
-
-	plugin, exists := s.plugin(ctx, req.PluginContext.PluginID, req.PluginContext.PluginVersion)
-	if !exists {
-		return nil, plugins.ErrPluginNotRegistered
-	}
-
-	return plugin.ConvertObjects(ctx, req)
-}
-
-// MutateAdmission implements plugins.Client.
-func (s *Service) MutateAdmission(ctx context.Context, req *backend.AdmissionRequest) (*backend.MutationResponse, error) {
-	if req == nil {
-		return nil, errNilRequest
-	}
-
-	plugin, exists := s.plugin(ctx, req.PluginContext.PluginID, req.PluginContext.PluginVersion)
-	if !exists {
-		return nil, plugins.ErrPluginNotRegistered
-	}
-
-	return plugin.MutateAdmission(ctx, req)
-}
-
-// ValidateAdmission implements plugins.Client.
-func (s *Service) ValidateAdmission(ctx context.Context, req *backend.AdmissionRequest) (*backend.ValidationResponse, error) {
-	if req == nil {
-		return nil, errNilRequest
-	}
-
-	plugin, exists := s.plugin(ctx, req.PluginContext.PluginID, req.PluginContext.PluginVersion)
-	if !exists {
-		return nil, plugins.ErrPluginNotRegistered
-	}
-
-	return plugin.ValidateAdmission(ctx, req)
 }
 
 func SetCSPHeader(header http.Header) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"testing"
 	"time"
 
@@ -108,15 +107,7 @@ func runMigrationTestSuite(t *testing.T, testCases []testcases.ResourceMigratorT
 		tmpDir := t.TempDir()
 		dbPath := tmpDir + "/shared-migration-test-suite.db"
 
-		oldVal := os.Getenv("SQLITE_TEST_DB")
-		require.NoError(t, os.Setenv("SQLITE_TEST_DB", dbPath))
-		t.Cleanup(func() {
-			if oldVal == "" {
-				_ = os.Unsetenv("SQLITE_TEST_DB")
-			} else {
-				_ = os.Setenv("SQLITE_TEST_DB", oldVal)
-			}
-		})
+		t.Setenv("SQLITE_TEST_DB", dbPath)
 		t.Logf("Using shared database path: %s", dbPath)
 
 		// Reset the global testSQLStore singleton after this test suite finishes.
@@ -214,15 +205,7 @@ func runMigrationTestSuite(t *testing.T, testCases []testcases.ResourceMigratorT
 	}()
 
 	// Set SKIP_DB_TRUNCATE to not truncate the data created in Step 1
-	oldSkipTruncate := os.Getenv("SKIP_DB_TRUNCATE")
-	require.NoError(t, os.Setenv("SKIP_DB_TRUNCATE", "true"))
-	t.Cleanup(func() {
-		if oldSkipTruncate == "" {
-			_ = os.Unsetenv("SKIP_DB_TRUNCATE")
-		} else {
-			_ = os.Setenv("SKIP_DB_TRUNCATE", oldSkipTruncate)
-		}
-	})
+	t.Setenv("SKIP_DB_TRUNCATE", "true")
 
 	// Step 2: Verify data is NOT in unified storage and the migration log is empty
 	// when migrations are opted out. Combines the previously separate "data not migrated"
@@ -374,7 +357,7 @@ var migrationIDsToDefault = map[string]bool{
 	foldersAndDashboardsID: true, // Auto-migrated when resource count is below threshold
 	shorturlsID:            true,
 	datasourceID:           false,
-	starsID:                false,
+	starsID:                true,
 	preferencesID:          true,
 	snapshotsID:            false,
 	librarypanelsID:        false,
@@ -581,7 +564,7 @@ func TestUnifiedMigration_Migrate_CancelsStreamContext(t *testing.T) {
 			})
 
 			migrator := migrations.ProvideUnifiedMigrator(mockClient, registry)
-			_, err := migrator.Migrate(context.Background(), migrations.MigrateOptions{
+			_, err := migrator.Migrate(t.Context(), migrations.MigrateOptions{
 				Namespace: "default",
 				Resources: []schema.GroupResource{gr},
 			})
@@ -713,7 +696,7 @@ func TestUnifiedMigration_RebuildIndexes(t *testing.T) {
 			}
 
 			// Execute the method
-			err := migrator.RebuildIndexes(context.Background(), migrations.RebuildIndexOptions{
+			err := migrator.RebuildIndexes(t.Context(), migrations.RebuildIndexOptions{
 				UsingDistributor:    false,
 				NamespaceInfo:       info,
 				Resources:           resources,
@@ -773,7 +756,7 @@ func TestUnifiedMigration_RebuildIndexes_RetrySuccess(t *testing.T) {
 	}
 
 	// Execute the method
-	err := migrator.RebuildIndexes(context.Background(), migrations.RebuildIndexOptions{
+	err := migrator.RebuildIndexes(t.Context(), migrations.RebuildIndexOptions{
 		UsingDistributor:    false,
 		NamespaceInfo:       info,
 		Resources:           resources,
@@ -785,7 +768,7 @@ func TestUnifiedMigration_RebuildIndexes_RetrySuccess(t *testing.T) {
 }
 
 func TestUnifiedMigration_RebuildIndexes_ContextCanceledDuringBackoff(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	mockClient := resource.NewMockResourceClient(t)
@@ -820,7 +803,7 @@ func TestUnifiedMigration_RebuildIndexes_ContextCanceledDuringBackoff(t *testing
 }
 
 func TestUnifiedMigration_RebuildIndexes_ContextDeadlineExceeded(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
 	t.Cleanup(cancel)
 
 	mockClient := resource.NewMockResourceClient(t)
@@ -1024,7 +1007,7 @@ func TestUnifiedMigration_RebuildIndexes_UsingDistributor(t *testing.T) {
 			}
 
 			// Execute the method
-			err := migrator.RebuildIndexes(context.Background(), migrations.RebuildIndexOptions{
+			err := migrator.RebuildIndexes(t.Context(), migrations.RebuildIndexOptions{
 				UsingDistributor:    true,
 				NamespaceInfo:       info,
 				Resources:           tt.resources,
@@ -1100,7 +1083,7 @@ func TestUnifiedMigration_RebuildIndexes_UsingDistributor_RetrySuccess(t *testin
 	}
 
 	// Execute the method
-	err := migrator.RebuildIndexes(context.Background(), migrations.RebuildIndexOptions{
+	err := migrator.RebuildIndexes(t.Context(), migrations.RebuildIndexOptions{
 		UsingDistributor:    true,
 		NamespaceInfo:       info,
 		Resources:           resources,

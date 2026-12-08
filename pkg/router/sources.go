@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"sync/atomic"
 	"time"
@@ -14,12 +15,11 @@ import (
 
 // Route sources, as reported by Backend.Source.
 const (
-	sourceSingleTenant  = "single-tenant"
-	sourcePlugins       = "plugins"
-	sourceCore          = "core"
-	sourceBridge        = "bridge"
+	// SourceCore is the source of Grafana's own apps.
+	SourceCore          = "core"
 	sourceLocalPlugin   = "local-plugin"
 	sourceDev           = "dev"
+	sourceCustomAPIs    = "custom-apis"
 	aggregateSourceName = "aggregate:"
 )
 
@@ -36,12 +36,12 @@ type sourceStatus struct {
 	// Skipped is the number of backends the latest successful load skipped.
 	Skipped int `json:"skipped"`
 	// Duration is how long the source's attempts took, for metrics.
-	Duration durationSnapshot `json:"-"`
+	Duration DurationSnapshot `json:"-"`
 }
 
 // shadowedGroup is a group that one source offered but a higher-priority
-// source serves instead. The single-tenant fallback is never reported, since
-// every other source is meant to override it.
+// source serves instead. A Fallback is never reported, since every other
+// source is meant to override it.
 type shadowedGroup struct {
 	Group  string `json:"group"`
 	Source string `json:"source"`
@@ -56,14 +56,14 @@ type loaderStatus interface {
 	// counters reports the loader's own counters. The set of counters must
 	// not change once the loader is built, since their metrics are described
 	// from it.
-	counters() []loaderCounter
+	counters() []LoaderCounter
 }
 
-// loaderCounter is a loader's own counter, by result, such as the
-// single-tenant fallback's stack lookups. The router reports it as the
+// LoaderCounter is a loader's own counter, by result, such as a fallback's
+// lookups. The router reports it as the
 // counter grafana_router_<Metric>{result}, and, when Status is set, under
 // that field of the status page.
-type loaderCounter struct {
+type LoaderCounter struct {
 	Metric   string
 	Help     string
 	Status   string
@@ -71,18 +71,17 @@ type loaderCounter struct {
 }
 
 // loaderDurations is an optional interface of a loader that reports how long
-// its own operations took, by result, such as the single-tenant fallback's
-// stack lookups. The router reports each as the histogram
+// its own operations took, by result, such as a fallback's lookups. The router reports each as the histogram
 // grafana_router_<Metric>{result}. Like counters, the set must not change once
 // the loader is built.
 type loaderDurations interface {
-	durations() []loaderDuration
+	durations() []LoaderDuration
 }
 
-type loaderDuration struct {
+type LoaderDuration struct {
 	Metric   string
 	Help     string
-	ByResult map[string]durationSnapshot
+	ByResult map[string]DurationSnapshot
 }
 
 // unregisteredGroupLoader is an optional RoutesLoader interface for a loader
@@ -100,12 +99,12 @@ type pollStatus struct {
 	successes   atomic.Uint64
 	failures    atomic.Uint64
 	skipped     atomic.Int64
-	duration    durationStats // of each attempt, failed or not
+	duration    DurationStats // of each attempt, failed or not
 }
 
 // recordSuccess records a successful attempt, and reports whether it was the
 // source's first attempt (see recordFailure). Call it only once the attempt's
-// snapshot is stored: the cloud loader serves a source once it has polled,
+// snapshot is stored: a sources loader serves a source once it has polled,
 // and must then see the source's groups.
 func (p *pollStatus) recordSuccess(now time.Time) (first bool) {
 	p.lastSuccess.Store(now.UnixNano())
@@ -113,8 +112,9 @@ func (p *pollStatus) recordSuccess(now time.Time) (first bool) {
 }
 
 // recordFailure records a failed attempt, and reports whether it was the
-// source's first attempt: the first attempt ends the cloud loader's pending
-// state, failed or not, so its poll loop wakes the router for it.
+// source's first attempt, so its poll loop wakes the router to observe it.
+// Only the fallback's first failure ends its startup wait; other sources
+// must succeed or exhaust the grace period.
 func (p *pollStatus) recordFailure() (first bool) {
 	return p.failures.Add(1) == 1 && p.successes.Load() == 0
 }
@@ -133,21 +133,21 @@ func (p *pollStatus) recordSkipped(skipped int) {
 }
 
 func (p *pollStatus) status(source string) sourceStatus {
-	s := sourceStatus{Source: source, Successes: p.successes.Load(), Failures: p.failures.Load(), Skipped: int(p.skipped.Load()), Duration: p.duration.snapshot()}
+	s := sourceStatus{Source: source, Successes: p.successes.Load(), Failures: p.failures.Load(), Skipped: int(p.skipped.Load()), Duration: p.duration.Snapshot()}
 	if ns := p.lastSuccess.Load(); ns != 0 {
 		s.LastSuccess = time.Unix(0, ns).UTC()
 	}
 	return s
 }
 
-// polledSource is a route source that polls for its backends: an aggregate
-// target, a plugin manifests source or the single-tenant fallback. Its poll
+// PolledSource is a route source that polls for its backends: an aggregate
+// target, or a source a caller builds with NewPolledSource. Its poll
 // loop is paced only by its cooldown, and a failed poll keeps the backends
 // the last successful one found.
-type polledSource struct {
+type PolledSource struct {
 	// source names the source in sourceStatus.
 	source  string
-	fetcher sourceFetcher
+	fetcher SourceFetcher
 	// fallback marks a source that every other one is meant to override: a
 	// group it loses is not shadowed, and its poll error fails a load that
 	// finds no group.
@@ -158,18 +158,41 @@ type polledSource struct {
 	status   pollStatus
 	// snapshot is written only by the poll loop; nil until the first poll.
 	snapshot atomic.Pointer[polledSnapshot]
+	// shrunk is the smaller set of backends a poll returned that was not
+	// accepted yet (see suspiciousShrink). Only the poll loop uses it.
+	shrunk    []Backend
+	hasShrunk bool
 }
 
-// sourceFetcher is what a polledSource polls.
-type sourceFetcher interface {
-	// fetch returns every backend the source serves, and how many it skipped.
-	fetch(context.Context) (backends []Backend, skipped int, err error)
+// NewPolledSource returns a source named name that polls fetcher every
+// interval, backing off from the router's default minimum to its maximum
+// after a failure. The name is its label in metrics and the status page.
+func NewPolledSource(name string, fetcher SourceFetcher, interval time.Duration) *PolledSource {
+	return &PolledSource{
+		source:   name,
+		fetcher:  fetcher,
+		cooldown: newCooldown(interval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff),
+	}
 }
 
-// sourceCloser is a sourceFetcher that holds resources, such as connections,
-// until the loader stops.
-type sourceCloser interface {
-	close()
+// Jittered spreads p's polls and retries by up to 10% either way, so routers
+// started together do not poll in step. It returns p.
+func (p *PolledSource) Jittered() *PolledSource {
+	p.cooldown.withJitter(defaultAggregateJitter)
+	return p
+}
+
+// SourceFetcher is what a PolledSource polls.
+type SourceFetcher interface {
+	// Fetch returns every backend the source serves, and how many it skipped.
+	Fetch(context.Context) (backends []Backend, skipped int, err error)
+}
+
+// SourceCloser is a SourceFetcher that holds resources, such as connections,
+// until the loader stops. Its PolledSource calls Close once its polls have
+// stopped.
+type SourceCloser interface {
+	Close()
 }
 
 // polledSnapshot is the outcome of a source's latest poll.
@@ -181,7 +204,7 @@ type polledSnapshot struct {
 }
 
 // current returns the latest poll's outcome. Safe to call from any goroutine.
-func (p *polledSource) current() polledSnapshot {
+func (p *PolledSource) current() polledSnapshot {
 	if s := p.snapshot.Load(); s != nil {
 		return *s
 	}
@@ -189,14 +212,14 @@ func (p *polledSource) current() polledSnapshot {
 }
 
 // Backends returns the last backends found. Safe to call from any goroutine.
-func (p *polledSource) Backends() []Backend {
+func (p *PolledSource) Backends() []Backend {
 	return p.current().backends
 }
 
 // run polls until ctx is done, paced only by p.cooldown, and wakes dirty when
 // the outcome can change what a load returns. Do not add a second ticker: it
 // races the cooldown and masks the backoff schedule.
-func (p *polledSource) run(ctx context.Context, dirty chan<- struct{}) {
+func (p *PolledSource) run(ctx context.Context, dirty chan<- struct{}) {
 	timer := time.NewTimer(0) // fire immediately; don't wait an interval for the first attempt
 	defer timer.Stop()
 
@@ -215,16 +238,21 @@ func (p *polledSource) run(ctx context.Context, dirty chan<- struct{}) {
 
 // poll runs one attempt and records its outcome on the cooldown, which
 // schedules the next one. It wakes dirty on the source's first attempt, failed
-// or not, since that ends the cloud loader's wait for it, on a success after a
+// or not, so a sources loader observes its startup status, on a success after a
 // failure, and when the backends' keys change.
-func (p *polledSource) poll(ctx context.Context, dirty chan<- struct{}) {
+func (p *PolledSource) poll(ctx context.Context, dirty chan<- struct{}) {
 	now := time.Now()
 	prev := p.current()
 
-	backends, skipped, err := p.fetcher.fetch(ctx)
-	p.status.duration.observe(time.Since(now))
+	backends, skipped, err := p.fetcher.Fetch(ctx)
+	p.status.duration.Observe(time.Since(now))
+	if err == nil {
+		err = p.checkShrink(prev.backends, backends)
+	}
 	if err != nil {
-		p.cooldown.OnFailure(now)
+		// Backoff counts from the failure, not from the poll's start: a fetch
+		// that hung until its timeout would otherwise retry at once.
+		p.cooldown.OnFailure(time.Now())
 		logging.FromContext(ctx).Warn("router: source poll failed, keeping its last backends and backing off", "source", p.source, "err", err)
 		p.snapshot.Store(&polledSnapshot{backends: prev.backends, err: err})
 		if p.status.recordFailure() {
@@ -232,7 +260,9 @@ func (p *polledSource) poll(ctx context.Context, dirty chan<- struct{}) {
 		}
 		return
 	}
-	p.cooldown.OnSuccess(now)
+	// The steady interval also counts from when the fetch returns: a fetch
+	// slower than the interval would otherwise poll again at once.
+	p.cooldown.OnSuccess(time.Now())
 	// Store before recording the success: a load that sees the poll must see
 	// its backends.
 	p.snapshot.Store(&polledSnapshot{backends: backends})
@@ -244,10 +274,48 @@ func (p *polledSource) poll(ctx context.Context, dirty chan<- struct{}) {
 	}
 }
 
+// minGroupsForShrinkCheck is how many backends a source needs before losing
+// more than half of them at once is suspicious. A source with fewer loses a
+// large share whenever one group goes.
+const minGroupsForShrinkCheck = 8
+
+// suspiciousShrink reports whether next is so much smaller than prev that it
+// is more likely a target answering from a partial or empty state, as an
+// apiserver or operator does while it restarts, than a real change: all of
+// the backends gone, or more than half of at least minGroupsForShrinkCheck.
+func suspiciousShrink(prev, next []Backend) bool {
+	switch {
+	case len(prev) == 0:
+		return false
+	case len(next) == 0:
+		return true
+	default:
+		return len(prev) >= minGroupsForShrinkCheck && len(next)*2 < len(prev)
+	}
+}
+
+// checkShrink holds back a poll whose result is a suspicious shrink. A source
+// that drops groups that its target did serve retires them, which resets their
+// breakers and ends their watches, and re-adds them a poll later. So the
+// smaller set is accepted only when the next successful poll returns it again.
+// The previous backends keep serving until then.
+func (p *PolledSource) checkShrink(prev, next []Backend) error {
+	if !suspiciousShrink(prev, next) {
+		p.shrunk, p.hasShrunk = nil, false
+		return nil
+	}
+	if p.hasShrunk && sameKeySet(backendKeys(p.shrunk), backendKeys(next)) {
+		p.shrunk, p.hasShrunk = nil, false // two polls agree: it is a real change
+		return nil
+	}
+	p.shrunk, p.hasShrunk = next, true
+	return fmt.Errorf("router: %d of the source's %d groups came back, keeping the others until a second poll agrees", len(next), len(prev))
+}
+
 // teardown releases what the source holds, once its poll loop has stopped.
-func (p *polledSource) teardown() {
-	if c, ok := p.fetcher.(sourceCloser); ok {
-		c.close()
+func (p *PolledSource) teardown() {
+	if c, ok := p.fetcher.(SourceCloser); ok {
+		c.Close()
 	}
 }
 
@@ -277,6 +345,13 @@ var (
 	_ ManifestProvider     = (*wrappedBackend)(nil)
 	_ PluginStatusProvider = (*wrappedBackend)(nil)
 )
+
+// WrapBackend returns b with wrap applied to the handler it loads, keeping
+// its optional interfaces. It must not wrap a CallerScopedDiscovery backend,
+// a marker it can't forward.
+func WrapBackend(b Backend, wrap func(http.Handler) http.Handler) Backend {
+	return &wrappedBackend{Backend: b, wrap: wrap}
+}
 
 // wrappedBackend wraps the handler a Backend loads, and forwards the optional
 // interfaces that the embedded Backend interface does not promote. It does

@@ -1,7 +1,6 @@
 package shorturlimpl
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -42,12 +41,12 @@ func TestIntegrationShortURLService(t *testing.T) {
 
 		service := ShortURLService{SQLStore: &sqlStore{db: store}}
 
-		newShortURL, err := service.CreateShortURL(context.Background(), user, cmd)
+		newShortURL, err := service.CreateShortURL(t.Context(), user, cmd)
 		require.NoError(t, err)
 		require.NotNil(t, newShortURL)
 		require.NotEmpty(t, newShortURL.Uid)
 
-		existingShortURL, err := service.GetShortURLByUID(context.Background(), user, newShortURL.Uid)
+		existingShortURL, err := service.GetShortURLByUID(t.Context(), user, newShortURL.Uid)
 		require.NoError(t, err)
 		require.NotNil(t, existingShortURL)
 		require.Equal(t, cmd.Path, existingShortURL.Path)
@@ -63,28 +62,28 @@ func TestIntegrationShortURLService(t *testing.T) {
 				return expectedTime
 			}
 
-			err := service.UpdateLastSeenAt(context.Background(), existingShortURL)
+			err := service.UpdateLastSeenAt(t.Context(), existingShortURL)
 			require.NoError(t, err)
 
-			updatedShortURL, err := service.GetShortURLByUID(context.Background(), user, existingShortURL.Uid)
+			updatedShortURL, err := service.GetShortURLByUID(t.Context(), user, existingShortURL.Uid)
 			require.NoError(t, err)
 			require.Equal(t, expectedTime.Unix(), updatedShortURL.LastSeenAt)
 		})
 
 		t.Run("and stale short urls can be deleted", func(t *testing.T) {
-			staleShortURL, err := service.CreateShortURL(context.Background(), user, cmd)
+			staleShortURL, err := service.CreateShortURL(t.Context(), user, cmd)
 			require.NoError(t, err)
 			require.NotNil(t, staleShortURL)
 			require.NotEmpty(t, staleShortURL.Uid)
 			require.Equal(t, int64(0), staleShortURL.LastSeenAt)
 
 			cmd := shorturls.DeleteShortUrlCommand{OlderThan: time.Unix(staleShortURL.CreatedAt, 0)}
-			err = service.DeleteStaleShortURLs(context.Background(), &cmd)
+			err = service.DeleteStaleShortURLs(t.Context(), &cmd)
 			require.NoError(t, err)
 			require.Equal(t, int64(1), cmd.NumDeleted)
 
 			t.Run("and previously accessed short urls will still exist", func(t *testing.T) {
-				updatedShortURL, err := service.GetShortURLByUID(context.Background(), user, existingShortURL.Uid)
+				updatedShortURL, err := service.GetShortURLByUID(t.Context(), user, existingShortURL.Uid)
 				require.NoError(t, err)
 				require.NotNil(t, updatedShortURL)
 			})
@@ -92,7 +91,7 @@ func TestIntegrationShortURLService(t *testing.T) {
 			t.Run("and no action when no stale short urls exist", func(t *testing.T) {
 				cmd := shorturls.DeleteShortUrlCommand{OlderThan: time.Unix(existingShortURL.CreatedAt, 0)}
 
-				err = service.DeleteStaleShortURLs(context.Background(), &cmd)
+				err = service.DeleteStaleShortURLs(t.Context(), &cmd)
 				require.NoError(t, err)
 				require.Equal(t, int64(0), cmd.NumDeleted)
 			})
@@ -102,7 +101,7 @@ func TestIntegrationShortURLService(t *testing.T) {
 	t.Run("User cannot look up nonexistent short URLs", func(t *testing.T) {
 		service := ShortURLService{SQLStore: &sqlStore{db: store}}
 
-		shortURL, err := service.GetShortURLByUID(context.Background(), user, "testnotfounduid")
+		shortURL, err := service.GetShortURLByUID(t.Context(), user, "testnotfounduid")
 		require.Error(t, err)
 		require.True(t, shorturls.ErrShortURLNotFound.Is(err))
 		require.Nil(t, shortURL)
@@ -111,7 +110,7 @@ func TestIntegrationShortURLService(t *testing.T) {
 	t.Run("User cannot create short URLs from invalid paths", func(t *testing.T) {
 		service := ShortURLService{SQLStore: &sqlStore{db: store}}
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		cmd := &dtos.CreateShortURLCmd{
 			Path: "/path?test=true",
@@ -171,7 +170,7 @@ func TestIntegrationShortURLService(t *testing.T) {
 	t.Run("The same URL will generate different entries", func(t *testing.T) {
 		service := ShortURLService{SQLStore: &sqlStore{db: store}}
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		cmd := &dtos.CreateShortURLCmd{
 			Path: "mock/path?test=true",
@@ -193,7 +192,7 @@ func TestIntegrationShortURLService(t *testing.T) {
 	t.Run("Create URL providing the UID", func(t *testing.T) {
 		service := ShortURLService{SQLStore: &sqlStore{db: store}}
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		cmd := &dtos.CreateShortURLCmd{
 			Path: "mock/path?test=true",
@@ -208,7 +207,7 @@ func TestIntegrationShortURLService(t *testing.T) {
 	t.Run("Create URL providing an existing UID should fail", func(t *testing.T) {
 		service := ShortURLService{SQLStore: &sqlStore{db: store}}
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		cmd := &dtos.CreateShortURLCmd{
 			Path: "mock/path?test=true",
@@ -227,7 +226,7 @@ func TestIntegrationShortURLService(t *testing.T) {
 	t.Run("Delete by UID is scoped to the caller's org", func(t *testing.T) {
 		service := ShortURLService{SQLStore: &sqlStore{db: store}}
 
-		ctx := context.Background()
+		ctx := t.Context()
 		inOrg1 := *user
 		inOrg1.UserID = 10
 		inOrg1.OrgID = 100
@@ -269,7 +268,7 @@ func TestIntegrationShortURLService(t *testing.T) {
 	t.Run("Delete by UID without org id is rejected", func(t *testing.T) {
 		service := ShortURLService{SQLStore: &sqlStore{db: store}}
 
-		err := service.DeleteStaleShortURLs(context.Background(), &shorturls.DeleteShortUrlCommand{Uid: "any-uid"})
+		err := service.DeleteStaleShortURLs(t.Context(), &shorturls.DeleteShortUrlCommand{Uid: "any-uid"})
 		require.ErrorIs(t, err, shorturls.ErrShortURLBadRequest)
 	})
 }

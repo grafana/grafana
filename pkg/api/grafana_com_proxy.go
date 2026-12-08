@@ -25,6 +25,7 @@ var ssoTokenAllowedPaths = []*regexp.Regexp{
 	regexp.MustCompile(`^/?plugins/[^/]+/versions/[^/]+/logos/[^/]+$`),
 	regexp.MustCompile(`^/?plugins/[^/]+/versions/[^/]+/images/.+$`),
 	regexp.MustCompile(`^/?plugins/[^/]+/versions/[^/]+/insights$`),
+	regexp.MustCompile(`^/?plugins/[^/]+/versions/[^/]+/docs/manifest$`),
 	regexp.MustCompile(`^/?dashboards$`),
 	regexp.MustCompile(`^/?dashboards/[^/]+$`),
 }

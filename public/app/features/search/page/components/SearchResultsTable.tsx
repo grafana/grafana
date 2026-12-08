@@ -12,13 +12,13 @@ import { Trans, t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { usePanelPluginMetasMap } from '@grafana/runtime/internal';
 import { TableCellHeight } from '@grafana/schema';
-import { useStyles2, useTheme2 } from '@grafana/ui';
+import { useForceUpdate, useStyles2, useTheme2 } from '@grafana/ui';
 import { useTableStyles, TableCell } from '@grafana/ui/internal';
 import { useCustomFlexLayout } from 'app/features/browse-dashboards/components/customFlexTableLayout';
 
 import { useSearchKeyboardNavigation } from '../../hooks/useSearchKeyboardSelection';
 import { type QueryResponse } from '../../service/types';
-import { type SelectionChecker, type SelectionToggle } from '../selection';
+import { type SearchResultsSelection, canSelectRow } from '../selection';
 
 import { generateColumns } from './columns';
 
@@ -26,9 +26,8 @@ export type SearchResultsProps = {
   response: QueryResponse;
   width: number;
   height: number;
-  selection?: SelectionChecker;
-  selectionToggle?: SelectionToggle;
-  clearSelection: () => void;
+  /** Adds a checkbox column when given. */
+  selection?: SearchResultsSelection;
   onTagSelected: (tag: string) => void;
   onDatasourceChange?: (datasource?: string) => void;
   onClickItem?: (event: React.MouseEvent<HTMLElement>) => void;
@@ -49,8 +48,6 @@ export const SearchResultsTable = React.memo(
     width,
     height,
     selection,
-    selectionToggle,
-    clearSelection,
     onTagSelected,
     onDatasourceChange,
     onClickItem,
@@ -64,6 +61,8 @@ export const SearchResultsTable = React.memo(
     const [listEl, setListEl] = useState<FixedSizeList | null>(null);
     const highlightIndex = useSearchKeyboardNavigation(keyboardEvents, 0, response);
     const { value: panelPluginMetas = EMPTY_PANEL_PLUGIN_METAS } = usePanelPluginMetasMap();
+    const refreshTable = useForceUpdate();
+    const totalRows = response.totalRows;
 
     const memoizedData = useMemo(() => {
       if (!response?.view?.dataFrame.fields.length) {
@@ -73,8 +72,8 @@ export const SearchResultsTable = React.memo(
       // as we only use this to fake the length of our data set for react-table we need to make sure we always return an array
       // filled with values at each index otherwise we'll end up trying to call accessRow for null|undefined value in
       // https://github.com/tannerlinsley/react-table/blob/7be2fc9d8b5e223fc998af88865ae86a88792fdb/src/hooks/useTable.js#L585
-      return Array(response.totalRows).fill(0);
-    }, [response]);
+      return Array(totalRows).fill(0);
+    }, [response, totalRows]);
 
     // Scroll to the top and clear loader cache when the query results change
     useEffect(() => {
@@ -84,7 +83,7 @@ export const SearchResultsTable = React.memo(
       if (listEl) {
         listEl.scrollTo(0);
       }
-    }, [memoizedData, listEl]);
+    }, [response, listEl]);
 
     // React-table column definitions
     const memoizedColumns = useMemo(() => {
@@ -92,25 +91,13 @@ export const SearchResultsTable = React.memo(
         response,
         width,
         selection,
-        selectionToggle,
-        clearSelection,
         columnStyles,
         onTagSelected,
         onDatasourceChange,
-        response.view?.length >= response.totalRows,
+        response.view?.length >= totalRows,
         panelPluginMetas
       );
-    }, [
-      response,
-      width,
-      columnStyles,
-      selection,
-      selectionToggle,
-      clearSelection,
-      onTagSelected,
-      onDatasourceChange,
-      panelPluginMetas,
-    ]);
+    }, [response, width, columnStyles, selection, onTagSelected, onDatasourceChange, panelPluginMetas, totalRows]);
 
     const options: TableOptions<{}> = useMemo(
       () => ({
@@ -125,23 +112,28 @@ export const SearchResultsTable = React.memo(
     const handleLoadMore = useCallback(
       async (startIndex: number, endIndex: number) => {
         await response.loadMoreItems(endIndex);
+        if (response.totalRows !== totalRows) {
+          refreshTable();
+        }
 
         // After we load more items, select them if the "select all" checkbox
         // is selected
-        const isAllSelected = selection?.('*', '*');
-        if (!selectionToggle || !selection || !isAllSelected) {
+        if (!selection?.isSelected('*', '*')) {
           return;
         }
 
         for (let index = startIndex; index < response.view.length; index++) {
           const item = response.view.get(index);
-          const itemIsSelected = selection(item.kind, item.uid);
+          if (!canSelectRow(selection, item)) {
+            continue;
+          }
+          const itemIsSelected = selection.isSelected(item.kind, item.uid);
           if (!itemIsSelected) {
-            selectionToggle(item.kind, item.uid);
+            selection.toggle(item.kind, item.uid);
           }
         }
       },
-      [response, selection, selectionToggle]
+      [response, totalRows, refreshTable, selection]
     );
 
     const RenderRow = useCallback(

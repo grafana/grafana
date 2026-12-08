@@ -37,12 +37,20 @@ import { type Spec as DashboardV2Spec, type VariableKind } from '@grafana/schema
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { LS_PANEL_COPY_KEY, LS_STYLES_COPY_KEY } from 'app/core/constants';
-import { AnnoKeyManagerKind, AnnoKeyUseCrossDashboardVariables, ManagerKind } from 'app/features/apiserver/types';
+import {
+  AnnoKeyManagerKind,
+  AnnoKeyUseCrossDashboardVariables,
+  LabelKeyLifecycle,
+  LifecycleDraft,
+  ManagerKind,
+} from 'app/features/apiserver/types';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
+import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 import { type DecoratedRevisionModel } from 'app/features/dashboard/types/revisionModels';
 import { setDesktopViewport, setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { dashboardWatcher } from 'app/features/live/dashboard/dashboardWatcher';
 import { DashboardEventAction } from 'app/features/live/dashboard/types';
+import { TABLE_TRANSFORMATIONS_OWNER } from 'app/features/table/constants';
 import { VariablesChanged } from 'app/features/variables/types';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
@@ -55,6 +63,7 @@ import { buildGridItemForPanel, transformSaveModelToScene } from '../serializati
 import * as DashboardTemplateExtensionModule from '../settings/enterprise-components/DashboardTemplateExtension';
 import { openShareDrawer } from '../sharing/ShareDrawer/openShareDrawer';
 import { DashboardSidebar } from '../sidebar/DashboardSidebar';
+import { registerDashboardPageStateCaches } from '../utils/cache';
 import { getCloneKey } from '../utils/clone';
 import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { findVizPanelByKey } from '../utils/findVizPanel';
@@ -63,7 +72,6 @@ import { isEditEntryBlocked } from '../utils/mobileEditDeprecation';
 import { toControlSourceRef } from '../utils/predefinedVariables';
 import { createDeferred } from '../utils/test-utils';
 import { getLibraryPanelBehavior, isLibraryPanel } from '../utils/utils';
-import * as utils from '../utils/utils';
 
 import { DashboardControls } from './DashboardControls';
 import { DashboardScene } from './DashboardScene';
@@ -83,6 +91,22 @@ import { setPendingPlanBuild, takePendingPlanBuild } from './pendingPlanBuild';
 import { DashboardPlanningEvent } from './planningEvents';
 import { allowOrigins, getAllowedOrigins } from './sandbox-consent/sandboxConsent';
 import { isFullDashboardEditing, type DashboardSceneLike, type DashboardSceneState } from './types/dashboard';
+
+jest.mock('../settings/enterprise-components/DashboardTemplateExtension', () => ({
+  ...jest.requireActual('../settings/enterprise-components/DashboardTemplateExtension'),
+  getDashboardTemplateExtension: jest.fn(() =>
+    jest.requireActual('../settings/enterprise-components/DashboardTemplateExtension').getDashboardTemplateExtension()
+  ),
+}));
+
+afterEach(() => {
+  jest
+    .mocked(DashboardTemplateExtensionModule.getDashboardTemplateExtension)
+    .mockReset()
+    .mockImplementation(
+      jest.requireActual('../settings/enterprise-components/DashboardTemplateExtension').getDashboardTemplateExtension
+    );
+});
 
 const mockRestoreDashboardVersion = jest.fn();
 
@@ -172,6 +196,60 @@ describe('DashboardScene', () => {
 
         // @ts-expect-error it is a private property
         expect(scene._changesWorker).toBeUndefined();
+      });
+    });
+
+    describe('Discarding with ad hoc table transformations', () => {
+      const hideA = [{ id: 'organize', options: { excludeByName: { A: true } } }];
+      const hideB = [{ id: 'organize', options: { excludeByName: { B: true } } }];
+      let scene: DashboardScene;
+      let deactivateScene: () => void;
+
+      function getAdHocTransformations(key: string) {
+        return findVizPanelByKey(scene, key)!.getRuntimeTransformations().get(TABLE_TRANSFORMATIONS_OWNER);
+      }
+
+      beforeEach(() => {
+        scene = buildTestScene();
+        locationService.push('/d/dash-1');
+        deactivateScene = scene.activate();
+        findVizPanelByKey(scene, 'panel-1')!.getRuntimeTransformations().set(TABLE_TRANSFORMATIONS_OWNER, hideA);
+        scene.onEnterEditMode();
+        findVizPanelByKey(scene, 'panel-2')!.getRuntimeTransformations().set(TABLE_TRANSFORMATIONS_OWNER, hideB);
+        scene.setState({ title: 'Updated title' });
+      });
+
+      afterEach(() => deactivateScene());
+
+      it('keeps the ad hoc table transformations each panel shows when leaving edit mode', () => {
+        scene.exitEditMode({ skipConfirm: true, restoreInitialState: true });
+
+        expect(scene.state.title).toBe('hello');
+        expect(getAdHocTransformations('panel-1')).toEqual(hideA);
+        expect(getAdHocTransformations('panel-2')).toEqual(hideB);
+      });
+
+      it('keeps the ad hoc table transformations each panel shows when discarding and editing on', () => {
+        scene.discardChangesAndKeepEditing();
+
+        expect(scene.state.title).toBe('hello');
+        expect(getAdHocTransformations('panel-1')).toEqual(hideA);
+        expect(getAdHocTransformations('panel-2')).toEqual(hideB);
+      });
+
+      it('gives a panel whose transformations changed its ad hoc table transformations from when editing started', () => {
+        const panel = findVizPanelByKey(scene, 'panel-1')!;
+        const transformer = panel.state.$data;
+        if (!(transformer instanceof SceneDataTransformer)) {
+          throw new Error('Expected a data transformer');
+        }
+        transformer.setState({ transformations: [{ id: 'organize', options: { renameByName: { A: 'Renamed' } } }] });
+        panel.getRuntimeTransformations().set(TABLE_TRANSFORMATIONS_OWNER, hideB);
+
+        scene.exitEditMode({ skipConfirm: true, restoreInitialState: true });
+
+        expect(findVizPanelByKey(scene, 'panel-1')!.state.$data?.state).toMatchObject({ transformations: [] });
+        expect(getAdHocTransformations('panel-1')).toEqual(hideA);
       });
     });
 
@@ -908,6 +986,26 @@ describe('DashboardScene', () => {
         expect(scene.state.meta.version).toEqual(2);
       });
 
+      it('Drops the cached scene under the old uid when a save as copy gives the scene the copy uid', async () => {
+        const removeSceneCache = jest.fn();
+        registerDashboardPageStateCaches({
+          clearDashboardCache: jest.fn(),
+          clearSceneCache: jest.fn(),
+          removeSceneCache,
+        });
+        const copyModel = { ...(scene.getSaveModel() as Dashboard), title: 'Copy' };
+
+        await scene.saveCompleted(
+          copyModel,
+          { slug: 'copy', uid: 'copy-uid', url: 'sss', version: 1, status: 'aaa' },
+          undefined,
+          { title: scene.state.title, description: scene.state.description, tags: scene.state.tags }
+        );
+
+        expect(scene.state.uid).toBe('copy-uid');
+        expect(removeSceneCache).toHaveBeenCalledWith('dash-1');
+      });
+
       it('Keeps "Allow" given before a new dashboard was first saved', async () => {
         const origin = 'https://images.example.com';
         scene.setState({ uid: '' });
@@ -928,7 +1026,7 @@ describe('DashboardScene', () => {
         scene.setState({ meta: { ...scene.state.meta, canSave: true } });
 
         const publishSpy = jest.spyOn(appEvents, 'publish');
-        const hasActualSaveChangesSpy = jest.spyOn(utils, 'hasActualSaveChanges').mockReturnValue(true);
+        scene.setInitialSaveModel(scene.getSaveModel() as Dashboard);
 
         try {
           scene.setState({ title: 'Updated title' });
@@ -952,7 +1050,6 @@ describe('DashboardScene', () => {
           expect(scene.state.isEditing).toBe(false);
         } finally {
           publishSpy.mockRestore();
-          hasActualSaveChangesSpy.mockRestore();
         }
       });
 
@@ -960,7 +1057,7 @@ describe('DashboardScene', () => {
         scene.setState({ meta: { ...scene.state.meta, canSave: false } });
 
         const publishSpy = jest.spyOn(appEvents, 'publish');
-        const hasActualSaveChangesSpy = jest.spyOn(utils, 'hasActualSaveChanges').mockReturnValue(true);
+        scene.setInitialSaveModel(scene.getSaveModel() as Dashboard);
 
         scene.setState({ title: 'Updated title' });
         expect(scene.state.isDirty).toBe(true);
@@ -974,7 +1071,6 @@ describe('DashboardScene', () => {
         expect(modalEvent.payload.onAltAction).toBeUndefined();
 
         publishSpy.mockRestore();
-        hasActualSaveChangesSpy.mockRestore();
       });
 
       it('Should start the detect changes worker', () => {
@@ -2520,6 +2616,45 @@ describe('DashboardScene', () => {
     });
   });
 
+  describe('Lifecycle draft labels', () => {
+    const draftLabels = { team: 'a', [LabelKeyLifecycle]: LifecycleDraft };
+
+    function buildDraftScene() {
+      const scene = buildTestScene({ meta: { k8s: { labels: draftLabels } } });
+      scene.serializer.metadata = { k8s: { labels: draftLabels } };
+      return scene;
+    }
+
+    it.each([
+      { desc: 'the lifecycle label is draft', labels: draftLabels, expected: true },
+      { desc: 'the lifecycle label has another value', labels: { [LabelKeyLifecycle]: 'published' }, expected: false },
+      { desc: 'there is no lifecycle label', labels: { team: 'a' }, expected: false },
+    ])('isDraft returns $expected when $desc', ({ labels, expected }) => {
+      const scene = buildTestScene({ meta: { k8s: { labels } } });
+
+      expect(scene.isDraft()).toBe(expected);
+    });
+
+    it('sends the new labels on the next save after setK8sLabels', () => {
+      const scene = buildDraftScene();
+
+      scene.setK8sLabels({ team: 'a' });
+
+      expect(scene.serializer.getK8SMetadata()?.labels).toEqual({ team: 'a' });
+      expect(scene.isDraft()).toBe(false);
+    });
+
+    it('keeps the labels from setK8sLabels when later edits are discarded', () => {
+      const scene = buildDraftScene();
+      scene.onEnterEditMode();
+
+      scene.setK8sLabels({ team: 'a' });
+      scene.exitEditMode({ skipConfirm: true, restoreInitialState: true });
+
+      expect(scene.state.meta.k8s?.labels).toEqual({ team: 'a' });
+    });
+  });
+
   describe('When a dashboard is restored', () => {
     let scene: DashboardScene;
 
@@ -2563,9 +2698,7 @@ describe('DashboardScene', () => {
 
       dashboardWatcher.editing = false;
       const dash = { uid: 'dash-1', hasUnsavedChanges: () => true };
-      const getDashboardSrvSpy = jest
-        .spyOn(require('app/features/dashboard/services/DashboardSrv'), 'getDashboardSrv')
-        .mockReturnValue({ getCurrent: () => dash });
+      const getDashboardSrvSpy = jest.spyOn(getDashboardSrv(), 'getCurrent').mockReturnValue(dash as DashboardModel);
 
       dashboardWatcher.observer.next({
         type: LiveChannelEventType.Message,
@@ -2605,7 +2738,7 @@ describe('DashboardScene', () => {
       scene.onEnterEditMode();
 
       const restoreSpy = jest.fn().mockResolvedValue(true);
-      jest.spyOn(DashboardTemplateExtensionModule, 'getDashboardTemplateExtension').mockReturnValue({
+      jest.mocked(DashboardTemplateExtensionModule.getDashboardTemplateExtension).mockReturnValue({
         loadTemplate: jest.fn(),
         listHistory: jest.fn(),
         restore: restoreSpy,

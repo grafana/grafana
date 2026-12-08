@@ -19,7 +19,7 @@ import {
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { TableCellBackgroundDisplayMode } from '@grafana/schema';
-import { mockBoundingClientRect, mockClientSize } from '@grafana/test-utils';
+import { mockBoundingClientRect } from '@grafana/test-utils';
 
 import { type PanelContext, PanelContextProvider } from '../../PanelChrome';
 import { TableCellDisplayMode } from '../types';
@@ -27,12 +27,19 @@ import { TableCellDisplayMode } from '../types';
 import { TableNG } from './TableNG';
 import { FIRST_COLUMN_CLASS, LAST_COLUMN_CLASS, NESTED_LAST_ROW_CLASS, OVERFLOW_CELL_CLASS, TABLE } from './constants';
 
+jest.mock('uwrap', () => ({
+  varPreLine: jest.fn(),
+}));
+
+beforeEach(() => {
+  jest.mocked(uwrap.varPreLine).mockReset().mockImplementation(jest.requireActual('./__mocks__/uwrap').varPreLine);
+});
+
 // react-data-grid sizes its virtualized viewport from the client box, which jsdom reports as 0 - without
 // this the grid renders no rows at all.
 beforeAll(() => {
   // Keep offsetWidth consistent with clientWidth so delayed scrollbar measurement cannot go negative.
   mockBoundingClientRect({ width: 800, height: 600 });
-  mockClientSize({ width: 800, height: 600 });
   // Keep bounding and offset dimensions consistent with the client box for viewport measurement.
   mockBoundingClientRect({ width: 800, height: 600 });
 });
@@ -106,7 +113,7 @@ it.each([false, true])('adds the entire field from its header after sorting (fil
     await userEvent.click(menu);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Filter values' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'A2' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(screen.getByText('A2')).toBeInTheDocument();
     expect(screen.queryByText('A1')).not.toBeInTheDocument();
   }
@@ -140,7 +147,7 @@ it.each([false, true])('adds the original cell to Assistant after sorting (filte
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Filter values' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'A2' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   }
   const firstRow = screen.getAllByRole('row')[1];
   expect(within(firstRow).getByText(filtered ? 'A2' : 'A3')).toBeInTheDocument();
@@ -198,7 +205,13 @@ it.each([false, true])('highlights Auto JSON independently of table.refresh=%s',
     { normalizeWhitespace: false }
   );
   rerender(
-    <TableNG data={createJsonDataFrame(true)} width={800} height={400} tableRefreshEnabled={tableRefreshEnabled} />
+    <TableNG
+      data={createJsonDataFrame(true)}
+      width={800}
+      height={400}
+      tableRefreshEnabled={tableRefreshEnabled}
+      jsonSyntaxHighlightingEnabled={false}
+    />
   );
   expect(screen.getByRole('gridcell', { name: /us-east-1/ })).toHaveTextContent(
     '{\n "region": "us-east-1",\n "replicas": 3\n}',
@@ -1076,6 +1089,84 @@ describe('TableNG', () => {
 
       // The nested footer value (sum of Nested B = 30) must be visible
       expect(screen.getByText('30')).toBeInTheDocument();
+    });
+
+    describe('expandAllRows across data updates', () => {
+      const makeExpandAllFrame = (keys: string[], expandAllRows = true): DataFrame =>
+        withFieldOverrides(
+          toDataFrame({
+            name: 'ExpandAll',
+            length: keys.length,
+            meta: { custom: { expandAllRows } },
+            fields: [
+              { name: 'Label', type: FieldType.string, values: keys.map((k) => `Row ${k}`), config: {} },
+              {
+                name: '__nestedFrames',
+                type: FieldType.nestedFrames,
+                values: keys.map((k) => [
+                  {
+                    meta: { custom: { stableRowKey: k, noHeader: true } },
+                    length: 1,
+                    fields: [{ name: 'Info', type: FieldType.string, values: [`nested-${k}`], config: {} }],
+                  },
+                ]),
+                config: {},
+              },
+            ],
+          })
+        );
+
+      it('expands a row that a later result adds', () => {
+        const { rerender } = render(<TableNG data={makeExpandAllFrame(['A', 'B'])} width={800} height={600} />);
+        expect(screen.getByText('nested-A')).toBeInTheDocument();
+        expect(screen.getByText('nested-B')).toBeInTheDocument();
+
+        rerender(<TableNG data={makeExpandAllFrame(['A', 'B', 'C'])} width={800} height={600} />);
+
+        expect(screen.getByText('nested-A')).toBeInTheDocument();
+        expect(screen.getByText('nested-B')).toBeInTheDocument();
+        expect(screen.getByText('nested-C')).toBeInTheDocument();
+      });
+
+      it('keeps a row the user collapsed closed when a later result adds a row', async () => {
+        const { rerender } = render(<TableNG data={makeExpandAllFrame(['A', 'B'])} width={800} height={600} />);
+
+        await user.click(screen.getAllByRole('button', { name: 'Collapse row' })[0]);
+        expect(screen.queryByText('nested-A')).not.toBeInTheDocument();
+
+        rerender(<TableNG data={makeExpandAllFrame(['A', 'B', 'C'])} width={800} height={600} />);
+
+        expect(screen.queryByText('nested-A')).not.toBeInTheDocument();
+        expect(screen.getByText('nested-B')).toBeInTheDocument();
+        expect(screen.getByText('nested-C')).toBeInTheDocument();
+      });
+
+      it('keeps a row the user collapsed closed when it leaves the result and returns', async () => {
+        const { rerender } = render(<TableNG data={makeExpandAllFrame(['A', 'B'])} width={800} height={600} />);
+
+        await user.click(screen.getAllByRole('button', { name: 'Collapse row' })[0]);
+        rerender(<TableNG data={makeExpandAllFrame(['B'])} width={800} height={600} />);
+        rerender(<TableNG data={makeExpandAllFrame(['A', 'B'])} width={800} height={600} />);
+
+        expect(screen.queryByText('nested-A')).not.toBeInTheDocument();
+        expect(screen.getByText('nested-B')).toBeInTheDocument();
+      });
+
+      it('applies a changed default to the rows the user has not toggled', async () => {
+        const { rerender } = render(<TableNG data={makeExpandAllFrame(['A', 'B'], false)} width={800} height={600} />);
+
+        await user.click(screen.getAllByRole('button', { name: 'Expand row' })[0]);
+        await user.click(screen.getAllByRole('button', { name: 'Collapse row' })[0]);
+        rerender(<TableNG data={makeExpandAllFrame(['A', 'B'], true)} width={800} height={600} />);
+
+        expect(screen.queryByText('nested-A')).not.toBeInTheDocument();
+        expect(screen.getByText('nested-B')).toBeInTheDocument();
+
+        rerender(<TableNG data={makeExpandAllFrame(['A', 'B'], false)} width={800} height={600} />);
+
+        expect(screen.queryByText('nested-A')).not.toBeInTheDocument();
+        expect(screen.queryByText('nested-B')).not.toBeInTheDocument();
+      });
     });
 
     it('preserves expanded state by stable key when row order changes on re-render', async () => {
@@ -2692,7 +2783,7 @@ describe('TableNG', () => {
     }
 
     it.each([0, 1, 2])('repairs grid positions when oversized text occurs at row %i', (index) => {
-      jest.spyOn(uwrap, 'varPreLine').mockReturnValue({
+      jest.mocked(uwrap.varPreLine).mockReturnValue({
         count: (text) => text.split('\n').length,
         each: () => {},
         split: () => [],
@@ -2890,7 +2981,7 @@ describe('TableNG', () => {
       // its raw object value stringifies to a single-line "[object Object]". Give this test its own
       // real newline counter so the fix (measuring the field actually rendered, pretty-printed JSON
       // and all) is distinguishable from the regression (measuring an unprepared field's `.display`).
-      jest.spyOn(uwrap, 'varPreLine').mockReturnValue({
+      jest.mocked(uwrap.varPreLine).mockReturnValue({
         count: (str: string) => str.split('\n').length,
         each: () => {},
         split: () => [],
@@ -3557,27 +3648,27 @@ describe('TableNG', () => {
       };
     }
 
-    it('shows multiple datalinks in the tooltip', async () => {
-      const dataFrame = createBasicDataFrame();
-      const links: DataLink[] = [
-        { url: 'http://asdasd.com', title: 'Test Title' },
-        { url: 'http://asdasd2.com', title: 'Test Title2' },
-      ];
+    it.each([undefined, true, false])(
+      'renders data links as menu items and focuses the first with tableRefreshEnabled=%s',
+      async (tableRefreshEnabled) => {
+        const dataFrame = createBasicDataFrame();
+        const links: DataLink[] = [
+          { url: 'http://asdasd.com', title: 'Test Title' },
+          { url: 'http://asdasd2.com', title: 'Test Title2' },
+        ];
 
-      dataFrame.fields[0].config.links = links;
-      dataFrame.fields[0].getLinks = () => links.map(toLinkModel);
+        dataFrame.fields[0].config.links = links;
+        dataFrame.fields[0].getLinks = () => links.map(toLinkModel);
 
-      render(<TableNG data={dataFrame} width={800} height={600} />);
+        render(<TableNG data={dataFrame} width={800} height={600} tableRefreshEnabled={tableRefreshEnabled} />);
 
-      const cell = screen.getByText('A1');
-      await userEvent.click(cell);
+        await userEvent.click(screen.getByText('A1'));
 
-      const tooltip = screen.getByTestId(selectors.components.DataLinksActionsTooltip.tooltipWrapper);
-      expect(tooltip).toBeInTheDocument();
-
-      expect(screen.getByText('Test Title')).toBeInTheDocument();
-      expect(screen.getByText('Test Title2')).toBeInTheDocument();
-    });
+        expect(screen.getByRole('menuitem', { name: 'Test Title' })).toHaveAttribute('href', 'http://asdasd.com');
+        expect(screen.getByRole('menuitem', { name: 'Test Title2' })).toHaveAttribute('href', 'http://asdasd2.com');
+        expect(screen.getByRole('menuitem', { name: 'Test Title' })).toHaveFocus();
+      }
+    );
 
     it('does not show tooltip for a single link', async () => {
       const dataFrame = createBasicDataFrame();
@@ -3730,11 +3821,22 @@ describe('TableNG', () => {
         { name: 'Name', type: FieldType.string, values: ['a', 'b'], config: {} },
         valueField,
       ]);
-      const { container, rerender } = render(<TableNG data={data} width={400} height={300} tableRefreshEnabled />);
+      const { container, rerender } = render(
+        <TableNG data={data} width={400} height={300} tableRefreshEnabled contentAwareWidthsEnabled={false} />
+      );
 
       expect(columnTemplate(container)).toBe('199px 199px');
 
-      rerender(<TableNG data={data} width={400} height={300} tableRefreshEnabled noPanelPadding />);
+      rerender(
+        <TableNG
+          data={data}
+          width={400}
+          height={300}
+          tableRefreshEnabled
+          contentAwareWidthsEnabled={false}
+          noPanelPadding
+        />
+      );
 
       expect(columnTemplate(container)).toBe('200px 200px');
     });
@@ -4053,7 +4155,7 @@ describe('generated gutter regression coverage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Column options for Column A' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Filter values' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'A2' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
     expect(values()).toEqual(['1', 'A2', '2']);
     expect(frame.fields).toBe(originalFields);

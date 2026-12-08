@@ -1,7 +1,6 @@
 package authorizer
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -16,7 +15,7 @@ func TestImpersonationAuthorizer_Authorize(t *testing.T) {
 			verb: "impersonate",
 		}
 
-		authorized, reason, err := auth.Authorize(context.Background(), attrs)
+		authorized, reason, err := auth.Authorize(t.Context(), attrs)
 
 		require.Equal(t, authorizer.DecisionDeny, authorized)
 		require.Equal(t, "user impersonation is not supported", reason)
@@ -28,7 +27,7 @@ func TestImpersonationAuthorizer_Authorize(t *testing.T) {
 			verb: "get",
 		}
 
-		authorized, reason, err := auth.Authorize(context.Background(), attrs)
+		authorized, reason, err := auth.Authorize(t.Context(), attrs)
 
 		require.Equal(t, authorizer.DecisionNoOpinion, authorized)
 		require.Equal(t, "", reason)
