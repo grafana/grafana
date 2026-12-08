@@ -190,8 +190,9 @@ export const generatePartialEditSpec = (data: EditFormDTO, correlation: Correlat
 export const generateAddSpec = async (data: FormDTO): Promise<CorrelationSpec> => {
   const sourceDs = await getDataSourceInstance(data.sourceUID);
   let targetDs;
-  if ('targetUID' in data && data.targetUID !== undefined) {
-    targetDs = await getDataSourceInstance(data.targetUID!);
+  // The form keeps a hidden targetUID after the type changes to external.
+  if (data.type === 'query' && data.targetUID !== undefined) {
+    targetDs = await getDataSourceInstance(data.targetUID);
   }
 
   return {

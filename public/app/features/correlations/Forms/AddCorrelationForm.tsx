@@ -97,6 +97,15 @@ const AddCorrelationFormLegacy = ({ onClose, onCreated }: Props) => {
 
   const defaultValues: Partial<FormDTO> = { type: 'query', config: { target: {}, field: '' } };
 
+  const onSubmit = (data: FormDTO) => {
+    // The form keeps a hidden targetUID after the type changes to external.
+    if (data.type === 'external' && 'targetUID' in data) {
+      const { targetUID, ...externalData } = data;
+      return execute(externalData);
+    }
+    return execute(data);
+  };
+
   return (
     <PanelContainer className={styles.panelContainer}>
       <CloseButton onClick={onClose} />
@@ -105,7 +114,7 @@ const AddCorrelationFormLegacy = ({ onClose, onCreated }: Props) => {
           defaultValues={defaultValues}
           pages={[ConfigureCorrelationBasicInfoForm, ConfigureCorrelationTargetForm, ConfigureCorrelationSourceForm]}
           navigation={CorrelationFormNavigation}
-          onSubmit={execute}
+          onSubmit={onSubmit}
         />
       </CorrelationsFormContextProvider>
     </PanelContainer>

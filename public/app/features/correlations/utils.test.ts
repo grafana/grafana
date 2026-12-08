@@ -9,7 +9,7 @@ import {
   SupportedTransformationType,
   toDataFrame,
 } from '@grafana/data';
-import { config, type CorrelationData, getBackendSrv, setBackendSrv } from '@grafana/runtime';
+import { config, type CorrelationData, getBackendSrv, getDataSourceInstance, setBackendSrv } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema/dist/esm/index';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
@@ -244,6 +244,19 @@ describe('correlations utils', () => {
     const addSpec = await utils.generateAddSpec(addForm as FormDTO);
     expect(addSpec.target).not.toBeDefined();
   });
+  it('does not add target data when the correlation is external but the form kept a target from the query type', async () => {
+    const addForm = {
+      config: { field: 'test', target: { url: 'test' } },
+      sourceUID: 'loki',
+      label: 'test',
+      targetUID: 'elastic',
+      type: 'external',
+    };
+    const addSpec = await utils.generateAddSpec(addForm as FormDTO);
+    expect(getDataSourceInstance).not.toHaveBeenCalledWith('elastic');
+    expect(addSpec.target).not.toBeDefined();
+  });
+
   describe('getCorrelationsFromStorage', () => {
     const originalFeatureToggles = config.featureToggles;
 

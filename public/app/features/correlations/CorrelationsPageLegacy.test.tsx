@@ -63,6 +63,7 @@ const renderWithContext = async (
       const matches = url.match(/^\/api\/datasources\/uid\/(?<sourceUID>[a-zA-Z0-9]+)\/correlations$/);
       if (matches?.groups) {
         const { sourceUID } = matches.groups;
+        mocks.createCorrelation(data);
         const correlation = { sourceUID, ...data, uid: uniqueId(), provisioned: false };
         correlations.push(correlation);
         return createCreateCorrelationResponse(correlation);
@@ -196,6 +197,7 @@ jest.mock('app/core/services/context_srv');
 const mocks = {
   contextSrv: jest.mocked(contextSrv),
   reportInteraction: jest.fn(),
+  createCorrelation: jest.fn(),
 };
 
 jest.mock('@grafana/runtime', () => {
@@ -320,6 +322,7 @@ describe('CorrelationsPage - Legacy', () => {
   describe('With correlations', () => {
     afterEach(() => {
       mocks.reportInteraction.mockClear();
+      mocks.createCorrelation.mockClear();
     });
 
     let queryRowsByCellValue: (columnName: Matcher, textValue: Matcher) => HTMLTableRowElement[];
@@ -465,6 +468,37 @@ describe('CorrelationsPage - Legacy', () => {
 
       // the table showing correlations should have appeared
       expect(await screen.findByRole('table')).toBeInTheDocument();
+    });
+
+    it('does not send a target for an external correlation after a target was picked for the query type', async () => {
+      await userEvent.click(await screen.findByRole('button', { name: /add new/i }));
+
+      // step 1:
+      await userEvent.type(screen.getByRole('textbox', { name: /label/i }), 'A Label');
+      await userEvent.click(await screen.findByRole('button', { name: /next$/i }));
+
+      // step 2: pick a target, then switch to external
+      await userEvent.click(screen.getByLabelText(/^target/i));
+      await userEvent.click(screen.getByText('elastic'));
+      openMenu(screen.getByLabelText('Correlation type'));
+      await userEvent.click(screen.getByText('External'));
+      await userEvent.type(screen.getByRole('textbox'), 'https://example.com');
+      await userEvent.click(await screen.findByRole('button', { name: /next$/i }));
+
+      // step 3:
+      await userEvent.click(screen.getByLabelText(/^source/i));
+      await userEvent.click(
+        within(screen.getByTestId(selectors.components.DataSourcePicker.dataSourceList)).getByText('prometheus')
+      );
+      await userEvent.type(screen.getByRole('textbox', { name: /results field/i }), 'Line');
+      await userEvent.click(screen.getByRole('button', { name: /add$/i }));
+
+      await waitFor(() => {
+        expect(mocks.createCorrelation).toHaveBeenCalledTimes(1);
+      });
+      const body = mocks.createCorrelation.mock.calls[0][0];
+      expect(body.type).toBe('external');
+      expect(body).not.toHaveProperty('targetUID');
     });
 
     it('correctly closes the form when clicking on the close icon', async () => {
