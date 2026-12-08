@@ -26,6 +26,9 @@ func Convert_V2beta1_to_V2(in *dashv2beta1.Dashboard, out *dashv2.Dashboard, sco
 	if err := json.Unmarshal(specJSON, &out.Spec); err != nil {
 		return fmt.Errorf("failed to unmarshal into v2 spec: %w", err)
 	}
+	if out.Spec.HideControlsInKiosk != nil && !*out.Spec.HideControlsInKiosk {
+		out.Spec.HideControlsInKiosk = nil
+	}
 
 	fixupTransformations_V2beta1_to_V2(in, out)
 

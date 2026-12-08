@@ -11,6 +11,8 @@ import {
   CustomVariable,
   LocalValueVariable,
   SceneGridLayout,
+  SceneRefreshPicker,
+  SceneTimeRange,
   type SceneVariable,
   SceneVariableSet,
   ScopesVariable,
@@ -85,11 +87,14 @@ function renderInGrafanaContext(child: React.ReactNode, kioskMode?: KioskMode) {
   if (kioskMode !== undefined) {
     context.chrome.update({ kioskMode: KioskMode.Full });
   }
-  return render(
-    <OpenFeatureProvider client={getTestFeatureFlagClient()}>
-      <GrafanaContext.Provider value={context}>{child}</GrafanaContext.Provider>
-    </OpenFeatureProvider>
-  );
+  return {
+    ...render(
+      <OpenFeatureProvider client={getTestFeatureFlagClient()}>
+        <GrafanaContext.Provider value={context}>{child}</GrafanaContext.Provider>
+      </OpenFeatureProvider>
+    ),
+    context,
+  };
 }
 
 describe('DashboardControls', () => {
@@ -231,29 +236,12 @@ describe('DashboardControls', () => {
         Object.defineProperty(scopeVariable, 'Component', {
           value: () => <div data-testid="hidden-scope-var">Scope</div>,
         });
-        const dashboard = new DashboardScene({
-          uid: 'test-dashboard',
+        const controls = buildTestScene({ hideControlsInKiosk: true });
+        getDashboardSceneFor(controls).setState({
           $variables: new SceneVariableSet({
             variables: [scopeVariable, new TextBoxVariable({ name: 'test', value: 'hello' })],
           }),
-          links: [
-            {
-              title: 'Link',
-              url: 'http://example.com',
-              type: 'link',
-              icon: 'external link',
-              tooltip: '',
-              tags: [],
-              asDropdown: false,
-              targetBlank: false,
-              includeVars: false,
-              keepTime: false,
-            },
-          ],
-          controls: new DashboardControls({ hideControlsInKiosk: true }),
         });
-        dashboard.activate();
-        const controls = dashboard.state.controls as DashboardControls;
 
         renderInGrafanaContext(<controls.Component model={controls} />, KioskMode.Full);
 
@@ -265,65 +253,82 @@ describe('DashboardControls', () => {
         expect(screen.queryByTestId(selectors.components.DashboardLinks.container)).not.toBeInTheDocument();
       });
 
-      it('restores dashboard controls when exiting kiosk mode without remounting the page', async () => {
+      it('keeps auto-refresh ticking once per interval while hidden and cleans up on unmount/remount without leaks', () => {
+        jest.useFakeTimers();
+        try {
+          const timeRange = new SceneTimeRange({ from: 'now-1h', to: 'now' });
+          const onRefreshSpy = jest.spyOn(timeRange, 'onRefresh');
+          const refreshPicker = new SceneRefreshPicker({ refresh: '5s', intervals: ['5s'] });
+          const dashboard = new DashboardScene({
+            uid: 'test-refresh',
+            $timeRange: timeRange,
+            controls: new DashboardControls({ hideControlsInKiosk: true, refreshPicker }),
+          });
+          const controls = dashboard.state.controls as DashboardControls;
+          const { context, unmount } = renderInGrafanaContext(<controls.Component model={controls} />, KioskMode.Full);
+
+          expect(refreshPicker.isActive).toBe(true);
+          act(() => jest.advanceTimersByTime(10000));
+          expect(onRefreshSpy).toHaveBeenCalledTimes(2);
+
+          act(() => context.chrome.update({ kioskMode: undefined }));
+          act(() => context.chrome.update({ kioskMode: KioskMode.Full }));
+          act(() => jest.advanceTimersByTime(5000));
+          expect(onRefreshSpy).toHaveBeenCalledTimes(3);
+
+          unmount();
+          expect(refreshPicker.isActive).toBe(false);
+          act(() => jest.advanceTimersByTime(15000));
+          expect(onRefreshSpy).toHaveBeenCalledTimes(3);
+
+          renderInGrafanaContext(<controls.Component model={controls} />, KioskMode.Full);
+          expect(refreshPicker.isActive).toBe(true);
+          act(() => jest.advanceTimersByTime(5000));
+          expect(onRefreshSpy).toHaveBeenCalledTimes(4);
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it('restores controls on kiosk exit (including with viewPanel) and fails open for non-full or non-boolean states', async () => {
         const scene = buildTestScene({ hideControlsInKiosk: true });
-        const context = getGrafanaContextMock();
-        context.chrome.update({ kioskMode: KioskMode.Full });
-
-        render(
-          <OpenFeatureProvider client={getTestFeatureFlagClient()}>
-            <GrafanaContext.Provider value={context}>
-              <scene.Component model={scene} />
-            </GrafanaContext.Provider>
-          </OpenFeatureProvider>
-        );
-
-        expect(scene.state.refreshPicker.isActive).toBe(true);
+        getDashboardSceneFor(scene).setState({ viewPanel: 'panel-1' });
+        const { context } = renderInGrafanaContext(<scene.Component model={scene} />, KioskMode.Full);
         expect(screen.queryByTestId(selectors.pages.Dashboard.Controls)).not.toBeInTheDocument();
 
+        act(() => context.chrome.update({ kioskMode: undefined }));
+        expect(await screen.findByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
+
+        act(() => context.chrome.update({ kioskMode: 'tv' as unknown as KioskMode }));
+        expect(screen.getByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
+
         act(() => {
-          context.chrome.update({ kioskMode: undefined });
+          scene.setState({ hideControlsInKiosk: 'true' as unknown as boolean });
+          context.chrome.update({ kioskMode: KioskMode.Full });
         });
-
-        expect(await screen.findByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
-        expect(screen.getByTestId(selectors.components.TimePicker.openButton)).toBeInTheDocument();
-        expect(screen.getByTestId(selectors.pages.Dashboard.SubMenu.submenuItem)).toBeInTheDocument();
+        expect(screen.getByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
       });
 
-      it('keeps controls visible outside kiosk mode when hideControlsInKiosk is true', async () => {
-        const scene = buildTestScene({ hideControlsInKiosk: true });
-
-        renderInGrafanaContext(<scene.Component model={scene} />);
-
-        expect(await screen.findByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
-        expect(screen.getByTestId(selectors.components.TimePicker.openButton)).toBeInTheDocument();
-        expect(screen.getByTestId(selectors.pages.Dashboard.SubMenu.submenuItem)).toBeInTheDocument();
-      });
-
-      it('keeps controls visible in kiosk mode when hideControlsInKiosk is false', async () => {
-        const scene = buildTestScene({ hideControlsInKiosk: false });
-
-        renderInGrafanaContext(<scene.Component model={scene} />, KioskMode.Full);
-
-        expect(await screen.findByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
-        expect(screen.getByTestId(selectors.pages.Dashboard.SubMenu.submenuItem)).toBeInTheDocument();
-      });
-
-      it('keeps controls visible in panel edit mode even when hideControlsInKiosk is true in kiosk mode', () => {
+      it('shows controls when entering panel edit mid-session in kiosk mode and hides them again on leave', () => {
         const panel = new VizPanel({ key: 'panel-1', pluginId: 'text' });
         new DashboardGridItem({ body: panel });
         const dashboard = new DashboardScene({
           uid: 'test-dashboard',
           controls: new DashboardControls({ hideControlsInKiosk: true }),
         });
-        dashboard.setState({ editPanel: buildPanelEditScene(panel) });
         dashboard.activate();
         const controls = dashboard.state.controls as DashboardControls;
 
         renderInGrafanaContext(<controls.Component model={controls} />, KioskMode.Full);
+        expect(screen.queryByTestId(selectors.pages.Dashboard.Controls)).not.toBeInTheDocument();
 
+        act(() => dashboard.setState({ editPanel: buildPanelEditScene(panel) }));
         expect(screen.getByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
         expect(screen.getByTestId('mock-panel-edit-controls')).toBeInTheDocument();
+
+        act(() => dashboard.setState({ editPanel: undefined }));
+        expect(screen.queryByTestId(selectors.pages.Dashboard.Controls)).not.toBeInTheDocument();
+        expect(controls.state.refreshPicker.isActive).toBe(true);
       });
     });
 

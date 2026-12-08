@@ -232,7 +232,7 @@ export function GeneralSettingsEditViewRenderer({ model }: SceneComponentProps<G
           >
             <Switch
               id="hide-controls-in-kiosk-toggle"
-              value={Boolean(hideControlsInKiosk)}
+              value={hideControlsInKiosk === true}
               onChange={(e) => model.onHideControlsInKioskChange(e.currentTarget.checked)}
             />
           </Field>

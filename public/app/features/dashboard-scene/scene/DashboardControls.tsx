@@ -265,7 +265,7 @@ function DashboardControlsRenderer({ model }: SceneComponentProps<DashboardContr
   const { chrome } = useGrafana();
   const { kioskMode } = chrome.useState();
   const dashboardNewLayoutsEnabled = isDashboardNewLayoutsEnabled();
-  const kioskHidesControls = Boolean(hideControlsInKiosk && kioskMode === KioskMode.Full && !editPanel);
+  const kioskHidesControls = hideControlsInKiosk === true && kioskMode === KioskMode.Full && !editPanel;
 
   // Keep auto-refresh active when the refresh picker component is unmounted in kiosk mode.
   useEffect(() => {

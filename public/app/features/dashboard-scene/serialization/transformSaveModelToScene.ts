@@ -453,7 +453,7 @@ export function createDashboardSceneFromDashboardModel(
           intervals: oldModel.timepicker.refresh_intervals,
         }),
         hideTimeControls: oldModel.timepicker.hidden,
-        hideControlsInKiosk: dto.hideControlsInKiosk,
+        hideControlsInKiosk: dto.hideControlsInKiosk === true ? true : undefined,
       }),
     },
     targetVersion
