@@ -15,9 +15,11 @@ title: What's new in Grafana v13.4
 posts:
   - title: AI
     items:
+      - whats-new/2026-12-08-easily-discover-and-connect-grafana-assistant-in-oss.md
       - whats-new/2026-11-02-keep-more-of-your-dashboard-visible-with-grafana-assistant.md
   - title: Dashboards and visualizations
     items:
+      - whats-new/2026-12-08-give-busy-dashboards-more-screen-time-in-playlists.md
       - whats-new/2026-10-19-more-control-over-how-you-explore-and-display-table-data.md
       - whats-new/2026-10-23-connect-git-sync-repositories-with-an-oauth-app.md
       - whats-new/2026-10-27-new-dashboard-mode-selector.md
