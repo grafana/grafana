@@ -24,54 +24,53 @@ For more information about feature release stages, refer to [Release life cycle 
 
 Most [generally available](https://grafana.com/docs/release-life-cycle/#general-availability) features are enabled by default. You can disable these feature by setting the feature flag to "false" in the configuration.
 
-| Feature toggle name                          | Description                                                                                                                         | Enabled by default |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| `cloudWatchCrossAccountQuerying`             | Enables cross-account querying in CloudWatch datasources                                                                            | Yes                |
-| `lokiQuerySplitting`                         | Split large interval queries into subqueries with smaller time intervals                                                            | Yes                |
-| `renderAuthJWT`                              | Uses JWT-based auth for rendering instead of relying on remote cache                                                                | Yes                |
-| `awsDatasourcesTempCredentials`              | Support temporary security credentials in AWS plugins for Grafana Cloud customers                                                   | Yes                |
-| `awsAsyncQueryCaching`                       | Enable caching for async queries for Redshift and Athena. Requires that the data source has caching and async query support enabled | Yes                |
-| `reportingHeaderSettings`                    | Enables configuration of PDF report settings                                                                                        |                    |
-| `reportingFooterSettings`                    | Enables the configurable footer settings for PDF reports                                                                            |                    |
-| `grafana.newPanelQueryErrorsUI`              | Enables a new UI for query errors and notices                                                                                       | Yes                |
-| `useKubernetesShortURLsAPI`                  | Routes short URL requests from /api to the /apis endpoint in the frontend. Depends on kubernetesShortURLs                           | Yes                |
-| `cloudWatchBatchQueries`                     | Runs CloudWatch metrics queries as separate batches                                                                                 |                    |
-| `annotationPermissionUpdate`                 | Change the way annotation permissions work by scoping them to folders and dashboards.                                               | Yes                |
-| `dashboardNewLayouts`                        | Enables new dashboard layouts                                                                                                       | Yes                |
-| `grafana.mobileEditDeprecation`              | Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports                                         | Yes                |
-| `alertingQueryOptimization`                  | Optimizes eligible queries in order to reduce load on datasources                                                                   |                    |
-| `sqlExpressions`                             | Enables SQL Expressions, which can execute SQL queries against data source results.                                                 | Yes                |
-| `grafana.filterablePanels`                   | Enables interactive grouped-label filtering through the tooltip in state timeline, status history and histogram panels              | Yes                |
-| `cloudWatchNewLabelParsing`                  | Updates CloudWatch label parsing to be more accurate                                                                                | Yes                |
-| `playlistsRBAC`                              | Enables RBAC for playlists                                                                                                          |                    |
-| `alertingListViewV2`                         | Enables the new alert list view design                                                                                              | Yes                |
-| `alertingNavigationV2`                       | Enables the new Alerting navigation structure with improved menu grouping                                                           | Yes                |
-| `pluginProxyPreserveTrailingSlash`           | Preserve plugin proxy trailing slash.                                                                                               |                    |
-| `azureMonitorPrometheusExemplars`            | Allows configuration of Azure Monitor as a data source that can provide Prometheus exemplars                                        | Yes                |
-| `cloudWatchRoundUpEndTime`                   | Round up end time for metric queries to the next minute to avoid missing data                                                       | Yes                |
-| `useSessionStorageForRedirection`            | Use session storage for handling the redirection after login                                                                        | Yes                |
-| `azureMonitorDisableLogLimit`                | Disables the log limit restriction for Azure Monitor when true. The limit is enabled by default.                                    |                    |
-| `enableSCIM`                                 | Enables SCIM support for user and group management                                                                                  | Yes                |
-| `azureMonitorEnableUserAuth`                 | Enables user auth for Azure Monitor datasource only                                                                                 | Yes                |
-| `lokiLabelNamesQueryApi`                     | Defaults to using the Loki `/labels` API instead of `/series`                                                                       | Yes                |
-| `unifiedNavbars`                             | Enables unified navbars                                                                                                             |                    |
-| `grafanaAssistantInProfilesDrilldown`        | Enables integration with Grafana Assistant in Profiles Drilldown                                                                    | Yes                |
-| `alertingImportAlertmanagerAPI`              | Enables the API to import Alertmanager configuration                                                                                |                    |
-| `otelLogsFormatting`                         | Applies OTel formatting templates to displayed logs                                                                                 | Yes                |
-| `alertingNotificationHistory`                | Enables the notification history feature                                                                                            | Yes                |
-| `newClickhouseConfigPageDesign`              | Enables new design for the Clickhouse data source configuration page                                                                | Yes                |
-| `azureResourcePickerUpdates`                 | Enables the updated Azure Monitor resource picker                                                                                   | Yes                |
-| `grafana.dashboardGlobalVariables`           | Enables global and folder-scoped dashboard variables via dashboard.grafana.app                                                      | Yes                |
-| `queryEditorNext`                            | Enables next generation query editor experience                                                                                     | Yes                |
-| `inlineLogDetailsNoScrolls`                  | Enables an inline version of Log Details that creates no new scrolls                                                                | Yes                |
-| `lokiAlignedQuerySplitting`                  | Aligns query splitting chunks with UTC midnight                                                                                     | Yes                |
-| `profilesHeatmap`                            | Enables heatmap visualization support for Pyroscope profiles                                                                        | Yes                |
-| `datasources.useNewStackInfoToSettingsCache` | Use the new cache for datasource.StackInfoToSettings, backend flag                                                                  |                    |
-| `alerting.syncExternalAlertmanager`          | Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source                  |                    |
-| `grafana.dashboardSettingsRedesign`          | Redesigns dashboard settings page into Advanced Settings in a modal window                                                          | Yes                |
-| `assistant.dashboardPlanning`                | Enables the assistant-powered Generate dashboard prompt and the plan card that approves the dashboard before it is built            | Yes                |
-| `grafana.thresholdsInterpolation`            | Enables using dashboard variables in panel threshold values                                                                         | Yes                |
-| `grafana.dashboardAutoGridDefault`           | Uses auto grid as the default layout for new dashboards                                                                             | Yes                |
+| Feature toggle name                   | Description                                                                                                                         | Enabled by default |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `cloudWatchCrossAccountQuerying`      | Enables cross-account querying in CloudWatch datasources                                                                            | Yes                |
+| `lokiQuerySplitting`                  | Split large interval queries into subqueries with smaller time intervals                                                            | Yes                |
+| `renderAuthJWT`                       | Uses JWT-based auth for rendering instead of relying on remote cache                                                                | Yes                |
+| `awsDatasourcesTempCredentials`       | Support temporary security credentials in AWS plugins for Grafana Cloud customers                                                   | Yes                |
+| `awsAsyncQueryCaching`                | Enable caching for async queries for Redshift and Athena. Requires that the data source has caching and async query support enabled | Yes                |
+| `reportingHeaderSettings`             | Enables configuration of PDF report settings                                                                                        |                    |
+| `reportingFooterSettings`             | Enables the configurable footer settings for PDF reports                                                                            |                    |
+| `grafana.newPanelQueryErrorsUI`       | Enables a new UI for query errors and notices                                                                                       | Yes                |
+| `useKubernetesShortURLsAPI`           | Routes short URL requests from /api to the /apis endpoint in the frontend. Depends on kubernetesShortURLs                           | Yes                |
+| `cloudWatchBatchQueries`              | Runs CloudWatch metrics queries as separate batches                                                                                 |                    |
+| `annotationPermissionUpdate`          | Change the way annotation permissions work by scoping them to folders and dashboards.                                               | Yes                |
+| `dashboardNewLayouts`                 | Enables new dashboard layouts                                                                                                       | Yes                |
+| `grafana.mobileEditDeprecation`       | Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports                                         | Yes                |
+| `alertingQueryOptimization`           | Optimizes eligible queries in order to reduce load on datasources                                                                   |                    |
+| `sqlExpressions`                      | Enables SQL Expressions, which can execute SQL queries against data source results.                                                 | Yes                |
+| `grafana.filterablePanels`            | Enables interactive grouped-label filtering through the tooltip in state timeline, status history and histogram panels              | Yes                |
+| `cloudWatchNewLabelParsing`           | Updates CloudWatch label parsing to be more accurate                                                                                | Yes                |
+| `playlistsRBAC`                       | Enables RBAC for playlists                                                                                                          |                    |
+| `alertingListViewV2`                  | Enables the new alert list view design                                                                                              | Yes                |
+| `alertingNavigationV2`                | Enables the new Alerting navigation structure with improved menu grouping                                                           | Yes                |
+| `pluginProxyPreserveTrailingSlash`    | Preserve plugin proxy trailing slash.                                                                                               |                    |
+| `azureMonitorPrometheusExemplars`     | Allows configuration of Azure Monitor as a data source that can provide Prometheus exemplars                                        | Yes                |
+| `cloudWatchRoundUpEndTime`            | Round up end time for metric queries to the next minute to avoid missing data                                                       | Yes                |
+| `useSessionStorageForRedirection`     | Use session storage for handling the redirection after login                                                                        | Yes                |
+| `azureMonitorDisableLogLimit`         | Disables the log limit restriction for Azure Monitor when true. The limit is enabled by default.                                    |                    |
+| `enableSCIM`                          | Enables SCIM support for user and group management                                                                                  | Yes                |
+| `azureMonitorEnableUserAuth`          | Enables user auth for Azure Monitor datasource only                                                                                 | Yes                |
+| `lokiLabelNamesQueryApi`              | Defaults to using the Loki `/labels` API instead of `/series`                                                                       | Yes                |
+| `unifiedNavbars`                      | Enables unified navbars                                                                                                             |                    |
+| `grafanaAssistantInProfilesDrilldown` | Enables integration with Grafana Assistant in Profiles Drilldown                                                                    | Yes                |
+| `alertingImportAlertmanagerAPI`       | Enables the API to import Alertmanager configuration                                                                                |                    |
+| `otelLogsFormatting`                  | Applies OTel formatting templates to displayed logs                                                                                 | Yes                |
+| `alertingNotificationHistory`         | Enables the notification history feature                                                                                            | Yes                |
+| `newClickhouseConfigPageDesign`       | Enables new design for the Clickhouse data source configuration page                                                                | Yes                |
+| `azureResourcePickerUpdates`          | Enables the updated Azure Monitor resource picker                                                                                   | Yes                |
+| `grafana.dashboardGlobalVariables`    | Enables global and folder-scoped dashboard variables via dashboard.grafana.app                                                      | Yes                |
+| `queryEditorNext`                     | Enables next generation query editor experience                                                                                     | Yes                |
+| `inlineLogDetailsNoScrolls`           | Enables an inline version of Log Details that creates no new scrolls                                                                | Yes                |
+| `lokiAlignedQuerySplitting`           | Aligns query splitting chunks with UTC midnight                                                                                     | Yes                |
+| `profilesHeatmap`                     | Enables heatmap visualization support for Pyroscope profiles                                                                        | Yes                |
+| `alerting.syncExternalAlertmanager`   | Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source                  |                    |
+| `grafana.dashboardSettingsRedesign`   | Redesigns dashboard settings page into Advanced Settings in a modal window                                                          | Yes                |
+| `assistant.dashboardPlanning`         | Enables the assistant-powered Generate dashboard prompt and the plan card that approves the dashboard before it is built            | Yes                |
+| `grafana.thresholdsInterpolation`     | Enables using dashboard variables in panel threshold values                                                                         | Yes                |
+| `grafana.dashboardAutoGridDefault`    | Uses auto grid as the default layout for new dashboards                                                                             | Yes                |
 
 ## Public preview feature toggles
 

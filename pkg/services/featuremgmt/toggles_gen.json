@@ -2344,7 +2344,8 @@
       "metadata": {
         "name": "datasources.useNewStackInfoToSettingsCache",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-04-30T17:14:50Z"
+        "creationTimestamp": "2026-04-30T17:14:50Z",
+        "deletionTimestamp": "2026-12-02T14:19:42Z"
       },
       "spec": {
         "description": "Use the new cache for datasource.StackInfoToSettings, backend flag",
