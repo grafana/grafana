@@ -219,8 +219,9 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
 | v2 plugin call authentication, shared by local and remote plugins | `plugin_v2_auth.go` |
 | Dev targets (`router.dev.<name>`), served by the local plugin loader | `dev_targets.go` |
 | Remote plugin deployments: their backends and gRPC or baasbridge connections (`RemotePlugins`), for dev targets and the enterprise plugin manifests sources | `remote_plugins.go` |
-| Admission of backend requests, for rate limits and QoS (`Admission`) | `admission.go` |
+| Admission of authenticated `/apis` and `/openapi/v3` requests, for rate limits and QoS (`Admission`) | `admission.go` |
 | Local plugin loader, `PluginBackend` and plugin roles | `plugin.go`, `plugin_roles.go` |
+| The legacy app-access grant for core apps and custom APIs, which have no plugin settings | `plugin_access.go` |
 | Cloud loader (`[cloud_router]`, `[router.aggregate.<name>]`, `[router.core.<name>]`), the plugin manifests sources (`plugins_url`, `core_url`, `[router.core.<name>]`, `bridge_url`), MT app settings policy, single-tenant (ST) fallback, the `dashboard.grafana.app` split, and the ST pods' remote services | grafana-enterprise `pkg/router/cloud` |
 | Storage and loopback clients for plugin backends | `storage.go`, `restconfig.go` |
 
@@ -500,10 +501,11 @@ durations (`LoaderCounter`, `LoaderDuration`, `DurationStats`), and the discover
 caching helpers its ST fallback uses (`DiscoverGroups`, `CaptureWriter`, `CacheableOpenAPIResponse`,
 `ETagMatches`, ...).
 
-- `NewRemotePlugins` requires an explicit `AppAccessChecker` for manifest APIs and rejects a nil
-  checker before creating connections or registering metrics. Cloud sources and dev targets each
-  supply their own policy. Settings retain their separate checker; manifest route checks and
-  access-policy token grants are unchanged. The checker is fixed when the builder is constructed.
+- `NewRemotePlugins` takes the `AppAccessChecker` that decides legacy app access for the
+  deployments' manifest APIs, and refuses a nil one. Remote deployments have no local plugin
+  settings, so each caller states its policy: dev targets and the cloud sources allow every
+  authenticated caller. The manifests' own access checks still apply, and app settings keep their
+  own checker (`SettingsDependencies.AccessChecker`).
 - **Treat these as a public API.** Enterprise builds against grafana `main` (its CI uses the grafana
   branch with the PR's name), so a rename or a changed signature breaks enterprise until a
   matching enterprise PR merges. Change one only with such a PR.

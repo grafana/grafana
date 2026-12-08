@@ -165,9 +165,9 @@ func inNamespace(ctx context.Context, namespace string) bool {
 	return types.NamespaceMatches(requester.GetNamespace(), namespace)
 }
 
-// serveCustomAPI serves a request for a CustomAPIs group in namespace.
-// visibleRequest has checked namespace ownership before admission or any
-// reads of the namespace's groups.
+// serveCustomAPI serves a request for a CustomAPIs group in namespace. The
+// caller has checked that the group exists for the caller (visibleRequest),
+// before anything reads the namespace's groups.
 func (r *GrafanaRouter) serveCustomAPI(w http.ResponseWriter, req *http.Request, info *request.RequestInfo, group, namespace string) {
 	ctx := req.Context()
 	backend, err := r.customAPIBackendOf(ctx, namespace, group)

@@ -37,8 +37,8 @@ type RemotePlugins struct {
 
 // NewRemotePlugins returns the builder of source's deployments. source is
 // their backends' Source and key prefix, and labels their gRPC metrics.
-// appAccess is required and controls legacy app access for manifest APIs;
-// settings keep their own policy in deps.Settings. The checker is fixed at startup.
+// appAccess decides legacy app access for the manifests' APIs, and must not be
+// nil; app settings keep their own checker in deps.Settings.
 func NewRemotePlugins(source string, grpcConfig PluginGRPCConfig, deps PluginDependencies, appAccess pluginaccesscontrol.AppAccessChecker) (*RemotePlugins, error) {
 	if appAccess == nil {
 		return nil, fmt.Errorf("remote plugins %q: app access checker is required", source)
@@ -59,7 +59,7 @@ func NewRemotePlugins(source string, grpcConfig PluginGRPCConfig, deps PluginDep
 // Grafana's own apps. The error wraps ErrNoServedVersions when the manifest
 // serves no version.
 //
-// The manifest's APIs use the supplied app-access policy as well as their
+// The manifest's APIs use the builder's app-access checker as well as their
 // declared access checks.
 func (p *RemotePlugins) Backend(entry definition.PluginDeployment, manifest *app.ManifestData, trusted bool) (Backend, error) {
 	id := entry.Definition.JSONData.ID

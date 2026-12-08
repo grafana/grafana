@@ -299,6 +299,10 @@ func (r *GrafanaRouter) handleAPIs(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// A hidden group does not exist for the caller, so it gets a 404 before
+	// anything could answer differently, such as the watch restriction's 403
+	// or an admission refusal, and not even the unregistered-group handler may
+	// serve it.
 	if !r.visibleRequest(req.Context(), info, info.APIGroup) {
 		serveHidden(w, req)
 		return

@@ -19,14 +19,14 @@ import (
 // checks run first. Refusals never reach a backend or its breaker.
 //
 // info describes the incoming request; OpenAPI requests are non-resource
-// requests with their group and version, when present. authInfo is the non-nil
-// authenticated requester, reused from authentication; its GetIdentityType
-// distinguishes users, service accounts and access policies. source is the registered
-// backend's source, "custom-apis" for namespace-defined groups, "fallback" for
-// unregistered groups with a fallback, or empty for router discovery and requests
-// without a source. Incoming groups may be unknown; do not use them as unbounded
-// metric labels. Internal discovery fetches are part of their incoming request,
-// not admitted separately.
+// requests with their group and version, when present. authInfo is the
+// authenticated requester, never nil; its GetIdentityType tells users, service
+// accounts and access policies apart. source is the registered backend's
+// source, "custom-apis" for namespace-defined groups, "fallback" for
+// unregistered groups served by the loader's Fallback, or empty for router
+// discovery and unknown groups. Callers choose the group, so it must not become
+// an unbounded metric label. The discovery fetches the router makes for a
+// request are part of that request, and are not admitted again.
 //
 // Admit returns an error to refuse the request. A *apierrors.StatusError is
 // written as the response, with a Retry-After header when its details have
@@ -85,6 +85,7 @@ func (r *GrafanaRouter) serveAdmitted(w http.ResponseWriter, req *http.Request, 
 	returned = true
 }
 
+// admissionSource is the source Admit is given for group.
 func (r *GrafanaRouter) admissionSource(group string) string {
 	if group == "" || group == discoveryGroup {
 		return ""
