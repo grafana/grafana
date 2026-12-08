@@ -100,8 +100,8 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
   const { redirectToDetailsPage, redirectToGrafanaRuleByUid } = useRedirectToDetailsPage(uidFromParams);
   const [showEditYaml, setShowEditYaml] = useState(false);
 
-  const [addRuleToRuleGroup] = useAddRuleToRuleGroup();
-  const [updateRuleInRuleGroup] = useUpdateRuleInRuleGroup();
+  const [addRuleToRuleGroup] = useAddRuleToRuleGroup({ showErrorAlert: false });
+  const [updateRuleInRuleGroup] = useUpdateRuleInRuleGroup({ showErrorAlert: false });
   const upsertUngroupedGrafanaRule = useUpsertUngroupedGrafanaRule();
 
   const ruleType = translateRouteParamToRuleType(routeParams.type);
