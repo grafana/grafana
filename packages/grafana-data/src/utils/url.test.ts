@@ -158,13 +158,10 @@ describe('getUrlSearchParams', () => {
       expect(urlUtil.getUrlSearchParams()).toStrictEqual({ a: ['1', '2'] });
     });
 
-    it('should give the same result regardless of the order of boolean and valued params', () => {
-      win.location.search = '?a&a=1';
-      const booleanFirst = urlUtil.getUrlSearchParams();
-      win.location.search = '?a=1&a';
-      const valuedFirst = urlUtil.getUrlSearchParams();
+    it.each(['?a&a=1', '?a=1&a'])('should keep the value regardless of order for %s', (search) => {
+      win.location.search = search;
 
-      expect(valuedFirst).toStrictEqual(booleanFirst);
+      expect(urlUtil.getUrlSearchParams()).toStrictEqual({ a: ['1'] });
     });
   });
 });
