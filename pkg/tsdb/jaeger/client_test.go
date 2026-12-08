@@ -172,6 +172,49 @@ func TestJaegerClient_Operations(t *testing.T) {
 	}
 }
 
+func TestJaegerClient_OperationsPath(t *testing.T) {
+	tests := []struct {
+		name         string
+		service      string
+		expectedPath string
+		expectError  bool
+	}{
+		{name: "plain service", service: "test-service", expectedPath: "/api/services/test-service/operations"},
+		{name: "service with space", service: "test service", expectedPath: "/api/services/test%20service/operations"},
+		{name: "service with slash", service: "test/service:1", expectedPath: "/api/services/test%2Fservice:1/operations"},
+		{name: "traversal", service: "../../admin", expectedPath: "/api/services/..%2F..%2Fadmin/operations"},
+		{name: "traversal with query", service: "../../admin?x=", expectedPath: "/api/services/..%2F..%2Fadmin%3Fx=/operations"},
+		{name: "encoded traversal", service: "..%2Fadmin", expectedPath: "/api/services/..%252Fadmin/operations"},
+		{name: "dot dot", service: "..", expectError: true},
+		{name: "dot", service: ".", expectError: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotPath string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.URL.EscapedPath()
+				_, _ = w.Write([]byte(`{"data": []}`))
+			}))
+			defer server.Close()
+
+			client, err := New(server.Client(), log.NewNullLogger(), backend.DataSourceInstanceSettings{URL: server.URL})
+			assert.NoError(t, err)
+
+			_, err = client.Operations(t.Context(), tt.service)
+
+			if tt.expectError {
+				assert.Error(t, err)
+				assert.IsType(t, backend.ErrorWithSource{}, err)
+				assert.Empty(t, gotPath)
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, tt.expectedPath, gotPath)
+			}
+		})
+	}
+}
+
 func TestJaegerClient_Search(t *testing.T) {
 	tests := []struct {
 		name           string

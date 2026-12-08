@@ -316,7 +316,7 @@ func (hs *HTTPServer) getFrontendSettings(c *contextmodel.ReqContext) (*dtos.Fro
 		PluginAdminExternalManageEnabled:    hs.Cfg.PluginAdminEnabled && hs.Cfg.PluginAdminExternalManageEnabled,
 		PluginCatalogHiddenPlugins:          hs.Cfg.PluginCatalogHiddenPlugins,
 		PluginCatalogManagedPlugins:         hs.managedPluginsService.ManagedPlugins(c.Req.Context()),
-		PluginCatalogPreinstalledPlugins:    append(hs.Cfg.PreinstallPluginsAsync, hs.Cfg.PreinstallPluginsSync...),
+		PluginCatalogPreinstalledPlugins:    dtos.NewPreinstalledPlugins(hs.Cfg.PreinstallPluginsAsync, hs.Cfg.PreinstallPluginsSync),
 		PluginCatalogPreinstalledAutoUpdate: hs.Cfg.PreinstallAutoUpdate,
 		ExpressionsEnabled:                  hs.Cfg.ExpressionsEnabled,
 		AwsAllowedAuthProviders:             hs.Cfg.AWSAllowedAuthProviders,
