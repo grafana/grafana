@@ -3987,6 +3987,20 @@
     },
     {
       "metadata": {
+        "name": "grafana.pluginCatalogDocs",
+        "resourceVersion": "1796716330183",
+        "creationTimestamp": "2026-12-08T07:52:10Z"
+      },
+      "spec": {
+        "description": "Shows a Documentation tab on the plugin details page for plugins that ship catalog docs",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-catalog",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.pluginExtensionReactElementProps",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-09-15T14:07:35Z"

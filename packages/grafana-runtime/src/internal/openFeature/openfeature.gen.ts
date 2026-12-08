@@ -286,6 +286,8 @@ export const FlagKeys = {
   GrafanaPanelPluginTransformations: "grafana.panelPluginTransformations",
   /** Adds quick edits for a panel's most-changed options to the panel edit popover in dashboard edit mode */
   GrafanaPanelQuickEdits: "grafana.panelQuickEdits",
+  /** Shows a Documentation tab on the plugin details page for plugins that ship catalog docs */
+  GrafanaPluginCatalogDocs: "grafana.pluginCatalogDocs",
   /** Pass React elements in plugin extension props by reference */
   GrafanaPluginExtensionReactElementProps: "grafana.pluginExtensionReactElementProps",
   /** Nest app plugin navigation items in the mega menu based on their URL path hierarchy */
@@ -1942,6 +1944,17 @@ export const useFlagGrafanaPanelPluginTransformations = (options?: ReactFlagEval
  */
 export const useFlagGrafanaPanelQuickEdits = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.panelQuickEdits", false, options).value;
+};
+
+/**
+ * Shows a Documentation tab on the plugin details page for plugins that ship catalog docs
+ *
+ * **Details:**
+ * - flag key: `grafana.pluginCatalogDocs`
+ * - default value: `false`
+ */
+export const useFlagGrafanaPluginCatalogDocs = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.pluginCatalogDocs", false, options).value;
 };
 
 /**
