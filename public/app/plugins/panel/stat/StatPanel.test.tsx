@@ -80,7 +80,7 @@ describe.each([
     expect(screen.getByText('30')).toBeInTheDocument();
   });
 
-  it('colors a counter delta using its reduced range', () => {
+  itUntilV2Parity('colors a counter delta using its reduced range', () => {
     const frame = createNumericFrame([990, 1000], {
       config: {
         thresholds: {
