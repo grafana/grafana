@@ -10,6 +10,7 @@ import {
   FieldType,
   LoadingState,
   LogLevel,
+  LogsSortOrder,
   type LogRowModel,
   toUtc,
   createDataFrame,
@@ -455,15 +456,6 @@ describe('Logs', () => {
   });
 
   describe('for permalinking', () => {
-    it('should dispatch a `changePanelState` event without the id', () => {
-      const panelState = { logs: { id: '1' } };
-      const { rerender, store } = setup({ loading: false, panelState });
-
-      rerender(<Provider store={store}>{getComponent({ loading: true, exploreId: 'right', panelState })}</Provider>);
-      rerender(<Provider store={store}>{getComponent({ loading: false, exploreId: 'right', panelState })}</Provider>);
-
-      expect(fakeChangePanelState).toHaveBeenCalledWith('right', 'logs', { logs: {} });
-    });
 
     it('should call reportInteraction on permalinkClick', async () => {
       const panelState = { logs: { id: 'not-included' } };
@@ -483,6 +475,52 @@ describe('Logs', () => {
         logRowLevel: 'debug',
       });
     });
+
+    it('keeps the permalink id while loading and clears it from the logs panel state after loading stops', () => {
+      const panelState: Partial<ExplorePanelsState> = {
+        logs: {
+          id: '1',
+          visualisationType: 'logs',
+          displayedFields: ['field'],
+          sortOrder: LogsSortOrder.Descending,
+        },
+      };
+      const { rerender, store } = setup({ loading: false, exploreId: 'right', panelState });
+      fakeChangePanelState.mockClear();
+
+      rerender(<Provider store={store}>{getComponent({ loading: true, exploreId: 'right', panelState })}</Provider>);
+
+      expect(fakeChangePanelState).not.toHaveBeenCalledWith('right', 'logs', {
+        visualisationType: 'logs',
+        displayedFields: ['field'],
+        sortOrder: LogsSortOrder.Descending,
+        id: undefined,
+      });
+
+      rerender(<Provider store={store}>{getComponent({ loading: false, exploreId: 'right', panelState })}</Provider>);
+
+      expect(fakeChangePanelState).toHaveBeenCalledWith('right', 'logs', {
+        visualisationType: 'logs',
+        displayedFields: ['field'],
+        sortOrder: LogsSortOrder.Descending,
+        id: undefined,
+      });
+    });
+
+    it('initializes sort order without nesting the logs panel state', () => {
+      const panelState: Partial<ExplorePanelsState> = {
+        logs: { id: '1', visualisationType: 'logs', displayedFields: ['field'] },
+      };
+
+      setup({ loading: false, exploreId: 'right', panelState });
+
+      expect(fakeChangePanelState).toHaveBeenCalledWith('right', 'logs', {
+        id: '1',
+        visualisationType: 'logs',
+        displayedFields: ['field'],
+        sortOrder: LogsSortOrder.Descending,
+      });
+    });  
 
     it('should call createAndCopyShortLink on permalinkClick - logs', async () => {
       const panelState: Partial<ExplorePanelsState> = {
