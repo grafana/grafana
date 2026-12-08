@@ -4754,6 +4754,13 @@
       "palette-classic-stacked": "Paleta clássica empilhada",
       "viridis-hue": "Matiz viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Gráfico de barras horizontais",
       "hz-stacked": "Gráfico de barras horizontais: empilhado",
@@ -4820,6 +4827,13 @@
       "gradient-vertical_desc": "Vertical, preenchimento com gradiente, sem faixa não preenchida",
       "retro-lcd": "LCD retrô",
       "retro-lcd_desc": "Horizontal, estilo LCD, escala verde-amarela-vermelha"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Medidor de barra",
@@ -10243,6 +10257,10 @@
       "standard": "Padrão",
       "standard_desc": "Medidor de arco, cor do limite, com minigráfico"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Medidor",
       "circular": "Medidor circular"
@@ -11067,10 +11085,13 @@
         "label": "Limite linear",
         "warning": {
           "nan": "O limite linear deve ser um número",
-          "zero": "O limite linear não pode ser zero"
+          "positive": ""
         }
       },
       "log-base": "Base de log"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15882,6 +15903,7 @@
       "webhook-last-event": "Último evento:",
       "webhook-url": "Visualizar Webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Escolha um repositório para armazenar este recurso no controle de versão e sincronize-o a partir daí, ou deixe em branco para mantê-lo no Grafana. Isso não pode ser alterado após a criação do recurso.",
       "label": "Repositório",
@@ -17737,6 +17759,13 @@
     "placeholder-frozen-columns": "nenhum",
     "placeholder-max-height": "nenhum",
     "placeholder-page-size": "automático",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "Automático",
       "label-bottom": "Inferior",

@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useContext } from 'react';
 import {
   type DataQueryError,
   type DataSourceApi,
+  type DataSourceInstanceListItem,
   type DataSourceInstanceSettings,
   type DataTransformerConfig,
   type PanelData,
@@ -138,7 +139,7 @@ export interface QueryEditorActions {
   toggleQueryHide: (refId: string) => void;
   runQueries: () => void;
   startQueryPreview: (originalRefId: string, proposedQuery: DataQuery) => QueryPreview | undefined;
-  changeDataSource: (settings: DataSourceInstanceSettings, queryRefId: string) => void;
+  changeDataSource: (settings: DataSourceInstanceListItem, queryRefId: string) => void;
   onQueryOptionsChange: (options: QueryGroupOptions) => void;
   /** The data source's query editor changed a query. */
   onQueryEdited: () => void;
@@ -152,7 +153,7 @@ export interface QueryEditorActions {
   bulkToggleQueriesHide: (refIds: readonly string[], hide: boolean) => void;
   bulkDeleteTransformations: (transformIds: readonly string[]) => void;
   bulkToggleTransformationsDisabled: (transformIds: readonly string[], disabled: boolean) => void;
-  bulkChangeDataSource: (refIds: readonly string[], settings: DataSourceInstanceSettings) => Promise<void>;
+  bulkChangeDataSource: (refIds: readonly string[], settings: DataSourceInstanceListItem) => Promise<void>;
 }
 
 export type QueryEditorTypeConfigState = Record<QueryEditorType, QueryEditorTypeConfig>;

@@ -9,6 +9,7 @@ import {
 } from '@grafana/data';
 
 import { type GetDataSourceListFilters } from '../dataSourceSrv';
+import { getTemplateSrv } from '../templateSrv';
 
 import { getDataSourceCacheGeneration, subscribeToDataSourceCache } from './cacheGeneration';
 import { getDataSourceInstance } from './dataSource';
@@ -87,6 +88,22 @@ function filtersKey(filters: GetDataSourceInstanceListFilters | GetDataSourceLis
   return stableKey(rest);
 }
 
+/**
+ * With `variables`, the list holds a `${name}` entry per data source variable, built from the variable's current
+ * value. Neither the filters nor the cache change when that value changes, so the key is part of the fetch deps.
+ */
+function dataSourceVariablesKey(filters: GetDataSourceInstanceListFilters | undefined): string {
+  if (!filters?.variables) {
+    return '';
+  }
+  const variables = getTemplateSrv()?.getVariables() ?? [];
+  return stableKey(
+    variables
+      .filter((variable) => variable.type === 'datasource')
+      .map((variable) => [variable.name, variable.current?.value])
+  );
+}
+
 function useDataSourceCacheGeneration(): number {
   return useSyncExternalStore(subscribeToDataSourceCache, getDataSourceCacheGeneration);
 }
@@ -136,6 +153,7 @@ export function useDataSourceInstanceListItem(
 /**
  * React hook wrapping {@link getDataSourceInstanceList}. Re-fetches when
  * `filters` changes (compared by value, so inline objects are safe) or when the data source cache changes.
+ * With `filters.variables`, it also re-fetches when the value of a data source variable changes.
  * When `filters.filter` (a callback) is set, the hook re-fetches when the
  * function reference changes. Wrap inline filter callbacks in `useCallback`
  * to avoid unnecessary re-fetches.
@@ -148,13 +166,14 @@ export function useDataSourceInstanceListItem(
 export function useDataSourceInstanceList(filters?: GetDataSourceInstanceListFilters): UseDataSourceInstanceListResult {
   const filterValuesKey = filtersKey(filters);
   const filterFunc = filters?.filter;
+  const variablesKey = dataSourceVariablesKey(filters);
   const cacheGeneration = useDataSourceCacheGeneration();
   const emptyItems = useMemo<DataSourceInstanceListItem[]>(() => [], []);
 
   const { loading, error, value } = useAsync(
     () => getDataSourceInstanceList(filters),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filterValuesKey, filterFunc, cacheGeneration]
+    [filterValuesKey, filterFunc, variablesKey, cacheGeneration]
   );
 
   return { isLoading: loading, error, items: value ?? emptyItems };

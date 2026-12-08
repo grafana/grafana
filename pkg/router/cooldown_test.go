@@ -91,3 +91,20 @@ func TestPolledSource_BackoffStartsAfterSlowFailure(t *testing.T) {
 		require.EqualValues(t, 2, fetcher.attempts.Load())
 	})
 }
+
+func TestCooldownJitterStaysWithinItsFractionAndVaries(t *testing.T) {
+	c := newCooldown(100*time.Second, 10*time.Second, time.Minute).withJitter(0.1)
+	now := time.Now()
+	seen := map[time.Duration]bool{}
+	for range 200 {
+		c.OnSuccess(now)
+		d := c.Until(now)
+		require.GreaterOrEqual(t, d, 90*time.Second)
+		require.LessOrEqual(t, d, 110*time.Second)
+		seen[d] = true
+	}
+	require.Greater(t, len(seen), 50, "polls are spread, not synchronized")
+
+	c.OnFailure(now)
+	require.InDelta(t, float64(10*time.Second), float64(c.Until(now)), float64(time.Second))
+}

@@ -4709,6 +4709,13 @@
       "palette-classic-stacked": "经典堆叠调色板",
       "viridis-hue": "翠绿色调"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "水平条形图",
       "hz-stacked": "水平条形图 - 堆叠",
@@ -4775,6 +4782,13 @@
       "gradient-vertical_desc": "垂直，渐变填充，无未填充的轨道",
       "retro-lcd": "复古液晶屏",
       "retro-lcd_desc": "水平，液晶屏样式，绿-黄-红渐变"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "条形仪表",
@@ -10161,6 +10175,10 @@
       "standard": "标准",
       "standard_desc": "弧形仪表，阈值颜色，带迷你线图"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "仪表",
       "circular": "圆形仪表"
@@ -10973,10 +10991,13 @@
         "label": "线性阈值",
         "warning": {
           "nan": "线性阈值必须是数字",
-          "zero": "线性阈值不能为零"
+          "positive": ""
         }
       },
       "log-base": "记录基础"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15736,6 +15757,7 @@
       "webhook-last-event": "最后一个事件：",
       "webhook-url": "查看 Webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "选择一个存储库，将此资源存储在版本控制中，并从该处进行同步，或将其留空，以将其保留在 Grafana 中。资源创建后，此项无法更改。",
       "label": "存储库",
@@ -17579,6 +17601,13 @@
     "placeholder-frozen-columns": "无",
     "placeholder-max-height": "",
     "placeholder-page-size": "自动",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",
