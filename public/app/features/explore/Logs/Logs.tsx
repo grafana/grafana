@@ -804,32 +804,30 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
           displayedFields={displayedFields}
         />
       )}
-      <div className={styles.logsVolumePanel}>
-        <PanelChrome
-          title={t('explore.unthemed-logs.title-logs-volume', 'Logs volume')}
-          collapsible
-          loadingState={logsVolumeData?.state}
-          collapsed={!logsVolumeEnabled}
-          onToggleCollapse={onToggleLogsVolumeCollapse}
-        >
-          {logsVolumeEnabled && (
-            <LogsVolumePanelList
-              toggleLegendRef={toggleLegendRef}
-              absoluteRange={absoluteRange}
-              width={width}
-              logsVolumeData={logsVolumeData}
-              onUpdateTimeRange={onChangeTime}
-              timeZone={timeZone}
-              splitOpen={splitOpen}
-              onLoadLogsVolume={loadLogsVolumeData}
-              onDisplayedSeriesChanged={onDisplayedSeriesChanged}
-              eventBus={logsVolumeEventBus}
-              onClose={() => onToggleLogsVolumeCollapse(true)}
-              logs={logRows}
-            />
-          )}
-        </PanelChrome>
-      </div>
+      <PanelChrome
+        title={t('explore.unthemed-logs.title-logs-volume', 'Logs volume')}
+        collapsible
+        loadingState={logsVolumeData?.state}
+        collapsed={!logsVolumeEnabled}
+        onToggleCollapse={onToggleLogsVolumeCollapse}
+      >
+        {logsVolumeEnabled && (
+          <LogsVolumePanelList
+            toggleLegendRef={toggleLegendRef}
+            absoluteRange={absoluteRange}
+            width={width}
+            logsVolumeData={logsVolumeData}
+            onUpdateTimeRange={onChangeTime}
+            timeZone={timeZone}
+            splitOpen={splitOpen}
+            onLoadLogsVolume={loadLogsVolumeData}
+            onDisplayedSeriesChanged={onDisplayedSeriesChanged}
+            eventBus={logsVolumeEventBus}
+            onClose={() => onToggleLogsVolumeCollapse(true)}
+            logs={logRows}
+          />
+        )}
+      </PanelChrome>
       <PanelChrome
         titleItems={[
           visualisationType === 'logs' ? null : (
@@ -1094,9 +1092,6 @@ const getStyles = (theme: GrafanaTheme2, wrapLogMessage: boolean, tableHeight: n
     stickyNavigation: css({
       overflow: 'visible',
       marginBottom: '0px',
-    }),
-    logsVolumePanel: css({
-      marginBottom: theme.spacing(1.5),
     }),
   };
 };

@@ -104,7 +104,7 @@ func TestValidateSavedDashboardView(t *testing.T) {
 			v.Spec.Variables[1].Filters[0].KeyLabel = &label
 		}, maxTextRunes},
 		{"section count", "spec.sectionFilters", func(v *v0alpha1.SavedDashboardView, n int) {
-			v.Spec.SectionFilters = slices.Repeat([]v0alpha1.SavedDashboardViewSavedViewSectionFilter{{SectionKind: "tab", SectionKey: "/tabs/0"}}, n)
+			v.Spec.SectionFilters = slices.Repeat([]v0alpha1.SavedDashboardViewSavedViewSectionFilter{{SectionKind: "tab", SectionKey: "/tabs/0", Variables: []v0alpha1.SavedDashboardViewSavedViewVariable{}}}, n)
 		}, maxSectionFilters},
 		{"section variables", "spec.sectionFilters[0].variables", func(v *v0alpha1.SavedDashboardView, n int) {
 			v.Spec.SectionFilters = []v0alpha1.SavedDashboardViewSavedViewSectionFilter{{
@@ -161,7 +161,7 @@ func TestValidateSavedDashboardViewSpecSize(t *testing.T) {
 
 func TestValidateSavedDashboardViewSectionKind(t *testing.T) {
 	view := validView()
-	view.Spec.SectionFilters = []v0alpha1.SavedDashboardViewSavedViewSectionFilter{{SectionKind: "panel", SectionKey: "/tabs/0"}}
+	view.Spec.SectionFilters = []v0alpha1.SavedDashboardViewSavedViewSectionFilter{{SectionKind: "panel", SectionKey: "/tabs/0", Variables: []v0alpha1.SavedDashboardViewSavedViewVariable{}}}
 	if fields := invalidFields(t, validate(view)); !slices.Contains(fields, "spec.sectionFilters[0].sectionKind") {
 		t.Fatalf("expected the section kind to be rejected, got %v", fields)
 	}
@@ -182,4 +182,62 @@ func TestValidateSavedDashboardViewCountCap(t *testing.T) {
 	if !apierrors.IsInternalError(err) || strings.Contains(err.Error(), "10.0.0.7") {
 		t.Fatalf("expected a generic internal error, got %v", err)
 	}
+}
+
+func TestValidateSavedDashboardViewObjectSize(t *testing.T) {
+	// The spec is tiny; the bulk is metadata, which the spec cap doesn't see.
+	view := validView()
+	view.Labels = map[string]string{}
+	for i := 0; i < maxObjectBytes/16; i++ {
+		view.Labels[strings.Repeat("k", 8)+strings.Repeat("0", 6)+string(rune('a'+i%26))+strings.Repeat("z", i%7)+string(rune(0x4e00+i))] = "v"
+	}
+	if fields := invalidFields(t, validate(view)); !slices.Equal(fields, []string{"metadata"}) {
+		t.Fatalf("expected a single cause on metadata, got %v", fields)
+	}
+
+	for _, action := range []resource.AdmissionAction{resource.AdmissionActionCreate, resource.AdmissionActionUpdate} {
+		if err := validateWith(view, action, 0, nil); !apierrors.IsInvalid(err) {
+			t.Fatalf("%v: expected oversized metadata to be rejected, got %v", action, err)
+		}
+	}
+}
+
+func TestValidateSavedDashboardViewRequiredFields(t *testing.T) {
+	tests := []struct {
+		name  string
+		field string
+		set   func(view *v0alpha1.SavedDashboardView)
+	}{
+		{"null variables", "spec.variables", func(v *v0alpha1.SavedDashboardView) { v.Spec.Variables = nil }},
+		{"null section variables", "spec.sectionFilters[0].variables", func(v *v0alpha1.SavedDashboardView) {
+			v.Spec.SectionFilters = []v0alpha1.SavedDashboardViewSavedViewSectionFilter{{SectionKind: "tab", SectionKey: "/tabs/0"}}
+		}},
+		{"multi-value filter without values", "spec.variables[1].filters[0].values", func(v *v0alpha1.SavedDashboardView) {
+			v.Spec.Variables[1].Filters[0].Operator = "=|"
+		}},
+		{"negated multi-value filter without values", "spec.variables[1].filters[0].values", func(v *v0alpha1.SavedDashboardView) {
+			v.Spec.Variables[1].Filters[0].Operator = "!=|"
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			view := validView()
+			tt.set(view)
+			for _, action := range []resource.AdmissionAction{resource.AdmissionActionCreate, resource.AdmissionActionUpdate} {
+				if fields := invalidFields(t, validateWith(view, action, 0, nil)); !slices.Contains(fields, tt.field) {
+					t.Fatalf("%v: expected a cause on %s, got %v", action, tt.field, fields)
+				}
+			}
+		})
+	}
+
+	t.Run("empty variables and multi-value filters with values pass", func(t *testing.T) {
+		view := validView()
+		view.Spec.Variables[1].Filters[0].Operator = "=|"
+		view.Spec.Variables[1].Filters[0].Values = []string{"a", "b"}
+		view.Spec.SectionFilters = []v0alpha1.SavedDashboardViewSavedViewSectionFilter{{SectionKind: "row", SectionKey: "/rows/0", Variables: []v0alpha1.SavedDashboardViewSavedViewVariable{}}}
+		if err := validate(view); err != nil {
+			t.Fatalf("unexpected rejection: %v", err)
+		}
+	})
 }

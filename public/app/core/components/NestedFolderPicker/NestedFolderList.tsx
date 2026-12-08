@@ -13,6 +13,7 @@ import { Indent } from 'app/core/components/Indent/Indent';
 import { ReadOnlyBadge } from 'app/core/components/ReadOnlyBadge/ReadOnlyBadge';
 import { childrenByParentUIDSelector, rootItemsSelector } from 'app/features/browse-dashboards/state/hooks';
 import { type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
+import { isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
 import { type DashboardViewItem } from 'app/features/search/types';
 import { useSelector } from 'app/types/store';
 
@@ -154,7 +155,7 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
     teamFolderOwnersByUid,
     canEdit,
   } = data;
-  const { item, isOpen, level, parentUID, disabled, readOnly } = items[index];
+  const { item, isOpen, level, parentUID, parentManager, disabled, readOnly } = items[index];
   const rowRef = useRef<HTMLDivElement>(null);
   const labelId = useId();
   const rootCollection = useSelector(rootItemsSelector);
@@ -214,7 +215,7 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
 
   const isSearchItem = !foldersAreOpenable;
   // Search results are flat, so nested matches need their own badge; browse rows inherit it from their visible root.
-  const showRepoBadge = isSearchItem || !item.parentUID;
+  const inheritsRepoBadge = !isSearchItem && Boolean(item.parentUID) && isItemManagedByRepository(item);
   const teamOwner = teamFolderOwnersByUid?.[item.uid];
 
   return (
@@ -273,7 +274,9 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
               tooltip={t('folder-picker.read-only-folder-tooltip', "You can't create dashboards in this folder")}
             />
           )}
-          {showRepoBadge && <FolderRepo folder={item} canEdit={canEdit && !readOnly} />}
+          {!inheritsRepoBadge && (
+            <FolderRepo folder={item} parent={parentManager} canEdit={canEdit && !readOnly} showPluginLock={false} />
+          )}
         </label>
         {teamOwner && (
           <div className={styles.teamOwner}>

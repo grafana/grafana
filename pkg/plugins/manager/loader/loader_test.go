@@ -9,9 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
-	"github.com/stretchr/testify/require"
-
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/config"
 	"github.com/grafana/grafana/pkg/plugins/manager/pipeline/bootstrap"
@@ -22,6 +20,7 @@ import (
 	"github.com/grafana/grafana/pkg/plugins/manager/pluginfakes"
 	"github.com/grafana/grafana/pkg/plugins/manager/sources"
 	"github.com/grafana/grafana/pkg/plugins/pluginerrs"
+	"github.com/stretchr/testify/require"
 )
 
 var compareOpts = []cmp.Option{cmpopts.IgnoreFields(plugins.Plugin{}, "client", "log", "mu"), fsComparer}
@@ -183,7 +182,7 @@ func TestLoader_Load(t *testing.T) {
 								Name:   "Nginx Connections",
 								Path:   "dashboards/connections.json",
 								Type:   "dashboard",
-								Role:   identity.RoleViewer,
+								Role:   authlib.RoleViewer,
 								Action: plugins.ActionAppAccess,
 								Slug:   "nginx-connections",
 							},
@@ -191,21 +190,21 @@ func TestLoader_Load(t *testing.T) {
 								Name:   "Nginx Memory",
 								Path:   "dashboards/memory.json",
 								Type:   "dashboard",
-								Role:   identity.RoleViewer,
+								Role:   authlib.RoleViewer,
 								Action: plugins.ActionAppAccess,
 								Slug:   "nginx-memory",
 							},
 							{
 								Name:   "Nginx Panel",
 								Type:   string(plugins.TypePanel),
-								Role:   identity.RoleViewer,
+								Role:   authlib.RoleViewer,
 								Action: plugins.ActionAppAccess,
 								Slug:   "nginx-panel",
 							},
 							{
 								Name:   "Nginx Datasource",
 								Type:   string(plugins.TypeDataSource),
-								Role:   identity.RoleViewer,
+								Role:   authlib.RoleViewer,
 								Action: plugins.ActionAppAccess,
 								Slug:   "nginx-datasource",
 							},
@@ -419,8 +418,8 @@ func TestLoader_Load(t *testing.T) {
 							},
 						},
 						Includes: []*plugins.Includes{
-							{Name: "Nginx Memory", Path: "dashboards/memory.json", Type: "dashboard", Role: identity.RoleViewer, Action: plugins.ActionAppAccess, Slug: "nginx-memory"},
-							{Name: "Root Page (react)", Type: "page", Role: identity.RoleViewer, Action: plugins.ActionAppAccess, Path: "/a/my-simple-app", DefaultNav: true, AddToNav: true, Slug: "root-page-react"},
+							{Name: "Nginx Memory", Path: "dashboards/memory.json", Type: "dashboard", Role: authlib.RoleViewer, Action: plugins.ActionAppAccess, Slug: "nginx-memory"},
+							{Name: "Root Page (react)", Type: "page", Role: authlib.RoleViewer, Action: plugins.ActionAppAccess, Path: "/a/my-simple-app", DefaultNav: true, AddToNav: true, Slug: "root-page-react"},
 						},
 						Extensions: plugins.Extensions{
 							AddedLinks:      []plugins.AddedLink{},
@@ -455,7 +454,7 @@ func TestLoader_Load(t *testing.T) {
 				validation.New(tt.cfg, validation.Opts{}), initialization.New(tt.cfg, initialization.Opts{}),
 				terminationStage, et)
 
-			got, err := l.Load(context.Background(), sources.NewLocalSource(tt.class, tt.pluginPaths))
+			got, err := l.Load(t.Context(), sources.NewLocalSource(tt.class, tt.pluginPaths))
 			require.NoError(t, err)
 			if !cmp.Equal(got, tt.want, compareOpts...) {
 				t.Fatalf("Result mismatch (-want +got):\n%s", cmp.Diff(got, tt.want, compareOpts...))
@@ -512,7 +511,7 @@ func TestLoader_Load(t *testing.T) {
 				},
 			}, &pluginfakes.FakeTerminator{}, et)
 
-		got, err := l.Load(context.Background(), src)
+		got, err := l.Load(t.Context(), src)
 		require.NoError(t, err)
 		require.Equal(t, []*plugins.Plugin{plugin}, got)
 		require.Equal(t, []string{"discover", "bootstrap", "validate", "initialize"}, steps)
@@ -567,12 +566,12 @@ func TestLoader_Load(t *testing.T) {
 				},
 			}, &pluginfakes.FakeTerminator{}, et)
 
-		got, err := l.Load(context.Background(), src)
+		got, err := l.Load(t.Context(), src)
 		require.NoError(t, err)
 		require.Equal(t, []*plugins.Plugin{}, got)
 		// Initialize should not be executed if validation fails
 		require.Equal(t, []string{"discover", "bootstrap", "validate"}, steps)
-		errs := et.Errors(context.Background())
+		errs := et.Errors(t.Context())
 		require.Len(t, errs, 1)
 		require.ErrorContains(t, errs[0], "validation error")
 	})
@@ -594,7 +593,7 @@ func TestLoader_Load(t *testing.T) {
 			SignatureType: plugins.SignatureTypeCommunity,
 			FS:            plugins.NewFakeFS(),
 		}
-		et.Record(context.Background(), &plugins.Error{PluginID: "test-datasource", ErrorCode: plugins.ErrorCode("previous error")})
+		et.Record(t.Context(), &plugins.Error{PluginID: "test-datasource", ErrorCode: plugins.ErrorCode("previous error")})
 
 		var steps []string
 		l := New(
@@ -627,11 +626,11 @@ func TestLoader_Load(t *testing.T) {
 				},
 			}, &pluginfakes.FakeTerminator{}, et)
 
-		got, err := l.Load(context.Background(), src)
+		got, err := l.Load(t.Context(), src)
 		require.NoError(t, err)
 		require.Equal(t, []*plugins.Plugin{plugin}, got)
 		require.Equal(t, []string{"discover", "bootstrap", "validate", "initialize"}, steps)
-		errs := et.Errors(context.Background())
+		errs := et.Errors(t.Context())
 		require.Len(t, errs, 0)
 	})
 }
@@ -667,7 +666,7 @@ func TestLoader_Unload(t *testing.T) {
 					},
 				}, et)
 
-			_, err := l.Unload(context.Background(), plugin)
+			_, err := l.Unload(t.Context(), plugin)
 			require.ErrorIs(t, err, tc.expectedErr)
 		}
 	})

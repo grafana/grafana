@@ -1,5 +1,7 @@
-import { MappingType, store, type ThresholdsConfig, type ValueMapping } from '@grafana/data';
-import { hasVarMappingVariableReference, isVarMappingProp } from '@grafana/data/internal';
+import { isEqual } from 'lodash';
+
+import { FieldConfigProperty, MappingType, store, type ThresholdsConfig, type ValueMapping } from '@grafana/data';
+import { hasVarMappingVariableReference, isVarMappingProp, unwrapVarMappingPropId } from '@grafana/data/internal';
 import { config, locationService } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type SceneGridItemLike, type VizPanel } from '@grafana/scenes';
@@ -13,6 +15,7 @@ import { getTextDataUsage } from 'app/plugins/panel/text/dataUsage';
 import { type Options, TextMode } from 'app/plugins/panel/text/panelcfg.gen';
 
 import { CustomDashboardTemplateInteractions } from '../analytics/dashboard-templates/main';
+import { PENDING_CHANGES_QUERY_PARAM } from '../lifecycle/pendingChangePreview';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { AutoGridItem } from '../scene/layout-auto-grid/AutoGridItem';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
@@ -66,6 +69,8 @@ export async function trackDashboardSceneCreatedOrSaved(
     expression_counts?: Record<string, number>;
   } & Partial<DashboardEditSessionTracking>
 ) {
+  // Read before the first await: a save that moves the page queues its navigation right after calling this.
+  const { pathname, search } = locationService.getLocation();
   const sceneDashboardTrackingInfo = dashboard.getTrackingInformation();
   const dynamicDashboardsTrackingInformation = dashboard.getDynamicDashboardsTrackingInformation();
 
@@ -106,16 +111,27 @@ export async function trackDashboardSceneCreatedOrSaved(
   trackPanelOptionVariableUsage(dashboard, 'save');
 
   if (getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCustomDashboardTemplates, false) && isNew) {
-    const { pathname, search } = locationService.getLocation();
+    const params = new URLSearchParams(search);
     const isOnTemplateRoute = pathname === DASHBOARD_LIBRARY_ROUTES.Template;
-    const templateUid = new URLSearchParams(search).get('dashboardTemplateUid');
-    if (isOnTemplateRoute && templateUid) {
+    // A template the Assistant made a conversation's draft is saved from the draft's page, which keeps the
+    // template's params.
+    const isDraftOfTemplate = pathname.startsWith('/d/') && params.has(PENDING_CHANGES_QUERY_PARAM);
+    const templateUid = params.get('dashboardTemplateUid');
+    if ((isOnTemplateRoute || isDraftOfTemplate) && templateUid) {
       CustomDashboardTemplateInteractions.dashboardSavedFromTemplate({
         dashboardUid: dashboard.state.uid ?? '',
         templateUid,
       });
     }
   }
+}
+
+export function trackDashboardSceneCopied(
+  dashboard: DashboardScene,
+  properties: { name: string; url: string; diff_count: number } & Partial<DashboardEditSessionTracking>
+) {
+  DashboardInteractions.dashboardCopied(properties);
+  trackPanelOptionVariableUsage(dashboard, 'save');
 }
 
 export function trackDropItemCrossLayout(gridItem: SceneGridItemLike) {
@@ -146,15 +162,13 @@ function trackTextPanelUsage(dashboard: DashboardScene) {
 function isTextV2WithNewFeatures() {
   const flags = getFeatureFlagClient();
 
-  return (
-    flags.getBooleanValue(FlagKeys.GrafanaNewTextPanel, false) && flags.getBooleanValue(FlagKeys.TextNewFeatures, false)
-  );
+  return flags.getBooleanValue(FlagKeys.GrafanaNewTextPanel, false);
 }
 
 function trackTablePanelUsage(dashboard: DashboardScene) {
   const flags = getFeatureFlagClient();
 
-  if (!flags.getBooleanValue(FlagKeys.TableRefreshNewFeatures, false)) {
+  if (!flags.getBooleanValue(FlagKeys.TableRefresh, false)) {
     return;
   }
 
@@ -214,6 +228,23 @@ function getTextPanelUsage(panels: VizPanel[]) {
 }
 
 /**
+ * Each open dashboard's usage when it loaded or was last saved, so a save only reports a change. Saves carry the
+ * options and loads don't, so the options count what dashboards hold rather than how often they're viewed.
+ */
+const panelOptionVariableUsageBaselines = new WeakMap<
+  DashboardScene,
+  { uid: string; usage: PanelOptionVariableUsage }
+>();
+
+const NO_PANEL_OPTION_VARIABLE_USAGE: PanelOptionVariableUsage = {
+  panel_count: 0,
+  field_config_count: 0,
+  threshold_count: 0,
+  value_mapping_count: 0,
+  options: '',
+};
+
+/**
  * Counts the panels whose saved field config sets options from variables, so the counts follow what
  * dashboards hold, whichever way an option got or lost its variable
  */
@@ -222,16 +253,62 @@ function trackPanelOptionVariableUsage(dashboard: DashboardScene, trigger: 'load
     return;
   }
 
+  const usage = getPanelOptionVariableUsage(dashboard);
+  const uid = dashboard.state.uid ?? '';
+  const baseline = panelOptionVariableUsageBaselines.get(dashboard);
+  panelOptionVariableUsageBaselines.set(dashboard, { uid, usage });
+
+  if (trigger === 'load') {
+    const { options, ...counts } = usage;
+    if (counts.panel_count > 0) {
+      DashboardInteractions.panelOptionVariableUsage({ ...counts, trigger, dashboard_uid: dashboard.state.uid });
+    }
+    return;
+  }
+
+  // A first save or Save as gives the dashboard a new uid, so it is compared with no usage
+  const previous = baseline?.uid === uid ? baseline.usage : NO_PANEL_OPTION_VARIABLE_USAGE;
+  if (!isEqual(usage, previous)) {
+    DashboardInteractions.panelOptionVariableUsage({ ...usage, trigger, dashboard_uid: dashboard.state.uid });
+  }
+}
+
+interface PanelOptionVariableUsage {
+  panel_count: number;
+  field_config_count: number;
+  threshold_count: number;
+  value_mapping_count: number;
+  /** The option ids set from variables with how many panels set each, sorted by id: `min:2,unit:1` */
+  options: string;
+}
+
+function getPanelOptionVariableUsage(dashboard: DashboardScene): PanelOptionVariableUsage {
   const usage = { panel_count: 0, field_config_count: 0, threshold_count: 0, value_mapping_count: 0 };
+  const panelsByOption = new Map<string, number>();
 
   for (const panel of dashboard.state.body.getVizPanels()) {
-    const { defaults, overrides } = panel.state.fieldConfig;
-    const properties = overrides.flatMap((rule) => rule.properties);
+    const { overrides } = panel.state.fieldConfig;
+    const defaults = panel.state.fieldConfig.defaults ?? {};
+    const properties = (overrides ?? []).flatMap((rule) => rule.properties ?? []);
     const valuesOf = (id: string) => properties.filter((prop) => prop.id === id).map((prop) => prop.value);
 
-    const fieldConfig = Object.keys(defaults.varMappings ?? {}).length > 0 || properties.some(isVarMappingProp);
-    const thresholds = [defaults.thresholds, ...valuesOf('thresholds')].some(hasThresholdVariable);
-    const valueMappings = [defaults.mappings, ...valuesOf('mappings')].some(hasValueMappingVariable);
+    const mappedIds = [
+      ...Object.keys(defaults.varMappings ?? {}),
+      ...properties.filter(isVarMappingProp).map((prop) => unwrapVarMappingPropId(prop.id)),
+    ];
+    const fieldConfig = mappedIds.length > 0;
+    const thresholds = [defaults.thresholds, ...valuesOf(FieldConfigProperty.Thresholds)].some(hasThresholdVariable);
+    const valueMappings = [defaults.mappings, ...valuesOf(FieldConfigProperty.Mappings)].some(hasValueMappingVariable);
+
+    // A set, so an option mapped in both the defaults and an override counts the panel once
+    const optionIds = new Set(mappedIds);
+    if (thresholds) {
+      optionIds.add(FieldConfigProperty.Thresholds);
+    }
+    if (valueMappings) {
+      optionIds.add(FieldConfigProperty.Mappings);
+    }
+    optionIds.forEach((id) => panelsByOption.set(id, (panelsByOption.get(id) ?? 0) + 1));
 
     usage.field_config_count += Number(fieldConfig);
     usage.threshold_count += Number(thresholds);
@@ -239,9 +316,12 @@ function trackPanelOptionVariableUsage(dashboard: DashboardScene, trigger: 'load
     usage.panel_count += Number(fieldConfig || thresholds || valueMappings);
   }
 
-  if (usage.panel_count > 0) {
-    DashboardInteractions.panelOptionVariableUsage({ ...usage, trigger, dashboard_uid: dashboard.state.uid });
-  }
+  const options = [...panelsByOption.keys()]
+    .sort()
+    .map((id) => `${id}:${panelsByOption.get(id)}`)
+    .join(',');
+
+  return { ...usage, options };
 }
 
 function hasThresholdVariable(thresholds: ThresholdsConfig | undefined): boolean {

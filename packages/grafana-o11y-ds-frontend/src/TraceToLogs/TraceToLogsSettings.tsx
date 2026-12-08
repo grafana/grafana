@@ -4,7 +4,7 @@ import * as React from 'react';
 
 import {
   type DataSourceJsonData,
-  type DataSourceInstanceSettings,
+  type DataSourceInstanceListItem,
   type DataSourcePluginOptionsEditorProps,
 } from '@grafana/data';
 import { ConfigDescriptionLink, ConfigSection } from '@grafana/plugin-ui';
@@ -126,7 +126,7 @@ export function TraceToLogsSettings({ options, onOptionsChange }: Props) {
             current={traceToLogs.datasourceUid}
             noDefault={true}
             width={40}
-            onChange={(ds: DataSourceInstanceSettings) =>
+            onChange={(ds: DataSourceInstanceListItem) =>
               updateTracesToLogs({
                 datasourceUid: ds.uid,
               })

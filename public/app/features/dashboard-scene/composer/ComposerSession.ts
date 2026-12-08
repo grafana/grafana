@@ -202,6 +202,14 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return TOOLS;
   }
 
+  /**
+   * Presses reach the dashboard while no pick is pending, so a consumer can offer a pointer mode (Select off)
+   * that drags panels, rows and tabs. A core without it blocks them for the whole session.
+   */
+  public get passthrough(): true {
+    return true;
+  }
+
   public get tool(): ComposerTool {
     return this.overlayState.tool;
   }
@@ -394,28 +402,26 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     if (this.ended) {
       return;
     }
-    const annotations = items.map(
-      ({ id, ref, point, label, state, alsoRefs, tone, textRects }): OverlayAnnotation => ({
-        id,
-        ref: { ...ref },
-        point: { x: clamp01(point.x), y: clamp01(point.y) },
-        label: label.slice(0, 3),
-        state,
-        ...(Array.isArray(alsoRefs) && alsoRefs.length > 0 ? { alsoRefs: alsoRefs.map((also) => ({ ...also })) } : {}),
-        ...(tone === 'remove' ? { tone } : {}),
-        ...(Array.isArray(textRects) && textRects.length > 0 && ref.kind !== 'region'
-          ? {
-              textRects: textRects.slice(0, MAX_TEXT_RECTS).map((rect) => ({
-                x: clamp01(rect.x),
-                y: clamp01(rect.y),
-                width: clamp01(rect.width),
-                height: clamp01(rect.height),
-              })),
-            }
-          : {}),
-        ...this.findTextClone(ref, point, Array.isArray(textRects) ? textRects : []),
-      })
-    );
+    const annotations = items.map(({ id, ref, point, label, state, alsoRefs, tone, textRects }): OverlayAnnotation => ({
+      id,
+      ref: { ...ref },
+      point: { x: clamp01(point.x), y: clamp01(point.y) },
+      label: label.slice(0, 3),
+      state,
+      ...(Array.isArray(alsoRefs) && alsoRefs.length > 0 ? { alsoRefs: alsoRefs.map((also) => ({ ...also })) } : {}),
+      ...(tone === 'remove' ? { tone } : {}),
+      ...(Array.isArray(textRects) && textRects.length > 0 && ref.kind !== 'region'
+        ? {
+            textRects: textRects.slice(0, MAX_TEXT_RECTS).map((rect) => ({
+              x: clamp01(rect.x),
+              y: clamp01(rect.y),
+              width: clamp01(rect.width),
+              height: clamp01(rect.height),
+            })),
+          }
+        : {}),
+      ...this.findTextClone(ref, point, Array.isArray(textRects) ? textRects : []),
+    }));
     const ids = new Set(annotations.map(({ id }) => id));
     for (const [id, anchor] of this.anchors) {
       if (!ids.has(id)) {

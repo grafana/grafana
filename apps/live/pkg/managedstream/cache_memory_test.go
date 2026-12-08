@@ -1,7 +1,6 @@
 package managedstream
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 
@@ -16,7 +15,7 @@ func testFrameCache(t *testing.T, c FrameCache) {
 	frameJsonCache, err := data.FrameToJSONCache(frame)
 	require.NoError(t, err)
 
-	updated, err := c.Update(context.Background(), "default", "test", frameJsonCache)
+	updated, err := c.Update(t.Context(), "default", "test", frameJsonCache)
 	require.NoError(t, err)
 	require.True(t, updated)
 
@@ -28,7 +27,7 @@ func testFrameCache(t *testing.T, c FrameCache) {
 	require.NotZero(t, schema)
 
 	// Make sure the same frame does not update schema.
-	updated, err = c.Update(context.Background(), "default", "test", frameJsonCache)
+	updated, err = c.Update(t.Context(), "default", "test", frameJsonCache)
 	require.NoError(t, err)
 	require.False(t, updated)
 
@@ -38,17 +37,17 @@ func testFrameCache(t *testing.T, c FrameCache) {
 	require.NoError(t, err)
 
 	// Make sure schema updated.
-	updated, err = c.Update(context.Background(), "default", "test", frameJsonCache)
+	updated, err = c.Update(t.Context(), "default", "test", frameJsonCache)
 	require.NoError(t, err)
 	require.True(t, updated)
 
 	// Add the same with another orgID and make sure schema updated.
-	updated, err = c.Update(context.Background(), "org-2", "test", frameJsonCache)
+	updated, err = c.Update(t.Context(), "org-2", "test", frameJsonCache)
 	require.NoError(t, err)
 	require.True(t, updated)
 
 	// Make sure that the last frame successfully saved in cache.
-	frameJSON, ok, err := c.GetFrame(context.Background(), "default", "test")
+	frameJSON, ok, err := c.GetFrame(t.Context(), "default", "test")
 	require.NoError(t, err)
 	require.True(t, ok)
 

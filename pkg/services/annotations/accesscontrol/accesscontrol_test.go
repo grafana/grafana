@@ -1,7 +1,6 @@
 package accesscontrol
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/grafana/pkg/services/annotations"
@@ -60,7 +59,7 @@ func TestDashboardsWithVisibleAnnotations(t *testing.T) {
 	}
 
 	t.Run("without DashboardUID returns all visible dashboards", func(t *testing.T) {
-		result, err := authz.dashboardsWithVisibleAnnotations(context.Background(), annotations.ItemQuery{
+		result, err := authz.dashboardsWithVisibleAnnotations(t.Context(), annotations.ItemQuery{
 			SignedInUser: signedInUser,
 			OrgID:        1,
 			Page:         1,
@@ -71,7 +70,7 @@ func TestDashboardsWithVisibleAnnotations(t *testing.T) {
 	})
 
 	t.Run("with DashboardUID filters to that dashboard", func(t *testing.T) {
-		result, err := authz.dashboardsWithVisibleAnnotations(context.Background(), annotations.ItemQuery{
+		result, err := authz.dashboardsWithVisibleAnnotations(t.Context(), annotations.ItemQuery{
 			SignedInUser: signedInUser,
 			OrgID:        1,
 			Page:         1,
