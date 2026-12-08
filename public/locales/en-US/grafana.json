@@ -14971,6 +14971,12 @@
     "plugin-disabled-badge": {
       "text-disabled": "Disabled"
     },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "View the documentation on grafana.com",
+        "title": "Documentation is available for a newer version of this plugin"
+      }
+    },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",
       "text-enterprise": "Enterprise",

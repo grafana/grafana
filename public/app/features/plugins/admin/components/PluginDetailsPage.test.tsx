@@ -153,6 +153,40 @@ describe('PluginDetailsPage', () => {
     expect(screen.getByTestId('plugin-details-panel')).toBeInTheDocument();
   });
 
+  describe('documentation page', () => {
+    beforeEach(() => {
+      window.matchMedia = jest.fn().mockImplementation((query) => ({
+        matches: query !== '(max-width: 600px)',
+        media: query,
+        onchange: null,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        dispatchEvent: jest.fn(),
+      }));
+    });
+
+    it('should not render the right panel on the documentation page', async () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+      mockUseGetSingle.mockReturnValue({
+        ...plugin,
+        details: { ...plugin.details!, versions: [{ ...plugin.details!.versions![0], hasDocumentation: true }] },
+      });
+
+      render(<PluginDetailsPage pluginId="test-plugin" />, {
+        historyOptions: { initialEntries: ['/?page=documentation'] },
+      });
+
+      expect(await screen.findByRole('tab', { name: 'Documentation', selected: true })).toBeInTheDocument();
+      expect(screen.queryByTestId('plugin-details-panel')).not.toBeInTheDocument();
+    });
+
+    it('should render the right panel on the overview page', () => {
+      render(<PluginDetailsPage pluginId="test-plugin" />);
+
+      expect(screen.getByTestId('plugin-details-panel')).toBeInTheDocument();
+    });
+  });
+
   it('should show "Plugin details" tab when screen is narrow', () => {
     window.matchMedia = jest.fn().mockImplementation((query) => ({
       matches: query === '(max-width: 600px)',

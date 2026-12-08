@@ -5,6 +5,7 @@ import { useMedia } from 'react-use';
 
 import { type GrafanaTheme2, type NavModelItem } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
+import { useFlagGrafanaPluginCatalogDocs } from '@grafana/runtime/internal';
 import { Alert, Box, Stack, TabContent, TextLink, useStyles2 } from '@grafana/ui';
 import { Page } from 'app/core/components/Page/Page';
 import { AppNotificationSeverity } from 'app/types/appNotifications';
@@ -14,9 +15,11 @@ import { PluginDetailsBody } from '../components/PluginDetailsBody';
 import { PluginDetailsDisabledError } from '../components/PluginDetailsDisabledError';
 import { PluginDetailsPanel } from '../components/PluginDetailsPanel';
 import { PluginDetailsSignature } from '../components/PluginDetailsSignature';
+import { useDocsVersion } from '../hooks/useDocsVersion';
 import { usePluginDetailsTabs } from '../hooks/usePluginDetailsTabs';
 import { usePluginPageExtensions } from '../hooks/usePluginPageExtensions';
 import { useGetSingle, useFetchStatus, useFetchDetailsStatus, useGetPluginInsights } from '../state/hooks';
+import { PluginTabIds } from '../types';
 
 import { PluginDetailsCanvasExternalizationNotice } from './PluginDetailsCanvasExternalizationNotice';
 import { PluginDetailsDeprecatedWarning } from './PluginDetailsDeprecatedWarning';
@@ -54,6 +57,8 @@ export function PluginDetailsPage({
   const isNarrowScreen = useMedia('(max-width: 600px)');
   const { navModel, activePageId } = usePluginDetailsTabs(plugin, queryParams.get('page'), isNarrowScreen);
   const { actions, info, subtitle } = usePluginPageExtensions(plugin);
+  const isCatalogDocsEnabled = useFlagGrafanaPluginCatalogDocs();
+  const docsVersion = useDocsVersion(plugin);
   const { isLoading: isFetchLoading } = useFetchStatus();
   const { isLoading: isFetchDetailsLoading } = useFetchDetailsStatus();
   const styles = useStyles2(getStyles);
@@ -83,6 +88,8 @@ export function PluginDetailsPage({
     );
   }
 
+  const isDocsPage = activePageId === PluginTabIds.DOCUMENTATION && isCatalogDocsEnabled && Boolean(docsVersion);
+
   return (
     <Page navId={navId} pageNav={navModel} actions={actions} subTitle={subtitle}>
       <Stack gap={4} justifyContent="space-between" direction={{ xs: 'column-reverse', sm: 'row' }}>
@@ -101,7 +108,7 @@ export function PluginDetailsPage({
             />
           </TabContent>
         </Page.Contents>
-        {!isNarrowScreen && <PluginDetailsPanel pluginExtentionsInfo={info} plugin={plugin} />}
+        {!isNarrowScreen && !isDocsPage && <PluginDetailsPanel pluginExtentionsInfo={info} plugin={plugin} />}
       </Stack>
     </Page>
   );
