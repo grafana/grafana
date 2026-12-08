@@ -73,7 +73,7 @@ describe('useOverlayScrollLock', () => {
     expect(lockClasses()).toEqual([]);
   });
 
-  it("makes the body's overflow visible on both axes, over any other rule or inline style", () => {
+  it("sets the body's overflow to visible on both axes, marked important", () => {
     renderHook(() => useOverlayScrollLock());
 
     // The body's global rule is `overflow-y: auto !important`, and a Select's

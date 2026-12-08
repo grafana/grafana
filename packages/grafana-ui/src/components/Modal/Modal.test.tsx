@@ -23,14 +23,19 @@ describe('Modal', () => {
   });
 
   it('locks background scrolling when open and unlocks when closed', () => {
+    // jsdom doesn't cascade overflow from a stylesheet, so these also check for
+    // the class that keeps the page's overflow off the body while the lock is on.
     const { rerender } = render(<Modal title="Some Title" isOpen={false} />);
     expect(usePreventScroll).toHaveBeenLastCalledWith({ isDisabled: true });
+    expect(document.body.className).not.toMatch(/overlay-scroll-lock/);
 
     rerender(<Modal title="Some Title" isOpen={true} />);
     expect(usePreventScroll).toHaveBeenLastCalledWith({ isDisabled: false });
+    expect(document.body.className).toMatch(/overlay-scroll-lock/);
 
     rerender(<Modal title="Some Title" isOpen={false} />);
     expect(usePreventScroll).toHaveBeenLastCalledWith({ isDisabled: true });
+    expect(document.body.className).not.toMatch(/overlay-scroll-lock/);
   });
 
   it('renders correct contents', () => {
