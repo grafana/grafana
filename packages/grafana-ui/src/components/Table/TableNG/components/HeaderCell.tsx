@@ -11,6 +11,7 @@ import { type Column, type SortDirection } from '@grafana/react-data-grid';
 
 import { useStyles2 } from '../../../../themes/ThemeContext';
 import { getFieldTypeIcon } from '../../../../types/icon';
+import { useScrollDismiss } from '../../../ContextMenu/useAnchoredMenu';
 import { Icon } from '../../../Icon/Icon';
 import { IconButton } from '../../../IconButton/IconButton';
 import { Stack } from '../../../Layout/Stack/Stack';
@@ -105,6 +106,7 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
     crossFilterRows,
     crossFilterTailRows,
   });
+  useScrollDismiss(filterAnchor, isPopoverVisible, () => setPopoverVisible(false));
 
   const showFilterControl = filterable && !unsupportedReason;
   const columnOptions = getColumnMenuOptions({

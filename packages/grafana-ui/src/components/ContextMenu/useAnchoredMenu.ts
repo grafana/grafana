@@ -90,3 +90,14 @@ export function useAnchoredMenu(anchor: MenuAnchor | undefined, onClose?: () => 
     position: tracked && tracked.anchor === anchor ? tracked : { x: anchor?.clientX ?? 0, y: anchor?.clientY ?? 0 },
   };
 }
+
+export function useScrollDismiss(element: Element | null | undefined, open: boolean, onClose: () => void) {
+  const anchor = useMemo(() => {
+    if (!open || !element) {
+      return undefined;
+    }
+    const rect = element.getBoundingClientRect();
+    return { clientX: rect.left, clientY: rect.top, contextElement: element };
+  }, [element, open]);
+  useAnchoredMenu(anchor, onClose, false);
+}

@@ -19,6 +19,7 @@ import { type DataGridHandle } from '@grafana/react-data-grid';
 import { type TableCellTooltipPlacement } from '@grafana/schema';
 
 import { useStyles2 } from '../../../../themes/ThemeContext';
+import { useScrollDismiss } from '../../../ContextMenu/useAnchoredMenu';
 import { Popover } from '../../../Tooltip/Popover';
 import { type TableCellOptions } from '../../types';
 import { type getTooltipStyles } from '../styles';
@@ -63,7 +64,6 @@ export const TableCellTooltip = memo(
     field,
     getActions,
     getTextColorForBackground,
-    gridRef,
     height,
     placement,
     renderer: CellRenderer,
@@ -147,28 +147,13 @@ export const TableCellTooltip = memo(
       return () => document.removeEventListener('click', onOutsideClick, true);
     }, [show, pinned, dismiss]);
 
-    useEffect(() => {
-      if (pinned) {
-        const gridRoot = gridRef.current?.element;
-
-        // right now, we kill the pinned tooltip on any form of scrolling to avoid awkward rendering
-        // where the tooltip bumps up against the edge of the scrollable container. we could try to
-        // kill the tooltip when it hits these boundaries rather than when scrolling starts.
-        const scrollListener = () => {
-          if (tooltipContentRef.current?.contains(document.activeElement)) {
-            tooltipCaretRef.current?.focus();
-          }
-          dismiss();
-        };
-        gridRoot?.addEventListener('scroll', scrollListener, { once: true });
-
-        return () => {
-          gridRoot?.removeEventListener('scroll', scrollListener);
-        };
+    const cellElement = tooltipCaretRef.current?.closest<HTMLElement>('.rdg-cell');
+    useScrollDismiss(cellElement, pinned, () => {
+      if (tooltipContentRef.current?.contains(document.activeElement)) {
+        tooltipCaretRef.current?.focus({ preventScroll: true });
       }
-
-      return;
-    }, [pinned, gridRef, dismiss]);
+      dismiss();
+    });
 
     const rendererProps = useMemo(
       () =>
@@ -205,8 +190,6 @@ export const TableCellTooltip = memo(
         width,
       ]
     );
-
-    const cellElement = tooltipCaretRef.current?.closest<HTMLElement>('.rdg-cell');
 
     if (!hasFieldContent && !hasWarnings) {
       return children;

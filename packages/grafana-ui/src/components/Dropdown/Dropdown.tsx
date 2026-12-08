@@ -19,6 +19,7 @@ import { useStyles2 } from '../../themes/ThemeContext';
 import { getPositioningMiddleware } from '../../utils/floating';
 import { renderOrCallToRender } from '../../utils/reactUtils';
 import { getPlacement } from '../../utils/tooltipUtils';
+import { useScrollDismiss } from '../ContextMenu/useAnchoredMenu';
 import { Portal } from '../Portal/Portal';
 import { type TooltipPlacement } from '../Tooltip/types';
 
@@ -31,6 +32,8 @@ export interface Props {
   positioningReference?: HTMLElement | null;
   /** Amount in pixels to nudge the dropdown vertically and horizontally, respectively. */
   offset?: [number, number];
+  /** Close after the positioning reference moves more than 80px on either axis. */
+  dismissOnScroll?: boolean;
   onVisibleChange?: (state: boolean) => void;
 }
 
@@ -40,7 +43,16 @@ export interface Props {
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/overlays-dropdown--docs
  */
 export const Dropdown = React.memo(
-  ({ children, overlay, placement, offset, root, positioningReference, onVisibleChange }: Props) => {
+  ({
+    children,
+    overlay,
+    placement,
+    offset,
+    root,
+    positioningReference,
+    onVisibleChange,
+    dismissOnScroll = false,
+  }: Props) => {
     const [show, setShow] = useState(false);
     const transitionRef = useRef(null);
     const floatingUIPlacement = getPlacement(placement);
@@ -77,6 +89,10 @@ export const Dropdown = React.memo(
       }
       return;
     }, [refs, positioningReference]);
+
+    useScrollDismiss(positioningReference ?? refs.domReference.current, show && dismissOnScroll, () =>
+      handleOpenChange(false)
+    );
 
     const click = useClick(context);
     const dismiss = useDismiss(context);

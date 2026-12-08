@@ -66,6 +66,83 @@ describe('HeaderCell', () => {
     }
   );
 
+  it.each([false, true])('dismisses nested header filters only beyond 80px with refresh=%s', async (refresh) => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <div>
+        <HeaderCell
+          {...baseProps}
+          parentIndex={0}
+          field={makeField({ config: { custom: { filterable: true } } })}
+          tableRefreshEnabled={refresh}
+        />
+      </div>
+    );
+    const trigger = screen.getByRole('button', { name: refresh ? 'Column options for Field1' : 'Filter Field1' });
+    const initial = {
+      x: 100,
+      y: 200,
+      left: 100,
+      top: 200,
+      right: 120,
+      bottom: 220,
+      width: 20,
+      height: 20,
+      toJSON: () => ({}),
+    };
+    const rect = jest.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(initial);
+    await user.click(trigger);
+    if (refresh) {
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+      fireEvent.scroll(container);
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+      await user.click(screen.getByRole('menuitem', { name: 'Filter values' }));
+    }
+    const popup = selectors.components.Panels.Visualization.TableNG.Filters.Container;
+    expect(screen.getByTestId(popup)).toBeInTheDocument();
+    fireEvent.scroll(screen.getByTestId(popup));
+    expect(screen.getByTestId(popup)).toBeInTheDocument();
+    rect.mockReturnValue({ ...initial, top: 120, bottom: 140, y: 120 });
+    fireEvent.scroll(container);
+    expect(screen.getByTestId(popup)).toBeInTheDocument();
+    rect.mockReturnValue({ ...initial, top: 119, bottom: 139, y: 119 });
+    fireEvent.scroll(window);
+    expect(screen.queryByTestId(popup)).not.toBeInTheDocument();
+  });
+
+  it('dismisses the nested header column menu after its anchor moves more than 80px', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <HeaderCell
+        {...baseProps}
+        parentIndex={0}
+        field={makeField({ config: { custom: { filterable: true } } })}
+        tableRefreshEnabled
+      />
+    );
+    const trigger = screen.getByRole('button', { name: 'Column options for Field1' });
+    const initial = {
+      x: 100,
+      y: 200,
+      left: 100,
+      top: 200,
+      right: 120,
+      bottom: 220,
+      width: 20,
+      height: 20,
+      toJSON: () => ({}),
+    };
+    const rect = jest.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(initial);
+    await user.click(trigger);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    rect.mockReturnValue({ ...initial, left: 20, right: 40, x: 20 });
+    fireEvent.scroll(container);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    rect.mockReturnValue({ ...initial, left: 19, right: 39, x: 19 });
+    fireEvent.scroll(container);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
   it('renders the display name', () => {
     render(<HeaderCell {...baseProps} field={makeField()} />);
     expect(screen.getByRole('button', { name: 'Field1' })).toBeInTheDocument();
