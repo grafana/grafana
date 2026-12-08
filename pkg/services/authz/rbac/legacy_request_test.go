@@ -144,7 +144,6 @@ func TestLegacyCheckNamespace(t *testing.T) {
 				var scopeResolverErr error
 				service, scopeResolverErr = service.WithLegacyScopeResolvers(nil, apirequest.GetNamespaceMapper(cfg))
 				require.NoError(t, scopeResolverErr)
-
 			}
 			callerNamespace := tc.callerNamespace
 			if callerNamespace == "" {

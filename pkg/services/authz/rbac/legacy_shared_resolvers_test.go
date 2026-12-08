@@ -204,7 +204,6 @@ func TestLegacyCheckEmbeddedNamespaceIsolation(t *testing.T) {
 				var scopeResolverErr error
 				service, scopeResolverErr = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), nil)
 				require.NoError(t, scopeResolverErr)
-
 			}
 			got, err := service.LegacyCheck(ctx, req)
 			require.NoError(t, err)
