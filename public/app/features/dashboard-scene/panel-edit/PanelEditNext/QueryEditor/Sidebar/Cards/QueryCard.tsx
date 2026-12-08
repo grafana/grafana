@@ -1,7 +1,7 @@
+import { useDataSourceInstanceListItem } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
 import { Icon } from '@grafana/ui';
 import { DataSourceLogo } from 'app/features/datasources/components/picker/DataSourceLogo';
-import { useDatasource } from 'app/features/datasources/hooks';
 
 import { queryToActionItem } from '../../../actionItem';
 import { PENDING_CARD_ID, QueryEditorType } from '../../../constants';
@@ -21,7 +21,7 @@ import { SidebarCard } from './SidebarCard';
 export const QueryCard = ({ query }: { query: DataQuery }) => {
   const editorType = getEditorType(query);
   const scopedVars = usePanelScopedVars();
-  const queryDsSettings = useDatasource(query.datasource, scopedVars);
+  const { item: queryDsSettings } = useDataSourceInstanceListItem(query.datasource, scopedVars);
   const {
     selectedQuery,
     setSelectedQuery,

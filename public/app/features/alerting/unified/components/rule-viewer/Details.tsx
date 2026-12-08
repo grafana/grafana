@@ -5,8 +5,8 @@ import { Fragment } from 'react/jsx-runtime';
 
 import { type GrafanaTheme2, dateTimeFormat, dateTimeFormatTimeAgo } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
+import { useDataSourceInstanceListItem } from '@grafana/runtime';
 import { Icon, Link, Stack, Text, TextLink, useStyles2 } from '@grafana/ui';
-import { useDatasource } from 'app/features/datasources/hooks';
 import { type CombinedRule } from 'app/types/unified-alerting';
 import { type GrafanaAlertingRuleDefinition, type RulerGrafanaRuleDTO } from 'app/types/unified-alerting-dto';
 
@@ -68,7 +68,7 @@ export const Details = ({ rule }: DetailsProps) => {
     ? rule.rulerRule.grafana_alert.record?.target_datasource_uid
     : null;
 
-  const datasource = useDatasource(targetDatasourceUid);
+  const { item: datasource } = useDataSourceInstanceListItem(targetDatasourceUid);
 
   const showTargetDatasource = targetDatasourceUid && targetDatasourceUid !== 'grafana';
 

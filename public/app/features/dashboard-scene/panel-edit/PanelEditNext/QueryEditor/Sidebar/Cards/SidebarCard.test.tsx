@@ -1,5 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import { type DataQuery } from '@grafana/schema';
 
@@ -12,12 +13,9 @@ import { QueryCard } from './QueryCard';
 import { SidebarCard } from './SidebarCard';
 import { TransformationCard } from './TransformationCard';
 
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  getDataSourceSrv: () => ({
-    getInstanceSettings: () => ds1SettingsMock,
-  }),
-}));
+beforeEach(() => {
+  seedDataSources([ds1SettingsMock], { legacySrv: 'none' });
+});
 
 interface RenderSidebarCardProps {
   id?: string;
@@ -143,7 +141,7 @@ describe('SidebarCard', () => {
       expect(toggleTransformationSelection).not.toHaveBeenCalled();
     });
 
-    it('selects a query when its data-query-sidebar-card container is clicked programmatically', () => {
+    it('selects a query when its data-query-sidebar-card container is clicked programmatically', async () => {
       const query: DataQuery = { refId: 'A', datasource: { type: 'test', uid: 'test' } };
       const setSelectedQuery = jest.fn();
 
@@ -152,6 +150,7 @@ describe('SidebarCard', () => {
         uiStateOverrides: { setSelectedQuery },
       });
 
+      expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
       const card = container.querySelector<HTMLElement>('[data-query-sidebar-card="A"]');
       expect(card).toBeInTheDocument();
       card?.click();
