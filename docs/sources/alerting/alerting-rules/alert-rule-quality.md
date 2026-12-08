@@ -96,7 +96,7 @@ Enforcement applies to every alert rule write: the Grafana rule editor, Terrafor
 Pausing a rule and moving it to another folder or group are writes too.
 
 A rejected write returns a short message and a list of the rejected rules.
-Each entry has the rule, its folder and group, the policy it failed, and the missing fields.
+Each entry has the rule, its folder and group, and the missing fields, with the policies that require each one.
 The rule editor shows this list with links to the rules and to the policy settings.
 
 ## Team policies
