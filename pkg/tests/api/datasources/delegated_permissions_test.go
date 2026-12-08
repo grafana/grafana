@@ -35,22 +35,7 @@ func TestIntegrationDataSourceDelegatedPermissions(t *testing.T) {
 func testIntegrationDataSourceDelegatedPermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	require.NoError(t, err)
-	const keyID = "delegated-permissions-test"
-	jwks, err := json.Marshal(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{
-		Key: &key.PublicKey, KeyID: keyID, Algorithm: string(jose.ES256), Use: "sig",
-	}}})
-	require.NoError(t, err)
-	keyServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(jwks)
-	}))
-	t.Cleanup(keyServer.Close)
-
-	t.Setenv("GF_AUTH_EXTENDED_JWT_ENABLED", "true")
-	t.Setenv("GF_AUTH_EXTENDED_JWT_JWKS_URL", keyServer.URL)
-	t.Setenv("GF_AUTH_EXTENDED_JWT_AUDIENCES", "grafana")
+	sign := setupExtendedJWT(t)
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{DisableAnonymous: true})
 	env := helper.GetEnv()
@@ -60,15 +45,6 @@ func testIntegrationDataSourceDelegatedPermissions(t *testing.T) {
 	grants[0].Actions = []string{datasources.ActionRead, datasources.ActionQuery}
 	caller := helper.CreateUser("delegated-user", apis.Org1, org.RoleNone, grants)
 
-	sign := func(tokenType authnlib.TokenType, claims any) string {
-		t.Helper()
-		signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: key},
-			(&jose.SignerOptions{}).WithType(jose.ContentType(tokenType)).WithHeader("kid", keyID))
-		require.NoError(t, err)
-		token, err := jwt.Signed(signer).Claims(claims).Serialize()
-		require.NoError(t, err)
-		return token
-	}
 	baseIdentityClaims := authnlib.Claims[authnlib.IDTokenClaims]{
 		Claims: jwt.Claims{
 			Subject: caller.Identity.GetID(),
@@ -169,4 +145,35 @@ func testIntegrationDataSourceDelegatedPermissions(t *testing.T) {
 
 	// Request-specific restrictions must not change the cached grants for other credentials.
 	requireDataSourceRead(t, helper, caller, "/api/datasources/uid/"+target.UID, http.StatusOK, target.UID)
+}
+
+func setupExtendedJWT(t *testing.T) func(authnlib.TokenType, any) string {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	const keyID = "delegated-permissions-test"
+	jwks, err := json.Marshal(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{
+		Key: &key.PublicKey, KeyID: keyID, Algorithm: string(jose.ES256), Use: "sig",
+	}}})
+	require.NoError(t, err)
+	keyServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(jwks)
+	}))
+	t.Cleanup(keyServer.Close)
+
+	t.Setenv("GF_AUTH_EXTENDED_JWT_ENABLED", "true")
+	t.Setenv("GF_AUTH_EXTENDED_JWT_JWKS_URL", keyServer.URL)
+	t.Setenv("GF_AUTH_EXTENDED_JWT_AUDIENCES", "grafana")
+
+	return func(tokenType authnlib.TokenType, claims any) string {
+		t.Helper()
+		signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: key},
+			(&jose.SignerOptions{}).WithType(jose.ContentType(tokenType)).WithHeader("kid", keyID))
+		require.NoError(t, err)
+		token, err := jwt.Signed(signer).Claims(claims).Serialize()
+		require.NoError(t, err)
+		return token
+	}
 }

@@ -31,6 +31,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/legacy"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/permreg"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	apirequest "github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
@@ -99,6 +100,7 @@ func ProvideAuthZClients(
 	legacyLoader *legacypermissions.Loader,
 	scopeResolvers *accesscontrol.ScopeResolverRegistry,
 	accessControl accesscontrol.AccessControl,
+	permissionRegistry permreg.PermissionRegistry,
 ) (*AuthZClients, error) {
 	//nolint:staticcheck // not yet migrated to OpenFeature
 	zanzanaEnabled := features.IsEnabledGlobally(featuremgmt.FlagZanzana)
@@ -174,7 +176,7 @@ func ProvideAuthZClients(
 		).WithLegacyScopeResolvers(
 			scopeResolvers,
 			apirequest.GetNamespaceMapper(cfg),
-		)
+		).WithLegacyTokenPermissions(rbac.NewTokenPermissionExpander(acService, permissionRegistry, rbac.NewMapperRegistry(), log.New("authz-grpc-server")))
 
 		channel := &inprocgrpc.Channel{}
 

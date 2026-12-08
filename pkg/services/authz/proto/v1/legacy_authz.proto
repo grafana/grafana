@@ -155,6 +155,16 @@ message LegacyInternalIdentity {
   // Exact background grants, accepted only by the embedded server.
   // Can not be combined with profile; an empty permission map grants nothing.
   LegacyBackgroundIdentity background = 2;
+  // Verified token grant strings, accepted only by the embedded server.
+  // Mutually exclusive with profile and background.
+  LegacyAccessPolicyIdentity access_policy = 3;
+}
+
+message LegacyAccessPolicyIdentity {
+  string uid = 1;
+  repeated string token_permissions = 2;
+  // Intersect expanded grants with the caller's effective actions. Empty denies all.
+  repeated string allowed_actions = 3;
 }
 
 message LegacyBackgroundIdentity {

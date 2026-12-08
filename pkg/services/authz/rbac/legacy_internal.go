@@ -4,13 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/fullstorydev/grpchan/inprocgrpc"
+	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
+	"github.com/grafana/grafana/pkg/services/authn"
 	authzv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
 	"github.com/grafana/grafana/pkg/services/org"
@@ -77,6 +81,10 @@ func (s *Service) prepareLegacyInternalEvaluation(
 		return legacyEvaluationArgs{}, err
 	}
 
+	if policy := req.GetInternalIdentity().GetAccessPolicy(); policy != nil {
+		return s.prepareLegacyAccessPolicyEvaluation(ctx, policy, scopeRequest)
+	}
+
 	if background := req.GetInternalIdentity().GetBackground(); background != nil {
 		requester := accesscontrol.BackgroundUser(
 			background.GetName(),
@@ -114,6 +122,43 @@ func (s *Service) prepareLegacyInternalEvaluation(
 	}, nil
 }
 
+func (s *Service) prepareLegacyAccessPolicyEvaluation(
+	ctx context.Context,
+	policy *authzv1.LegacyAccessPolicyIdentity,
+	scopeRequest legacyScopeRequest,
+) (legacyEvaluationArgs, error) {
+	if s.legacyTokenPermissions == nil {
+		return legacyEvaluationArgs{}, errors.New("legacy token permission expansion is not configured")
+	}
+	roles, actions, k8s := authn.SplitTokenPermissions(policy.GetTokenPermissions())
+	grants, err := s.legacyTokenPermissions.Expand(ctx, scopeRequest.namespace.OrgID, roles, actions, k8s)
+	if err != nil {
+		return legacyEvaluationArgs{}, fmt.Errorf("could not expand access policy permissions: %w", err)
+	}
+	expanded := accesscontrol.GroupScopesByActionContext(ctx, grants)
+	permissions := make(map[string][]string, len(policy.GetAllowedActions()))
+	for _, action := range policy.GetAllowedActions() {
+		if scopes, ok := expanded[action]; ok {
+			permissions[action] = scopes
+		}
+	}
+	scopeRequest.internalRequester = &authn.Identity{
+		ID: policy.GetUid(), UID: policy.GetUid(), Name: policy.GetUid(),
+		AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{
+			Permissions: slices.Clone(policy.GetTokenPermissions()),
+		}},
+		Type:        types.TypeAccessPolicy,
+		OrgID:       scopeRequest.namespace.OrgID,
+		Namespace:   scopeRequest.namespace.Value,
+		Permissions: map[int64]map[string][]string{scopeRequest.namespace.OrgID: permissions},
+	}
+	return legacyEvaluationArgs{
+		permissions:       permissions,
+		hasAnyPermissions: len(permissions) > 0,
+		scopeRequest:      scopeRequest,
+	}, nil
+}
+
 func legacyBackgroundPermissions(grants map[string]*authzv1.LegacyPermissionScopes) []accesscontrol.Permission {
 	permissions := make([]accesscontrol.Permission, 0, len(grants))
 	for action, grant := range grants {
@@ -136,6 +181,15 @@ func (s *Service) validateLegacyInternalEvaluation(
 	req *authzv1.LegacyCheckRequest,
 	namespace types.NamespaceInfo,
 ) error {
+	if policy := req.GetInternalIdentity().GetAccessPolicy(); policy != nil {
+		if req.GetInternalIdentity().GetBackground() != nil || req.GetInternalIdentity().GetProfile() != "" {
+			return errors.New("access policy legacy identity cannot be combined with another internal identity")
+		}
+		if policy.GetUid() == "" || strings.Contains(policy.GetUid(), ":") {
+			return errors.New("access policy legacy identity requires a policy UID")
+		}
+	}
+
 	if req.GetInternalIdentity().GetBackground() != nil && req.GetInternalIdentity().GetProfile() != "" {
 		return errors.New("background legacy identity cannot be combined with a predefined profile")
 	}
@@ -177,4 +231,12 @@ func newLegacyInternalRequester(
 	default:
 		return nil, errors.New("unsupported internal legacy identity profile")
 	}
+}
+
+// WithLegacyTokenPermissions configures grant expansion for trusted embedded requests.
+func (s *Service) WithLegacyTokenPermissions(expander *TokenPermissionExpander) *Service {
+	service := *s
+	service.legacyTokenPermissions = expander
+
+	return &service
 }
