@@ -132,7 +132,7 @@ func TestRouterStatusIsOpenToAdminByConfiguration(t *testing.T) {
 			if tc.setting != "" {
 				cfg.Raw.Section(routerSection).Key(statusOpenKey).SetValue(tc.setting)
 			}
-			r, err := ProvideGrafanaRouter(cfg)
+			r, err := ProvideGrafanaRouter(cfg, nil)
 			require.NoError(t, err)
 			require.Equal(t, tc.open, r.statusOpenToAdmin)
 		})

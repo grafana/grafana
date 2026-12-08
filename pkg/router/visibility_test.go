@@ -497,14 +497,14 @@ func TestVisibilityUnconfiguredChangesNothing(t *testing.T) {
 func TestProvideGrafanaRouterReadsInternalGroups(t *testing.T) {
 	cfg := setting.NewCfg()
 	cfg.Raw.Section(routerSection).Key("internal_groups").SetValue(internalGroup + ", " + stackOnlyGroup + " other.ext.grafana.app")
-	r, err := ProvideGrafanaRouter(cfg)
+	r, err := ProvideGrafanaRouter(cfg, nil)
 	require.NoError(t, err)
 	require.Equal(t, map[string]struct{}{internalGroup: {}, stackOnlyGroup: {}, "other.ext.grafana.app": {}}, r.internalGroups)
 	require.True(t, r.visibilityScoped)
 	require.False(t, r.filterNamespaces)
 
 	cfg.Raw.Section(routerSection).Key("internal_groups").SetValue(discoveryGroup)
-	_, err = ProvideGrafanaRouter(cfg)
+	_, err = ProvideGrafanaRouter(cfg, nil)
 	require.Error(t, err)
 }
 

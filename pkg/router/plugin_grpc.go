@@ -23,9 +23,8 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 )
 
-// backendGRPCSection configures the router's gRPC connections to the plugin
-// deployments listed by plugins_url, core_url, the [router.core.<name>]
-// sections and bridge_url.
+// backendGRPCSection configures the router's gRPC connections to remote plugin
+// deployments (RemotePlugins).
 const backendGRPCSection = "router.backend_grpc"
 
 // PluginGRPCConfig configures the router's gRPC connections to plugin

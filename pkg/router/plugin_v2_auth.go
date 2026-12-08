@@ -24,8 +24,8 @@ const accessTokenHeader = clientmiddleware.AccessTokenHeaderName
 // for Grafana's own service identity, which uses the service token. A nil
 // exchanger leaves requests unauthenticated, as for v3.
 //
-// Both the cloud loader and the local (single-tenant) loader use it. In the
-// local loader it wraps Grafana's plugin client, whose core middleware then
+// The local loader and remote plugin settings use it. In the local loader it
+// wraps Grafana's plugin client, whose core middleware then
 // keeps the token as the request's only identity (see
 // clientmiddleware.WithExchangedAccessToken).
 func newV2AuthenticationMiddleware(pluginID string, exchanger authnlib.TokenExchanger) backend.HandlerMiddleware {
@@ -79,7 +79,7 @@ func audiences(ctx context.Context, pluginID string) []string {
 // authenticate sets the exchanged token on the request's headers, replacing any
 // the caller sent. The returned context is marked (see
 // clientmiddleware.WithExchangedAccessToken), so the plugin client middleware
-// below keeps the token as the request's only identity: in single-tenant
+// below keeps the token as the request's only identity: in
 // Grafana, the client's ForwardID middleware would otherwise also send the
 // caller's ID token.
 func (h *v2AuthenticationHandler) authenticate(ctx context.Context, namespace string, req backend.ForwardHTTPHeaders) (context.Context, error) {

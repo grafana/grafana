@@ -202,49 +202,39 @@ func TestSourcesLoaderGraceStartsWhenPollingStarts(t *testing.T) {
 	})
 }
 
-// The loader tears its sources down once it stops, which closes the managed
+// The loader tears its sources down once it stops, which closes the remote
 // plugin connections.
 func TestSourcesLoaderStopClosesPluginConnections(t *testing.T) {
-	target, err := newPluginManifestsTarget(SourcePlugins, "http://127.0.0.1:1/plugins", nil, http.DefaultClient,
-		defaultPluginGRPCConfig(), PluginDependencies{MetricsRegister: prometheus.NewRegistry()})
-	require.NoError(t, err)
-	release, err := target.acquireConnection("localhost:50051", "grafana-appsdktest-app")
+	plugins := NewRemotePlugins("plugins", defaultPluginGRPCConfig(), PluginDependencies{MetricsRegister: prometheus.NewRegistry()})
+	release, err := plugins.acquireConnection("localhost:50051", "grafana-appsdktest-app")
 	require.NoError(t, err)
 	defer release()
-	loader := newSourcesLoader(SourcesLoaderOptions{Sources: []*PolledSource{&target.PolledSource}})
+	source := NewPolledSource("plugins", closingFetcher{plugins}, time.Hour)
+	loader := newSourcesLoader(SourcesLoaderOptions{Sources: []*PolledSource{source}})
 
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), loader))
-	target.connectionsMu.Lock()
-	require.Len(t, target.connections, 1, "running keeps the connections")
-	target.connectionsMu.Unlock()
+	plugins.connectionsMu.Lock()
+	require.Len(t, plugins.connections, 1, "running keeps the connections")
+	plugins.connectionsMu.Unlock()
 	require.NoError(t, services.StopAndAwaitTerminated(t.Context(), loader))
-	target.connectionsMu.Lock()
-	defer target.connectionsMu.Unlock()
-	require.True(t, target.closed)
-	require.Empty(t, target.connections)
+	plugins.connectionsMu.Lock()
+	defer plugins.connectionsMu.Unlock()
+	require.True(t, plugins.closed)
+	require.Empty(t, plugins.connections)
 }
 
-// NewPluginManifestsSource applies its options to the source it builds.
-func TestNewPluginManifestsSource(t *testing.T) {
-	source, err := NewPluginManifestsSource(PluginManifestsSourceOptions{
-		Source: SourceCore, URL: "http://core.invalid/plugins", Client: http.DefaultClient,
-		GRPC: defaultPluginGRPCConfig(), Trusted: true, PollInterval: time.Minute,
-	}, PluginDependencies{MetricsRegister: prometheus.NewRegistry()})
-	require.NoError(t, err)
-	target := source.fetcher.(*pluginManifestsTarget)
-	require.True(t, target.trusted)
-	require.Equal(t, SourceCore, source.source)
+// closingFetcher finds no backends, and closes its plugins' connections when
+// its source is torn down.
+type closingFetcher struct{ plugins *RemotePlugins }
+
+func (closingFetcher) Fetch(context.Context) ([]Backend, int, error) { return nil, 0, nil }
+
+func (f closingFetcher) Close() { f.plugins.Close() }
+
+func TestPolledSourceJittered(t *testing.T) {
+	source := NewPolledSource("polled", emptyFetcher{}, time.Minute)
+	require.Zero(t, source.cooldown.jitter)
+	require.Same(t, source, source.Jittered())
+	require.Equal(t, defaultAggregateJitter, source.cooldown.jitter)
 	require.Equal(t, time.Minute, source.cooldown.steady)
-	require.Equal(t, defaultAggregateJitter, source.cooldown.jitter, "a custom interval keeps the poll jitter")
-
-	defaultSource, err := NewPluginManifestsSource(PluginManifestsSourceOptions{
-		Source: SourcePlugins, URL: "http://plugins.invalid/plugins", Client: http.DefaultClient,
-		GRPC: defaultPluginGRPCConfig(),
-	}, PluginDependencies{MetricsRegister: prometheus.NewRegistry()})
-	require.NoError(t, err)
-	require.Equal(t, DefaultPollInterval, defaultSource.cooldown.steady)
-	require.Equal(t, defaultAggregateJitter, defaultSource.cooldown.jitter)
-
-	_, err = NewPluginManifestsSource(PluginManifestsSourceOptions{Source: SourcePlugins, URL: "/relative"}, PluginDependencies{})
-	require.ErrorContains(t, err, "must be absolute")
 }

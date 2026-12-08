@@ -42,7 +42,7 @@ func newCoreAppsLoader(base RoutesLoader, deps PluginDependencies, apps []CoreAp
 	// Core apps have no plugin settings for the legacy app-access check, and
 	// no plugin of their own for it to name. The router has authenticated the
 	// caller, and the kind authorizer decides the rest.
-	deps.AccessControl = pluginManifestAccessControl{}
+	deps.AccessControl = remotePluginAccessControl{}
 	return &coreAppsLoader{base: base, deps: deps, apps: apps}
 }
 

@@ -319,9 +319,8 @@ func groupBreakerScope(h http.Handler) breakerScope {
 }
 
 // withoutGroupBreaker reports whether h is served without the group breaker:
-// it keeps a breaker per destination itself (PerDestinationBreakers, such as
-// the cloud loader's single-tenant fallback), which must not also share a group-wide one, or it
-// has none (hasNoCircuitBreaker, the embedded API server, in process).
+// it keeps a breaker per destination itself (PerDestinationBreakers), which
+// must not also share a group-wide one, or it has none (hasNoCircuitBreaker, the embedded API server, in process).
 func withoutGroupBreaker(h http.Handler) bool {
 	switch h.(type) {
 	case PerDestinationBreakers, interface{ hasNoCircuitBreaker() }:

@@ -212,8 +212,8 @@ func newStatusService(t *testing.T) (*Service, *statusLoader, *prometheus.Regist
 		shadowed: []shadowedGroup{{Group: "first.ext.grafana.app", Source: aggregateSource("second"), By: aggregateSource("test")}},
 		sources: []sourceStatus{
 			{Source: SourceCore, LastSuccess: time.Unix(1700000000, 0).UTC(), Successes: 4},
-			{Source: sourceSingleTenant, Failures: 2},
-			{Source: SourcePlugins, Skipped: 2},
+			{Source: "single-tenant", Failures: 2},
+			{Source: "plugins", Skipped: 2},
 		},
 	}
 	reg := prometheus.NewRegistry()
@@ -258,7 +258,7 @@ grafana_router_reconcile_errors_total 1
 # HELP grafana_router_reconciles_total Number of completed route reconciles.
 # TYPE grafana_router_reconciles_total counter
 grafana_router_reconciles_total 2
-# HELP grafana_router_shadowed_groups Number of API groups a source other than the single-tenant fallback offered that a higher-priority source serves instead, in the latest load.
+# HELP grafana_router_shadowed_groups Number of API groups a source other than the loader's fallback offered that a higher-priority source serves instead, in the latest load.
 # TYPE grafana_router_shadowed_groups gauge
 grafana_router_shadowed_groups{source="aggregate:second"} 1
 # HELP grafana_router_skipped_backends Number of backends a route source skipped in its latest successful load or poll. Each skip is logged with its error.
@@ -366,26 +366,6 @@ func TestRejectedWatchesAreCounted(t *testing.T) {
 	require.Zero(t, testutil.CollectAndCount(svc.metrics.duration), "rejected watches are still watches")
 }
 
-func TestPluginManifestsSkips(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"plugins": [
-			{"definition": {"jsonData": {"id": "grafana-core-app", "type": "app"}, "manifests": [
-				{"appName": "core", "group": "dashboard.grafana.app", "versions": [{"name": "v1", "served": true}]}
-			]}},
-			{"definition": {"jsonData": {"id": "grafana-unserved-app", "type": "app"}, "manifests": [
-				{"appName": "unserved", "group": "unserved.ext.grafana.app", "versions": [{"name": "v1", "served": false}]}
-			]}}
-		]}`))
-	}))
-	t.Cleanup(srv.Close)
-	target, err := newPluginManifestsTarget(SourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
-	require.NoError(t, err)
-
-	target.poll(t.Context(), make(chan struct{}, 1))
-	require.Empty(t, target.Backends())
-	require.Equal(t, 2, target.status.status(SourcePlugins).Skipped)
-}
-
 // Building the router twice on one registry, as tests and some module
 // combinations do, shares its metrics instead of panicking.
 func TestServicesShareOneRegistry(t *testing.T) {
@@ -400,10 +380,10 @@ func TestServicesShareOneRegistry(t *testing.T) {
 	require.NotPanics(t, func() { newService(NewGrafanaRouter(&mutableLoader{}, nil), reg) })
 
 	require.NotPanics(t, func() {
-		newPluginGRPCRequestDuration(reg, SourcePlugins)
-		newPluginGRPCRequestDuration(reg, SourcePlugins)
-		newPluginGRPCRequestRetries(reg, SourcePlugins)
-		newPluginGRPCRequestRetries(reg, SourcePlugins)
+		newPluginGRPCRequestDuration(reg, "plugins")
+		newPluginGRPCRequestDuration(reg, "plugins")
+		newPluginGRPCRequestRetries(reg, "plugins")
+		newPluginGRPCRequestRetries(reg, "plugins")
 	})
 }
 

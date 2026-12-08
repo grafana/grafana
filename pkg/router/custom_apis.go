@@ -100,7 +100,7 @@ func newStoredCustomAPIs(deps PluginDependencies, ttl time.Duration) (*storedCus
 	// The groups have no plugin settings for the legacy app-access check.
 	// The router has authenticated the caller, and the kind authorizer and
 	// storage decide the rest.
-	deps.AccessControl = pluginManifestAccessControl{}
+	deps.AccessControl = remotePluginAccessControl{}
 	c := &storedCustomAPIs{deps: deps, ttl: ttl, now: time.Now, cache: cache}
 	c.read = c.readStoredDefinitions
 	return c, nil

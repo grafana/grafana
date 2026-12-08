@@ -65,7 +65,7 @@ const (
 // ProvideService attaches. The loader depends on storage, and in-process
 // storage reads the router's published manifests (as a ManifestDiscovery), so
 // building the router first keeps the dependency graph acyclic.
-func ProvideGrafanaRouter(cfg *setting.Cfg) (*GrafanaRouter, error) {
+func ProvideGrafanaRouter(cfg *setting.Cfg, admission Admission) (*GrafanaRouter, error) {
 	var auth authn.TokenAuthenticator
 	if standaloneRouter(cfg) {
 		var err error
@@ -75,6 +75,7 @@ func ProvideGrafanaRouter(cfg *setting.Cfg) (*GrafanaRouter, error) {
 		}
 	}
 	r := NewGrafanaRouter(nil, auth)
+	r.admission = admission
 	r.statusOpenToAdmin = cfg.SectionWithEnvOverrides(routerSection).Key(statusOpenKey).MustBool(cfg.Env == setting.Dev)
 	r.podName = podName()
 	r.builtinManifests = manifestsByGroup(resource.AppManifests())

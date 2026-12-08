@@ -31,8 +31,8 @@ var (
 	_ loaderDurations = (*overlayLoader)(nil)
 )
 
-// NewOverlayLoader serves the groups of over's sources on top of base's, as
-// Grafana Cloud's single-tenant stacks mount the multi-tenant APIs. A group
+// NewOverlayLoader serves the groups of over's sources on top of base's, such
+// as APIs that services outside this Grafana server serve. A group
 // both serve is over's, and its backend serves only the versions it lists: the
 // embedded API server keeps serving the others (remote_versions.go). Until
 // over's sources first poll, or while they fail, base serves alone.

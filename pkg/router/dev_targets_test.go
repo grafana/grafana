@@ -95,7 +95,7 @@ host = 127.0.0.1:10000
 `)
 	dev, err := newDevTargets(cfg, PluginDependencies{})
 	require.NoError(t, err)
-	t.Cleanup(dev.conns.closeConnections)
+	t.Cleanup(dev.plugins.Close)
 
 	backends := dev.backends(t.Context())
 	require.Len(t, backends, 2, "the broken manifest is skipped without failing the others")
@@ -103,7 +103,7 @@ host = 127.0.0.1:10000
 	for _, b := range backends {
 		require.Equal(t, "widgets.ext.grafana.app", b.Group().Name)
 		require.Equal(t, sourceDev, b.Source())
-		require.True(t, strings.HasPrefix(b.Key(), devKeyPrefix+":"), b.Key())
+		require.True(t, strings.HasPrefix(b.Key(), sourceDev+":"), b.Key())
 	}
 	require.NotEqual(t, backends[0].Key(), backends[1].Key(), "the host is part of the key")
 

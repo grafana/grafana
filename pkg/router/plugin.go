@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -76,10 +75,6 @@ type SettingsDependencies struct {
 	// It wraps the circuit breaker, as v3 authentication does: failures to
 	// exchange a token say nothing about whether the plugin is reachable.
 	AuthenticateV2 bool
-	// Plugins selects the app plugins whose settings the plugins manifests
-	// source (SourcePlugins) serves. None serves no settings, unlike group
-	// patterns, where an empty list matches every group.
-	Plugins []*regexp.Regexp
 }
 
 // The dependencies are configured at startup and used across all plugins
@@ -157,8 +152,8 @@ func ProvidePluginLoaderDependencies(
 			Cfg:                cfg,
 			TokenExchanger:     NewClientV3TokenExchanger(cfg),
 			PluginAuth:         pluginAuth,
-			// The settings subresources call the plugin as the caller, as in
-			// the cloud loader and as v3 calls do.
+			// The settings subresources call the plugin as the caller, as
+			// remote plugins' settings and v3 calls do.
 			Settings: SettingsDependencies{
 				AuthenticateV2: true,
 				AccessChecker:  localSettingsAccessChecker(accessClient, accessControl),
@@ -281,7 +276,7 @@ func loadLocalPluginDefinitions(ctx context.Context, registry sources.Registry, 
 	pluginDefs, err := definition.LoadPluginDefinition(ctx, registry, definition.Options{
 		Filter: func(jsonData plugins.JSONData) bool {
 			if jsonData.Type == plugins.TypeApp {
-				if !isAppPluginID(jsonData.ID) {
+				if !IsAppPluginID(jsonData.ID) {
 					logging.FromContext(ctx).Warn("invalid app plugin id", "pluginId", jsonData.ID)
 					return false
 				}
@@ -369,9 +364,9 @@ func pluginManifestKeyData(plugin definition.PluginDefinition, manifest *app.Man
 	}{plugin, manifest, host})
 }
 
-// errNoServedVersions is returned for a manifest that declares no served
+// ErrNoServedVersions is returned for a manifest that declares no served
 // version, which leaves nothing to route.
-var errNoServedVersions = errors.New("no served versions")
+var ErrNoServedVersions = errors.New("no served versions")
 
 // pluginManifestGroupSuffix is required on manifest groups: unified storage
 // always enforces RBAC on it, and no core Grafana group uses it.
@@ -384,9 +379,9 @@ func isPluginManifestGroup(group string) bool {
 	return ok && name != ""
 }
 
-// isAppPluginID reports whether id has the shape of an app plugin ID: it
+// IsAppPluginID reports whether id has the shape of an app plugin ID: it
 // contains a hyphen and no dots.
-func isAppPluginID(id string) bool {
+func IsAppPluginID(id string) bool {
 	return strings.Contains(id, "-") && !strings.Contains(id, ".")
 }
 
@@ -409,7 +404,8 @@ func newPluginBackend(pluginID string, manifest *app.ManifestData, client Plugin
 
 // buildPluginBackend is newPluginBackend, where trusted lets the backend serve
 // any group. Only sources the operator or Grafana itself controls are trusted:
-// the core_url source and the core apps built from Grafana's own installers.
+// trusted RemotePlugins callers, such as an operator-configured source of
+// Grafana's own apps, and the core apps built from Grafana's own installers.
 // Local plugins, dev targets and plugin deployments are not, or they could
 // claim groups such as dashboards or IAM.
 func buildPluginBackend(pluginID string, manifest *app.ManifestData, client PluginClientProvider, deps PluginDependencies, key []byte, trusted bool) (_ *PluginBackend, err error) {
@@ -432,7 +428,7 @@ func buildPluginBackend(pluginID string, manifest *app.ManifestData, client Plug
 	}
 	group := pluginroute.APIGroup(manifest)
 	if len(group.Versions) == 0 {
-		return nil, fmt.Errorf("plugin %q has %w", pluginID, errNoServedVersions)
+		return nil, fmt.Errorf("plugin %q has %w", pluginID, ErrNoServedVersions)
 	}
 	h := sha256.New()
 	_, _ = h.Write(key)
@@ -453,7 +449,7 @@ func buildPluginBackend(pluginID string, manifest *app.ManifestData, client Plug
 // claim a core group or a manifest group.
 func newPluginSettingsBackend(plugin definition.PluginDefinition, client PluginClientProvider, deps PluginDependencies) (*PluginBackend, error) {
 	id := plugin.JSONData.ID
-	if !isAppPluginID(id) || len(validation.IsDNS1123Label(id)) > 0 {
+	if !IsAppPluginID(id) || len(validation.IsDNS1123Label(id)) > 0 {
 		return nil, fmt.Errorf("plugin %q: invalid app plugin ID for a settings API group", id)
 	}
 	key, err := pluginManifestKeyData(plugin, nil, "")
@@ -485,8 +481,8 @@ type PluginBackend struct {
 
 	pluginID string
 	// metricsID, when set, is the plugin_id the backend's requests are
-	// recorded under instead of pluginID, in metrics and spans. A core_url
-	// entry without a plugin ID uses its API group, as its connection does.
+	// recorded under instead of pluginID, in metrics and spans. A remote
+	// deployment without a plugin ID uses its API group, as its connection does.
 	metricsID string
 	info      plugins.Info
 	group     metav1.APIGroup
@@ -513,8 +509,8 @@ type PluginBackend struct {
 	acquire func() (release func(), err error)
 }
 
-// PluginStatus implements [PluginStatusProvider]. A core_url entry without a
-// plugin ID serves no plugin, so it reports none.
+// PluginStatus implements [PluginStatusProvider]. A remote deployment without
+// a plugin ID serves no plugin, so it reports none.
 func (b *PluginBackend) PluginStatus() (PluginStatus, bool) {
 	if b.pluginID == "" {
 		return PluginStatus{}, false
@@ -595,7 +591,7 @@ func (b *PluginBackend) load(ctx context.Context) (*pluginroute.Handler, error) 
 }
 
 // settingsPluginClient guards client with the circuit breaker and, when
-// Settings.AuthenticateV2 is set (in the cloud and local loaders), authenticates
+// Settings.AuthenticateV2 is set (for local and remote plugins), authenticates
 // calls outside it. Authentication failures say nothing about whether the plugin
 // is reachable, so the breaker must not see them.
 func (b *PluginBackend) settingsPluginClient(client plugins.Client) (plugins.Client, error) {

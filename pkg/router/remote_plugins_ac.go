@@ -11,21 +11,21 @@ import (
 // Remote deployments bypass the legacy app-access permission check because local
 // plugin settings are unavailable. Authentication is handled by the router;
 // this implementation grants app access regardless of the requester or scope.
-type pluginManifestAccessControl struct{}
+type remotePluginAccessControl struct{}
 
-var _ accesscontrol.AccessControl = pluginManifestAccessControl{}
+var _ accesscontrol.AccessControl = remotePluginAccessControl{}
 
-func (pluginManifestAccessControl) Evaluate(_ context.Context, _ identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {
+func (remotePluginAccessControl) Evaluate(_ context.Context, _ identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {
 	return evaluator.Evaluate(map[string][]string{
 		pluginaccesscontrol.ActionAppAccess: {"*"},
 	}), nil
 }
 
-func (pluginManifestAccessControl) RegisterScopeAttributeResolver(string, accesscontrol.ScopeAttributeResolver) {
+func (remotePluginAccessControl) RegisterScopeAttributeResolver(string, accesscontrol.ScopeAttributeResolver) {
 }
 
-func (a pluginManifestAccessControl) WithoutResolvers() accesscontrol.AccessControl {
+func (a remotePluginAccessControl) WithoutResolvers() accesscontrol.AccessControl {
 	return a
 }
 
-func (pluginManifestAccessControl) InvalidateResolverCache(int64, string) {}
+func (remotePluginAccessControl) InvalidateResolverCache(int64, string) {}

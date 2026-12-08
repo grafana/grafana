@@ -170,8 +170,8 @@ func NewAggregateTransport(tlsCfg *tls.Config) *http.Transport {
 	return t
 }
 
-// BuildTLSConfig builds the TLS config for one aggregate source, plugin
-// manifests source or the plugin gRPC connections from its ca_file/insecure
+// BuildTLSConfig builds the TLS config for one aggregate source, a source's
+// polls or the plugin gRPC connections from its ca_file/insecure
 // settings. insecure wins over caFile if both are set.
 func BuildTLSConfig(caFile string, insecure bool) (*tls.Config, error) {
 	// nosemgrep: problem-based-packs.insecure-transport.go-stdlib.bypass-tls-verification.bypass-tls-verification

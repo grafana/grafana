@@ -179,13 +179,17 @@ type GrafanaRouter struct {
 	// are not DiscoveryProviders, shared across callers.
 	discoveryCache discoveryCache
 
-	// unregisteredGroupHandler serves groups no backend serves: the
-	// single-tenant fallback, set before serving by the standalone target.
+	// unregisteredGroupHandler serves groups no backend serves, when the
+	// loader has one (a Fallback), set before serving by the standalone target.
 	// Root discovery also reads the groups the router doesn't serve from it;
 	// it answers for the caller, so its view replaces the defaults of
 	// caller-scoped backends. nil otherwise: such groups are not found, and
 	// root discovery lists only the router's groups.
 	unregisteredGroupHandler http.Handler
+
+	// admission, when set, decides whether a request runs on its group's
+	// backend (admission.go).
+	admission Admission
 
 	// reconciles and reconcileErrors count completed reconciles, and
 	// lastReconcile is when the latest one finished (Unix nanoseconds), for
@@ -346,6 +350,10 @@ func (r *GrafanaRouter) handleAPIs(w http.ResponseWriter, req *http.Request) {
 	// single owning backend (one backend owns all versions of a group).
 	serve := func(w http.ResponseWriter, req *http.Request) {
 		entry.serve(group, w, req)
+	}
+	serve, admitted := r.admit(w, req, info, entry.source, serve)
+	if !admitted {
+		return
 	}
 	if info.Verb == "watch" {
 		if entry.watching != nil {

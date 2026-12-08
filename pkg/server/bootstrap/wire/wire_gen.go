@@ -566,7 +566,8 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	}
 	subscriberService := nats.ProvideSubscriber(config, registerer)
 	watchExpiry := resource.NewWatchExpiry()
-	grafanaRouter, err := router.ProvideGrafanaRouter(cfg)
+	admission := router.ProvideNoAdmission()
+	grafanaRouter, err := router.ProvideGrafanaRouter(cfg, admission)
 	if err != nil {
 		return nil, err
 	}
@@ -1382,7 +1383,8 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	}
 	subscriberService := nats.ProvideSubscriber(config, registerer)
 	watchExpiry := resource.NewWatchExpiry()
-	grafanaRouter, err := router.ProvideGrafanaRouter(cfg)
+	admission := router.ProvideNoAdmission()
+	grafanaRouter, err := router.ProvideGrafanaRouter(cfg, admission)
 	if err != nil {
 		return nil, err
 	}

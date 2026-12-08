@@ -97,3 +97,9 @@ func InitializeRoutesLoader(cfg *setting.Cfg, clients router.RoutesLoaderClients
 func InitializeCloudRoutesLoader(*setting.Cfg, router.RoutesLoaderClients, tracing.Tracer, featuremgmt.FeatureToggles, prometheus.Registerer) (router.RoutesLoader, error) {
 	return nil, nil
 }
+
+// InitializeRouterAdmission returns no Admission: OSS routers admit every
+// request.
+func InitializeRouterAdmission(*setting.Cfg) (router.Admission, error) {
+	return nil, nil
+}

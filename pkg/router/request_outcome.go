@@ -12,11 +12,13 @@ import (
 // How the router dispatched a request, for the request metrics' route label.
 const (
 	routeBackend   = "backend"   // proxied to, or served by, the group's backend
-	routeFallback  = "fallback"  // sent to the single-tenant fallback
+	routeFallback  = "fallback"  // sent to the loader's Fallback
 	routeDiscovery = "discovery" // root discovery (/apis, /openapi/v3) and /apis/discovery, built by the router
 	routeNotFound  = "not_found" // nothing in the router serves the path
 	routeHidden    = "hidden"    // a group the caller may not see (visibility.go), with not_found's 404
 	routeInvalid   = "invalid"   // rejected before routing, such as a non-canonical path
+
+	routeNotAdmitted = "not_admitted" // refused by the Admission, such as for a rate limit
 
 	routeUnauthenticated = "unauthenticated" // rejected because the caller did not authenticate
 	routeForbidden       = "forbidden"       // rejected because the caller may not use the namespace in the path, or the status
@@ -31,10 +33,6 @@ const (
 	failureOriginMismatch   = "stack_origin_mismatch"
 	// FailureAuth is a request the router failed to sign for its backend.
 	FailureAuth = "auth"
-	// FailureLoop is a request refused because it would cycle between an ST
-	// pod's remote services and the MT router (grafana-enterprise
-	// pkg/router/cloud).
-	FailureLoop = "loop"
 )
 
 type requestOutcomeKey struct{}

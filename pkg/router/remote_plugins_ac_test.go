@@ -36,7 +36,7 @@ func TestPluginManifestAccessControl(t *testing.T) {
 		{name: "empty any", evaluator: accesscontrol.EvalAny()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			for _, ac := range []accesscontrol.AccessControl{pluginManifestAccessControl{}, pluginManifestAccessControl{}.WithoutResolvers()} {
+			for _, ac := range []accesscontrol.AccessControl{remotePluginAccessControl{}, remotePluginAccessControl{}.WithoutResolvers()} {
 				allowed, err := ac.Evaluate(t.Context(), nil, tc.evaluator)
 				require.NoError(t, err)
 				require.Equal(t, tc.allowed, allowed)
@@ -46,7 +46,7 @@ func TestPluginManifestAccessControl(t *testing.T) {
 }
 
 func TestPluginManifestAccessChecker(t *testing.T) {
-	check := pluginaccesscontrol.NewAppAccessChecker(pluginManifestAccessControl{})
+	check := pluginaccesscontrol.NewAppAccessChecker(remotePluginAccessControl{})
 	decision, reason, err := check(t.Context(), &identity.StaticRequester{UserUID: "test-user"}, "test-app")
 	require.NoError(t, err)
 	require.Equal(t, authorizer.DecisionAllow, decision)

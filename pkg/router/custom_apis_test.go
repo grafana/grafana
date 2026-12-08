@@ -302,7 +302,7 @@ func TestCustomAPIsPreserveLoaderLifecycle(t *testing.T) {
 		base := newOverlayLoader(noRoutesLoader{}, remote)
 		loader, err := WithCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, nil, base)
 		require.NoError(t, err)
-		router, err := ProvideGrafanaRouter(cfg)
+		router, err := ProvideGrafanaRouter(cfg, nil)
 		require.NoError(t, err)
 		svc, err := ProvideService(cfg, features, loader, prometheus.NewRegistry(), router)
 		require.NoError(t, err)

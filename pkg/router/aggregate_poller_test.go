@@ -325,16 +325,11 @@ func TestFirstEmptyPollWakesTheRouter(t *testing.T) {
 	aggregate, err := newAggregateTarget(AggregateSourceOptions{Name: "empty", URL: emptyDiscovery.URL, Client: emptyDiscovery.Client(), ProxyTransport: emptyDiscovery.Client().Transport})
 	require.NoError(t, err)
 
-	emptyManifests := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"key": "k", "plugins": []}`))
-	}))
-	defer emptyManifests.Close()
-	manifests, err := newPluginManifestsTarget(SourcePlugins, emptyManifests.URL, nil, emptyManifests.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
-	require.NoError(t, err)
+	polled := NewPolledSource("empty", emptyFetcher{}, time.Hour)
 
 	for name, poll := range map[string]func(context.Context, chan<- struct{}){
-		"aggregate":        aggregate.poll,
-		"plugin manifests": manifests.poll,
+		"aggregate":     aggregate.poll,
+		"polled source": polled.poll,
 	} {
 		t.Run(name, func(t *testing.T) {
 			dirty := make(chan struct{}, 1)
@@ -398,3 +393,8 @@ func TestAggregateTargetReusesBackendsForUnchangedDiscovery(t *testing.T) {
 	require.Len(t, shrunk, 1)
 	require.Same(t, first[0], shrunk[0])
 }
+
+// emptyFetcher finds no backends.
+type emptyFetcher struct{}
+
+func (emptyFetcher) Fetch(context.Context) ([]Backend, int, error) { return nil, 0, nil }

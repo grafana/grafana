@@ -37,7 +37,7 @@ func TestServiceRunsRouterAndRegistersRoutes(t *testing.T) {
 	httpRouter := mux.NewRouter()
 	ready := &testReadyNotifier{}
 	features := featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware)
-	router, err := ProvideGrafanaRouter(cfg)
+	router, err := ProvideGrafanaRouter(cfg, nil)
 	require.NoError(t, err)
 	synctest.Test(t, func(t *testing.T) {
 		svc, err := ProvideService(cfg, features, dummyRoutesLoader{}, prometheus.NewRegistry(), router)
@@ -190,7 +190,7 @@ func TestProvideServiceHonorsFeatureToggle(t *testing.T) {
 // provideTestService builds the service the way wire does: the router first,
 // then the service around it.
 func provideTestService(cfg *setting.Cfg, features featuremgmt.FeatureToggles, loader RoutesLoader) (*Service, error) {
-	r, err := ProvideGrafanaRouter(cfg)
+	r, err := ProvideGrafanaRouter(cfg, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +385,7 @@ func TestMiddlewareEnabledBySettingsAPI(t *testing.T) {
 // The router wire provides publishes the manifests compiled into Grafana for
 // the groups it serves.
 func TestProvideGrafanaRouterHasTheBuiltinManifests(t *testing.T) {
-	r, err := ProvideGrafanaRouter(setting.NewCfg())
+	r, err := ProvideGrafanaRouter(setting.NewCfg(), nil)
 	require.NoError(t, err)
 	manifests := resource.AppManifests()
 	want := make([]string, 0, len(manifests))

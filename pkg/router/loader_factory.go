@@ -27,10 +27,7 @@ import (
 
 // ProvideRoutesLoader serves local plugins, or no groups without plugin
 // sources, and the core apps from the installers when the router registers
-// them. It never loads the cloud sources, which enterprise builds provide: the
-// standalone router tries the cloud loader first, and calls
-// ProvideStandaloneRoutesLoader only when it configures none, and Grafana
-// itself never polls them.
+// them. Builds may mount more with remote, in middleware mode.
 func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps []appsdk.AppInstaller, remote RemoteRoutes) (RoutesLoader, error) {
 	loader, err := provideBaseRoutesLoader(cfg, deps)
 	if err != nil {
@@ -68,10 +65,8 @@ func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps [
 }
 
 // RemoteRoutes mounts groups that services outside this Grafana server serve
-// over base, usually with NewOverlayLoader. Grafana Cloud's single-tenant
-// stacks mount the multi-tenant APIs with it (grafana-enterprise
-// pkg/router/cloud). ProvideRoutesLoader calls it only in middleware mode. It
-// returns base when it has nothing to mount.
+// over base, usually with NewOverlayLoader. ProvideRoutesLoader calls it only
+// in middleware mode. It returns base when it has nothing to mount.
 type RemoteRoutes func(ctx context.Context, cfg *setting.Cfg, base RoutesLoader) (RoutesLoader, error)
 
 // ProvideNoRemoteRoutes is the RemoteRoutes of builds without any: OSS.
@@ -96,7 +91,7 @@ func provideBaseRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies) (R
 	}
 	if deps.PluginSources != nil || dev != nil {
 		if MiddlewareEnabled(cfg, deps.Features) {
-			// When running in ST grafana as middleware, declare plugin roles and resolve settings storage defaults
+			// As middleware inside Grafana, declare plugin roles and resolve settings storage defaults
 			if deps.PluginSources != nil {
 				if err := initLocalPlugins(context.Background(), deps); err != nil {
 					return nil, err
@@ -140,12 +135,12 @@ type RoutesLoaderClients struct {
 	SecureValues       secret.InlineSecureValueSupport
 }
 
-// MiddlewareEnabled reports whether the router serves API groups inside a
-// single-tenant Grafana, ahead of the embedded API server. App plugin settings
+// MiddlewareEnabled reports whether the router serves API groups inside
+// Grafana, ahead of the embedded API server. App plugin settings
 // are only served by the router, so enabling them enables it too. The
 // standalone router has no embedded API server to stand in front of, so it is
 // never middleware, whatever the flags say: otherwise a flag that also reaches
-// its deployment would drop its cloud sources.
+// its deployment would drop the sources its loader polls.
 func MiddlewareEnabled(cfg *setting.Cfg, features featuremgmt.FeatureToggles) bool {
 	if standaloneRouter(cfg) {
 		return false
@@ -170,7 +165,7 @@ func settingsEnabled(cfg *setting.Cfg) bool {
 }
 
 // standaloneRouter reports whether this process runs the router target. Its
-// local loader has no SQL settings store; cloud settings have a separate gate.
+// local loader has no SQL settings store.
 func standaloneRouter(cfg *setting.Cfg) bool {
 	return cfg != nil && slices.Contains(cfg.Target, "router")
 }

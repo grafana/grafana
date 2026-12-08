@@ -59,7 +59,7 @@ func (r *GrafanaRouter) authenticate(w http.ResponseWriter, req *http.Request) *
 }
 
 // authorizeNamespace refuses a request for ns, the namespace its path names,
-// when its requester may not use it, before any backend or stack sees it: Grafana admins may name any
+// when its requester may not use it, before any backend sees it: Grafana admins may name any
 // namespace, and everyone else only their own, or any with "*". Backends
 // still authorize everything else.
 func authorizeNamespace(w http.ResponseWriter, req *http.Request, ns string) bool {

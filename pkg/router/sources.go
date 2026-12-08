@@ -15,21 +15,15 @@ import (
 
 // Route sources, as reported by Backend.Source.
 const (
-	sourceSingleTenant  = "single-tenant"
-	SourcePlugins       = "plugins"
+	// SourceCore is the source of Grafana's own apps.
 	SourceCore          = "core"
-	SourceBridge        = "bridge"
 	sourceLocalPlugin   = "local-plugin"
 	sourceDev           = "dev"
 	sourceCustomAPIs    = "custom-apis"
 	aggregateSourceName = "aggregate:"
-	coreSourceName      = "core:"
 )
 
 func aggregateSource(target string) string { return aggregateSourceName + target }
-
-// CoreSource names the source of a [router.core.<name>] section.
-func CoreSource(name string) string { return coreSourceName + name }
 
 // sourceStatus is how a route source's loads or polls are going.
 type sourceStatus struct {
@@ -46,8 +40,8 @@ type sourceStatus struct {
 }
 
 // shadowedGroup is a group that one source offered but a higher-priority
-// source serves instead. The single-tenant fallback is never reported, since
-// every other source is meant to override it.
+// source serves instead. A Fallback is never reported, since every other
+// source is meant to override it.
 type shadowedGroup struct {
 	Group  string `json:"group"`
 	Source string `json:"source"`
@@ -65,8 +59,8 @@ type loaderStatus interface {
 	counters() []LoaderCounter
 }
 
-// LoaderCounter is a loader's own counter, by result, such as the
-// single-tenant fallback's stack lookups. The router reports it as the
+// LoaderCounter is a loader's own counter, by result, such as a fallback's
+// lookups. The router reports it as the
 // counter grafana_router_<Metric>{result}, and, when Status is set, under
 // that field of the status page.
 type LoaderCounter struct {
@@ -77,8 +71,7 @@ type LoaderCounter struct {
 }
 
 // loaderDurations is an optional interface of a loader that reports how long
-// its own operations took, by result, such as the single-tenant fallback's
-// stack lookups. The router reports each as the histogram
+// its own operations took, by result, such as a fallback's lookups. The router reports each as the histogram
 // grafana_router_<Metric>{result}. Like counters, the set must not change once
 // the loader is built.
 type loaderDurations interface {
@@ -111,7 +104,7 @@ type pollStatus struct {
 
 // recordSuccess records a successful attempt, and reports whether it was the
 // source's first attempt (see recordFailure). Call it only once the attempt's
-// snapshot is stored: the cloud loader serves a source once it has polled,
+// snapshot is stored: a sources loader serves a source once it has polled,
 // and must then see the source's groups.
 func (p *pollStatus) recordSuccess(now time.Time) (first bool) {
 	p.lastSuccess.Store(now.UnixNano())
@@ -148,7 +141,7 @@ func (p *pollStatus) status(source string) sourceStatus {
 }
 
 // PolledSource is a route source that polls for its backends: an aggregate
-// target, a plugin manifests source or the single-tenant fallback. Its poll
+// target, or a source a caller builds with NewPolledSource. Its poll
 // loop is paced only by its cooldown, and a failed poll keeps the backends
 // the last successful one found.
 type PolledSource struct {
@@ -182,16 +175,24 @@ func NewPolledSource(name string, fetcher SourceFetcher, interval time.Duration)
 	}
 }
 
+// Jittered spreads p's polls and retries by up to 10% either way, so routers
+// started together do not poll in step. It returns p.
+func (p *PolledSource) Jittered() *PolledSource {
+	p.cooldown.withJitter(defaultAggregateJitter)
+	return p
+}
+
 // SourceFetcher is what a PolledSource polls.
 type SourceFetcher interface {
 	// Fetch returns every backend the source serves, and how many it skipped.
 	Fetch(context.Context) (backends []Backend, skipped int, err error)
 }
 
-// sourceCloser is a SourceFetcher that holds resources, such as connections,
-// until the loader stops.
-type sourceCloser interface {
-	close()
+// SourceCloser is a SourceFetcher that holds resources, such as connections,
+// until the loader stops. Its PolledSource calls Close once its polls have
+// stopped.
+type SourceCloser interface {
+	Close()
 }
 
 // polledSnapshot is the outcome of a source's latest poll.
@@ -237,7 +238,7 @@ func (p *PolledSource) run(ctx context.Context, dirty chan<- struct{}) {
 
 // poll runs one attempt and records its outcome on the cooldown, which
 // schedules the next one. It wakes dirty on the source's first attempt, failed
-// or not, so the cloud loader observes its startup status, on a success after a
+// or not, so a sources loader observes its startup status, on a success after a
 // failure, and when the backends' keys change.
 func (p *PolledSource) poll(ctx context.Context, dirty chan<- struct{}) {
 	now := time.Now()
@@ -311,8 +312,8 @@ func (p *PolledSource) checkShrink(prev, next []Backend) error {
 
 // teardown releases what the source holds, once its poll loop has stopped.
 func (p *PolledSource) teardown() {
-	if c, ok := p.fetcher.(sourceCloser); ok {
-		c.close()
+	if c, ok := p.fetcher.(SourceCloser); ok {
+		c.Close()
 	}
 }
 
