@@ -753,7 +753,7 @@ func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.Names
 // OrphanDependents after Delete returns, so set it on the caller's options (not a copy) post-delete.
 func acceptedIfPending(options *metav1.DeleteOptions, obj runtime.Object, deleted bool, err error) (runtime.Object, bool, error) {
 	if err == nil && !deleted && options != nil && !dryrun.IsDryRun(options.DryRun) {
-		options.OrphanDependents = ptr.To(false)
+		options.OrphanDependents = ptr.To(false) //nolint:staticcheck // SA1019: the field the apiserver handler reads to pick 202.
 	}
 	return obj, deleted, err
 }

@@ -2894,7 +2894,8 @@ func TestCascadeDelete_AlignsFinalizerWithAsyncFlag(t *testing.T) {
 
 func TestCascadeDelete_AsyncDeleteIsAccepted(t *testing.T) {
 	// The handler answers 202 instead of 200 for an undeleted folder when this is false.
-	accepted := func(o *metav1.DeleteOptions) bool { return o.OrphanDependents != nil && !*o.OrphanDependents }
+	orphanDependents := func(o *metav1.DeleteOptions) *bool { return o.OrphanDependents } //nolint:staticcheck // SA1019: what the handler reads.
+	accepted := func(o *metav1.DeleteOptions) bool { v := orphanDependents(o); return v != nil && !*v }
 	newStore := func(terminating bool) *fakeFolderStorage {
 		root := newFolder("root")
 		if terminating {
@@ -2934,7 +2935,7 @@ func TestCascadeDelete_AsyncDeleteIsAccepted(t *testing.T) {
 		opts := &metav1.DeleteOptions{DryRun: []string{metav1.DryRunAll}}
 		_, _, err := (&cascadeDeleteStorage{Storage: newStore(false)}).Delete(ctxWithNamespace(), "root", nil, opts)
 		require.NoError(t, err)
-		require.Nil(t, opts.OrphanDependents)
+		require.Nil(t, orphanDependents(opts))
 	})
 
 	t.Run("a failed delete is not", func(t *testing.T) {
@@ -2942,7 +2943,7 @@ func TestCascadeDelete_AsyncDeleteIsAccepted(t *testing.T) {
 		opts := &metav1.DeleteOptions{}
 		_, _, err := (&cascadeDeleteStorage{Storage: newStore(false)}).Delete(ctxWithNamespace(), "missing", nil, opts)
 		require.Error(t, err)
-		require.Nil(t, opts.OrphanDependents)
+		require.Nil(t, orphanDependents(opts))
 	})
 
 	t.Run("a synchronous delete keeps the default status", func(t *testing.T) {
@@ -2950,6 +2951,6 @@ func TestCascadeDelete_AsyncDeleteIsAccepted(t *testing.T) {
 		opts := &metav1.DeleteOptions{}
 		_, _, err := (&cascadeDeleteStorage{Storage: newStore(false)}).Delete(ctxWithNamespace(), "root", nil, opts)
 		require.NoError(t, err)
-		require.Nil(t, opts.OrphanDependents)
+		require.Nil(t, orphanDependents(opts))
 	})
 }
