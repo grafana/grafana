@@ -237,6 +237,37 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 		}
 	}
 
+	t.Run("a re-import that replaces every recording rule replaces the sequence", func(t *testing.T) {
+		// Rule UIDs are derived from their position, so the recording rules are pinned to make the
+		// re-import's recording rule a different rule rather than an update of the first.
+		withRecording := func(uid string) apimodels.PrometheusRuleGroup {
+			return apimodels.PrometheusRuleGroup{
+				Name:     "replaced-recording",
+				Interval: prom_model.Duration(time.Minute),
+				Rules: []apimodels.PrometheusRule{
+					{Record: "recorded", Expr: "vector(1)", Labels: map[string]string{"__grafana_alert_rule_uid__": uid}},
+					{Alert: "UsesRecorded", Expr: "recorded > 0"},
+				},
+			}
+		}
+		first := withRecording("replaced-recording-1")
+		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, first, nil))
+		before := sequenceOf(t, first.Name)
+		require.Equal(t, []v0alpha1.RuleSequenceRuleRef{{Name: "replaced-recording-1"}}, before.Spec.RecordingRules)
+
+		second := withRecording("replaced-recording-2")
+		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, second, nil))
+
+		after := sequenceOf(t, second.Name)
+		require.NotEqual(t, before.UID, after.UID, "the sequence was updated in place instead of being deleted and created again")
+		require.Nil(t, after.DeletionTimestamp)
+		require.Equal(t, []v0alpha1.RuleSequenceRuleRef{{Name: "replaced-recording-2"}}, after.Spec.RecordingRules)
+		require.Equal(t, before.Spec.AlertingRules, after.Spec.AlertingRules)
+		_, err := recClient.Get(t.Context(), "replaced-recording-1", v1.GetOptions{})
+		require.True(t, apierrors.IsNotFound(err))
+		requireInSync(t, second.Name)
+	})
+
 	t.Run("an import that fails validation writes nothing", func(t *testing.T) {
 		group := recordAndAlert("invalid-import")
 		group.Rules = append(group.Rules, apimodels.PrometheusRule{Alert: "Dropped", Expr: "up == 0"})
