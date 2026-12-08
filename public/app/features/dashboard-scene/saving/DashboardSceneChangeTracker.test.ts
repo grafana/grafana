@@ -2,6 +2,7 @@ import { SceneObjectStateChangedEvent } from '@grafana/scenes';
 import { type Dashboard } from '@grafana/schema';
 import { type CorsWorker } from 'app/core/utils/CorsWorker';
 
+import { DashboardControls } from '../scene/DashboardControls';
 import { DashboardScene } from '../scene/DashboardScene';
 
 import { DashboardSceneChangeTracker } from './DashboardSceneChangeTracker';
@@ -180,6 +181,21 @@ describe('DashboardSceneChangeTracker', () => {
       initial: { title: 'initial dashboard' },
       changed: { title: 'updated dashboard' },
     });
+  });
+
+  it('triggers change detection when hideControlsInKiosk changes on DashboardControls', () => {
+    const controls = new DashboardControls({ hideControlsInKiosk: false });
+    const scene = new DashboardScene({ title: 'Initial dashboard', isEditing: true, isDirty: false, controls });
+    scene.setInitialSaveModel({ title: 'Initial dashboard', schemaVersion: 30 });
+    const postMessage = jest.fn();
+    jest.mocked(createWorker).mockReturnValue({ postMessage, terminate: jest.fn() } as unknown as CorsWorker);
+
+    const tracker = new DashboardSceneChangeTracker(scene);
+    tracker.startTrackingChanges();
+    controls.setState({ hideControlsInKiosk: true });
+
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    tracker.terminate();
   });
 });
 

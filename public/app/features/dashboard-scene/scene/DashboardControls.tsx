@@ -1,4 +1,5 @@
 import { css, cx } from '@emotion/css';
+import { useEffect } from 'react';
 import Skeleton from 'react-loading-skeleton';
 
 import { type GrafanaTheme2, VariableHide } from '@grafana/data';
@@ -132,6 +133,7 @@ export interface DashboardControlsState extends SceneObjectState {
   // Hides the dashboard-controls dropdown menu
   hideDashboardControls?: boolean;
   hidePlaylistNav?: boolean;
+  hideControlsInKiosk?: boolean;
 }
 
 export class DashboardControls extends SceneObjectBase<DashboardControlsState> {
@@ -247,6 +249,7 @@ function DashboardControlsRenderer({ model }: SceneComponentProps<DashboardContr
     hideLinksControls,
     hideDashboardControls,
     hidePlaylistNav,
+    hideControlsInKiosk,
   } = model.useState();
 
   const tabsEnabled = useFlagGrafanaResponsiveTimePickerTabs();
@@ -262,6 +265,23 @@ function DashboardControlsRenderer({ model }: SceneComponentProps<DashboardContr
   const { chrome } = useGrafana();
   const { kioskMode } = chrome.useState();
   const dashboardNewLayoutsEnabled = isDashboardNewLayoutsEnabled();
+  const kioskHidesControls = Boolean(hideControlsInKiosk && kioskMode === KioskMode.Full && !editPanel);
+
+  // Keep auto-refresh active when the refresh picker component is unmounted in kiosk mode.
+  useEffect(() => {
+    if (kioskHidesControls) {
+      return refreshPicker.activate();
+    }
+    return undefined;
+  }, [kioskHidesControls, refreshPicker]);
+
+  if (kioskHidesControls) {
+    return (
+      <Box padding={1}>
+        <RenderHiddenVariables dashboard={dashboard} />
+      </Box>
+    );
+  }
 
   if (!model.hasControls()) {
     // The controls row hosts the dashboard action buttons (with new layouts) and the panel edit

@@ -225,6 +225,108 @@ describe('DashboardControls', () => {
       expect(screen.queryByTestId(selectors.pages.Dashboard.Controls)).not.toBeInTheDocument();
     });
 
+    describe('hideControlsInKiosk', () => {
+      it('hides all dashboard controls in kiosk mode while keeping refreshPicker active and hidden variables mounted', () => {
+        const scopeVariable = new ScopesVariable({ enable: true });
+        Object.defineProperty(scopeVariable, 'Component', {
+          value: () => <div data-testid="hidden-scope-var">Scope</div>,
+        });
+        const dashboard = new DashboardScene({
+          uid: 'test-dashboard',
+          $variables: new SceneVariableSet({
+            variables: [scopeVariable, new TextBoxVariable({ name: 'test', value: 'hello' })],
+          }),
+          links: [
+            {
+              title: 'Link',
+              url: 'http://example.com',
+              type: 'link',
+              icon: 'external link',
+              tooltip: '',
+              tags: [],
+              asDropdown: false,
+              targetBlank: false,
+              includeVars: false,
+              keepTime: false,
+            },
+          ],
+          controls: new DashboardControls({ hideControlsInKiosk: true }),
+        });
+        dashboard.activate();
+        const controls = dashboard.state.controls as DashboardControls;
+
+        renderInGrafanaContext(<controls.Component model={controls} />, KioskMode.Full);
+
+        expect(screen.getByTestId('hidden-scope-var')).toBeInTheDocument();
+        expect(controls.state.refreshPicker.isActive).toBe(true);
+        expect(screen.queryByTestId(selectors.pages.Dashboard.Controls)).not.toBeInTheDocument();
+        expect(screen.queryByTestId(selectors.components.TimePicker.openButton)).not.toBeInTheDocument();
+        expect(screen.queryByTestId(selectors.pages.Dashboard.SubMenu.submenuItem)).not.toBeInTheDocument();
+        expect(screen.queryByTestId(selectors.components.DashboardLinks.container)).not.toBeInTheDocument();
+      });
+
+      it('restores dashboard controls when exiting kiosk mode without remounting the page', async () => {
+        const scene = buildTestScene({ hideControlsInKiosk: true });
+        const context = getGrafanaContextMock();
+        context.chrome.update({ kioskMode: KioskMode.Full });
+
+        render(
+          <OpenFeatureProvider client={getTestFeatureFlagClient()}>
+            <GrafanaContext.Provider value={context}>
+              <scene.Component model={scene} />
+            </GrafanaContext.Provider>
+          </OpenFeatureProvider>
+        );
+
+        expect(scene.state.refreshPicker.isActive).toBe(true);
+        expect(screen.queryByTestId(selectors.pages.Dashboard.Controls)).not.toBeInTheDocument();
+
+        act(() => {
+          context.chrome.update({ kioskMode: undefined });
+        });
+
+        expect(await screen.findByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
+        expect(screen.getByTestId(selectors.components.TimePicker.openButton)).toBeInTheDocument();
+        expect(screen.getByTestId(selectors.pages.Dashboard.SubMenu.submenuItem)).toBeInTheDocument();
+      });
+
+      it('keeps controls visible outside kiosk mode when hideControlsInKiosk is true', async () => {
+        const scene = buildTestScene({ hideControlsInKiosk: true });
+
+        renderInGrafanaContext(<scene.Component model={scene} />);
+
+        expect(await screen.findByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
+        expect(screen.getByTestId(selectors.components.TimePicker.openButton)).toBeInTheDocument();
+        expect(screen.getByTestId(selectors.pages.Dashboard.SubMenu.submenuItem)).toBeInTheDocument();
+      });
+
+      it('keeps controls visible in kiosk mode when hideControlsInKiosk is false', async () => {
+        const scene = buildTestScene({ hideControlsInKiosk: false });
+
+        renderInGrafanaContext(<scene.Component model={scene} />, KioskMode.Full);
+
+        expect(await screen.findByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
+        expect(screen.getByTestId(selectors.pages.Dashboard.SubMenu.submenuItem)).toBeInTheDocument();
+      });
+
+      it('keeps controls visible in panel edit mode even when hideControlsInKiosk is true in kiosk mode', () => {
+        const panel = new VizPanel({ key: 'panel-1', pluginId: 'text' });
+        new DashboardGridItem({ body: panel });
+        const dashboard = new DashboardScene({
+          uid: 'test-dashboard',
+          controls: new DashboardControls({ hideControlsInKiosk: true }),
+        });
+        dashboard.setState({ editPanel: buildPanelEditScene(panel) });
+        dashboard.activate();
+        const controls = dashboard.state.controls as DashboardControls;
+
+        renderInGrafanaContext(<controls.Component model={controls} />, KioskMode.Full);
+
+        expect(screen.getByTestId(selectors.pages.Dashboard.Controls)).toBeInTheDocument();
+        expect(screen.getByTestId('mock-panel-edit-controls')).toBeInTheDocument();
+      });
+    });
+
     it('in edit mode, should render the "Add variable" button when hasControls returns false and time controls are hidden', async () => {
       setTestFlags({ dashboardNewLayouts: true });
       const controls = buildTestSceneWithEditable({
