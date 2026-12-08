@@ -181,6 +181,21 @@ describe('PluginDetailsPage', () => {
       expect(screen.queryByTestId('plugin-details-docs-tab-link')).not.toBeInTheDocument();
     });
 
+    it('should render the documentation body instead of the not found fallback', async () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+      mockUseGetSingle.mockReturnValue({
+        ...plugin,
+        details: { ...plugin.details!, versions: [{ ...plugin.details!.versions![0], hasDocumentation: true }] },
+      });
+
+      render(<PluginDetailsPage pluginId="test-plugin" />, {
+        historyOptions: { initialEntries: ['/?page=documentation'] },
+      });
+
+      expect(await screen.findByRole('tab', { name: 'Documentation', selected: true })).toBeInTheDocument();
+      expect(screen.queryByText('Page not found.')).not.toBeInTheDocument();
+    });
+
     it('should link to the documentation tab from the right panel on other tabs', () => {
       setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
       mockUseGetSingle.mockReturnValue({
@@ -202,6 +217,31 @@ describe('PluginDetailsPage', () => {
       render(<PluginDetailsPage pluginId="test-plugin" />);
 
       expect(screen.queryByTestId('plugin-details-docs-tab-link')).not.toBeInTheDocument();
+    });
+
+    it('should render the newer version alert when only a newer version has documentation', async () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+      mockUseGetSingle.mockReturnValue({
+        ...plugin,
+        details: {
+          ...plugin.details!,
+          versions: [
+            { ...plugin.details!.versions![0], version: '1.1.0', hasDocumentation: true },
+            plugin.details!.versions![0],
+          ],
+        },
+      });
+
+      render(<PluginDetailsPage pluginId="test-plugin" />, {
+        historyOptions: { initialEntries: ['/?page=documentation'] },
+      });
+
+      expect(await screen.findByText('Documentation is available for a newer version of this plugin')).toBeVisible();
+      expect(screen.getByRole('link', { name: /View the documentation on grafana.com/ })).toHaveAttribute(
+        'href',
+        'https://grafana.com/grafana/plugins/test-plugin/'
+      );
+      expect(screen.queryByText('Page not found.')).not.toBeInTheDocument();
     });
 
     it('should render the right panel on the overview page', () => {
