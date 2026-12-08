@@ -83,16 +83,17 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
     </Button>
   );
 
+  const SaveAndPublishButton = dashboard.isDraft() ? getDraftDashboardExtension()?.SaveAndPublishButton : undefined;
+
   const saveButton = (overwrite: boolean) => (
     <SaveButton
       isValid={hasChanges}
       isLoading={state.loading}
       onSave={(ow) => onSave(ow, ow && publishIntent)}
       overwrite={overwrite}
+      asDraft={SaveAndPublishButton !== undefined}
     />
   );
-
-  const SaveAndPublishButton = dashboard.isDraft() ? getDraftDashboardExtension()?.SaveAndPublishButton : undefined;
 
   const isMessageTooLongError = (message?: string) => {
     return message && message.length > 500;

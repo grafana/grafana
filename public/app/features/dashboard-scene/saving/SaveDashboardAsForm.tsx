@@ -176,14 +176,21 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
     </Button>
   );
 
-  const saveButton = (overwrite: boolean) => {
-    return (
-      <SaveButton isValid={isValid} isLoading={state.loading} disabled={isHeld} onSave={onSave} overwrite={overwrite} />
-    );
-  };
   const SaveAndPublishButton = getDraftDashboardExtension()?.isEnabled()
     ? getDraftDashboardExtension()?.SaveAndPublishButton
     : undefined;
+  const saveButton = (overwrite: boolean) => {
+    return (
+      <SaveButton
+        isValid={isValid}
+        isLoading={state.loading}
+        disabled={isHeld}
+        onSave={onSave}
+        overwrite={overwrite}
+        asDraft={SaveAndPublishButton !== undefined}
+      />
+    );
+  };
 
   function renderFooter(error?: Error) {
     const formValuesMatchContentSent =
