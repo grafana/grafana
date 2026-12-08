@@ -4,7 +4,6 @@ import {
   autoUpdate,
   offset as floatingUIOffset,
   useClick,
-  useDismiss,
   useFloating,
   useInteractions,
   useMergeRefs,
@@ -19,7 +18,7 @@ import { useStyles2 } from '../../themes/ThemeContext';
 import { getPositioningMiddleware } from '../../utils/floating';
 import { renderOrCallToRender } from '../../utils/reactUtils';
 import { getPlacement } from '../../utils/tooltipUtils';
-import { useScrollDismiss } from '../ContextMenu/useAnchoredMenu';
+import { useMenuDismiss } from '../ContextMenu/useMenuDismiss';
 import { Portal } from '../Portal/Portal';
 import { type TooltipPlacement } from '../Tooltip/types';
 
@@ -32,7 +31,7 @@ export interface Props {
   positioningReference?: HTMLElement | null;
   /** Amount in pixels to nudge the dropdown vertically and horizontally, respectively. */
   offset?: [number, number];
-  /** Close after the positioning reference moves more than 80px on either axis. */
+  /** Close when a scrollable ancestor is scrolled. */
   dismissOnScroll?: boolean;
   onVisibleChange?: (state: boolean) => void;
 }
@@ -90,12 +89,8 @@ export const Dropdown = React.memo(
       return;
     }, [refs, positioningReference]);
 
-    useScrollDismiss(positioningReference ?? refs.domReference.current, show && dismissOnScroll, () =>
-      handleOpenChange(false)
-    );
-
     const click = useClick(context);
-    const dismiss = useDismiss(context);
+    const dismiss = useMenuDismiss(context, { ancestorScroll: dismissOnScroll });
     const { getReferenceProps, getFloatingProps } = useInteractions([dismiss, click]);
     const referenceRef = useMergeRefs([refs.setReference, children.props.ref]);
 

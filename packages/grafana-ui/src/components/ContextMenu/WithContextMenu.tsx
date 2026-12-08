@@ -3,7 +3,7 @@ import * as React from 'react';
 
 import { ContextMenu, type ContextMenuProps } from '../ContextMenu/ContextMenu';
 
-import { type MenuAnchor, useAnchoredMenu } from './useAnchoredMenu';
+import { type MenuAnchor } from './useMenuAnchor';
 
 /**
  * Anything we can resolve into a viewport `{ x, y }` position for the context menu:
@@ -72,7 +72,6 @@ function isElement(value: unknown): value is Element {
 export const WithContextMenu = ({ children, renderMenuItems, focusOnOpen = true, size }: WithContextMenuProps) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [anchor, setAnchor] = useState<MenuAnchor>();
-  const { position: menuPosition } = useAnchoredMenu(isMenuOpen ? anchor : undefined, () => setIsMenuOpen(false));
   return (
     <>
       {children({
@@ -91,8 +90,9 @@ export const WithContextMenu = ({ children, renderMenuItems, focusOnOpen = true,
       {isMenuOpen && (
         <ContextMenu
           onClose={() => setIsMenuOpen(false)}
-          x={menuPosition.x}
-          y={menuPosition.y}
+          x={anchor?.clientX ?? 0}
+          y={anchor?.clientY ?? 0}
+          contextElement={anchor?.contextElement}
           renderMenuItems={renderMenuItems}
           focusOnOpen={focusOnOpen}
           size={size}

@@ -11,7 +11,6 @@ import { type Column, type SortDirection } from '@grafana/react-data-grid';
 
 import { useStyles2 } from '../../../../themes/ThemeContext';
 import { getFieldTypeIcon } from '../../../../types/icon';
-import { useScrollDismiss } from '../../../ContextMenu/useAnchoredMenu';
 import { Icon } from '../../../Icon/Icon';
 import { IconButton } from '../../../IconButton/IconButton';
 import { Stack } from '../../../Layout/Stack/Stack';
@@ -106,7 +105,6 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
     crossFilterRows,
     crossFilterTailRows,
   });
-  useScrollDismiss(filterAnchor, isPopoverVisible, () => setPopoverVisible(false));
 
   const showFilterControl = filterable && !unsupportedReason;
   const columnOptions = getColumnMenuOptions({
@@ -293,6 +291,8 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
           // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
           <div onClick={(ev) => ev.stopPropagation()} onMouseDown={(ev) => ev.stopPropagation()}>
             <Popover
+              dismissOnScroll
+              onDismiss={() => setPopoverVisible(false)}
               content={<FilterPopup {...popupProps} buttonElement={filterAnchor} />}
               placement="bottom-start"
               referenceElement={filterAnchor}

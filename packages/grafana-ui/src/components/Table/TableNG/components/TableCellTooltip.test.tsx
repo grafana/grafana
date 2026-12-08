@@ -547,59 +547,21 @@ describe('TableCellTooltip', () => {
       expect(caret).toHaveAttribute('aria-pressed', 'false');
     });
 
-    it.each(['table', 'dashboard'])(
-      'keeps pinned previews through 80px of %s scrolling, then dismisses',
-      async (source) => {
-        const user = userEvent.setup();
-        const { container } = renderInRdgCell();
-        const cell = container.querySelector<HTMLElement>('.rdg-cell')!;
-        const rect = jest.spyOn(cell, 'getBoundingClientRect');
-        rect.mockReturnValue({
-          x: 100,
-          y: 200,
-          left: 100,
-          top: 200,
-          right: 200,
-          bottom: 232,
-          width: 100,
-          height: 32,
-          toJSON: () => ({}),
-        });
-        const caret = screen.getByRole('button', { name: CARET_LABEL });
-        await user.click(caret);
-        expect(screen.getByRole('dialog')).toHaveTextContent('hello');
-        const scroller = source === 'table' ? container : window;
-        rect.mockReturnValue({
-          x: 100,
-          y: 120,
-          left: 100,
-          top: 120,
-          right: 200,
-          bottom: 152,
-          width: 100,
-          height: 32,
-          toJSON: () => ({}),
-        });
-        fireEvent.scroll(scroller);
-        expect(caret).toHaveAttribute('aria-pressed', 'true');
-        expect(screen.getByRole('dialog')).toBeInTheDocument();
-        rect.mockReturnValue({
-          x: 100,
-          y: 119,
-          left: 100,
-          top: 119,
-          right: 200,
-          bottom: 151,
-          width: 100,
-          height: 32,
-          toJSON: () => ({}),
-        });
-        fireEvent.scroll(scroller);
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-        expect(caret).toHaveFocus();
-        expect(caret).toHaveAttribute('aria-pressed', 'false');
-      }
-    );
+    it.each(['table', 'dashboard'])('dismisses pinned previews on %s scrolling', async (source) => {
+      const user = userEvent.setup();
+      const { container } = renderInRdgCell();
+      container.style.overflow = 'auto';
+      const caret = screen.getByRole('button', { name: CARET_LABEL });
+      await user.click(caret);
+      expect(screen.getByRole('dialog')).toHaveTextContent('hello');
+      fireEvent.scroll(screen.getByRole('dialog'));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      const scroller = source === 'table' ? container : window;
+      fireEvent.scroll(scroller);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(caret).toHaveFocus();
+      expect(caret).toHaveAttribute('aria-pressed', 'false');
+    });
   });
 
   describe('Popover renderer content', () => {

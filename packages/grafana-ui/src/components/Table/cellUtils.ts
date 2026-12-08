@@ -18,7 +18,7 @@ import {
 } from '@grafana/schema';
 
 import { getTextColorForAlphaBackground } from '../../utils/colors';
-import { type MenuAnchor } from '../ContextMenu/useAnchoredMenu';
+import { type MenuAnchor } from '../ContextMenu/useMenuAnchor';
 
 import { type CellColors, type TableCellOptions, type TableFieldOptions } from './types';
 

@@ -8,7 +8,6 @@ import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 
 import { useStyles2 } from '../../../../themes/ThemeContext';
-import { useScrollDismiss } from '../../../ContextMenu/useAnchoredMenu';
 import { Icon } from '../../../Icon/Icon';
 import { Popover } from '../../../Tooltip/Popover';
 import { useTableFilters } from '../TableFilterContext';
@@ -45,8 +44,6 @@ export const Filter = memo(
       crossFilterTailRows,
     });
 
-    useScrollDismiss(ref.current, isPopoverVisible, () => setPopoverVisible(false));
-
     return (
       <button
         className={styles.headerFilter}
@@ -79,6 +76,8 @@ export const Filter = memo(
         <Icon name="filter" className={clsx(iconClassName, filterEnabled ? styles.filterIconEnabled : '')} />
         {isPopoverVisible && ref.current && (
           <Popover
+            dismissOnScroll
+            onDismiss={() => setPopoverVisible(false)}
             content={<FilterPopup {...popupProps} buttonElement={ref.current} />}
             placement="bottom-start"
             referenceElement={ref.current}

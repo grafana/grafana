@@ -19,7 +19,6 @@ import { type DataGridHandle } from '@grafana/react-data-grid';
 import { type TableCellTooltipPlacement } from '@grafana/schema';
 
 import { useStyles2 } from '../../../../themes/ThemeContext';
-import { useScrollDismiss } from '../../../ContextMenu/useAnchoredMenu';
 import { Popover } from '../../../Tooltip/Popover';
 import { type TableCellOptions } from '../../types';
 import { type getTooltipStyles } from '../styles';
@@ -148,12 +147,6 @@ export const TableCellTooltip = memo(
     }, [show, pinned, dismiss]);
 
     const cellElement = tooltipCaretRef.current?.closest<HTMLElement>('.rdg-cell');
-    useScrollDismiss(cellElement, pinned, () => {
-      if (tooltipContentRef.current?.contains(document.activeElement)) {
-        tooltipCaretRef.current?.focus({ preventScroll: true });
-      }
-      dismiss();
-    });
 
     const rendererProps = useMemo(
       () =>
@@ -217,6 +210,13 @@ export const TableCellTooltip = memo(
       <>
         {cellElement && (
           <Popover
+            dismissOnScroll={pinned}
+            onDismiss={() => {
+              if (tooltipContentRef.current?.contains(document.activeElement)) {
+                tooltipCaretRef.current?.focus({ preventScroll: true });
+              }
+              dismiss();
+            }}
             content={
               <div>
                 {hasWarnings && (

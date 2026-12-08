@@ -1,4 +1,4 @@
-import { autoUpdate, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
+import { autoUpdate, useFloating, useInteractions } from '@floating-ui/react';
 import { type ReactNode, useCallback } from 'react';
 
 import { type ActionModel, type LinkModel } from '@grafana/data';
@@ -6,7 +6,8 @@ import { selectors } from '@grafana/e2e-selectors';
 
 import { useTheme2 } from '../../themes/ThemeContext';
 import { getPositioningMiddleware } from '../../utils/floating';
-import { useAnchoredMenu } from '../ContextMenu/useAnchoredMenu';
+import { useMenuAnchor } from '../ContextMenu/useMenuAnchor';
+import { useMenuDismiss } from '../ContextMenu/useMenuDismiss';
 import { Portal } from '../Portal/Portal';
 import { VizTooltipFooter } from '../VizTooltip/VizTooltipFooter';
 import { VizTooltipWrapper } from '../VizTooltip/VizTooltipWrapper';
@@ -32,7 +33,7 @@ export const DataLinksActionsTooltip = ({ links, actions, value, coords, onToolt
   // the order of middleware is important!
   const middleware = getPositioningMiddleware(placement);
 
-  const { reference: virtual } = useAnchoredMenu(coords, onTooltipClose, false);
+  const virtual = useMenuAnchor(coords);
 
   const { context, refs, floatingStyles } = useFloating({
     open: true,
@@ -51,7 +52,7 @@ export const DataLinksActionsTooltip = ({ links, actions, value, coords, onToolt
     [setFloating, setReference, virtual]
   );
 
-  const dismiss = useDismiss(context);
+  const dismiss = useMenuDismiss(context);
 
   const { getFloatingProps, getReferenceProps } = useInteractions([dismiss]);
 

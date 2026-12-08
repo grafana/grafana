@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useLayoutEffect } from 'react';
+import { useFloating, useInteractions, useMergeRefs } from '@floating-ui/react';
+import { useRef, useState, useLayoutEffect } from 'react';
 import * as React from 'react';
 
 import { selectors } from '@grafana/e2e-selectors';
@@ -6,9 +7,12 @@ import { selectors } from '@grafana/e2e-selectors';
 import { Menu, type MenuProps } from '../Menu/Menu';
 import { Portal } from '../Portal/Portal';
 
+import { useMenuDismiss } from './useMenuDismiss';
+
 export interface ContextMenuProps {
   /** Starting horizontal position for the menu */
   x: number;
+  contextElement?: Element;
   /** Starting vertical position for the menu */
   y: number;
   /** Callback for closing the menu */
@@ -29,8 +33,20 @@ export interface ContextMenuProps {
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/overlays-contextmenu--docs
  */
 export const ContextMenu = React.memo(
-  ({ x, y, onClose, focusOnOpen = true, size, renderMenuItems, renderHeader }: ContextMenuProps) => {
+  ({ x, y, contextElement, onClose, focusOnOpen = true, size, renderMenuItems, renderHeader }: ContextMenuProps) => {
     const menuRef = useRef<HTMLDivElement>(null);
+    const { context, refs } = useFloating({
+      open: true,
+      onOpenChange: (open) => {
+        if (!open) {
+          onClose?.();
+        }
+      },
+      elements: { reference: contextElement },
+    });
+    const dismiss = useMenuDismiss(context, { escapeKey: false, outsidePressEvent: 'mousedown' });
+    const { getFloatingProps } = useInteractions([dismiss]);
+    const floatingRef = useMergeRefs([menuRef, refs.setFloating]);
     const [positionStyles, setPositionStyles] = useState({});
 
     useLayoutEffect(() => {
@@ -53,23 +69,6 @@ export const ContextMenu = React.memo(
       }
     }, [x, y]);
 
-    // Close on presses away from the menu, in the window it renders in. (react-use's useClickAway listens in this
-    // window only.)
-    useEffect(() => {
-      const menuDocument = menuRef.current?.ownerDocument ?? document;
-      const onPressAway = (event: Event) => {
-        const menu = menuRef.current;
-        if (menu && isNode(event.target) && !menu.contains(event.target)) {
-          onClose?.();
-        }
-      };
-      menuDocument.addEventListener('mousedown', onPressAway);
-      menuDocument.addEventListener('touchstart', onPressAway);
-      return () => {
-        menuDocument.removeEventListener('mousedown', onPressAway);
-        menuDocument.removeEventListener('touchstart', onPressAway);
-      };
-    }, [onClose]);
     const header = renderHeader?.();
     const menuItems = renderMenuItems?.();
     const onOpen = (setFocusedItem: (a: number) => void) => {
@@ -89,13 +88,13 @@ export const ContextMenu = React.memo(
         <Menu
           size={size}
           header={header}
-          ref={menuRef}
+          ref={floatingRef}
           style={positionStyles}
           ariaLabel={selectors.components.Menu.MenuComponent('Context')}
           onOpen={onOpen}
           onClick={onClose}
           onClose={onClose}
-          onKeyDown={onKeyDown}
+          {...getFloatingProps({ onKeyDown })}
         >
           {menuItems}
         </Menu>
@@ -105,11 +104,3 @@ export const ContextMenu = React.memo(
 );
 
 ContextMenu.displayName = 'ContextMenu';
-
-/**
- * Whether `value` is a node of any window. `instanceof Node` is false for another window's nodes, and that window can
- * hold this window's nodes too: a node moved to another document keeps its prototype.
- */
-function isNode(value: unknown): value is Node {
-  return typeof value === 'object' && value !== null && 'nodeType' in value && typeof value.nodeType === 'number';
-}

@@ -66,10 +66,10 @@ describe('HeaderCell', () => {
     }
   );
 
-  it.each([false, true])('dismisses nested header filters only beyond 80px with refresh=%s', async (refresh) => {
+  it.each([false, true])('dismisses nested header filters on ancestor scroll with refresh=%s', async (refresh) => {
     const user = userEvent.setup();
     const { container } = render(
-      <div>
+      <div style={{ overflow: 'auto' }}>
         <HeaderCell
           {...baseProps}
           parentIndex={0}
@@ -79,22 +79,8 @@ describe('HeaderCell', () => {
       </div>
     );
     const trigger = screen.getByRole('button', { name: refresh ? 'Column options for Field1' : 'Filter Field1' });
-    const initial = {
-      x: 100,
-      y: 200,
-      left: 100,
-      top: 200,
-      right: 120,
-      bottom: 220,
-      width: 20,
-      height: 20,
-      toJSON: () => ({}),
-    };
-    const rect = jest.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(initial);
     await user.click(trigger);
     if (refresh) {
-      expect(screen.getByRole('menu')).toBeInTheDocument();
-      fireEvent.scroll(container);
       expect(screen.getByRole('menu')).toBeInTheDocument();
       await user.click(screen.getByRole('menuitem', { name: 'Filter values' }));
     }
@@ -102,17 +88,13 @@ describe('HeaderCell', () => {
     expect(screen.getByTestId(popup)).toBeInTheDocument();
     fireEvent.scroll(screen.getByTestId(popup));
     expect(screen.getByTestId(popup)).toBeInTheDocument();
-    rect.mockReturnValue({ ...initial, top: 120, bottom: 140, y: 120 });
-    fireEvent.scroll(container);
-    expect(screen.getByTestId(popup)).toBeInTheDocument();
-    rect.mockReturnValue({ ...initial, top: 119, bottom: 139, y: 119 });
-    fireEvent.scroll(window);
+    fireEvent.scroll(container.firstElementChild!);
     expect(screen.queryByTestId(popup)).not.toBeInTheDocument();
   });
 
-  it('dismisses the nested header column menu after its anchor moves more than 80px', async () => {
+  it('dismisses the nested header column menu on ancestor scroll', async () => {
     const user = userEvent.setup();
-    const { container } = render(
+    render(
       <HeaderCell
         {...baseProps}
         parentIndex={0}
@@ -121,25 +103,9 @@ describe('HeaderCell', () => {
       />
     );
     const trigger = screen.getByRole('button', { name: 'Column options for Field1' });
-    const initial = {
-      x: 100,
-      y: 200,
-      left: 100,
-      top: 200,
-      right: 120,
-      bottom: 220,
-      width: 20,
-      height: 20,
-      toJSON: () => ({}),
-    };
-    const rect = jest.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(initial);
     await user.click(trigger);
     expect(screen.getByRole('menu')).toBeInTheDocument();
-    rect.mockReturnValue({ ...initial, left: 20, right: 40, x: 20 });
-    fireEvent.scroll(container);
-    expect(screen.getByRole('menu')).toBeInTheDocument();
-    rect.mockReturnValue({ ...initial, left: 19, right: 39, x: 19 });
-    fireEvent.scroll(container);
+    fireEvent.scroll(window);
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
