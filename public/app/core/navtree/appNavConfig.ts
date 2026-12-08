@@ -265,7 +265,7 @@ const APP_NAV_CONFIG: Record<string, AppNavConfig> = {
   },
   'grafana-unifiedresourceview-app': {
     sectionId: NavID.root,
-    sortWeight: NavWeight.dashboards - 1,
+    sortWeight: NavWeight.apps - 1,
     text: 'Resources',
     icon: 'layers',
   },
