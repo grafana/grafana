@@ -218,24 +218,22 @@ export function GeneralSettingsEditViewRenderer({ model }: SceneComponentProps<G
                 onChange={(e) => model.onPreloadChange(e.currentTarget.checked)}
               />
             </Field>
-          </Stack>
-        </CollapsableSection>
 
-        <CollapsableSection label={t('dashboard-settings.general.kiosk-mode-label', 'Kiosk mode')} isOpen={true}>
-          <Field
-            noMargin
-            label={t('dashboard-settings.general.hide-controls-in-kiosk-label', 'Hide dashboard controls')}
-            description={t(
-              'dashboard-settings.general.hide-controls-in-kiosk-description',
-              'Hide the time picker, variables, links, and other dashboard controls when in kiosk mode.'
-            )}
-          >
-            <Switch
-              id="hide-controls-in-kiosk-toggle"
-              value={hideControlsInKiosk === true}
-              onChange={(e) => model.onHideControlsInKioskChange(e.currentTarget.checked)}
-            />
-          </Field>
+            <Field
+              noMargin
+              label={t('dashboard-settings.general.hide-controls-in-kiosk-label', 'Hide dashboard controls')}
+              description={t(
+                'dashboard-settings.general.hide-controls-in-kiosk-description',
+                'Hide the time picker, variables, links, and other dashboard controls when in kiosk mode.'
+              )}
+            >
+              <Switch
+                id="hide-controls-in-kiosk-toggle"
+                value={hideControlsInKiosk === true}
+                onChange={(e) => model.onHideControlsInKioskChange(e.currentTarget.checked)}
+              />
+            </Field>
+          </Stack>
         </CollapsableSection>
 
         <Box marginTop={3}>{meta.canDelete && <DeleteDashboardButton dashboard={dashboard} />}</Box>

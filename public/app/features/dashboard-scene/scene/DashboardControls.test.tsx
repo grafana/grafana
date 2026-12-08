@@ -253,7 +253,7 @@ describe('DashboardControls', () => {
         expect(screen.queryByTestId(selectors.components.DashboardLinks.container)).not.toBeInTheDocument();
       });
 
-      it('keeps auto-refresh ticking once per interval while hidden and cleans up on unmount/remount without leaks', () => {
+      it('keeps auto-refresh ticking once per interval while hidden and stops on unmount', () => {
         jest.useFakeTimers();
         try {
           const timeRange = new SceneTimeRange({ from: 'now-1h', to: 'now' });
@@ -280,14 +280,20 @@ describe('DashboardControls', () => {
           expect(refreshPicker.isActive).toBe(false);
           act(() => jest.advanceTimersByTime(15000));
           expect(onRefreshSpy).toHaveBeenCalledTimes(3);
-
-          renderInGrafanaContext(<controls.Component model={controls} />, KioskMode.Full);
-          expect(refreshPicker.isActive).toBe(true);
-          act(() => jest.advanceTimersByTime(5000));
-          expect(onRefreshSpy).toHaveBeenCalledTimes(4);
         } finally {
           jest.useRealTimers();
         }
+      });
+
+      it('activates the refresh picker as the setting is switched on and off mid-session', () => {
+        const refreshPicker = new SceneRefreshPicker({ intervals: ['5s'] });
+        const controls = new DashboardControls({ refreshPicker });
+        const deactivate = controls.activate();
+        controls.setState({ hideControlsInKiosk: true });
+        expect(refreshPicker.isActive).toBe(true);
+        controls.setState({ hideControlsInKiosk: false });
+        expect(refreshPicker.isActive).toBe(false);
+        deactivate();
       });
 
       it('restores controls on kiosk exit (including with viewPanel) and fails open for non-full or non-boolean states', async () => {

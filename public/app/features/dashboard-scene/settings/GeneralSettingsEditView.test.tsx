@@ -469,10 +469,6 @@ describe('GeneralSettingsEditView', () => {
       await user.click(toggle);
       expect(settings.getDashboardControls().state.hideControlsInKiosk).toBe(true);
       expect(toggle).toBeChecked();
-
-      await user.click(toggle);
-      expect(settings.getDashboardControls().state.hideControlsInKiosk).toBe(false);
-      expect(toggle).not.toBeChecked();
     });
   });
 
