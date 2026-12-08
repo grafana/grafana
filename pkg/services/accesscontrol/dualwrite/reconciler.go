@@ -137,9 +137,9 @@ func (r *ZanzanaReconciler) Run(ctx context.Context) error {
 		return nil
 	}
 
-	if r.cfg.ZanzanaReconciler.Mode != setting.ZanzanaReconcilerModeLegacy {
+	if mode := r.cfg.InProcessZanzanaReconcilerMode(); mode != setting.ZanzanaReconcilerModeLegacy {
 		r.log.Info("Legacy RBAC reconciler is disabled",
-			"mode", r.cfg.ZanzanaReconciler.Mode)
+			"mode", mode, "clientMode", r.cfg.ZanzanaClient.Mode)
 		return nil
 	}
 
