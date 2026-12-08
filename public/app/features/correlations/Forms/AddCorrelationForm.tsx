@@ -53,7 +53,7 @@ const AddCorrelationFormAppPlatform = ({ onClose, onCreated }: Props) => {
       onCreated({
         correlationType: data.spec.type,
         sourceDatasourceType: data.spec.source.group,
-        targetDataSourceType: data.spec.target?.group,
+        targetDataSourceType: data.spec.type === 'query' ? data.spec.target?.group : undefined,
       });
     }
   }, [onCreated, isError, isLoading, data]);
