@@ -883,7 +883,8 @@
       "label-disabled": "Data source",
       "message": {
         "please-select-a-data-source": "Please select a data source"
-      }
+      },
+      "rules-sources-error": "Failed to load the list of data sources with a ruler"
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Period during which the threshold condition must be met to trigger an alert. Selecting \"None\" triggers the alert immediately once the condition is met.",
@@ -956,6 +957,9 @@
       },
       "delivered-to": "Delivered to",
       "delivery-duration": "Last delivery took <1></1>",
+      "email-banner": {
+        "error-boundary": "Email integration banner failed to load"
+      },
       "empty-state": {
         "title": "You don't have any contact points yet"
       },
@@ -984,10 +988,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "Search by name or type",
       "placeholder-search": "Search"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "Contact Points",
-      "label-notification-templates": "Notification Templates"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "add contact point",
@@ -1498,6 +1498,68 @@
       "interval": "Evaluated every {{interval}}",
       "labels_one": "{{formatted}} label",
       "labels_other": "{{formatted}} labels",
+      "legacy-groups": {
+        "alert-count_one": "{{count}} alert rule",
+        "alert-count_other": "{{count}} alert rules",
+        "check-error": "Could not check the rules",
+        "checking": "Checking the rules...",
+        "consequences": "Rule UIDs and links stay the same. Alerts from moved rules carry the new folder in their grafana_folder label, so notification policies, silences and grouping that match the old folder stop matching them, and firing alerts may resolve and fire again.",
+        "convert": "Convert",
+        "convert-button": "Convert to subfolder",
+        "convert-button-label": "Convert {{group}} to subfolder",
+        "converted_one": "Moved {{count}} rule to {{path}}",
+        "converted_other": "Moved {{count}} rules to {{path}}",
+        "existing-folder": "The rules join whatever is already in that folder.",
+        "existing-folder-title": "{{path}} already exists",
+        "folder-failed": "Couldn’t create the folder: {{message}}",
+        "folder-group-count_one": "{{count}} group",
+        "folder-group-count_other": "{{count}} groups",
+        "group-empty": "This group has no rules any more",
+        "group-interval": "Every {{interval}}",
+        "groups-error": "Failed to load groups",
+        "hide-rules": "Hide rules in {{group}}",
+        "interval": "Each rule keeps the group’s evaluation interval of {{interval}}.",
+        "intro": "Evaluation groups used to bundle rules in a folder under one evaluation interval. The rule pages no longer show them: every rule keeps running on its interval and appears directly in its folder. Groups you leave here keep working, but you won't see them anywhere else. To keep a group's rules together, convert it into a subfolder named after the group.",
+        "leave-warning": "Rules are still being moved.",
+        "list-label": "Legacy evaluation groups by folder",
+        "modal-title": "Convert {{group}} to a subfolder",
+        "move-failed": "Couldn’t move {{rule}}: {{message}}",
+        "moves": "Moves ({{moveCount}})",
+        "new-folder": "Rules move into a new folder, <1>{{path}}</1>.",
+        "no-groups": "No legacy groups",
+        "no-match": "No groups match",
+        "no-match-hint": "Looking for a folder? Use the folder filter.",
+        "no-undo": "This can’t be undone",
+        "nothing-moves": "None of these rules can move",
+        "nothing-moves-body": "Each rule below says why it stays in the group.",
+        "open-folder": "Open folder",
+        "partial": "{{moved}} of {{total}} rules moved",
+        "plugin-managed": "Plugin",
+        "plugin-tooltip": "Converting groups managed by a plugin isn’t supported. The plugin manages their grouping.",
+        "progress": "Moving rules: {{moved}} of {{total}} done",
+        "provisioned": "Provisioned",
+        "provisioned-tooltip": "Converting provisioned groups isn’t supported. Change the grouping in your provisioning setup.",
+        "reason-imported": "Evaluated in order with its imported group",
+        "reason-permission": "No permission to move",
+        "reason-sequence": "In a rule sequence",
+        "reason-sequence-unknown": "Couldn’t check rule sequences",
+        "recording-count_one": "{{count}} recording rule",
+        "recording-count_other": "{{count}} recording rules",
+        "recording-rule": "Recording rule",
+        "reserved": "This group can’t become a folder",
+        "reserved-body": "“General” is reserved for the root folder.",
+        "retry": "Retry",
+        "rule-left-group": "{{rule}} was moved out of the group after this drawer opened, so it wasn’t moved. Close the drawer to see the group as it is now.",
+        "rules-in": "Rules in {{group}}",
+        "search-folder": "Filter by folder",
+        "search-group": "Search by group name",
+        "show-rules": "Show rules in {{group}}",
+        "some-plugin-managed_one": "{{count}} plugin-managed",
+        "some-plugin-managed_other": "{{count}} plugin-managed",
+        "some-provisioned_one": "{{count}} provisioned",
+        "some-provisioned_other": "{{count}} provisioned",
+        "stays": "Stays in the group ({{stayCount}})"
+      },
       "recorded-metric": {
         "records": "Records",
         "to": "to"
@@ -1545,6 +1607,9 @@
         "recording-rules_one": "{{formatted}} recording rule",
         "recording-rules_other": "{{formatted}} recording rules"
       },
+      "saved-searches": {
+        "applied-default": "{{name}} (default)"
+      },
       "search": {
         "default-policy-unavailable": "Filtering by the default policy isn't available yet.",
         "folders-disabled": "Clear filters to browse by folder",
@@ -1552,7 +1617,8 @@
           "contact-point": "Direct contact point (mutually exclusive with policy:).",
           "dashboard": "Dashboard the rule is linked to (canonical value is the dashboard UID).",
           "datasource": "Query data source referenced by the rule (canonical value is the UID).",
-          "folder": "Folder (canonical value is the folder UID).",
+          "folder": "Folder name or part of it, ignoring case. Quote a name with spaces: folder:\"Team 01\".",
+          "folder-uid": "Folder UID. Several match rules in any of them.",
           "health": "Rule health: ok, nodata, error or unknown.",
           "label": "Label matcher: label:key (exists), label:!key (absent), label:key=value (equal), label:key!=value (not equal), label:key=~re (regex), label:key!~re (not regex). Quote a value with spaces: label:team=\"a b\".",
           "metric": "Recorded metric name (exact match).",
@@ -1573,12 +1639,14 @@
         "invalid-tokens": "Some filters could not be applied: {{tokens}}",
         "invalid-value": "Use one of these values for {{key}}: {{values}}",
         "label": "Search",
+        "missing-value": "Put a value right after the colon, with no space: {{tokens}}",
         "placeholder": "Search by name or enter filter query...",
         "property": {
           "contact-point": "Contact point",
           "dashboard": "Dashboard",
           "datasource": "Query data source",
           "folder": "Folder",
+          "folder-uid": "Folder UID",
           "health": "Health",
           "labels": "Labels",
           "metric": "Recorded metric",
@@ -1614,6 +1682,8 @@
         "tooltip-with-interval": "Evaluated every {{interval}} by its rule sequence"
       },
       "shared": {
+        "folder-search-limit": "Folder search limit reached",
+        "folder-search-limit-description": "Showing results from only the first {{limit}} matching folders. Narrow your search criteria to see results from other folders.",
         "load-more": "Load more",
         "load-more-error": "Failed to load more results",
         "loading-rules": "Loading rules",
@@ -1929,7 +1999,8 @@
           "title": "Data source"
         },
         "label": "Data source",
-        "required-message": "Please select a data source"
+        "required-message": "Please select a data source",
+        "rules-sources-error": "Failed to load the list of data sources with a ruler"
       },
       "error": "Failed to import alert rules: {{error}}",
       "group": {
@@ -1992,8 +2063,8 @@
         "preview-config-aria": "Preview configuration",
         "preview-rules-aria": "Preview alert rules",
         "routing": "Notification routing",
-        "routing-none": "No policy tree selected",
         "routing-tree": "Policy tree: {{name}}",
+        "rules-error": "Could not read the rules file",
         "rules-skipped": "Alert rules will not be imported.",
         "rules-title": "Rules",
         "skipped": "Skipped",
@@ -2007,7 +2078,8 @@
         "will-import-config": "Will import this configuration",
         "will-import-rules": "Will import rules",
         "will-import-rules-count_one": "Will import {{count}} rules",
-        "will-import-rules-count_other": "Will import {{count}} rules"
+        "will-import-rules-count_other": "Will import {{count}} rules",
+        "yaml-datasource": "Data source"
       },
       "rules-preview": "Alert rules preview",
       "source": {
@@ -2112,9 +2184,14 @@
         "target-datasource-required": "Please select a target data source",
         "target-folder": "Target folder",
         "target-folder-desc": "Folder where imported rules will be stored",
+        "yaml-empty-group": "The group \"{{group}}\" has no rules",
         "yaml-error": "Failed to parse YAML file: {{error}}",
         "yaml-file": "Rules YAML file",
-        "yaml-required": "Please select a file"
+        "yaml-no-rules": "No rules found in this file",
+        "yaml-required": "Please select a file",
+        "yaml-target-datasource": "Data source",
+        "yaml-target-datasource-desc": "Select the data source that will be queried by the imported rules. Make sure metrics used in the imported rules are available in this data source.",
+        "yaml-target-datasource-required": "Please select a data source"
       },
       "success": "Successfully imported alert rules to Grafana-managed rules.",
       "target-folder": {
@@ -2484,6 +2561,7 @@
       "alert-rules": "Alert rules",
       "alerts": "Alerts",
       "contact-points": "Contact points",
+      "legacy-groups": "Legacy evaluation groups",
       "notification-policies": "Notification policies",
       "recently-deleted": "Recently deleted",
       "recording-rules": "Recording rules",
@@ -2607,10 +2685,6 @@
       "title-error-loading-alertmanager-config": "Error loading Alertmanager config",
       "title-notification-policies-have-changed": "Notification policies have changed"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Notification Policies",
-      "label-time-intervals": "Time intervals"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "View notification policy tree"
     },
@@ -2656,10 +2730,6 @@
       },
       "text-loading-notification-templates": "Loading notification templates",
       "title-failed-to-fetch-notification-templates": "Failed to fetch notification templates"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "New notification template",
-      "create-notification-templates-customize-notifications": "Create notification templates to customize your notifications."
     },
     "notifications-list": {
       "error-fetching": "Error fetching notifications",
@@ -3010,20 +3080,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "Restore",
+        "clone": "Clone",
         "review": "Review"
       },
       "empty": "No recently deleted rules found",
       "error": "Failed to load deleted rules",
-      "load-more": "Load more",
-      "restore": {
-        "body": "Restore \"{{title}}\"?",
-        "confirm": "Restore",
-        "conflict": "A rule with this name already exists.",
-        "error": "Failed to restore rule. Please try again.",
-        "restoring": "Restoring…",
-        "title": "Restore alert rule"
-      },
       "retry": "Retry",
       "review": {
         "advanced": "Advanced",
@@ -3174,19 +3235,15 @@
         },
         "group-name": "Evaluation group name",
         "group-text": "All rules in the selected group are evaluated every {{evaluateEvery}}.",
+        "grouped-rule-description": "This rule is in an evaluation group, which sets the interval for every rule in it. Evaluation groups are being retired: new rules get their own interval.",
         "interval-label": "Evaluation interval",
-        "mode": {
-          "legacy": "Use groups (Legacy)",
-          "new": "Set interval"
-        },
         "new-group": "New evaluation group",
         "pause": {
           "alerting": "Turn on to pause evaluation for this alert rule.",
           "recording": "Turn on to pause evaluation for this recording rule."
         },
         "select-folder-first-tooltip": "Select a folder first",
-        "ungroup-warning": "This action is irreversible. After you save, you will not be able to add it back to a group.",
-        "ungroup-warning-title": "This will remove the alert rule from its group"
+        "ungrouped-rule-description": "This rule has its own evaluation interval. Older rules may still be in an evaluation group, where the group sets the interval."
       },
       "evaluation-behaviour": {
         "description": {
@@ -3285,8 +3342,10 @@
         "inline_one": "{{count}} data source is managed by the Prometheus Alerting plugin",
         "inline_other": "{{count}} data sources are managed by the Prometheus Alerting plugin",
         "inline-action": "View",
+        "inline-unknown-count": "Data sources are managed by the Prometheus Alerting plugin",
         "title_one": "{{count}} data source is managed by the Prometheus Alerting plugin",
-        "title_other": "{{count}} data sources are managed by the Prometheus Alerting plugin"
+        "title_other": "{{count}} data sources are managed by the Prometheus Alerting plugin",
+        "title-unknown-count": "Data sources are managed by the Prometheus Alerting plugin"
       },
       "ds-error": {
         "title": "Cannot load rules for this datasource"
@@ -3334,6 +3393,10 @@
       "return-button": {
         "title": "Alert rules"
       },
+      "rules-sources-error": {
+        "body": "Data source-managed rules are missing from the results.",
+        "title": "Could not load the data source list"
+      },
       "toggle": {
         "use-new-experience": "Use new experience",
         "view-previous-experience-deprecated": "Revert to previous experience (deprecated)"
@@ -3344,6 +3407,7 @@
       "button-errors_one": "{{count}} errors",
       "button-errors_other": "{{count}} errors",
       "cloud-rulessource-errors-title-errors-loading-rules": "Errors loading rules",
+      "failed-to-load-data-sources": "Failed to load data sources:",
       "failed-to-load-grafana-rules-config": "Failed to load Grafana rules config:",
       "failed-to-load-grafana-rules-state": "Failed to load Grafana rules state:",
       "failed-to-load-rules-config": "Failed to load rules config from <2>{{dataSource}}</2>",
@@ -4331,7 +4395,8 @@
     },
     "unified-alert-list": {
       "clear": "Clear",
-      "text-loading": "Loading..."
+      "text-loading": "Loading...",
+      "title-rules-source-list-error": "Failed to load data source-managed rules"
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Sorry, you do not have the required permissions to read alert rules.",
@@ -4411,6 +4476,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "All tabs are closed",
+      "all-closed-hint": "Press {{shortcut}} to reopen the last one, or reopen them all.",
+      "close-canvas-shortcut": "Close canvas ({{shortcut}})",
+      "close-named-tab": "Close {{label}}",
+      "close-other-tabs": "Close other tabs",
+      "close-tab": "Close tab",
+      "close-tabs-right": "Close tabs to the right",
+      "open-as-page": "Open as a Grafana page",
+      "reopen-all": "Reopen all tabs"
+    },
     "skip-content-button": "Skip to main content",
     "st-loading": {
       "background-tooltip": "Preparing {{itemName}}",
@@ -4678,6 +4754,13 @@
       "palette-classic-stacked": "Palette classic stacked",
       "viridis-hue": "Viridis hue"
     },
+    "quick-edits": {
+      "bars": "Bars",
+      "color": "Color",
+      "values": "Values",
+      "values-size": "Value size",
+      "x-axis": "X axis"
+    },
     "suggestions": {
       "horizontal": "Horizontal bar chart",
       "hz-stacked": "Horizontal bar chart - stacked",
@@ -4744,6 +4827,13 @@
       "gradient-vertical_desc": "Vertical, gradient fill, no unfilled track",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horizontal, LCD style, green-yellow-red scale"
+    },
+    "quick-edits": {
+      "display": "Display",
+      "layout": "Layout",
+      "text": "Text",
+      "text-title-size": "Title size",
+      "text-value-size": "Value size"
     },
     "suggestions": {
       "basic": "Bar gauge",
@@ -4958,6 +5048,10 @@
       "create-label": "Create",
       "name-label": "Folder name"
     },
+    "new-folder-form-exposed": {
+      "no-permission": "You do not have permission to create folders here.",
+      "not-found": "Unable to load this folder."
+    },
     "new-provisioned-folder-form": {
       "button-create": "Create",
       "button-creating": "Creating...",
@@ -5032,6 +5126,15 @@
       "success-single": "Dashboard restored",
       "view-dashboard": "View dashboard",
       "view-folder": "View folder"
+    },
+    "select-all-matching": {
+      "capped": "Only the first {{max}} of {{total}} items are selected.",
+      "load-error": "Failed to load all matching items",
+      "select-all_one": "Select the {{count}} item matching this search",
+      "select-all_other": "Select all {{count}} items matching this search",
+      "select-first": "Select the first {{max}} of {{total}} items",
+      "selected-count_one": "{{count}} item selected",
+      "selected-count_other": "{{count}} items selected"
     },
     "shared-with-me": "Shared with me",
     "starred-folders": "Starred folders",
@@ -5741,6 +5844,10 @@
       "label": "library panel",
       "label-plural": "library panels"
     },
+    "notebook": {
+      "label": "notebook",
+      "label-plural": "notebooks"
+    },
     "playlist": {
       "label": "playlist",
       "label-plural": "playlists"
@@ -6254,7 +6361,10 @@
       "add-visualization-body": "Select a data source and then query and visualize your data with charts, stats and tables or create lists, markdowns and other widgets.",
       "add-visualization-button": "Add visualization",
       "add-visualization-header": "Start your new dashboard by adding a visualization",
+      "assistant-limit-reached": "You have used all of this month's Assistant prompts.",
       "assistant-placeholder": "Describe your dashboard. This will open the assistant chat and start a conversation.",
+      "assistant-placeholder-template": "Add changes, or send as is",
+      "assistant-sign-in": "Sign in to use the Assistant.",
       "auto-grid": "Auto grid",
       "auto-grid-description": "Panels resize to fit and form uniform grids",
       "build-assistant": "Build your dashboard with Assistant",
@@ -6268,6 +6378,8 @@
       "mobile-not-available": "Building a new dashboard isn't available on small screens. Switch to a larger screen to continue.",
       "or-start-blank": "Or build it yourself",
       "select-layout-header": "Select layout",
+      "templates-empty": "No templates available",
+      "templates-title": "Start from a template",
       "title": "New dashboard"
     },
     "errors": {
@@ -6593,6 +6705,10 @@
       "paused": "This dashboard has been paused by the administrator",
       "try-again-later": "Try again later"
     },
+    "quick-edits": {
+      "close": "Close",
+      "presets-unavailable": "No styles to show for this panel's data"
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "Are you sure you want to remove this panel?"
@@ -6719,6 +6835,10 @@
           "description": "Click or drag to paste panel",
           "title": "Paste panel"
         },
+        "question": {
+          "label": "Question",
+          "tooltip": "Add a question viewers can ask about the panels"
+        },
         "row": {
           "add-label": "Add row",
           "group-label": "Group into rows"
@@ -6842,6 +6962,7 @@
         "objects": "Objects",
         "panel": "Panel",
         "panels": "Panels",
+        "question": "Question",
         "row": "Row",
         "rows": "Rows",
         "section-filters-set": "Filters",
@@ -6892,6 +7013,36 @@
           "empty": "(empty)",
           "no-title": "<no title>"
         }
+      },
+      "questions": {
+        "add-question": "Add question",
+        "description-dashboard": "Viewers can ask it about this dashboard.",
+        "description-row": "Viewers can ask it about the panels in this row.",
+        "description-tab": "Viewers can ask it about the panels in this tab.",
+        "new-question": "New question",
+        "placeholder": "What changed since the previous period?",
+        "question": "Question",
+        "question-title": "Title",
+        "question-title-description": "Viewers see it on the dashboard instead of the question. Leave it empty to show the question.",
+        "question-title-placeholder": "What changed?",
+        "sources": {
+          "collapse": "Collapse {{name}}",
+          "description-dashboard": "With none picked, the question is answered from every panel on this dashboard.",
+          "description-row": "With none picked, the question is answered from every panel in this row.",
+          "description-tab": "With none picked, the question is answered from every panel in this tab.",
+          "entire-dashboard": "Entire dashboard",
+          "expand": "Expand {{name}}",
+          "label": "Source panels",
+          "no-panels": "This dashboard has no panels with queries to answer from.",
+          "panel-count_one": "{{count}} panel",
+          "panel-count_other": "{{count}} panels",
+          "picked-count_one": "{{count}} panel picked",
+          "picked-count_other": "{{count}} panels picked",
+          "unavailable-panel": "Panel {{panelId}} (unavailable)",
+          "untitled-row": "Untitled row",
+          "untitled-tab": "Untitled tab"
+        },
+        "title": "Questions"
       },
       "row": {
         "header": {
@@ -7153,6 +7304,8 @@
     },
     "transformation-operation-row": {
       "body-delete": "Note that removing one transformation may break others. If there is only a single transformation, you will go back to the main selection screen.",
+      "expander-close": "Collapse transformation row {{number}} - {{name}}",
+      "expander-open": "Expand transformation row {{number}} - {{name}}",
       "render-actions": {
         "confirmText-delete": "Delete",
         "title-debug": "Debug",
@@ -7238,6 +7391,7 @@
   },
   "dashboard-library": {
     "card": {
+      "attach-template-button-label": "Attach template: {{title}}",
       "community-badge": "Community",
       "customize-with-assistant-button": "Customize with Assistant",
       "customize-with-assistant-button-label": "Customize with Assistant: {{title}}",
@@ -7254,6 +7408,9 @@
       "edit-template-menu-item": "Edit",
       "more-actions-label": "More actions for {{title}}",
       "no-preview": "No preview available ",
+      "preview-template-button": "Preview",
+      "preview-template-button-label": "Preview template: {{title}}",
+      "provisioned-by-grafana": "<0>Provisioned by</0> Grafana",
       "use-template-button": "Use template",
       "use-template-button-label": "Use template: {{title}}",
       "view-dashboard-button": "View dashboard",
@@ -7289,6 +7446,10 @@
     "custom-dashboard-template-filters": {
       "creator-placeholder": "Filter by created by",
       "search-placeholder": "Search",
+      "sort": {
+        "asc": "Alphabetically (A–Z)",
+        "desc": "Alphabetically (Z–A)"
+      },
       "sort-placeholder": "Sort"
     },
     "dashboard-card": {
@@ -8004,8 +8165,11 @@
       "title-delete-all-transformations": "Delete all transformations?"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "No quick edits for this panel's settings",
       "panels-selected_one": "{{count}} panel selected",
       "panels-selected_other": "{{count}} panels selected",
+      "show-panel-actions": "Back to panel actions",
+      "show-quick-edits": "Quick edits",
       "tooltip-edit-panel-visualization": "Edit visualization",
       "tooltip-panel-settings": "Panel settings"
     },
@@ -8117,6 +8281,20 @@
       },
       "selection-options": "Selection options",
       "static-options-legend": "Static options"
+    },
+    "question-actions": {
+      "add": "Add question",
+      "remove": "Remove question",
+      "reorder": "Reorder questions",
+      "update": "Change question"
+    },
+    "question-edit": {
+      "delete-confirm": "Delete question",
+      "delete-text": "Are you sure you want to delete: {{name}}?",
+      "delete-title": "Delete question"
+    },
+    "question-edit-actions": {
+      "tooltip-question-settings": "Question settings"
     },
     "refresh-select": {
       "options": {
@@ -8672,6 +8850,9 @@
       "description-mixed": "Use multiple data sources"
     },
     "list": {
+      "error-description": "Reload the page to try again.",
+      "error-title": "Couldn't load data sources",
+      "loading-message": "Loading data sources",
       "no-data-source-message": "No data sources found",
       "results-found_one": "{{count}} data source found",
       "results-found_other": "{{count}} data sources found"
@@ -9890,10 +10071,6 @@
       "to": "TO",
       "when": "WHEN"
     },
-    "expression-query-editor": {
-      "helper-text-sql": "Run MySQL-dialect SQL against the tables returned from your data sources. Data source queries (ie \"A\", \"B\") are available as tables and referenced by query-name. Fields are available as columns, as returned from the data source.",
-      "label-operation": "Operation"
-    },
     "math": {
       "available-math-functions": "Available math functions",
       "run-math-operations": "Run math operations on one or more queries. You reference the query by {{refExample}} ie. {{ref1}}, {{ref2}}, {{ref3}}etc.<br/>Example: <12>{{example}}</12>",
@@ -10082,6 +10259,10 @@
       "segmented_desc": "Dashed arc, threshold color, with sparkline",
       "standard": "Standard",
       "standard_desc": "Arc gauge, threshold color, with sparkline"
+    },
+    "quick-edits": {
+      "gauge": "Gauge",
+      "gauge-shape": "Shape"
     },
     "suggestions": {
       "arc": "Gauge",
@@ -10439,6 +10620,25 @@
         "accessibleGroup": "Accessible",
         "experimentalGroup": "Experimental",
         "otherGroup": "Others"
+      }
+    },
+    "quick-edits": {
+      "presets": {
+        "title": "Style"
+      },
+      "range": {
+        "auto": "Auto",
+        "title": "Min / Max"
+      },
+      "thresholds": {
+        "base-only": "Base only",
+        "title": "Thresholds"
+      },
+      "unit": {
+        "none": "None",
+        "title": "Unit",
+        "with-decimals_one": "{{unit}}, {{count}} decimal",
+        "with-decimals_other": "{{unit}}, {{count}} decimals"
       }
     },
     "valueFormats": {
@@ -10890,10 +11090,13 @@
         "label": "Linear threshold",
         "warning": {
           "nan": "Linear threshold must be a number",
-          "zero": "Linear threshold cannot be zero"
+          "positive": "Linear threshold must be greater than zero"
         }
       },
       "log-base": "Log base"
+    },
+    "banner": {
+      "close-button": "Close banner"
     },
     "builder": {
       "annotation-options": {
@@ -10961,6 +11164,11 @@
         "placement-options": {
           "label-bottom": "Bottom",
           "label-right": "Right"
+        },
+        "quick-edit": {
+          "hidden": "Hidden",
+          "values_one": "{{count}} value",
+          "values_other": "{{count}} values"
         }
       },
       "stacking": {
@@ -11056,6 +11264,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "One click"
+    },
+    "data-link-menu-items": {
+      "link": "Link"
     },
     "data-links-inline-editor": {
       "add-link": "Add link",
@@ -11590,14 +11801,12 @@
       "remove-button": "Remove {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "All series selected",
       "clear-filters": "Clear all",
       "color-picker": "Edit color for {{seriesName}}",
       "faceted-by-labels": "By labels",
       "faceted-by-name": "By name",
       "faceted-deselect-all": "Deselect all",
       "faceted-select-all": "Select all",
-      "only-this-series-selected": "Only {{label}} selected",
       "pin-filter": "Pin to sidebar",
       "right-axis-indicator": "(right y-axis)",
       "series-visibility": "Series visibility",
@@ -11984,13 +12193,19 @@
       "filter-apps": "Apps",
       "filter-dashboards": "Dashboards",
       "filter-explore": "Explore",
+      "filter-folders": "Folders",
       "filter-label": "Show only",
+      "filter-notebooks": "Notebooks",
       "filter-pages": "Pages",
+      "filter-playlists": "Playlists",
       "kind-alerting": "Alerting",
       "kind-app": "App",
       "kind-dashboard": "Dashboard",
       "kind-explore": "Explore",
+      "kind-folder": "Folder",
+      "kind-notebook": "Notebook",
       "kind-page": "Page",
+      "kind-playlist": "Playlist",
       "loading": "Loading your recent activity..."
     },
     "recommendations": {
@@ -12656,6 +12871,8 @@
       "has-error": "Has errors",
       "has-error-fields": "Has error fields",
       "has-stacktrace": "Has a stack trace",
+      "is-from-time-machine": "Dropped log, temporarily available",
+      "is-from-time-machine-tooltip": "This log line was dropped by Adaptive Logs but remains available for a limited time",
       "is-sampled": "Is sampled",
       "show-less": "show less",
       "show-more": "show more",
@@ -13623,14 +13840,8 @@
       "menu": "Grafana Assistant layout",
       "move": "Move Assistant",
       "navigation-assistant-page": "Navigation, Assistant and page",
-      "navigation-page-assistant": "Navigation, page and Assistant",
-      "navigation-page-assistant-below": "Navigation and page with Assistant below",
-      "navigation-page-floating-assistant": "Navigation and page with floating Assistant",
-      "page-assistant": "Page and Assistant",
-      "page-assistant-below": "Page with Assistant below",
-      "page-floating-assistant": "Page with floating Assistant",
       "page-only": "Page only",
-      "pop-up": "Pop up",
+      "pop-out": "Pop out",
       "right": "Right"
     },
     "assistant-workspace": {
@@ -13653,7 +13864,8 @@
         "open": "Open {{title}}",
         "open-all": "Open AI assistants and sidebar apps"
       },
-      "floating-resize": "Resize sidebar width"
+      "floating-resize": "Resize sidebar width",
+      "floating-resize-height": "Resize sidebar height"
     },
     "help": {
       "aria-label": "Help",
@@ -13705,16 +13917,16 @@
       "open": "Main menu",
       "pin-error": "Failed to update pinned menu items",
       "pinned-list-label": "Pinned items",
+      "section-resize": "Resize navigation",
       "undock": "Undock menu"
     },
     "megamenu-item": {
       "children-error": "Failed to load items",
+      "children-partial-error": "Failed to load some items",
       "collapse-aria-label": "Collapse section: {{sectionName}}",
       "expand-aria-label": "Expand section: {{sectionName}}",
       "loading-aria-label": "Loading {{sectionName}}",
-      "reorder-aria-label": "Reorder {{itemName}}",
-      "starred-dashboard-icon": "Dashboard",
-      "starred-folder-icon": "Folder"
+      "reorder-aria-label": "Reorder {{itemName}}"
     },
     "org-switcher": {
       "aria-label": "Change organization"
@@ -13904,12 +14116,32 @@
         "undo-label": "Assistant edit"
       }
     },
+    "outline": {
+      "aria-label": "Notebook outline",
+      "pane-header": "Content outline",
+      "search": {
+        "no-results": "No results found for your query"
+      },
+      "tree-item": {
+        "collapse": "Collapse {{label}}",
+        "empty": "(empty)",
+        "expand": "Expand {{label}}",
+        "no-title": "<no title>"
+      },
+      "untitled-panel": "Untitled panel"
+    },
     "panel-changes": {
       "confirm-cancel": "Cancel",
       "confirm-discard": "Discard",
       "confirm-keep": "Keep",
       "confirm-text": "Do you want to keep the changes you made while viewing this notebook?",
       "confirm-title": "Unsaved panel changes"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "Outline",
+        "tooltip": "Content outline"
+      }
     }
   },
   "notebooks": {
@@ -13926,6 +14158,8 @@
       "error-conflict": "This notebook changed while you were adding to it. Try again to add the panel to the latest version.",
       "error-generic": "Failed to add the panel to the notebook",
       "error-open-conflict": "This notebook changed since it was opened. Reload it and try again.",
+      "include-annotations": "Include annotations",
+      "include-annotations-description": "Copy the annotations this panel is showing now. They won't update afterwards.",
       "list-error": "Failed to load notebooks",
       "list-error-body": "Something went wrong loading your notebooks. Try again, or create a new one instead.",
       "list-label": "Notebooks",
@@ -13933,8 +14167,8 @@
       "list-none": "You have no notebooks yet. Create one instead.",
       "list-none-read-only": "You have no notebooks yet, and no permission to create one.",
       "list-truncated": "Not every notebook is shown. Narrow the search to find others.",
-      "lock-time-range": "Lock to {{range}}",
       "lock-time-range-description": "Keep this visualization on the window it was captured in. Unlocked, it follows the notebook time range.",
+      "lock-time-range-short": "Lock time range",
       "lock-time-ranges": "Lock panels to the time ranges they showed",
       "lock-time-ranges-description": "Keep each visualization on the window it was captured in. Unlocked, they follow the notebook time range.",
       "note-description": "Added to the notebook as a text block before the panel.",
@@ -13966,7 +14200,8 @@
       "conflict-confirm": "Save and overwrite",
       "conflict-text": "Would you still like to save this notebook?",
       "conflict-title": "Someone else has updated this notebook",
-      "error-conflict": "Someone else saved this notebook first."
+      "error-conflict": "Someone else saved this notebook first.",
+      "error-title": "Notebook not saved"
     },
     "delete": {
       "body": "Are you sure you want to delete \"{{title}}\"?",
@@ -14119,6 +14354,13 @@
       "swatch-placeholder-aria-label": "Pick a color, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "Assign colors by",
+      "assignment-series-index": "Series index",
+      "assignment-series-index-description": "Use the next color for each series",
+      "assignment-series-name": "Series name",
+      "assignment-series-name-description": "Give each series the same color everywhere its name appears",
+      "assignment-value": "Value",
+      "assignment-value-description": "Give each value the same color everywhere it appears. Different values can share a color.",
       "color-by-label": "Color series by",
       "reverse-label": "Reverse colors"
     },
@@ -14170,32 +14412,6 @@
     },
     "units": {
       "clear-tooltip": "Clear unit selection"
-    },
-    "var-mapping-checks": {
-      "data-macro": "Resolves for each field when the panel renders",
-      "not-allowed": "Current value \"{{current}}\" isn't allowed, so the fallback is used",
-      "not-found": "Variable not found, so the fallback is used",
-      "not-number": "Current value \"{{current}}\" isn't a number, so the fallback is used",
-      "not-one-value": "The variable doesn't have exactly one value selected, so the fallback is used",
-      "out-of-range": "Current value {{current}} is out of range, so the fallback is used. {{range}}",
-      "resolves": "Resolves to: {{resolved}}",
-      "values": "These values use the fallback: {{values}}"
-    },
-    "var-mapping-toggle": {
-      "aria-label-picker": "Variable for {{name}}",
-      "fallback-off": "Off",
-      "fallback-on": "On",
-      "group-matching": "Matching values",
-      "group-other": "Other variables",
-      "hint-boolean": "Allowed values: true, false. Falls back to: {{fallback}}",
-      "hint-number": "Falls back to: {{fallback}}",
-      "hint-option": "Allowed values: {{values}}. Falls back to: {{fallback}}",
-      "hint-option-no-fallback": "Allowed values: {{values}}",
-      "new-variable": "New variable with these values",
-      "option-current": "Current: {{current}}",
-      "placeholder": "Choose a variable",
-      "use-fixed-value": "Use a fixed value",
-      "use-variable": "Use variable"
     }
   },
   "org": {
@@ -14292,7 +14508,8 @@
     },
     "get-panel-links-variable-suggestions": {
       "label": {
-        "all-variables": "All variables"
+        "all-variables": "All variables",
+        "current-dashboard-tabs": "Current dashboard tabs"
       }
     },
     "header-menu": {
@@ -14432,7 +14649,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "Interval for {{itemValue}}",
       "aria-label-playlist-item": "Playlist item, {{itemType}}, {{itemValue}}",
+      "interval-help": "Dashboard interval, e.g. 30s, 5m or 1h. Blank uses the playlist interval.",
+      "interval-placeholder": "Default ({{interval}})",
+      "invalid-interval": "Invalid interval. Use a duration such as 30s, 5m or 1h.",
       "multiple-dashboards-found": "Multiple items found: {{items}}",
       "no-dashboards-found": "No dashboards found",
       "not-found": "Not found: {{items}}"
@@ -14468,6 +14689,7 @@
       "add-title-label": "Add by title",
       "cancel": "Cancel",
       "heading": "Add dashboards",
+      "interval-invalid": "Invalid interval, e.g. 30s, 5m or 1h",
       "interval-label": "Interval",
       "interval-placeholder": "5m",
       "interval-required": "Interval is required",
@@ -15203,7 +15425,6 @@
     "finish-step": {
       "description-enable-previews": "Adds an image preview of dashboard changes in pull requests. Images of your Grafana dashboards will be shared in your Git repository and visible to anyone with repository access.",
       "description-image-rendering": "Requires image rendering. <2>Set up image rendering</2>",
-      "description-read-only": "Resources can't be modified through Grafana.",
       "description-sync-interval": "How often to sync changes from the repository",
       "error-sync-interval-required": "Sync interval is required",
       "label-enable-previews": "Enable dashboard previews in pull requests",
@@ -15381,6 +15602,7 @@
       "actions": "Managed resource actions",
       "classic-file-provisioning": "Managed by: File provisioning",
       "file-provisioning": "Managed by: Grafana configuration",
+      "grafana-cloud": "Managed by: Grafana Cloud",
       "kubectl": "Managed by: Kubectl",
       "manage-repository": "Manage repository",
       "plugin": "Managed by: Plugin {{id}}",
@@ -15404,9 +15626,18 @@
     },
     "migrate": {
       "all-resources": "All resources",
+      "badge-parent-unsupported": "Parent contains unsupported resources",
+      "badge-unsupported": "Contains unsupported resources",
       "branch-description-generated": "Grafana creates this branch and opens the pull request for you. Edit the name to use a different branch.",
       "branch-label": "Target branch",
       "branch-must-differ": "Choose a branch other than the configured branch ({{branch}})",
+      "checking-unsupported": "Checking folders for unsupported resources...",
+      "counts-error-body": "You may still migrate these folders but they may contain resources that will be orphaned.",
+      "counts-error-more_one": "and {{count}} more folder",
+      "counts-error-more_other": "and {{count}} more folders",
+      "counts-error-status": "Request failed ({{status}})",
+      "counts-error-title": "Failed to retrieve whether the folders contain all supported resources",
+      "counts-error-unknown": "Request failed",
       "drawer-cancel": "Cancel",
       "drawer-description": "All resources not yet managed by Git will be migrated into the selected repository. This is a one-time operation.",
       "drawer-description-selective_one": "{{count}} selected resource (and the folder that contains it) will be migrated into the selected repository. This is a one-time operation.",
@@ -15436,6 +15667,7 @@
       "migrate-button-selected": "Migrate selected",
       "migrate-everything": "Migrate everything",
       "n-of-m-managed": "{{managed}} of {{total}} managed",
+      "not-supported": "Not supported",
       "partial-error-body": "{{kinds}} aren't shown below, so this list is incomplete. Selecting everything here migrates only the resources listed; use Migrate everything to include all unmanaged resources, or refresh to load the full list.",
       "partial-error-title": "Some resource types could not be loaded",
       "repo-description": "The repository your resources will be migrated into.",
@@ -15464,11 +15696,19 @@
       "resources-to-migrate-migrate-selected_one": "Migrate selected ({{count}})",
       "resources-to-migrate-migrate-selected_other": "Migrate selected ({{count}})",
       "resources-to-migrate-search": "Search folders and resources",
-      "resources-to-migrate-subtitle": "Pick whole folders, or individual resources within them. Selecting a folder also selects everything in its subfolders.",
+      "resources-to-migrate-subtitle": "Pick whole folders to migrate. Selecting a folder also selects everything in its subfolders.",
       "retain-resources-description": "Keep the migrated resources on this instance while the pull request is open, so they stay live until the branch is merged. These resources must be manually deleted before the pull request is merged or else there will be errors during sync due to conflicting resources.",
       "retain-resources-label": "Keep existing resources during review",
       "retain-resources-warning-body": "You must delete the migrated resources yourself before merging the pull request. If they still exist when the branch merges, they will conflict with the incoming managed resources and will not be reconciled.",
       "retain-resources-warning-title": "Delete these resources before merging",
+      "unsupported-alert-rules_one": "{{count}} alert rule",
+      "unsupported-alert-rules_other": "{{count}} alert rules",
+      "unsupported-library-panels_one": "{{count}} library panel",
+      "unsupported-library-panels_other": "{{count}} library panels",
+      "unsupported-recording-rules_one": "{{count}} recording rule",
+      "unsupported-recording-rules_other": "{{count}} recording rules",
+      "unsupported-variables_one": "{{count}} variable",
+      "unsupported-variables_other": "{{count}} variables",
       "workflow-branch-description": "Write the migrated resources to a new branch and open a pull request for review.",
       "workflow-branch-title": "Open a pull request",
       "workflow-label": "How should changes be applied?",
@@ -15668,6 +15908,7 @@
       "webhook-last-event": "Last Event:",
       "webhook-url": "View Webhook"
     },
+    "repository-root-folder-tooltip": "This folder is the root of a repository and can't be moved or deleted",
     "repository-select": {
       "description": "Pick a repository to store this resource in version control and sync it from there, or leave it empty to keep it in Grafana. This can't be changed after the resource is created.",
       "label": "Repository",
@@ -15745,6 +15986,7 @@
       "status-filter-warning": "Warnings",
       "status-pending": "Pending",
       "status-synced": "Synced",
+      "type-file": "File",
       "view": "View"
     },
     "resource-view": {
@@ -15980,6 +16222,17 @@
       "button-submitting": "Submitting...",
       "error-instance-repository-exists": "Instance repository already exists",
       "error-save-repository-setting": "Failed to save repository setting"
+    },
+    "workflow": {
+      "direct-push": "Direct push",
+      "direct-push-description": "Changes are committed straight to {{branch}}.",
+      "direct-push-description-no-branch": "Changes are committed straight to the synchronized branch.",
+      "merge-request": "Merge request",
+      "merge-request-description": "Changes are saved to another branch, ready for you to open a merge request into {{branch}}.",
+      "merge-request-description-no-branch": "Changes are saved to another branch, ready for you to open a merge request.",
+      "pull-request": "Pull request",
+      "pull-request-description": "Changes are saved to another branch, ready for you to open a pull request into {{branch}}.",
+      "pull-request-description-no-branch": "Changes are saved to another branch, ready for you to open a pull request."
     }
   },
   "public-dashboard": {
@@ -16636,6 +16889,7 @@
     },
     "actions": {
       "created-by-me": "Created by me",
+      "drafts-only": "Drafts",
       "include-panels": "Include panels",
       "remove-datasource-filter": "Datasource: {{datasource}}",
       "sort-placeholder": "Sort",
@@ -17199,11 +17453,17 @@
         "label-none": "None"
       }
     },
+    "layout-options": {
+      "label-tall": "Tall",
+      "label-wide": "Wide"
+    },
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
     "name-graph-mode": "Graph mode",
+    "name-layout": "Layout",
     "name-show-percent-change": "Show percent change",
+    "name-size": "Size",
     "name-text-alignment": "Text alignment",
     "name-text-mode": "Text mode",
     "name-wide-layout": "Wide layout",
@@ -17230,6 +17490,18 @@
       "threshold-value-sparkline-desc": "Value color from thresholds, area sparkline",
       "wide-list": "Wide list",
       "wide-list-desc": "Horizontal, name and value, area sparkline, single color"
+    },
+    "quick-edits": {
+      "calculation": "Calculation",
+      "color": "Color",
+      "text": "Text",
+      "text-title-size": "Title size",
+      "text-value-size": "Value size"
+    },
+    "size-options": {
+      "label-large": "Large",
+      "label-medium": "Medium",
+      "label-small": "Small"
     },
     "suggestions": {
       "stat": "Stat",
@@ -17434,6 +17706,7 @@
     "description-page-size": "Number of rows per page. When empty, the page size is based on the panel height.",
     "description-show-columns-sidebar": "Open the column management sidebar with the panel, rather than from a column menu",
     "description-show-row-numbers": "Show the position of each row in the displayed table",
+    "description-sparkline-select-time-range": "Drag to select a time range. Disabled for fields with data links or actions.",
     "description-styling-from-field": "A field containing JSON objects with CSS properties",
     "description-tooltip-from-field": "Render a cell from a field (hidden or visible) in a tooltip",
     "description-zebra-striping": "Alternate the background color of every other row",
@@ -17478,6 +17751,7 @@
     "name-show-columns-sidebar": "Show columns sidebar",
     "name-show-row-numbers": "Show row numbers",
     "name-show-table-header": "Show table header",
+    "name-sparkline-select-time-range": "Enable time range selection",
     "name-sparkline-show-tooltip": "Show hover tooltip",
     "name-styling-from-field": "Styling from field",
     "name-tooltip-from-field": "Tooltip from field",
@@ -17490,6 +17764,13 @@
     "placeholder-frozen-columns": "none",
     "placeholder-max-height": "none",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "Cell type",
+      "columns": "Columns",
+      "footer": "Footer",
+      "footer-none": "None",
+      "table": "Table"
+    },
     "tooltip-placement-options": {
       "label-auto": "Auto",
       "label-bottom": "Bottom",
@@ -17643,6 +17924,16 @@
       "text_one": "External content from {{host}} is blocked pending viewer approval",
       "text_other": "External content from {{count}} sources are blocked pending viewer approval"
     },
+    "display-completion": {
+      "color": "Color of the value mapping that matched, or else of the threshold",
+      "helper": "Display value of a field on the current row: formatted text, unit, and value mapping or threshold color",
+      "icon": "Icon of the value mapping that matched",
+      "numeric": "Value as a number",
+      "percent": "Position of the value from 0 to 1, between the lowest and highest values across all numeric fields, unless the query results set a field min or max",
+      "prefix": "Unit shown before the value, such as $",
+      "suffix": "Unit shown after the value, such as %",
+      "text": "Formatted value without its unit, or the text of the value mapping that matched"
+    },
     "editor": {
       "aria-label-content": "Text content",
       "aria-label-mode": "Text mode: {{mode}}",
@@ -17766,6 +18057,10 @@
       "time-zone-option": "Time zone",
       "time-zone-selection": "Time zone selection"
     },
+    "inline-calendar": {
+      "label": "Calendar",
+      "update-inputs": "Update inputs"
+    },
     "range-content": {
       "apply-button": "Apply time range",
       "default-error": "Enter a date ({{dateExample}}) or relative time ({{relativeTimeExample1}}, {{relativeTimeExample2}})",
@@ -17784,9 +18079,14 @@
       "zoom-out-button": "Zoom out time range",
       "zoom-out-tooltip-new": "Time range zoom out <br/> t -"
     },
+    "tabs": {
+      "absolute": "Absolute",
+      "relative": "Relative",
+      "search-label": "Search quick ranges",
+      "search-placeholder": "Type quick ranges e.g. 3h"
+    },
     "time-range": {
       "apply": "Apply time range",
-      "aria-role": "Time range selection",
       "default-title": "Time ranges",
       "dialog-label": "Relative time range picker",
       "example-title": "Example time ranges",
@@ -18013,6 +18313,7 @@
           "binary-operation": "Binary operation",
           "reduce-row": "Reduce row",
           "row-index": "Row index",
+          "template": "Template",
           "unary-operation": "Unary operation"
         }
       },
@@ -18715,6 +19016,18 @@
         "prepare-spatial-field": "Prepare spatial field",
         "transform": "Transform"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "Insert field",
+      "error-unknown-fields": "Unknown fields: {{fields}}",
+      "label-decimals": "Decimals",
+      "label-insert-field": "Insert field",
+      "label-template": "Template",
+      "placeholder-decimals": "auto",
+      "placeholder-insert-field": "Select field",
+      "placeholder-template": "${__data.fields.host}: ${__data.fields.message}",
+      "tooltip-decimals": "Decimals for numbers in the template. Panel decimals do not apply because they are set after transformations run.",
+      "tooltip-template": "Combine text and field values into a string. Reference a field with ${__data.fields.name}."
     },
     "time-series-table": {
       "description": {

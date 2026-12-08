@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -13,18 +14,25 @@ import (
 	authnlib "github.com/grafana/authlib/authn"
 	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/httpclient/httpclientprovider"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/open-feature/go-sdk/openfeature"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	utilnet "k8s.io/apimachinery/pkg/util/net"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/util/flowcontrol"
 
 	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationV1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/services/annotations"
 )
 
@@ -40,9 +48,14 @@ type annotationClient interface {
 
 var _ annotationClient = (*annotationAPIClient)(nil)
 
+const defaultAPIVersion = annotationV0.APIVersion
+
+var apiVersions = []schema.GroupVersion{annotationV0.GroupVersion, annotationV1beta1.GroupVersion}
+
 type annotationAPIClient struct {
-	client   *rest.RESTClient
+	clients  map[string]*rest.RESTClient
 	nsMapper request.NamespaceMapper
+	logger   log.Logger
 }
 
 // newAnnotationAPIClient returns a client for the new annotation API server.
@@ -56,15 +69,45 @@ func newAnnotationAPIClient(cfg *setting.Cfg, exchanger authnlib.TokenExchanger)
 	nsMapper := request.GetNamespaceMapper(cfg)
 	restCfg := buildRESTConfig(url, exchanger, nsMapper, cfg.AnnotationAppPlatform.TLSClientConfig)
 
-	client, err := rest.RESTClientFor(restCfg)
+	httpClient, err := rest.HTTPClientFor(restCfg)
 	if err != nil {
-		return nil, fmt.Errorf("annotation proxy: creating REST client: %w", err)
+		return nil, fmt.Errorf("annotation proxy: creating HTTP client: %w", err)
+	}
+
+	clients := make(map[string]*rest.RESTClient, len(apiVersions))
+	for _, gv := range apiVersions {
+		client, err := restClientFor(restCfg, httpClient, gv)
+		if err != nil {
+			return nil, err
+		}
+		clients[gv.Version] = client
 	}
 
 	return &annotationAPIClient{
-		client:   client,
+		clients:  clients,
 		nsMapper: nsMapper,
+		logger:   log.New("annotations.apiclient"),
 	}, nil
+}
+
+// restClientFor builds a client for a given GroupVersion.
+func restClientFor(base *rest.Config, httpClient *http.Client, gv schema.GroupVersion) (*rest.RESTClient, error) {
+	cfg := rest.CopyConfig(base)
+	cfg.GroupVersion = &gv
+	client, err := rest.RESTClientForConfigAndClient(cfg, httpClient)
+	if err != nil {
+		return nil, fmt.Errorf("annotation proxy: creating %s REST client: %w", gv.Version, err)
+	}
+	return client, nil
+}
+
+func (s *annotationAPIClient) restClient(ctx context.Context) *rest.RESTClient {
+	version := openfeature.NewDefaultClient().String(ctx, featuremgmt.FlagGrafanaAnnotationsProxyAPIVersion, defaultAPIVersion, openfeature.TransactionContext(ctx))
+	if client, ok := s.clients[version]; ok {
+		return client
+	}
+	s.logger.Warn("unsupported annotation API version, using the default", "version", version, "default", defaultAPIVersion)
+	return s.clients[defaultAPIVersion]
 }
 
 // ProvideTokenExchanger returns a TokenExchanger for the annotation API server, or nil if the proxy is disabled.
@@ -89,15 +132,15 @@ func ProvideTokenExchanger(cfg *setting.Cfg) (authnlib.TokenExchanger, error) {
 }
 
 func (s *annotationAPIClient) Create(ctx context.Context, orgID int64, anno *annotationV0.Annotation) (*annotationV0.Annotation, error) {
-	body, err := json.Marshal(anno)
+	client := s.restClient(ctx)
+	body, err := encodeAnnotation(anno, client.APIVersion())
 	if err != nil {
-		return nil, fmt.Errorf("encode annotation: %w", err)
+		return nil, err
 	}
 
-	raw, err := s.collection(http.MethodPost, orgID).
+	raw, err := do(ctx, s.collection(client, http.MethodPost, orgID).
 		SetHeader("Content-Type", runtime.ContentTypeJSON).
-		Body(body).
-		DoRaw(ctx)
+		Body(body))
 	if err != nil {
 		return nil, err
 	}
@@ -106,15 +149,15 @@ func (s *annotationAPIClient) Create(ctx context.Context, orgID int64, anno *ann
 }
 
 func (s *annotationAPIClient) Update(ctx context.Context, orgID int64, anno *annotationV0.Annotation) (*annotationV0.Annotation, error) {
-	body, err := json.Marshal(anno)
+	client := s.restClient(ctx)
+	body, err := encodeAnnotation(anno, client.APIVersion())
 	if err != nil {
-		return nil, fmt.Errorf("encode annotation: %w", err)
+		return nil, err
 	}
 
-	raw, err := s.named(http.MethodPut, orgID, anno.GetName()).
+	raw, err := do(ctx, s.named(client, http.MethodPut, orgID, anno.GetName()).
 		SetHeader("Content-Type", runtime.ContentTypeJSON).
-		Body(body).
-		DoRaw(ctx)
+		Body(body))
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +166,8 @@ func (s *annotationAPIClient) Update(ctx context.Context, orgID int64, anno *ann
 }
 
 func (s *annotationAPIClient) Delete(ctx context.Context, orgID int64, name string) error {
-	return s.named(http.MethodDelete, orgID, name).Do(ctx).Error()
+	_, err := do(ctx, s.named(s.restClient(ctx), http.MethodDelete, orgID, name))
+	return err
 }
 
 // GetByLegacyID fetches an annotation by its legacy ID, including the tombstone if it has
@@ -132,7 +176,7 @@ func (s *annotationAPIClient) Delete(ctx context.Context, orgID int64, name stri
 // TODO: expensive — the legacyID index does not cover the time partition, so this scans
 // every partition. Carrying the annotation time to the call sites would let us prune them.
 func (s *annotationAPIClient) GetByLegacyID(ctx context.Context, orgID int64, annotationID int64) (*annotationV0.Annotation, error) {
-	req := s.client.Get().
+	req := s.restClient(ctx).Get().
 		Namespace(s.nsMapper(orgID)).
 		Resource("search").
 		Param("legacyID", strconv.FormatInt(annotationID, 10)).
@@ -161,7 +205,7 @@ func (s *annotationAPIClient) GetByLegacyID(ctx context.Context, orgID int64, an
 
 // Search calls the /search custom route, which handles all filtering server-side including tags.
 func (s *annotationAPIClient) Search(ctx context.Context, orgID int64, query *annotations.ItemQuery) ([]*annotationV0.Annotation, error) {
-	req := s.client.Get().
+	req := s.restClient(ctx).Get().
 		Namespace(s.nsMapper(orgID)).
 		Resource("search")
 
@@ -204,7 +248,7 @@ func (s *annotationAPIClient) Search(ctx context.Context, orgID int64, query *an
 
 // ListTags calls the /tags custom route, which aggregates tag counts across the org.
 func (s *annotationAPIClient) ListTags(ctx context.Context, orgID int64, query *annotations.TagsQuery) ([]annotationV0.GetTagsV0alpha1BodyTags, error) {
-	req := s.client.Get().
+	req := s.restClient(ctx).Get().
 		Namespace(s.nsMapper(orgID)).
 		Resource("tags")
 
@@ -215,7 +259,7 @@ func (s *annotationAPIClient) ListTags(ctx context.Context, orgID int64, query *
 		req = req.Param("limit", strconv.FormatInt(query.Limit, 10))
 	}
 
-	raw, err := req.DoRaw(ctx)
+	raw, err := do(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -228,20 +272,34 @@ func (s *annotationAPIClient) ListTags(ctx context.Context, orgID int64, query *
 }
 
 // collection builds a request against the namespaced annotations collection for orgID.
-func (s *annotationAPIClient) collection(verb string, orgID int64) *rest.Request {
-	return s.client.Verb(verb).
+func (s *annotationAPIClient) collection(client *rest.RESTClient, verb string, orgID int64) *rest.Request {
+	return client.Verb(verb).
 		Namespace(s.nsMapper(orgID)).
 		Resource(annotationV0.AnnotationKind().Plural())
 }
 
 // named builds a request against a single annotation by its resource name.
-func (s *annotationAPIClient) named(verb string, orgID int64, name string) *rest.Request {
-	return s.collection(verb, orgID).Name(name)
+func (s *annotationAPIClient) named(client *rest.RESTClient, verb string, orgID int64, name string) *rest.Request {
+	return s.collection(client, verb, orgID).Name(name)
+}
+
+// encodeAnnotation sets the TypeMeta for the annotation and marshals it to JSON.
+func encodeAnnotation(anno *annotationV0.Annotation, gv schema.GroupVersion) ([]byte, error) {
+	body := *anno
+	body.TypeMeta = metav1.TypeMeta{
+		APIVersion: gv.String(),
+		Kind:       annotationV0.AnnotationKind().Kind(),
+	}
+	raw, err := json.Marshal(&body)
+	if err != nil {
+		return nil, fmt.Errorf("encode annotation: %w", err)
+	}
+	return raw, nil
 }
 
 // doSearch runs a request against the /search custom route and decodes the matching annotations.
 func doSearch(ctx context.Context, req *rest.Request) ([]annotationV0.Annotation, error) {
-	raw, err := req.DoRaw(ctx)
+	raw, err := do(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -251,6 +309,41 @@ func doSearch(ctx context.Context, req *rest.Request) ([]annotationV0.Annotation
 		return nil, fmt.Errorf("decode search response: %w", err)
 	}
 	return list.Items, nil
+}
+
+// do executes the request and returns the raw response body, converting caller rejections into errutil.Error.
+func do(ctx context.Context, req *rest.Request) ([]byte, error) {
+	result := req.Do(ctx)
+	if err := result.Error(); err != nil {
+		return nil, toCallerError(err)
+	}
+	return result.Raw()
+}
+
+// callerStatuses are the new API's 4XX responses mapped to errutil.CoreStatus.
+var callerStatuses = map[int32]errutil.CoreStatus{
+	http.StatusBadRequest:          errutil.StatusBadRequest,
+	http.StatusForbidden:           errutil.StatusForbidden,
+	http.StatusNotFound:            errutil.StatusNotFound,
+	http.StatusConflict:            errutil.StatusConflict,
+	http.StatusUnprocessableEntity: errutil.StatusUnprocessableEntity,
+	http.StatusTooManyRequests:     errutil.StatusTooManyRequests,
+}
+
+// toCallerError turns a rejection of the caller's request into an errutil.Error.
+func toCallerError(err error) error {
+	var apiStatus apierrors.APIStatus
+	if !errors.As(err, &apiStatus) {
+		return err
+	}
+	status := apiStatus.Status()
+	reason, ok := callerStatuses[status.Code]
+	if !ok {
+		return err
+	}
+	callerErr := errutil.NewBase(reason, "annotations.request-rejected").Errorf("annotation api: %w", err)
+	callerErr.PublicMessage = status.Message
+	return callerErr
 }
 
 func decodeAnnotation(raw []byte) (*annotationV0.Annotation, error) {
@@ -294,7 +387,6 @@ func buildRESTConfig(url string, exchanger authnlib.TokenExchanger, nsMapper req
 		RateLimiter:     tracedRateLimiter{flowcontrol.NewTokenBucketRateLimiter(defaultQPS, defaultBurst)},
 	})
 	cfg.APIPath = "apis"
-	cfg.GroupVersion = &annotationV0.GroupVersion
 	return cfg
 }
 

@@ -140,6 +140,132 @@ describe('DashboardCard', () => {
       expect(screen.getByRole('button', { name: 'View dashboard: Test Dashboard' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'View template: Test Dashboard' })).not.toBeInTheDocument();
     });
+
+    it('hands Customize with Assistant to the caller instead of opening the Assistant and the dashboard', async () => {
+      useAssistantMock.mockReturnValue({
+        isLoading: false,
+        isAvailable: true,
+        openAssistant: mockOpenAssistant,
+      } as unknown as AssistantHook);
+      const onCustomizeWithAssistant = jest.fn();
+      const { user } = render(
+        <DashboardCard
+          title="Test Dashboard"
+          dashboard={createMockGnetDashboard()}
+          onClick={mockOnClick}
+          onCustomizeWithAssistant={onCustomizeWithAssistant}
+          kind="suggested_dashboard"
+          showAssistantButton
+        />
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Customize with Assistant: Test Dashboard' }));
+
+      expect(onCustomizeWithAssistant).toHaveBeenCalledWith(
+        expect.objectContaining({ origin: 'dashboard-library/use-dashboard', mode: 'dashboarding', autoSend: true })
+      );
+      expect(mockOpenAssistant).not.toHaveBeenCalled();
+      expect(mockOnClick).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Select mode', () => {
+    it('picks the card when it is clicked, instead of opening it', async () => {
+      const onSelect = jest.fn();
+      const { user } = render(
+        <DashboardCard
+          title="RED metrics"
+          dashboard={createMockGnetDashboard()}
+          onClick={mockOnClick}
+          onSelect={onSelect}
+          kind="template_dashboard"
+        />
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Attach template: RED metrics' }));
+
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(mockOnClick).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'View template: RED metrics' })).not.toBeInTheDocument();
+    });
+
+    it('offers a Preview button apart from picking when the caller can preview', async () => {
+      const onPreview = jest.fn();
+      const onSelect = jest.fn();
+      const { user } = render(
+        <DashboardCard
+          title="RED metrics"
+          dashboard={createMockGnetDashboard()}
+          onClick={mockOnClick}
+          onSelect={onSelect}
+          onPreview={onPreview}
+          kind="template_dashboard"
+        />
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Preview template: RED metrics' }));
+
+      expect(onPreview).toHaveBeenCalledTimes(1);
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it('has no Preview action without a preview handler', () => {
+      render(
+        <DashboardCard
+          title="RED metrics"
+          dashboard={createMockGnetDashboard()}
+          onClick={mockOnClick}
+          onSelect={jest.fn()}
+          kind="template_dashboard"
+        />
+      );
+
+      expect(screen.queryByRole('button', { name: 'Preview template: RED metrics' })).not.toBeInTheDocument();
+    });
+
+    it('says a Grafana template is provisioned by Grafana, in the picker only', () => {
+      const { rerender } = render(
+        <DashboardCard
+          title="RED metrics"
+          dashboard={createMockGnetDashboard()}
+          onClick={mockOnClick}
+          onSelect={jest.fn()}
+          kind="template_dashboard"
+        />
+      );
+
+      expect(screen.getByText('Provisioned by').closest('p')).toHaveTextContent('Provisioned by Grafana');
+
+      rerender(
+        <DashboardCard
+          title="RED metrics"
+          dashboard={createMockGnetDashboard()}
+          onClick={mockOnClick}
+          kind="template_dashboard"
+        />
+      );
+
+      expect(screen.queryByText('Provisioned by')).not.toBeInTheDocument();
+    });
+
+    it('keeps a picker card to its title and author', () => {
+      render(
+        <DashboardCard
+          title="Checkout service"
+          dashboard={createMockCustomTemplateDashboard({ description: 'A custom template description' })}
+          onClick={mockOnClick}
+          onSelect={jest.fn()}
+          tags={['observability']}
+          createdByName="Jane"
+          kind="custom_dashboard_template"
+        />
+      );
+
+      expect(screen.getByText('Checkout service')).toBeInTheDocument();
+      expect(screen.getByText('Created by:').closest('p')).toHaveTextContent('Created by: Jane');
+      expect(screen.queryByTestId('dashboard-card-description')).not.toBeInTheDocument();
+      expect(screen.queryByText('observability')).not.toBeInTheDocument();
+    });
   });
 
   describe('Badge display', () => {

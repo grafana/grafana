@@ -71,6 +71,18 @@ func InitializeRoutesLoader(cfg *setting.Cfg, clients router.RoutesLoaderClients
 	return nil, nil
 }
 
+// InitializeCloudRoutesLoader supplies remote clients without the local loader's SQL graph.
+func InitializeCloudRoutesLoader(cfg *setting.Cfg, clients router.RoutesLoaderClients, tracer tracing.Tracer, features featuremgmt.FeatureToggles, reg promclient.Registerer) (router.RoutesLoader, error) {
+	wire.Build(wireExtsCloudRoutesLoaderSet)
+	return nil, nil
+}
+
+// InitializeRouterAdmission builds the router target's Admission.
+func InitializeRouterAdmission(cfg *setting.Cfg) (router.Admission, error) {
+	wire.Build(wireExtsRouterAdmissionSet)
+	return nil, nil
+}
+
 func provideRoutesLoaderContext() context.Context {
 	return context.Background()
 }

@@ -46,7 +46,7 @@ func requireDenied(t *testing.T, err error) {
 func requesterWithDashboardRead(uid string) context.Context {
 	scope := dashboards.ScopeDashboardsProvider.GetResourceScopeUID(uid)
 	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
-		OrgRole: identity.RoleViewer,
+		OrgRole: claims.RoleViewer,
 		UserID:  1,
 		OrgID:   1,
 		Permissions: map[int64]map[string][]string{
@@ -60,7 +60,7 @@ func requesterWithDashboardRead(uid string) context.Context {
 
 func requesterWithNoPermissions() context.Context {
 	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
-		OrgRole: identity.RoleViewer,
+		OrgRole: claims.RoleViewer,
 		UserID:  1,
 		OrgID:   1,
 	})
@@ -129,8 +129,8 @@ func TestCheckAccess(t *testing.T) {
 	// Anonymous users and server admins pass the namespace authorizer for any org, but their grants
 	// belong to their own org, where another dashboard may share the same UID.
 	for name, requester := range map[string]*identity.StaticRequester{
-		"server admin": {OrgRole: identity.RoleViewer, IsGrafanaAdmin: true, UserID: 1, OrgID: 1},
-		"anonymous":    {Type: claims.TypeAnonymous, OrgRole: identity.RoleViewer, OrgID: 1},
+		"server admin": {OrgRole: claims.RoleViewer, IsGrafanaAdmin: true, UserID: 1, OrgID: 1},
+		"anonymous":    {Type: claims.TypeAnonymous, OrgRole: claims.RoleViewer, OrgID: 1},
 	} {
 		t.Run("denies a "+name+" acting in another org's namespace", func(t *testing.T) {
 			scope := dashboards.ScopeDashboardsProvider.GetResourceScopeUID(testDashboardUID)
@@ -171,7 +171,7 @@ func TestBeforeCreateUpdateDeleteAfterGet(t *testing.T) {
 	t.Run("BeforeUpdate rejects moving a view to a different dashboard", func(t *testing.T) {
 		// Even with a grant on both dashboards: the target UID was never existence-checked.
 		bothCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
-			OrgRole: identity.RoleViewer,
+			OrgRole: claims.RoleViewer,
 			UserID:  1,
 			OrgID:   1,
 			Permissions: map[int64]map[string][]string{
@@ -287,7 +287,7 @@ func TestOrphanedViews(t *testing.T) {
 
 	// A folder-level grant only matches after scope resolution, which is what fails here.
 	ctx := withTestNamespace(identity.WithRequester(context.Background(), &identity.StaticRequester{
-		OrgRole: identity.RoleViewer,
+		OrgRole: claims.RoleViewer,
 		UserID:  1,
 		OrgID:   1,
 		Permissions: map[int64]map[string][]string{
@@ -317,7 +317,7 @@ func TestAnonymousViewers(t *testing.T) {
 	scope := dashboards.ScopeDashboardsProvider.GetResourceScopeUID(testDashboardUID)
 	ctx := withTestNamespace(identity.WithRequester(context.Background(), &identity.StaticRequester{
 		Type:        claims.TypeAnonymous,
-		OrgRole:     identity.RoleViewer,
+		OrgRole:     claims.RoleViewer,
 		OrgID:       1,
 		Permissions: map[int64]map[string][]string{1: {dashboards.ActionDashboardsRead: {scope}}},
 	}), 1)
@@ -343,7 +343,7 @@ func TestAnonymousViewers(t *testing.T) {
 
 func wildcardReader() context.Context {
 	return withTestNamespace(identity.WithRequester(context.Background(), &identity.StaticRequester{
-		OrgRole: identity.RoleAdmin,
+		OrgRole: claims.RoleAdmin,
 		UserID:  1,
 		OrgID:   1,
 		Permissions: map[int64]map[string][]string{
@@ -401,7 +401,7 @@ func TestAccessCheckErrorsDoNotLeakDetails(t *testing.T) {
 		}))
 	authz := &savedViewStorageAuthorizer{ac: ac, dashboardSvc: fakeDashboardServiceAlwaysFound()}
 	ctx := withTestNamespace(identity.WithRequester(context.Background(), &identity.StaticRequester{
-		OrgRole: identity.RoleViewer,
+		OrgRole: claims.RoleViewer,
 		UserID:  1,
 		OrgID:   1,
 		Permissions: map[int64]map[string][]string{
@@ -459,7 +459,7 @@ func TestMalformedDashboardUIDs(t *testing.T) {
 		}))
 	authz := &savedViewStorageAuthorizer{ac: ac, dashboardSvc: fakeDashboardServiceAlwaysFound()}
 	ctx := withTestNamespace(identity.WithRequester(context.Background(), &identity.StaticRequester{
-		OrgRole: identity.RoleViewer,
+		OrgRole: claims.RoleViewer,
 		UserID:  1,
 		OrgID:   1,
 		Permissions: map[int64]map[string][]string{

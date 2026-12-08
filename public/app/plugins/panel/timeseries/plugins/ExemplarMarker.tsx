@@ -8,6 +8,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { type TimeZone } from '@grafana/schema';
 import {
   floatingUtils,
+  VizTooltipWrapper,
   Portal,
   type UPlotConfigBuilder,
   type VizTooltipItem,
@@ -55,7 +56,11 @@ export const ExemplarMarker = ({
   // the order of middleware is important!
   const middleware = floatingUtils.getPositioningMiddleware(placement);
 
-  const { context, refs, floatingStyles } = useFloating({
+  const {
+    context,
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: isOpen,
     placement,
     onOpenChange: setIsOpen,
@@ -146,15 +151,16 @@ export const ExemplarMarker = ({
     });
 
     return (
-      <div
+      <VizTooltipWrapper
+        scrollable={false}
         className={cx(styles.tooltipWrapper, isLocked && styles.pinned)}
-        ref={refs.setFloating}
+        ref={setFloating}
         style={floatingStyles}
         {...getFloatingProps()}
       >
         {isLocked && <CloseButton onClick={onClose} />}
         <ExemplarTooltip items={items} links={links} isPinned={isLocked} maxHeight={maxHeight} />
-      </div>
+      </VizTooltipWrapper>
     );
   }, [
     dataFrame.fields,
@@ -164,7 +170,7 @@ export const ExemplarMarker = ({
     setLockedExemplar,
     floatingStyles,
     getFloatingProps,
-    refs.setFloating,
+    setFloating,
     maxHeight,
   ]);
 
@@ -178,7 +184,7 @@ export const ExemplarMarker = ({
   return (
     <>
       <div
-        ref={refs.setReference}
+        ref={setReference}
         className={styles.markerWrapper}
         data-testid={selectors.components.DataSource.Prometheus.exemplarMarker}
         role="button"

@@ -1,7 +1,6 @@
 package git
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -18,7 +17,7 @@ import (
 // the Prometheus vectors: each signal lands on the right series, labelled with
 // the repository type the recorder was built for.
 func TestClientMetrics_Recorder(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("nil ClientMetrics yields a nil recorder", func(t *testing.T) {
 		var m *ClientMetrics
@@ -93,7 +92,7 @@ func TestGitRepository_InjectsClientRecorder(t *testing.T) {
 		clientMetrics: m.Recorder(provisioning.GitRepositoryType),
 	}
 
-	ctx, _ := repo.withGitContext(context.Background(), "main")
+	ctx, _ := repo.withGitContext(t.Context(), "main")
 	require.Same(t, repo.clientMetrics, metrics.FromContext(ctx))
 
 	// A repository with no metrics leaves the context on nanogit's noop fallback.
@@ -101,7 +100,7 @@ func TestGitRepository_InjectsClientRecorder(t *testing.T) {
 		gitConfig: RepositoryConfig{Branch: "main"},
 		config:    &provisioning.Repository{Spec: provisioning.RepositorySpec{Type: provisioning.GitRepositoryType}},
 	}
-	bareCtx, _ := bare.withGitContext(context.Background(), "main")
+	bareCtx, _ := bare.withGitContext(t.Context(), "main")
 	assert.IsType(t, &metrics.NoopRecorder{}, metrics.FromContext(bareCtx))
 }
 
@@ -122,7 +121,7 @@ func TestRegisterClientMetrics_PerRegistry(t *testing.T) {
 
 	// The collectors are registered on their own registry: recording on A shows up
 	// when gathering A, and B stays independent.
-	a.Recorder(provisioning.GitRepositoryType).CacheAccess(context.Background(), metrics.CacheAccessSample{Hit: true})
+	a.Recorder(provisioning.GitRepositoryType).CacheAccess(t.Context(), metrics.CacheAccessSample{Hit: true})
 	assert.Equal(t, 1.0, testutil.ToFloat64(a.cacheAccesses.WithLabelValues("git", "hit")))
 	assert.Equal(t, 0.0, testutil.ToFloat64(b.cacheAccesses.WithLabelValues("git", "hit")))
 }
@@ -143,7 +142,7 @@ func TestRegisterClientMetrics_SharedRegistry(t *testing.T) {
 
 	// Both instances share the collector that is actually registered on reg, so a
 	// recording made through either shows up in the same series when gathering reg.
-	second.Recorder(provisioning.GitRepositoryType).CacheAccess(context.Background(), metrics.CacheAccessSample{Hit: true})
+	second.Recorder(provisioning.GitRepositoryType).CacheAccess(t.Context(), metrics.CacheAccessSample{Hit: true})
 	assert.Equal(t, 1.0, testutil.ToFloat64(first.cacheAccesses.WithLabelValues("git", "hit")))
 	assert.Equal(t, 1.0, testutil.ToFloat64(second.cacheAccesses.WithLabelValues("git", "hit")))
 }

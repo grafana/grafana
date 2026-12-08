@@ -31,6 +31,11 @@ import (
 // versions of one round trip. Tests skip when it is unset.
 const EnvDir = "GRAFANA_COMPAT_DIR"
 
+// EnvPrintOwners makes a test binary print the CODEOWNERS owners of its package and exit,
+// without running any test. The phase runner uses it to report the package owners
+// of a failed phase independently of the phase process.
+const EnvPrintOwners = "GRAFANA_COMPAT_PRINT_OWNERS"
+
 // EnvRole tells a phase which side of the round trip it runs on: "older" or "newer".
 const EnvRole = "GRAFANA_COMPAT_ROLE"
 
@@ -45,6 +50,15 @@ func IsNewer() bool {
 // SQLite file in EnvDir, so packages can run in parallel and one package's data
 // cannot break another package's tests.
 func Main(m *testing.M) {
+	if os.Getenv(EnvPrintOwners) != "" {
+		owners, err := packageOwners()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "compat: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println(owners)
+		os.Exit(0)
+	}
 	if dir := os.Getenv(EnvDir); dir != "" {
 		if err := setupDB(dir); err != nil {
 			fmt.Fprintf(os.Stderr, "compat: %v\n", err)
@@ -91,14 +105,20 @@ func Dir(t *testing.T) string {
 // with the same storage setup, so every compat package uses this one config.
 func NewHelper(t *testing.T) *apis.K8sTestHelper {
 	t.Helper()
+	return NewHelperWithOpts(t, testinfra.GrafanaOpts{})
+}
+
+// NewHelperWithOpts starts Grafana with additional suite-specific options on the shared database.
+func NewHelperWithOpts(t *testing.T, opts testinfra.GrafanaOpts) *apis.K8sTestHelper {
+	t.Helper()
 	Dir(t)
+	opts.DisableAnonymous = true
+	opts.EnableSQLKVBackend = true
+	opts.DisableDBCleanup = true
 	h := apis.NewK8sTestHelperWithOpts(t, apis.K8sTestHelperOpts{
-		GrafanaOpts: testinfra.GrafanaOpts{
-			DisableAnonymous:   true,
-			EnableSQLKVBackend: true,
-			DisableDBCleanup:   true,
-		},
+		GrafanaOpts:        opts,
 		ReuseExistingUsers: true,
+		CustomHTTPClient:   apis.NewIsolatedHTTPClient(t),
 	})
 	t.Cleanup(h.Shutdown)
 	return h

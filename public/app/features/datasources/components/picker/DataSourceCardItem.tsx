@@ -1,4 +1,4 @@
-import type { DataSourceInstanceSettings, DataSourceRef } from '@grafana/data';
+import type { DataSourceInstanceListItem, DataSourceRef } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { type FavoriteDatasources, reportInteraction } from '@grafana/runtime';
 
@@ -7,13 +7,13 @@ import { INTERACTION_EVENT_NAME, INTERACTION_ITEM } from './DataSourcePicker';
 import { isDataSourceMatch } from './utils';
 
 export type DataSourceCardItemProps = {
-  ds: DataSourceInstanceSettings;
+  ds: DataSourceInstanceListItem;
   isSelected: boolean;
   enableKeyboardNavigation?: boolean;
-  current: DataSourceRef | DataSourceInstanceSettings | string | null | undefined;
+  current: DataSourceRef | DataSourceInstanceListItem | string | null | undefined;
   favoriteDataSources: FavoriteDatasources;
-  onChange: (ds: DataSourceInstanceSettings) => void;
-  pushRecentlyUsedDataSource: (ds: DataSourceInstanceSettings) => void;
+  onChange: (ds: DataSourceInstanceListItem) => void;
+  pushRecentlyUsedDataSource: (ds: DataSourceInstanceListItem) => void;
 };
 
 export function DataSourceCardItem({
