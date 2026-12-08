@@ -156,7 +156,7 @@ describe('useTransformedFrames', () => {
     ['a double quote', 'say "hi"'],
     ['a backslash', 'C:\\temp'],
     ['a newline', 'one\ntwo'],
-  ])('resolves a value holding %s, which is not valid inside a JSON string', (_, value) => {
+  ])('resolves a value holding %s, which a JSON round trip does not keep', (_, value) => {
     envValue = value;
     const withVariable: TransformationConfigs = [
       { id: 'organize', options: { renameByName: { mediaType: '$env' }, indexByName: ['$env'] } },
