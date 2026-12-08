@@ -1585,7 +1585,7 @@ The provenance (`X-Disable-Provenance`) of the new rule must match the provenanc
 | Code                              | Status      | Description          | Has headers | Schema                                      |
 | --------------------------------- | ----------- | -------------------- | :---------: | ------------------------------------------- |
 | [201](#route-post-alert-rule-201) | Created     | ProvisionedAlertRule |             | [schema](#route-post-alert-rule-201-schema) |
-| [400](#route-post-alert-rule-400) | Bad Request | RuleRejectionError   |             | [schema](#route-post-alert-rule-400-schema) |
+| [400](#route-post-alert-rule-400) | Bad Request | ValidationError      |             | [schema](#route-post-alert-rule-400-schema) |
 
 #### Responses
 
@@ -1597,15 +1597,13 @@ Status: Created
 
 [ProvisionedAlertRule](#provisioned-alert-rule)
 
-##### <span id="route-post-alert-rule-400"></span> 400 - RuleRejectionError
+##### <span id="route-post-alert-rule-400"></span> 400 - ValidationError
 
 Status: Bad Request
 
 ###### <span id="route-post-alert-rule-400-schema"></span> Schema
 
-[RuleRejectionError](#rule-rejection-error)
-
-The alert rule quality policy rejected the write, or the request is invalid. Policy rejections list each rejected rule in `details`.
+[ValidationError](#validation-error)
 
 ### <span id="route-post-contactpoints"></span> Create a contact point. (_RoutePostContactpoints_)
 
@@ -1728,7 +1726,7 @@ This API is deprecated and will be removed in a future release. Use the [Grafana
 | Code                             | Status      | Description          | Has headers | Schema                                     |
 | -------------------------------- | ----------- | -------------------- | :---------: | ------------------------------------------ |
 | [200](#route-put-alert-rule-200) | OK          | ProvisionedAlertRule |             | [schema](#route-put-alert-rule-200-schema) |
-| [400](#route-put-alert-rule-400) | Bad Request | RuleRejectionError   |             | [schema](#route-put-alert-rule-400-schema) |
+| [400](#route-put-alert-rule-400) | Bad Request | ValidationError      |             | [schema](#route-put-alert-rule-400-schema) |
 
 #### Responses
 
@@ -1740,15 +1738,13 @@ Status: OK
 
 [ProvisionedAlertRule](#provisioned-alert-rule)
 
-##### <span id="route-put-alert-rule-400"></span> 400 - RuleRejectionError
+##### <span id="route-put-alert-rule-400"></span> 400 - ValidationError
 
 Status: Bad Request
 
 ###### <span id="route-put-alert-rule-400-schema"></span> Schema
 
-[RuleRejectionError](#rule-rejection-error)
-
-The alert rule quality policy rejected the write, or the request is invalid. Policy rejections list each rejected rule in `details`.
+[ValidationError](#validation-error)
 
 ### <span id="route-put-alert-rule-group"></span> Create or update a rule group. (_RoutePutAlertRuleGroup_)
 
@@ -1777,10 +1773,10 @@ This action also changes the provenance setting (`X-Disable-Provenance`) for all
 
 #### All responses
 
-| Code                                   | Status      | Description        | Has headers | Schema                                           |
-| -------------------------------------- | ----------- | ------------------ | :---------: | ------------------------------------------------ |
-| [200](#route-put-alert-rule-group-200) | OK          | AlertRuleGroup     |             | [schema](#route-put-alert-rule-group-200-schema) |
-| [400](#route-put-alert-rule-group-400) | Bad Request | RuleRejectionError |             | [schema](#route-put-alert-rule-group-400-schema) |
+| Code                                   | Status      | Description     | Has headers | Schema                                           |
+| -------------------------------------- | ----------- | --------------- | :---------: | ------------------------------------------------ |
+| [200](#route-put-alert-rule-group-200) | OK          | AlertRuleGroup  |             | [schema](#route-put-alert-rule-group-200-schema) |
+| [400](#route-put-alert-rule-group-400) | Bad Request | ValidationError |             | [schema](#route-put-alert-rule-group-400-schema) |
 
 #### Responses
 
@@ -1792,15 +1788,13 @@ Status: OK
 
 [AlertRuleGroup](#alert-rule-group)
 
-##### <span id="route-put-alert-rule-group-400"></span> 400 - RuleRejectionError
+##### <span id="route-put-alert-rule-group-400"></span> 400 - ValidationError
 
 Status: Bad Request
 
 ###### <span id="route-put-alert-rule-group-400-schema"></span> Schema
 
-[RuleRejectionError](#rule-rejection-error)
-
-The alert rule quality policy rejected the write, or the request is invalid. Policy rejections list each rejected rule in `details`.
+[ValidationError](#validation-error)
 
 ### <span id="route-put-contactpoint"></span> Update an existing contact point. (_RoutePutContactpoint_)
 
@@ -2483,72 +2477,9 @@ When creating a contact point, the `EmbeddedContactPoint.name` property determin
 
 {{% responsive-table %}}
 
-| Name      | Type   | Go type | Required | Default | Description | Example         |
-| --------- | ------ | ------- | :------: | ------- | ----------- | --------------- |
-| `message` | string | string  |          |         |             | `error message` |
-
-{{% /responsive-table %}}
-
-### <span id="rule-rejection-error"></span> RuleRejectionError
-
-The response body when the alert rule quality policy rejects a rule write.
-
-**Properties**
-
-{{% responsive-table %}}
-
-| Name      | Type                                            | Go type                  | Required | Default | Description | Example |
-| --------- | ----------------------------------------------- | ------------------------ | :------: | ------- | ----------- | ------- |
-| `details` | [][RuleRejectionDetail](#rule-rejection-detail) | `[]*RuleRejectionDetail` |          |         |             |         |
-| `message` | string                                          | string                   |          |         |             |         |
-
-{{% /responsive-table %}}
-
-### <span id="rule-rejection-detail"></span> RuleRejectionDetail
-
-One rejected rule.
-
-**Properties**
-
-{{% responsive-table %}}
-
-| Name            | Type                                                         | Go type                        | Required | Default | Description                                   | Example |
-| --------------- | ------------------------------------------------------------ | ------------------------------ | :------: | ------- | --------------------------------------------- | ------- |
-| `folderUID`     | string                                                       | string                         |          |         |                                               |         |
-| `group`         | string                                                       | string                         |          |         | Omitted when the rule is not part of a group. |         |
-| `missingFields` | [][RuleRejectionMissingField](#rule-rejection-missing-field) | `[]*RuleRejectionMissingField` |          |         |                                               |         |
-| `ruleUID`       | string                                                       | string                         |          |         | Omitted for a new rule.                       |         |
-| `title`         | string                                                       | string                         |          |         |                                               |         |
-
-{{% /responsive-table %}}
-
-### <span id="rule-rejection-missing-field"></span> RuleRejectionMissingField
-
-A field the rule lacks, with the policies that require it.
-
-**Properties**
-
-{{% responsive-table %}}
-
-| Name       | Type                                            | Go type                  | Required | Default | Description | Example |
-| ---------- | ----------------------------------------------- | ------------------------ | :------: | ------- | ----------- | ------- |
-| `field`    | string                                          | string                   |          |         |             |         |
-| `policies` | [][RuleRejectionPolicy](#rule-rejection-policy) | `[]*RuleRejectionPolicy` |          |         |             |         |
-
-{{% /responsive-table %}}
-
-### <span id="rule-rejection-policy"></span> RuleRejectionPolicy
-
-A policy identified by name and UID.
-
-**Properties**
-
-{{% responsive-table %}}
-
-| Name   | Type   | Go type | Required | Default | Description | Example |
-| ------ | ------ | ------- | :------: | ------- | ----------- | ------- |
-| `name` | string | string  |          |         |             |         |
-| `uid`  | string | string  |          |         |             |         |
+| Name  | Type   | Go type | Required | Default | Description | Example         |
+| ----- | ------ | ------- | :------: | ------- | ----------- | --------------- |
+| `msg` | string | string  |          |         |             | `error message` |
 
 {{% /responsive-table %}}
 
