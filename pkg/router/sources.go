@@ -260,7 +260,9 @@ func (p *PolledSource) poll(ctx context.Context, dirty chan<- struct{}) {
 		}
 		return
 	}
-	p.cooldown.OnSuccess(now)
+	// The steady interval also counts from when the fetch returns: a fetch
+	// slower than the interval would otherwise poll again at once.
+	p.cooldown.OnSuccess(time.Now())
 	// Store before recording the success: a load that sees the poll must see
 	// its backends.
 	p.snapshot.Store(&polledSnapshot{backends: backends})
