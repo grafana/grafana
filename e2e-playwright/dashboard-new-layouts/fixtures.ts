@@ -52,6 +52,16 @@ function buildGetByGrafanaSelector(
  * ```
  */
 export const test = base.extend<PageObjectFixtures>({
+  gotoDashboardPage: async ({ gotoDashboardPage, sidebar }, use) => {
+    await use(async (args) => {
+      const dashboardPage = await gotoDashboardPage(args);
+      if (!args.uid) {
+        // These tests author dashboards manually, including when Assistant owns the empty state.
+        await sidebar.toolbar.clickButton('Add');
+      }
+      return dashboardPage;
+    });
+  },
   createNewDashboardPage: async ({ context, request, selectors, components, grafanaVersion }, use, testInfo) => {
     const pages: Page[] = [];
     await use((url) =>

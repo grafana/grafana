@@ -118,7 +118,7 @@ test.describe(
       // New dashboard
       const dashboardPage = await gotoDashboardPage({});
 
-      // Press the empty-state Create new panel button
+      await dashboardPage.getByGrafanaSelector(selectors.pages.Dashboard.Sidebar.addButton).click();
       await dashboardPage.getByGrafanaSelector(selectors.components.Sidebar.newPanelButton).click();
       const panelContent = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.content);
       await panelContent.hover();

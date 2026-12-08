@@ -101,11 +101,11 @@ async function prepareTestDashboard(
   const dashboardPage = await gotoDashboardPage({});
   await undockMegaMenu(dashboardPage, selectors);
 
-  // New dashboards default to auto grid (grafana.dashboardAutoGridDefault is GA and on by
-  // default), but these tests exercise custom grid resize, so pin the layout via the
-  // empty-state layout picker.
-  await page.getByRole('button', { name: 'Custom grid' }).click();
+  // The Assistant landing page has no layout picker, so choose the layout through dashboard options.
+  await sidebar.toolbar.clickButton('Options');
+  await sidebar.dashboardOptions.gridLayoutOptions.switchLayout('Custom');
 
+  await sidebar.toolbar.clickButton('Add');
   await sidebar.addOptions.addPanel();
   await sidebar.closePane();
 }
