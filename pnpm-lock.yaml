@@ -2494,7 +2494,7 @@ importers:
         version: 4.25.14(@babel/runtime@8.0.0)(@codemirror/autocomplete@6.20.4)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.8)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.44.2)(codemirror@6.0.2)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react-colorful:
         specifier: ^5.6.1
-        version: 5.8.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 5.9.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react-custom-scrollbars-2:
         specifier: ^4.5.0
         version: 4.5.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -13010,8 +13010,8 @@ packages:
       react: '>=16.8.0'
       react-dom: '>=16.8.0'
 
-  react-colorful@5.8.2:
-    resolution: {integrity: sha512-gZ35jg1OQ71cwpHK74WoIFU4poCy9EjjjYqUGP1C04hn9gH7CD4cd2fGgLT2G/m8oAoxG2bJXjTVP+bBUzonKQ==}
+  react-colorful@5.9.0:
+    resolution: {integrity: sha512-EAAw6DWt6ZbF+s2xZThTOce1KFvr6tKHoQ7UA1WmJmlfISWYPtOnwqteYRYxY1p8gEb11ieM40/mqArDSk8SPQ==}
     peerDependencies:
       react: '>=16.8.0'
       react-dom: '>=16.8.0'
@@ -27579,7 +27579,7 @@ snapshots:
       - '@codemirror/lint'
       - '@codemirror/search'
 
-  react-colorful@5.8.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
+  react-colorful@5.9.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
     dependencies:
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
