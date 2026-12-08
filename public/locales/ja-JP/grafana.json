@@ -952,6 +952,9 @@
       },
       "delivered-to": "配信先：",
       "delivery-duration": "最後の配信にかかった時間 <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "コンタクトポイントがまだありません"
       },
@@ -4706,6 +4709,13 @@
       "palette-classic-stacked": "クラシックパレット（積み上げ）",
       "viridis-hue": "Viridis色相"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "水平棒グラフ",
       "hz-stacked": "水平棒グラフ - 積み上げ",
@@ -4772,6 +4782,13 @@
       "gradient-vertical_desc": "垂直、グラデーション塗りつぶし、未塗りつぶしのトラックなし",
       "retro-lcd": "レトロLCD",
       "retro-lcd_desc": "水平、LCDスタイル、緑・黄・赤のスケール"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "バーゲージ",
@@ -10158,6 +10175,10 @@
       "standard": "標準",
       "standard_desc": "円弧ゲージ、しきい値の色、スパークライン付き"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "ゲージ",
       "circular": "円形ゲージ"
@@ -10970,10 +10991,13 @@
         "label": "線形のしきい値",
         "warning": {
           "nan": "線形のしきい値は数値である必要があります",
-          "zero": "線形のしきい値をゼロにすることはできません"
+          "positive": ""
         }
       },
       "log-base": "ログベース"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15733,6 +15757,7 @@
       "webhook-last-event": "最新イベント：",
       "webhook-url": "Webhookを表示"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "このリソースをバージョン管理に保存する保管先を選択してそこから同期するか、空のままにしてGrafanaに保持します。リソースの作成後は変更できません。",
       "label": "リポジトリ",
@@ -17266,11 +17291,17 @@
         "label-none": "なし"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "カラーモード"
     },
     "name-graph-mode": "グラフモード",
+    "name-layout": "",
     "name-show-percent-change": "変化率を表示",
+    "name-size": "",
     "name-text-alignment": "テキストの配置",
     "name-text-mode": "テキストモード",
     "name-wide-layout": "ワイドレイアウト",
@@ -17304,6 +17335,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "統計",
@@ -17565,6 +17601,13 @@
     "placeholder-frozen-columns": "なし",
     "placeholder-max-height": "",
     "placeholder-page-size": "自動",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",

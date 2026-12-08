@@ -1348,6 +1348,9 @@ func (s *searchServer) embedVectorSearchQuery(ctx context.Context, namespace, qu
 			return nil, status.FromContextError(ctx.Err()).Err()
 		}
 		s.log.Error("vector search: embed query", "err", err)
+		if retryErr := retryableEmbedError(err, "embed query"); retryErr != nil {
+			return nil, retryErr
+		}
 		return nil, status.Error(codes.Internal, "embed query")
 	}
 	if len(out.Embeddings) != 1 || len(out.Embeddings[0].Dense) == 0 {

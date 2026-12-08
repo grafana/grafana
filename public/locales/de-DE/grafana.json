@@ -957,6 +957,9 @@
       },
       "delivered-to": "Geliefert an",
       "delivery-duration": "Die letzte Zustellung dauerte <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Sie haben noch keine Kontaktpunkte"
       },
@@ -4751,6 +4754,13 @@
       "palette-classic-stacked": "Klassische Palette, gestapelt",
       "viridis-hue": "Viridis-Farbton"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Horizontales Balkendiagramm",
       "hz-stacked": "Horizontales Balkendiagramm – gestapelt",
@@ -4817,6 +4827,13 @@
       "gradient-vertical_desc": "Vertikal, Farbverlaufsfüllung, kein ungefüllter Balken",
       "retro-lcd": "Retro-LCD",
       "retro-lcd_desc": "Horizontal, LCD-Stil, Grün-Gelb-Rot-Skala"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Balkenanzeige",
@@ -10240,6 +10257,10 @@
       "standard": "Standard",
       "standard_desc": "Bogenanzeige, Schwellenwert-Farbe, mit Sparkline"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Anzeige",
       "circular": "Runde Anzeige"
@@ -11064,10 +11085,13 @@
         "label": "Linearer Schwellenwert",
         "warning": {
           "nan": "Der lineare Schwellenwert muss eine Zahl sein",
-          "zero": "Der lineare Schwellenwert darf nicht Null sein"
+          "positive": ""
         }
       },
       "log-base": "Logarithmische Basis"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15879,6 +15903,7 @@
       "webhook-last-event": "Letztes Ereignis:",
       "webhook-url": "Webhook anzeigen"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Wählen Sie ein Repository aus, um diese Ressource in der Versionskontrolle zu speichern und von dort zu synchronisieren, oder lassen Sie es leer, um sie in Grafana zu belassen. Dies kann nach Erstellung der Ressource nicht mehr geändert werden.",
       "label": "Repository",
@@ -17423,11 +17448,17 @@
         "label-none": "Keine"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Farbmodus"
     },
     "name-graph-mode": "Diagrammmodus",
+    "name-layout": "",
     "name-show-percent-change": "Prozentuale Veränderung anzeigen",
+    "name-size": "",
     "name-text-alignment": "Textausrichtung",
     "name-text-mode": "Textmodus",
     "name-wide-layout": "Breites Layout",
@@ -17461,6 +17492,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat.",
@@ -17723,6 +17759,13 @@
     "placeholder-frozen-columns": "keine",
     "placeholder-max-height": "",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",

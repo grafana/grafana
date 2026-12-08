@@ -24,6 +24,9 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
   snapshots always go to the stacks; otherwise users' writes go to the stacks, and reads and every
   request from a non-user identity (access policies, service accounts) stay on its backend. That
   group is still one backend, and its discovery and OpenAPI still come from the backend that owns it.
+  The other split is per version, in middleware mode: a remote services backend serves only its
+  own versions, so the embedded API server keeps the versions it doesn't serve
+  (`remote_versions.go`, see "Serving and discovery").
   Cloud app settings use the same plugin backend and settings/subresource handlers as ST.
   The namespace identifies the tenant; storage and credential dependencies are supplied by the
   cloud loader.
@@ -84,11 +87,12 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
 - **A plugin backend serves only plugin groups, except from trusted sources.** `newPluginBackend`
   accepts only a `*.ext.grafana.app` group, so no local plugin, dev target or plugin deployment can
   claim a core group. `buildPluginBackend(..., trusted=true)` serves any group, and only three callers
-  pass it: the operator-configured `core_url` source (`sourceCore`), the in-process core apps built
-  from Grafana's own installers (`router.registerCoreAPIs`), and the custom APIs source
-  (`custom_apis.go`). That source builds `custom.grafana.app` from Grafana's own app, and each runtime
-  group from stored definitions under a name `manifests.Build` derives, which always ends in
-  `.x.grafana.app`, so no definition can claim another group. Never make another source trusted
+  pass it: the operator-configured `core_url` and `[router.core.<name>]` sources (whose targets set
+  `pluginManifestsTarget.trusted` when built from config, never from their name), the
+  in-process core apps built from Grafana's own installers (`router.registerCoreAPIs`), and the custom
+  APIs source (`custom_apis.go`). That source builds `custom.grafana.app` from Grafana's own app, and
+  each runtime group from stored definitions under a name `manifests.Build` derives, which always ends
+  in `.x.grafana.app`, so no definition can claim another group. Never make another source trusted
   without the same operator or first-party control. The local plugin
   loader also serves each app plugin's settings API under its plugin ID
   (`newPluginSettingsBackend`): the single `app` resource, always named `instance`. A plugin ID
@@ -211,6 +215,7 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
 | Circuit breaker, status recorder | `breaker.go`, `plugin_breaker.go` |
 | dskit service, middleware entry point | `service.go` |
 | The embedded API server's groups (middleware mode) | `embedded.go` |
+| A remote service's group with the embedded server's other versions | `remote_versions.go` |
 | Poll pacing | `cooldown.go` |
 | Watch handling, upgrade rejection, verb classification | `watch.go` |
 | Outbound header policy, proxy failure labels, request outcomes | `outbound.go`, `proxy_errors.go`, `request_outcome.go` |
@@ -220,7 +225,7 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
 | Cloud loader: settings, source priority | `cloud_router.go`, `cloud_settings.go` |
 | Aggregate targets (`router.aggregate.<name>`) | `aggregate_*.go` |
 | Dev targets (`router.dev.<name>`), served by the local plugin loader | `dev_targets.go` |
-| Managed plugins (`plugins_url`), core APIs (`core_url`) and bridge (`bridge_url`) | `plugin_manifests.go`, `plugin_manifests_ac.go` |
+| Managed plugins (`plugins_url`), core APIs (`core_url`, `[router.core.<name>]`) and bridge (`bridge_url`) | `plugin_manifests.go`, `plugin_manifests_ac.go` |
 | Local plugin loader, `PluginBackend` and plugin roles | `plugin.go`, `plugin_roles.go` |
 | Single-tenant (ST) fallback: serving (`st_fallback.go`), stack resolution (`st_stacks.go`), its discovery poll and backends (`st_poll.go`), its per-stack discovery cache, and the `dashboard.grafana.app` split | `st_*.go` |
 | Storage and loopback clients for plugin backends | `storage.go`, `restconfig.go` |
@@ -261,14 +266,17 @@ earlier ones:
    order wins when multiple targets discover the same group.
 3. **Bridge**, from `bridge_url`. Same format and backends as managed plugins, filtered by
    `bridge_group_patterns`.
-4. **Core APIs**, from `core_url` (for example playlists). Same format and backends as managed
+4. **Core API sections**, from each `[router.core.<name>]` section, for further core apps servers.
+   Same format and backends as `core_url`. The first section in INI section order wins when
+   multiple sections serve the same group.
+5. **Core APIs**, from `core_url` (for example playlists). Same format and backends as managed
    plugins, without `plugins_group_patterns` filtering.
-5. **Managed plugins**, from `plugins_url`. These are `PluginBackend`s reached over gRPC, wrapped to
+6. **Managed plugins**, from `plugins_url`. These are `PluginBackend`s reached over gRPC, wrapped to
    authenticate `X-Access-Token`.
 
 Entries from `plugins_url` must have an app plugin ID (with a hyphen and no dots), as local plugins
 must, since the tokens the router sends them name that ID as their audience. Entries from
-`core_url` and `bridge_url` may have no ID; their tokens name their API group instead.
+`core_url`, the `[router.core.<name>]` sections and `bridge_url` may have no ID; their tokens name their API group instead.
 
 Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
 `plugins:<pluginId>:<hash>`, `core:<pluginId>:<hash>`, `dev:<pluginId>:<hash>`, `p:<hash>` or
@@ -298,7 +306,15 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
   over with `Service.SetUpstream` once it has started. So `/apis` and `/openapi/v3` are built from the
   snapshot like any other groups, with no per-request call to the server. A routed group replaces all
   of the embedded server's versions of that group (`embeddedLoader` drops the embedded one), and its
-  requests never reach the server. Embedded groups bypass the group breaker: the server runs in this
+  requests never reach the server. The exception is a group mounted from the remote services file,
+  which replaces the kube-aggregator: an APIService overrode one group-version, so the remote
+  serves only the versions it lists, and the embedded server keeps the rest (`remote_versions.go`).
+  `overlayLoader` marks those backends, and `embeddedLoader` joins each with the embedded group
+  when the server has versions the remote doesn't list. The group lists the remote's versions, then
+  the server's others, and the remote's preferred version stays preferred. Each request goes to its
+  version's backend (`requestRouter`), so a failing remote never blocks the server's versions. The
+  router answers `/apis/<group>` itself, since neither backend lists every version. Once the remote
+  lists a version, it takes that version over. Embedded groups bypass the group breaker: the server runs in this
   process, so failing fast would protect nothing.
 - **Standalone with the ST fallback:** root discovery merges the router's groups with the
   fallback's. The fallback answers it from the requester's own stack, so `/apis` and
@@ -388,8 +404,9 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     discovery reports.
   - The version segment is the `AppManifest` kind version the documents use (`v1alpha2`). A new
     manifest format gets a new tree; don't change the shape of an existing one.
-  - `Operator` and `ExtraPermissions` are dropped: they describe how the app's backend is deployed
-    and authorized, not the API.
+  - `Operator` is dropped: its webhook URLs are addresses inside the app's deployment. Keep
+    `ExtraPermissions`: whoever deploys the app's backend reads the access it needs from them, and
+    plugin manifests are already public in the plugin bundle.
   - `discovery` is reserved. A target that is itself a router lists it, so `discoverGroupResources`
     drops it for the aggregate and single-tenant sources, quietly and without counting a skip.
     Plugin groups need a dot, so plugin sources can't report it. `reconcile` skips, with a warning,
@@ -411,7 +428,7 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
   - A write past the limit never fails: `ReverseProxy` panics when a write fails, and discovery
     fetches run on their own goroutines.
   - Polled responses go through `decodeLimitedJSON`: aggregate and ST discovery (16 MiB),
-    `plugins_url` and `core_url` (`maxPluginManifestsBytes`, 32 MiB) and grafana.com stack lookups
+    `plugins_url`, `core_url` and the `[router.core.<name>]` URLs (`maxPluginManifestsBytes`, 32 MiB) and grafana.com stack lookups
     (`maxStackResponseBytes`, 1 MiB). A response over its limit fails the poll.
 - **Metrics:** the router specs' `2026-09-26-router-metrics.md` lists every metric, its labels and
   example dashboard queries; keep it in sync with `metrics.go`.
@@ -482,7 +499,7 @@ supplies the routes, in both standalone and middleware mode. Like `[cloud_router
 | Key | Meaning |
 | --- | --- |
 | `internal_groups` | Exact group names, separated by commas or spaces, that only access policies see. Unset hides nothing. `discovery` fails startup. Likely to come from app manifests later. |
-| `custom_apis_enabled` | Serve the runtime groups `<name>.<namespace>.x.grafana.app` that `CustomAPI` and `CustomKind` objects declare (`custom_apis.go`). Default `false`. Middleware mode only, for now: they are read from Grafana's own storage. The same switch serves `custom.grafana.app` itself, the definitions, from the router: the embedded API server doesn't register it. Unified storage doesn't check these groups, so the router does: the definitions by RBAC (`definitionsAuthorizedHandler`, with the manifest's `custom:reader` and `custom:writer` roles declared as fixed roles), and the runtime groups by basic role (`authorizeCustomAPI`: viewers read, editors write). |
+| `custom_apis_enabled` | Serve the runtime groups `<name>.<namespace>.x.grafana.app` that `CustomAPI` and `CustomKind` objects declare (`custom_apis.go`). Default `false`. Served by the standalone router, over its unified storage client, and by Grafana in middleware mode. A Grafana that doesn't serve them still declares the definitions' roles, since the standalone router checks them through the AuthZ service. The same switch serves `custom.grafana.app` itself, the definitions, from the router: the embedded API server doesn't register it. Unified storage has no roles for the runtime groups, so the router checks access itself: the definitions by RBAC (`definitionsAuthorizedHandler`, with the manifest's `custom:reader` and `custom:writer` roles declared as fixed roles), and the runtime groups by basic role (`authorizeCustomAPI`: viewers read, editors write). Token-authenticated runtime requests must also pass the incoming token's delegated permission check for the RBAC action before the API servers call storage as the router's service identity, in the caller's namespace only, with the caller recorded as the acting user (`customAPIStore`). A `CustomAPI` with `spec.plugin` is owned by that plugin: only the plugin's own access policy writes it, its kinds and its `CustomRoutes`, the plugin's access policy may call every verb on the API's objects and routes (`authorizeCustomAPI` and `pluginroute.Options.OwnedBy`; other access policies are refused on runtime groups), and the router sends its kinds' admission hooks and its routes to the plugin through `PluginDependencies.CustomAPIDelegates`, which only Grafana sets so far (see `apps/custom/specs/2026-12-04-plugin-delegation.md`). |
 | `custom_apis_ttl` | How long a namespace's runtime groups are cached before they are read again. Positive duration, default `30s`. |
 
 ## Settings (`[cloud_router]`)
@@ -551,6 +568,27 @@ value existed. That name check goes once its deployment sets `discovery_auth = b
 
 Every URL must be absolute; a trailing slash is tolerated.
 
+## Settings (`[router.core.<name>]`)
+
+Each `[router.core.<name>]` section adds a core apps server beside `core_url`, such as one that
+serves the alerting apps. It is a source of its own, named `core:<name>`: that is its metrics label
+and the prefix of its backend keys, so `<name>` must be a DNS label. Like `core_url`, it is trusted
+to serve core groups and needs no CAP token. `core_url` outranks every section, and sections rank in
+INI section order. Environment overrides need the section in the INI configuration, as for
+aggregate targets.
+
+| Key | Meaning |
+| --- | --- |
+| `url` | Full URL of the server's plugin manifests endpoint, in the same format as `core_url`. Unset skips the section. |
+| `poll_interval` | Positive polling duration, default `30s`, as for `core_poll_interval`. |
+| `group_patterns` | Globs that narrow the groups the source serves, with the same semantics as an aggregate target's. Unset matches all. |
+| `ca_file`, `insecure` | TLS settings for polling an `https` `url`, as for `core_ca_file` and `core_insecure`. |
+
+```ini
+[router.core.alerting]
+url = http://alerting-core-apps.example.svc:3000/cloud-core-apps-server/apps
+```
+
 ## Settings (`[router.dev.<name>]`)
 
 Dev targets are configured in `[router.dev.<name>]` sections, for running an app's backend locally
@@ -567,7 +605,7 @@ served. Like managed plugins, dev targets get no legacy app-access check.
 
 ## Settings (`[router.backend_grpc]`)
 
-These keys configure the gRPC connections to backends from `plugins_url`, `core_url`, `bridge_url` and dev
+These keys configure the gRPC connections to backends from `plugins_url`, `core_url`, the `[router.core.<name>]` sections, `bridge_url` and dev
 targets, and are read only when one of them is set. Like `[cloud_router]`, they are read with
 `cfg.SectionWithEnvOverrides`, so environment overrides such as `GF_ROUTER_BACKEND_GRPC_RETRY_MAX`
 work without the section in the INI configuration.
@@ -580,7 +618,7 @@ work without the section in the INI configuration.
 | `connect_base_delay`, `connect_max_delay` | Backoff between connection attempts, growing from the base delay up to the max delay. Default `1s` and `10s`. |
 | `keepalive_time`, `keepalive_timeout` | Time without activity on a connection with active calls before the client pings, and how long it waits for a reply before closing the connection. Default `5m` and `10s`; a `keepalive_time` of `0` disables pings. Connections without active calls are never pinged. By default, gRPC servers allow one ping every 5 minutes during calls, and close connections that ping more often (`too_many_pings`), so a shorter `keepalive_time` needs a matching server enforcement policy. |
 | `max_recv_msg_size`, `max_send_msg_size` | Largest message the router accepts from and sends to a plugin, in bytes. Default 100 MiB each. The plugin server's own limits still apply. |
-| `tls_enabled` | Connect to every plugin backend over TLS. Default `false` (plaintext). Applies to `plugins_url`, `core_url` and `bridge_url` backends, since a manifest's `host` has no scheme to choose per plugin. |
+| `tls_enabled` | Connect to every plugin backend over TLS. Default `false` (plaintext). Applies to `plugins_url`, `core_url`, `[router.core.<name>]` and `bridge_url` backends, since a manifest's `host` has no scheme to choose per plugin. |
 | `tls_ca_file`, `tls_insecure` | Same semantics as an aggregate target's `ca_file` and `insecure`. Unset trusts the system CAs. |
 | `tls_server_name` | Name to verify the backend's certificate against, instead of the manifest's `host`. |
 

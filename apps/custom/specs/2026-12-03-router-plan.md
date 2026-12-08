@@ -4,8 +4,9 @@ Status: in progress in grafana/grafana#139564, 2026-12-03.
 
 - Built, in middleware mode: steps 1 (shared parse), 3 (router backend), 5 (discovery) and 6 (end
   to end), with RBAC by basic role in the router (see Authorization).
-- Not built yet: storage enforcement and roles for runtime groups (steps 2 and 4), and standalone
-  router support.
+- Built, in the standalone router (2026-12-04): the same backend, wired into the cloud loader (see
+  Standalone router).
+- Not built yet: storage enforcement and roles for runtime groups (steps 2 and 4).
 
 Packages: `pkg/router`, `apps/custom`, and later `pkg/storage/unified/resource` and
 `pkg/apimachinery/identity`
@@ -298,10 +299,38 @@ per runtime group and kind.
 ## Rollout
 
 The backend is off by default: `[router] custom_apis_enabled = false`. When off, runtime groups are
-a 404. The same switch serves `custom.grafana.app` itself, from the router. This implementation
-serves both only in middleware mode, where Grafana runs the router in-process with its local
-storage. Standalone support is deferred;
-its definition source and storage authorization must be designed together.
+a 404. The same switch serves `custom.grafana.app` itself, from the router. Grafana
+serves both in middleware mode, where it runs the router in-process with its local storage. The
+standalone router serves both when its own `[router] custom_apis_enabled` is set.
+
+### Standalone router
+
+The standalone router builds the same backend over its unified storage client and AuthZ client,
+next to its cloud sources. It serves the groups itself, ahead of the single-tenant fallback, and
+adds them to the root discovery it merges from the stack.
+
+- **Storage access.** Unified storage checks each group against the router's token. The token needs
+  `custom.grafana.app:*` and `*.*.x.grafana.app:*`, in both its permissions and its delegated
+  permissions. authlib must allow the `*.*.x.grafana.app` wildcard, which matches a two-segment
+  prefix, `<name>.<namespace>`. Grafana, unified storage and the token signer each need that authlib
+  version. The auth service and development signer must also use the two-label wildcard
+  matcher when intersecting token permissions; upgrading authlib alone does not update their
+  separate matching code.
+- **Definitions.** They are still authorized by RBAC, now through the AuthZ service, which reads the
+  stack's roles from Grafana's database. A Grafana with `custom_apis_enabled` therefore declares
+  `custom:reader` and `custom:writer` even when it doesn't serve the groups.
+- **Runtime groups.** They are still authorized by basic role. In the standalone router, the role
+  comes from the access token's `role` claim on the user actor. Without it, users are refused.
+  Token-authenticated requests also need the calling service's delegated permission for the
+  group, resource and action before storage switches to the router's identity. The usual RBAC
+  verb mapping applies: list/watch use get, patch uses update, and deletecollection uses delete.
+  Session-authenticated middleware requests still use the basic-role check without a token grant.
+  Cloud unified storage enforces RBAC on every group outside its exempt list, and no role grants
+  the runtime groups' actions. So their API servers call storage as the router's own service
+  identity, after the router's check (`customAPIStore`), and only in the caller's namespace. The
+  caller is still recorded as each object's creator, updater and deleter.
+- **Manifests.** The router serves `/apis/discovery` from its own manifests, which include the
+  runtime groups for callers in their namespace.
 
 The work is staged below. Steps 1, 3, 5, and 6 are implemented in this branch, except for the
 additional metrics and capacity benchmarks. Steps 2 and 4 require follow-up work and independently
@@ -357,8 +386,8 @@ compatible storage-service rollout.
    with slow requests and the generic apiserver metric cardinality. Set per-namespace definition and
    schema-size quotas, cache byte limits, and deployment defaults from those results. Consider a
    shared serving engine only if measurements justify its complexity.
-4. **Storage authorization and standalone serving.** Implement storage-side enforcement and fixed
-   roles before adding folder scoping, per-API roles, or standalone deployment. Respect independent
+4. **Storage authorization.** Implement storage-side enforcement and fixed roles before adding
+   folder scoping or per-API roles. Respect independent
    storage-service rollout compatibility; do not move enforcement between components in one release.
 5. **Search and observability.** Resolve runtime manifests for search fields, add bounded lookup/build
    metrics, and expose readiness without putting namespace-qualified groups into router metric labels.

@@ -967,6 +967,9 @@
       },
       "delivered-to": "Место доставки:",
       "delivery-duration": "Последняя доставка заняла <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "У вас еще нет точек контакта"
       },
@@ -4841,6 +4844,13 @@
       "palette-classic-stacked": "Классическая палитра, с накоплением",
       "viridis-hue": "Оттенок Viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Горизонтальная гистограмма",
       "hz-stacked": "Горизонтальная гистограмма: с накоплением",
@@ -4907,6 +4917,13 @@
       "gradient-vertical_desc": "Вертикальная ориентация, градиентная заливка, нет незаполненной области",
       "retro-lcd": "Ретро ЖК",
       "retro-lcd_desc": "Горизонтальная ориентация, стиль ЖК, шкала «зеленый–желтый–красный»"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Столбчатый индикатор",
@@ -10404,6 +10421,10 @@
       "standard": "Стандартный",
       "standard_desc": "Дуговой индикатор, цвет в зависимости от пороговых значений, со спарклайном"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Индикатор",
       "circular": "Круглый индикатор"
@@ -11252,10 +11273,13 @@
         "label": "Линейный порог",
         "warning": {
           "nan": "Линейный порог должен быть числом",
-          "zero": "Линейный порог не может быть равен нулю"
+          "positive": ""
         }
       },
       "log-base": "База журналов"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -16171,6 +16195,7 @@
       "webhook-last-event": "Последнее событие:",
       "webhook-url": "Просмотр веб-перехватчика"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Выберите репозиторий, в котором ресурс будет храниться с контролем версий, чтобы синхронизировать его оттуда, или оставьте поле пустым, чтобы сохранить его в Grafana. Это невозможно изменить после создания ресурса.",
       "label": "Репозиторий",
@@ -17737,11 +17762,17 @@
         "label-none": "Нет"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Цветовой режим"
     },
     "name-graph-mode": "Режим графа",
+    "name-layout": "",
     "name-show-percent-change": "Показать процентное изменение",
+    "name-size": "",
     "name-text-alignment": "Выравнивание текста",
     "name-text-mode": "Текстовый режим",
     "name-wide-layout": "Широкий макет",
@@ -17775,6 +17806,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Статистика",
@@ -18039,6 +18075,13 @@
     "placeholder-frozen-columns": "нет",
     "placeholder-max-height": "нет",
     "placeholder-page-size": "автоматически",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "Автоматически",
       "label-bottom": "Снизу",

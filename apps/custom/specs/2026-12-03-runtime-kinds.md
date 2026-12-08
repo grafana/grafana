@@ -77,7 +77,7 @@ cover every kind.
 
 ### `CustomKind` (namespaced)
 
-- `metadata.name`: must be `<resource>.<api>`, as with a CRD, so each resource is unique within its API.
+- `metadata.name`: must be `<api>.<resource>`, so each resource is unique within its API.
 - `spec.api`: the name of a `CustomAPI` in the same namespace.
 - `spec.kind`: must match `^[A-Z][a-zA-Z0-9]*$`, at most 31 characters.
 - `spec.resource`: the lowercase plural name in the API path, such as `widgets`. A DNS label of at most
@@ -97,8 +97,12 @@ There is no `spec.scope`: declared kinds are always namespaced.
 
 The POC's plugin owner needed a `_manifests` HTTP route, because the router can reach a plugin only
 through `CallRoute`. The router hosts this app, so it imports its manifest builder and reads
-the two kinds from unified storage. Namespace lookups use a request-driven TTL cache; watching definitions is a
+the definitions from unified storage. Namespace lookups use a request-driven TTL cache; watching definitions is a
 follow-up.
+
+A CustomAPI owned by a plugin (`spec.plugin`) can have admission hooks on its kinds, and CustomRoutes,
+which the router sends to that plugin. See
+[`2026-12-04-plugin-delegation.md`](2026-12-04-plugin-delegation.md).
 
 ## Manifest builder (`apps/custom/pkg/manifests`)
 
@@ -150,7 +154,7 @@ function with no I/O, so the router can feed it from an informer.
 
 - **Create and update:**
   - The formats and length limits above.
-  - The name is `<resource>.<api>`.
+  - The name is `<api>.<resource>`.
   - The named `CustomAPI` exists.
   - No other `CustomKind` in the API declares the same kind.
   - Names pass `manifests.ValidateKinds`. This rejects
