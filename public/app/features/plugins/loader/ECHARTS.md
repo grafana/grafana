@@ -37,10 +37,11 @@ Pie/Relations rollout remains blocked. Do not hide this with duplicate runtimes.
 
 ## Execution environments and remaining evidence
 
-SystemJS and the sandbox dependency map receive the same host factories. A direct
-factory identity check is not evidence that DOM/canvas objects work through the
-sandbox membrane, nor that singleton state crosses execution realms. Browser
-integration with sandbox enabled and disabled remains required.
+ECharts is available only to ordinary SystemJS plugins. The host deliberately
+excludes all ECharts specifiers from the sandbox dependency map: its global chart
+registry would otherwise let sandboxed code read and mutate another panel without
+access to that panel's DOM. Sandboxed consumers cannot use these host externals.
+Sandbox support requires a separate isolation design and owner approval.
 
 Before release, validate two independently built plugins in both load orders,
 concurrent and repeated loads, resize/update/dispose, Relations labels and callback
@@ -51,6 +52,33 @@ may include geo implementation code; no geo isolation guarantee is made here.
 
 Record minified, gzip, and Brotli sizes without source maps for each plugin, host
 startup, lazy chunks, cold single-panel pages, and mixed-panel pages. Report archive
-size separately. Measurements are pending; no transfer savings are claimed. The
+size separately. Host measurements are recorded below; controlled consumer/page comparisons remain pending. The
 previous dataviz app measurement is not a standalone baseline, and moving bytes to
 the host does not eliminate the first panel's cold download.
+
+## Host production audit
+
+Run `pnpm build:stats`, then `node scripts/echarts/audit.mjs`. The audit reads
+Rsdoctor module/chunk graphs and fails if ECharts/zrender implementation appears
+in initial chunks or spans multiple JavaScript assets. Compression is per asset;
+source maps are excluded.
+
+The production build with the dedicated ECharts cache group emits one lazy
+`echarts.js`: 1,182,191 bytes minified, 390,355 bytes gzip, and 313,914 bytes Brotli.
+No ECharts/zrender implementation appears in initial chunks. Before the cache
+group, implementation spanned 11 lazy assets totaling 1,195,739 bytes minified and
+400,930 bytes gzip, with some helper modules emitted in multiple chunks.
+
+These are local host-build measurements, not page transfer measurements or
+consumer savings. Consolidating the public entry points includes geo code in the
+lazy runtime; geo is not independently downloaded. Browser request checks,
+externalized plugin comparisons, and host startup before/after measurements remain
+pending.
+
+Galen's browser review of c880d698 confirmed ordinary loading, subpath/CDN serving,
+resize/disposal, and zero ECharts requests on a dashboard without consumers (48
+requests total). His esbuild comparisons measured 281 KiB gzip for core + charts +
+renderers and 157 KiB gzip for a pie bundle containing only its used parts. These
+use a different build setup from the host and are not a controlled before/after
+comparison. They demonstrate why a single panel can download more with broad host
+entry points; savings are workload-dependent and must not be promised.

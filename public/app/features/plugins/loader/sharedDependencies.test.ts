@@ -175,6 +175,17 @@ describe('shared ECharts', () => {
     expect(first.version).toBe('6.1.0');
     expect(factories['echarts/core']).toHaveBeenCalledTimes(1);
     expect(factories['echarts/charts']).not.toHaveBeenCalled();
+    const [charts, components, features, renderers] = await Promise.all(
+      paths.slice(1).map((path) => SystemJS.import(path))
+    );
+    expect(typeof charts.PieChart).toBe('function');
+    expect(typeof components.GridComponent).toBe('function');
+    expect(typeof features.LabelLayout).toBe('function');
+    expect(typeof renderers.CanvasRenderer).toBe('function');
+    for (const path of paths) {
+      expect(factories[path]).toHaveBeenCalledTimes(1);
+      expect(sandboxPluginDependencies.has(path)).toBe(false);
+    }
   });
 
   it('registers and renders a pie through shared subpaths and preserves another chart after disposal', async () => {
@@ -193,12 +204,7 @@ describe('shared ECharts', () => {
       first.setOption({ animation: false, series: [{ type: 'pie', data: [{ value: 3 }] }] });
       second.setOption({ animation: false, series: [{ type: 'pie', data: [{ value: 5 }] }] });
       expect(first.renderToSVGString()).toContain('<path');
-      const dependency = sandboxPluginDependencies.get('echarts/core');
-      if (typeof dependency !== 'function') {
-        throw new Error('Missing ECharts factory');
-      }
-      const bridge = await dependency();
-      expect(bridge.getInstanceById(first.id)).toBe(first);
+      expect(core.getInstanceById(first.id)).toBe(first);
       first.dispose();
       second.resize({ width: 400, height: 250 });
       second.setOption({ series: [{ data: [{ value: 7 }] }] });

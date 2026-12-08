@@ -24,7 +24,8 @@ define(['react', '@grafana/data', 'echarts/core', 'echarts/charts', 'echarts/ren
     return React.createElement('div', {
       ref: element,
       style: { width, height },
-      'data-testid': 'shared-echarts-chart',
+      role: 'img',
+      'aria-label': 'Shared ECharts pie',
     });
   }
 
