@@ -1671,6 +1671,7 @@ func (b *DashboardsAPIBuilder) PostProcessOpenAPI(oas *spec3.OpenAPI) (*spec3.Op
 		}
 	}
 
+	publishDashboardUnions(oas)
 	return oas, nil
 }
 

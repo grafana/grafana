@@ -1938,14 +1938,42 @@
       },
       "DashboardAutoGridLayoutKindOrGridLayoutKind": {
         "type": "object",
-        "properties": {
-          "AutoGridLayoutKind": {
-            "$ref": "#/components/schemas/DashboardAutoGridLayoutKind"
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardAutoGridLayoutKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["AutoGridLayout"]
+                  }
+                }
+              }
+            ]
           },
-          "GridLayoutKind": {
-            "$ref": "#/components/schemas/DashboardGridLayoutKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardGridLayoutKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["GridLayout"]
+                  }
+                }
+              }
+            ]
           }
-        }
+        ]
       },
       "DashboardAutoGridLayoutSpec": {
         "type": "object",
@@ -2130,28 +2158,98 @@
       },
       "DashboardConditionalRenderingVariableKindOrConditionalRenderingDataKindOrConditionalRenderingTimeRangeSizeKind": {
         "type": "object",
-        "properties": {
-          "ConditionalRenderingDataKind": {
-            "$ref": "#/components/schemas/DashboardConditionalRenderingDataKind"
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardConditionalRenderingDataKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["ConditionalRenderingData"]
+                  }
+                }
+              }
+            ]
           },
-          "ConditionalRenderingTimeRangeSizeKind": {
-            "$ref": "#/components/schemas/DashboardConditionalRenderingTimeRangeSizeKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardConditionalRenderingTimeRangeSizeKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["ConditionalRenderingTimeRangeSize"]
+                  }
+                }
+              }
+            ]
           },
-          "ConditionalRenderingVariableKind": {
-            "$ref": "#/components/schemas/DashboardConditionalRenderingVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardConditionalRenderingVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["ConditionalRenderingVariable"]
+                  }
+                }
+              }
+            ]
           }
-        }
+        ]
       },
       "DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind": {
         "type": "object",
-        "properties": {
-          "ConditionalRenderingTimeRangeSizeKind": {
-            "$ref": "#/components/schemas/DashboardConditionalRenderingTimeRangeSizeKind"
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardConditionalRenderingTimeRangeSizeKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["ConditionalRenderingTimeRangeSize"]
+                  }
+                }
+              }
+            ]
           },
-          "ConditionalRenderingVariableKind": {
-            "$ref": "#/components/schemas/DashboardConditionalRenderingVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardConditionalRenderingVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["ConditionalRenderingVariable"]
+                  }
+                }
+              }
+            ]
           }
-        }
+        ]
       },
       "DashboardConditionalRenderingVariableSpec": {
         "type": "object",
@@ -2904,37 +3002,149 @@
       },
       "DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind": {
         "type": "object",
-        "properties": {
-          "AutoGridLayoutKind": {
-            "$ref": "#/components/schemas/DashboardAutoGridLayoutKind"
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardAutoGridLayoutKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["AutoGridLayout"]
+                  }
+                }
+              }
+            ]
           },
-          "GridLayoutKind": {
-            "$ref": "#/components/schemas/DashboardGridLayoutKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardGridLayoutKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["GridLayout"]
+                  }
+                }
+              }
+            ]
           },
-          "RowsLayoutKind": {
-            "$ref": "#/components/schemas/DashboardRowsLayoutKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardRowsLayoutKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["RowsLayout"]
+                  }
+                }
+              }
+            ]
           },
-          "TabsLayoutKind": {
-            "$ref": "#/components/schemas/DashboardTabsLayoutKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardTabsLayoutKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["TabsLayout"]
+                  }
+                }
+              }
+            ]
           }
-        }
+        ]
       },
       "DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind": {
         "type": "object",
-        "properties": {
-          "AutoGridLayoutKind": {
-            "$ref": "#/components/schemas/DashboardAutoGridLayoutKind"
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardAutoGridLayoutKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["AutoGridLayout"]
+                  }
+                }
+              }
+            ]
           },
-          "GridLayoutKind": {
-            "$ref": "#/components/schemas/DashboardGridLayoutKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardGridLayoutKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["GridLayout"]
+                  }
+                }
+              }
+            ]
           },
-          "RowsLayoutKind": {
-            "$ref": "#/components/schemas/DashboardRowsLayoutKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardRowsLayoutKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["RowsLayout"]
+                  }
+                }
+              }
+            ]
           },
-          "TabsLayoutKind": {
-            "$ref": "#/components/schemas/DashboardTabsLayoutKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardTabsLayoutKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["TabsLayout"]
+                  }
+                }
+              }
+            ]
           }
-        }
+        ]
       },
       "DashboardGridLayoutSpec": {
         "type": "object",
@@ -3318,14 +3528,42 @@
       "DashboardPanelKindOrLibraryPanelKind": {
         "description": "Supported dashboard elements |* more element types in the future",
         "type": "object",
-        "properties": {
-          "LibraryPanelKind": {
-            "$ref": "#/components/schemas/DashboardLibraryPanelKind"
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardLibraryPanelKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["LibraryPanel"]
+                  }
+                }
+              }
+            ]
           },
-          "PanelKind": {
-            "$ref": "#/components/schemas/DashboardPanelKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardPanelKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["Panel"]
+                  }
+                }
+              }
+            ]
           }
-        }
+        ]
       },
       "DashboardPanelQueryKind": {
         "type": "object",
@@ -3614,35 +3852,161 @@
       },
       "DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind": {
         "type": "object",
-        "properties": {
-          "AdhocVariableKind": {
-            "$ref": "#/components/schemas/DashboardAdhocVariableKind"
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardAdhocVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["AdhocVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "ConstantVariableKind": {
-            "$ref": "#/components/schemas/DashboardConstantVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardConstantVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["ConstantVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "CustomVariableKind": {
-            "$ref": "#/components/schemas/DashboardCustomVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardCustomVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["CustomVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "DatasourceVariableKind": {
-            "$ref": "#/components/schemas/DashboardDatasourceVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardDatasourceVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["DatasourceVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "GroupByVariableKind": {
-            "$ref": "#/components/schemas/DashboardGroupByVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardGroupByVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["GroupByVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "IntervalVariableKind": {
-            "$ref": "#/components/schemas/DashboardIntervalVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardIntervalVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["IntervalVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "QueryVariableKind": {
-            "$ref": "#/components/schemas/DashboardQueryVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardQueryVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["QueryVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "SwitchVariableKind": {
-            "$ref": "#/components/schemas/DashboardSwitchVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardSwitchVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["SwitchVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "TextVariableKind": {
-            "$ref": "#/components/schemas/DashboardTextVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardTextVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["TextVariable"]
+                  }
+                }
+              }
+            ]
           }
-        }
+        ]
       },
       "DashboardQueryVariableSpec": {
         "description": "Query variable specification",
@@ -4057,18 +4421,17 @@
         }
       },
       "DashboardStringOrArrayOfString": {
-        "type": "object",
-        "properties": {
-          "ArrayOfString": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
             "type": "array",
             "items": {
               "type": "string"
             }
-          },
-          "String": {
-            "type": "string"
           }
-        }
+        ]
       },
       "DashboardStringOrFloat64": {
         "type": "object",
@@ -4853,35 +5216,161 @@
       },
       "VariableSpec": {
         "type": "object",
-        "properties": {
-          "AdhocVariableKind": {
-            "$ref": "#/components/schemas/DashboardAdhocVariableKind"
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardAdhocVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["AdhocVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "ConstantVariableKind": {
-            "$ref": "#/components/schemas/DashboardConstantVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardConstantVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["ConstantVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "CustomVariableKind": {
-            "$ref": "#/components/schemas/DashboardCustomVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardCustomVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["CustomVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "DatasourceVariableKind": {
-            "$ref": "#/components/schemas/DashboardDatasourceVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardDatasourceVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["DatasourceVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "GroupByVariableKind": {
-            "$ref": "#/components/schemas/DashboardGroupByVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardGroupByVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["GroupByVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "IntervalVariableKind": {
-            "$ref": "#/components/schemas/DashboardIntervalVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardIntervalVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["IntervalVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "QueryVariableKind": {
-            "$ref": "#/components/schemas/DashboardQueryVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardQueryVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["QueryVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "SwitchVariableKind": {
-            "$ref": "#/components/schemas/DashboardSwitchVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardSwitchVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["SwitchVariable"]
+                  }
+                }
+              }
+            ]
           },
-          "TextVariableKind": {
-            "$ref": "#/components/schemas/DashboardTextVariableKind"
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardTextVariableKind"
+              },
+              {
+                "type": "object",
+                "required": ["kind"],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": ["TextVariable"]
+                  }
+                }
+              }
+            ]
           }
-        }
+        ]
       },
       "Unstructured": {
         "type": "object",
