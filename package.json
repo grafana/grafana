@@ -108,6 +108,7 @@
     "@grafana/levitate": "0.18.1",
     "@grafana/plugin-e2e": "^3.12.0",
     "@grafana/test-utils": "workspace:*",
+    "@jest/test-sequencer": "29.7.0",
     "@manypkg/get-packages": "^3.0.0",
     "@nx/devkit": "24.1.0",
     "@playwright/test": "1.64.1",

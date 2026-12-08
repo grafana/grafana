@@ -26,6 +26,7 @@ jobs:
     runs-on: ubuntu-x64-small
     permissions:
       contents: read
+      pull-requests: read # list the PR's changed files
     outputs:
       # Include Docker build inputs as well as non-test frontend and backend changes.
       changed: ${{ steps.detect-changes.outputs.docker-build == 'true' ||
@@ -39,9 +40,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          persist-credentials: true # required to get more history in the changed-files action
-          fetch-depth: 0
-          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: .github/actions/change-detection
       - name: Detect changes
         id: detect-changes
         uses: ./.github/actions/change-detection

@@ -48,14 +48,14 @@ jobs:
     runs-on: ubuntu-arm64-small
     permissions:
       contents: read
+      pull-requests: read # list the PR's changed files
     outputs:
       changed: ${{ steps.detect-changes.outputs.backend }}
     steps:
       - uses: actions/checkout@v5
         with:
-          persist-credentials: true # required to get more history in the changed-files action
-          fetch-depth: 0
-          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: .github/actions/change-detection
       - name: Detect changes
         id: detect-changes
         uses: ./.github/actions/change-detection

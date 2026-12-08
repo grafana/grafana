@@ -1,0 +1,46 @@
+name: Wait for jobs
+description: >
+  Waits until the named jobs of the current workflow run have succeeded, so a job can start before
+  them and do its own set-up in the meantime instead of listing them in `needs`. Fails as soon as
+  one of them finishes without succeeding. A job that succeeded has uploaded its artifacts. The
+  calling job needs `actions: read`.
+
+inputs:
+  jobs:
+    description: Names of the jobs to wait for, one per line, as shown in the run (the job `name`).
+    required: true
+  poll-interval:
+    description: Seconds between checks.
+    required: false
+    default: '10'
+
+runs:
+  using: composite
+  steps:
+    - name: Wait for ${{ inputs.jobs }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        RUN_ID: ${{ github.run_id }}
+        JOBS: ${{ inputs.jobs }}
+        POLL_INTERVAL: ${{ inputs.poll-interval }}
+      run: |
+        set -euo pipefail
+        wanted="$(jq -R . <<< "$JOBS" | jq -sc 'map(select(length > 0))')"
+        count="$(jq length <<< "$wanted")"
+        while :; do
+          # filter=latest keeps the successful jobs of an earlier attempt when only failed jobs are re-run.
+          states="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs?filter=latest&per_page=100" --paginate \
+            --jq ".jobs[] | select(.name as \$n | ${wanted} | index(\$n)) | \"\(.name)=\(.status)/\(.conclusion)\"")"
+          if [ "$(grep -c '=completed/success$' <<< "$states" || true)" -eq "$count" ]; then
+            echo "All of them succeeded."
+            exit 0
+          fi
+          if grep -E '=completed/' <<< "$states" | grep -qv '/success$'; then
+            echo "::error::A job this one depends on did not succeed:"
+            echo "$states"
+            exit 1
+          fi
+          sleep "$POLL_INTERVAL"
+        done

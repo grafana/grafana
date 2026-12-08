@@ -31,7 +31,8 @@ outputs:
     value: ${{ steps.changed-files.outputs.frontend_packages_any_modified || 'true' }}
   e2e:
     description: Whether the e2e tests or self have changed in any way
-    value: ${{ steps.changed-files.outputs.e2e_any_modified == 'true' ||
+    # Like the other outputs, everything counts as changed when detection is skipped.
+    value: ${{ (steps.changed-files.outputs.e2e_any_modified || 'true') == 'true' ||
       steps.changed-files.outputs.backend_any_modified == 'true' ||
       steps.changed-files.outputs.frontend_any_modified == 'true' }}
   dev-tooling:
@@ -64,13 +65,16 @@ outputs:
 runs:
   using: composite
   steps:
-    # Assumption: We've done a checkout with the actions/checkout action.
-    # It must persist credentials to allow the changed-files action to get more history.
+    # Assumption: We've done a checkout with the actions/checkout action; a shallow, sparse
+    # checkout of this action is enough. The changed files come from the REST API, which needs
+    # `pull-requests: read`, so no git history has to be fetched. That API lists at most 3000
+    # files, so larger PRs skip detection and every output reports a change.
     - name: Detect changes
       id: changed-files
-      if: github.event_name == 'pull_request'
+      if: github.event_name == 'pull_request' && github.event.pull_request.changed_files < 3000
       uses: tj-actions/changed-files@22103cc46bda19c2b464ffe86db46df6922fd323 # v47.0.5
       with:
+        use_rest_api: 'true'
         files_yaml: |
           self:
             - '.github/actions/change-detection/**'

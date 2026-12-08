@@ -21,14 +21,14 @@ jobs:
     runs-on: ubuntu-arm64-small
     permissions:
       contents: read
+      pull-requests: read # list the PR's changed files
     outputs:
       run-e2e-tests: ${{ steps.detect-changes.outputs.e2e == 'true' || github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@v6
         with:
-          persist-credentials: true # required to get more history in the changed-files action
-          fetch-depth: 0
-          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: .github/actions/change-detection
       - name: Detect changes
         id: detect-changes
         uses: ./.github/actions/change-detection
@@ -149,8 +149,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
-        shardTotal: [8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shardTotal: [12]
 
     steps:
       - uses: actions/checkout@v6
@@ -169,30 +169,13 @@ jobs:
       - name: Build test plugins
         run: pnpm run e2e:plugin:build
 
-      # A job that succeeded has uploaded its artifact. A build that fails or is cancelled fails
-      # the shard straight away rather than leaving it waiting until the timeout.
+      # A build that fails or is cancelled fails the shard straight away.
       - name: Wait for the backend and frontend builds
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          while :; do
-            # filter=latest keeps the successful builds of an earlier attempt when only failed jobs are re-run.
-            states="$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs?filter=latest&per_page=100" \
-              --jq '.jobs[] | select(.name == "Build backend" or .name == "Build frontend") | "\(.name)=\(.status)/\(.conclusion)"')"
-            if [ "$(grep -c '=completed/success$' <<< "$states")" -eq 2 ]; then
-              echo "Both builds finished."
-              break
-            fi
-            if grep -E '=completed/' <<< "$states" | grep -qv '/success$'; then
-              echo "::error::A build job did not succeed:"
-              echo "$states"
-              exit 1
-            fi
-            sleep 10
-          done
+        uses: ./.github/actions/wait-for-jobs
+        with:
+          jobs: |
+            Build backend
+            Build frontend
 
       - name: Setup Grafana for E2E tests
         uses: ./.github/actions/setup-grafana-e2e
@@ -206,12 +189,12 @@ jobs:
           GRAFANA_URL: http://localhost:3001
           CI: true
           # Playwright hands each shard an equal number of tests, but the tests of the last shards
-          # are the slow dashboard ones, so the last shard finished about three minutes after the
-          # others. These weights (one per shard, colon separated) size the shards by test duration
-          # instead: the summed test durations are within 2% of each other, where they were
-          # 780s to 1300s. They need one weight per shard in shardTotal. Re-derive them from a
-          # Playwright report if the suite changes a lot.
-          PWTEST_SHARD_WEIGHTS: '101:84:74:87:97:100:79:59'
+          # are the slow dashboard ones, so with equal counts the last shard finished minutes after
+          # the others. These weights (one per shard, colon separated) size the shards by test
+          # duration instead: with a recent run's per-test durations, every shard's tests add up to
+          # 600-646s, where 8 equal-count shards were 780s to 1300s. They need one weight per shard
+          # in shardTotal. Re-derive them from a Playwright report if the suite changes a lot.
+          PWTEST_SHARD_WEIGHTS: '119:116:99:96:98:97:121:123:114:103:72:75'
 
       - name: Show failure instructions
         if: failure()

@@ -20,20 +20,31 @@ jobs:
     runs-on: ubuntu-x64-small
     permissions:
       contents: read
+      pull-requests: read # list the PR's changed files
     outputs:
       changed: ${{ steps.detect-changes.outputs.frontend }}
       devenv-changed: ${{ steps.detect-changes.outputs.devenv }}
+      durations-key: ${{ steps.durations.outputs.cache-matched-key }}
     steps:
       - uses: actions/checkout@v5
         with:
-          persist-credentials: true # required to get more history in the changed-files action
-          fetch-depth: 0
-          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: .github/actions/change-detection
       - name: Detect changes
         id: detect-changes
         uses: ./.github/actions/change-detection
         with:
           self: .github/workflows/pr-frontend-unit-tests.yml
+      # Looked up once for the whole run, so every shard balances with the same durations file:
+      # shards that read different files would skip or repeat tests.
+      - name: Find recorded test durations
+        id: durations
+        uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4 zizmor: ignore[cache-poisoning]
+        with:
+          path: jest-durations.json
+          key: jest-durations-${{ github.sha }}
+          restore-keys: jest-durations-
+          lookup-only: true
 
   generate-golden-files:
     permissions:
@@ -47,19 +58,12 @@ jobs:
     - uses: actions/checkout@v5
       with:
         persist-credentials: false
-    # The golden files only depend on the dashboard app, its apimachinery dependency and the Go
-    # dependency graph, so most pull requests (which never touch those) reuse the files generated
-    # for an earlier commit instead of waiting for Go to compile and run the generators.
+    # Unit test shards restore the same cache themselves and only wait for this job on a miss.
     - name: Restore golden files
       id: golden-files
-      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0 zizmor: ignore[cache-poisoning]
+      uses: ./.github/actions/dashboard-golden-files
       with:
-        path: |
-          apps/dashboard/pkg/migration/testdata/output/
-          apps/dashboard/pkg/migration/testdata/dev-dashboards-output/
-          apps/dashboard/pkg/migration/conversion/testdata/output/
-          apps/dashboard/pkg/migration/conversion/testdata/migrated_dashboards_output/
-        key: frontend-unit-tests-golden-files-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/dashboard/**', 'pkg/apimachinery/**', '**/go.mod', '**/go.sum', 'go.work', 'go.work.sum') }}
+        save: 'true'
     - name: Setup Go
       if: steps.golden-files.outputs.cache-hit != 'true'
       uses: ./.github/actions/setup-go
@@ -69,6 +73,8 @@ jobs:
       if: steps.golden-files.outputs.cache-hit != 'true'
       run: make generate-golden-files
       working-directory: apps/dashboard
+    # Always uploaded: a shard that missed the cache waits for this artifact, even if this job
+    # then found an entry another run saved in the meantime.
     - name: Upload golden files
       uses: actions/upload-artifact@v4
       with:
@@ -82,11 +88,13 @@ jobs:
 
   frontend-unit-tests:
     permissions:
+      actions: read # wait for the golden files job on a cache miss
       contents: read
       id-token: write
+    # The shards do not wait for the golden files job: they restore its cache themselves, and only
+    # wait for its artifact when the cache has no entry for this commit yet.
     needs:
       - detect-changes
-      - generate-golden-files
     # Run this workflow only for PRs from forks; if it gets merged into `main` or `release-*`,
     # the `frontend-unit-tests-enterprise` workflow will run instead
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true && needs.detect-changes.outputs.changed == 'true'
@@ -101,29 +109,49 @@ jobs:
     - uses: actions/checkout@v5
       with:
         persist-credentials: false
-    - name: Download golden files
-      uses: actions/download-artifact@v8
-      with:
-        name: golden-files
-        path: apps/dashboard/pkg/migration
     - name: Setup Node.js
       uses: ./.github/actions/setup-node
     - name: Install frontend dependencies
       uses: ./.github/actions/install-frontend-deps
+    - name: Restore golden files
+      id: golden-files
+      uses: ./.github/actions/dashboard-golden-files
+    - name: Wait for golden files
+      if: steps.golden-files.outputs.cache-hit != 'true'
+      uses: ./.github/actions/wait-for-jobs
+      with:
+        jobs: Generate golden files
+    - name: Download golden files
+      if: steps.golden-files.outputs.cache-hit != 'true'
+      uses: actions/download-artifact@v8
+      with:
+        name: golden-files
+        path: apps/dashboard/pkg/migration
+    - name: Restore recorded test durations
+      if: needs.detect-changes.outputs.durations-key != ''
+      uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4 zizmor: ignore[cache-poisoning]
+      with:
+        path: jest-durations.json
+        key: ${{ needs.detect-changes.outputs.durations-key }}
+        # Every shard must balance with the same file, so a shard that cannot get it fails
+        # rather than falling back to Jest's own sharding and skipping or repeating tests.
+        fail-on-cache-miss: true
     - run: pnpm run test:ci
       env:
         # The runners have 8 vCPUs; measured on one shard, 4 workers took 186s, 6 took 151s and 8 took 148s.
         TEST_MAX_WORKERS: 6
         TEST_SHARD: ${{ matrix.shard }}
         TEST_SHARD_TOTAL: ${{ matrix.total }}
+        JEST_SHARD_DURATIONS: ${{ needs.detect-changes.outputs.durations-key != '' && 'jest-durations.json' || '' }}
 
   frontend-unit-tests-enterprise:
     permissions:
+      actions: read # wait for the golden files job on a cache miss
       contents: read
       id-token: write
+    # See frontend-unit-tests for why the golden files job is not in `needs`.
     needs:
       - detect-changes
-      - generate-golden-files
     # Run this workflow for non-PR events (like pushes to `main` or `release-*`) OR for internal PRs (PRs not from forks)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false && needs.detect-changes.outputs.changed == 'true'
     runs-on: ubuntu-x64-large
@@ -137,6 +165,10 @@ jobs:
     - uses: actions/checkout@v5
       with:
         persist-credentials: false
+    # Before Setup Enterprise, which edits go.mod files and so would change the cache key.
+    - name: Restore golden files
+      id: golden-files
+      uses: ./.github/actions/dashboard-golden-files
     - name: Get GitHub App token
       id: get-github-app-token
       uses: grafana/shared-workflows/actions/create-github-app-token@46f48da11e78ebdba7a8747ae456b11062fac83e # create-github-app-token/v0.3.1
@@ -146,21 +178,66 @@ jobs:
       uses: ./.github/actions/setup-enterprise
       with:
         token: ${{ steps.get-github-app-token.outputs.token }}
-    - name: Download golden files
-      uses: actions/download-artifact@v8
-      with:
-        name: golden-files
-        path: apps/dashboard/pkg/migration
     - name: Setup Node.js
       uses: ./.github/actions/setup-node
     - name: Install frontend dependencies
       uses: ./.github/actions/install-frontend-deps
-    - run: pnpm run test:ci
+    - name: Wait for golden files
+      if: steps.golden-files.outputs.cache-hit != 'true'
+      uses: ./.github/actions/wait-for-jobs
+      with:
+        jobs: Generate golden files
+    - name: Download golden files
+      if: steps.golden-files.outputs.cache-hit != 'true'
+      uses: actions/download-artifact@v8
+      with:
+        name: golden-files
+        path: apps/dashboard/pkg/migration
+    - name: Restore recorded test durations
+      if: needs.detect-changes.outputs.durations-key != ''
+      uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4 zizmor: ignore[cache-poisoning]
+      with:
+        path: jest-durations.json
+        key: ${{ needs.detect-changes.outputs.durations-key }}
+        # See frontend-unit-tests.
+        fail-on-cache-miss: true
+    - run: pnpm run test:ci --reporters=./public/test/jest-durations-reporter.js
       env:
         # The runners have 8 vCPUs; measured on one shard, 4 workers took 186s, 6 took 151s and 8 took 148s.
         TEST_MAX_WORKERS: 6
         TEST_SHARD: ${{ matrix.shard }}
         TEST_SHARD_TOTAL: ${{ matrix.total }}
+        JEST_SHARD_DURATIONS: ${{ needs.detect-changes.outputs.durations-key != '' && 'jest-durations.json' || '' }}
+        JEST_DURATIONS_OUTPUT: reports/jest-durations-${{ matrix.shard }}.json
+    # Pushes to main record how long each test file took, for later runs to balance their shards.
+    - name: Upload test durations
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/upload-artifact@v4
+      with:
+        name: jest-durations-${{ matrix.shard }}
+        path: reports/jest-durations-${{ matrix.shard }}.json
+        retention-days: 1
+
+  record-test-durations:
+    name: Record test durations
+    needs: frontend-unit-tests-enterprise
+    # Only a complete set: a missing shard would leave its files at the default estimate.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.frontend-unit-tests-enterprise.result == 'success'
+    runs-on: ubuntu-x64-small
+    permissions: {}
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: jest-durations-*
+        path: durations
+        merge-multiple: true
+    - name: Merge test durations
+      run: jq -s 'add' durations/*.json > jest-durations.json
+    - name: Save test durations
+      uses: actions/cache/save@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4
+      with:
+        path: jest-durations.json
+        key: jest-durations-${{ github.sha }}
 
   frontend-decoupled-plugin-tests:
     needs:

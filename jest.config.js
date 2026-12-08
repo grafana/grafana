@@ -98,6 +98,8 @@ module.exports = {
   setupFiles: ['jest-canvas-mock', './public/test/jest-setup.ts'],
   testTimeout: 30000,
   resolver: `<rootDir>/public/test/jest-resolver.js`,
+  // Balances CI shards by recorded test durations when JEST_SHARD_DURATIONS is set.
+  testSequencer: `<rootDir>/public/test/jest-sequencer.js`,
   setupFilesAfterEnv: ['./public/test/setupTests.ts'],
   globals: {
     __webpack_public_path__: '', // empty string

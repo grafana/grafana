@@ -1,0 +1,43 @@
+name: Dashboard golden files cache
+description: >
+  Restores the dashboard migration golden files that the frontend unit tests compare against. They
+  only depend on the dashboard app, its apimachinery dependency and the Go dependency graph, so
+  most pull requests reuse the files generated for an earlier commit. Needs a full checkout.
+
+inputs:
+  save:
+    description: Save the files at the end of the job when they were not restored. Only the job that generates them sets this.
+    required: false
+    default: 'false'
+
+outputs:
+  cache-hit:
+    description: Whether the golden files were restored.
+    value: ${{ steps.restore.outputs.cache-hit || steps.restore-save.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Restore golden files
+      id: restore
+      if: inputs.save != 'true'
+      uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7 # v5.0.4 zizmor: ignore[cache-poisoning]
+      with:
+        path: |
+          apps/dashboard/pkg/migration/testdata/output/
+          apps/dashboard/pkg/migration/testdata/dev-dashboards-output/
+          apps/dashboard/pkg/migration/conversion/testdata/output/
+          apps/dashboard/pkg/migration/conversion/testdata/migrated_dashboards_output/
+        key: frontend-unit-tests-golden-files-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/dashboard/**', 'pkg/apimachinery/**', '**/go.mod', '**/go.sum', 'go.work', 'go.work.sum') }}
+
+    - name: Restore and save golden files
+      id: restore-save
+      if: inputs.save == 'true'
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0 zizmor: ignore[cache-poisoning]
+      with:
+        path: |
+          apps/dashboard/pkg/migration/testdata/output/
+          apps/dashboard/pkg/migration/testdata/dev-dashboards-output/
+          apps/dashboard/pkg/migration/conversion/testdata/output/
+          apps/dashboard/pkg/migration/conversion/testdata/migrated_dashboards_output/
+        key: frontend-unit-tests-golden-files-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/dashboard/**', 'pkg/apimachinery/**', '**/go.mod', '**/go.sum', 'go.work', 'go.work.sum') }}

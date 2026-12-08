@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-x64-small
     permissions:
       contents: read
+      pull-requests: read # list the PR's changed files
     outputs:
       frontend-src: ${{ steps.detect-changes.outputs.frontend-src }}
       base_sha: ${{ steps.resolve-base.outputs.sha }}

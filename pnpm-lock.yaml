@@ -748,6 +748,9 @@ importers:
       '@grafana/test-utils':
         specifier: workspace:*
         version: link:packages/grafana-test-utils
+      '@jest/test-sequencer':
+        specifier: 29.7.0
+        version: 29.7.0
       '@manypkg/get-packages':
         specifier: ^3.0.0
         version: 3.1.0
