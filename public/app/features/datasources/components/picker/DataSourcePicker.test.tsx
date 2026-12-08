@@ -8,10 +8,11 @@ import {
   type GrafanaConfig,
   type PluginMetaInfo,
   PluginType,
+  type ScopedVars,
   locationUtil,
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { type useDataSourceInstanceList } from '@grafana/runtime';
+import { type useDataSourceInstanceList, type useDataSourceInstanceListItem } from '@grafana/runtime';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 import { ModalRoot, ModalsProvider } from '@grafana/ui';
 
@@ -82,12 +83,19 @@ jest.mock('@grafana/runtime', () => ({
   getTemplateSrv: () => {
     return {
       getVariables: () => [{ id: 'foo', type: 'datasource' }],
+      replace: (target: string | undefined, scopedVars?: ScopedVars) =>
+        target?.replace(/\$\{(\w+)\}/g, (match, name) => String(scopedVars?.[name]?.value ?? match)) ?? '',
     };
   },
   // Lets a test make the data source list fail to load. The real hook still runs, to keep the hook order.
   useDataSourceInstanceList: (...args: Parameters<typeof useDataSourceInstanceList>) => {
     const result = jest.requireActual('@grafana/runtime').useDataSourceInstanceList(...args);
     return mockListError ? { isLoading: false, error: mockListError, items: [] } : result;
+  },
+  // Lets a test hold the current data source lookup in a loading or failed state
+  useDataSourceInstanceListItem: (...args: Parameters<typeof useDataSourceInstanceListItem>) => {
+    const result = jest.requireActual('@grafana/runtime').useDataSourceInstanceListItem(...args);
+    return mockCurrentLookup ?? result;
   },
 }));
 
@@ -116,11 +124,13 @@ function toListItem({ uid, type, name, meta }: DataSourceInstanceSettings) {
 }
 
 let mockListError: Error | undefined;
+let mockCurrentLookup: ReturnType<typeof useDataSourceInstanceListItem> | undefined;
 let fallbacks: ReturnType<typeof watchDataSourceFallbacks>;
 beforeEach(() => {
   seedDataSources(mockDSList, { legacySrv: 'none' });
   fallbacks = watchDataSourceFallbacks();
   mockListError = undefined;
+  mockCurrentLookup = undefined;
 });
 
 afterEach(() => {
@@ -177,6 +187,43 @@ describe('DataSourcePicker', () => {
       );
       expect(await screen.findByAltText(`${mockDS2.meta.name} logo`)).toBeVisible();
       expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute('placeholder', '${ds}');
+    });
+
+    it('should show a data source whose name contains `$` as itself, not as a template variable', async () => {
+      const dollarDS = createDS('cost $ data', 5, false);
+      seedDataSources([...mockDSList, dollarDS], { legacySrv: 'none' });
+      const onChange = jest.fn();
+      await setupOpenDropdown(user, { onChange, current: dollarDS.name });
+
+      await waitFor(() =>
+        expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute(
+          'placeholder',
+          dollarDS.name
+        )
+      );
+      await user.click(await screen.findByText(dollarDS.name, { selector: 'span' }));
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('should not call onChange when the current DS is picked before its lookup resolves', async () => {
+      mockCurrentLookup = { isLoading: true };
+      const onChange = jest.fn();
+      await setupOpenDropdown(user, { onChange, current: mockDS2.uid });
+
+      await user.click(await screen.findByText(mockDS2.name, { selector: 'span' }));
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('should show the ref of the current DS when its lookup fails', async () => {
+      mockCurrentLookup = { isLoading: false, error: new Error('lookup failed') };
+      render(<DataSourcePicker onChange={jest.fn()} current={mockDS2.uid}></DataSourcePicker>);
+      await flushListLoad();
+
+      expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute(
+        'placeholder',
+        mockDS2.uid
+      );
+      expect(screen.queryByTestId('Spinner')).not.toBeInTheDocument();
     });
 
     it('should show a spinner and no placeholder text while the current DS resolves', async () => {

@@ -13,6 +13,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import {
   type FavoriteDatasources,
+  getTemplateSrv,
   reportInteraction,
   useDataSourceInstanceList,
   useDataSourceInstanceListItem,
@@ -36,7 +37,7 @@ import { useKeyNavigationListener } from 'app/features/search/hooks/useSearchKey
 import { DataSourceList } from './DataSourceList';
 import { DataSourceLogo, DataSourceLogoPlaceHolder } from './DataSourceLogo';
 import { DataSourceModal } from './DataSourceModal';
-import { type DataSourceListFilterProps, dataSourceLabel, getListFilters } from './utils';
+import { type DataSourceListFilterProps, dataSourceLabel, getListFilters, isDataSourceMatch } from './utils';
 
 export const INTERACTION_EVENT_NAME = 'dashboards_dspicker_clicked';
 export const INTERACTION_ITEM = {
@@ -72,16 +73,22 @@ export interface DataSourcePickerProps extends DataSourceListFilterProps {
   filter?: (ds: DataSourceInstanceListItem) => boolean;
 }
 
+function getNameOrUid(current: DataSourcePickerProps['current']): string | undefined {
+  return (typeof current === 'string' ? current : current?.uid) ?? undefined;
+}
+
 /**
  * The legacy `getInstanceSettings` returns a template variable ref with the variable as its uid and name. Keep that,
  * so the picker shows `${ds}` and not the data source it resolves to, and matches the variable entry in the list.
+ * Only a ref that interpolation changes is a variable: a data source name can also contain `$`.
  */
 function withTemplatedIdentity(
   current: DataSourcePickerProps['current'],
-  item: DataSourceInstanceListItem | undefined
+  item: DataSourceInstanceListItem | undefined,
+  scopedVars: ScopedVars | undefined
 ): DataSourceInstanceListItem | undefined {
-  const nameOrUid = typeof current === 'string' ? current : current?.uid;
-  if (!item || !nameOrUid?.includes('$') || item.uid === nameOrUid) {
+  const nameOrUid = getNameOrUid(current);
+  if (!item || !nameOrUid?.includes('$') || getTemplateSrv().replace(nameOrUid, scopedVars) === nameOrUid) {
     return item;
   }
   return { ...item, uid: nameOrUid, name: nameOrUid };
@@ -131,15 +138,24 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
   const [markerElement, setMarkerElement] = useState<HTMLInputElement | null>();
   // Used to move the focus to the footer when tabbing from the input
   const [footerRef, setFooterRef] = useState<HTMLElement | null>();
-  const { item: resolvedItem, isLoading: isCurrentItemLoading } = useDataSourceInstanceListItem(
-    current,
-    props.scopedVars
+  const {
+    item: resolvedItem,
+    isLoading: isCurrentItemLoading,
+    error: currentItemError,
+  } = useDataSourceInstanceListItem(current, props.scopedVars);
+  const currentItem = useMemo(
+    () => withTemplatedIdentity(current, resolvedItem, props.scopedVars),
+    [current, resolvedItem, props.scopedVars]
   );
-  const currentItem = useMemo(() => withTemplatedIdentity(current, resolvedItem), [current, resolvedItem]);
   const showsNoValue = !current && noDefault;
   const currentValue = showsNoValue ? undefined : currentItem;
-  // The hook keeps the previous item while it re-fetches, so only the first lookup has nothing to show
-  const isCurrentLoading = !showsNoValue && isCurrentItemLoading && !currentItem;
+  // The hook keeps the previous item while it re-fetches, so only the first lookup or a failed one has nothing to show
+  const isCurrentUnresolved = !showsNoValue && !currentItem && (isCurrentItemLoading || Boolean(currentItemError));
+  const isCurrentLoading = isCurrentUnresolved && isCurrentItemLoading;
+  // Until the lookup resolves, the list and the reselect check use the ref, so picking it again does not call onChange
+  const listCurrent = currentValue ?? (isCurrentUnresolved ? current : undefined);
+  // A failed lookup still shows which data source the ref points to
+  const unresolvedLabel = currentItemError && !currentItem ? getNameOrUid(current) : undefined;
   const prefixIcon =
     filterTerm && isOpen ? <DataSourceLogoPlaceHolder /> : <DataSourceLogo dataSource={currentValue} />;
 
@@ -386,7 +402,9 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
           prefix={currentValue ? prefixIcon : undefined}
           suffix={suffix}
           invalid={invalid}
-          placeholder={hideTextValue || isCurrentLoading ? '' : dataSourceLabel(currentValue) || placeholder}
+          placeholder={
+            hideTextValue || isCurrentLoading ? '' : dataSourceLabel(currentValue) || unresolvedLabel || placeholder
+          }
           onFocus={() => {
             setInputHasFocus(true);
           }}
@@ -415,12 +433,12 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
               style={floatingStyles}
               ref={setFloating}
               footerRef={setFooterRef}
-              current={currentValue}
+              current={listCurrent}
               filterTerm={filterTerm}
               keyboardEvents={keyboardEvents}
               showFocusRing={showFocusRing}
               onChange={(ds: DataSourceInstanceListItem) => {
-                if (ds.uid !== currentValue?.uid) {
+                if (!isDataSourceMatch(ds, listCurrent)) {
                   closeHandedOff();
                   // Reported before onChange so the journey still ends if onChange throws or navigates
                   reportInteraction(INTERACTION_EVENT_NAME, {
