@@ -1,0 +1,31 @@
+# VizTooltipRow
+
+## When to use
+
+Use `VizTooltipRow` for a series label and formatted value inside a visualization tooltip.
+
+## Never use for
+
+Do not use tooltip rows as the only accessible representation of chart data. Provide an accessible table or equivalent data view.
+
+## Do's and don'ts
+
+Set `isPinned` when the tooltip remains open for interaction. Copy confirmation toasts attach to the mounted label or value element; their targets update when those elements mount or unmount.
+
+Pass `copyText` when the clipboard representation should differ from the rendered value.
+
+## Usage
+
+```tsx
+import { VizTooltipRow } from '@grafana/ui';
+
+<VizTooltipRow label="Requests" value="12 req/s" />;
+```
+
+## Accessibility
+
+Copy confirmation appears next to the copied label or value. Callers must provide the surrounding tooltip's accessible context and keyboard interactions.
+
+## Props
+
+`label` and `value` provide the row content. `color` and `colorIndicator` identify the series. `isPinned` enables interaction, and `copyText` controls the copied value.

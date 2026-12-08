@@ -1,0 +1,37 @@
+# FieldNamePicker
+
+## When to use
+
+Use `FieldNamePicker` in option editors that select a field from the supplied data frames.
+
+## Never use for
+
+Use a general selection component when choices are unrelated to data-frame field names.
+
+## Do's and don'ts
+
+Pass `undefined` for an empty selection. Configure `item.settings.isClearable` when users may remove a selection. The change callback receives `undefined` when the selection is cleared.
+
+Use `item.settings.filter` to restrict eligible fields and `baseNameMode` to control how field names are presented.
+
+## Usage
+
+```tsx
+import { FieldNamePicker } from '@grafana/ui/internal';
+
+<FieldNamePicker
+  id="value-field"
+  value={fieldName}
+  onChange={setFieldName}
+  context={{ data: frames }}
+  item={{ id: 'value-field', name: 'Value field', settings: { isClearable: true } }}
+/>;
+```
+
+## Accessibility
+
+Provide a label associated with `id`. The picker delegates selection and keyboard interaction to `Combobox`.
+
+## Props
+
+`value` is the selected field name or `undefined`. `context.data` supplies frames. `item.settings` controls filtering, naming, placeholder text, width, and clearing. `onChange` receives the selected name or `undefined`.

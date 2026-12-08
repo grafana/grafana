@@ -10,7 +10,7 @@ import {
   getDisplayProcessor,
   type TimeRange,
 } from '@grafana/data';
-import { getTheme } from '@grafana/ui';
+import { getTheme, UPlotConfigBuilder } from '@grafana/ui';
 
 import { getXAxisConfig, preparePlotConfigBuilder, UPLOT_DEFAULT_AXIS_GAP } from './utils';
 
@@ -707,4 +707,15 @@ describe('show values', () => {
   it('draws no values for a series hidden through the legend', () => {
     expect(drawValues([true, false])).toEqual(['1', '2', '3', '2']);
   });
+});
+
+it('formats numeric axis values when the field has no display processor', () => {
+  const addAxis = jest.spyOn(UPlotConfigBuilder.prototype, 'addAxis');
+  try {
+    buildBuilder(makeTimeFrame());
+    const axis = addAxis.mock.calls.find(([axis]) => axis.scaleKey !== 'x')?.[0];
+    expect(axis?.formatValue?.(12.34, 1)).toBe('12.3');
+  } finally {
+    addAxis.mockRestore();
+  }
 });
