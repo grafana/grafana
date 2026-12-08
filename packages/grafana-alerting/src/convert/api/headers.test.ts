@@ -17,7 +17,7 @@ describe('getConvertRulesHeaders', () => {
         extraLabels: { team: 'alerting', env: 'prod' },
         versionMessage: 'Imported from Mimir',
         disableProvenance: true,
-        skipRuleValidation: true,
+        skipRuleQualityPolicy: true,
       })
     ).toEqual({
       'X-Grafana-Alerting-Datasource-UID': 'mimir',
@@ -29,7 +29,7 @@ describe('getConvertRulesHeaders', () => {
       'X-Grafana-Alerting-Extra-Labels': 'team=alerting,env=prod',
       'X-Grafana-Alerting-Version-Message': 'Imported from Mimir',
       'X-Disable-Provenance': 'true',
-      'X-Grafana-Skip-Rule-Validation': 'true',
+      'X-Grafana-Skip-Rule-Quality-Policy': 'true',
     });
   });
 

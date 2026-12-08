@@ -336,7 +336,7 @@ describe('rules import wiring', () => {
     expect(headers.get('X-Grafana-Alerting-Notification-Settings')).toBe(JSON.stringify({ policy: 'team-a' }));
     // The imported rules stay editable in the UI.
     expect(headers.has('X-Disable-Provenance')).toBe(true);
-    expect(headers.get('X-Grafana-Skip-Rule-Validation')).toBe('true');
+    expect(headers.get('X-Grafana-Skip-Rule-Quality-Policy')).toBe('true');
     expect(headers.get('X-Grafana-Alerting-Import-Source')).toBe('wizard');
   });
 
