@@ -1,5 +1,5 @@
 import { type KindInfo } from '@grafana/runtime/unstable';
-import { CORE_KINDS, getAppKinds } from 'app/core/kinds/coreKinds';
+import { appKindKey, CORE_KINDS, getAppKinds } from 'app/core/kinds/coreKinds';
 
 /**
  * A kind whose starred objects Grafana shows. The Stars resource stores names per API group and kind; this says how
@@ -42,14 +42,14 @@ function readAppKinds() {
   }
   registered = kinds;
   appKinds = kinds.flatMap(({ group, kind, resource, getLabel, icon, getRoute }) =>
-    getRoute ? [{ group, kind, resource, getLabel, icon, getRoute, searchKind: `${group}/${kind}` }] : []
+    getRoute ? [{ group, kind, resource, getLabel, icon, getRoute, searchKind: appKindKey({ group, kind }) }] : []
   );
   allKinds = [...STARRED_INDEX_KINDS, ...appKinds];
 }
 
 /**
- * The app kinds whose stars Grafana shows: those their plugins added to the kind registry with a page, in the
- * order they were added. A kind without a page has nowhere to link its objects to.
+ * The app kinds whose stars Grafana shows: those in the kind registry with a page, in the order they were added.
+ * A kind without a page has nowhere to link its objects to.
  */
 export function getStarredAppKinds(): readonly StarredAppKind[] {
   readAppKinds();

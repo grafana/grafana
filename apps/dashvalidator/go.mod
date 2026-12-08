@@ -4,8 +4,8 @@ go 1.27.4
 
 require (
 	github.com/grafana/authlib/types v0.0.0-20261123164828-55facb65d32c
-	github.com/grafana/grafana-app-sdk v0.63.7
-	github.com/grafana/grafana-app-sdk/logging v0.63.7
+	github.com/grafana/grafana-app-sdk v0.64.2
+	github.com/grafana/grafana-app-sdk/logging v0.64.2
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0
 	github.com/prometheus/prometheus v0.313.0
 	github.com/stretchr/testify v1.12.1
@@ -109,8 +109,8 @@ require (
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	k8s.io/api v0.37.3 // indirect
-	k8s.io/apiextensions-apiserver v0.37.2 // indirect
-	k8s.io/apiserver v0.37.2 // indirect
+	k8s.io/apiextensions-apiserver v0.37.3 // indirect
+	k8s.io/apiserver v0.37.3 // indirect
 	k8s.io/client-go v0.37.3 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab // indirect

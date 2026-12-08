@@ -957,6 +957,9 @@
       },
       "delivered-to": "Levereras till",
       "delivery-duration": "Senaste leveransen tog <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Du har inga kontaktpunkter ännu"
       },
@@ -985,10 +988,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "Sök efter namn eller typ",
       "placeholder-search": "Sök"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "Kontaktpunkter",
-      "label-notification-templates": "Aviseringsmallar"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "lägg till kontaktpunkt",
@@ -1497,6 +1496,68 @@
         "view-instances": ""
       },
       "interval": "Utvärderas varje {{interval}}",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_one": "",
+        "alert-count_other": "",
+        "converted_one": "",
+        "converted_other": "",
+        "folder-group-count_one": "",
+        "folder-group-count_other": "",
+        "recording-count_one": "",
+        "recording-count_other": "",
+        "some-plugin-managed_one": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_one": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "Register",
         "to": "till"
@@ -2500,6 +2561,7 @@
       "alert-rules": "Varningsregler",
       "alerts": "Larm",
       "contact-points": "Kontaktpunkter",
+      "legacy-groups": "",
       "notification-policies": "Aviseringspolicyer",
       "recently-deleted": "Nyligen raderat",
       "recording-rules": "",
@@ -2623,10 +2685,6 @@
       "title-error-loading-alertmanager-config": "Fel vid laddning av konfigurationen för Alertmanager",
       "title-notification-policies-have-changed": "Aviseringspolicyer har ändrats"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Aviseringspolicyer",
-      "label-time-intervals": "Tidsintervall"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "Visa aviseringspolicyträd"
     },
@@ -2672,10 +2730,6 @@
       },
       "text-loading-notification-templates": "Laddar aviseringsmallar",
       "title-failed-to-fetch-notification-templates": "Det gick inte att hämta aviseringsmallar"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "Ny aviseringsmall",
-      "create-notification-templates-customize-notifications": "Skapa aviseringsmallar för att anpassa dina aviseringar."
     },
     "notifications-list": {
       "error-fetching": "Fel vid hämtning av aviseringar",
@@ -3026,20 +3080,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -4431,6 +4476,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "Hoppa till huvudinnehåll",
     "st-loading": {
       "background-tooltip": "Förbereder {{itemName}}",
@@ -4698,6 +4754,13 @@
       "palette-classic-stacked": "Klassisk staplad palett",
       "viridis-hue": "Viridis-färgton"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Horisontellt stapeldiagram",
       "hz-stacked": "Horisontellt stapeldiagram – staplat",
@@ -4764,6 +4827,13 @@
       "gradient-vertical_desc": "Vertikalt, tonad fyllning, inget ofyllt spår",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horisontellt, LCD-stil, grön-gul-röd skala"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Stapelmätare",
@@ -5056,6 +5126,15 @@
       "failed-count_other": "{{count}} instrumentpanel misslyckades",
       "success-count_one": "{{count}} instrumentpanel återställdes framgångsrikt",
       "success-count_other": "{{count}} instrumentpanel återställdes framgångsrikt"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_one": "",
+      "select-all_other": "",
+      "selected-count_one": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Delad med mig",
     "starred-folders": "Stjärnmärkta mappar",
@@ -10178,6 +10257,10 @@
       "standard": "Standard",
       "standard_desc": "Bågmätare, tröskelfärg, med minidiagram"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Mätare",
       "circular": "Cirkulär mätare"
@@ -11002,10 +11085,13 @@
         "label": "Linjär tröskel",
         "warning": {
           "nan": "Linjär tröskel måste vara ett tal",
-          "zero": "Linjär tröskel kan inte vara noll"
+          "positive": ""
         }
       },
       "log-base": "Loggbas"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -13749,12 +13835,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -15541,9 +15621,16 @@
     },
     "migrate": {
       "all-resources": "Alla resurser",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana skapar den här grenen och öppnar en pull-begäran åt dig. Redigera namnet om du vill använda en annan gren.",
       "branch-label": "Målgren",
       "branch-must-differ": "Välj en annan gren än den konfigurerade grenen ({{branch}})",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "Avbryt",
       "drawer-description": "Samtliga resurser som ännu inte hanteras av Git kommer att migreras till den valda lagringsplatsen. Detta är en engångsåtgärd.",
       "drawer-title": "Migrera till GitOps",
@@ -15571,6 +15658,7 @@
       "migrate-button-selected": "Migrera valda",
       "migrate-everything": "Migrera allt",
       "n-of-m-managed": "{{managed}} av {{total}} hanterade",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} visas inte nedan, så den här listan är ofullständig. Om du väljer allt här migreras endast de resurser som listas. Använd Migrera allt för att inkludera alla resurser som inte hanteras eller uppdatera om du vill ladda den fullständiga listan.",
       "partial-error-title": "Vissa resurstyper kunde inte laddas",
       "repo-description": "Lagringsplatsen som dina resurser kommer att migreras till.",
@@ -15591,7 +15679,7 @@
       "resources-to-migrate-empty": "Inga mappar eller resurser matchar den aktuella sökningen.",
       "resources-to-migrate-heading": "Resurser att migrera",
       "resources-to-migrate-search": "Sök mappar och resurser",
-      "resources-to-migrate-subtitle": "Välj hela mappar eller enskilda resurser i dem. Om du väljer en mapp väljs även allt i dess undermappar.",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "Behåll de migrerade resurserna på den här instansen medan pull-begäran är öppen, så att de förblir aktiva tills grenen slås ihop. Dessa resurser måste tas bort manuellt innan pull-begäran slås ihop, annars uppstår det fel vid synkningen på grund av att resurserna krockar.",
       "retain-resources-label": "Behåll befintliga resurser under granskningen",
       "retain-resources-warning-body": "Du måste själv ta bort de migrerade resurserna innan du slår ihop din pull-begäran. Om de finns kvar när grenen slås ihop kommer de att krocka med de inkommande hanterade resurserna och kan inte synkroniseras.",
@@ -15601,6 +15689,8 @@
       "workflow-label": "Hur ska ändringar tillämpas?",
       "workflow-write-description": "Skriv de migrerade resurserna direkt till lagringsplatsens konfigurerade gren.",
       "workflow-write-title": "Lämna in till den konfigurerade grenen",
+      "counts-error-more_one": "",
+      "counts-error-more_other": "",
       "drawer-description-selective_one": "{{count}} vald resurs (och mappen som innehåller den) kommer att migreras till den valda lagringsplatsen. Detta är en engångsåtgärd.",
       "drawer-description-selective_other": "{{count}} valda resurser (och mapparna som innehåller dem) kommer att migreras till den valda lagringsplatsen. Detta är en engångsåtgärd.",
       "resources-folder-summary_one": "{{count}} resurs",
@@ -15610,7 +15700,15 @@
       "resources-to-migrate-migrate-all_one": "Migrera alla ({{count}})",
       "resources-to-migrate-migrate-all_other": "Migrera alla ({{count}})",
       "resources-to-migrate-migrate-selected_one": "Migrera valda ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "Migrera valda ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "Migrera valda ({{count}})",
+      "unsupported-alert-rules_one": "",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_one": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_one": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_one": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "Det gick inte att verifiera om den här mappen har en metadatafil. Försök igen senare.",
@@ -15805,6 +15903,7 @@
       "webhook-last-event": "Senaste händelsen:",
       "webhook-url": "Visa webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Välj en lagringsplats för resursen i versionshanteringen och synkronisera den därifrån, eller lämna fältet tomt om du vill behålla den i Grafana. Detta kan inte ändras efter att resursen har skapats.",
       "label": "Lagringsplats",
@@ -15882,6 +15981,7 @@
       "status-filter-warning": "Varningar",
       "status-pending": "Väntande",
       "status-synced": "Synkroniserad",
+      "type-file": "",
       "view": "Visa"
     },
     "resource-view": {
@@ -16784,6 +16884,7 @@
     },
     "actions": {
       "created-by-me": "Skapad av mig",
+      "drafts-only": "",
       "include-panels": "Inkludera paneler",
       "remove-datasource-filter": "Datakälla: {{datasource}}",
       "sort-placeholder": "Sortera",
@@ -17347,11 +17448,17 @@
         "label-none": "Inget"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Färgläge"
     },
     "name-graph-mode": "Diagramläge",
+    "name-layout": "",
     "name-show-percent-change": "Visa procentuell förändring",
+    "name-size": "",
     "name-text-alignment": "Text justering",
     "name-text-mode": "Textläge",
     "name-wide-layout": "Bred layout",
@@ -17385,6 +17492,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat",
@@ -17647,6 +17759,13 @@
     "placeholder-frozen-columns": "inget",
     "placeholder-max-height": "",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",
