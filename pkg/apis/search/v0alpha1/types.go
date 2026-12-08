@@ -80,9 +80,24 @@ type FilterPredicate struct {
 	// Operator is "In", "NotIn" or "All" in v1. "In" matches any of the values,
 	// "NotIn" excludes all of them, and "All" requires the field to hold every
 	// value, which only a field holding a list of values can do.
-	Operator string   `json:"operator"`
-	Values   []string `json:"values"`
+	Operator FilterOperator `json:"operator"`
+	Values   []string       `json:"values"`
 }
+
+// FilterOperator is how a FilterPredicate compares a field with its values.
+//
+// +enum
+type FilterOperator string
+
+const (
+	// FilterOperatorIn keeps the resources whose field matches any of the values.
+	FilterOperatorIn FilterOperator = "In"
+	// FilterOperatorNotIn keeps the resources whose field matches none of them.
+	FilterOperatorNotIn FilterOperator = "NotIn"
+	// FilterOperatorAll requires the resources whose field holds every one of
+	// the values, which only a field holding a list of values can do.
+	FilterOperatorAll FilterOperator = "All"
+)
 
 // RangePredicate compares a numeric field against one or two bounds. At least
 // one bound is required, gt cannot be combined with gte, and lt cannot be
@@ -173,6 +188,21 @@ type SearchQuery struct {
 	Continue string `json:"continue,omitempty"`
 }
 
+// GlobalSearchQuery is the request body for POST
+// .../namespaces/{namespace}/global/search: a SearchQuery, and what only the
+// search across resource types offers.
+//
+// +k8s:deepcopy-gen=true
+// +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
+type GlobalSearchQuery struct {
+	SearchQuery `json:",inline"`
+
+	// Access names verbs to check for each returned item against the caller:
+	// update, delete and set_permissions. Each item then says, in its access,
+	// whether the caller may do them. Only the returned page is checked.
+	Access []string `json:"access,omitempty"`
+}
+
 // TrashQuery is the request body for POST .../{resource}/trash. It is a
 // deliberately smaller subset of SearchQuery: trash documents index only the
 // standard fields, so there is no labelSelector and no faceting. Field
@@ -217,11 +247,30 @@ type GlobalSearchResults struct {
 	metav1.TypeMeta `json:",inline"`
 
 	Metadata GlobalResultsMetadata `json:"metadata"`
-	Items    []ResultItem          `json:"items"`
+	Items    []GlobalResultItem    `json:"items"`
 
 	// Facets holds term counts per requested facet field. Counts are computed
 	// over a bounded sample window, so they are best-effort/approximate.
 	Facets map[string][]FacetTerm `json:"facets,omitempty"`
+
+	// FolderPaths holds the path of each folder the items are in, keyed by the
+	// folder's name as items return it in the folder field. Only items that
+	// return the folder field are covered, and the root folder has no path.
+	// Paths are display data: they are left out when they cannot be found.
+	FolderPaths map[string][]FolderPathItem `json:"folderPaths,omitempty"`
+}
+
+// FolderPathItem is one folder of a folder path. Folder paths list ancestors
+// before descendants, ending with the containing folder. Like the folder API's
+// parents, the nearest unreadable folder or folder missing from the global
+// index appears first, by name only and marked detached. Its ancestors are
+// omitted.
+//
+// +k8s:deepcopy-gen=true
+type FolderPathItem struct {
+	Name     string `json:"name"`
+	Title    string `json:"title,omitempty"`
+	Detached bool   `json:"detached,omitempty"`
 }
 
 // GlobalResultsMetadata carries the pagination token, the total hit count, and
@@ -297,6 +346,20 @@ type ResultItem struct {
 	// Fields holds the JSON values for the requested (or default) fields.
 	// Array-typed fields are returned as JSON arrays. Absent fields are omitted.
 	Fields *common.Unstructured `json:"fields,omitempty"`
+}
+
+// GlobalResultItem is one global search hit.
+//
+// +k8s:deepcopy-gen=true
+type GlobalResultItem struct {
+	ResultItem `json:",inline"`
+
+	// Access says, for each verb the query's access names, whether the caller
+	// may do it to this item. A verb that could not be checked is left out, so
+	// a missing verb means unknown rather than no. It reflects permissions only:
+	// an item can still refuse an edit, for example when it is provisioned (see
+	// the manager fields).
+	Access map[string]bool `json:"access,omitempty"`
 }
 
 // ResourceRef is the full identity of a returned item. Namespace is implicit

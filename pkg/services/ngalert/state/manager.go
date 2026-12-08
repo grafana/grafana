@@ -29,6 +29,7 @@ type takeImageFn func(reason string) *ngModels.Image
 type AlertInstanceManager interface {
 	GetAll(ctx context.Context, orgID int64) []*State
 	GetStatesForRuleUID(ctx context.Context, orgID int64, alertRuleUID string) []*State
+	QueryStates(ctx context.Context, query ngModels.AlertInstanceQuery) []*State
 }
 
 type StatePersister interface {
@@ -562,6 +563,14 @@ func (st *Manager) GetAll(_ context.Context, orgID int64) []*State {
 
 func (st *Manager) GetStatesForRuleUID(_ context.Context, orgID int64, alertRuleUID string) []*State {
 	return st.cache.getStatesForRuleUID(orgID, alertRuleUID)
+}
+
+// QueryStates returns the cached states of the organization, limited to query.RuleUIDs when set.
+func (st *Manager) QueryStates(_ context.Context, query ngModels.AlertInstanceQuery) []*State {
+	if len(query.RuleUIDs) == 0 {
+		return st.cache.getAll(query.OrgID)
+	}
+	return st.cache.getStatesForRuleUIDs(query.OrgID, query.RuleUIDs)
 }
 
 func (st *Manager) GetStatusForRuleUID(ctx context.Context, orgID int64, alertRuleUID string) ngModels.RuleStatus {

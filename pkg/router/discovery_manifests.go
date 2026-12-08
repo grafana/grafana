@@ -39,7 +39,7 @@ import (
 // itself; "discovery" has no dot, so no plugin group can claim it.
 const (
 	discoveryGroup           = "discovery"
-	discoveryPrefix          = apisPrefix + "/" + discoveryGroup
+	discoveryPrefix          = APIsPrefix + "/" + discoveryGroup
 	manifestDiscoveryVersion = appmanifestv1alpha2.APIVersion
 	manifestDiscoveryPrefix  = discoveryPrefix + "/" + manifestDiscoveryVersion
 	discoveryAgentsMD        = manifestDiscoveryPrefix + "/AGENTS.md"
@@ -62,12 +62,20 @@ type manifestDocs struct {
 
 	// The index is rendered on its first request, since most route changes
 	// are never followed by one. sources holds each group's published
-	// manifest, by group.
-	backends  []Backend
-	sources   map[string]*app.ManifestData
-	indexOnce sync.Once
-	index     cachedDoc // markdown, for agents
-	indexHTML cachedDoc // the same index, for browsers
+	// manifest, by group. internal holds the groups only access policies
+	// see, so each view has an index of its own.
+	backends      []Backend
+	sources       map[string]*app.ManifestData
+	internal      map[string]struct{}
+	publicIndex   indexDocSet
+	internalIndex indexDocSet
+}
+
+// indexDocSet is one view's index, rendered on its first request.
+type indexDocSet struct {
+	once  sync.Once
+	index cachedDoc // markdown, for agents
+	page  cachedDoc // the same index, for browsers
 }
 
 var (
@@ -131,7 +139,7 @@ func newJSONDoc(value any) cachedDoc {
 
 func newCachedDoc(contentType string, body []byte) cachedDoc {
 	sum := sha256.Sum256(body)
-	return cachedDoc{body: body, etag: quoteETag(hex.EncodeToString(sum[:])[:16]), contentType: contentType}
+	return cachedDoc{body: body, etag: QuoteETag(hex.EncodeToString(sum[:])[:16]), contentType: contentType}
 }
 
 // isDiscoveryPath reports whether path is in the /apis/discovery tree.
@@ -143,7 +151,17 @@ var manifestsResource = schema.GroupResource{Group: discoveryGroup, Resource: "m
 
 // serveManifestDiscovery serves the /apis/discovery tree from the published
 // docs. Errors are Kubernetes Status objects, as from any other group.
-func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.Request) {
+func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.Request, info *request.RequestInfo) {
+	v := r.viewFor(req.Context(), info)
+	path := strings.TrimSuffix(req.URL.Path, "/")
+	// A hidden group's manifest gets the same 404 as a group without one; only
+	// the route label tells them apart. The first route set is the one kept.
+	group, isManifest := strings.CutPrefix(path, manifestDiscoveryGroups)
+	isManifest = isManifest && group != "" && !strings.Contains(group, "/")
+	hidden := isManifest && !r.visible(req.Context(), v, group)
+	if hidden {
+		setRoute(req, routeHidden)
+	}
 	setRoute(req, routeDiscovery)
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -152,37 +170,41 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 	}
 	// The documents are static, so there is nothing to watch; a list body
 	// would be misread as a stream of events.
-	if info, ok := request.RequestInfoFrom(req.Context()); ok && info.Verb == "watch" {
+	if info.Verb == "watch" {
 		_ = errhttp.Write(req.Context(), apierrors.NewMethodNotSupported(manifestsResource, "watch"), w)
 		return
 	}
-	docs := r.manifestDocs.Load()
-	switch path := strings.TrimSuffix(req.URL.Path, "/"); path {
+	// Only the list and a manifest need the namespace's manifests merged with
+	// the published ones, which is not free when the namespace has custom APIs.
+	docs := func() *manifestDocs { return r.withCustomAPIManifests(req.Context(), v, r.manifestDocs.Load()) }
+	if r.visibilityScoped {
+		w.Header().Set("Cache-Control", "private")
+	}
+	switch path {
 	case discoveryPrefix:
 		serveCachedDoc(w, req, &discoveryGroupDoc)
 	case manifestDiscoveryPrefix:
 		serveCachedDoc(w, req, &discoveryResourcesDoc)
 	case manifestDiscoveryList:
-		serveManifestList(w, req, docs)
+		r.serveManifestList(w, req, docs(), v)
 	case manifestDiscoveryStatus:
 		r.serveRouterStatus(w, req)
 	case discoveryAgentsMD:
-		index, _ := docs.indexDocs()
+		index, _ := r.indexDocsFor(req.Context(), v)
 		serveCachedDoc(w, req, index)
 	case discoveryAgentsHTML:
 		// The page is static: nothing in it may run or load from elsewhere.
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		_, page := docs.indexDocs()
+		_, page := r.indexDocsFor(req.Context(), v)
 		serveCachedDoc(w, req, page)
 	default:
-		group, ok := strings.CutPrefix(path, manifestDiscoveryGroups)
-		if !ok || strings.Contains(group, "/") {
+		if !isManifest {
 			_ = errhttp.Write(req.Context(), apierrors.NewGenericServerResponse(http.StatusNotFound, req.Method, schema.GroupResource{}, "", "", 0, false), w)
 			return
 		}
-		doc, found := docs.manifests[group]
-		if !found {
+		doc, found := docs().manifests[group]
+		if !found || hidden {
 			_ = errhttp.Write(req.Context(), apierrors.NewNotFound(manifestsResource, group), w)
 			return
 		}
@@ -190,33 +212,37 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 	}
 }
 
-// serveManifestList writes the AppManifestList from the group documents,
-// filtered by labelSelector and fieldSelector as Kubernetes clients expect.
-// Without either, it serves the precomputed list.
-func serveManifestList(w http.ResponseWriter, req *http.Request, docs *manifestDocs) {
+// serveManifestList writes the AppManifestList from the group documents the
+// caller may see, filtered by labelSelector and fieldSelector as Kubernetes
+// clients expect. When every group is visible and neither selector is set, it
+// serves the precomputed list.
+func (r *GrafanaRouter) serveManifestList(w http.ResponseWriter, req *http.Request, docs *manifestDocs, v view) {
 	items, etag, length := docs.items, docs.listETag, docs.listLen
 	selector, err := parseManifestSelector(req.URL.Query())
 	if err != nil {
 		_ = errhttp.Write(req.Context(), apierrors.NewBadRequest(err.Error()), w)
 		return
 	}
-	if selector != nil {
+	if selector != nil || r.visibilityScoped {
 		items, length = nil, len(manifestListPrefix)+len(manifestListSuffix)
+		listHash := sha256.New()
+		_, _ = io.WriteString(listHash, docs.listETag)
 		for i, item := range docs.items {
-			if selector.matches(docs.names[i]) {
+			if (selector == nil || selector.matches(docs.names[i])) && r.visible(req.Context(), v, docs.names[i]) {
 				if len(items) > 0 {
 					length++ // the separating comma
 				}
 				items = append(items, item)
 				length += len(item.body)
+				_, _ = io.WriteString(listHash, "\x00"+docs.names[i])
 			}
 		}
-		etag = quoteETag(hashHex(docs.listETag + "\x00" + selector.String()))
+		etag = QuoteETag(hex.EncodeToString(listHash.Sum(nil))[:16])
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("ETag", etag)
-	if req.Header.Get("If-None-Match") == etag {
+	if ETagMatches(req, etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -300,6 +326,7 @@ func (r *GrafanaRouter) publishManifestDocs(ctx context.Context, backends []Back
 		return
 	}
 	docs, cache := buildManifestDocsFrom(ctx, sorted, r.builtinManifests, r.manifestCache)
+	docs.internal = r.internalGroups
 	r.manifestDocs.Store(docs)
 	r.manifestCache = cache
 	r.manifestFingerprint = fingerprint.String()
@@ -346,7 +373,7 @@ func buildManifestDocsFrom(ctx context.Context, sorted []Backend, builtin map[st
 		docs.listLen += len(doc.body)
 		_, _ = io.WriteString(listHash, doc.etag)
 	}
-	docs.listETag = quoteETag(hex.EncodeToString(listHash.Sum(nil))[:16])
+	docs.listETag = QuoteETag(hex.EncodeToString(listHash.Sum(nil))[:16])
 	return docs, next
 }
 
@@ -474,13 +501,13 @@ func backendManifest(b Backend) (*app.ManifestData, bool) {
 
 // appManifestJSON renders a manifest as an apps.grafana.app/v1alpha2
 // AppManifest named by its group, which is unique among the served manifests
-// while app names need not be. Operator and ExtraPermissions describe how the
-// app's own backend is deployed and authorized, not the API clients call, so
-// they are left out.
+// while app names need not be. Operator is left out: its webhook URLs are
+// addresses inside the app's deployment, not part of the API clients call.
+// ExtraPermissions are kept, so whoever deploys the app's backend can read the
+// access it needs from the same document clients read.
 func appManifestJSON(manifest *app.ManifestData) ([]byte, error) {
 	data := *manifest
 	data.Operator = nil
-	data.ExtraPermissions = nil
 	spec, err := appmanifestv1alpha2.SpecFromManifestData(data)
 	if err != nil {
 		return nil, err

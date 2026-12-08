@@ -4,12 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-	"os"
 	"time"
 
-	"github.com/grafana/dskit/services"
-	"github.com/grafana/grafana-app-sdk/logging"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -17,18 +13,32 @@ import (
 	"k8s.io/client-go/dynamic/dynamicinformer"
 	"k8s.io/client-go/tools/cache"
 
-	folderv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
-	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/nats"
-	"github.com/grafana/grafana/pkg/operators/internal/supervision"
-	"github.com/grafana/grafana/pkg/server"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
-	usinformer "github.com/grafana/grafana/pkg/storage/unified/informer"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
+	"github.com/grafana/grafana/pkg/services/folder/cleaner"
+	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
-// queueGroup is the NATS queue group this controller's subscription joins, so
-// each live notification reaches only one replica.
-const queueGroup = "folder-controller"
+// inProcessResyncPeriod is how often an in-process controller without NATS re-lists folders, since the
+// server serves no folder watch. It is how long a delete waits to be seen.
+const inProcessResyncPeriod = 10 * time.Second
+
+// inProcessResync is the re-list interval of an in-process controller. With NATS delivering changes
+// the re-list is only a backstop, so it must not scan every folder key on every replica every few seconds.
+func inProcessResync(subscriber nats.Subscriber) time.Duration {
+	if nats.Enabled(subscriber) {
+		return cascadedelete.ResyncPeriod
+	}
+	return inProcessResyncPeriod
+}
 
 var folderGVR = schema.GroupVersionResource{
 	Group:    "folder.grafana.app",
@@ -36,91 +46,222 @@ var folderGVR = schema.GroupVersionResource{
 	Resource: "folders",
 }
 
-// RunFolderController watches Folder objects and logs deletion events.
-// This is a bare skeleton: no workqueue, no retries, no finalizers.
+// dashboardGVR names the group whose server the cascade deletes dashboards on.
+var dashboardGVR = schema.GroupVersionResource{
+	Group:    "dashboard.grafana.app",
+	Version:  "v1",
+	Resource: "dashboards",
+}
+
+// Operator runs the folder cascade-delete controller: it watches Folder objects and, for each
+// terminating folder carrying the cascade finalizer, deletes its contents and releases it.
 //
 // The delta source is NATS-backed when [nats] is enabled — falling back to
 // re-list-only if the live subscription can't open, rather than blocking
 // readiness on it — otherwise a plain apiserver watch, matching the pattern
 // in pkg/registry/apis/provisioning/informer's delta sources.
-func RunFolderController(ctx context.Context, deps server.OperatorDependencies) (runErr error) {
-	logger := logging.NewSLogLogger(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-		Level: slog.LevelDebug,
-	})).With("logger", "folder-controller")
-	logger.Info("starting folder controller")
+var Operator = runner.Operator{
+	Name:        "folder-controller",
+	Description: "Delete the contents of folders being cascade-deleted",
+	Build:       func(rt *runner.Runtime) (*runner.Parts, error) { return build(rt, nil) },
+}
 
-	restClient, err := buildRESTClient(deps.Config)
+// InProcessDeps are the clients the Grafana server gives a controller it hosts.
+type InProcessDeps struct {
+	// Search finds a folder's children. The caller makes it authorize its calls.
+	Search resourcepb.ResourceIndexClient
+	// Keys lists the folders' keys, which the controller re-lists in place of a watch.
+	Keys keysapi.Lister
+	// LegacyDB is the server's own database, which holds the alert rules and library panels of the
+	// stack the server runs. The registered factory is not used in-process: it may need remote clients.
+	LegacyDB legacysql.LegacyDatabaseProvider
+}
+
+// openLegacyDB hands out the server's database, which the server owns and closes.
+func (d *InProcessDeps) openLegacyDB(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
+	if d.LegacyDB == nil {
+		return nil, func() {}, errors.New("an in-process folder controller requires a legacy database provider")
+	}
+	return d.LegacyDB, func() {}, nil
+}
+
+// NewInProcess returns the operator for a Grafana server that hosts it. The server owns deps.
+func NewInProcess(deps InProcessDeps) runner.Operator {
+	op := Operator
+	op.Build = func(rt *runner.Runtime) (*runner.Parts, error) { return build(rt, &deps) }
+	return op
+}
+
+// build wires the controller. in is nil for a standalone operator.
+func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
+	restClient, err := runner.RESTClient(rt.Clients, "folders_server_url", folderGVR.Group)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	dashboardClient, err := runner.RESTClient(rt.Clients, "dashboards_server_url", dashboardGVR.Group)
+	if err != nil {
+		return nil, err
 	}
 
-	handler := cache.ResourceEventHandlerFuncs{
-		DeleteFunc: func(obj any) {
-			accessor, err := utils.MetaAccessor(obj)
+	folders := dynamic.New(restClient)
+	var controllerOptions []cascadedelete.ControllerOption
+	// The in-process controller runs only with async cascade delete, which records every deletion, so
+	// recovery defaults on there. A standalone operator cannot know that and keeps it opt-in.
+	if rt.Cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(in != nil) {
+		controllerOptions = append(controllerOptions,
+			cascadedelete.WithPendingRecovery(cascadedelete.NewPendingClient(folders)),
+			cascadedelete.WithPendingMetrics(rt.Registerer),
+		)
+	}
+
+	if in != nil {
+		// Without a watch, a subfolder just deleted would wait for the next re-list.
+		controllerOptions = append(controllerOptions, cascadedelete.WithSubfolderWake())
+	}
+
+	openDB := openLegacyDB
+	if in != nil {
+		openDB = in.openLegacyDB
+	}
+
+	return &runner.Parts{Run: func(ctx context.Context, ready func()) error {
+		var searchClient resourcepb.ResourceIndexClient
+		if in != nil {
+			searchClient = in.Search
+		} else {
+			client, closeSearchClient, err := buildSearchClient(rt.Cfg, rt.Logger, rt.Tracer, rt.Registerer)
 			if err != nil {
-				logger.Error("folder delete event: failed to read object", "error", err)
-				return
+				return err
 			}
-			logger.Info("folder deleted",
-				"namespace", accessor.GetNamespace(),
-				"name", accessor.GetName())
-		},
-	}
-
-	subscriber := nats.ProvideSubscriber(nats.ProvideNATSConfig(deps.Config, nil), deps.Registerer)
-
-	var reg cache.ResourceEventHandlerRegistration
-	if nats.Enabled(subscriber) {
-		var stopSubscriber func() error
-		ctx, stopSubscriber = supervision.Watch(ctx, subscriber)
-		defer func() {
-			deps.HealthNotifier.SetNotReady()
-			runErr = errors.Join(runErr, stopSubscriber())
-		}()
-		if err := services.StartAndAwaitRunning(ctx, subscriber); err != nil {
-			if errors.Is(err, context.Canceled) && ctx.Err() != nil {
-				err = context.Cause(ctx)
-			}
-			return fmt.Errorf("failed to start NATS subscriber: %w", err)
+			defer closeSearchClient()
+			searchClient = client
 		}
-
-		newObject := func(ns, name string) runtime.Object {
-			return &folderv1.Folder{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name}}
+		router := groupRouter{
+			byGroup:  map[string]dynamic.Interface{dashboardGVR.Group: dynamic.New(dashboardClient)},
+			fallback: folders,
 		}
-		keys := keysapi.NewHTTPLister(restClient, folderGVR)
-		list := func(ctx context.Context) ([]runtime.Object, int64, error) {
-			return listFolderKeys(ctx, keys)
-		}
-
-		inf := usinformer.NewInformer(subscriber, folderGVR, "", 10*time.Minute, queueGroup, nil, newObject, list)
-		inf.AllowDegradedStart()
-
-		reg, err = inf.AddEventHandler(handler)
+		handlers, closeHandlers, err := buildCascadeHandlers(ctx, rt, openDB, searchClient, cascadedelete.NewDynamicClients(router))
 		if err != nil {
 			return err
 		}
-		go inf.Run(ctx.Done())
-	} else {
-		factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(dynamic.New(restClient), 10*time.Minute, "", nil)
-		informer := factory.ForResource(folderGVR).Informer()
+		defer closeHandlers()
+		controller := cascadedelete.NewDefaultControllerWithOptions(router, searchClient, controllerOptions, handlers...)
+		// Run shuts the queue down itself, but only once the workers start; every earlier return needs it too.
+		defer controller.ShutDown()
+		handler := controller.Handler()
 
-		reg, err = informer.AddEventHandler(handler)
-		if err != nil {
-			return err
+		var reg cache.ResourceEventHandlerRegistration
+		if in != nil || nats.Enabled(rt.Subscriber) {
+			keys, resync := keysapi.NewHTTPLister(restClient, folderGVR), cascadedelete.ResyncPeriod
+			if in != nil {
+				keys, resync = in.Keys, inProcessResync(rt.Subscriber)
+			}
+			listFolders := func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
+				list, err := folders.Resource(folderGVR).List(ctx, opts)
+				if err != nil {
+					return nil, err
+				}
+				return list, nil
+			}
+			inf := newFolderInformer(rt.Subscriber, keys, listFolders, resync)
+			reg, err = inf.AddEventHandler(handler)
+			if err != nil {
+				return err
+			}
+			// Run unsubscribes and abandons an in-flight list on stop; the server may close the clients
+			// they use as soon as this returns.
+			infCtx, stopInformer := context.WithCancel(ctx)
+			infDone := make(chan struct{})
+			go func() {
+				defer close(infDone)
+				inf.Run(infCtx.Done())
+			}()
+			defer func() {
+				stopInformer()
+				<-infDone
+			}()
+		} else {
+			factory := dynamicinformer.NewFilteredDynamicSharedInformerFactory(folders, cascadedelete.ResyncPeriod, "", nil)
+			reg, err = factory.ForResource(folderGVR).Informer().AddEventHandler(handler)
+			if err != nil {
+				return err
+			}
+			factory.Start(ctx.Done())
 		}
-		factory.Start(ctx.Done())
+
+		return runner.SyncThenRun(ctx, ready, func(ctx context.Context) {
+			controller.Run(ctx, cascadedelete.DefaultWorkers)
+		}, reg.HasSynced)
+	}}, nil
+}
+
+func openLegacyDB(ctx context.Context, rt *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
+	if legacyDBFactory == nil {
+		return nil, func() {}, errors.New("folder controller requires a registered tenant database provider")
 	}
-
-	if !cache.WaitForCacheSync(ctx.Done(), reg.HasSynced) {
-		logger.Error("failed to sync folder informer cache")
-		return context.Cause(ctx)
+	provider, closeDB, err := legacyDBFactory(ctx, rt)
+	if closeDB == nil {
+		// Callers defer the returned closer unconditionally.
+		closeDB = func() {}
 	}
+	if err == nil && provider == nil {
+		err = errors.New("no tenant database provider configured")
+	}
+	if err != nil {
+		// build returns before it defers the closer, so whatever the factory opened is closed here.
+		closeDB()
+		return nil, func() {}, fmt.Errorf("open legacy database: %w", err)
+	}
+	return provider, closeDB, nil
+}
 
-	logger.Info("folder controller is ready")
-	deps.HealthNotifier.SetReady()
+func cascadeHandlers(ctx context.Context, rt *runner.Runtime, searcher resourcepb.ResourceIndexClient, clients *cascadedelete.DynamicClients) ([]cascadedelete.KindHandler, func(), error) {
+	return buildCascadeHandlers(ctx, rt, openLegacyDB, searcher, clients)
+}
 
-	<-ctx.Done()
-	deps.HealthNotifier.SetNotReady()
-	logger.Info("folder controller shutting down")
-	return nil
+// buildCascadeHandlers builds the handlers over whichever legacy database open returns.
+func buildCascadeHandlers(ctx context.Context, rt *runner.Runtime, open func(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error), searcher resourcepb.ResourceIndexClient, clients *cascadedelete.DynamicClients) ([]cascadedelete.KindHandler, func(), error) {
+	provider, closeDB, err := open(ctx, rt)
+	if err != nil {
+		return nil, closeDB, err
+	}
+	list, del := legacyDBTimeouts(rt.Cfg)
+	panels := cascadedelete.NewLibraryPanelHandler(provider, rt.Cfg, searcher, clients, list, del)
+	store := newRuleStore(rt, provider, list)
+	// The cleaner must cover no more than the rule lister counts, so it is built with the rule store
+	// alone rather than the wired ContentsCleaner, which also deletes library elements.
+	alertRules := cascadedelete.NewAlertRuleHandler(
+		store,
+		boundedContentsDeleter{cleaner.NewUncheckedContentsCleaner(store), del},
+	)
+	// A full batch of referenced panels must not starve rule cleanup on every retry.
+	return []cascadedelete.KindHandler{alertRules, panels}, closeDB, nil
+}
+
+type boundedContentsDeleter struct {
+	inner   cascadedelete.FolderContentsDeleter
+	timeout time.Duration
+}
+
+func (d boundedContentsDeleter) DeleteInFolder(ctx context.Context, namespace, folderUID string, user identity.Requester) error {
+	if d.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, d.timeout)
+		defer cancel()
+	}
+	return d.inner.DeleteInFolder(ctx, namespace, folderUID, user)
+}
+
+// newRuleStore builds the store the cascade deletes rules through. Only these fields are read on
+// the delete path, so the rest are left unset.
+func newRuleStore(rt *runner.Runtime, provider legacysql.LegacyDatabaseProvider, listTimeout time.Duration) *rules.RuleStore {
+	// DeletedRuleRetention is this operator's, and applies to every stack it serves; 0 deletes
+	// rules permanently, as it does anywhere else. See the README.
+	return &rules.RuleStore{
+		Cfg:                    setting.UnifiedAlertingSettings{DeletedRuleRetention: rt.Cfg.UnifiedAlerting.DeletedRuleRetention},
+		FeatureToggles:         featuremgmt.WithFeatures(),
+		Logger:                 log.New("ngalert.rulestore"),
+		LegacyDatabaseProvider: provider,
+		FolderRuleListTimeout:  listTimeout,
+	}
 }

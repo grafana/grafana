@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 	"github.com/stretchr/testify/assert"
@@ -38,7 +40,7 @@ func TestRestClient_EmbedTexts(t *testing.T) {
 	c, err := NewClient(srv.URL, "text-embedding-3-small", "2024-02-01", "secret-key")
 	require.NoError(t, err)
 
-	res, err := c.EmbedTexts(context.Background(), []string{"a", "b"}, 1024)
+	res, err := c.EmbedTexts(t.Context(), []string{"a", "b"}, 1024)
 	require.NoError(t, err)
 
 	assert.Contains(t, gotPath, "/openai/deployments/text-embedding-3-small/embeddings")
@@ -62,7 +64,7 @@ func TestRestClient_EmbedTexts_OmitsDimensionsWhenZero(t *testing.T) {
 
 	c, err := NewClient(srv.URL, "dep", "2024-02-01", "k")
 	require.NoError(t, err)
-	_, err = c.EmbedTexts(context.Background(), []string{"a"}, 0)
+	_, err = c.EmbedTexts(t.Context(), []string{"a"}, 0)
 	require.NoError(t, err)
 	assert.NotContains(t, gotBody, "dimensions")
 }
@@ -76,7 +78,7 @@ func TestRestClient_EmbedTexts_CountMismatch(t *testing.T) {
 
 	c, err := NewClient(srv.URL, "dep", "2024-02-01", "k")
 	require.NoError(t, err)
-	_, err = c.EmbedTexts(context.Background(), []string{"a", "b"}, 0)
+	_, err = c.EmbedTexts(t.Context(), []string{"a", "b"}, 0)
 	require.Error(t, err)
 }
 
@@ -87,6 +89,67 @@ func TestNewClient_Validation(t *testing.T) {
 	require.Error(t, err)
 	_, err = NewClient("https://x", "dep", "v", "")
 	require.Error(t, err)
+}
+
+type testTokenCredential struct {
+	options policy.TokenRequestOptions
+	err     error
+}
+
+func (c *testTokenCredential) GetToken(_ context.Context, options policy.TokenRequestOptions) (azcore.AccessToken, error) {
+	c.options = options
+	return azcore.AccessToken{Token: "test-entra-token", ExpiresOn: time.Now().Add(time.Hour)}, c.err
+}
+
+func TestRestClient_EmbedTexts_TokenCredential(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "unrelated-openai-key")
+	credential := &testTokenCredential{}
+	var authorization, apiKey, path, version string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authorization = r.Header.Get("Authorization")
+		apiKey = r.Header.Get("api-key")
+		path = r.URL.Path
+		version = r.URL.Query().Get("api-version")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"index":0,"embedding":[1,2]}],"usage":{"prompt_tokens":1}}`))
+	}))
+	defer srv.Close()
+
+	client, err := NewClientWithTokenCredential(srv.URL, "dep", "", credential)
+	require.NoError(t, err)
+	rest := client.(*restClient)
+	rest.client = openai.NewClient(append(rest.client.Options, option.WithHTTPClient(srv.Client()))...)
+	res, err := client.EmbedTexts(t.Context(), []string{"text"}, 0)
+	require.NoError(t, err)
+	assert.Equal(t, "Bearer test-entra-token", authorization)
+	assert.Empty(t, apiKey)
+	assert.Equal(t, []string{"https://cognitiveservices.azure.com/.default"}, credential.options.Scopes)
+	assert.Equal(t, "/openai/deployments/dep/embeddings", path)
+	assert.Equal(t, "2024-02-01", version)
+	assert.Equal(t, [][]float32{{1, 2}}, res.Vectors)
+}
+
+func TestRestClient_EmbedTexts_TokenCredentialError(t *testing.T) {
+	cause := errors.New("token acquisition failed")
+	client, err := NewClientWithTokenCredential("https://example.openai.azure.com", "dep", "", &testTokenCredential{err: cause})
+	require.NoError(t, err)
+	_, err = client.EmbedTexts(t.Context(), []string{"text"}, 0)
+	require.ErrorIs(t, err, cause)
+}
+
+func TestNewClientWithTokenCredential_Validation(t *testing.T) {
+	for _, tt := range []struct {
+		endpoint   string
+		deployment string
+		credential azcore.TokenCredential
+	}{
+		{"", "dep", &testTokenCredential{}},
+		{"https://example.openai.azure.com", "", &testTokenCredential{}},
+		{"https://example.openai.azure.com", "dep", nil},
+	} {
+		_, err := NewClientWithTokenCredential(tt.endpoint, tt.deployment, "", tt.credential)
+		require.Error(t, err)
+	}
 }
 
 func TestRetryableError(t *testing.T) {
@@ -115,6 +178,7 @@ func TestRetryableError(t *testing.T) {
 			assert.ErrorIs(t, err, original)
 			if retryErr != nil {
 				assert.Equal(t, 90*time.Second, retryErr.RetryAfter)
+				assert.Equal(t, tt.code == http.StatusTooManyRequests, retryErr.Throttled)
 			}
 		})
 	}
@@ -171,6 +235,7 @@ func TestRestClient_EmbedTexts_ReturnsRetryHint(t *testing.T) {
 	var retryErr *embedder.RetryableError
 	require.ErrorAs(t, err, &retryErr)
 	assert.Equal(t, 90*time.Second, retryErr.RetryAfter)
+	assert.True(t, retryErr.Throttled)
 	var apiErr *openai.Error
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, http.StatusTooManyRequests, apiErr.StatusCode)

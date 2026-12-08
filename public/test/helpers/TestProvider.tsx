@@ -1,6 +1,6 @@
 import { OpenFeatureProvider } from '@openfeature/react-sdk';
 import { type Store } from '@reduxjs/toolkit';
-import * as React from 'react';
+import { useState, type ReactNode } from 'react';
 import { Provider } from 'react-redux';
 // eslint-disable-next-line no-restricted-imports
 import { Router } from 'react-router-dom';
@@ -8,7 +8,7 @@ import { CompatRouter } from 'react-router-dom-v5-compat';
 import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
 
 import { locationService } from '@grafana/runtime';
-import { getTestFeatureFlagClient } from '@grafana/test-utils/unstable';
+import { getTestFeatureFlagClient } from '@grafana/test-utils/feature-flags';
 import { ModalRoot } from '@grafana/ui';
 import { GrafanaContext, type GrafanaContextType } from 'app/core/context/GrafanaContext';
 import { ModalsContextProvider } from 'app/core/context/ModalsContextProvider';
@@ -18,7 +18,7 @@ import { type StoreState } from 'app/types/store';
 export interface Props {
   storeState?: Partial<StoreState>;
   store?: Store<StoreState>;
-  children: React.ReactNode;
+  children: ReactNode;
   grafanaContext?: GrafanaContextType;
 }
 
@@ -28,7 +28,10 @@ export interface Props {
  * @deprecated Use `test/test-utils` `render` method instead
  */
 export function TestProvider(props: Props) {
-  const { store = configureStore(props.storeState), children } = props;
+  const { children } = props;
+  // Created once so rerenders keep the same store (RTK Query hooks warn when it changes); storeState is read at mount only.
+  const [defaultStore] = useState(() => props.store ?? configureStore(props.storeState));
+  const store = props.store ?? defaultStore;
 
   const context = {
     ...getGrafanaContextMock(),

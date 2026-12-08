@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { lazy, Suspense, useEffect, useMemo, useState, type Ref } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo, useState, type Ref } from 'react';
 import { useDebounce } from 'react-use';
 
 import {
@@ -10,7 +10,6 @@ import {
   type GrafanaTheme2,
   type PanelProps,
   type InterpolateFunction,
-  VariableSuggestionsScope,
 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 import {
@@ -24,7 +23,6 @@ import {
   useTheme2,
 } from '@grafana/ui';
 import config from 'app/core/config';
-import { getDataLinksVariableSuggestions } from 'app/features/panel/panellinks/link_srv';
 
 import {
   type CodeOptions,
@@ -32,7 +30,7 @@ import {
   defaultCodeOptions,
   defaultOptions,
   type Options,
-  RenderMode,
+  type RenderMode,
   TextMode,
 } from '../panelcfg.gen';
 
@@ -41,13 +39,17 @@ import { TextNGFooter } from './TextNGFooter';
 import { TextNGHtmlView } from './TextNGHtmlView';
 import { TextNGTruncationNotice } from './TextNGTruncationNotice';
 import { type TextSandboxProps } from './TextSandbox';
+import { TextSandboxConsentNotice } from './TextSandboxConsentNotice';
 import { type TextNGEditorChange } from './editor/TextNGEditor';
 import { getEditorLayoutStyles } from './editor/editorLayout';
+import { useTextEditorChangeReporter } from './editor/useTextEditorChangeReporter';
 import { DEFAULT_VIEW_MODE, type ViewMode } from './editor/viewMode';
 import { usePagination } from './pagination';
 import { catchTemplateError, renderContent, type RenderedContent, type RowWindow } from './renderContent';
+import { useTextPanelHeight } from './useTextPanelHeight';
 import { useThemedReplaceVariables } from './useThemedReplaceVariables';
-import { EMPTY_CONTENT, getCurrentFrameIndex, getInterpolateFormat, isTextNewFeaturesEnabled } from './utils';
+import { EMPTY_CONTENT, getCurrentFrameIndex, getInterpolateFormat } from './utils';
+import { getTextVariableSuggestions } from './variableSuggestions';
 
 const TextNGEditor = lazy(() => import('./editor/TextNGEditor').then((m) => ({ default: m.TextNGEditor })));
 
@@ -79,29 +81,24 @@ export function TextNGPanel(props: Props) {
   } = props;
   const styles = useStyles2(getStyles);
   const replaceVariables = useThemedReplaceVariables(props.replaceVariables);
+  const reportEditorChange = useTextEditorChangeReporter(id);
   const isEditing = app === CoreApp.PanelEditor;
   // Repeated copies share `id`. The dashboard gives each copy its own id in the request.
-  const consent = { panelId: data.request?.panelId ?? id, panelTitle: title, dashboardUid: data.request?.dashboardUID };
+  const consent = useMemo(
+    () => ({ panelId: data.request?.panelId ?? id, panelTitle: title, dashboardUid: data.request?.dashboardUID }),
+    [data.request?.panelId, data.request?.dashboardUID, id, title]
+  );
   const content = options.content ?? defaultOptions.content ?? '';
-  // Gated here and not only in the options pane: a panel saved while the flag was on
-  // still carries its per-row mode, and the pane cannot withhold what is already set.
-  const newFeatures = isTextNewFeaturesEnabled();
-  const renderMode = newFeatures ? options.renderMode : RenderMode.Once;
+  const renderMode = options.renderMode;
 
   const frames = data.series;
   const hasData = frames.length > 0;
-  // Withheld with the selector: a saved index would otherwise pick a frame the reader
-  // has no UI to change, and the macros read every frame again, as they did before it.
-  const currentFrameIndex = newFeatures ? getCurrentFrameIndex(frames, options) : 0;
-  const series = useMemo(
-    () => (newFeatures && frames.length > 1 ? [frames[currentFrameIndex]] : frames),
-    [newFeatures, frames, currentFrameIndex]
-  );
+  const currentFrameIndex = getCurrentFrameIndex(frames, options);
+  const series = useMemo(() => (frames.length > 1 ? [frames[currentFrameIndex]] : frames), [frames, currentFrameIndex]);
 
-  // Values scope, so the ${__value} macros the renderer resolves are offered.
   const suggestions = useMemo(
-    () => (isEditing ? getDataLinksVariableSuggestions(series, VariableSuggestionsScope.Values) : []),
-    [isEditing, series]
+    () => (isEditing ? getTextVariableSuggestions(series, renderMode) : []),
+    [isEditing, series, renderMode]
   );
 
   const [view, setViewState] = useState<ViewMode>(() => viewModeByPanel.get(eventBus) ?? DEFAULT_VIEW_MODE);
@@ -214,7 +211,7 @@ export function TextNGPanel(props: Props) {
 
   // Auto width so the dropdown hugs the query name instead of spanning the footer.
   const frameSelector =
-    newFeatures && frames.length > 1 ? (
+    frames.length > 1 ? (
       <Combobox
         aria-label={t('textng.frame-picker.label', 'Query')}
         options={frameOptions}
@@ -275,7 +272,11 @@ export function TextNGPanel(props: Props) {
         series={series}
         replaceVariables={replaceVariables}
         suggestions={suggestions}
-        onChange={(change) => onOptionsChange(applyEditorChange(options, change))}
+        onChange={(change) => {
+          onOptionsChange(applyEditorChange(options, change));
+          // `options` is still the state before this change, which is what the report compares against.
+          reportEditorChange(options, change);
+        }}
         view={view}
         onViewChange={setView}
         transparent={transparent}
@@ -299,8 +300,17 @@ export function TextNGPanel(props: Props) {
       <TextNGFooter left={frameSelector} center={paginationBar} right={truncationNotice} />
     ) : null;
 
+  // Publishes nothing visible itself; warns through the shared panel status UI
+  // while sandboxed content is blocked pending viewer consent.
+  const consentNotice = <TextSandboxConsentNotice consent={consent} />;
+
   if (!panelFooter) {
-    return panel;
+    return (
+      <>
+        {panel}
+        {consentNotice}
+      </>
+    );
   }
 
   // Fit-content: no fixed-height flex wrapper — the footer sits below the panel
@@ -311,6 +321,7 @@ export function TextNGPanel(props: Props) {
       <Stack direction="column" gap={1}>
         {panel}
         {panelFooter}
+        {consentNotice}
       </Stack>
     );
   }
@@ -321,6 +332,7 @@ export function TextNGPanel(props: Props) {
         {panel}
       </Stack>
       {panelFooter}
+      {consentNotice}
     </Stack>
   );
 }
@@ -343,7 +355,8 @@ interface TextNGViewProps extends ProcessedContent {
   consent?: TextSandboxProps['consent'];
 }
 
-function TextNGView({
+// Panel width changes flow through CSS; avoid rerendering unchanged content on every resize event.
+const TextNGView = memo(function TextNGView({
   mode,
   content,
   error,
@@ -355,6 +368,8 @@ function TextNGView({
   consent,
 }: TextNGViewProps) {
   const styles = useStyles2(getStyles);
+  // Measured on the panel's own box, which the frame cannot resize, so the fill cannot feed back.
+  const [fillRef, fillHeight] = useTextPanelHeight();
 
   if (error) {
     return <Alert severity="error" title={error} data-testid="TextNGPanel-error" />;
@@ -385,6 +400,7 @@ function TextNGView({
     <TextNGHtmlView
       html={content}
       hasData={hasData}
+      minHeight={fitContent ? undefined : fillHeight}
       consent={consent}
       className={cx('markdown-html', fitContent ? styles.markdownHtmlFit : styles.markdownHtml)}
       testId="TextNGPanel-converted-content"
@@ -398,13 +414,13 @@ function TextNGView({
   }
 
   return (
-    <div className={styles.containStrict}>
+    <div className={styles.containStrict} ref={fillRef}>
       <ScrollContainer minHeight="100%" ref={contentRef}>
         {rendered}
       </ScrollContainer>
     </div>
   );
-}
+});
 
 // Only mounted while the lazy editor chunk loads, so the extra processing runs
 // at most once per edit session.

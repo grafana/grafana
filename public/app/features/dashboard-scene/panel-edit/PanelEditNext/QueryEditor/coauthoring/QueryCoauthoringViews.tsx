@@ -30,9 +30,9 @@ import { t, Trans } from '@grafana/i18n';
 import { Alert, Button, Icon, IconButton, Portal, Text, TextArea, Tooltip, useStyles2, useTheme2 } from '@grafana/ui';
 
 import { getQueryCoauthoringStyles } from './QueryCoauthoring.styles';
-import { type QueryCoauthoringFeedbackState } from './QueryCoauthoringFeedback';
 import { type QueryEditorCoauthoringContextV1 } from './internalCoauthoringContract';
 import { type QueryCoauthoringDiffHunk } from './queryCoauthoringDiff';
+import { type QueryCoauthoringFeedbackState } from './queryCoauthoringFeedback';
 import { type QueryCoauthoringMentionMenu } from './queryCoauthoringMentions';
 import { type QueryPreviewOutcome } from './queryCoauthoringPreviewOutcome';
 import { type QueryExplanation, workingContextSummary, workingFocusSummary } from './queryCoauthoringPrompts';
@@ -122,7 +122,10 @@ export function QueryCoauthoringPromptInput({
   const localUserGestureRef = useRef(false);
   const hasOutsideUserGestureRef = userGestureRef ?? localUserGestureRef;
   const menuId = useId();
-  const { refs, floatingStyles } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: !!mention,
     placement: 'bottom-start',
     strategy: 'fixed',
@@ -237,7 +240,7 @@ export function QueryCoauthoringPromptInput({
         <TextArea
           ref={(element) => {
             inputRef.current = element;
-            refs.setReference(element);
+            setReference(element);
           }}
           className={styles.promptInput}
           value={value}
@@ -267,7 +270,7 @@ export function QueryCoauthoringPromptInput({
           <div
             id={menuId}
             ref={(element) => {
-              refs.setFloating(element);
+              setFloating(element);
               if (mentionMenuRef) {
                 mentionMenuRef.current = element;
               }
@@ -500,7 +503,11 @@ function QueryCoauthoringOptionChip({
   const styles = useStyles2(getQueryCoauthoringStyles);
   const [open, setOpen] = useState(false);
   const isOpen = open && !peeking;
-  const { refs, floatingStyles, context } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+    context,
+  } = useFloating({
     open: isOpen,
     onOpenChange: setOpen,
     placement: 'top',
@@ -516,7 +523,7 @@ function QueryCoauthoringOptionChip({
   return (
     <>
       <Button
-        ref={refs.setReference}
+        ref={setReference}
         {...getReferenceProps({ onPointerDown, onClick })}
         className={className}
         style={hidden ? { display: 'none' } : undefined}
@@ -534,7 +541,7 @@ function QueryCoauthoringOptionChip({
       {isOpen && (
         <Portal>
           <div
-            ref={refs.setFloating}
+            ref={setFloating}
             id={tooltipId}
             role="tooltip"
             className={styles.optionTooltip}
@@ -895,10 +902,8 @@ function QueryCoauthoringPreviewResult({ outcome, tiny }: { outcome?: QueryPrevi
 
 function QueryCoauthoringInlineDiff({ baseline, hunks }: { baseline: string; hunks: QueryCoauthoringDiffHunk[] }) {
   const styles = useStyles2(getQueryCoauthoringStyles);
-  let cursor = 0;
   const fragments = hunks.map((hunk, index) => {
-    const unchanged = baseline.slice(cursor, hunk.from);
-    cursor = hunk.to;
+    const unchanged = baseline.slice(hunks[index - 1]?.to ?? 0, hunk.from);
     const label =
       hunk.focus === 'outside'
         ? t('query-editor-coauthoring.change-outside-focus', 'Change outside Focus')
@@ -922,7 +927,7 @@ function QueryCoauthoringInlineDiff({ baseline, hunks }: { baseline: string; hun
     <pre className={styles.inlineDiff} aria-label={t('query-editor-coauthoring.query-diff', 'Query diff')}>
       <code>
         {fragments}
-        {baseline.slice(cursor)}
+        {baseline.slice(hunks[hunks.length - 1]?.to ?? 0)}
       </code>
     </pre>
   );

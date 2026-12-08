@@ -46,7 +46,6 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/keystore"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/licensing"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/loader"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/managedplugins"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/marketplacelicensing"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pipeline"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginassets"
@@ -154,8 +153,6 @@ var WireExtensionSet = wire.NewSet(
 	wire.Bind(new(plugins.PluginLoaderAuthorizer), new(*signature.UnsignedPluginAuthorizer)),
 	ProvideClientWithMiddlewares,
 	wire.Bind(new(plugins.Client), new(*backend.MiddlewareHandler)),
-	managedplugins.NewNoop,
-	wire.Bind(new(managedplugins.Manager), new(*managedplugins.Noop)),
 	provisionedplugins.NewNoop,
 	wire.Bind(new(provisionedplugins.Manager), new(*provisionedplugins.Noop)),
 	pluginsources.ProvideService,
@@ -192,6 +189,7 @@ func NewMiddlewareHandler(
 
 func CreateMiddlewares(cfg *setting.Cfg, oAuthTokenService oauthtoken.OAuthTokenService, tracer tracing.Tracer, cachingServiceClient *caching.CachingServiceClient, features featuremgmt.FeatureToggles, promRegisterer prometheus.Registerer, registry registry.Service) []backend.HandlerMiddleware {
 	middlewares := []backend.HandlerMiddleware{
+		clientmiddleware.NewChunkedQueryMiddleware(),
 		clientmiddleware.NewTracingMiddleware(tracer),
 		clientmiddleware.NewMetricsMiddleware(promRegisterer, registry),
 		clientmiddleware.NewContextualLoggerMiddleware(),

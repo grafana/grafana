@@ -6,17 +6,22 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	authnlib "github.com/grafana/authlib/authn"
+	"github.com/grafana/authlib/types"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/sony/gobreaker/v2"
 	"github.com/stretchr/testify/require"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 type fakeStatusBackend struct {
@@ -27,7 +32,7 @@ type fakeStatusBackend struct {
 func (b *fakeStatusBackend) PluginStatus() (PluginStatus, bool) { return b.plugin, true }
 
 // failBreaker records n consecutive failures on a group's breaker.
-func failBreaker(t *testing.T, cb *groupBreaker, n int) {
+func failBreaker(t *testing.T, cb *GroupBreaker, n int) {
 	t.Helper()
 	for range n {
 		done, err := cb.Allow()
@@ -36,10 +41,17 @@ func failBreaker(t *testing.T, cb *groupBreaker, n int) {
 	}
 }
 
+func newAdminRequest(method, target string) *http.Request {
+	req := httptest.NewRequest(method, target, nil)
+	return req.WithContext(identity.WithRequester(req.Context(), &identity.StaticRequester{
+		Type: types.TypeUser, UserUID: "test-admin", OrgID: 1, Namespace: "*", IsGrafanaAdmin: true,
+	}))
+}
+
 func readStatus(t *testing.T, r *GrafanaRouter) (routerStatusDoc, map[string]groupStatusDoc) {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	r.HandleFunc(rec, newAuthenticatedRequest(http.MethodGet, "/apis/discovery/v1alpha2/status", nil))
+	r.HandleFunc(rec, newAdminRequest(http.MethodGet, "/apis/discovery/v1alpha2/status"))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	var doc routerStatusDoc
@@ -49,6 +61,128 @@ func readStatus(t *testing.T, r *GrafanaRouter) (routerStatusDoc, map[string]gro
 		groups[g.Group] = g
 	}
 	return doc, groups
+}
+
+// The status describes every backend the router serves, so only Grafana admins can read it.
+func TestRouterStatusRequiresGrafanaAdmin(t *testing.T) {
+	svc, _, _ := newStatusService(t)
+	const path = "/apis/discovery/v1alpha2/status"
+
+	rec := httptest.NewRecorder()
+	svc.router.HandleFunc(rec, newAuthenticatedRequest(http.MethodGet, path, nil))
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	require.NotContains(t, rec.Body.String(), "groups")
+
+	rec = httptest.NewRecorder()
+	svc.router.HandleFunc(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	require.Equal(t, http.StatusUnauthorized, rec.Code, rec.Body.String())
+
+	rec = httptest.NewRecorder()
+	svc.router.HandleFunc(rec, newAdminRequest(http.MethodGet, path))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	// Nothing in the request opens it, not even a Host that looks like a development one.
+	rec = httptest.NewRecorder()
+	req := newAuthenticatedRequest(http.MethodGet, path, nil)
+	req.Host = "stack.grafana-dev.net"
+	svc.router.HandleFunc(rec, req)
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+}
+
+// An access policy reads the status only with the permission in its own signed token.
+func TestRouterStatusAccessPolicyPermission(t *testing.T) {
+	svc, _, _ := newStatusService(t)
+	const path = "/apis/discovery/v1alpha2/status"
+	status := func(typ types.IdentityType, claims *authnlib.Claims[authnlib.AccessTokenClaims]) int {
+		rec := httptest.NewRecorder()
+		svc.router.HandleFunc(rec, newRequestAs(http.MethodGet, path, &identity.StaticRequester{
+			Type: typ, UserUID: "test-policy", OrgID: 1, Namespace: "*", AccessTokenClaims: claims,
+		}))
+		return rec.Code
+	}
+	permissions := func(own, delegated []string) *authnlib.Claims[authnlib.AccessTokenClaims] {
+		return &authnlib.Claims[authnlib.AccessTokenClaims]{
+			Rest: authnlib.AccessTokenClaims{Permissions: own, DelegatedPermissions: delegated},
+		}
+	}
+
+	require.Equal(t, http.StatusOK, status(types.TypeAccessPolicy, permissions([]string{statusReadPermission}, nil)))
+	require.Equal(t, http.StatusForbidden, status(types.TypeAccessPolicy, nil), "no token claims")
+	require.Equal(t, http.StatusForbidden, status(types.TypeAccessPolicy, permissions([]string{"discovery/other:get"}, nil)))
+	require.Equal(t, http.StatusForbidden, status(types.TypeAccessPolicy, permissions(nil, []string{statusReadPermission})), "delegated only")
+	require.Equal(t, http.StatusForbidden, status(types.TypeUser, permissions([]string{statusReadPermission}, nil)), "not an access policy")
+}
+
+func TestRouterStatusIsOpenToAdminByConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		env     string
+		setting string
+		open    bool
+	}{
+		{name: "development", env: setting.Dev, open: true},
+		{name: "development, setting off", env: setting.Dev, setting: "false"},
+		{name: "production", env: setting.Prod},
+		{name: "production, setting on", env: setting.Prod, setting: "true", open: true},
+		{name: "production, setting off", env: setting.Prod, setting: "false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := setting.NewCfg()
+			cfg.Env = tc.env
+			if tc.setting != "" {
+				cfg.Raw.Section(routerSection).Key(statusOpenKey).SetValue(tc.setting)
+			}
+			r, err := ProvideGrafanaRouter(cfg, nil)
+			require.NoError(t, err)
+			require.Equal(t, tc.open, r.statusOpenToAdmin)
+		})
+	}
+}
+
+// With [router] status_open_to_admin, a requester with the Admin role may read the status, and no lesser one.
+func TestRouterStatusOpenToAdmin(t *testing.T) {
+	svc, _, _ := newStatusService(t)
+	const path = "/apis/discovery/v1alpha2/status"
+	request := func(role types.RoleType) *http.Request {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		return req.WithContext(identity.WithRequester(req.Context(), &identity.StaticRequester{
+			Type: types.TypeUser, UserUID: "test-user", OrgID: 1, Namespace: "*", OrgRole: role,
+		}))
+	}
+	status := func(role types.RoleType) int {
+		rec := httptest.NewRecorder()
+		svc.router.HandleFunc(rec, request(role))
+		return rec.Code
+	}
+
+	require.Equal(t, http.StatusForbidden, status(types.RoleAdmin), "off by default")
+
+	svc.router.statusOpenToAdmin = true
+	require.Equal(t, http.StatusOK, status(types.RoleAdmin))
+	for _, role := range []types.RoleType{types.RoleEditor, types.RoleViewer, types.RoleNone} {
+		require.Equal(t, http.StatusForbidden, status(role), string(role))
+	}
+}
+
+// Pods behind one Service are told apart by the pod each status names.
+func TestRouterStatusReportsPod(t *testing.T) {
+	r := NewGrafanaRouter(staticLoader{}, nil)
+	doc, _ := readStatus(t, r)
+	require.Empty(t, doc.Pod, "outside Kubernetes there is none")
+
+	r.podName = "router-7d9f-abcde"
+	doc, _ = readStatus(t, r)
+	require.Equal(t, "router-7d9f-abcde", doc.Pod)
+}
+
+func TestPodName(t *testing.T) {
+	hostname, _ := os.Hostname()
+
+	t.Setenv("POD_NAME", "router-7d9f-abcde")
+	require.Equal(t, "router-7d9f-abcde", podName())
+
+	t.Setenv("POD_NAME", "")
+	require.Equal(t, hostname, podName(), "Kubernetes sets the hostname to the pod's name")
 }
 
 func TestRouterStatus(t *testing.T) {
@@ -67,7 +201,7 @@ func TestRouterStatus(t *testing.T) {
 	provided := testManifestBackends()[1].(*fakeDiscoveryBackend)
 	failing := &fakeBackend{key: "failing", group: testAPIGroup("failing.ext.grafana.app", "v1")}
 	broken := &fakeBackend{key: "broken", group: testAPIGroup("broken.ext.grafana.app", "v1")}
-	st := &fakeBackend{key: "st", group: testAPIGroup("st.ext.grafana.app", "v1"), handler: &singleTenantFallback{}}
+	st := &fakeBackend{key: "st", group: testAPIGroup("st.ext.grafana.app", "v1"), handler: &perDestinationProxy{}}
 
 	r := NewGrafanaRouter(staticLoader{backends: []Backend{plugin, provided, failing, broken, st}}, nil)
 	before := time.Now().UTC()
@@ -199,7 +333,7 @@ func TestStatusReadsDoNotMoveBreakers(t *testing.T) {
 func TestRouterStatusLoaderCounters(t *testing.T) {
 	svc, _, _ := newStatusService(t)
 	rec := httptest.NewRecorder()
-	svc.router.HandleFunc(rec, newAuthenticatedRequest(http.MethodGet, "/apis/discovery/v1alpha2/status", nil))
+	svc.router.HandleFunc(rec, newAdminRequest(http.MethodGet, "/apis/discovery/v1alpha2/status"))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	var fields map[string]json.RawMessage

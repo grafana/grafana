@@ -12,7 +12,7 @@
 
 import * as ui from '@grafana/schema';
 
-export const pluginVersion = "13.3.0-pre";
+export const pluginVersion = "13.4.0-pre";
 
 /**
  * @deprecated - use common in /packages/grafana-schema/src/common/table.cue instead i.e. `import { TableOptions } from '@grafana/schema';`
@@ -61,6 +61,10 @@ export interface Options {
    */
   showHeader: boolean;
   /**
+   * Whether to show generated row positions. Only applies when `table.refresh` is enabled.
+   */
+  showRowNumbers?: boolean;
+  /**
    * Controls whether the header should show icons for the column types
    */
   showTypeIcons?: boolean;
@@ -70,7 +74,7 @@ export interface Options {
   sortBy?: Array<ui.TableSortByFieldState>;
   /**
    * Alternates the background color of every other row. Only applies when the
-   * `table.refreshNewFeatures` feature toggle is enabled.
+   * `table.refresh` feature toggle is enabled.
    */
   zebraStriping?: boolean;
 }
@@ -80,6 +84,7 @@ export const defaultOptions: Partial<Options> = {
   frameIndex: 0,
   hoverOverflow: true,
   showHeader: true,
+  showRowNumbers: false,
   showTypeIcons: false,
   sortBy: [],
   zebraStriping: false,

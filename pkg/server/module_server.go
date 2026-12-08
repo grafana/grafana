@@ -35,6 +35,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/grpcserver"
 	"github.com/grafana/grafana/pkg/services/hooks"
 	"github.com/grafana/grafana/pkg/services/licensing"
+	"github.com/grafana/grafana/pkg/services/swagger"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -253,7 +254,7 @@ func (s *ModuleServer) Run() error {
 
 	// only run the instrumentation server module if were not running a module that already contains an http server
 	m.RegisterInvisibleModule(modules.InstrumentationServer, func() (services.Service, error) {
-		if m.IsModuleEnabled(modules.All) || m.IsModuleEnabled(modules.Core) || m.IsModuleEnabled(modules.FrontendServer) {
+		if m.IsModuleEnabled(modules.All) || m.IsModuleEnabled(modules.Core) || m.IsModuleEnabled(modules.FrontendServer) || m.IsModuleEnabled(modules.SwaggerServer) {
 			return services.NewBasicService(nil, nil, nil).WithName(modules.InstrumentationServer), nil
 		}
 		return s.initInstrumentationServer()
@@ -311,6 +312,10 @@ func (s *ModuleServer) Run() error {
 		return frontend.ProvideFrontendService(s.cfg, s.features, s.promGatherer, s.registerer, s.license, s.hooksService)
 	})
 
+	m.RegisterModule(modules.SwaggerServer, func() (services.Service, error) {
+		return swagger.ProvideSwaggerService(s.cfg, s.features, s.promGatherer, s.registerer, s.license), nil
+	})
+
 	m.RegisterModule(modules.Router, s.initRouterModule)
 
 	m.RegisterModule(modules.OperatorServer, s.initOperatorServer)
@@ -328,7 +333,11 @@ func (s *ModuleServer) initRouterModule() (services.Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("creating routes loader: %w", err)
 	}
-	r, err := grafanarouter.ProvideGrafanaRouter(s.cfg)
+	admission, err := InitializeRouterAdmission(s.cfg)
+	if err != nil {
+		return nil, fmt.Errorf("creating router admission: %w", err)
+	}
+	r, err := grafanarouter.ProvideGrafanaRouter(s.cfg, admission)
 	if err != nil {
 		return nil, err
 	}
@@ -399,7 +408,7 @@ func (s *ModuleServer) initNATSModule() (services.Service, error) {
 	if s.cfg.NATS.Enabled && s.cfg.NATS.Embedded() {
 		return nil, fmt.Errorf("embedded NATS is not supported in module mode; configure [nats] mode=external")
 	}
-	natsServer, err := nats.ProvideServer(s.cfg, nil, s.registerer)
+	natsServer, err := nats.ProvideServer(s.cfg, nil, nil, nil, nil, s.registerer)
 	if err != nil {
 		return nil, err
 	}
@@ -501,7 +510,6 @@ func (s *ModuleServer) initStorageServerModule() (services.Service, error) {
 		return svc.CheckHealth(ctx)
 	}),
 		resourcepb.ResourceStore_ServiceDesc.ServiceName,
-		resourcepb.ResourceStats_ServiceDesc.ServiceName,
 		resourcepb.ResourceIndex_ServiceDesc.ServiceName,
 		resourcepb.ManagedObjectIndex_ServiceDesc.ServiceName,
 		resourcepb.BlobStore_ServiceDesc.ServiceName,
@@ -649,7 +657,7 @@ func (s *ModuleServer) writePIDFile() error {
 	}
 
 	// Ensure the required directory structure exists.
-	err := os.MkdirAll(filepath.Dir(s.pidFile), 0700)
+	err := os.MkdirAll(filepath.Dir(s.pidFile), 0o700)
 	if err != nil {
 		s.log.Error("Failed to verify pid directory", "error", err)
 		return fmt.Errorf("failed to verify pid directory: %s", err)
@@ -657,7 +665,7 @@ func (s *ModuleServer) writePIDFile() error {
 
 	// Retrieve the PID and write it to file.
 	pid := strconv.Itoa(os.Getpid())
-	if err := os.WriteFile(s.pidFile, []byte(pid), 0644); err != nil {
+	if err := os.WriteFile(s.pidFile, []byte(pid), 0o644); err != nil {
 		s.log.Error("Failed to write pidfile", "error", err)
 		return fmt.Errorf("failed to write pidfile: %s", err)
 	}

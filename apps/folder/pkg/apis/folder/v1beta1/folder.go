@@ -14,6 +14,26 @@ type (
 	FolderList      = v1.FolderList
 	FolderSpec      = v1.FolderSpec
 	FolderJSONCodec = v1.FolderJSONCodec
+
+	FolderStatus                   = v1.FolderStatus
+	FolderCascadeDeleteStatus      = v1.FolderCascadeDeleteStatus
+	FolderCascadeDeleteStatusState = v1.FolderCascadeDeleteStatusState
+
+	FolderCascadeDeleteRequester     = v1.FolderCascadeDeleteRequester
+	FolderCascadeDeleteRequesterType = v1.FolderCascadeDeleteRequesterType
+)
+
+const (
+	CascadeDeleteFinalizer = v1.CascadeDeleteFinalizer
+
+	FolderCascadeDeleteStatusStateNone       = v1.FolderCascadeDeleteStatusStateNone
+	FolderCascadeDeleteStatusStatePending    = v1.FolderCascadeDeleteStatusStatePending
+	FolderCascadeDeleteStatusStateInProgress = v1.FolderCascadeDeleteStatusStateInProgress
+	FolderCascadeDeleteStatusStateCompleted  = v1.FolderCascadeDeleteStatusStateCompleted
+	FolderCascadeDeleteStatusStateFailed     = v1.FolderCascadeDeleteStatusStateFailed
+
+	FolderCascadeDeleteRequesterTypeUser           = v1.FolderCascadeDeleteRequesterTypeUser
+	FolderCascadeDeleteRequesterTypeServiceAccount = v1.FolderCascadeDeleteRequesterTypeServiceAccount
 )
 
 var (

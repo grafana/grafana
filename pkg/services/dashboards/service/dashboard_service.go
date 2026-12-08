@@ -19,7 +19,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/selection"
 
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -37,9 +36,11 @@ import (
 	"github.com/grafana/grafana/pkg/infra/serverlock"
 	"github.com/grafana/grafana/pkg/infra/slugify"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	legacydashboards "github.com/grafana/grafana/pkg/legacyapi/dashboards"
 	"github.com/grafana/grafana/pkg/registry"
 	iamapi "github.com/grafana/grafana/pkg/registry/apis/iam"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/permissioncache"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/dashboards/dashboardaccess"
@@ -51,6 +52,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/quota"
 	"github.com/grafana/grafana/pkg/services/search/model"
 	"github.com/grafana/grafana/pkg/services/search/sort"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/services/store/entity"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
@@ -395,7 +397,7 @@ var _ registry.BackgroundService = (*DashboardServiceImpl)(nil)
 // This is the uber service that implements a three smaller services
 func ProvideDashboardServiceImpl(
 	cfg *setting.Cfg,
-	sqlStore db.DB,
+	sqlStore *sqlstore.SQLStore,
 	iamFeatures iamapi.Features,
 	folderPermissionsService accesscontrol.FolderPermissionsService,
 	ac accesscontrol.AccessControl,
@@ -447,7 +449,29 @@ func ProvideDashboardServiceImpl(
 		return nil, err
 	}
 
+	sqlStore.Bus().AddEventListener(dashSvc.onDefaultPermissionsSet)
 	return dashSvc, nil
+}
+
+type dashboardDefaultPermissionsSet struct {
+	requester identity.Requester
+}
+
+func (dr *DashboardServiceImpl) refreshCreatorAfterCommit(ctx context.Context, requester identity.Requester) {
+	if requester == nil || !requester.IsIdentityType(claims.TypeUser, claims.TypeServiceAccount) {
+		return
+	}
+	event := &dashboardDefaultPermissionsSet{requester: requester}
+	if sess := sqlstore.SessionFromContext(ctx); sess != nil {
+		sess.PublishAfterCommit(event)
+		return
+	}
+	_ = dr.onDefaultPermissionsSet(ctx, event)
+}
+
+func (dr *DashboardServiceImpl) onDefaultPermissionsSet(ctx context.Context, event *dashboardDefaultPermissionsSet) error {
+	permissioncache.RefreshCreator(ctx, dr.acService, event.requester)
+	return nil
 }
 
 func (dr *DashboardServiceImpl) RegisterDashboardPermissions(service accesscontrol.DashboardPermissionsService) {
@@ -510,15 +534,15 @@ func (dr *DashboardServiceImpl) GetDashboardsByLibraryPanelUID(ctx context.Conte
 
 func (dr *DashboardServiceImpl) CountDashboardsInOrg(ctx context.Context, orgID int64) (int64, error) {
 	resp, err := dr.k8sclient.GetStats(ctx, orgID)
-	if err := resource.ErrorFromResponse(resp.GetError(), err); err != nil {
+	if err != nil {
 		return 0, err
 	}
 
-	if len(resp.Stats) != 1 {
-		return 0, fmt.Errorf("expected 1 stat, got %d", len(resp.Stats))
+	if len(resp.GetStats()) != 1 {
+		return 0, fmt.Errorf("expected 1 stat, got %d", len(resp.GetStats()))
 	}
 
-	return resp.Stats[0].Count, nil
+	return resp.GetStats()[0].Count, nil
 }
 
 func (dr *DashboardServiceImpl) CountProvisionedDashboardsInOrg(ctx context.Context, orgID int64) (int64, error) {
@@ -613,29 +637,6 @@ func (dr *DashboardServiceImpl) GetProvisionedDashboardDataByDashboardID(ctx con
 	return nil, nil
 }
 
-func (dr *DashboardServiceImpl) GetProvisionedDashboardDataByDashboardUID(ctx context.Context, orgID int64, dashboardUID string) (*dashboards.DashboardProvisioning, error) {
-	if dashboardUID == "" {
-		return nil, nil
-	}
-
-	res, err := dr.searchProvisionedDashboardsThroughK8s(ctx, &dashboards.FindPersistedDashboardsQuery{
-		ManagedBy:     utils.ManagerKindClassicFP, // nolint:staticcheck
-		OrgId:         orgID,
-		DashboardUIDs: []string{dashboardUID},
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	if len(res) == 1 {
-		return &res[0].DashboardProvisioning, nil
-	} else if len(res) > 1 {
-		return nil, fmt.Errorf("found more than one provisioned dashboard with UID %s", dashboardUID)
-	}
-
-	return nil, nil
-}
-
 func (dr *DashboardServiceImpl) ValidateBasicDashboardProperties(title string, uid string, message string) error {
 	if title == "" {
 		return dashboards.ErrDashboardTitleEmpty
@@ -710,7 +711,7 @@ func (dr *DashboardServiceImpl) BuildSaveDashboardCommand(ctx context.Context, d
 		dash.FolderUID = folder.UID
 	}
 
-	isParentFolderChanged, err := dr.ValidateDashboardBeforeSave(ctx, dash, dto.Overwrite)
+	isParentFolderChanged, storedManager, err := dr.ValidateDashboardBeforeSave(ctx, dash, dto.Overwrite)
 	if err != nil {
 		return nil, err
 	}
@@ -741,13 +742,9 @@ func (dr *DashboardServiceImpl) BuildSaveDashboardCommand(ctx context.Context, d
 		}
 	}
 
-	if validateProvisionedDashboard {
-		provisionedData, err := dr.GetProvisionedDashboardDataByDashboardID(ctx, dash.ID)
-		if err != nil {
-			return nil, err
-		}
-
-		if provisionedData != nil {
+	if validateProvisionedDashboard && storedManager != nil {
+		kind := storedManager.Kind
+		if kind == utils.ManagerKindClassicFP || identity.IsRegisteredManagerKind(kind) { // nolint:staticcheck
 			return nil, dashboards.ErrDashboardCannotSaveProvisionedDashboard
 		}
 	}
@@ -780,19 +777,20 @@ func (dr *DashboardServiceImpl) BuildSaveDashboardCommand(ctx context.Context, d
 	return cmd, nil
 }
 
-func (dr *DashboardServiceImpl) ValidateDashboardBeforeSave(ctx context.Context, dashboard *dashboards.Dashboard, overwrite bool) (bool, error) {
+func (dr *DashboardServiceImpl) ValidateDashboardBeforeSave(ctx context.Context, dashboard *dashboards.Dashboard, overwrite bool) (bool, *utils.ManagerProperties, error) {
 	ctx, span := tracer.Start(ctx, "dashboards.service.ValidateDashboardBeforesave")
 	defer span.End()
 
 	isParentFolderChanged := false
 
 	var existingById *dashboards.Dashboard
+	var managerById *utils.ManagerProperties
 	var err error
 	if dashboard.ID > 0 {
 		// if ID is set and the dashboard is not found, ErrDashboardNotFound will be returned
-		existingById, err = dr.GetDashboard(ctx, &dashboards.GetDashboardQuery{OrgID: dashboard.OrgID, ID: dashboard.ID})
+		existingById, managerById, err = dr.getDashboardWithManagerThroughK8s(ctx, &dashboards.GetDashboardQuery{OrgID: dashboard.OrgID, ID: dashboard.ID})
 		if err != nil {
-			return false, err
+			return false, nil, err
 		}
 
 		if dashboard.UID == "" {
@@ -802,33 +800,36 @@ func (dr *DashboardServiceImpl) ValidateDashboardBeforeSave(ctx context.Context,
 	dashWithIdExists := (existingById != nil)
 
 	var existingByUid *dashboards.Dashboard
+	var managerByUid *utils.ManagerProperties
 	if dashboard.UID != "" {
-		existingByUid, err = dr.GetDashboard(ctx, &dashboards.GetDashboardQuery{OrgID: dashboard.OrgID, UID: dashboard.UID})
+		existingByUid, managerByUid, err = dr.getDashboardWithManagerThroughK8s(ctx, &dashboards.GetDashboardQuery{OrgID: dashboard.OrgID, UID: dashboard.UID})
 		if err != nil && !errors.Is(err, dashboards.ErrDashboardNotFound) {
-			return false, err
+			return false, nil, err
 		}
 	}
 	dashWithUidExists := (existingByUid != nil)
 
 	if !dashWithIdExists && !dashWithUidExists {
-		return false, nil
+		return false, nil, nil
 	}
 
 	if dashWithIdExists && dashWithUidExists && existingById.ID != existingByUid.ID {
-		return false, dashboards.ErrDashboardWithSameUIDExists
+		return false, nil, dashboards.ErrDashboardWithSameUIDExists
 	}
 
 	existing := existingById
+	manager := managerById
 
 	if !dashWithIdExists && dashWithUidExists {
 		dashboard.SetID(existingByUid.ID)
 		dashboard.SetUID(existingByUid.UID)
 		existing = existingByUid
+		manager = managerByUid
 	}
 
 	if (existing.IsFolder && !dashboard.IsFolder) ||
 		(!existing.IsFolder && dashboard.IsFolder) {
-		return isParentFolderChanged, dashboards.ErrDashboardTypeMismatch
+		return isParentFolderChanged, nil, dashboards.ErrDashboardTypeMismatch
 	}
 
 	if !dashboard.IsFolder && dashboard.FolderUID != existing.FolderUID {
@@ -840,16 +841,16 @@ func (dr *DashboardServiceImpl) ValidateDashboardBeforeSave(ctx context.Context,
 		if overwrite {
 			dashboard.SetVersion(existing.Version)
 		} else {
-			return isParentFolderChanged, dashboards.ErrDashboardVersionMismatch
+			return isParentFolderChanged, nil, dashboards.ErrDashboardVersionMismatch
 		}
 	}
 
 	// do not allow plugin dashboard updates without overwrite flag
 	if existing.PluginID != "" && !overwrite {
-		return isParentFolderChanged, dashboards.UpdatePluginDashboardError{PluginId: existing.PluginID}
+		return isParentFolderChanged, nil, dashboards.UpdatePluginDashboardError{PluginId: existing.PluginID}
 	}
 
-	return isParentFolderChanged, nil
+	return isParentFolderChanged, manager, nil
 }
 
 func (dr *DashboardServiceImpl) canSaveDashboard(ctx context.Context, user identity.Requester, dash *dashboards.Dashboard) (bool, error) {
@@ -1229,11 +1230,7 @@ func (dr *DashboardServiceImpl) SetDefaultPermissionsAfterCreate(ctx context.Con
 		return err
 	}
 
-	// Clear permission cache for the user who created the dashboard, so that new permissions are fetched for their next call
-	// Required for cases when caller wants to immediately interact with the newly created object
-	if user.IsIdentityType(claims.TypeUser, claims.TypeServiceAccount) {
-		dr.acService.ClearUserPermissionCache(user)
-	}
+	dr.refreshCreatorAfterCommit(ctx, user)
 
 	return nil
 }
@@ -1281,12 +1278,11 @@ func (dr *DashboardServiceImpl) SetDefaultPermissions(ctx context.Context, dto *
 	svc := dr.getPermissionsService(dash.IsFolder)
 	if _, err := svc.SetPermissions(ctx, dto.OrgID, dash.UID, permissions...); err != nil {
 		dr.log.Error("Could not set default permissions", "dashboard", dash.Title, "error", err)
+		return
 	}
 
-	// Clear permission cache for the user who created the dashboard, so that new permissions are fetched for their next call
-	// Required for cases when caller wants to immediately interact with the newly created object
-	if !provisioned && dto.User.IsIdentityType(claims.TypeUser, claims.TypeServiceAccount) {
-		dr.acService.ClearUserPermissionCache(dto.User)
+	if !provisioned {
+		dr.refreshCreatorAfterCommit(ctx, dto.User)
 	}
 }
 
@@ -1642,10 +1638,10 @@ func (dr *DashboardServiceImpl) GetDashboardTags(ctx context.Context, query *das
 		Limit:        0, // Only tag counts are needed; dashboard rows would be discarded.
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 	})
-	if err := resource.ErrorFromResponse(res.GetError(), err); err != nil {
+	if err != nil {
 		return nil, err
 	}
-	facet, ok := res.Facet["tags"]
+	facet, ok := res.GetFacet()["tags"]
 	if !ok {
 		return []*dashboards.DashboardTagCloudItem{}, nil
 	}
@@ -1677,6 +1673,14 @@ func (dr *DashboardServiceImpl) DeleteInFolders(ctx context.Context, orgID int64
 	ctx, span := tracer.Start(ctx, "dashboards.service.DeleteInFolders")
 	defer span.End()
 
+	concurrency := folder.ParallelDashboardDeleteConcurrency(ctx)
+	parallel := concurrency > 1
+	// An already canceled request must not remove public dashboards for dashboards that will then
+	// never be deleted. Only the parallel path checks, so the sequential path stays unchanged.
+	if err := ctx.Err(); parallel && err != nil {
+		return err
+	}
+
 	// Attach the requester to ctx: a context-dependent LegacyDatabaseProvider (used by
 	// DeleteByDashboardUIDs below) can only resolve the target database from here.
 	ctx = identity.WithRequester(ctx, u)
@@ -1702,6 +1706,10 @@ func (dr *DashboardServiceImpl) DeleteInFolders(ctx context.Context, orgID int64
 	err = dr.publicDashboardService.DeleteByDashboardUIDs(ctx, orgID, dashboardUIDs)
 	if err != nil {
 		return err
+	}
+
+	if parallel {
+		return dr.deleteInFoldersParallel(ctx, orgID, folderUIDs, dashes, concurrency)
 	}
 
 	for _, dash := range dashes {
@@ -1738,13 +1746,18 @@ func (dr *DashboardServiceImpl) CleanUpDashboard(ctx context.Context, dashboardU
 // -----------------------------------------------------------------------------------------
 
 func (dr *DashboardServiceImpl) getDashboardThroughK8s(ctx context.Context, query *dashboards.GetDashboardQuery) (*dashboards.Dashboard, error) {
+	dash, _, err := dr.getDashboardWithManagerThroughK8s(ctx, query)
+	return dash, err
+}
+
+func (dr *DashboardServiceImpl) getDashboardWithManagerThroughK8s(ctx context.Context, query *dashboards.GetDashboardQuery) (*dashboards.Dashboard, *utils.ManagerProperties, error) {
 	// get uid if not passed in
 	if query.UID == "" {
 		result, err := dr.GetDashboardUIDByID(ctx, &dashboards.GetDashboardRefByIDQuery{
 			ID: query.ID,
 		})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		query.UID = result.UID
@@ -1758,15 +1771,30 @@ func (dr *DashboardServiceImpl) getDashboardThroughK8s(ctx context.Context, quer
 		if dr.log != nil {
 			dr.log.Debug("k8s returned non-404 error for dashboard", "uid", query.UID, "orgID", query.OrgID, "err", err)
 		}
-		return nil, err
+		return nil, nil, err
 	} else if err != nil || out == nil {
 		if dr.log != nil {
 			dr.log.Debug("k8s returned 404 or nil for dashboard", "uid", query.UID, "orgID", query.OrgID, "k8sErr", err)
 		}
-		return nil, dashboards.ErrDashboardNotFound
+		return nil, nil, dashboards.ErrDashboardNotFound
 	}
 
-	return dr.UnstructuredToLegacyDashboard(ctx, out, query.OrgID)
+	dash, err := dr.UnstructuredToLegacyDashboard(ctx, out, query.OrgID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	obj, err := utils.MetaAccessor(out)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	manager, ok := obj.GetManagerProperties()
+	if !ok {
+		return dash, nil, nil
+	}
+
+	return dash, &manager, nil
 }
 
 func (dr *DashboardServiceImpl) saveProvisionedDashboardThroughK8s(ctx context.Context, cmd *dashboards.SaveDashboardCommand, provisioning *dashboards.DashboardProvisioning, unprovision bool) (*dashboards.Dashboard, error) {
@@ -1855,6 +1883,8 @@ func (dr *DashboardServiceImpl) saveDashboardThroughK8s(ctx context.Context, cmd
 	return dr.UnstructuredToLegacyDashboard(ctx, out, orgID)
 }
 
+const includeDraftsSelector = utils.LabelKeyIncludeDrafts + "=true"
+
 func (dr *DashboardServiceImpl) deleteAllDashboardThroughK8s(ctx context.Context, orgID int64) error {
 	err := dr.k8sclient.DeleteCollection(ctx, orgID, v1.ListOptions{})
 	if err == nil || !apierrors.IsMethodNotSupported(err) {
@@ -1869,6 +1899,8 @@ func (dr *DashboardServiceImpl) deleteAllDashboardThroughK8s(ctx context.Context
 		list, err := dr.k8sclient.List(ctx, orgID, v1.ListOptions{
 			Limit:    listAllDashboardsLimit,
 			Continue: continueToken,
+			// Drafts are hidden from lists by default, but org deletion must remove them too.
+			LabelSelector: includeDraftsSelector,
 		})
 		if err != nil {
 			return err
@@ -1920,6 +1952,8 @@ func (dr *DashboardServiceImpl) listDashboardsThroughK8s(ctx context.Context, or
 		out, err := dr.k8sclient.List(ctx, orgID, v1.ListOptions{
 			Limit:    listAllDashboardsLimit,
 			Continue: continueToken,
+			// Callers such as the cloud migration need every dashboard, drafts included.
+			LabelSelector: includeDraftsSelector,
 		})
 		if err != nil {
 			return nil, err
@@ -2120,7 +2154,7 @@ func (dr *DashboardServiceImpl) searchDashboardsThroughK8sRaw(ctx context.Contex
 	}
 
 	res, err := dr.k8sclient.Search(ctx, query.OrgId, request)
-	if err := resource.ErrorFromResponse(res.GetError(), err); err != nil {
+	if err != nil {
 		return dashboardv0.SearchResults{}, err
 	}
 
@@ -2238,114 +2272,47 @@ func (dr *DashboardServiceImpl) UnstructuredToLegacyDashboard(ctx context.Contex
 		return nil, err
 	}
 
-	dash, err := dr.unstructuredToLegacyDashboardWithUsers(item, orgID, users)
+	dash, err := legacydashboards.FromConverted(item)
 	if err != nil {
 		return nil, err
 	}
-
-	// The requested version
-	gv, _ := schema.ParseGroupVersion(item.GetAPIVersion())
-	if gv.Version != "" {
-		dash.APIVersion = gv.Version
-	}
-
-	// Use the old payload if we could not convert to the the requested version
-	conversion, ok, _ := unstructured.NestedMap(item.Object, "status", "conversion")
-	if ok && conversion != nil {
-		failed, _, _ := unstructured.NestedBool(conversion, "failed")
-		if failed {
-			dash.APIVersion, _, _ = unstructured.NestedString(conversion, "storedVersion")
-			body, ok, _ := unstructured.NestedMap(conversion, "source")
-			if ok {
-				dash.Data = simplejson.NewFromAny(body)
-			}
-		}
-	}
-
-	return dash, nil
+	return legacyDashboardModel(dash, orgID, users), nil
 }
 
 func (dr *DashboardServiceImpl) unstructuredToLegacyDashboardWithUsers(item *unstructured.Unstructured, orgID int64, users map[string]*user.User) (*dashboards.Dashboard, error) {
-	spec, ok := item.Object["spec"].(map[string]any)
-	if !ok {
-		return nil, errors.New("error parsing dashboard from k8s response")
-	}
-	obj, err := utils.MetaAccessor(item)
+	dash, err := legacydashboards.FromUnstructured(item)
 	if err != nil {
 		return nil, err
 	}
-	uid := obj.GetName()
-	spec["uid"] = uid
+	return legacyDashboardModel(dash, orgID, users), nil
+}
 
-	dashVersion := obj.GetGeneration()
-	spec["version"] = dashVersion
-
-	title, _, _ := unstructured.NestedString(spec, "title")
-	out := dashboards.Dashboard{
+func legacyDashboardModel(dash *legacydashboards.Dashboard, orgID int64, users map[string]*user.User) *dashboards.Dashboard {
+	out := &dashboards.Dashboard{
 		OrgID:      orgID,
-		ID:         obj.GetDeprecatedInternalID(), // nolint:staticcheck
-		UID:        uid,
-		Slug:       slugify.Slugify(title),
-		FolderUID:  folder.ToLegacyFolderUID(obj.GetFolder()),
-		Version:    int(dashVersion),
-		Data:       simplejson.NewFromAny(spec),
-		APIVersion: strings.TrimPrefix(item.GetAPIVersion(), dashboardv0.GROUP+"/"),
+		ID:         dash.ID, // nolint:staticcheck
+		UID:        dash.UID,
+		Slug:       dash.Slug,
+		FolderUID:  dash.FolderUID,
+		Version:    dash.Version,
+		Data:       simplejson.NewFromAny(dash.Data),
+		APIVersion: dash.APIVersion,
+		Created:    dash.Created,
+		Updated:    dash.Updated,
+		Deleted:    dash.Deleted,
+		PluginID:   dash.PluginID,
+		GnetID:     dash.GnetID,
+		IsFolder:   dash.IsFolder,
+		HasACL:     dash.HasACL,
+		Title:      dash.Title,
 	}
-
-	out.Created = obj.GetCreationTimestamp().Time
-	updated, err := obj.GetUpdatedTimestamp()
-	if err == nil && updated != nil {
-		// old apis return in local time, created is already doing that
-		localTime := updated.Local()
-		out.Updated = localTime
-	} else {
-		// by default, set updated to created
-		out.Updated = out.Created
-	}
-
-	deleted := obj.GetDeletionTimestamp()
-	if deleted != nil {
-		out.Deleted = obj.GetDeletionTimestamp().Time
-	}
-
-	out.PluginID = dashboard.GetPluginIDFromMeta(obj)
-
-	if creator, ok := users[obj.GetCreatedBy()]; ok {
+	if creator, ok := users[dash.CreatedBy]; ok {
 		out.CreatedBy = creator.ID
 	}
-	if updater, ok := users[obj.GetUpdatedBy()]; ok {
+	if updater, ok := users[dash.UpdatedBy]; ok {
 		out.UpdatedBy = updater.ID
 	}
-
-	// any dashboards that have already been synced to unified storage will have the id in the spec
-	// and not as a label. We will need to support this conversion until they have all been updated
-	// to labels
-	if id, ok := spec["id"].(int64); ok {
-		out.ID = id
-		out.Data.Del("id")
-	}
-
-	if gnetID, ok := spec["gnet_id"].(int64); ok {
-		out.GnetID = gnetID
-	}
-
-	if isFolder, ok := spec["is_folder"].(bool); ok {
-		out.IsFolder = isFolder
-	}
-
-	if hasACL, ok := spec["has_acl"].(bool); ok {
-		out.HasACL = hasACL
-	}
-
-	if title, ok := spec["title"].(string); ok {
-		out.Title = title
-		// if slug isn't in the metadata, add it via the title
-		if out.Slug == "" {
-			out.UpdateSlug()
-		}
-	}
-
-	return &out, nil
+	return out
 }
 
 func LegacySaveCommandToUnstructured(cmd *dashboards.SaveDashboardCommand, namespace string) (*unstructured.Unstructured, error) {

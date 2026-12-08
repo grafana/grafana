@@ -272,12 +272,62 @@ func TestValidateOnCreate(t *testing.T) {
 			},
 			expectError: false,
 		},
+		{
+			name: "numeric name is rejected",
+			user: &iamv0alpha1.User{
+				ObjectMeta: metav1.ObjectMeta{Name: "1"},
+				Spec: iamv0alpha1.UserSpec{
+					Login: "chosen-uid",
+					Role:  "Viewer",
+				},
+			},
+			requester: &identity.StaticRequester{
+				Type:           types.TypeUser,
+				IsGrafanaAdmin: true,
+			},
+			searchClient:  &fakeSearchBackend{},
+			expectError:   true,
+			errorContains: "name must not be a number",
+		},
+		{
+			name: "numeric name with leading zeros is rejected",
+			user: &iamv0alpha1.User{
+				ObjectMeta: metav1.ObjectMeta{Name: "01"},
+				Spec: iamv0alpha1.UserSpec{
+					Login: "chosen-uid-01",
+					Role:  "Viewer",
+				},
+			},
+			requester: &identity.StaticRequester{
+				Type:           types.TypeUser,
+				IsGrafanaAdmin: true,
+			},
+			searchClient:  &fakeSearchBackend{},
+			expectError:   true,
+			errorContains: "name must not be a number",
+		},
+		{
+			name: "name that only contains a digit among other characters is allowed",
+			user: &iamv0alpha1.User{
+				ObjectMeta: metav1.ObjectMeta{Name: "user-1"},
+				Spec: iamv0alpha1.UserSpec{
+					Login: "user-1",
+					Role:  "Viewer",
+				},
+			},
+			requester: &identity.StaticRequester{
+				Type:           types.TypeUser,
+				IsGrafanaAdmin: true,
+			},
+			searchClient: &fakeSearchBackend{},
+			expectError:  false,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := identity.WithRequester(
-				context.Background(),
+				t.Context(),
 				tt.requester,
 			)
 
@@ -303,7 +353,7 @@ func TestValidateEmailFieldValueResults(t *testing.T) {
 			Key: &resourcepb.ResourceKey{Name: "user-1"},
 		}},
 	}}}
-	client := NewUnifiedSearchClient(index, nil)
+	client := NewUnifiedSearchClient(index, nil, nil)
 
 	require.NoError(t, validateEmail(t.Context(), client, "stacks-1", "user-1", "user@example.com"))
 	request := index.LastSearchRequest
@@ -320,7 +370,7 @@ func TestValidateLoginFieldValueResults(t *testing.T) {
 			Key: &resourcepb.ResourceKey{Name: "another-user"},
 		}},
 	}}}
-	client := NewUnifiedSearchClient(index, nil)
+	client := NewUnifiedSearchClient(index, nil, nil)
 
 	err := validateLogin(t.Context(), client, "stacks-1", "user-1", "taken")
 	require.ErrorContains(t, err, "login 'taken' is already taken")
@@ -714,7 +764,7 @@ func TestValidateOnUpdate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := identity.WithRequester(
-				context.Background(),
+				t.Context(),
 				tt.requester,
 			)
 

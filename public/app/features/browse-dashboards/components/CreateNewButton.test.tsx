@@ -1,17 +1,20 @@
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { render } from 'test/test-utils';
 
 import { type DataSourceInstanceListItem } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { config, useDataSourceInstanceList } from '@grafana/runtime';
+import { config, locationService, reportInteraction, useDataSourceInstanceList } from '@grafana/runtime';
 import { PROVISIONING_API_BASE as PROVISIONING_BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
-import { setTestFlags } from '@grafana/test-utils/unstable';
+import { customCreateFolderHandler, folderHandlers, setTestFlags } from '@grafana/test-utils/unstable';
+import { type Folder } from 'app/api/clients/folder/v1beta1';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import { AppNotificationList } from 'app/core/components/AppNotifications/AppNotificationList';
 import { contextSrv } from 'app/core/services/context_srv';
-import { ManagerKind } from 'app/features/apiserver/types';
+import { AnnoKeyFolder, ManagerKind } from 'app/features/apiserver/types';
 import { getDashboardTemplatesTab } from 'app/features/dashboard/dashgrid/DashboardLibrary/enterprise-components/DashboardTemplatesTabExtension';
+import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { setupProvisioningMswServer } from 'app/features/provisioning/mocks/server';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type FolderDTO } from 'app/types/folders';
@@ -40,6 +43,7 @@ const defaultTestDataSource = {
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   useDataSourceInstanceList: jest.fn(() => ({ isLoading: false, items: [] })),
+  reportInteraction: jest.fn(),
 }));
 
 const mockUseDataSourceInstanceList = jest.mocked(useDataSourceInstanceList);
@@ -118,6 +122,22 @@ describe('NewActionsButton', () => {
     expect(screen.getByRole('menuitem', { name: 'New folder' })).toBeInTheDocument();
   });
 
+  it('should hide New dashboard but keep Import dashboard and New folder on mobile when mobileEditDeprecation is enabled', async () => {
+    setTestFlags({ 'grafana.mobileEditDeprecation': true });
+    setMobileViewport();
+    const { user } = render(
+      <CreateNewButton canCreateDashboard canCreateFolder parentFolder={mockParentFolder} isReadOnlyRepo={false} />
+    );
+    const newButton = screen.getByText('New');
+    await user.click(newButton);
+
+    expect(screen.queryByRole('menuitem', { name: 'New dashboard' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Import dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'New folder' })).toBeInTheDocument();
+    cleanup();
+    setTestFlags({});
+  });
+
   it('should show Import dashboard button when folder is provisioned', async () => {
     const provisionedFolder = mockFolderDTO(1, { managedBy: ManagerKind.Repo });
     await renderAndOpen(provisionedFolder);
@@ -184,6 +204,100 @@ describe('NewActionsButton', () => {
 
       expect(await findGitForm()).toBeInTheDocument();
       expect(queryDatabaseForm()).not.toBeInTheDocument();
+    });
+  });
+
+  describe('creating a folder in the database', () => {
+    type CreateFolderRequest = Pick<Folder, 'metadata' | 'spec'>;
+
+    const dialogQuery = { name: 'New folder' };
+    let pushSpy: jest.SpyInstance;
+
+    /** Answers creates with a known folder and records what was sent. */
+    function mockFolderCreate() {
+      const requests: CreateFolderRequest[] = [];
+      server.use(
+        http.post<{ namespace: string }, CreateFolderRequest>(folderHandlers.FOLDERS, async ({ request }) => {
+          const body = await request.json();
+          requests.push(body);
+          return HttpResponse.json(
+            folderHandlers.buildFolderResource({ uid: 'new-folder-uid', title: body.spec.title })
+          );
+        })
+      );
+      return requests;
+    }
+
+    async function createFolder(title: string, parentFolder?: FolderDTO) {
+      // The toast list is mounted so the toasts are asserted the way the user sees them
+      const { user } = render(
+        <>
+          <AppNotificationList />
+          <CreateNewButton canCreateDashboard canCreateFolder parentFolder={parentFolder} isReadOnlyRepo={false} />
+        </>
+      );
+      await user.click(screen.getByText('New'));
+      await user.click(screen.getByRole('menuitem', { name: 'New folder' }));
+      await user.type(await screen.findByTestId(selectors.pages.BrowseDashboards.NewFolderForm.nameInput), title);
+      await user.click(screen.getByRole('button', { name: 'Create' }));
+    }
+
+    beforeEach(() => {
+      jest.mocked(reportInteraction).mockClear();
+      pushSpy = jest.spyOn(locationService, 'push').mockImplementation();
+    });
+
+    afterEach(() => {
+      pushSpy.mockRestore();
+    });
+
+    it('creates the folder in the parent, tells the user, opens it and closes the drawer', async () => {
+      const requests = mockFolderCreate();
+
+      await createFolder('Team Alpha', mockParentFolder);
+
+      expect(await screen.findByText('Folder created')).toBeInTheDocument();
+      expect(requests.map((r) => r.spec.title)).toEqual(['Team Alpha']);
+      expect(requests[0].metadata.annotations?.[AnnoKeyFolder]).toBe(mockParentFolder.uid);
+      expect(pushSpy).toHaveBeenCalledWith('/dashboards/f/new-folder-uid/team-alpha');
+      expect(screen.queryByRole('dialog', dialogQuery)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      { where: 'at the root', parentFolder: undefined, isSubfolder: false, depth: 0 },
+      { where: 'in a top-level folder', parentFolder: mockParentFolder, isSubfolder: true, depth: 1 },
+      {
+        where: 'in a folder with two folders above it',
+        parentFolder: mockFolderDTO(2, {
+          parents: [
+            { uid: 'grandparent', title: 'Grandparent', url: '/dashboards/f/grandparent' },
+            { uid: 'parent', title: 'Parent', url: '/dashboards/f/parent' },
+          ],
+        }),
+        isSubfolder: true,
+        depth: 3,
+      },
+    ])('reports the creation $where as subfolder=$isSubfolder at depth $depth', async (row) => {
+      mockFolderCreate();
+
+      await createFolder('Team Alpha', row.parentFolder);
+
+      await screen.findByText('Folder created');
+      expect(reportInteraction).toHaveBeenCalledWith('grafana_manage_dashboards_folder_created', {
+        is_subfolder: row.isSubfolder,
+        folder_depth: row.depth,
+      });
+    });
+
+    it('tells the user it failed, goes nowhere and closes the drawer when the create fails', async () => {
+      server.use(customCreateFolderHandler(() => HttpResponse.json({ message: 'boom' }, { status: 500 })));
+
+      await createFolder('Team Alpha', mockParentFolder);
+
+      expect(await screen.findByText('Failed to create folder')).toBeInTheDocument();
+      expect(screen.queryByText('Folder created')).not.toBeInTheDocument();
+      expect(pushSpy).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog', dialogQuery)).not.toBeInTheDocument();
     });
   });
 

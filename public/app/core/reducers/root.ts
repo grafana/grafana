@@ -1,6 +1,7 @@
 import { type ReducersMapObject } from '@reduxjs/toolkit';
 import { type AnyAction, combineReducers } from 'redux';
 
+import { convertAPI } from '@grafana/alerting/convert';
 import { generatedAPI as legacyAPI } from '@grafana/api-clients/internal/rtkq/legacy';
 import { generatedAPI as migrateToCloudAPI } from '@grafana/api-clients/internal/rtkq/legacy/migrate-to-cloud';
 import { generatedAPI as preferencesUserAPI } from '@grafana/api-clients/internal/rtkq/legacy/preferences/user';
@@ -8,7 +9,7 @@ import { allReducers as allApiClientReducers } from '@grafana/api-clients/rtkq';
 import { scopeAPIv0alpha1 } from 'app/api/clients/scope/v0alpha1';
 import sharedReducers from 'app/core/reducers';
 import ldapReducers from 'app/features/admin/state/reducers';
-import alertingReducers from 'app/features/alerting/state/reducers';
+import unifiedAlertingReducer from 'app/features/alerting/unified/state/reducers';
 import authConfigReducers from 'app/features/auth-config/state/reducers';
 import { browseDashboardsAPI } from 'app/features/browse-dashboards/api/browseDashboardsAPI';
 import browseDashboardsReducers from 'app/features/browse-dashboards/state/slice';
@@ -32,7 +33,7 @@ import { cleanUpAction } from '../actions/cleanUp';
 
 const rootReducers = {
   ...sharedReducers,
-  ...alertingReducers,
+  unifiedAlerting: unifiedAlertingReducer,
   ...dashboardReducers,
   ...exploreReducers,
   ...dataSourcesReducers,
@@ -53,6 +54,7 @@ const rootReducers = {
   [preferencesUserAPI.reducerPath]: preferencesUserAPI.reducer,
   plugins: pluginsReducer,
   [alertingApi.reducerPath]: alertingApi.reducer,
+  [convertAPI.reducerPath]: convertAPI.reducer,
   [publicDashboardApi.reducerPath]: publicDashboardApi.reducer,
   [browseDashboardsAPI.reducerPath]: browseDashboardsAPI.reducer,
   [scopeAPIv0alpha1.reducerPath]: scopeAPIv0alpha1.reducer,

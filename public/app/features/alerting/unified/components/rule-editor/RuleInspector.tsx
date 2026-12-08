@@ -1,12 +1,14 @@
 import { css } from '@emotion/css';
-import { dump, load } from 'js-yaml';
+import { dump } from 'js-yaml';
 import { useState } from 'react';
 import { useFormContext } from 'react-hook-form';
 import AutoSizer from 'react-virtualized-auto-sizer';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Button, CodeEditor, Drawer, Icon, Tab, TabsBar, TextLink, Tooltip, useStyles2 } from '@grafana/ui';
+import { Button, Drawer, Icon, TextLink, Tooltip, useStyles2 } from '@grafana/ui';
+import { CodeMirrorEditor } from '@grafana/ui/unstable';
+import { loadYaml } from 'app/core/utils/yaml';
 
 import { type RulerRuleDTO } from '../../../../../types/unified-alerting-dto';
 import { type RuleFormValues } from '../../types/rule-form';
@@ -17,6 +19,8 @@ import {
   recordingRulerRuleToRuleForm,
 } from '../../utils/rule-form';
 import { rulerRuleType } from '../../utils/rules';
+
+import { RuleInspectorTabs } from './RuleInspectorTabs';
 
 interface Props {
   onClose: () => void;
@@ -54,30 +58,6 @@ export const RuleInspector = ({ onClose }: Props) => {
   );
 };
 
-interface RuleInspectorTabsProps<T = string> {
-  tabs: Array<{ label: string; value: T }>;
-  activeTab: T;
-  setActiveTab: (tab: T) => void;
-}
-
-export function RuleInspectorTabs<T extends string>({ tabs, activeTab, setActiveTab }: RuleInspectorTabsProps<T>) {
-  return (
-    <TabsBar>
-      {tabs.map((tab, index) => {
-        return (
-          <Tab
-            key={`${tab.value}-${index}`}
-            label={tab.label}
-            value={tab.value}
-            onChangeTab={() => setActiveTab(tab.value)}
-            active={activeTab === tab.value}
-          />
-        );
-      })}
-    </TabsBar>
-  );
-}
-
 interface YamlTabProps {
   onSubmit: (newModel: RuleFormValues) => void;
 }
@@ -88,9 +68,10 @@ const InspectorYamlTab = ({ onSubmit }: YamlTabProps) => {
 
   const yamlValues = formValuesToRulerRuleDTO(getValues());
   const [alertRuleAsYaml, setAlertRuleAsYaml] = useState(dump(yamlValues));
+  const [yamlDraft, setYamlDraft] = useState(alertRuleAsYaml);
 
   const onApply = () => {
-    const rulerRule = load(alertRuleAsYaml) as RulerRuleDTO;
+    const rulerRule = loadYaml(alertRuleAsYaml) as RulerRuleDTO;
     const currentFormValues = getValues();
 
     const yamlFormValues = rulerRuleToRuleFormValues(rulerRule);
@@ -111,17 +92,13 @@ const InspectorYamlTab = ({ onSubmit }: YamlTabProps) => {
       <div className={styles.content}>
         <AutoSizer disableWidth>
           {({ height }) => (
-            <CodeEditor
-              width="100%"
-              height={height}
+            <CodeMirrorEditor
+              height={`${height}px`}
               language="yaml"
-              value={alertRuleAsYaml}
+              aria-label={t('alerting.inspector-yaml-tab.editor-label', 'Alert rule YAML')}
+              value={yamlDraft}
+              onChange={setYamlDraft}
               onBlur={setAlertRuleAsYaml}
-              monacoOptions={{
-                minimap: {
-                  enabled: false,
-                },
-              }}
             />
           )}
         </AutoSizer>

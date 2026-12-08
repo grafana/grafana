@@ -27,7 +27,7 @@ type handlerEntry struct {
 	// breaker is replaced when the key changes, since the target may have
 	// moved and its old trip state no longer applies. breakerView follows its
 	// state; read that instead of breaker.State, which can change it.
-	breaker     *groupBreaker
+	breaker     *GroupBreaker
 	breakerView *breakerView
 
 	// watches scopes the watches served by this handler. reconcile ends it when
@@ -55,7 +55,7 @@ func (r *GrafanaRouter) newHandlerEntry(b Backend, handler http.Handler, group s
 		}
 	}
 	return &handlerEntry{
-		backend: b, handler: handler, lastKey: b.Key(), breaker: newObservedGroupBreaker(group, onChange), breakerView: view,
+		backend: b, handler: handler, lastKey: b.Key(), breaker: NewObservedGroupBreaker(group, onChange), breakerView: view,
 		watches: watches, endWatches: endWatches,
 		loadedAt: time.Now(), watching: &atomic.Int64{}, use: newHandlerUse(handler),
 	}
@@ -166,7 +166,13 @@ type groupLoadFailure struct {
 func (r *GrafanaRouter) storeServing(ctx context.Context, err error) {
 	r.reconciles.Add(1)
 	r.lastReconcile.Store(time.Now().UnixNano())
-	if err != nil {
+	switch {
+	case errors.Is(err, errFirstPollPending):
+		// Expected while the loader waits for its sources' first successes.
+		// This is a wait, not a failure, so it is not an error in the log or
+		// in reconcile_errors_total.
+		logging.FromContext(ctx).Info("router: waiting for sources to poll before serving", "err", err)
+	case err != nil:
 		r.reconcileErrors.Add(1)
 		logging.FromContext(ctx).Error("router: reconcile completed with errors, serving last-known-good", "err", err)
 	}
@@ -181,7 +187,11 @@ func (r *GrafanaRouter) storeServing(ctx context.Context, err error) {
 // groups that disappeared, then publish a fresh snapshot. Level-triggered, so
 // it is safe to run on any wake. It records its outcome, which Ready reports.
 func (r *GrafanaRouter) reconcile(ctx context.Context) (err error) {
-	defer func() { r.storeServing(ctx, err) }()
+	start := time.Now()
+	defer func() {
+		r.reconcileDuration.Observe(time.Since(start))
+		r.storeServing(ctx, err)
+	}()
 	rawBackends, err := r.loader.Load(ctx)
 	if err != nil {
 		// Keep serving last-known-good; Run retries with backoff.
@@ -262,15 +272,20 @@ func (r *GrafanaRouter) reconcile(ctx context.Context) (err error) {
 			delete(r.loadFailures, group)
 		}
 	}
+	var removed []string
 	for group, e := range r.served {
 		if _, ok := seen[group]; !ok {
 			retired = append(retired, retiredEntry{group, e})
 			delete(r.served, group)
+			removed = append(removed, group)
 		}
 	}
 
 	r.publishLoadFailures()
 	r.publish(ctx)
+	if len(removed) > 0 && r.onGroupsRemoved != nil {
+		r.onGroupsRemoved(removed)
+	}
 	// End retired watches only after publishing, so clients that re-watch
 	// reach the new backend. Then destroy what the retired handlers hold,
 	// once their requests finish.
@@ -323,7 +338,7 @@ func (r *GrafanaRouter) loadGroup(ctx context.Context, group string, b Backend) 
 		}
 		r.loadFailures[group] = failure
 	}
-	failure.backoff.OnFailure(now)
+	failure.backoff.OnFailure(time.Now()) // after the load, which may have been slow
 	failure.failures++
 	failure.err = fmt.Errorf("router: backend load failed for group %q, keeping current route: %w", group, err)
 	return nil, failure.err
@@ -375,11 +390,6 @@ func (r *GrafanaRouter) publish(ctx context.Context) {
 	r.discoveryCache.retain(snap)
 	r.retainOpenAPIDocs(snap)
 
-	groupList := buildAPIGroupList(ctx, backends)
-	r.apiGroupList.Store(&groupList)
-
-	index := buildOpenAPIV3Index(ctx, backends)
-	r.openapiIndex.Store(&index)
-
+	r.publishRootDocs(ctx, backends)
 	r.publishManifestDocs(ctx, backends)
 }

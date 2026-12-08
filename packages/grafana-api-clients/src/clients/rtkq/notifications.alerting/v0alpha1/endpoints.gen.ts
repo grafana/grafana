@@ -748,10 +748,8 @@ export type ListConfigApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateConfigApiResponse = /** status 200 OK */
-  | Config
-  | /** status 201 Created */ Config
-  | /** status 202 Accepted */ Config;
+export type CreateConfigApiResponse =
+  /** status 200 OK */ Config | /** status 201 Created */ Config | /** status 202 Accepted */ Config;
 export type CreateConfigApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -953,8 +951,8 @@ export type ListInhibitionRuleApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateInhibitionRuleApiResponse = /** status 200 OK */
-  | InhibitionRule
+export type CreateInhibitionRuleApiResponse =
+  | /** status 200 OK */ InhibitionRule
   | /** status 201 Created */ InhibitionRule
   | /** status 202 Accepted */ InhibitionRule;
 export type CreateInhibitionRuleApiArg = {
@@ -1049,9 +1047,8 @@ export type GetInhibitionRuleApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
 };
-export type ReplaceInhibitionRuleApiResponse = /** status 200 OK */
-  | InhibitionRule
-  | /** status 201 Created */ InhibitionRule;
+export type ReplaceInhibitionRuleApiResponse =
+  /** status 200 OK */ InhibitionRule | /** status 201 Created */ InhibitionRule;
 export type ReplaceInhibitionRuleApiArg = {
   /** name of the InhibitionRule */
   name: string;
@@ -1082,9 +1079,8 @@ export type DeleteInhibitionRuleApiArg = {
   /** Whether and how garbage collection will be performed. Either this field or OrphanDependents may be set, but not both. The default policy is decided by the existing finalizer set in the metadata.finalizers and the resource-specific default policy. Acceptable values are: 'Orphan' - orphan the dependents; 'Background' - allow the garbage collector to delete the dependents in the background; 'Foreground' - a cascading policy that deletes all dependents in the foreground. */
   propagationPolicy?: string;
 };
-export type UpdateInhibitionRuleApiResponse = /** status 200 OK */
-  | InhibitionRule
-  | /** status 201 Created */ InhibitionRule;
+export type UpdateInhibitionRuleApiResponse =
+  /** status 200 OK */ InhibitionRule | /** status 201 Created */ InhibitionRule;
 export type UpdateInhibitionRuleApiArg = {
   /** name of the InhibitionRule */
   name: string;
@@ -1127,10 +1123,8 @@ export type ListReceiverApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateReceiverApiResponse = /** status 200 OK */
-  | Receiver
-  | /** status 201 Created */ Receiver
-  | /** status 202 Accepted */ Receiver;
+export type CreateReceiverApiResponse =
+  /** status 200 OK */ Receiver | /** status 201 Created */ Receiver | /** status 202 Accepted */ Receiver;
 export type CreateReceiverApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -1300,10 +1294,8 @@ export type ListRoutingTreeApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateRoutingTreeApiResponse = /** status 200 OK */
-  | RoutingTree
-  | /** status 201 Created */ RoutingTree
-  | /** status 202 Accepted */ RoutingTree;
+export type CreateRoutingTreeApiResponse =
+  /** status 200 OK */ RoutingTree | /** status 201 Created */ RoutingTree | /** status 202 Accepted */ RoutingTree;
 export type CreateRoutingTreeApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -1468,8 +1460,8 @@ export type ListTemplateGroupApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateTemplateGroupApiResponse = /** status 200 OK */
-  | TemplateGroup
+export type CreateTemplateGroupApiResponse =
+  | /** status 200 OK */ TemplateGroup
   | /** status 201 Created */ TemplateGroup
   | /** status 202 Accepted */ TemplateGroup;
 export type CreateTemplateGroupApiArg = {
@@ -1564,9 +1556,8 @@ export type GetTemplateGroupApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
 };
-export type ReplaceTemplateGroupApiResponse = /** status 200 OK */
-  | TemplateGroup
-  | /** status 201 Created */ TemplateGroup;
+export type ReplaceTemplateGroupApiResponse =
+  /** status 200 OK */ TemplateGroup | /** status 201 Created */ TemplateGroup;
 export type ReplaceTemplateGroupApiArg = {
   /** name of the TemplateGroup */
   name: string;
@@ -1597,9 +1588,8 @@ export type DeleteTemplateGroupApiArg = {
   /** Whether and how garbage collection will be performed. Either this field or OrphanDependents may be set, but not both. The default policy is decided by the existing finalizer set in the metadata.finalizers and the resource-specific default policy. Acceptable values are: 'Orphan' - orphan the dependents; 'Background' - allow the garbage collector to delete the dependents in the background; 'Foreground' - a cascading policy that deletes all dependents in the foreground. */
   propagationPolicy?: string;
 };
-export type UpdateTemplateGroupApiResponse = /** status 200 OK */
-  | TemplateGroup
-  | /** status 201 Created */ TemplateGroup;
+export type UpdateTemplateGroupApiResponse =
+  /** status 200 OK */ TemplateGroup | /** status 201 Created */ TemplateGroup;
 export type UpdateTemplateGroupApiArg = {
   /** name of the TemplateGroup */
   name: string;
@@ -1640,10 +1630,8 @@ export type ListTimeIntervalApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateTimeIntervalApiResponse = /** status 200 OK */
-  | TimeInterval
-  | /** status 201 Created */ TimeInterval
-  | /** status 202 Accepted */ TimeInterval;
+export type CreateTimeIntervalApiResponse =
+  /** status 200 OK */ TimeInterval | /** status 201 Created */ TimeInterval | /** status 202 Accepted */ TimeInterval;
 export type CreateTimeIntervalApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -1925,6 +1913,12 @@ export type ConfigStatus = {
     /** datasourceUid is the UID actually used on the last sync attempt; may lag
         spec until the next tick. When origin=ini, this is the ini override value. */
     datasourceUid?: string;
+    /** identifier is the name the synced configuration is imported under, and so
+        the name of the policy tree it becomes. Chosen once from the datasource
+        name on the first sync for datasourceUid and kept from then on, so
+        renaming the datasource does not rename the tree. Empty for syncs that
+        started before this field existed; those use datasourceUid instead. */
+    identifier?: string;
     /** origin records which source supplied datasourceUid on the last run. "ini"
         (grafana.ini's unified_alerting.external_alertmanager_uid) wins over "api"
         (spec.externalAlertmanagerSync.datasourceUid). */

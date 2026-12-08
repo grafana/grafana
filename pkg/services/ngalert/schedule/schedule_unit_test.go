@@ -6,9 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand"
 	"net/url"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -46,7 +46,7 @@ func TestProcessTicks(t *testing.T) {
 	testTracer := tracing.InitializeTracerForTest()
 	reg := prometheus.NewPedanticRegistry()
 	testMetrics := metrics.NewNGAlert(reg)
-	ctx := context.Background()
+	ctx := t.Context()
 	dispatcherGroup, ctx := errgroup.WithContext(ctx)
 
 	ruleStore := newFakeRulesStore()
@@ -138,7 +138,7 @@ func TestProcessTicks(t *testing.T) {
 	folderWithRuleGroup1 := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(alertRule1.NamespaceUID), alertRule1.RuleGroup)
 
 	t.Run("before 1st tick status should not be available", func(t *testing.T) {
-		_, ok := sched.Status(context.Background(), alertRule1.GetKey())
+		_, ok := sched.Status(t.Context(), alertRule1.GetKey())
 		require.False(t, ok, "status for a rule should not be present before the scheduler has created it")
 	})
 
@@ -157,9 +157,9 @@ func TestProcessTicks(t *testing.T) {
 
 	t.Run("after 1st tick rule metrics should report one active alert rule", func(t *testing.T) {
 		expectedMetric := fmt.Sprintf(
-			`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type and state.
+			`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type, state and evaluation interval bucket (non-cumulative ranges, lower bound exclusive and upper bound inclusive).
         	            	# TYPE grafana_alerting_rule_group_rules gauge
-        	            	grafana_alerting_rule_group_rules{folder_uid="%[3]s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
+        	            	grafana_alerting_rule_group_rules{folder_uid="%[3]s",interval_bucket="<=10s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
 				`, alertRule1.OrgID, folderWithRuleGroup1, alertRule1.NamespaceUID)
 
 		err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_rule_group_rules")
@@ -167,7 +167,7 @@ func TestProcessTicks(t *testing.T) {
 	})
 
 	t.Run("after 1st tick status for rule should be available", func(t *testing.T) {
-		_, ok := sched.Status(context.Background(), alertRule1.GetKey())
+		_, ok := sched.Status(t.Context(), alertRule1.GetKey())
 		require.True(t, ok, "status for a rule that just evaluated was not available")
 		// Interestingly, the rules in this test are randomised, and are sometimes invalid.
 		// Therefore, we can't reliably assert anything about the actual health. It might be error, it might not, depending on randomness.
@@ -181,7 +181,7 @@ func TestProcessTicks(t *testing.T) {
 	folderWithRuleGroup2 := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(alertRule2.NamespaceUID), alertRule2.RuleGroup)
 
 	t.Run("before 2nd tick status for rule should not be available", func(t *testing.T) {
-		_, ok := sched.Status(context.Background(), alertRule2.GetKey())
+		_, ok := sched.Status(t.Context(), alertRule2.GetKey())
 		require.False(t, ok, "status for a rule should not be present before the scheduler has created it")
 	})
 
@@ -199,10 +199,10 @@ func TestProcessTicks(t *testing.T) {
 
 	t.Run("after 2nd tick rule metrics should report two active alert rules in two groups", func(t *testing.T) {
 		expectedMetric := fmt.Sprintf(
-			`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type and state.
+			`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type, state and evaluation interval bucket (non-cumulative ranges, lower bound exclusive and upper bound inclusive).
         	            	# TYPE grafana_alerting_rule_group_rules gauge
-        	            	grafana_alerting_rule_group_rules{folder_uid="%[4]s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
-        	            	grafana_alerting_rule_group_rules{folder_uid="%[5]s",org="%[1]d",rule_group="%[3]s",state="active",type="alerting"} 1
+        	            	grafana_alerting_rule_group_rules{folder_uid="%[4]s",interval_bucket="<=10s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
+        	            	grafana_alerting_rule_group_rules{folder_uid="%[5]s",interval_bucket="<=10s",org="%[1]d",rule_group="%[3]s",state="active",type="alerting"} 1
 				`, alertRule1.OrgID, folderWithRuleGroup1, folderWithRuleGroup2, alertRule1.NamespaceUID, alertRule2.NamespaceUID)
 
 		err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_rule_group_rules")
@@ -227,9 +227,9 @@ func TestProcessTicks(t *testing.T) {
 	})
 
 	t.Run("after 3rd tick status for both rules should be available", func(t *testing.T) {
-		_, ok := sched.Status(context.Background(), alertRule1.GetKey())
+		_, ok := sched.Status(t.Context(), alertRule1.GetKey())
 		require.True(t, ok, "status for a rule that just evaluated was not available")
-		_, ok = sched.Status(context.Background(), alertRule2.GetKey())
+		_, ok = sched.Status(t.Context(), alertRule2.GetKey())
 		require.True(t, ok, "status for a rule that just evaluated was not available")
 		// Interestingly, the rules in this test are randomised, and are sometimes invalid.
 		// Therefore, we can't reliably assert anything about the actual health. It might be error, it might not, depending on randomness.
@@ -265,10 +265,10 @@ func TestProcessTicks(t *testing.T) {
 
 	t.Run("after 5th tick rule metrics should report one active and one paused alert rules in two groups", func(t *testing.T) {
 		expectedMetric := fmt.Sprintf(
-			`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type and state.
+			`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type, state and evaluation interval bucket (non-cumulative ranges, lower bound exclusive and upper bound inclusive).
         	            	# TYPE grafana_alerting_rule_group_rules gauge
-        	            	grafana_alerting_rule_group_rules{folder_uid="%[4]s",org="%[1]d",rule_group="%[2]s",state="paused",type="alerting"} 1
-        	            	grafana_alerting_rule_group_rules{folder_uid="%[5]s",org="%[1]d",rule_group="%[3]s",state="active",type="alerting"} 1
+        	            	grafana_alerting_rule_group_rules{folder_uid="%[4]s",interval_bucket="<=10s",org="%[1]d",rule_group="%[2]s",state="paused",type="alerting"} 1
+        	            	grafana_alerting_rule_group_rules{folder_uid="%[5]s",interval_bucket="<=10s",org="%[1]d",rule_group="%[3]s",state="active",type="alerting"} 1
 				`, alertRule1.OrgID, folderWithRuleGroup1, folderWithRuleGroup2, alertRule1.NamespaceUID, alertRule2.NamespaceUID)
 
 		err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_rule_group_rules")
@@ -276,9 +276,9 @@ func TestProcessTicks(t *testing.T) {
 	})
 
 	t.Run("after 5th tick status for both rules should be available regardless of pause state", func(t *testing.T) {
-		_, ok := sched.Status(context.Background(), alertRule1.GetKey())
+		_, ok := sched.Status(t.Context(), alertRule1.GetKey())
 		require.True(t, ok, "status for a rule that just evaluated was not available")
-		_, ok = sched.Status(context.Background(), alertRule2.GetKey())
+		_, ok = sched.Status(t.Context(), alertRule2.GetKey())
 		require.True(t, ok, "status for a rule that just evaluated was not available")
 		// Interestingly, the rules in this test are randomised, and are sometimes invalid.
 		// Therefore, we can't reliably assert anything about the actual health. It might be error, it might not, depending on randomness.
@@ -308,10 +308,10 @@ func TestProcessTicks(t *testing.T) {
 
 	t.Run("after 6th tick rule metrics should report two paused alert rules in two groups", func(t *testing.T) {
 		expectedMetric := fmt.Sprintf(
-			`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type and state.
+			`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type, state and evaluation interval bucket (non-cumulative ranges, lower bound exclusive and upper bound inclusive).
         	            	# TYPE grafana_alerting_rule_group_rules gauge
-        	            	grafana_alerting_rule_group_rules{folder_uid="%[4]s",org="%[1]d",rule_group="%[2]s",state="paused",type="alerting"} 1
-        	            	grafana_alerting_rule_group_rules{folder_uid="%[5]s",org="%[1]d",rule_group="%[3]s",state="paused",type="alerting"} 1
+        	            	grafana_alerting_rule_group_rules{folder_uid="%[4]s",interval_bucket="<=10s",org="%[1]d",rule_group="%[2]s",state="paused",type="alerting"} 1
+        	            	grafana_alerting_rule_group_rules{folder_uid="%[5]s",interval_bucket="<=10s",org="%[1]d",rule_group="%[3]s",state="paused",type="alerting"} 1
 
 				`, alertRule1.OrgID, folderWithRuleGroup1, folderWithRuleGroup2, alertRule1.NamespaceUID, alertRule2.NamespaceUID)
 		err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_rule_group_rules")
@@ -336,10 +336,10 @@ func TestProcessTicks(t *testing.T) {
 
 	t.Run("after 7th tick rule metrics should report two active alert rules in two groups", func(t *testing.T) {
 		expectedMetric := fmt.Sprintf(
-			`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type and state.
+			`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type, state and evaluation interval bucket (non-cumulative ranges, lower bound exclusive and upper bound inclusive).
         	            	# TYPE grafana_alerting_rule_group_rules gauge
-        	            	grafana_alerting_rule_group_rules{folder_uid="%[4]s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
-        	            	grafana_alerting_rule_group_rules{folder_uid="%[5]s",org="%[1]d",rule_group="%[3]s",state="active",type="alerting"} 1
+        	            	grafana_alerting_rule_group_rules{folder_uid="%[4]s",interval_bucket="<=10s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
+        	            	grafana_alerting_rule_group_rules{folder_uid="%[5]s",interval_bucket="<=10s",org="%[1]d",rule_group="%[3]s",state="active",type="alerting"} 1
 				`, alertRule1.OrgID, folderWithRuleGroup1, folderWithRuleGroup2, alertRule1.NamespaceUID, alertRule2.NamespaceUID)
 
 		err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_rule_group_rules")
@@ -363,18 +363,18 @@ func TestProcessTicks(t *testing.T) {
 
 	t.Run("after 8th tick rule metrics should report one active alert rule", func(t *testing.T) {
 		expectedMetric := fmt.Sprintf(
-			`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type and state.
+			`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type, state and evaluation interval bucket (non-cumulative ranges, lower bound exclusive and upper bound inclusive).
         	            	# TYPE grafana_alerting_rule_group_rules gauge
-        	            	grafana_alerting_rule_group_rules{folder_uid="%[3]s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
+        	            	grafana_alerting_rule_group_rules{folder_uid="%[3]s",interval_bucket="<=10s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
 				`, alertRule1.OrgID, folderWithRuleGroup2, alertRule2.NamespaceUID)
 		err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_rule_group_rules")
 		require.NoError(t, err)
 	})
 
 	t.Run("after 8th tick status for deleted rule should not be available", func(t *testing.T) {
-		_, ok := sched.Status(context.Background(), alertRule1.GetKey())
+		_, ok := sched.Status(t.Context(), alertRule1.GetKey())
 		require.False(t, ok, "status for a rule that was deleted should not be available")
-		_, ok = sched.Status(context.Background(), alertRule2.GetKey())
+		_, ok = sched.Status(t.Context(), alertRule2.GetKey())
 		require.True(t, ok, "status for a rule that just evaluated was not available")
 	})
 
@@ -408,11 +408,11 @@ func TestProcessTicks(t *testing.T) {
 		assertEvalRun(t, evalAppliedCh, tick, alertRule3.GetKey())
 	})
 	t.Run("after 10th tick status for remaining rules should be available", func(t *testing.T) {
-		_, ok := sched.Status(context.Background(), alertRule1.GetKey())
+		_, ok := sched.Status(t.Context(), alertRule1.GetKey())
 		require.False(t, ok, "status for a rule that was deleted should not be available")
-		_, ok = sched.Status(context.Background(), alertRule2.GetKey())
+		_, ok = sched.Status(t.Context(), alertRule2.GetKey())
 		require.True(t, ok, "status for a rule that just evaluated was not available")
-		_, ok = sched.Status(context.Background(), alertRule3.GetKey())
+		_, ok = sched.Status(t.Context(), alertRule3.GetKey())
 		require.True(t, ok, "status for a rule that just evaluated was not available")
 	})
 	t.Run("on 11th tick rule2 should be updated", func(t *testing.T) {
@@ -423,7 +423,7 @@ func TestProcessTicks(t *testing.T) {
 			AlertRuleKey: newRule2.GetKey(),
 		}
 
-		ruleStore.PutRule(context.Background(), newRule2)
+		ruleStore.PutRule(t.Context(), newRule2)
 
 		tick = tick.Add(cfg.BaseInterval)
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
@@ -466,7 +466,7 @@ func TestProcessTicks(t *testing.T) {
 		Version:      recordingRule1.Version,
 		AlertRuleKey: recordingRule1.GetKey(),
 	}
-	ruleStore.PutRule(context.Background(), recordingRule1)
+	ruleStore.PutRule(t.Context(), recordingRule1)
 
 	t.Run("on 13th tick recording rule should be updated", func(t *testing.T) {
 		// It has 2 * base interval - so normally it would not have been scheduled for evaluation this tick.
@@ -492,7 +492,9 @@ func TestProcessTicks(t *testing.T) {
 		assertScheduledContains(t, scheduled, recordingRule1)
 	})
 
-	// Convert an alerting rule to a recording rule.
+	// Convert an alerting rule to a recording rule. Work on a copy: the scheduler
+	// and the rule routines still hold the previous pointer.
+	alertRule3 = models.CopyRule(alertRule3)
 	models.ConvertToRecordingRule(alertRule3)
 	alertRule3.Version++
 	ruleStore.PutRule(ctx, alertRule3)
@@ -543,18 +545,18 @@ func TestProcessTicks(t *testing.T) {
 		require.Emptyf(t, updated, "No rules should be updated")
 	})
 	t.Run("after 17th tick no status should be available", func(t *testing.T) {
-		_, ok := sched.Status(context.Background(), alertRule1.GetKey())
+		_, ok := sched.Status(t.Context(), alertRule1.GetKey())
 		require.False(t, ok, "status for a rule that was deleted should not be available")
-		_, ok = sched.Status(context.Background(), alertRule2.GetKey())
+		_, ok = sched.Status(t.Context(), alertRule2.GetKey())
 		require.False(t, ok, "status for a rule that just evaluated was not available")
-		_, ok = sched.Status(context.Background(), alertRule3.GetKey())
+		_, ok = sched.Status(t.Context(), alertRule3.GetKey())
 		require.False(t, ok, "status for a rule that just evaluated was not available")
 	})
 
 	t.Run("scheduled rules should be sorted", func(t *testing.T) {
 		rules := gen.With(gen.WithOrgID(mainOrgID), gen.WithInterval(cfg.BaseInterval)).GenerateManyRef(10, 20)
 		ruleStore.rules = map[string]*models.AlertRule{}
-		ruleStore.PutRule(context.Background(), rules...)
+		ruleStore.PutRule(t.Context(), rules...)
 
 		tick = tick.Add(cfg.BaseInterval)
 
@@ -566,11 +568,32 @@ func TestProcessTicks(t *testing.T) {
 
 	t.Run("sequence should be evaluated in the correct order", func(t *testing.T) {
 		rules := gen.With(gen.WithOrgID(mainOrgID), gen.WithInterval(cfg.BaseInterval), gen.WithPrometheusOriginalRuleDefinition("def")).GenerateManyRef(10, 20)
+
+		// Generated rules land in a random folder and group each, so none of them is sequenced
+		// with another. Add one group with several rules whose group index order differs from
+		// their title order, so that the sequencing is actually exercised.
+		sharedNamespaceUID := "shared-namespace"
+		sharedGroup := "shared-group"
+		for _, tc := range []struct {
+			title      string
+			groupIndex int
+		}{{"a", 3}, {"b", 5}, {"c", 1}, {"d", 4}, {"e", 2}} {
+			rules = append(rules, gen.With(
+				gen.WithOrgID(mainOrgID),
+				gen.WithInterval(cfg.BaseInterval),
+				gen.WithPrometheusOriginalRuleDefinition("def"),
+				gen.WithNamespaceUID(sharedNamespaceUID),
+				gen.WithGroupName(sharedGroup),
+				gen.WithTitle(tc.title),
+				gen.WithGroupIndex(tc.groupIndex),
+			).GenerateRef())
+		}
 		ruleStore.rules = map[string]*models.AlertRule{}
-		ruleStore.PutRule(context.Background(), rules...)
+		ruleStore.PutRule(t.Context(), rules...)
 
 		// Create tracking for evaluation order by group
 		evalOrderByGroup := make(map[string][]string)
+		evaluatedCount := 0
 		mutex := sync.Mutex{}
 
 		// Replace evalAppliedFunc to track order by group
@@ -589,10 +612,13 @@ func TestProcessTicks(t *testing.T) {
 				groupKey := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(rule.NamespaceUID), rule.RuleGroup)
 				mutex.Lock()
 				evalOrderByGroup[groupKey] = append(evalOrderByGroup[groupKey], rule.UID)
+				evaluatedCount++
 				mutex.Unlock()
 			}
 
-			origEvalAppliedFunc(alertDefKey, now)
+			// The original hook is not called: it sends to a channel nobody reads in this
+			// subtest, which would block the rule routine before it triggers the next
+			// rule in the sequence.
 		}
 		defer func() {
 			sched.evalAppliedFunc = origEvalAppliedFunc
@@ -602,56 +628,28 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, _, _ := sched.processTick(ctx, dispatcherGroup, tick)
 		require.NotEmpty(t, scheduled)
 
-		// Wait for all evaluations to complete
-		time.Sleep(100 * time.Millisecond)
+		// Wait for all evaluations to complete, then take a snapshot: the
+		// evaluation routines keep appending under the mutex.
+		require.Eventually(t, func() bool {
+			mutex.Lock()
+			defer mutex.Unlock()
+			return evaluatedCount == len(scheduled)
+		}, 5*time.Second, 10*time.Millisecond)
+		mutex.Lock()
+		actualOrderByGroup := maps.Clone(evalOrderByGroup)
+		mutex.Unlock()
 
-		// Group rules by their group for expected order
-		expectedOrderByGroup := make(map[string][]string)
+		// The scheduler evaluates the rules of a group by group index, then by ID.
+		titleByUID := make(map[string]string, len(rules))
 		for _, rule := range rules {
-			groupKey := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(rule.NamespaceUID), rule.RuleGroup)
-			expectedOrderByGroup[groupKey] = append(expectedOrderByGroup[groupKey], rule.UID)
+			titleByUID[rule.UID] = rule.Title
 		}
-
-		// Sort each group's rules by title
-		for _, ruleUIDs := range expectedOrderByGroup {
-			rulesByUID := make(map[string]*models.AlertRule)
-			for _, rule := range rules {
-				rulesByUID[rule.UID] = rule
-			}
-
-			sort.Slice(ruleUIDs, func(i, j int) bool {
-				return rulesByUID[ruleUIDs[i]].Title < rulesByUID[ruleUIDs[j]].Title
-			})
+		sharedGroupKey := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(sharedNamespaceUID), sharedGroup)
+		actualTitles := make([]string, 0, len(actualOrderByGroup[sharedGroupKey]))
+		for _, uid := range actualOrderByGroup[sharedGroupKey] {
+			actualTitles = append(actualTitles, titleByUID[uid])
 		}
-
-		// Verify that rules within each group were evaluated in correct order
-		for groupKey, expectedUIDs := range expectedOrderByGroup {
-			actualUIDs, evaluated := evalOrderByGroup[groupKey]
-			if !evaluated {
-				// Some groups might not be evaluated during the test
-				continue
-			}
-
-			if len(actualUIDs) > 1 { // Only check order for groups with multiple rules
-				// Convert back to rule titles for clearer error messages
-				rulesByUID := make(map[string]*models.AlertRule)
-				for _, rule := range rules {
-					rulesByUID[rule.UID] = rule
-				}
-
-				expectedTitles := make([]string, 0, len(expectedUIDs))
-				for _, uid := range expectedUIDs {
-					expectedTitles = append(expectedTitles, rulesByUID[uid].Title)
-				}
-
-				actualTitles := make([]string, 0, len(actualUIDs))
-				for _, uid := range actualUIDs {
-					actualTitles = append(actualTitles, rulesByUID[uid].Title)
-				}
-
-				assert.Equal(t, expectedTitles, actualTitles, "Rules in group %s were not evaluated in expected order", groupKey)
-			}
-		}
+		require.Equal(t, []string{"c", "e", "a", "d", "b"}, actualTitles)
 	})
 }
 
@@ -659,7 +657,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 	ruleStore := newFakeRulesStore()
 	reg := prometheus.NewPedanticRegistry()
 	sch := setupScheduler(t, ruleStore, nil, reg, nil, nil, nil)
-	ctx := context.Background()
+	ctx := t.Context()
 	const firstOrgID int64 = 1
 	const secondOrgID int64 = 2
 
@@ -673,7 +671,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 			require.NoError(t, err)
 		})
 
-		alertRule1 := models.RuleGen.With(models.RuleGen.WithOrgID(firstOrgID)).GenerateRef()
+		alertRule1 := models.RuleGen.With(models.RuleGen.WithOrgID(firstOrgID), models.RuleGen.WithInterval(10*time.Second)).GenerateRef()
 		folderWithRuleGroup1 := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(alertRule1.NamespaceUID), alertRule1.RuleGroup)
 		ruleStore.PutRule(ctx, alertRule1)
 
@@ -684,9 +682,9 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 			sch.updateRulesMetrics([]*models.AlertRule{alertRule1})
 
 			expectedMetric := fmt.Sprintf(
-				`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type and state.
+				`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type, state and evaluation interval bucket (non-cumulative ranges, lower bound exclusive and upper bound inclusive).
 								# TYPE grafana_alerting_rule_group_rules gauge
-								grafana_alerting_rule_group_rules{folder_uid="%[3]s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
+								grafana_alerting_rule_group_rules{folder_uid="%[3]s",interval_bucket="<=10s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
 				`, alertRule1.OrgID, folderWithRuleGroup1, alertRule1.NamespaceUID)
 
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_rule_group_rules")
@@ -694,7 +692,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		})
 
 		// Add a new rule alertRule2 and check that it is reflected in the metrics
-		alertRule2 := models.RuleGen.With(models.RuleGen.WithOrgID(firstOrgID)).GenerateRef()
+		alertRule2 := models.RuleGen.With(models.RuleGen.WithOrgID(firstOrgID), models.RuleGen.WithInterval(2*time.Minute)).GenerateRef()
 		folderWithRuleGroup2 := fmt.Sprintf("%s;%s", ruleStore.getNamespaceTitle(alertRule2.NamespaceUID), alertRule2.RuleGroup)
 		ruleStore.PutRule(ctx, alertRule2)
 
@@ -705,10 +703,10 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 			sch.updateRulesMetrics([]*models.AlertRule{alertRule1, alertRule2})
 
 			expectedMetric := fmt.Sprintf(
-				`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type and state.
+				`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type, state and evaluation interval bucket (non-cumulative ranges, lower bound exclusive and upper bound inclusive).
 								# TYPE grafana_alerting_rule_group_rules gauge
-								grafana_alerting_rule_group_rules{folder_uid="%[4]s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
-                	            grafana_alerting_rule_group_rules{folder_uid="%[5]s",org="%[1]d",rule_group="%[3]s",state="active",type="alerting"} 1
+								grafana_alerting_rule_group_rules{folder_uid="%[4]s",interval_bucket="<=10s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
+                	            grafana_alerting_rule_group_rules{folder_uid="%[5]s",interval_bucket="1m-5m",org="%[1]d",rule_group="%[3]s",state="active",type="alerting"} 1
 				`, alertRule1.OrgID, folderWithRuleGroup1, folderWithRuleGroup2, alertRule1.NamespaceUID, alertRule2.NamespaceUID)
 
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_rule_group_rules")
@@ -720,10 +718,10 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 			sch.updateRulesMetrics([]*models.AlertRule{alertRule1, alertRule2})
 
 			expectedMetric := fmt.Sprintf(
-				`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type and state.
+				`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type, state and evaluation interval bucket (non-cumulative ranges, lower bound exclusive and upper bound inclusive).
 								# TYPE grafana_alerting_rule_group_rules gauge
-								grafana_alerting_rule_group_rules{folder_uid="%[4]s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
-                	            grafana_alerting_rule_group_rules{folder_uid="%[5]s",org="%[1]d",rule_group="%[3]s",state="active",type="alerting"} 1
+								grafana_alerting_rule_group_rules{folder_uid="%[4]s",interval_bucket="<=10s",org="%[1]d",rule_group="%[2]s",state="active",type="alerting"} 1
+                	            grafana_alerting_rule_group_rules{folder_uid="%[5]s",interval_bucket="1m-5m",org="%[1]d",rule_group="%[3]s",state="active",type="alerting"} 1
 				`, alertRule1.OrgID, folderWithRuleGroup1, folderWithRuleGroup2, alertRule1.NamespaceUID, alertRule2.NamespaceUID)
 
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_rule_group_rules")
@@ -1186,7 +1184,7 @@ func (m *mockAlertRuleStopReasonProvider) FindReason(ctx context.Context, logger
 }
 
 func TestSchedule_deleteAlertRule(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	t.Run("when rule exists", func(t *testing.T) {
 		t.Run("it should stop evaluation loop and remove the controller from registry", func(t *testing.T) {
 			ruleStore := newFakeRulesStore()
@@ -1315,7 +1313,7 @@ func setupScheduler(
 	t.Helper()
 	testTracer := tracing.InitializeTracerForTest()
 	t.Cleanup(func() {
-		require.NoError(t, testTracer.(*tracing.TracingService).GetTracerProvider().Shutdown(context.Background()))
+		require.NoError(t, testTracer.(*tracing.TracingService).GetTracerProvider().Shutdown(context.WithoutCancel(t.Context())))
 	})
 
 	opts := &schedulerOpts{

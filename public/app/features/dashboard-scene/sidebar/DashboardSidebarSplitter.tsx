@@ -25,6 +25,7 @@ import { DashboardControlsChrome } from '../scene/DashboardControlsChrome';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { NavToolbarActions } from '../scene/NavToolbarActions';
 import { EditActionsLayoutProvider } from '../scene/edit-actions-popover/EditActionsLayoutContext';
+import { DraftDashboardBadge } from '../scene/new-toolbar/actions/DraftDashboardBadge';
 import { PublicDashboardBadge } from '../scene/new-toolbar/actions/PublicDashboardBadge';
 import { StarButton } from '../scene/new-toolbar/actions/StarButton';
 import { getPlanningGround } from '../scene/planningGround';
@@ -39,6 +40,8 @@ interface Props {
   isPlanning?: boolean;
   body?: React.ReactNode;
   controls?: React.ReactNode;
+  /** Covers the controls and body, for example the Composer overlay. */
+  overlay?: React.ReactNode;
 }
 
 export function DashboardSidebarSplitter(props: Props) {
@@ -64,7 +67,7 @@ function DashboardSidebarSplitterLegacy({ dashboard, isPlanning, body, controls 
   );
 }
 
-function DashboardSidebarSplitterNewLayouts({ dashboard, isEditing, isPlanning, body, controls }: Props) {
+function DashboardSidebarSplitterNewLayouts({ dashboard, isEditing, isPlanning, body, controls, overlay }: Props) {
   const { sidebar } = dashboard.state;
   const styles = useStyles2(getStyles);
   const { chrome } = useGrafana();
@@ -189,6 +192,7 @@ function DashboardSidebarSplitterNewLayouts({ dashboard, isEditing, isPlanning, 
           {renderBody()}
         </ElementSelectionContext.Provider>
       </EditActionsLayoutProvider>
+      {overlay}
     </div>
   );
 }
@@ -227,6 +231,7 @@ function useUpdateAppChromeActions(dashboard: DashboardScene) {
       <>
         {hasUid && canStar && <StarButton dashboard={dashboard} />}
         {hasUid && canStar && !isSnapshot && <PublicDashboardBadge dashboard={dashboard} />}
+        {hasUid && <DraftDashboardBadge dashboard={dashboard} />}
         {renderDynamicNavActions()}
       </>
     );

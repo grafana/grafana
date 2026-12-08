@@ -45,6 +45,7 @@ func TestVectorQueries(t *testing.T) {
 				{
 					Name: "external_with_ts",
 					Data: &sqlVectorCollectionUpsertRequest{
+						ComputeTS:   true,
 						SQLTemplate: mocks.NewTestingSQLTemplate(),
 						Resource:    "alertrules_external",
 						Vector: &Vector{
@@ -420,12 +421,22 @@ func TestVectorQueries(t *testing.T) {
 					},
 				},
 			},
-			sqlVectorCatalogList: {
+			sqlVectorCatalogLookup: {
 				{
 					Name: "simple",
-					Data: &sqlVectorCatalogListRequest{
+					Data: &sqlVectorCatalogLookupRequest{
 						SQLTemplate: mocks.NewTestingSQLTemplate(),
-						Response:    &sqlVectorCatalogListResponse{},
+						GroupName:   "ext.example.com",
+						Resource:    "my-things",
+						Response:    &sqlVectorCatalogLookupResponse{},
+					},
+				},
+				{
+					Name: "key",
+					Data: &sqlVectorCatalogLookupRequest{
+						SQLTemplate:  mocks.NewTestingSQLTemplate(),
+						PartitionKey: "my_things_external",
+						Response:     &sqlVectorCatalogLookupResponse{},
 					},
 				},
 			},

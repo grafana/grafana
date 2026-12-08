@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { useDismiss, useFloating, useInteractions } from '@floating-ui/react';
+import { autoUpdate, offset, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
 import { FocusScope } from '@react-aria/focus';
 import { type FormEvent, type MouseEvent, useState } from 'react';
 
@@ -7,6 +7,7 @@ import { dateTime, getDefaultTimeRange, type GrafanaTheme2, type TimeRange, type
 import { selectors } from '@grafana/e2e-selectors';
 
 import { useStyles2 } from '../../themes/ThemeContext';
+import { getPositioningMiddleware } from '../../utils/floating';
 import { Icon } from '../Icon/Icon';
 import { getInputStyles } from '../Input/Input';
 
@@ -83,11 +84,19 @@ export const TimeRangeInput = ({
     onChange({ from, to, raw: { from, to } });
   };
 
-  const { refs, floatingStyles, context } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+    context,
+  } = useFloating({
     open: isOpen,
     onOpenChange: setIsOpen,
     placement: 'bottom-start',
     strategy: 'fixed',
+    // Transforms would create a containing block for the fixed-position calendar.
+    transform: false,
+    middleware: [offset(4), ...getPositioningMiddleware('bottom-start')],
+    whileElementsMounted: autoUpdate,
   });
 
   const dismiss = useDismiss(context, {
@@ -105,7 +114,7 @@ export const TimeRangeInput = ({
         className={styles.pickerInput}
         data-testid={selectors.components.TimePicker.openButton}
         onClick={onOpen}
-        ref={refs.setReference}
+        ref={setReference}
         {...getReferenceProps()}
       >
         {showIcon && <Icon name="clock-nine" size={'sm'} className={styles.icon} />}
@@ -123,14 +132,13 @@ export const TimeRangeInput = ({
       </button>
       {isOpen && (
         <FocusScope contain autoFocus restoreFocus>
-          <section className={styles.content} ref={refs.setFloating} style={floatingStyles} {...getFloatingProps()}>
+          <section className={styles.content} ref={setFloating} style={floatingStyles} {...getFloatingProps()}>
             <TimePickerContent
               timeZone={timeZone}
               value={isValidTimeRange(value) ? value : getDefaultTimeRange()}
               onChange={onRangeChange}
               quickOptions={getQuickOptions()}
               onChangeTimeZone={onChangeTimeZone}
-              className={styles.content}
               hideTimeZone={hideTimeZone}
               isReversed={isReversed}
               hideQuickRanges={hideQuickRanges}
@@ -151,9 +159,6 @@ const getStyles = (theme: GrafanaTheme2, disabled = false) => {
       position: 'relative',
     }),
     content: css({
-      marginLeft: 0,
-      position: 'absolute',
-      top: '116%',
       zIndex: theme.zIndex.modal,
     }),
     pickerInput: cx(

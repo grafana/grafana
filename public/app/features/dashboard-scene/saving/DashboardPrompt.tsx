@@ -1,7 +1,8 @@
 import { css } from '@emotion/css';
 import type * as H from 'history';
-import { memo, useContext, useEffect, useMemo } from 'react';
+import { memo, useContext, useEffect, useMemo, useRef } from 'react';
 
+import { locationUtil } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
 import { type Dashboard } from '@grafana/schema';
@@ -14,9 +15,12 @@ import { isDashboardV2Spec } from 'app/features/dashboard/api/utils';
 import { DASHBOARD_LIBRARY_ROUTES } from 'app/features/dashboard/dashgrid/types';
 import { type DashboardMeta } from 'app/types/dashboard';
 
+import { getPendingChangesHistory } from '../lifecycle/pendingChangePreview';
+import { hasUnrecordedPendingChange, recordPendingChange } from '../lifecycle/pendingChangesHistory';
+import { type PanelEditor } from '../panel-edit/PanelEditor';
 import { SaveLibraryVizPanelModal } from '../panel-edit/SaveLibraryVizPanelModal';
 import { type DashboardScene } from '../scene/DashboardScene';
-import { getLibraryPanelBehavior, hasActualSaveChanges, isLibraryPanel } from '../utils/utils';
+import { hasActualSaveChanges } from '../utils/utils';
 
 interface DashboardPromptProps {
   dashboard: DashboardScene;
@@ -27,14 +31,17 @@ export const DashboardPrompt = memo(({ dashboard }: DashboardPromptProps) => {
   const originalLocation = useMemo(() => locationService.getLocation(), [dashboard]);
   const originalPath = useMemo(() => originalLocation.pathname, [originalLocation]);
   const { showModal, hideModal } = useContext(ModalsContext);
+  const publishingForNavigation = useRef<PanelEditor>(undefined);
 
   useEffect(() => {
     const handleUnload = (event: BeforeUnloadEvent) => {
-      if (ignoreChanges(dashboard)) {
+      // A library panel edit is not a dashboard change, so ignoreChanges() would skip it.
+      const unpublishedLibraryPanel = dashboard.state.editPanel?.hasUnsavedLibraryPanelChanges();
+      if (!unpublishedLibraryPanel && ignoreChanges(dashboard)) {
         return;
       }
 
-      if (dashboard.state.isDirty) {
+      if (unpublishedLibraryPanel || hasChangesToLose(dashboard)) {
         event.preventDefault();
         // No browser actually displays this message anymore.
         // But Chrome requires it to be defined else the popup won't show.
@@ -43,31 +50,48 @@ export const DashboardPrompt = memo(({ dashboard }: DashboardPromptProps) => {
     };
 
     window.addEventListener('beforeunload', handleUnload);
-    return () => window.removeEventListener('beforeunload', handleUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleUnload);
+      publishingForNavigation.current = undefined;
+    };
   }, [dashboard]);
 
   const onHistoryBlock = (location: H.Location) => {
     const panelEditor = dashboard.state.editPanel;
-    const vizPanel = panelEditor?.getPanel();
+    const libraryPanel = panelEditor?.getLibraryPanelBehavior();
     const search = new URLSearchParams(location.search);
+    const keepsEditorOpen =
+      search.get('editPanel') === panelEditor?.getUrlKey() &&
+      (location.pathname === locationService.getLocation().pathname ||
+        location.pathname === locationUtil.stripBaseFromUrl(dashboard.state.meta.url ?? ''));
 
-    // Are we leaving panel edit & library panel?
-    if (panelEditor && vizPanel && isLibraryPanel(vizPanel) && panelEditor.state.isDirty && !search.has('editPanel')) {
-      const libPanelBehavior = getLibraryPanelBehavior(vizPanel);
+    if (panelEditor && publishingForNavigation.current === panelEditor && !keepsEditorOpen) {
+      return false;
+    }
 
+    if (panelEditor && libraryPanel && !keepsEditorOpen && panelEditor.hasUnsavedLibraryPanelChanges()) {
       showModal(SaveLibraryVizPanelModal, {
-        dashboard,
         isUnsavedPrompt: true,
-        libraryPanel: libPanelBehavior!,
-        onConfirm: () => {
-          panelEditor.onConfirmSaveLibraryPanel();
+        libraryPanel,
+        onConfirm: async () => {
+          publishingForNavigation.current = panelEditor;
+          try {
+            await panelEditor.saveLibraryPanel();
+            if (publishingForNavigation.current !== panelEditor || dashboard.state.editPanel !== panelEditor) {
+              return;
+            }
+          } finally {
+            if (publishingForNavigation.current === panelEditor) {
+              publishingForNavigation.current = undefined;
+            }
+          }
           hideModal();
-          moveToBlockedLocationAfterReactStateUpdate(location);
+          locationService.push(location);
         },
         onDiscard: () => {
-          panelEditor.onDiscard();
+          panelEditor.discardChanges();
           hideModal();
-          moveToBlockedLocationAfterReactStateUpdate(location);
+          locationService.push(location);
         },
         onDismiss: hideModal,
       });
@@ -83,14 +107,29 @@ export const DashboardPrompt = memo(({ dashboard }: DashboardPromptProps) => {
       return true;
     }
 
-    if (!dashboard.state.isDirty) {
+    if (!hasChangesToLose(dashboard)) {
       return true;
     }
 
+    // Pending changes whose plugin keeps their history get here only with an edit it failed to record.
+    const history = getPendingChangesHistory(dashboard.state);
     showModal(UnsavedChangesModal, {
       dashboard,
       onSaveDashboardClick: () => {
         hideModal();
+        if (history) {
+          // Saving that edit is recording it: try again, and leave once it's kept.
+          void recordPendingChange(
+            dashboard,
+            history,
+            t('dashboard-scene.lifecycle.edited-dashboard', 'Edit dashboard')
+          ).then(() => {
+            if (!hasUnrecordedPendingChange(dashboard)) {
+              moveToBlockedLocationAfterReactStateUpdate(location);
+            }
+          });
+          return;
+        }
         dashboard.openSaveDrawer({
           onSaveSuccess: () => {
             moveToBlockedLocationAfterReactStateUpdate(location);
@@ -99,7 +138,8 @@ export const DashboardPrompt = memo(({ dashboard }: DashboardPromptProps) => {
       },
 
       onDiscard: () => {
-        dashboard.exitEditMode({ skipConfirm: true });
+        // Restoring drops the unrecorded edit: leaving edit mode otherwise records it.
+        dashboard.exitEditMode({ skipConfirm: true, ...(history ? { restoreInitialState: true } : {}) });
         hideModal();
         if (originalPath === DASHBOARD_LIBRARY_ROUTES.Template) {
           moveToBlockedLocationAfterReactStateUpdate(location, true);
@@ -117,6 +157,11 @@ export const DashboardPrompt = memo(({ dashboard }: DashboardPromptProps) => {
 });
 
 DashboardPrompt.displayName = 'DashboardPrompt';
+
+/** Whether leaving would lose an edit: an unsaved one, or one the pending changes' plugin failed to record. */
+export function hasChangesToLose(scene: DashboardScene): boolean {
+  return Boolean(scene.state.isDirty) || hasUnrecordedPendingChange(scene);
+}
 
 function moveToBlockedLocationAfterReactStateUpdate(location?: H.Location | null, replace = false) {
   if (location) {
@@ -174,17 +219,23 @@ export function ignoreChanges(scene: DashboardScene | null) {
     return true;
   }
 
-  // Ignore changes if original is unsaved
-  if (scene?.state.meta.version === 0) {
-    return true;
-  }
-
   // Ignore changes if the user has been signed out
   if (!contextSrv.isSignedIn) {
     return true;
   }
 
   if (!scene) {
+    return true;
+  }
+
+  // Edits to pending changes whose plugin keeps their history are recorded as they're made, unless
+  // one is still on its way or failed. Before the version check: a draft has version 0.
+  if (getPendingChangesHistory(scene.state)) {
+    return !hasUnrecordedPendingChange(scene);
+  }
+
+  // Ignore changes if original is unsaved
+  if (scene.state.meta.version === 0) {
     return true;
   }
 

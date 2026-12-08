@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -15,6 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/util"
 )
 
 const readinessPollInterval = time.Second
@@ -43,17 +45,27 @@ type Service struct {
 	upstream embeddedUpstream
 
 	// loaderLifecycle is the routes loader's own background lifecycle (such as
-	// cloudLoader's poll loops), which this service starts, stops and watches.
+	// sources loader's poll loops), which this service starts, stops and watches.
 	// Both are nil for a loader without one; a nil watcher's channel never fires.
 	loaderLifecycle services.Service
 	loaderFailures  *services.FailureWatcher
 }
 
+const (
+	// routerSection holds the router's own settings. The [router.aggregate.<name>]
+	// and [router.dev.<name>] sections are separate, and have their own prefixes.
+	routerSection = "router"
+	// statusOpenKey lets requesters with the Admin role read the status, and
+	// not only Grafana admins. It is on by default in development, and off
+	// elsewhere.
+	statusOpenKey = "status_open_to_admin"
+)
+
 // ProvideGrafanaRouter creates the router without its routes loader, which
 // ProvideService attaches. The loader depends on storage, and in-process
 // storage reads the router's published manifests (as a ManifestDiscovery), so
 // building the router first keeps the dependency graph acyclic.
-func ProvideGrafanaRouter(cfg *setting.Cfg) (*GrafanaRouter, error) {
+func ProvideGrafanaRouter(cfg *setting.Cfg, admission Admission) (*GrafanaRouter, error) {
 	var auth authn.TokenAuthenticator
 	if standaloneRouter(cfg) {
 		var err error
@@ -63,7 +75,17 @@ func ProvideGrafanaRouter(cfg *setting.Cfg) (*GrafanaRouter, error) {
 		}
 	}
 	r := NewGrafanaRouter(nil, auth)
+	r.admission = admission
+	r.statusOpenToAdmin = cfg.SectionWithEnvOverrides(routerSection).Key(statusOpenKey).MustBool(cfg.Env == setting.Dev)
+	r.podName = podName()
 	r.builtinManifests = manifestsByGroup(resource.AppManifests())
+	internalGroups, err := util.SplitStringWithError(cfg.SectionWithEnvOverrides(routerSection).Key("internal_groups").MustString(""))
+	if err != nil {
+		return nil, fmt.Errorf("%s: internal_groups: %w", routerSection, err)
+	}
+	if err := r.SetGroupVisibility(internalGroups, nil); err != nil {
+		return nil, err
+	}
 	return r, nil
 }
 
@@ -76,10 +98,13 @@ func ProvideService(cfg *setting.Cfg, features featuremgmt.FeatureToggles, loade
 		return nil, fmt.Errorf("routes loader is required")
 	}
 	router.loader = loader
+	if source, ok := loader.(customAPIsSource); ok {
+		router.SetCustomAPIs(source.CustomAPIs(), CustomAPILimits{})
+	}
 
 	s := newService(router, reg)
 	s.standalone = standaloneRouter(cfg)
-	s.middleware = middlewareEnabled(cfg, features)
+	s.middleware = MiddlewareEnabled(cfg, features)
 	if lifecycle, ok := loader.(services.Service); ok {
 		s.loaderLifecycle = lifecycle
 		s.loaderFailures = services.NewFailureWatcher()
@@ -101,6 +126,12 @@ func (s *Service) SetUpstream(handler http.Handler) {
 	s.upstream.set(handler)
 }
 
+// MiddlewareEnabled reports whether the router serves API groups ahead of the
+// embedded API server, as MiddlewareEnabled decided at startup.
+func (s *Service) MiddlewareEnabled() bool {
+	return s.middleware
+}
+
 // RegisterTargetRoutes enables the service and mounts it on the dskit module server.
 func (s *Service) RegisterTargetRoutes(httpRouter *mux.Router, ready ReadyNotifier) error {
 	if !s.standalone || httpRouter == nil {
@@ -115,7 +146,7 @@ func (s *Service) RegisterTargetRoutes(httpRouter *mux.Router, ready ReadyNotifi
 		s.router.unregisteredGroupHandler = loader.UnregisteredGroupHandler()
 	}
 
-	for _, path := range []string{apisPrefix, openapiV3Prefix} {
+	for _, path := range []string{APIsPrefix, OpenAPIV3Prefix} {
 		handler := s.instrumented(s.router.handlerFor(path))
 		httpRouter.Handle(path, handler)
 		httpRouter.PathPrefix(path + "/").Handler(handler)
@@ -136,11 +167,15 @@ func newService(router *GrafanaRouter, reg prometheus.Registerer) *Service {
 	}
 	s.router.onBreakerChange = s.metrics.breakerChanged
 	s.router.onDiscovery = s.metrics.discoveryResult
+	s.router.onBackendFailure = s.metrics.backendFailure
+	s.router.onGroupsRemoved = s.metrics.forgetGroups
 	// The collector reads this router's state, so another router's must not be
 	// reused for it. A second router on one registry, as in tests, goes
 	// unreported rather than panicking.
 	var already prometheus.AlreadyRegisteredError
-	for _, collector := range append([]prometheus.Collector{newRouterCollector(s.router)}, newLoaderCounterCollectors(s.router.loader)...) {
+	collectors := append([]prometheus.Collector{newRouterCollector(s.router)}, newLoaderCounterCollectors(s.router.loader)...)
+	collectors = append(collectors, newLoaderDurationCollectors(s.router.loader)...)
+	for _, collector := range collectors {
 		if err := reg.Register(collector); err != nil && !errors.As(err, &already) {
 			panic(err)
 		}
@@ -236,4 +271,14 @@ func (s *Service) reportReady(ctx context.Context) {
 		return
 	}
 	s.ready.SetReady()
+}
+
+// podName is the pod's name: POD_NAME, set from the downward API, or else the
+// hostname, which Kubernetes sets to the pod's name.
+func podName() string {
+	if name := os.Getenv("POD_NAME"); name != "" {
+		return name
+	}
+	name, _ := os.Hostname()
+	return name
 }

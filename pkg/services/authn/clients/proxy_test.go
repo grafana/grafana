@@ -118,7 +118,7 @@ func TestProxy_Authenticate(t *testing.T) {
 			c, err := ProvideProxy(cfg, &fakeCache{expectedErr: errors.New("")}, tracing.InitializeTracerForTest(), proxyClient)
 			require.NoError(t, err)
 
-			_, err = c.Authenticate(context.Background(), tt.req)
+			_, err = c.Authenticate(t.Context(), tt.req)
 			assert.ErrorIs(t, err, tt.expectedErr)
 			assert.Equal(t, tt.expectedUsername, calledUsername)
 			assert.EqualValues(t, tt.expectedAdditional, calledAdditional)
@@ -206,7 +206,7 @@ func TestProxy_Authenticate_CacheHitExternalGroups(t *testing.T) {
 			c, err := ProvideProxy(cfg, cache, tracing.InitializeTracerForTest(), proxyClient)
 			require.NoError(t, err)
 
-			got, err := c.Authenticate(context.Background(), req)
+			got, err := c.Authenticate(t.Context(), req)
 			require.NoError(t, err)
 			require.NotNil(t, got)
 			assert.Equal(t, tt.expectCacheHit, !clientCalled)
@@ -275,7 +275,7 @@ func TestProxy_Test(t *testing.T) {
 			cfg.AuthProxy.HeaderName = "Proxy-Header"
 
 			c, _ := ProvideProxy(cfg, nil, tracing.InitializeTracerForTest(), nil)
-			assert.Equal(t, tt.expectedOK, c.Test(context.Background(), tt.req))
+			assert.Equal(t, tt.expectedOK, c.Test(t.Context(), tt.req))
 		})
 	}
 }
@@ -331,7 +331,7 @@ func TestProxy_Hook(t *testing.T) {
 					},
 				},
 			}
-			err = c.Hook(context.Background(), userIdentity, userReq)
+			err = c.Hook(t.Context(), userIdentity, userReq)
 			assert.NoError(t, err)
 			expectedCache := map[string][]byte{
 				cacheKey: []byte("1"),
@@ -370,7 +370,7 @@ func TestProxy_Hook_SyncTTLDisabled(t *testing.T) {
 		},
 	}
 
-	err = c.Hook(context.Background(), userIdentity, userReq)
+	err = c.Hook(t.Context(), userIdentity, userReq)
 	assert.NoError(t, err)
 	assert.Empty(t, cache.data, "no cache entry should be written when sync_ttl is 0")
 }

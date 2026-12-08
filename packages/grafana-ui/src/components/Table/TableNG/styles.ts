@@ -1,6 +1,6 @@
 import { css } from '@emotion/css';
 import { type Property } from 'csstype';
-import memoize, { type Key, type RawKey } from 'micro-memoize';
+import { memoize, type Key } from 'micro-memoize';
 
 import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
 
@@ -48,7 +48,7 @@ export const IS_SAFARI_26 = (() => {
  * @internal
  * a method that can be used with micro-memoize as a cache key equality comparator.
  */
-export const isTableCellStylesKeyEqual = (cacheKey: Key, key: RawKey): boolean =>
+export const isTableCellStylesKeyEqual = (cacheKey: Key, key: Key): boolean =>
   cacheKey[0] === key[0] &&
   cacheKey[1].shouldOverflow === key[1].shouldOverflow &&
   cacheKey[1].hoverOverflow === key[1].hoverOverflow &&
@@ -58,8 +58,9 @@ export const isTableCellStylesKeyEqual = (cacheKey: Key, key: RawKey): boolean =
   cacheKey[1].textWrap === key[1].textWrap;
 
 // Geometry shared by the two header corner masks (see their use in `getGridStyles`). react-data-grid
-// gives every cell `position: relative`, so the pseudo-element anchors to the header cell itself, and
-// `::after` is free — rdg only takes `::before`, on the grid root, for its Firefox scrollbar fix.
+// gives every cell `position: relative`, so the pseudo-element anchors to the header cell itself.
+// Separate pseudo-elements preserve both corners when one cell is both first and last.
+// rdg only takes `::before` on the grid root for its Firefox scrollbar fix.
 const headerCornerMask = (radius: string) =>
   ({
     content: '""',
@@ -175,13 +176,22 @@ export const getGridStyles = memoize(
         scrollbarColor: theme.isDark ? '#fff5 #fff1' : '#0005 #0001',
 
         border: 'none',
-        ...(showColumnSidebarBorder && { borderInlineStart: `1px solid ${table.border}` }),
+        ...(showColumnSidebarBorder && {
+          borderInlineStart: `1px solid ${table.border}`,
+          // Match the header corner so the divider does not protrude above its curve.
+          ...(tableRefreshEnabled && { borderStartStartRadius: cornerRadius }),
+        }),
 
         // The grid defaults to tabular digits; override them while dataviz.tabularNums is disabled.
         ...(theme.flags.tabularNums ? {} : { fontVariantNumeric: 'normal' }),
 
         '.rdg-cell': {
           padding: TABLE.CELL_PADDING,
+
+          '&.grafana-row-number-gutter': {
+            backgroundColor: theme.colors.background.secondary,
+            borderInlineEnd: `1px solid ${theme.components.table.border}`,
+          },
 
           '&:last-child': {
             borderInlineEnd: 'none',
@@ -358,7 +368,7 @@ export const getGridStyles = memoize(
           // Filling everything outside the arc with the table's own background — the same colour as
           // the gap beside the table, and as whatever the table sits on — makes the corner opaque, so
           // there is nothing left to show through wherever it lands.
-          [`.rdg-header-row > .rdg-cell.${FIRST_COLUMN_CLASS}::after`]: {
+          [`.rdg-header-row > .rdg-cell.${FIRST_COLUMN_CLASS}::before`]: {
             ...headerCornerMask(cornerRadius),
             insetInlineStart: 0,
             background: `radial-gradient(circle at 100% 100%, transparent calc(${cornerRadius} - 0.5px), var(--rdg-background-color) ${cornerRadius})`,
@@ -532,7 +542,7 @@ export const getDefaultCellStyles: TableCellStyles = memoize(
         '.table-cell-actions': { display: 'flex' },
       },
     }),
-  { isMatchingKey: isTableCellStylesKeyEqual }
+  { isKeyEqual: isTableCellStylesKeyEqual }
 );
 
 export const getMaxHeightCellStyles: TableCellStyles = memoize(
@@ -550,7 +560,7 @@ export const getMaxHeightCellStyles: TableCellStyles = memoize(
         minHeight: '100%',
       },
     }),
-  { isMatchingKey: isTableCellStylesKeyEqual }
+  { isKeyEqual: isTableCellStylesKeyEqual }
 );
 
 export const getCellActionStyles = memoize((theme: GrafanaTheme2, textAlign: TextAlign, tableRefreshEnabled = false) =>
@@ -681,23 +691,16 @@ const getHoverOnlyCellSelector = memoize((isNested?: boolean) => {
   return isNested ? '.rdg-cell:hover &' : '&:hover';
 });
 
-export const getScrollShadowOffsetStyles = (_theme: GrafanaTheme2, top: number, bottom: number, width: number) =>
-  css({
-    '&::before, &::after': { inlineSize: width },
-    '&::before': { top },
-    '&::after': { bottom },
-  });
-
 export const getScrollShadowStyles = (theme: GrafanaTheme2) => {
-  const scrollShadowColor = theme.isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.08)';
+  const scrollShadowColor = `rgba(0, 0, 0, ${theme.isDark ? 0.25 : 0.08})`;
   return {
     scrollShadows: css({
       // The grid creates a stacking context; both pseudo-elements must paint above it.
       '&::before, &::after': {
         content: '""',
         blockSize: `max(5%, ${theme.spacing(3)})`,
+        inlineSize: 'var(--table-scroll-shadow-width)',
         insetInlineStart: 0,
-        opacity: 0,
         pointerEvents: 'none',
         position: 'absolute',
         zIndex: 1,
@@ -706,17 +709,15 @@ export const getScrollShadowStyles = (theme: GrafanaTheme2) => {
         },
       },
       '&::before': {
+        top: 'var(--table-scroll-shadow-top)',
+        opacity: 'var(--table-scroll-shadow-top-opacity)',
         background: `linear-gradient(0deg, transparent, ${scrollShadowColor})`,
       },
       '&::after': {
+        bottom: 'var(--table-scroll-shadow-bottom)',
+        opacity: 'var(--table-scroll-shadow-bottom-opacity)',
         background: `linear-gradient(180deg, transparent, ${scrollShadowColor})`,
       },
-    }),
-    scrollShadowTop: css({
-      '&::before': { opacity: 1 },
-    }),
-    scrollShadowBottom: css({
-      '&::after': { opacity: 1 },
     }),
   };
 };

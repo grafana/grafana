@@ -2,6 +2,7 @@ package router
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"slices"
@@ -9,16 +10,24 @@ import (
 	"time"
 
 	"github.com/sony/gobreaker/v2"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
 const manifestDiscoveryStatus = manifestDiscoveryPrefix + "/status"
 
-// routerStatusDoc is the router's live status, for debugging. Any
-// authenticated caller can read it, so it holds no credentials, addresses,
-// URLs or error text: only names, states and counts.
+// routerStatusDoc is the router's live status, for debugging. Only Grafana
+// admins and access policies holding statusReadPermission can read it, and org admins in development. It lists every group, hidden ones too, and still holds no
+// credentials, addresses, URLs or error text: only names, states and counts.
 type routerStatusDoc struct {
+	// Pod names the pod that answered, from POD_NAME or else its hostname, so
+	// the status of several pods behind one Service can be told apart.
+	Pod          string             `json:"pod,omitempty"`
 	Ready        bool               `json:"ready"`
 	Reconciler   reconcilerDoc      `json:"reconciler"`
 	Breakers     breakerSettingsDoc `json:"breakers"`
@@ -26,9 +35,11 @@ type routerStatusDoc struct {
 	LoadFailures []loadFailureDoc   `json:"loadFailures,omitempty"`
 	Sources      []sourceStatus     `json:"sources,omitempty"`
 	Shadowed     []shadowedGroup    `json:"shadowed,omitempty"`
+	// CustomAPIs counts the handlers of the groups that belong to one
+	// namespace each; their names are never listed.
+	CustomAPIs *customAPIHandlerStats `json:"customAPIs,omitempty"`
 	// Counters are the loader's counters with a status field, by that field.
-	// Each is written as a field of the document (MarshalJSON), such as the
-	// single-tenant fallback's stackLookups.
+	// Each is written as a field of the document (MarshalJSON).
 	Counters map[string]map[string]uint64 `json:"-"`
 }
 
@@ -97,6 +108,9 @@ type groupStatusDoc struct {
 	Plugin   *PluginStatus    `json:"plugin,omitempty"`
 	LoadedAt time.Time        `json:"loadedAt"`
 	Manifest bool             `json:"manifest"`
+	// Visibility is internal for a group only access policies see, and
+	// public otherwise. Either way, a namespace filter may hide it too.
+	Visibility string `json:"visibility"`
 	// Discovery is where the group's aggregated discovery comes from:
 	// provided by the backend when it loaded (a DiscoveryProvider, never
 	// fetched per request), cached (fetched, and fresh for
@@ -111,8 +125,8 @@ type groupStatusDoc struct {
 // group's backend was loaded, and reset when the breaker changes state.
 type breakerStatusDoc struct {
 	// Scope is what the breaker counts: proxied requests, the plugin's client
-	// calls, or nothing here: per-destination when the single-tenant fallback
-	// keeps a breaker per destination instead, and none when the group has no
+	// calls, or nothing here: per-destination when the backend keeps a breaker
+	// per destination instead (PerDestinationBreakers), and none when the group has no
 	// breaker, as the embedded API server's groups don't.
 	Scope               string `json:"scope"`
 	State               string `json:"state,omitempty"`
@@ -131,9 +145,53 @@ type breakerStatusDoc struct {
 
 var phaseNames = map[phase]string{starting: "starting", serving: "serving", stopped: "stopped", crashed: "crashed"}
 
-// serveRouterStatus serves the live status. It is built per request, since
-// breaker counts and watches change all the time.
+// authorizeStatus refuses a requester that is neither a Grafana admin nor an
+// access policy with statusReadPermission, as the
+// status describes every group and backend the router serves, whichever
+// namespace they belong to. Where [router] status_open_to_admin is set, which
+// is the default in development, a requester with the Admin role may read it
+// too. That comes from the server's configuration: nothing in the request,
+// such as its Host header, can open it.
+func (r *GrafanaRouter) authorizeStatus(w http.ResponseWriter, req *http.Request) bool {
+	ctx := req.Context()
+	requester, err := identity.GetRequester(ctx)
+	if err != nil || requester == nil {
+		setRoute(req, routeUnauthenticated)
+		_ = errhttp.Write(ctx, apierrors.NewUnauthorized("missing requester"), w)
+		return false
+	}
+	if requester.GetIsGrafanaAdmin() || (r.statusOpenToAdmin && requester.GetOrgRole() == authlib.RoleAdmin) {
+		return true
+	}
+	if hasStatusReadPermission(requester) {
+		return true
+	}
+	setRoute(req, routeForbidden)
+	_ = errhttp.Write(ctx, apierrors.NewForbidden(
+		schema.GroupResource{Group: "discovery", Resource: "status"}, "",
+		errors.New("the router status is only for admins"),
+	), w)
+	return false
+}
+
+// statusReadPermission is the access policy permission that lets a service read
+// the status, in the group/resource:verb form other token permissions use.
+const statusReadPermission = "discovery/status:get"
+
+// hasStatusReadPermission reports whether requester is an access policy whose
+// signed token carries statusReadPermission. Only the policy's own permissions
+// count, never delegated ones, so a user acting through a service can't use it.
+func hasStatusReadPermission(requester identity.Requester) bool {
+	return requester.IsIdentityType(authlib.TypeAccessPolicy) &&
+		slices.Contains(requester.GetTokenPermissions(), statusReadPermission)
+}
+
+// serveRouterStatus serves the live status to Grafana admins. It is built per
+// request, since breaker counts and watches change all the time.
 func (r *GrafanaRouter) serveRouterStatus(w http.ResponseWriter, req *http.Request) {
+	if !r.authorizeStatus(w, req) {
+		return
+	}
 	body, err := json.MarshalIndent(r.routerStatus(req), "", "  ")
 	if err != nil {
 		logging.FromContext(req.Context()).Error("router: failed to marshal status", "error", err)
@@ -148,6 +206,7 @@ func (r *GrafanaRouter) serveRouterStatus(w http.ResponseWriter, req *http.Reque
 
 func (r *GrafanaRouter) routerStatus(req *http.Request) routerStatusDoc {
 	doc := routerStatusDoc{
+		Pod:   r.podName,
 		Ready: r.Ready(req.Context()) == nil,
 		Reconciler: reconcilerDoc{
 			Phase:  phaseNames[starting],
@@ -156,6 +215,10 @@ func (r *GrafanaRouter) routerStatus(req *http.Request) routerStatusDoc {
 		},
 		Breakers: breakerSettingsDoc{OpenAfterConsecutiveFailures: breakerOpenAfter, OpenFor: breakerOpenFor.String()},
 		Groups:   []groupStatusDoc{},
+	}
+	if r.customAPIHandlers != nil {
+		stats := r.customAPIHandlers.stats()
+		doc.CustomAPIs = &stats
 	}
 	if s := r.state.Load(); s != nil {
 		doc.Reconciler.Phase = phaseNames[s.phase]
@@ -197,6 +260,10 @@ func (r *GrafanaRouter) groupStatus(name string, entry servingEntry) groupStatus
 		Plugin:   entry.plugin,
 		LoadedAt: entry.loadedAt.UTC(),
 		Manifest: entry.hasManifest,
+	}
+	g.Visibility = "public"
+	if _, internal := r.internalGroups[name]; internal {
+		g.Visibility = "internal"
 	}
 	if entry.watching != nil {
 		g.Watches = entry.watching.Load()

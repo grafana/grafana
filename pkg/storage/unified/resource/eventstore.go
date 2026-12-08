@@ -37,9 +37,8 @@ type EventKey struct {
 	Resource        string
 	Name            string
 	ResourceVersion int64
-	Action          kv.DataAction
+	Action          DataAction
 	Folder          string
-	GUID            string
 }
 
 func (k EventKey) String() string {
@@ -84,16 +83,16 @@ func (k EventKey) Validate() error {
 }
 
 type Event struct {
-	Namespace       string        `json:"namespace"`
-	Group           string        `json:"group"`
-	Resource        string        `json:"resource"`
-	Name            string        `json:"name"`
-	ResourceVersion int64         `json:"resource_version"`
-	Action          kv.DataAction `json:"action"`
-	Folder          string        `json:"folder"`
-	PreviousRV      int64         `json:"previous_rv"`
-	PreviousAction  kv.DataAction `json:"previous_action,omitempty"`
-	PreviousFolder  string        `json:"previous_folder"`
+	Namespace       string     `json:"namespace"`
+	Group           string     `json:"group"`
+	Resource        string     `json:"resource"`
+	Name            string     `json:"name"`
+	ResourceVersion int64      `json:"resource_version"`
+	Action          DataAction `json:"action"`
+	Folder          string     `json:"folder"`
+	PreviousRV      int64      `json:"previous_rv"`
+	PreviousAction  DataAction `json:"previous_action,omitempty"`
+	PreviousFolder  string     `json:"previous_folder"`
 
 	// Metadata is the allowlisted object metadata the watch notification carries.
 	// Absent on events written without it, including by older versions.
@@ -124,7 +123,7 @@ func ParseEventKey(key string) (EventKey, error) {
 		Group:           parts[2],
 		Resource:        parts[3],
 		Name:            parts[4],
-		Action:          kv.DataAction(parts[5]),
+		Action:          DataAction(parts[5]),
 		Folder:          parts[6],
 	}, nil
 }
@@ -206,8 +205,12 @@ func (n *eventStore) Get(ctx context.Context, key EventKey) (Event, error) {
 	return event, nil
 }
 
-// ListSince returns a sequence of events since the given resource version.
+// ListKeysSince returns event keys since the given resource version.
 func (n *eventStore) ListKeysSince(ctx context.Context, sinceRV int64, sortOrder SortOrder) iter.Seq2[string, error] {
+	return n.listKeysSince(ctx, sinceRV, sortOrder, 0)
+}
+
+func (n *eventStore) listKeysSince(ctx context.Context, sinceRV int64, sortOrder SortOrder, pageTimeout time.Duration) iter.Seq2[string, error] {
 	ctx, span := tracer.Start(ctx, "resource.eventStore.ListKeysSince", trace.WithAttributes(
 		attribute.Int64("sinceRV", sinceRV),
 	))
@@ -217,7 +220,7 @@ func (n *eventStore) ListKeysSince(ctx context.Context, sinceRV int64, sortOrder
 	}
 	return func(yield func(string, error) bool) {
 		defer span.End()
-		for evtKey, err := range pagedKeys(ctx, n.kv, eventsSection, opts, keyPageSize) {
+		for evtKey, err := range pagedKeysWithTimeout(ctx, n.kv, eventsSection, opts, keyPageSize, pageTimeout) {
 			if err != nil {
 				yield("", err)
 				return

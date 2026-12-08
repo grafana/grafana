@@ -23,6 +23,7 @@ import { GRID_COLUMN_COUNT } from 'app/core/constants';
 import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import DashboardEmpty from 'app/features/dashboard/dashgrid/DashboardEmpty/DashboardEmpty';
 import {
+  canArrangeLayout,
   isDashboardReviewing,
   isDashboardSceneLike,
   isFullDashboardEditing,
@@ -55,6 +56,8 @@ import { CanvasGridAddActions } from '../layouts-shared/CanvasGridAddActions';
 import { canGroupSelection } from '../layouts-shared/groupLayout';
 import { clearClipboard, getDashboardGridItemFromClipboard } from '../layouts-shared/paste';
 import { dashboardCanvasAddButtonHoverStyles } from '../layouts-shared/styles';
+import { findAdjacentVizPanel, focusVizPanel } from '../layouts-shared/utils';
+import { collectAdHocTransformations, restoreAdHocTransformations } from '../panel-actions/adHocTransformations';
 import { type DashboardLayoutGrid } from '../types/DashboardLayoutGrid';
 import { type DashboardLayoutManager, type GroupTarget, type GroupingResult } from '../types/DashboardLayoutManager';
 import { type LayoutRegistryItem } from '../types/LayoutRegistryItem';
@@ -117,7 +120,7 @@ export class DefaultGridLayoutManager
     const sourceGrid =
       other instanceof DefaultGridLayoutManager
         ? other.state.grid
-        : DefaultGridLayoutManager.createFromLayout(other).state.grid;
+        : DefaultGridLayoutManager.fromVizPanels(other.getVizPanels()).state.grid;
     const movedChildren = [...sourceGrid.state.children];
 
     for (const child of movedChildren) {
@@ -136,7 +139,7 @@ export class DefaultGridLayoutManager
   private _activationHandler() {
     const root = this.getRoot();
     if (isDashboardSceneLike(root) && isDashboardReviewing(root.state)) {
-      this.editModeChanged(false);
+      this.editModeChanged(canArrangeLayout(root.state));
     }
     if (isDashboardNewLayoutsEnabled()) {
       this._subs.add(
@@ -244,6 +247,21 @@ export class DefaultGridLayoutManager
     }
 
     const layout = this.state.grid;
+    // A row owns every panel below it, so the next panel after the last top-level one sits
+    // inside the first expanded row. Collapsed rows don't render their panels.
+    const getPanelFromGridChild = (child: SceneGridItemLike): VizPanel | undefined => {
+      if (child instanceof DashboardGridItem) {
+        return child.state.body;
+      }
+      if (child instanceof SceneGridRow && !child.state.isCollapsed) {
+        for (const rowChild of child.state.children) {
+          if (rowChild instanceof DashboardGridItem) {
+            return rowChild.state.body;
+          }
+        }
+      }
+      return undefined;
+    };
 
     let row: SceneGridRow | undefined;
 
@@ -254,14 +272,19 @@ export class DefaultGridLayoutManager
     }
 
     if (row) {
+      const adjacentPanel = findAdjacentVizPanel(gridItem, row.state.children, getPanelFromGridChild);
       row.setState({ children: row.state.children.filter((child) => child !== gridItem) });
       layout.forceRender();
+      focusVizPanel(adjacentPanel);
       return;
     }
+
+    const adjacentPanel = findAdjacentVizPanel(gridItem, layout.state.children, getPanelFromGridChild);
 
     if (!isDashboardNewLayoutsEnabled()) {
       // No undo/redo support in legacy edit mode
       layout.setState({ children: layout.state.children.filter((child) => child !== gridItem) });
+      focusVizPanel(adjacentPanel);
       return;
     }
 
@@ -269,7 +292,10 @@ export class DefaultGridLayoutManager
       meta: { actionId: 'panel.remove', scope: 'custom-grid' },
       removedObject: gridItem.state.body,
       source: this,
-      perform: () => layout.setState({ children: layout.state.children.filter((child) => child !== gridItem) }),
+      perform: () => {
+        layout.setState({ children: layout.state.children.filter((child) => child !== gridItem) });
+        focusVizPanel(adjacentPanel);
+      },
       undo: () => layout.setState({ children: [...layout.state.children, gridItem] }),
     });
   }
@@ -525,7 +551,9 @@ export class DefaultGridLayoutManager
     const panels = currentLayout.getVizPanels();
     const root = currentLayout.getRoot();
     const isEditing = !isDashboardSceneLike(root) || isFullDashboardEditing(root.state);
-    const layout = DefaultGridLayoutManager.fromVizPanels(panels);
+    // Keep the original panels attached to the layout that undo will restore.
+    const layout = DefaultGridLayoutManager.fromVizPanels(panels, { clonePanels: true });
+    restoreAdHocTransformations(layout, collectAdHocTransformations(currentLayout));
     layout.state.grid.setState({ isDraggable: isEditing, isResizable: isEditing });
     return layout;
   }
@@ -540,17 +568,17 @@ export class DefaultGridLayoutManager
     });
   }
 
-  public static fromVizPanels(panels: VizPanel[] = []): DefaultGridLayoutManager {
+  public static fromVizPanels(panels: VizPanel[] = [], { clonePanels = false } = {}): DefaultGridLayoutManager {
     const children: DashboardGridItem[] = [];
     const panelHeight = 10;
     const panelWidth = GRID_COLUMN_COUNT / 3;
     let currentY = 0;
     let currentX = 0;
 
-    for (let panel of panels) {
+    for (const panel of panels) {
       const variableName = panel.parent instanceof AutoGridItem ? panel.parent.state.variableName : undefined;
-
-      panel.clearParent();
+      const body = clonePanels ? panel.clone() : panel;
+      body.clearParent();
 
       children.push(
         new DashboardGridItem({
@@ -560,7 +588,7 @@ export class DefaultGridLayoutManager
           width: panelWidth,
           height: panelHeight,
           itemHeight: panelHeight,
-          body: panel,
+          body,
           variableName,
         })
       );

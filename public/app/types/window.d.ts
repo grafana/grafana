@@ -35,6 +35,9 @@ export declare global {
      */
     __grafanaLegacyFeatureToggleMode?: LegacyFeatureToggleMode;
 
+    /** Controlled by the `grafana.bootdataAnalytics` feature flag. Counts reads of bootdata settings. */
+    __grafanaBootdataAnalytics?: boolean;
+
     /**
      * (Potential) wait for API call to fetch boot data and place it on `window.grafanaBootData`.
      * Required in new index.html to fetch necessary data before app init()
@@ -56,9 +59,6 @@ export declare global {
      * The image renderer can check this to decide whether to use this mechanism or a fallback.
      */
     __grafanaRenderBindingSupported?: boolean;
-
-    /** Selects the Luxon-backed implementation before the application bundle loads. */
-    __grafanaUseLuxon?: boolean;
 
     /**
      * Set by the frontend service to the preview folder name when this page is
