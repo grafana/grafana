@@ -280,9 +280,12 @@ const TYPE_DISCRIMINATED_UNIONS: Record<
 function fixDiscriminatedUnions(definitions: Record<string, JSONSchema>): void {
   for (const [key, schema] of Object.entries(definitions)) {
     // Auto-detect kind-discriminated unions
-    if (key.includes('KindOr') && schema.properties) {
-      const variants = collectKindVariants(schema.properties);
+    if (key.includes('KindOr')) {
+      const variants = schema.oneOf
+        ? collectTaggedVariants(schema.oneOf)
+        : collectKindVariants(schema.properties ?? {});
       if (variants.length > 0) {
+        delete schema.oneOf;
         applyDiscriminatedUnion(schema, 'kind', variants, ['kind', 'spec']);
         continue;
       }
@@ -303,6 +306,21 @@ function fixDiscriminatedUnions(definitions: Record<string, JSONSchema>): void {
       break;
     }
   }
+}
+
+// Use if/then for tagged OpenAPI unions so CodeMirror reports the invalid
+// field within the selected variant instead of an error on the entire union.
+function collectTaggedVariants(branches: JSONSchema[]): Array<{ value: string; ref: string }> {
+  const variants: Array<{ value: string; ref: string }> = [];
+  for (const { allOf } of branches) {
+    const ref = allOf?.[0]?.$ref;
+    const kinds = allOf?.[1]?.properties?.kind?.enum;
+    if (!ref || allOf?.length !== 2 || kinds?.length !== 1) {
+      return [];
+    }
+    variants.push({ value: kinds[0], ref });
+  }
+  return variants;
 }
 
 /** Extracts variant refs and kind values from a kind-discriminated union's properties. */
