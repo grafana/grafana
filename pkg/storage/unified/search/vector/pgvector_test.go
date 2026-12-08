@@ -46,13 +46,12 @@ func TestValidateResource(t *testing.T) {
 	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	ctx := testutil.NewDefaultTestContext(t)
 
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(seededCatalogRows())
+	expectCatalogKey(rdb.SQLMock, "dashboards").WillReturnRows(seededCatalogRows())
 	require.NoError(t, b.validateResource(ctx, "dashboards"))
 
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(seededCatalogRows())
+	expectCatalogKey(rdb.SQLMock, "folders").WillReturnRows(emptyCatalogRows())
 	require.ErrorContains(t, b.validateResource(ctx, "folders"), "unsupported resource")
 
-	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
 	require.ErrorContains(t, b.validateResource(ctx, ""), "unsupported resource")
 
 	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
@@ -437,7 +436,7 @@ func TestTruncateRunes(t *testing.T) {
 	})
 }
 
-func TestEnsureResourcePartition_RejectsOverlongResource(t *testing.T) {
+func TestResourcePartitionRejectsOverlongKey(t *testing.T) {
 	// 63-byte Postgres identifier limit minus len("embeddings_") minus
 	// len("_metadata_idx") = 39. Postgres would silently truncate a longer
 	// name, breaking the existence fast-path forever.
@@ -448,13 +447,13 @@ func TestEnsureResourcePartition_RejectsOverlongResource(t *testing.T) {
 	ok39 := strings.Repeat("a", 39)
 	bad40 := strings.Repeat("a", 40)
 
-	err := backend.EnsureResourcePartition(ctx, bad40)
+	err := backend.ensureResourcePartition(ctx, bad40, false)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "too long")
 
 	// 39 passes the length guard (then hits the DB check — mock it minimally).
 	rdb.SQLMock.ExpectQuery("SELECT").WillReturnError(errors.New("stop here"))
-	err = backend.EnsureResourcePartition(ctx, ok39)
+	err = backend.ensureResourcePartition(ctx, ok39, false)
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "too long")
 	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
