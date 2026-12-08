@@ -54,7 +54,6 @@ declare module "@openfeature/core" {
     | "grafana.dashboardComposer"
     | "grafana.savedDashboardViews"
     | "grafana.dashboardPreviewMode"
-    | "dashboardUndoRedo"
     | "perPanelNonApplicableDrilldowns"
     | "feedbackButton"
     | "canvasPanelPanZoom"

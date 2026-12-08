@@ -1921,6 +1921,7 @@
         "name": "dashboardUndoRedo",
         "resourceVersion": "1796228954041",
         "creationTimestamp": "2025-08-29T14:46:39Z",
+        "deletionTimestamp": "2026-12-08T09:41:14Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-12-02 16:29:14.041933 +0000 UTC"
         }
