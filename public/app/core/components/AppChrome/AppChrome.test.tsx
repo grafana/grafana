@@ -1237,7 +1237,7 @@ describe('AppChrome', () => {
 
           expect(stylesFor(container)).toContain('left: 320px');
           const sidePanel = (await screen.findByRole('navigation', { name: 'Administration' })).parentElement!;
-          expect(stylesFor(sidePanel)).toContain('left: calc(320px + 300px)');
+          expect(stylesFor(sidePanel)).toContain('left: calc(320px + 300px + 4px)');
           expect(stylesFor(document.getElementById('pageContent')!)).toContain(
             'padding-left: calc(calc(320px + 240px) + 300px)'
           );
