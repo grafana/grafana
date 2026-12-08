@@ -3,7 +3,8 @@ import { memo, useState, useCallback } from 'react';
 import * as React from 'react';
 
 import { type StandardEditorProps, type StringFieldConfigSettings, type GrafanaTheme2 } from '@grafana/data';
-import { Button, Icon, Input, useStyles2 } from '@grafana/ui';
+import { t } from '@grafana/i18n';
+import { Button, Icon, IconButton, Input, useStyles2 } from '@grafana/ui';
 
 type Props = StandardEditorProps<string[], StringFieldConfigSettings>;
 
@@ -62,7 +63,13 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
             defaultValue={v || ''}
             onBlur={(e) => onValueChange(e, index)}
             onKeyDown={(e) => onValueChange(e, index)}
-            suffix={<Icon className={styles.trashIcon} name="trash-alt" onClick={() => onRemoveString(index)} />}
+            suffix={
+              <IconButton
+                name="trash-alt"
+                aria-label={t('options-ui.strings.remove-aria-label', 'Remove {{value}}', { value: v })}
+                onClick={() => onRemoveString(index)}
+              />
+            }
           />
         );
       })}
@@ -94,14 +101,6 @@ const getStyles = (theme: GrafanaTheme2) => {
       marginBottom: '5px',
       '&:hover': {
         border: `1px solid ${theme.components.input.borderHover}`,
-      },
-    }),
-    trashIcon: css({
-      color: theme.colors.text.secondary,
-      cursor: 'pointer',
-
-      '&:hover': {
-        color: theme.colors.text.primary,
       },
     }),
   };

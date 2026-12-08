@@ -14413,6 +14413,9 @@
         "placeholder-unit": "none"
       }
     },
+    "strings": {
+      "remove-aria-label": "Remove {{value}}"
+    },
     "units": {
       "clear-tooltip": "Clear unit selection"
     }

@@ -34,6 +34,18 @@ describe('StringArrayEditor', () => {
     expect(onChange).toHaveBeenCalledWith([]);
   });
 
+  it('removes an entry with the named remove button from the keyboard', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    render(<StringArrayEditor value={['one', 'two']} onChange={onChange} item={baseItem} context={emptyContext} />);
+
+    const removeTwo = screen.getByRole('button', { name: 'Remove two' });
+    removeTwo.focus();
+    await user.keyboard('{Enter}');
+
+    expect(onChange).toHaveBeenCalledWith(['one']);
+  });
+
   it('adds a new string from the add row on Enter', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();
