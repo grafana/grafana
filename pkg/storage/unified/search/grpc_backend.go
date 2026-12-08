@@ -57,6 +57,7 @@ func openPublishedGRPCSearchBackend(client enginepb.SearchEngineClient, key reso
 	backend.index.scope.RequiredFeatures = []string{enginepb.FeatureIndexGenerations}
 	backend.index.info.SearchFieldsHash = published.SchemaRevision
 	backend.index.writer = nil
+	backend.index.rv.Store(published.BuildResourceVersion)
 	backend.ready.Store(true)
 	return backend, nil
 }

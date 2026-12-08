@@ -25,8 +25,8 @@ func TestReadExternalIndexState(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, got)
 
-	previous := &publishedExternalIndex{Generation: "first", SchemaRevision: "revision"}
-	active := &publishedExternalIndex{Generation: "active", SchemaRevision: "revision"}
+	previous := &publishedExternalIndex{Generation: "first", SchemaRevision: "revision", BuildResourceVersion: 15}
+	active := &publishedExternalIndex{Generation: "active", SchemaRevision: "revision", BuildResourceVersion: 30}
 	saveExternalIndexState(t, store, key, 9, previous)
 	saveExternalIndexState(t, store, key, 10, active)
 	other := key
@@ -76,32 +76,38 @@ func TestReplicasSearchPublishedExternalIndexWithoutWriting(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, building, "use Bleve while the first shared generation is being built")
 
-	active := &publishedExternalIndex{Generation: scope.Indexes[0].Generation, SchemaRevision: scope.Indexes[0].SchemaRevision}
+	active := &publishedExternalIndex{
+		Generation:           scope.Indexes[0].Generation,
+		SchemaRevision:       scope.Indexes[0].SchemaRevision,
+		BuildResourceVersion: 30,
+	}
 	saveExternalIndexState(t, store, key, 2, active)
 	query.Options = &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource}}
 	query.Query, query.Fields = "Shared", []string{"title", "rv"}
-	read := func(replica *routedSearchBackend) {
+	read := func(replica *routedSearchBackend, wantRV int64) {
 		t.Helper()
 		selected, err := replica.RemoteBackendForSearch(ctx, store, key, query)
 		require.NoError(t, err)
 		idx := selected.GetIndex(key)
 		require.NotNil(t, idx, "a replica must open the published generation without a build")
-		_, err = idx.UpdateIndex(ctx)
+		rv, err := idx.UpdateIndex(ctx)
 		require.NoError(t, err)
+		require.Equal(t, wantRV, rv)
 		_, err = selected.BuildIndex(ctx, key, 0, "test", nil, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 		require.ErrorIs(t, err, errReadOnlyExternalIndex)
 		require.ErrorIs(t, idx.BulkIndex(&resource.BulkIndexRequest{}), errReadOnlyExternalIndex)
 		resp, err := idx.Search(ctx, verbAccessClient{}, query, nil, nil)
 		require.NoError(t, err)
+		require.Equal(t, wantRV, resp.ResourceVersion)
 		require.Len(t, resp.Rows, 1)
 		require.Equal(t, docKey.Name, resp.Rows[0].Key.Name)
 	}
-	read(first)
-	read(newReplica())
+	read(first, 30)
+	read(newReplica(), 30)
 
 	// Starting a replacement carries the previous active generation forward.
 	saveExternalIndexState(t, store, key, 3, active)
-	read(first)
+	read(first, 30)
 
 	// The same replica reads the new generation on its next search.
 	replacement := proto.CloneOf(scope)
@@ -110,8 +116,12 @@ func TestReplicasSearchPublishedExternalIndexWithoutWriting(t *testing.T) {
 	engine.mu.Lock()
 	engine.scope = replacement
 	engine.mu.Unlock()
-	saveExternalIndexState(t, store, key, 4, &publishedExternalIndex{Generation: "replacement", SchemaRevision: revision})
-	read(first)
+	saveExternalIndexState(t, store, key, 4, &publishedExternalIndex{
+		Generation:           "replacement",
+		SchemaRevision:       revision,
+		BuildResourceVersion: 45,
+	})
+	read(first, 45)
 
 	engine.mu.Lock()
 	writes := len(engine.batchSizes)

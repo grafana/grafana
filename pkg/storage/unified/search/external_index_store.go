@@ -10,8 +10,9 @@ import (
 )
 
 type publishedExternalIndex struct {
-	Generation     string `json:"generation"`
-	SchemaRevision string `json:"schemaRevision"`
+	Generation           string `json:"generation"`
+	SchemaRevision       string `json:"schemaRevision"`
+	BuildResourceVersion int64  `json:"buildResourceVersion"`
 }
 
 // externalIndexState is the KV value. A replacement keeps the previous Active
