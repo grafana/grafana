@@ -221,6 +221,31 @@ func TestIntegrationSavedDashboardViews(t *testing.T) {
 		require.True(t, apierrors.IsInvalid(err), "multi-value without values: expected 422, got %v", err)
 	})
 
+	t.Run("edits to a dashboard's default filters are stored and bounded", func(t *testing.T) {
+		origin := []any{
+			map[string]any{"key": "env", "operator": "=", "value": "dev"},
+			map[string]any{"key": "cluster", "operator": "groupBy", "value": "", "dismissed": true},
+		}
+		withOrigin := func(originFilters []any) *unstructured.Unstructured {
+			return buildView(dashInFolder, "origin", []any{map[string]any{
+				"name": "f", "type": "adhoc", "filters": []any{}, "originFilters": originFilters,
+			}})
+		}
+
+		created, err := viewer.Resource.Create(ctx, withOrigin(origin), metav1.CreateOptions{})
+		require.NoError(t, err)
+		got, err := viewer.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		require.NoError(t, err)
+		variables, _, err := unstructured.NestedSlice(got.Object, "spec", "variables")
+		require.NoError(t, err)
+		require.Equal(t, origin, variables[0].(map[string]any)["originFilters"])
+
+		_, err = viewer.Resource.Create(ctx, withOrigin([]any{
+			map[string]any{"key": "env", "operator": "=|", "value": "dev"},
+		}), metav1.CreateOptions{})
+		require.True(t, apierrors.IsInvalid(err), "multi-value origin filter without values: expected 422, got %v", err)
+	})
+
 	t.Run("metadata is bounded too", func(t *testing.T) {
 		labels := map[string]any{}
 		for i := 0; i < 8000; i++ {
