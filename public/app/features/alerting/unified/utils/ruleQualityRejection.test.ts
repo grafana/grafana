@@ -5,8 +5,15 @@ const detail = {
   folderUID: 'f1',
   group: 'g',
   title: 'High CPU',
-  policy: 'default',
-  missingFields: ['annotations.summary'],
+  missingFields: [
+    {
+      field: 'annotations.summary',
+      policies: [
+        { name: 'Platform', uid: 'ee3f9a2c' },
+        { name: 'default', uid: 'default' },
+      ],
+    },
+  ],
 };
 
 describe('parseRuleQualityRejection', () => {
@@ -17,8 +24,8 @@ describe('parseRuleQualityRejection', () => {
     expect(parseRuleQualityRejection(body)).toEqual(expected);
   });
 
-  it('parses k8s Status causes and reads the policy', () => {
-    const rejected = { ...detail, ruleUID: '', policy: 'ops' };
+  it('parses k8s Status causes and reads the missing fields with their policies', () => {
+    const rejected = { ...detail, ruleUID: '' };
     const status = {
       message: 'rejected',
       details: {

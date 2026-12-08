@@ -3438,7 +3438,7 @@
     "rule-quality-rejection": {
       "folder-link": "Open folder",
       "group": "in group {{group}}",
-      "policy": "Policy: {{policy}}. Missing:",
+      "required-by": "required by {{policies}}",
       "settings-link": "View rule quality policy settings",
       "title": "The rule does not meet the alert rule quality policy"
     },

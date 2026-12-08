@@ -18,7 +18,6 @@ export function RuleQualityRejectionAlert({ rejection }: Props) {
         <ul>
           {rejection.details.map((detail, index) => {
             const title = detail.title || detail.ruleUID;
-            const policy = detail.policy;
             return (
               <li key={`${detail.ruleUID || detail.title}-${index}`}>
                 {detail.ruleUID ? (
@@ -42,12 +41,19 @@ export function RuleQualityRejectionAlert({ rejection }: Props) {
                     </TextLink>
                   </>
                 )}
-                <div>
-                  <Trans i18nKey="alerting.rule-quality-rejection.policy">Policy: {{ policy }}. Missing:</Trans>{' '}
-                  {detail.missingFields.map((field) => (
-                    <code key={field}>{field} </code>
-                  ))}
-                </div>
+                <ul>
+                  {detail.missingFields.map(({ field, policies }) => {
+                    const names = policies.map((policy) => policy.name).join(', ');
+                    return (
+                      <li key={field}>
+                        <code>{field}</code>{' '}
+                        <Trans i18nKey="alerting.rule-quality-rejection.required-by">
+                          required by {{ policies: names }}
+                        </Trans>
+                      </li>
+                    );
+                  })}
+                </ul>
               </li>
             );
           })}

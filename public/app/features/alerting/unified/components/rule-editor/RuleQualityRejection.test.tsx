@@ -16,16 +16,22 @@ describe('RuleQualityRejectionAlert', () => {
                 folderUID: 'f1',
                 group: 'g',
                 title: 'Existing rule',
-                policy: 'ops',
-                missingFields: ['annotations.summary'],
+                missingFields: [
+                  {
+                    field: 'annotations.summary',
+                    policies: [
+                      { name: 'Platform', uid: 'ee3f9a2c' },
+                      { name: 'default', uid: 'default' },
+                    ],
+                  },
+                ],
               },
               {
                 ruleUID: '',
                 folderUID: 'f1',
                 group: 'g',
                 title: 'New rule',
-                policy: 'default',
-                missingFields: ['labels.team'],
+                missingFields: [{ field: 'labels.team', policies: [{ name: 'default', uid: 'default' }] }],
               },
             ],
           }}
@@ -41,6 +47,8 @@ describe('RuleQualityRejectionAlert', () => {
     expect(screen.queryByRole('link', { name: 'New rule' })).not.toBeInTheDocument();
     expect(screen.getByText('annotations.summary')).toBeInTheDocument();
     expect(screen.getByText('labels.team')).toBeInTheDocument();
+    expect(screen.getByText(/required by Platform, default/)).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Open folder' })).toHaveLength(2);
     expect(screen.getByRole('link', { name: /policy settings/ })).toHaveAttribute(
       'href',
       expect.stringContaining('/alerting/admin/rule-quality')

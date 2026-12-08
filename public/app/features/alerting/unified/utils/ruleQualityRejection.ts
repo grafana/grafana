@@ -4,15 +4,23 @@ export const RULE_QUALITY_SETTINGS_PATH = '/alerting/admin/rule-quality';
 
 const RULE_REJECTED_CAUSE_TYPE = 'RuleQualityPolicyViolation';
 
+interface RuleQualityRejectionPolicy {
+  name: string;
+  uid: string;
+}
+
+interface RuleQualityRejectionMissingField {
+  field: string;
+  policies: RuleQualityRejectionPolicy[];
+}
+
 interface RuleQualityRejectionDetail {
   /** Empty for rules that are being created. */
   ruleUID: string;
   folderUID: string;
   group: string;
   title: string;
-  /** A team UID, or the name of the Org policy. */
-  policy: string;
-  missingFields: string[];
+  missingFields: RuleQualityRejectionMissingField[];
 }
 
 export interface RuleQualityRejection {
@@ -24,12 +32,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !isArray(value);
 }
 
+function toPolicy(value: unknown): RuleQualityRejectionPolicy | undefined {
+  if (!isRecord(value) || !isString(value.name)) {
+    return undefined;
+  }
+  return { name: value.name, uid: isString(value.uid) ? value.uid : '' };
+}
+
+function toMissingField(value: unknown): RuleQualityRejectionMissingField | undefined {
+  if (!isRecord(value) || !isString(value.field)) {
+    return undefined;
+  }
+  const policies = isArray(value.policies) ? value.policies.map(toPolicy).filter((p) => p !== undefined) : [];
+  return { field: value.field, policies };
+}
+
 function toDetail(value: unknown): RuleQualityRejectionDetail | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
-  const { ruleUID, folderUID, group, title, policy, missingFields } = value;
-  if (!isArray(missingFields) || !isString(policy)) {
+  const { ruleUID, folderUID, group, title, missingFields } = value;
+  if (!isArray(missingFields)) {
+    return undefined;
+  }
+  const fields = missingFields.map(toMissingField).filter((f) => f !== undefined);
+  if (fields.length === 0) {
     return undefined;
   }
   return {
@@ -37,8 +64,7 @@ function toDetail(value: unknown): RuleQualityRejectionDetail | undefined {
     folderUID: isString(folderUID) ? folderUID : '',
     group: isString(group) ? group : '',
     title: isString(title) ? title : '',
-    policy,
-    missingFields: missingFields.filter(isString),
+    missingFields: fields,
   };
 }
 
