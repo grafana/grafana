@@ -6,13 +6,8 @@ import {
   type CorrelationSpec,
 } from '@grafana/api-clients/rtkq/correlations/v0alpha1';
 import { type DataFrame, DataLinkConfigOrigin } from '@grafana/data';
-import {
-  config,
-  type CorrelationData,
-  type CorrelationsData,
-  getBackendSrv,
-  getDataSourceInstance,
-} from '@grafana/runtime';
+import { type CorrelationData, type CorrelationsData, getBackendSrv, getDataSourceInstance } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type DataQuery, type DataSourceRef } from '@grafana/schema';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
 import { type ExploreItemState } from 'app/types/explore';
@@ -104,7 +99,7 @@ const fixLokiDataplaneFields = (correlations: CorrelationData[], dataFrame: Data
   return correlations.map((correlation) => {
     if (
       correlation.source.meta?.id === 'loki' &&
-      config.featureToggles.lokiLogsDataplane === true &&
+      getFeatureFlagClient().getBooleanValue(FlagKeys.LokiLogsDataplane, false) === true &&
       correlation.config.field === 'Line'
     ) {
       const logsFrame = parseLogsFrame(dataFrame);
@@ -216,7 +211,7 @@ export const getCorrelationsFromStorage = async (
   instanceUid: string
 ): Promise<CorrelationsData> => {
   let correlations: CorrelationsData;
-  if (config.featureToggles.kubernetesCorrelations) {
+  if (getFeatureFlagClient().getBooleanValue(FlagKeys.KubernetesCorrelations, false)) {
     let queryDSRefList: DataSourceRef[];
     if (instanceUid === MIXED_DATASOURCE_NAME) {
       // filter out undefineds and duplicates. typescript doesnt recognize the null check when combined

@@ -1,6 +1,6 @@
-import { render } from 'test/test-utils';
+import { act, render } from 'test/test-utils';
 
-import { config } from '@grafana/runtime';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import CorrelationsPageWrapper from './CorrelationsPageWrapper';
 
@@ -26,19 +26,17 @@ jest.mock('./useCorrelationsK8s', () => ({
 }));
 
 describe('CorrelationsPageWrapper', () => {
-  const originalFeatureToggles = config.featureToggles;
-
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  afterEach(() => {
-    config.featureToggles = originalFeatureToggles;
+  afterEach(async () => {
+    await act(() => setTestFlags({}));
   });
 
   describe('with the kubernetes feature toggle on', () => {
     it('uses the K8s correlations hook', () => {
-      config.featureToggles = { ...originalFeatureToggles, kubernetesCorrelations: true };
+      setTestFlags({ kubernetesCorrelations: true });
       render(<CorrelationsPageWrapper />);
       expect(mockUseCorrelationsK8s).toHaveBeenCalled();
     });
@@ -46,7 +44,7 @@ describe('CorrelationsPageWrapper', () => {
 
   describe('with the kubernetes feature toggle off', () => {
     it('uses the legacy correlations hook', () => {
-      config.featureToggles = { ...originalFeatureToggles, kubernetesCorrelations: false };
+      setTestFlags({ kubernetesCorrelations: false });
       render(<CorrelationsPageWrapper />);
       expect(mockUseCorrelations).toHaveBeenCalled();
     });

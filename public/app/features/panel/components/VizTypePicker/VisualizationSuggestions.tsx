@@ -84,7 +84,7 @@ export function VisualizationSuggestions({ onChange, data, panel, searchQuery, i
     [result, hasOnlyDefaultQuery, meta]
   );
   const hasLoadingErrors = result?.hasErrors ?? false;
-  const [firstCardHash, setFirstCardHash] = useState<string | null>(null);
+  const [selectedSuggestion, setSelectedSuggestion] = useState<PanelPluginVisualizationSuggestion>();
   const isUnconfiguredPanel = panel?.type === UNCONFIGURED_PANEL_PLUGIN_ID;
 
   const panelState = useMemo((): PanelState => {
@@ -148,34 +148,23 @@ export function VisualizationSuggestions({ onChange, data, panel, searchQuery, i
     [onChange, panelState]
   );
 
+  const autoSuggestion = isUnconfiguredPanel && data && hasData(data) ? suggestions?.[0] : undefined;
+  if (autoSuggestion && autoSuggestion.hash !== selectedSuggestion?.hash) {
+    setSelectedSuggestion(autoSuggestion);
+  }
+
   useEffect(() => {
-    if (!suggestions || suggestions.length === 0 || !isUnconfiguredPanel) {
-      return;
-    }
-
-    // Skip auto-selection until real data arrives; `data` is omitted from deps
-    // because suggestions already re-compute when data changes.
-    if (!data || !hasData(data)) {
-      return;
-    }
-
-    // if the first suggestion has changed, we're going to change the currently selected suggestion and
-    // set the firstCardHash to the new first suggestion's hash. We also choose the first suggestion if
-    // the previously selected suggestion is no longer present in the list.
-    const newFirstCardHash = suggestions[0]?.hash ?? null;
-    if (firstCardHash !== newFirstCardHash) {
+    if (selectedSuggestion) {
       onChange({
-        pluginId: suggestions[0].pluginId,
-        options: suggestions[0].options,
-        fieldConfig: suggestions[0].fieldConfig,
+        pluginId: selectedSuggestion.pluginId,
+        options: selectedSuggestion.options,
+        fieldConfig: selectedSuggestion.fieldConfig,
         withModKey: true,
         fromSuggestions: true,
       });
-
-      setFirstCardHash(newFirstCardHash);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [suggestions, firstCardHash, isUnconfiguredPanel]);
+  }, [selectedSuggestion]);
 
   if (loading || !data) {
     return (
@@ -227,7 +216,7 @@ export function VisualizationSuggestions({ onChange, data, panel, searchQuery, i
         data={data!}
         onItemClick={(item) => handleSuggestionClick(item, suggestionIndexMap.get(item.hash) ?? -1)}
         getItemKey={(item) => item.hash}
-        selectedKey={firstCardHash ?? undefined}
+        selectedKey={selectedSuggestion?.hash}
       />
     </>
   );
