@@ -9,6 +9,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/api/routing"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/infra/db/dbtest"
 	"github.com/grafana/grafana/pkg/registry/apis/iam"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
@@ -17,17 +18,19 @@ import (
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/services/user/usertest"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestInternalServiceWithoutRoutesOrPermissionCache(t *testing.T) {
-	// A nil SQLStore also proves construction does not subscribe to its bus.
+	helper, err := legacysql.NewDatabaseProvider(dbtest.NewFakeDB())(t.Context())
+	require.NoError(t, err)
 	users := &usertest.FakeUserService{ExpectedSignedInUser: &user.SignedInUser{UserID: 7}}
 	s, err := NewInternal(setting.NewCfg(), Options{
 		Resource: "receivers", Assignments: Assignments{Users: true},
 		PermissionsToActions: map[string][]string{"Read": {"receivers:read"}},
 	},
-		featuremgmt.WithFeatures(), nil, nil, nil,
+		featuremgmt.WithFeatures(), nil, helper, nil,
 		users,
 		NewActionSetService())
 	require.NoError(t, err)

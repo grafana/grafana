@@ -20,14 +20,18 @@ import (
 )
 
 func NewStore(cfg *setting.Cfg, sql db.DB, features featuremgmt.FeatureToggles) *store {
-	store := &store{cfg: cfg, sql: sql, features: features}
-	return store
+	return &store{cfg: cfg, sql: sql, features: features, table: func(name string) string { return name }}
 }
 
 type store struct {
+	table    func(string) string
 	cfg      *setting.Cfg
 	sql      db.DB
 	features featuremgmt.FeatureToggles
+}
+
+func (s *store) quotedTable(name string) string {
+	return s.sql.Quote(s.table(name))
 }
 
 type flatResourcePermission struct {
@@ -74,13 +78,13 @@ func (s *store) DeleteResourcePermissions(ctx context.Context, orgID int64, cmd 
 	err := s.sql.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
 		var permissionIDs []int64
 		err := sess.SQL(
-			"SELECT permission.id FROM permission INNER JOIN role ON permission.role_id = role.id WHERE permission.scope = ? AND role.org_id = ?",
+			"SELECT p.id FROM "+s.quotedTable("permission")+" p INNER JOIN "+s.quotedTable("role")+" r ON p.role_id = r.id WHERE p.scope = ? AND r.org_id = ?",
 			scope, orgID).Find(&permissionIDs)
 		if err != nil {
 			return err
 		}
 
-		if err := deletePermissions(sess, permissionIDs); err != nil {
+		if err := s.deletePermissions(sess, permissionIDs); err != nil {
 			return err
 		}
 		return err
@@ -97,8 +101,8 @@ func (s *store) GetPermissionIDByRoleName(ctx context.Context, orgID int64, role
 	err := s.sql.WithDbSession(ctx, func(sess *db.Session) error {
 		has, err := sess.SQL(`
 			SELECT p.id 
-			FROM permission p
-			INNER JOIN role r ON p.role_id = r.id
+			FROM `+s.quotedTable("permission")+` p
+			INNER JOIN `+s.quotedTable("role")+` r ON p.role_id = r.id
 			WHERE r.name = ? AND r.org_id = ?
 			LIMIT 1
 		`, roleName, orgID).Get(&permissionID)
@@ -162,10 +166,10 @@ func (s *store) GetPermissionIDsByRoleNames(ctx context.Context, orgID int64, sc
 			var rows []roleNamePermissionID
 			if err := sess.SQL(`
 				SELECT r.name AS role_name, p.id AS permission_id
-				FROM role r
-				INNER JOIN permission p ON p.id = (
+				FROM `+s.quotedTable("role")+` r
+				INNER JOIN `+s.quotedTable("permission")+` p ON p.id = (
 					SELECT p2.id
-					FROM permission p2
+					FROM `+s.quotedTable("permission")+` p2
 					WHERE p2.role_id = r.id AND p2.scope = ?
 					ORDER BY p2.id
 					LIMIT 1
@@ -365,7 +369,7 @@ func (s *store) setResourcePermission(
 	scope := accesscontrol.Scope(cmd.Resource, cmd.ResourceAttribute, cmd.ResourceID)
 	// A role created by this call has no permissions yet.
 	if !created {
-		rawSQL := `SELECT p.* FROM permission as p INNER JOIN role r on r.id = p.role_id WHERE r.id = ? AND p.scope = ?`
+		rawSQL := `SELECT p.* FROM ` + s.quotedTable("permission") + ` as p INNER JOIN ` + s.quotedTable("role") + ` r on r.id = p.role_id WHERE r.id = ? AND p.scope = ?`
 		if err := sess.SQL(rawSQL, role.ID, scope).Find(&current); err != nil {
 			return nil, err
 		}
@@ -385,7 +389,7 @@ func (s *store) setResourcePermission(
 		}
 	}
 
-	if err := deletePermissions(sess, remove); err != nil {
+	if err := s.deletePermissions(sess, remove); err != nil {
 		return nil, err
 	}
 
@@ -472,20 +476,20 @@ func (s *store) getResourcePermissions(sess *db.Session, orgID int64, query GetR
 	`
 
 	rawFrom := `
-	FROM permission p
-		INNER JOIN role r ON p.role_id = r.id
+	FROM ` + s.quotedTable("permission") + ` p
+		INNER JOIN ` + s.quotedTable("role") + ` r ON p.role_id = r.id
     `
 	userFrom := rawFrom + `
-		INNER JOIN user_role ur ON r.id = ur.role_id AND (ur.org_id = 0 OR ur.org_id = ?)
-		INNER JOIN ` + s.sql.GetDialect().Quote("user") + ` u ON ur.user_id = u.id
+		INNER JOIN ` + s.quotedTable("user_role") + ` ur ON r.id = ur.role_id AND (ur.org_id = 0 OR ur.org_id = ?)
+		INNER JOIN ` + s.quotedTable("user") + ` u ON ur.user_id = u.id
 	`
 	teamFrom := rawFrom + `
-		INNER JOIN team_role tr ON r.id = tr.role_id AND (tr.org_id = 0 OR tr.org_id = ?)
-		INNER JOIN team t ON tr.team_id = t.id
+		INNER JOIN ` + s.quotedTable("team_role") + ` tr ON r.id = tr.role_id AND (tr.org_id = 0 OR tr.org_id = ?)
+		INNER JOIN ` + s.quotedTable("team") + ` t ON tr.team_id = t.id
 	`
 
 	builtinFrom := rawFrom + `
-		INNER JOIN builtin_role br ON r.id = br.role_id AND (br.org_id = 0 OR br.org_id = ?)
+		INNER JOIN ` + s.quotedTable("builtin_role") + ` br ON r.id = br.role_id AND (br.org_id = 0 OR br.org_id = ?)
 	`
 
 	where := `WHERE (r.org_id = ? OR r.org_id = 0) AND (p.scope = '*' OR p.scope = ? OR p.scope = ? OR p.scope = ?`
@@ -668,7 +672,7 @@ func flatPermissionsToResourcePermission(scope string, permissions []flatResourc
 
 func (s *store) userAdder(sess *db.Session, orgID, userID int64) roleAdder {
 	return func(roleID int64) error {
-		if res, err := sess.Query("SELECT 1 FROM user_role WHERE org_id=? AND user_id=? AND role_id=?", orgID, userID, roleID); err != nil {
+		if res, err := sess.Query("SELECT 1 FROM "+s.quotedTable("user_role")+" WHERE org_id=? AND user_id=? AND role_id=?", orgID, userID, roleID); err != nil {
 			return err
 		} else if len(res) == 1 {
 			return fmt.Errorf("role is already added to this user")
@@ -681,7 +685,7 @@ func (s *store) userAdder(sess *db.Session, orgID, userID int64) roleAdder {
 			Created: time.Now(),
 		}
 
-		_, err := sess.Insert(userRole)
+		_, err := sess.Table(s.table("user_role")).Insert(userRole)
 
 		return err
 	}
@@ -689,7 +693,7 @@ func (s *store) userAdder(sess *db.Session, orgID, userID int64) roleAdder {
 
 func (s *store) teamAdder(sess *db.Session, orgID, teamID int64) roleAdder {
 	return func(roleID int64) error {
-		if res, err := sess.Query("SELECT 1 FROM team_role WHERE org_id=? AND team_id=? AND role_id=?", orgID, teamID, roleID); err != nil {
+		if res, err := sess.Query("SELECT 1 FROM "+s.quotedTable("team_role")+" WHERE org_id=? AND team_id=? AND role_id=?", orgID, teamID, roleID); err != nil {
 			return err
 		} else if len(res) == 1 {
 			return fmt.Errorf("role is already added to this team")
@@ -702,20 +706,20 @@ func (s *store) teamAdder(sess *db.Session, orgID, teamID int64) roleAdder {
 			Created: time.Now(),
 		}
 
-		_, err := sess.Insert(teamRole)
+		_, err := sess.Table(s.table("team_role")).Insert(teamRole)
 		return err
 	}
 }
 
 func (s *store) builtInRoleAdder(sess *db.Session, orgID int64, builtinRole string) roleAdder {
 	return func(roleID int64) error {
-		if res, err := sess.Query("SELECT 1 FROM builtin_role WHERE role_id=? AND role=? AND org_id=?", roleID, builtinRole, orgID); err != nil {
+		if res, err := sess.Query("SELECT 1 FROM "+s.quotedTable("builtin_role")+" WHERE role_id=? AND role=? AND org_id=?", roleID, builtinRole, orgID); err != nil {
 			return err
 		} else if len(res) == 1 {
 			return fmt.Errorf("built-in role already has the role granted")
 		}
 
-		_, err := sess.Table("builtin_role").Insert(accesscontrol.BuiltinRole{
+		_, err := sess.Table(s.table("builtin_role")).Insert(accesscontrol.BuiltinRole{
 			RoleID:  roleID,
 			OrgID:   orgID,
 			Role:    builtinRole,
@@ -731,14 +735,14 @@ func (s *store) builtInRoleAdder(sess *db.Session, orgID int64, builtinRole stri
 // it if it doesn't exist. created reports whether this call created the role.
 func (s *store) getOrCreateManagedRole(sess *db.Session, orgID int64, name string, add roleAdder) (*accesscontrol.Role, bool, error) {
 	role := accesscontrol.Role{OrgID: orgID, Name: name}
-	has, err := sess.Where("org_id = ? AND name = ?", orgID, name).Get(&role)
+	has, err := sess.Table(s.table("role")).Where("org_id = ? AND name = ?", orgID, name).Get(&role)
 	if err != nil {
 		return nil, false, err
 	}
 
 	// If managed role does not exist, create it and add it to user/team/builtin
 	if !has {
-		uid, err := generateNewRoleUID(sess, orgID)
+		uid, err := s.generateNewRoleUID(sess, orgID)
 		if err != nil {
 			return nil, false, err
 		}
@@ -751,7 +755,7 @@ func (s *store) getOrCreateManagedRole(sess *db.Session, orgID int64, name strin
 			Updated: time.Now(),
 		}
 
-		if _, err := sess.Insert(&role); err != nil {
+		if _, err := sess.Table(s.table("role")).Insert(&role); err != nil {
 			return nil, false, err
 		}
 
@@ -765,11 +769,11 @@ func (s *store) getOrCreateManagedRole(sess *db.Session, orgID int64, name strin
 	return &role, false, nil
 }
 
-func generateNewRoleUID(sess *db.Session, orgID int64) (string, error) {
+func (s *store) generateNewRoleUID(sess *db.Session, orgID int64) (string, error) {
 	for range 3 {
 		uid := util.GenerateShortUID()
 
-		exists, err := sess.Where("org_id=? AND uid=?", orgID, uid).Get(&accesscontrol.Role{})
+		exists, err := sess.Table(s.table("role")).Where("org_id=? AND uid=?", orgID, uid).Get(&accesscontrol.Role{})
 		if err != nil {
 			return "", err
 		}
@@ -795,13 +799,13 @@ func (s *store) getPermissions(sess *db.Session, resource, resourceID, resourceA
 		t.email AS team_email,
 		r.name as role_name,
 		br.role AS built_in_role
-	FROM permission p
-		INNER JOIN role r ON p.role_id = r.id
-		LEFT JOIN team_role tr ON r.id = tr.role_id
-		LEFT JOIN team t ON tr.team_id = t.id
-		LEFT JOIN user_role ur ON r.id = ur.role_id
-		LEFT JOIN ` + s.sql.GetDialect().Quote("user") + ` u ON ur.user_id = u.id
-		LEFT JOIN builtin_role br ON r.id = br.role_id
+	FROM ` + s.quotedTable("permission") + ` p
+		INNER JOIN ` + s.quotedTable("role") + ` r ON p.role_id = r.id
+		LEFT JOIN ` + s.quotedTable("team_role") + ` tr ON r.id = tr.role_id
+		LEFT JOIN ` + s.quotedTable("team") + ` t ON tr.team_id = t.id
+		LEFT JOIN ` + s.quotedTable("user_role") + ` ur ON r.id = ur.role_id
+		LEFT JOIN ` + s.quotedTable("user") + ` u ON ur.user_id = u.id
+		LEFT JOIN ` + s.quotedTable("builtin_role") + ` br ON r.id = br.role_id
 	WHERE r.id = ? AND p.scope = ?
 	`
 	if err := sess.SQL(rawSql, roleID, accesscontrol.Scope(resource, resourceAttribute, resourceID)).Find(&result); err != nil {
@@ -832,18 +836,18 @@ func (s *store) createPermissions(sess *db.Session, roleID int64, cmd SetResourc
 		permissions = append(permissions, p)
 	}
 
-	if _, err := sess.InsertMulti(&permissions); err != nil {
+	if _, err := sess.Table(s.table("permission")).InsertMulti(&permissions); err != nil {
 		return err
 	}
 	return nil
 }
 
-func deletePermissions(sess *db.Session, ids []int64) error {
+func (s *store) deletePermissions(sess *db.Session, ids []int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
 
-	rawSQL := "DELETE FROM permission WHERE id IN(?" + strings.Repeat(",?", len(ids)-1) + ")"
+	rawSQL := "DELETE FROM " + s.quotedTable("permission") + " WHERE id IN(?" + strings.Repeat(",?", len(ids)-1) + ")"
 	args := make([]any, 0, len(ids)+1)
 	args = append(args, rawSQL)
 	for _, id := range ids {

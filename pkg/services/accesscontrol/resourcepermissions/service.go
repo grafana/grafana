@@ -36,6 +36,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/team"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 )
 
 var _ pluginaccesscontrol.ActionSetRegistry = (ActionSetService)(nil)
@@ -102,7 +103,7 @@ func New(cfg *setting.Cfg,
 	if router == nil || service == nil {
 		return nil, errors.New("router and access control service are required; use NewInternal for an internal service without a permission cache")
 	}
-	s, err := newService(cfg, options, features, license, sqlStore, teamService, userService, actionSetService, iamFeatures)
+	s, err := newService(cfg, options, features, license, NewStore(cfg, sqlStore, features), teamService, userService, actionSetService, iamFeatures)
 	if err != nil {
 		return nil, err
 	}
@@ -117,18 +118,22 @@ func New(cfg *setting.Cfg,
 	return s, nil
 }
 
-// NewInternal constructs a service for trusted in-process callers that do not
-// own an RBAC permission cache. It shares validation and transactional hooks with
-// New, but does not register HTTP routes, fixed roles, or SQL bus listeners.
+// NewInternal constructs a permission writer for trusted in-process callers.
+// The helper resolves table names on its pool. The caller owns the service
+// lifetime and can build it per request without registering routes or listeners.
 func NewInternal(cfg *setting.Cfg, options Options, features featuremgmt.FeatureToggles,
-	license licensing.Licensing, sql db.DB, teamService team.Service, userService user.Service,
+	license licensing.Licensing, helper *legacysql.LegacyDatabaseHelper, teamService team.Service, userService user.Service,
 	actionSetService ActionSetService,
 ) (*Service, error) {
-	return newService(cfg, options, features, license, sql, teamService, userService, actionSetService, iamapi.Features{})
+	if helper == nil || helper.DB == nil || helper.Table == nil {
+		return nil, errors.New("database and table resolver are required")
+	}
+	store := &store{cfg: cfg, sql: helper.DB, features: features, table: helper.Table}
+	return newService(cfg, options, features, license, store, teamService, userService, actionSetService, iamapi.Features{})
 }
 
 func newService(cfg *setting.Cfg, options Options, features featuremgmt.FeatureToggles,
-	license licensing.Licensing, sql db.DB, teamService team.Service, userService user.Service,
+	license licensing.Licensing, store *store, teamService team.Service, userService user.Service,
 	actionSetService ActionSetService, iamFeatures iamapi.Features,
 ) (*Service, error) {
 	// Fail fast at startup if a Kubernetes-native flow needs an APIGroup but none
@@ -160,13 +165,13 @@ func newService(cfg *setting.Cfg, options Options, features featuremgmt.FeatureT
 	s := &Service{
 		features:     features,
 		cfg:          cfg,
-		store:        NewStore(cfg, sql, features),
+		store:        store,
 		options:      options,
 		license:      license,
 		log:          log.New("resourcepermissions"),
 		permissions:  permissions,
 		actions:      actions,
-		sqlStore:     sql,
+		sqlStore:     store.sql,
 		teamService:  teamService,
 		userService:  userService,
 		actionSetSvc: actionSetService,

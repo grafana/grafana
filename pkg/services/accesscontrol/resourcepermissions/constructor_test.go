@@ -12,9 +12,57 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
+	"github.com/grafana/grafana/pkg/services/user"
+	"github.com/grafana/grafana/pkg/services/user/usertest"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
+	"github.com/grafana/grafana/pkg/util/testutil"
 	"github.com/grafana/grafana/pkg/web"
 )
+
+func TestIntegrationInternalPermissionWriterResolvesTenantTables(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	sql := sqlstore.NewTestStore(t)
+	helper := &legacysql.LegacyDatabaseHelper{DB: sql, Table: func(name string) string { return "tenant_" + name }}
+	// Leave no default tables on this connection so every missed resolver fails.
+	for _, table := range []string{"user", "role", "user_role", "permission", "team", "team_role", "builtin_role"} {
+		_, err := sql.GetEngine().Exec("ALTER TABLE " + sql.Quote(table) + " RENAME TO " + sql.Quote(helper.Table(table)))
+		require.NoError(t, err)
+	}
+	setOpenFeatureFlags(t, map[string]bool{
+		featuremgmt.FlagResourcePermissionsBulkUserValidation: true,
+		featuremgmt.FlagResourcePermissionsBulkUserWrites:     true,
+	})
+	users := &usertest.FakeUserService{
+		ExpectedSignedInUser:       &user.SignedInUser{UserID: 7},
+		ExpectedListUsersByIdOrUid: []*user.User{{ID: 7}, {ID: 8}},
+	}
+	options := Options{
+		Resource: "items", ResourceAttribute: "id",
+		Assignments:          Assignments{Users: true},
+		PermissionsToActions: map[string][]string{"Read": {"items:read"}},
+	}
+	service, err := NewInternal(setting.NewCfg(), options, featuremgmt.WithFeatures(), nil, helper, nil, users, NewActionSetService())
+	require.NoError(t, err)
+	ctx := t.Context()
+	assigned, err := service.SetPermissions(ctx, 1, "42",
+		accesscontrol.SetResourcePermissionCommand{UserID: 7, Permission: "Read"},
+		accesscontrol.SetResourcePermissionCommand{UserID: 8, Permission: "Read"})
+	require.NoError(t, err)
+	require.Len(t, assigned, 2)
+	for _, p := range assigned {
+		require.Equal(t, []string{"items:read"}, p.Actions)
+	}
+	_, err = service.SetUserPermission(ctx, 1, accesscontrol.User{ID: 7}, "42", "")
+	require.NoError(t, err)
+	_, err = service.SetPermissions(ctx, 1, "42",
+		accesscontrol.SetResourcePermissionCommand{UserID: 7},
+		accesscontrol.SetResourcePermissionCommand{UserID: 8})
+	require.NoError(t, err)
+	count, err := sql.GetEngine().Table(helper.Table("permission")).Where("scope = ?", "items:id:42").Count()
+	require.NoError(t, err)
+	require.Zero(t, count)
+}
 
 func TestNewRequiresStartupDependencies(t *testing.T) {
 	for _, missing := range []string{"router", "access control service"} {
