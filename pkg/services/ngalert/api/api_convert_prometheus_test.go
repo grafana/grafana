@@ -1943,6 +1943,7 @@ type convertPrometheusSrvOptions struct {
 	folderService                folder.Service
 	rulerSync                    externalRulerSyncChecker
 	requests                     *prometheus.CounterVec
+	ruleValidator                provisioning.RuleMutationValidator
 }
 
 type convertPrometheusSrvOptionsFunc func(*convertPrometheusSrvOptions)
@@ -2000,6 +2001,12 @@ func (f fakeRulerSyncChecker) IsManagedFolder(_ context.Context, _ int64, folder
 	return f.managedFolders[folderUID], nil
 }
 
+func withRuleValidator(v provisioning.RuleMutationValidator) convertPrometheusSrvOptionsFunc {
+	return func(opts *convertPrometheusSrvOptions) {
+		opts.ruleValidator = v
+	}
+}
+
 func withFolderService(f folder.Service) convertPrometheusSrvOptionsFunc {
 	return func(opts *convertPrometheusSrvOptions) {
 		opts.folderService = f
@@ -2020,6 +2027,7 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 		folderService:                foldertest.NewFakeService(),
 		rulerSync:                    fakeRulerSyncChecker{},
 		requests:                     metrics.NewAPIMetrics(nil).ConvertRequests,
+		ruleValidator:                provisioning.NoopRuleMutationValidator{},
 	}
 
 	for _, opt := range opts {
@@ -2049,7 +2057,7 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 		log.New("test"),
 		&provisioning.NotificationSettingsValidatorProviderFake{},
 		options.fakeAccessControlRuleService,
-		provisioning.NoopRuleMutationValidator{},
+		options.ruleValidator,
 	)
 
 	cfg := &setting.UnifiedAlertingSettings{
@@ -2993,4 +3001,44 @@ func TestGrafanaNamespacesToPrometheus(t *testing.T) {
 			require.Contains(t, result, tt.wantNamespace)
 		})
 	}
+}
+
+func TestRouteConvertPrometheusPostRuleGroup_SkipRuleValidationHeader(t *testing.T) {
+	group := apimodels.PrometheusRuleGroup{
+		Name:     "Test Group",
+		Interval: prommodel.Duration(1 * time.Minute),
+		Rules: []apimodels.PrometheusRule{
+			{Alert: "alert", Expr: "up == 0", For: new(prommodel.Duration(5 * time.Minute))},
+		},
+	}
+
+	post := func(t *testing.T, skip bool) (response.Response, *recordingRuleValidator) {
+		validator := &recordingRuleValidator{err: errors.New("rejected")}
+		folderService := foldertest.NewFakeService()
+		srv, _, ruleStore := createConvertPrometheusSrv(t, withFolderService(folderService), withRuleValidator(validator))
+		fldr := randFolder()
+		fldr.ParentUID = ""
+		folderService.ExpectedFolder = fldr
+		folderService.ExpectedFolders = []*folder.Folder{fldr}
+		ruleStore.Folders[1] = append(ruleStore.Folders[1], fldr)
+
+		rc := createRequestCtx()
+		rc.Req.Header.Set(disableProvenanceHeaderName, "true")
+		if skip {
+			rc.Req.Header.Set(skipRuleValidationHeaderName, "true")
+		}
+		return srv.RouteConvertPrometheusPostRuleGroup(rc, fldr.Title, group), validator
+	}
+
+	t.Run("with the header the validator is skipped", func(t *testing.T) {
+		resp, validator := post(t, true)
+		require.Equal(t, http.StatusAccepted, resp.Status())
+		require.Empty(t, validator.rules)
+	})
+
+	t.Run("without the header the validator runs", func(t *testing.T) {
+		resp, validator := post(t, false)
+		require.NotEqual(t, http.StatusAccepted, resp.Status())
+		require.NotEmpty(t, validator.rules)
+	})
 }

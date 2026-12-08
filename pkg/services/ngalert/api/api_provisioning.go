@@ -31,6 +31,9 @@ import (
 
 const disableProvenanceHeaderName = "X-Disable-Provenance"
 
+// skipRuleValidationHeaderName is honored only by the convert Prometheus API.
+const skipRuleValidationHeaderName = "X-Grafana-Skip-Rule-Validation"
+
 type ProvisioningSrv struct {
 	log                 log.Logger
 	policies            NotificationPolicyService

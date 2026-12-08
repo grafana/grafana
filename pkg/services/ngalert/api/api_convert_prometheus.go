@@ -620,7 +620,7 @@ func (srv *ConvertPrometheusSrv) postRuleGroups(c *contextmodel.ReqContext, prom
 	}
 
 	// 3. Update the GMA Rules in the DB
-	err = srv.alertRuleService.ReplaceRuleGroups(c.Req.Context(), c.SignedInUser, grafanaGroups, manager, versionMessage)
+	err = srv.alertRuleService.ReplaceRuleGroups(writeContext(c), c.SignedInUser, grafanaGroups, manager, versionMessage)
 	if err != nil {
 		logger.Error("Failed to replace rule groups", "error", err)
 		return errorToResponse(err)
@@ -960,6 +960,14 @@ func namespaceErrorResponse(err error) response.Response {
 	}
 
 	return toNamespaceErrorResponse(err)
+}
+
+// writeContext marks the request context to skip rule mutation validation when the skip header is present.
+func writeContext(c *contextmodel.ReqContext) context.Context {
+	if _, skip := c.Req.Header[skipRuleValidationHeaderName]; skip {
+		return provisioning.WithSkippedRuleMutationValidation(c.Req.Context())
+	}
+	return c.Req.Context()
 }
 
 // getManagerProperties determines the ManagerProperties to use for rules created via the Prometheus conversion API.
