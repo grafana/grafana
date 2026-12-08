@@ -22,7 +22,7 @@ import {
   type FieldSparkline,
   type DecimalCount,
 } from '@grafana/data';
-import { getPillElements } from '@grafana/data/internal';
+import { getPillElements } from '@grafana/data/unstable';
 import type { ColumnWidth, ColumnWidths, SortColumn } from '@grafana/react-data-grid';
 import {
   BarGaugeDisplayMode,
