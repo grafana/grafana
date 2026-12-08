@@ -3,6 +3,4 @@ import { type ConditionalRenderingTimeRangeSize } from './ConditionalRenderingTi
 import { type ConditionalRenderingVariable } from './ConditionalRenderingVariable';
 
 export type ConditionalRenderingConditions =
-  | ConditionalRenderingVariable
-  | ConditionalRenderingData
-  | ConditionalRenderingTimeRangeSize;
+  ConditionalRenderingVariable | ConditionalRenderingData | ConditionalRenderingTimeRangeSize;

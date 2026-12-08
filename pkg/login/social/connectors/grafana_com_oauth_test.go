@@ -1,7 +1,6 @@
 package connectors
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -97,7 +96,7 @@ func TestSocialGrafanaCom_UserInfo(t *testing.T) {
 				}
 			}))
 			provider.url = ts.URL
-			actualResult, err := provider.UserInfo(context.Background(), ts.Client(), nil)
+			actualResult, err := provider.UserInfo(t.Context(), ts.Client(), nil)
 			if test.ExpectedError != nil {
 				require.Equal(t, err, test.ExpectedError)
 				return
@@ -215,7 +214,7 @@ func TestSocialGrafanaCom_Validate(t *testing.T) {
 				tc.requester = &user.SignedInUser{IsGrafanaAdmin: false}
 			}
 
-			err := s.Validate(context.Background(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
+			err := s.Validate(t.Context(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
 			if tc.expectError {
 				require.Error(t, err)
 			} else {
@@ -311,7 +310,7 @@ func TestSocialGrafanaCom_Reload(t *testing.T) {
 			}
 			s := mustNewGrafanaComProvider(t, tc.info, cfg, nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures())
 
-			err := s.Reload(context.Background(), tc.settings)
+			err := s.Reload(t.Context(), tc.settings)
 			if tc.expectError {
 				require.Error(t, err)
 				return
@@ -372,7 +371,7 @@ func TestSocialGrafanaCom_Reload_ExtraFields(t *testing.T) {
 			}
 			s := mustNewGrafanaComProvider(t, tc.info, cfg, nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures())
 
-			err := s.Reload(context.Background(), tc.settings)
+			err := s.Reload(t.Context(), tc.settings)
 			require.NoError(t, err)
 
 			require.EqualValues(t, tc.expectedAllowedOrganizations, s.allowedOrganizations)

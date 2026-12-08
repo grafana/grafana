@@ -19,7 +19,7 @@ func TestErrPluginGrpcConnectionUnavailableBase(t *testing.T) {
 	}{
 		{
 			name: "without stack ID in context",
-			ctx: identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx: identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Namespace: "org-123",
 			}),
 			err:            errors.New("connection failed"),
@@ -27,7 +27,7 @@ func TestErrPluginGrpcConnectionUnavailableBase(t *testing.T) {
 		},
 		{
 			name: "with stack ID in context",
-			ctx: identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx: identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Namespace: "stacks-123",
 			}),
 			err:            errors.New("connection failed"),
@@ -35,7 +35,7 @@ func TestErrPluginGrpcConnectionUnavailableBase(t *testing.T) {
 		},
 		{
 			name:           "without static requester in context",
-			ctx:            context.Background(),
+			ctx:            t.Context(),
 			err:            errors.New("connection failed"),
 			expectedPublic: "Data source became unavailable during request. Please try again.",
 		},

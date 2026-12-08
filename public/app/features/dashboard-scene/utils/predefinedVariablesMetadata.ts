@@ -3,7 +3,11 @@ import { AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types'
 
 import { type DashboardScene } from '../scene/DashboardScene';
 
-import { parseUseCrossDashboardVariables, type ScopeSelection } from './crossDashboardVariablesSelection';
+import {
+  parseUseCrossDashboardVariables,
+  type ScopeSelection,
+  type UseCrossDashboardVariables,
+} from './crossDashboardVariablesSelection';
 
 /** Current selection annotation value on the live dashboard (meta.k8s is source of truth in the editor). */
 export function getPredefinedVariablesAnnotation(dashboard: DashboardScene): string | undefined {
@@ -31,7 +35,22 @@ export function formatPredefinedVariablesAnnotationLabel(annotation: string | un
   if (selection === undefined) {
     return t('dashboard-scene.cross-dashboard-variables.label-none', 'None');
   }
-  return `${describeScopeSelection(selection.global)} / ${describeScopeSelection(selection.folder)}`;
+  const scopes = `${describeScopeSelection(selection.global)} / ${describeScopeSelection(selection.folder)}`;
+  const savedValues = describeSavedValues(selection.values);
+  return savedValues ? `${scopes} · ${savedValues}` : scopes;
+}
+
+/** `name = text` per saved value, so the diff shows which value changed, not just how many there are. */
+function describeSavedValues(values: UseCrossDashboardVariables['values']): string | undefined {
+  const entries = Object.entries(values ?? {});
+  if (entries.length === 0) {
+    return undefined;
+  }
+  const collator = new Intl.Collator();
+  return entries
+    .sort(([a], [b]) => collator.compare(a, b))
+    .map(([name, { text }]) => `${name} = ${Array.isArray(text) ? text.join(', ') : text}`)
+    .join('; ');
 }
 
 function describeScopeSelection(scope: ScopeSelection): string {

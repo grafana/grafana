@@ -89,7 +89,7 @@ func (fs *FS) extractFiles(_ context.Context, pluginArchive *zip.ReadCloser, plu
 
 	// We can ignore gosec G301 here since it makes sense to give all users read access
 	// nolint:gosec
-	if err := os.MkdirAll(installDir, 0755); err != nil {
+	if err := os.MkdirAll(installDir, 0o755); err != nil {
 		if os.IsPermission(err) {
 			return "", ErrPermissionDenied{Path: installDir}
 		}
@@ -156,7 +156,7 @@ func (fs *FS) extractFiles(_ context.Context, pluginArchive *zip.ReadCloser, plu
 		if zf.FileInfo().IsDir() {
 			// We can ignore gosec G301 here since it makes sense to give all users read access
 			// nolint:gosec
-			if err := root.MkdirAll(dstPath, 0755); err != nil {
+			if err := root.MkdirAll(dstPath, 0o755); err != nil {
 				if os.IsPermission(err) {
 					return "", ErrPermissionDenied{Path: filepath.Join(installDir, dstPath)}
 				}
@@ -169,7 +169,7 @@ func (fs *FS) extractFiles(_ context.Context, pluginArchive *zip.ReadCloser, plu
 		// Create needed directories to extract file
 		// We can ignore gosec G301 here since it makes sense to give all users read access
 		// nolint:gosec
-		if err := root.MkdirAll(filepath.Dir(dstPath), 0755); err != nil {
+		if err := root.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
 			return "", fmt.Errorf("%v: %w", "failed to create directory to extract plugin files", err)
 		}
 
@@ -339,7 +339,7 @@ func extractFile(root *os.Root, file *zip.File, name string) (err error) {
 	fileMode := file.Mode()
 	// This is entry point for backend plugins so we want to make them executable
 	if strings.HasSuffix(name, "_linux_amd64") || strings.HasSuffix(name, "_linux_arm") || strings.HasSuffix(name, "_linux_arm64") || strings.HasSuffix(name, "_darwin_amd64") || strings.HasSuffix(name, "_darwin_arm64") || strings.HasSuffix(name, "_windows_amd64.exe") {
-		fileMode = os.FileMode(0755)
+		fileMode = os.FileMode(0o755)
 	}
 
 	dst, err := root.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_TRUNC, fileMode)

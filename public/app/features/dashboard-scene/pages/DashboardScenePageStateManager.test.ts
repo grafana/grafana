@@ -984,6 +984,27 @@ describe('DashboardScenePageStateManager v2', () => {
         expect(names).toContain('injectedGlobalVar');
       });
 
+      it('should load the value this dashboard saved for a predefined variable', async () => {
+        mockFetchPredefinedVariables.mockResolvedValueOnce([predefinedVariable]);
+        setupDashboardAPI(
+          v2Response({
+            'grafana.app/useCrossDashboardVariables': JSON.stringify({
+              global: 'all',
+              folder: 'all',
+              values: { injectedGlobalVar: { origin: 'global', text: 'c', value: 'c' } },
+            }),
+          }),
+          jest.fn()
+        );
+
+        const loader = new DashboardScenePageStateManagerV2({});
+        await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+
+        const variable = loader.state.dashboard?.state.$variables?.getByName('injectedGlobalVar');
+        expect(variable?.getValue()).toBe('c');
+        expect(variable?.state.origin).toMatchObject({ type: 'global', defaultCurrent: { text: 'a', value: 'a' } });
+      });
+
       it('should not fetch predefined variables when the denylist annotation is absent', async () => {
         const loader = new DashboardScenePageStateManagerV2({});
 
@@ -2406,6 +2427,64 @@ describe('UnifiedDashboardScenePageStateManager', () => {
 
         expect(scene.state.title).toBe('Proposed');
         expect(Boolean(scene.state.isEditing)).toBe(false);
+      });
+
+      it('shows no earlier dashboard while they load', async () => {
+        // With new layouts, the v2 manager loads every dashboard and keeps the one it loaded last.
+        setTestFlags({ dashboardNewLayouts: true });
+        setupV1FailureV2Success({ ...saved, spec: { ...saved.spec, title: 'Earlier' } });
+        const manager = new UnifiedDashboardScenePageStateManager({});
+        await manager.loadDashboard({ uid: 'other-dash', route: DashboardRoutes.Normal });
+        expect(manager.state.dashboard?.state.title).toBe('Earlier');
+
+        setupV1FailureV2Success(saved);
+        let showPreview: (preview: PendingChangePreview) => void = () => {};
+        jest.mocked(loadPendingChangePreview).mockReturnValueOnce(new Promise((resolve) => (showPreview = resolve)));
+        const shown: Array<string | undefined> = [];
+        const subscription = manager.subscribeToState({
+          next: (state) => {
+            shown.push(state.dashboard?.state.title);
+          },
+        });
+        const loading = manager.loadDashboard({
+          uid: 'fake-dash',
+          route: DashboardRoutes.Normal,
+          pendingChanges: 'chat-1',
+        });
+        // The saved dashboard has loaded by now, and the page waits for the pending changes.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(manager.state).toMatchObject({ dashboard: undefined, isLoading: true });
+
+        showPreview(proposal());
+        await loading;
+        subscription.unsubscribe();
+        expect(manager.state.dashboard?.state.title).toBe('Proposed');
+        expect(shown).not.toContain('Earlier');
+      });
+
+      it('keeps the earlier dashboard when their load is cancelled', async () => {
+        setTestFlags({ dashboardNewLayouts: true });
+        setupV1FailureV2Success({ ...saved, spec: { ...saved.spec, title: 'Earlier' } });
+        const manager = new UnifiedDashboardScenePageStateManager({});
+        await manager.loadDashboard({ uid: 'other-dash', route: DashboardRoutes.Normal });
+
+        (getDashboardAPI as jest.Mock).mockImplementation(() =>
+          Promise.resolve({
+            getDashboardDTO: async () => {
+              throw { status: -1, data: {}, cancelled: true };
+            },
+          })
+        );
+        // The loader reports the cancelled request.
+        const consoleError = jest.spyOn(console, 'error').mockImplementation();
+        try {
+          await manager.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal, pendingChanges: 'chat-1' });
+        } finally {
+          consoleError.mockRestore();
+        }
+
+        expect(manager.state.dashboard?.state.title).toBe('Earlier');
+        expect(manager.state.isLoading).toBe(false);
       });
     });
 

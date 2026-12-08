@@ -1,7 +1,7 @@
 import { css } from '@emotion/css';
 import { Controller, type FieldError, useFormContext, useWatch } from 'react-hook-form';
 
-import { type DataSourceInstanceSettings, type GrafanaTheme2 } from '@grafana/data';
+import { type DataSourceInstanceListItem, type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { type CorrelationExternal } from '@grafana/runtime';
 import { Field, FieldSet, Input, Select, useStyles2 } from '@grafana/ui';
@@ -43,7 +43,7 @@ export const ConfigureCorrelationTargetForm = () => {
     control,
     formState: { errors },
   } = useFormContext<FormDTO>();
-  const withDsUID = (fn: Function) => (ds: DataSourceInstanceSettings) => fn(ds.uid);
+  const withDsUID = (fn: Function) => (ds: DataSourceInstanceListItem) => fn(ds.uid);
   const { correlation } = useCorrelationsFormContext();
   const targetUIDFromCorrelation = correlation && 'targetUID' in correlation ? correlation.targetUID : undefined;
   const targetUID: string | undefined = useWatch({ name: 'targetUID' }) || targetUIDFromCorrelation;
