@@ -219,7 +219,7 @@ When this header is set to `true`:
 - The imported rules are not marked as provisioned.
 - They can then be edited in the Grafana UI.
 - They are excluded from the `GET` and `DELETE` operations on the [`/api/convert` endpoints](#compatible-endpoints).
-- They are checked against the alert rule quality policy, and rules that don't meet it are rejected.
+- They are checked against the alert rule quality policy, and rules that don't meet it are rejected. The Import to Grafana-managed wizard in the UI is not checked.
 
 Do not enable this header when using the `rules sync` command, as it relies on the `GET` and `DELETE` operations to detect and update existing rules.
 
