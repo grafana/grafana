@@ -15,6 +15,7 @@ import {
   type FavoriteDatasources,
   reportInteraction,
   useDataSourceInstanceList,
+  useDataSourceInstanceListItem,
   useFavoriteDatasources,
 } from '@grafana/runtime';
 import { type DataSourceRef } from '@grafana/schema';
@@ -31,8 +32,6 @@ import {
   useStyles2,
 } from '@grafana/ui';
 import { useKeyNavigationListener } from 'app/features/search/hooks/useSearchKeyboardSelection';
-
-import { useDatasource } from '../../hooks';
 
 import { DataSourceList } from './DataSourceList';
 import { DataSourceLogo, DataSourceLogoPlaceHolder } from './DataSourceLogo';
@@ -117,8 +116,14 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
   const [markerElement, setMarkerElement] = useState<HTMLInputElement | null>();
   // Used to move the focus to the footer when tabbing from the input
   const [footerRef, setFooterRef] = useState<HTMLElement | null>();
-  const currentDataSourceInstanceSettings = useDatasource(current, props.scopedVars);
-  const currentValue = Boolean(!current && noDefault) ? undefined : currentDataSourceInstanceSettings;
+  const { item: currentItem, isLoading: isCurrentItemLoading } = useDataSourceInstanceListItem(
+    current,
+    props.scopedVars
+  );
+  const showsNoValue = !current && noDefault;
+  const currentValue = showsNoValue ? undefined : currentItem;
+  // The hook keeps the previous item while it re-fetches, so only the first lookup has nothing to show
+  const isCurrentLoading = !showsNoValue && isCurrentItemLoading && !currentItem;
   const prefixIcon =
     filterTerm && isOpen ? <DataSourceLogoPlaceHolder /> : <DataSourceLogo dataSource={currentValue} />;
 
@@ -246,7 +251,11 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
           }}
         />
       )}
-      {isLoading || isListLoading ? <Spinner inline /> : <Icon name={isOpen ? 'search' : 'angle-down'} />}
+      {isLoading || isListLoading || isCurrentLoading ? (
+        <Spinner inline />
+      ) : (
+        <Icon name={isOpen ? 'search' : 'angle-down'} />
+      )}
     </>
   );
 
@@ -361,7 +370,7 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
           prefix={currentValue ? prefixIcon : undefined}
           suffix={suffix}
           invalid={invalid}
-          placeholder={hideTextValue ? '' : dataSourceLabel(currentValue) || placeholder}
+          placeholder={hideTextValue || isCurrentLoading ? '' : dataSourceLabel(currentValue) || placeholder}
           onFocus={() => {
             setInputHasFocus(true);
           }}

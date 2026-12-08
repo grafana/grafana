@@ -48,16 +48,28 @@ export function resolveRef(
   // anywhere in the string (e.g. `logs-${stage}-loki`), not only at the start; legacy
   // DataSourceSrv.get() interpolates unconditionally. When interpolation changes nothing (a
   // datasource name that merely contains `$`), fall through to the plain lookup.
-  if (nameOrUid.includes('$')) {
-    const interpolated = getTemplateSrv().replace(nameOrUid, scopedVars, variableInterpolation);
-    if (interpolated !== nameOrUid) {
-      const item = interpolated === 'default' ? getDefaultListItem() : lookupKey(interpolated);
-      return item ? { item, templated: nameOrUid } : undefined;
-    }
+  const interpolated = interpolateRef(ref, scopedVars);
+  if (interpolated !== undefined && interpolated !== nameOrUid) {
+    const item = interpolated === 'default' ? getDefaultListItem() : lookupKey(interpolated);
+    return item ? { item, templated: nameOrUid } : undefined;
   }
 
   const item = lookupKey(nameOrUid);
   return item ? { item } : undefined;
+}
+
+/**
+ * The ref's uid or name with template variables replaced, or `undefined` when it holds no `$`.
+ */
+export function interpolateRef(
+  ref: DataSourceRef | string | null | undefined,
+  scopedVars: ScopedVars | undefined
+): string | undefined {
+  const nameOrUid = getNameOrUid(ref);
+  if (!nameOrUid?.includes('$')) {
+    return undefined;
+  }
+  return getTemplateSrv().replace(nameOrUid, scopedVars, variableInterpolation);
 }
 
 function lookupKey(key: string): DataSourceInstanceListItem | undefined {

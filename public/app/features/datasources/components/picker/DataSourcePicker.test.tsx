@@ -89,10 +89,6 @@ jest.mock('@grafana/runtime', () => ({
     const result = jest.requireActual('@grafana/runtime').useDataSourceInstanceList(...args);
     return mockListError ? { isLoading: false, error: mockListError, items: [] } : result;
   },
-  // The current data source still resolves through the legacy service
-  getDataSourceSrv: () => ({
-    getInstanceSettings: getInstanceSettingsMock,
-  }),
 }));
 
 const pushRecentlyUsedDataSourceMock = jest.fn();
@@ -119,13 +115,11 @@ function toListItem({ uid, type, name, meta }: DataSourceInstanceSettings) {
   return { uid, type, name, meta };
 }
 
-const getInstanceSettingsMock = jest.fn();
 let mockListError: Error | undefined;
 let fallbacks: ReturnType<typeof watchDataSourceFallbacks>;
 beforeEach(() => {
   seedDataSources(mockDSList, { legacySrv: 'none' });
   fallbacks = watchDataSourceFallbacks();
-  getInstanceSettingsMock.mockReturnValue(mockDS1);
   mockListError = undefined;
 });
 
@@ -165,39 +159,57 @@ describe('DataSourcePicker', () => {
     });
 
     it('should display the current selected DS in the selector', async () => {
-      getInstanceSettingsMock.mockReturnValue(mockDS2);
       render(<DataSourcePicker onChange={jest.fn()} current={mockDS2}></DataSourcePicker>);
-      await flushListLoad();
+      expect(await screen.findByAltText(`${mockDS2.meta.name} logo`)).toBeVisible();
       expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute(
         'placeholder',
         mockDS2.name
       );
-      expect(screen.getByAltText(`${mockDS2.meta.name} logo`)).toBeVisible();
+    });
+
+    it('should resolve a template variable in `current` with `scopedVars`', async () => {
+      render(
+        <DataSourcePicker
+          onChange={jest.fn()}
+          current="${ds}"
+          scopedVars={{ ds: { text: mockDS2.name, value: mockDS2.uid } }}
+        ></DataSourcePicker>
+      );
+      expect(await screen.findByAltText(`${mockDS2.meta.name} logo`)).toBeVisible();
+      expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute(
+        'placeholder',
+        mockDS2.name
+      );
+    });
+
+    it('should show a spinner and no placeholder text while the current DS resolves', async () => {
+      render(<DataSourcePicker onChange={jest.fn()} current={mockDS2.name}></DataSourcePicker>);
+      const input = screen.getByTestId(selectors.components.DataSourcePicker.inputV2);
+      expect(input).toHaveAttribute('placeholder', '');
+      expect(screen.getByTestId('Spinner')).toBeInTheDocument();
+
+      await waitFor(() => expect(input).toHaveAttribute('placeholder', mockDS2.name));
+      expect(screen.queryByTestId('Spinner')).not.toBeInTheDocument();
     });
 
     it('should display the current ds on top', async () => {
-      //Mock ds is set as current, it appears on top
-      getInstanceSettingsMock.mockReturnValue(mockDS1);
       await setupOpenDropdown(user, { onChange: jest.fn(), current: mockDS1.name });
       let cards = await screen.findAllByTestId(/^data-testid data source card/);
       expect(await findByText(cards[0], mockDS1.name, { selector: 'span' })).toBeInTheDocument();
 
-      //xMock ds is set as current, it appears on top
-      getInstanceSettingsMock.mockReturnValue(mockDS2);
       await setupOpenDropdown(user, { onChange: jest.fn(), current: mockDS2.name });
       cards = await screen.findAllByTestId(/^data-testid data source card/);
       expect(await findByText(cards[0], mockDS2.name, { selector: 'span' })).toBeInTheDocument();
     });
 
     it('should display the default DS as selected when `current` is not set', async () => {
-      getInstanceSettingsMock.mockReturnValue(mockDS2);
+      seedDataSources([mockDS1, { ...mockDS2, isDefault: true }, MockDSBuiltIn], { legacySrv: 'none' });
       render(<DataSourcePicker onChange={jest.fn()} current={undefined}></DataSourcePicker>);
-      await flushListLoad();
+      expect(await screen.findByAltText(`${mockDS2.meta.name} logo`)).toBeVisible();
       expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute(
         'placeholder',
         mockDS2.name
       );
-      expect(screen.getByAltText(`${mockDS2.meta.name} logo`)).toBeVisible();
     });
 
     it('builds the comparator with the current datasource, recently used uids, and variable uids', async () => {
@@ -206,7 +218,7 @@ describe('DataSourcePicker', () => {
 
       expect(spy).toHaveBeenCalled();
       const [passedCurrent, lookups] = spy.mock.lastCall!;
-      expect(passedCurrent).toEqual(mockDS1);
+      expect(passedCurrent).toEqual(toListItem(mockDS1));
       expect(Array.from(lookups.recentUidToIndex.keys())).toEqual([mockDS2.name]);
       expect(Array.from(lookups.variableUids)).toEqual(['${foo}']);
     });
@@ -243,9 +255,8 @@ describe('DataSourcePicker', () => {
       const onClear = jest.fn();
       const onChange = jest.fn();
       render(<DataSourcePicker onChange={onChange} onClear={onClear} current={mockDS1.name}></DataSourcePicker>);
-      await flushListLoad();
 
-      const clearButton = screen.getByRole('button', { name: 'Clear data source' });
+      const clearButton = await screen.findByRole('button', { name: 'Clear data source' });
       // The dropdown indicator renders next to the clear button, not replaced by it
       expect(screen.getByTestId('icon-angle-down')).toBeInTheDocument();
 
@@ -634,7 +645,6 @@ describe('DataSourcePicker', () => {
     });
 
     it('reports a reselection with the open cycle ID when the current data source is picked in the advanced modal', async () => {
-      getInstanceSettingsMock.mockReturnValue(MockDSBuiltIn);
       render(
         <ModalsProvider>
           <DataSourcePicker onChange={jest.fn()} current={MockDSBuiltIn.name} />
