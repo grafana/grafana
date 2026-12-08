@@ -1,4 +1,5 @@
-import { type DataSourceInstanceSettings, type DataSourceJsonData, type DataSourceRef } from '@grafana/data';
+import { type DataSourceInstanceListItem, type DataSourceRef } from '@grafana/data';
+import { type GetDataSourceListFilters } from '@grafana/runtime';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import {
   initLastUsedDatasourceKeyForDashboard,
@@ -7,9 +8,40 @@ import {
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
 import { type QueryGroupDataSource } from 'app/types/query';
 
+/** The list filter props of the picker and the modal, which they pass to the list request. */
+export type DataSourceListFilterProps = Pick<
+  GetDataSourceListFilters,
+  | 'alerting'
+  | 'annotations'
+  | 'dashboard'
+  | 'logs'
+  | 'metrics'
+  | 'mixed'
+  | 'pluginId'
+  | 'tracing'
+  | 'type'
+  | 'variables'
+>;
+
+/** Picks the list filter flags out of a props object, so that other props don't end up in the list request. */
+export function getListFilters(props: DataSourceListFilterProps): DataSourceListFilterProps {
+  return {
+    alerting: props.alerting,
+    annotations: props.annotations,
+    dashboard: props.dashboard,
+    logs: props.logs,
+    metrics: props.metrics,
+    mixed: props.mixed,
+    pluginId: props.pluginId,
+    tracing: props.tracing,
+    type: props.type,
+    variables: props.variables,
+  };
+}
+
 export function isDataSourceMatch(
-  ds: DataSourceInstanceSettings | undefined,
-  current: string | DataSourceInstanceSettings | DataSourceRef | null | undefined
+  ds: DataSourceInstanceListItem | undefined,
+  current: string | DataSourceInstanceListItem | DataSourceRef | null | undefined
 ): boolean {
   if (!ds) {
     return false;
@@ -23,9 +55,7 @@ export function isDataSourceMatch(
   return ds.uid === current.uid;
 }
 
-export function dataSourceLabel(
-  dataSource: DataSourceInstanceSettings<DataSourceJsonData> | string | DataSourceRef | null | undefined
-) {
+export function dataSourceLabel(dataSource: DataSourceInstanceListItem | string | DataSourceRef | null | undefined) {
   if (!dataSource) {
     return undefined;
   }
@@ -54,7 +84,7 @@ export interface DataSourcePickerLookups {
 }
 
 export function buildDataSourcePickerLookups(
-  dataSources: DataSourceInstanceSettings[],
+  dataSources: DataSourceInstanceListItem[],
   favoriteUids: string[],
   recentUids: string[],
   variableUids: string[]
@@ -79,13 +109,13 @@ export function buildDataSourcePickerLookups(
 }
 
 export function buildDataSourceComparator(
-  current: DataSourceRef | DataSourceInstanceSettings | string | null | undefined,
+  current: DataSourceRef | DataSourceInstanceListItem | string | null | undefined,
   lookups: DataSourcePickerLookups
 ) {
   const currentUid = current ? (typeof current === 'string' ? current : current.uid) : undefined;
   const { upperCaseNameByUid, favoriteUids, variableUids, recentUidToIndex } = lookups;
 
-  return (a: DataSourceInstanceSettings, b: DataSourceInstanceSettings) => {
+  return (a: DataSourceInstanceListItem, b: DataSourceInstanceListItem) => {
     const nameA = upperCaseNameByUid.get(a.uid) ?? a.name.toUpperCase();
     const nameB = upperCaseNameByUid.get(b.uid) ?? b.name.toUpperCase();
 
@@ -138,7 +168,7 @@ export function buildDataSourceComparator(
 export function buildDataSourceSearchMatcher(
   lookups: DataSourcePickerLookups,
   searchTerm: string
-): (ds: DataSourceInstanceSettings) => boolean {
+): (ds: DataSourceInstanceListItem) => boolean {
   const normalizedSearch = (searchTerm ?? '').toLowerCase();
   if (normalizedSearch === '') {
     return () => true;

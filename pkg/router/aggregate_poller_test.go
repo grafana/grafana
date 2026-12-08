@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -131,7 +132,7 @@ func TestAggregateTarget_CooldownLimitsRequestsWhileDown(t *testing.T) {
 	require.Empty(t, target.Backends())
 
 	// A poll that only ever fails signals dirty once, for its first attempt,
-	// which ends the cloud loader's wait for it. Later failures leave the key
+	// so the cloud loader observes the failure. Later failures leave the key
 	// set unchanged, so they don't. dirty holds one wake, so drain it and
 	// check again after one more failed poll.
 	require.Len(t, dirty, 1, "the first failed poll wakes the router")
@@ -330,4 +331,56 @@ func TestFirstEmptyPollWakesTheRouter(t *testing.T) {
 			require.Empty(t, dirty, "a later empty poll doesn't")
 		})
 	}
+}
+
+// A poll whose response is the same as the last one returns the backends the
+// last poll built, and a changed response rebuilds only the groups that changed.
+func TestAggregateTargetReusesBackendsForUnchangedDiscovery(t *testing.T) {
+	var mu sync.Mutex
+	groups := []string{"a.grafana.app", "b.grafana.app"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		list := metav1.APIGroupList{}
+		for _, g := range groups {
+			list.Groups = append(list.Groups, metav1.APIGroup{Name: g, Versions: []metav1.GroupVersionForDiscovery{{GroupVersion: g + "/v1", Version: "v1"}}})
+		}
+		_ = json.NewEncoder(w).Encode(list)
+	}))
+	defer srv.Close()
+	target, err := newAggregateTarget(aggregateTargetConfig{Name: "t", URL: srv.URL, GroupPatterns: []string{"*.grafana.app"}}, srv.Client(), srv.Client().Transport)
+	require.NoError(t, err)
+
+	first, _, err := target.fetch(t.Context())
+	require.NoError(t, err)
+	require.Len(t, first, 2)
+
+	again, _, err := target.fetch(t.Context())
+	require.NoError(t, err)
+	require.Len(t, again, 2)
+	for i := range first {
+		require.Same(t, first[i], again[i], "an identical response keeps the same backends")
+	}
+	again[0] = nil
+	third, _, err := target.fetch(t.Context())
+	require.NoError(t, err)
+	require.NotNil(t, third[0], "callers cannot change what the next poll returns")
+
+	mu.Lock()
+	groups = []string{"a.grafana.app", "b.grafana.app", "c.grafana.app"}
+	mu.Unlock()
+	changed, _, err := target.fetch(t.Context())
+	require.NoError(t, err)
+	require.Len(t, changed, 3)
+	require.Same(t, first[0], changed[0], "an unchanged group keeps its backend when another is added")
+	require.Same(t, first[1], changed[1])
+	require.Equal(t, "c.grafana.app", changed[2].Group().Name)
+
+	mu.Lock()
+	groups = []string{"a.grafana.app"}
+	mu.Unlock()
+	shrunk, _, err := target.fetch(t.Context())
+	require.NoError(t, err)
+	require.Len(t, shrunk, 1)
+	require.Same(t, first[0], shrunk[0])
 }
