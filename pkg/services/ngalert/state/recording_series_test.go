@@ -227,8 +227,8 @@ func TestRecordingSeriesManager_Track(t *testing.T) {
 
 		mgr.Recording().Track(rule, seriesTarget1, seriesTick0, seriesLabels(1, 2, 3))
 
-		require.Empty(t, mgr.GetAll(context.Background(), rule.OrgID))
-		require.Empty(t, mgr.GetStatesForRuleUID(context.Background(), rule.OrgID, rule.UID))
+		require.Empty(t, mgr.GetAll(t.Context(), rule.OrgID))
+		require.Empty(t, mgr.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID))
 		require.Empty(t, mgr.cache.GetAlertInstances())
 	})
 
@@ -294,7 +294,7 @@ func TestRecordingSeriesManager_Budget(t *testing.T) {
 
 		m.Forget(a.GetKey())
 		require.EqualValues(t, 4, b.Used())
-		require.NoError(t, m.Delete(context.Background(), c.GetKeyWithGroup()))
+		require.NoError(t, m.Delete(t.Context(), c.GetKeyWithGroup()))
 		require.EqualValues(t, 2, b.Used())
 		m.StaleAll(d.GetKey())
 		require.Zero(t, b.Used())
@@ -338,7 +338,7 @@ func TestRecordingSeriesManager_Budget(t *testing.T) {
 	})
 
 	t.Run("a target change persists the cleared set when another rule takes the released room", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		budget := NewSeriesBudget(1)
 		store := &fakeSeriesStore{}
 		m, metrics := newSeriesTestManager(RecordingSeriesCfg{Budget: budget, WriteThrough: true}, store)
@@ -424,7 +424,7 @@ func TestRecordingSeriesManager_StaleAll(t *testing.T) {
 			"r": {storedSeries(1, seriesTarget1, seriesTick0), storedSeries(2, seriesTarget2, seriesTick0)},
 		}}}
 		m, _ := newSeriesTestManager(RecordingSeriesCfg{}, store)
-		m.warm(context.Background(), 1, map[string]*models.AlertRule{"r": rule}, log.NewNopLogger())
+		m.warm(t.Context(), 1, map[string]*models.AlertRule{"r": rule}, log.NewNopLogger())
 
 		stale := m.StaleAll(rule.GetKey())
 
@@ -478,7 +478,7 @@ func TestRecordingSeriesManager_ForgetAndDelete(t *testing.T) {
 		rule := seriesTestRule("r")
 		m.Track(rule, seriesTarget1, seriesTick0, seriesLabels(1))
 
-		require.NoError(t, m.Delete(context.Background(), rule.GetKeyWithGroup()))
+		require.NoError(t, m.Delete(t.Context(), rule.GetKeyWithGroup()))
 
 		require.Zero(t, m.Tracked())
 		require.Equal(t, []models.AlertRuleKeyWithGroup{rule.GetKeyWithGroup()}, store.deletes)
@@ -489,7 +489,7 @@ func TestRecordingSeriesManager_ForgetAndDelete(t *testing.T) {
 		rule := seriesTestRule("r")
 		m.Track(rule, seriesTarget1, seriesTick0, seriesLabels(1))
 
-		require.NoError(t, m.Delete(context.Background(), rule.GetKeyWithGroup()))
+		require.NoError(t, m.Delete(t.Context(), rule.GetKeyWithGroup()))
 		require.Zero(t, m.Tracked())
 	})
 }
@@ -499,7 +499,7 @@ func advanceSeriesClock(m *RecordingSeriesManager, d time.Duration) {
 }
 
 func TestRecordingSeriesManager_Persist(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	interval := DefaultRecordingSeriesSaveInterval
 
 	t.Run("saves only when the tracked series changed", func(t *testing.T) {
@@ -691,7 +691,7 @@ func TestRecordingSeriesManager_Persist(t *testing.T) {
 }
 
 func TestRecordingSeriesManager_Accounting(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	assertAccounting := func(t *testing.T, step string, b *SeriesBudget, m *RecordingSeriesManager, want int64) {
 		t.Helper()
 		require.Equal(t, want, m.Tracked(), step)
@@ -756,7 +756,7 @@ func TestRecordingSeriesManager_ResetGivesRoomBack(t *testing.T) {
 func TestRecordingSeriesManager_Concurrency(t *testing.T) {
 	b := NewSeriesBudget(500)
 	m, _ := newSeriesTestManager(RecordingSeriesCfg{Budget: b, WriteThrough: true}, &fakeSeriesStore{})
-	ctx := context.Background()
+	ctx := t.Context()
 	rules := make([]*models.AlertRule, 8)
 	for i := range rules {
 		rules[i] = seriesTestRule("rule-" + strconv.Itoa(i))
@@ -840,7 +840,7 @@ func TestRecordingSeriesManager_Warm(t *testing.T) {
 		}}}
 		m, _ := newSeriesTestManager(RecordingSeriesCfg{}, store)
 
-		loaded, ok := m.warm(context.Background(), 1, map[string]*models.AlertRule{"rec": rec, "alert": alertRule}, log.NewNopLogger())
+		loaded, ok := m.warm(t.Context(), 1, map[string]*models.AlertRule{"rec": rec, "alert": alertRule}, log.NewNopLogger())
 
 		require.True(t, ok)
 		require.Equal(t, 1, loaded)
@@ -853,7 +853,7 @@ func TestRecordingSeriesManager_Warm(t *testing.T) {
 			"rec": {storedSeries(1, seriesTarget1, seriesTick0), storedSeries(2, seriesTarget1, seriesTick0)},
 		}}}
 		m, _ := newSeriesTestManager(RecordingSeriesCfg{}, store)
-		m.warm(context.Background(), 1, map[string]*models.AlertRule{"rec": rec}, log.NewNopLogger())
+		m.warm(t.Context(), 1, map[string]*models.AlertRule{"rec": rec}, log.NewNopLogger())
 
 		stale := m.Track(rec, seriesTarget1, seriesTick1, seriesLabels(1))
 
@@ -866,7 +866,7 @@ func TestRecordingSeriesManager_Warm(t *testing.T) {
 			"rec": {storedSeries(1, seriesTarget1, seriesTick0)},
 		}}}
 		m, _ := newSeriesTestManager(RecordingSeriesCfg{}, store)
-		m.warm(context.Background(), 1, map[string]*models.AlertRule{"rec": rec}, log.NewNopLogger())
+		m.warm(t.Context(), 1, map[string]*models.AlertRule{"rec": rec}, log.NewNopLogger())
 
 		stale := m.Track(rec, SeriesTarget{DatasourceUID: "ds1", Metric: "renamed"}, seriesTick1, seriesLabels(1))
 
@@ -880,7 +880,7 @@ func TestRecordingSeriesManager_Warm(t *testing.T) {
 		}}}
 		m, mt := newSeriesTestManager(RecordingSeriesCfg{Budget: NewSeriesBudget(2)}, store)
 
-		loaded, ok := m.warm(context.Background(), 1, map[string]*models.AlertRule{"rec": rec}, log.NewNopLogger())
+		loaded, ok := m.warm(t.Context(), 1, map[string]*models.AlertRule{"rec": rec}, log.NewNopLogger())
 
 		require.True(t, ok)
 		require.Equal(t, 2, loaded)
@@ -895,7 +895,7 @@ func TestRecordingSeriesManager_Warm(t *testing.T) {
 		m, _ := newSeriesTestManager(RecordingSeriesCfg{}, store)
 		m.Track(rec, seriesTarget1, seriesTick0, seriesLabels(1))
 
-		loaded, _ := m.warm(context.Background(), 1, map[string]*models.AlertRule{"rec": rec}, log.NewNopLogger())
+		loaded, _ := m.warm(t.Context(), 1, map[string]*models.AlertRule{"rec": rec}, log.NewNopLogger())
 
 		require.Zero(t, loaded)
 		require.EqualValues(t, 1, m.Tracked())
@@ -905,7 +905,7 @@ func TestRecordingSeriesManager_Warm(t *testing.T) {
 		store := &fakeSeriesStore{listErr: map[int64]error{1: errors.New("boom")}}
 		m, _ := newSeriesTestManager(RecordingSeriesCfg{}, store)
 
-		loaded, ok := m.warm(context.Background(), 1, map[string]*models.AlertRule{"rec": seriesTestRule("rec")}, log.NewNopLogger())
+		loaded, ok := m.warm(t.Context(), 1, map[string]*models.AlertRule{"rec": seriesTestRule("rec")}, log.NewNopLogger())
 
 		require.False(t, ok)
 		require.Zero(t, loaded)
@@ -914,7 +914,7 @@ func TestRecordingSeriesManager_Warm(t *testing.T) {
 	t.Run("without a store there is nothing to load", func(t *testing.T) {
 		m, _ := newSeriesTestManager(RecordingSeriesCfg{}, nil)
 
-		loaded, ok := m.warm(context.Background(), 1, nil, log.NewNopLogger())
+		loaded, ok := m.warm(t.Context(), 1, nil, log.NewNopLogger())
 
 		require.True(t, ok)
 		require.Zero(t, loaded)
@@ -954,8 +954,8 @@ func TestManager_RecordingSeries(t *testing.T) {
 		persister := &capturingPersister{}
 		mgr := newSeriesTestStateManager(t, true, store, persister)
 
-		mgr.Warm(context.Background(), fakeSeriesOrgReader{orgs: []int64{1}}, fakeSeriesRuleReader{rules: models.RulesGroup{rec}}, store)
-		require.NoError(t, mgr.Run(context.Background()))
+		mgr.Warm(t.Context(), fakeSeriesOrgReader{orgs: []int64{1}}, fakeSeriesRuleReader{rules: models.RulesGroup{rec}}, store)
+		require.NoError(t, mgr.Run(t.Context()))
 
 		provider, ok := persister.provider.(RecordingSeriesProvider)
 		require.True(t, ok, "the persister falls back to a plain full sync, which drops the series, when this fails")
@@ -969,8 +969,8 @@ func TestManager_RecordingSeries(t *testing.T) {
 		persister := &capturingPersister{}
 		mgr := newSeriesTestStateManager(t, false, store, persister)
 
-		mgr.Warm(context.Background(), fakeSeriesOrgReader{orgs: []int64{1}}, fakeSeriesRuleReader{rules: models.RulesGroup{rec}}, store)
-		require.NoError(t, mgr.Run(context.Background()))
+		mgr.Warm(t.Context(), fakeSeriesOrgReader{orgs: []int64{1}}, fakeSeriesRuleReader{rules: models.RulesGroup{rec}}, store)
+		require.NoError(t, mgr.Run(t.Context()))
 
 		require.Zero(t, store.lists)
 		_, ok := persister.provider.(RecordingSeriesProvider)
@@ -984,7 +984,7 @@ func TestManager_RecordingSeries(t *testing.T) {
 		store.listErr = map[int64]error{2: errors.New("boom")}
 		mgr := newSeriesTestStateManager(t, true, store, &capturingPersister{})
 
-		mgr.Warm(context.Background(), fakeSeriesOrgReader{orgs: []int64{2, 1}}, fakeSeriesRuleReader{rules: models.RulesGroup{rec}}, store)
+		mgr.Warm(t.Context(), fakeSeriesOrgReader{orgs: []int64{2, 1}}, fakeSeriesRuleReader{rules: models.RulesGroup{rec}}, store)
 
 		require.EqualValues(t, 1, mgr.Recording().Tracked())
 	})
@@ -993,10 +993,10 @@ func TestManager_RecordingSeries(t *testing.T) {
 		mgr := newSeriesTestStateManager(t, true, &FakeInstanceStore{}, &capturingPersister{})
 		rule := seriesTestRule("rec")
 
-		mgr.Warm(context.Background(), fakeSeriesOrgReader{orgs: []int64{1}}, fakeSeriesRuleReader{rules: models.RulesGroup{rule}}, &FakeInstanceStore{})
+		mgr.Warm(t.Context(), fakeSeriesOrgReader{orgs: []int64{1}}, fakeSeriesRuleReader{rules: models.RulesGroup{rule}}, &FakeInstanceStore{})
 		mgr.Recording().Track(rule, seriesTarget1, seriesTick0, seriesLabels(1))
 
-		require.NoError(t, mgr.Recording().Persist(context.Background(), rule.GetKeyWithGroup()))
+		require.NoError(t, mgr.Recording().Persist(t.Context(), rule.GetKeyWithGroup()))
 		require.EqualValues(t, 1, mgr.Recording().Tracked())
 	})
 
@@ -1019,7 +1019,7 @@ func TestManager_RecordingSeries(t *testing.T) {
 		}, &capturingPersister{})
 
 		require.Equal(t, NotReady, mgr.Recording().Ready())
-		mgr.Warm(context.Background(), nil, nil, nil)
+		mgr.Warm(t.Context(), nil, nil, nil)
 		require.Equal(t, Ready, mgr.Recording().Ready())
 	})
 }
