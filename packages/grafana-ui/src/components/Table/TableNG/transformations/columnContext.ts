@@ -1,4 +1,4 @@
-import { cacheFieldDisplayNames, FrameMatcherID, type DataFrame, type MatcherConfig } from '@grafana/data';
+import { cacheFieldDisplayNames, FieldType, FrameMatcherID, type DataFrame, type MatcherConfig } from '@grafana/data';
 
 import { getDisplayName, getVisibleFields } from '../utils';
 
@@ -52,17 +52,19 @@ export function withCachedDisplayNames(frames: readonly DataFrame[]): DataFrame[
     ...frame,
     fields: frame.fields.map((field) => ({ ...field, state: field.state ? { ...field.state } : undefined })),
   }));
-  cacheFieldDisplayNames(copies);
+  cacheFieldDisplayNames(copies.map(withoutNestedFrames));
   return copies;
 }
 
-function copyWithDisplayNames(frame: DataFrame): DataFrame {
-  const copy = {
+function withoutNestedFrames(frame: DataFrame): DataFrame {
+  return {
     ...frame,
-    fields: frame.fields.map((field) => ({ ...field, state: field.state ? { ...field.state } : undefined })),
+    fields: frame.fields.map((field) => (field.type === FieldType.nestedFrames ? { ...field, values: [] } : field)),
   };
-  cacheFieldDisplayNames([copy]);
-  return copy;
+}
+
+function copyWithDisplayNames(frame: DataFrame): DataFrame {
+  return withCachedDisplayNames([frame])[0];
 }
 
 export function prepareColumnContext(

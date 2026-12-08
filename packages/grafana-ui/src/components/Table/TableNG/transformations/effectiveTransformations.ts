@@ -4,6 +4,7 @@ import {
   type DataFrame,
   type DataTransformerConfig,
   DataTransformerID,
+  type Field,
   FieldMatcherID,
   FieldType,
   getFieldMatcher,
@@ -15,6 +16,7 @@ import {
   type FilterByValueConfig,
   type FilterByValueFilter,
   type FilterByValueTransformerOptions,
+  getFieldUniqueIds,
   getRowIdentity,
   type OrganizeFieldsTransformerOptions,
 } from '@grafana/data/internal';
@@ -237,10 +239,16 @@ function getFilterScopes(
   return scopes.length > 0 || complete ? scopes : undefined;
 }
 
-function hasFilterField(frame: DataFrame, { field: identity, fieldName }: FilterByValueFilter): boolean {
-  return frame.fields.some((field) =>
-    identity
-      ? field.name === identity.name && isEqual(field.labels, identity.labels)
-      : getDisplayName(field) === fieldName
-  );
+function hasFilterField(frame: DataFrame, { field: identity, fieldName, fieldId }: FilterByValueFilter): boolean {
+  if (!identity) {
+    return frame.fields.some((field) => getDisplayName(field) === fieldName);
+  }
+
+  const isIdentity = (field: Field) => field.name === identity.name && isEqual(field.labels, identity.labels);
+  if (fieldId === undefined) {
+    return frame.fields.some(isIdentity);
+  }
+
+  const index = getFieldUniqueIds(frame).indexOf(fieldId);
+  return index >= 0 && isIdentity(frame.fields[index]);
 }

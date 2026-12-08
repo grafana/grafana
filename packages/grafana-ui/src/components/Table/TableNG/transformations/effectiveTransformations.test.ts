@@ -204,6 +204,45 @@ describe('getEffectiveTableTransformations', () => {
     ]);
   });
 
+  it('does not cache display names on the nested frames of the panel it checks', () => {
+    const child = toDataFrame({ fields: [{ name: 'status', type: FieldType.string, values: ['ok'] }] });
+    const series = [
+      toDataFrame({
+        refId: 'A',
+        fields: [
+          { name: 'host', type: FieldType.string, values: ['a'] },
+          { name: 'checks', type: FieldType.nestedFrames, values: [[child]] },
+        ],
+      }),
+    ];
+
+    const result = getEffectiveTableTransformations([rowFilter('status', { parentIndex: 0 })], series, DONE);
+
+    expect(result).toEqual([rowFilter('status', { parentIndex: 0 })]);
+    expect(child.fields[0].state).toBeUndefined();
+  });
+
+  it('drops a nested row filter whose parent row has no nested frames', () => {
+    const child = toDataFrame({ fields: [{ name: 'status', type: FieldType.string, values: ['ok'] }] });
+    const series = [
+      toDataFrame({
+        refId: 'A',
+        fields: [
+          { name: 'host', type: FieldType.string, values: ['a', 'b'] },
+          { name: 'checks', type: FieldType.nestedFrames, values: [[child], undefined] },
+        ],
+      }),
+    ];
+
+    const result = getEffectiveTableTransformations(
+      [rowFilter('status', { parentIndex: 0 }), rowFilter('status', { parentIndex: 1 })],
+      series,
+      DONE
+    );
+
+    expect(result).toEqual([rowFilter('status', { parentIndex: 0 })]);
+  });
+
   it('checks an entry against the names organize gives its own frames rather than the whole series', async () => {
     const ordered = columns({ indexByName: { latency: 0, service: 1 } }, 'B');
     const frames = () => [
@@ -567,6 +606,25 @@ describe('getEffectiveTableTransformations', () => {
     );
 
     expect(result).toEqual([byLabels('a'), byDisplayName('service')]);
+  });
+
+  it('keeps a filter with a field id only while that id still names its field', async () => {
+    const latency = { name: 'latency', type: FieldType.number, values: [10, 20, 30] };
+    const errors = { name: 'errors', type: FieldType.number, values: [1, 5, 0] };
+    const twice = toDataFrame({ refId: 'A', fields: [latency, { ...latency, values: [1, 2, 3] }] });
+    const once = toDataFrame({ refId: 'A', fields: [latency, errors] });
+    const byId = (fieldId: string) => {
+      const filter = rowFilter('latency');
+      filter.options.filters[0].fieldId = fieldId;
+      return filter;
+    };
+    const stale = [byId('latency 2'), byId('errors')];
+
+    expect(getEffectiveTableTransformations([byId('latency 2'), byId('latency 3')], [twice], DONE)).toEqual([
+      byId('latency 2'),
+    ]);
+    expect(getEffectiveTableTransformations(stale, [once], DONE)).toEqual([]);
+    expect(await view(stale, [once])).toEqual(await view([], [once]));
   });
 
   it('keeps a filter that removes every row while its frame is there', () => {
