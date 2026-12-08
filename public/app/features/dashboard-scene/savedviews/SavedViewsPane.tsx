@@ -40,6 +40,7 @@ import { getDashboardSceneFor } from '../utils/utils';
 import { MAX_VIEW_NAME_LENGTH, savedDashboardViewsApi, type SavedDashboardView } from './api';
 import { getDefaultSavedView, setDefaultSavedView } from './defaultView';
 import { loadSavedViews } from './loadSavedViews';
+import { canManageSavedView } from './permissions';
 import { applySavedViewState, captureSavedViewState, getSavedViewDiff } from './state';
 
 interface SavedViewsPaneState extends SceneObjectState {
@@ -142,7 +143,15 @@ function SavedViewsPaneRenderer({ model }: SceneComponentProps<SavedViewsPane>) 
   }
 
   // Anonymous viewers can apply views but not change the shared ones; the API rejects their writes.
-  const canEdit = contextSrv.isSignedIn;
+  const canCreate = contextSrv.isSignedIn;
+  // Other people's views can only be changed by someone who can write to the dashboard.
+  const canWriteDashboard = Boolean(dashboard.state.meta.canSave || dashboard.state.meta.canEdit);
+  const canManage = (view: SavedDashboardView) =>
+    canManageSavedView(view, {
+      isSignedIn: contextSrv.isSignedIn,
+      userUID: contextSrv.user.uid,
+      canWriteDashboard,
+    });
 
   // A view is only "active" once the URL says so; its save button is enabled once the dashboard drifts from it.
   const selectedView = savedViews.find((v) => v.metadata.name === viewFilter);
@@ -267,7 +276,13 @@ function SavedViewsPaneRenderer({ model }: SceneComponentProps<SavedViewsPane>) 
 
   function handleDelete(view: SavedDashboardView) {
     return withBusy(async () => {
-      await savedDashboardViewsApi.remove(view.metadata.name);
+      try {
+        await savedDashboardViewsApi.remove(view.metadata.name);
+      } catch (error) {
+        // The request's error toast is already up; leaving the dialog open would hide it behind a stale prompt.
+        setPendingDelete(undefined);
+        throw error;
+      }
       dashboard.setState({
         savedViews: (dashboard.state.savedViews ?? []).filter((v) => v.metadata.name !== view.metadata.name),
       });
@@ -385,7 +400,7 @@ function SavedViewsPaneRenderer({ model }: SceneComponentProps<SavedViewsPane>) 
                           </button>
                         )}
 
-                        {isSelected && !isEditingTitle && canEdit && (
+                        {isSelected && !isEditingTitle && canManage(view) && (
                           <IconButton
                             name="save"
                             tooltip={t('dashboard.sidebar.saved-views.save-changes', 'Save changes')}
@@ -398,7 +413,7 @@ function SavedViewsPaneRenderer({ model }: SceneComponentProps<SavedViewsPane>) 
                           <Dropdown
                             overlay={
                               <Menu>
-                                {canEdit && (
+                                {canManage(view) && (
                                   <Menu.Item
                                     label={t('dashboard.sidebar.saved-views.edit-title', 'Edit title')}
                                     icon="pen"
@@ -414,7 +429,7 @@ function SavedViewsPaneRenderer({ model }: SceneComponentProps<SavedViewsPane>) 
                                   icon="favorite"
                                   onClick={() => handleToggleDefault(view)}
                                 />
-                                {canEdit && (
+                                {canManage(view) && (
                                   <Menu.Item
                                     label={t('dashboard.sidebar.saved-views.delete', 'Delete')}
                                     icon="trash-alt"
@@ -466,7 +481,7 @@ function SavedViewsPaneRenderer({ model }: SceneComponentProps<SavedViewsPane>) 
         </Box>
       </ScrollContainer>
 
-      {canEdit && (
+      {canCreate && (
         <div className={styles.footer}>
           <Stack justifyContent="flex-end" gap={1}>
             {isDrafting ? (
