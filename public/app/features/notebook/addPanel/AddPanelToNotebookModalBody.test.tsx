@@ -149,8 +149,8 @@ function renderModal(
  * Named by its own label plus its description, which grafana-ui's Checkbox puts inside the same
  * label element — so the name is matched from the start rather than in full.
  */
-function lockCheckbox(range = '') {
-  return screen.getByRole('checkbox', { name: new RegExp(`^Lock to ${range}`) });
+function lockCheckbox() {
+  return screen.getByRole('checkbox', { name: /^Lock time range/ });
 }
 
 describe('AddPanelToNotebookModalBody', () => {
@@ -324,7 +324,8 @@ describe('AddPanelToNotebookModalBody', () => {
           'dashboard_panel',
           'user',
           false,
-          false
+          false,
+          undefined
         )
       );
       // Built on submit, so a panel edited while the modal was open is the one that lands.
@@ -348,7 +349,8 @@ describe('AddPanelToNotebookModalBody', () => {
           'dashboard_panel',
           'user',
           false,
-          false
+          false,
+          undefined
         )
       );
     });
@@ -548,7 +550,8 @@ describe('AddPanelToNotebookModalBody', () => {
           'dashboard_panel',
           'user',
           false,
-          false
+          false,
+          undefined
         )
       );
     });
@@ -567,7 +570,8 @@ describe('AddPanelToNotebookModalBody', () => {
           'dashboard_panel',
           'user',
           false,
-          false
+          false,
+          undefined
         )
       );
       expect(onDismiss).toHaveBeenCalled();
@@ -613,13 +617,13 @@ describe('AddPanelToNotebookModalBody', () => {
     it('starts locked for an absolute capture, naming the window it will keep', () => {
       renderModal(undefined, false, ABSOLUTE_CAPTURE);
 
-      expect(lockCheckbox('2026-10-05 08:00:00 to 2026-10-05 09:30:00')).toBeChecked();
+      expect(lockCheckbox()).toBeChecked();
     });
 
     it('starts unlocked for a relative capture, so the panel follows the notebook range', () => {
       renderModal(undefined, false, RELATIVE_CAPTURE);
 
-      expect(lockCheckbox('Last 6 hours')).not.toBeChecked();
+      expect(lockCheckbox()).not.toBeChecked();
     });
 
     it('locks the added panel to the captured window', async () => {
@@ -636,7 +640,8 @@ describe('AddPanelToNotebookModalBody', () => {
           'dashboard_panel',
           'user',
           true,
-          false
+          false,
+          undefined
         )
       );
     });
@@ -656,7 +661,8 @@ describe('AddPanelToNotebookModalBody', () => {
           'dashboard_panel',
           'user',
           false,
-          false
+          false,
+          undefined
         )
       );
     });
@@ -1127,7 +1133,8 @@ describe('AddPanelToNotebookModalBody', () => {
           'plugin',
           'assistant',
           false,
-          false
+          false,
+          undefined
         )
       );
       expect(mockCreateSuccessNotification).toHaveBeenCalledWith(
@@ -1168,7 +1175,7 @@ describe('AddPanelToNotebookModalBody', () => {
       const { user } = renderCells([panelCell('pinned', ABSOLUTE_CAPTURE), panelCell('live', RELATIVE_CAPTURE)]);
 
       // One lockable panel, so the checkbox names its window.
-      const lock = screen.getByRole('checkbox', { name: /^Lock to / });
+      const lock = screen.getByRole('checkbox', { name: /^Lock time range/ });
       expect(lock).toBeChecked();
       await chooseExisting(user);
       await user.click(selectNotebook('Checkout error spike'));
@@ -1212,6 +1219,71 @@ describe('AddPanelToNotebookModalBody', () => {
       await waitFor(() =>
         expect(onAdded).toHaveBeenCalledWith({ uid: 'nb9', title: 'Checkout latency', url: '/notebooks/nb9' })
       );
+    });
+  });
+
+  describe('annotations', () => {
+    const annotations = [
+      {
+        kind: 'AnnotationQuery' as const,
+        spec: {
+          name: 'Deploys',
+          enable: true,
+          hide: false,
+          iconColor: 'blue',
+          query: { kind: 'DataQuery' as const, version: 'v0', group: 'prometheus', spec: { expr: 'deploys' } },
+        },
+      },
+    ];
+
+    function renderWithAnnotations(buildAnnotations?: () => typeof annotations) {
+      return render(
+        <AddPanelToNotebookModalBody
+          buildPanel={async () => panel()}
+          onDismiss={jest.fn()}
+          entryPoint="dashboard_panel"
+          isLibraryPanel={false}
+          capturedTimeRange={RELATIVE_CAPTURE}
+          buildAnnotations={buildAnnotations}
+        />
+      );
+    }
+
+    async function addToCheckoutNotebook(user: ReturnType<typeof render>['user']) {
+      await chooseExisting(user);
+      await user.click(selectNotebook('Checkout error spike'));
+      await user.click(screen.getByRole('button', { name: 'Add to notebook' }));
+    }
+
+    it('adds the panel with its annotations by default', async () => {
+      const { user } = renderWithAnnotations(() => annotations);
+
+      expect(screen.getByRole('checkbox', { name: /^Include annotations/ })).toBeChecked();
+      await addToCheckoutNotebook(user);
+
+      await waitFor(() => expect(addToExisting).toHaveBeenCalled());
+      expect(addToExisting.mock.calls[0][1]).toEqual([
+        { kind: 'panel', panel: { ...panel(), spec: { ...panel().spec, annotations } }, isLibraryPanel: false },
+      ]);
+    });
+
+    it('adds the panel without annotations, and does not build them, when unchecked', async () => {
+      const buildAnnotations = jest.fn(() => annotations);
+      const { user } = renderWithAnnotations(buildAnnotations);
+
+      await user.click(screen.getByRole('checkbox', { name: /^Include annotations/ }));
+      await addToCheckoutNotebook(user);
+
+      await waitFor(() => expect(addToExisting).toHaveBeenCalled());
+      expect(addToExisting.mock.calls[0][1]).toEqual([{ kind: 'panel', panel: panel(), isLibraryPanel: false }]);
+      expect(buildAnnotations).not.toHaveBeenCalled();
+    });
+
+    it('offers no annotations checkbox for a panel that shows none', () => {
+      renderWithAnnotations(undefined);
+
+      expect(lockCheckbox()).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: /^Include annotations/ })).not.toBeInTheDocument();
     });
   });
 });

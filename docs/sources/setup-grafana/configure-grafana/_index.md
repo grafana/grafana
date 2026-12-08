@@ -758,6 +758,10 @@ Limits the amount of bytes that Grafana reads from responses of outgoing HTTP re
 
 Limits the number of rows that Grafana processes from SQL data sources. Default is `1000000`.
 
+#### `series_limit`
+
+Limits the number of series that Grafana processes from one Prometheus query. A query that returns more series fails with an error. Default is `0`, which means no limit.
+
 #### `user_agent`
 
 Sets a custom value for the `User-Agent` header for outgoing data proxy requests. If empty, the default value is `Grafana/<BuildVersion>` (for example `Grafana/13.0.0`).
@@ -2330,11 +2334,11 @@ This section configures where Grafana Alerting writes alert state history. Refer
 
 #### `enabled `
 
-Enables recording alert state history. Default is `false`.
+Enables recording alert state history. Default is `true`.
 
 #### `backend `
 
-Select the backend used to store alert state history. Supported values: `loki`, `prometheus`, `multiple`.
+Select the backend used to store alert state history. Supported values: `loki`, `prometheus`, `annotations`, `multiple`.
 
 #### `loki_remote_url `
 
@@ -2364,7 +2368,7 @@ Used only when `backend = multiple`. Comma-separated list of secondary backends 
 
 ### `[unified_alerting.state_history.annotations]`
 
-This section controls retention of annotations automatically created while evaluating alert rules when alerting state history backend is configured to be annotations (see setting [unified_alerting.state_history].backend)
+This section controls retention of annotations automatically created while evaluating alert rules when alerting state history backend is configured to be `annotations` (see setting [unified_alerting.state_history].backend)
 
 #### `max_age`
 
@@ -2610,7 +2614,12 @@ Set via environment variable: `GF_GRAFANA_COM_PROXY_TOKEN`.
 
 ### `[tracing.jaeger]`
 
-[Deprecated - use `tracing.opentelemetry.jaeger` or `tracing.opentelemetry.otlp` instead]
+{{< admonition type="warning" >}}
+This section is deprecated and will be removed in Grafana 14.
+Use [`[tracing.opentelemetry.otlp]`](#tracingopentelemetryotlp) to send traces instead.
+Jaeger accepts OTLP natively, so set `address` to the OTLP gRPC port of your Jaeger collector, by default `4317`.
+Set `sampler_type`, `sampler_param`, and `sampling_server_url` in [`[tracing.opentelemetry]`](#tracingopentelemetry), and use `custom_attributes` there in place of `always_included_tag`.
+{{< /admonition >}}
 
 Configure a Jaeger client in Grafana for distributed tracing.
 
@@ -2718,6 +2727,12 @@ Use a sampling server that supports the Jaeger remote sampling API, such as `jae
 
 ### `[tracing.opentelemetry.jaeger]`
 
+{{< admonition type="warning" >}}
+This section is deprecated and will be removed in Grafana 14.
+Use [`[tracing.opentelemetry.otlp]`](#tracingopentelemetryotlp) instead.
+Jaeger accepts OTLP natively, so set `address` to the OTLP gRPC port of your Jaeger collector, by default `4317`.
+{{< /admonition >}}
+
 Configure Grafana with a Jaeger client for distributed tracing.
 
 #### `address`
@@ -2727,6 +2742,10 @@ The `<HOST>:<PORT>` destination for reporting spans. For example, `localhost:142
 #### `propagation`
 
 The propagation specifies the text map propagation format. The values `jaeger` and `w3c` are supported. Add a comma (`,`) between values to specify multiple formats (for example, `"jaeger,w3c"`). The default value is `w3c`.
+
+{{< admonition type="note" >}}
+The `jaeger` value is deprecated and will be removed in Grafana 14. Use `w3c`.
+{{< /admonition >}}
 
 <hr>
 
@@ -2744,6 +2763,10 @@ The propagation specifies the text map propagation format.
 The values `jaeger` and `w3c` are supported.
 Add a comma (`,`) between values to specify multiple formats (for example, `"jaeger,w3c"`).
 The default value is `w3c`.
+
+{{< admonition type="note" >}}
+The `jaeger` value is deprecated and will be removed in Grafana 14. Use `w3c`.
+{{< /admonition >}}
 
 #### `insecure`
 
@@ -3220,7 +3243,7 @@ Supported types: `local`, `git`, `github`. Grafana Enterprise additionally suppo
 
 #### `connection_types`
 
-List of enabled connection types, separated by `|`. When empty, defaults are applied by each subsystem.
+List of enabled connection types, separated by `|`. When empty, Grafana enables all supported connection types.
 
 Supported types: `github`, `githubOAuth`, and `gitOAuth`. Grafana Enterprise additionally supports `githubEnterprise`, `githubEnterpriseOAuth`, `bitbucketOAuth`, and `gitlabOAuth`.
 

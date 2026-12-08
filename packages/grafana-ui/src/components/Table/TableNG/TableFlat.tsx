@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import memoize from 'micro-memoize';
+import { memoize } from 'micro-memoize';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Field } from '@grafana/data';
@@ -87,7 +87,7 @@ export function TableFlat(props: TableNGProps) {
     disableKeyboardEvents,
     hoverOverflow,
     disableSanitizeHtml,
-    jsonSyntaxHighlightingEnabled,
+    onTimeRangeSelected,
     enablePagination = false,
     enableSharedCrosshair = false,
     enableVirtualization,
@@ -114,8 +114,9 @@ export function TableFlat(props: TableNGProps) {
     initialRowIndex,
     sortBy,
     sortByBehavior = 'initial',
-    contentAwareWidthsEnabled = false,
     tableRefreshEnabled = false,
+    contentAwareWidthsEnabled = tableRefreshEnabled,
+    jsonSyntaxHighlightingEnabled = tableRefreshEnabled,
     preventHorizontalOverflow = false,
     zebraStriping = false,
     showRowNumbers = false,
@@ -628,6 +629,7 @@ export function TableFlat(props: TableNGProps) {
       disableKeyboardEvents,
       hoverOverflow,
       disableSanitizeHtml,
+      onTimeRangeSelected,
       jsonSyntaxHighlightingEnabled,
       showTypeIcons,
       timeRange,
@@ -660,6 +662,7 @@ export function TableFlat(props: TableNGProps) {
       disableKeyboardEvents,
       hoverOverflow,
       disableSanitizeHtml,
+      onTimeRangeSelected,
       jsonSyntaxHighlightingEnabled,
       showTypeIcons,
       timeRange,

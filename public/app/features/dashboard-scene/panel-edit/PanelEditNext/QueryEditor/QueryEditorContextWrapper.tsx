@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { type DataSourceInstanceSettings, getDataSourceRef } from '@grafana/data';
+import { type DataSourceInstanceListItem, getDataSourceRef } from '@grafana/data';
 import { SceneDataTransformer } from '@grafana/scenes';
 import { type DataQuery } from '@grafana/schema';
 import { useTheme2 } from '@grafana/ui';
@@ -235,7 +235,9 @@ export function QueryEditorContextWrapper({
 
   // Update the ref every render so the stable callback inside useSelectionState
   // always delegates to the latest clearSideEffects.
-  clearSideEffectsRef.current = clearSideEffects;
+  useLayoutEffect(() => {
+    clearSideEffectsRef.current = clearSideEffects;
+  });
 
   // Hoisted out of `uiState` so they stay referentially stable across selection changes —
   // consumers that put these in a useEffect/useMemo dep array only re-fire when multi-select
@@ -454,7 +456,7 @@ export function QueryEditorContextWrapper({
       toggleQueryHide: dataPane.toggleQueryHide,
       runQueries: dataPane.runQueries,
       startQueryPreview: dataPane.startQueryPreview,
-      changeDataSource: (settings: DataSourceInstanceSettings, queryRefId: string) => {
+      changeDataSource: (settings: DataSourceInstanceListItem, queryRefId: string) => {
         dataPane.changeDataSource(getDataSourceRef(settings), queryRefId);
       },
       onQueryOptionsChange: dataPane.onQueryOptionsChange,
@@ -489,7 +491,7 @@ export function QueryEditorContextWrapper({
         const indices = transformIds.map((id) => findTransformationIndex(id)).filter((i) => i !== -1);
         dataPane.bulkToggleTransformationsDisabled(indices, disabled);
       },
-      bulkChangeDataSource: (refIds: readonly string[], settings: DataSourceInstanceSettings) =>
+      bulkChangeDataSource: (refIds: readonly string[], settings: DataSourceInstanceListItem) =>
         dataPane.bulkChangeDataSource(refIds, getDataSourceRef(settings)),
     }),
     [

@@ -41,7 +41,7 @@ func TestIndexCacheTTLIdleOnlyConfig(t *testing.T) {
 func TestIndexCacheTTLIdleOnlyLoadsCustomINI(t *testing.T) {
 	t.Setenv("GF_UNIFIED_STORAGE_INDEX_CACHE_TTL_IDLE_ONLY", "")
 	path := filepath.Join(t.TempDir(), "custom.ini")
-	require.NoError(t, os.WriteFile(path, []byte("[unified_storage]\nindex_cache_ttl = 4h\nindex_cache_ttl_idle_only = true\n"), 0600))
+	require.NoError(t, os.WriteFile(path, []byte("[unified_storage]\nindex_cache_ttl = 4h\nindex_cache_ttl_idle_only = true\n"), 0o600))
 	cfg := NewCfg()
 	require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: path}))
 	require.True(t, cfg.IndexCacheTTLIdleOnly)
@@ -81,7 +81,7 @@ func TestRerankHedgeDelayConfig(t *testing.T) {
 func TestRerankHedgeDelayLoadsCustomINI(t *testing.T) {
 	t.Setenv("GF_VECTOR_RERANKER_HEDGE_DELAY", "")
 	path := filepath.Join(t.TempDir(), "custom.ini")
-	require.NoError(t, os.WriteFile(path, []byte("[vector_reranker]\nhedge_delay = 750ms\n"), 0600))
+	require.NoError(t, os.WriteFile(path, []byte("[vector_reranker]\nhedge_delay = 750ms\n"), 0o600))
 	cfg := NewCfg()
 	require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: path}))
 	require.Equal(t, 750*time.Millisecond, cfg.RerankHedgeDelay)
@@ -108,7 +108,7 @@ func TestRerankHedgeDelayExpandsEnvironmentValue(t *testing.T) {
 	t.Setenv("GF_VECTOR_RERANKER_HEDGE_DELAY", "")
 	t.Setenv("RERANK_DELAY_VALUE", "850ms")
 	path := filepath.Join(t.TempDir(), "custom.ini")
-	require.NoError(t, os.WriteFile(path, []byte("[vector_reranker]\nhedge_delay = $__env{RERANK_DELAY_VALUE}\n"), 0600))
+	require.NoError(t, os.WriteFile(path, []byte("[vector_reranker]\nhedge_delay = $__env{RERANK_DELAY_VALUE}\n"), 0o600))
 	cfg := NewCfg()
 	require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: path}))
 	require.Equal(t, 850*time.Millisecond, cfg.RerankHedgeDelay)
@@ -117,7 +117,7 @@ func TestRerankHedgeDelayExpandsEnvironmentValue(t *testing.T) {
 func TestRerankHedgeDelayEnvironmentAddsKeyToExistingSection(t *testing.T) {
 	t.Setenv("GF_VECTOR_RERANKER_HEDGE_DELAY", "750ms")
 	path := filepath.Join(t.TempDir(), "custom.ini")
-	require.NoError(t, os.WriteFile(path, []byte("[vector_reranker]\nprovider = vertex\n"), 0600))
+	require.NoError(t, os.WriteFile(path, []byte("[vector_reranker]\nprovider = vertex\n"), 0o600))
 	cfg := NewCfg()
 	require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: path}))
 	require.Equal(t, 750*time.Millisecond, cfg.RerankHedgeDelay)

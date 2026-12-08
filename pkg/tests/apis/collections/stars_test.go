@@ -1,7 +1,6 @@
 package collections
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -48,9 +47,12 @@ func TestIntegrationStars(t *testing.T) {
 			EnableFeatureToggles: flags,
 			Provisioning:         testinfra.FeatureEnabled,
 		})
+		if routed {
+			helper.WaitForCoreApp(collections.APIGroup)
+		}
 
 		t.Run(fmt.Sprintf("test stars (routed:%t)", routed), func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			starsClient := helper.GetResourceClient(apis.ResourceClientArgs{
 				User: helper.Org1.Admin,
 				GVR:  collections.StarsResourceInfo.GroupVersionResource(),
@@ -96,7 +98,7 @@ func TestIntegrationStars(t *testing.T) {
 
 			// Create 5 dashboards
 			for i := range 5 {
-				_, err := dashboardClient.Resource.Create(context.Background(), &unstructured.Unstructured{
+				_, err := dashboardClient.Resource.Create(t.Context(), &unstructured.Unstructured{
 					Object: map[string]any{
 						"apiVersion": dashboardV1.DashboardResourceInfo.GroupVersion().String(),
 						"kind":       "Dashboard",
@@ -112,7 +114,7 @@ func TestIntegrationStars(t *testing.T) {
 				}, metav1.CreateOptions{})
 				require.NoError(t, err)
 			}
-			found, err := dashboardClient.Resource.List(context.Background(), metav1.ListOptions{})
+			found, err := dashboardClient.Resource.List(t.Context(), metav1.ListOptions{})
 			require.NoError(t, err)
 			require.Len(t, found.Items, 5, "should be 5 dashboards")
 
@@ -258,8 +260,8 @@ func TestIntegrationStars(t *testing.T) {
 }
 
 // TestIntegrationStarsUpsert checks that a user who is not an org admin can
-// create their own stars object by writing to its name: there is no separate
-// create step, and a collection-level create is not allowed.
+// create their own stars object by writing to its name, with no separate create
+// step. A collection-level create may only use the user's own name.
 func TestIntegrationStarsUpsert(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
@@ -279,9 +281,12 @@ func TestIntegrationStarsUpsert(t *testing.T) {
 			EnableFeatureToggles: flags,
 			Provisioning:         testinfra.FeatureEnabled,
 		})
+		if routed {
+			helper.WaitForCoreApp(collections.APIGroup)
+		}
 
 		t.Run(fmt.Sprintf("upsert stars (routed:%t)", routed), func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			gvr := collections.StarsResourceInfo.GroupVersionResource()
 			viewer := helper.Org1.Viewer
 			editor := helper.Org1.Editor
@@ -375,18 +380,34 @@ func TestIntegrationStarsUpsert(t *testing.T) {
 				require.True(t, apierrors.IsNotFound(err), "got %v", err)
 			})
 
-			t.Run("a collection-level create is forbidden for a user", func(t *testing.T) {
+			t.Run("a collection-level create checks the name in the object", func(t *testing.T) {
 				if !routed {
 					t.Skip("the router's owner authorizer applies to the routed API")
 				}
-				_, err := viewerStars.Resource.Create(ctx, &unstructured.Unstructured{Object: map[string]any{
-					"apiVersion": collections.GroupVersion.String(),
-					"kind":       "Stars",
-					"metadata":   map[string]any{"name": viewerName, "namespace": "default"},
-					"spec":       map[string]any{"resource": []map[string]any{}},
-				}}, metav1.CreateOptions{})
-				require.Error(t, err)
-				require.True(t, apierrors.IsForbidden(err), "got %v", err)
+				starsNamed := func(name string) *unstructured.Unstructured {
+					return &unstructured.Unstructured{Object: map[string]any{
+						"apiVersion": collections.GroupVersion.String(),
+						"kind":       "Stars",
+						"metadata":   map[string]any{"name": name, "namespace": "default"},
+						"spec": map[string]any{"resource": []any{map[string]any{
+							"group": "dashboard.grafana.app", "kind": "Dashboard", "names": []any{"posted"},
+						}}},
+					}}
+				}
+
+				_, err := viewerStars.Resource.Create(ctx, starsNamed("user-someone-else"), metav1.CreateOptions{})
+				require.True(t, apierrors.IsInvalid(err), "got %v", err)
+
+				// A generated name is only made after the name is checked.
+				generated := starsNamed("")
+				generated.SetGenerateName("user-")
+				_, err = viewerStars.Resource.Create(ctx, generated, metav1.CreateOptions{})
+				require.True(t, apierrors.IsInvalid(err), "got %v", err)
+
+				require.NoError(t, viewerStars.Resource.Delete(ctx, viewerName, metav1.DeleteOptions{}))
+				_, err = viewerStars.Resource.Create(ctx, starsNamed(viewerName), metav1.CreateOptions{})
+				require.NoError(t, err)
+				require.Equal(t, []string{"posted"}, names(t, viewerStars, viewerName))
 			})
 		})
 	}
