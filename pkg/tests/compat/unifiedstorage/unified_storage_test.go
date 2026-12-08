@@ -46,9 +46,7 @@ func TestCompatSetup(t *testing.T) {
 			obj.SetKind(kind.name)
 			obj.SetName(fixture.name)
 			fixture.apply(t, obj)
-			if fixture.labeled {
-				obj.SetLabels(map[string]string{fixtureLabel: "match"})
-			}
+			obj.SetLabels(map[string]string{fixtureLabel: fixture.labelValue})
 			created, err := s.resources(kind.gvr).Create(t.Context(), obj, metav1.CreateOptions{})
 			require.NoError(t, err, fixture.name)
 			recordVersion(t, versions, created)
@@ -68,6 +66,7 @@ func TestCompatUpdate(t *testing.T) {
 	snapshot := keysSnapshot{Versions: maps.Clone(versions), Cursors: make(map[string]listCursor, len(fixtureKinds))}
 	for _, kind := range fixtureKinds {
 		cursor := before[kind.gvr.Resource].ListKeys
+		require.NotEqual(t, kind.changed.name, cursor.FirstName, "the moved key must be on a later page")
 		require.NotEqual(t, kind.deleted, cursor.FirstName, "the deleted key must be on a later page")
 		snapshot.Cursors[kind.gvr.Resource] = cursor
 
@@ -107,9 +106,10 @@ func TestCompatVerify(t *testing.T) {
 
 const (
 	fixtureLabel = "compat.grafana.app/search"
+	labelMatch   = "match"
 	dashboardTag = "compat-search-tag"
 
-	parentFolder  = "compat-search-parent"
+	parentFolder  = "compat-search-ancestor"
 	childFolder   = "compat-search-child"
 	controlFolder = "compat-search-folder-control"
 	deletedFolder = "compat-search-folder-delete"
@@ -124,23 +124,23 @@ var fixtureKinds = []fixtureKind{
 	{
 		name: "Folder", gvr: schema.GroupVersionResource{Group: "folder.grafana.app", Version: "v1", Resource: "folders"},
 		before: []fixture{
-			{name: parentFolder, title: "Compat search parent", labeled: true},
-			{name: controlFolder, title: "Compat search folder control"},
-			{name: childFolder, title: "Compat search child", parent: parentFolder, labeled: true},
-			{name: deletedFolder, title: "Compat search folder delete", parent: parentFolder, labeled: true},
+			{name: parentFolder, title: "Compat search parent", labelValue: labelMatch},
+			{name: controlFolder, title: "Compat search folder control", labelValue: "control"},
+			{name: childFolder, title: "Compat search child", parent: parentFolder, labelValue: labelMatch},
+			{name: deletedFolder, title: "Compat search folder delete", parent: parentFolder, labelValue: labelMatch},
 		},
-		changed: fixture{name: childFolder, title: "Compat search child moved", parent: controlFolder, labeled: true},
+		changed: fixture{name: childFolder, title: "Compat search child moved", parent: controlFolder, labelValue: labelMatch},
 		deleted: deletedFolder,
 	},
 	{
 		name: "Dashboard", gvr: schema.GroupVersionResource{Group: "dashboard.grafana.app", Version: "v1", Resource: "dashboards"},
 		before: []fixture{
-			{name: movedDashboard, title: "Compat search dashboard move", parent: childFolder, tags: []string{dashboardTag, "before"}, labeled: true},
-			{name: "compat-search-dashboard-keep", title: "Compat search dashboard keep", parent: parentFolder, tags: []string{dashboardTag}, labeled: true},
-			{name: deletedDashboard, title: "Compat search dashboard delete", parent: childFolder, tags: []string{dashboardTag}, labeled: true},
-			{name: "compat-search-dashboard-control", title: "Compat search dashboard control", parent: parentFolder, tags: []string{"control"}},
+			{name: movedDashboard, title: "Compat search dashboard move", parent: childFolder, tags: []string{dashboardTag, "before"}, labelValue: labelMatch},
+			{name: "compat-search-dashboard-keep", title: "Compat search dashboard keep", parent: parentFolder, tags: []string{dashboardTag}, labelValue: labelMatch},
+			{name: deletedDashboard, title: "Compat search dashboard delete", parent: childFolder, tags: []string{dashboardTag}, labelValue: labelMatch},
+			{name: "compat-search-dashboard-control", title: "Compat search dashboard control", parent: parentFolder, tags: []string{"control"}, labelValue: "control"},
 		},
-		changed: fixture{name: movedDashboard, title: "Compat search dashboard moved", parent: parentFolder, tags: []string{dashboardTag, "after"}, labeled: true},
+		changed: fixture{name: movedDashboard, title: "Compat search dashboard moved", parent: parentFolder, tags: []string{dashboardTag, "after"}, labelValue: labelMatch},
 		deleted: deletedDashboard,
 	},
 }
@@ -171,11 +171,11 @@ func (kind fixtureKind) expected(afterUpdate bool) []fixture {
 }
 
 type fixture struct {
-	name    string
-	title   string
-	parent  string
-	tags    []string
-	labeled bool
+	name       string
+	title      string
+	parent     string
+	tags       []string
+	labelValue string
 }
 
 func (f fixture) apply(t *testing.T, obj *unstructured.Unstructured) {
@@ -392,13 +392,13 @@ func (s *phase) checkSelectorList(t *testing.T, gvr schema.GroupVersionResource,
 	t.Helper()
 	remaining := make(map[string]fixture)
 	for _, f := range fixtures {
-		if f.labeled {
+		if f.labelValue == labelMatch {
 			remaining[f.name] = f
 		}
 	}
 	client := s.resources(gvr)
 	list := func(token string) (*unstructured.UnstructuredList, error) {
-		return client.List(t.Context(), metav1.ListOptions{LabelSelector: fixtureLabel + "=match", Limit: 1, Continue: token})
+		return client.List(t.Context(), metav1.ListOptions{LabelSelector: fixtureLabel + "=" + labelMatch, Limit: 1, Continue: token})
 	}
 	page, ok := openList(t, cursor.Token, list)
 	if !ok {
