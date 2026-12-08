@@ -22,13 +22,16 @@ import (
 func TestIntegrationFolderAsyncDeleteReturnsAccepted(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
-		// No controller, so the folder stays terminating.
-		DisableControllers: true,
+	helper := apis.NewK8sTestHelperWithOpts(t, apis.K8sTestHelperOpts{
+		GrafanaOpts: testinfra.GrafanaOpts{
+			AppModeProduction:    true,
+			DisableAnonymous:     true,
+			APIServerStorageType: "unified",
+			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
+			// No controller, so the folder stays terminating.
+			DisableControllers: true,
+		},
+		CustomHTTPClient: apis.NewIsolatedHTTPClient(t),
 	})
 	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
 	require.NoError(t, err)
