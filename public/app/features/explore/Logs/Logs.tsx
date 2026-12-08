@@ -2,7 +2,7 @@ import { css, cx } from '@emotion/css';
 import { groupBy } from 'lodash';
 import * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { usePrevious, useUnmount } from 'react-use';
+import { useUnmount } from 'react-use';
 
 import {
   type AbsoluteTimeRange,
@@ -218,8 +218,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   const logsContainerRef = useRef<HTMLDivElement | null>(null);
   const [logListContainerElement, setLogListContainerElement] = useState<HTMLDivElement | null>(null);
   const dispatch = useDispatch();
-  const previousLoading = usePrevious(loading);
-
+  
   const logsVolumeEventBus = eventBus.newScopedBus('logsvolume', { onlyLocal: false });
   const { register, unregister, outlineItems, updateItem } = useContentOutlineContext() ?? {};
   const toggleLegendRef = useRef<(name: string | undefined, mode: SeriesVisibilityChangeMode) => void>(() => {});
@@ -301,18 +300,6 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
       setPinLineButtonTooltipTitle(PINNED_LOGS_MESSAGE);
     }
   }, [outlineItems, getPinnedLogsCount]);
-
-  useEffect(() => {
-    if (!loading && previousLoading && panelState?.logs?.id) {
-      // loading stopped, so we need to remove any permalinked log lines
-      dispatch(
-        changePanelState(exploreId, 'logs', {
-          ...panelState.logs,
-          id: undefined,
-        })
-      );
-    }
-  }, [dispatch, exploreId, loading, panelState, previousLoading]);
 
   useEffect(() => {
     // Initialize URL sort order
