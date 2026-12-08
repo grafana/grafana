@@ -30,6 +30,7 @@ import (
 	_ "github.com/grafana/grafana/pkg/router/routertest"
 	_ "github.com/grafana/grafana/pkg/server"
 	_ "github.com/grafana/grafana/pkg/services/accesscontrol/mock"
+	_ "github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	_ "github.com/grafana/grafana/pkg/services/annotations"
 	_ "github.com/grafana/grafana/pkg/services/anonymous/anontest"
 	_ "github.com/grafana/grafana/pkg/services/apikey"
