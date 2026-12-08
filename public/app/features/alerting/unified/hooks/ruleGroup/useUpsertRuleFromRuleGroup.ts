@@ -16,10 +16,15 @@ import { useAsync } from '../useAsync';
 import { useDeleteRuleFromGroup } from './useDeleteRuleFromGroup';
 import { useProduceNewRuleGroup } from './useProduceNewRuleGroup';
 
+interface UpsertRuleOptions {
+  /** Set to false when the caller renders save errors itself. */
+  showErrorAlert?: boolean;
+}
+
 /**
  * This hook will add a single rule to a rule group – a new rule group will be created if it does not already exist.
  */
-export function useAddRuleToRuleGroup() {
+export function useAddRuleToRuleGroup({ showErrorAlert }: UpsertRuleOptions = {}) {
   const [produceNewRuleGroup] = useProduceNewRuleGroup();
   const invalidateGmaRuleList = useInvalidateGmaRuleList();
   const [upsertRuleGroup] = alertRuleApi.endpoints.upsertRuleGroupForNamespace.useMutation();
@@ -37,7 +42,7 @@ export function useAddRuleToRuleGroup() {
       rulerConfig,
       namespace: namespaceName,
       payload: newRuleGroupDefinition,
-      notificationOptions: { successMessage },
+      notificationOptions: { successMessage, showErrorAlert },
     }).unwrap();
     invalidateGmaRuleList();
 
@@ -48,9 +53,9 @@ export function useAddRuleToRuleGroup() {
 /**
  * This hook will update an existing rule within a rule group, does not support moving the rule to another namespace / group
  */
-export function useUpdateRuleInRuleGroup() {
+export function useUpdateRuleInRuleGroup({ showErrorAlert }: UpsertRuleOptions = {}) {
   const [produceNewRuleGroup] = useProduceNewRuleGroup();
-  const [moveRuleToGroup] = useMoveRuleToRuleGroup();
+  const [moveRuleToGroup] = useMoveRuleToRuleGroup({ showErrorAlert });
   const invalidateGmaRuleList = useInvalidateGmaRuleList();
   const [upsertRuleGroup] = alertRuleApi.endpoints.upsertRuleGroupForNamespace.useMutation();
 
@@ -88,7 +93,7 @@ export function useUpdateRuleInRuleGroup() {
         rulerConfig,
         namespace: namespaceName,
         payload: newRuleGroupDefinition,
-        notificationOptions: { successMessage },
+        notificationOptions: { successMessage, showErrorAlert },
       }).unwrap();
       invalidateGmaRuleList();
       return result;
@@ -100,7 +105,7 @@ export function useUpdateRuleInRuleGroup() {
  * This hook will move an existing rule to another namespace or group. The rule definition can also be modified.
  * For Grafana-managed rules we can perform a single atomic move operation by copying the rule UID from the previous rule definition.
  */
-export function useMoveRuleToRuleGroup() {
+export function useMoveRuleToRuleGroup({ showErrorAlert }: UpsertRuleOptions = {}) {
   const [produceNewRuleGroup] = useProduceNewRuleGroup();
   const [deleteRuleFromGroup] = useDeleteRuleFromGroup();
   const [upsertRuleGroup] = alertRuleApi.endpoints.upsertRuleGroupForNamespace.useMutation();
@@ -128,7 +133,7 @@ export function useMoveRuleToRuleGroup() {
         rulerConfig: targetGroupRulerConfig,
         namespace: targetRuleGroup.namespaceName,
         payload: newTargetGroup,
-        notificationOptions: { successMessage },
+        notificationOptions: { successMessage, showErrorAlert },
       }).unwrap();
 
       // 2. if not Grafana-managed: remove the rule from the existing namespace / group / ruler

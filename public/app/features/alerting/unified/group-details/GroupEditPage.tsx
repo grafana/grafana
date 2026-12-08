@@ -242,7 +242,7 @@ function GroupEditForm({ rulerGroup, groupIdentifier }: GroupEditFormProps) {
   const { folder } = useFolder(groupIdentifier.groupOrigin === 'grafana' ? groupIdentifier.namespace.uid : '');
 
   const { waitForGroupConsistency } = useRuleGroupConsistencyCheck();
-  const [updateRuleGroup] = useUpdateRuleGroup();
+  const [updateRuleGroup] = useUpdateRuleGroup({ showErrorAlert: false });
   const [deleteRuleGroup] = useDeleteRuleGroup();
   const [operations, setOperations] = useState<SwapOperation[]>([]);
   const [confirmDeleteOpened, setConfirmDeleteOpened] = useState(false);
