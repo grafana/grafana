@@ -3,8 +3,7 @@ import { test, type Locator } from '@playwright/test';
 import { PageObject } from '../PageObject';
 
 /**
- * The "Add" pane content — open by default on a new dashboard,
- * otherwise reached via the toolbar "Add" button
+ * The "Add" pane content, opened through the toolbar "Add" button.
  */
 export class AddOptions extends PageObject {
   /** Returns the "Panel" button, which adds a new panel when clicked or dragged onto the canvas */

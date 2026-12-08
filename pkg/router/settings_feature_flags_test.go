@@ -78,7 +78,7 @@ func TestSTAppSettingsFeatureFlags(t *testing.T) {
 			features := featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware)
 			deps := ProvidePluginLoaderDependencies(client, stCompatibilityContext{}, nil, sources, settings, nil, ac,
 				&resource.MockResourceClient{}, access, nil, nil, features, cfg, dualwrite.ProvideServiceForTests(cfg), nil, nil, nil, nil, nil)
-			loader, err := ProvideRoutesLoader(cfg, deps, nil)
+			loader, err := ProvideRoutesLoader(cfg, deps, nil, nil)
 			require.NoError(t, err)
 			backends, err := loader.Load(t.Context())
 			require.NoError(t, err)
