@@ -2,7 +2,7 @@ import { css } from '@emotion/css';
 import { once } from 'lodash';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { type DataSourceInstanceSettings, type DataSourceRef, type GrafanaTheme2 } from '@grafana/data';
+import { type DataSourceInstanceListItem, type DataSourceRef, type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { reportInteraction, useFavoriteDatasources } from '@grafana/runtime';
 import { Modal, useStyles2, Input, Icon, ScrollContainer } from '@grafana/ui';
@@ -25,17 +25,17 @@ const INTERACTION_ITEM = {
 };
 
 export interface DataSourceModalProps extends DataSourceListFilterProps {
-  onChange: (ds: DataSourceInstanceSettings) => void;
+  onChange: (ds: DataSourceInstanceListItem) => void;
   current: DataSourceRef | string | null | undefined;
   onDismiss: () => void;
   recentlyUsed?: string[];
   reportedInteractionFrom?: string;
-  filter?: (ds: DataSourceInstanceSettings) => boolean;
+  filter?: (ds: DataSourceInstanceListItem) => boolean;
   /**
    * The data sources to list, when the caller already has them (the picker passes its own list).
    * Without it, the modal fetches the list with the filter flags.
    */
-  dataSources?: DataSourceInstanceSettings[];
+  dataSources?: DataSourceInstanceListItem[];
 }
 
 export function DataSourceModal(props: DataSourceModalProps) {
@@ -51,7 +51,7 @@ function DataSourceModalListLoader(props: DataSourceModalProps) {
 }
 
 interface DataSourceModalContentProps extends DataSourceModalProps {
-  dataSources: DataSourceInstanceSettings[];
+  dataSources: DataSourceInstanceListItem[];
 }
 
 function DataSourceModalContent({
@@ -72,7 +72,7 @@ function DataSourceModalContent({
     onDismiss();
     reportInteraction(INTERACTION_EVENT_NAME, { item: INTERACTION_ITEM.DISMISS, src: analyticsInteractionSrc });
   };
-  const onChangeDataSource = (ds: DataSourceInstanceSettings) => {
+  const onChangeDataSource = (ds: DataSourceInstanceListItem) => {
     onChange(ds);
     reportInteraction(INTERACTION_EVENT_NAME, {
       item: INTERACTION_ITEM.SELECT_DS,

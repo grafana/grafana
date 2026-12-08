@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 
 import {
   type DataSourceApi,
+  type DataSourceInstanceListItem,
   type DataSourceInstanceSettings,
   type GrafanaTheme2,
   type ScopedVars,
@@ -41,7 +42,7 @@ interface QueryGroupTopSectionProps {
   scopedVars?: ScopedVars;
   onOpenQueryInspector?: () => void;
   onOptionsChange?: (options: QueryGroupOptions) => void;
-  onDataSourceChange?: (ds: DataSourceInstanceSettings) => Promise<void>;
+  onDataSourceChange?: (ds: DataSourceInstanceListItem) => Promise<void>;
 }
 
 export function QueryGroupTopSection({
@@ -130,7 +131,7 @@ interface DataSourcePickerWithPromptProps {
   isDataSourceModalOpen?: boolean;
   options: QueryGroupOptions;
   scopedVars?: ScopedVars;
-  onChange: (ds: DataSourceInstanceSettings) => Promise<void>;
+  onChange: (ds: DataSourceInstanceListItem) => Promise<void>;
 }
 
 function DataSourcePickerWithPrompt({ options, scopedVars, onChange, ...otherProps }: DataSourcePickerWithPromptProps) {
@@ -150,7 +151,7 @@ function DataSourcePickerWithPrompt({ options, scopedVars, onChange, ...otherPro
     variables: true,
     current: options.dataSource,
     scopedVars,
-    onChange: async (ds: DataSourceInstanceSettings) => {
+    onChange: async (ds: DataSourceInstanceListItem) => {
       await onChange(ds);
       setIsDataSourceModalOpen(false);
     },
