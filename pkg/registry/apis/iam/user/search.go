@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 	"net/http"
@@ -63,6 +64,8 @@ type SearchHandler struct {
 	tracer       trace.Tracer
 	accessClient authlib.AccessClient
 	authLabel    AuthLabelProvider
+	// filterByReadScope drops hits the caller cannot read, like the user list does.
+	filterByReadScope bool
 }
 
 func NewSearchHandler(tracer trace.Tracer, searchClient *dualwrite.Selector[SearchBackend], accessClient authlib.AccessClient, authLabels AuthLabelProvider) *SearchHandler {
@@ -73,6 +76,13 @@ func NewSearchHandler(tracer trace.Tracer, searchClient *dualwrite.Selector[Sear
 		accessClient: accessClient,
 		authLabel:    authLabels,
 	}
+}
+
+// FilterByReadScope makes the handler drop hits the caller has no users read access to.
+// Backends that cannot apply per-user permissions themselves need it.
+func (s *SearchHandler) FilterByReadScope() *SearchHandler {
+	s.filterByReadScope = true
+	return s
 }
 
 func (s *SearchHandler) GetAPIRoutes(_ map[string]k8scommon.OpenAPIDefinition) *builder.APIRoutes {
@@ -318,6 +328,14 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.filterByReadScope {
+		if err := s.filterReadable(ctx, requester, query.Namespace, result); err != nil {
+			span.RecordError(err)
+			errhttp.Write(ctx, err, w)
+			return
+		}
+	}
+
 	s.addAuthLabels(ctx, result.Hits)
 
 	if queryParams.Get("accesscontrol") == "true" && s.accessClient != nil {
@@ -328,6 +346,36 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.write(w, result)
+}
+
+// filterReadable keeps the hits that pass the caller's users list check. A page can
+// come back shorter than the limit, and TotalHits then counts hits the caller cannot read.
+func (s *SearchHandler) filterReadable(ctx context.Context, requester identity.Requester, namespace string, result *iamv0.GetSearchUsersResponse) error {
+	if s.accessClient == nil {
+		return errors.New("no access client to filter user search results")
+	}
+	//nolint:staticcheck // SA1019: same check the user list uses
+	check, _, err := s.accessClient.Compile(ctx, requester, authlib.ListRequest{
+		Group:     iamv0.UserResourceInfo.GroupResource().Group,
+		Resource:  iamv0.UserResourceInfo.GroupResource().Resource,
+		Verb:      utils.VerbList,
+		Namespace: namespace,
+	})
+	if err != nil {
+		return err
+	}
+	if check == nil {
+		return errors.New("no access checker to filter user search results")
+	}
+	kept := result.Hits[:0]
+	for _, hit := range result.Hits {
+		if check(hit.Name, "") {
+			kept = append(kept, hit)
+		}
+	}
+	result.TotalHits -= int64(len(result.Hits) - len(kept))
+	result.Hits = kept
+	return nil
 }
 
 // requestNamespace is the namespace the route is authorized against. Platform and

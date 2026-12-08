@@ -1580,7 +1580,7 @@ func (b *IdentityAccessManagementAPIBuilder) initStandaloneUserSearch(opts build
 		unified = user.NewUnifiedSearchClient(getter.ResourceIndexClient(), nil, b.hiddenUsers)
 	}
 	b.userSearchClient = dualwrite.NewSelector(opts.DualWriteService, iamv0.UserResourceInfo.GroupResource(), user.SearchBackend(b.standaloneUserSearchLegacy), unified)
-	b.userSearchHandler = user.NewSearchHandler(b.tracing, b.userSearchClient, b.accessClient, nil)
+	b.userSearchHandler = user.NewSearchHandler(b.tracing, b.userSearchClient, b.accessClient, nil).FilterByReadScope()
 }
 
 type unavailableUserSearch struct{}

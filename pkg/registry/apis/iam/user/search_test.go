@@ -724,3 +724,51 @@ func TestRequestNamespace(t *testing.T) {
 		require.Equal(t, "*", requestNamespace(t.Context(), requester))
 	})
 }
+
+type compileAccessClient struct {
+	mockAccessClient
+	check authlib.ItemChecker
+}
+
+func (c *compileAccessClient) Compile(context.Context, authlib.AuthInfo, authlib.ListRequest) (authlib.ItemChecker, authlib.Zookie, error) {
+	return c.check, nil, nil
+}
+
+func TestSearchFilterByReadScope(t *testing.T) {
+	search := func(t *testing.T, handler *SearchHandler) *iamv0.GetSearchUsersResponse {
+		rr := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "/searchUsers", nil)
+		req = req.WithContext(identity.WithRequester(req.Context(), &legacyuser.SignedInUser{Namespace: "default"}))
+		handler.DoSearch(rr, req)
+		require.Equal(t, 200, rr.Code)
+		var resp iamv0.GetSearchUsersResponse
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&resp))
+		return &resp
+	}
+	newHandler := func(ac authlib.AccessClient) *SearchHandler {
+		return NewSearchHandler(tracing.NewNoopTracerService(),
+			selectorForBackend(NewUnifiedSearchClient(mockClientWithHits(), &setting.Cfg{}, nil)), ac, nil)
+	}
+
+	t.Run("drops hits the caller cannot read", func(t *testing.T) {
+		ac := &compileAccessClient{check: func(name, _ string) bool { return name == "user-1" }}
+
+		resp := search(t, newHandler(ac).FilterByReadScope())
+		require.Len(t, resp.Hits, 1)
+		require.Equal(t, "user-1", resp.Hits[0].Name)
+		require.Equal(t, int64(1), resp.TotalHits)
+	})
+
+	t.Run("fails closed without a checker", func(t *testing.T) {
+		rr := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "/searchUsers", nil)
+		req = req.WithContext(identity.WithRequester(req.Context(), &legacyuser.SignedInUser{Namespace: "default"}))
+		newHandler(&compileAccessClient{}).FilterByReadScope().DoSearch(rr, req)
+		require.NotEqual(t, 200, rr.Code)
+	})
+
+	t.Run("does not filter unless enabled", func(t *testing.T) {
+		ac := &compileAccessClient{check: func(string, string) bool { return false }}
+		require.Len(t, search(t, newHandler(ac)).Hits, 2)
+	})
+}
