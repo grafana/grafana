@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
+	"strings"
 
 	"github.com/grafana/authlib/types"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -39,6 +40,10 @@ func ValidateOnCreate(ctx context.Context, search *dualwrite.Selector[SearchBack
 		return err
 	}
 
+	ctx, err = uniquenessLookupContext(ctx, obj.GetNamespace())
+	if err != nil {
+		return err
+	}
 	userSearchClient, err := search.Resolve(ctx)
 	if err != nil {
 		return err
@@ -131,6 +136,10 @@ func ValidateOnUpdate(ctx context.Context, search *dualwrite.Selector[SearchBack
 	if newObj.Spec.Email == oldObj.Spec.Email && newObj.Spec.Login == oldObj.Spec.Login {
 		return nil
 	}
+	ctx, err = uniquenessLookupContext(ctx, newObj.GetNamespace())
+	if err != nil {
+		return err
+	}
 	userSearchClient, err := search.Resolve(ctx)
 	if err != nil {
 		return err
@@ -195,20 +204,28 @@ func validateRole(requester identity.Requester, obj *iamv0alpha1.User) error {
 	return nil
 }
 
+// uniquenessLookupContext runs login and email lookups as the service identity,
+// so they see every user in the namespace, as legacy's unique index does.
+// Search results are otherwise limited to users the requester can read.
+// See team.validateTitleUnique.
+func uniquenessLookupContext(ctx context.Context, namespace string) (context.Context, error) {
+	nsInfo, err := types.ParseNamespace(namespace)
+	if err != nil {
+		return nil, apierrors.NewInternalError(fmt.Errorf("parse namespace: %w", err))
+	}
+	return identity.WithServiceIdentityContext(ctx, nsInfo.OrgID), nil
+}
+
 func validateEmail(ctx context.Context, searchClient SearchBackend, namespace, name, email string) error {
+	// An empty email is not an identifier: login-only or email-only users are valid.
+	if email == "" {
+		return nil
+	}
 	resp, err := searchClient.Search(ctx, SearchQuery{Namespace: namespace, Email: &email})
 	if err != nil {
 		return err
 	}
-
-	// FIXME(mgyongyosi): Improve the exact match validation
-
-	if resp.TotalHits > 0 {
-		// If the found user is the same as the one being created/updated, it's not a conflict.
-		// This is required for Mode 2 when the resource is written to LegacyStorage and UnifiedStorage.
-		if len(resp.Hits) > 0 && resp.Hits[0].Name == name {
-			return nil
-		}
+	if isTakenByOther(resp, name, email, func(h iamv0alpha1.GetSearchUsersUserHit) string { return h.Email }) {
 		return apierrors.NewConflict(iamv0alpha1.UserResourceInfo.GroupResource(),
 			name,
 			fmt.Errorf("email '%s' is already taken", email))
@@ -218,23 +235,41 @@ func validateEmail(ctx context.Context, searchClient SearchBackend, namespace, n
 }
 
 func validateLogin(ctx context.Context, searchClient SearchBackend, namespace, name, login string) error {
+	// An empty login is not an identifier: login-only or email-only users are valid.
+	if login == "" {
+		return nil
+	}
 	resp, err := searchClient.Search(ctx, SearchQuery{Namespace: namespace, Login: &login})
 	if err != nil {
 		return err
 	}
-
-	// FIXME(mgyongyosi): Improve the exact match validation
-
-	if resp.TotalHits > 0 {
-		// If the found user is the same as the one being created/updated, it's not a conflict.
-		// This is required for Mode 2 when the resource is written to LegacyStorage and UnifiedStorage.
-		if len(resp.Hits) > 0 && resp.Hits[0].Name == name {
-			return nil
-		}
+	if isTakenByOther(resp, name, login, func(h iamv0alpha1.GetSearchUsersUserHit) string { return h.Login }) {
 		return apierrors.NewConflict(iamv0alpha1.UserResourceInfo.GroupResource(),
 			name,
 			fmt.Errorf("login '%s' is already taken", login))
 	}
 
 	return nil
+}
+
+// isTakenByOther reports whether a hit other than the user itself holds value.
+// A hit on the user itself is not a conflict: in Mode 2 the object is written
+// to both legacy and unified storage, so a lookup can find it. The legacy
+// backend matches substrings and reports each hit's login and email, so hits
+// whose reported value differs are near matches, not conflicts. The unified and
+// standalone backends only return exact matches and leave those fields empty.
+// A count without rows fails closed.
+func isTakenByOther(resp *iamv0alpha1.GetSearchUsersResponse, name, value string, field func(iamv0alpha1.GetSearchUsersUserHit) string) bool {
+	if resp.TotalHits > 0 && len(resp.Hits) == 0 {
+		return true
+	}
+	for _, hit := range resp.Hits {
+		if hit.Name == name {
+			continue
+		}
+		if got := field(hit); got == "" || strings.EqualFold(got, value) {
+			return true
+		}
+	}
+	return false
 }

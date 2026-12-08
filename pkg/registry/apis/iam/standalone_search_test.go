@@ -100,6 +100,21 @@ func TestStandaloneIAMAdmissionSearch(t *testing.T) {
 	require.True(t, apierrors.IsConflict(validateTeam()))
 }
 
+func TestStandaloneIAMAdmissionSearchOnlyWiresEnabledResources(t *testing.T) {
+	getter := apistore.NewRESTOptionsGetterForClient(resourceclient.NewMockResourceClient(t), nil, storagebackend.Config{}, nil, nil)
+	opts := builder.APIGroupOptions{OptsGetter: getter, DualWriteService: dualwrite.NewMockService(t)}
+
+	b := &IdentityAccessManagementAPIBuilder{standalone: true}
+	require.NoError(t, b.configureStandaloneAdmissionSearch(opts, false, true))
+	require.NotNil(t, b.userSearchClient)
+	require.Nil(t, b.teamSearchClient)
+
+	b = &IdentityAccessManagementAPIBuilder{standalone: true}
+	require.NoError(t, b.configureStandaloneAdmissionSearch(opts, true, false))
+	require.Nil(t, b.userSearchClient)
+	require.NotNil(t, b.teamSearchClient)
+}
+
 type standaloneAdmissionTestStore struct{ legacy.LegacyIdentityStore }
 
 func (standaloneAdmissionTestStore) ListUsers(_ context.Context, _ types.NamespaceInfo, q legacy.ListUserQuery) (*legacy.ListUserResult, error) {

@@ -345,6 +345,65 @@ func TestValidateOnCreate(t *testing.T) {
 	}
 }
 
+// Uniqueness lookups see all users in the namespace, not only the ones the
+// requester can read.
+func TestUniquenessLookupsRunAsServiceIdentity(t *testing.T) {
+	var lookups int
+	backend := &fakeSearchBackend{
+		SearchFunc: func(ctx context.Context, _ SearchQuery) (*iamv0alpha1.GetSearchUsersResponse, error) {
+			lookups++
+			require.True(t, identity.IsServiceIdentity(ctx), "uniqueness lookup must not run as the requester")
+			return iamv0alpha1.NewGetSearchUsersResponse(), nil
+		},
+	}
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
+		Type: types.TypeUser, OrgID: 3, OrgRole: "Admin", IsGrafanaAdmin: true,
+	})
+	oldObj := &iamv0alpha1.User{
+		ObjectMeta: metav1.ObjectMeta{Name: "user-a", Namespace: "org-3"},
+		Spec:       iamv0alpha1.UserSpec{Login: "old", Email: "old@example.com", Role: "Viewer"},
+	}
+	newObj := oldObj.DeepCopy()
+	newObj.Spec.Login, newObj.Spec.Email = "new", "new@example.com"
+
+	require.NoError(t, ValidateOnCreate(ctx, selectorForBackend(backend), oldObj))
+	require.NoError(t, ValidateOnUpdate(ctx, selectorForBackend(backend), oldObj, newObj))
+	require.Equal(t, 4, lookups)
+}
+
+func TestValidateUniqueIdentifierHits(t *testing.T) {
+	hits := func(h ...iamv0alpha1.GetSearchUsersUserHit) *fakeSearchBackend {
+		return &fakeSearchBackend{SearchFunc: func(context.Context, SearchQuery) (*iamv0alpha1.GetSearchUsersResponse, error) {
+			resp := iamv0alpha1.NewGetSearchUsersResponse()
+			resp.Hits, resp.TotalHits = h, int64(len(h))
+			return resp, nil
+		}}
+	}
+	self := iamv0alpha1.GetSearchUsersUserHit{Name: "user-1"}
+
+	t.Run("empty value is not looked up", func(t *testing.T) {
+		backend := &fakeSearchBackend{SearchFunc: func(context.Context, SearchQuery) (*iamv0alpha1.GetSearchUsersResponse, error) {
+			t.Fatal("unexpected lookup for an empty value")
+			return nil, nil
+		}}
+		require.NoError(t, validateEmail(t.Context(), backend, "default", "user-1", ""))
+		require.NoError(t, validateLogin(t.Context(), backend, "default", "user-1", ""))
+	})
+	t.Run("another user after self is a conflict", func(t *testing.T) {
+		backend := hits(self, iamv0alpha1.GetSearchUsersUserHit{Name: "other"})
+		require.ErrorContains(t, validateLogin(t.Context(), backend, "default", "user-1", "taken"), "already taken")
+	})
+	t.Run("legacy near match is not a conflict", func(t *testing.T) {
+		backend := hits(self, iamv0alpha1.GetSearchUsersUserHit{Name: "other", Login: "bobby", Email: "bobby@example.com"})
+		require.NoError(t, validateLogin(t.Context(), backend, "default", "user-1", "bob"))
+		require.NoError(t, validateEmail(t.Context(), backend, "default", "user-1", "bob@example.com"))
+	})
+	t.Run("legacy exact match differing in case is a conflict", func(t *testing.T) {
+		backend := hits(iamv0alpha1.GetSearchUsersUserHit{Name: "other", Login: "Bob"})
+		require.ErrorContains(t, validateLogin(t.Context(), backend, "default", "user-1", "bob"), "already taken")
+	})
+}
+
 func TestValidateEmailFieldValueResults(t *testing.T) {
 	index := &MockClient{MockResponses: []*resourcepb.ResourceSearchResponse{{
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
