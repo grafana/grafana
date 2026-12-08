@@ -21,6 +21,7 @@ import (
 	backendgrpcplugin "github.com/grafana/grafana/pkg/plugins/backendplugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/baasbridge" //nolint:staticcheck // deprecated shim, used until HTTP operators move to gRPC
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 )
 
 // RemotePlugins builds the backends of plugin deployments that the router
@@ -29,18 +30,25 @@ import (
 // apiextensions-apiserver, which serves only the v3 calls (baasbridge).
 type RemotePlugins struct {
 	*pluginConnections
-	source string
-	deps   PluginDependencies
+	source    string
+	deps      PluginDependencies
+	appAccess pluginaccesscontrol.AppAccessChecker
 }
 
 // NewRemotePlugins returns the builder of source's deployments. source is
 // their backends' Source and key prefix, and labels their gRPC metrics.
-func NewRemotePlugins(source string, grpcConfig PluginGRPCConfig, deps PluginDependencies) *RemotePlugins {
+// appAccess is required and controls legacy app access for manifest APIs;
+// settings keep their own policy in deps.Settings. The checker is fixed at startup.
+func NewRemotePlugins(source string, grpcConfig PluginGRPCConfig, deps PluginDependencies, appAccess pluginaccesscontrol.AppAccessChecker) (*RemotePlugins, error) {
+	if appAccess == nil {
+		return nil, fmt.Errorf("remote plugins %q: app access checker is required", source)
+	}
 	return &RemotePlugins{
 		pluginConnections: newPluginConnections(source, grpcConfig, deps.MetricsRegister),
 		source:            source,
 		deps:              deps,
-	}
+		appAccess:         appAccess,
+	}, nil
 }
 
 // Backend builds the backend that serves manifest for the deployment entry.
@@ -51,8 +59,8 @@ func NewRemotePlugins(source string, grpcConfig PluginGRPCConfig, deps PluginDep
 // Grafana's own apps. The error wraps ErrNoServedVersions when the manifest
 // serves no version.
 //
-// The manifest's APIs use their declared access checks. Remote deployments
-// have no local plugin settings, so the legacy app-access check always passes.
+// The manifest's APIs use the supplied app-access policy as well as their
+// declared access checks.
 func (p *RemotePlugins) Backend(entry definition.PluginDeployment, manifest *app.ManifestData, trusted bool) (Backend, error) {
 	id := entry.Definition.JSONData.ID
 	if manifest == nil {
@@ -62,13 +70,12 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, manifest *app
 	clients := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
 		return p.pluginClients(entry.Host, connectionID, manifest)
 	}
-	deps := p.deps
-	deps.AccessControl = remotePluginAccessControl{}
-	backend, err := buildPluginBackend(id, manifest, clients, deps, nil, trusted)
+	backend, err := buildPluginBackend(id, manifest, clients, p.deps, nil, trusted)
 	if err != nil {
 		return nil, err
 	}
 	backend.metricsID = connectionID
+	backend.appAccess = p.appAccess
 	backend.info = entry.Definition.JSONData.Info
 	// Without a host, the deployment has no backend to call.
 	backend.hasBackend = entry.Host != ""

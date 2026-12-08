@@ -218,7 +218,7 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
 | Overlaying remote groups on a loader (`NewOverlayLoader`, the `RemoteRoutes` hook), and the per-version split | `overlay_loader.go`, `remote_versions.go` |
 | v2 plugin call authentication, shared by local and remote plugins | `plugin_v2_auth.go` |
 | Dev targets (`router.dev.<name>`), served by the local plugin loader | `dev_targets.go` |
-| Remote plugin deployments: their backends and gRPC or baasbridge connections (`RemotePlugins`), for dev targets and the enterprise plugin manifests sources | `remote_plugins.go`, `remote_plugins_ac.go` |
+| Remote plugin deployments: their backends and gRPC or baasbridge connections (`RemotePlugins`), for dev targets and the enterprise plugin manifests sources | `remote_plugins.go` |
 | Admission of backend requests, for rate limits and QoS (`Admission`) | `admission.go` |
 | Local plugin loader, `PluginBackend` and plugin roles | `plugin.go`, `plugin_roles.go` |
 | Cloud loader (`[cloud_router]`, `[router.aggregate.<name>]`, `[router.core.<name>]`), the plugin manifests sources (`plugins_url`, `core_url`, `[router.core.<name>]`, `bridge_url`), MT app settings policy, single-tenant (ST) fallback, the `dashboard.grafana.app` split, and the ST pods' remote services | grafana-enterprise `pkg/router/cloud` |
@@ -500,6 +500,10 @@ durations (`LoaderCounter`, `LoaderDuration`, `DurationStats`), and the discover
 caching helpers its ST fallback uses (`DiscoverGroups`, `CaptureWriter`, `CacheableOpenAPIResponse`,
 `ETagMatches`, ...).
 
+- `NewRemotePlugins` requires an explicit `AppAccessChecker` for manifest APIs and rejects a nil
+  checker before creating connections or registering metrics. Cloud sources and dev targets each
+  supply their own policy. Settings retain their separate checker; manifest route checks and
+  access-policy token grants are unchanged. The checker is fixed when the builder is constructed.
 - **Treat these as a public API.** Enterprise builds against grafana `main` (its CI uses the grafana
   branch with the PR's name), so a rename or a changed signature breaks enterprise until a
   matching enterprise PR merges. Change one only with such a PR.
@@ -509,20 +513,29 @@ caching helpers its ST fallback uses (`DiscoverGroups`, `CaptureWriter`, `Cachea
 
 ## Admission
 
-`Admission` (`admission.go`) decides whether a request runs on its group's backend, for rate
+`Admission` (`admission.go`) decides whether an authenticated request runs, for rate
 limits, concurrency limits and load shedding. OSS builds have none (`ProvideNoAdmission`); the
 enterprise one is in grafana-enterprise `pkg/router/admission`. Wire passes it to
 `ProvideGrafanaRouter`, and the router target builds it with `InitializeRouterAdmission`.
 
-- The router asks it in `handleAPIs` after authentication, the namespace, visibility and watch
-  checks, and the upgrade rejection, and before the group's breaker. Requests the router answers
-  itself (discovery, custom APIs, unregistered groups) are not asked.
+- The router asks it once per incoming request in both `/apis` and `/openapi/v3`, after
+  authentication, namespace, visibility and watch-permission checks. Discovery (including
+  manifests and status), OpenAPI cache hits, custom APIs, fallback traffic and unknown groups
+  are included. Internal discovery fetches remain part of the incoming request, without another
+  admission. Health and metrics endpoints are outside these trees and remain available.
+- `info` describes the incoming request; OpenAPI requests are non-resource requests with their
+  group and version when present. `authInfo` is the non-nil authenticated requester, passed
+  directly from authentication; `GetIdentityType()` distinguishes users, service accounts and
+  access policies. `source` is the registered backend's source, `custom-apis` for
+  namespace-defined groups, `fallback` for unregistered groups with a fallback, or empty for
+  router discovery and requests without a source. Unknown group names are caller-controlled and
+  must not become unbounded metric labels.
 - A refusal never reaches the backend or its breaker. A `*apierrors.StatusError` is written as is,
   with `Retry-After` from its `RetryAfterSeconds`; any other error is a 429 with `Retry-After: 1`.
   Its route label is `not_admitted`.
 - `done`, when `Admit` returns one, is called exactly once when the request finishes, watches
   included and after a panic (as a 500 when no header was written), with the status and the
-  backend failure reason. A nil `done` costs nothing per request.
+  backend failure reason. A nil `done` adds no response recorder or completion callback.
 
 ## Settings (`[router]`)
 

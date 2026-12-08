@@ -205,7 +205,8 @@ func TestSourcesLoaderGraceStartsWhenPollingStarts(t *testing.T) {
 // The loader tears its sources down once it stops, which closes the remote
 // plugin connections.
 func TestSourcesLoaderStopClosesPluginConnections(t *testing.T) {
-	plugins := NewRemotePlugins("plugins", defaultPluginGRPCConfig(), PluginDependencies{MetricsRegister: prometheus.NewRegistry()})
+	plugins, err := NewRemotePlugins("plugins", defaultPluginGRPCConfig(), PluginDependencies{MetricsRegister: prometheus.NewRegistry()}, devPluginAppAccess)
+	require.NoError(t, err)
 	release, err := plugins.acquireConnection("localhost:50051", "grafana-appsdktest-app")
 	require.NoError(t, err)
 	defer release()

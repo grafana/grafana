@@ -60,7 +60,8 @@ func testDeployment(host string) definition.PluginDeployment {
 
 func newTestRemotePlugins(t *testing.T, deps PluginDependencies) *RemotePlugins {
 	t.Helper()
-	p := NewRemotePlugins("plugins", defaultPluginGRPCConfig(), deps)
+	p, err := NewRemotePlugins("plugins", defaultPluginGRPCConfig(), deps, devPluginAppAccess)
+	require.NoError(t, err)
 	t.Cleanup(p.Close)
 	return p
 }

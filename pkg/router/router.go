@@ -187,8 +187,8 @@ type GrafanaRouter struct {
 	// root discovery lists only the router's groups.
 	unregisteredGroupHandler http.Handler
 
-	// admission, when set, decides whether a request runs on its group's
-	// backend (admission.go).
+	// admission, when set, decides whether an authenticated request runs
+	// (admission.go).
 	admission Admission
 
 	// reconciles and reconcileErrors count completed reconciles, and
@@ -276,7 +276,6 @@ func serveHidden(w http.ResponseWriter, req *http.Request) {
 // handleAPIs serves the /apis tree: discovery, and each group's requests
 // proxied to its backend.
 func (r *GrafanaRouter) handleAPIs(w http.ResponseWriter, req *http.Request) {
-	path := req.URL.Path
 	// The request metrics have usually parsed it already. Parsing rejects a
 	// path that is not canonical, so a backend serves the group and
 	// namespace the request was routed and authorized by.
@@ -292,29 +291,31 @@ func (r *GrafanaRouter) handleAPIs(w http.ResponseWriter, req *http.Request) {
 		}
 		req = req.WithContext(request.WithRequestInfo(req.Context(), info))
 	}
-	if req = r.authenticate(w, req); req == nil {
+	req, authInfo := r.authenticate(w, req)
+	if req == nil {
 		return
 	}
 	if !authorizeNamespace(w, req, info.Namespace) {
 		return
 	}
 
-	// A hidden group does not exist for the caller, so it gets a 404 before
-	// any other check could answer differently, such as the watch
-	// restriction's 403, and not even the unregistered-group handler may
-	// serve it. Root discovery names no group.
-	group := info.APIGroup
-	// A namespace's own group exists only for callers in that namespace, so
-	// its namespace rule comes before any other answer.
-	if namespace, ok := r.customAPI(group); ok {
-		r.serveCustomAPI(w, req, info, group, namespace)
-		return
-	}
-	if group != "" && !r.visible(req.Context(), r.viewFor(req.Context(), info), group) {
+	if !r.visibleRequest(req.Context(), info, info.APIGroup) {
 		serveHidden(w, req)
 		return
 	}
 	if !r.allowWatch(w, req, info) {
+		return
+	}
+	r.serveAdmitted(w, req, info, authInfo, r.serveAPIs)
+}
+
+// serveAPIs dispatches a request whose identity, namespace and visibility have
+// been checked, and whose admission covers all work until the response ends.
+func (r *GrafanaRouter) serveAPIs(w http.ResponseWriter, req *http.Request) {
+	info, _ := request.RequestInfoFrom(req.Context())
+	group, path := info.APIGroup, req.URL.Path
+	if namespace, ok := r.customAPI(group); ok {
+		r.serveCustomAPI(w, req, info, group, namespace)
 		return
 	}
 
@@ -348,22 +349,17 @@ func (r *GrafanaRouter) handleAPIs(w http.ResponseWriter, req *http.Request) {
 	}
 	// /apis/<group> group discovery and /apis/<group>/... both proxy to the
 	// single owning backend (one backend owns all versions of a group).
-	serve := func(w http.ResponseWriter, req *http.Request) {
-		entry.serve(group, w, req)
-	}
-	serve, admitted := r.admit(w, req, info, entry.source, serve)
-	if !admitted {
-		return
-	}
 	if info.Verb == "watch" {
 		if entry.watching != nil {
 			entry.watching.Add(1)
 			defer entry.watching.Add(-1)
 		}
-		r.serveWatch(w, req, entry.watches, serve)
+		r.serveWatch(w, req, entry.watches, func(w http.ResponseWriter, req *http.Request) {
+			entry.serve(group, w, req)
+		})
 		return
 	}
-	serve(w, req)
+	entry.serve(group, w, req)
 }
 
 // allowWatch applies the watch restriction to a watch request, and answers

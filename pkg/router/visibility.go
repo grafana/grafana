@@ -96,6 +96,24 @@ func (r *GrafanaRouter) visible(ctx context.Context, v view, group string) bool 
 	return allowed
 }
 
+// visibleRequest checks custom groups' namespace ownership as well as the
+// caller's group visibility before admission can return a different response.
+// info is nil for OpenAPI paths, which never name a namespace or resource.
+func (r *GrafanaRouter) visibleRequest(ctx context.Context, info *request.RequestInfo, group string) bool {
+	if group == "" {
+		return true
+	}
+	if namespace, custom := r.customAPI(group); custom {
+		if namespace == "" || !inNamespace(ctx, namespace) {
+			return false
+		}
+		if info != nil && (info.Namespace != "" && info.Namespace != namespace || info.IsResourceRequest && info.Namespace == "") {
+			return false
+		}
+	}
+	return r.visible(ctx, r.viewFor(ctx, info), group)
+}
+
 // visibleBackends returns the backends v may see, in the same order.
 func (r *GrafanaRouter) visibleBackends(ctx context.Context, v view, backends []Backend) []Backend {
 	out := make([]Backend, 0, len(backends))

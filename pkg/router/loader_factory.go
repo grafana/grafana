@@ -10,13 +10,10 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apiserver/appsdk"
-	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	secret "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
-	secretdecrypt "github.com/grafana/grafana/pkg/registry/apis/secret/decrypt"
 	"github.com/grafana/grafana/pkg/services/apiserver/restcfg"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -112,16 +109,6 @@ func (noRoutesLoader) Load(context.Context) ([]Backend, error) { return nil, nil
 
 func (noRoutesLoader) Notify(context.Context) (<-chan struct{}, error) {
 	return make(chan struct{}), nil
-}
-
-// RemoteDecrypter returns the secrets manager's gRPC client, or nil when it is
-// disabled: the in-process decrypter reads secret metadata from the SQL
-// database. A nil decrypter fails only the requests that read secure values.
-func RemoteDecrypter(cfg *setting.Cfg, tracer tracing.Tracer) (decrypt.DecryptService, error) {
-	if !cfg.SecretsManagement.GrpcClientEnable {
-		return nil, nil
-	}
-	return secretdecrypt.ProvideDecryptService(cfg, tracer, nil)
 }
 
 // RoutesLoaderClients groups clients that are constructed by the router module

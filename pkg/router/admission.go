@@ -5,17 +5,28 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/grafana/authlib/types"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
-// Admission decides whether a request may run on its group's backend, such as
-// for rate limits, concurrency limits or load shedding. The router asks it
-// after authenticating the request and finding the group's backend, and before
-// the group's breaker, so a refusal never counts against the backend. Requests
-// the router answers itself, such as discovery, are not asked.
+// Admission decides whether an authenticated request may run, such as for
+// rate limits, concurrency limits or load shedding. It covers the /apis and
+// /openapi/v3 trees, including discovery, cache hits, custom APIs, fallback and
+// unknown groups. Authentication, namespace, visibility and watch-permission
+// checks run first. Refusals never reach a backend or its breaker.
+//
+// info describes the incoming request; OpenAPI requests are non-resource
+// requests with their group and version, when present. authInfo is the non-nil
+// authenticated requester, reused from authentication; its GetIdentityType
+// distinguishes users, service accounts and access policies. source is the registered
+// backend's source, "custom-apis" for namespace-defined groups, "fallback" for
+// unregistered groups with a fallback, or empty for router discovery and requests
+// without a source. Incoming groups may be unknown; do not use them as unbounded
+// metric labels. Internal discovery fetches are part of their incoming request,
+// not admitted separately.
 //
 // Admit returns an error to refuse the request. A *apierrors.StatusError is
 // written as the response, with a Retry-After header when its details have
@@ -24,7 +35,7 @@ import (
 // included, with its outcome. A limiter that holds a slot for the request
 // frees it there.
 type Admission interface {
-	Admit(req *http.Request, info *request.RequestInfo, source string) (done func(AdmissionResult), err error)
+	Admit(req *http.Request, info *request.RequestInfo, authInfo types.AuthInfo, source string) (done func(AdmissionResult), err error)
 }
 
 // AdmissionResult is how an admitted request finished.
@@ -40,43 +51,57 @@ type AdmissionResult struct {
 // request is admitted.
 func ProvideNoAdmission() Admission { return nil }
 
-// admit asks the router's Admission whether req may run. When it may, admit
-// returns serve, wrapped to report the request's outcome to the Admission when
-// it asks for it. When it may not, admit has answered req.
-func (r *GrafanaRouter) admit(w http.ResponseWriter, req *http.Request, info *request.RequestInfo, source string, serve func(http.ResponseWriter, *http.Request)) (_ func(http.ResponseWriter, *http.Request), ok bool) {
+// serveAdmitted keeps admission around the whole response, so cache hits and
+// discovery fan-out count once and watches hold their slots until they end.
+func (r *GrafanaRouter) serveAdmitted(w http.ResponseWriter, req *http.Request, info *request.RequestInfo, authInfo types.AuthInfo, serve http.HandlerFunc) {
 	if r.admission == nil {
-		return serve, true
+		serve(w, req)
+		return
 	}
-	done, err := r.admission.Admit(req, info, source)
+	done, err := r.admission.Admit(req, info, authInfo, r.admissionSource(info.APIGroup))
 	if err != nil {
 		serveNotAdmitted(w, req, err)
-		return nil, false
+		return
 	}
 	if done == nil {
-		return serve, true
+		serve(w, req)
+		return
 	}
-	return func(w http.ResponseWriter, req *http.Request) {
-		rec := newStatusRecorder(w)
-		// Deferred, so a slot is freed when the handler panics, as ReverseProxy
-		// does when a body copy fails.
-		returned := false
-		defer func() {
-			result := AdmissionResult{Status: rec.status}
-			if !returned && !rec.wroteHeader {
-				result.Status = http.StatusInternalServerError
-			}
-			if outcome := outcomeOf(req); outcome != nil {
-				result.Failure = outcome.failure
-			}
-			done(result)
-		}()
-		serve(rec.writer(), req)
-		returned = true
-	}, true
+	rec := newStatusRecorder(w)
+	// A proxy may panic while copying a body; the request must still release
+	// its slot, without swallowing the panic.
+	returned := false
+	defer func() {
+		result := AdmissionResult{Status: rec.status}
+		if !returned && !rec.wroteHeader {
+			result.Status = http.StatusInternalServerError
+		}
+		if outcome := outcomeOf(req); outcome != nil {
+			result.Failure = outcome.failure
+		}
+		done(result)
+	}()
+	serve(rec.writer(), req)
+	returned = true
 }
 
-// serveNotAdmitted answers a request the Admission refused. The router had
-// already routed it to its backend, so its route is replaced.
+func (r *GrafanaRouter) admissionSource(group string) string {
+	if group == "" || group == discoveryGroup {
+		return ""
+	}
+	if _, ok := r.customAPI(group); ok {
+		return sourceCustomAPIs
+	}
+	if entry, ok := (*r.snapshot.Load())[group]; ok {
+		return entry.source
+	}
+	if r.unregisteredGroupHandler != nil {
+		return "fallback"
+	}
+	return ""
+}
+
+// serveNotAdmitted records a refusal before any dispatch or backend work.
 func serveNotAdmitted(w http.ResponseWriter, req *http.Request, err error) {
 	if outcome := outcomeOf(req); outcome != nil {
 		outcome.route = routeNotAdmitted

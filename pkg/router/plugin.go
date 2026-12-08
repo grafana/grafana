@@ -504,6 +504,10 @@ type PluginBackend struct {
 	// ownedBy, when set, is the manifest handler's pluginroute.Options.OwnedBy.
 	ownedBy func(identity.Requester) bool
 
+	// appAccess overrides local app access for a remote manifest backend.
+	// Settings backends keep their separate Settings.AccessChecker policy.
+	appAccess pluginaccesscontrol.AppAccessChecker
+
 	// acquire, when set, takes what each loaded handler holds until it is
 	// destroyed, such as a reference to a managed plugin's connection.
 	acquire func() (release func(), err error)
@@ -583,7 +587,9 @@ func (b *PluginBackend) load(ctx context.Context) (*pluginroute.Handler, error) 
 	if b.settings != nil {
 		return b.loadSettings(ctx, cfg, opts, clientV2)
 	}
-	if b.deps.AccessControl != nil {
+	if b.appAccess != nil {
+		opts.AccessChecker = b.appAccess
+	} else if b.deps.AccessControl != nil {
 		opts.AccessChecker = pluginaccesscontrol.NewAppAccessChecker(b.deps.AccessControl)
 	}
 	opts.OwnedBy = b.ownedBy

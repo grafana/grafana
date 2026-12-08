@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"k8s.io/apiserver/pkg/endpoints/request"
+
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
@@ -176,10 +178,24 @@ func (r *GrafanaRouter) handleOpenAPIv3(w http.ResponseWriter, req *http.Request
 		http.Error(w, "non-canonical API path", http.StatusBadRequest)
 		return
 	}
-	if req = r.authenticate(w, req); req == nil {
+	req, authInfo := r.authenticate(w, req)
+	if req == nil {
 		return
 	}
-	r.serveOpenAPIV3(w, req)
+	group, version, _ := ParseOpenAPIGroupVersionPath(req.URL.Path)
+	if !r.visibleRequest(req.Context(), nil, group) {
+		serveHidden(w, req)
+		return
+	}
+	if r.admission == nil {
+		r.serveOpenAPIV3(w, req)
+		return
+	}
+	info := &request.RequestInfo{
+		Path: req.URL.Path, Verb: utils.LowerMethod(req.Method),
+		APIGroup: group, APIVersion: version,
+	}
+	r.serveAdmitted(w, req, info, authInfo, r.serveOpenAPIV3)
 }
 
 // serveOpenAPIV3 serves the /openapi/v3 index and per-group-version documents.
@@ -206,10 +222,6 @@ func (r *GrafanaRouter) serveOpenAPIV3(w http.ResponseWriter, req *http.Request)
 func (r *GrafanaRouter) serveOpenAPIGroupVersion(w http.ResponseWriter, req *http.Request, group, version string) {
 	if namespace, ok := r.customAPI(group); ok {
 		r.serveCustomAPIOpenAPI(w, req, group, namespace)
-		return
-	}
-	if !r.visible(req.Context(), r.viewFor(req.Context(), nil), group) {
-		serveHidden(w, req)
 		return
 	}
 	handlers := *r.snapshot.Load()

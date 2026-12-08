@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/setting"
@@ -84,10 +86,20 @@ func newDevTargets(cfg *setting.Cfg, deps PluginDependencies) (*devTargets, erro
 	if err != nil {
 		return nil, err
 	}
+	plugins, err := NewRemotePlugins(sourceDev, grpcConfig, deps, devPluginAppAccess)
+	if err != nil {
+		return nil, err
+	}
 	return &devTargets{
 		configs: configs,
-		plugins: NewRemotePlugins(sourceDev, grpcConfig, deps),
+		plugins: plugins,
 	}, nil
+}
+
+// Dev targets have no installed plugin settings to grant legacy app access.
+// The router authenticates callers and the manifest's authorization still applies.
+func devPluginAppAccess(context.Context, identity.Requester, string) (authorizer.Decision, string, error) {
+	return authorizer.DecisionAllow, "", nil
 }
 
 func readDevManifest(path string) (*app.ManifestData, error) {

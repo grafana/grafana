@@ -1,54 +1,129 @@
 package router
 
 import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
+	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/services/accesscontrol"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
+	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/plugins/definition"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute/appsettings"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
+	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
-func TestPluginManifestAccessControl(t *testing.T) {
-	appAccess := accesscontrol.EvalPermission(pluginaccesscontrol.ActionAppAccess, "plugins:id:test-app")
-	otherPermission := accesscontrol.EvalPermission("plugins:write", "plugins:id:test-app")
+func TestRemotePluginsRequiresAppAccessChecker(t *testing.T) {
+	p, err := NewRemotePlugins("plugins", defaultPluginGRPCConfig(), PluginDependencies{}, nil)
+	require.ErrorContains(t, err, "app access checker is required")
+	require.Nil(t, p)
+}
+
+func TestRemotePluginsInjectedAppAccess(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		evaluator accesscontrol.Evaluator
-		allowed   bool
+		name     string
+		decision authorizer.Decision
+		err      error
+		status   int
 	}{
-		{name: "app access", evaluator: appAccess, allowed: true},
-		{name: "another app", evaluator: accesscontrol.EvalPermission(pluginaccesscontrol.ActionAppAccess, "plugins:id:another-app"), allowed: true},
-		{name: "unscoped app access", evaluator: accesscontrol.EvalPermission(pluginaccesscontrol.ActionAppAccess), allowed: true},
-		{name: "empty scope", evaluator: accesscontrol.EvalPermission(pluginaccesscontrol.ActionAppAccess, ""), allowed: true},
-		{name: "non-plugin scope", evaluator: accesscontrol.EvalPermission(pluginaccesscontrol.ActionAppAccess, "folders:uid:test-folder"), allowed: true},
-		{name: "multiple scopes", evaluator: accesscontrol.EvalPermission(pluginaccesscontrol.ActionAppAccess, "plugins:id:test-app", "plugins:id:another-app"), allowed: true},
-		{name: "unrelated action", evaluator: otherPermission},
-		{name: "empty action", evaluator: accesscontrol.EvalPermission("")},
-		{name: "all requires unrelated permission", evaluator: accesscontrol.EvalAll(appAccess, otherPermission)},
-		{name: "any accepts app access", evaluator: accesscontrol.EvalAny(otherPermission, appAccess), allowed: true},
-		{name: "all accepts app access", evaluator: accesscontrol.EvalAll(appAccess, appAccess), allowed: true},
-		{name: "any denies unrelated permission", evaluator: accesscontrol.EvalAny(otherPermission)},
-		{name: "nested evaluators", evaluator: accesscontrol.EvalAll(appAccess, accesscontrol.EvalAny(otherPermission, appAccess)), allowed: true},
-		{name: "empty all", evaluator: accesscontrol.EvalAll(), allowed: true},
-		{name: "empty any", evaluator: accesscontrol.EvalAny()},
+		{name: "allow", decision: authorizer.DecisionAllow, status: http.StatusCreated},
+		{name: "deny", decision: authorizer.DecisionDeny, status: http.StatusForbidden},
+		{name: "no opinion", decision: authorizer.DecisionNoOpinion, status: http.StatusForbidden},
+		{name: "error", decision: authorizer.DecisionDeny, err: errors.New("policy unavailable"), status: http.StatusInternalServerError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			for _, ac := range []accesscontrol.AccessControl{remotePluginAccessControl{}, remotePluginAccessControl{}.WithoutResolvers()} {
-				allowed, err := ac.Evaluate(t.Context(), nil, tc.evaluator)
-				require.NoError(t, err)
-				require.Equal(t, tc.allowed, allowed)
+			storage := &manifestKindResourceClient{}
+			requester := userIn1
+			calls := 0
+			check := func(_ context.Context, user identity.Requester, pluginID string) (authorizer.Decision, string, error) {
+				calls++
+				require.Same(t, requester, user)
+				require.Equal(t, "grafana-appsdktest-app", pluginID)
+				return tc.decision, "", tc.err
 			}
+			p, err := NewRemotePlugins("plugins", defaultPluginGRPCConfig(), PluginDependencies{
+				Unified:       storage,
+				AccessControl: &actest.FakeAccessControl{ExpectedEvaluate: tc.decision != authorizer.DecisionAllow},
+			}, check)
+			require.NoError(t, err)
+			t.Cleanup(p.Close)
+			entry := testDeployment("")
+			folderScoped := false
+			entry.Definition.Manifests[0].Versions[0].Kinds = []app.ManifestVersionKind{{
+				Kind: "Thing", Plural: "things", Resource: "things", Scope: "Namespaced", FolderScoped: &folderScoped,
+			}}
+			handler, err := remoteBackend(t, p, entry, false).Load(t.Context())
+			require.NoError(t, err)
+			t.Cleanup(handler.(interface{ Destroy() }).Destroy)
+			req := httptest.NewRequest(http.MethodPost, "/apis/appsdktest.ext.grafana.app/v1alpha1/namespaces/stacks-1/things",
+				strings.NewReader(`{"apiVersion":"appsdktest.ext.grafana.app/v1alpha1","kind":"Thing","metadata":{"name":"example"}}`))
+			req = req.WithContext(identity.WithRequester(req.Context(), requester))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			require.Equal(t, tc.status, rec.Code, rec.Body.String())
+			require.Equal(t, 1, calls)
+			require.Equal(t, tc.status == http.StatusCreated, storage.created != nil)
 		})
 	}
 }
 
-func TestPluginManifestAccessChecker(t *testing.T) {
-	check := pluginaccesscontrol.NewAppAccessChecker(remotePluginAccessControl{})
-	decision, reason, err := check(t.Context(), &identity.StaticRequester{UserUID: "test-user"}, "test-app")
-	require.NoError(t, err)
-	require.Equal(t, authorizer.DecisionAllow, decision)
-	require.Empty(t, reason)
+func TestRemotePluginsSettingsKeepTheirAccessChecker(t *testing.T) {
+	for _, allowed := range []bool{true, false} {
+		t.Run(map[bool]string{true: "allow", false: "deny"}[allowed], func(t *testing.T) {
+			manifestCalls, settingsCalls := 0, 0
+			deps := PluginDependencies{
+				DualWrite:       dualwrite.ProvideServiceForTests(nil),
+				ContextProvider: namespacePluginContext{},
+				Unified:         &resource.MockResourceClient{},
+				Settings: SettingsDependencies{
+					ReadOnly: true,
+					LegacyStore: func(context.Context, string) (grafanarest.Storage, error) {
+						return appsettings.NewLegacySettingsStore("example-app", "Example", &pluginsettings.FakePluginSettings{}), nil
+					},
+					AccessChecker: func(_ context.Context, _ identity.Requester, pluginID string) (authorizer.Decision, string, error) {
+						settingsCalls++
+						require.Equal(t, "example-app", pluginID)
+						if allowed {
+							return authorizer.DecisionAllow, "", nil
+						}
+						return authorizer.DecisionDeny, "", nil
+					},
+				},
+			}
+			p, err := NewRemotePlugins("plugins", defaultPluginGRPCConfig(), deps,
+				func(context.Context, identity.Requester, string) (authorizer.Decision, string, error) {
+					manifestCalls++
+					return authorizer.DecisionDeny, "", nil
+				})
+			require.NoError(t, err)
+			t.Cleanup(p.Close)
+			backend, err := p.SettingsBackend(t.Context(), definition.PluginDeployment{
+				Definition: definition.PluginDefinition{JSONData: plugins.JSONData{ID: "example-app", Type: plugins.TypeApp}},
+			})
+			require.NoError(t, err)
+			handler, err := backend.Load(t.Context())
+			require.NoError(t, err)
+			t.Cleanup(handler.(interface{ Destroy() }).Destroy)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, newAuthenticatedRequest(http.MethodGet, "/apis/example-app/v0alpha1", nil))
+			want := http.StatusForbidden
+			if allowed {
+				want = http.StatusOK
+			}
+			require.Equal(t, want, rec.Code, rec.Body.String())
+			require.Equal(t, 1, settingsCalls)
+			require.Zero(t, manifestCalls)
+		})
+	}
 }

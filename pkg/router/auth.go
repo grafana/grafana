@@ -16,10 +16,10 @@ import (
 )
 
 // authenticate trusts Grafana middleware authentication and verifies tokens for standalone requests.
-func (r *GrafanaRouter) authenticate(w http.ResponseWriter, req *http.Request) *http.Request {
+func (r *GrafanaRouter) authenticate(w http.ResponseWriter, req *http.Request) (*http.Request, identity.Requester) {
 	info, _ := identity.GetRequester(req.Context())
 	if info != nil {
-		return req
+		return req, info
 	}
 
 	ctx, span := routerTracer().Start(routerTraceContext(req), "router.authenticate")
@@ -51,11 +51,11 @@ func (r *GrafanaRouter) authenticate(w http.ResponseWriter, req *http.Request) *
 		span.SetAttributes(semconv.ErrorTypeKey.String(errorType))
 		span.SetStatus(codes.Error, "")
 		_ = errhttp.Write(ctx, err, w)
-		return nil
+		return nil, nil
 	}
 
 	// Not ctx: its span has ended, and must not parent the rest of the request.
-	return req.WithContext(identity.WithRequester(req.Context(), info))
+	return req.WithContext(identity.WithRequester(req.Context(), info)), info
 }
 
 // authorizeNamespace refuses a request for ns, the namespace its path names,
