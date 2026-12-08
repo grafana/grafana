@@ -257,12 +257,12 @@ func TestWithCustomAPIs(t *testing.T) {
 	}
 	middleware := PluginDependencies{Features: featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware)}
 
-	loader, err := withCustomAPIs(t.Context(), cfg(""), middleware, nil, base)
+	loader, err := WithCustomAPIs(t.Context(), cfg(""), middleware, nil, base)
 	require.NoError(t, err)
 	_, ok := loader.(customAPIsSource)
 	require.False(t, ok, "off by default")
 
-	loader, err = withCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true"), middleware, nil, base)
+	loader, err = WithCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true"), middleware, nil, base)
 	require.NoError(t, err)
 	source, ok := loader.(customAPIsSource)
 	require.True(t, ok)
@@ -273,14 +273,14 @@ func TestWithCustomAPIs(t *testing.T) {
 	require.Equal(t, "custom.grafana.app", backends[0].Group().Name)
 	require.Equal(t, sourceCustomAPIs, backends[0].Source())
 
-	loader, err = withCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true"), PluginDependencies{Features: featuremgmt.WithFeatures()}, nil, base)
+	loader, err = WithCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true"), PluginDependencies{Features: featuremgmt.WithFeatures()}, nil, base)
 	require.NoError(t, err)
 	_, ok = loader.(customAPIsSource)
 	require.False(t, ok, "Grafana serves them only in middleware mode")
 
 	standalone := cfg("[router]\ncustom_apis_enabled = true")
 	standalone.Target = []string{"router"}
-	loader, err = withCustomAPIs(t.Context(), standalone, PluginDependencies{Features: featuremgmt.WithFeatures()}, nil, base)
+	loader, err = WithCustomAPIs(t.Context(), standalone, PluginDependencies{Features: featuremgmt.WithFeatures()}, nil, base)
 	require.NoError(t, err)
 	_, ok = loader.(customAPIsSource)
 	require.True(t, ok, "the standalone router serves them")
@@ -289,7 +289,7 @@ func TestWithCustomAPIs(t *testing.T) {
 	require.Len(t, backends, 1)
 	require.Equal(t, "custom.grafana.app", backends[0].Group().Name)
 
-	_, err = withCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true\ncustom_apis_ttl = -1s"), middleware, nil, base)
+	_, err = WithCustomAPIs(t.Context(), cfg("[router]\ncustom_apis_enabled = true\ncustom_apis_ttl = -1s"), middleware, nil, base)
 	require.ErrorContains(t, err, "custom_apis_ttl")
 }
 
@@ -298,12 +298,11 @@ func TestCustomAPIsPreserveLoaderLifecycle(t *testing.T) {
 		cfg, err := setting.NewCfgFromBytes([]byte("[router]\ncustom_apis_enabled = true"))
 		require.NoError(t, err)
 		features := featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware)
-		remote, err := newCloudLoader(nil, nil, nil)
-		require.NoError(t, err)
+		remote := newSourcesLoader(SourcesLoaderOptions{})
 		base := newOverlayLoader(noRoutesLoader{}, remote)
-		loader, err := withCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, nil, base)
+		loader, err := WithCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, nil, base)
 		require.NoError(t, err)
-		router, err := ProvideGrafanaRouter(cfg)
+		router, err := ProvideGrafanaRouter(cfg, nil)
 		require.NoError(t, err)
 		svc, err := ProvideService(cfg, features, loader, prometheus.NewRegistry(), router)
 		require.NoError(t, err)

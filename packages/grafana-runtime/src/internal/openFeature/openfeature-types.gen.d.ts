@@ -54,7 +54,6 @@ declare module "@openfeature/core" {
     | "grafana.dashboardComposer"
     | "grafana.savedDashboardViews"
     | "grafana.dashboardPreviewMode"
-    | "dashboardUndoRedo"
     | "perPanelNonApplicableDrilldowns"
     | "feedbackButton"
     | "canvasPanelPanZoom"
@@ -224,7 +223,8 @@ declare module "@openfeature/core" {
     | "plugins.disableMTPluginsFallback"
     | "grafana.logsInfiniteScrollTop"
     | "grafana.dashboardQuestions"
-    | "grafana.bootdataAnalytics";
+    | "grafana.bootdataAnalytics"
+    | "grafana.pluginCatalogDocs";
   export type NumberFlagKey = never;
   export type StringFlagKey = never;
   export type ObjectFlagKey =

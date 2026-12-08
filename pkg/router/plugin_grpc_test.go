@@ -30,7 +30,7 @@ import (
 
 func TestParsePluginGRPCConfig(t *testing.T) {
 	t.Run("defaults", func(t *testing.T) {
-		cfg, err := parsePluginGRPCConfig(setting.NewCfg())
+		cfg, err := ParsePluginGRPCConfig(setting.NewCfg())
 		require.NoError(t, err)
 		require.Equal(t, defaultPluginGRPCConfig(), cfg)
 		// gRPC servers' default enforcement policy closes connections that ping more often.
@@ -38,7 +38,7 @@ func TestParsePluginGRPCConfig(t *testing.T) {
 	})
 
 	t.Run("configured", func(t *testing.T) {
-		cfg, err := parsePluginGRPCConfig(cfgWithBackendGRPCSection(t, map[string]string{
+		cfg, err := ParsePluginGRPCConfig(cfgWithBackendGRPCSection(t, map[string]string{
 			"retry_max":          "3",
 			"retry_backoff":      "1s",
 			"retry_jitter":       "0.5",
@@ -51,7 +51,7 @@ func TestParsePluginGRPCConfig(t *testing.T) {
 			"max_send_msg_size":  "33554432",
 		}))
 		require.NoError(t, err)
-		require.Equal(t, pluginGRPCConfig{
+		require.Equal(t, PluginGRPCConfig{
 			Retry:     pluginGRPCRetryConfig{Max: 3, Backoff: time.Second, Jitter: 0.5},
 			Connect:   pluginGRPCConnectConfig{Timeout: 20 * time.Second, BaseDelay: 100 * time.Millisecond, MaxDelay: 10 * time.Second},
 			Keepalive: pluginGRPCKeepaliveConfig{Time: 20 * time.Second, Timeout: 5 * time.Second},
@@ -72,15 +72,13 @@ func TestParsePluginGRPCConfig(t *testing.T) {
 		"max_send_msg_size":  "4MiB",
 	} {
 		t.Run("invalid "+key, func(t *testing.T) {
-			cfg := cfgWithBackendGRPCSection(t, map[string]string{key: value})
-			cfg.Raw.Section(cloudRouterSection).Key("plugins_url").SetValue("http://plugins.invalid/plugins")
-			_, err := NewCloudRoutesLoader(cfg, PluginDependencies{})
+			_, err := ParsePluginGRPCConfig(cfgWithBackendGRPCSection(t, map[string]string{key: value}))
 			require.ErrorContains(t, err, backendGRPCSection+": "+key+" must be")
 		})
 	}
 
 	t.Run("base delay over max delay", func(t *testing.T) {
-		_, err := parsePluginGRPCConfig(cfgWithBackendGRPCSection(t, map[string]string{"connect_base_delay": "11s"}))
+		_, err := ParsePluginGRPCConfig(cfgWithBackendGRPCSection(t, map[string]string{"connect_base_delay": "11s"}))
 		require.ErrorContains(t, err, "connect_base_delay (11s) must not exceed connect_max_delay (10s)")
 	})
 }
@@ -101,7 +99,7 @@ func TestParsePluginGRPCConfigTLS(t *testing.T) {
 	require.NoError(t, os.WriteFile(caFile, generateSelfSignedCAPEM(t), 0o600))
 
 	t.Run("enabled", func(t *testing.T) {
-		cfg, err := parsePluginGRPCConfig(cfgWithBackendGRPCSection(t, map[string]string{
+		cfg, err := ParsePluginGRPCConfig(cfgWithBackendGRPCSection(t, map[string]string{
 			"tls_enabled":     "true",
 			"tls_ca_file":     caFile,
 			"tls_server_name": "plugin.test",
@@ -114,7 +112,7 @@ func TestParsePluginGRPCConfigTLS(t *testing.T) {
 	})
 
 	t.Run("enabled alone trusts the system CAs", func(t *testing.T) {
-		cfg, err := parsePluginGRPCConfig(cfgWithBackendGRPCSection(t, map[string]string{"tls_enabled": "true"}))
+		cfg, err := ParsePluginGRPCConfig(cfgWithBackendGRPCSection(t, map[string]string{"tls_enabled": "true"}))
 		require.NoError(t, err)
 		require.NotNil(t, cfg.TLS)
 		require.Nil(t, cfg.TLS.RootCAs)
@@ -127,13 +125,13 @@ func TestParsePluginGRPCConfigTLS(t *testing.T) {
 		"tls_server_name": "plugin.test",
 	} {
 		t.Run(key+" without tls_enabled", func(t *testing.T) {
-			_, err := parsePluginGRPCConfig(cfgWithBackendGRPCSection(t, map[string]string{key: value}))
+			_, err := ParsePluginGRPCConfig(cfgWithBackendGRPCSection(t, map[string]string{key: value}))
 			require.ErrorContains(t, err, backendGRPCSection+": tls_ca_file, tls_insecure and tls_server_name require tls_enabled")
 		})
 	}
 
 	t.Run("missing tls_ca_file", func(t *testing.T) {
-		_, err := parsePluginGRPCConfig(cfgWithBackendGRPCSection(t, map[string]string{
+		_, err := ParsePluginGRPCConfig(cfgWithBackendGRPCSection(t, map[string]string{
 			"tls_enabled": "true",
 			"tls_ca_file": "/does/not/exist.crt",
 		}))
@@ -155,12 +153,12 @@ func TestPluginGRPCDialOptionsTLS(t *testing.T) {
 
 	checkHealth := func(t *testing.T, kv map[string]string) error {
 		t.Helper()
-		cfg, err := parsePluginGRPCConfig(cfgWithBackendGRPCSection(t, kv))
+		cfg, err := ParsePluginGRPCConfig(cfgWithBackendGRPCSection(t, kv))
 		require.NoError(t, err)
 		cfg.Retry.Max = 1
 		labels := prometheus.Labels{"plugin_id": "test-app"}
-		requestDuration := newPluginGRPCRequestDuration(nil, sourcePlugins).MustCurryWith(labels).(*prometheus.HistogramVec)
-		requestRetries := newPluginGRPCRequestRetries(nil, sourcePlugins).MustCurryWith(labels)
+		requestDuration := newPluginGRPCRequestDuration(nil, "plugins").MustCurryWith(labels).(*prometheus.HistogramVec)
+		requestRetries := newPluginGRPCRequestRetries(nil, "plugins").MustCurryWith(labels)
 		conn, err := grpc.NewClient(listener.Addr().String(), cfg.dialOptions(requestDuration, requestRetries)...)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = conn.Close() })
@@ -235,8 +233,8 @@ func TestPluginGRPCDialOptionsCountRetries(t *testing.T) {
 	t.Cleanup(server.Stop)
 
 	labels := prometheus.Labels{"plugin_id": "test-app"}
-	requestDuration := newPluginGRPCRequestDuration(nil, sourcePlugins).MustCurryWith(labels).(*prometheus.HistogramVec)
-	requestRetries := newPluginGRPCRequestRetries(nil, sourcePlugins).MustCurryWith(labels)
+	requestDuration := newPluginGRPCRequestDuration(nil, "plugins").MustCurryWith(labels).(*prometheus.HistogramVec)
+	requestRetries := newPluginGRPCRequestRetries(nil, "plugins").MustCurryWith(labels)
 	cfg := defaultPluginGRPCConfig()
 	cfg.Retry = pluginGRPCRetryConfig{Max: 3, Backoff: time.Millisecond}
 	conn, err := grpc.NewClient(listener.Addr().String(), cfg.dialOptions(requestDuration, requestRetries)...)
@@ -264,11 +262,11 @@ func (s *flakyHealthServer) CheckHealth(context.Context, *pluginv2.CheckHealthRe
 	return &pluginv2.CheckHealthResponse{Status: pluginv2.CheckHealthResponse_OK}, nil
 }
 
-func newTestHealthClient(t *testing.T, addr string, cfg pluginGRPCConfig) (*grpc.ClientConn, pluginv2.DiagnosticsClient) {
+func newTestHealthClient(t *testing.T, addr string, cfg PluginGRPCConfig) (*grpc.ClientConn, pluginv2.DiagnosticsClient) {
 	t.Helper()
 	labels := prometheus.Labels{"plugin_id": "test-app"}
-	requestDuration := newPluginGRPCRequestDuration(nil, sourcePlugins).MustCurryWith(labels).(*prometheus.HistogramVec)
-	requestRetries := newPluginGRPCRequestRetries(nil, sourcePlugins).MustCurryWith(labels)
+	requestDuration := newPluginGRPCRequestDuration(nil, "plugins").MustCurryWith(labels).(*prometheus.HistogramVec)
+	requestRetries := newPluginGRPCRequestRetries(nil, "plugins").MustCurryWith(labels)
 	conn, err := grpc.NewClient(addr, cfg.dialOptions(requestDuration, requestRetries)...)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
