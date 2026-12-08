@@ -65,18 +65,20 @@ function convertTableToDataFrame(table: TableData): DataFrame {
   };
 }
 
-function convertTimeSeriesToDataFrame(timeSeries: TimeSeries): DataFrame {
-  const times: number[] = [];
+function convertTimeSeriesToDataFrame(
+  timeSeries: TimeSeries & { points?: TimeSeries['datapoints']; name?: string }
+): DataFrame {
+  const times: TimeSeriesValue[] = [];
   const values: TimeSeriesValue[] = [];
 
   // Sometimes the points are sent as datapoints
-  const points = timeSeries.datapoints || (timeSeries as any).points;
+  const points = timeSeries.datapoints || timeSeries.points!;
   for (const point of points) {
     values.push(point[0]);
-    times.push(point[1] as number);
+    times.push(point[1]);
   }
 
-  const fields: [Field<number, never>, Field<TimeSeriesValue, never>] = [
+  const fields: [Field<TimeSeriesValue, never>, Field<TimeSeriesValue, never>] = [
     {
       name: TIME_SERIES_TIME_FIELD_NAME,
       type: FieldType.time,
@@ -99,7 +101,7 @@ function convertTimeSeriesToDataFrame(timeSeries: TimeSeries): DataFrame {
   }
 
   return {
-    name: timeSeries.target || (timeSeries as any).name,
+    name: timeSeries.target || timeSeries.name,
     refId: timeSeries.refId,
     meta: timeSeries.meta,
     fields,
@@ -143,7 +145,7 @@ function convertGraphSeriesToDataFrame(graphSeries: GraphSeriesXY): DataFrame {
   };
 }
 
-function convertJSONDocumentDataToDataFrame(timeSeries: TimeSeries): DataFrame {
+function convertJSONDocumentDataToDataFrame(timeSeries: TimeSeries & { filterable?: boolean }): DataFrame {
   const fields: Field[] = [
     {
       name: timeSeries.target,
@@ -151,7 +153,7 @@ function convertJSONDocumentDataToDataFrame(timeSeries: TimeSeries): DataFrame {
       labels: timeSeries.tags,
       config: {
         unit: timeSeries.unit,
-        filterable: (timeSeries as any).filterable,
+        filterable: timeSeries.filterable,
       },
       values: [],
     },
@@ -232,22 +234,24 @@ export const toLegacyResponseData = (frame: DataFrame): TimeSeries | TableData =
       const valueField = fields[valueIndex];
       const timeField = fields[timeIndex!];
 
+      const datapoints: TimeSeries['datapoints'] = [];
       // Make sure it is [value,time]
       for (let i = 0; i < rowCount; i++) {
-        rows.push([
+        datapoints.push([
           valueField.values[i], // value
           timeField.values[i], // time
         ]);
       }
 
-      return {
+      const series = {
         alias: frame.name,
         target: getFieldDisplayName(valueField, frame),
-        datapoints: rows,
+        datapoints,
         unit: fields[0].config ? fields[0].config.unit : undefined,
         refId: frame.refId,
         meta: frame.meta,
-      } as TimeSeries;
+      };
+      return series;
     }
   }
 
@@ -260,13 +264,14 @@ export const toLegacyResponseData = (frame: DataFrame): TimeSeries | TableData =
   }
 
   if (frame.meta && frame.meta.json) {
-    return {
+    const documentSeries = {
       alias: fields[0].name || frame.name,
       target: fields[0].name || frame.name,
       datapoints: fields[0].values,
       filterable: fields[0].config ? fields[0].config.filterable : undefined,
       type: 'docs',
-    } as TimeSeries;
+    };
+    return documentSeries as TimeSeries;
   }
 
   return {
@@ -274,10 +279,7 @@ export const toLegacyResponseData = (frame: DataFrame): TimeSeries | TableData =
       const { name, config } = f;
       if (config) {
         // keep unit etc
-        const { ...column } = config;
-        const result = column as Column;
-        result.text = name;
-        return result;
+        return { ...config, text: name };
       }
       return { text: name };
     }),
@@ -500,22 +502,21 @@ export interface PartialDataFrame extends Omit<DataFrame, 'fields' | 'length'> {
 export function createDataFrame(input: PartialDataFrame): DataFrame {
   let length = 0;
   const fields = input.fields.map((p, idx) => {
-    const { state, ...field } = p;
-    if (!field.name) {
-      field.name = `Field ${idx + 1}`;
-    }
-    if (!field.config) {
-      field.config = {};
-    }
-    if (!field.values) {
-      field.values = new Array(length);
-    } else if (field.values.length > length) {
+    const { state, ...properties } = p;
+    const field: Field = {
+      ...properties,
+      name: properties.name || `Field ${idx + 1}`,
+      config: properties.config || {},
+      values: properties.values || new Array(length),
+      type: properties.type || FieldType.other,
+    };
+    if (field.values.length > length) {
       length = field.values.length;
     }
-    if (!field.type) {
-      field.type = guessFieldTypeForField(field as Field) ?? FieldType.other;
+    if (!properties.type) {
+      field.type = guessFieldTypeForField(field) ?? FieldType.other;
     }
-    return field as Field;
+    return field;
   });
 
   return {
