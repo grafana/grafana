@@ -1101,11 +1101,6 @@
       "count": 1
     }
   },
-  "public/app/features/admin/ldap/LdapGroupMapping.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 4
-    }
-  },
   "public/app/features/admin/ldap/LdapSettingsPage.tsx": {
     "@grafana/require-no-margin": {
       "count": 5
