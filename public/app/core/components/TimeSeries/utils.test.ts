@@ -1,3 +1,5 @@
+import uPlot from 'uplot';
+
 import {
   createDataFrame,
   createTheme,
@@ -10,6 +12,7 @@ import {
   getDisplayProcessor,
   type TimeRange,
 } from '@grafana/data';
+import { BarAlignment, GraphDrawStyle, StackingMode } from '@grafana/schema';
 import { getTheme } from '@grafana/ui';
 
 import { getXAxisConfig, preparePlotConfigBuilder, UPLOT_DEFAULT_AXIS_GAP } from './utils';
@@ -706,5 +709,85 @@ describe('show values', () => {
 
   it('draws no values for a series hidden through the legend', () => {
     expect(drawValues([true, false])).toEqual(['1', '2', '3', '2']);
+  });
+
+  describe('on bars', () => {
+    // Values stay off the y-axis ticks, so that the only text matching a value is its label.
+    function makeBarsFrame(barAlignment: BarAlignment, series: number[][], stacked = false): DataFrame {
+      const custom = {
+        drawStyle: GraphDrawStyle.Bars,
+        barAlignment,
+        showValues: true,
+        stacking: stacked ? { mode: StackingMode.Normal, group: 'A' } : undefined,
+      };
+      const frame = createDataFrame({
+        fields: [
+          { name: 'Time', type: FieldType.time, config: {}, values: series[0].map((_, i) => (i + 1) * 1000) },
+          ...series.map((values, i) => ({ name: `S${i}`, type: FieldType.number, config: { custom }, values })),
+        ],
+      });
+
+      frame.fields.forEach((field) => {
+        field.display = getDisplayProcessor({ field, theme: createTheme() });
+      });
+
+      return frame;
+    }
+
+    // Renders a real plot, since the bar geometry comes out of uPlot's path builder.
+    async function drawBars(frame: DataFrame, labelTexts: string[]) {
+      const builder = buildBuilder(frame, { getTimeRange: () => makeTimeRange(0, 5000) });
+      const rect = jest.spyOn(CanvasRenderingContext2D.prototype, 'rect');
+      const fillText = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
+
+      const plot = new uPlot(
+        { ...builder.getConfig(), width: 800, height: 300 },
+        // a time series frame always preps to aligned data, never to facets
+        builder.prepData!([frame]) as uPlot.AlignedData,
+        document.createElement('div')
+      );
+      // uPlot commits its first draw in a microtask
+      await Promise.resolve();
+
+      const labels = fillText.mock.calls.filter(([text]) => labelTexts.includes(text)).map(([, x]) => x);
+      // the remaining rect is the clip of the whole plotting area
+      const barCenters = rect.mock.calls.filter(([, , w]) => w < plot.bbox.width).map(([x, , w]) => x + w / 2);
+
+      plot.destroy();
+      rect.mockRestore();
+      fillText.mockRestore();
+
+      return { labels, barCenters };
+    }
+
+    it.each([
+      ['before', BarAlignment.Before],
+      ['center', BarAlignment.Center],
+      ['after', BarAlignment.After],
+    ])('centers each value on its bar when bars are aligned %s the point', async (_name, barAlignment) => {
+      const frame = makeBarsFrame(barAlignment, [[11, 23, 37, 41]]);
+      const { labels, barCenters } = await drawBars(frame, ['11', '23', '37', '41']);
+
+      expect(barCenters).toHaveLength(4);
+      expect(labels).toEqual(barCenters);
+    });
+
+    it('keeps the value of a stacked series that adds nothing at a point over the bar below it', async () => {
+      // the second series has no bar of its own at the first point
+      const frame = makeBarsFrame(
+        BarAlignment.After,
+        [
+          [11, 23],
+          [0, 6],
+        ],
+        true
+      );
+      const { labels, barCenters } = await drawBars(frame, ['11', '23', '29']);
+
+      expect(barCenters).toHaveLength(3);
+      expect([labels[0], labels[1], labels[3]]).toEqual(barCenters);
+      // placed from the offset of the series' other bars, whose edges snap to whole pixels on their own
+      expect(labels[2]).toBeCloseTo(barCenters[0], 0);
+    });
   });
 });

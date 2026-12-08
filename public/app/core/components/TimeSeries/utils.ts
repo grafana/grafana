@@ -279,6 +279,13 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
   let indexByName: Map<string, number> | undefined;
   let seriesIdx = 0;
 
+  // Horizontal center of each drawn bar, by series and data index. The bar width and the alignment shift
+  // only exist inside uPlot's path builder, so they are read from the bars it lays out.
+  const barCenters: number[][] = [];
+  // Distance from a point's x position to the center of its bar, for points uPlot draws no bar for,
+  // such as a stacked series that adds nothing at a point.
+  const barCenterOffsets: number[] = [];
+
   for (let i = 1; i < frame.fields.length; i++) {
     const field = frame.fields[i];
 
@@ -572,6 +579,25 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
       }
     }
 
+    if (pathBuilder == null && customConfig.drawStyle === GraphDrawStyle.Bars && customConfig.showValues) {
+      const barsBuilder = uPlot.paths.bars!({
+        size: [customConfig.barWidthFactor ?? 0.6, customConfig.barMaxWidth ?? 200],
+        align: customConfig.barAlignment,
+        each: (u, barSeriesIdx, dataIdx, lft, _top, wid) => {
+          const center = lft + wid / 2;
+          barCenters[barSeriesIdx][dataIdx] = center;
+          barCenterOffsets[barSeriesIdx] = center - u.valToPos(u.data[0][dataIdx], 'x', true);
+        },
+      });
+
+      pathBuilder = (u, barSeriesIdx, idx0, idx1) => {
+        // drop the positions of the previous layout, which may cover points that are now out of view
+        barCenters[barSeriesIdx] = [];
+        barCenterOffsets[barSeriesIdx] = 0;
+        return barsBuilder(u, barSeriesIdx, idx0, idx1);
+      };
+    }
+
     let dynamicSeriesColor: ((seriesIdx: number) => string | undefined) | undefined = undefined;
 
     if (colorMode.id === FieldColorModeId.Thresholds) {
@@ -695,7 +721,8 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
               ctx.textBaseline = isNegative ? 'top' : 'bottom';
 
               const xVal = xData[dataIdx];
-              const x = u.valToPos(xVal, 'x', true);
+              const x =
+                barCenters[seriesIdx]?.[dataIdx] ?? u.valToPos(xVal, 'x', true) + (barCenterOffsets[seriesIdx] ?? 0);
               const y = u.valToPos(yVal, yScale, true);
 
               ctx.fillText(text, x, y + textOffset);
