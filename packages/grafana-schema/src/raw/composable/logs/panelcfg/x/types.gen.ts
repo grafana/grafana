@@ -12,7 +12,7 @@
 
 import * as common from '@grafana/schema';
 
-export const pluginVersion = "12.4.16";
+export const pluginVersion = "12.4.17";
 
 export interface Options {
   controlsStorageKey?: string;
