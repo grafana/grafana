@@ -276,7 +276,7 @@ func setLimit(t *testing.T, limit *int, value int) {
 func TestCaptureWriterLimit(t *testing.T) {
 	t.Run("under the limit it buffers", func(t *testing.T) {
 		out := httptest.NewRecorder()
-		c := newCaptureWriter(8, out)
+		c := NewCaptureWriter(8, out)
 		_, _ = c.Write([]byte("12345678"))
 		require.False(t, c.overflowed)
 		require.Equal(t, "12345678", c.body.String())
@@ -285,7 +285,7 @@ func TestCaptureWriterLimit(t *testing.T) {
 
 	t.Run("past the limit it streams to passthrough", func(t *testing.T) {
 		out := httptest.NewRecorder()
-		c := newCaptureWriter(8, out)
+		c := NewCaptureWriter(8, out)
 		c.Header().Set("Content-Type", "application/json")
 		c.WriteHeader(http.StatusAccepted)
 		for _, chunk := range []string{"12345", "67890", "abc"} {
@@ -303,7 +303,7 @@ func TestCaptureWriterLimit(t *testing.T) {
 	})
 
 	t.Run("past the limit without passthrough it discards", func(t *testing.T) {
-		c := newCaptureWriter(8, nil)
+		c := NewCaptureWriter(8, nil)
 		for range 3 {
 			n, err := c.Write([]byte("12345"))
 			require.NoError(t, err, "a failed write would abort the proxy")
@@ -397,7 +397,7 @@ func TestAggregateDiscoveryTooLarge(t *testing.T) {
 		_, _ = w.Write([]byte(`{"kind":"APIGroupList","groups":[{"name":"a.ext.grafana.app"}]}`))
 	}))
 	t.Cleanup(srv.Close)
-	_, err := discoverGroupResources(t.Context(), srv.Client(), srv.URL)
+	_, err := DiscoverGroups(t.Context(), srv.Client(), srv.URL)
 	require.ErrorContains(t, err, "larger than 16 bytes")
 }
 

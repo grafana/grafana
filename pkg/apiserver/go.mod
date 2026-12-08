@@ -6,8 +6,8 @@ require (
 	github.com/emicklei/go-restful/v3 v3.14.0
 	github.com/google/go-cmp v0.7.0
 	github.com/grafana/authlib/types v0.0.0-20261123164828-55facb65d32c
-	github.com/grafana/grafana-app-sdk v0.64.0
-	github.com/grafana/grafana-app-sdk/logging v0.64.0
+	github.com/grafana/grafana-app-sdk v0.64.2
+	github.com/grafana/grafana-app-sdk/logging v0.64.2
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4
 	github.com/prometheus/client_golang v1.25.0
 	github.com/stretchr/testify v1.12.1
