@@ -972,9 +972,9 @@ func TestAuthorizeAdminJob(t *testing.T) {
 	t.Run("admin is authorized", func(t *testing.T) {
 		adminChecker := auth.NewMockAccessChecker(t)
 		adminChecker.EXPECT().Check(mock.Anything, mock.MatchedBy(func(req authlib.CheckRequest) bool {
-			return req.Verb == "create" &&
+			return req.Verb == utils.VerbUpdate &&
 				req.Group == provisioning.GROUP &&
-				req.Resource == provisioning.JobResourceInfo.GetName() &&
+				req.Resource == provisioning.RepositoryResourceInfo.GetName() &&
 				req.Namespace == cfg.Namespace
 		}), "").Return(nil)
 
@@ -989,9 +989,9 @@ func TestAuthorizeAdminJob(t *testing.T) {
 	t.Run("non-admin is forbidden", func(t *testing.T) {
 		adminChecker := auth.NewMockAccessChecker(t)
 		adminChecker.EXPECT().Check(mock.Anything, mock.MatchedBy(func(req authlib.CheckRequest) bool {
-			return req.Verb == "create" &&
+			return req.Verb == utils.VerbUpdate &&
 				req.Group == provisioning.GROUP &&
-				req.Resource == provisioning.JobResourceInfo.GetName()
+				req.Resource == provisioning.RepositoryResourceInfo.GetName()
 		}), "").Return(apierrors.NewForbidden(schema.GroupResource{}, "", fmt.Errorf("admin role is required")))
 
 		accessMock := auth.NewMockAccessChecker(t)
@@ -1041,6 +1041,37 @@ func TestJobsConnector_AuthorizeJobCreate(t *testing.T) {
 
 		require.NoError(t, c.AuthorizeJobCreate(ctx, job))
 	})
+
+	for _, action := range []provisioning.JobAction{provisioning.JobActionPush, provisioning.JobActionMigrate} {
+		exportJob := job.DeepCopy()
+		exportJob.Spec.Action = action
+		exportJob.Spec.Pull = nil
+		exportJob.Spec.Push = &provisioning.ExportJobOptions{}
+		exportJob.Spec.Migrate = &provisioning.MigrateJobOptions{}
+
+		t.Run("non-admin cannot create a "+string(action)+" job", func(t *testing.T) {
+			repo := repository.NewMockReaderWriter(t)
+			repo.EXPECT().Config().Return(cfg)
+			c := &jobsConnector{repoGetter: &fakeRepoGetter{repo: repo}, access: newAccess(t, forbidden)}
+
+			err := c.AuthorizeJobCreate(ctx, exportJob)
+			require.True(t, apierrors.IsForbidden(err))
+		})
+
+		t.Run("admin passes the admin check for a "+string(action)+" job", func(t *testing.T) {
+			writableCfg := cfg.DeepCopy()
+			writableCfg.Spec.Workflows = []provisioning.Workflow{provisioning.WriteWorkflow}
+			repo := repository.NewMockReaderWriter(t)
+			repo.EXPECT().Config().Return(writableCfg)
+			access := newAccess(t, nil)
+			access.EXPECT().Check(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
+			c := &jobsConnector{repoGetter: &fakeRepoGetter{repo: repo}, access: access}
+
+			// Later checks can still reject the job, but never with a forbidden error from the admin check.
+			err := c.AuthorizeJobCreate(ctx, exportJob)
+			require.False(t, apierrors.IsForbidden(err))
+		})
+	}
 
 	t.Run("missing repository requires admin", func(t *testing.T) {
 		notFound := apierrors.NewNotFound(provisioning.RepositoryResourceInfo.GroupResource(), "my-repo")
