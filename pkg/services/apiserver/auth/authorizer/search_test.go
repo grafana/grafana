@@ -130,7 +130,7 @@ func TestAsReadAttributes(t *testing.T) {
 // the restatement has to happen before the chain.
 func TestGrafanaAuthorizer_ViewerMaySearchButNotCreate(t *testing.T) {
 	a := NewGrafanaBuiltInSTAuthorizer()
-	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		OrgID:     1,
 		Namespace: "default",
 		OrgRole:   org.RoleViewer,
@@ -169,7 +169,7 @@ func TestGrafanaAuthorizer_HybridSearchUsesParentListPermission(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ident := newTestAuthInfo()
-			ctx := types.WithAuthInfo(context.Background(), ident)
+			ctx := types.WithAuthInfo(t.Context(), ident)
 			called := false
 			checker := &fakeAccessChecker{
 				checkFunc: func(gotCtx context.Context, gotIdent types.AuthInfo, req types.CheckRequest, extra string) (types.CheckResponse, error) {

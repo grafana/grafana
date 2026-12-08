@@ -13,7 +13,8 @@ import { shouldShowLegend } from '@grafana/ui/internal';
 import { GraphNG, type GraphNGProps } from '../GraphNG/GraphNG';
 import { getXAxisConfig } from '../TimeSeries/utils';
 
-import { preparePlotConfigBuilder, type TimelineMode } from './utils';
+import { type TimelineMode } from './timeline';
+import { preparePlotConfigBuilder } from './utils';
 
 export interface TimelineProps extends Omit<GraphNGProps, 'prepConfig' | 'propsToDiff' | 'renderLegend'> {
   mode: TimelineMode;
@@ -87,7 +88,7 @@ export const TimelineChart = (props: TimelineProps) => {
       }
 
       return (
-        <VizLayout.Legend placement={legend.placement}>
+        <VizLayout.Legend placement={legend.placement} width={legend.width}>
           <VizLegend
             placement={legend.placement}
             items={legendItems}

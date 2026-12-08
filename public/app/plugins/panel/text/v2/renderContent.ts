@@ -15,7 +15,7 @@ import { RenderMode, TextMode } from '../panelcfg.gen';
 
 import { buildAllRowsContext, buildRows, type CompiledTemplate, compileTemplate } from './handlebars';
 import { withReducerMacros } from './reducerMacros';
-import { isTextNewFeaturesEnabled, transformContent } from './utils';
+import { transformContent } from './utils';
 
 /** Hard ceiling on the rows a single render pass may cover, so a large query cannot hang the panel. */
 export const MAX_RENDERED_ROWS = 1000;
@@ -85,13 +85,11 @@ export function interpolateTemplate(
   replaceVariables: InterpolateFunction
 ): InterpolatedContent {
   const { content, mode, series = [], renderMode, format } = template;
-  const interpolate = isTextNewFeaturesEnabled() ? withReducerMacros(replaceVariables) : replaceVariables;
+  const interpolate = withReducerMacros(replaceVariables);
 
   // Code mode shows the source verbatim, and Handlebars' HTML escaping would mangle it.
   const compiled =
-    isTextNewFeaturesEnabled() && mode !== TextMode.Code
-      ? compileTemplate(escapeCommentedTemplates(content), replaceVariables)
-      : undefined;
+    mode !== TextMode.Code ? compileTemplate(escapeCommentedTemplates(content), replaceVariables) : undefined;
 
   if (renderMode === RenderMode.PerRow && hasRenderableData(series)) {
     return interpolateEveryRow(template, series, interpolate, compiled);

@@ -153,7 +153,7 @@ func TestReverseProxy(t *testing.T) {
 				t.Cleanup(upstream.Close)
 				rec := httptest.NewRecorder()
 
-				ctx := requestmeta.SetRequestMetaData(context.Background(), requestmeta.RequestMetaData{
+				ctx := requestmeta.SetRequestMetaData(t.Context(), requestmeta.RequestMetaData{
 					StatusSource: requestmeta.StatusSourceServer,
 				})
 				req := httptest.NewRequest(http.MethodGet, upstream.URL, nil)
@@ -203,7 +203,7 @@ func TestReverseProxy(t *testing.T) {
 				t.Cleanup(upstream.Close)
 				rec := httptest.NewRecorder()
 
-				ctx := requestmeta.SetRequestMetaData(context.Background(), requestmeta.RequestMetaData{
+				ctx := requestmeta.SetRequestMetaData(t.Context(), requestmeta.RequestMetaData{
 					StatusSource: requestmeta.StatusSourceServer,
 				})
 				req := httptest.NewRequest(http.MethodGet, upstream.URL, nil)
