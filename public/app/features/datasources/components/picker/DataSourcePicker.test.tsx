@@ -214,6 +214,17 @@ describe('DataSourcePicker', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
+    it('should pin and keep the current DS when it is passed by name and picked before its lookup resolves', async () => {
+      mockCurrentLookup = { isLoading: true };
+      const onChange = jest.fn();
+      await setupOpenDropdown(user, { onChange, current: mockDS2.name });
+
+      const cards = await screen.findAllByTestId(/^data-testid data source card/);
+      expect(await findByText(cards[0], mockDS2.name, { selector: 'span' })).toBeInTheDocument();
+      await user.click(cards[0]);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
     it('should show the ref of the current DS when its lookup fails', async () => {
       mockCurrentLookup = { isLoading: false, error: new Error('lookup failed') };
       render(<DataSourcePicker onChange={jest.fn()} current={mockDS2.uid}></DataSourcePicker>);

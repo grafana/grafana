@@ -152,8 +152,6 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
   // The hook keeps the previous item while it re-fetches, so only the first lookup or a failed one has nothing to show
   const isCurrentUnresolved = !showsNoValue && !currentItem && (isCurrentItemLoading || Boolean(currentItemError));
   const isCurrentLoading = isCurrentUnresolved && isCurrentItemLoading;
-  // Until the lookup resolves, the list and the reselect check use the ref, so picking it again does not call onChange
-  const listCurrent = currentValue ?? (isCurrentUnresolved ? current : undefined);
   // A failed lookup still shows which data source the ref points to
   const unresolvedLabel = currentItemError && !currentItem ? getNameOrUid(current) : undefined;
   const prefixIcon =
@@ -166,6 +164,16 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
     isLoading: isListLoading,
     error: listError,
   } = useDataSourceInstanceList(getListFilters(props));
+
+  // Until the lookup resolves, the list and the reselect check use the list entry the ref names, so picking it again
+  // does not call onChange. Callers pass a uid or a name.
+  const listCurrent = useMemo(() => {
+    if (currentValue || !isCurrentUnresolved) {
+      return currentValue;
+    }
+    const nameOrUid = getNameOrUid(current);
+    return dataSources.find((ds) => ds.uid === nameOrUid || ds.name === nameOrUid) ?? current;
+  }, [currentValue, isCurrentUnresolved, current, dataSources]);
 
   const reportOpenDropdown = useCallback((totalConfigured: number) => {
     reportInteraction(INTERACTION_EVENT_NAME, {
