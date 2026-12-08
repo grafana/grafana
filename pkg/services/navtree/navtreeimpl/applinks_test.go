@@ -894,7 +894,7 @@ func TestReadingNavigationSettings(t *testing.T) {
 
 		resources := service.navigationAppConfig["grafana-unifiedresourceview-app"]
 		require.Equal(t, navtree.NavIDRoot, resources.SectionID)
-		require.Equal(t, int64(navtree.WeightDashboard-1), resources.SortWeight)
+		require.Equal(t, int64(navtree.WeightApps-1), resources.SortWeight)
 		require.Equal(t, "Resources", resources.Text)
 		require.Equal(t, "layers", resources.Icon)
 	})
@@ -1270,6 +1270,18 @@ func TestUnifiedResourceViewTopLevelNavigation(t *testing.T) {
 		},
 	}
 
+	// Has no placement of its own, so it lands in More apps.
+	otherApp := pluginstore.Plugin{
+		JSONData: plugins.JSONData{
+			ID:   "some-other-app",
+			Name: "Other app",
+			Type: plugins.TypeApp,
+			Includes: []*plugins.Includes{
+				{Name: "Home", Path: "/a/some-other-app/home", Type: "page", AddToNav: true, DefaultNav: true},
+			},
+		},
+	}
+
 	newService := func(installed ...pluginstore.Plugin) ServiceImpl {
 		cfg := setting.NewCfg()
 		cfg.AppSubURL = "/grafana"
@@ -1299,8 +1311,8 @@ func TestUnifiedResourceViewTopLevelNavigation(t *testing.T) {
 		return &navtree.NavTreeRoot{Children: []*navtree.NavLink{dashboards, starred}}, starred, dashboards
 	}
 
-	t.Run("is a childless top-level link placed directly above Dashboards when the app is installed", func(t *testing.T) {
-		service := newService(resourcesApp)
+	t.Run("is a childless top-level link placed directly above More apps when the app is installed", func(t *testing.T) {
+		service := newService(resourcesApp, otherApp)
 		tree, starred, dashboards := newTree()
 		require.NoError(t, service.addAppLinks(tree, reqCtx))
 
@@ -1312,10 +1324,14 @@ func TestUnifiedResourceViewTopLevelNavigation(t *testing.T) {
 		require.Equal(t, unifiedResourceViewAppID, resources.PluginID)
 		require.Equal(t, "/grafana/a/grafana-unifiedresourceview-app/resources", resources.Url)
 		require.Empty(t, resources.Children)
-		require.Nil(t, tree.FindById(navtree.NavIDApps))
+
+		moreApps := tree.FindById(navtree.NavIDApps)
+		require.NotNil(t, moreApps)
+		require.Len(t, moreApps.Children, 1)
+		require.Equal(t, "plugin-page-some-other-app", moreApps.Children[0].Id)
 
 		tree.Sort()
-		require.Equal(t, []*navtree.NavLink{starred, resources, dashboards}, tree.Children)
+		require.Equal(t, []*navtree.NavLink{starred, dashboards, resources, moreApps}, tree.Children)
 	})
 
 	t.Run("adds nothing, and no empty More apps section, when the app is not installed", func(t *testing.T) {
