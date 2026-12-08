@@ -130,8 +130,6 @@ export const FlagKeys = {
   DashboardTemplates: "dashboardTemplates",
   /** Enables the Assistant button in the dashboard templates card */
   DashboardTemplatesAssistantButton: "dashboardTemplatesAssistantButton",
-  /** Enables undo/redo in dynamic dashboards */
-  DashboardUndoRedo: "dashboardUndoRedo",
   /** Enables dashboard validator app to run compatibility checks between a dashboard and data source */
   DashboardValidatorApp: "dashboardValidatorApp",
   /** Stops an open dashboard from subscribing to Grafana Live save notices */
@@ -1084,17 +1082,6 @@ export const useFlagDashboardTemplates = (options?: ReactFlagEvaluationOptions):
  */
 export const useFlagDashboardTemplatesAssistantButton = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("dashboardTemplatesAssistantButton", false, options).value;
-};
-
-/**
- * Enables undo/redo in dynamic dashboards
- *
- * **Details:**
- * - flag key: `dashboardUndoRedo`
- * - default value: `true`
- */
-export const useFlagDashboardUndoRedo = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("dashboardUndoRedo", true, options).value;
 };
 
 /**
