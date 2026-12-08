@@ -1,5 +1,5 @@
 import { type MatcherConfig, type RangeValueMatcherOptions } from '@grafana/data';
-import { FilterByValueType, type FilterByValueConfig } from '@grafana/data/internal';
+import { FilterByValueType, type FilterByValueConfig } from '@grafana/data/unstable';
 
 export interface RangeSelection {
   min?: number;
