@@ -37,8 +37,6 @@ export class StaleAPIResourcesError extends Error {
   }
 }
 
-// Kubernetes writes an empty list as `null`, and leaves out the aggregated fields marked `omitempty`.
-
 /** Fetches `GET /apis/<group>/<version>`. Resolves `undefined` on a 404. */
 export async function fetchAPIResources(group: string, version: string): Promise<GroupVersionResources | undefined> {
   const response = await getDiscoveryDocument(`${ROOT_URL}/${group}/${version}`, isAPIResourceList, {
@@ -115,6 +113,9 @@ function toGroupVersionResources(
   }
   return { resources: [...resources.values()], subresourceVerbs };
 }
+
+// Kubernetes writes an empty list as `null`, and leaves out the aggregated fields marked `omitempty`,
+// so the parsers below read both as empty.
 
 function toAPIResourceListEntry(group: string, version: string, value: unknown): APIResourceListEntry | undefined {
   const name = field(value, 'name');
