@@ -358,11 +358,11 @@ importers:
         specifier: 1.8.3
         version: 1.8.3
       '@locker/near-membrane-dom':
-        specifier: 0.19.1
-        version: 0.19.1
+        specifier: 0.19.2
+        version: 0.19.2
       '@locker/near-membrane-shared':
-        specifier: 0.19.1
-        version: 0.19.1
+        specifier: 0.19.2
+        version: 0.19.2
       '@msagl/core':
         specifier: ^1.1.19
         version: 1.1.25
@@ -4720,17 +4720,17 @@ packages:
   '@loaderkit/resolve@1.0.4':
     resolution: {integrity: sha512-rJzYKVcV4dxJv+vW6jlvagF8zvGxHJ2+HTr1e2qOejfmGhAApgJHl8Aog4mMszxceTRiKTTbnpgmTO1bEZHV/A==}
 
-  '@locker/near-membrane-base@0.19.1':
-    resolution: {integrity: sha512-WY0rhAQKYpssbUUSmusNVcWSSNvUZLHG9mMVBe3A1wWHyi6pbXc2XxHcdK4FSevoJqYdivjqs84gVglNLvBqXg==}
+  '@locker/near-membrane-base@0.19.2':
+    resolution: {integrity: sha512-QNaNaHLHftXUHYzVweUxxvlK1KovttDglassHK1h7bncGenJcb1hvs2NyPZjSfOfHtCn/Xxmz/yWoTKl19hz8g==}
 
-  '@locker/near-membrane-dom@0.19.1':
-    resolution: {integrity: sha512-uayZNguZUd46XV6lCh2bHG31A0Pcgg6vKQYUPt0Jp1S3cx8cMaHBW54m/UQpe9SWY9oroSXn4YapFThTiPQetw==}
+  '@locker/near-membrane-dom@0.19.2':
+    resolution: {integrity: sha512-oq2VuCwXHRrUXr4a7Y8Txw5hpPusEHJnZJhtAGm9b0duQS+ioBMp21VOTwwvRbFhWodmdAUjR5audB9WgBXhQw==}
 
-  '@locker/near-membrane-shared-dom@0.19.1':
-    resolution: {integrity: sha512-Eq8YPuOU2MgDw9vPqqSdz1TY/797MDHEutWv1+Ll2ifGanj+BGv33RsKgjN4h3F+bQUgNLXn+oizLyGlLCzHOw==}
+  '@locker/near-membrane-shared-dom@0.19.2':
+    resolution: {integrity: sha512-D5JxcL0aCAXJjGz8wX/a5hYJ4zTESPegn8HlOfVVhwRelXOdX74sffxjQmfQnMUun5rhCT81IRpLksK0OUZ/1Q==}
 
-  '@locker/near-membrane-shared@0.19.1':
-    resolution: {integrity: sha512-OgA/CrCPVdsperfeauh1QlCRR0f5/sB3LlyfEDtwLLZw86ayUEmYQcnemA6dE4Lz+mow683d1Nb3XFTEzlrJMQ==}
+  '@locker/near-membrane-shared@0.19.2':
+    resolution: {integrity: sha512-qFkISnp/gR/KjT3rWzmVcj+faJmgx1rcLXWV48e7JuvGF21THpMla1mKe2r3xVq/Z8eAOZPvmTXRP68D8krjsg==}
 
   '@manypkg/find-root@3.1.0':
     resolution: {integrity: sha512-BcSqCyKhBVZ5YkSzOiheMCV41kqAFptW6xGqYSTjkVTl9XQpr+pqHhwgGCOHQtjDCv7Is6EFyA14Sm5GVbVABA==}
@@ -17877,21 +17877,21 @@ snapshots:
     dependencies:
       '@braidai/lang': 1.1.1
 
-  '@locker/near-membrane-base@0.19.1':
+  '@locker/near-membrane-base@0.19.2':
     dependencies:
-      '@locker/near-membrane-shared': 0.19.1
+      '@locker/near-membrane-shared': 0.19.2
 
-  '@locker/near-membrane-dom@0.19.1':
+  '@locker/near-membrane-dom@0.19.2':
     dependencies:
-      '@locker/near-membrane-base': 0.19.1
-      '@locker/near-membrane-shared': 0.19.1
-      '@locker/near-membrane-shared-dom': 0.19.1
+      '@locker/near-membrane-base': 0.19.2
+      '@locker/near-membrane-shared': 0.19.2
+      '@locker/near-membrane-shared-dom': 0.19.2
 
-  '@locker/near-membrane-shared-dom@0.19.1':
+  '@locker/near-membrane-shared-dom@0.19.2':
     dependencies:
-      '@locker/near-membrane-shared': 0.19.1
+      '@locker/near-membrane-shared': 0.19.2
 
-  '@locker/near-membrane-shared@0.19.1': {}
+  '@locker/near-membrane-shared@0.19.2': {}
 
   '@manypkg/find-root@3.1.0':
     dependencies:
