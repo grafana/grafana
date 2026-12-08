@@ -387,9 +387,20 @@ describe('CodeMirror compatibility with checked-in Dashboard OpenAPI schemas', (
     const resource = JSON.parse(JSON.stringify(dashboardFixture));
     resource.apiVersion = `dashboard.grafana.app/${version}`;
     resource.spec.layout.spec.rows[0].kind = 'RowsLayoutRow';
+    for (const item of resource.spec.layout.spec.rows[0].spec.conditionalRendering.spec.items) {
+      if (item.spec.operator === 'includes') {
+        item.spec.operator = 'matches';
+      }
+    }
     for (const variable of resource.spec.variables) {
       if (variable.spec.options === null) {
         variable.spec.options = [];
+      }
+      if (variable.spec.sort === 'alphabetical') {
+        variable.spec.sort = 'alphabeticalAsc';
+      }
+      if (variable.spec.refresh === 'load') {
+        variable.spec.refresh = 'onDashboardLoad';
       }
     }
     for (const transformation of resource.spec.elements['panel-1'].spec.data.spec.transformations) {
