@@ -156,4 +156,5 @@ export { dateTimeFormatTimeAgoShort } from '../datetime/formatter';
 export { getAllowedRestrictedGrafanaApis } from '../context/plugins/RestrictedGrafanaApis';
 
 export { getFieldColorPalette } from '../field/fieldColor';
+export { cacheFieldUniqueIds, getFieldUniqueId } from '../field/fieldState';
 export { getValueMappingResult, isNumeric } from '../utils/valueMappings';

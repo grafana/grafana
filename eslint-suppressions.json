@@ -268,7 +268,7 @@
       "count": 2
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 4
     }
   },
   "packages/grafana-data/src/utils/valueMappings.ts": {
@@ -1099,11 +1099,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "public/app/features/admin/ldap/LdapGroupMapping.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 4
     }
   },
   "public/app/features/admin/ldap/LdapSettingsPage.tsx": {

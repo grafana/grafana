@@ -31,6 +31,15 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
+// app-sdk generates date-time fields as time.Time, which Semantic cannot compare:
+// it panics on time.Time's unexported fields. Registered on Semantic itself
+// because the Kubernetes field manager compares whole objects with a copy of it.
+func init() {
+	if err := apiequality.Semantic.AddFunc(func(a, b time.Time) bool { return a.Equal(b) }); err != nil {
+		panic(err)
+	}
+}
+
 type objectForStorage struct {
 	// The value to save in unistore
 	raw json.RawMessage

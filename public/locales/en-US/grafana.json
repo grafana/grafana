@@ -8357,6 +8357,7 @@
     "save-button": {
       "save": "Save",
       "save-and-overwrite": "Save and overwrite",
+      "save-as-draft": "Save as draft",
       "saving": "Saving..."
     },
     "save-dashboard-as-form": {
@@ -8850,6 +8851,9 @@
       "description-mixed": "Use multiple data sources"
     },
     "list": {
+      "error-description": "Reload the page to try again.",
+      "error-title": "Couldn't load data sources",
+      "loading-message": "Loading data sources",
       "no-data-source-message": "No data sources found",
       "results-found_one": "{{count}} data source found",
       "results-found_other": "{{count}} data sources found"
@@ -11091,6 +11095,9 @@
         }
       },
       "log-base": "Log base"
+    },
+    "banner": {
+      "close-button": "Close banner"
     },
     "builder": {
       "annotation-options": {
@@ -13742,6 +13749,9 @@
     "reporting": {
       "subtitle": "Create and manage PDF reports distributed via e-mail",
       "title": "Reporting"
+    },
+    "resources": {
+      "title": "Resources"
     },
     "saved-queries": {
       "subtitle": "Reusable queries across Grafana",

@@ -87,7 +87,8 @@ export const getStyles = (
         boxShadow: elevated ? theme.shadows.z3 : undefined,
       },
       compact && {
-        padding: theme.spacing(0.5, 1.5),
+        // 8px on the right, so that the outermost text or action button lines up as the dismiss X icon does.
+        padding: theme.spacing(0.5, 1, 0.5, 1.5),
       },
       hasDismissIcon && {
         paddingRight: theme.spacing(1),

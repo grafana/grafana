@@ -59,7 +59,7 @@ func LibraryPanelsMigration(migrator migrator.FoldersDashboardsMigrator) migrati
 
 	return migrations.MigrationDefinition{
 		ID:          "librarypanels",
-		MigrationID: "librarypanels migration",
+		MigrationID: migrations.LibraryPanelsMigrationLogID,
 		Resources: []migrations.ResourceInfo{
 			{
 				GroupResource: libraryPanelGR,
