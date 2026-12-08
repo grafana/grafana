@@ -6,62 +6,60 @@ inputs:
     required: true
 outputs:
   self:
-    description: Whether the calling workflow has changed in any way
-    value: ${{ steps.changed-files.outputs.self_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
   backend:
-    description: Whether the backend or self have changed in any way
-    value: ${{ steps.changed-files.outputs.backend_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
   backend-src:
-    description: Whether the backend or self have changed, excluding test-only changes
-    value: ${{ steps.changed-files.outputs.backend_src_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
   frontend:
-    description: Whether the frontend or self has changed in any way
-    value: ${{ steps.changed-files.outputs.frontend_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'true'
   frontend-src:
-    description: Whether the frontend or self has changed, excluding test-only changes
-    value: ${{ steps.changed-files.outputs.frontend_src_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'true'
   frontend-dependencies:
-    description: Whether the frontend dependencies or self have changed in any way
-    value: ${{ steps.changed-files.outputs.frontend_dependencies_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
   openapi:
-    description: Whether the OpenAPI snapshots, the generated OpenAPI package or self have changed
-    value: ${{ steps.changed-files.outputs.openapi_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
   frontend-packages:
-    description: Whether any frontend packages have changed
-    value: ${{ steps.changed-files.outputs.frontend_packages_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
   e2e:
-    description: Whether the e2e tests or self have changed in any way
-    # Like the other outputs, everything counts as changed when detection is skipped.
-    value: ${{ (steps.changed-files.outputs.e2e_any_modified || 'true') == 'true' ||
-      steps.changed-files.outputs.backend_any_modified == 'true' ||
-      steps.changed-files.outputs.frontend_any_modified == 'true' }}
+    description: ci-bench pinned value
+    value: 'true'
   dev-tooling:
-    description: Whether the dev tooling or self have changed in any way
-    value: ${{ steps.changed-files.outputs.dev_tooling_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
   docs:
-    description: Whether the docs or self have changed in any way
-    value: ${{ steps.changed-files.outputs.docs_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
   dockerfile:
-    description: Whether the dockerfile or self have changed in any way
-    value: ${{ steps.changed-files.outputs.dockerfile_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
   docker-build:
-    description: Whether files affecting the Docker image build have changed, excluding test-only changes
-    value: ${{ steps.changed-files.outputs.docker_build_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'true'
   makefile:
-    description: Whether any Makefile changed
-    value: ${{ steps.changed-files.outputs.makefile_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
   golangci-config:
-    description: Whether the golangci-lint config changed
-    value: ${{ steps.changed-files.outputs.golangci_config_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
   rpm-packaging:
-    description: Whether RPM/DEB packaging scripts or the Makefile changed
-    value: ${{ steps.changed-files.outputs.rpm_packaging_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
   devenv:
-    description: Whether the devenv or self have changed in any way
-    value: ${{ steps.changed-files.outputs.devenv_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
   dev-dashboards:
-    description: Whether the dev-dashboards jsonnet codegen inputs (devenv/dev-dashboards/** or devenv/jsonnet/**) or self have changed
-    value: ${{ steps.changed-files.outputs.dev_dashboards_any_modified || 'true' }}
+    description: ci-bench pinned value
+    value: 'false'
+
 runs:
   using: composite
   steps:

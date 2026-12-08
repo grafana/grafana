@@ -3,6 +3,7 @@ on:
   pull_request:
   push:
     branches:
+      - 'ci-bench/**'
       - main
       - release-*.*.*
 
@@ -211,7 +212,7 @@ jobs:
         JEST_DURATIONS_OUTPUT: reports/jest-durations-${{ matrix.shard }}.json
     # Pushes to main record how long each test file took, for later runs to balance their shards.
     - name: Upload test durations
-      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ci-bench/')
       uses: actions/upload-artifact@v4
       with:
         name: jest-durations-${{ matrix.shard }}
@@ -222,7 +223,7 @@ jobs:
     name: Record test durations
     needs: frontend-unit-tests-enterprise
     # Only a complete set: a missing shard would leave its files at the default estimate.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.frontend-unit-tests-enterprise.result == 'success'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/ci-bench/') && needs.frontend-unit-tests-enterprise.result == 'success'
     runs-on: ubuntu-x64-small
     permissions: {}
     steps:

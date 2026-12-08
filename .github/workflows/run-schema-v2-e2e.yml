@@ -3,6 +3,7 @@ name: Run dashboard schema v2 e2e
 on:
   push:
     branches:
+      - 'ci-bench/**'
       - main
   pull_request:
     branches:

@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches:
+      - 'ci-bench/**'
       - main
       - release-*.*.*
 

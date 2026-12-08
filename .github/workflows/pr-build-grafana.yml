@@ -10,6 +10,9 @@ on:
       - reopened
       - ready_for_review
   workflow_dispatch: {}
+  push:
+    branches:
+      - 'ci-bench/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -202,7 +205,7 @@ jobs:
 
   push-docker-image:
     needs: build-docker-variants
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+    if: false # ci-bench: never publish benchmark images
     name: Push PR Docker image
     outputs:
       IMAGE: ${{ steps.push-image.outputs.IMAGE }}
