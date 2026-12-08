@@ -1,7 +1,6 @@
 package router
 
 import (
-	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -14,13 +13,7 @@ import (
 	"strings"
 	"time"
 
-	authnlib "github.com/grafana/authlib/authn"
-	"k8s.io/client-go/rest"
-	"k8s.io/client-go/transport"
-
 	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/grafana/grafana/pkg/clientauth"
-	"github.com/grafana/grafana/pkg/setting"
 )
 
 // Defaults for background discovery polling.
@@ -37,7 +30,37 @@ const (
 	DefaultDiscoveryTimeout = 10 * time.Second
 )
 
-// aggregateTarget polls one configured upstream apiserver's discovery.
+// AggregateSourceOptions configure an aggregate source: an API server whose
+// discovery the router polls, and whose groups it proxies to.
+type AggregateSourceOptions struct {
+	// Name names the source aggregate:<Name>, in metrics and on the status page.
+	Name string
+	// URL is the API server's absolute base URL.
+	URL string
+	// Client sends the discovery polls, with their credentials and timeout
+	// (DefaultDiscoveryTimeout).
+	Client *http.Client
+	// ProxyTransport carries the proxied requests, with the caller's own
+	// credentials unless it signs them. NewAggregateTransport builds its base.
+	ProxyTransport http.RoundTripper
+	// GroupPatterns narrow the groups served, as globs. None serves every group.
+	GroupPatterns []string
+	// PollInterval is the interval between polls while healthy. Zero is
+	// DefaultPollInterval.
+	PollInterval time.Duration
+}
+
+// NewAggregateSource returns a source that polls opts.URL's discovery and
+// serves the groups it finds by proxying to it.
+func NewAggregateSource(opts AggregateSourceOptions) (*PolledSource, error) {
+	t, err := newAggregateTarget(opts)
+	if err != nil {
+		return nil, err
+	}
+	return &t.PolledSource, nil
+}
+
+// aggregateTarget polls one upstream apiserver's discovery.
 type aggregateTarget struct {
 	PolledSource
 
@@ -57,7 +80,7 @@ type aggregateTarget struct {
 	lastSkipped  int
 }
 
-func newAggregateTarget(cfg aggregateTargetConfig, client *http.Client, proxyTransport http.RoundTripper) (*aggregateTarget, error) {
+func newAggregateTarget(cfg AggregateSourceOptions) (*aggregateTarget, error) {
 	base, err := url.Parse(cfg.URL)
 	if err != nil {
 		return nil, fmt.Errorf("router: parsing %s url %q: %w", cfg.Name, cfg.URL, err)
@@ -77,8 +100,8 @@ func newAggregateTarget(cfg aggregateTargetConfig, client *http.Client, proxyTra
 	t := &aggregateTarget{
 		name:           cfg.Name,
 		base:           base,
-		client:         client,
-		proxyTransport: proxyTransport,
+		client:         cfg.Client,
+		proxyTransport: cfg.ProxyTransport,
 		patterns:       CompileGroupPatterns(cfg.GroupPatterns),
 	}
 	t.PolledSource = PolledSource{
@@ -110,7 +133,7 @@ func (t *aggregateTarget) Fetch(ctx context.Context) ([]Backend, int, error) {
 	backends := make([]Backend, 0, len(groups))
 	skipped := 0
 	for _, discovered := range groups {
-		if !matchesAnyPattern(discovered.Group.Name, t.patterns) {
+		if !MatchesAnyPattern(discovered.Group.Name, t.patterns) {
 			continue
 		}
 		key, err := aggregateBackendKey(t.name, discovered)
@@ -129,112 +152,17 @@ func (t *aggregateTarget) Fetch(ctx context.Context) ([]Backend, int, error) {
 	return slices.Clone(backends), skipped, nil
 }
 
-// AggregateTargets are the [router.aggregate.<name>] targets: API servers
-// whose groups the router serves by polling their discovery.
-type AggregateTargets struct {
-	configs []aggregateTargetConfig
-}
-
-// ParseAggregateTargets reads the [router.aggregate.<name>] sections.
-func ParseAggregateTargets(cfg *setting.Cfg) (AggregateTargets, error) {
-	configs, err := parseAggregateTargets(cfg)
-	return AggregateTargets{configs: configs}, err
-}
-
-// Len is the number of targets configured.
-func (a AggregateTargets) Len() int { return len(a.configs) }
-
-// NeedsTokenExchange reports whether any target signs its discovery polls
-// with an exchanged CAP token, so Sources needs a token exchanger.
-func (a AggregateTargets) NeedsTokenExchange() bool {
-	for _, c := range a.configs {
-		if !c.anonymousDiscovery() {
-			return true
-		}
-	}
-	return false
-}
-
-// Sources builds a polled source per target, in config order: the first one
-// wins a group that several serve. tokenExchanger signs the discovery polls
-// of every target that does not use anonymous discovery.
-func (a AggregateTargets) Sources(tokenExchanger authnlib.TokenExchanger) ([]*PolledSource, error) {
-	targets, err := buildAggregateTargets(a.configs, tokenExchanger)
-	if err != nil {
-		return nil, err
-	}
-	sources := make([]*PolledSource, 0, len(targets))
-	for _, t := range targets {
-		sources = append(sources, &t.PolledSource)
-	}
-	return sources, nil
-}
-
-// buildAggregateTargets builds the polled targets for configs. tokenExchanger
-// signs the discovery polls of every target that does not use anonymous
-// discovery.
-func buildAggregateTargets(configs []aggregateTargetConfig, tokenExchanger authnlib.TokenExchanger) ([]*aggregateTarget, error) {
-	var aggregateTargets []*aggregateTarget
-	for _, targetCfg := range configs {
-		if targetCfg.Audience == "" && !targetCfg.anonymousDiscovery() {
-			return nil, fmt.Errorf("%s%s: audience is required when url is set", aggregateSectionPrefix, targetCfg.Name)
-		}
-		tlsCfg, err := BuildTLSConfig(targetCfg.CAFile, targetCfg.InsecureSkipVerify)
-		if err != nil {
-			return nil, fmt.Errorf("%s%s: %w", aggregateSectionPrefix, targetCfg.Name, err)
-		}
-		// proxyTransport forwards the caller's own credentials unchanged, unless
-		// wrapProxy signs them. The CAP token is only for the router's own
-		// discovery poll (restCfg below).
-		var proxyTransport http.RoundTripper = newAggregateBaseTransport(tlsCfg)
-		if targetCfg.wrapProxy != nil {
-			proxyTransport = targetCfg.wrapProxy(proxyTransport)
-		}
-		restCfg := &rest.Config{
-			Host: targetCfg.URL,
-			// A per-target clone, so this discovery client owns its pool;
-			// WrapTransport still applies the CAP token exchange on top of it.
-			// TLS is set on the transport because client-go rejects a custom
-			// Transport combined with TLSClientConfig.
-			Transport: newAggregateBaseTransport(tlsCfg),
-			Timeout:   DefaultDiscoveryTimeout,
-		}
-		if !targetCfg.anonymousDiscovery() {
-			restCfg.WrapTransport = aggregateTokenWrapper(targetCfg, tokenExchanger)
-		}
-		httpClient, err := rest.HTTPClientFor(restCfg)
-		if err != nil {
-			return nil, fmt.Errorf("%s%s: building http client: %w", aggregateSectionPrefix, targetCfg.Name, err)
-		}
-		target, err := newAggregateTarget(targetCfg, httpClient, proxyTransport)
-		if err != nil {
-			return nil, fmt.Errorf("%s%s: %w", aggregateSectionPrefix, targetCfg.Name, err)
-		}
-		aggregateTargets = append(aggregateTargets, target)
-	}
-	return aggregateTargets, nil
-}
-
 // aggregateMaxIdleConnsPerHost raises net/http's stingy default of 2 for the
-// aggregate targets' transports. Each transport talks to exactly one upstream,
+// aggregate sources' transports. Each transport talks to exactly one upstream,
 // which fronts every group discovered there, so 2 idle connections per host is
 // far too few to keep keepalive useful under concurrent proxied traffic.
 const aggregateMaxIdleConnsPerHost = 100
 
-// aggregateTokenWrapper picks the header for the exchanged CAP token on a
-// target's discovery polls.
-func aggregateTokenWrapper(targetCfg aggregateTargetConfig, tokenExchanger authnlib.TokenExchanger) transport.WrapperFunc {
-	namespace := cmp.Or(targetCfg.TokenNamespace, clientauth.WildcardNamespace)
-	if targetCfg.bearerDiscovery() {
-		return clientauth.NewStaticTokenExchangeAuthorizationTransportWrapper(tokenExchanger, targetCfg.Audience, namespace)
-	}
-	return clientauth.NewStaticTokenExchangeTransportWrapper(tokenExchanger, targetCfg.Audience, namespace)
-}
-
-// newAggregateBaseTransport returns a fresh base transport for one aggregate
-// target. Called once per target so no two targets share a connection pool,
-// and none of them shares the process-global http.DefaultTransport.
-func newAggregateBaseTransport(tlsCfg *tls.Config) *http.Transport {
+// NewAggregateTransport returns a fresh base transport for one aggregate
+// source's polls or proxied requests. Build one per source, so no two sources
+// share a connection pool, and none of them shares the process-global
+// http.DefaultTransport.
+func NewAggregateTransport(tlsCfg *tls.Config) *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.MaxIdleConnsPerHost = aggregateMaxIdleConnsPerHost
 	t.TLSClientConfig = tlsCfg
@@ -242,17 +170,16 @@ func newAggregateBaseTransport(tlsCfg *tls.Config) *http.Transport {
 	return t
 }
 
-// BuildTLSConfig builds the TLS config for one aggregate target,
-// plugin manifests source or the plugin gRPC connections from its
-// ca_file/insecure settings. insecure wins over caFile if both are set.
+// BuildTLSConfig builds the TLS config for one aggregate source, plugin
+// manifests source or the plugin gRPC connections from its ca_file/insecure
+// settings. insecure wins over caFile if both are set.
 func BuildTLSConfig(caFile string, insecure bool) (*tls.Config, error) {
 	// nosemgrep: problem-based-packs.insecure-transport.go-stdlib.bypass-tls-verification.bypass-tls-verification
 	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
 	switch {
 	case insecure:
-		// Operator-gated via router.aggregate.<name> insecure (or
-		// plugins_insecure, core_insecure or router.backend_grpc
-		// tls_insecure): only enable for a target reached over a link that's
+		// Operator-gated (an aggregate target's insecure, plugins_insecure,
+		// core_insecure or router.backend_grpc tls_insecure): only enable for a target reached over a link that's
 		// actually trusted, since this disables both CA and hostname
 		// verification (MITM exposure).
 		tlsCfg.InsecureSkipVerify = true // #nosec G402 -- operator-gated, trusted-link only

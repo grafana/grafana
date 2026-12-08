@@ -359,7 +359,7 @@ func ServeThroughBreaker(cb *GroupBreaker, group string, h http.Handler, w http.
 	}
 	done, err := cb.Allow()
 	if err != nil {
-		setFailure(req, failureBreakerOpen)
+		SetFailure(req, failureBreakerOpen)
 		http.Error(w, "backend unavailable", http.StatusServiceUnavailable)
 		return
 	}
@@ -376,7 +376,7 @@ func ServeThroughBreaker(cb *GroupBreaker, group string, h http.Handler, w http.
 		rec.reportBreaker(breakerOutcome(req, rec.status, call))
 		if call.proxyErr != nil {
 			if reason := failureReason(req, call.proxyErr); reason != "" {
-				setFailure(req, reason)
+				SetFailure(req, reason)
 			}
 		}
 	}()

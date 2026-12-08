@@ -61,11 +61,13 @@ func TestGrafanaRouter_AggregatedGroupIsServedAndFiltered(t *testing.T) {
 		_ = upstream.Client()
 		defer upstream.Close()
 
-		target, err := newAggregateTarget(aggregateTargetConfig{
-			Name:          "baas_apiserver",
-			URL:           upstream.URL,
-			GroupPatterns: []string{"*.grafana.app"},
-		}, upstream.Client(), upstream.Client().Transport)
+		target, err := newAggregateTarget(AggregateSourceOptions{
+			Name:           "baas_apiserver",
+			URL:            upstream.URL,
+			GroupPatterns:  []string{"*.grafana.app"},
+			Client:         upstream.Client(),
+			ProxyTransport: upstream.Client().Transport,
+		})
 		require.NoError(t, err)
 		target.cooldown = newCooldown(10*time.Millisecond, 10*time.Millisecond, 100*time.Millisecond)
 

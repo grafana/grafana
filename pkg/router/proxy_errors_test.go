@@ -109,5 +109,5 @@ func TestResponseHeaderTimeout(t *testing.T) {
 }
 
 func TestProxyTransportsHaveAResponseHeaderTimeout(t *testing.T) {
-	require.Equal(t, BackendResponseHeaderTimeout, newAggregateBaseTransport(nil).ResponseHeaderTimeout)
+	require.Equal(t, BackendResponseHeaderTimeout, NewAggregateTransport(nil).ResponseHeaderTimeout)
 }

@@ -196,7 +196,7 @@ func (t *pluginManifestsTarget) Fetch(ctx context.Context) ([]Backend, int, erro
 			continue
 		}
 		if id := entry.Definition.JSONData.ID; len(t.settingsPlugins) > 0 && entry.Definition.JSONData.Type == plugins.TypeApp &&
-			matchesAnyPattern(id, t.settingsPlugins) && matchesAnyPattern(id, t.patterns) {
+			MatchesAnyPattern(id, t.settingsPlugins) && MatchesAnyPattern(id, t.patterns) {
 			backend, err := t.newSettingsBackend(ctx, entry)
 			if err != nil {
 				logging.FromContext(ctx).Warn("router: skipping app plugin settings", "pluginId", entry.Definition.JSONData.ID, "err", err)
@@ -206,7 +206,7 @@ func (t *pluginManifestsTarget) Fetch(ctx context.Context) ([]Backend, int, erro
 			}
 		}
 		for _, manifest := range entry.Definition.Manifests {
-			if manifest == nil || !matchesAnyPattern(manifest.Group, t.patterns) {
+			if manifest == nil || !MatchesAnyPattern(manifest.Group, t.patterns) {
 				continue
 			}
 

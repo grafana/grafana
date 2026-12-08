@@ -87,7 +87,7 @@ func TestRemovedGroupsLoseTheirSeries(t *testing.T) {
 func TestDiscoveryReadReportsBackendFailures(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		setPluginID(req, "test-app")
-		setFailure(req, failureTransport)
+		SetFailure(req, failureTransport)
 		w.WriteHeader(http.StatusBadGateway)
 	})
 	req, outcome := withRequestOutcome(httptest.NewRequest(http.MethodGet, "/apis", nil))
@@ -109,7 +109,7 @@ func TestBackendDiscoveryFailuresReachTheRouter(t *testing.T) {
 		key:     "1",
 		breaker: newGroupBreaker("test.grafana.app"),
 		handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			setFailure(req, failureTimeout)
+			SetFailure(req, failureTimeout)
 			w.WriteHeader(http.StatusGatewayTimeout)
 		}),
 	}

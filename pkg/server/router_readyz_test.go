@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -14,7 +13,6 @@ import (
 	"github.com/grafana/dskit/services"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
-	"gopkg.in/ini.v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/grafana/grafana/pkg/router"
@@ -55,20 +53,17 @@ func TestRouterReadyzWaitsForEverySourcesFirstPoll(t *testing.T) {
 
 	cfg := setting.NewCfg()
 	cfg.Target = []string{"router"}
-	var err error
-	cfg.Raw, err = ini.Load([]byte(fmt.Sprintf(`
-[router.aggregate.slow]
-url = %s
-discovery_auth = none
-[router.aggregate.down]
-url = %s
-discovery_auth = none
-`, slow.URL, down.URL)))
-	require.NoError(t, err)
-	targets, err := router.ParseAggregateTargets(cfg)
-	require.NoError(t, err)
-	sources, err := targets.Sources(nil)
-	require.NoError(t, err)
+	sources := make([]*router.PolledSource, 0, 2)
+	for _, target := range []struct{ name, url string }{{"slow", slow.URL}, {"down", down.URL}} {
+		source, err := router.NewAggregateSource(router.AggregateSourceOptions{
+			Name:           target.name,
+			URL:            target.url,
+			Client:         &http.Client{Transport: router.NewAggregateTransport(nil), Timeout: router.DefaultDiscoveryTimeout},
+			ProxyTransport: router.NewAggregateTransport(nil),
+		})
+		require.NoError(t, err)
+		sources = append(sources, source)
+	}
 	loader := router.NewSourcesLoader(router.SourcesLoaderOptions{Sources: sources})
 	svc, err := router.ProvideService(cfg, featuremgmt.WithFeatures(), loader, prometheus.NewRegistry(), router.NewGrafanaRouter(nil, nil))
 	require.NoError(t, err)

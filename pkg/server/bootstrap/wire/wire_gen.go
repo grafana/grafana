@@ -923,7 +923,8 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 		return nil, err
 	}
 	pluginLoaderDependencies := router.ProvidePluginLoaderDependencies(middlewareHandler, plugincontextProvider, pluginstoreService, pluginsourcesService, service12, acimplService, accessControl, v5, accessClient, decryptService, tracingService, featureToggles, cfg, dualwriteService, v4, registerer, builderMetrics, eventualRestConfigProvider, pluginauthConfig)
-	routesLoader, err := router.ProvideRoutesLoader(cfg, pluginLoaderDependencies, v11)
+	remoteRoutes := router.ProvideNoRemoteRoutes()
+	routesLoader, err := router.ProvideRoutesLoader(cfg, pluginLoaderDependencies, v11, remoteRoutes)
 	if err != nil {
 		return nil, err
 	}
@@ -1740,7 +1741,8 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 		return nil, err
 	}
 	pluginLoaderDependencies := router.ProvidePluginLoaderDependencies(middlewareHandler, plugincontextProvider, pluginstoreService, pluginsourcesService, service12, acimplService, accessControl, v5, accessClient, decryptService, tracingService, featureToggles, cfg, dualwriteService, v4, registerer, builderMetrics, eventualRestConfigProvider, pluginauthConfig)
-	routesLoader, err := router.ProvideRoutesLoader(cfg, pluginLoaderDependencies, v11)
+	remoteRoutes := router.ProvideNoRemoteRoutes()
+	routesLoader, err := router.ProvideRoutesLoader(cfg, pluginLoaderDependencies, v11, remoteRoutes)
 	if err != nil {
 		return nil, err
 	}

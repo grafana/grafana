@@ -31,7 +31,7 @@ import (
 // standalone router tries the cloud loader first, and calls
 // ProvideStandaloneRoutesLoader only when it configures none, and Grafana
 // itself never polls them.
-func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps []appsdk.AppInstaller) (RoutesLoader, error) {
+func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps []appsdk.AppInstaller, remote RemoteRoutes) (RoutesLoader, error) {
 	loader, err := provideBaseRoutesLoader(cfg, deps)
 	if err != nil {
 		return nil, err
@@ -46,15 +46,14 @@ func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps [
 		}
 		loader = newCoreAppsLoader(loader, deps.PluginDependencies, coreApps)
 	}
-	// In grafana cloud, each stack *may* aggregate a multi-tenant upstream service
-	if MiddlewareEnabled(cfg, deps.Features) {
-		remote, err := newRemoteServicesLoader(context.Background(), cfg, loader)
+	if remote != nil && MiddlewareEnabled(cfg, deps.Features) {
+		overlay, err := remote(context.Background(), cfg, loader)
 		if err != nil {
-			// A bad remote services config must not stop Grafana from starting;
+			// A bad remote routes config must not stop Grafana from starting;
 			// the base groups keep serving without the remote ones.
-			logging.DefaultLogger.Warn("router: remote services not mounted", "err", err)
+			logging.DefaultLogger.Warn("router: remote routes not mounted", "err", err)
 		} else {
-			loader = remote
+			loader = overlay
 		}
 	}
 	// Outermost, so ProvideService finds the runtime groups on the loader it
@@ -67,6 +66,16 @@ func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps [
 	}
 	return WithCustomAPIs(context.Background(), cfg, customDeps, deps.ACService, loader)
 }
+
+// RemoteRoutes mounts groups that services outside this Grafana server serve
+// over base, usually with NewOverlayLoader. Grafana Cloud's single-tenant
+// stacks mount the multi-tenant APIs with it (grafana-enterprise
+// pkg/router/cloud). ProvideRoutesLoader calls it only in middleware mode. It
+// returns base when it has nothing to mount.
+type RemoteRoutes func(ctx context.Context, cfg *setting.Cfg, base RoutesLoader) (RoutesLoader, error)
+
+// ProvideNoRemoteRoutes is the RemoteRoutes of builds without any: OSS.
+func ProvideNoRemoteRoutes() RemoteRoutes { return nil }
 
 // ProvideStandaloneRoutesLoader is ProvideRoutesLoader for the standalone
 // router, which has no installers of its own to run. Taking none keeps Wire

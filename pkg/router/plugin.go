@@ -695,7 +695,7 @@ type authOutcomeExchanger struct{ authn.TokenExchanger }
 func (e *authOutcomeExchanger) Exchange(ctx context.Context, r authn.TokenExchangeRequest) (*authn.TokenExchangeResponse, error) {
 	res, err := e.TokenExchanger.Exchange(ctx, r)
 	if err != nil && ctx.Err() == nil {
-		setContextFailure(ctx, failureAuth)
+		setContextFailure(ctx, FailureAuth)
 	}
 	return res, err
 }

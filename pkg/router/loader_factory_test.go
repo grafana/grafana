@@ -25,7 +25,7 @@ func TestProvideRoutesLoader_NeverLoadsCloudSources(t *testing.T) {
 				cfg := setting.NewCfg()
 				cfg.Raw.Section("cloud_router").Key(key).SetValue(value)
 				deps := PluginLoaderDependencies{PluginDependencies: PluginDependencies{Features: features}}
-				loader, err := ProvideRoutesLoader(cfg, deps, nil)
+				loader, err := ProvideRoutesLoader(cfg, deps, nil, nil)
 				require.NoError(t, err)
 				require.IsType(t, noRoutesLoader{}, loader)
 			})

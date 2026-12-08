@@ -150,7 +150,7 @@ func decodeDiscoveryResponse(contentType string, data []byte, baseURL string) ([
 
 // apiGroupDiscoveryListToGroups converts the aggregated discovery document into
 // the classic APIGroup shape the rest of this package already expects
-// (matchesAnyPattern, newDiscoveredAggregateBackend). Versions keep the priority order
+// (MatchesAnyPattern, newDiscoveredAggregateBackend). Versions keep the priority order
 // the upstream server returned them in; the first entry becomes
 // PreferredVersion, matching that ordering convention.
 func apiGroupDiscoveryListToGroups(list apidiscoveryv2.APIGroupDiscoveryList) []metav1.APIGroup {

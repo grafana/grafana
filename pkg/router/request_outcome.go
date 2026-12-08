@@ -29,10 +29,12 @@ const (
 	failureTransport        = "transport"
 	failureRedirectRejected = "redirect_rejected"
 	failureOriginMismatch   = "stack_origin_mismatch"
-	failureAuth             = "auth"
-	// failureLoop is a request refused because it would cycle between an ST
-	// pod's remote services and the MT router (remote_services_cycle.go).
-	failureLoop = "loop"
+	// FailureAuth is a request the router failed to sign for its backend.
+	FailureAuth = "auth"
+	// FailureLoop is a request refused because it would cycle between an ST
+	// pod's remote services and the MT router (grafana-enterprise
+	// pkg/router/cloud).
+	FailureLoop = "loop"
 )
 
 type requestOutcomeKey struct{}
@@ -68,7 +70,7 @@ func setRoute(req *http.Request, route string) {
 	}
 }
 
-func setFailure(req *http.Request, reason string) {
+func SetFailure(req *http.Request, reason string) {
 	setContextFailure(req.Context(), reason)
 }
 

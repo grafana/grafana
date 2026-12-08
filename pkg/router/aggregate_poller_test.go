@@ -27,11 +27,13 @@ func TestAggregateTarget_DiscoversAndFiltersGroups(t *testing.T) {
 		_ = srv.Client()
 		defer srv.Close()
 
-		target, err := newAggregateTarget(aggregateTargetConfig{
-			Name:          "baas_apiserver",
-			URL:           srv.URL,
-			GroupPatterns: []string{"*.grafana.app"},
-		}, srv.Client(), srv.Client().Transport)
+		target, err := newAggregateTarget(AggregateSourceOptions{
+			Name:           "baas_apiserver",
+			URL:            srv.URL,
+			GroupPatterns:  []string{"*.grafana.app"},
+			Client:         srv.Client(),
+			ProxyTransport: srv.Client().Transport,
+		})
 		require.NoError(t, err)
 
 		ctx, cancel := context.WithCancel(t.Context())
@@ -77,7 +79,7 @@ func TestAggregateTarget_DropsTheDiscoveryGroupOfAnotherRouter(t *testing.T) {
 		require.Equal(t, []string{"dashboard.grafana.app"}, names, "accept=%s", accept)
 	}
 
-	target, err := newAggregateTarget(aggregateTargetConfig{Name: "router", URL: srv.URL}, srv.Client(), srv.Client().Transport)
+	target, err := newAggregateTarget(AggregateSourceOptions{Name: "router", URL: srv.URL, Client: srv.Client(), ProxyTransport: srv.Client().Transport})
 	require.NoError(t, err)
 	target.poll(t.Context(), make(chan struct{}, 1))
 	require.Len(t, target.Backends(), 1)
@@ -105,10 +107,12 @@ func TestAggregateTarget_CooldownLimitsRequestsWhileDown(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	target, err := newAggregateTarget(aggregateTargetConfig{
-		Name: "baas_apiserver",
-		URL:  srv.URL,
-	}, srv.Client(), srv.Client().Transport)
+	target, err := newAggregateTarget(AggregateSourceOptions{
+		Name:           "baas_apiserver",
+		URL:            srv.URL,
+		Client:         srv.Client(),
+		ProxyTransport: srv.Client().Transport,
+	})
 	require.NoError(t, err)
 	target.cooldown = newCooldown(10*time.Millisecond, 200*time.Millisecond, time.Second)
 
@@ -158,10 +162,12 @@ func TestAggregateTarget_BackoffLadderDrivesRetries(t *testing.T) {
 		_ = srv.Client()
 		defer srv.Close()
 
-		target, err := newAggregateTarget(aggregateTargetConfig{
-			Name: "baas_apiserver",
-			URL:  srv.URL,
-		}, srv.Client(), srv.Client().Transport)
+		target, err := newAggregateTarget(AggregateSourceOptions{
+			Name:           "baas_apiserver",
+			URL:            srv.URL,
+			Client:         srv.Client(),
+			ProxyTransport: srv.Client().Transport,
+		})
 		require.NoError(t, err)
 		target.cooldown = newCooldown(time.Second, 10*time.Millisecond, 40*time.Millisecond)
 
@@ -196,11 +202,13 @@ func TestAggregateTarget_SignalsDirtyOnlyOnKeySetChange(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	target, err := newAggregateTarget(aggregateTargetConfig{
-		Name:          "baas_apiserver",
-		URL:           srv.URL,
-		GroupPatterns: []string{"*.grafana.app"},
-	}, srv.Client(), srv.Client().Transport)
+	target, err := newAggregateTarget(AggregateSourceOptions{
+		Name:           "baas_apiserver",
+		URL:            srv.URL,
+		GroupPatterns:  []string{"*.grafana.app"},
+		Client:         srv.Client(),
+		ProxyTransport: srv.Client().Transport,
+	})
 	require.NoError(t, err)
 
 	ctx := t.Context()
@@ -258,10 +266,12 @@ func TestAggregateTarget_PollUsesDedicatedProxyTransportNotDiscoveryClient(t *te
 	proxyTransport := &taggedTransport{RoundTripper: http.DefaultTransport}
 	discoveryClient := &http.Client{Transport: discoveryTransport}
 
-	target, err := newAggregateTarget(aggregateTargetConfig{
-		Name: "baas_apiserver",
-		URL:  srv.URL,
-	}, discoveryClient, proxyTransport)
+	target, err := newAggregateTarget(AggregateSourceOptions{
+		Name:           "baas_apiserver",
+		URL:            srv.URL,
+		Client:         discoveryClient,
+		ProxyTransport: proxyTransport,
+	})
 	require.NoError(t, err)
 
 	target.poll(t.Context(), make(chan struct{}, 1))
@@ -283,20 +293,24 @@ func TestAggregateTarget_PollUsesDedicatedProxyTransportNotDiscoveryClient(t *te
 func TestNewAggregateTarget_RejectsNonAbsoluteURL(t *testing.T) {
 	for _, badURL := range []string{"", "/just/a/path", "baas.example.invalid", "//host/path"} {
 		t.Run(badURL, func(t *testing.T) {
-			_, err := newAggregateTarget(aggregateTargetConfig{
-				Name: "baas_apiserver",
-				URL:  badURL,
-			}, http.DefaultClient, http.DefaultTransport)
+			_, err := newAggregateTarget(AggregateSourceOptions{
+				Name:           "baas_apiserver",
+				URL:            badURL,
+				Client:         http.DefaultClient,
+				ProxyTransport: http.DefaultTransport,
+			})
 			require.ErrorContains(t, err, "must be absolute")
 		})
 	}
 }
 
 func TestNewAggregateTarget_NormalizesTrailingSlash(t *testing.T) {
-	target, err := newAggregateTarget(aggregateTargetConfig{
-		Name: "baas_apiserver",
-		URL:  "https://baas.example.invalid/",
-	}, http.DefaultClient, http.DefaultTransport)
+	target, err := newAggregateTarget(AggregateSourceOptions{
+		Name:           "baas_apiserver",
+		URL:            "https://baas.example.invalid/",
+		Client:         http.DefaultClient,
+		ProxyTransport: http.DefaultTransport,
+	})
 	require.NoError(t, err)
 	require.Equal(t, "https://baas.example.invalid", target.base.String())
 }
@@ -308,7 +322,7 @@ func TestFirstEmptyPollWakesTheRouter(t *testing.T) {
 		_, _ = w.Write([]byte(`{"kind":"APIGroupList","apiVersion":"v1","groups":[]}`))
 	}))
 	defer emptyDiscovery.Close()
-	aggregate, err := newAggregateTarget(aggregateTargetConfig{Name: "empty", URL: emptyDiscovery.URL}, emptyDiscovery.Client(), emptyDiscovery.Client().Transport)
+	aggregate, err := newAggregateTarget(AggregateSourceOptions{Name: "empty", URL: emptyDiscovery.URL, Client: emptyDiscovery.Client(), ProxyTransport: emptyDiscovery.Client().Transport})
 	require.NoError(t, err)
 
 	emptyManifests := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -348,7 +362,7 @@ func TestAggregateTargetReusesBackendsForUnchangedDiscovery(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(list)
 	}))
 	defer srv.Close()
-	target, err := newAggregateTarget(aggregateTargetConfig{Name: "t", URL: srv.URL, GroupPatterns: []string{"*.grafana.app"}}, srv.Client(), srv.Client().Transport)
+	target, err := newAggregateTarget(AggregateSourceOptions{Name: "t", URL: srv.URL, GroupPatterns: []string{"*.grafana.app"}, Client: srv.Client(), ProxyTransport: srv.Client().Transport})
 	require.NoError(t, err)
 
 	first, _, err := target.Fetch(t.Context())

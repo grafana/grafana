@@ -22,7 +22,7 @@ func BenchmarkAggregateFetch(b *testing.B) {
 	body, _ := json.Marshal(list)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
 	b.Cleanup(srv.Close)
-	target, err := newAggregateTarget(aggregateTargetConfig{Name: "t", URL: srv.URL}, srv.Client(), srv.Client().Transport)
+	target, err := newAggregateTarget(AggregateSourceOptions{Name: "t", URL: srv.URL, Client: srv.Client(), ProxyTransport: srv.Client().Transport})
 	if err != nil {
 		b.Fatal(err)
 	}

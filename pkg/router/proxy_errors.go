@@ -88,6 +88,15 @@ type localProxyError struct {
 	reason string
 }
 
+// NewLocalProxyError is the error a backend's round tripper returns when the
+// router itself fails or refuses a request before it reaches the backend, such
+// as failing to sign it. The caller gets status, and the backend's breaker
+// never sees it. reason labels grafana_router_backend_failures_total, such as
+// FailureAuth; leave it empty for a request the router refused.
+func NewLocalProxyError(status *apierrors.StatusError, reason string) error {
+	return &localProxyError{status: status, reason: reason}
+}
+
 func (e *localProxyError) Error() string { return e.status.Error() }
 
 func (e *localProxyError) Unwrap() error { return e.status }
