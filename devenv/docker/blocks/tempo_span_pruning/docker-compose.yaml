@@ -1,0 +1,21 @@
+  tempo:
+    image: grafana/tempo:3.1.1
+    command:
+      - -target=all
+      - -config.file=/etc/tempo.yaml
+    volumes:
+      - ./docker/blocks/tempo_span_pruning/tempo.yaml:/etc/tempo.yaml
+    ports:
+      - "3200:3200"  # tempo
+      - "4317:4317"  # otlp grpc
+      - "4318:4318"  # otlp http
+
+  span-pruning-trace-generator:
+    image: ghcr.io/grafana/xk6-client-tracing:v0.0.11
+    command: ["run", "/k6-span-pruning.js"]
+    volumes:
+      - ./docker/blocks/tempo_span_pruning/k6-span-pruning.js:/k6-span-pruning.js
+    environment:
+      - ENDPOINT=tempo:4317
+    depends_on:
+      - tempo
