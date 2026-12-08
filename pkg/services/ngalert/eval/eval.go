@@ -73,10 +73,10 @@ func (r *conditionEvaluator) EvaluateRaw(ctx context.Context, now time.Time) (re
 		}
 	}()
 
-	// Scheduled evaluations start from a background context. Carry the same
-	// requester used to build the queries so plugin authentication can identify
-	// the caller, while retaining the execution context's cancellation.
-	if r.requester != nil {
+	// Scheduled evaluations have no requester in their execution context. Use
+	// the query requester as a fallback, preserving the authenticated identity
+	// already present for previews and backtesting rather than its snapshot.
+	if _, err := identity.GetRequester(ctx); err != nil && r.requester != nil {
 		ctx = identity.WithRequester(ctx, r.requester)
 	}
 	execCtx := ctx
