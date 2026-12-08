@@ -1,9 +1,15 @@
-import { dateMath, getTimeZone, type TimeRange, type TimeZone } from '@grafana/data';
 import {
+  type AdHocFilterWithLabels,
   AdHocFiltersVariable,
+  IntervalVariable,
+  isGroupByFilter,
   MultiValueVariable,
+  SceneTimeRange,
   type SceneVariable,
   type SceneVariables,
+  SceneVariableValueChangedEvent,
+  SwitchVariable,
+  TextBoxVariable,
   type VariableValue,
 } from '@grafana/scenes';
 
@@ -18,6 +24,7 @@ import { type DashboardLayoutManager } from '../scene/types/DashboardLayoutManag
 import {
   type SavedDashboardViewSpec,
   type SavedViewSectionFilter,
+  type SavedViewOriginFilter,
   type SavedViewTimeRange,
   type SavedViewVariable,
 } from './types';
@@ -65,14 +72,47 @@ function captureVariable(variable: SceneVariable): SavedViewVariable | undefined
         ...(keyLabel !== undefined ? { keyLabel } : {}),
         ...(valueLabels ? { valueLabels } : {}),
       })),
+      ...captureOriginFilters(variable),
     };
   }
   if (variable instanceof MultiValueVariable) {
     const value = toStoredValue(variable.state.value);
     return value === undefined ? undefined : { name: variable.state.name, type: variable.state.type, value };
   }
-  // Other kinds (constant, textbox, ...) aren't captured.
+  if (
+    variable instanceof IntervalVariable ||
+    variable instanceof TextBoxVariable ||
+    variable instanceof SwitchVariable
+  ) {
+    return { name: variable.state.name, type: variable.state.type, value: variable.state.value };
+  }
+  // Constants can't be changed from the dashboard, so they aren't captured.
   return undefined;
+}
+
+// Edits to a dashboard's default filters and group-bys live in originFilters, not filters.
+function captureOriginFilters(variable: AdHocFiltersVariable): { originFilters?: SavedViewOriginFilter[] } {
+  const edited = (variable.state.originFilters ?? []).filter(isEditedDashboardDefault);
+  if (edited.length === 0) {
+    return {};
+  }
+  return {
+    originFilters: edited.map(({ key, operator, value, values, dismissedGroupBy }) => ({
+      key,
+      operator,
+      value,
+      ...(values ? { values } : {}),
+      ...(dismissedGroupBy ? { dismissed: true } : {}),
+    })),
+  };
+}
+
+// Scope-origin filters follow the selected scopes, not the view.
+function isEditedDashboardDefault(filter: AdHocFilterWithLabels): boolean {
+  if (filter.origin !== 'dashboard') {
+    return false;
+  }
+  return isGroupByFilter(filter) ? Boolean(filter.dismissedGroupBy) : Boolean(filter.restorable);
 }
 
 // The schema stores strings only; a custom formatter value has no string form to restore from.
@@ -275,27 +315,25 @@ function mergeSectionFiltersAsDefault(
 
 function applyTimeRange(dashboard: DashboardScene, timeRange: SavedViewTimeRange): void {
   const $timeRange = dashboard.state.$timeRange;
-  if (!$timeRange) {
+  if (!($timeRange instanceof SceneTimeRange)) {
     return;
   }
 
-  const range = toTimeRange(timeRange.from, timeRange.to, timeRange.timezone);
-  if (range) {
-    $timeRange.onTimeRangeChange(range);
+  // Only changed keys go in: onTimeZoneChange always sets state, which re-runs every query, and
+  // updateFromUrl sets range and timezone in one update, validates them, and adds no history entry.
+  const changed: Record<string, string> = {};
+  if (timeRange.from !== $timeRange.state.from) {
+    changed.from = timeRange.from;
   }
-  if (timeRange.timezone) {
-    $timeRange.onTimeZoneChange(timeRange.timezone);
+  if (timeRange.to !== $timeRange.state.to) {
+    changed.to = timeRange.to;
   }
-}
-
-function toTimeRange(from: string, to: string, timezone?: TimeZone): TimeRange | undefined {
-  const resolvedTimeZone = getTimeZone({ timeZone: timezone });
-  const fromDt = dateMath.toDateTime(from, { roundUp: false, timezone: resolvedTimeZone });
-  const toDt = dateMath.toDateTime(to, { roundUp: true, timezone: resolvedTimeZone });
-  if (!fromDt || !toDt) {
-    return undefined;
+  if (timeRange.timezone && timeRange.timezone !== $timeRange.state.timeZone) {
+    changed.timezone = timeRange.timezone;
   }
-  return { from: fromDt, to: toDt, raw: { from, to } };
+  if (Object.keys(changed).length > 0) {
+    $timeRange.updateFromUrl(changed);
+  }
 }
 
 function applyVariablesToSet(variableSet: SceneVariables, variables: SavedViewVariable[]): void {
@@ -308,14 +346,91 @@ function applyVariablesToSet(variableSet: SceneVariables, variables: SavedViewVa
 }
 
 function applyVariable(target: SceneVariable, saved: SavedViewVariable): void {
-  if (target instanceof AdHocFiltersVariable && saved.filters) {
+  if (target instanceof AdHocFiltersVariable && saved.type === 'adhoc') {
+    applyOriginFilters(target, saved.originFilters ?? []);
+    // The server omits an empty filters list, so a missing one means "no filters".
     // updateFilters, not setState, so SceneVariableValueChangedEvent reaches dependent panels.
-    target.updateFilters(saved.filters);
+    target.updateFilters(saved.filters ?? []);
     return;
   }
-  if (target instanceof MultiValueVariable && saved.value !== undefined) {
-    target.changeValueTo(saved.value);
+  if (saved.value === undefined) {
+    return;
   }
+  if (target instanceof MultiValueVariable) {
+    target.changeValueTo(saved.value);
+  } else if (target instanceof TextBoxVariable || target instanceof SwitchVariable) {
+    target.setValue(String(saved.value));
+  } else if (target instanceof IntervalVariable && typeof saved.value === 'string') {
+    // Unlike the setters above, interval doesn't skip an unchanged value, and a published change
+    // re-runs every dependent panel.
+    if (saved.value !== target.state.value) {
+      target.setState({ value: saved.value });
+      target.publishEvent(new SceneVariableValueChangedEvent(target), true);
+    }
+  }
+}
+
+/**
+ * Resets the dashboard's default filters and group-bys, then applies the view's edits to them, so a
+ * default the view doesn't mention ends up at the dashboard's own value.
+ */
+function applyOriginFilters(target: AdHocFiltersVariable, stored: SavedViewOriginFilter[]): void {
+  if (!target.state.originFilters?.some((filter) => filter.origin === 'dashboard')) {
+    return;
+  }
+
+  if (target.isGroupByRestorable()) {
+    target.restoreOriginalGroupBy();
+  }
+  // Each restore replaces the filter object, so look it up again every time.
+  const editedKeys = target.state.originFilters
+    .filter((filter) => filter.origin === 'dashboard' && filter.restorable && !isGroupByFilter(filter))
+    .map((filter) => filter.key);
+  for (const key of editedKeys) {
+    const current = findDashboardDefault(target, key, false);
+    if (current) {
+      target.restoreOriginalFilter(current);
+    }
+  }
+
+  for (const edit of stored) {
+    const isGroupBy = edit.operator === 'groupBy';
+    const current = findDashboardDefault(target, edit.key, isGroupBy);
+    if (!current) {
+      continue;
+    }
+    if (isGroupBy) {
+      if (edit.dismissed) {
+        dismissDefaultGroupBy(target, current);
+      }
+    } else {
+      // No public setter for editing a default; this is the path the filter UI itself takes.
+      target._updateFilter(current, {
+        operator: edit.operator,
+        value: edit.value,
+        values: edit.values,
+        valueLabels: edit.values ?? [edit.value],
+      });
+    }
+  }
+}
+
+function findDashboardDefault(target: AdHocFiltersVariable, key: string, groupBy: boolean) {
+  return target.state.originFilters?.find(
+    (filter) => filter.origin === 'dashboard' && filter.key === key && isGroupByFilter(filter) === groupBy
+  );
+}
+
+// Mirrors what removing a default group-by in the UI does, without its interaction callbacks.
+function dismissDefaultGroupBy(target: AdHocFiltersVariable, filter: AdHocFilterWithLabels): void {
+  target.setState({
+    originFilters: (target.state.originFilters ?? []).map((f) => {
+      if (f === filter) {
+        return { ...f, dismissedGroupBy: true, restorable: true };
+      }
+      return isGroupByFilter(f) && f.origin && !f.dismissedGroupBy ? { ...f, restorable: true } : f;
+    }),
+  });
 }
 
 /**
@@ -399,14 +514,34 @@ function variableEqual(a: SavedViewVariable | undefined, b: SavedViewVariable | 
   if (!a || !b) {
     return a === b;
   }
-  if (a.filters || b.filters) {
-    return JSON.stringify(normalizeFilters(a.filters)) === JSON.stringify(normalizeFilters(b.filters));
+  if (a.filters || b.filters || a.originFilters || b.originFilters) {
+    return (
+      JSON.stringify(normalizeFilters(a.filters)) === JSON.stringify(normalizeFilters(b.filters)) &&
+      JSON.stringify(normalizeOriginFilters(a.originFilters)) ===
+        JSON.stringify(normalizeOriginFilters(b.originFilters))
+    );
   }
   return JSON.stringify(normalizeValue(a.value)) === JSON.stringify(normalizeValue(b.value));
 }
 
 function normalizeFilters(filters: SavedViewVariable['filters']) {
   return (filters ?? []).map(({ key, operator, value, values }) => ({ key, operator, value, values: values ?? [] }));
+}
+
+function normalizeOriginFilters(filters: SavedViewVariable['originFilters']) {
+  return (filters ?? [])
+    .map(({ key, operator, value, values, dismissed }) => ({
+      key,
+      operator,
+      value,
+      values: values ?? [],
+      dismissed: Boolean(dismissed),
+    }))
+    .sort((a, b) => compareStrings(`${a.key}|${a.operator}`, `${b.key}|${b.operator}`));
+}
+
+function compareStrings(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function normalizeValue(value: SavedViewVariable['value']): unknown[] {

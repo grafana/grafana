@@ -2,10 +2,13 @@ import { type AdHocVariableFilter } from '@grafana/data';
 import {
   AdHocFiltersVariable,
   CustomVariable,
+  IntervalVariable,
   QueryVariable,
   SceneTimeRange,
   SceneVariableSet,
   SceneVariableValueChangedEvent,
+  SwitchVariable,
+  TextBoxVariable,
 } from '@grafana/scenes';
 
 import { DashboardScene } from '../scene/DashboardScene';
@@ -14,7 +17,7 @@ import { TabItem } from '../scene/layout-tabs/TabItem';
 import { TabsLayoutManager } from '../scene/layout-tabs/TabsLayoutManager';
 
 import { applySavedViewState, applySavedViewStateAsDefault, captureSavedViewState, getSavedViewDiff } from './state';
-import { type SavedDashboardViewSpec, type SavedViewSectionFilter } from './types';
+import { type SavedDashboardViewSpec, type SavedViewOriginFilter, type SavedViewSectionFilter } from './types';
 
 function buildScene(overrides?: { from?: string; to?: string; adhocFilters?: AdHocVariableFilter[]; env?: string }) {
   const adhoc = new AdHocFiltersVariable({
@@ -570,6 +573,249 @@ describe('applySavedViewStateAsDefault', () => {
   });
 });
 
+describe('applying a view as the server returns it', () => {
+  it('clears the filters of an ad hoc variable the server returned without a filters list', () => {
+    // The generated type omits an empty filters list, so "no filters" comes back as { name, type }.
+    const scene = buildScene({ adhocFilters: [{ key: 'host', operator: '=', value: 'a' }] });
+
+    applySavedViewState(scene, {
+      dashboardUID: 'dash-1',
+      name: '',
+      timeRange: { from: 'now-6h', to: 'now' },
+      variables: [{ name: 'adhocFilter', type: 'adhoc' }],
+    });
+
+    expect(getAdHoc(scene, 'adhocFilter').state.filters).toEqual([]);
+  });
+});
+
+describe('interval, textbox and switch variables', () => {
+  function buildValueScene(values: { interval: string; text: string; sw: string }) {
+    return new DashboardScene({
+      uid: 'dash-1',
+      $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now' }),
+      $variables: new SceneVariableSet({
+        variables: [
+          new IntervalVariable({ name: 'int', intervals: ['1m', '1h', '1d'], value: values.interval }),
+          new TextBoxVariable({ name: 'q', value: values.text }),
+          new SwitchVariable({ name: 'sw', value: values.sw, enabledValue: 'on', disabledValue: 'off' }),
+        ],
+      }),
+    });
+  }
+
+  it('captures their current value', () => {
+    const scene = buildValueScene({ interval: '1h', text: 'abc', sw: 'on' });
+
+    expect(captureSavedViewState(scene).variables).toEqual([
+      { name: 'int', type: 'interval', value: '1h' },
+      { name: 'q', type: 'textbox', value: 'abc' },
+      { name: 'sw', type: 'switch', value: 'on' },
+    ]);
+  });
+
+  it('applies a captured value and publishes one change per variable', () => {
+    const source = buildValueScene({ interval: '1d', text: 'hello', sw: 'on' });
+    const target = buildValueScene({ interval: '1m', text: '', sw: 'off' });
+    const onChanged = jest.fn();
+    target.state.$variables?.state.variables.forEach((v) =>
+      v.subscribeToEvent(SceneVariableValueChangedEvent, onChanged)
+    );
+
+    applySavedViewState(target, captureSavedViewState(source));
+
+    expect(captureSavedViewState(target).variables).toEqual(captureSavedViewState(source).variables);
+    expect(onChanged).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not publish a change when the value is already the saved one', () => {
+    // A published change re-runs every dependent panel, so a no-op apply must stay silent.
+    const scene = buildValueScene({ interval: '1h', text: 'abc', sw: 'on' });
+    const onChanged = jest.fn();
+    scene.state.$variables?.state.variables.forEach((v) =>
+      v.subscribeToEvent(SceneVariableValueChangedEvent, onChanged)
+    );
+
+    applySavedViewState(scene, captureSavedViewState(scene));
+
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe('applying the time range', () => {
+  const spec = (timeRange: SavedDashboardViewSpec['timeRange']): SavedDashboardViewSpec => ({
+    dashboardUID: 'dash-1',
+    name: '',
+    timeRange,
+    variables: [],
+  });
+
+  it('sets range and timezone in a single state update', () => {
+    const scene = buildScene({ from: 'now-1h', to: 'now' });
+    const $timeRange = scene.state.$timeRange;
+    if (!$timeRange) {
+      throw new Error('expected a time range');
+    }
+    const setState = jest.spyOn($timeRange, 'setState');
+
+    applySavedViewState(scene, spec({ from: 'now-24h', to: 'now-1h', timezone: 'Europe/Paris' }));
+
+    expect($timeRange.state).toMatchObject({ from: 'now-24h', to: 'now-1h', timeZone: 'Europe/Paris' });
+    expect(setState).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the time range alone when the view matches it', () => {
+    const scene = buildScene({ from: 'now-6h', to: 'now' });
+    const $timeRange = scene.state.$timeRange;
+    if (!$timeRange) {
+      throw new Error('expected a time range');
+    }
+    $timeRange.setState({ timeZone: 'utc' });
+    const setState = jest.spyOn($timeRange, 'setState');
+
+    applySavedViewState(scene, spec({ from: 'now-6h', to: 'now', timezone: 'utc' }));
+
+    expect(setState).not.toHaveBeenCalled();
+  });
+
+  it('ignores a range that is not a valid time', () => {
+    const scene = buildScene({ from: 'now-6h', to: 'now' });
+
+    applySavedViewState(scene, spec({ from: 'garbage', to: 'also garbage' }));
+
+    expect(scene.state.$timeRange?.state).toMatchObject({ from: 'now-6h', to: 'now' });
+  });
+
+  it('applies a fiscal-year range using the dashboard fiscal year', () => {
+    const scene = buildScene();
+    scene.state.$timeRange?.setState({ fiscalYearStartMonth: 3 });
+
+    applySavedViewState(scene, spec({ from: 'now/fy', to: 'now/fy' }));
+
+    const range = scene.state.$timeRange?.state.value;
+    expect(range?.from.toDate().getMonth()).toBe(3);
+  });
+});
+
+describe('dashboard default filters and group-bys (originFilters)', () => {
+  const envDefault = { key: 'env', operator: '=', value: 'prod', origin: 'dashboard' };
+  const clusterDefault = { key: 'cluster', operator: 'groupBy', value: '', origin: 'dashboard' };
+
+  function buildOriginScene() {
+    return new DashboardScene({
+      uid: 'dash-1',
+      $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now' }),
+      $variables: new SceneVariableSet({
+        variables: [
+          new AdHocFiltersVariable({
+            name: 'adhocFilter',
+            datasource: null,
+            filters: [],
+            originFilters: [{ ...envDefault }, { ...clusterDefault }],
+          }),
+        ],
+      }),
+    });
+  }
+
+  function editDefaults(scene: DashboardScene) {
+    const adhoc = getAdHoc(scene, 'adhocFilter');
+    const [env, cluster] = adhoc.state.originFilters ?? [];
+    adhoc._updateFilter(env, { value: 'dev', valueLabels: ['dev'] });
+    adhoc._updateFilter(cluster, { key: 'namespace' });
+    return adhoc;
+  }
+
+  it('captures a changed default filter and a dismissed default group-by', () => {
+    const scene = buildOriginScene();
+    editDefaults(scene);
+
+    const captured = captureSavedViewState(scene).variables[0];
+
+    expect(captured.originFilters).toEqual([
+      { key: 'env', operator: '=', value: 'dev' },
+      { key: 'cluster', operator: 'groupBy', value: '', dismissed: true },
+    ]);
+    expect(captured.filters).toEqual([expect.objectContaining({ key: 'namespace', operator: 'groupBy' })]);
+  });
+
+  it('stores nothing for defaults the viewer left alone', () => {
+    const captured = captureSavedViewState(buildOriginScene()).variables[0];
+
+    expect(captured.originFilters ?? []).toEqual([]);
+  });
+
+  it('restores the edited defaults on a fresh dashboard', () => {
+    const view = captureSavedViewState(
+      (() => {
+        const source = buildOriginScene();
+        editDefaults(source);
+        return source;
+      })()
+    );
+    const target = buildOriginScene();
+
+    applySavedViewState(target, view);
+
+    const adhoc = getAdHoc(target, 'adhocFilter');
+    expect(adhoc.state.originFilters).toEqual([
+      expect.objectContaining({ key: 'env', value: 'dev', restorable: true }),
+      expect.objectContaining({ key: 'cluster', dismissedGroupBy: true }),
+    ]);
+    expect(adhoc.state.filters.map((f) => f.key)).toEqual(['namespace']);
+    expect(captureSavedViewState(target).variables).toEqual(view.variables);
+  });
+
+  it('resets defaults the view does not mention before applying it', () => {
+    const target = buildOriginScene();
+    editDefaults(target);
+
+    applySavedViewState(target, {
+      dashboardUID: 'dash-1',
+      name: '',
+      timeRange: { from: 'now-6h', to: 'now' },
+      variables: [{ name: 'adhocFilter', type: 'adhoc' }],
+    });
+
+    const adhoc = getAdHoc(target, 'adhocFilter');
+    expect(adhoc.state.originFilters).toEqual([
+      expect.objectContaining({ key: 'env', value: 'prod', restorable: false }),
+      expect.objectContaining({ key: 'cluster', dismissedGroupBy: false }),
+    ]);
+    expect(adhoc.state.filters).toEqual([]);
+  });
+
+  it('does not store or reset filters that come from scopes', () => {
+    const scene = buildOriginScene();
+    const adhoc = getAdHoc(scene, 'adhocFilter');
+    adhoc.setState({
+      originFilters: [
+        ...(adhoc.state.originFilters ?? []),
+        { key: 'region', operator: '=', value: 'eu', origin: 'scope', restorable: true },
+      ],
+    });
+
+    expect(captureSavedViewState(scene).variables[0].originFilters ?? []).toEqual([]);
+  });
+
+  it('sees a changed default as a difference from the stored view', () => {
+    const edited = buildOriginScene();
+    editDefaults(edited);
+    const stored = captureSavedViewState(buildOriginScene());
+
+    expect(getSavedViewDiff(captureSavedViewState(edited), stored)).toBe(true);
+    expect(getSavedViewDiff(captureSavedViewState(edited), captureSavedViewState(edited))).toBe(false);
+  });
+});
+
+function getAdHoc(scene: DashboardScene, name: string): AdHocFiltersVariable {
+  const variable = scene.state.$variables?.getByName(name);
+  if (!(variable instanceof AdHocFiltersVariable)) {
+    throw new Error(`expected ${name} to be an ad hoc variable`);
+  }
+  return variable;
+}
+
 describe('getSavedViewDiff', () => {
   const base: SavedDashboardViewSpec = {
     dashboardUID: 'dash-1',
@@ -590,6 +836,38 @@ describe('getSavedViewDiff', () => {
 
     expect(getSavedViewDiff(withValues(['a', 'b']), withValues(['a']))).toBe(true);
     expect(getSavedViewDiff(withValues(['a', 'b']), withValues(['a', 'b']))).toBe(false);
+  });
+
+  describe('for edits to a dashboard default filter or group-by', () => {
+    const withOrigin = (originFilters?: SavedViewOriginFilter[]): SavedDashboardViewSpec => ({
+      ...base,
+      variables: [{ name: 'adhoc', type: 'adhoc', filters: [], ...(originFilters ? { originFilters } : {}) }],
+    });
+    const envDev = { key: 'env', operator: '=', value: 'dev' };
+    const clusterDismissed = { key: 'cluster', operator: 'groupBy', value: '', dismissed: true };
+
+    it('is true when the viewer changed a default the stored view leaves alone', () => {
+      expect(getSavedViewDiff(withOrigin([envDev]), withOrigin())).toBe(true);
+    });
+
+    it('is true when the viewer removed a default group-by', () => {
+      expect(getSavedViewDiff(withOrigin([clusterDismissed]), withOrigin())).toBe(true);
+    });
+
+    it('is true when the stored view has an edit the dashboard does not', () => {
+      expect(getSavedViewDiff(withOrigin(), withOrigin([envDev]))).toBe(true);
+    });
+
+    it('is false when both sides hold the same edits, however the server shapes them', () => {
+      // The server drops empty lists and false flags.
+      const served = [{ key: 'env', operator: '=', value: 'dev' }, { ...clusterDismissed }];
+      const captured = [{ ...clusterDismissed }, { ...envDev, values: [] }];
+      expect(getSavedViewDiff(withOrigin(captured), withOrigin(served))).toBe(false);
+    });
+
+    it('is false when neither side has edits', () => {
+      expect(getSavedViewDiff(withOrigin([]), withOrigin())).toBe(false);
+    });
   });
 
   it('is true when the time range differs', () => {
