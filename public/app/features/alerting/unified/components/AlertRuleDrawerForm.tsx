@@ -70,7 +70,6 @@ export function AlertRuleDrawerForm({
   useEffect(() => {
     if (isOpen) {
       ruleCreatedRef.current = false;
-      setRejection(undefined);
       methods.reset(getDrawerDefaultValues(prefill));
     }
   }, [isOpen, prefill, methods]);
@@ -79,11 +78,16 @@ export function AlertRuleDrawerForm({
     return null;
   }
 
+  const closeDrawer = () => {
+    setRejection(undefined);
+    onClose();
+  };
+
   const handleClose = () => {
     if (!ruleCreatedRef.current) {
       trackCreateRuleFromPanelDrawerClosedWithoutSaving();
     }
-    onClose();
+    closeDrawer();
   };
 
   const submit = async (values: RuleFormValues) => {
@@ -102,7 +106,7 @@ export function AlertRuleDrawerForm({
           t('alerting.alert-rule-drawer.success-title', 'Alert rule created'),
           t('alerting.alert-rule-drawer.success-message', 'Your alert rule has been created successfully.')
         );
-        onClose();
+        closeDrawer();
         return;
       }
 
@@ -124,7 +128,7 @@ export function AlertRuleDrawerForm({
           t('alerting.alert-rule-drawer.success-title', 'Alert rule created'),
           t('alerting.alert-rule-drawer.success-message', 'Your alert rule has been created successfully.')
         );
-        onClose();
+        closeDrawer();
         return;
       }
 
@@ -196,7 +200,7 @@ export function AlertRuleDrawerForm({
                       ...currentValues,
                       contactPoints: normalizeContactPoints(currentValues.contactPoints),
                     });
-                    onClose();
+                    closeDrawer();
                   }}
                 >
                   {t('alerting.simplified.continue-in-alerting', 'Continue in Alerting')}
