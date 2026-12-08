@@ -162,6 +162,9 @@ function AnnotationQueryEditor({ layer, onQueryPrepared }: AnnotationQueryEditor
     (newQuery: typeof query) => {
       layer.setState({ query: newQuery });
       if (ds?.uid !== preparedDataSourceUid.current) {
+        // Preparing the query for a newly loaded data source happens once, not per keystroke, so the dashboard
+        // can pick up the prepared query right away.
+        layer.runLayer();
         onQueryPrepared();
       }
     },

@@ -22,10 +22,21 @@ jest.mock('app/features/datasources/components/picker/DataSourcePicker', () => (
   ),
 }));
 
+let prepareOnMount: ((annotation: AnnotationQuery) => AnnotationQuery) | undefined;
+
 jest.mock('app/features/annotations/components/StandardAnnotationQueryEditor', () => ({
   __esModule: true,
-  default: (props: { onChange: (annotation: AnnotationQuery) => void }) => {
+  default: function MockEditor(props: {
+    annotation: AnnotationQuery;
+    onChange: (annotation: AnnotationQuery) => void;
+  }) {
     editorOnChange = props.onChange;
+    jest.requireActual('react').useEffect(() => {
+      if (prepareOnMount) {
+        props.onChange(prepareOnMount(props.annotation));
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     return <div>Annotation query editor</div>;
   },
 }));
@@ -75,6 +86,7 @@ function editQuery(layer: DashboardAnnotationsDataLayer, rawSql: string) {
 describe('AnnotationQueryEditorModal', () => {
   beforeEach(() => {
     editorOnChange = undefined;
+    prepareOnMount = undefined;
   });
 
   it('keeps the control display settings when the data source type changes', async () => {
@@ -134,6 +146,24 @@ describe('AnnotationQueryEditorModal', () => {
     await userEvent.click(screen.getByText('Close'));
 
     expect(runLayer).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    act(() => deactivate());
+  });
+
+  it('runs the layer with the prepared query after the data source changes', async () => {
+    const { layer, runLayer, onClose, deactivate } = await setup();
+    const preparedTarget = { refId: 'Anno', expr: '{job="app"}' } as DataQuery;
+    prepareOnMount = (annotation) => ({ ...annotation, target: preparedTarget });
+
+    await act(async () => screen.getByText('Pick Loki').click());
+
+    expect(layer.state.query.target).toEqual(preparedTarget);
+    // once for the data source change, once for the prepared query
+    expect(runLayer).toHaveBeenCalledTimes(2);
+
+    await userEvent.click(screen.getByText('Close'));
+
+    expect(runLayer).toHaveBeenCalledTimes(2);
     expect(onClose).toHaveBeenCalledTimes(1);
     act(() => deactivate());
   });
