@@ -24,7 +24,7 @@ test.describe(
       sidebar,
       panels,
     }) => {
-      await prepareTestDashboard(page, gotoDashboardPage, selectors, sidebar);
+      await prepareTestDashboard(gotoDashboardPage, selectors, sidebar);
 
       const panelBoxBeforeResize = await getPanelBox(panels, 'New panel');
 
@@ -59,7 +59,7 @@ test.describe(
       canvas,
       panels,
     }) => {
-      await prepareTestDashboard(page, gotoDashboardPage, selectors, sidebar);
+      await prepareTestDashboard(gotoDashboardPage, selectors, sidebar);
 
       const panelBoxBeforeResize = await getPanelBox(panels, 'New panel');
 
@@ -93,7 +93,6 @@ test.describe(
 );
 
 async function prepareTestDashboard(
-  page: Page,
   gotoDashboardPage: (args: DashboardPageArgs) => Promise<DashboardPage>,
   selectors: E2ESelectorGroups,
   sidebar: Sidebar
@@ -101,12 +100,9 @@ async function prepareTestDashboard(
   const dashboardPage = await gotoDashboardPage({});
   await undockMegaMenu(dashboardPage, selectors);
 
-  // The Assistant landing page has no layout picker, so choose the layout through dashboard options.
+  await sidebar.addOptions.addPanel();
   await sidebar.toolbar.clickButton('Options');
   await sidebar.dashboardOptions.gridLayoutOptions.switchLayout('Custom', { confirm: true });
-
-  await sidebar.toolbar.clickButton('Add');
-  await sidebar.addOptions.addPanel();
   await sidebar.closePane();
 }
 
