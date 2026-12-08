@@ -20,6 +20,7 @@ import { AutoGridLayoutManager } from './AutoGridLayoutManager';
 
 export function AutoGridLayoutRenderer({ model }: SceneComponentProps<AutoGridLayout>) {
   const { children, isHidden, draggedChildren } = model.useState();
+  const { containerRef } = model;
   const styles = useStyles2(getStyles, model.state);
   const dashboardState = useDashboardState(model);
   const {
@@ -78,7 +79,7 @@ export function AutoGridLayoutRenderer({ model }: SceneComponentProps<AutoGridLa
         noStretchSiblings && styles.containerNoStretch,
         isEditing && styles.containerEditing
       )}
-      ref={model.containerRef}
+      ref={containerRef}
       {...{ [DASHBOARD_DROP_TARGET_KEY_ATTR]: layoutManager.state.key }}
     >
       {renderChildren()}

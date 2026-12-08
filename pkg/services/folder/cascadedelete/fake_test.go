@@ -2,7 +2,6 @@ package cascadedelete
 
 import (
 	"context"
-	"errors"
 	"maps"
 	"slices"
 	"sort"
@@ -44,6 +43,7 @@ type memStore struct {
 
 	folders    map[string]*memFolder
 	dashboards map[string]string // name -> parent folder
+	rules      map[string]string // name -> parent folder; listed as one child per folder, like a bulk-deleted kind
 	// failDelete makes Delete of the named child return the error.
 	failDelete map[string]error
 
@@ -59,7 +59,7 @@ type memStore struct {
 }
 
 func newMemStore() *memStore {
-	return &memStore{folders: map[string]*memFolder{}, dashboards: map[string]string{}, failDelete: map[string]error{}, gets: map[string]int{}, rvs: map[string]int{}}
+	return &memStore{folders: map[string]*memFolder{}, dashboards: map[string]string{}, rules: map[string]string{}, failDelete: map[string]error{}, gets: map[string]int{}, rvs: map[string]int{}}
 }
 
 // notify delivers a folder change to the handler. The caller holds m.mu.
@@ -120,6 +120,12 @@ func (m *memStore) addFolder(name, parent string, finalizers ...string) {
 func (m *memStore) addDashboards(parent string, names ...string) {
 	for _, n := range names {
 		m.dashboards[n] = parent
+	}
+}
+
+func (m *memStore) addRules(parent string, names ...string) {
+	for _, n := range names {
+		m.rules[n] = parent
 	}
 }
 
@@ -197,6 +203,16 @@ func (m *memStore) childrenOf(folderUID string, kind ChildKind) []Child {
 				out = append(out, Child{Kind: ChildDashboard, Name: name})
 			}
 		}
+	case ChildLibraryPanel:
+		// Panel tests supply their own search or SQL store; this fake holds no panels.
+		return nil
+	case ChildAlertRule:
+		for _, parent := range m.rules {
+			if parent == folderUID {
+				out = append(out, Child{Kind: ChildAlertRule, Name: folderUID})
+				break
+			}
+		}
 	}
 	return out
 }
@@ -226,12 +242,25 @@ func (m *memStore) Delete(ctx context.Context, _, parentUID string, c Child) (De
 		return 0, err
 	}
 	switch c.Kind {
+	case ChildLibraryPanel:
+		return DeleteOutcomeGone, nil
 	case ChildDashboard:
 		if parent, ok := m.dashboards[c.Name]; !ok || parent != parentUID {
 			return DeleteOutcomeGone, nil
 		}
 		m.deleteCalls = append(m.deleteCalls, c.Name)
 		delete(m.dashboards, c.Name)
+		return DeleteOutcomeDeleted, nil
+	case ChildAlertRule:
+		if len(m.childrenOf(c.Name, ChildAlertRule)) == 0 || c.Name != parentUID {
+			return DeleteOutcomeGone, nil
+		}
+		m.deleteCalls = append(m.deleteCalls, "rules/"+c.Name)
+		for name, parent := range m.rules {
+			if parent == c.Name {
+				delete(m.rules, name)
+			}
+		}
 		return DeleteOutcomeDeleted, nil
 	default:
 		f, ok := m.folders[c.Name]
@@ -241,17 +270,12 @@ func (m *memStore) Delete(ctx context.Context, _, parentUID string, c Child) (De
 		if f.terminating {
 			return DeleteOutcomeTerminating, nil
 		}
-		if len(f.finalizers) == 0 {
-			// Mirrors validateOnDelete: without the finalizer a forced delete gets no bypass.
-			if len(m.childrenOf(c.Name, ChildFolder))+len(m.childrenOf(c.Name, ChildDashboard)) > 0 {
-				return 0, errors.New("folder is not empty")
-			}
-			m.deleteCalls = append(m.deleteCalls, c.Name)
-			delete(m.folders, c.Name)
-			m.notify(c.Name, true)
-			return DeleteOutcomeDeleted, nil
-		}
 		m.deleteCalls = append(m.deleteCalls, c.Name)
+		// Mirrors the folders API: the delete stamps the cascade finalizer on a subfolder that lacks it, and
+		// the forced delete then only marks it terminating, whatever it holds.
+		if !slices.Contains(f.finalizers, foldersv1.CascadeDeleteFinalizer) {
+			f.finalizers = append(f.finalizers, foldersv1.CascadeDeleteFinalizer)
+		}
 		f.terminating = true
 		m.notify(c.Name, false)
 		return DeleteOutcomePending, nil
@@ -319,7 +343,7 @@ func reconcileOnce(t *testing.T, r *Reconciler, m *memStore, name string) (Resul
 	t.Helper()
 	f := m.get(name)
 	require.NotNil(t, f, "folder %q is gone", name)
-	return r.Reconcile(context.Background(), f)
+	return r.Reconcile(t.Context(), f)
 }
 
 // drain reconciles every terminating folder until a pass changes nothing, standing in for the

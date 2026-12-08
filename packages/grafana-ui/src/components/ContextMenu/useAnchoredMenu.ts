@@ -73,13 +73,15 @@ export function useAnchoredMenu(anchor: MenuAnchor | undefined, onClose?: () => 
     observer.observe(reference.contextElement.ownerDocument, { childList: true, subtree: true });
     update();
 
+    const ownerWindow = reference.contextElement.ownerDocument.defaultView ?? window;
+
     // Capture includes scrolling inside dashboard and panel containers.
-    window.addEventListener('scroll', update, true);
-    window.addEventListener('resize', update);
+    ownerWindow.addEventListener('scroll', update, true);
+    ownerWindow.addEventListener('resize', update);
     return () => {
       observer.disconnect();
-      window.removeEventListener('scroll', update, true);
-      window.removeEventListener('resize', update);
+      ownerWindow.removeEventListener('scroll', update, true);
+      ownerWindow.removeEventListener('resize', update);
     };
   }, [anchor, reference, trackPosition]);
 

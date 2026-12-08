@@ -58,6 +58,7 @@ import {
   setJourneyRegistry,
   setJourneyTracker,
   setKindRegistry,
+  setPageHistoryService,
   setPanelDataErrorView,
   setPanelRenderer,
   setPluginPage,
@@ -84,10 +85,10 @@ import {
   useReturnToPreviousInternal,
 } from './core/context/GrafanaContext';
 import { createErrorNotification } from './core/copy/appNotification';
-import { initializeCrashDetection } from './core/crash';
 import { NAMESPACES, GRAFANA_NAMESPACE } from './core/internationalization/constants';
 import { loadTranslations } from './core/internationalization/loadTranslations';
 import { kindRegistry } from './core/kinds/coreKinds';
+import { loadManifestKinds } from './core/kinds/manifestKinds';
 import { postInitTasks, preInitTasks } from './core/lifecycle-hooks';
 import { setMonacoEnv } from './core/monacoEnv';
 import { handleRedirectTo } from './core/navigation/handleRedirectTo';
@@ -105,6 +106,7 @@ import { JourneyTrackerImpl } from './core/services/journey/JourneyTrackerImpl';
 import { JOURNEY_REGISTRY } from './core/services/journey/journeyRegistry';
 import { KeybindingSrv } from './core/services/keybindingSrv';
 import { pageHistorySrv } from './core/services/pageHistory/pageHistorySrv';
+import { toPageHistoryItem } from './core/services/pageHistory/toPageHistoryItem';
 import { getMessageFromError } from './core/utils/errors';
 import { isFrontendService } from './core/utils/isFrontendService';
 import { startMeasure, stopMeasure } from './core/utils/metrics';
@@ -252,6 +254,8 @@ export class GrafanaApp {
       setLocationSrv(locationService);
       setCorrelationsService(new CorrelationsService());
       setKindRegistry(kindRegistry);
+      // Only reading is exposed, not the service's `clear` or `start`, and only the public fields of each row, copied.
+      setPageHistoryService({ getEntries: async () => (await pageHistorySrv.getEntries()).map(toPageHistoryItem) });
       setPanelScreenshotService(new PanelScreenshotServiceImpl());
       setEmbeddedDashboard(EmbeddedDashboardLazy);
       setTimeZoneResolver(() => contextSrv.user.timezone);
@@ -288,6 +292,9 @@ export class GrafanaApp {
         bootTasks.push(contextSrv.fetchUserPermissions());
       }
       await Promise.all(bootTasks);
+      loadManifestKinds().catch((error) =>
+        logError(new Error('Failed to load the kinds of app manifests', { cause: error }))
+      );
 
       // Important that extension reducers are initialized before store
       addExtensionReducers();
@@ -421,10 +428,6 @@ export class GrafanaApp {
       setReturnToPreviousHook(useReturnToPreviousInternal);
       setMegaMenuOpenHook(useMegaMenuOpenInternal);
       setChromeHeaderHeightHook(useChromeHeaderHeight);
-
-      if (config.featureToggles.crashDetection) {
-        initializeCrashDetection();
-      }
 
       if (getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardLevelTimeMacros, false)) {
         sceneUtils.registerVariableMacro('__from', DashboardLevelTimeMacro, true);

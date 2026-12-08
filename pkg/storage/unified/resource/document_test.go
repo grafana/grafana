@@ -1,7 +1,6 @@
 package resource
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -100,7 +99,7 @@ func TestIndexableDocumentUsesFixedWidthDeletedResourceVersionForSorting(t *test
 }
 
 func TestStandardDocumentBuilder(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	builder := StandardDocumentBuilder(nil)
 
 	body, err := os.ReadFile("testdata/playlist-resource.json")
@@ -404,7 +403,7 @@ func TestStandardDocumentBuilder_ReloadThroughRegistry(t *testing.T) {
 // doc.Description were only ever set by the dashboard builder, and every other kind
 // indexed without them — both fields were declared and mapped, but never populated.
 func TestStandardDocumentBuilder_SpecFields(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	builder := StandardDocumentBuilder(nil)
 
 	key := &resourcepb.ResourceKey{
@@ -481,7 +480,7 @@ func TestStandardDocumentBuilder_SpecFields(t *testing.T) {
 // can render them straight out of a search response. They are only as good as what
 // the builder indexes.
 func TestStandardDocumentBuilder_Timestamps(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	builder := StandardDocumentBuilder(nil)
 
 	key := &resourcepb.ResourceKey{

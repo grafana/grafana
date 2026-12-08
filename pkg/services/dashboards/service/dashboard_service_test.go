@@ -486,58 +486,6 @@ func TestGetProvisionedDashboardDataByDashboardID(t *testing.T) {
 	k8sCliMock.AssertExpectations(t)
 }
 
-func TestGetProvisionedDashboardDataByDashboardUID(t *testing.T) {
-	service := &DashboardServiceImpl{
-		cfg: setting.NewCfg(),
-		orgService: &orgtest.FakeOrgService{
-			ExpectedOrgs: []*org.OrgDTO{{ID: 1}, {ID: 2}},
-		},
-	}
-	ctx, k8sCliMock := setupK8sDashboardTests(service)
-	provisioningTimestamp := int64(1234567)
-	k8sCliMock.On("GetNamespace", mock.Anything, mock.Anything).Return("default")
-	k8sCliMock.On("Search", mock.Anything, mock.Anything, mock.Anything).Return(&resourcepb.ResourceSearchResponse{
-		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
-		Fields: []*resourcepb.ResourceSearchField{
-			{Name: "title", Type: resourcepb.ResourceSearchField_STRING},
-			{Name: "folder", Type: resourcepb.ResourceSearchField_STRING},
-			{Name: resource.SEARCH_FIELD_LEGACY_ID, Type: resourcepb.ResourceSearchField_INT64},
-			{Name: resource.SEARCH_FIELD_MANAGER_KIND, Type: resourcepb.ResourceSearchField_STRING},
-			{Name: resource.SEARCH_FIELD_MANAGER_ID, Type: resourcepb.ResourceSearchField_STRING},
-			{Name: resource.SEARCH_FIELD_SOURCE_PATH, Type: resourcepb.ResourceSearchField_STRING},
-			{Name: resource.SEARCH_FIELD_SOURCE_CHECKSUM, Type: resourcepb.ResourceSearchField_STRING},
-			{Name: resource.SEARCH_FIELD_SOURCE_TIME, Type: resourcepb.ResourceSearchField_INT64},
-		},
-		Rows: []*resourcepb.ResourceSearchRow{
-			{
-				Key: &resourcepb.ResourceKey{Name: "uid", Resource: "dashboard"},
-				Values: []*resourcepb.ResourceSearchValue{
-					{FieldIndex: 0, StringValues: []string{"Dashboard 1"}},
-					{FieldIndex: 1, StringValues: []string{"folder 1"}},
-					{FieldIndex: 2, Int64Values: []int64{1}},
-					{FieldIndex: 3, StringValues: []string{string(utils.ManagerKindClassicFP)}}, //nolint:staticcheck // Check legacy provisioning metadata.
-					{FieldIndex: 4, StringValues: []string{"test"}},
-					{FieldIndex: 5, StringValues: []string{"path/to/file"}},
-					{FieldIndex: 6, StringValues: []string{"hash"}},
-					{FieldIndex: 7, Int64Values: []int64{1234567}},
-				},
-			},
-		},
-		TotalHits: 1,
-	}, nil).Once()
-	dash, err := service.GetProvisionedDashboardDataByDashboardUID(ctx, 1, "uid")
-	require.NoError(t, err)
-	require.Equal(t, dash, &dashboards.DashboardProvisioning{
-		ID:          0,
-		DashboardID: 1,
-		Name:        "test",
-		ExternalID:  "path/to/file",
-		CheckSum:    "hash",
-		Updated:     provisioningTimestamp,
-	})
-	k8sCliMock.AssertExpectations(t)
-}
-
 func TestUnprovisionDashboard(t *testing.T) {
 	service := &DashboardServiceImpl{
 		cfg: setting.NewCfg(),
@@ -679,7 +627,7 @@ func TestSetDefaultPermissionsWhenSavingFolderForProvisionedDashboards(t *testin
 		OrgID: 1,
 	}
 
-	folder, err := service.SaveFolderForProvisionedDashboards(context.Background(), cmd, "")
+	folder, err := service.SaveFolderForProvisionedDashboards(t.Context(), cmd, "")
 	require.NoError(t, err)
 	require.NotNil(t, folder)
 
@@ -714,7 +662,7 @@ func TestSetDefaultPermissionsUsesIAMStartupResourcePermissionsAPI(t *testing.T)
 			service.RegisterDashboardPermissions(permissions)
 
 			service.SetDefaultPermissions(
-				context.Background(),
+				t.Context(),
 				&dashboards.SaveDashboardDTO{OrgID: 1, User: &user.SignedInUser{IsAnonymous: true}},
 				&dashboards.Dashboard{UID: "dashboard-uid"},
 				false,
@@ -1311,7 +1259,7 @@ func TestUnstructuredToLegacyDashboard(t *testing.T) {
 		obj.SetCreatedBy("user:useruid")
 		obj.SetUpdatedBy("user:useruid")
 		obj.SetDeprecatedInternalID(1) // nolint:staticcheck
-		result, err := dr.UnstructuredToLegacyDashboard(context.Background(), item, orgID)
+		result, err := dr.UnstructuredToLegacyDashboard(t.Context(), item, orgID)
 		assert.NoError(t, err)
 		assert.NotNil(t, result)
 		assert.Equal(t, uid, result.UID)
@@ -1331,7 +1279,7 @@ func TestUnstructuredToLegacyDashboard(t *testing.T) {
 		item := &unstructured.Unstructured{
 			Object: map[string]interface{}{},
 		}
-		_, err := dr.UnstructuredToLegacyDashboard(context.Background(), item, int64(123))
+		_, err := dr.UnstructuredToLegacyDashboard(t.Context(), item, int64(123))
 		assert.Error(t, err)
 		assert.Equal(t, "error parsing dashboard from k8s response", err.Error())
 	})
@@ -1870,7 +1818,7 @@ func TestSearchDashboardsThroughK8sRaw(t *testing.T) {
 	})
 
 	t.Run("search will try and match all included tags", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		k8sCliMock := new(client.MockK8sHandler)
 		service := &DashboardServiceImpl{k8sclient: k8sCliMock}
 		query := &dashboards.FindPersistedDashboardsQuery{
@@ -1895,7 +1843,7 @@ func TestSearchDashboardsThroughK8sRaw(t *testing.T) {
 	})
 
 	t.Run("search will include sort field in hit fields", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		k8sCliMock := new(client.MockK8sHandler)
 		service := &DashboardServiceImpl{k8sclient: k8sCliMock}
 		query := &dashboards.FindPersistedDashboardsQuery{
@@ -1930,7 +1878,7 @@ func TestSearchDashboardsThroughK8sRaw(t *testing.T) {
 	})
 
 	t.Run("search will request legacy dashboard ID", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		k8sCliMock := new(client.MockK8sHandler)
 		service := &DashboardServiceImpl{k8sclient: k8sCliMock}
 		query := &dashboards.FindPersistedDashboardsQuery{
@@ -1951,7 +1899,7 @@ func TestSearchDashboardsThroughK8sRaw(t *testing.T) {
 }
 
 func TestSearchProvisionedDashboardsThroughK8sRaw(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	k8sCliMock := new(client.MockK8sHandler)
 	service := &DashboardServiceImpl{k8sclient: k8sCliMock}
 	query := &dashboards.FindPersistedDashboardsQuery{
@@ -2003,7 +1951,7 @@ func TestSearchProvisionedDashboardsThroughK8sRaw(t *testing.T) {
 }
 
 func TestCountProvisionedDashboardsInOrg(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	k8sCliMock := new(client.MockK8sHandler)
 	service := &DashboardServiceImpl{k8sclient: k8sCliMock}
 	k8sCliMock.On("GetNamespace", mock.Anything, mock.Anything).Return("default")
@@ -2119,7 +2067,7 @@ func TestSetDefaultPermissionsAfterCreate(t *testing.T) {
 				if tc.User != nil {
 					user = tc.User
 				}
-				ctx := request.WithNamespace(context.Background(), "default")
+				ctx := request.WithNamespace(t.Context(), "default")
 				ctx = identity.WithRequester(ctx, user)
 
 				// Setup mocks and service
@@ -2175,7 +2123,7 @@ func TestCleanUpDashboard(t *testing.T) {
 
 		fakePublicDashboardService.On("DeleteByDashboardUIDs", mock.Anything, int64(1), []string{"dash-uid"}).Return(nil)
 
-		err := service.CleanUpDashboard(context.Background(), "dash-uid", int64(1), int64(1))
+		err := service.CleanUpDashboard(t.Context(), "dash-uid", int64(1), int64(1))
 		require.NoError(t, err)
 		fakePublicDashboardService.AssertExpectations(t)
 	})
@@ -2189,7 +2137,7 @@ func TestCleanUpDashboard(t *testing.T) {
 
 		fakePublicDashboardService.On("DeleteByDashboardUIDs", mock.Anything, int64(1), []string{"dash-uid"}).Return(fmt.Errorf("deletion error"))
 
-		err := service.CleanUpDashboard(context.Background(), "dash-uid", int64(1), int64(1))
+		err := service.CleanUpDashboard(t.Context(), "dash-uid", int64(1), int64(1))
 		require.Error(t, err)
 		require.Equal(t, "deletion error", err.Error())
 		fakePublicDashboardService.AssertExpectations(t)
@@ -2202,7 +2150,7 @@ func TestCleanUpDashboard(t *testing.T) {
 			publicDashboardService: fakePublicDashboardService,
 		}
 
-		err := service.CleanUpDashboard(context.Background(), "", int64(1), int64(1))
+		err := service.CleanUpDashboard(t.Context(), "", int64(1), int64(1))
 		require.Error(t, err)
 		require.Equal(t, dashboards.ErrDashboardIdentifierNotSet, err)
 		fakePublicDashboardService.AssertNotCalled(t, "DeleteByDashboardUIDs")
@@ -2218,7 +2166,7 @@ func TestCleanUpDashboard(t *testing.T) {
 		}
 
 		const orgID int64 = 1
-		err := sqlStore.WithTransactionalDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+		err := sqlStore.WithTransactionalDbSession(t.Context(), func(sess *sqlstore.DBSession) error {
 			item := annotations.Item{
 				OrgID:       orgID,
 				DashboardID: 0, //nolint:staticcheck // Exercise legacy field compatibility.
@@ -2234,11 +2182,11 @@ func TestCleanUpDashboard(t *testing.T) {
 
 		fakePublicDashboardService.On("DeleteByDashboardUIDs", mock.Anything, orgID, []string{"dash-uid"}).Return(nil)
 
-		err = service.CleanUpDashboard(context.Background(), "dash-uid", 0, orgID)
+		err = service.CleanUpDashboard(t.Context(), "dash-uid", 0, orgID)
 		require.NoError(t, err)
 
 		var count int64
-		err = sqlStore.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+		err = sqlStore.WithDbSession(t.Context(), func(sess *sqlstore.DBSession) error {
 			_, err := sess.SQL("SELECT COUNT(*) FROM annotation WHERE org_id = ? AND dashboard_id = 0", orgID).Get(&count)
 			return err
 		})
@@ -2454,7 +2402,7 @@ func TestIntegrationK8sDashboardCleanupJob(t *testing.T) {
 		}
 
 		// Create a test context that can be canceled
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		// Start job with the context

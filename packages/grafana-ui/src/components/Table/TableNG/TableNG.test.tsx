@@ -113,7 +113,7 @@ it.each([false, true])('adds the entire field from its header after sorting (fil
     await userEvent.click(menu);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Filter values' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'A2' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(screen.getByText('A2')).toBeInTheDocument();
     expect(screen.queryByText('A1')).not.toBeInTheDocument();
   }
@@ -147,7 +147,7 @@ it.each([false, true])('adds the original cell to Assistant after sorting (filte
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Filter values' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'A2' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   }
   const firstRow = screen.getAllByRole('row')[1];
   expect(within(firstRow).getByText(filtered ? 'A2' : 'A3')).toBeInTheDocument();
@@ -205,7 +205,13 @@ it.each([false, true])('highlights Auto JSON independently of table.refresh=%s',
     { normalizeWhitespace: false }
   );
   rerender(
-    <TableNG data={createJsonDataFrame(true)} width={800} height={400} tableRefreshEnabled={tableRefreshEnabled} />
+    <TableNG
+      data={createJsonDataFrame(true)}
+      width={800}
+      height={400}
+      tableRefreshEnabled={tableRefreshEnabled}
+      jsonSyntaxHighlightingEnabled={false}
+    />
   );
   expect(screen.getByRole('gridcell', { name: /us-east-1/ })).toHaveTextContent(
     '{\n "region": "us-east-1",\n "replicas": 3\n}',
@@ -3857,11 +3863,22 @@ describe('TableNG', () => {
         { name: 'Name', type: FieldType.string, values: ['a', 'b'], config: {} },
         valueField,
       ]);
-      const { container, rerender } = render(<TableNG data={data} width={400} height={300} tableRefreshEnabled />);
+      const { container, rerender } = render(
+        <TableNG data={data} width={400} height={300} tableRefreshEnabled contentAwareWidthsEnabled={false} />
+      );
 
       expect(columnTemplate(container)).toBe('199px 199px');
 
-      rerender(<TableNG data={data} width={400} height={300} tableRefreshEnabled noPanelPadding />);
+      rerender(
+        <TableNG
+          data={data}
+          width={400}
+          height={300}
+          tableRefreshEnabled
+          contentAwareWidthsEnabled={false}
+          noPanelPadding
+        />
+      );
 
       expect(columnTemplate(container)).toBe('200px 200px');
     });
@@ -4180,7 +4197,7 @@ describe('generated gutter regression coverage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Column options for Column A' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Filter values' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'A2' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
     expect(values()).toEqual(['1', 'A2', '2']);
     expect(frame.fields).toBe(originalFields);

@@ -23,7 +23,7 @@ test.describe('Panel actions popover', { tag: ['@dashboards'] }, () => {
 
     const popover = panels.getActionsPopover();
     await expect(popover.getByRole('button', { name: 'Edit visualization (e)' })).toBeVisible();
-    await expect(popover.getByRole('button', { name: 'Explore (p x)' })).toBeVisible();
+    await expect(popover.getByRole('link', { name: 'Explore (p x)' })).toBeVisible();
     await expect(popover.getByRole('button', { name: 'Expand (v)' })).toBeVisible();
     await expect(popover.getByRole('button', { name: 'More actions' })).toBeVisible();
     await expect(popover.getByRole('button', { name: 'Panel settings' })).toHaveCount(0);
@@ -152,10 +152,46 @@ test.describe('Panel actions popover', { tag: ['@dashboards'] }, () => {
     await expect(popover.getByRole('button', { name: 'Copy to clipboard' })).toHaveCount(0);
     await expect(popover.getByRole('button', { name: 'Duplicate' })).toBeVisible();
     await expect(popover.getByRole('button', { name: 'Remove (p r)' })).toBeVisible();
-    await expect(popover.getByRole('button', { name: 'Explore (p x)' })).toHaveCount(0);
+    await expect(popover.getByRole('link', { name: 'Explore (p x)' })).toHaveCount(0);
 
     await popover.getByRole('button', { name: 'Panel settings' }).click();
 
     await expect(sidebar.panelOptions.getTitleInput()).toHaveValue(PANEL_TITLE);
+  });
+
+  test('a mouse click on the panel body does not keep the popover open after the pointer leaves', async ({
+    gotoDashboardPage,
+    panels,
+    page,
+  }) => {
+    await gotoDashboardPage({ uid: DASHBOARD_UID });
+
+    await panels.openActionsPopover(PANEL_TITLE);
+    await expect(panels.getActionsPopover()).toBeVisible();
+
+    await panels.getBody(PANEL_TITLE).click();
+    await expect(panels.getActionsPopover()).toBeVisible();
+
+    await page.mouse.move(0, 0);
+
+    await expect(panels.getActionsPopover()).toBeHidden();
+  });
+
+  test('in edit mode, selecting a panel by clicking its header keeps the popover open', async ({
+    gotoDashboardPage,
+    controls,
+    panels,
+  }) => {
+    await gotoDashboardPage({ uid: DASHBOARD_UID });
+    await controls.enterEditMode();
+
+    await panels.openActionsPopover(PANEL_TITLE);
+    await expect(panels.getActionsPopover()).toBeVisible();
+
+    await panels.selectByTitle(PANEL_TITLE);
+
+    // The popover used to close as the selection settled, so check it once the panel is selected
+    await expect(panels.getPanel(PANEL_TITLE)).toHaveClass(/dashboard-selected-element/);
+    await expect(panels.getActionsPopover().getByRole('button', { name: 'Duplicate' })).toBeVisible();
   });
 });

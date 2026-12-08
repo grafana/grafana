@@ -37,7 +37,7 @@ export interface WithContextMenuProps {
  */
 function resolveTriggerPosition(trigger: OpenMenuTrigger): { x: number; y: number } {
   // narrow the WithContextMenuProps type => trigger: Element
-  if (trigger instanceof Element) {
+  if (isElement(trigger)) {
     const rect = trigger.getBoundingClientRect();
     return {
       x: rect.left + rect.width / 2,
@@ -51,7 +51,7 @@ function resolveTriggerPosition(trigger: OpenMenuTrigger): { x: number; y: numbe
     // click without a pointer position (`detail` is 0 and the coordinates sit
     // at the viewport origin), so anchor to the element that fired the event
     // instead of placing the menu in the top-left corner.
-    if (trigger.detail === 0 && trigger.currentTarget instanceof Element) {
+    if (trigger.detail === 0 && isElement(trigger.currentTarget)) {
       return resolveTriggerPosition(trigger.currentTarget);
     }
     return { x: trigger.clientX, y: trigger.clientY };
@@ -59,6 +59,14 @@ function resolveTriggerPosition(trigger: OpenMenuTrigger): { x: number; y: numbe
 
   // Manually defined coordinates
   return { x: trigger.x, y: trigger.y };
+}
+
+/**
+ * Whether `value` is an element of any window. `instanceof Element` is false for elements of another window, such as a
+ * Document Picture-in-Picture window.
+ */
+function isElement(value: unknown): value is Element {
+  return typeof value === 'object' && value !== null && 'nodeType' in value && value.nodeType === Node.ELEMENT_NODE;
 }
 
 export const WithContextMenu = ({ children, renderMenuItems, focusOnOpen = true, size }: WithContextMenuProps) => {
@@ -70,12 +78,11 @@ export const WithContextMenu = ({ children, renderMenuItems, focusOnOpen = true,
       {children({
         openMenu: (trigger) => {
           const position = resolveTriggerPosition(trigger);
-          const element =
-            trigger instanceof Element ? trigger : 'currentTarget' in trigger ? trigger.currentTarget : null;
+          const element = isElement(trigger) ? trigger : 'currentTarget' in trigger ? trigger.currentTarget : null;
           setAnchor({
             clientX: position.x,
             clientY: position.y,
-            contextElement: element instanceof Element ? element : undefined,
+            contextElement: isElement(element) ? element : undefined,
           });
           setIsMenuOpen(true);
         },
