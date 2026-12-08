@@ -18,7 +18,12 @@ import { tryGetExploreUrlForPanel } from '../../utils/urlBuilders';
 import { getPanelIdForVizPanel } from '../../utils/utils-panels';
 import { type DashboardScene } from '../DashboardScene';
 import { VizPanelHeaderActions } from '../VizPanelHeaderActions';
-import { canManuallyEditDashboard, dashboardModesEnabled, isViewingDashboard } from '../dashboardModes';
+import {
+  canManuallyEditDashboard,
+  dashboardModesEnabled,
+  getDashboardMode,
+  isViewingDashboard,
+} from '../dashboardModes';
 import { useSelectionCountFor } from '../layouts-shared/useIsMultiSelection';
 import { PanelGroupByPicker } from '../panel-actions/PanelGroupByAction/PanelGroupByAction';
 import { isDashboardSceneLike, isFullDashboardEditing } from '../types/dashboard';
@@ -205,8 +210,14 @@ function PanelActions({
 
   const report = useCallback(
     (item: PanelActionItem) =>
-      DashboardInteractions.panelActionClicked(item, panelId, 'actions_popover', panel.state.pluginId),
-    [panel, panelId]
+      DashboardInteractions.panelActionClicked(
+        item,
+        panelId,
+        'actions_popover',
+        panel.state.pluginId,
+        getDashboardMode(dashboard.state)
+      ),
+    [panel, panelId, dashboard]
   );
 
   const onToggleExpand = () => {
@@ -221,9 +232,9 @@ function PanelActions({
 
   const onEdit = () => {
     if (dashboardModesEnabled() && isViewingDashboard(dashboard.state)) {
-      dashboard.setDashboardMode('edit', 'panel_menu');
+      dashboard.setDashboardMode('edit', 'panel_actions_popover');
     }
-    DashboardInteractions.panelActionClicked('edit', panelId, 'actions_popover', panel.state.pluginId);
+    report('edit');
     locationService.partial({ editPanel: panelId, viewPanel: undefined });
   };
 
@@ -234,6 +245,8 @@ function PanelActions({
 
   const onRemove = () => {
     report('delete');
+    // Same element type name the sidebar and the panel edit actions report, so removals stay comparable across them.
+    DashboardInteractions.trackDeleteDashboardElement('panel', 'actions_popover');
     if (isExpanded) {
       locationService.partial({ viewPanel: undefined });
     }
@@ -254,7 +267,7 @@ function PanelActions({
       <>
         {hoverHeader && <div ref={onHoverSlotChange} className={styles.headerSlot} />}
         {showsHoverSlotItems && <ActionsSeparator />}
-        <PanelEditActionsBulk panel={panel} />
+        <PanelEditActionsBulk panel={panel} source="actions_popover" />
         {hoverHeader && hasDragHandle && <ActionsSeparator className={styles.dragHandleSeparator} />}
         {hoverHeader && <div ref={onDragHandleSlotChange} className={styles.headerSlot} />}
       </>
