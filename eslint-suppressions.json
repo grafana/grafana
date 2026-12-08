@@ -268,7 +268,7 @@
       "count": 2
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 4
     }
   },
   "packages/grafana-data/src/utils/valueMappings.ts": {
