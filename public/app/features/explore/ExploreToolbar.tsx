@@ -2,6 +2,7 @@ import { css, cx } from '@emotion/css';
 import { pick } from 'lodash';
 import { useMemo } from 'react';
 import { shallowEqual } from 'react-redux';
+import { useMeasure } from 'react-use';
 
 import { type DataSourceInstanceSettings, type RawTimeRange, type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -87,7 +88,12 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
   );
   const loading = useSelector(selectIsWaitingForData(exploreId));
   const isLargerPane = useSelector((state: StoreState) => state.explore.largerExploreId === exploreId);
-  const showSmallTimePicker = useSelector((state) => splitted || state.explore.panes[exploreId]!.containerWidth < 1210);
+  const [buttonRowRef, { width: buttonRowWidth }] = useMeasure<HTMLDivElement>();
+  const containerWidth = useSelector((state: StoreState) => state.explore.panes[exploreId]!.containerWidth);
+  // The results area can be wider than the button row, which also shares the toolbar with the left-side controls.
+  // Measure the row so the labels collapse before the controls overflow.
+  const availableButtonWidth = buttonRowWidth > 0 ? buttonRowWidth : containerWidth;
+  const showSmallTimePicker = splitted || availableButtonWidth < 1210;
   const showSmallDataSourcePicker = useSelector(
     (state) => state.explore.panes[exploreId]!.containerWidth < (splitted ? 700 : 800)
   );
@@ -246,6 +252,7 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
         ].filter(Boolean)}
         forceShowLeftItems
         className={styles.pageToolbar}
+        buttonRowRef={buttonRowRef}
       >
         {[
           !splitted ? (
