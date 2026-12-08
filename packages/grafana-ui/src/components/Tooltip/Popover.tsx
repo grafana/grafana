@@ -108,7 +108,7 @@ export function Popover({
           ...styleOverrides,
         }}
         className={wrapperClassName}
-        {...getFloatingProps(rest)}
+        {...(dismissOnScroll ? getFloatingProps(rest) : rest)}
       >
         <div className={className}>
           {renderArrow && <FloatingArrow fill={theme.colors.border.weak} ref={arrowRef} context={context} />}
