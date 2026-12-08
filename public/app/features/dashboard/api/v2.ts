@@ -175,9 +175,8 @@ export class K8sDashboardV2API implements DashboardAPI<
     // clear the deprecated id label so the backend generates a new unique id to prevent duplicate ids.
     delete obj.metadata.labels?.[DeprecatedInternalId];
 
-    const draftExtension = getDraftDashboardExtension();
-    const createLabels =
-      !options.publish && draftExtension?.isEnabled() ? await draftExtension.getCreateLabels() : undefined;
+    // Not gated on isEnabled(): that value is cached and can be stale, so the extension decides on a fresh read
+    const createLabels = options.publish ? undefined : await getDraftDashboardExtension()?.getCreateLabels();
     if (createLabels && Object.keys(createLabels).length > 0) {
       obj.metadata.labels = { ...obj.metadata.labels, ...createLabels };
     }

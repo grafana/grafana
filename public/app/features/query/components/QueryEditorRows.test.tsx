@@ -1,5 +1,6 @@
 import { act, queryByLabelText, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import { CoreApp, type DataSourceApi, type FieldType, type LoadingState, type PanelData } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -532,11 +533,13 @@ describe('QueryEditorRows', () => {
     );
 
     const getDefaultQuery = jest.fn(() => ({ defaultFromDS: 'yes' }));
-    const promDS = mockDataSource({ uid: 'prom', name: 'Prometheus', type: 'prometheus' });
+    // The data source list only holds plugins with at least one capability
+    const promDS = mockDataSource({ uid: 'prom', name: 'Prometheus', type: 'prometheus' }, { metrics: true });
     // Mutate singleton dsSrvMock to return a datasource that has getDefaultQuery
     dsSrvMock.get = jest.fn(() => Promise.resolve({ getDefaultQuery } as unknown as DataSourceApi));
     dsSrvMock.getInstanceSettings = jest.fn(() => ({ ...mockDS, type: 'alertmanager' }));
-    dsSrvMock.getList = jest.fn(() => [mockDS, promDS]);
+    // The row pickers list data sources from the async cache
+    seedDataSources([mockDS, promDS], { legacySrv: 'none' });
 
     // A mixed group shows a datasource picker per row.
     render(<QueryEditorRows {...props} dsSettings={mixedDsSettings} onQueriesChange={onQueriesChangeMock} />);

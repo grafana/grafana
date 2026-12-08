@@ -5,7 +5,7 @@ import {
   type DataSourcesWithValidRecordingTargetByUidResult,
   isSupportedExternalPrometheusFlavoredRulesSourceType,
 } from '@grafana/alerting/internal';
-import { type DataSourceInstanceSettings } from '@grafana/data';
+import { type DataSourceInstanceListItem } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { Box, Combobox, type ComboboxOption, Divider, Field, RadioButtonList, Stack, Text } from '@grafana/ui';
@@ -110,7 +110,7 @@ export function ImportSourceCard({ recordingTargets }: ImportSourceCardProps) {
     setValue('rulesDatasourceName', null);
   };
 
-  const handleDatasourceChange = (ds: DataSourceInstanceSettings, onChange: (uid: string) => void) => {
+  const handleDatasourceChange = (ds: DataSourceInstanceListItem, onChange: (uid: string) => void) => {
     onChange(ds.uid);
     setValue('rulesDatasourceName', ds.name);
     if (!getValues('targetDatasourceUID') && recordingTargets.byUid.has(ds.uid)) {

@@ -1,5 +1,6 @@
-import { act, findByText, render, screen, waitFor, within } from '@testing-library/react';
+import { act, findByText, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { seedDataSources, watchDataSourceFallbacks } from 'test/helpers/seedDataSources';
 
 import {
   type DataSourceInstanceSettings,
@@ -10,10 +11,11 @@ import {
   locationUtil,
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
+import { type useDataSourceInstanceList } from '@grafana/runtime';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 import { ModalRoot, ModalsProvider } from '@grafana/ui';
 
-import { DataSourcePicker, type DataSourcePickerProps } from './DataSourcePicker';
+import { DataSourcePicker, type DataSourcePickerProps, INTERACTION_ITEM } from './DataSourcePicker';
 import * as utils from './utils';
 
 jest.mock('./utils', () => makeSpyable('./utils'));
@@ -29,7 +31,17 @@ const pluginMetaInfo: PluginMetaInfo = {
 };
 
 function createPluginMeta(name: string, builtIn: boolean): DataSourcePluginMeta {
-  return { builtIn, name, id: name, type: PluginType.datasource, baseUrl: '', info: pluginMetaInfo, module: '' };
+  return {
+    builtIn,
+    name,
+    id: name,
+    type: PluginType.datasource,
+    baseUrl: '',
+    info: pluginMetaInfo,
+    module: '',
+    // The data source list only holds plugins with at least one capability
+    metrics: true,
+  };
 }
 
 function createDS(name: string, id: number, builtIn: boolean): DataSourceInstanceSettings {
@@ -72,8 +84,13 @@ jest.mock('@grafana/runtime', () => ({
       getVariables: () => [{ id: 'foo', type: 'datasource' }],
     };
   },
+  // Lets a test make the data source list fail to load. The real hook still runs, to keep the hook order.
+  useDataSourceInstanceList: (...args: Parameters<typeof useDataSourceInstanceList>) => {
+    const result = jest.requireActual('@grafana/runtime').useDataSourceInstanceList(...args);
+    return mockListError ? { isLoading: false, error: mockListError, items: [] } : result;
+  },
+  // The current data source still resolves through the legacy service
   getDataSourceSrv: () => ({
-    getList: getListMock,
     getInstanceSettings: getInstanceSettingsMock,
   }),
 }));
@@ -84,7 +101,6 @@ jest.mock('../../hooks', () => {
   return {
     ...actual,
     useRecentlyUsedDataSources: () => [[mockDS2.name], pushRecentlyUsedDataSourceMock],
-    useDatasources: () => mockDSList,
   };
 });
 
@@ -93,66 +109,65 @@ beforeAll(() => {
   mockBoundingClientRect();
 });
 
-const getListMock = jest.fn();
+/** Lets the async data source list load, so its state update lands inside the test */
+async function flushListLoad() {
+  await act(async () => {});
+}
+
+/** What the picker hands to onChange: the list item, without the instance settings */
+function toListItem({ uid, type, name, meta }: DataSourceInstanceSettings) {
+  return { uid, type, name, meta };
+}
+
 const getInstanceSettingsMock = jest.fn();
+let mockListError: Error | undefined;
+let fallbacks: ReturnType<typeof watchDataSourceFallbacks>;
 beforeEach(() => {
-  getListMock.mockReturnValue(mockDSList);
+  seedDataSources(mockDSList, { legacySrv: 'none' });
+  fallbacks = watchDataSourceFallbacks();
   getInstanceSettingsMock.mockReturnValue(mockDS1);
+  mockListError = undefined;
+});
+
+afterEach(() => {
+  fallbacks.expectNoFallbacks(['list']);
 });
 
 describe('DataSourcePicker', () => {
-  it('should render', () => {
+  it('should render', async () => {
     expect(() => render(<DataSourcePicker onChange={jest.fn()}></DataSourcePicker>)).not.toThrow();
+    await flushListLoad();
   });
 
   describe('configuration', () => {
     const user = userEvent.setup();
 
-    it('should fetch the DS applying the correct filters consistently across lists', async () => {
-      const filters = {
-        mixed: true,
-        tracing: true,
-        dashboard: true,
-        metrics: true,
-        type: 'foo',
-        annotations: true,
-        variables: true,
-        alerting: true,
-        pluginId: 'pluginid',
-        logs: true,
-      };
-
-      const props = {
-        onChange: () => {},
-        current: mockDS1.name,
-        ...filters,
-      };
+    it('lists only the data sources that match the filter flags, in the dropdown and in the advanced modal', async () => {
+      const logsDS = createDS('mock.logs', 4, false);
+      logsDS.meta = { ...logsDS.meta, metrics: false, logs: true };
+      seedDataSources([mockDS1, logsDS], { legacySrv: 'none' });
 
       render(
         <ModalsProvider>
-          <DataSourcePicker {...props}></DataSourcePicker>
+          <DataSourcePicker onChange={jest.fn()} current={logsDS.name} logs />
           <ModalRoot />
         </ModalsProvider>
       );
 
-      const searchBox = await screen.findByRole('combobox');
-      expect(searchBox).toBeInTheDocument();
+      await user.click(await screen.findByRole('combobox'));
+      expect(await screen.findByText(logsDS.name, { selector: 'span' })).toBeInTheDocument();
+      expect(screen.queryByText(mockDS1.name, { selector: 'span' })).not.toBeInTheDocument();
 
-      getListMock.mockClear();
-      await user.click(searchBox!);
-      await user.click(await screen.findByText('Open advanced data source picker'));
-      expect(await screen.findByText('Select data source')); //Data source modal is open
-      // Every call to the service must contain same filters
-      getListMock.mock.calls.forEach((call) =>
-        expect(call[0]).toMatchObject({
-          ...filters,
-        })
-      );
+      await user.click(screen.getByText('Open advanced data source picker'));
+      // The modal's virtualized rows don't render in jsdom here, so assert its count: without the flag it would be 2
+      const modalList = await screen.findByTestId(selectors.components.DataSourcePicker.dataSourceList);
+      await waitFor(() => expect(within(modalList).getByRole('status')).toHaveTextContent('1 data source found'));
     });
 
     it('should display the current selected DS in the selector', async () => {
       getInstanceSettingsMock.mockReturnValue(mockDS2);
       render(<DataSourcePicker onChange={jest.fn()} current={mockDS2}></DataSourcePicker>);
+      await flushListLoad();
       expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute(
         'placeholder',
         mockDS2.name
@@ -177,6 +192,7 @@ describe('DataSourcePicker', () => {
     it('should display the default DS as selected when `current` is not set', async () => {
       getInstanceSettingsMock.mockReturnValue(mockDS2);
       render(<DataSourcePicker onChange={jest.fn()} current={undefined}></DataSourcePicker>);
+      await flushListLoad();
       expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute(
         'placeholder',
         mockDS2.name
@@ -195,26 +211,30 @@ describe('DataSourcePicker', () => {
       expect(Array.from(lookups.variableUids)).toEqual(['${foo}']);
     });
 
-    it('should disable the dropdown when `disabled` is true', () => {
+    it('should disable the dropdown when `disabled` is true', async () => {
       render(<DataSourcePicker onChange={jest.fn()} disabled></DataSourcePicker>);
+      await flushListLoad();
       expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toBeDisabled();
     });
 
-    it('should assign the correct `id` to the input element to pair it with a label', () => {
+    it('should assign the correct `id` to the input element to pair it with a label', async () => {
       render(<DataSourcePicker onChange={jest.fn()} inputId={'custom.input.id'}></DataSourcePicker>);
+      await flushListLoad();
       expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute(
         'id',
         'custom.input.id'
       );
     });
 
-    it('should mark the input as invalid when `invalid` is true', () => {
+    it('should mark the input as invalid when `invalid` is true', async () => {
       render(<DataSourcePicker onChange={jest.fn()} invalid></DataSourcePicker>);
+      await flushListLoad();
       expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute('aria-invalid', 'true');
     });
 
-    it('should show a spinner when `isLoading` is true', () => {
+    it('should show a spinner when `isLoading` is true', async () => {
       render(<DataSourcePicker onChange={jest.fn()} isLoading></DataSourcePicker>);
+      await flushListLoad();
       expect(screen.getByTestId('Spinner')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Clear data source' })).not.toBeInTheDocument();
     });
@@ -223,6 +243,7 @@ describe('DataSourcePicker', () => {
       const onClear = jest.fn();
       const onChange = jest.fn();
       render(<DataSourcePicker onChange={onChange} onClear={onClear} current={mockDS1.name}></DataSourcePicker>);
+      await flushListLoad();
 
       const clearButton = screen.getByRole('button', { name: 'Clear data source' });
       // The dropdown indicator renders next to the clear button, not replaced by it
@@ -247,13 +268,9 @@ describe('DataSourcePicker', () => {
       expect(screen.queryByText(mockDS1.name, { selector: 'span' })).not.toBeInTheDocument();
     });
 
-    it('should not set the default DS when setting `noDefault` to true and `current` is not provided', () => {
+    it('should not set the default DS when setting `noDefault` to true and `current` is not provided', async () => {
       render(<DataSourcePicker onChange={jest.fn()} current={null} noDefault></DataSourcePicker>);
-      getListMock.mockClear();
-      getInstanceSettingsMock.mockClear();
-      // Doesn't try to get the default DS
-      expect(getListMock).not.toBeCalled();
-      expect(getInstanceSettingsMock).not.toBeCalled();
+      await flushListLoad();
       expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute(
         'placeholder',
         'Select data source'
@@ -291,7 +308,7 @@ describe('DataSourcePicker', () => {
       await setupOpenDropdown(user, { onChange });
 
       await user.click(await screen.findByText(mockDS2.name, { selector: 'span' }));
-      expect(pushRecentlyUsedDataSourceMock.mock.lastCall[0]).toEqual(mockDS2);
+      expect(pushRecentlyUsedDataSourceMock.mock.lastCall[0]).toEqual(toListItem(mockDS2));
     });
 
     it('should be navigatable by keyboard', async () => {
@@ -436,7 +453,7 @@ describe('DataSourcePicker', () => {
       await screen.findByText(mockDS2.name, { selector: 'span' });
       await user.keyboard('{Enter}');
 
-      expect(onChange).toHaveBeenCalledWith(mockDS2, undefined);
+      expect(onChange).toHaveBeenCalledWith(toListItem(mockDS2));
     });
   });
 
@@ -740,6 +757,95 @@ describe('DataSourcePicker', () => {
         jest.advanceTimersByTime(500);
       });
       expect(screen.getByRole('status')).toHaveTextContent('No data sources found');
+    });
+  });
+
+  // fireEvent is synchronous, so these interactions happen before the async data source list resolves
+  describe('while the data source list loads', () => {
+    beforeEach(() => {
+      mockReportInteraction.mockClear();
+    });
+
+    function openBeforeListLoads() {
+      fireEvent.click(screen.getByRole('combobox'));
+    }
+
+    it('shows a spinner instead of the empty state, then the data sources', async () => {
+      render(<DataSourcePicker onChange={jest.fn()} />);
+      openBeforeListLoads();
+
+      const list = screen.getByTestId(selectors.components.DataSourcePicker.dataSourceList);
+      expect(within(list).getByTestId('Spinner')).toBeInTheDocument();
+      expect(within(list).queryByText('No data sources found')).not.toBeInTheDocument();
+
+      expect(await screen.findByText(mockDS2.name, { selector: 'span' })).toBeInTheDocument();
+      expect(within(list).queryByTestId('Spinner')).not.toBeInTheDocument();
+    });
+
+    it('reports the open with the configured count once the list has loaded', async () => {
+      render(<DataSourcePicker onChange={jest.fn()} />);
+      openBeforeListLoads();
+
+      const openCalls = () =>
+        mockReportInteraction.mock.calls.filter(([, props]) => props?.item === INTERACTION_ITEM.OPEN_DROPDOWN);
+      await waitFor(() => expect(openCalls()).toHaveLength(1));
+      expect(openCalls()[0][1]).toMatchObject({ total_configured: 3 });
+    });
+
+    it('reports the list render with the loaded count, not for the spinner', async () => {
+      render(<DataSourcePicker onChange={jest.fn()} />);
+      openBeforeListLoads();
+
+      const renderedCalls = () =>
+        mockReportInteraction.mock.calls.filter(([event]) => event === 'dashboards_dspicker_list_rendered');
+      await waitFor(() => expect(renderedCalls()).toHaveLength(1));
+      expect(renderedCalls()[0][1]).toMatchObject({ total_listed: 3 });
+    });
+
+    it('shows an error instead of the empty state when the list fails to load', async () => {
+      mockListError = new Error('boom');
+      render(<DataSourcePicker onChange={jest.fn()} />);
+      openBeforeListLoads();
+
+      const list = screen.getByTestId(selectors.components.DataSourcePicker.dataSourceList);
+      expect(within(list).getByRole('alert')).toHaveTextContent("Couldn't load data sources");
+      expect(within(list).queryByText('No data sources found')).not.toBeInTheDocument();
+      expect(within(list).queryByText('Configure a new data source')).not.toBeInTheDocument();
+      await flushListLoad();
+    });
+
+    it('does not report the list render when the list fails to load', async () => {
+      mockListError = new Error('boom');
+      render(<DataSourcePicker onChange={jest.fn()} />);
+      openBeforeListLoads();
+      await flushListLoad();
+
+      // The open is reported, so the render report had its frames to run
+      await waitFor(() =>
+        expect(mockReportInteraction).toHaveBeenCalledWith(
+          'dashboards_dspicker_clicked',
+          expect.objectContaining({ item: INTERACTION_ITEM.OPEN_DROPDOWN })
+        )
+      );
+      await act(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      expect(
+        mockReportInteraction.mock.calls.filter(([event]) => event === 'dashboards_dspicker_list_rendered')
+      ).toEqual([]);
+    });
+
+    it('lets an advanced modal opened before the list has loaded fetch its own list', async () => {
+      render(
+        <ModalsProvider>
+          <DataSourcePicker onChange={jest.fn()} />
+          <ModalRoot />
+        </ModalsProvider>
+      );
+      openBeforeListLoads();
+      fireEvent.click(screen.getByText('Open advanced data source picker'));
+
+      const modalList = await screen.findByTestId(selectors.components.DataSourcePicker.dataSourceList);
+      // The built-in data source is listed apart, so the main list holds the other two
+      await waitFor(() => expect(within(modalList).getByRole('status')).toHaveTextContent('2 data sources found'));
     });
   });
 });
