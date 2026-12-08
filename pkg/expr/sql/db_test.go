@@ -436,7 +436,7 @@ func TestQueryFrames_ReleasesCachedResults(t *testing.T) {
 	// Cache IDs are allocated sequentially, so the IDs between these two belong to the query.
 	before := plan.NewCachedResults(nil).Id
 	db := DB{}
-	frame, err := db.QueryFrames(context.Background(), &testTracer{}, "B",
+	frame, err := db.QueryFrames(t.Context(), &testTracer{}, "B",
 		`SELECT a.id, m.mv FROM A a LEFT JOIN (SELECT id, MAX(v) AS mv FROM D GROUP BY id) m ON m.id = a.id`,
 		data.Frames{a, d})
 	require.NoError(t, err)
