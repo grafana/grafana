@@ -96,8 +96,22 @@ export default memo(function StandardAnnotationQueryEditor({
 }: Props) {
   const [running, setRunning] = useState<boolean>(false);
   const [response, setResponse] = useState<AnnotationQueryResponse | undefined>(undefined);
-  // Transient flag set after a saved query replacement to skip the next preparation; not rendered, so a ref.
+  // Set when a saved query replacement switches datasource, so the preparation triggered by the datasource change is skipped.
   const skipNextVerificationRef = useRef(false);
+
+  // Query editors call onChange and then onRunQuery synchronously, before the new annotation comes back as a prop,
+  // so the runner reads the latest annotation from here instead of from the render closure.
+  const annotationRef = useRef(annotation);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    annotationRef.current = annotation;
+    onChangeRef.current = onChange;
+  }, [annotation, onChange]);
+
+  const updateAnnotation = useCallback((newAnnotation: AnnotationQuery<DataQuery>) => {
+    annotationRef.current = newAnnotation;
+    onChangeRef.current(newAnnotation);
+  }, []);
 
   const onRunQuery = useCallback(async () => {
     if (shouldUseLegacyRunner(datasource)) {
@@ -121,21 +135,23 @@ export default memo(function StandardAnnotationQueryEditor({
           dashboard,
         },
         datasource,
-        annotation
+        annotationRef.current
       )
     );
     setRunning(false);
     setResponse(response);
-  }, [datasource, annotation]);
+  }, [datasource]);
 
   /**
-   * verifyDataSource() prepares the annotation and provides immediate query feedback:
+   * Prepares the annotation and provides immediate query feedback:
    * 1. Applies datasource-specific preparation (e.g., Prometheus moves expr to target field)
    * 2. Updates annotation if preparation made changes
    * 3. Runs query to show immediate results in the UI
+   *
+   * It only runs on mount and when the datasource changes. Query edits must not trigger it, otherwise every
+   * keystroke in the query editor sends a request; editors run the query through onRunQuery instead.
    */
-  const verifyDataSource = useCallback(() => {
-    // Skip verification if we just did a saved query replacement to avoid double preparation
+  useEffect(() => {
     if (skipNextVerificationRef.current) {
       skipNextVerificationRef.current = false;
       onRunQuery();
@@ -149,18 +165,14 @@ export default memo(function StandardAnnotationQueryEditor({
       ...datasource.annotations,
     };
 
-    const fixed = processor.prepareAnnotation!(annotation);
+    const current = annotationRef.current;
+    const fixed = processor.prepareAnnotation!(current);
     // if datasource prepared annotation returns a different annotation(e.g., prometheus before had expr in the root level now it's saved in 'target'), update the annotation with that one
-    if (fixed !== annotation) {
-      onChange(fixed);
-    } else {
-      onRunQuery();
+    if (fixed !== current) {
+      updateAnnotation(fixed);
     }
-  }, [datasource, annotation, onChange, onRunQuery]);
-
-  useEffect(() => {
-    verifyDataSource();
-  }, [verifyDataSource]);
+    onRunQuery();
+  }, [datasource, onRunQuery, updateAnnotation]);
 
   const onQueryChange = (target: DataQuery) => {
     // if dealing with v2 dashboards
@@ -171,7 +183,7 @@ export default memo(function StandardAnnotationQueryEditor({
       };
     }
     //target property is what ds query editor are using, but for v2 we also need to keep query in sync
-    onChange({
+    updateAnnotation({
       ...annotation,
       // the query editor uses target, but the annotation in v2 uses query
       // therefore we need to keep the target and query in sync
@@ -188,15 +200,17 @@ export default memo(function StandardAnnotationQueryEditor({
   };
 
   const onMappingChange = (mappings?: AnnotationEventMappings) => {
-    onChange({
+    updateAnnotation({
       ...annotation,
       mappings,
     });
+    // Mappings decide which events the query result turns into, so refresh the preview.
+    onRunQuery();
   };
 
   const onAnnotationChange = (newAnnotation: AnnotationQuery) => {
     // Also preserve any legacyOptions field that might exist when migrating from V2 to V1
-    onChange({
+    updateAnnotation({
       ...newAnnotation,
       // Keep legacyOptions from the original annotation if they exist
       ...(annotation.legacyOptions ? { legacyOptions: annotation.legacyOptions } : {}),
@@ -207,9 +221,13 @@ export default memo(function StandardAnnotationQueryEditor({
     try {
       // Use new async updateAnnotationFromSavedQuery that returns properly prepared annotation
       const preparedAnnotation = await updateAnnotationFromSavedQuery(annotation, replacedQuery);
-      // Set flag to skip next verification since updateAnnotationFromSavedQuery already prepared the annotation
-      skipNextVerificationRef.current = true;
-      onChange(preparedAnnotation);
+      const switchesDatasource = preparedAnnotation.datasource?.uid !== datasource.uid;
+      // updateAnnotationFromSavedQuery already prepared the annotation, so the datasource change must not prepare it again
+      skipNextVerificationRef.current = switchesDatasource;
+      updateAnnotation(preparedAnnotation);
+      if (!switchesDatasource) {
+        onRunQuery();
+      }
     } catch (error) {
       console.error('Failed to replace annotation query:', error);
       // On error, reset the replacing state but don't change the annotation

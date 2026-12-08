@@ -1,9 +1,12 @@
 import { render, act } from '@testing-library/react';
+import { of } from 'rxjs';
 
 import { type AnnotationQuery, type DataSourceApi, type DataSourceInstanceSettings } from '@grafana/data';
 import { type PromQuery } from '@grafana/prometheus';
 import { type DataQuery } from '@grafana/schema';
+import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 
+import { executeAnnotationQuery } from '../executeAnnotationQuery';
 import { updateAnnotationFromSavedQuery, getDataQueryFromAnnotationForSavedQueries } from '../utils/savedQueryUtils';
 
 import { AnnotationQueryEditorActionsWrapper } from './AnnotationQueryEditorActionsWrapper';
@@ -25,6 +28,10 @@ jest.mock('app/features/dashboard/services/DashboardSrv', () => ({
   getDashboardSrv: jest.fn().mockReturnValue({
     getCurrent: jest.fn().mockReturnValue(null),
   }),
+}));
+
+jest.mock('../executeAnnotationQuery', () => ({
+  executeAnnotationQuery: jest.fn(),
 }));
 
 jest.mock('app/features/dashboard/services/TimeSrv', () => ({
@@ -587,6 +594,80 @@ describe('StandardAnnotationQueryEditor', () => {
       });
 
       expect(mockPrepareAnnotation).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('running the query', () => {
+    const getCurrentDashboard = getDashboardSrv().getCurrent as jest.Mock;
+    const executeAnnotationQueryMock = executeAnnotationQuery as jest.MockedFunction<typeof executeAnnotationQuery>;
+
+    beforeEach(() => {
+      getCurrentDashboard.mockReturnValue({});
+      executeAnnotationQueryMock.mockReset();
+      executeAnnotationQueryMock.mockReturnValue(of({ events: [] }));
+    });
+
+    afterEach(() => {
+      getCurrentDashboard.mockReturnValue(null);
+    });
+
+    const annotation = {
+      name: 'sql annotation',
+      target: { refId: 'A', rawSql: 'SELECT 1' },
+      enable: true,
+      iconColor: 'red',
+    } as unknown as AnnotationQuery;
+
+    const datasource = {
+      uid: 'postgres-uid',
+      type: 'grafana-postgresql-datasource',
+      annotations: {
+        QueryEditor: jest.fn(() => <div>Editor</div>),
+        prepareAnnotation: (a: AnnotationQuery) => a,
+      },
+    } as unknown as DataSourceApi;
+
+    const renderEditor = (ann: AnnotationQuery, onChange = jest.fn()) => (
+      <StandardAnnotationQueryEditor
+        annotation={ann}
+        datasource={datasource}
+        datasourceInstanceSettings={{} as DataSourceInstanceSettings}
+        onChange={onChange}
+      />
+    );
+
+    it('does not run the query when the annotation query is edited', async () => {
+      const { rerender } = render(renderEditor(annotation));
+      await act(async () => {});
+      expect(executeAnnotationQueryMock).toHaveBeenCalledTimes(1);
+
+      for (const rawSql of ['SELECT 1 W', 'SELECT 1 WH', 'SELECT 1 WHE']) {
+        await act(async () => {
+          rerender(renderEditor({ ...annotation, target: { refId: 'A', rawSql } as DataQuery }));
+        });
+      }
+
+      expect(executeAnnotationQueryMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs the query with the latest edit when the query editor asks for it', async () => {
+      const onChange = jest.fn();
+      render(renderEditor(annotation, onChange));
+      await act(async () => {});
+      executeAnnotationQueryMock.mockClear();
+
+      const QueryEditor = datasource.annotations!.QueryEditor as jest.Mock;
+      const editorProps = QueryEditor.mock.calls[QueryEditor.mock.calls.length - 1][0];
+      const newTarget = { refId: 'A', rawSql: 'SELECT 2' };
+
+      // Editors call onChange and onRunQuery back to back, before the parent passes the new annotation down
+      await act(async () => {
+        editorProps.onChange(newTarget);
+        await editorProps.onRunQuery();
+      });
+
+      expect(executeAnnotationQueryMock).toHaveBeenCalledTimes(1);
+      expect(executeAnnotationQueryMock.mock.calls[0][2]).toEqual(expect.objectContaining({ target: newTarget }));
     });
   });
 });

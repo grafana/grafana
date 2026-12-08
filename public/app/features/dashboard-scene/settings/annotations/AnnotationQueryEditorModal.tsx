@@ -37,7 +37,13 @@ export function AnnotationQueryEditorModal({ layer, onClose }: { layer: Annotati
   }, [layer]);
 
   const onCloseModal = () => {
+    // Query edits only refresh the preview inside the modal, so the dashboard runs the edited query once here
+    // instead of on every keystroke.
+    const hasQueryEdits = layer.state.query !== committedQuery.current;
     commitQueryEditorChanges();
+    if (hasQueryEdits) {
+      layer.runLayer();
+    }
     onClose();
   };
 
@@ -155,7 +161,6 @@ function AnnotationQueryEditor({ layer, onQueryPrepared }: AnnotationQueryEditor
   const onChange = useCallback(
     (newQuery: typeof query) => {
       layer.setState({ query: newQuery });
-      layer.runLayer();
       if (ds?.uid !== preparedDataSourceUid.current) {
         onQueryPrepared();
       }
