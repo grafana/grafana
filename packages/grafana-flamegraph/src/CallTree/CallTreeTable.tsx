@@ -218,7 +218,9 @@ function getColumnStyle(
 }
 
 function getStyles(theme: GrafanaTheme2) {
-  const background = theme.colors.background.primary;
+  // Secondary (matching the header and the top table) so the panel reads as a filled surface against the page's
+  // primary background — its full height stays visible even when a collapsed tree has only a few rows.
+  const background = theme.colors.background.secondary;
   // Search paints a translucent warning color. Sticky cells copy the row fill, so flatten it
   // or a scrolled function name shows through the Color Bar, Self, and Total columns.
   const searchFill = colorManipulator.onBackground(theme.colors.warning.transparent, background).toRgbString();
@@ -277,7 +279,7 @@ function getStyles(theme: GrafanaTheme2) {
       },
     }),
     tbody: css({
-      backgroundColor: theme.colors.background.primary,
+      backgroundColor: theme.colors.background.secondary,
     }),
     tr: css({
       backgroundColor: background,

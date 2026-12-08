@@ -14,7 +14,22 @@ export interface CallTreeProps extends VisualizationProps {
   contextMenuExtensions?: ContextMenuExtension;
 }
 
-const styles = css({ width: '100%', height: '100%', minWidth: 0, overflow: 'hidden' });
+// Fill the pane via flex-grow rather than a chain of percentage heights: the call-tree container is a nested flex
+// column, and a percentage height through a flex item can collapse to content, making it scroll before filling. The
+// `minHeight: 0` keeps the flex child from growing to its content's min size.
+const styles = css({
+  display: 'flex',
+  flexDirection: 'column',
+  width: '100%',
+  height: '100%',
+  minWidth: 0,
+  minHeight: 0,
+  overflow: 'hidden',
+  '& > *': {
+    flex: '1 1 0',
+    minHeight: 0,
+  },
+});
 
 export function CallTree(props: CallTreeProps) {
   const { profile, navigation, onInteraction, theme, className, contextMenuExtensions } = props;

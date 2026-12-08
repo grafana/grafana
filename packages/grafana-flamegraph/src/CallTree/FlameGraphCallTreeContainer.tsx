@@ -769,7 +769,7 @@ function getStyles(theme: GrafanaTheme2) {
     container: css({
       width: '100%',
       height: '100%',
-      backgroundColor: theme.colors.background.primary,
+      backgroundColor: theme.colors.background.secondary,
       borderStartStartRadius: theme.shape.radius.default,
       borderStartEndRadius: theme.shape.radius.default,
       display: 'flex',
