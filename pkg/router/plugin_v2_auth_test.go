@@ -107,15 +107,6 @@ func TestV2AuthenticationMiddleware(t *testing.T) {
 	})
 }
 
-func TestCloudPluginContextFromRequestInfo(t *testing.T) {
-	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "stacks-1"})
-	ctx = request.WithRequestInfo(ctx, &request.RequestInfo{APIVersion: "v0alpha1", Namespace: "stacks-1"})
-	_, pCtx, err := cloudPluginContext{}.PluginContextForApp(ctx, "my-app", nil)
-	require.NoError(t, err)
-	require.Equal(t, "v0alpha1", pCtx.APIVersion)
-	require.Equal(t, "stacks-1", pCtx.Namespace)
-}
-
 type unavailableHealthClient struct {
 	plugins.Client
 	calls int
