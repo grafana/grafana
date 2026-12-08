@@ -53,7 +53,7 @@ The smoke test cannot check field values or behavior across several objects.
 For that, add a package next to `folders/` and give it a CODEOWNERS entry.
 `folders/` builds a small tree, has the other version move folders through both the k8s and the legacy API, and checks nesting in every served version, the `parents`, `children` (with paging), `counts`, `access`, and `status` subresources, folder permissions, list pagination and label selectors, and deleting a non-empty subtree.
 `dashboards/` checks that history, rollback, trash, and restore preserve dashboard content across builds, including classic v1, v2, and v1 dashboards edited through v2.
-`unifiedstorage/` checks dashboard and folder search, search-backed lists, and paginated list-keys. It verifies that the newer build reuses a compatible on-disk Bleve index and rebuilds when the recorded features require it.
+`unifiedstorage/` checks dashboard and folder search, search-backed lists, and paginated list-keys. It checks on-disk Bleve index handoff on upgrade and searches freshly built indexes on rollback. Bleve backend tests exercise the feature combinations that require a rebuild.
 `iam/` checks that users, teams, service accounts, and, in Enterprise, custom roles survive an update by the other version, and that a team's folder grant, inherited by a nested folder and dashboard, still gives its members access after the other version changes it.
 Keep deep-test assertions focused on data and operations that must survive a handoff between builds. Use single-version integration and unit tests for detailed API responses, conversion rules, and editor behavior.
 Copy it as a starting point.
