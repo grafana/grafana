@@ -19,12 +19,6 @@ const getTitleInRepeatRow = (rowIndex: number, panelIndex: number) =>
   `repeated-row-${rowIndex}-repeated-panel-${panelIndex}`;
 
 test.use({
-  // the Undo/Redo toolbar buttons are gated by an OpenFeature flag, not a feature toggle
-  openFeature: {
-    flags: {
-      dashboardUndoRedo: true,
-    },
-  },
   viewport: { width: 1920, height: 1080 },
 });
 

@@ -7,9 +7,6 @@ import { expect, test } from '../fixtures';
 import { expectRepeatedPanelTitlesToBe, flows } from '../helpers';
 
 test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
   viewport: { width: 1920, height: 1080 },
 });
 

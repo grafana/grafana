@@ -2,12 +2,6 @@ import { expect, test } from './fixtures';
 import { expectRowVisibility, expectTabVisibility, undockMegaMenu } from './helpers';
 import { type Sidebar } from './page-objects';
 
-test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
-
 async function addPanelFromSidebar(sidebar: Sidebar, clickAddButton = true) {
   await test.step('Add panel from sidebar', async () => {
     if (clickAddButton) {

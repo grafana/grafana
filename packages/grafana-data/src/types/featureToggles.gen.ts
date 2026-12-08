@@ -280,11 +280,6 @@ export interface FeatureToggles {
   */
   disableScriptedDashboards?: boolean;
   /**
-  * Enables undo/redo in dynamic dashboards
-  * @default true
-  */
-  dashboardUndoRedo?: boolean;
-  /**
   * Enables viewing non-applicable drilldowns on a panel level
   * @default false
   */
