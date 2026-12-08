@@ -16,6 +16,8 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 	genericfilters "k8s.io/apiserver/pkg/server/filters"
 	"k8s.io/component-base/metrics/legacyregistry"
+
+	"github.com/grafana/grafana/pkg/apiserver/endpoints/responsewriter"
 )
 
 const abortTestFirstLine = `{"refId":"A","frameId":"1"}` + "\n"
@@ -25,16 +27,18 @@ func TestWithAbortPropagation(t *testing.T) {
 	metrics.Register()
 
 	for _, tc := range []struct {
-		name  string
-		http2 bool
+		name      string
+		transport abortTestTransport
 	}{
-		{name: "HTTP/1.1"},
-		{name: "HTTP/2", http2: true},
+		{name: "HTTP/1.1", transport: abortTestHTTP1},
+		{name: "HTTP/2", transport: abortTestHTTP2},
+		// Grafana connects its internal clients to the handler chain without a net/http server.
+		{name: "loopback", transport: abortTestLoopback},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Run("timeout after the first line aborts the stream instead of a clean EOF", func(t *testing.T) {
 				release := make(chan struct{})
-				srv := newAbortTestServer(t, tc.http2, func(w http.ResponseWriter, req *http.Request) {
+				client := newAbortTestClient(t, tc.transport, func(w http.ResponseWriter, req *http.Request) {
 					w.Header().Set("Content-Type", "text/jsonl")
 					_, _ = io.WriteString(w, abortTestFirstLine)
 					w.(http.Flusher).Flush()
@@ -46,7 +50,7 @@ func TestWithAbortPropagation(t *testing.T) {
 				t.Cleanup(func() { close(release) })
 
 				abortsBefore := requestAbortsTotal(t)
-				resp := postAbortTestRequest(t, srv, tc.http2)
+				resp := postAbortTestRequest(t, client, tc.transport)
 				defer func() { _ = resp.Body.Close() }()
 
 				require.Equal(t, http.StatusOK, resp.StatusCode)
@@ -57,11 +61,11 @@ func TestWithAbortPropagation(t *testing.T) {
 			})
 
 			t.Run("panic before the first write still returns 500", func(t *testing.T) {
-				srv := newAbortTestServer(t, tc.http2, func(http.ResponseWriter, *http.Request) {
+				client := newAbortTestClient(t, tc.transport, func(http.ResponseWriter, *http.Request) {
 					panic("handler failure")
 				})
 
-				resp := postAbortTestRequest(t, srv, tc.http2)
+				resp := postAbortTestRequest(t, client, tc.transport)
 				defer func() { _ = resp.Body.Close() }()
 
 				require.Equal(t, http.StatusInternalServerError, resp.StatusCode)
@@ -97,10 +101,24 @@ func disableReallyCrash(t *testing.T) {
 
 type abortTestCancelKey struct{}
 
-// newAbortTestServer serves inner behind the same timeout and panic recovery filters, in the
+type abortTestTransport int
+
+const (
+	abortTestHTTP1 abortTestTransport = iota
+	abortTestHTTP2
+	abortTestLoopback
+)
+
+// abortTestClient sends requests to a handler chain over one transport.
+type abortTestClient struct {
+	*http.Client
+	baseURL string
+}
+
+// newAbortTestClient serves inner behind the same timeout and panic recovery filters, in the
 // same order, as DefaultBuildHandlerChain. The request context carries a cancel function so
 // that a handler can end the request without a real timer.
-func newAbortTestServer(t *testing.T, useHTTP2 bool, inner http.HandlerFunc) *httptest.Server {
+func newAbortTestClient(t *testing.T, transport abortTestTransport, inner http.HandlerFunc) abortTestClient {
 	t.Helper()
 
 	resolver := &request.RequestInfoFactory{APIPrefixes: sets.NewString("apis"), GrouplessAPIPrefixes: sets.NewString("api")}
@@ -111,15 +129,30 @@ func newAbortTestServer(t *testing.T, useHTTP2 bool, inner http.HandlerFunc) *ht
 	handler = genericfilters.WithPanicRecovery(handler, resolver)
 	handler = WithAbortPropagation(handler, resolver)
 
+	if transport == abortTestLoopback {
+		return abortTestClient{
+			// The caller closes the response body.
+			//nolint:bodyclose
+			Client:  &http.Client{Transport: abortTestRoundTripper(responsewriter.WrapHandler(handler))},
+			baseURL: "http://localhost",
+		}
+	}
+
 	srv := httptest.NewUnstartedServer(handler)
-	srv.EnableHTTP2 = useHTTP2
-	if useHTTP2 {
+	srv.EnableHTTP2 = transport == abortTestHTTP2
+	if srv.EnableHTTP2 {
 		srv.StartTLS()
 	} else {
 		srv.Start()
 	}
 	t.Cleanup(srv.Close)
-	return srv
+	return abortTestClient{Client: srv.Client(), baseURL: srv.URL}
+}
+
+type abortTestRoundTripper func(*http.Request) (*http.Response, error)
+
+func (f abortTestRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
 }
 
 func withAbortTestCancel(handler http.Handler) http.Handler {
@@ -130,18 +163,18 @@ func withAbortTestCancel(handler http.Handler) http.Handler {
 	})
 }
 
-func postAbortTestRequest(t *testing.T, srv *httptest.Server, useHTTP2 bool) *http.Response {
+func postAbortTestRequest(t *testing.T, client abortTestClient, transport abortTestTransport) *http.Response {
 	t.Helper()
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/apis/query.grafana.app/v0alpha1/namespaces/default/query", strings.NewReader(`{}`))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, client.baseURL+"/apis/query.grafana.app/v0alpha1/namespaces/default/query", strings.NewReader(`{}`))
 	require.NoError(t, err)
 	req.Header.Set("Accept", "text/jsonl")
 
-	resp, err := srv.Client().Do(req)
+	resp, err := client.Do(req)
 	require.NoError(t, err)
 
 	wantProtoMajor := 1
-	if useHTTP2 {
+	if transport == abortTestHTTP2 {
 		wantProtoMajor = 2
 	}
 	require.Equal(t, wantProtoMajor, resp.ProtoMajor)
