@@ -25,39 +25,45 @@ type grpcSearchBackend struct {
 
 var _ resource.SearchBackend = (*grpcSearchBackend)(nil)
 
-func newGRPCSearchBackend(client enginepb.SearchEngineClient, key resource.NamespacedResource, generation string, registry *resource.SearchFieldsRegistry, cfg PostRankAuthzConfig, metrics *resource.BleveIndexMetrics) (*grpcSearchBackend, error) {
+func newGRPCSearchIndex(client enginepb.SearchEngineClient, key resource.NamespacedResource, generation, revision string, provider resource.SearchFieldsProvider, selectable []string, cfg PostRankAuthzConfig, metrics *resource.BleveIndexMetrics) (*grpcSearchIndex, error) {
 	if client == nil || key.Namespace == "" || key.Group == "" || key.Resource == "" || key.IsGlobal() || generation == "" {
 		return nil, status.Error(codes.InvalidArgument, "gRPC search backend requires a client and one namespaced index generation")
-	}
-	selectable, revision, provider := registry.ForKey(key)
-	fields, err := resource.SearchableFieldsFromProvider(provider, key.Group, key.Resource)
-	if err != nil {
-		return nil, err
 	}
 	if metrics == nil {
 		metrics = resource.ProvideIndexMetrics(nil)
 	}
 	scope := &enginepb.IndexScope{Namespace: key.Namespace, Indexes: []*enginepb.IndexReference{{Group: key.Group, Resource: key.Resource, Generation: generation, SchemaRevision: revision}}}
-	return &grpcSearchBackend{index: &grpcSearchIndex{
+	return &grpcSearchIndex{
 		key: key, config: cfg.effective(), metrics: metrics,
 		schema: newKindSearchFields(provider, key.Group, key.Resource, selectable),
 		client: client, scope: scope,
-		writer: &grpcbackend.IndexWriter{Client: client, Scope: scope, Definitions: fields},
-		info:   resource.IndexBuildInfo{SelectableFields: selectable, SearchFieldsHash: revision},
-	}}, nil
+		info: resource.IndexBuildInfo{SelectableFields: selectable, SearchFieldsHash: revision},
+	}, nil
 }
 
-func openPublishedGRPCSearchBackend(client enginepb.SearchEngineClient, key resource.NamespacedResource, published publishedExternalIndex, registry *resource.SearchFieldsRegistry, cfg PostRankAuthzConfig, metrics *resource.BleveIndexMetrics) (resource.SearchBackend, error) {
-	backend, err := newGRPCSearchBackend(client, key, published.Generation, registry, cfg, metrics)
+func newGRPCSearchBackend(client enginepb.SearchEngineClient, key resource.NamespacedResource, generation string, registry *resource.SearchFieldsRegistry, cfg PostRankAuthzConfig, metrics *resource.BleveIndexMetrics) (*grpcSearchBackend, error) {
+	selectable, revision, provider := registry.ForKey(key)
+	idx, err := newGRPCSearchIndex(client, key, generation, revision, provider, selectable, cfg, metrics)
 	if err != nil {
 		return nil, err
 	}
-	// Keep reading the published schema until the writer replaces this generation.
-	backend.index.scope.Indexes[0].SchemaRevision = published.SchemaRevision
-	backend.index.scope.RequiredFeatures = []string{enginepb.FeatureIndexGenerations}
-	backend.index.info.SearchFieldsHash = published.SchemaRevision
-	backend.index.writer = nil
-	backend.index.rv.Store(published.BuildResourceVersion)
+	fields, err := resource.SearchableFieldsFromProvider(provider, key.Group, key.Resource)
+	if err != nil {
+		return nil, err
+	}
+	idx.writer = &grpcbackend.IndexWriter{Client: client, Scope: idx.scope, Definitions: fields}
+	return &grpcSearchBackend{index: idx}, nil
+}
+
+func openPublishedGRPCSearchBackend(client enginepb.SearchEngineClient, key resource.NamespacedResource, published publishedExternalIndex, registry *resource.SearchFieldsRegistry, cfg PostRankAuthzConfig, metrics *resource.BleveIndexMetrics) (resource.SearchBackend, error) {
+	selectable, _, provider := registry.ForKey(key)
+	idx, err := newGRPCSearchIndex(client, key, published.Generation, published.SchemaRevision, provider, selectable, cfg, metrics)
+	if err != nil {
+		return nil, err
+	}
+	idx.scope.RequiredFeatures = []string{enginepb.FeatureIndexGenerations}
+	idx.rv.Store(published.BuildResourceVersion)
+	backend := &grpcSearchBackend{index: idx}
 	backend.ready.Store(true)
 	return backend, nil
 }
