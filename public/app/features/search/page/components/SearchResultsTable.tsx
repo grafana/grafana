@@ -18,7 +18,7 @@ import { useCustomFlexLayout } from 'app/features/browse-dashboards/components/c
 
 import { useSearchKeyboardNavigation } from '../../hooks/useSearchKeyboardSelection';
 import { type QueryResponse } from '../../service/types';
-import { type SelectionChecker, type SelectionToggle } from '../selection';
+import { type SearchResultsSelection, canSelectRow } from '../selection';
 
 import { generateColumns } from './columns';
 
@@ -26,9 +26,8 @@ export type SearchResultsProps = {
   response: QueryResponse;
   width: number;
   height: number;
-  selection?: SelectionChecker;
-  selectionToggle?: SelectionToggle;
-  clearSelection: () => void;
+  /** Adds a checkbox column when given. */
+  selection?: SearchResultsSelection;
   onTagSelected: (tag: string) => void;
   onDatasourceChange?: (datasource?: string) => void;
   onClickItem?: (event: React.MouseEvent<HTMLElement>) => void;
@@ -49,8 +48,6 @@ export const SearchResultsTable = React.memo(
     width,
     height,
     selection,
-    selectionToggle,
-    clearSelection,
     onTagSelected,
     onDatasourceChange,
     onClickItem,
@@ -94,26 +91,13 @@ export const SearchResultsTable = React.memo(
         response,
         width,
         selection,
-        selectionToggle,
-        clearSelection,
         columnStyles,
         onTagSelected,
         onDatasourceChange,
         response.view?.length >= totalRows,
         panelPluginMetas
       );
-    }, [
-      response,
-      width,
-      columnStyles,
-      selection,
-      selectionToggle,
-      clearSelection,
-      onTagSelected,
-      onDatasourceChange,
-      panelPluginMetas,
-      totalRows,
-    ]);
+    }, [response, width, columnStyles, selection, onTagSelected, onDatasourceChange, panelPluginMetas, totalRows]);
 
     const options: TableOptions<{}> = useMemo(
       () => ({
@@ -134,20 +118,22 @@ export const SearchResultsTable = React.memo(
 
         // After we load more items, select them if the "select all" checkbox
         // is selected
-        const isAllSelected = selection?.('*', '*');
-        if (!selectionToggle || !selection || !isAllSelected) {
+        if (!selection?.isSelected('*', '*')) {
           return;
         }
 
         for (let index = startIndex; index < response.view.length; index++) {
           const item = response.view.get(index);
-          const itemIsSelected = selection(item.kind, item.uid);
+          if (!canSelectRow(selection, item)) {
+            continue;
+          }
+          const itemIsSelected = selection.isSelected(item.kind, item.uid);
           if (!itemIsSelected) {
-            selectionToggle(item.kind, item.uid);
+            selection.toggle(item.kind, item.uid);
           }
         }
       },
-      [response, totalRows, refreshTable, selection, selectionToggle]
+      [response, totalRows, refreshTable, selection]
     );
 
     const RenderRow = useCallback(

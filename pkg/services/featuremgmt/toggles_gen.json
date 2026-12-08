@@ -1064,11 +1064,14 @@
     {
       "metadata": {
         "name": "appPlatform.sdkNatsInformers",
-        "resourceVersion": "1796038572999",
-        "creationTimestamp": "2026-11-30T11:36:12Z"
+        "resourceVersion": "1796045929345",
+        "creationTimestamp": "2026-11-30T11:36:12Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-11-30 13:38:49.345605 +0000 UTC"
+        }
       },
       "spec": {
-        "description": "Use Grafana App SDK informers for supported controllers in NATS-enabled deployments",
+        "description": "Use Grafana App SDK informers for supported controllers",
         "stage": "experimental",
         "codeowner": "@grafana/grafana-app-platform-squad",
         "requiresRestart": true,
@@ -1193,15 +1196,18 @@
     {
       "metadata": {
         "name": "assistant.dashboardPlanning",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-08-05T14:53:48Z"
+        "resourceVersion": "1796651949950",
+        "creationTimestamp": "2026-08-05T14:53:48Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-07 13:59:09.950838 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Enables the assistant-powered Generate dashboard prompt and the plan card that approves the dashboard before it is built",
-        "stage": "experimental",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -1913,18 +1919,19 @@
     {
       "metadata": {
         "name": "dashboardUndoRedo",
-        "resourceVersion": "1794996543111",
+        "resourceVersion": "1796228954041",
         "creationTimestamp": "2025-08-29T14:46:39Z",
+        "deletionTimestamp": "2026-12-08T09:41:14Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-11-18 10:09:03.111749511 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-02 16:29:14.041933 +0000 UTC"
         }
       },
       "spec": {
         "description": "Enables undo/redo in dynamic dashboards",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -2107,6 +2114,19 @@
         "stage": "preview",
         "codeowner": "@grafana/data-sources-plugins",
         "expression": "true"
+      }
+    },
+    {
+      "metadata": {
+        "name": "datasources.chunkedQueries",
+        "resourceVersion": "1796141290040",
+        "creationTimestamp": "2026-12-01T16:08:10Z"
+      },
+      "spec": {
+        "description": "Use QueryChunkedData instead of QueryData for backend plugin queries, falling back to QueryData when unsupported",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-datasources-core-services",
+        "expression": "false"
       }
     },
     {
@@ -2506,6 +2526,7 @@
         "name": "datetime.useLuxon",
         "resourceVersion": "1791915821598",
         "creationTimestamp": "2026-08-05T19:17:22Z",
+        "deletionTimestamp": "2026-12-01T22:56:08Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-10-13 18:23:41.598138 +0000 UTC"
         }
@@ -3049,6 +3070,20 @@
     },
     {
       "metadata": {
+        "name": "grafana.annotationsProxyAPIVersion",
+        "resourceVersion": "1796662436018",
+        "creationTimestamp": "2026-12-07T16:53:56Z"
+      },
+      "spec": {
+        "description": "The annotation.grafana.app API version used by the legacy API migration proxy.",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-backend-services-squad",
+        "hideFromDocs": true,
+        "expression": "v0alpha1"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.announcementBannerDismissible",
         "resourceVersion": "1792146769363",
         "creationTimestamp": "2026-10-16T10:32:49Z"
@@ -3247,17 +3282,17 @@
     {
       "metadata": {
         "name": "grafana.dashboardGlobalVariables",
-        "resourceVersion": "1793113326569",
+        "resourceVersion": "1796236520202",
         "creationTimestamp": "2026-08-05T08:40:28Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-10-27 15:02:06.569934 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-02 18:35:20.202272 +0000 UTC"
         }
       },
       "spec": {
         "description": "Enables global and folder-scoped dashboard variables via dashboard.grafana.app",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -3337,12 +3372,15 @@
     {
       "metadata": {
         "name": "grafana.dashboardVariablesMigration",
-        "resourceVersion": "1792033601704",
-        "creationTimestamp": "2026-10-15T03:06:41Z"
+        "resourceVersion": "1796673512300",
+        "creationTimestamp": "2026-10-15T03:06:41Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-07 19:58:32.300401 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables",
-        "stage": "experimental",
+        "stage": "preview",
         "codeowner": "@grafana/dashboards-squad",
         "expression": "false"
       }
@@ -3687,15 +3725,18 @@
     {
       "metadata": {
         "name": "grafana.mobileEditDeprecation",
-        "resourceVersion": "1792599255577",
-        "creationTimestamp": "2026-10-21T16:14:15Z"
+        "resourceVersion": "1796653343284",
+        "creationTimestamp": "2026-10-21T16:14:15Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-07 14:22:23.284088 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -3942,6 +3983,20 @@
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
         "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "grafana.pluginCatalogDocs",
+        "resourceVersion": "1796716330183",
+        "creationTimestamp": "2026-12-08T07:52:10Z"
+      },
+      "spec": {
+        "description": "Shows a Documentation tab on the plugin details page for plugins that ship catalog docs",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-catalog",
+        "frontend": true,
         "expression": "false"
       }
     },
@@ -4322,19 +4377,19 @@
     {
       "metadata": {
         "name": "grafana.visualDesignRefresh",
-        "resourceVersion": "1794999519670",
+        "resourceVersion": "1796695406514",
         "creationTimestamp": "2026-06-12T11:11:47Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-11-18 10:58:39.670875 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-08 02:03:26.51435 +0000 UTC"
         }
       },
       "spec": {
         "description": "Enables the new visual design refresh for the Grafana UI",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/grafana-frontend-platform",
         "frontend": true,
         "hideFromDocs": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -6923,7 +6978,8 @@
       "metadata": {
         "name": "table.autoColumnWidths",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-07-29T15:28:46Z"
+        "creationTimestamp": "2026-07-29T15:28:46Z",
+        "deletionTimestamp": "2026-12-02T20:24:38Z"
       },
       "spec": {
         "description": "Sizes TableNG auto-width columns to fit their content instead of distributing evenly",
@@ -6956,7 +7012,8 @@
       "metadata": {
         "name": "table.paginationPageSize",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-07-30T21:52:44Z"
+        "creationTimestamp": "2026-07-30T21:52:44Z",
+        "deletionTimestamp": "2026-12-02T20:24:38Z"
       },
       "spec": {
         "description": "Enables configuring a fixed page size for paginated tables instead of deriving it from the panel height",
@@ -6970,15 +7027,17 @@
     {
       "metadata": {
         "name": "table.refresh",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-08-18T17:28:38Z"
+        "resourceVersion": "1796244101746",
+        "creationTimestamp": "2026-08-18T17:28:38Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-02 20:41:41.74686 +0000 UTC"
+        }
       },
       "spec": {
-        "description": "Enables the refreshed table experience: reworked column headers and ad hoc column interactions",
-        "stage": "experimental",
+        "description": "Enables the refreshed table experience: reworked column headers and column interactions",
+        "stage": "preview",
         "codeowner": "@grafana/dataviz-squad",
         "frontend": true,
-        "hideFromDocs": true,
         "expression": "false"
       }
     },
@@ -6986,7 +7045,8 @@
       "metadata": {
         "name": "table.refreshNewFeatures",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-09-14T15:30:22Z"
+        "creationTimestamp": "2026-09-14T15:30:22Z",
+        "deletionTimestamp": "2026-12-02T20:24:38Z"
       },
       "spec": {
         "description": "Catch-all toggle for new features developed as part of the Q3 table panel refresh",
@@ -7108,15 +7168,15 @@
     {
       "metadata": {
         "name": "text.newFeatures",
-        "resourceVersion": "1792435530884",
+        "resourceVersion": "1796243748172",
         "creationTimestamp": "2026-08-12T12:33:51Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-10-19 18:45:30.884278 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-02 20:35:48.172046 +0000 UTC"
         }
       },
       "spec": {
-        "description": "Enables the new features in text panel",
-        "stage": "preview",
+        "description": "Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect.",
+        "stage": "deprecated",
         "codeowner": "@grafana/dataviz-squad",
         "frontend": true,
         "expression": "false"
