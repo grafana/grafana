@@ -140,7 +140,6 @@ describe('getUrlSearchParams', () => {
     it('should not throw when a boolean param is followed by the same param with a value', () => {
       win.location.search = '?production&dh_stamp&dh_stamp=%22payments%22';
 
-      expect(() => urlUtil.getUrlSearchParams()).not.toThrow();
       expect(urlUtil.getUrlSearchParams()).toStrictEqual({
         production: true,
         dh_stamp: ['"payments"'],
@@ -153,10 +152,19 @@ describe('getUrlSearchParams', () => {
       expect(urlUtil.getUrlSearchParams()).toStrictEqual({ a: ['1', '2'] });
     });
 
-    it('should not throw when a valued param is followed by the same param as boolean', () => {
-      win.location.search = '?a=1&a';
+    it('should keep values when a valued param is followed by the same param as boolean', () => {
+      win.location.search = '?a=1&a&a=2';
 
-      expect(() => urlUtil.getUrlSearchParams()).not.toThrow();
+      expect(urlUtil.getUrlSearchParams()).toStrictEqual({ a: ['1', '2'] });
+    });
+
+    it('should give the same result regardless of the order of boolean and valued params', () => {
+      win.location.search = '?a&a=1';
+      const booleanFirst = urlUtil.getUrlSearchParams();
+      win.location.search = '?a=1&a';
+      const valuedFirst = urlUtil.getUrlSearchParams();
+
+      expect(valuedFirst).toStrictEqual(booleanFirst);
     });
   });
 });
