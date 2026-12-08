@@ -8357,6 +8357,7 @@
     "save-button": {
       "save": "Save",
       "save-and-overwrite": "Save and overwrite",
+      "save-as-draft": "Save as draft",
       "saving": "Saving..."
     },
     "save-dashboard-as-form": {
@@ -8850,6 +8851,9 @@
       "description-mixed": "Use multiple data sources"
     },
     "list": {
+      "error-description": "Reload the page to try again.",
+      "error-title": "Couldn't load data sources",
+      "loading-message": "Loading data sources",
       "no-data-source-message": "No data sources found",
       "results-found_one": "{{count}} data source found",
       "results-found_other": "{{count}} data sources found"
@@ -11004,6 +11008,8 @@
             "name-clock-ms": "clock (ms)",
             "name-clock-s": "clock (s)",
             "name-days": "days (d)",
+            "name-duration-compact-ms": "duration compact (ms)",
+            "name-duration-compact-s": "duration compact (s)",
             "name-duration-dhms": "duration (d hh:mm:ss)",
             "name-duration-hms": "duration (hh:mm:ss)",
             "name-duration-ms": "duration (ms)",
@@ -13745,6 +13751,9 @@
     "reporting": {
       "subtitle": "Create and manage PDF reports distributed via e-mail",
       "title": "Reporting"
+    },
+    "resources": {
+      "title": "Resources"
     },
     "saved-queries": {
       "subtitle": "Reusable queries across Grafana",

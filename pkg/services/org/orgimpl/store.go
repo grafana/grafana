@@ -957,7 +957,11 @@ func (ss *sqlStore) SearchOrgUsers(ctx context.Context, query *org.SearchOrgUser
 
 		var hiddenUserLogins []string
 		if query.ExcludeHiddenUsers {
-			hiddenUserLogins = filteredHiddenUsers(query.User, ss.cfg.HiddenUsers)
+			configured := ss.cfg.HiddenUsers
+			if query.HiddenUsers != nil {
+				configured = query.HiddenUsers
+			}
+			hiddenUserLogins = filteredHiddenUsers(query.User, configured)
 		}
 
 		sorts := make([]string, 0)
