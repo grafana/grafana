@@ -637,29 +637,6 @@ func (dr *DashboardServiceImpl) GetProvisionedDashboardDataByDashboardID(ctx con
 	return nil, nil
 }
 
-func (dr *DashboardServiceImpl) GetProvisionedDashboardDataByDashboardUID(ctx context.Context, orgID int64, dashboardUID string) (*dashboards.DashboardProvisioning, error) {
-	if dashboardUID == "" {
-		return nil, nil
-	}
-
-	res, err := dr.searchProvisionedDashboardsThroughK8s(ctx, &dashboards.FindPersistedDashboardsQuery{
-		ManagedBy:     utils.ManagerKindClassicFP, // nolint:staticcheck
-		OrgId:         orgID,
-		DashboardUIDs: []string{dashboardUID},
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	if len(res) == 1 {
-		return &res[0].DashboardProvisioning, nil
-	} else if len(res) > 1 {
-		return nil, fmt.Errorf("found more than one provisioned dashboard with UID %s", dashboardUID)
-	}
-
-	return nil, nil
-}
-
 func (dr *DashboardServiceImpl) ValidateBasicDashboardProperties(title string, uid string, message string) error {
 	if title == "" {
 		return dashboards.ErrDashboardTitleEmpty
