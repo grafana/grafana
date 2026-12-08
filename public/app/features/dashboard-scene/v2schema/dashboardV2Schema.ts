@@ -698,6 +698,7 @@ export const dashboardV2SpecSchema = z.object({
   links: nullableArray(dashboardLinkSchema),
   liveNow: z.optional(z.boolean()),
   preload: z._default(z.boolean(), false),
+  hideControlsInKiosk: z.optional(z.boolean()),
   revision: z.optional(z.number()),
   tags: nullableArray(z.string()),
   timeSettings: timeSettingsSpecSchema,

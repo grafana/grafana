@@ -210,6 +210,20 @@ describe('transformSceneToSaveModel', () => {
       expect(saveModel).toMatchSnapshot();
     });
 
+    it('Should persist hideControlsInKiosk only when enabled', () => {
+      const sceneDisabled = transformSaveModelToScene({
+        dashboard: dashboardWithCustomSettings as DashboardDataDTO,
+        meta: {},
+      });
+      expect(transformSceneToSaveModel(sceneDisabled).hideControlsInKiosk).toBeUndefined();
+
+      const sceneEnabled = transformSaveModelToScene({
+        dashboard: { ...dashboardWithCustomSettings, hideControlsInKiosk: true } as DashboardDataDTO,
+        meta: {},
+      });
+      expect(transformSceneToSaveModel(sceneEnabled).hideControlsInKiosk).toBe(true);
+    });
+
     it('Should not transform back links that are registered by a datasource', () => {
       const scene = transformSaveModelToScene({
         dashboard: {

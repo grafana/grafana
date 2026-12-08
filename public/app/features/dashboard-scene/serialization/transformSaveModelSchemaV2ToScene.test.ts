@@ -175,6 +175,7 @@ describe('transformSaveModelSchemaV2ToScene', () => {
     expect(dashboardControls).toBeDefined();
     expect(dashboardControls.state.refreshPicker.state.intervals).toEqual(time.autoRefreshIntervals);
     expect(dashboardControls.state.hideTimeControls).toBe(time.hideTimepicker);
+    expect(dashboardControls.state.hideControlsInKiosk).toBeUndefined();
     expect(dashboardControls.state.timePicker.state.quickRanges).toEqual(dash.timeSettings.quickRanges);
 
     // Variables
@@ -1183,6 +1184,19 @@ describe('transformSaveModelSchemaV2ToScene', () => {
         useValueAsTime: true,
         step: '1m',
       });
+    });
+
+    it('sets hideControlsInKiosk on dashboard controls when enabled in v2 spec', () => {
+      const dash = {
+        ...defaultDashboard,
+        spec: {
+          ...defaultDashboard.spec,
+          hideControlsInKiosk: true,
+        },
+      };
+
+      const scene = transformSaveModelSchemaV2ToScene(dash);
+      expect(scene.state.controls?.state.hideControlsInKiosk).toBe(true);
     });
   });
 });

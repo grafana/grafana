@@ -190,6 +190,16 @@ describe('transformSaveModelToScene', () => {
       expect(sceneOn.state.preload).toBe(true);
     });
 
+    it('should preserve hideControlsInKiosk on dashboard controls when set', () => {
+      const dashUnset = { ...defaultDashboard, title: 'unset', uid: 'unset' };
+      const sceneUnset = createDashboardSceneFromDashboardModel(new DashboardModel(dashUnset), dashUnset);
+      expect(sceneUnset.state.controls?.state.hideControlsInKiosk).toBeUndefined();
+
+      const dashOn = { ...defaultDashboard, title: 'on', uid: 'on', hideControlsInKiosk: true };
+      const sceneOn = createDashboardSceneFromDashboardModel(new DashboardModel(dashOn), dashOn);
+      expect(sceneOn.state.controls?.state.hideControlsInKiosk).toBe(true);
+    });
+
     it('should initialize the Dashboard Scene with empty template variables', () => {
       const dash = {
         ...defaultDashboard,

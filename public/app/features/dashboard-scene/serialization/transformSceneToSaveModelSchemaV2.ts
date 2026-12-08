@@ -113,6 +113,7 @@ export function transformSceneToSaveModelSchemaV2(scene: DashboardScene, isSnaps
     cursorSync: getCursorSync(sceneDash),
     liveNow: getLiveNow(sceneDash),
     preload: sceneDash.preload ?? defaultDashboardV2Spec().preload,
+    hideControlsInKiosk: controlsState?.hideControlsInKiosk || undefined,
     prompts: serializeQuestions(scene, sceneDash.questions),
     editable: sceneDash.editable ?? defaultDashboardV2Spec().editable,
     links: (sceneDash.links || [])
@@ -917,6 +918,13 @@ export function validateDashboardSchemaV2(dash: unknown): dash is DashboardV2Spe
   }
   if ('preload' in dash && dash.preload !== undefined && typeof dash.preload !== 'boolean') {
     throw new Error('Preload is not a boolean');
+  }
+  if (
+    'hideControlsInKiosk' in dash &&
+    dash.hideControlsInKiosk !== undefined &&
+    typeof dash.hideControlsInKiosk !== 'boolean'
+  ) {
+    throw new Error('HideControlsInKiosk is not a boolean');
   }
   if ('editable' in dash && dash.editable !== undefined && typeof dash.editable !== 'boolean') {
     throw new Error('Editable is not a boolean');
