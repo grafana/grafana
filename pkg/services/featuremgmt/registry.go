@@ -461,6 +461,15 @@ var (
 			Generate:        Generate{React: true},
 		},
 		{
+			Name:         "grafana.annotationsProxyAPIVersion",
+			Description:  "The annotation.grafana.app API version used by the legacy API migration proxy.",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaBackendServicesSquad,
+			HideFromDocs: true,
+			Expression:   "v0alpha1",
+			Generate:     Generate{Go: true},
+		},
+		{
 			Name:            "grafana.newPanelQueryErrorsUI",
 			Description:     "Enables a new UI for query errors and notices",
 			Stage:           FeatureStageGeneralAvailability,
@@ -692,10 +701,10 @@ var (
 		{
 			Name:        "grafana.mobileEditDeprecation",
 			Description: "Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports",
-			Stage:       FeatureStagePublicPreview,
+			Stage:       FeatureStageGeneralAvailability,
 			Generate:    Generate{React: true},
 			Owner:       grafanaDashboardsSquad,
-			Expression:  "false",
+			Expression:  "true",
 		},
 		{
 			Name:        "dashboards.libraryPanelRepeatFromServerResolution",
@@ -2298,7 +2307,7 @@ var (
 		{
 			Name:        "grafana.dashboardVariablesMigration",
 			Description: "Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables",
-			Stage:       FeatureStageExperimental,
+			Stage:       FeatureStagePublicPreview,
 			Generate:    Generate{Go: true, React: true},
 			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",
@@ -3260,9 +3269,9 @@ var (
 		{
 			Name:        "assistant.dashboardPlanning",
 			Description: "Enables the assistant-powered Generate dashboard prompt and the plan card that approves the dashboard before it is built",
-			Stage:       FeatureStageExperimental,
+			Stage:       FeatureStageGeneralAvailability,
 			Owner:       grafanaDashboardsSquad,
-			Expression:  "false",
+			Expression:  "true",
 			Generate:    Generate{React: true},
 		},
 		{

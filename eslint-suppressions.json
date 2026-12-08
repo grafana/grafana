@@ -1083,11 +1083,6 @@
       "count": 1
     }
   },
-  "public/app/features/admin/UserCreatePage.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 4
-    }
-  },
   "public/app/features/admin/UserLdapSyncInfo.tsx": {
     "@grafana/no-gf-form": {
       "count": 3
@@ -1104,11 +1099,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "public/app/features/admin/ldap/LdapGroupMapping.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 4
     }
   },
   "public/app/features/admin/ldap/LdapSettingsPage.tsx": {
@@ -2525,11 +2515,6 @@
   "public/app/features/inspector/QueryInspector.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "public/app/features/invites/SignupInvited.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 4
     }
   },
   "public/app/features/library-panels/components/AddLibraryPanelModal/AddLibraryPanelModal.tsx": {

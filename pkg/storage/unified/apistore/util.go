@@ -79,10 +79,12 @@ func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions, fieldsAf
 
 				switch v {
 				case utils.LabelKeyGetTrash:
-					req.Source = resourcepb.ListRequest_TRASH
-					if vals[0] != "true" {
-						return nil, predicate, apierrors.NewBadRequest("expecting true for: " + v)
+					trashPredicate, err := trashListPredicate(vals[0], predicate.Field)
+					if err != nil {
+						return nil, predicate, err
 					}
+					req.Source = resourcepb.ListRequest_TRASH
+					return req, trashPredicate, nil
 				case utils.LabelKeyGetHistory:
 					req.Source = resourcepb.ListRequest_HISTORY
 					if opts.Predicate.Field == nil || opts.Predicate.Field.Empty() {
@@ -122,6 +124,27 @@ func toListRequest(k *resourcepb.ResourceKey, opts storage.ListOptions, fieldsAf
 	return req, predicate, nil
 }
 
+func trashListPredicate(value string, selector fields.Selector) (storage.SelectionPredicate, error) {
+	if value != "true" {
+		return storage.Everything, apierrors.NewBadRequest("expecting true for: " + utils.LabelKeyGetTrash)
+	}
+	if selector == nil || selector.Empty() {
+		return storage.Everything, nil
+	}
+	for _, requirement := range selector.Requirements() {
+		if !isMetadataField(requirement.Field) {
+			return storage.Everything, apierrors.NewBadRequest("field selector " + requirement.Field + " is not supported for trash requests")
+		}
+	}
+
+	// The trash label selects the storage source. Match the fields against
+	// decoded objects, since the trash RPC does not accept field requirements.
+	predicate := storage.Everything
+	predicate.Field = selector
+	predicate.GetAttrs = storage.DefaultNamespaceScopedAttr
+	return predicate, nil
+}
+
 // storageFieldRequirements are the field comparisons the search index can answer.
 // The rest are left to the predicate, which is applied to decoded objects.
 func storageFieldRequirements(selector fields.Selector, fieldsAfterDecode bool) []*resourcepb.Requirement {
@@ -132,7 +155,7 @@ func storageFieldRequirements(selector fields.Selector, fieldsAfterDecode bool) 
 		if r.Value == "" {
 			continue
 		}
-		custom := r.Field != "metadata.name" && r.Field != "metadata.namespace"
+		custom := !isMetadataField(r.Field)
 		if fieldsAfterDecode && custom {
 			continue
 		}
@@ -147,4 +170,8 @@ func storageFieldRequirements(selector fields.Selector, fieldsAfterDecode bool) 
 		})
 	}
 	return out
+}
+
+func isMetadataField(field string) bool {
+	return field == "metadata.name" || field == "metadata.namespace"
 }
