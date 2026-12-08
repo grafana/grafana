@@ -7,6 +7,9 @@
 - Security: Fix CVE-2026-111006
 - Security: Fix CVE-2026-88965
 - Security: Fix CVE-2026-89048
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-88965
+- Security: Fix CVE-2026-89048
 
 <!-- 12.4.17 END -->
 <!-- 12.4.16 START -->
