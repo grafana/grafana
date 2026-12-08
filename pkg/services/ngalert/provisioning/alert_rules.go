@@ -700,8 +700,18 @@ func (service *AlertRuleService) UpdateAlertRule(ctx context.Context, user ident
 			return models.AlertRule{}, err
 		}
 		if delta.IsEmpty() {
-			// No changes to the rule.
-			return rule, nil
+			// An unchanged rule is still written when the update changes its manager, such as releasing it.
+			changesManager, err := service.noopUpdateChangesManager(ctx, rule, delta, manager)
+			if err != nil {
+				return models.AlertRule{}, err
+			}
+			if !changesManager {
+				// No changes to the rule.
+				return rule, nil
+			}
+			if err = service.authz.AuthorizeRuleGroupWrite(ctx, user, delta); err != nil {
+				return models.AlertRule{}, err
+			}
 		}
 		changedNotificationSettings = delta.NewOrUpdatedNotificationSettings()
 		// new rules not allowed in update for a single rule
@@ -779,6 +789,31 @@ func (service *AlertRuleService) UpdateAlertRule(ctx context.Context, user ident
 		return models.AlertRule{}, err
 	}
 	return rule, err
+}
+
+// noopUpdateChangesManager reports whether an update that changes nothing in a managed rule asks for a different manager.
+// If so, it adds the rule to delta.Update so that it is authorized and written like any other update.
+func (service *AlertRuleService) noopUpdateChangesManager(ctx context.Context, rule models.AlertRule, delta *ngrulesvc.GroupDelta, manager utils.ManagerProperties) (bool, error) {
+	var existing *models.AlertRule
+	for _, group := range delta.AffectedGroups {
+		for _, r := range group {
+			if r.GetKey() == rule.GetKey() {
+				existing = r
+			}
+		}
+	}
+	if existing == nil {
+		return false, nil
+	}
+	storedManager, err := service.provenanceStore.GetManagerProperties(ctx, existing, existing.OrgID)
+	if err != nil {
+		return false, err
+	}
+	if storedManager.Kind == utils.ManagerKindUnknown || storedManager.Kind == manager.Kind {
+		return false, nil
+	}
+	delta.Update = append(delta.Update, ngrulesvc.RuleDelta{Existing: existing, New: &rule})
+	return true, nil
 }
 
 func (service *AlertRuleService) DeleteAlertRule(ctx context.Context, user identity.Requester, ruleUID string, manager utils.ManagerProperties) error {

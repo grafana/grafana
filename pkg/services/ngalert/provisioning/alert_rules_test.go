@@ -1377,6 +1377,56 @@ func TestUpdateAlertRule(t *testing.T) {
 			})
 			require.Empty(t, updates)
 		})
+
+		t.Run("when there are no changes but the manager is released it should be written", func(t *testing.T) {
+			service, _, provenanceStore, ac := initServiceWithData(t)
+			ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
+				return false, nil
+			}
+			var authorizedUpdates []int
+			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
+				authorizedUpdates = append(authorizedUpdates, len(change.Update))
+				return nil
+			}
+
+			rule := models.CopyRule(rules[0])
+			_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+			require.NoError(t, err)
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, models.ProvenanceAPI))
+
+			_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+			require.NoError(t, err)
+			// The rule is authorized as an update once it is known that the manager changes.
+			require.Equal(t, []int{0, 1}, authorizedUpdates)
+
+			_, stored, err := service.GetAlertRule(t.Context(), u, rule.UID)
+			require.NoError(t, err)
+			require.Equal(t, models.ProvenanceToManagerProperties(models.ProvenanceNone), stored)
+		})
+
+		t.Run("when there are no changes and the manager is released from a file it should be refused", func(t *testing.T) {
+			service, ruleStore, provenanceStore, ac := initServiceWithData(t)
+			ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
+				return false, nil
+			}
+
+			rule := models.CopyRule(rules[0])
+			_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+			require.NoError(t, err)
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, models.ProvenanceFile))
+
+			_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+			require.Error(t, err)
+			require.True(t, errProvenanceMismatch.Base.Is(err))
+
+			_, stored, err := service.GetAlertRule(t.Context(), u, rule.UID)
+			require.NoError(t, err)
+			require.Equal(t, models.ProvenanceToManagerProperties(models.ProvenanceFile), stored)
+			require.Empty(t, ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
+				a, ok := cmd.([]models.UpdateRule)
+				return a, ok
+			}))
+		})
 	})
 
 	// NoGroup-specific tests for UpdateAlertRule
