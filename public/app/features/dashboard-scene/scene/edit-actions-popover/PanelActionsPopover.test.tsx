@@ -739,7 +739,7 @@ describe('<PanelActionsWrapper />', () => {
       expect(getToolbarLayout()).toEqual(['Group into row', 'Group into tab', 'Delete']);
     });
 
-    test('in edit mode, deleting several selected panels reports each removal from the popover', async () => {
+    test('in edit mode, deleting several selected panels reports each removal from the popover, with the edit mode', async () => {
       const panel = createPanel();
       const otherPanel = createPanel({ key: 'panel-2', title: 'Other panel' });
       new DashboardScene({
@@ -758,8 +758,8 @@ describe('<PanelActionsWrapper />', () => {
       act(() => event.payload.onConfirm());
 
       expect(panelActionClicked.mock.calls).toEqual([
-        ['delete', 1, 'actions_popover', 'timeseries'],
-        ['delete', 2, 'actions_popover', 'timeseries'],
+        ['delete', 1, 'actions_popover', 'timeseries', 'edit'],
+        ['delete', 2, 'actions_popover', 'timeseries', 'edit'],
       ]);
     });
 

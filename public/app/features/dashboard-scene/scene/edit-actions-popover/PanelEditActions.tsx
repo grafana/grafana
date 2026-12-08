@@ -11,6 +11,7 @@ import { removePanel, removePanels } from '../../actions/layout/removePanels';
 import { getRenderedInstanceCount, isRepeatCloneOrChildOf } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
 import { getPanelIdForVizPanel } from '../../utils/utils-panels';
+import { getDashboardMode } from '../dashboardModes';
 import { useGroupSelection } from '../layouts-shared/GroupSelectedActions';
 import { useSelectedPanelsFor, useSelectionCountFor } from '../layouts-shared/useIsMultiSelection';
 import { type EditActionSource } from '../types/EditableDashboardElement';
@@ -161,7 +162,14 @@ export function PanelEditActionsBulk({
   const { rowGrouping, tabGrouping, group } = useGroupSelection(panels, source);
 
   const onClickDelete = () => {
-    removePanels(getDashboardSceneLike(panel), panels, source);
+    const dashboard = getDashboardSceneLike(panel);
+    // The panel actions popover shows in every dashboard mode, so its clicks report the mode they were made in.
+    removePanels(
+      dashboard,
+      panels,
+      source,
+      source === 'actions_popover' ? getDashboardMode(dashboard.state) : undefined
+    );
   };
 
   return (
