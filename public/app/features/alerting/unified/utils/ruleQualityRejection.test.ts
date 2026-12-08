@@ -5,7 +5,7 @@ const detail = {
   folderUID: 'f1',
   group: 'g',
   title: 'High CPU',
-  policy: { name: 'default' },
+  policy: 'default',
   missingFields: ['annotations.summary'],
 };
 
@@ -17,13 +17,13 @@ describe('parseRuleQualityRejection', () => {
     expect(parseRuleQualityRejection(body)).toEqual(expected);
   });
 
-  it('parses k8s Status causes and keeps the team', () => {
-    const rejected = { ...detail, ruleUID: '', policy: { name: 'p', team: 'ops' } };
+  it('parses k8s Status causes and reads the policy', () => {
+    const rejected = { ...detail, ruleUID: '', policy: 'ops' };
     const status = {
       message: 'rejected',
       details: {
         causes: [
-          { type: 'RuleRejected', message: JSON.stringify(rejected) },
+          { type: 'RuleQualityPolicyViolation', message: JSON.stringify(rejected) },
           { type: 'Other', message: 'x' },
         ],
       },
@@ -35,7 +35,9 @@ describe('parseRuleQualityRejection', () => {
     expect(parseRuleQualityRejection(new Error('boom'))).toBeUndefined();
     expect(parseRuleQualityRejection({ data: { message: 'nope', details: [] } })).toBeUndefined();
     expect(
-      parseRuleQualityRejection({ data: { details: { causes: [{ type: 'RuleRejected', message: 'x' }] } } })
+      parseRuleQualityRejection({
+        data: { details: { causes: [{ type: 'RuleQualityPolicyViolation', message: 'x' }] } },
+      })
     ).toBeUndefined();
     expect(parseRuleQualityRejection('str')).toBeUndefined();
   });

@@ -10,12 +10,15 @@ interface Props {
 
 export function RuleQualityRejectionAlert({ rejection }: Props) {
   return (
-    <Alert severity="error" title={rejection.message || t('alerting.rule-quality-rejection.title', 'Rule rejected')}>
+    <Alert
+      severity="error"
+      title={t('alerting.rule-quality-rejection.title', 'The rule does not meet the alert rule quality policy')}
+    >
       <Stack direction="column" gap={2}>
         <ul>
           {rejection.details.map((detail, index) => {
             const title = detail.title || detail.ruleUID;
-            const policy = detail.policy.team ? `${detail.policy.name} (${detail.policy.team})` : detail.policy.name;
+            const policy = detail.policy;
             return (
               <li key={`${detail.ruleUID || detail.title}-${index}`}>
                 {detail.ruleUID ? (

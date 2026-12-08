@@ -2,7 +2,7 @@ import { isArray, isString } from 'lodash';
 
 export const RULE_QUALITY_SETTINGS_PATH = '/alerting/admin/rule-quality';
 
-const RULE_REJECTED_CAUSE_TYPE = 'RuleRejected';
+const RULE_REJECTED_CAUSE_TYPE = 'RuleQualityPolicyViolation';
 
 interface RuleQualityRejectionDetail {
   /** Empty for rules that are being created. */
@@ -10,7 +10,8 @@ interface RuleQualityRejectionDetail {
   folderUID: string;
   group: string;
   title: string;
-  policy: { name: string; team?: string };
+  /** A team UID, or the name of the Org policy. */
+  policy: string;
   missingFields: string[];
 }
 
@@ -28,16 +29,15 @@ function toDetail(value: unknown): RuleQualityRejectionDetail | undefined {
     return undefined;
   }
   const { ruleUID, folderUID, group, title, policy, missingFields } = value;
-  if (!isArray(missingFields) || !isRecord(policy) || !isString(policy.name)) {
+  if (!isArray(missingFields) || !isString(policy)) {
     return undefined;
   }
-  const { name, team } = policy;
   return {
     ruleUID: isString(ruleUID) ? ruleUID : '',
     folderUID: isString(folderUID) ? folderUID : '',
     group: isString(group) ? group : '',
     title: isString(title) ? title : '',
-    policy: isString(team) && team ? { name, team } : { name },
+    policy,
     missingFields: missingFields.filter(isString),
   };
 }

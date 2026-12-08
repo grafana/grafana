@@ -3440,7 +3440,7 @@
       "group": "in group {{group}}",
       "policy": "Policy: {{policy}}. Missing:",
       "settings-link": "View rule quality policy settings",
-      "title": "Rule rejected"
+      "title": "The rule does not meet the alert rule quality policy"
     },
     "rule-state": {
       "creating": "Creating",

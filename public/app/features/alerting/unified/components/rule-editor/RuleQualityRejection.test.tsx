@@ -16,7 +16,7 @@ describe('RuleQualityRejectionAlert', () => {
                 folderUID: 'f1',
                 group: 'g',
                 title: 'Existing rule',
-                policy: { name: 'p', team: 'ops' },
+                policy: 'ops',
                 missingFields: ['annotations.summary'],
               },
               {
@@ -24,7 +24,7 @@ describe('RuleQualityRejectionAlert', () => {
                 folderUID: 'f1',
                 group: 'g',
                 title: 'New rule',
-                policy: { name: 'default' },
+                policy: 'default',
                 missingFields: ['labels.team'],
               },
             ],
