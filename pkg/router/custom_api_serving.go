@@ -247,7 +247,7 @@ func (r *GrafanaRouter) serveCustomAPIOpenAPI(w http.ResponseWriter, req *http.R
 		return
 	}
 	proxyReq := req.Clone(ctx)
-	stripHashQueryParam(proxyReq)
+	StripHashQueryParam(proxyReq)
 	h.serve(&privateCacheWriter{ResponseWriter: w}, proxyReq)
 }
 

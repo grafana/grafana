@@ -67,10 +67,10 @@ func (h remoteServiceHeaders) RoundTrip(req *http.Request) (*http.Response, erro
 	return h.next.RoundTrip(out)
 }
 
-// refuseRemoteServicesCycle answers a request that a cloud ST pod's remote
+// RefuseRemoteServicesCycle answers a request that a cloud ST pod's remote
 // services sent, so that the MT router's fallback never sends it back to an ST
 // pod. It reports whether it answered.
-func refuseRemoteServicesCycle(w http.ResponseWriter, req *http.Request) bool {
+func RefuseRemoteServicesCycle(w http.ResponseWriter, req *http.Request) bool {
 	origin := req.Header.Get(remoteServicesOriginHeader)
 	if origin == "" {
 		return false

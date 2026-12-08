@@ -33,7 +33,7 @@ func BenchmarkAggregateFetch(b *testing.B) {
 				if reset {
 					target.lastDigest, target.lastBackends = nil, nil
 				}
-				if _, _, err := target.fetch(b.Context()); err != nil {
+				if _, _, err := target.Fetch(b.Context()); err != nil {
 					b.Fatal(err)
 				}
 			}

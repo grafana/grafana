@@ -65,9 +65,11 @@ url = %s
 discovery_auth = none
 `, slow.URL, down.URL)))
 	require.NoError(t, err)
-	loader, err := router.NewCloudRoutesLoader(cfg, router.PluginDependencies{})
+	targets, err := router.ParseAggregateTargets(cfg)
 	require.NoError(t, err)
-	require.NotNil(t, loader)
+	sources, err := targets.Sources(nil)
+	require.NoError(t, err)
+	loader := router.NewSourcesLoader(router.SourcesLoaderOptions{Sources: sources})
 	svc, err := router.ProvideService(cfg, featuremgmt.WithFeatures(), loader, prometheus.NewRegistry(), router.NewGrafanaRouter(nil, nil))
 	require.NoError(t, err)
 

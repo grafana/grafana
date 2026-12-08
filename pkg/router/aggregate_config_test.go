@@ -11,7 +11,7 @@ import (
 )
 
 func TestCompileGroupPatterns(t *testing.T) {
-	patterns := compileGroupPatterns([]string{"*.grafana.app", "*.grafana.com"})
+	patterns := CompileGroupPatterns([]string{"*.grafana.app", "*.grafana.com"})
 
 	require.True(t, matchesAnyPattern("dashboard.grafana.app", patterns))
 	require.True(t, matchesAnyPattern("billing.grafana.com", patterns))
@@ -22,7 +22,7 @@ func TestCompileGroupPatterns(t *testing.T) {
 func TestCompileGroupPatterns_DotsAreLiteral(t *testing.T) {
 	// Regression test: dots in the pattern must match literal dots, not any character.
 	// *.grafana.app should NOT match evilXgrafanaXapp (where X is any non-dot).
-	patterns := compileGroupPatterns([]string{"*.grafana.app"})
+	patterns := CompileGroupPatterns([]string{"*.grafana.app"})
 
 	require.True(t, matchesAnyPattern("dashboard.grafana.app", patterns))
 	require.False(t, matchesAnyPattern("evilXgrafanaXapp", patterns), "pattern must not treat . as wildcard")
@@ -37,7 +37,7 @@ func TestCompileGroupPatterns_RegexMetacharactersAreLiteral(t *testing.T) {
 	// regex metacharacter live, so "*.grafana+app" compiled to
 	// ^.*\.grafana+app$ and over-matched "x.grafanaaaapp" -- the wrong
 	// direction for a narrowing allowlist.
-	patterns := compileGroupPatterns([]string{"*.grafana+app"})
+	patterns := CompileGroupPatterns([]string{"*.grafana+app"})
 
 	require.False(t, matchesAnyPattern("dashboard.grafanaaaapp", patterns), "+ must not act as a regex quantifier")
 	require.False(t, matchesAnyPattern("dashboard.grafanaapp", patterns), "+ must not act as a regex quantifier")
@@ -49,7 +49,7 @@ func TestCompileGroupPatterns_RegexMetacharactersAreLiteral(t *testing.T) {
 // valid literal, so glob compilation is total -- input that looks like broken
 // regex syntax is just a literal group name, never a compile error.
 func TestCompileGroupPatterns_NoPatternFailsToCompile(t *testing.T) {
-	patterns := compileGroupPatterns([]string{"[unterminated"})
+	patterns := CompileGroupPatterns([]string{"[unterminated"})
 	require.Len(t, patterns, 1)
 
 	require.True(t, matchesAnyPattern("[unterminated", patterns))
@@ -92,7 +92,7 @@ audience = disabled
 	require.NoError(t, err)
 	require.Equal(t, []aggregateTargetConfig{
 		{Name: "z_first", URL: "https://first.invalid", Audience: "first", PollInterval: 10 * time.Minute, GroupPatterns: []string{"*.ext.grafana.app", "*.grafana.com"}, CAFile: "/etc/certs/first.crt"},
-		{Name: "a_second", URL: "https://second.invalid", Audience: "second", PollInterval: defaultAggregatePollInterval, InsecureSkipVerify: true},
+		{Name: "a_second", URL: "https://second.invalid", Audience: "second", PollInterval: DefaultPollInterval, InsecureSkipVerify: true},
 	}, targets)
 	target, err := newAggregateTarget(targets[0], nil, nil)
 	require.NoError(t, err)
@@ -121,9 +121,9 @@ func TestParseAggregateTargets_Auth(t *testing.T) {
 	targets, err := parseAggregateTargets(cfg)
 	require.NoError(t, err)
 	require.Equal(t, []aggregateTargetConfig{
-		{Name: "open", URL: "https://open.invalid", DiscoveryAuth: discoveryAuthNone, PollInterval: defaultAggregatePollInterval},
-		{Name: "signed", URL: "https://signed.invalid", Audience: "signed", DiscoveryAuth: discoveryAuthCAPToken, PollInterval: defaultAggregatePollInterval},
-		{Name: "bearer", URL: "https://bearer.invalid", Audience: "bearer", DiscoveryAuth: discoveryAuthBearer, PollInterval: defaultAggregatePollInterval},
+		{Name: "open", URL: "https://open.invalid", DiscoveryAuth: discoveryAuthNone, PollInterval: DefaultPollInterval},
+		{Name: "signed", URL: "https://signed.invalid", Audience: "signed", DiscoveryAuth: discoveryAuthCAPToken, PollInterval: DefaultPollInterval},
+		{Name: "bearer", URL: "https://bearer.invalid", Audience: "bearer", DiscoveryAuth: discoveryAuthBearer, PollInterval: DefaultPollInterval},
 	}, targets)
 }
 

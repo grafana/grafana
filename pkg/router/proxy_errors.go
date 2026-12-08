@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"sync"
 	"time"
 
@@ -13,11 +15,45 @@ import (
 	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
-// backendResponseHeaderTimeout bounds how long a proxy waits for a backend's
+// BackendResponseHeaderTimeout bounds how long a proxy waits for a backend's
 // response headers, so a backend that accepts connections but never answers
 // fails and trips its breaker. It bounds only the headers: a watch gets its
 // headers as soon as it starts and then streams for as long as it lasts.
-const backendResponseHeaderTimeout = 60 * time.Second
+const BackendResponseHeaderTimeout = 60 * time.Second
+
+// ErrBackendOriginMismatch is the error a backend proxy's response check
+// returns, wrapped, when the response came from another backend than the one
+// it addressed, such as a stale DNS record. Its requests are counted with the
+// reason stack_origin_mismatch.
+var ErrBackendOriginMismatch = errors.New("router: response came from an unexpected backend")
+
+// NewBackendProxy returns a proxy to target with the router's proxy hygiene:
+// outbound credentials rewritten (rewriteOutbound), a flush after each write,
+// the shared buffers and error handler, and backend redirects rejected. host,
+// when set, is sent as the Host header. modify, when set, sees each response
+// before the redirect check. transport is used as is: wrap it with
+// NewBackendTransport for tracing.
+func NewBackendProxy(target *url.URL, host string, transport http.RoundTripper, modify func(*http.Response) error) *httputil.ReverseProxy {
+	return &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			rewriteOutbound(pr, target)
+			// SetURL clears Out.Host; an empty host keeps it that way, so the URL's host is sent.
+			pr.Out.Host = host
+		},
+		Transport:     transport,
+		ErrorHandler:  proxyErrorHandler,
+		FlushInterval: streamingFlushInterval,
+		BufferPool:    proxyBuffers,
+		ModifyResponse: func(resp *http.Response) error {
+			if modify != nil {
+				if err := modify(resp); err != nil {
+					return err
+				}
+			}
+			return rejectBackendRedirects(resp)
+		},
+	}
+}
 
 // streamingFlushInterval makes every proxy flush after each write, so a watch
 // event reaches the client at once. Without it, ReverseProxy flushes that way

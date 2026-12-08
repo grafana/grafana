@@ -64,7 +64,7 @@ type slowFailingFetcher struct {
 	attempts atomic.Int64
 }
 
-func (f *slowFailingFetcher) fetch(ctx context.Context) ([]Backend, int, error) {
+func (f *slowFailingFetcher) Fetch(ctx context.Context) ([]Backend, int, error) {
 	f.attempts.Add(1)
 	select {
 	case <-time.After(f.delay):
@@ -78,7 +78,7 @@ func (f *slowFailingFetcher) fetch(ctx context.Context) ([]Backend, int, error) 
 func TestPolledSource_BackoffStartsAfterSlowFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fetcher := &slowFailingFetcher{delay: 10 * time.Second}
-		source := &polledSource{source: "slow", fetcher: fetcher, cooldown: newCooldown(time.Minute, 5*time.Second, time.Minute)}
+		source := &PolledSource{source: "slow", fetcher: fetcher, cooldown: newCooldown(time.Minute, 5*time.Second, time.Minute)}
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		go source.run(ctx, make(chan struct{}, 1))

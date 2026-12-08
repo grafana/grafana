@@ -171,7 +171,7 @@ func remoteServiceTargets(ctx context.Context, svcs []remoteService, optedIn fun
 			target := aggregateTargetConfig{
 				Name:         "remote_" + addr,
 				URL:          "https://" + addr,
-				PollInterval: defaultAggregatePollInterval,
+				PollInterval: DefaultPollInterval,
 				// The aggregator sent its discovery token in Authorization.
 				DiscoveryAuth:      discoveryAuthBearer,
 				Audience:           o.audience,
@@ -256,11 +256,16 @@ func newRemoteServicesLoader(ctx context.Context, cfg *setting.Cfg, base RoutesL
 	if err != nil {
 		return nil, err
 	}
-	remote, err := newCloudLoader(targets, nil, nil)
-	if err != nil {
-		return nil, err
+	return newOverlayLoader(base, newSourcesLoader(remoteSourcesOptions(targets))), nil
+}
+
+// remoteSourcesOptions polls the remote services' targets in file order.
+func remoteSourcesOptions(targets []*aggregateTarget) SourcesLoaderOptions {
+	opts := SourcesLoaderOptions{Name: "remote-services-sources"}
+	for _, t := range targets {
+		opts.Sources = append(opts.Sources, &t.PolledSource)
 	}
-	return newOverlayLoader(base, remote), nil
+	return opts
 }
 
 // overlayLoader serves the groups of over on top of base: over wins a shared
@@ -272,7 +277,7 @@ func newRemoteServicesLoader(ctx context.Context, cfg *setting.Cfg, base RoutesL
 type overlayLoader struct {
 	*services.BasicService
 	base RoutesLoader
-	over *cloudLoader
+	over *sourcesLoader
 
 	// shadowed are the base groups the latest load served from over instead.
 	shadowed atomic.Pointer[[]shadowedGroup]
@@ -283,7 +288,7 @@ var (
 	_ loaderDurations = (*overlayLoader)(nil)
 )
 
-func newOverlayLoader(base RoutesLoader, over *cloudLoader) *overlayLoader {
+func newOverlayLoader(base RoutesLoader, over *sourcesLoader) *overlayLoader {
 	l := &overlayLoader{base: base, over: over}
 	// The router starts a loader that is a service, but base may be one too.
 	l.BasicService = services.NewIdleService(l.starting, l.stopping).WithName("remote-services-routes-loader")
@@ -349,8 +354,8 @@ func overlaidGroups(base, over []Backend) *[]shadowedGroup {
 }
 
 func (l *overlayLoader) sourceStatuses() []sourceStatus { return l.over.sourceStatuses() }
-func (l *overlayLoader) counters() []loaderCounter      { return l.over.counters() }
-func (l *overlayLoader) durations() []loaderDuration    { return l.over.durations() }
+func (l *overlayLoader) counters() []LoaderCounter      { return l.over.counters() }
+func (l *overlayLoader) durations() []LoaderDuration    { return l.over.durations() }
 
 func (l *overlayLoader) shadowedGroups() []shadowedGroup {
 	out := slices.Clone(l.over.shadowedGroups())

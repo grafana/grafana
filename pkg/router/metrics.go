@@ -208,7 +208,7 @@ func requestGroup(path, group string) string {
 	if isDiscoveryPath(path) {
 		return ""
 	}
-	if group, _, ok := parseOpenAPIGroupVersionPath(path); ok {
+	if group, _, ok := ParseOpenAPIGroupVersionPath(path); ok {
 		if group == discoveryGroup {
 			return ""
 		}
@@ -222,7 +222,7 @@ func requestGroup(path, group string) string {
 // the path is not canonical. Its metrics then count under unknownGroupLabel,
 // not the root's empty group.
 func namesGroup(path string) bool {
-	rest, ok := strings.CutPrefix(path, apisPrefix+"/")
+	rest, ok := strings.CutPrefix(path, APIsPrefix+"/")
 	segment, _, _ := strings.Cut(rest, "/")
 	return ok && segment != "" && !isDiscoveryPath(path)
 }
@@ -503,7 +503,7 @@ func (c *routerCollector) Collect(ch chan<- prometheus.Metric) {
 	}
 	ch <- prometheus.MustNewConstMetric(c.reconciles, prometheus.CounterValue, float64(c.router.reconciles.Load()))
 	ch <- prometheus.MustNewConstMetric(c.reconcileErrors, prometheus.CounterValue, float64(c.router.reconcileErrors.Load()))
-	reconciles := c.router.reconcileDuration.snapshot()
+	reconciles := c.router.reconcileDuration.Snapshot()
 	ch <- prometheus.MustNewConstHistogram(c.reconcileDuration, reconciles.count, reconciles.sum, reconciles.buckets)
 	ch <- prometheus.MustNewConstMetric(c.discoveryOverdue, prometheus.GaugeValue, float64(c.router.discoveryCache.overdue()))
 

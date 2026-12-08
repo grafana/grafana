@@ -68,11 +68,11 @@ func TestAggregateTarget_DropsTheDiscoveryGroupOfAnotherRouter(t *testing.T) {
 	for _, accept := range []string{aggregatedDiscoveryJSON + ", application/json", "application/json"} {
 		client := srv.Client()
 		client.Transport = acceptTransport{accept: accept, next: http.DefaultTransport}
-		groups, err := discoverGroupResources(t.Context(), client, srv.URL)
+		groups, err := DiscoverGroups(t.Context(), client, srv.URL)
 		require.NoError(t, err)
 		names := make([]string, 0, len(groups))
 		for _, g := range groups {
-			names = append(names, g.group.Name)
+			names = append(names, g.Group.Name)
 		}
 		require.Equal(t, []string{"dashboard.grafana.app"}, names, "accept=%s", accept)
 	}
@@ -315,7 +315,7 @@ func TestFirstEmptyPollWakesTheRouter(t *testing.T) {
 		_, _ = w.Write([]byte(`{"key": "k", "plugins": []}`))
 	}))
 	defer emptyManifests.Close()
-	manifests, err := newPluginManifestsTarget(sourcePlugins, emptyManifests.URL, nil, emptyManifests.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
+	manifests, err := newPluginManifestsTarget(SourcePlugins, emptyManifests.URL, nil, emptyManifests.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 	require.NoError(t, err)
 
 	for name, poll := range map[string]func(context.Context, chan<- struct{}){
@@ -351,25 +351,25 @@ func TestAggregateTargetReusesBackendsForUnchangedDiscovery(t *testing.T) {
 	target, err := newAggregateTarget(aggregateTargetConfig{Name: "t", URL: srv.URL, GroupPatterns: []string{"*.grafana.app"}}, srv.Client(), srv.Client().Transport)
 	require.NoError(t, err)
 
-	first, _, err := target.fetch(t.Context())
+	first, _, err := target.Fetch(t.Context())
 	require.NoError(t, err)
 	require.Len(t, first, 2)
 
-	again, _, err := target.fetch(t.Context())
+	again, _, err := target.Fetch(t.Context())
 	require.NoError(t, err)
 	require.Len(t, again, 2)
 	for i := range first {
 		require.Same(t, first[i], again[i], "an identical response keeps the same backends")
 	}
 	again[0] = nil
-	third, _, err := target.fetch(t.Context())
+	third, _, err := target.Fetch(t.Context())
 	require.NoError(t, err)
 	require.NotNil(t, third[0], "callers cannot change what the next poll returns")
 
 	mu.Lock()
 	groups = []string{"a.grafana.app", "b.grafana.app", "c.grafana.app"}
 	mu.Unlock()
-	changed, _, err := target.fetch(t.Context())
+	changed, _, err := target.Fetch(t.Context())
 	require.NoError(t, err)
 	require.Len(t, changed, 3)
 	require.Same(t, first[0], changed[0], "an unchanged group keeps its backend when another is added")
@@ -379,7 +379,7 @@ func TestAggregateTargetReusesBackendsForUnchangedDiscovery(t *testing.T) {
 	mu.Lock()
 	groups = []string{"a.grafana.app"}
 	mu.Unlock()
-	shrunk, _, err := target.fetch(t.Context())
+	shrunk, _, err := target.Fetch(t.Context())
 	require.NoError(t, err)
 	require.Len(t, shrunk, 1)
 	require.Same(t, first[0], shrunk[0])

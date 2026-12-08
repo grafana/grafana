@@ -45,7 +45,7 @@ type Service struct {
 	upstream embeddedUpstream
 
 	// loaderLifecycle is the routes loader's own background lifecycle (such as
-	// cloudLoader's poll loops), which this service starts, stops and watches.
+	// sources loader's poll loops), which this service starts, stops and watches.
 	// Both are nil for a loader without one; a nil watcher's channel never fires.
 	loaderLifecycle services.Service
 	loaderFailures  *services.FailureWatcher
@@ -145,7 +145,7 @@ func (s *Service) RegisterTargetRoutes(httpRouter *mux.Router, ready ReadyNotifi
 		s.router.unregisteredGroupHandler = loader.UnregisteredGroupHandler()
 	}
 
-	for _, path := range []string{apisPrefix, openapiV3Prefix} {
+	for _, path := range []string{APIsPrefix, OpenAPIV3Prefix} {
 		handler := s.instrumented(s.router.handlerFor(path))
 		httpRouter.Handle(path, handler)
 		httpRouter.PathPrefix(path + "/").Handler(handler)

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -75,6 +76,10 @@ type SettingsDependencies struct {
 	// It wraps the circuit breaker, as v3 authentication does: failures to
 	// exchange a token say nothing about whether the plugin is reachable.
 	AuthenticateV2 bool
+	// Plugins selects the app plugins whose settings the plugins manifests
+	// source (SourcePlugins) serves. None serves no settings, unlike group
+	// patterns, where an empty list matches every group.
+	Plugins []*regexp.Regexp
 }
 
 // The dependencies are configured at startup and used across all plugins
@@ -150,7 +155,7 @@ func ProvidePluginLoaderDependencies(
 			Tracer:             tracer,
 			Features:           features,
 			Cfg:                cfg,
-			TokenExchanger:     newClientV3TokenExchanger(cfg),
+			TokenExchanger:     NewClientV3TokenExchanger(cfg),
 			PluginAuth:         pluginAuth,
 			// The settings subresources call the plugin as the caller, as in
 			// the cloud loader and as v3 calls do.
@@ -168,7 +173,7 @@ func ProvidePluginLoaderDependencies(
 	return deps
 }
 
-func newClientV3TokenExchanger(cfg *setting.Cfg) authn.TokenExchanger {
+func NewClientV3TokenExchanger(cfg *setting.Cfg) authn.TokenExchanger {
 	// A missing exchange configuration leaves requests unauthenticated: the
 	// caller's identity is not propagated, and plugins that authenticate reject
 	// them. An invalid one fails each request with the configuration error.
@@ -598,7 +603,7 @@ func (b *PluginBackend) settingsPluginClient(client plugins.Client) (plugins.Cli
 	if !b.deps.Settings.AuthenticateV2 {
 		return client, nil
 	}
-	return cloudSettingsClient(client, []backend.HandlerMiddleware{newV2AuthenticationMiddleware(b.pluginID,
+	return settingsClient(client, []backend.HandlerMiddleware{newV2AuthenticationMiddleware(b.pluginID,
 		withAuthFailureOutcome(pluginauth.ClientV3TokenExchanger(b.deps.Cfg, b.deps.PluginAuth, b.pluginID, b.deps.TokenExchanger)))})
 }
 

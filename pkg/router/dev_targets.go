@@ -87,7 +87,7 @@ func newDevTargets(cfg *setting.Cfg, deps PluginDependencies) (*devTargets, erro
 	if err != nil || len(configs) == 0 {
 		return nil, err
 	}
-	grpcConfig, err := parsePluginGRPCConfig(cfg)
+	grpcConfig, err := ParsePluginGRPCConfig(cfg)
 	if err != nil {
 		return nil, err
 	}

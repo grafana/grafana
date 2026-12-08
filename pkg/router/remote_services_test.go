@@ -62,9 +62,9 @@ func TestRemoteServiceTargetsViaRouter(t *testing.T) {
 	o := remoteServiceOptions{audience: "aud", routerAudience: "router-aud", tokenNamespace: "stacks-1", insecure: true}
 	got := remoteServiceTargets(t.Context(), svcs, optedIn, o)
 	require.Equal(t, []aggregateTargetConfig{
-		{Name: "remote_mt:443", URL: "https://mt:443", PollInterval: defaultAggregatePollInterval, DiscoveryAuth: discoveryAuthBearer, Audience: "aud", TokenNamespace: "stacks-1",
+		{Name: "remote_mt:443", URL: "https://mt:443", PollInterval: DefaultPollInterval, DiscoveryAuth: discoveryAuthBearer, Audience: "aud", TokenNamespace: "stacks-1",
 			GroupPatterns: []string{"secret.grafana.app", "empty.ext.grafana.app"}, InsecureSkipVerify: true},
-		{Name: "remote_router:6460", URL: "https://router:6460", PollInterval: defaultAggregatePollInterval, DiscoveryAuth: discoveryAuthCAPToken, Audience: "router-aud", TokenNamespace: "stacks-1",
+		{Name: "remote_router:6460", URL: "https://router:6460", PollInterval: DefaultPollInterval, DiscoveryAuth: discoveryAuthCAPToken, Audience: "router-aud", TokenNamespace: "stacks-1",
 			GroupPatterns: []string{"pathfinderbackend.ext.grafana.app", "other.ext.grafana.app"}, InsecureSkipVerify: true},
 	}, got)
 	require.True(t, got[0].bearerDiscovery())
@@ -84,9 +84,9 @@ func TestRemoteServiceTargets(t *testing.T) {
 	o := remoteServiceOptions{audience: "aud", tokenNamespace: "stacks-1", caFile: "ca.pem", insecure: true}
 	got := remoteServiceTargets(t.Context(), svcs, optedIn, o)
 	require.Equal(t, []aggregateTargetConfig{
-		{Name: "remote_mt:443", URL: "https://mt:443", PollInterval: defaultAggregatePollInterval, DiscoveryAuth: discoveryAuthBearer, Audience: "aud", TokenNamespace: "stacks-1",
+		{Name: "remote_mt:443", URL: "https://mt:443", PollInterval: DefaultPollInterval, DiscoveryAuth: discoveryAuthBearer, Audience: "aud", TokenNamespace: "stacks-1",
 			GroupPatterns: []string{"secret.grafana.app", "folder.grafana.app"}, CAFile: "ca.pem", InsecureSkipVerify: true},
-		{Name: "remote_x", URL: "https://x", PollInterval: defaultAggregatePollInterval, DiscoveryAuth: discoveryAuthBearer, Audience: "aud", TokenNamespace: "stacks-1",
+		{Name: "remote_x", URL: "https://x", PollInterval: DefaultPollInterval, DiscoveryAuth: discoveryAuthBearer, Audience: "aud", TokenNamespace: "stacks-1",
 			GroupPatterns: []string{"x.example.com"}, CAFile: "ca.pem", InsecureSkipVerify: true},
 	}, got)
 }
@@ -111,8 +111,7 @@ func (f fakeBackendLoader) Notify(context.Context) (<-chan struct{}, error) {
 }
 
 func TestOverlayLoaderServesBaseUntilRemotesPoll(t *testing.T) {
-	remote, err := newCloudLoader([]*aggregateTarget{{polledSource: polledSource{source: "remote"}}}, nil, nil)
-	require.NoError(t, err)
+	remote := newSourcesLoader(SourcesLoaderOptions{Sources: []*PolledSource{{source: "remote"}}})
 	l := newOverlayLoader(fakeBackendLoader{}, remote)
 
 	got, err := l.Load(t.Context())
@@ -179,11 +178,10 @@ func TestRemoteServicesLoaderOnlyForCloudStacks(t *testing.T) {
 func TestOverlayLoaderReportsRemoteSources(t *testing.T) {
 	const name = "remote_apiserver.example:443"
 	target := testAggregateTarget(name)
-	storeBackends(&target.polledSource, priorityBackend("folder.grafana.app", "1"))
+	storeBackends(&target.PolledSource, priorityBackend("folder.grafana.app", "1"))
 	target.status.recordSuccess(time.Now())
 	target.status.recordFailure()
-	remote, err := newCloudLoader([]*aggregateTarget{target}, nil, nil)
-	require.NoError(t, err)
+	remote := newSourcesLoader(remoteSourcesOptions([]*aggregateTarget{target}))
 	l := newOverlayLoader(fakeBackendLoader{}, remote)
 
 	statuses := l.sourceStatuses()
@@ -218,10 +216,9 @@ func TestOverlayLoaderReportsRemoteSources(t *testing.T) {
 // reported as shadowed, as the cloud loader reports a group two sources offer.
 func TestOverlayLoaderReportsBaseGroupsItTakesOver(t *testing.T) {
 	target := testAggregateTarget("remote")
-	storeBackends(&target.polledSource, priorityBackend("pathfinder.ext.grafana.app", "remote"), priorityBackend("folder.grafana.app", "remote"))
+	storeBackends(&target.PolledSource, priorityBackend("pathfinder.ext.grafana.app", "remote"), priorityBackend("folder.grafana.app", "remote"))
 	target.status.recordSuccess(time.Now())
-	remote, err := newCloudLoader([]*aggregateTarget{target}, nil, nil)
-	require.NoError(t, err)
+	remote := newSourcesLoader(remoteSourcesOptions([]*aggregateTarget{target}))
 	base := fakeBackendLoader{backends: []Backend{
 		priorityBackend("pathfinder.ext.grafana.app", "local"),
 		priorityBackend("dashboard.grafana.app", "local"),

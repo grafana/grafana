@@ -99,7 +99,7 @@ func failureReason(req *http.Request, err error) string {
 		return local.reason
 	case errors.Is(err, errBackendRedirect):
 		return failureRedirectRejected
-	case errors.Is(err, errStackOriginMismatch):
+	case errors.Is(err, ErrBackendOriginMismatch):
 		return failureOriginMismatch
 	case errors.As(err, &netErr) && netErr.Timeout():
 		return failureTimeout

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"sync"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"google.golang.org/grpc"
@@ -26,9 +27,46 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/baasbridge" //nolint:staticcheck // deprecated shim, used until HTTP operators move to gRPC
 )
 
+// PluginManifestsSourceOptions configure a source that polls a plugin
+// manifests server for plugin deployments, and serves their API groups.
+type PluginManifestsSourceOptions struct {
+	// Source names the source in its metrics, status and backend keys:
+	// SourcePlugins, SourceCore, SourceBridge or CoreSource(name). Only
+	// SourcePlugins serves app settings (SettingsDependencies.Plugins).
+	Source string
+	// URL is the manifests server's absolute URL.
+	URL string
+	// GroupPatterns select the groups the source may serve; none matches
+	// every group.
+	GroupPatterns []*regexp.Regexp
+	// Client polls URL.
+	Client *http.Client
+	// GRPC configures the connections to the plugin deployments.
+	GRPC PluginGRPCConfig
+	// Trusted sources may serve core groups, not only plugin groups. Only an
+	// operator-configured source of Grafana's own apps may be trusted.
+	Trusted bool
+	// PollInterval paces the polls; zero means DefaultPollInterval.
+	PollInterval time.Duration
+}
+
+// NewPluginManifestsSource returns a polled source of the plugin deployments
+// that a plugin manifests server lists.
+func NewPluginManifestsSource(opts PluginManifestsSourceOptions, deps PluginDependencies) (*PolledSource, error) {
+	t, err := newPluginManifestsTarget(opts.Source, opts.URL, opts.GroupPatterns, opts.Client, opts.GRPC, deps)
+	if err != nil {
+		return nil, err
+	}
+	t.trusted = opts.Trusted
+	if opts.PollInterval > 0 {
+		t.cooldown = newCooldown(opts.PollInterval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff).withJitter(defaultAggregateJitter)
+	}
+	return &t.PolledSource, nil
+}
+
 // pluginManifestsTarget discovers remote plugin deployments and builds their API handlers.
 type pluginManifestsTarget struct {
-	polledSource
+	PolledSource
 	*pluginConnections
 
 	keyPrefix string // prefixes every backend Key, so sources never share a key
@@ -47,7 +85,7 @@ type pluginManifestsTarget struct {
 // pluginConnections holds the connections to the plugin deployments of one
 // source, and builds their clients.
 type pluginConnections struct {
-	grpcConfig pluginGRPCConfig
+	grpcConfig PluginGRPCConfig
 	// httpTransport serves the baasbridge clients of deployments whose host is
 	// an HTTP URL.
 	httpTransport http.RoundTripper
@@ -63,10 +101,10 @@ type pluginConnections struct {
 	closed        bool
 }
 
-func newPluginConnections(source string, grpcConfig pluginGRPCConfig, reg prometheus.Registerer) *pluginConnections {
+func newPluginConnections(source string, grpcConfig PluginGRPCConfig, reg prometheus.Registerer) *pluginConnections {
 	return &pluginConnections{
 		grpcConfig:      grpcConfig,
-		httpTransport:   baasbridge.NewTransport(grpcConfig.TLS, backendResponseHeaderTimeout), //nolint:staticcheck
+		httpTransport:   baasbridge.NewTransport(grpcConfig.TLS, BackendResponseHeaderTimeout), //nolint:staticcheck
 		requestDuration: newPluginGRPCRequestDuration(reg, source),
 		requestRetries:  newPluginGRPCRequestRetries(reg, source),
 	}
@@ -91,7 +129,7 @@ func newPluginManifestsTarget(
 	rawURL string,
 	patterns []*regexp.Regexp,
 	client *http.Client,
-	grpcConfig pluginGRPCConfig,
+	grpcConfig PluginGRPCConfig,
 	deps PluginDependencies,
 ) (*pluginManifestsTarget, error) {
 	parsed, err := url.Parse(rawURL)
@@ -111,13 +149,13 @@ func newPluginManifestsTarget(
 		client:            client,
 		patterns:          patterns,
 	}
-	if source == sourcePlugins {
-		t.settingsPlugins = cloudAppSettingsPlugins(deps.Cfg)
+	if source == SourcePlugins {
+		t.settingsPlugins = deps.Settings.Plugins
 	}
-	t.polledSource = polledSource{
+	t.PolledSource = PolledSource{
 		source:   source,
 		fetcher:  t,
-		cooldown: newCooldown(defaultAggregatePollInterval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff).withJitter(defaultAggregateJitter),
+		cooldown: newCooldown(DefaultPollInterval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff).withJitter(defaultAggregateJitter),
 	}
 	return t, nil
 }
@@ -128,7 +166,7 @@ func newPluginManifestsTarget(
 // have no ID, and so may bridge entries; their tokens name their API group instead.
 func (t *pluginManifestsTarget) validatePluginID(id string) error {
 	if id == "" {
-		if t.trusted || t.source == sourceBridge {
+		if t.trusted || t.source == SourceBridge {
 			return nil
 		}
 		return errors.New("missing plugin ID")
@@ -139,9 +177,9 @@ func (t *pluginManifestsTarget) validatePluginID(id string) error {
 	return nil
 }
 
-// fetch implements [sourceFetcher]: one fetch of the deployments, each
+// Fetch implements [SourceFetcher]: one Fetch of the deployments, each
 // manifest a backend.
-func (t *pluginManifestsTarget) fetch(ctx context.Context) ([]Backend, int, error) {
+func (t *pluginManifestsTarget) Fetch(ctx context.Context) ([]Backend, int, error) {
 	deployment, err := fetchPluginManifests(ctx, t.client, t.url)
 	if err != nil {
 		return nil, 0, err
@@ -236,18 +274,18 @@ func (t *pluginManifestsTarget) newSettingsBackend(ctx context.Context, entry de
 		if err != nil {
 			return nil, nil, err
 		}
-		client, err = cloudSettingsClient(client, t.deps.Settings.Middleware)
+		client, err = settingsClient(client, t.deps.Settings.Middleware)
 		return client, nil, err
 	}
 	b, err := newPluginSettingsBackend(plugin, clients, t.deps)
 	if err != nil {
 		return nil, err
 	}
-	b.key, err = pluginDeploymentKey(sourcePlugins+":settings", entry, nil)
+	b.key, err = pluginDeploymentKey(SourcePlugins+":settings", entry, nil)
 	if err != nil {
 		return nil, err
 	}
-	b.source = sourcePlugins
+	b.source = SourcePlugins
 	// Settings call the plugin over v2 only, which a BaaS HTTP host does not serve.
 	if host := entry.Host; host != "" && !baasbridge.IsHTTPHost(host) { //nolint:staticcheck
 		b.hasBackend = true

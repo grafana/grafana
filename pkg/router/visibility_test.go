@@ -113,7 +113,7 @@ func newVisibilityFixture(t *testing.T, fallback bool) *visibilityFixture {
 	if fallback {
 		f.router.unregisteredGroupHandler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			f.fallback.Add(1)
-			if req.URL.Path != apisPrefix || req.Header.Get("Accept") != "application/json" {
+			if req.URL.Path != APIsPrefix || req.Header.Get("Accept") != "application/json" {
 				http.NotFound(w, req)
 				return
 			}
@@ -221,7 +221,7 @@ func TestVisibilityFiltersTheOpenAPIIndex(t *testing.T) {
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &index))
 			groups := make([]string, 0, len(index.Paths))
 			for path := range index.Paths {
-				group, _, ok := parseOpenAPIGroupVersionPath(openapiV3Prefix + "/" + path)
+				group, _, ok := ParseOpenAPIGroupVersionPath(OpenAPIV3Prefix + "/" + path)
 				require.True(t, ok, path)
 				groups = append(groups, group)
 			}

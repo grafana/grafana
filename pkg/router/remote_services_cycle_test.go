@@ -1,7 +1,6 @@
 package router
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -95,41 +94,4 @@ func TestRemoteServicesRefuseAReturningRequest(t *testing.T) {
 	counts := router.served[group].breaker.Counts()
 	require.Zero(t, counts.TotalFailures)
 	require.Zero(t, counts.TotalSuccesses)
-}
-
-// The MT router's fallback never sends a stack's remote services request back
-// to an ST pod: it answers 508 before looking the stack up.
-func TestSingleTenantFallbackRefusesRemoteServicesRequests(t *testing.T) {
-	lookups := 0
-	st, err := newSingleTenantFallback(singleTenantFallbackOptions{
-		cacheSize: 10,
-		resolveHost: func(context.Context, int64) (singleTenantStack, error) {
-			lookups++
-			return singleTenantStack{}, nil
-		},
-	})
-	require.NoError(t, err)
-
-	for _, path := range []string{
-		"/apis/folder.grafana.app/v1/namespaces/stacks-1/folders",
-		"/apis/iam.grafana.app/v0alpha1/display",
-		"/apis/folder.grafana.app/v1",
-	} {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.Header.Set(remoteServicesOriginHeader, "stacks-1")
-		outcome := &requestOutcome{}
-		req = req.WithContext(context.WithValue(req.Context(), requestOutcomeKey{}, outcome))
-		rec := httptest.NewRecorder()
-		st.ServeHTTP(rec, req)
-
-		require.Equal(t, http.StatusLoopDetected, rec.Code, path)
-		require.Equal(t, failureLoop, outcome.failure, path)
-	}
-	require.Zero(t, lookups)
-
-	// Without the header, the fallback looks the stack up as usual.
-	rec := httptest.NewRecorder()
-	st.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/apis/folder.grafana.app/v1/namespaces/stacks-1/folders", nil))
-	require.Equal(t, http.StatusNotFound, rec.Code)
-	require.Equal(t, 1, lookups)
 }

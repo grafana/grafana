@@ -83,7 +83,7 @@ func (l *coreAppsLoader) backend(a CoreApp) (*PluginBackend, error) {
 	if err != nil {
 		return nil, err
 	}
-	backend.source = sourceCore
+	backend.source = SourceCore
 	return backend, nil
 }
 

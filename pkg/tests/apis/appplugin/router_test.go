@@ -173,13 +173,17 @@ func TestIntegrationPluginsOverRouter(t *testing.T) {
 	cfg := setting.NewCfg()
 	cfg.ExtJWTAuth.JWKSUrl = manifests.URL + "/jwks"
 	cfg.ExtJWTAuth.Audiences = []string{audience}
-	cfg.SectionWithEnvOverrides("cloud_router").Key("plugins_url").SetValue(manifests.URL + "/plugins")
-	loader, err := router.NewCloudRoutesLoader(cfg, router.PluginDependencies{
+	grpcConfig, err := router.ParsePluginGRPCConfig(cfg)
+	require.NoError(t, err)
+	plugins, err := router.NewPluginManifestsSource(router.PluginManifestsSourceOptions{
+		Source: router.SourcePlugins, URL: manifests.URL + "/plugins", Client: manifests.Client(), GRPC: grpcConfig,
+	}, router.PluginDependencies{
 		Cfg: cfg, Unified: helper.GetEnv().ResourceClient,
 		RESTConfigProvider: router.NewLoopbackRestConfigProvider(routerHandler),
 		SecureValues:       secret.NewMockInlineSecureValueSupport(t), Decrypter: decrypter,
 	})
 	require.NoError(t, err)
+	loader := router.NewSourcesLoader(router.SourcesLoaderOptions{Sources: []*router.PolledSource{plugins}})
 	lifecycle, ok := loader.(services.Service)
 	require.True(t, ok)
 	ctx, cancel := context.WithCancel(t.Context())

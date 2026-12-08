@@ -14,11 +14,11 @@ import (
 )
 
 // staticAggregateLoader is a test-only RoutesLoader that reflects one
-// aggregateTarget's live snapshot -- standing in for cloudLoader so this test
+// aggregateTarget's live snapshot -- standing in for sourcesLoader so this test
 // exercises GrafanaRouter's real reconcile/serve path against a
 // discovery-produced Backend without needing the full CRD machinery. Notify
 // lazily creates the coalescing dirty channel (same contract as
-// cloudLoader.dirty); GrafanaRouter.Run calls Notify synchronously before it
+// sourcesLoader.dirty); GrafanaRouter.Run calls Notify synchronously before it
 // ever reads from the channel, so by the time Run returns the channel is
 // already wired and safe for a caller to hand to aggregateTarget.run.
 type staticAggregateLoader struct {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/clientmiddleware"
 )
 
@@ -120,4 +121,22 @@ func (h *v2AuthenticationHandler) authenticate(ctx context.Context, namespace st
 	req.SetHTTPHeader(accessTokenHeader, rsp.Token)
 
 	return clientmiddleware.WithExchangedAccessToken(ctx), nil
+}
+
+// settingsClient wraps a plugin's v2 client for the settings API in
+// middleware. A frontend-only app has no client, and gets one that answers
+// every call as not implemented.
+func settingsClient(client plugins.Client, middleware []backend.HandlerMiddleware) (plugins.Client, error) {
+	if client == nil {
+		// Frontend-only apps can serve settings and proxy routes without a v2 backend.
+		client = &backend.Handlers{
+			CheckHealthHandler: backend.CheckHealthHandlerFunc(func(context.Context, *backend.CheckHealthRequest) (*backend.CheckHealthResult, error) {
+				return nil, plugins.ErrMethodNotImplemented
+			}),
+			CallResourceHandler: backend.CallResourceHandlerFunc(func(context.Context, *backend.CallResourceRequest, backend.CallResourceResponseSender) error {
+				return plugins.ErrMethodNotImplemented
+			}),
+		}
+	}
+	return backend.HandlerFromMiddlewares(client, middleware...)
 }

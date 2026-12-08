@@ -7,12 +7,9 @@ import (
 
 	"github.com/grafana/authlib/types"
 	"github.com/open-feature/go-sdk/openfeature"
-	"github.com/prometheus/client_golang/prometheus"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apiserver/appsdk"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -20,11 +17,9 @@ import (
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	secret "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	secretdecrypt "github.com/grafana/grafana/pkg/registry/apis/secret/decrypt"
-	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/apiserver/restcfg"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/clientmiddleware"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -32,9 +27,10 @@ import (
 
 // ProvideRoutesLoader serves local plugins, or no groups without plugin
 // sources, and the core apps from the installers when the router registers
-// them. It never loads the cloud sources: the standalone router tries
-// ProvideCloudRoutesLoader first, and calls ProvideStandaloneRoutesLoader only
-// when [cloud_router] configures none, and Grafana itself never polls them.
+// them. It never loads the cloud sources, which enterprise builds provide: the
+// standalone router tries the cloud loader first, and calls
+// ProvideStandaloneRoutesLoader only when it configures none, and Grafana
+// itself never polls them.
 func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps []appsdk.AppInstaller) (RoutesLoader, error) {
 	loader, err := provideBaseRoutesLoader(cfg, deps)
 	if err != nil {
@@ -69,7 +65,7 @@ func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps [
 			return nil, v3.NewLazyClient(deps.ClientV3Loader, id), nil
 		}
 	}
-	return withCustomAPIs(context.Background(), cfg, customDeps, deps.ACService, loader)
+	return WithCustomAPIs(context.Background(), cfg, customDeps, deps.ACService, loader)
 }
 
 // ProvideStandaloneRoutesLoader is ProvideRoutesLoader for the standalone
@@ -81,7 +77,7 @@ func ProvideStandaloneRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependenci
 	if err != nil {
 		return nil, err
 	}
-	return withCustomAPIs(context.Background(), cfg, deps.PluginDependencies, nil, loader)
+	return WithCustomAPIs(context.Background(), cfg, deps.PluginDependencies, nil, loader)
 }
 
 func provideBaseRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies) (RoutesLoader, error) {
@@ -114,79 +110,10 @@ func (noRoutesLoader) Notify(context.Context) (<-chan struct{}, error) {
 	return make(chan struct{}), nil
 }
 
-// ProvideCloudRoutesLoader builds the cloud routes loader from the router
-// module's clients, without ProvideRoutesLoader's dependencies: those open the
-// SQL database and run migrations. Like NewCloudRoutesLoader, it
-// returns (nil, nil) when [cloud_router] configures no source.
-//
-// The edition-specific Wire graph supplies the remote legacy settings provider.
-// Settings routes require app_settings_plugins; this constructs no local SQL services.
-func ProvideCloudRoutesLoader(
-	cfg *setting.Cfg,
-	clients RoutesLoaderClients,
-	settings CloudSettingsDependencies,
-	tracer tracing.Tracer,
-	features featuremgmt.FeatureToggles,
-	reg prometheus.Registerer,
-) (RoutesLoader, error) {
-	decrypter, err := remoteDecrypter(cfg, tracer)
-	if err != nil {
-		return nil, err
-	}
-	var builderMetrics *builder.BuilderMetrics
-	if cloudAppSettingsEnabled(cfg) {
-		if clients.DualWrite == nil {
-			clients.DualWrite, err = dualwrite.ProvideService(cfg, dualwrite.NewFakeMigrator(), dualwrite.NewConfigBasedMigrationStatusReader(cfg), reg)
-			if err != nil {
-				return nil, err
-			}
-		}
-		builderMetrics = builder.ProvideBuilderMetrics(reg)
-	}
-	deps := PluginDependencies{
-		DualWrite:       clients.DualWrite,
-		BuilderMetrics:  builderMetrics,
-		ContextProvider: cloudPluginContext{},
-		AccessControl:   cloudSettingsAccessControl{clients.LegacyAccess},
-		Settings: SettingsDependencies{
-			LegacyStore:         settings.LegacyStore,
-			ReadOnly:            true,
-			AuthenticateV2:      true,
-			NamespaceAuthorizer: authorizer.AuthorizerFunc(cloudSettingsNamespaceAuthorizer),
-			Middleware: append([]backend.HandlerMiddleware{
-				clientmiddleware.NewTracingHeaderMiddleware(),
-				clientmiddleware.NewForwardIDMiddleware(nil),
-			}, settings.Middleware...),
-		},
-		SecureValues:       clients.SecureValues,
-		MetricsRegister:    reg,
-		RESTConfigProvider: clients.RESTConfigProvider,
-		Unified:            clients.Resource,
-		AccessClient:       clients.Access,
-		Decrypter:          decrypter,
-		TokenExchanger:     newClientV3TokenExchanger(cfg),
-		Tracer:             tracer,
-		Features:           features,
-		Cfg:                cfg,
-	}
-	loader, err := NewCloudRoutesLoader(cfg, deps)
-	if err != nil || loader == nil {
-		return loader, err
-	}
-	return withCustomAPIs(context.Background(), cfg, deps, nil, loader)
-}
-
-// CloudSettingsDependencies supplies edition-specific storage and plugin credentials.
-// ST and MT use the same settings and subresource handlers.
-type CloudSettingsDependencies struct {
-	LegacyStore LegacySettingsStoreProvider
-	Middleware  []backend.HandlerMiddleware
-}
-
-// remoteDecrypter returns the secrets manager's gRPC client, or nil when it is
+// RemoteDecrypter returns the secrets manager's gRPC client, or nil when it is
 // disabled: the in-process decrypter reads secret metadata from the SQL
 // database. A nil decrypter fails only the requests that read secure values.
-func remoteDecrypter(cfg *setting.Cfg, tracer tracing.Tracer) (decrypt.DecryptService, error) {
+func RemoteDecrypter(cfg *setting.Cfg, tracer tracing.Tracer) (decrypt.DecryptService, error) {
 	if !cfg.SecretsManagement.GrpcClientEnable {
 		return nil, nil
 	}

@@ -3,12 +3,11 @@ package router
 import (
 	"context"
 	"errors"
-	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -213,18 +212,16 @@ func TestRouterTargetCloudFallback(t *testing.T) {
 		cfg.Target = []string{"router"}
 		cfg.ExtJWTAuth.JWKSUrl = "https://jwks.invalid/keys"
 		cfg.ExtJWTAuth.Audiences = []string{"grafana"}
-		loader := &cloudLoader{BasicService: services.NewIdleService(nil, nil)}
+		var opts SourcesLoaderOptions
 		if enabled {
-			loader.singleTenantFallback = newTestSingleTenantFallback(t)
-			loader.singleTenantFallback.resolveHost = func(context.Context, int64) (singleTenantStack, error) {
-				return singleTenantStack{URL: "https://tenant.example.com"}, nil
-			}
-			loader.singleTenantFallback.transport = testFallbackTransport(func(req *http.Request) (*http.Response, error) {
+			tenant, err := url.Parse("https://tenant.example.com")
+			require.NoError(t, err)
+			opts.Fallback = newTestFallback(newPerDestinationProxy(tenant, testFallbackTransport(func(req *http.Request) (*http.Response, error) {
 				require.Equal(t, "tenant.example.com", req.URL.Host)
 				return &http.Response{StatusCode: http.StatusNoContent, Header: make(http.Header), Body: http.NoBody}, nil
-			})
+			})))
 		}
-		svc, err := provideTestService(cfg, featuremgmt.WithFeatures(), loader)
+		svc, err := provideTestService(cfg, featuremgmt.WithFeatures(), newSourcesLoader(opts))
 		require.NoError(t, err)
 		httpRouter := mux.NewRouter()
 		httpRouter.NotFoundHandler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
@@ -239,33 +236,11 @@ func TestRouterTargetCloudFallback(t *testing.T) {
 	}
 }
 
-func TestRouterTargetServesRegisteredSingleTenantDiscovery(t *testing.T) {
-	cfg := cfgWithCloudRouterSection(t, map[string]string{"st_discovery_url": "https://discovery.example.com"})
-	cfg.Target = []string{"router"}
-	cfg.ExtJWTAuth.JWKSUrl = "https://jwks.invalid/keys"
-	cfg.ExtJWTAuth.Audiences = []string{"grafana"}
-	loader, err := NewCloudRoutesLoader(cfg, PluginDependencies{})
-	require.NoError(t, err)
-	cloud := loader.(*cloudLoader)
-	cloud.singleTenantFallback.transport = testFallbackTransport(func(req *http.Request) (*http.Response, error) {
-		require.Equal(t, "https://discovery.example.com/apis", req.URL.String())
-		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"kind":"APIGroupList","apiVersion":"v1","groups":[{"name":"fallback.example.com","versions":[],"preferredVersion":{"groupVersion":"","version":""}}]}`))}, nil
-	})
-	svc, err := provideTestService(cfg, featuremgmt.WithFeatures(), loader)
-	require.NoError(t, err)
-	httpRouter := mux.NewRouter()
-	require.NoError(t, svc.RegisterTargetRoutes(httpRouter, nil))
-	pollDiscovery(t, cloud.singleTenantFallback)
-	require.NoError(t, svc.router.reconcile(t.Context()))
-	recorder := httptest.NewRecorder()
-	httpRouter.ServeHTTP(recorder, newAuthenticatedRequest(http.MethodGet, "/apis", nil))
-	require.Equal(t, http.StatusOK, recorder.Code)
-	require.Contains(t, recorder.Body.String(), "fallback.example.com")
-}
-
-func TestRouterMiddlewareDoesNotUseSTFallback(t *testing.T) {
+func TestRouterMiddlewareDoesNotUseFallback(t *testing.T) {
 	cfg := setting.NewCfg()
-	loader := &cloudLoader{BasicService: services.NewIdleService(nil, nil), singleTenantFallback: newTestSingleTenantFallback(t)}
+	loader := newSourcesLoader(SourcesLoaderOptions{Fallback: newTestFallback(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("middleware must not use the fallback")
+	}))})
 	svc, err := provideTestService(cfg, featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware), loader)
 	require.NoError(t, err)
 	require.NoError(t, svc.RegisterTargetRoutes(mux.NewRouter(), nil))

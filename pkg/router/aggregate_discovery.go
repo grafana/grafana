@@ -17,21 +17,21 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// discoveredGroup is one group from a target's /apis document. discovery holds
+// DiscoveredGroup is one group from a target's /apis document. discovery holds
 // its resources when the target served the aggregated format, and is nil for
 // the classic format, which lists only versions.
-type discoveredGroup struct {
-	group     metav1.APIGroup
-	discovery *apidiscoveryv2.APIGroupDiscovery
+type DiscoveredGroup struct {
+	Group     metav1.APIGroup
+	Discovery *apidiscoveryv2.APIGroupDiscovery
 }
 
-// discoverGroupResources fetches a target's /apis discovery document. It asks
+// DiscoverGroups fetches a target's /apis discovery document. It asks
 // for the aggregated format first: the standalone apiextensions apiserver lists
 // CRD-backed groups only there, never in its plain /apis response. Servers
 // without it fall back to the classic APIGroupList. Each group keeps its
 // resources when the target served the aggregated format. The reserved
 // discovery group is left out.
-func discoverGroupResources(ctx context.Context, client *http.Client, baseURL string) ([]discoveredGroup, error) {
+func DiscoverGroups(ctx context.Context, client *http.Client, baseURL string) ([]DiscoveredGroup, error) {
 	groups, _, _, err := discoverGroupResourcesSince(ctx, client, baseURL, nil)
 	return groups, err
 }
@@ -39,14 +39,14 @@ func discoverGroupResources(ctx context.Context, client *http.Client, baseURL st
 // discoveryDigest fingerprints a discovery response: its content type and body.
 type discoveryDigest [sha256.Size]byte
 
-// discoverGroupResourcesSince is discoverGroupResources for a poller that has
+// discoverGroupResourcesSince is DiscoverGroups for a poller that has
 // seen a response before. When the response is byte-for-byte the one prev
 // fingerprints, it reports unchanged and returns no groups, without decoding
 // them: a poll that finds nothing new is then one read and a hash.
-func discoverGroupResourcesSince(ctx context.Context, client *http.Client, baseURL string, prev *discoveryDigest) (groups []discoveredGroup, digest *discoveryDigest, unchanged bool, err error) {
+func discoverGroupResourcesSince(ctx context.Context, client *http.Client, baseURL string, prev *discoveryDigest) (groups []DiscoveredGroup, digest *discoveryDigest, unchanged bool, err error) {
 	// A trailing slash would produce "//apis", which servers route differently.
 	// #nosec G704 -- baseURL is operator-controlled configuration: an aggregate target's url or st_discovery_url.
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(baseURL, "/")+apisPrefix, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(baseURL, "/")+APIsPrefix, nil)
 	if err != nil {
 		return nil, nil, false, fmt.Errorf("router: building discovery request: %w", err)
 	}
@@ -78,7 +78,7 @@ func discoverGroupResourcesSince(ctx context.Context, client *http.Client, baseU
 	groups, err = decodeDiscoveryResponse(resp.Header.Get("Content-Type"), data, baseURL)
 	// A target that is itself a router always lists the discovery group,
 	// which this router serves itself; drop it quietly, since it is expected.
-	groups = slices.DeleteFunc(groups, func(g discoveredGroup) bool { return g.group.Name == discoveryGroup })
+	groups = slices.DeleteFunc(groups, func(g DiscoveredGroup) bool { return g.Group.Name == discoveryGroup })
 	if err != nil {
 		return groups, nil, false, err
 	}
@@ -123,16 +123,16 @@ func readLimited(body io.Reader, limit int64) ([]byte, error) {
 // apidiscovery.k8s.io group), and as the classic APIGroupList otherwise -- a
 // target may ignore the requested Accept header entirely and always answer
 // with the classic format.
-func decodeDiscoveryResponse(contentType string, data []byte, baseURL string) ([]discoveredGroup, error) {
+func decodeDiscoveryResponse(contentType string, data []byte, baseURL string) ([]DiscoveredGroup, error) {
 	if strings.Contains(contentType, "apidiscovery.k8s.io") {
 		var list apidiscoveryv2.APIGroupDiscoveryList
 		if err := json.Unmarshal(data, &list); err != nil {
 			return nil, fmt.Errorf("router: decoding APIGroupDiscoveryList from %s: %w", baseURL, err)
 		}
 		groups := apiGroupDiscoveryListToGroups(list)
-		discovered := make([]discoveredGroup, len(groups))
+		discovered := make([]DiscoveredGroup, len(groups))
 		for i := range groups {
-			discovered[i] = discoveredGroup{group: groups[i], discovery: &list.Items[i]}
+			discovered[i] = DiscoveredGroup{Group: groups[i], Discovery: &list.Items[i]}
 		}
 		return discovered, nil
 	}
@@ -141,9 +141,9 @@ func decodeDiscoveryResponse(contentType string, data []byte, baseURL string) ([
 	if err := json.Unmarshal(data, &list); err != nil {
 		return nil, fmt.Errorf("router: decoding APIGroupList from %s: %w", baseURL, err)
 	}
-	discovered := make([]discoveredGroup, len(list.Groups))
+	discovered := make([]DiscoveredGroup, len(list.Groups))
 	for i, group := range list.Groups {
-		discovered[i] = discoveredGroup{group: group}
+		discovered[i] = DiscoveredGroup{Group: group}
 	}
 	return discovered, nil
 }
@@ -190,7 +190,7 @@ var (
 // newDiscoveredAggregateBackend keeps the group's resources from the poll, so
 // /apis can be built without asking the target again. They are part
 // of the key, so a resource change on the target republishes discovery.
-func newDiscoveredAggregateBackend(targetName string, discovered discoveredGroup, base *url.URL, transport http.RoundTripper) (Backend, error) {
+func newDiscoveredAggregateBackend(targetName string, discovered DiscoveredGroup, base *url.URL, transport http.RoundTripper) (Backend, error) {
 	key, err := aggregateBackendKey(targetName, discovered)
 	if err != nil {
 		return nil, err
@@ -199,16 +199,16 @@ func newDiscoveredAggregateBackend(targetName string, discovered discoveredGroup
 }
 
 // aggregateBackendKey is the key of the backend for a discovered group.
-func aggregateBackendKey(targetName string, discovered discoveredGroup) (string, error) {
-	key, err := discoveredGroupKey(discovered)
+func aggregateBackendKey(targetName string, discovered DiscoveredGroup) (string, error) {
+	key, err := DiscoveredGroupKey(discovered)
 	if err != nil {
-		return "", fmt.Errorf("router: fingerprinting discovered group %q: %w", discovered.group.Name, err)
+		return "", fmt.Errorf("router: fingerprinting discovered group %q: %w", discovered.Group.Name, err)
 	}
 	return "aggregate:" + targetName + ":" + key, nil
 }
 
-func buildAggregateBackend(key, targetName string, discovered discoveredGroup, base *url.URL, transport http.RoundTripper) Backend {
-	group := discovered.group
+func buildAggregateBackend(key, targetName string, discovered DiscoveredGroup, base *url.URL, transport http.RoundTripper) Backend {
+	group := discovered.Group
 	// Copy base, since every group on the target shares it, and drop any
 	// trailing slash.
 	target := *base
@@ -217,16 +217,9 @@ func buildAggregateBackend(key, targetName string, discovered discoveredGroup, b
 	return &aggregateBackend{
 		targetName: targetName,
 		group:      group,
-		discovery:  discovered.discovery,
+		discovery:  discovered.Discovery,
 		key:        key,
-		proxy: &httputil.ReverseProxy{
-			Rewrite:        func(pr *httputil.ProxyRequest) { rewriteOutbound(pr, &target) },
-			Transport:      newBackendTransport(transport),
-			ModifyResponse: rejectBackendRedirects,
-			ErrorHandler:   proxyErrorHandler,
-			FlushInterval:  streamingFlushInterval,
-			BufferPool:     proxyBuffers,
-		},
+		proxy:      NewBackendProxy(&target, "", NewBackendTransport(transport), nil),
 	}
 }
 
@@ -240,13 +233,13 @@ func (b *aggregateBackend) Discovery() (apidiscoveryv2.APIGroupDiscovery, bool) 
 	return *b.discovery, true
 }
 
-// discoveredGroupKey fingerprints a discovered group and its resources, so a
+// DiscoveredGroupKey fingerprints a discovered group and its resources, so a
 // change to either is a new key.
-func discoveredGroupKey(d discoveredGroup) (string, error) {
+func DiscoveredGroupKey(d DiscoveredGroup) (string, error) {
 	body, err := json.Marshal(struct {
 		Group     metav1.APIGroup
 		Discovery *apidiscoveryv2.APIGroupDiscovery
-	}{d.group, d.discovery})
+	}{d.Group, d.Discovery})
 	if err != nil {
 		return "", err
 	}

@@ -90,7 +90,7 @@ func TestPluginManifestsTarget_PollsFiltersAndSkipsEntriesWithoutManifest(t *tes
 		_ = srv.Client()
 		defer srv.Close()
 
-		target, err := newPluginManifestsTarget(sourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
+		target, err := newPluginManifestsTarget(SourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 		require.NoError(t, err)
 
 		ctx, cancel := context.WithCancel(t.Context())
@@ -115,9 +115,9 @@ func TestPluginManifestsTarget_GroupRegexNarrowsToMatchingGroups(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	patterns := compileGroupPatterns([]string{"*.internal"})
+	patterns := CompileGroupPatterns([]string{"*.internal"})
 
-	target, err := newPluginManifestsTarget(sourcePlugins, srv.URL, patterns, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
+	target, err := newPluginManifestsTarget(SourcePlugins, srv.URL, patterns, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 	require.NoError(t, err)
 
 	target.poll(t.Context(), make(chan struct{}, 1))
@@ -130,7 +130,7 @@ func TestPluginManifestsTarget_SignalsDirtyOnlyOnKeySetChange(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	target, err := newPluginManifestsTarget(sourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
+	target, err := newPluginManifestsTarget(SourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 	require.NoError(t, err)
 
 	ctx := t.Context()
@@ -159,14 +159,14 @@ func TestPluginManifestsTarget_FailedPollLeavesLastKnownGoodSnapshot(t *testing.
 	}))
 	defer srv.Close()
 
-	target, err := newPluginManifestsTarget(sourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
+	target, err := newPluginManifestsTarget(SourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 	require.NoError(t, err)
 
 	// Seed a snapshot as if a previous poll had succeeded, then confirm a
 	// failed poll doesn't clear it -- same last-known-good invariant as
 	// aggregateTarget.
 	seeded := []Backend{&PluginBackend{key: "seeded"}}
-	storeBackends(&target.polledSource, seeded...)
+	storeBackends(&target.PolledSource, seeded...)
 
 	target.poll(t.Context(), make(chan struct{}, 1))
 	require.Equal(t, seeded, target.Backends())
@@ -175,7 +175,7 @@ func TestPluginManifestsTarget_FailedPollLeavesLastKnownGoodSnapshot(t *testing.
 func TestNewPluginManifestsTarget_RejectsNonAbsoluteURL(t *testing.T) {
 	for _, badURL := range []string{"", "/just/a/path", "plugins.example.invalid"} {
 		t.Run(badURL, func(t *testing.T) {
-			_, err := newPluginManifestsTarget(sourcePlugins, badURL, nil, http.DefaultClient, defaultPluginGRPCConfig(), PluginDependencies{})
+			_, err := newPluginManifestsTarget(SourcePlugins, badURL, nil, http.DefaultClient, defaultPluginGRPCConfig(), PluginDependencies{})
 			require.ErrorContains(t, err, "must be absolute")
 		})
 	}
@@ -187,7 +187,7 @@ func TestPluginManifestsTargetReloadsOnHostChange(t *testing.T) {
 		_, _ = w.Write([]byte(body))
 	}))
 	defer srv.Close()
-	target, err := newPluginManifestsTarget(sourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
+	target, err := newPluginManifestsTarget(SourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 	require.NoError(t, err)
 	dirty := make(chan struct{}, 1)
 	target.poll(t.Context(), dirty)
@@ -209,7 +209,7 @@ func TestPluginManifestsTargetRemoteClient(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	reg := prometheus.NewRegistry()
-	target, err := newPluginManifestsTarget(sourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{MetricsRegister: reg})
+	target, err := newPluginManifestsTarget(SourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{MetricsRegister: reg})
 	require.NoError(t, err)
 	t.Cleanup(target.closeConnections)
 
@@ -397,7 +397,7 @@ func TestPluginManifestsTargetServesKindsWithoutBackendClient(t *testing.T) {
 	}))
 	defer srv.Close()
 	storage := &manifestKindResourceClient{}
-	target, err := newPluginManifestsTarget(sourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{Unified: storage})
+	target, err := newPluginManifestsTarget(SourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{Unified: storage})
 	require.NoError(t, err)
 	target.poll(t.Context(), make(chan struct{}, 1))
 	require.Len(t, target.Backends(), 1)
@@ -477,7 +477,7 @@ func TestPluginManifestsTargetMultipleManifests(t *testing.T) {
 		require.NoError(t, json.NewEncoder(w).Encode(deployment))
 	}))
 	defer srv.Close()
-	target, err := newPluginManifestsTarget(sourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
+	target, err := newPluginManifestsTarget(SourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 	require.NoError(t, err)
 	dirty := make(chan struct{}, 1)
 	target.poll(t.Context(), dirty)
@@ -569,16 +569,16 @@ func TestPluginManifestsTargetValidatesPluginIDs(t *testing.T) {
 		loaded  bool
 		skipped int
 	}{
-		{name: "plugin", source: sourcePlugins, id: "example-app", group: "example.ext.grafana.app", loaded: true},
-		{name: "plugin without an ID", source: sourcePlugins, id: "", group: "example.ext.grafana.app", skipped: 1},
-		{name: "plugin ID with a dot", source: sourcePlugins, id: "folder.grafana.app", group: "example.ext.grafana.app", skipped: 1},
-		{name: "plugin ID without a hyphen", source: sourcePlugins, id: "example", group: "example.ext.grafana.app", skipped: 1},
-		{name: "core API without an ID", source: sourceCore, id: "", group: "playlist.grafana.app", loaded: true},
-		{name: "plugin claiming a core group", source: sourcePlugins, id: "example-app", group: "playlist.grafana.app", skipped: 1},
-		{name: "core API serving any core group", source: sourceCore, id: "", group: "dashboard.grafana.app", loaded: true},
-		{name: "bridge without an ID", source: sourceBridge, id: "", group: "example.ext.grafana.app", loaded: true},
-		{name: "bridge with an invalid ID", source: sourceBridge, id: "bridge.grafana.app", group: "example.ext.grafana.app", skipped: 1},
-		{name: "core API with an invalid ID", source: sourceCore, id: "playlist.grafana.app", group: "playlist.grafana.app", skipped: 1},
+		{name: "plugin", source: SourcePlugins, id: "example-app", group: "example.ext.grafana.app", loaded: true},
+		{name: "plugin without an ID", source: SourcePlugins, id: "", group: "example.ext.grafana.app", skipped: 1},
+		{name: "plugin ID with a dot", source: SourcePlugins, id: "folder.grafana.app", group: "example.ext.grafana.app", skipped: 1},
+		{name: "plugin ID without a hyphen", source: SourcePlugins, id: "example", group: "example.ext.grafana.app", skipped: 1},
+		{name: "core API without an ID", source: SourceCore, id: "", group: "playlist.grafana.app", loaded: true},
+		{name: "plugin claiming a core group", source: SourcePlugins, id: "example-app", group: "playlist.grafana.app", skipped: 1},
+		{name: "core API serving any core group", source: SourceCore, id: "", group: "dashboard.grafana.app", loaded: true},
+		{name: "bridge without an ID", source: SourceBridge, id: "", group: "example.ext.grafana.app", loaded: true},
+		{name: "bridge with an invalid ID", source: SourceBridge, id: "bridge.grafana.app", group: "example.ext.grafana.app", skipped: 1},
+		{name: "core API with an invalid ID", source: SourceCore, id: "playlist.grafana.app", group: "playlist.grafana.app", skipped: 1},
 		{name: "untrusted source named like a core source", source: coreSourceName, id: "", group: "playlist.grafana.app", skipped: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -589,7 +589,7 @@ func TestPluginManifestsTargetValidatesPluginIDs(t *testing.T) {
 
 			target, err := newPluginManifestsTarget(tc.source, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 			require.NoError(t, err)
-			target.trusted = tc.source == sourceCore
+			target.trusted = tc.source == SourceCore
 			target.poll(t.Context(), make(chan struct{}, 1))
 
 			if tc.loaded {
@@ -631,12 +631,12 @@ func TestPluginManifestsTargetIgnoresUnnamedManifestsWithoutServedVersions(t *te
 			}))
 			defer srv.Close()
 
-			target, err := newPluginManifestsTarget(sourceCore, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
+			target, err := newPluginManifestsTarget(SourceCore, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 			require.NoError(t, err)
 			target.trusted = true
 			target.poll(t.Context(), make(chan struct{}, 1))
 
-			require.Equal(t, tc.skipped, target.status.status(sourceCore).Skipped)
+			require.Equal(t, tc.skipped, target.status.status(SourceCore).Skipped)
 			if tc.loaded {
 				require.Len(t, target.Backends(), 1)
 			} else {
@@ -679,7 +679,7 @@ func TestForwardRouteCredentials(t *testing.T) {
 // A connection lives as long as a loaded handler uses it: superseded
 // handlers keep it until they are destroyed, and the last release closes it.
 func TestPluginConnectionClosesWithItsLastHandler(t *testing.T) {
-	target, err := newPluginManifestsTarget(sourcePlugins, "https://plugins.invalid/plugins", nil, http.DefaultClient, defaultPluginGRPCConfig(), PluginDependencies{MetricsRegister: prometheus.NewRegistry()})
+	target, err := newPluginManifestsTarget(SourcePlugins, "https://plugins.invalid/plugins", nil, http.DefaultClient, defaultPluginGRPCConfig(), PluginDependencies{MetricsRegister: prometheus.NewRegistry()})
 	require.NoError(t, err)
 	key := pluginConnectionKey{host: "localhost:50051", pluginID: "grafana-appsdktest-app"}
 
@@ -752,7 +752,7 @@ func TestPluginManifestsTargetAcquiresConnectionsOnlyForGRPCHosts(t *testing.T) 
 					"versions": [{"name": "v1", "served": true}], "preferredVersion": "v1"}]}}]}`))
 			}))
 			defer srv.Close()
-			target, err := newPluginManifestsTarget(sourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
+			target, err := newPluginManifestsTarget(SourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 			require.NoError(t, err)
 			target.poll(t.Context(), make(chan struct{}, 1))
 			require.Len(t, target.Backends(), 1)
@@ -772,7 +772,7 @@ func TestCoreEntryWithoutPluginID(t *testing.T) {
 			"versions": [{"name": "v1", "served": true}], "preferredVersion": "v1"}]}}]}`))
 	}))
 	defer srv.Close()
-	target, err := newPluginManifestsTarget(sourceCore, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
+	target, err := newPluginManifestsTarget(SourceCore, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
 	require.NoError(t, err)
 	target.trusted = true
 	target.poll(t.Context(), make(chan struct{}, 1))

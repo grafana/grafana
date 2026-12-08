@@ -69,7 +69,7 @@ func parseAggregateTargets(cfg *setting.Cfg) ([]aggregateTargetConfig, error) {
 		if url == "" {
 			continue
 		}
-		interval, err := parsePollIntervalKey(section, "poll_interval", defaultAggregatePollInterval)
+		interval, err := ParsePollIntervalKey(section, "poll_interval", DefaultPollInterval)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", raw.Name(), err)
 		}
@@ -84,7 +84,7 @@ func parseAggregateTargets(cfg *setting.Cfg) ([]aggregateTargetConfig, error) {
 		default:
 			return nil, fmt.Errorf("%s: discovery_auth must be %q, %q or %q, got %q", raw.Name(), discoveryAuthCAPToken, discoveryAuthBearer, discoveryAuthNone, discoveryAuth)
 		}
-		groupPatterns := readGroupPatterns(section, raw.Name(), "group_patterns", "group_regex")
+		groupPatterns := ReadGroupPatterns(section, raw.Name(), "group_patterns", "group_regex")
 		targets = append(targets, aggregateTargetConfig{
 			Name:               name,
 			URL:                url,
@@ -99,27 +99,27 @@ func parseAggregateTargets(cfg *setting.Cfg) ([]aggregateTargetConfig, error) {
 	return targets, nil
 }
 
-// readGroupPatterns reads a group pattern key, or its old *_regex name. The
+// ReadGroupPatterns reads a group pattern key, or its old *_regex name. The
 // old name must keep working: a router that ignored it would match every group
 // the target serves.
-func readGroupPatterns(section *setting.DynamicSection, sectionName, key string, legacyKey ...string) []string {
+func ReadGroupPatterns(section *setting.DynamicSection, sectionName, key string, legacyKey ...string) []string {
 	value := section.Key(key).MustString("")
 	if value != "" {
-		return splitGroupPatterns(value)
+		return SplitGroupPatterns(value)
 	}
 	for _, k := range legacyKey {
 		value = section.Key(k).MustString("")
 		if value != "" {
 			logging.DefaultLogger.Warn("router: deprecated config key", "section", sectionName, "key", k, "replacement", key)
-			return splitGroupPatterns(value)
+			return SplitGroupPatterns(value)
 		}
 	}
 	return nil
 }
 
-// splitGroupPatterns splits a comma-separated list of glob patterns. Empty
+// SplitGroupPatterns splits a comma-separated list of glob patterns. Empty
 // input yields nil, which matches every group.
-func splitGroupPatterns(raw string) []string {
+func SplitGroupPatterns(raw string) []string {
 	if raw == "" {
 		return nil
 	}
@@ -130,11 +130,11 @@ func splitGroupPatterns(raw string) []string {
 	return patterns
 }
 
-// compileGroupPatterns turns glob patterns ("*.grafana.app") into anchored
+// CompileGroupPatterns turns glob patterns ("*.grafana.app") into anchored
 // regexps. "*" is the only special character; everything else is quoted,
 // since the patterns are an allowlist and a live metacharacter would widen it.
 // Quoting also means no pattern can fail to compile.
-func compileGroupPatterns(patterns []string) []*regexp.Regexp {
+func CompileGroupPatterns(patterns []string) []*regexp.Regexp {
 	compiled := make([]*regexp.Regexp, 0, len(patterns))
 	for _, p := range patterns {
 		var b strings.Builder
