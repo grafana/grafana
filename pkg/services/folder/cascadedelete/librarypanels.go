@@ -15,17 +15,17 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/dbproxy/sqldriver"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
+	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/migrations"
 	"github.com/grafana/grafana/pkg/storage/unified/migrations/contract"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
-var panelMigration = map[schema.GroupResource]string{libraryPanelGVR.GroupResource(): "librarypanels migration"}
+var panelMigration = map[schema.GroupResource]string{libraryPanelGVR.GroupResource(): migrations.LibraryPanelsMigrationLogID}
 
 type libraryPanels struct {
-	provider                   legacysql.LegacyDatabaseProvider
-	cfg                        *setting.Cfg
+	storage                    migrations.TenantStorageResolver
 	search                     resourcepb.ResourceIndexClient
 	unified                    ChildDeleter
 	folders                    FolderGetter
@@ -33,7 +33,14 @@ type libraryPanels struct {
 }
 
 func NewLibraryPanelHandler(provider legacysql.LegacyDatabaseProvider, cfg *setting.Cfg, search resourcepb.ResourceIndexClient, clients *DynamicClients, listTimeout, deleteTimeout time.Duration) KindHandler {
-	h := &libraryPanels{provider: provider, cfg: cfg, search: search, unified: clients, folders: clients, listTimeout: listTimeout, deleteTimeout: deleteTimeout}
+	h := &libraryPanels{
+		storage: migrations.TenantStorageResolver{
+			SQL:            provider,
+			MigrationIDs:   panelMigration,
+			ConfiguredMode: dualwrite.NewConfigBasedMigrationStatusReader(cfg).GetStorageMode,
+		},
+		search: search, unified: clients, folders: clients, listTimeout: listTimeout, deleteTimeout: deleteTimeout,
+	}
 	return KindHandler{Kind: ChildLibraryPanel, Lister: h, Deleter: h}
 }
 
@@ -46,24 +53,11 @@ func panelContext(ctx context.Context, timeout time.Duration, name string) (cont
 }
 
 func (h *libraryPanels) resolve(ctx context.Context) (*legacysql.LegacyDatabaseHelper, contract.StorageMode, error) {
-	if h.provider == nil {
-		return nil, 0, errors.New("tenant legacy database required to resolve library panel storage")
-	}
-	db, err := h.provider(ctx)
+	db, mode, err := h.storage.Resolve(ctx, libraryPanelGVR.GroupResource())
 	// If the stack was removed, only unified resources can remain. An unavailable stack is not empty.
 	if errors.Is(err, legacysql.ErrNamespaceDeleted) {
 		return nil, contract.StorageModeUnified, nil
 	}
-	if err != nil {
-		return nil, 0, err
-	}
-	var mode contract.StorageMode
-	err = db.DB.WithDbSession(ctx, func(sess *sqlstore.DBSession) error {
-		reader := migrations.NewSessionStatusReader(sess, db, h.cfg, panelMigration)
-		var err error
-		mode, err = reader.GetStorageMode(ctx, libraryPanelGVR.GroupResource())
-		return err
-	})
 	return db, mode, err
 }
 
