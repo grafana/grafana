@@ -3269,9 +3269,9 @@ var (
 		{
 			Name:        "assistant.dashboardPlanning",
 			Description: "Enables the assistant-powered Generate dashboard prompt and the plan card that approves the dashboard before it is built",
-			Stage:       FeatureStageGeneralAvailability,
+			Stage:       FeatureStageExperimental,
 			Owner:       grafanaDashboardsSquad,
-			Expression:  "true",
+			Expression:  "false",
 			Generate:    Generate{React: true},
 		},
 		{

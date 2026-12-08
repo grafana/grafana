@@ -1196,18 +1196,18 @@
     {
       "metadata": {
         "name": "assistant.dashboardPlanning",
-        "resourceVersion": "1796651949950",
+        "resourceVersion": "1796716126879",
         "creationTimestamp": "2026-08-05T14:53:48Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-12-07 13:59:09.950838 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-08 07:48:46.879113 +0000 UTC"
         }
       },
       "spec": {
         "description": "Enables the assistant-powered Generate dashboard prompt and the plan card that approves the dashboard before it is built",
-        "stage": "GA",
+        "stage": "experimental",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
-        "expression": "true"
+        "expression": "false"
       }
     },
     {

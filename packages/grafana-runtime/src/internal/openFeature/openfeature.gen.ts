@@ -838,10 +838,10 @@ export const useFlagAssistantDashboardPlanEditing = (options?: ReactFlagEvaluati
  *
  * **Details:**
  * - flag key: `assistant.dashboardPlanning`
- * - default value: `true`
+ * - default value: `false`
  */
 export const useFlagAssistantDashboardPlanning = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("assistant.dashboardPlanning", true, options).value;
+  return useFlag("assistant.dashboardPlanning", false, options).value;
 };
 
 /**
