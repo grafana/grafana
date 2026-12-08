@@ -103,7 +103,7 @@
     "@codemirror/lang-json": "^6.0.2",
     "@codemirror/lang-sql": "6.10.0",
     "@emotion/eslint-plugin": "11.12.0",
-    "@grafana/eslint-config": "10.0.2",
+    "@grafana/eslint-config": "10.0.3",
     "@grafana/eslint-plugin": "workspace:*",
     "@grafana/levitate": "0.18.1",
     "@grafana/plugin-e2e": "^3.12.0",
@@ -415,7 +415,7 @@
   "engines": {
     "node": ">= 22 <27"
   },
-  "packageManager": "pnpm@12.25.1",
+  "packageManager": "pnpm@12.26.0",
   "msw": {
     "workerDirectory": [
       "public"
