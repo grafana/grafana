@@ -1,7 +1,7 @@
 name: Compatibility Tests
 
 # Runs pkg/tests/compat across two Grafana versions sharing one database: this
-# commit and the newest release of the previous minor. See pkg/tests/compat/README.md.
+# commit and the selected older release. See pkg/tests/compat/README.md.
 
 on:
   push:
@@ -58,7 +58,7 @@ on:
   workflow_dispatch:
     inputs:
       old_ref:
-        description: Git ref of the older version (defaults to the newest release of the previous minor)
+        description: Git ref of the older version (defaults to the workflow's release selection)
         required: false
         type: string
 

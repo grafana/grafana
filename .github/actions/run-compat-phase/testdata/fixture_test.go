@@ -23,4 +23,6 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func TestCompatSetup(t *testing.T) {}
+func TestCompatSetup(t *testing.T) {
+	t.Logf("same build=%s", os.Getenv("GRAFANA_COMPAT_SAME_BUILD"))
+}
