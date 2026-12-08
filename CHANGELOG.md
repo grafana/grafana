@@ -89,14 +89,6 @@
 
 - Security: Fix CVE-2026-111006
 - Security: Fix CVE-2026-88965
-- Security: Fix CVE-2026-111006
-- Security: Fix CVE-2026-88965
-- Security: Fix CVE-2026-111006
-- Security: Fix CVE-2026-88965
-- Security: Fix CVE-2026-111006
-- Security: Fix CVE-2026-88965
-- Security: Fix CVE-2026-111006
-- Security: Fix CVE-2026-88965
 
 ### Bug fixes
 
@@ -1631,9 +1623,6 @@
 
 ### Security
 
-- Security: Fix CVE-2026-111006
-- Security: Fix CVE-2026-88965
-- Security: Fix CVE-2026-89048
 - Security: Fix CVE-2026-111006
 - Security: Fix CVE-2026-88965
 - Security: Fix CVE-2026-89048
