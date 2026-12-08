@@ -167,7 +167,7 @@ describe('DataSourcePicker', () => {
       );
     });
 
-    it('should resolve a template variable in `current` with `scopedVars`', async () => {
+    it('should show a template variable in `current` by its name, with the logo of the data source it resolves to', async () => {
       render(
         <DataSourcePicker
           onChange={jest.fn()}
@@ -176,10 +176,7 @@ describe('DataSourcePicker', () => {
         ></DataSourcePicker>
       );
       expect(await screen.findByAltText(`${mockDS2.meta.name} logo`)).toBeVisible();
-      expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute(
-        'placeholder',
-        mockDS2.name
-      );
+      expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute('placeholder', '${ds}');
     });
 
     it('should show a spinner and no placeholder text while the current DS resolves', async () => {

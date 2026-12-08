@@ -72,6 +72,21 @@ export interface DataSourcePickerProps extends DataSourceListFilterProps {
   filter?: (ds: DataSourceInstanceListItem) => boolean;
 }
 
+/**
+ * The legacy `getInstanceSettings` returns a template variable ref with the variable as its uid and name. Keep that,
+ * so the picker shows `${ds}` and not the data source it resolves to, and matches the variable entry in the list.
+ */
+function withTemplatedIdentity(
+  current: DataSourcePickerProps['current'],
+  item: DataSourceInstanceListItem | undefined
+): DataSourceInstanceListItem | undefined {
+  const nameOrUid = typeof current === 'string' ? current : current?.uid;
+  if (!item || !nameOrUid?.includes('$') || item.uid === nameOrUid) {
+    return item;
+  }
+  return { ...item, uid: nameOrUid, name: nameOrUid };
+}
+
 export function DataSourcePicker(props: DataSourcePickerProps) {
   const {
     current,
@@ -116,10 +131,11 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
   const [markerElement, setMarkerElement] = useState<HTMLInputElement | null>();
   // Used to move the focus to the footer when tabbing from the input
   const [footerRef, setFooterRef] = useState<HTMLElement | null>();
-  const { item: currentItem, isLoading: isCurrentItemLoading } = useDataSourceInstanceListItem(
+  const { item: resolvedItem, isLoading: isCurrentItemLoading } = useDataSourceInstanceListItem(
     current,
     props.scopedVars
   );
+  const currentItem = useMemo(() => withTemplatedIdentity(current, resolvedItem), [current, resolvedItem]);
   const showsNoValue = !current && noDefault;
   const currentValue = showsNoValue ? undefined : currentItem;
   // The hook keeps the previous item while it re-fetches, so only the first lookup has nothing to show
