@@ -912,6 +912,11 @@
 - **TimeOfDayPicker:** use Combobox [#123777](https://github.com/grafana/grafana/pull/123777), [@leeoniya](https://github.com/leeoniya)
 
 <!-- 13.1.0 END -->
+<!-- 13.0.15 START -->
+
+# 13.0.15 (2026-12-08)
+
+<!-- 13.0.15 END -->
 <!-- 13.0.14 START -->
 
 # 13.0.14 (2026-11-24)
