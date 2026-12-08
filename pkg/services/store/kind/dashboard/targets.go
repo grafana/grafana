@@ -1,5 +1,7 @@
 package dashboard
 
+import "encoding/json/jsontext"
+
 type targetInfo struct {
 	lookup DatasourceLookup
 	uids   map[string]*DataSourceRef
@@ -24,12 +26,12 @@ func (s *targetInfo) GetDatasourceInfo() []DataSourceRef {
 
 // the node will either be string (name|uid) OR ref
 func (s *targetInfo) addDatasource(iter *dashboardJSONReader, jsonPath string, lc map[string]any) {
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, '"', 'n', '{') {
+	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsontext.KindString, jsontext.KindNull, jsontext.KindBeginObject) {
 		return
 	}
 
 	switch iter.kind() {
-	case '"':
+	case jsontext.KindString:
 		key := iter.string()
 
 		dsRef := &DataSourceRef{UID: key}
@@ -40,11 +42,11 @@ func (s *targetInfo) addDatasource(iter *dashboardJSONReader, jsonPath string, l
 			s.addRef(dsRef)
 		}
 
-	case 'n':
+	case jsontext.KindNull:
 		s.addRef(s.lookup.ByRef(nil))
 		iter.skip()
 
-	case '{':
+	case jsontext.KindBeginObject:
 		ref := &DataSourceRef{}
 		iter.unmarshal(ref)
 
@@ -66,7 +68,7 @@ func (s *targetInfo) addRef(ref *DataSourceRef) {
 }
 
 func (s *targetInfo) addTarget(iter *dashboardJSONReader, jsonPath string, lc map[string]any) {
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, '{') {
+	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsontext.KindBeginObject) {
 		return
 	}
 

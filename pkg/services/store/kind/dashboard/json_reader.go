@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	jsonv1 "encoding/json"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -38,7 +39,7 @@ func (r *dashboardJSONReader) release() {
 
 func (r *dashboardJSONReader) kind() jsontext.Kind {
 	if r.err != nil {
-		return 0
+		return jsontext.KindInvalid
 	}
 	return r.decoder.PeekKind()
 }
@@ -61,26 +62,26 @@ func (r *dashboardJSONReader) delimiter(want jsontext.Kind) {
 
 func (r *dashboardJSONReader) object() iter.Seq[string] {
 	return func(yield func(string) bool) {
-		r.delimiter('{')
-		for r.err == nil && r.kind() != '}' {
+		r.delimiter(jsontext.KindBeginObject)
+		for r.err == nil && r.kind() != jsontext.KindEndObject {
 			name := r.token()
 			if r.err != nil || !yield(name.String()) {
 				return
 			}
 		}
-		r.delimiter('}')
+		r.delimiter(jsontext.KindEndObject)
 	}
 }
 
 func (r *dashboardJSONReader) array() iter.Seq[int] {
 	return func(yield func(int) bool) {
-		r.delimiter('[')
-		for index := 0; r.err == nil && r.kind() != ']'; index++ {
+		r.delimiter(jsontext.KindBeginArray)
+		for index := 0; r.err == nil && r.kind() != jsontext.KindEndArray; index++ {
 			if !yield(index) {
 				return
 			}
 		}
-		r.delimiter(']')
+		r.delimiter(jsontext.KindEndArray)
 	}
 }
 
@@ -99,7 +100,7 @@ func (r *dashboardJSONReader) string() string {
 }
 
 func (r *dashboardJSONReader) boolean() bool {
-	return r.token().Kind() == 't'
+	return r.token().Kind() == jsontext.KindTrue
 }
 
 func (r *dashboardJSONReader) int64() int64 {
@@ -114,7 +115,7 @@ func (r *dashboardJSONReader) int64() int64 {
 
 func (r *dashboardJSONReader) unmarshal(value any) {
 	if r.err == nil {
-		// Datasource references historically accepted case-insensitive struct fields.
-		r.err = json.UnmarshalDecode(r.decoder, value, json.MatchCaseInsensitiveNames(true))
+		// Match legacy case folding without treating underscores or dashes as aliases.
+		r.err = json.UnmarshalDecode(r.decoder, value, json.MatchCaseInsensitiveNames(true), jsonv1.MatchCaseSensitiveDelimiter(true))
 	}
 }

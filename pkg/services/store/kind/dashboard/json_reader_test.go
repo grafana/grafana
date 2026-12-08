@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -79,6 +80,20 @@ func TestReadDashboardEmptyNames(t *testing.T) {
 }
 
 func TestReadDashboardLegacyJSON(t *testing.T) {
+	t.Run("datasource field delimiters are significant", func(t *testing.T) {
+		for _, field := range []string{"u_id", "u-id", "t_ype", "t-ype"} {
+			for _, value := range []string{`42`, `"other"`, `null`} {
+				t.Run(field+"="+value, func(t *testing.T) {
+					input := fmt.Sprintf(`{"panels":[{"datasource":{"UID":"sqlite-1","TYPE":"sqlite-datasource",%q:%s}}]}`, field, value)
+					dash, err := ReadDashboard(strings.NewReader(input), &directLookup{})
+					require.NoError(t, err)
+					require.Len(t, dash.Panels, 1)
+					assert.Equal(t, []DataSourceRef{{UID: "sqlite-1", Type: "sqlite-datasource"}}, dash.Panels[0].Datasource)
+				})
+			}
+		}
+	})
+
 	input := `{"title":"old","title":"new","schemaVersion":"42","editable":false,"refresh":false,"tags":[null,1,"tag"],"panels":[{"id":"7","datasource":{"UID":"sqlite-1","TYPE":"sqlite-datasource"}}]}`
 	dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
 	require.NoError(t, err)
