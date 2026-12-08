@@ -113,7 +113,7 @@ func TestExpressionHeadersReachPluginThroughQueryService(t *testing.T) {
 				)
 				require.NoError(t, err)
 
-				ctx := identity.WithRequester(context.Background(), signedInUser)
+				ctx := identity.WithRequester(t.Context(), signedInUser)
 				httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, "/apis/query.grafana.app/v0alpha1/namespaces/default/query", nil)
 				require.NoError(t, err)
 				httpReq.Header = tt.incoming.Clone()
