@@ -812,6 +812,11 @@ func (service *AlertRuleService) noopUpdateChangesManager(ctx context.Context, r
 	if storedManager.Kind == utils.ManagerKindUnknown || storedManager.Kind == manager.Kind {
 		return false, nil
 	}
+	// The legacy API can only send the coarse classic manager, so a Terraform or kubectl rule arrives as
+	// classic-api-provisioning. That is the same manager seen through the legacy API, not a change.
+	if models.ProvenanceMatchesManager(models.ManagerPropertiesToProvenance(manager), storedManager) {
+		return false, nil
+	}
 	delta.Update = append(delta.Update, ngrulesvc.RuleDelta{Existing: existing, New: &rule})
 	return true, nil
 }
