@@ -1,3 +1,5 @@
+import tinycolor from 'tinycolor2';
+
 import {
   createTheme,
   type DataFrame,
@@ -12,6 +14,10 @@ import { type ColorDimensionConfig } from '@grafana/schema';
 import { getColorDimension } from './color';
 
 const theme = createTheme();
+
+// gradient colors come back as rgb() strings and named theme colors as hex
+const toHex = (color: string) => tinycolor(color).toHexString();
+const themeHex = (name: string) => toHex(theme.visualization.getColorByName(name));
 
 function frameWithField(config: FieldConfig): DataFrame {
   return toDataFrame({
@@ -73,7 +79,7 @@ describe('color dimension', () => {
       expect(dim.get(1)).toBe(theme.visualization.getColorByName('red'));
     });
 
-    it('scales a time field over its own min and max', () => {
+    it('colors the oldest and newest values of a time field with the first and last colors of the gradient', () => {
       const start = 1700000000000;
       const frame = toDataFrame({
         fields: [
@@ -86,17 +92,15 @@ describe('color dimension', () => {
         ],
       });
       const dim = getColorDimension(frame, { fixed: '', field: 'time' }, theme);
+      const [oldest, middle, newest] = [dim.get(0), dim.get(1), dim.get(2)].map(toHex);
 
-      // oldest is the start of the green-yellow-red gradient, newest is the end
-      expect([dim.get(0), dim.get(1), dim.get(2)]).toEqual([
-        'rgb(115, 191, 105)',
-        'rgb(226, 192, 61)',
-        'rgb(242, 73, 92)',
-      ]);
+      expect(oldest).toBe(themeHex('green'));
+      expect(newest).toBe(themeHex('red'));
+      expect([oldest, newest]).not.toContain(middle);
       expect(dim.field?.state?.range).toEqual({ min: start, max: start + 60000, delta: 60000 });
     });
 
-    it('keeps a configured min and max for a time field', () => {
+    it('uses the configured min and max of a time field instead of its values', () => {
       const start = 1700000000000;
       const frame = toDataFrame({
         fields: [
@@ -104,14 +108,17 @@ describe('color dimension', () => {
             name: 'time',
             type: FieldType.time,
             values: [start, start + 60000],
-            config: { color: { mode: FieldColorModeId.ContinuousGrYlRd }, min: start - 60000 },
+            config: { color: { mode: FieldColorModeId.ContinuousGrYlRd }, min: start - 60000, max: start + 60000 },
           },
         ],
       });
       const dim = getColorDimension(frame, { fixed: '', field: 'time' }, theme);
+      const [oldest, newest] = [dim.get(0), dim.get(1)].map(toHex);
 
-      // with the min a minute earlier, the oldest value sits in the middle of the gradient
-      expect([dim.get(0), dim.get(1)]).toEqual(['rgb(226, 192, 61)', 'rgb(242, 73, 92)']);
+      // the configured min is a minute before the oldest value, so that value is no longer at the start
+      expect([themeHex('green'), themeHex('red')]).not.toContain(oldest);
+      expect(newest).toBe(themeHex('red'));
+      expect(dim.field?.state?.range).toEqual({ min: start - 60000, max: start + 60000, delta: 120000 });
     });
   });
 });

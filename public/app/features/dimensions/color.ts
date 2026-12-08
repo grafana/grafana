@@ -1,3 +1,5 @@
+import { isNumber } from 'lodash';
+
 import {
   type DataFrame,
   type Field,
@@ -89,11 +91,19 @@ function getColorDimensionForField(
 }
 
 function getTimeFieldRange(field: Field): NumericRange | undefined {
-  const stats = reduceField({ field, reducers: [ReducerID.min, ReducerID.max] });
-  const min = field.config.min ?? stats[ReducerID.min];
-  const max = field.config.max ?? stats[ReducerID.max];
+  let { min, max } = field.config;
 
-  if (typeof min !== 'number' || typeof max !== 'number') {
+  if (!isNumber(min) || !isNumber(max)) {
+    const stats = reduceField({ field, reducers: [ReducerID.min, ReducerID.max] });
+    if (!isNumber(min)) {
+      min = stats[ReducerID.min];
+    }
+    if (!isNumber(max)) {
+      max = stats[ReducerID.max];
+    }
+  }
+
+  if (!isNumber(min) || !isNumber(max)) {
     return undefined;
   }
 
