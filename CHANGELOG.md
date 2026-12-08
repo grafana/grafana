@@ -2,6 +2,10 @@
 
 # 13.4.0 (2026-12-08)
 
+### Security
+
+- Security: Fix CVE-2026-88965
+
 ### Features and enhancements
 
 - **Alerting:** Ignore Threshold expression evaluators in rule fingerprint [#136385](https://github.com/grafana/grafana/pull/136385), [@yuri-tceretian](https://github.com/yuri-tceretian)
@@ -80,6 +84,19 @@
 <!-- 13.3.3 START -->
 
 # 13.3.3 (2026-12-08)
+
+### Security
+
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-88965
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-88965
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-88965
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-88965
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-88965
 
 ### Bug fixes
 
@@ -305,6 +322,11 @@
 <!-- 13.2.8 START -->
 
 # 13.2.8 (2026-12-08)
+
+### Security
+
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-88965
 
 ### Bug fixes
 
@@ -625,6 +647,12 @@
 <!-- 13.1.12 START -->
 
 # 13.1.12 (2026-12-08)
+
+### Security
+
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-88965
+- Security: Fix CVE-2026-89048
 
 <!-- 13.1.12 END -->
 <!-- 13.1.11 START -->
@@ -1012,6 +1040,12 @@
 <!-- 13.0.15 START -->
 
 # 13.0.15 (2026-12-08)
+
+### Security
+
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-88965
+- Security: Fix CVE-2026-89048
 
 <!-- 13.0.15 END -->
 <!-- 13.0.14 START -->
@@ -1594,6 +1628,15 @@
 <!-- 12.4.17 START -->
 
 # 12.4.17 (2026-12-08)
+
+### Security
+
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-88965
+- Security: Fix CVE-2026-89048
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-88965
+- Security: Fix CVE-2026-89048
 
 <!-- 12.4.17 END -->
 <!-- 12.4.16 START -->
