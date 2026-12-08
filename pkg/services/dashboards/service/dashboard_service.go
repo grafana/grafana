@@ -1290,6 +1290,10 @@ func (dr *DashboardServiceImpl) GetDashboard(ctx context.Context, query *dashboa
 	return dr.getDashboardThroughK8s(ctx, query)
 }
 
+func (dr *DashboardServiceImpl) GetDashboardWithManager(ctx context.Context, query *dashboards.GetDashboardQuery) (*dashboards.Dashboard, *utils.ManagerProperties, error) {
+	return dr.getDashboardWithManagerThroughK8s(ctx, query)
+}
+
 func (dr *DashboardServiceImpl) GetDashboardUIDByID(ctx context.Context, query *dashboards.GetDashboardRefByIDQuery) (*dashboards.DashboardRef, error) {
 	requester, err := identity.GetRequester(ctx)
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	authlib "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -22,6 +23,8 @@ import (
 	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/api/routing"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/db/dbtest"
@@ -263,7 +266,7 @@ func TestHTTPServer_GetDashboard_AccessControl(t *testing.T) {
 			dash.UID = "1"
 
 			dashSvc := dashboards.NewFakeDashboardService(t)
-			dashSvc.On("GetDashboard", mock.Anything, mock.Anything).Return(dash, nil).Maybe()
+			dashSvc.On("GetDashboardWithManager", mock.Anything, mock.Anything).Return(dash, nil, nil).Maybe()
 			hs.DashboardService = dashSvc
 
 			hs.Cfg = setting.NewCfg()
@@ -857,7 +860,7 @@ func TestIntegrationDashboardAPIEndpoint(t *testing.T) {
 		dataValue, err := simplejson.NewJson([]byte(`{"id": 1, "editable": true, "style": "dark"}`))
 		require.NoError(t, err)
 		qResult := &dashboards.Dashboard{ID: 1, Data: dataValue}
-		dashboardService.On("GetDashboard", mock.Anything, mock.AnythingOfType("*dashboards.GetDashboardQuery")).Return(qResult, nil)
+		dashboardService.On("GetDashboardWithManager", mock.Anything, mock.AnythingOfType("*dashboards.GetDashboardQuery")).Return(qResult, nil, nil)
 		dashboardProvisioningService.On("GetProvisionedDashboardDataByDashboardID", mock.Anything, mock.AnythingOfType("int64")).Return(&dashboards.DashboardProvisioning{ExternalID: "/dashboard1.json"}, nil)
 		loggedInUserScenarioWithRole(t, "When calling GET on", "GET", "/api/dashboards/uid/dash", "/api/dashboards/uid/:uid", org.RoleEditor, func(sc *scenarioContext) {
 			fakeProvisioningService := provisioning.NewProvisioningServiceMock(t.Context())
@@ -921,6 +924,97 @@ func TestIntegrationDashboardAPIEndpoint(t *testing.T) {
 			assert.Equal(t, false, dash.Meta.Provisioned)
 		}, mockSQLStore)
 	})
+}
+
+const registeredTestManagerKind utils.ManagerKind = "test-registered-kind"
+
+type registeredTestKind struct{}
+
+func (registeredTestKind) Kind() utils.ManagerKind { return registeredTestManagerKind }
+
+func (registeredTestKind) CheckAssignment(authlib.AuthInfo, utils.GrafanaMetaAccessor) error {
+	return nil
+}
+
+func (registeredTestKind) CheckTransition(_, _ utils.GrafanaMetaAccessor) (bool, error) {
+	return false, nil
+}
+
+func init() {
+	identity.RegisterManagerKind(registeredTestKind{})
+}
+
+func TestGetDashboardProvisionedByManager(t *testing.T) {
+	tests := []struct {
+		name            string
+		manager         *utils.ManagerProperties
+		provisioning    *dashboards.DashboardProvisioning
+		wantProvisioned bool
+		wantExternalID  string
+	}{
+		{
+			name:            "when a dashboard has a registered kind and no managerAllowsEdits, Provisioned metadata is set to true",
+			manager:         &utils.ManagerProperties{Kind: registeredTestManagerKind, Identity: "registered-service"},
+			wantProvisioned: true,
+		},
+		{
+			name:    "when a dashboard has a registered kind and managerAllowsEdits true, Provisioned metadata is set to false",
+			manager: &utils.ManagerProperties{Kind: registeredTestManagerKind, Identity: "registered-service", AllowsEdits: true},
+		},
+		{
+			name:    "when a dashboard has a kind that is not registered, Provisioned metadata is set to false",
+			manager: &utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "stack"},
+		},
+		{
+			name:            "when a dashboard has the classic file provisioning kind, Provisioned metadata follows the provider config and ProvisionedExternalId is set to the file path",
+			manager:         &utils.ManagerProperties{Kind: utils.ManagerKindClassicFP, Identity: "provider", AllowsEdits: true}, // nolint:staticcheck
+			provisioning:    &dashboards.DashboardProvisioning{Name: "provider", ExternalID: "/tmp/grafana/dashboards/dash.json"},
+			wantProvisioned: true,
+			wantExternalID:  "dash.json",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mockSQLStore := dbtest.NewFakeDB()
+			data, err := simplejson.NewJson([]byte(`{"id": 1, "title": "Managed"}`))
+			require.NoError(t, err)
+
+			dashboardService := dashboards.NewFakeDashboardService(t)
+			dashboardService.On("GetDashboardWithManager", mock.Anything, mock.AnythingOfType("*dashboards.GetDashboardQuery")).
+				Return(&dashboards.Dashboard{ID: 1, UID: "dash", Data: data}, tc.manager, nil)
+			dashboardProvisioningService := dashboards.NewFakeDashboardProvisioning(t)
+			dashboardProvisioningService.On("GetProvisionedDashboardDataByDashboardID", mock.Anything, int64(1)).
+				Return(tc.provisioning, nil).Maybe()
+
+			loggedInUserScenarioWithRole(t, "When calling GET on", "GET", "/api/dashboards/uid/dash", "/api/dashboards/uid/:uid", org.RoleEditor, func(sc *scenarioContext) {
+				provisioningService := provisioning.NewProvisioningServiceMock(t.Context())
+				provisioningService.GetDashboardProvisionerResolvedPathFunc = func(string) string {
+					return "/tmp/grafana/dashboards"
+				}
+
+				hs := &HTTPServer{
+					Cfg:                          setting.NewCfg(),
+					ProvisioningService:          provisioningService,
+					LibraryElementService:        &libraryelementsfake.LibraryElementService{},
+					dashboardProvisioningService: dashboardProvisioningService,
+					SQLStore:                     mockSQLStore,
+					AccessControl:                actest.FakeAccessControl{ExpectedEvaluate: true},
+					DashboardService:             dashboardService,
+					Features:                     featuremgmt.WithFeatures(),
+					starService:                  startest.NewStarServiceFake(),
+					tracer:                       tracing.InitializeTracerForTest(),
+				}
+				hs.callGetDashboard(sc)
+
+				require.Equal(t, http.StatusOK, sc.resp.Code)
+				dash := dtos.DashboardFullWithMeta{}
+				require.NoError(t, json.NewDecoder(sc.resp.Body).Decode(&dash))
+				assert.Equal(t, tc.wantProvisioned, dash.Meta.Provisioned)
+				assert.Equal(t, tc.wantExternalID, dash.Meta.ProvisionedExternalId)
+			}, mockSQLStore)
+		})
+	}
 }
 
 func TestDashboardVersionsAPIEndpoint(t *testing.T) {
