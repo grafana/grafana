@@ -287,6 +287,42 @@ func TestIntegrationSavedDashboardViews(t *testing.T) {
 	})
 }
 
+func TestIntegrationSavedDashboardViewsAnonymous(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
+		AnonymousUserRole:       org.RoleViewer,
+		DisableAuthZClientCache: true,
+		EnableFeatureToggles:    []string{featuremgmt.FlagGrafanaSavedDashboardViews},
+	})
+	t.Cleanup(helper.Shutdown)
+
+	dash := createDashboard(t, helper, "", "anonymous")
+	admin := viewsClient(helper, helper.Org1.Admin, helper.Namespacer(helper.Org1.OrgID))
+	view, err := admin.Resource.Create(t.Context(), buildView(dash, "shared", nil), metav1.CreateOptions{})
+	require.NoError(t, err)
+
+	path := "/apis/" + savedViewsGVR.Group + "/" + savedViewsGVR.Version + "/namespaces/default/" + savedViewsGVR.Resource
+	// No User sends the request without credentials, so it is served as the anonymous identity.
+	request := func(method, p string, body []byte) int {
+		contentType := ""
+		if method == http.MethodPatch {
+			contentType = string(types.MergePatchType)
+		}
+		rsp := apis.DoRequest(helper, apis.RequestParams{Method: method, Path: p, Body: body, ContentType: contentType}, &map[string]any{})
+		return rsp.Response.StatusCode
+	}
+
+	require.Equal(t, http.StatusOK, request(http.MethodGet, path+"/"+view.GetName(), nil), "anonymous viewers can read shared views")
+	require.Equal(t, http.StatusOK, request(http.MethodGet, path+"?fieldSelector=spec.dashboardUID%3D"+dash, nil))
+
+	create, err := buildView(dash, "anon", nil).MarshalJSON()
+	require.NoError(t, err)
+	require.Equal(t, http.StatusForbidden, request(http.MethodPost, path, create), "anonymous create")
+	require.Equal(t, http.StatusForbidden, request(http.MethodPatch, path+"/"+view.GetName(), []byte(`{"spec":{"name":"x"}}`)), "anonymous update")
+	require.Equal(t, http.StatusForbidden, request(http.MethodDelete, path+"/"+view.GetName(), nil), "anonymous delete")
+}
+
 func TestIntegrationSavedDashboardViewsFlagOff(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
