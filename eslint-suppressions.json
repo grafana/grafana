@@ -2331,9 +2331,6 @@
     }
   },
   "public/app/features/explore/Logs/Logs.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
     "react-hooks/preserve-manual-memoization": {
       "count": 5
     },
