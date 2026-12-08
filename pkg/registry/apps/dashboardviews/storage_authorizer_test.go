@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/stretchr/testify/assert"
@@ -29,7 +30,17 @@ import (
 // These use real permission maps with direct grants; the folder-ancestry scope resolver is
 // integration-level and not covered here.
 
-const testDashboardUID = "dash-1"
+const (
+	testDashboardUID = "dash-1"
+	testUserUID      = "creator"
+)
+
+// ownedView is a view the default test requester created.
+func ownedView(uid string) *dashboardviewsv0alpha1.SavedDashboardView {
+	view := viewWithDashboardUID(uid)
+	view.SetAnnotations(map[string]string{utils.AnnoKeyCreatedBy: claims.NewTypeID(claims.TypeUser, testUserUID)})
+	return view
+}
 
 // withTestNamespace sets the namespace the apiserver pipeline would; checkDashboardExists reads
 // OrgID from it.
@@ -46,6 +57,8 @@ func requireDenied(t *testing.T, err error) {
 func requesterWithDashboardRead(uid string) context.Context {
 	scope := dashboards.ScopeDashboardsProvider.GetResourceScopeUID(uid)
 	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+		Type:    claims.TypeUser,
+		UserUID: testUserUID,
 		OrgRole: claims.RoleViewer,
 		UserID:  1,
 		OrgID:   1,
@@ -60,6 +73,8 @@ func requesterWithDashboardRead(uid string) context.Context {
 
 func requesterWithNoPermissions() context.Context {
 	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+		Type:    claims.TypeUser,
+		UserUID: testUserUID,
 		OrgRole: claims.RoleViewer,
 		UserID:  1,
 		OrgID:   1,
@@ -154,8 +169,8 @@ func TestBeforeCreateUpdateDeleteAfterGet(t *testing.T) {
 	})
 
 	t.Run("BeforeDelete allows/denies same as checkAccess", func(t *testing.T) {
-		require.NoError(t, authz.BeforeDelete(allowedCtx, viewWithDashboardUID(testDashboardUID)))
-		require.Error(t, authz.BeforeDelete(deniedCtx, viewWithDashboardUID(testDashboardUID)))
+		require.NoError(t, authz.BeforeDelete(allowedCtx, ownedView(testDashboardUID)))
+		require.Error(t, authz.BeforeDelete(deniedCtx, ownedView(testDashboardUID)))
 	})
 
 	t.Run("AfterGet allows/denies same as checkAccess", func(t *testing.T) {
@@ -164,13 +179,15 @@ func TestBeforeCreateUpdateDeleteAfterGet(t *testing.T) {
 	})
 
 	t.Run("BeforeUpdate allows/denies same as checkAccess when the dashboard is unchanged", func(t *testing.T) {
-		require.NoError(t, authz.BeforeUpdate(allowedCtx, viewWithDashboardUID(testDashboardUID), viewWithDashboardUID(testDashboardUID)))
-		requireDenied(t, authz.BeforeUpdate(deniedCtx, viewWithDashboardUID(testDashboardUID), viewWithDashboardUID(testDashboardUID)))
+		require.NoError(t, authz.BeforeUpdate(allowedCtx, ownedView(testDashboardUID), ownedView(testDashboardUID)))
+		requireDenied(t, authz.BeforeUpdate(deniedCtx, ownedView(testDashboardUID), ownedView(testDashboardUID)))
 	})
 
 	t.Run("BeforeUpdate rejects moving a view to a different dashboard", func(t *testing.T) {
 		// Even with a grant on both dashboards: the target UID was never existence-checked.
 		bothCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+			Type:    claims.TypeUser,
+			UserUID: testUserUID,
 			OrgRole: claims.RoleViewer,
 			UserID:  1,
 			OrgID:   1,
@@ -181,7 +198,7 @@ func TestBeforeCreateUpdateDeleteAfterGet(t *testing.T) {
 				}},
 			},
 		})
-		err := authz.BeforeUpdate(withTestNamespace(bothCtx, 1), viewWithDashboardUID(testDashboardUID), viewWithDashboardUID("some-other-dash"))
+		err := authz.BeforeUpdate(withTestNamespace(bothCtx, 1), ownedView(testDashboardUID), ownedView("some-other-dash"))
 		require.True(t, apierrors.IsBadRequest(err), "expected BadRequest, got %v", err)
 	})
 }
@@ -226,8 +243,8 @@ func TestCheckDashboardExists(t *testing.T) {
 		svc.On("GetDashboard", mock.Anything, mock.Anything).Return(nil, errors.New("dashboard service unreachable"))
 		authz := newTestAuthorizerWithDashboardService(svc)
 
-		require.NoError(t, authz.BeforeUpdate(allowedCtx, viewWithDashboardUID(testDashboardUID), viewWithDashboardUID(testDashboardUID)))
-		require.NoError(t, authz.BeforeDelete(allowedCtx, viewWithDashboardUID(testDashboardUID)))
+		require.NoError(t, authz.BeforeUpdate(allowedCtx, ownedView(testDashboardUID), ownedView(testDashboardUID)))
+		require.NoError(t, authz.BeforeDelete(allowedCtx, ownedView(testDashboardUID)))
 		svc.AssertNotCalled(t, "GetDashboard", mock.Anything, mock.Anything)
 	})
 }
@@ -347,7 +364,10 @@ func wildcardReader() context.Context {
 		UserID:  1,
 		OrgID:   1,
 		Permissions: map[int64]map[string][]string{
-			1: {dashboards.ActionDashboardsRead: {dashboards.ScopeDashboardsProvider.GetResourceScopeUID("*")}},
+			1: {
+				dashboards.ActionDashboardsRead:  {dashboards.ScopeDashboardsProvider.GetResourceScopeUID("*")},
+				dashboards.ActionDashboardsWrite: {dashboards.ScopeDashboardsProvider.GetResourceScopeUID("*")},
+			},
 		},
 	}), 1)
 }
@@ -432,7 +452,7 @@ func TestReservedAnnotations(t *testing.T) {
 	managed.SetAnnotations(map[string]string{utils.AnnoKeyManagerKind: "repo"})
 
 	require.True(t, apierrors.IsBadRequest(authz.BeforeCreate(ctx, managed)))
-	require.True(t, apierrors.IsBadRequest(authz.BeforeUpdate(ctx, viewWithDashboardUID(testDashboardUID), managed)))
+	require.True(t, apierrors.IsBadRequest(authz.BeforeUpdate(ctx, ownedView(testDashboardUID), managed)))
 	require.NoError(t, authz.BeforeCreate(ctx, viewWithDashboardUID(testDashboardUID)))
 }
 
@@ -467,8 +487,103 @@ func TestMalformedDashboardUIDs(t *testing.T) {
 		},
 	}), 1)
 
-	for _, uid := range []string{"a/b", "..", "50%", strings.Repeat("x", maxDashboardUIDLength+1)} {
+	for _, uid := range []string{"a/b", "..", "50%", "a b", "x*y", "ä", strings.Repeat("x", maxDashboardUIDLength+1)} {
 		requireDenied(t, authz.BeforeCreate(ctx, viewWithDashboardUID(uid)))
 		requireDenied(t, authz.AfterGet(ctx, viewWithDashboardUID(uid)))
 	}
+}
+
+func viewerWith(uid string, actions ...string) context.Context {
+	scope := dashboards.ScopeDashboardsProvider.GetResourceScopeUID(testDashboardUID)
+	perms := map[string][]string{}
+	for _, action := range actions {
+		perms[action] = []string{scope}
+	}
+	return withTestNamespace(identity.WithRequester(context.Background(), &identity.StaticRequester{
+		Type:        claims.TypeUser,
+		UserUID:     uid,
+		OrgRole:     claims.RoleViewer,
+		OrgID:       1,
+		Permissions: map[int64]map[string][]string{1: perms},
+	}), 1)
+}
+
+func TestChangingViewsNeedsCreatorOrWrite(t *testing.T) {
+	authz := newTestAuthorizer()
+	view := ownedView(testDashboardUID)
+
+	t.Run("the creator can update and delete", func(t *testing.T) {
+		ctx := viewerWith(testUserUID, dashboards.ActionDashboardsRead)
+		require.NoError(t, authz.BeforeUpdate(ctx, view, ownedView(testDashboardUID)))
+		require.NoError(t, authz.BeforeDelete(ctx, view))
+	})
+
+	t.Run("another viewer can read but not update or delete", func(t *testing.T) {
+		ctx := viewerWith("someone-else", dashboards.ActionDashboardsRead)
+		require.NoError(t, authz.AfterGet(ctx, view))
+		requireDenied(t, authz.BeforeUpdate(ctx, view, ownedView(testDashboardUID)))
+		requireDenied(t, authz.BeforeDelete(ctx, view))
+	})
+
+	t.Run("a dashboard writer can update and delete anyone's view", func(t *testing.T) {
+		ctx := viewerWith("someone-else", dashboards.ActionDashboardsRead, dashboards.ActionDashboardsWrite)
+		require.NoError(t, authz.BeforeUpdate(ctx, view, ownedView(testDashboardUID)))
+		require.NoError(t, authz.BeforeDelete(ctx, view))
+	})
+
+	t.Run("a view with no recorded creator needs write", func(t *testing.T) {
+		ctx := viewerWith(testUserUID, dashboards.ActionDashboardsRead)
+		requireDenied(t, authz.BeforeDelete(ctx, viewWithDashboardUID(testDashboardUID)))
+	})
+
+	t.Run("write without read is still denied", func(t *testing.T) {
+		ctx := viewerWith("someone-else", dashboards.ActionDashboardsWrite)
+		requireDenied(t, authz.BeforeDelete(ctx, view))
+	})
+}
+
+func TestDeletedViewsAreHiddenFromOtherViewers(t *testing.T) {
+	authz := newTestAuthorizer()
+	now := metav1.Now()
+	deletedBy := func(uid string) dashboardviewsv0alpha1.SavedDashboardView {
+		view := *ownedView(testDashboardUID)
+		view.SetDeletionTimestamp(&now)
+		view.SetAnnotations(map[string]string{utils.AnnoKeyUpdatedBy: claims.NewTypeID(claims.TypeUser, uid)})
+		return view
+	}
+	list := func() *dashboardviewsv0alpha1.SavedDashboardViewList {
+		return &dashboardviewsv0alpha1.SavedDashboardViewList{Items: []dashboardviewsv0alpha1.SavedDashboardView{
+			*ownedView(testDashboardUID), deletedBy(testUserUID),
+		}}
+	}
+	count := func(ctx context.Context) int {
+		result, err := authz.FilterList(ctx, list())
+		require.NoError(t, err)
+		filtered, ok := result.(*dashboardviewsv0alpha1.SavedDashboardViewList)
+		require.True(t, ok)
+		return len(filtered.Items)
+	}
+
+	assert.Equal(t, 2, count(viewerWith(testUserUID, dashboards.ActionDashboardsRead)), "the deleter sees it")
+	assert.Equal(t, 1, count(viewerWith("someone-else", dashboards.ActionDashboardsRead)), "other viewers don't")
+
+	admin := withTestNamespace(identity.WithRequester(context.Background(), &identity.StaticRequester{
+		Type:        claims.TypeUser,
+		UserUID:     "admin",
+		OrgRole:     claims.RoleAdmin,
+		OrgID:       1,
+		Permissions: map[int64]map[string][]string{1: {dashboards.ActionDashboardsRead: {dashboards.ScopeDashboardsProvider.GetResourceScopeUID(testDashboardUID)}}},
+	}), 1)
+	assert.Equal(t, 2, count(admin), "an org admin sees it")
+}
+
+func TestGetDeletedViewIsHiddenFromOtherViewers(t *testing.T) {
+	authz := newTestAuthorizer()
+	now := metav1.Now()
+	view := ownedView(testDashboardUID)
+	view.SetDeletionTimestamp(&now)
+	view.SetAnnotations(map[string]string{utils.AnnoKeyUpdatedBy: claims.NewTypeID(claims.TypeUser, testUserUID)})
+
+	require.NoError(t, authz.AfterGet(viewerWith(testUserUID, dashboards.ActionDashboardsRead), view))
+	requireDenied(t, authz.AfterGet(viewerWith("someone-else", dashboards.ActionDashboardsRead), view))
 }

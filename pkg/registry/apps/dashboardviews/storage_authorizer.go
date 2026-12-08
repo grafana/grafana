@@ -15,6 +15,7 @@ import (
 	dashboardviewsv0alpha1 "github.com/grafana/grafana/apps/dashboardviews/pkg/apis/dashboardviews/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/apimachinery/validation"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer/storewrapper"
@@ -53,8 +54,8 @@ func (a *AppInstaller) GetNamespaceScopedStorageAuthorizer(_ schema.GroupResourc
 	return &savedViewStorageAuthorizer{ac: a.ac, dashboardSvc: a.dashboardSvc}
 }
 
-// savedViewStorageAuthorizer gates every verb on dashboards:read for spec.dashboardUID. Writes too,
-// deliberately: any dashboard viewer can manage its saved views.
+// savedViewStorageAuthorizer gates every verb on dashboards:read for spec.dashboardUID. Any viewer
+// can create a view; changing or deleting one also needs to be its creator or have dashboards:write.
 type savedViewStorageAuthorizer struct {
 	ac           accesscontrol.AccessControl
 	dashboardSvc dashboards.DashboardService
@@ -90,7 +91,7 @@ func (s *savedViewStorageAuthorizer) BeforeUpdate(ctx context.Context, oldObj, o
 	if err := denyAnonymousWrite(ctx); err != nil {
 		return err
 	}
-	if err := s.checkAccess(ctx, oldObj); err != nil {
+	if err := s.checkManage(ctx, oldObj); err != nil {
 		return err
 	}
 	oldView, ok := oldObj.(*dashboardviewsv0alpha1.SavedDashboardView)
@@ -111,7 +112,7 @@ func (s *savedViewStorageAuthorizer) BeforeDelete(ctx context.Context, obj runti
 	if err := denyAnonymousWrite(ctx); err != nil {
 		return err
 	}
-	return s.checkAccess(ctx, obj)
+	return s.checkManage(ctx, obj)
 }
 
 // AfterGet and FilterList hide views whose dashboard was deleted; delete stays allowed so they can
@@ -123,6 +124,13 @@ func (s *savedViewStorageAuthorizer) AfterGet(ctx context.Context, obj runtime.O
 	view, ok := obj.(*dashboardviewsv0alpha1.SavedDashboardView)
 	if !ok {
 		return storewrapper.ErrUnexpectedType
+	}
+	requester, err := identity.GetRequester(ctx)
+	if err != nil {
+		return storewrapper.ErrUnauthenticated
+	}
+	if !canSeeDeleted(requester, view) {
+		return errDenied
 	}
 	exists, err := s.dashboardExists(ctx, view.Spec.DashboardUID)
 	if err != nil {
@@ -146,6 +154,11 @@ func (s *savedViewStorageAuthorizer) FilterList(ctx context.Context, list runtim
 		return views, nil
 	}
 
+	requester, err := identity.GetRequester(ctx)
+	if err != nil {
+		return nil, storewrapper.ErrUnauthenticated
+	}
+
 	allowed := make([]dashboardviewsv0alpha1.SavedDashboardView, 0, len(views.Items))
 	// Lists are normally scoped to one dashboard, so this is usually a single lookup.
 	exists := map[string]bool{}
@@ -157,6 +170,10 @@ func (s *savedViewStorageAuthorizer) FilterList(ctx context.Context, list runtim
 			continue
 		default:
 			return nil, err
+		}
+
+		if !canSeeDeleted(requester, &views.Items[i]) {
+			continue
 		}
 
 		uid := views.Items[i].Spec.DashboardUID
@@ -173,6 +190,19 @@ func (s *savedViewStorageAuthorizer) FilterList(ctx context.Context, list runtim
 	}
 	views.Items = allowed
 	return views, nil
+}
+
+// canSeeDeleted applies the dashboards rule to soft-deleted views: only whoever deleted one, or an
+// org admin, still sees it. Live views are visible to everyone who can read the dashboard.
+func canSeeDeleted(requester identity.Requester, view *dashboardviewsv0alpha1.SavedDashboardView) bool {
+	if view.GetDeletionTimestamp() == nil {
+		return true
+	}
+	if requester.GetOrgRole() == claims.RoleAdmin {
+		return true
+	}
+	deleter := view.GetAnnotations()[utils.AnnoKeyUpdatedBy]
+	return deleter != "" && deleter == requester.GetUID()
 }
 
 // WatchFilter denies Watch outright; nothing uses it.
@@ -211,8 +241,7 @@ func (s *savedViewStorageAuthorizer) checkAccess(ctx context.Context, obj runtim
 	}
 	// A malformed UID can't name a dashboard; deny it before it reaches the scope resolver, which
 	// would fail with a 500. This runs before admission, so the validator can't catch it first.
-	if len(view.Spec.DashboardUID) == 0 || len(view.Spec.DashboardUID) > maxDashboardUIDLength ||
-		len(content.IsPathSegmentName(view.Spec.DashboardUID)) > 0 {
+	if !validDashboardUID(view.Spec.DashboardUID) {
 		return errDenied
 	}
 
@@ -228,14 +257,38 @@ func (s *savedViewStorageAuthorizer) checkAccess(ctx context.Context, obj runtim
 		return errDenied
 	}
 
-	scope := dashboards.ScopeDashboardsProvider.GetResourceScopeUID(view.Spec.DashboardUID)
-	allowed, err := s.ac.Evaluate(ctx, requester, accesscontrol.EvalPermission(dashboards.ActionDashboardsRead, scope))
+	return s.evaluate(ctx, requester, view.Spec.DashboardUID, dashboards.ActionDashboardsRead)
+}
+
+// checkManage is checkAccess plus the extra rule for changing or deleting a view: its creator, or
+// anyone who can write to the dashboard.
+func (s *savedViewStorageAuthorizer) checkManage(ctx context.Context, obj runtime.Object) error {
+	if err := s.checkAccess(ctx, obj); err != nil {
+		return err
+	}
+	view, ok := obj.(*dashboardviewsv0alpha1.SavedDashboardView)
+	if !ok {
+		return storewrapper.ErrUnexpectedType
+	}
+	requester, err := identity.GetRequester(ctx)
+	if err != nil {
+		return storewrapper.ErrUnauthenticated
+	}
+	if creator := view.GetAnnotations()[utils.AnnoKeyCreatedBy]; creator != "" && creator == requester.GetUID() {
+		return nil
+	}
+	return s.evaluate(ctx, requester, view.Spec.DashboardUID, dashboards.ActionDashboardsWrite)
+}
+
+func (s *savedViewStorageAuthorizer) evaluate(ctx context.Context, requester identity.Requester, dashboardUID, action string) error {
+	scope := dashboards.ScopeDashboardsProvider.GetResourceScopeUID(dashboardUID)
+	allowed, err := s.ac.Evaluate(ctx, requester, accesscontrol.EvalPermission(action, scope))
 	if errors.Is(err, dashboards.ErrDashboardNotFound) {
 		// The scope resolver fails for a deleted dashboard; deny rather than 500.
 		return errDenied
 	}
 	if err != nil {
-		logger.Error("Failed to evaluate saved view access", "dashboardUID", view.Spec.DashboardUID, "error", err)
+		logger.Error("Failed to evaluate saved view access", "dashboardUID", dashboardUID, "action", action, "error", err)
 		return errAccessCheckFailed
 	}
 	if !allowed {
@@ -264,4 +317,13 @@ func (s *savedViewStorageAuthorizer) dashboardExists(ctx context.Context, uid st
 		logger.Error("Failed to look up the dashboard of a saved view", "dashboardUID", uid, "error", err)
 		return false, errAccessCheckFailed
 	}
+}
+
+// validDashboardUID rejects what can't name a dashboard before it reaches the scope resolver, where
+// storage backends answer it with a 400 that would surface as a 500. IsPathSegmentName is kept
+// alongside the Grafana name check because ".." passes the latter.
+func validDashboardUID(uid string) bool {
+	return len(uid) > 0 && len(uid) <= maxDashboardUIDLength &&
+		len(content.IsPathSegmentName(uid)) == 0 &&
+		len(validation.IsValidGrafanaName(uid)) == 0
 }
