@@ -1652,22 +1652,26 @@ func TestRulerWritesAreGatedByRuleValidator(t *testing.T) {
 		return svc.updateAlertRulesInGroup(createRequestContextWithPerms(orgID, perms, nil), key, submitted, false)
 	}
 
-	t.Run("create, update and move are rejected with the structured body", func(t *testing.T) {
-		existing := gen.With(gen.WithGroupName("a")).GenerateRef()
+	t.Run("create, update, move and pause with another change are rejected with the structured body", func(t *testing.T) {
+		existing := gen.With(gen.WithGroupName("a"), gen.WithIsPaused(false)).GenerateRef()
 		created := gen.With(gen.WithGroupName("a")).GenerateRef()
 		created.UID = ""
 		updated := existing.Copy()
 		updated.Title = "renamed"
 		moved := existing.Copy()
 		moved.RuleGroup = "b"
+		pausedAndRenamed := existing.Copy()
+		pausedAndRenamed.IsPaused = true
+		pausedAndRenamed.Title = "renamed"
 
 		for name, tc := range map[string]struct {
 			group string
 			rules []*models.AlertRule
 		}{
-			"create": {group: "a", rules: []*models.AlertRule{existing, created}},
-			"update": {group: "a", rules: []*models.AlertRule{updated}},
-			"move":   {group: "b", rules: []*models.AlertRule{moved}},
+			"create":           {group: "a", rules: []*models.AlertRule{existing, created}},
+			"update":           {group: "a", rules: []*models.AlertRule{updated}},
+			"move":             {group: "b", rules: []*models.AlertRule{moved}},
+			"pause and rename": {group: "a", rules: []*models.AlertRule{pausedAndRenamed}},
 		} {
 			t.Run(name, func(t *testing.T) {
 				svc, ruleStore, validator := setup(t, existing.Copy())
@@ -1689,42 +1693,28 @@ func TestRulerWritesAreGatedByRuleValidator(t *testing.T) {
 		}
 	})
 
-	t.Run("a position-only change is not validated", func(t *testing.T) {
-		first := gen.With(gen.WithGroupName("a"), gen.WithGroupIndex(1)).GenerateRef()
-		second := gen.With(gen.WithGroupName("a"), gen.WithGroupIndex(2)).GenerateRef()
-		svc, _, validator := setup(t, first.Copy(), second.Copy())
+	t.Run("position-only, pause-only and unchanged rules are not validated", func(t *testing.T) {
+		first := gen.With(gen.WithGroupName("a"), gen.WithGroupIndex(1), gen.WithIsPaused(false)).GenerateRef()
+		second := gen.With(gen.WithGroupName("a"), gen.WithGroupIndex(2), gen.WithIsPaused(false)).GenerateRef()
 		reindexed := second.Copy()
 		reindexed.RuleGroupIndex = 1
-
-		resp := post(svc, "a", reindexed)
-
-		require.Equal(t, http.StatusAccepted, resp.Status())
-		require.Empty(t, validator.rules)
-	})
-
-	t.Run("a pause-only change is not validated", func(t *testing.T) {
-		existing := gen.With(gen.WithGroupName("a"), gen.WithIsPaused(false)).GenerateRef()
-		svc, _, validator := setup(t, existing.Copy())
-		paused := existing.Copy()
+		paused := first.Copy()
 		paused.IsPaused = true
 
-		resp := post(svc, "a", paused)
+		for name, submitted := range map[string]*models.AlertRule{
+			"position only": reindexed,
+			"pause only":    paused,
+			"no change":     first,
+		} {
+			t.Run(name, func(t *testing.T) {
+				svc, _, validator := setup(t, first.Copy(), second.Copy())
 
-		require.Equal(t, http.StatusAccepted, resp.Status())
-		require.Empty(t, validator.rules)
-	})
+				resp := post(svc, "a", submitted)
 
-	t.Run("a pause together with another change is validated", func(t *testing.T) {
-		existing := gen.With(gen.WithGroupName("a"), gen.WithIsPaused(false)).GenerateRef()
-		svc, _, validator := setup(t, existing.Copy())
-		changed := existing.Copy()
-		changed.IsPaused = true
-		changed.Title = "renamed"
-
-		resp := post(svc, "a", changed)
-
-		require.Equal(t, http.StatusBadRequest, resp.Status())
-		require.Len(t, validator.rules, 1)
+				require.Equal(t, http.StatusAccepted, resp.Status())
+				require.Empty(t, validator.rules)
+			})
+		}
 	})
 
 	t.Run("a folder-wide pause is not validated", func(t *testing.T) {
@@ -1750,15 +1740,5 @@ func TestRulerWritesAreGatedByRuleValidator(t *testing.T) {
 		require.NoError(t, json.Unmarshal(resp.Body(), &body))
 		require.Equal(t, rejection.Error(), body.Message)
 		require.Equal(t, rejection.Details, body.Details)
-	})
-
-	t.Run("a request without changes is not validated", func(t *testing.T) {
-		existing := gen.With(gen.WithGroupName("a")).GenerateRef()
-		svc, _, validator := setup(t, existing.Copy())
-
-		resp := post(svc, "a", existing)
-
-		require.Equal(t, http.StatusAccepted, resp.Status())
-		require.Empty(t, validator.rules)
 	})
 }
