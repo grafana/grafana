@@ -401,6 +401,26 @@ describe('LegacyGroupsView', () => {
     expect(await findSuccessToast()).toHaveTextContent('Moved 2 rules to Platform / cpu');
   });
 
+  it('lists the missing fields when the rule quality policy rejects a move', async () => {
+    const backend = setupCpuGroup([cpuRule('a', 'High CPU'), cpuRule('b', 'CPU steal')]);
+    const violation = { title: 'CPU steal', missingFields: [{ field: 'runbook_url', policies: [{ name: 'Basics' }] }] };
+    backend.failNext('ruleUpdate', {
+      ruleName: 'b',
+      status: 400,
+      body: {
+        message: 'rule rejected',
+        details: { causes: [{ type: 'RuleQualityPolicyViolation', message: JSON.stringify(violation) }] },
+      },
+    });
+
+    const { user } = await expandPlatform();
+    const dialog = await convertCpu(user);
+
+    expect(await within(dialog).findByText('1 of 2 rules moved')).toBeInTheDocument();
+    expect(within(dialog).getByText('runbook_url')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Couldn’t move/)).not.toBeInTheDocument();
+  });
+
   it('drops the moved rules from the group when the drawer is closed after a failure', async () => {
     const backend = setupCpuGroup([cpuRule('a', 'High CPU'), cpuRule('b', 'CPU steal')]);
     backend.failNext('ruleUpdate', { ruleName: 'b' });

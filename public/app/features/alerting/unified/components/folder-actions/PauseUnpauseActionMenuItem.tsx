@@ -9,6 +9,8 @@ import {
   trackFolderBulkActionsUnpauseSuccess,
 } from '../../Analytics';
 import { stringifyErrorLike } from '../../utils/misc';
+import { parseRuleQualityRejection, summarizeRuleQualityRejection } from '../../utils/ruleQualityRejection';
+
 interface Props {
   folderUID: string;
   action: 'pause' | 'unpause';
@@ -32,6 +34,14 @@ export function PauseUnpauseActionMenuItem({ folderUID, executeAction, isLoading
       trackActionSuccess();
     } catch (error) {
       trackActionFail();
+      const rejection = parseRuleQualityRejection(error);
+      if (rejection) {
+        notifyApp.error(
+          t('alerting.rule-quality-rejection.title', 'The rule does not meet the alert rule quality policy'),
+          summarizeRuleQualityRejection(rejection)
+        );
+        return;
+      }
       notifyApp.error(
         t('alerting.folder-bulk-actions.error', 'Failed to execute action for folder: {{error}}', {
           error: stringifyErrorLike(error),
