@@ -554,7 +554,7 @@ func TestIntegrationVectorExists(t *testing.T) {
 }
 
 func TestIntegrationVectorCountStoredEmbeddings(t *testing.T) {
-	backend, _, ctx := setupIntegrationTest(t)
+	backend, engine, ctx := setupIntegrationTest(t)
 
 	// Counts are global, and cleanIntegrationState only wipes the
 	// integration-test namespaces, so assert on the delta.
@@ -593,6 +593,60 @@ func TestIntegrationVectorCountStoredEmbeddings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, before, countFor(t, testModel))
 	assert.Equal(t, beforeOther+1, countFor(t, "other-model"))
+
+	collections := make([]Collection, 0, 4)
+	for _, group := range []string{"labels-one.example.com", "labels-two.example.com", "labels-orphan.example.com", "labels-empty.example.com"} {
+		collection, err := backend.EnsureCollection(ctx, group, "widgets", true)
+		require.NoError(t, err)
+		collections = append(collections, collection)
+		key := collection.PartitionKey
+		t.Cleanup(func() {
+			cleanupCtx := context.WithoutCancel(t.Context())
+			_, err := engine.DB().ExecContext(cleanupCtx, `DROP TABLE IF EXISTS `+subtreeName(key))
+			assert.NoError(t, err)
+			_, err = engine.DB().ExecContext(cleanupCtx, `DELETE FROM embedding_collections WHERE partition_key = $1`, key)
+			assert.NoError(t, err)
+		})
+	}
+	for i := 1; i < len(collections); i++ {
+		require.NotEqual(t, collections[0].PartitionKey, collections[i].PartitionKey)
+	}
+	makeRow := func(namespace, key, uid, model string) Vector {
+		return Vector{Namespace: namespace, Resource: key, UID: uid, Title: uid,
+			Content: uid, Embedding: makeEmbedding(0.2, 0.2), Model: model}
+	}
+	require.NoError(t, backend.Upsert(ctx, []Vector{
+		makeRow("integration-test-a", collections[0].PartitionKey, "one", testModel),
+		makeRow("integration-test-b", collections[0].PartitionKey, "two", testModel),
+		makeRow("integration-test-a", collections[0].PartitionKey, "three", "labels-other-model"),
+	}))
+	require.NoError(t, backend.Upsert(ctx, []Vector{makeRow("integration-test-a", collections[1].PartitionKey, "four", testModel)}))
+	require.NoError(t, backend.Upsert(ctx, []Vector{makeRow("integration-test-a", collections[2].PartitionKey, "five", testModel)}))
+	_, err = engine.DB().ExecContext(ctx, `DELETE FROM embedding_collections WHERE partition_key = $1`, collections[2].PartitionKey)
+	require.NoError(t, err)
+	counts, err := backend.CountStoredEmbeddings(ctx)
+	require.NoError(t, err)
+	var got []EmbeddingCount
+	foundLegacy := false
+	for _, count := range counts {
+		for _, collection := range collections {
+			if count.Resource == collection.PartitionKey {
+				got = append(got, count)
+			}
+		}
+		if count.Resource == testResource && count.Model == "other-model" {
+			foundLegacy = true
+			require.Equal(t, "dashboard.grafana.app", count.APIGroup)
+			require.Equal(t, "dashboards", count.APIResource)
+		}
+	}
+	require.True(t, foundLegacy)
+	require.ElementsMatch(t, []EmbeddingCount{
+		{Resource: collections[0].PartitionKey, Model: testModel, Count: 2, APIGroup: collections[0].Group, APIResource: "widgets"},
+		{Resource: collections[0].PartitionKey, Model: "labels-other-model", Count: 1, APIGroup: collections[0].Group, APIResource: "widgets"},
+		{Resource: collections[1].PartitionKey, Model: testModel, Count: 1, APIGroup: collections[1].Group, APIResource: "widgets"},
+		{Resource: collections[2].PartitionKey, Model: testModel, Count: 1},
+	}, got)
 }
 
 // TestIntegrationVectorContentVersion pins the MIN-across-rows contract:
