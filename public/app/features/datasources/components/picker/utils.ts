@@ -55,6 +55,17 @@ export function isDataSourceMatch(
   return ds.uid === current.uid;
 }
 
+/**
+ * The list entry a ref names. Callers pass a uid or a name.
+ */
+export function findDataSource(
+  dataSources: DataSourceInstanceListItem[],
+  ref: string | DataSourceInstanceListItem | DataSourceRef | null | undefined
+): DataSourceInstanceListItem | undefined {
+  const nameOrUid = typeof ref === 'string' ? ref : ref?.uid;
+  return nameOrUid ? dataSources.find((ds) => ds.uid === nameOrUid || ds.name === nameOrUid) : undefined;
+}
+
 export function dataSourceLabel(dataSource: DataSourceInstanceListItem | string | DataSourceRef | null | undefined) {
   if (!dataSource) {
     return undefined;
