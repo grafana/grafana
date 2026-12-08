@@ -1625,8 +1625,7 @@ func TestRulerWritesAreGatedByRuleValidator(t *testing.T) {
 			FolderUID:     f.UID,
 			Group:         "g",
 			Title:         "t",
-			Policy:        "default",
-			MissingFields: []string{"annotations.summary"},
+			MissingFields: []models.RuleRejectionMissingField{{Field: "annotations.summary", Policies: []models.RuleRejectionPolicy{{Name: "default", UID: "default"}}}},
 		}},
 	}
 
