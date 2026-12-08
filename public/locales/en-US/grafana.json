@@ -13936,7 +13936,8 @@
     },
     "quick-add": {
       "aria-label": "New",
-      "new-template-dashboard-button": "Use template"
+      "new-template-dashboard-button": "Use template",
+      "tooltip": "New..."
     },
     "rss-button": "Latest from the blog",
     "section-nav-menu": {

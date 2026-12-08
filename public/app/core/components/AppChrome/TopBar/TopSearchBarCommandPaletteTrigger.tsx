@@ -12,7 +12,12 @@ import { getModKey } from 'app/core/utils/browser';
 
 import { NavToolbarSeparator } from '../NavToolbar/NavToolbarSeparator';
 
-export const TopSearchBarCommandPaletteTrigger = React.memo(() => {
+interface TriggerProps {
+  /** Always show the search box, filling the width of its container, instead of collapsing to an icon. */
+  fullWidth?: boolean;
+}
+
+export const TopSearchBarCommandPaletteTrigger = React.memo(({ fullWidth }: TriggerProps) => {
   const { query: kbar } = useKBar((kbarState) => ({
     kbarSearchQuery: kbarState.searchQuery,
     kbarIsOpen: kbarState.visualState === VisualState.showing,
@@ -24,7 +29,7 @@ export const TopSearchBarCommandPaletteTrigger = React.memo(() => {
     kbar.toggle();
   };
 
-  if (!isLargeScreen) {
+  if (!isLargeScreen && !fullWidth) {
     return (
       <>
         <ToolbarButton
@@ -38,15 +43,16 @@ export const TopSearchBarCommandPaletteTrigger = React.memo(() => {
     );
   }
 
-  return <PretendTextInput onClick={onOpenSearch} />;
+  return <PretendTextInput onClick={onOpenSearch} fullWidth={fullWidth} />;
 });
 TopSearchBarCommandPaletteTrigger.displayName = 'TopSearchBarCommandPaletteTrigger';
 
 interface PretendTextInputProps {
   onClick: () => void;
+  fullWidth?: boolean;
 }
 
-function PretendTextInput({ onClick }: PretendTextInputProps) {
+function PretendTextInput({ onClick, fullWidth }: PretendTextInputProps) {
   const styles = useStyles2(getStyles);
   const modKey = useMemo(() => getModKey(), []);
 
@@ -55,7 +61,10 @@ function PretendTextInput({ onClick }: PretendTextInputProps) {
   // action. You don't actually type into it.
 
   return (
-    <div className={styles.wrapper} data-testid={selectors.components.NavToolbar.commandPaletteTrigger}>
+    <div
+      className={cx(styles.wrapper, fullWidth && styles.fullWidth)}
+      data-testid={selectors.components.NavToolbar.commandPaletteTrigger}
+    >
       <div className={styles.inputWrapper}>
         <div className={styles.prefix}>
           <Icon name="search" />
@@ -86,6 +95,10 @@ const getStyles = (theme: GrafanaTheme2) => {
         flexGrow: 1,
       })
     ),
+    fullWidth: css({
+      maxWidth: 'none',
+      minWidth: 0,
+    }),
     inputWrapper: baseStyles.inputWrapper,
     prefix: baseStyles.prefix,
     suffix: css([
