@@ -4,8 +4,6 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { getFocusStyles } from '@grafana/ui/internal';
 
 export function getDocsStyles(theme: GrafanaTheme2) {
-  const codeBackground = theme.colors.background.secondary;
-
   return {
     layout: css({
       display: 'flex',
@@ -38,7 +36,6 @@ export function getDocsStyles(theme: GrafanaTheme2) {
         background: theme.colors.action.hover,
         color: theme.colors.text.maxContrast,
       },
-      '&:focus-visible': getFocusStyles(theme),
     }),
     navLinkActive: css({
       background: theme.colors.action.selected,
@@ -50,13 +47,10 @@ export function getDocsStyles(theme: GrafanaTheme2) {
     }),
     content: css({
       minWidth: 0,
-      '& img, & video': {
+      // doubled so the cap outranks the global `.markdown-html img` rule
+      '&& img, && video': {
         display: 'block',
         maxWidth: 'min(100%, 800px)',
-        borderRadius: theme.shape.radius.default,
-      },
-      '& img': {
-        border: `1px solid ${theme.colors.border.weak}`,
       },
       'h3, h4, h5, h6': {
         marginTop: theme.spacing(3),
@@ -66,50 +60,13 @@ export function getDocsStyles(theme: GrafanaTheme2) {
       '& > *:first-child': {
         marginTop: 0,
       },
-      'p, ul, ol, blockquote, pre, details': {
-        marginBottom: theme.spacing(2),
-      },
-      'ul, ol': {
-        paddingLeft: theme.spacing(3),
-      },
       li: {
         '& > p': {
           margin: theme.spacing(1, 0),
         },
       },
-      'ul.contains-task-list': {
-        listStyle: 'none',
-      },
-      '.task-list-item > input[type="checkbox"]': {
-        margin: theme.spacing(0, 1, 0, -2.5),
-        verticalAlign: 'middle',
-      },
-      a: {
-        color: theme.colors.text.link,
-        '&:hover': {
-          textDecoration: 'underline',
-        },
-        '&:focus-visible': getFocusStyles(theme),
-      },
-      blockquote: {
-        margin: theme.spacing(0, 0, 2),
-        padding: theme.spacing(0.5, 2),
-        borderLeft: `4px solid ${theme.colors.border.medium}`,
-        color: theme.colors.text.secondary,
-      },
-      hr: {
-        border: 'none',
-        borderTop: `1px solid ${theme.colors.border.medium}`,
-        margin: theme.spacing(3, 0),
-      },
-      'p > code, li > code, td > code, th > code, h3 > code, h4 > code, h5 > code, h6 > code': {
-        padding: theme.spacing(0.25, 0.5),
-        background: codeBackground,
-        border: `1px solid ${theme.colors.border.weak}`,
-        borderRadius: theme.shape.radius.default,
-        fontSize: '0.9em',
-      },
       details: {
+        marginBottom: theme.spacing(2),
         padding: theme.spacing(1, 2),
         border: `1px solid ${theme.colors.border.weak}`,
         borderRadius: theme.shape.radius.default,
@@ -122,35 +79,13 @@ export function getDocsStyles(theme: GrafanaTheme2) {
       'details[open] > summary': {
         marginBottom: theme.spacing(1),
       },
-      'table, th, td': {
-        border: `1px solid ${theme.colors.border.weak}`,
-        borderCollapse: 'collapse',
-      },
-      table: {
-        width: '100%',
-      },
-      th: {
-        background: theme.colors.background.secondary,
-        textAlign: 'left',
-      },
       'th, td': {
         // a wide table scrolls in its wrapper rather than squeezing every column to one word
         minWidth: theme.spacing(14),
-        padding: theme.spacing(0.5, 1),
         verticalAlign: 'top',
       },
       pre: {
         margin: 0,
-        padding: theme.spacing(2),
-        overflowX: 'auto',
-        background: codeBackground,
-        border: `1px solid ${theme.colors.border.weak}`,
-        borderRadius: theme.shape.radius.default,
-        '& code': {
-          background: 'none',
-          border: 'none',
-          padding: 0,
-        },
       },
       '.hljs-comment, .hljs-quote': {
         color: theme.colors.text.secondary,

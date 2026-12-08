@@ -1,3 +1,4 @@
+import { cx } from '@emotion/css';
 import { lazy, Suspense, useEffect } from 'react';
 import { useLocation } from 'react-router-dom-v5-compat';
 
@@ -113,7 +114,7 @@ function PluginDocsViewer({ pluginId, pluginName, showNav }: ViewerProps) {
   return (
     <div className={styles.layout}>
       {showNav && <PluginDocsNavBox />}
-      <div className={styles.content}>
+      <div className={cx('markdown-html', styles.content)}>
         {page ? (
           <Suspense
             fallback={<LoadingPlaceholder text={t('plugins.plugin-docs.loading', 'Loading documentation...')} />}

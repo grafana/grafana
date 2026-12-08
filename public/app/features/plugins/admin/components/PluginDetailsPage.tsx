@@ -148,6 +148,8 @@ const getStyles = (theme: GrafanaTheme2) => {
     tabContent: css({
       paddingLeft: '5px',
       width: '100%',
+      // lets wide content such as docs tables scroll instead of pushing the details panel off screen
+      minWidth: 0,
     }),
   };
 };
