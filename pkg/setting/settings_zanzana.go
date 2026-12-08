@@ -436,7 +436,7 @@ func (cfg *Cfg) readZanzanaSettings() {
 	// Reconciler settings
 	reconcilerSec := cfg.SectionWithEnvOverrides("zanzana.reconciler")
 	zr := ZanzanaReconcilerSettings{}
-	zr.Mode = ZanzanaReconcilerMode(reconcilerSec.Key("mode").MustString("legacy"))
+	zr.Mode = ZanzanaReconcilerMode(reconcilerSec.Key("mode").MustString(string(ZanzanaReconcilerModeMT)))
 	zr.FolderAPIServerURL = reconcilerSec.Key("folder_apiserver_url").MustString("")
 	zr.IAMAPIServerURL = reconcilerSec.Key("iam_apiserver_url").MustString("")
 	zr.SettingAPIServerURL = reconcilerSec.Key("setting_apiserver_url").MustString("")

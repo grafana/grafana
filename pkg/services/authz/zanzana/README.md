@@ -247,8 +247,8 @@ Both reconcilers are controlled by the `[zanzana.reconciler]` section:
 
 ```ini
 [zanzana.reconciler]
-# Which reconciler to run: "legacy" (default), "mt", or "disabled"
-mode = legacy
+# Which reconciler to run: "mt" (default), "legacy", or "disabled"
+mode = mt
 
 # --- MT reconciler settings (only used when mode = mt) ---
 
@@ -270,10 +270,10 @@ token_namespace = *
 ```
 
 **Reconciler modes:**
-- `mode = legacy` (default) - Legacy RBAC reconciler runs, reads from SQL tables
-- `mode = mt` - MT reconciler runs, reads from Unistore CRDs
+- `mode = mt` (default) - MT reconciler runs, reads from Unistore CRDs
   - In standalone Zanzana: requires `folder_apiserver_url` and `iam_apiserver_url`
   - In embedded Grafana: uses local apiserver automatically
+- `mode = legacy` - Legacy RBAC reconciler runs, reads from SQL tables
 - `mode = disabled` - No reconciler runs
 
 A Grafana server with `[zanzana.client] mode = client` runs no reconciler, whatever `mode` is set to. The remote Zanzana server owns reconciliation for it.
