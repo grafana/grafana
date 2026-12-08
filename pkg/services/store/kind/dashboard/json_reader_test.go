@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/grafana/grafana/pkg/infra/log/logtest"
 )
 
 func TestReadDashboardInvalidJSON(t *testing.T) {
@@ -200,5 +202,50 @@ func TestReadDashboardReaderErrors(t *testing.T) {
 		reader := io.MultiReader(strings.NewReader(prefix), failingDashboardReader{err: want})
 		_, err := ReadDashboard(reader, dsLookupForTests())
 		require.ErrorIs(t, err, want)
+	}
+}
+
+func TestReadDashboardDiagnosticPointers(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		input   string
+		pointer string
+		field   string
+		wantErr bool
+	}{
+		{"scalar", `{"spec":{"panels":[{"id":false}]}}`, "/spec/panels/0/id", "", false},
+		{"skipped object", `{"spec":{"panels":[{"id":{"nested":[1,2]}}]}}`, "/spec/panels/0/id", "", false},
+		{"skipped array", `{"elements":{"a/b~c":{"kind":"Panel","spec":{"title":[1,{}]}}}}`, "/elements/a~1b~0c/spec/title", "", false},
+		{"empty key", `{"panels":[{"targets":{"":{"datasource":false}}}]}`, "/panels/0/targets//datasource", "", false},
+		{"root", `[]`, "", "", true},
+		{"spec depth", `{"spec":{"spec":{"spec":{"title":"ignored"}}}}`, "/spec/spec", "spec", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := logger
+			fake := &logtest.Fake{}
+			logger = fake
+			t.Cleanup(func() { logger = original })
+
+			_, err := ReadDashboardWithLogContext(strings.NewReader(tc.input), dsLookupForTests(), map[string]any{"dashboardUID": "test"})
+			if tc.wantErr {
+				require.ErrorContains(t, err, `JSON pointer ""`)
+			} else {
+				require.NoError(t, err)
+			}
+			require.Equal(t, 1, fake.ErrorLogs.Calls)
+			context := make(map[string]any)
+			for i := 0; i < len(fake.ErrorLogs.Ctx); i += 2 {
+				context[fake.ErrorLogs.Ctx[i].(string)] = fake.ErrorLogs.Ctx[i+1]
+			}
+			assert.Equal(t, tc.pointer, context["jsonPointer"])
+			assert.Equal(t, "test", context["dashboardUID"])
+			assert.NotContains(t, context, "jsonPath")
+			if tc.field != "" {
+				assert.Equal(t, tc.field, context["field"])
+				assert.Equal(t, "Dashboard JSON nesting exceeds maximum depth", fake.ErrorLogs.Message)
+			} else {
+				assert.Equal(t, "Unexpected element in Dashboard JSON", fake.ErrorLogs.Message)
+			}
+		})
 	}
 }

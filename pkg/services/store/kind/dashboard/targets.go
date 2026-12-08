@@ -25,8 +25,8 @@ func (s *targetInfo) GetDatasourceInfo() []DataSourceRef {
 }
 
 // the node will either be string (name|uid) OR ref
-func (s *targetInfo) addDatasource(iter *dashboardJSONReader, jsonPath string, lc map[string]any) {
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsontext.KindString, jsontext.KindNull, jsontext.KindBeginObject) {
+func (s *targetInfo) addDatasource(iter *dashboardJSONReader, lc map[string]any) {
+	if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString, jsontext.KindNull, jsontext.KindBeginObject) {
 		return
 	}
 
@@ -67,15 +67,15 @@ func (s *targetInfo) addRef(ref *DataSourceRef) {
 	}
 }
 
-func (s *targetInfo) addTarget(iter *dashboardJSONReader, jsonPath string, lc map[string]any) {
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsontext.KindBeginObject) {
+func (s *targetInfo) addTarget(iter *dashboardJSONReader, lc map[string]any) {
+	if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 		return
 	}
 
 	for f := range iter.object() {
 		switch f {
 		case "datasource":
-			s.addDatasource(iter, jsonPath+".datasource", lc)
+			s.addDatasource(iter, lc)
 
 		case "refId":
 			iter.skip()

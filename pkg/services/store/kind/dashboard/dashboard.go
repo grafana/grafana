@@ -119,7 +119,7 @@ func ReadDashboard(stream io.Reader, lookup DatasourceLookup) (*DashboardSummary
 func ReadDashboardWithLogContext(stream io.Reader, lookup DatasourceLookup, logContext map[string]any) (*DashboardSummaryInfo, error) {
 	iter := newDashboardJSONReader(stream)
 	defer iter.release()
-	dash, err := readDashboardJSON("$", iter, lookup, logContext, 0)
+	dash, err := readDashboardJSON(iter, lookup, logContext, 0)
 	if err != nil {
 		return dash, err
 	}
@@ -134,14 +134,14 @@ func ReadDashboardWithLogContext(stream io.Reader, lookup DatasourceLookup, logC
 }
 
 // nolint:gocyclo
-func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup DatasourceLookup, lc map[string]any, specDepth int) (*DashboardSummaryInfo, error) {
+func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[string]any, specDepth int) (*DashboardSummaryInfo, error) {
 	dash := &DashboardSummaryInfo{}
 
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsontext.KindBeginObject) {
+	if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 		if iter.err != nil {
 			return dash, iter.err
 		}
-		return dash, errors.New("expected JSON object at " + jsonPath)
+		return dash, fmt.Errorf("expected JSON object at JSON pointer %q", iter.decoder.StackPointer())
 	}
 
 	datasourceVariablesLookup := newDatasourceVariableLookup(lookup)
@@ -166,36 +166,36 @@ func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup Dataso
 		// recursively read the spec as dashboard json
 		case "spec":
 			if specDepth >= maxSpecDepth {
-				logRecursionLimit(jsonPath+".spec", "spec", lc)
 				iter.skip()
+				logRecursionLimit(iter, "spec", lc)
 				continue
 			}
 			var err error
-			wrapped, err = readDashboardJSON(jsonPath+".spec", iter, lookup, lc, specDepth+1)
+			wrapped, err = readDashboardJSON(iter, lookup, lc, specDepth+1)
 			if err != nil {
 				return wrapped, err
 			}
 
 		case "id":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".id", lc, jsontext.KindNumber) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindNumber) {
 				continue
 			}
 			dash.ID = iter.int64()
 
 		case "title":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".title", lc, jsontext.KindString) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
 			dash.Title = iter.string()
 
 		case "description":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".description", lc, jsontext.KindString) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
 			dash.Description = iter.string()
 
 		case "schemaVersion":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".schemaVersion", lc, jsontext.KindNumber, jsontext.KindString) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindNumber, jsontext.KindString) {
 				continue
 			}
 
@@ -212,13 +212,13 @@ func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup Dataso
 			}
 
 		case "timezone":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".timezone", lc, jsontext.KindString) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
 			dash.TimeZone = iter.string()
 
 		case "editable":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".editable", lc, jsontext.KindString, jsontext.KindTrue, jsontext.KindFalse) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString, jsontext.KindTrue, jsontext.KindFalse) {
 				continue
 			}
 
@@ -233,7 +233,7 @@ func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup Dataso
 
 		case "refresh":
 			// "refresh" used to be boolean. We will silently skip it in such case.
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".refresh", lc, jsontext.KindString, jsontext.KindTrue, jsontext.KindFalse) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString, jsontext.KindTrue, jsontext.KindFalse) {
 				continue
 			}
 
@@ -244,15 +244,13 @@ func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup Dataso
 			dash.Refresh = iter.string()
 
 		case "tags":
-			tagsPath := jsonPath + ".tags"
-
 			// Only support string array tags. Ignore everything else.
-			if !checkAndSkipUnexpectedElement(iter, tagsPath, lc, jsontext.KindBeginArray) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
 				continue
 			}
 
-			for ix := range iter.array() {
-				if !checkAndSkipUnexpectedElement(iter, fmt.Sprintf("%s[%d]", tagsPath, ix), lc, jsontext.KindString) {
+			for range iter.array() {
+				if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 					continue
 				}
 
@@ -265,7 +263,7 @@ func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup Dataso
 			}
 
 		case "links":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".links", lc, jsontext.KindBeginArray) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
 				continue
 			}
 
@@ -275,7 +273,7 @@ func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup Dataso
 			}
 
 		case "time":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".time", lc, jsontext.KindBeginObject) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 				continue
 			}
 
@@ -288,13 +286,12 @@ func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup Dataso
 			}
 
 		case "panels":
-			panelsPath := jsonPath + ".panels"
-			if !checkAndSkipUnexpectedElement(iter, panelsPath, lc, jsontext.KindBeginArray) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
 				continue
 			}
 
-			for ix := range iter.array() {
-				p, ok := readpanelInfo(iter, lookup, fmt.Sprintf("%s[%d]", panelsPath, ix), lc, 0)
+			for range iter.array() {
+				p, ok := readpanelInfo(iter, lookup, lc, 0)
 				if ok {
 					dash.Panels = append(dash.Panels, p)
 				}
@@ -302,20 +299,18 @@ func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup Dataso
 
 		case "elements":
 			// needed for v2 dashboards
-			elementsPath := jsonPath + ".elements"
-			if !checkAndSkipUnexpectedElement(iter, elementsPath, lc, jsontext.KindBeginObject) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 				continue
 			}
-			for elementKey := range iter.object() {
-				p, ok := readV2ElementInfo(iter, lookup, fmt.Sprintf("%s.%s", elementsPath, elementKey), lc)
+			for range iter.object() {
+				p, ok := readV2ElementInfo(iter, lookup, lc)
 				if ok {
 					dash.Panels = append(dash.Panels, p)
 				}
 			}
 
 		case "templating":
-			templatingPath := jsonPath + ".templating"
-			if !checkAndSkipUnexpectedElement(iter, templatingPath, lc, jsontext.KindBeginObject) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 				continue
 			}
 
@@ -327,12 +322,11 @@ func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup Dataso
 				}
 
 				if sub == "list" {
-					templatingListPath := templatingPath + ".list"
-					if !checkAndSkipUnexpectedElement(iter, templatingListPath, lc, jsontext.KindBeginArray) {
+					if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
 						continue
 					}
 
-					for ix := range iter.array() {
+					for range iter.array() {
 						// Skip all null elements silently.
 						if iter.kind() == jsontext.KindNull {
 							iter.skip()
@@ -341,15 +335,14 @@ func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup Dataso
 
 						tv := templateVariable{}
 
-						templatingListElementPath := fmt.Sprintf("%s[%d]", templatingListPath, ix)
-						if !checkAndSkipUnexpectedElement(iter, templatingListElementPath, lc, jsontext.KindBeginObject) {
+						if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 							continue
 						}
 
 						for k := range iter.object() {
 							switch k {
 							case "name":
-								if !checkAndSkipUnexpectedElement(iter, templatingListElementPath+".name", lc, jsontext.KindString) {
+								if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 									continue
 								}
 
@@ -357,7 +350,7 @@ func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup Dataso
 								dash.TemplateVars = append(dash.TemplateVars, name)
 								tv.name = name
 							case "type":
-								if !checkAndSkipUnexpectedElement(iter, templatingListElementPath+".type", lc, jsontext.KindString) {
+								if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 									continue
 								}
 								tv.variableType = iter.string()
@@ -369,7 +362,7 @@ func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup Dataso
 									iter.skip()
 								}
 							case "current":
-								if !checkAndSkipUnexpectedElement(iter, templatingListElementPath+".current", lc, jsontext.KindBeginObject, jsontext.KindBeginArray) {
+								if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject, jsontext.KindBeginArray) {
 									continue
 								}
 
@@ -433,7 +426,7 @@ func readDashboardJSON(jsonPath string, iter *dashboardJSONReader, lookup Dataso
 	return dash, iter.err
 }
 
-var logger = log.New("services.store.kind.dashboard")
+var logger log.Logger = log.New("services.store.kind.dashboard")
 
 func readDatasourceVariableValue(iter *dashboardJSONReader) []string {
 	switch iter.kind() {
@@ -455,9 +448,9 @@ func readDatasourceVariableValue(iter *dashboardJSONReader) []string {
 	}
 }
 
-// checkAndSkipUnexpectedElement verifies if the next JSON element matches any allowed value types for the specified JSON path.
-// If the type matches, it returns true, otherwise it skips the element, logs an error, and returns false.
-func checkAndSkipUnexpectedElement(iter *dashboardJSONReader, jsonPath string, logContext map[string]any, allowedValues ...jsontext.Kind) bool {
+// checkAndSkipUnexpectedElement skips and logs values of unexpected types.
+// Read the pointer after skipping so containers identify the value, not their last child.
+func checkAndSkipUnexpectedElement(iter *dashboardJSONReader, logContext map[string]any, allowedValues ...jsontext.Kind) bool {
 	next := iter.kind()
 	if slices.Contains(allowedValues, next) {
 		return true
@@ -471,7 +464,7 @@ func checkAndSkipUnexpectedElement(iter *dashboardJSONReader, jsonPath string, l
 
 	// Prepare log message.
 	params := []any{
-		"jsonPath", jsonPath,
+		"jsonPointer", string(iter.decoder.StackPointer()),
 		"got", valueTypesToString(next),
 		"expected", valueTypesToString(allowedValues...),
 	}
@@ -487,9 +480,12 @@ func checkAndSkipUnexpectedElement(iter *dashboardJSONReader, jsonPath string, l
 
 // logRecursionLimit logs when a nested element is skipped because it exceeds the maximum
 // allowed nesting depth, mirroring how checkAndSkipUnexpectedElement appends log context.
-func logRecursionLimit(jsonPath, field string, logContext map[string]any) {
+func logRecursionLimit(iter *dashboardJSONReader, field string, logContext map[string]any) {
+	if iter.err != nil {
+		return
+	}
 	params := make([]any, 0, 4+2*len(logContext))
-	params = append(params, "jsonPath", jsonPath, "field", field)
+	params = append(params, "jsonPointer", string(iter.decoder.StackPointer()), "field", field)
 	for k, v := range logContext {
 		params = append(params, k, v)
 	}
@@ -620,10 +616,10 @@ func findDatasourceRefsForVariables(dsVariableRefs []DataSourceRef, datasourceVa
 }
 
 // nolint:gocyclo
-func readpanelInfo(iter *dashboardJSONReader, lookup DatasourceLookup, jsonPath string, lc map[string]any, depth int) (PanelSummaryInfo, bool) {
+func readpanelInfo(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[string]any, depth int) (PanelSummaryInfo, bool) {
 	panel := PanelSummaryInfo{}
 
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsontext.KindBeginObject) {
+	if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 		return panel, false
 	}
 
@@ -632,7 +628,7 @@ func readpanelInfo(iter *dashboardJSONReader, lookup DatasourceLookup, jsonPath 
 	for field := range iter.object() {
 		if iter.kind() == jsontext.KindNull {
 			if field == "datasource" {
-				targets.addDatasource(iter, jsonPath+".datasource", lc)
+				targets.addDatasource(iter, lc)
 				continue
 			}
 
@@ -643,7 +639,7 @@ func readpanelInfo(iter *dashboardJSONReader, lookup DatasourceLookup, jsonPath 
 
 		switch field {
 		case "id":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".id", lc, jsontext.KindNumber, jsontext.KindString) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindNumber, jsontext.KindString) {
 				continue
 			}
 
@@ -657,31 +653,31 @@ func readpanelInfo(iter *dashboardJSONReader, lookup DatasourceLookup, jsonPath 
 			}
 
 		case "type":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".type", lc, jsontext.KindString) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
 			panel.Type = iter.string()
 
 		case "title":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".title", lc, jsontext.KindString) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
 			panel.Title = iter.string()
 
 		case "description":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".description", lc, jsontext.KindString) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
 			panel.Description = iter.string()
 
 		case "pluginVersion":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".pluginVersion", lc, jsontext.KindString) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
 			panel.PluginVersion = iter.string() // since 7x (the saved version for the plugin model)
 
 		case "libraryPanel":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".libraryPanel", lc, jsontext.KindBeginObject) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 				continue
 			}
 
@@ -690,39 +686,39 @@ func readpanelInfo(iter *dashboardJSONReader, lookup DatasourceLookup, jsonPath 
 			}
 
 		case "datasource":
-			targets.addDatasource(iter, jsonPath+".datasource", lc)
+			targets.addDatasource(iter, lc)
 
 		case "targets":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".targets", lc, jsontext.KindBeginArray, jsontext.KindBeginObject) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray, jsontext.KindBeginObject) {
 				continue
 			}
 
 			switch iter.kind() {
 			case jsontext.KindBeginArray:
-				for ix := range iter.array() {
-					targets.addTarget(iter, fmt.Sprintf("%s.targets[%d]", jsonPath, ix), lc)
+				for range iter.array() {
+					targets.addTarget(iter, lc)
 				}
 			case jsontext.KindBeginObject:
-				for fn := range iter.object() {
-					targets.addTarget(iter, jsonPath+".targets."+fn, lc)
+				for range iter.object() {
+					targets.addTarget(iter, lc)
 				}
 			default:
 				iter.skip()
 			}
 
 		case "transformations":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".transformations", lc, jsontext.KindBeginArray) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
 				continue
 			}
 
-			for ix := range iter.array() {
-				if !checkAndSkipUnexpectedElement(iter, fmt.Sprintf("%s.transformations[%d]", jsonPath, ix), lc, jsontext.KindBeginObject) {
+			for range iter.array() {
+				if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 					continue
 				}
 
 				for sub := range iter.object() {
 					if sub == "id" {
-						if !checkAndSkipUnexpectedElement(iter, fmt.Sprintf("%s.transformations[%d].id", jsonPath, ix), lc, jsontext.KindString) {
+						if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 							continue
 						}
 
@@ -736,17 +732,17 @@ func readpanelInfo(iter *dashboardJSONReader, lookup DatasourceLookup, jsonPath 
 		// Rows have nested panels
 		case "panels":
 			if depth >= maxPanelDepth {
-				logRecursionLimit(jsonPath+".panels", "panels", lc)
 				iter.skip()
+				logRecursionLimit(iter, "panels", lc)
 				continue
 			}
 
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".panels", lc, jsontext.KindBeginArray) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
 				continue
 			}
 
-			for ix := range iter.array() {
-				p, ok := readpanelInfo(iter, lookup, fmt.Sprintf("%s.panels[%d]", jsonPath, ix), lc, depth+1)
+			for range iter.array() {
+				p, ok := readpanelInfo(iter, lookup, lc, depth+1)
 				if ok {
 					panel.Collapsed = append(panel.Collapsed, p)
 				}
@@ -765,8 +761,8 @@ func readpanelInfo(iter *dashboardJSONReader, lookup DatasourceLookup, jsonPath 
 	return panel, true
 }
 
-func readV2ElementInfo(iter *dashboardJSONReader, lookup DatasourceLookup, jsonPath string, lc map[string]any) (PanelSummaryInfo, bool) {
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsontext.KindBeginObject) {
+func readV2ElementInfo(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[string]any) (PanelSummaryInfo, bool) {
+	if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 		return PanelSummaryInfo{}, false
 	}
 	var kind string
@@ -778,20 +774,19 @@ func readV2ElementInfo(iter *dashboardJSONReader, lookup DatasourceLookup, jsonP
 		}
 		switch field {
 		case "kind":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".kind", lc, jsontext.KindString) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
 			kind = iter.string()
 		case "spec":
-			specPath := jsonPath + ".spec"
-			if !checkAndSkipUnexpectedElement(iter, specPath, lc, jsontext.KindBeginObject) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 				continue
 			}
 			switch kind {
 			case "Panel":
-				panel = readV2PanelSpec(iter, lookup, specPath, lc)
+				panel = readV2PanelSpec(iter, lookup, lc)
 			case "LibraryPanel":
-				panel = readV2LibraryPanelSpec(iter, specPath, lc)
+				panel = readV2LibraryPanelSpec(iter, lc)
 			default:
 				iter.skip()
 			}
@@ -826,7 +821,7 @@ func readObjectStrings(iter *dashboardJSONReader, names ...string) []jsonStringV
 	return values
 }
 
-func readV2PanelSpec(iter *dashboardJSONReader, lookup DatasourceLookup, jsonPath string, lc map[string]any) PanelSummaryInfo {
+func readV2PanelSpec(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[string]any) PanelSummaryInfo {
 	panel := PanelSummaryInfo{}
 	for field := range iter.object() {
 		if iter.kind() == jsontext.KindNull {
@@ -835,11 +830,11 @@ func readV2PanelSpec(iter *dashboardJSONReader, lookup DatasourceLookup, jsonPat
 		}
 		switch field {
 		case "title":
-			if checkAndSkipUnexpectedElement(iter, jsonPath+".title", lc, jsontext.KindString) {
+			if checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				panel.Title = iter.string()
 			}
 		case "description":
-			if checkAndSkipUnexpectedElement(iter, jsonPath+".description", lc, jsontext.KindString) {
+			if checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				panel.Description = iter.string()
 			}
 		case "vizConfig":
@@ -939,7 +934,7 @@ func readV2QueryDatasource(iter *dashboardJSONReader) DataSourceRef {
 	return ref
 }
 
-func readV2LibraryPanelSpec(iter *dashboardJSONReader, jsonPath string, lc map[string]any) PanelSummaryInfo {
+func readV2LibraryPanelSpec(iter *dashboardJSONReader, lc map[string]any) PanelSummaryInfo {
 	panel := PanelSummaryInfo{}
 	for field := range iter.object() {
 		if iter.kind() == jsontext.KindNull {
@@ -948,7 +943,7 @@ func readV2LibraryPanelSpec(iter *dashboardJSONReader, jsonPath string, lc map[s
 		}
 		switch field {
 		case "title":
-			if checkAndSkipUnexpectedElement(iter, jsonPath+".title", lc, jsontext.KindString) {
+			if checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				panel.Title = iter.string()
 			}
 		case "libraryPanel":
