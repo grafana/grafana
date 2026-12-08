@@ -72,7 +72,7 @@ type trackedRule struct {
 	mtx     sync.Mutex
 	// removed is set once the rule left the map, so a caller that was waiting for the lock starts over.
 	removed bool
-	caches  map[SeriesTarget]*cache
+	caches  map[SeriesTarget]*targetSeriesCache
 	// dirty means the stored series differ from the tracked ones.
 	dirty    bool
 	lastSave time.Time
@@ -80,8 +80,13 @@ type trackedRule struct {
 	lastBudgetWarn time.Time
 }
 
+type targetSeriesCache struct {
+	*cache
+	highWater int // Largest population since allocation or compaction.
+}
+
 func newTrackedRule() *trackedRule {
-	return &trackedRule{caches: make(map[SeriesTarget]*cache, 1)}
+	return &trackedRule{caches: make(map[SeriesTarget]*targetSeriesCache, 1)}
 }
 
 func newRecordingSeriesManager(cfg RecordingSeriesCfg, store RecordingSeriesStore, readiness ReadinessProbe, clk clock.Clock, logger log.Logger) *RecordingSeriesManager {
@@ -107,27 +112,37 @@ func (m *RecordingSeriesManager) Ready() Readiness {
 	return m.readiness.Ready()
 }
 
-// Track records the series a rule output at a tick and returns the ones that went missing.
-// The manager keeps the label maps, so callers must not change them afterwards.
-// The returned series are no longer tracked: write their markers. A marker that fails is not retried.
+// Track remembers the series written in this evaluation and returns any previously tracked series
+// that need a stale marker. The manager keeps the label maps, so callers must not change them afterwards.
+// The returned series are no longer tracked. A marker that fails is not retried.
 func (m *RecordingSeriesManager) Track(rule *models.AlertRule, target SeriesTarget, at time.Time, series []data.Labels) []StaleSeries {
 	key := rule.GetKey()
 	tr := m.lockRule(key)
 	defer tr.mtx.Unlock()
 	c := tr.cache(target)
-	// The old target gives its room back first, so a rule with no budget headroom keeps tracking.
 	stale := m.takeOtherTargets(tr, key, target, series)
 
-	// An entry whose time is the tick was output in it. Counting them avoids a set per tick.
-	seen := 0
+	// Mark known outputs before releasing missing series, so replacements can use the freed budget.
+	// Remember where to resume admission without copying the output or rescanning an unchanged tick.
+	firstNew, seen := len(series), 0
+	for i, labels := range series {
+		e := c.get(key.OrgID, key.UID, labels.Fingerprint())
+		if e == nil {
+			firstNew = min(firstNew, i)
+		} else if !e.LastEvaluationTime.Equal(at) {
+			e.LastEvaluationTime = at
+			seen++
+		}
+	}
+	stale = append(stale, m.takeMissing(rule, c.cache, target, at, seen)...)
+	if len(stale) > 0 {
+		tr.dirty = true
+	}
+
 	untracked := 0
-	for _, labels := range series {
+	for _, labels := range series[firstNew:] {
 		fp := labels.Fingerprint()
-		if e := c.get(key.OrgID, key.UID, fp); e != nil {
-			if !e.LastEvaluationTime.Equal(at) {
-				e.LastEvaluationTime = at
-				seen++
-			}
+		if c.get(key.OrgID, key.UID, fp) != nil {
 			continue
 		}
 		if !m.admit() {
@@ -137,16 +152,12 @@ func (m *RecordingSeriesManager) Track(rule *models.AlertRule, target SeriesTarg
 		c.set(newSeriesState(key, fp, labels, at))
 		m.countTracked(1)
 		tr.dirty = true
-		seen++
 	}
 	if untracked > 0 {
 		m.reportUntracked(key, tr, untracked)
 	}
 
-	stale = append(stale, m.takeMissing(rule, c, target, at, seen)...)
-	if len(stale) > 0 {
-		tr.dirty = true
-	}
+	tr.compactCache(key, target, c)
 	return stale
 }
 
@@ -161,7 +172,7 @@ func (m *RecordingSeriesManager) StaleAll(key models.AlertRuleKey) []StaleSeries
 
 	var stale []StaleSeries
 	for target, c := range tr.caches {
-		stale = append(stale, drain(key, target, c)...)
+		stale = append(stale, drain(key, target, c.cache)...)
 		delete(tr.caches, target)
 	}
 	if len(stale) > 0 {
@@ -335,6 +346,9 @@ func (m *RecordingSeriesManager) warm(ctx context.Context, orgID int64, rules ma
 			m.countTracked(1)
 			loaded++
 		}
+		for _, c := range tr.caches {
+			c.highWater = c.ruleStateCount(key.OrgID, key.UID)
+		}
 		tr.mtx.Unlock()
 	}
 	if dropped > 0 {
@@ -383,13 +397,32 @@ func (m *RecordingSeriesManager) lockExisting(key models.AlertRuleKey) *trackedR
 	}
 }
 
-func (tr *trackedRule) cache(target SeriesTarget) *cache {
+func (tr *trackedRule) cache(target SeriesTarget) *targetSeriesCache {
 	c, ok := tr.caches[target]
 	if !ok {
-		c = newCache()
+		c = &targetSeriesCache{cache: newCache()}
 		tr.caches[target] = c
 	}
 	return c
+}
+
+func (tr *trackedRule) compactCache(key models.AlertRuleKey, target SeriesTarget, c *targetSeriesCache) {
+	size := c.ruleStateCount(key.OrgID, key.UID)
+	switch {
+	case size == 0:
+		delete(tr.caches, target)
+	case size > c.highWater:
+		c.highWater = size
+	case size*2 < c.highWater:
+		// Deleting entries does not shrink a Go map. Compare to the high-water mark to catch gradual drops.
+		states := make(map[data.Fingerprint]*State, size)
+		for _, s := range c.getStatesForRuleUID(key.OrgID, key.UID) {
+			states[s.CacheID] = s
+		}
+		c.cache = newCache()
+		c.setRuleStates(key, ruleStates{states: states})
+		c.highWater = size
+	}
 }
 
 // remove takes the rule out of the map and gives its room back to the budget.
@@ -471,7 +504,7 @@ func (m *RecordingSeriesManager) takeOtherTargets(tr *trackedRule, key models.Al
 		if target == current {
 			continue
 		}
-		for _, s := range drain(key, target, c) {
+		for _, s := range drain(key, target, c.cache) {
 			// Even when no markers are needed, the old target is gone from the persisted set.
 			tr.dirty = true
 			m.release(1)

@@ -244,6 +244,59 @@ func TestRecordingSeriesManager_Track(t *testing.T) {
 	})
 }
 
+func TestRecordingSeriesManager_Compaction(t *testing.T) {
+	rule := seriesTestRule("r")
+	key := rule.GetKey()
+	cacheOf := func(m *RecordingSeriesManager) *cache {
+		tr := m.lockExisting(key)
+		defer tr.mtx.Unlock()
+		if target := tr.caches[seriesTarget1]; target != nil {
+			return target.cache
+		}
+		return nil
+	}
+
+	t.Run("a large drop compacts the cache and an empty tick drops it", func(t *testing.T) {
+		budget := NewSeriesBudget(8)
+		m, mt := newSeriesTestManager(RecordingSeriesCfg{Budget: budget}, nil)
+		m.Track(rule, seriesTarget1, seriesTick0, seriesLabels(1, 2, 3, 4, 5, 6, 7, 8))
+		before := cacheOf(m)
+
+		require.Len(t, m.Track(rule, seriesTarget1, seriesTick1, seriesLabels(1)), 7)
+		require.NotSame(t, before, cacheOf(m))
+		require.Equal(t, []models.RecordingSeries{storedSeries(1, seriesTarget1, seriesTick1)}, m.GetRecordingSeries()[key])
+		require.EqualValues(t, 1, budget.Used())
+		require.EqualValues(t, 1, testutil.ToFloat64(mt.RecordingRuleTrackedSeries))
+
+		require.Equal(t, []string{"1"}, labelIDs(m.Track(rule, seriesTarget1, seriesTick2, nil)))
+		require.Nil(t, cacheOf(m))
+		require.Zero(t, budget.Used())
+		require.Zero(t, testutil.ToFloat64(mt.RecordingRuleTrackedSeries))
+	})
+
+	t.Run("small drops from a warmed cache accumulate before compacting", func(t *testing.T) {
+		budget := NewSeriesBudget(8)
+		var stored []models.RecordingSeries
+		for i := 1; i <= 8; i++ {
+			stored = append(stored, storedSeries(i, seriesTarget1, seriesTick0))
+		}
+		store := &fakeSeriesStore{stored: map[int64]map[string][]models.RecordingSeries{rule.OrgID: {rule.UID: stored}}}
+		m, _ := newSeriesTestManager(RecordingSeriesCfg{Budget: budget}, store)
+		m.warm(t.Context(), rule.OrgID, map[string]*models.AlertRule{rule.UID: rule}, log.NewNopLogger())
+		before := cacheOf(m)
+
+		m.Track(rule, seriesTarget1, seriesTick1, seriesLabels(1, 2, 3, 4, 5, 6))
+		m.Track(rule, seriesTarget1, seriesTick2, seriesLabels(1, 2, 3, 4))
+		require.Same(t, before, cacheOf(m), "the cache is still half full")
+		m.Track(rule, seriesTarget1, seriesTick2.Add(time.Minute), seriesLabels(1, 2, 3))
+		compacted := cacheOf(m)
+		require.NotSame(t, before, compacted)
+		m.Track(rule, seriesTarget1, seriesTick2.Add(2*time.Minute), seriesLabels(1, 2))
+		require.Same(t, compacted, cacheOf(m), "the watermark resets after compaction")
+		require.EqualValues(t, 2, budget.Used())
+	})
+}
+
 func TestRecordingSeriesManager_Budget(t *testing.T) {
 	t.Run("a refused series is not tracked and the known ones keep their markers", func(t *testing.T) {
 		b := NewSeriesBudget(2)
@@ -270,18 +323,21 @@ func TestRecordingSeriesManager_Budget(t *testing.T) {
 		require.EqualValues(t, 1, m.Tracked())
 	})
 
-	t.Run("stale series give their room back", func(t *testing.T) {
-		b := NewSeriesBudget(1)
-		m, _ := newSeriesTestManager(RecordingSeriesCfg{Budget: b}, nil)
+	t.Run("stale series give their room back to replacements at the same tick", func(t *testing.T) {
+		b := NewSeriesBudget(2)
+		m, mt := newSeriesTestManager(RecordingSeriesCfg{Budget: b}, nil)
 		rule := seriesTestRule("r")
 		m.Track(rule, seriesTarget1, seriesTick0, seriesLabels(1, 2))
 
-		stale := m.Track(rule, seriesTarget1, seriesTick1, seriesLabels(2))
-		require.Len(t, stale, 1)
-		require.Zero(t, b.Used())
+		stale := m.Track(rule, seriesTarget1, seriesTick1, seriesLabels(3, 2, 3))
+		require.Equal(t, []string{"1"}, labelIDs(stale), "the live series keeps its slot")
+		require.EqualValues(t, 2, b.Used())
+		require.EqualValues(t, 2, m.Tracked(), "the replacement uses the freed slot immediately, once")
+		require.Zero(t, testutil.ToFloat64(mt.RecordingRuleUntrackedSeries))
 
-		m.Track(rule, seriesTarget1, seriesTick2, seriesLabels(2))
-		require.EqualValues(t, 1, b.Used(), "series 2 is admitted once there is room")
+		stale = m.Track(rule, seriesTarget1, seriesTick2, seriesLabels(2))
+		require.Equal(t, []string{"3"}, labelIDs(stale), "the replacement gets a marker even if it only lasted one tick")
+		require.EqualValues(t, 1, b.Used())
 	})
 
 	t.Run("forget, delete and stale all give their room back", func(t *testing.T) {
