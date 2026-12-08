@@ -8357,6 +8357,7 @@
     "save-button": {
       "save": "Save",
       "save-and-overwrite": "Save and overwrite",
+      "save-as-draft": "Save as draft",
       "saving": "Saving..."
     },
     "save-dashboard-as-form": {
