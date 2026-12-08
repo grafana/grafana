@@ -66,8 +66,21 @@ func TestIntegrationCorrelationsServiceHandleDatasourceDeletion(t *testing.T) {
 	correlationToDeletedTarget := createCorrelation(source.UID, target.UID)
 	correlationFromDeletedSource := createCorrelation(target.UID, controlTarget.UID)
 	correlationToKeep := createCorrelation(source.UID, controlTarget.UID)
+	staleTargetUID := target.UID
+	externalCorrelation, err := service.createCorrelation(ctx, CreateCorrelationCommand{
+		SourceUID: source.UID,
+		OrgId:     orgID,
+		TargetUID: &staleTargetUID,
+		Type:      external,
+		Config: CorrelationConfig{
+			Field:  "message",
+			Target: map[string]any{"url": "https://example.com"},
+		},
+	})
+	require.NoError(t, err)
+	require.Nil(t, externalCorrelation.TargetUID)
 
-	err := datasourceStore.DeleteDataSource(ctx, &datasources.DeleteDataSourceCommand{
+	err = datasourceStore.DeleteDataSource(ctx, &datasources.DeleteDataSourceCommand{
 		OrgID: orgID,
 		UID:   target.UID,
 	})
@@ -87,4 +100,5 @@ func TestIntegrationCorrelationsServiceHandleDatasourceDeletion(t *testing.T) {
 	require.NotContains(t, persistedUIDs, correlationToDeletedTarget.UID)
 	require.NotContains(t, persistedUIDs, correlationFromDeletedSource.UID)
 	require.Contains(t, persistedUIDs, correlationToKeep.UID)
+	require.Contains(t, persistedUIDs, externalCorrelation.UID)
 }

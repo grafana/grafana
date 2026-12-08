@@ -31,6 +31,11 @@ func (s CorrelationsService) createCorrelation(ctx context.Context, cmd CreateCo
 		return correlation, ErrConfigTypeDeprecated
 	}
 
+	// Only query correlations have a target. A stored target would make data source deletion remove this correlation too.
+	if correlation.Type != query {
+		correlation.TargetUID = nil
+	}
+
 	err := s.SQLStore.WithTransactionalDbSession(ctx, func(session *db.Session) error {
 		var err error
 
@@ -43,10 +48,10 @@ func (s CorrelationsService) createCorrelation(ctx context.Context, cmd CreateCo
 			return ErrSourceDataSourceDoesNotExists
 		}
 
-		if cmd.TargetUID != nil {
+		if correlation.TargetUID != nil {
 			if _, err = s.DataSourceService.GetDataSource(ctx, &datasources.GetDataSourceQuery{
 				OrgID: cmd.OrgId,
-				UID:   *cmd.TargetUID,
+				UID:   *correlation.TargetUID,
 			}); err != nil {
 				return ErrTargetDataSourceDoesNotExists
 			}
