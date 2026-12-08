@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { type Field, getDisplayProcessor, type RangeValueMatcherOptions, type SelectableValue } from '@grafana/data';
-import { type ValueSetOptions } from '@grafana/data/internal';
+import { type ValueSetOptions } from '@grafana/data/unstable';
 
 import { useTheme2 } from '../../../../themes/ThemeContext';
 import { useTableFilters } from '../TableFilterContext';
