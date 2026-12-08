@@ -9,7 +9,7 @@ import { type Profile } from './profile';
 export { ColorScheme, ColorSchemeDiff } from '../../types';
 export type { SymbolLabel, TextAlign } from '../../types';
 
-export type ProfileView = 'flameGraph' | 'topTable' | 'callTree';
+export type ProfileView = 'flameGraph' | 'topTable' | 'callTree' | 'treeMap';
 
 export type ContextMenuExtension = GetExtraContextMenuButtonsFunction;
 

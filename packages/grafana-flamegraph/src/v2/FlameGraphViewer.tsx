@@ -8,6 +8,7 @@ import { IconButton, Input, RadioButtonGroup, useStyles2 } from '@grafana/ui';
 import { CallTree } from './CallTree';
 import { FlameGraph } from './FlameGraph';
 import { TopTable } from './TopTable';
+import { TreeMap } from './TreeMap';
 import { ThemeBridge } from './core/ThemeBridge';
 import { useProfileNavigation } from './core/navigation';
 import { type Profile, type ProfileOptions, useProfile } from './core/profile';
@@ -36,11 +37,12 @@ export interface FlameGraphViewerProps {
   className?: string;
 }
 
-const ALL_VIEWS: ProfileView[] = ['flameGraph', 'topTable', 'callTree'];
+const ALL_VIEWS: ProfileView[] = ['flameGraph', 'topTable', 'callTree', 'treeMap'];
 const VIEW_LABEL: Record<ProfileView, string> = {
   flameGraph: 'Flame graph',
   topTable: 'Top table',
   callTree: 'Call tree',
+  treeMap: 'Tree map',
 };
 const modeOptions: Array<SelectableValue<'single' | 'split'>> = [
   { value: 'single', label: 'Single' },
@@ -110,6 +112,8 @@ export function FlameGraphViewer(props: FlameGraphViewerProps) {
             contextMenuExtensions={contextMenuExtensions}
           />
         );
+      case 'treeMap':
+        return <TreeMap key={key} profile={profile} navigation={nav} onInteraction={onInteraction} />;
       case 'flameGraph':
       default:
         return (

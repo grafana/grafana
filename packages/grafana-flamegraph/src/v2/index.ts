@@ -2,6 +2,7 @@ export { FlameGraph, type FlameGraphControl, type FlameGraphProps } from './Flam
 export { type CollapsedMap } from '../FlameGraph/dataTransform';
 export { TopTable, type TopTableProps } from './TopTable';
 export { CallTree, type CallTreeProps } from './CallTree';
+export { TreeMap, type TreeMapProps } from './TreeMap';
 export { FlameGraphViewer, type FlameGraphViewerProps } from './FlameGraphViewer';
 
 export { useProfile, createProfile, type Profile, type ProfileOptions } from './core/profile';
