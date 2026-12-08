@@ -461,6 +461,15 @@ var (
 			Generate:        Generate{React: true},
 		},
 		{
+			Name:         "grafana.annotationsProxyAPIVersion",
+			Description:  "The annotation.grafana.app API version used by the legacy API migration proxy.",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaBackendServicesSquad,
+			HideFromDocs: true,
+			Expression:   "v0alpha1",
+			Generate:     Generate{Go: true},
+		},
+		{
 			Name:            "grafana.newPanelQueryErrorsUI",
 			Description:     "Enables a new UI for query errors and notices",
 			Stage:           FeatureStageGeneralAvailability,
@@ -784,14 +793,6 @@ var (
 			Generate:    Generate{React: true},
 			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",
-		},
-		{
-			Name:        "dashboardUndoRedo",
-			Description: "Enables undo/redo in dynamic dashboards",
-			Stage:       FeatureStageGeneralAvailability,
-			Generate:    Generate{LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
-			Owner:       grafanaDashboardsSquad,
-			Expression:  "true",
 		},
 		{
 			Name:        "perPanelNonApplicableDrilldowns",
@@ -2298,7 +2299,7 @@ var (
 		{
 			Name:        "grafana.dashboardVariablesMigration",
 			Description: "Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables",
-			Stage:       FeatureStageExperimental,
+			Stage:       FeatureStagePublicPreview,
 			Generate:    Generate{Go: true, React: true},
 			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",

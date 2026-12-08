@@ -39,7 +39,6 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `annotationPermissionUpdate`                 | Change the way annotation permissions work by scoping them to folders and dashboards.                                               | Yes                |
 | `dashboardNewLayouts`                        | Enables new dashboard layouts                                                                                                       | Yes                |
 | `grafana.mobileEditDeprecation`              | Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports                                         | Yes                |
-| `dashboardUndoRedo`                          | Enables undo/redo in dynamic dashboards                                                                                             | Yes                |
 | `alertingQueryOptimization`                  | Optimizes eligible queries in order to reduce load on datasources                                                                   |                    |
 | `sqlExpressions`                             | Enables SQL Expressions, which can execute SQL queries against data source results.                                                 | Yes                |
 | `grafana.filterablePanels`                   | Enables interactive grouped-label filtering through the tooltip in state timeline, status history and histogram panels              | Yes                |
@@ -78,35 +77,36 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 
 [Public preview](https://grafana.com/docs/release-life-cycle/#public-preview) features are supported by our Support teams, but might be limited to enablement, configuration, and some troubleshooting.
 
-| Feature toggle name                  | Description                                                                                                                    |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `panelTitleSearch`                   | Search for dashboards using panel title                                                                                        |
-| `faroDatasourceSelector`             | Enable the data source selector within the Frontend Apps section of the Frontend Observability                                 |
-| `externalServiceAccounts`            | Automatic service account and token setup for plugins                                                                          |
-| `dashboard.notebooks`                | Enable notebooks, a resource in the dashboard API group for mixing text cells, code cells, and visualization panels            |
-| `feedbackButton`                     | Enables the feedback button in the dashboard edit sidebar                                                                      |
-| `pdfTables`                          | Enables generating table data as PDF in reporting                                                                              |
-| `canvasPanelPanZoom`                 | Allow pan and zoom in canvas panel                                                                                             |
-| `secretsManagementAppPlatformUI`     | Enable the secrets management app platform UI                                                                                  |
-| `secretsKeeperUI`                    | Enable the Secrets Keeper management UI for configuring external secret storage                                                |
-| `grafana.secretsReferenceValueUI`    | Enable referencing an existing secret in an active keeper when creating a secure value                                         |
-| `dashboardTemplates`                 | Enables a flow to get started with a new dashboard from a template                                                             |
-| `grafana.customDashboardTemplates`   | Enables custom dashboard templates for enterprise                                                                              |
-| `alertRuleRestore`                   | Enables the alert rule restore feature                                                                                         |
-| `alertingMigrationWizardUI`          | Enables the migration wizard UI to migrate alert rules and notification resources from external sources to Grafana Alerting    |
-| `azureMonitorLogsBuilderEditor`      | Enables the logs builder mode for the Azure Monitor data source                                                                |
-| `datasources.azureMonitorBatchAPI`   | Enables the Metrics Batch API for the Azure Monitor data source, allowing up to 50 resources to be queried in a single request |
-| `alertingListViewV2PreviewToggle`    | Enables the alerting list view v2 preview toggle                                                                               |
-| `grafana.newTextPanel`               | Enables the new text panel                                                                                                     |
-| `interactiveLearning`                | Enables the interactive learning app                                                                                           |
-| `transformationsEmptyPlaceholder`    | Show transformation quick-start cards in empty transformations state                                                           |
-| `pyroscopeUTF8LabelNames`            | Enables support for UTF-8 label names in Pyroscope label selectors                                                             |
-| `grafana.viewPanelPane`              | Enables the sidebar pane with new toggles and options in panel view mode                                                       |
-| `splashScreen`                       | Enables the splash screen modal for introducing new Grafana features on first session                                          |
-| `table.refresh`                      | Enables the refreshed table experience: reworked column headers and column interactions                                        |
-| `dataviz.tabularNums`                | Enables tabular numerals for visualization legend values                                                                       |
-| `grafana.dynamicTraceToLogs`         | Check for the existence of logs when linking from the Trace View                                                               |
-| `grafana.dashboardsAutoHeightPanels` | Enables the auto-height feature for dashboard panels                                                                           |
+| Feature toggle name                   | Description                                                                                                                                              |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `panelTitleSearch`                    | Search for dashboards using panel title                                                                                                                  |
+| `faroDatasourceSelector`              | Enable the data source selector within the Frontend Apps section of the Frontend Observability                                                           |
+| `externalServiceAccounts`             | Automatic service account and token setup for plugins                                                                                                    |
+| `dashboard.notebooks`                 | Enable notebooks, a resource in the dashboard API group for mixing text cells, code cells, and visualization panels                                      |
+| `feedbackButton`                      | Enables the feedback button in the dashboard edit sidebar                                                                                                |
+| `pdfTables`                           | Enables generating table data as PDF in reporting                                                                                                        |
+| `canvasPanelPanZoom`                  | Allow pan and zoom in canvas panel                                                                                                                       |
+| `secretsManagementAppPlatformUI`      | Enable the secrets management app platform UI                                                                                                            |
+| `secretsKeeperUI`                     | Enable the Secrets Keeper management UI for configuring external secret storage                                                                          |
+| `grafana.secretsReferenceValueUI`     | Enable referencing an existing secret in an active keeper when creating a secure value                                                                   |
+| `dashboardTemplates`                  | Enables a flow to get started with a new dashboard from a template                                                                                       |
+| `grafana.customDashboardTemplates`    | Enables custom dashboard templates for enterprise                                                                                                        |
+| `alertRuleRestore`                    | Enables the alert rule restore feature                                                                                                                   |
+| `alertingMigrationWizardUI`           | Enables the migration wizard UI to migrate alert rules and notification resources from external sources to Grafana Alerting                              |
+| `azureMonitorLogsBuilderEditor`       | Enables the logs builder mode for the Azure Monitor data source                                                                                          |
+| `datasources.azureMonitorBatchAPI`    | Enables the Metrics Batch API for the Azure Monitor data source, allowing up to 50 resources to be queried in a single request                           |
+| `alertingListViewV2PreviewToggle`     | Enables the alerting list view v2 preview toggle                                                                                                         |
+| `grafana.newTextPanel`                | Enables the new text panel                                                                                                                               |
+| `interactiveLearning`                 | Enables the interactive learning app                                                                                                                     |
+| `transformationsEmptyPlaceholder`     | Show transformation quick-start cards in empty transformations state                                                                                     |
+| `grafana.dashboardVariablesMigration` | Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables |
+| `pyroscopeUTF8LabelNames`             | Enables support for UTF-8 label names in Pyroscope label selectors                                                                                       |
+| `grafana.viewPanelPane`               | Enables the sidebar pane with new toggles and options in panel view mode                                                                                 |
+| `splashScreen`                        | Enables the splash screen modal for introducing new Grafana features on first session                                                                    |
+| `table.refresh`                       | Enables the refreshed table experience: reworked column headers and column interactions                                                                  |
+| `dataviz.tabularNums`                 | Enables tabular numerals for visualization legend values                                                                                                 |
+| `grafana.dynamicTraceToLogs`          | Check for the existence of logs when linking from the Trace View                                                                                         |
+| `grafana.dashboardsAutoHeightPanels`  | Enables the auto-height feature for dashboard panels                                                                                                     |
 
 ## Development feature toggles
 

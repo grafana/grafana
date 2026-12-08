@@ -1921,6 +1921,7 @@
         "name": "dashboardUndoRedo",
         "resourceVersion": "1796228954041",
         "creationTimestamp": "2025-08-29T14:46:39Z",
+        "deletionTimestamp": "2026-12-08T09:41:14Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-12-02 16:29:14.041933 +0000 UTC"
         }
@@ -3069,6 +3070,20 @@
     },
     {
       "metadata": {
+        "name": "grafana.annotationsProxyAPIVersion",
+        "resourceVersion": "1796662436018",
+        "creationTimestamp": "2026-12-07T16:53:56Z"
+      },
+      "spec": {
+        "description": "The annotation.grafana.app API version used by the legacy API migration proxy.",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-backend-services-squad",
+        "hideFromDocs": true,
+        "expression": "v0alpha1"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.announcementBannerDismissible",
         "resourceVersion": "1792146769363",
         "creationTimestamp": "2026-10-16T10:32:49Z"
@@ -3357,12 +3372,15 @@
     {
       "metadata": {
         "name": "grafana.dashboardVariablesMigration",
-        "resourceVersion": "1792033601704",
-        "creationTimestamp": "2026-10-15T03:06:41Z"
+        "resourceVersion": "1796673512300",
+        "creationTimestamp": "2026-10-15T03:06:41Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-07 19:58:32.300401 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables",
-        "stage": "experimental",
+        "stage": "preview",
         "codeowner": "@grafana/dashboards-squad",
         "expression": "false"
       }
