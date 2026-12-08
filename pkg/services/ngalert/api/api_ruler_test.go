@@ -1652,14 +1652,12 @@ func TestRulerWritesAreGatedByRuleValidator(t *testing.T) {
 		return svc.updateAlertRulesInGroup(createRequestContextWithPerms(orgID, perms, nil), key, submitted, false)
 	}
 
-	t.Run("create, update, pause and move are rejected with the structured body", func(t *testing.T) {
+	t.Run("create, update and move are rejected with the structured body", func(t *testing.T) {
 		existing := gen.With(gen.WithGroupName("a")).GenerateRef()
 		created := gen.With(gen.WithGroupName("a")).GenerateRef()
 		created.UID = ""
 		updated := existing.Copy()
 		updated.Title = "renamed"
-		paused := existing.Copy()
-		paused.IsPaused = !existing.IsPaused
 		moved := existing.Copy()
 		moved.RuleGroup = "b"
 
@@ -1669,7 +1667,6 @@ func TestRulerWritesAreGatedByRuleValidator(t *testing.T) {
 		}{
 			"create": {group: "a", rules: []*models.AlertRule{existing, created}},
 			"update": {group: "a", rules: []*models.AlertRule{updated}},
-			"pause":  {group: "a", rules: []*models.AlertRule{paused}},
 			"move":   {group: "b", rules: []*models.AlertRule{moved}},
 		} {
 			t.Run(name, func(t *testing.T) {
@@ -1705,12 +1702,48 @@ func TestRulerWritesAreGatedByRuleValidator(t *testing.T) {
 		require.Empty(t, validator.rules)
 	})
 
-	t.Run("a folder-wide pause is rejected with the structured body", func(t *testing.T) {
+	t.Run("a pause-only change is not validated", func(t *testing.T) {
 		existing := gen.With(gen.WithGroupName("a"), gen.WithIsPaused(false)).GenerateRef()
-		svc, _, _ := setup(t, existing.Copy())
+		svc, _, validator := setup(t, existing.Copy())
+		paused := existing.Copy()
+		paused.IsPaused = true
+
+		resp := post(svc, "a", paused)
+
+		require.Equal(t, http.StatusAccepted, resp.Status())
+		require.Empty(t, validator.rules)
+	})
+
+	t.Run("a pause together with another change is validated", func(t *testing.T) {
+		existing := gen.With(gen.WithGroupName("a"), gen.WithIsPaused(false)).GenerateRef()
+		svc, _, validator := setup(t, existing.Copy())
+		changed := existing.Copy()
+		changed.IsPaused = true
+		changed.Title = "renamed"
+
+		resp := post(svc, "a", changed)
+
+		require.Equal(t, http.StatusBadRequest, resp.Status())
+		require.Len(t, validator.rules, 1)
+	})
+
+	t.Run("a folder-wide pause is not validated", func(t *testing.T) {
+		existing := gen.With(gen.WithGroupName("a"), gen.WithIsPaused(false)).GenerateRef()
+		svc, _, validator := setup(t, existing.Copy())
 		perms := createPermissionsForRules([]*models.AlertRule{existing}, orgID)
 
 		resp := svc.RouteUpdateNamespaceRules(createRequestContextWithPerms(orgID, perms, nil), apimodels.UpdateNamespaceRulesRequest{IsPaused: new(true)}, f.UID)
+
+		require.Equal(t, http.StatusAccepted, resp.Status())
+		require.Empty(t, validator.rules)
+	})
+
+	t.Run("a folder-wide resume is rejected with the structured body", func(t *testing.T) {
+		existing := gen.With(gen.WithGroupName("a"), gen.WithIsPaused(true)).GenerateRef()
+		svc, _, _ := setup(t, existing.Copy())
+		perms := createPermissionsForRules([]*models.AlertRule{existing}, orgID)
+
+		resp := svc.RouteUpdateNamespaceRules(createRequestContextWithPerms(orgID, perms, nil), apimodels.UpdateNamespaceRulesRequest{IsPaused: new(false)}, f.UID)
 
 		require.Equal(t, http.StatusBadRequest, resp.Status())
 		var body models.RuleRejection

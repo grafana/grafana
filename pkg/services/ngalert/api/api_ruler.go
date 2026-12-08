@@ -664,8 +664,8 @@ func (srv RulerSrv) performUpdateAlertRules(ctx context.Context, c *contextmodel
 func (srv RulerSrv) validateRuleMutations(ctx context.Context, changes *ngrulesvc.GroupDelta) error {
 	rules := slices.Clone(changes.New)
 	for _, update := range changes.Update {
-		// A rule that only moved within its group or was re-indexed is not a content change.
-		if shouldValidate(update) {
+		// Moving within the group, re-indexing and pausing do not make a rule fire, so they are not gated.
+		if shouldValidate(update) && !isPauseOnly(update) {
 			rules = append(rules, update.New)
 		}
 	}
@@ -821,6 +821,19 @@ func shouldValidate(delta ngrulesvc.RuleDelta) bool {
 
 	// TODO: consider also checking if rule will be paused after the update
 	return false
+}
+
+// isPauseOnly returns true if the only effective change is pausing a rule that was not paused.
+func isPauseOnly(delta ngrulesvc.RuleDelta) bool {
+	if delta.Existing.IsPaused || !delta.New.IsPaused {
+		return false
+	}
+	for _, diff := range delta.Diff {
+		if diff.Path != "IsPaused" && !slices.Contains(ignoreFieldsForValidate[:], diff.Path) {
+			return false
+		}
+	}
+	return true
 }
 
 // getAuthorizedRuleByUid fetches the rule by uid and checks whether the user is authorized to read it.
