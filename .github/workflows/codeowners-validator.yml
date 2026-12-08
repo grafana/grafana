@@ -42,3 +42,18 @@ jobs:
 
           # Specifies whether only teams are allowed as owners of files.
           owner_checker_owners_must_be_teams: "false"
+
+  codeowners-hook-tests:
+    # Tests the CODEOWNERS pre-commit hook (scripts/codeowners-manifest/check-staged.js), which reads the
+    # settings above. It runs on every PR to main, so changing those settings also runs these tests.
+    runs-on: ubuntu-x64-small
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node
+      - name: Test the CODEOWNERS pre-commit hook
+        run: node --test ./scripts/codeowners-manifest/check-staged.test.mjs

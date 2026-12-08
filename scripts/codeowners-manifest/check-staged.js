@@ -75,14 +75,23 @@ function readCiSkipPatterns() {
     }
     throw e;
   }
-  const match = workflow.match(/^\s*not_owned_checker_skip_patterns:\s*"([^"]*)"/m);
+  if (!/^[ \t]*not_owned_checker_skip_patterns:/m.test(workflow)) {
+    return new Set();
+  }
+  // Only a double-quoted, single-line value is understood. Any other format fails loudly: silently
+  // returning no skip patterns would let the hook accept files that CI rejects.
+  const match = workflow.match(/^[ \t]*not_owned_checker_skip_patterns:[ \t]*"([^"\n]*)"[ \t]*(?:#.*)?$/m);
+  if (!match) {
+    throw new Error(
+      `not_owned_checker_skip_patterns in ${CI_WORKFLOW_PATH} must be a double-quoted, single-line value ` +
+        '(for example "a,b"). Update readCiSkipPatterns in check-staged.js if the format changed.'
+    );
+  }
   return new Set(
-    match
-      ? match[1]
-          .split(',')
-          .map((p) => p.trim())
-          .filter(Boolean)
-      : []
+    match[1]
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean)
   );
 }
 

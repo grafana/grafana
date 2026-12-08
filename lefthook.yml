@@ -55,4 +55,9 @@ pre-commit:
     codeowners-check:
       # Same ownership rule as the CI "Codeowners Validator" workflow, run offline on the staged files.
       # Fails when a newly added or renamed file has no owner in .github/CODEOWNERS.
+      # Merges and rebases bring in files that already passed CI on their own PRs; anything missed is
+      # still caught by the Codeowners Validator on this PR.
+      skip:
+        - merge
+        - rebase
       run: node scripts/codeowners-manifest/check-staged.js

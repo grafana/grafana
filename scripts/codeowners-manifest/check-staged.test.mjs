@@ -165,3 +165,25 @@ test('ignores .gitignore rules that are not staged, since CI only sees the commi
   assert.equal(result.status, 1);
   assert.match(result.stderr, /hidden\/out\.txt/);
 });
+
+test('applies not_owned_checker_skip_patterns from the CI workflow', (t) => {
+  const repo = createRepo(t);
+  repo.write('.github/workflows/codeowners-validator.yml', '          not_owned_checker_skip_patterns: "/owned/"\n');
+  repo.write('owned/b.txt');
+  repo.git('add', 'owned/b.txt');
+
+  const result = repo.run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /owned\/b\.txt/);
+});
+
+test('fails loudly when not_owned_checker_skip_patterns cannot be parsed', (t) => {
+  const repo = createRepo(t);
+  repo.write('.github/workflows/codeowners-validator.yml', "          not_owned_checker_skip_patterns: '/owned/'\n");
+  repo.write('owned/b.txt');
+  repo.git('add', 'owned/b.txt');
+
+  const result = repo.run();
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /not_owned_checker_skip_patterns/);
+});
