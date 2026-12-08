@@ -389,16 +389,16 @@ importers:
         version: 1.5.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@react-aria/dialog':
         specifier: 3.6.1
-        version: 3.6.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 3.6.1(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@react-aria/focus':
         specifier: 3.22.1
-        version: 3.22.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 3.22.1(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@react-aria/overlays':
         specifier: 3.32.1
-        version: 3.32.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 3.32.1(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@react-aria/utils':
         specifier: 3.34.1
-        version: 3.34.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 3.34.1(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@react-awesome-query-builder/ui':
         specifier: 6.6.15
         version: 6.6.15(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -758,8 +758,8 @@ importers:
         specifier: 1.64.1
         version: 1.64.1
       '@react-types/shared':
-        specifier: 3.37.0
-        version: 3.37.0(react@19.2.8)
+        specifier: 3.37.1
+        version: 3.37.1(@types/react@19.2.18)(react@19.2.8)
       '@rsdoctor/rspack-plugin':
         specifier: ^1.6.3
         version: 1.6.3(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(@rsbuild/core@2.2.5(core-js@3.51.0))(@rspack/core@2.2.4(@swc/helpers@0.5.17))(supports-color@7.2.0)(webpack@5.105.0)
@@ -2431,13 +2431,13 @@ importers:
         version: 1.5.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@react-aria/dialog':
         specifier: 3.6.1
-        version: 3.6.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 3.6.1(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@react-aria/focus':
         specifier: 3.22.1
-        version: 3.22.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 3.22.1(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@react-aria/overlays':
         specifier: 3.32.1
-        version: 3.32.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 3.32.1(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@tanstack/react-virtual':
         specifier: ^3.5.1
         version: 3.14.32(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -5886,10 +5886,14 @@ packages:
       js-cookie:
         optional: true
 
-  '@react-types/shared@3.37.0':
-    resolution: {integrity: sha512-VNlZuifu4tHdxWPfHvoMfKsHA9kVTCGkduv5vKVTdinm8wHFJNhyVB5RzIMiRFj0q3RKoCbP68u2zaoBSiFueg==}
+  '@react-types/shared@3.37.1':
+    resolution: {integrity: sha512-DLNmpRSXx9+D9c76yvwSiGKvQhFSpC+jKpDW1Eb6MSB9iyNKYVYMFPhjV4vRV6s84hHxjx/CMhSVeg0Z8ql7NA==}
     peerDependencies:
+      '@types/react': ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react: ^16.8.0 || ^17.0.0-rc.1 || ^18.0.0 || ^19.0.0-rc.1
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@reduxjs/toolkit@2.16.0':
     resolution: {integrity: sha512-MZAZNNvsNJrMttw/+rfBhay3+/zxPZNmuK/lFmahE+SAJTemxW643i+USptYg69guUohrtUu/4/XXbocOxVFIA==}
@@ -18807,34 +18811,42 @@ snapshots:
 
   '@reach/observe-rect@1.2.0': {}
 
-  '@react-aria/dialog@3.6.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@react-aria/dialog@3.6.1(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@swc/helpers': 0.5.17
       react: 19.2.8
-      react-aria: 3.49.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      react-aria: 3.49.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react-dom: 19.2.8(react@19.2.8)
+    transitivePeerDependencies:
+      - '@types/react'
 
-  '@react-aria/focus@3.22.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@react-aria/focus@3.22.1(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@swc/helpers': 0.5.17
       react: 19.2.8
-      react-aria: 3.49.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      react-aria: 3.49.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react-dom: 19.2.8(react@19.2.8)
+    transitivePeerDependencies:
+      - '@types/react'
 
-  '@react-aria/overlays@3.32.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@react-aria/overlays@3.32.1(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@swc/helpers': 0.5.17
       react: 19.2.8
-      react-aria: 3.49.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      react-aria: 3.49.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react-dom: 19.2.8(react@19.2.8)
+    transitivePeerDependencies:
+      - '@types/react'
 
-  '@react-aria/utils@3.34.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@react-aria/utils@3.34.1(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@swc/helpers': 0.5.17
       react: 19.2.8
-      react-aria: 3.49.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      react-aria: 3.49.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react-dom: 19.2.8(react@19.2.8)
-      react-stately: 3.47.0(react@19.2.8)
+      react-stately: 3.47.0(@types/react@19.2.18)(react@19.2.8)
+    transitivePeerDependencies:
+      - '@types/react'
 
   '@react-awesome-query-builder/core@6.6.15':
     dependencies:
@@ -18872,9 +18884,11 @@ snapshots:
     optionalDependencies:
       js-cookie: 3.0.8
 
-  '@react-types/shared@3.37.0(react@19.2.8)':
+  '@react-types/shared@3.37.1(@types/react@19.2.18)(react@19.2.8)':
     dependencies:
       react: 19.2.8
+    optionalDependencies:
+      '@types/react': 19.2.18
 
   '@reduxjs/toolkit@2.16.0(@types/react@19.2.18)(react-redux@9.3.1(@types/react@19.2.18)(react@19.2.8)(redux@5.0.1))(react@19.2.8)':
     dependencies:
@@ -27525,19 +27539,21 @@ snapshots:
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
 
-  react-aria@3.49.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
+  react-aria@3.49.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
     dependencies:
       '@internationalized/date': 3.12.2
       '@internationalized/number': 3.6.7
       '@internationalized/string': 3.2.9
-      '@react-types/shared': 3.37.0(react@19.2.8)
+      '@react-types/shared': 3.37.1(@types/react@19.2.18)(react@19.2.8)
       '@swc/helpers': 0.5.17
       aria-hidden: 1.2.6
       clsx: 2.1.1
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
-      react-stately: 3.47.0(react@19.2.8)
+      react-stately: 3.47.0(@types/react@19.2.18)(react@19.2.8)
       use-sync-external-store: 1.6.0(react@19.2.8)
+    transitivePeerDependencies:
+      - '@types/react'
 
   react-calendar@4.8.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
     dependencies:
@@ -27904,15 +27920,17 @@ snapshots:
       react-lifecycles-compat: 3.0.4
       react-style-proptype: 3.2.2
 
-  react-stately@3.47.0(react@19.2.8):
+  react-stately@3.47.0(@types/react@19.2.18)(react@19.2.8):
     dependencies:
       '@internationalized/date': 3.12.2
       '@internationalized/number': 3.6.7
       '@internationalized/string': 3.2.9
-      '@react-types/shared': 3.37.0(react@19.2.8)
+      '@react-types/shared': 3.37.1(@types/react@19.2.18)(react@19.2.8)
       '@swc/helpers': 0.5.17
       react: 19.2.8
       use-sync-external-store: 1.6.0(react@19.2.8)
+    transitivePeerDependencies:
+      - '@types/react'
 
   react-style-proptype@3.2.2:
     dependencies:
