@@ -23,6 +23,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"github.com/grafana/grafana/pkg/storage/unified/search/embed/embedder"
 	"github.com/grafana/grafana/pkg/storage/unified/search/rerank"
 	"github.com/grafana/grafana/pkg/storage/unified/search/vector"
 )
@@ -972,6 +973,16 @@ func TestHybridSearch_LexicalLegFailureFailsRequest(t *testing.T) {
 			assert.Equal(t, codes.Internal, status.Code(err))
 		})
 	}
+}
+
+func TestHybridSearch_ThrottledEmbedIsResourceExhausted(t *testing.T) {
+	s, _, emb := newHybridTestServer(lexFieldValueResponse(), &fakeVectorBackend{})
+	emb.wantErr = &embedder.RetryableError{Err: errors.New("throttled"), RetryAfter: 30 * time.Second, Throttled: true}
+
+	_, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "q"})
+	st := status.Convert(err)
+	assert.Equal(t, codes.ResourceExhausted, st.Code())
+	assertRetryDelay(t, st, 30*time.Second)
 }
 
 func TestHybridSearch_LexicalErrorCodes(t *testing.T) {

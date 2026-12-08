@@ -94,7 +94,7 @@ func TestUpdateAlertRulePersistencePreconditions(t *testing.T) {
 			ruleStore: store, provenanceStore: fakes.NewFakeProvisioningStore(),
 			xact: xact, authz: fakeUpdateAuthz{},
 		}
-		_, err := service.UpdateAlertRule(t.Context(), requester, *updated, utils.ManagerProperties{}, false)
+		_, err := service.UpdateAlertRule(t.Context(), requester, *updated, utils.ManagerProperties{}, false, false)
 		require.NoError(t, err)
 		require.Equal(t, updated.Title, persisted.Title)
 		require.Equal(t, baselineVersion, stored.Version)
@@ -116,7 +116,7 @@ func TestUpdateAlertRulePersistencePreconditions(t *testing.T) {
 			return nil
 		}
 		service := &legacyRuleService{ruleStore: store, provenanceStore: provenance, xact: store, authz: fakeUpdateAuthz{}}
-		_, err := service.UpdateAlertRule(t.Context(), requester, *updated, utils.ManagerProperties{}, false)
+		_, err := service.UpdateAlertRule(t.Context(), requester, *updated, utils.ManagerProperties{}, false, false)
 		require.ErrorIs(t, err, rulestore.ErrOptimisticLock)
 	})
 }

@@ -51,6 +51,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-11-11,folder.pendingDeletionWrites,experimental,@grafana/grafana-search-and-storage,false,false,false
 2026-10-28,folder.asyncCascadeDeleteThroughController,experimental,@grafana/grafana-search-and-storage,false,false,false
 2026-05-26,grafana.kubernetesAnnotationsClient,experimental,@grafana/dashboards-squad,false,false,true
+2026-12-07,grafana.annotationsProxyAPIVersion,experimental,@grafana/grafana-backend-services-squad,false,false,false
 2026-06-19,grafana.newPanelQueryErrorsUI,GA,@grafana/dashboards-squad,false,false,true
 2025-08-29,useKubernetesShortURLsAPI,GA,@grafana/sharing-squad,false,false,true
 2025-08-29,kubernetesCorrelations,experimental,@grafana/dataviz-squad,false,true,false
@@ -77,7 +78,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2023-10-30,alertmanagerRemotePrimary,experimental,@grafana/alerting-squad,false,false,false
 2023-10-31,annotationPermissionUpdate,GA,@grafana/identity-access-team,false,false,false
 2024-10-23,dashboardNewLayouts,GA,@grafana/dashboards-squad,false,false,true
-2026-10-21,grafana.mobileEditDeprecation,preview,@grafana/dashboards-squad,false,false,true
+2026-10-21,grafana.mobileEditDeprecation,GA,@grafana/dashboards-squad,false,false,true
 2026-10-06,dashboards.libraryPanelRepeatFromServerResolution,experimental,@grafana/dashboards-squad,false,false,true
 2026-10-06,dashboards.publicDashboardBadgeFromApi,experimental,@grafana/dashboards-squad,false,false,true
 2026-10-08,dashboards.libraryPanelHorizontalRepeatFullWidth,experimental,@grafana/dashboards-squad,false,false,true
@@ -266,7 +267,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-11-23,plugins.useMTPluginInstall,experimental,@grafana/grafana-catalog,false,false,false
 2026-05-15,globalDashboardVariables,experimental,@grafana/dashboards-squad,false,true,false
 2026-08-05,grafana.dashboardGlobalVariables,GA,@grafana/dashboards-squad,false,false,false
-2026-10-15,grafana.dashboardVariablesMigration,experimental,@grafana/dashboards-squad,false,false,false
+2026-10-15,grafana.dashboardVariablesMigration,preview,@grafana/dashboards-squad,false,false,false
 2026-10-28,grafana.dashboardPreferences,experimental,@grafana/dashboards-squad,false,false,false
 2026-11-09,grafana.draftDashboards,experimental,@grafana/dashboards-squad,false,false,false
 2026-01-05,smoothingTransformation,experimental,@grafana/grafana-dashboards-edit,false,false,true
@@ -377,7 +378,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-09-08,reporting.redirectReportSettingsToK8SApi,experimental,@grafana/grafana-operator-experience-squad,false,true,false
 2026-07-03,grafana.onDemandDiagnostics,experimental,@grafana/data-sources,false,false,false
 2026-07-08,grafana.frontendLegacyAPIHandling,experimental,@grafana/grafana-frontend-platform,false,false,false
-2026-08-05,assistant.dashboardPlanning,experimental,@grafana/dashboards-squad,false,false,true
+2026-08-05,assistant.dashboardPlanning,GA,@grafana/dashboards-squad,false,false,true
 2026-10-15,assistant.dashboardPlanBuildingScreen,experimental,@grafana/dashboards-squad,false,false,true
 2026-11-05,assistant.dashboardPlanEditing,experimental,@grafana/dashboards-squad,false,false,true
 2026-09-16,features.legacyOverrideLookupBypass,experimental,@grafana/grafana-backend-services-squad,false,false,false
