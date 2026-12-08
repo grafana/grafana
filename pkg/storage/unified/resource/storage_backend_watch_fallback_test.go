@@ -290,3 +290,77 @@ func TestKVWatchSeedFallbackPreservesBufferedEvents(t *testing.T) {
 		})
 	}
 }
+
+type invalidatingWatchNotifier struct {
+	events     chan Event
+	invalidate func()
+}
+
+func (n *invalidatingWatchNotifier) Watch(ctx context.Context, opts WatchOptions) <-chan Event {
+	n.invalidate = opts.Invalidate
+	opts.captured(nil)
+	go func() {
+		<-ctx.Done()
+		close(n.events)
+	}()
+	return n.events
+}
+
+func (n *invalidatingWatchNotifier) Publish(event Event) {
+	n.events <- event
+}
+
+type gatedKeysKV struct {
+	KV
+	armed   atomic.Bool
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (k *gatedKeysKV) Keys(ctx context.Context, section string, opts ListOptions) iter.Seq2[string, error] {
+	if !k.armed.Load() {
+		return k.KV.Keys(ctx, section, opts)
+	}
+	return func(yield func(string, error) bool) {
+		k.entered <- struct{}{}
+		<-k.release
+		for key, err := range k.KV.Keys(ctx, section, opts) {
+			if !yield(key, err) {
+				return
+			}
+		}
+	}
+}
+
+func TestKVWatchStreamClosesAfterFloorRaiseReturns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Date(2025, time.January, 1, 0, 0, 0, 0, time.UTC)))
+		backend, store := setupWatchEventWorker(t)
+		gated := &gatedKeysKV{KV: store, entered: make(chan struct{}, 1), release: make(chan struct{})}
+		backend.eventStore = newEventStore(gated)
+		backend.watchOpts = (WatchOptions{SettleDelay: time.Millisecond}).normalize()
+		notifier := &invalidatingWatchNotifier{events: make(chan Event)}
+		backend.notifier = notifier
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		_, stream, err := backend.watchWriteEventsWithSeed(ctx, nil, nil)
+		require.NoError(t, err)
+
+		gated.armed.Store(true)
+		notifier.invalidate()
+		<-gated.entered
+
+		cancel()
+		synctest.Wait()
+		select {
+		case <-stream:
+			t.Fatal("stream closed while the floor raise was still reading storage")
+		default:
+		}
+
+		close(gated.release)
+		for range stream {
+		}
+	})
+}
