@@ -2891,3 +2891,65 @@ func TestCascadeDelete_AlignsFinalizerWithAsyncFlag(t *testing.T) {
 		require.ElementsMatch(t, []string{"child", "root"}, store.deleted)
 	})
 }
+
+func TestCascadeDelete_AsyncDeleteIsAccepted(t *testing.T) {
+	// The handler answers 202 instead of 200 for an undeleted folder when this is false.
+	accepted := func(o *metav1.DeleteOptions) bool { return o.OrphanDependents != nil && !*o.OrphanDependents }
+	newStore := func(terminating bool) *fakeFolderStorage {
+		root := newFolder("root")
+		if terminating {
+			now := metav1.Now()
+			root.DeletionTimestamp = &now
+			root.Finalizers = []string{foldersv1.CascadeDeleteFinalizer}
+		}
+		return &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": root}}
+	}
+
+	t.Run("a delete handed to the controller is accepted", func(t *testing.T) {
+		setCascadeToggles(t, false, true)
+		opts := &metav1.DeleteOptions{}
+		_, deleted, err := (&cascadeDeleteStorage{Storage: newStore(false)}).Delete(ctxWithNamespace(), "root", nil, opts)
+		require.NoError(t, err)
+		require.False(t, deleted)
+		require.True(t, accepted(opts))
+	})
+
+	t.Run("a delete of an already terminating folder is accepted", func(t *testing.T) {
+		setCascadeToggles(t, false, true)
+		opts := &metav1.DeleteOptions{}
+		_, _, err := (&cascadeDeleteStorage{Storage: newStore(true)}).Delete(ctxWithNamespace(), "root", nil, opts)
+		require.NoError(t, err)
+		require.True(t, accepted(opts))
+
+		// Still accepted with the flag off: the controller keeps the folder until it is done.
+		setCascadeToggles(t, false, false)
+		opts = &metav1.DeleteOptions{}
+		_, _, err = (&cascadeDeleteStorage{Storage: newStore(true)}).Delete(ctxWithNamespace(), "root", nil, opts)
+		require.NoError(t, err)
+		require.True(t, accepted(opts))
+	})
+
+	t.Run("a dry run is not", func(t *testing.T) {
+		setCascadeToggles(t, false, true)
+		opts := &metav1.DeleteOptions{DryRun: []string{metav1.DryRunAll}}
+		_, _, err := (&cascadeDeleteStorage{Storage: newStore(false)}).Delete(ctxWithNamespace(), "root", nil, opts)
+		require.NoError(t, err)
+		require.Nil(t, opts.OrphanDependents)
+	})
+
+	t.Run("a failed delete is not", func(t *testing.T) {
+		setCascadeToggles(t, false, true)
+		opts := &metav1.DeleteOptions{}
+		_, _, err := (&cascadeDeleteStorage{Storage: newStore(false)}).Delete(ctxWithNamespace(), "missing", nil, opts)
+		require.Error(t, err)
+		require.Nil(t, opts.OrphanDependents)
+	})
+
+	t.Run("a synchronous delete keeps the default status", func(t *testing.T) {
+		setCascadeToggles(t, false, false)
+		opts := &metav1.DeleteOptions{}
+		_, _, err := (&cascadeDeleteStorage{Storage: newStore(false)}).Delete(ctxWithNamespace(), "root", nil, opts)
+		require.NoError(t, err)
+		require.Nil(t, opts.OrphanDependents)
+	})
+}
