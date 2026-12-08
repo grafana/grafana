@@ -799,6 +799,99 @@ func TestSaveDashboard(t *testing.T) {
 	})
 }
 
+const registeredTestManagerKind utils.ManagerKind = "test-registered-kind"
+
+type registeredTestKind struct{}
+
+func (registeredTestKind) Kind() utils.ManagerKind { return registeredTestManagerKind }
+
+func (registeredTestKind) CheckAssignment(claims.AuthInfo, utils.GrafanaMetaAccessor) error {
+	return nil
+}
+
+func (registeredTestKind) CheckTransition(_, _ utils.GrafanaMetaAccessor) (bool, error) {
+	return false, nil
+}
+
+func init() {
+	identity.RegisterManagerKind(registeredTestKind{})
+}
+
+func TestImportDashboardOverManagedDashboard(t *testing.T) {
+	tests := []struct {
+		name        string
+		manager     utils.ManagerProperties
+		cannotWrite bool
+		wantErr     error
+	}{
+		{
+			name:    "classic file provisioning is refused",
+			manager: utils.ManagerProperties{Kind: utils.ManagerKindClassicFP, Identity: "provisioner"}, // nolint:staticcheck
+			wantErr: dashboards.ErrDashboardCannotSaveProvisionedDashboard,
+		},
+		{
+			name:    "registered kind is refused",
+			manager: utils.ManagerProperties{Kind: registeredTestManagerKind, Identity: "manager"},
+			wantErr: dashboards.ErrDashboardCannotSaveProvisionedDashboard,
+		},
+		{
+			name:        "access is checked before provisioning",
+			manager:     utils.ManagerProperties{Kind: registeredTestManagerKind, Identity: "manager"},
+			cannotWrite: true,
+			wantErr:     dashboards.ErrDashboardUpdateAccessDenied,
+		},
+		{
+			name:    "built-in kind is saved",
+			manager: utils.ManagerProperties{Kind: utils.ManagerKindKubectl, Identity: "deployer"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			service := &DashboardServiceImpl{
+				cfg:           setting.NewCfg(),
+				folderService: &foldertest.FakeService{},
+				ac:            actest.FakeAccessControl{ExpectedEvaluate: !tt.cannotWrite},
+			}
+			ctx, k8sCliMock := setupK8sDashboardTests(service)
+
+			stored := &unstructured.Unstructured{Object: map[string]any{
+				"spec": map[string]any{"title": "Stored"},
+			}}
+			obj, err := utils.MetaAccessor(stored)
+			require.NoError(t, err)
+			obj.SetName("uid")
+			obj.SetDeprecatedInternalID(1) // nolint:staticcheck
+			obj.SetManagerProperties(tt.manager)
+
+			k8sCliMock.On("Get", mock.Anything, "uid", int64(1), mock.Anything, mock.Anything).Return(stored, nil).Once()
+			k8sCliMock.On("GetUsersFromMeta", mock.Anything, mock.Anything).Return(map[string]*user.User{}, nil)
+			if tt.wantErr == nil {
+				k8sCliMock.On("GetNamespace", mock.Anything).Return("default")
+				k8sCliMock.On("Update", mock.Anything, mock.Anything, int64(1), mock.Anything).Return(stored, nil)
+			}
+
+			_, err = service.ImportDashboard(ctx, &dashboards.SaveDashboardDTO{
+				OrgID:     1,
+				User:      &user.SignedInUser{UserID: 1, OrgID: 1},
+				Overwrite: true,
+				Dashboard: dashboards.NewDashboardFromJson(simplejson.NewFromAny(map[string]any{
+					"uid":   "uid",
+					"title": "Imported",
+				})),
+			})
+
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+				k8sCliMock.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+			} else {
+				require.NoError(t, err)
+			}
+			k8sCliMock.AssertExpectations(t)
+		})
+	}
+}
+
 func TestDeleteDashboard(t *testing.T) {
 	fakePublicDashboardService := publicdashboards.NewFakePublicDashboardServiceWrapper(t)
 	service := &DashboardServiceImpl{
