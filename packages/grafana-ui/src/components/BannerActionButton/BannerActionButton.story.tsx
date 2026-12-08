@@ -1,13 +1,10 @@
-import { css } from '@emotion/css';
 import { type Meta, type StoryFn } from '@storybook/react';
-import { type ReactNode } from 'react';
 import { action } from 'storybook/actions';
 
-import { type GrafanaTheme2 } from '@grafana/data';
-
-import { useStyles2, useTheme2 } from '../../themes/ThemeContext';
+import { useTheme2 } from '../../themes/ThemeContext';
 import { StoryExample } from '../../utils/storybook/StoryExample';
 import { hardCodedPalettes } from '../../utils/storybook/hardCodedPalettes';
+import { Banner } from '../Banner/Banner';
 import { type BannerSeverity } from '../Banner/types';
 import { Stack } from '../Layout/Stack/Stack';
 
@@ -38,46 +35,23 @@ Basic.args = {
   onClick: action('Action button clicked'),
 };
 
-const getBackgroundStyles = (theme: GrafanaTheme2, backgroundColor: string) =>
-  css({
-    display: 'inline-flex',
-    padding: theme.spacing(1.5),
-    borderRadius: theme.shape.radius.lg,
-    backgroundColor,
-  });
+// In the content of a prominent Banner, which gives the button its colors, its label and its hover.
+const ProminentExample = ({ severity }: { severity: BannerSeverity }) => (
+  <Banner title={`Prominent: ${severity}`} variant={severity} prominent>
+    <BannerActionButton onClick={action('Action button clicked')}>Request increase</BannerActionButton>
+  </Banner>
+);
 
-// Shows a button on a banner-like background, as it would appear inside a banner.
-const OnBackground = ({ backgroundColor, children }: { backgroundColor: string; children: ReactNode }) => {
-  const className = useStyles2(getBackgroundStyles, backgroundColor);
-
-  return <div className={className}>{children}</div>;
-};
-
-// As a prominent banner uses it: the banner's text color on the banner's background.
-const ProminentExample = ({ severity }: { severity: BannerSeverity }) => {
-  const theme = useTheme2();
-  const { background, text } = theme.components.banner.prominent[severity];
-
-  return (
-    <OnBackground backgroundColor={background}>
-      <BannerActionButton customColor={text} onClick={action('Action button clicked')}>
-        Request increase
-      </BannerActionButton>
-    </OnBackground>
-  );
-};
-
-// Uses the hard-coded palettes from the Banner examples: the icon color as the button color, on the banner's fill.
+// In the content of a Banner with the hard-coded palettes from the Banner examples, which fills the button with the
+// icon color and labels it with the banner's background.
 const CustomColorExample = ({ palette }: { palette: (typeof hardCodedPalettes)[number] }) => {
   const theme = useTheme2();
   const colors = theme.isDark ? palette.dark : palette.light;
 
   return (
-    <OnBackground backgroundColor={colors.backgroundColor}>
-      <BannerActionButton customColor={colors.iconColor} onClick={action('Action button clicked')}>
-        {`Custom: ${palette.name}`}
-      </BannerActionButton>
-    </OnBackground>
+    <Banner title={`Custom: ${palette.name}`} {...colors}>
+      <BannerActionButton onClick={action('Action button clicked')}>Request increase</BannerActionButton>
+    </Banner>
   );
 };
 
@@ -92,15 +66,15 @@ export const Examples: StoryFn<typeof BannerActionButton> = () => (
         ))}
       </Stack>
     </StoryExample>
-    <StoryExample name="Custom colors, on the hard-coded Banner palettes">
-      <Stack>
+    <StoryExample name="In the content of Banners with the hard-coded palettes">
+      <Stack direction="column">
         {hardCodedPalettes.map((palette) => (
           <CustomColorExample palette={palette} key={palette.name} />
         ))}
       </Stack>
     </StoryExample>
-    <StoryExample name="Prominent banner colors, on their backgrounds">
-      <Stack>
+    <StoryExample name="In the content of prominent Banners">
+      <Stack direction="column">
         {severities.map((severity) => (
           <ProminentExample severity={severity} key={severity} />
         ))}

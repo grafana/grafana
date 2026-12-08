@@ -45,12 +45,24 @@ import (
 	alerting "github.com/grafana/grafana/pkg/tests/api/alerting"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
+// restartDBDir holds the restart test's database. The shared SQL store may open it first and keep it
+// for the whole run, so it goes only after the store closes.
+var restartDBDir string
+
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	var err error
+	if restartDBDir, err = os.MkdirTemp("", "folder-restart-db"); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	db.SetupTestDB()
+	code := m.Run()
+	db.CleanupTestDB()
+	_ = os.RemoveAll(restartDBDir)
+	os.Exit(code)
 }
 
 var gvr = schema.GroupVersionResource{

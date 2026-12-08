@@ -4754,6 +4754,13 @@
       "palette-classic-stacked": "Paleta clásica apilada",
       "viridis-hue": "Tono viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Gráfico de barras horizontales",
       "hz-stacked": "Gráfico de barras horizontales: apilado",
@@ -4820,6 +4827,13 @@
       "gradient-vertical_desc": "Vertical, relleno degradado, sin franja sin relleno",
       "retro-lcd": "LCD retro",
       "retro-lcd_desc": "Horizontal, estilo LCD, escala verde-amarillo-rojo"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Medidor de barra",
@@ -10243,6 +10257,10 @@
       "standard": "Estándar",
       "standard_desc": "Medidor de arco, color según umbral, con minigráfico"
     },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
+    },
     "suggestions": {
       "arc": "Medidor",
       "circular": "Medidor circular"
@@ -11067,10 +11085,13 @@
         "label": "Umbral lineal",
         "warning": {
           "nan": "El umbral lineal debe ser un número",
-          "zero": "El umbral lineal no puede ser cero"
+          "positive": ""
         }
       },
       "log-base": "Base de registro"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -15882,6 +15903,7 @@
       "webhook-last-event": "Último evento:",
       "webhook-url": "Ver webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Elige un repositorio para almacenar este recurso en el control de versiones y sincronizarlo desde allí, o déjalo vacío para mantenerlo en Grafana. Esto no se puede cambiar después de crear el recurso.",
       "label": "Repositorio",
@@ -17737,6 +17759,13 @@
     "placeholder-frozen-columns": "ninguno",
     "placeholder-max-height": "ninguna",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",
