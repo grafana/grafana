@@ -165,7 +165,7 @@ describe('PluginDetailsPage', () => {
       }));
     });
 
-    it('should not render the right panel on the documentation page', async () => {
+    it('should render the right panel on the documentation page', async () => {
       setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
       mockUseGetSingle.mockReturnValue({
         ...plugin,
@@ -177,7 +177,7 @@ describe('PluginDetailsPage', () => {
       });
 
       expect(await screen.findByRole('tab', { name: 'Documentation', selected: true })).toBeInTheDocument();
-      expect(screen.queryByTestId('plugin-details-panel')).not.toBeInTheDocument();
+      expect(screen.getByTestId('plugin-details-panel')).toBeInTheDocument();
     });
 
     it('should render the documentation body instead of the not found fallback', async () => {
