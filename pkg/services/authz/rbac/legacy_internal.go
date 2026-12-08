@@ -185,8 +185,11 @@ func (s *Service) validateLegacyInternalEvaluation(
 		if req.GetInternalIdentity().GetBackground() != nil || req.GetInternalIdentity().GetProfile() != "" {
 			return errors.New("access policy legacy identity cannot be combined with another internal identity")
 		}
-		if policy.GetUid() == "" || strings.Contains(policy.GetUid(), ":") {
-			return errors.New("access policy legacy identity requires a policy UID")
+		if policy.GetUid() == "" {
+			return errors.New("access policy UID must not be empty")
+		}
+		if strings.Contains(policy.GetUid(), ":") {
+			return errors.New("access policy UID must not contain ':'; provide the UID without an identity type prefix")
 		}
 	}
 

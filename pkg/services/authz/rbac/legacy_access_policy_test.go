@@ -144,9 +144,10 @@ func TestLegacyCheckAccessPolicyValidation(t *testing.T) {
 	require.NoError(t, registry.RegisterPermission("folders:read", "folders:uid:"))
 	service = service.WithLegacyTokenPermissions(NewTokenPermissionExpander(nil, registry, NewMapperRegistry(), log.NewNopLogger()))
 	for _, tc := range []struct {
-		name   string
-		modify func(*legacyclient.LegacyCheckRequest)
-		remote bool
+		name      string
+		modify    func(*legacyclient.LegacyCheckRequest)
+		remote    bool
+		wantError string
 	}{
 		{name: "remote cannot assert permissions", remote: true},
 		{name: "profile", modify: func(r *legacyclient.LegacyCheckRequest) {
@@ -157,8 +158,8 @@ func TestLegacyCheckAccessPolicyValidation(t *testing.T) {
 		}},
 		{name: "subject", modify: func(r *legacyclient.LegacyCheckRequest) { r.Subject = "access-policy:policy-1" }},
 		{name: "restriction", modify: func(r *legacyclient.LegacyCheckRequest) { r.Restriction = &legacyclient.LegacyActionRestriction{} }},
-		{name: "missing UID", modify: func(r *legacyclient.LegacyCheckRequest) { r.InternalIdentity.AccessPolicy.UID = "" }},
-		{name: "typed UID", modify: func(r *legacyclient.LegacyCheckRequest) { r.InternalIdentity.AccessPolicy.UID = "user:1" }},
+		{name: "missing UID", wantError: "access policy UID must not be empty", modify: func(r *legacyclient.LegacyCheckRequest) { r.InternalIdentity.AccessPolicy.UID = "" }},
+		{name: "typed UID", wantError: "access policy UID must not contain ':'; provide the UID without an identity type prefix", modify: func(r *legacyclient.LegacyCheckRequest) { r.InternalIdentity.AccessPolicy.UID = "user:1" }},
 		{name: "different stack", modify: func(r *legacyclient.LegacyCheckRequest) { r.Namespace = "stacks-123" }},
 		{name: "different organization", modify: func(r *legacyclient.LegacyCheckRequest) { r.RequesterOrgID = new(int64(13)) }},
 		{name: "global organization", modify: func(r *legacyclient.LegacyCheckRequest) { r.RequesterOrgID = new(int64(0)) }},
@@ -182,6 +183,9 @@ func TestLegacyCheckAccessPolicyValidation(t *testing.T) {
 			allowed, err := client.LegacyCheck(t.Context(), req)
 			require.Error(t, err)
 			require.False(t, allowed)
+			if tc.wantError != "" {
+				require.ErrorContains(t, err, tc.wantError)
+			}
 			if tc.remote {
 				require.ErrorContains(t, err, "require the embedded server")
 			}
