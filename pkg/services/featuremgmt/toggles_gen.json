@@ -3069,6 +3069,20 @@
     },
     {
       "metadata": {
+        "name": "grafana.annotationsProxyAPIVersion",
+        "resourceVersion": "1796662436018",
+        "creationTimestamp": "2026-12-07T16:53:56Z"
+      },
+      "spec": {
+        "description": "The annotation.grafana.app API version used by the legacy API migration proxy.",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-backend-services-squad",
+        "hideFromDocs": true,
+        "expression": "v0alpha1"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.announcementBannerDismissible",
         "resourceVersion": "1792146769363",
         "creationTimestamp": "2026-10-16T10:32:49Z"
@@ -3357,12 +3371,15 @@
     {
       "metadata": {
         "name": "grafana.dashboardVariablesMigration",
-        "resourceVersion": "1792033601704",
-        "creationTimestamp": "2026-10-15T03:06:41Z"
+        "resourceVersion": "1796673512300",
+        "creationTimestamp": "2026-10-15T03:06:41Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-07 19:58:32.300401 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables",
-        "stage": "experimental",
+        "stage": "preview",
         "codeowner": "@grafana/dashboards-squad",
         "expression": "false"
       }
@@ -3707,15 +3724,18 @@
     {
       "metadata": {
         "name": "grafana.mobileEditDeprecation",
-        "resourceVersion": "1792599255577",
-        "creationTimestamp": "2026-10-21T16:14:15Z"
+        "resourceVersion": "1796653343284",
+        "creationTimestamp": "2026-10-21T16:14:15Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-07 14:22:23.284088 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {

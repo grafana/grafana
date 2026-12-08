@@ -1773,10 +1773,10 @@ export const useFlagGrafanaMegaMenuPeekAndDock = (options?: ReactFlagEvaluationO
  *
  * **Details:**
  * - flag key: `grafana.mobileEditDeprecation`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaMobileEditDeprecation = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.mobileEditDeprecation", false, options).value;
+  return useFlag("grafana.mobileEditDeprecation", true, options).value;
 };
 
 /**
