@@ -5,11 +5,14 @@ package server
 import (
 	"context"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/mock"
 
 	"github.com/grafana/grafana/pkg/api"
+	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/apiserver/standalone"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/sqlstore/sqlutil"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -87,4 +90,16 @@ func InitializeAPIServerFactory() (standalone.APIServerFactory, error) {
 
 func InitializeRoutesLoader(cfg *setting.Cfg, clients router.RoutesLoaderClients) (router.RoutesLoader, error) {
 	return initializeRoutesLoaderFunc(cfg, clients)
+}
+
+// InitializeCloudRoutesLoader returns no loader: the cloud sources are built
+// only in enterprise builds, so the router module uses the local loader.
+func InitializeCloudRoutesLoader(*setting.Cfg, router.RoutesLoaderClients, tracing.Tracer, featuremgmt.FeatureToggles, prometheus.Registerer) (router.RoutesLoader, error) {
+	return nil, nil
+}
+
+// InitializeRouterAdmission returns no Admission: OSS routers admit every
+// request.
+func InitializeRouterAdmission(*setting.Cfg) (router.Admission, error) {
+	return nil, nil
 }

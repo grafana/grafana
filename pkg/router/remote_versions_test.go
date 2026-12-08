@@ -52,7 +52,7 @@ func (s *servedBy) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 // v1 and v1beta1, as Grafana does.
 func splitEmbeddedServer(served *servedBy) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path != apisPrefix {
+		if req.URL.Path != APIsPrefix {
 			served.ServeHTTP(w, req)
 			return
 		}
@@ -168,7 +168,7 @@ func TestRemoteServiceKeepsTheEmbeddedServersOtherVersions(t *testing.T) {
 
 	t.Run("root discovery lists both, each with its own resources", func(t *testing.T) {
 		var list apidiscoveryv2.APIGroupDiscoveryList
-		require.NoError(t, json.Unmarshal(serveSplit(router, apisPrefix, aggregatedDiscoveryJSON).Body.Bytes(), &list))
+		require.NoError(t, json.Unmarshal(serveSplit(router, APIsPrefix, aggregatedDiscoveryJSON).Body.Bytes(), &list))
 		var versions []apidiscoveryv2.APIVersionDiscovery
 		for _, item := range list.Items {
 			if item.Name == splitGroup {
@@ -178,7 +178,7 @@ func TestRemoteServiceKeepsTheEmbeddedServersOtherVersions(t *testing.T) {
 		require.Equal(t, []apidiscoveryv2.APIVersionDiscovery{splitVersionDiscovery("v1", "remotefolders"), splitVersionDiscovery("v1beta1", "folders")}, versions)
 
 		var legacy metav1.APIGroupList
-		require.NoError(t, json.Unmarshal(serveSplit(router, apisPrefix, "application/json").Body.Bytes(), &legacy))
+		require.NoError(t, json.Unmarshal(serveSplit(router, APIsPrefix, "application/json").Body.Bytes(), &legacy))
 		for _, group := range legacy.Groups {
 			if group.Name == splitGroup {
 				require.Equal(t, splitGroupVersions("v1", "v1beta1"), group)

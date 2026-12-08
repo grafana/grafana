@@ -32,7 +32,7 @@ type fakeStatusBackend struct {
 func (b *fakeStatusBackend) PluginStatus() (PluginStatus, bool) { return b.plugin, true }
 
 // failBreaker records n consecutive failures on a group's breaker.
-func failBreaker(t *testing.T, cb *groupBreaker, n int) {
+func failBreaker(t *testing.T, cb *GroupBreaker, n int) {
 	t.Helper()
 	for range n {
 		done, err := cb.Allow()
@@ -132,7 +132,7 @@ func TestRouterStatusIsOpenToAdminByConfiguration(t *testing.T) {
 			if tc.setting != "" {
 				cfg.Raw.Section(routerSection).Key(statusOpenKey).SetValue(tc.setting)
 			}
-			r, err := ProvideGrafanaRouter(cfg)
+			r, err := ProvideGrafanaRouter(cfg, nil)
 			require.NoError(t, err)
 			require.Equal(t, tc.open, r.statusOpenToAdmin)
 		})
@@ -201,7 +201,7 @@ func TestRouterStatus(t *testing.T) {
 	provided := testManifestBackends()[1].(*fakeDiscoveryBackend)
 	failing := &fakeBackend{key: "failing", group: testAPIGroup("failing.ext.grafana.app", "v1")}
 	broken := &fakeBackend{key: "broken", group: testAPIGroup("broken.ext.grafana.app", "v1")}
-	st := &fakeBackend{key: "st", group: testAPIGroup("st.ext.grafana.app", "v1"), handler: &singleTenantFallback{}}
+	st := &fakeBackend{key: "st", group: testAPIGroup("st.ext.grafana.app", "v1"), handler: &perDestinationProxy{}}
 
 	r := NewGrafanaRouter(staticLoader{backends: []Backend{plugin, provided, failing, broken, st}}, nil)
 	before := time.Now().UTC()

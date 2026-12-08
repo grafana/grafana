@@ -11,7 +11,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 )
 
-func TestPluginManifestAccessControl(t *testing.T) {
+func TestNonPluginAccessControl(t *testing.T) {
 	appAccess := accesscontrol.EvalPermission(pluginaccesscontrol.ActionAppAccess, "plugins:id:test-app")
 	otherPermission := accesscontrol.EvalPermission("plugins:write", "plugins:id:test-app")
 	for _, tc := range []struct {
@@ -36,7 +36,7 @@ func TestPluginManifestAccessControl(t *testing.T) {
 		{name: "empty any", evaluator: accesscontrol.EvalAny()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			for _, ac := range []accesscontrol.AccessControl{pluginManifestAccessControl{}, pluginManifestAccessControl{}.WithoutResolvers()} {
+			for _, ac := range []accesscontrol.AccessControl{nonPluginAccessControl{}, nonPluginAccessControl{}.WithoutResolvers()} {
 				allowed, err := ac.Evaluate(t.Context(), nil, tc.evaluator)
 				require.NoError(t, err)
 				require.Equal(t, tc.allowed, allowed)
@@ -45,8 +45,8 @@ func TestPluginManifestAccessControl(t *testing.T) {
 	}
 }
 
-func TestPluginManifestAccessChecker(t *testing.T) {
-	check := pluginaccesscontrol.NewAppAccessChecker(pluginManifestAccessControl{})
+func TestNonPluginAccessChecker(t *testing.T) {
+	check := pluginaccesscontrol.NewAppAccessChecker(nonPluginAccessControl{})
 	decision, reason, err := check(t.Context(), &identity.StaticRequester{UserUID: "test-user"}, "test-app")
 	require.NoError(t, err)
 	require.Equal(t, authorizer.DecisionAllow, decision)

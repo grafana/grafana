@@ -27,7 +27,7 @@ type handlerEntry struct {
 	// breaker is replaced when the key changes, since the target may have
 	// moved and its old trip state no longer applies. breakerView follows its
 	// state; read that instead of breaker.State, which can change it.
-	breaker     *groupBreaker
+	breaker     *GroupBreaker
 	breakerView *breakerView
 
 	// watches scopes the watches served by this handler. reconcile ends it when
@@ -55,7 +55,7 @@ func (r *GrafanaRouter) newHandlerEntry(b Backend, handler http.Handler, group s
 		}
 	}
 	return &handlerEntry{
-		backend: b, handler: handler, lastKey: b.Key(), breaker: newObservedGroupBreaker(group, onChange), breakerView: view,
+		backend: b, handler: handler, lastKey: b.Key(), breaker: NewObservedGroupBreaker(group, onChange), breakerView: view,
 		watches: watches, endWatches: endWatches,
 		loadedAt: time.Now(), watching: &atomic.Int64{}, use: newHandlerUse(handler),
 	}
@@ -189,7 +189,7 @@ func (r *GrafanaRouter) storeServing(ctx context.Context, err error) {
 func (r *GrafanaRouter) reconcile(ctx context.Context) (err error) {
 	start := time.Now()
 	defer func() {
-		r.reconcileDuration.observe(time.Since(start))
+		r.reconcileDuration.Observe(time.Since(start))
 		r.storeServing(ctx, err)
 	}()
 	rawBackends, err := r.loader.Load(ctx)
