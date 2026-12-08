@@ -223,6 +223,15 @@
 - **Runtime:** Stabilize plugin settings APIs [#134723](https://github.com/grafana/grafana/pull/134723), [@leventebalogh](https://github.com/leventebalogh)
 
 <!-- 13.3.0 END -->
+<!-- 13.2.8 START -->
+
+# 13.2.8 (2026-12-08)
+
+### Bug fixes
+
+- **Dashboards:** Keep tags set on a new dashboard when saving it [#131499](https://github.com/grafana/grafana/pull/131499), [@grafana-writer[bot]](https://github.com/grafana-writer[bot])
+
+<!-- 13.2.8 END -->
 <!-- 13.2.7 START -->
 
 # 13.2.7 (2026-11-24)
