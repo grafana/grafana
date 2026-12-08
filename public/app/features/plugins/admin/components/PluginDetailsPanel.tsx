@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
@@ -23,10 +23,20 @@ import { type CatalogPlugin } from '../types';
 
 import { PluginInsights } from './PluginInsights';
 
-type Props = { pluginExtentionsInfo: PageInfoItem[]; plugin: CatalogPlugin; width?: string };
+type Props = {
+  pluginExtentionsInfo: PageInfoItem[];
+  plugin: CatalogPlugin;
+  width?: string;
+  children?: ReactNode;
+  /** The plugin's Documentation tab, when it has one */
+  docsTab?: { url: string; active: boolean };
+};
 
 export function PluginDetailsPanel(props: Props): React.ReactElement | null {
-  const { pluginExtentionsInfo, plugin, width = '250px' } = props;
+  const { pluginExtentionsInfo, plugin, width = '250px', children, docsTab } = props;
+  const docsTabUrl = docsTab && !docsTab.active ? docsTab.url : undefined;
+  // the in-app docs replace the developer's external documentation link
+  const documentationUrl = docsTab ? undefined : plugin.details?.documentationUrl;
   const [reportAbuseModalOpen, setReportAbuseModalOpen] = useState(false);
   const isPluginInsightsEnabled = useFlagPluginInsights();
 
@@ -45,9 +55,10 @@ export function PluginDetailsPanel(props: Props): React.ReactElement | null {
     return customLinksFiltered;
   });
   const shouldRenderLinks =
+    docsTabUrl ||
     plugin.details?.repositoryUrl ||
     plugin.details?.licenseUrl ||
-    plugin.details?.documentationUrl ||
+    documentationUrl ||
     plugin.details?.raiseAnIssueUrl ||
     plugin.details?.sponsorshipUrl;
 
@@ -70,6 +81,7 @@ export function PluginDetailsPanel(props: Props): React.ReactElement | null {
   return (
     <>
       <Stack direction="column" gap={3} shrink={0} grow={0} width={width} data-testid="plugin-details-panel">
+        {children}
         {isPluginInsightsEnabled && plugin.insights && plugin.insights?.insights?.length > 0 && (
           <Box borderRadius="lg" padding={2} borderColor="medium" borderStyle="solid">
             <PluginInsights pluginInsights={plugin.insights} />
@@ -111,6 +123,17 @@ export function PluginDetailsPanel(props: Props): React.ReactElement | null {
               data-testid="plugin-details-regular-links"
             >
               <Stack direction="column" gap={2}>
+                {docsTabUrl && (
+                  <LinkButton
+                    href={docsTabUrl}
+                    variant="secondary"
+                    fill="solid"
+                    icon="book"
+                    data-testid="plugin-details-docs-tab-link"
+                  >
+                    <Trans i18nKey="plugins.details.labels.documentation">Documentation</Trans>
+                  </LinkButton>
+                )}
                 {plugin.details?.repositoryUrl && (
                   <LinkButton
                     href={plugin.details?.repositoryUrl}
@@ -147,9 +170,9 @@ export function PluginDetailsPanel(props: Props): React.ReactElement | null {
                     <Trans i18nKey="plugins.details.labels.license">License</Trans>
                   </LinkButton>
                 )}
-                {plugin.details?.documentationUrl && (
+                {documentationUrl && (
                   <LinkButton
-                    href={plugin.details?.documentationUrl}
+                    href={documentationUrl}
                     variant="secondary"
                     fill="solid"
                     icon={'list-ui-alt'}

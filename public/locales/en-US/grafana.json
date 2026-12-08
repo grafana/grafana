@@ -14972,9 +14972,37 @@
       "text-disabled": "Disabled"
     },
     "plugin-docs": {
+      "callout": {
+        "caution": "Caution",
+        "important": "Important",
+        "note": "Note",
+        "tip": "Tip",
+        "warning": "Warning"
+      },
+      "copy-code": "Copy code",
+      "empty": {
+        "title": "No documentation is available for this version"
+      },
+      "error": {
+        "title": "Failed to load the documentation"
+      },
+      "grafana-com-link": "View the documentation on grafana.com",
+      "loading": "Loading documentation...",
+      "nav-heading": "Documentation",
+      "nav-version": "Version {{version}}",
       "newer-only": {
         "link": "View the documentation on grafana.com",
         "title": "Documentation is available for a newer version of this plugin"
+      },
+      "not-found": {
+        "link": "Go to the documentation home",
+        "title": "Page not found"
+      },
+      "unsupported": {
+        "title": "This documentation needs a newer version of Grafana to be shown here"
+      },
+      "video": {
+        "play": "Play video: {{title}}"
       }
     },
     "plugin-enterprise-badge": {

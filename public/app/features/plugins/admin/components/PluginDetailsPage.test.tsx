@@ -165,7 +165,7 @@ describe('PluginDetailsPage', () => {
       }));
     });
 
-    it('should not render the right panel on the documentation page', async () => {
+    it('should render the right panel on the documentation page', async () => {
       setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
       mockUseGetSingle.mockReturnValue({
         ...plugin,
@@ -177,7 +177,31 @@ describe('PluginDetailsPage', () => {
       });
 
       expect(await screen.findByRole('tab', { name: 'Documentation', selected: true })).toBeInTheDocument();
-      expect(screen.queryByTestId('plugin-details-panel')).not.toBeInTheDocument();
+      expect(screen.getByTestId('plugin-details-panel')).toBeInTheDocument();
+      expect(screen.queryByTestId('plugin-details-docs-tab-link')).not.toBeInTheDocument();
+    });
+
+    it('should link to the documentation tab from the right panel on other tabs', () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+      mockUseGetSingle.mockReturnValue({
+        ...plugin,
+        details: { ...plugin.details!, versions: [{ ...plugin.details!.versions![0], hasDocumentation: true }] },
+      });
+
+      render(<PluginDetailsPage pluginId="test-plugin" />);
+
+      expect(screen.getByTestId('plugin-details-docs-tab-link')).toHaveAttribute(
+        'href',
+        expect.stringMatching(/\?page=documentation$/)
+      );
+    });
+
+    it('should not link to the documentation tab when the plugin has no docs', () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+
+      render(<PluginDetailsPage pluginId="test-plugin" />);
+
+      expect(screen.queryByTestId('plugin-details-docs-tab-link')).not.toBeInTheDocument();
     });
 
     it('should render the right panel on the overview page', () => {

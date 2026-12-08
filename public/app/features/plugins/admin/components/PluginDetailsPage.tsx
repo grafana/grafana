@@ -23,6 +23,8 @@ import { PluginTabIds } from '../types';
 
 import { PluginDetailsCanvasExternalizationNotice } from './PluginDetailsCanvasExternalizationNotice';
 import { PluginDetailsDeprecatedWarning } from './PluginDetailsDeprecatedWarning';
+import { PluginDocsProvider } from './PluginDocs/PluginDocsContext';
+import { PluginDocsNavBox } from './PluginDocs/PluginDocsNav';
 
 export type Props = {
   // The ID of the plugin
@@ -89,27 +91,45 @@ export function PluginDetailsPage({
   }
 
   const isDocsPage = activePageId === PluginTabIds.DOCUMENTATION && isCatalogDocsEnabled && Boolean(docsVersion);
+  const docsViewerVersion = isDocsPage && docsVersion?.kind === 'docs' ? docsVersion.version : undefined;
+  const docsTabItem = navModel.children?.find((tab) => tab.id === PluginTabIds.DOCUMENTATION);
+  const docsTab = docsTabItem?.url ? { url: docsTabItem.url, active: isDocsPage } : undefined;
+
+  const body = (
+    <Stack gap={4} justifyContent="space-between" direction={{ xs: 'column-reverse', sm: 'row' }}>
+      <Page.Contents>
+        <TabContent className={styles.tabContent}>
+          <PluginDetailsSignature plugin={plugin} className={styles.alert} />
+          <PluginDetailsDisabledError plugin={plugin} className={styles.alert} />
+          <PluginDetailsDeprecatedWarning plugin={plugin} className={styles.alert} />
+          <PluginDetailsCanvasExternalizationNotice plugin={plugin} className={styles.alert} />
+          <PluginDetailsBody
+            queryParams={Object.fromEntries(queryParams)}
+            plugin={plugin}
+            pageId={activePageId}
+            info={info}
+            showDetails={isNarrowScreen}
+            docsTab={docsTab}
+          />
+        </TabContent>
+      </Page.Contents>
+      {!isNarrowScreen && (
+        <PluginDetailsPanel pluginExtentionsInfo={info} plugin={plugin} docsTab={docsTab}>
+          {docsViewerVersion && <PluginDocsNavBox />}
+        </PluginDetailsPanel>
+      )}
+    </Stack>
+  );
 
   return (
     <Page navId={navId} pageNav={navModel} actions={actions} subTitle={subtitle}>
-      <Stack gap={4} justifyContent="space-between" direction={{ xs: 'column-reverse', sm: 'row' }}>
-        <Page.Contents>
-          <TabContent className={styles.tabContent}>
-            <PluginDetailsSignature plugin={plugin} className={styles.alert} />
-            <PluginDetailsDisabledError plugin={plugin} className={styles.alert} />
-            <PluginDetailsDeprecatedWarning plugin={plugin} className={styles.alert} />
-            <PluginDetailsCanvasExternalizationNotice plugin={plugin} className={styles.alert} />
-            <PluginDetailsBody
-              queryParams={Object.fromEntries(queryParams)}
-              plugin={plugin}
-              pageId={activePageId}
-              info={info}
-              showDetails={isNarrowScreen}
-            />
-          </TabContent>
-        </Page.Contents>
-        {!isNarrowScreen && !isDocsPage && <PluginDetailsPanel pluginExtentionsInfo={info} plugin={plugin} />}
-      </Stack>
+      {docsViewerVersion ? (
+        <PluginDocsProvider pluginId={plugin.id} version={docsViewerVersion} isInstalled={plugin.isInstalled}>
+          {body}
+        </PluginDocsProvider>
+      ) : (
+        body
+      )}
     </Page>
   );
 }

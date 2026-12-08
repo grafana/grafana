@@ -1,6 +1,6 @@
 import { act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { render, screen } from 'test/test-utils';
+import { render, screen, within } from 'test/test-utils';
 
 import { PluginSignatureStatus, PluginSignatureType, PluginType } from '@grafana/data';
 import { FlagKeys } from '@grafana/runtime/internal';
@@ -166,6 +166,38 @@ describe('PluginDetailsPanel', () => {
     expect(raiseIssueLink).toHaveAttribute('href', 'https://github.com/grafana/test-plugin/issues/new');
     expect(sponsorshipLink).toBeInTheDocument();
     expect(sponsorshipLink).toHaveAttribute('href', 'https://github.com/sponsors/grafana');
+  });
+
+  it('should link to the docs tab first and hide the external documentation link when the docs tab exists', () => {
+    render(
+      <PluginDetailsPanel
+        plugin={mockPlugin}
+        pluginExtentionsInfo={mockInfo}
+        docsTab={{ url: '/plugins/test-plugin?page=documentation', active: false }}
+      />
+    );
+
+    const regularLinks = screen.getByTestId('plugin-details-regular-links');
+    const docsTabLink = screen.getByTestId('plugin-details-docs-tab-link');
+    expect(docsTabLink).toHaveAttribute('href', '/plugins/test-plugin?page=documentation');
+    expect(within(regularLinks).getAllByRole('link')[0]).toBe(docsTabLink);
+    expect(screen.queryByTestId('plugin-details-documentation-link')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).not.toContain(
+      'https://test-plugin.com/docs'
+    );
+  });
+
+  it('should show neither documentation link on the docs tab itself', () => {
+    render(
+      <PluginDetailsPanel
+        plugin={mockPlugin}
+        pluginExtentionsInfo={mockInfo}
+        docsTab={{ url: '/plugins/test-plugin?page=documentation', active: true }}
+      />
+    );
+
+    expect(screen.queryByTestId('plugin-details-docs-tab-link')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('plugin-details-documentation-link')).not.toBeInTheDocument();
   });
 
   it('should not render license, documentation, repository, raise issue links in custom links', () => {
