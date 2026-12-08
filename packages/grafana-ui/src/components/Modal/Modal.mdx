@@ -122,6 +122,7 @@ Follow the [W3C Dialog (Modal) Pattern](https://www.w3.org/WAI/ARIA/apg/patterns
 - **Role and name:** the dialog has `role="dialog"`. A string `title` renders as a heading and names the dialog through `aria-labelledby`.
 - **Focus:** focus is trapped inside the modal while it's open (`trapFocus`, default `true`). When it opens, focus moves to the first tabbable element, which is usually the close button. Pass `initialFocus` to choose another element, or a negative number when the content focuses itself, for example an input that autofocuses on mount.
 - **Close button:** the close icon button has the label "Close".
+- **Page scroll:** while the modal is open, the page behind it doesn't scroll, and it keeps its scroll position when the modal opens and closes.
 
 You provide:
 
