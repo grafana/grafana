@@ -46,9 +46,9 @@ test.describe('Overlay scroll lock', () => {
       await wheelUpFromCorner(page);
       expect(await pageOffset(page)).toBe(offset);
 
-      // A Select's menu locks scrolling its own way, by writing the body's inline
-      // overflow and clearing it when the menu closes; the overlay's lock has to
-      // hold through both.
+      // A Select's menu locks scrolling its own way: it writes the body's inline
+      // overflow while the menu is open and writes back the earlier value (none
+      // here) when it closes. The overlay's lock has to hold through both.
       await page.evaluate(() => {
         document.body.style.overflow = 'hidden';
       });

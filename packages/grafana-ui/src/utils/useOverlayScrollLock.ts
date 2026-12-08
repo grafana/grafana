@@ -2,11 +2,11 @@ import { css } from '@emotion/css';
 import { usePreventScroll } from '@react-aria/overlays';
 import { useLayoutEffect } from 'react';
 
-// A stylesheet rule rather than an inline style: Select's own scroll lock
-// overwrites the body's inline `overflow` while its menu is open and clears it
-// when the menu closes, taking an inline override with it while the overlay is
-// still open. Both axes, because a hidden `overflow-x` turns a visible
-// `overflow-y` into `auto`, and the body would take the page's overflow after all.
+// A stylesheet rule rather than an inline style: while its menu is open,
+// Select's own scroll lock writes an inline `overflow: hidden` on the body,
+// which would replace an inline override and send the page to the top. Both
+// axes, because a hidden `overflow-x` turns a visible `overflow-y` into `auto`,
+// and the body would take the page's overflow after all.
 const keepOverflowOnRoot = css({
   label: 'overlay-scroll-lock',
   overflow: 'visible !important',
