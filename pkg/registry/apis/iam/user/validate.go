@@ -220,7 +220,7 @@ func validateEmail(ctx context.Context, searchClient SearchBackend, namespace, n
 	if email == "" {
 		return nil
 	}
-	resp, err := searchClient.Search(ctx, SearchQuery{Namespace: namespace, Email: &email})
+	resp, err := searchClient.Search(ctx, SearchQuery{Namespace: namespace, Email: &email, Limit: 2})
 	if err != nil {
 		return err
 	}
@@ -238,7 +238,7 @@ func validateLogin(ctx context.Context, searchClient SearchBackend, namespace, n
 	if login == "" {
 		return nil
 	}
-	resp, err := searchClient.Search(ctx, SearchQuery{Namespace: namespace, Login: &login})
+	resp, err := searchClient.Search(ctx, SearchQuery{Namespace: namespace, Login: &login, Limit: 2})
 	if err != nil {
 		return err
 	}
@@ -254,7 +254,9 @@ func validateLogin(ctx context.Context, searchClient SearchBackend, namespace, n
 // isTakenByOther reports whether a user other than name holds the identifier.
 // Lookups are exact on every backend. A hit on the user itself is not a
 // conflict: in Mode 2 the object is written to both legacy and unified storage,
-// so a lookup can find it. More matches than returned hits fail closed.
+// so a lookup can find it. Lookups ask for two hits, since at most one can be
+// the user itself; more matches than returned hits mean at least two users
+// hold the identifier, so it is taken either way.
 func isTakenByOther(resp *iamv0alpha1.GetSearchUsersResponse, name string) bool {
 	if resp.TotalHits > int64(len(resp.Hits)) {
 		return true

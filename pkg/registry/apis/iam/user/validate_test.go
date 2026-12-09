@@ -418,6 +418,8 @@ func TestValidateEmailFieldValueResults(t *testing.T) {
 	require.NotNil(t, request)
 	require.Equal(t, resourcepb.ResourceSearchRequest_FIELD_VALUES, request.ResultFormat)
 	require.Equal(t, []string{resource.SEARCH_FIELD_NAME}, request.Fields)
+	// Limit 0 is a count-only request in unified search, which returns no rows.
+	require.Equal(t, int64(2), request.Limit)
 }
 
 func TestValidateLoginFieldValueResults(t *testing.T) {
