@@ -2,7 +2,6 @@ import { defer, lastValueFrom, merge, type Observable, of } from 'rxjs';
 import { catchError, switchMap } from 'rxjs/operators';
 
 import {
-  CoreApp,
   type DataFrame,
   dataFrameToJSON,
   type DataQuery,
@@ -42,19 +41,6 @@ import { areDatasourceTypesAllowed, isDatasourceAuthCompatible, isQueryServiceCo
 import { type BackendDataSourceResponse, toDataQueryResponse } from './queryResponse';
 import { toDataQueryError } from './toDataQueryError';
 import { UserStorage } from './userStorage';
-
-// Callers that render partial results. Anything else (alerting, annotations, variable queries,
-// plugins that take the first or last emission) keeps the one-shot response.
-const STREAMING_APPS: ReadonlySet<string> = new Set([
-  CoreApp.Dashboard,
-  CoreApp.PanelEditor,
-  CoreApp.PanelViewer,
-  CoreApp.Explore,
-]);
-
-function canStreamQueryResponse(app: string | undefined): boolean {
-  return app !== undefined && STREAMING_APPS.has(app);
-}
 
 export class HealthCheckError extends Error {
   details: HealthCheckResultDetails;
@@ -276,10 +262,9 @@ class DataSourceWithBackend<
       }
       url = `/apis/${apiGroup}/v0alpha1/namespaces/${config.namespace}/query?ds_type=${this.type}`;
 
-      // Stream the response only for callers that can render partial results, and only for
-      // datasource types that are explicitly enabled. Everything else keeps the one-shot path,
-      // so consumers that take the first or last emission never see a partial result.
-      if (!hasExpr && canStreamQueryResponse(request.app)) {
+      // Stream the response only for datasource types that are explicitly enabled, and not when the
+      // request has an expression, which needs the complete result of the other queries.
+      if (!hasExpr) {
         // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
         const chunkedTypes = getFeatureFlagClient().getObjectValue('datasources.querier.fe-chunked-types', {
           types: [],

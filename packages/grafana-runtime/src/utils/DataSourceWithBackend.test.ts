@@ -1175,34 +1175,6 @@ describe('DataSourceWithBackend', () => {
       });
     });
 
-    it.each([CoreApp.Dashboard, CoreApp.PanelEditor, CoreApp.PanelViewer, CoreApp.Explore])(
-      'streams the response for requests from %s',
-      async (app) => {
-        mockIsQueryServiceCompatible.mockReturnValue(true);
-        mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
-        mockChunkedRequest.mockReturnValue(of());
-
-        const { ds } = createMockDatasource();
-        await firstValueFrom(ds.query({ ...chunkedRequest, app }).pipe(toArray()));
-
-        expect(mockChunkedRequest).toHaveBeenCalledTimes(1);
-      }
-    );
-
-    it.each([CoreApp.UnifiedAlerting, CoreApp.CloudAlerting, CoreApp.Correlations, CoreApp.Unknown, ''])(
-      'keeps the one-shot response for requests from "%s" even when the datasource type is enabled',
-      async (app) => {
-        mockIsQueryServiceCompatible.mockReturnValue(true);
-        mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
-
-        const { ds, mock } = createMockDatasource();
-        await firstValueFrom(ds.query({ ...chunkedRequest, app }));
-
-        expect(mockChunkedRequest).not.toHaveBeenCalled();
-        expect(mock.calls[0][0].headers).not.toHaveProperty('Accept');
-      }
-    );
-
     it('keeps the one-shot response when the request contains an expression', async () => {
       mockIsQueryServiceCompatible.mockReturnValue(true);
       mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
