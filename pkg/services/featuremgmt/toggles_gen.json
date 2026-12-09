@@ -652,7 +652,8 @@
       "metadata": {
         "name": "alertingNavigationV2",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-01-14T10:58:11Z"
+        "creationTimestamp": "2026-01-14T10:58:11Z",
+        "deletionTimestamp": "2026-12-01T17:18:06Z"
       },
       "spec": {
         "description": "Enables the new Alerting navigation structure with improved menu grouping",
