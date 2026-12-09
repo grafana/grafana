@@ -90,8 +90,8 @@ export const FieldSelector = ({
     return (
       <LogFields
         activeFields={activeFields}
-        allFieldsCount={fields.length}
         collapse={collapse}
+        fields={fields}
         onRemoveField={toggle}
         onResetFields={clear}
       />
