@@ -250,7 +250,7 @@ export const toLegacyResponseData = (frame: DataFrame): TimeSeries | TableData =
         unit: fields[0].config ? fields[0].config.unit : undefined,
         refId: frame.refId,
         meta: frame.meta,
-      };
+      } satisfies TimeSeries & { alias?: string };
       return series;
     }
   }
