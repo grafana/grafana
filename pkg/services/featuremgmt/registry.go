@@ -1152,14 +1152,6 @@ var (
 			Owner:       grafanaAlertingSquad,
 			Expression:  "false",
 		},
-		{
-			Name:        "alertingNavigationV2",
-			Description: "Enables the new Alerting navigation structure with improved menu grouping",
-			Stage:       FeatureStageGeneralAvailability,
-			Owner:       grafanaAlertingSquad,
-			Generate:    Generate{LegacyGo: true, LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
-			Expression:  "true",
-		},
 
 		{
 			Name:         "alertingDisableSendAlertsExternal",
