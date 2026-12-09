@@ -1546,7 +1546,7 @@ Both API labels are empty when a partition has no catalog mapping.
 Samples from before this change have no API labels, so use a time range after all samplers upgrade for logical breakdowns.
 Existing queries that take `max by (resource, model)` and then `sum by (resource)` keep their grouping and replica deduplication.
 
-The `grafana_vector_storage_hybrid_search_duration_seconds` histogram counts HybridSearch server invocations, including calls that fail inside the search server. Its `source` label is `assistant`, `gcx`, `cmdk`, or `unknown`; only an explicit `x-grafana-caller-id` marker selects the first three. The Assistant wire value `grafana-assistant-app` and legacy `assistant` both produce `source="assistant"`. Retries that reach the server each count once. Use the query matching the Prometheus scrape format:
+The `grafana_vector_storage_hybrid_search_duration_seconds` histogram counts HybridSearch server invocations, including calls that fail inside the search server. Its `source` label is `assistant`, `gcx`, `cmdk`, `pages`, or `unknown`. A recognized `x-grafana-caller-id` marker identifies the caller. The Assistant wire value `grafana-assistant-app` and legacy `assistant` both produce `source="assistant"`. Retries that reach the server each count once. Use the query matching the Prometheus scrape format:
 
 ```promql
 sum by (source) (increase(grafana_vector_storage_hybrid_search_duration_seconds_count[1h]))
