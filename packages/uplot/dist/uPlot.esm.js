@@ -3842,7 +3842,10 @@ function uPlot(opts, data, then) {
 	points.stroke = fnOrSelf(points.stroke);
 	points.width = fnOrSelf(points.width);
 	points.fill = fnOrSelf(points.fill);
-	const focus = self.focus = assign({}, opts.focus || { alpha: .3 }, cursor.focus);
+	const focus = self.focus = assign({
+		alpha: .3,
+		promote: false
+	}, opts.focus, cursor.focus);
 	const cursorFocus = focus.prox >= 0;
 	const cursorOnePt = points.one;
 	let cursorPts = [];
@@ -4308,10 +4311,11 @@ function uPlot(opts, data, then) {
 				stackOrder = hasStack && bands.length > 0 ? stackStrokeOrder(stackGroups, series, bandEnds) : EMPTY_ARR;
 				bandGroupsDirty = false;
 			}
-			for (let pass = 0; pass < 2; pass++) for (let i = 1; i < series.length; i++) {
+			let passes = focus.promote ? 2 : 1;
+			for (let pass = 0; pass < passes; pass++) for (let i = 1; i < series.length; i++) {
 				let end = bandEnds[i] || i;
 				let focused = false;
-				for (let j = i; j <= end && !focused; j++) focused = series[j].show && !!series[j]._focus;
+				if (passes == 2) for (let j = i; j <= end && !focused; j++) focused = series[j].show && !!series[j]._focus;
 				if (focused == (pass == 1)) {
 					if (bandEnds[i] > 0) {
 						for (let j = i; j <= end; j++) drawSeriesPart(j, 1, false);
@@ -4876,7 +4880,7 @@ function uPlot(opts, data, then) {
 	function setSeries(i, opts, _fire, _pub) {
 		shouldRefreshStats = showStats;
 		showStats && commit();
-		if (opts.focus != null) setFocus(i);
+		if (opts.focus != null && setFocus(i) && shouldSelectLegend) commit();
 		if (opts.show != null) {
 			if (i == null) series.forEach((s, si) => {
 				if (si > 0) setSeriesShow(si, opts.show);
@@ -4931,7 +4935,7 @@ function uPlot(opts, data, then) {
 			shouldSelectLegend = shouldSelectLegend || hasLegendSelection();
 			shouldRenderLegend = showLegend || showTooltip;
 			shouldRenderStats = showStats;
-			commit();
+			if (focus.alpha != 1 || focus.promote) commit();
 			return true;
 		}
 		return false;

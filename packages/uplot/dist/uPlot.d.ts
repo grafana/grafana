@@ -562,8 +562,11 @@ declare namespace uPlot {
 	}
 
 	export interface Focus {
-		/** alpha-transparancy of de-focused series */
-		alpha: number;
+		/** Opacity of unfocused series (default: 0.3). */
+		alpha?: number;
+
+		/** Paint the focused series or its band group last (default: false). */
+		promote?: boolean;
 	}
 
 	export interface BBox {
