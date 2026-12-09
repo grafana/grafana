@@ -170,6 +170,8 @@ func testClientsServeManifestKinds(t *testing.T, routerClient bool, manifestsTok
 func TestClientsUseTheRouterForDashboardsWithTheRouterClientSetting(t *testing.T) {
 	dashboards := "/apis/dashboard.grafana.app/v1/namespaces/default/dashboards"
 	router := routertest.NewServer(t, map[string]string{
+		"/api":                           `{"kind":"APIVersions","versions":[]}`,
+		"/apis":                          `{"kind":"APIGroupList","apiVersion":"v1","groups":[{"name":"dashboard.grafana.app","versions":[{"groupVersion":"dashboard.grafana.app/v1","version":"v1"}],"preferredVersion":{"groupVersion":"dashboard.grafana.app/v1","version":"v1"}}]}`,
 		"/apis/dashboard.grafana.app/v1": `{"kind":"APIResourceList","apiVersion":"v1","groupVersion":"dashboard.grafana.app/v1","resources":[{"name":"dashboards","namespaced":true,"kind":"Dashboard","verbs":["list"]}]}`,
 		dashboards:                       `{"apiVersion":"dashboard.grafana.app/v1","kind":"DashboardList","items":[]}`,
 	})
@@ -186,6 +188,10 @@ func TestClientsUseTheRouterForDashboardsWithTheRouterClientSetting(t *testing.T
 	require.NoError(t, err)
 
 	require.Equal(t, "Bearer token-for-dashboard.grafana.app", router.AccessToken(dashboards))
+
+	_, _, err = clients.ForKind(t.Context(), schema.GroupVersionKind{Group: resources.DashboardResource.Group, Kind: "Dashboard"})
+	require.NoError(t, err)
+	require.Equal(t, "Bearer token-for-discovery", router.AccessToken("/apis"), "root discovery names no group, so it uses the discovery audience")
 }
 
 func TestClientsRequireTheAggregatedServerWithTheRouterClientSetting(t *testing.T) {
