@@ -92,12 +92,17 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
     const canOnlyPushToConfiguredBranch = canPushToConfiguredBranch && !canPushToNonConfiguredBranch;
     const isBranchReadOnly = canOnlyPushToConfiguredBranch || lockBranch;
 
+    // `currentData`, not `data`: after a switch to a repository that skips the query, `data` keeps
+    // the previous repository's refs and the folder picker would request that repository's branch.
     const {
-      data: branchData,
-      isLoading: branchLoading,
+      currentData: branchData,
+      isFetching: branchFetching,
       error: branchError,
     } = useGetRepositoryRefsQuery(
-      !repository?.name || !isGitProvider(repository.type) ? skipToken : { name: repository.name }
+      // Without the branch workflow the ref is always the configured branch, so the list is never used.
+      !repository?.name || !isGitProvider(repository.type) || !canPushToNonConfiguredBranch
+        ? skipToken
+        : { name: repository.name }
     );
 
     const { getLastBranch } = useLastBranch();
@@ -213,7 +218,8 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
                           'Select or enter branch name'
                         )}
                         options={branchOptions}
-                        loading={branchLoading}
+                        // `isLoading` counts the previous repository's data, so it misses a newly selected one loading.
+                        loading={branchFetching && !branchData}
                         createCustomValue
                         isClearable
                         customValueDescription={t(

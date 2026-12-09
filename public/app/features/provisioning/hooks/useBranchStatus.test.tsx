@@ -4,7 +4,8 @@ import { getWrapper } from 'test/test-utils';
 
 import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
-import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import { type RepositoryView, provisioningAPIv0alpha1 } from 'app/api/clients/provisioning/v0alpha1';
+import { configureStore } from 'app/store/configureStore';
 
 import { setupProvisioningMswServer } from '../mocks/server';
 
@@ -76,6 +77,39 @@ describe('useBranchStatus', () => {
     const { result } = render(repo, 'feature/x');
     expect(result.current).toEqual(resolving);
     await waitFor(() => expect(result.current).toEqual(existing));
+  });
+
+  it('never requests refs for a repository without the branch workflow, even for a stale branch', () => {
+    // e.g. Save As holds the previous repository's branch for a render before it resets to the configured one
+    const store = configureStore();
+    const { result } = renderHook(() => useBranchStatus({ ...repo, workflows: ['write'] }, 'feature/x'), {
+      wrapper: getWrapper({ store }),
+    });
+
+    expect(result.current).toEqual(existing);
+    const refs = provisioningAPIv0alpha1.endpoints.getRepositoryRefs.select({ name: 'repo' })(store.getState());
+    expect(refs.isUninitialized).toBe(true);
+  });
+
+  it('keeps one refs request across branch changes, so a failed one is not retried', async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${BASE}/repositories/:name/refs`, () => {
+        requests++;
+        return HttpResponse.json({}, { status: 403 });
+      })
+    );
+    const store = configureStore();
+    const { result, rerender } = renderHook(({ ref }) => useBranchStatus(repo, ref), {
+      wrapper: getWrapper({ store }),
+      initialProps: { ref: 'main' },
+    });
+    const selectRefs = provisioningAPIv0alpha1.endpoints.getRepositoryRefs.select({ name: 'repo' });
+    await waitFor(() => expect(selectRefs(store.getState()).isError).toBe(true));
+
+    rerender({ ref: 'feature/x' });
+    expect(result.current).toEqual(existing);
+    expect(requests).toBe(1);
   });
 
   it('never resolves anything without a git repository', () => {

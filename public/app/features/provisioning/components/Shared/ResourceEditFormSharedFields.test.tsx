@@ -7,8 +7,13 @@ import { type KindInfo } from '@grafana/runtime/unstable';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
-import { type RepositoryView, useGetRepositoryRefsQuery } from 'app/api/clients/provisioning/v0alpha1';
+import {
+  type RepositoryView,
+  provisioningAPIv0alpha1,
+  useGetRepositoryRefsQuery,
+} from 'app/api/clients/provisioning/v0alpha1';
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
+import { configureStore } from 'app/store/configureStore';
 
 import { useBranchDropdownOptions } from '../../hooks/useBranchDropdownOptions';
 import { useGetRepositoryFolders } from '../../hooks/useGetRepositoryFolders';
@@ -109,12 +114,17 @@ function setup(options: SetupOptions = {}) {
     lockBranch,
   };
 
-  return render(
-    <FormWrapper>
-      <ResourceEditFormSharedFields {...componentProps} kind={kind} />
-      {extra}
-    </FormWrapper>
-  );
+  const store = configureStore();
+  return {
+    ...render(
+      <FormWrapper>
+        <ResourceEditFormSharedFields {...componentProps} kind={kind} />
+        {extra}
+      </FormWrapper>,
+      { store }
+    ),
+    store,
+  };
 }
 
 describe('ResourceEditFormSharedFields', () => {
@@ -238,6 +248,24 @@ describe('ResourceEditFormSharedFields', () => {
       );
     });
 
+    it('should keep the selected branch without the new-branch label until the refs load', () => {
+      const { result } = renderHook(() =>
+        useBranchDropdownOptions({
+          repository: { ...mockRepo.github, branch: 'main' },
+          selectedBranch: 'develop',
+          branchData: undefined,
+          canPushToConfiguredBranch: true,
+          canPushToNonConfiguredBranch: true,
+        })
+      );
+
+      expect(result.current.find((option) => option.value === 'develop')).toEqual({
+        label: 'develop',
+        value: 'develop',
+        description: undefined,
+      });
+    });
+
     it('should not mark selected branch as new when it already exists in repository refs', () => {
       const existingBranch = 'feature/existing-branch';
 
@@ -276,14 +304,14 @@ describe('ResourceEditFormSharedFields', () => {
       );
     });
 
-    it('hides the error when only the configured branch is allowed', async () => {
-      setup({
+    it('does not request branches when only the configured branch is allowed', () => {
+      const { store } = setup({
         formDefaultValues: { ref: 'main' },
         repository: { ...mockRepo.github, workflows: ['write'] },
-        extra: <RefsErrorProbe />,
       });
 
-      expect(await screen.findByText('refs failed')).toBeInTheDocument();
+      const refs = provisioningAPIv0alpha1.endpoints.getRepositoryRefs.select({ name: 'test-repo' })(store.getState());
+      expect(refs.isUninitialized).toBe(true);
       expect(screen.getByLabelText(/branch/i)).toHaveAttribute('readonly');
       expect(screen.queryByText(fetchError)).not.toBeInTheDocument();
     });
@@ -719,6 +747,36 @@ describe('ResourceEditFormSharedFields', () => {
           expect.objectContaining({ repositoryName: 'test-repo', ref: 'develop' })
         );
       });
+    });
+
+    it('should not reuse the previous repository branches after switching to a write-only repository', async () => {
+      jest.mocked(useGetRepositoryFolders).mockClear();
+      // Save As keeps a dirty ref across folder changes, so the branch picked in the first repository stays.
+      const Form = ({ repository }: { repository: RepositoryView }) => {
+        const methods = useForm<ProvisionedDashboardFormData>({ defaultValues: { path: '', ref: 'develop' } });
+        return (
+          <FormProvider {...methods}>
+            <ResourceEditFormSharedFields
+              kind={CORE_KINDS.dashboard}
+              canPushToConfiguredBranch
+              isNew
+              repository={repository}
+            />
+          </FormProvider>
+        );
+      };
+
+      const { rerender } = render(<Form repository={mockRepo.github} />);
+      await waitFor(() => {
+        expect(jest.mocked(useGetRepositoryFolders)).toHaveBeenLastCalledWith(
+          expect.objectContaining({ repositoryName: 'test-repo', ref: 'develop' })
+        );
+      });
+
+      rerender(<Form repository={{ ...mockRepo.github, name: 'write-only-repo', workflows: ['write'] }} />);
+      expect(jest.mocked(useGetRepositoryFolders)).toHaveBeenLastCalledWith(
+        expect.objectContaining({ repositoryName: 'write-only-repo', ref: undefined })
+      );
     });
   });
 });
