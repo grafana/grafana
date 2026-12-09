@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useAsyncRetry } from 'react-use';
 
 import {
+  compareArrayValues,
+  compareDataFrameStructures,
   type GrafanaTheme2,
   type PanelData,
   type PanelModel,
@@ -40,11 +42,24 @@ const useSuggestions = (data: PanelData | undefined, searchQuery: string | undef
   const hasFetchedRef = useRef(false);
   const structureRev = useStructureRev(data?.series ?? []);
 
-  const { value, loading, error, retry } = useAsyncRetry(async () => {
+  const {
+    value: response,
+    loading,
+    error,
+    retry,
+  } = useAsyncRetry(async () => {
     await new Promise((resolve) => setTimeout(resolve, hasFetchedRef.current ? 75 : 0));
     hasFetchedRef.current = true;
-    return await getAllSuggestions(data?.series);
+    return { result: await getAllSuggestions(data?.series), series: data?.series ?? [] };
   }, [structureRev]);
+
+  const value = useMemo(
+    () =>
+      response && compareArrayValues(response.series, data?.series ?? [], compareDataFrameStructures)
+        ? response.result
+        : undefined,
+    [response, data?.series]
+  );
 
   const filteredValue = useMemo(() => {
     if (!value || !searchQuery) {
