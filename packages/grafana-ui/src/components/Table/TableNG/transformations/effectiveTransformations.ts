@@ -19,7 +19,7 @@ import {
   getFieldUniqueIds,
   getRowIdentity,
   type OrganizeFieldsTransformerOptions,
-} from '@grafana/data/internal';
+} from '@grafana/data/unstable';
 
 import { getDisplayName, getVisibleFields } from '../utils';
 
