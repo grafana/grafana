@@ -2,12 +2,15 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { render } from 'test/test-utils';
 import { byRole, byTestId, byText } from 'testing-library-selector';
 
+import { type AlertManagerDataSourceJsonData } from '@grafana/alerting/internal';
+
 import SettingsPage from './Settings';
 import DataSourcesResponse from './components/settings/mocks/api/datasources.json';
 import { setupGrafanaManagedServer, withExternalOnlySetting } from './components/settings/mocks/server';
 import { setupMswServer } from './mockApi';
-import { grantUserRole } from './mocks';
+import { grantUserRole, mockDataSource } from './mocks';
 import { addSettingsSection } from './settings/extensions';
+import { setupDataSources } from './testSetup/datasources';
 import { setupPrometheusAlertingPlugin } from './testSetup/prometheusAlertingPlugin';
 
 jest.mock('@grafana/runtime', () => ({
@@ -16,6 +19,17 @@ jest.mock('@grafana/runtime', () => ({
 }));
 
 const server = setupMswServer();
+
+// The cards come from /api/datasources, and their types come from the data source list. Seed both with the same
+// data sources, as in a running Grafana.
+function setupAlertmanagerDataSources() {
+  setupDataSources(
+    ...DataSourcesResponse.map(({ uid, name, type, jsonData, readOnly }) =>
+      // The fixture is untyped JSON, so `implementation` is a plain string.
+      mockDataSource({ uid, name, type, jsonData: jsonData as AlertManagerDataSourceJsonData, readOnly })
+    )
+  );
+}
 
 const ui = {
   builtInAlertmanagerSection: byText('Built-in Alertmanager'),
@@ -55,6 +69,7 @@ describe('Alerting settings', () => {
   beforeEach(() => {
     grantUserRole('ServerAdmin');
     setupGrafanaManagedServer(server);
+    setupAlertmanagerDataSources();
   });
 
   afterEach(() => {
@@ -266,6 +281,7 @@ describe('Alerting settings with the Prometheus Alerting plugin', () => {
   beforeEach(() => {
     grantUserRole('ServerAdmin');
     setupGrafanaManagedServer(server);
+    setupAlertmanagerDataSources();
   });
 
   it('leaves external Alertmanager configuration to the plugin but keeps enable/disable', async () => {
