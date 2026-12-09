@@ -160,10 +160,7 @@ describe('PluginDocsTab', () => {
     renderTab('guide/intro');
 
     const breadcrumb = await screen.findByRole('navigation', { name: 'Documentation breadcrumb' });
-    expect(within(breadcrumb).getByRole('link', { name: 'Documentation' })).toHaveAttribute(
-      'href',
-      '/plugins/test-plugin?page=documentation'
-    );
+    expect(within(breadcrumb).getAllByRole('listitem')).toHaveLength(2);
     expect(within(breadcrumb).getByRole('link', { name: 'Guide' })).toHaveAttribute(
       'href',
       '/plugins/test-plugin?page=documentation&docPage=guide'

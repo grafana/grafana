@@ -67,14 +67,9 @@ export function PluginDocsBreadcrumb({ pages, currentSlug, pathname }: Required<
   return (
     <nav aria-label={t('plugins.plugin-docs.breadcrumb-label', 'Documentation breadcrumb')}>
       <ol className={styles.breadcrumb}>
-        <li>
-          <TextLink href={buildDocsUrl(pathname)} color="secondary" inline={false}>
-            {t('plugins.plugin-docs.nav-heading', 'Documentation')}
-          </TextLink>
-        </li>
         {trail.map((node, index) => (
           <li key={node.page.slug}>
-            <Icon name="angle-right" size="sm" aria-hidden />
+            {index > 0 && <Icon name="angle-right" size="sm" aria-hidden />}
             {index === trail.length - 1 ? (
               <span aria-current="page">{node.title}</span>
             ) : (
