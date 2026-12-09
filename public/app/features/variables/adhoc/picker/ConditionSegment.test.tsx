@@ -9,7 +9,8 @@ describe('ConditionSegment', () => {
     const condition = screen.getByText('AND');
     expect(condition).toBeInTheDocument();
     expect(condition.tagName).toBe('SPAN');
-    expect(condition).not.toHaveClass('gf-form-label', 'query-keyword');
+    expect(condition).toHaveClass('query-keyword');
+    expect(condition).not.toHaveClass('gf-form-label');
     expect(condition.parentElement).not.toHaveClass('gf-form');
   });
 });

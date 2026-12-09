@@ -6,7 +6,7 @@ interface Props {
 
 export const ConditionSegment = ({ label }: Props) => {
   return (
-    <InlineLabel as="span" width="auto">
+    <InlineLabel as="span" width="auto" className="query-keyword">
       {label}
     </InlineLabel>
   );
