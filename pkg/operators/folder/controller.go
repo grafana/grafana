@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -145,7 +146,9 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 			return err
 		}
 		defer closeHandlers()
-		controller := cascadedelete.NewDefaultControllerWithOptions(router, searchClient, controllerOptions, handlers...)
+		// A copy, so a second Run does not add the option to the slice the first one used.
+		runOptions := append(slices.Clone(controllerOptions), cascadedelete.WithContentsLogging(searchClient))
+		controller := cascadedelete.NewDefaultControllerWithOptions(router, searchClient, runOptions, handlers...)
 		// Run shuts the queue down itself, but only once the workers start; every earlier return needs it too.
 		defer controller.ShutDown()
 		handler := controller.Handler()
