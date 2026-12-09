@@ -127,7 +127,10 @@ const ExemplarsPluginInternal = ({
   );
 
   const [handledRequest, setHandledRequest] = useState<{ id: string; controller: NonNullable<typeof openExemplar> }>();
-  const request = openExemplar && plot ? openExemplar.getRequest(exemplars) : undefined;
+  const request = useMemo(
+    () => (openExemplar && plot ? openExemplar.getRequest(exemplars) : undefined),
+    [openExemplar, plot, exemplars]
+  );
   if (
     request &&
     openExemplar &&
