@@ -13,14 +13,28 @@ interface LogFieldsProps {
   activeFields: string[];
   collapse(): void;
   fields: FieldWithStats[];
+  logLevelActive?: boolean;
   onRemoveField(field: string): void;
   onResetFields(): void;
+  suggestedFields: FieldWithStats[];
+  toggleLevel?: () => void;
 }
 
-export const LogFields = ({ activeFields, collapse, fields, onRemoveField, onResetFields }: LogFieldsProps) => {
+export const LogFields = ({
+  activeFields,
+  collapse,
+  fields,
+  logLevelActive,
+  onRemoveField,
+  onResetFields,
+  suggestedFields,
+  toggleLevel,
+}: LogFieldsProps) => {
   const [searchValue, setSearchValue] = useState('');
   const [view, setView] = useState<LogFieldsView>('all');
-  const groups = useMemo(() => groupLogFields(fields), [fields]);
+  // Same condition as the level checkbox in the current field selector
+  const hasLevel = logLevelActive !== undefined && toggleLevel !== undefined;
+  const groups = useMemo(() => groupLogFields(fields, suggestedFields, hasLevel), [fields, hasLevel, suggestedFields]);
 
   return (
     <Stack direction="column" gap={1}>

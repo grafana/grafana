@@ -1,32 +1,85 @@
 import { t } from '@grafana/i18n';
 
+import { LOG_LINE_BODY_FIELD_NAME } from '../fieldSelector/logFields';
 import { groupOTelAttributes, type OTelAttributeCategory } from '../otel/details';
 import { OTEL_PROBE_FIELD } from '../otel/formats';
 
-export interface LogFieldGroup<T> {
-  fields: T[];
+interface NamedField {
+  name: string;
+}
+
+/**
+ * The log level is a logs panel setting, not a field, so it has no name.
+ */
+export type LogFieldItem = { label: string; type: 'level' } | { label: string; name: string; type: 'field' };
+
+export interface LogFieldGroup {
+  fields: LogFieldItem[];
   icon: OTelAttributeCategory['icon'];
   id: string;
   label: string;
 }
 
+const toItem = ({ name }: NamedField): LogFieldItem => ({ label: name, name, type: 'field' });
+
+function getLogGroup(suggestedFields: NamedField[], hasLevel: boolean): LogFieldGroup {
+  const bodyItem: LogFieldItem = {
+    label: t('logs.log-fields.log-line-body', 'Log line body'),
+    name: LOG_LINE_BODY_FIELD_NAME,
+    type: 'field',
+  };
+  const levelItems: LogFieldItem[] = hasLevel
+    ? [{ label: t('logs.log-fields.log-level', 'Log level'), type: 'level' }]
+    : [];
+
+  return {
+    fields: [
+      ...levelItems,
+      bodyItem,
+      ...suggestedFields.filter((field) => field.name !== LOG_LINE_BODY_FIELD_NAME).map(toItem),
+    ],
+    icon: 'file-alt',
+    id: 'log',
+    label: t('logs.log-fields.group-log', 'Log'),
+  };
+}
+
 /**
- * OTel logs are grouped by attribute category, like the log details do. Any other logs get a single group.
+ * Builds the displayed groups, starting with the log group. Suggested fields are listed there only.
+ * OTel logs get the remaining fields grouped by attribute category, like the log details do.
+ * Any other logs get them in a single group.
  */
-export function groupLogFields<T extends { name: string }>(fields: T[]): Array<LogFieldGroup<T>> {
-  if (!fields.length) {
-    return [];
+export function groupLogFields(
+  fields: NamedField[],
+  suggestedFields: NamedField[],
+  hasLevel: boolean
+): LogFieldGroup[] {
+  const suggested = new Set(suggestedFields.map((field) => field.name));
+  const remaining = fields.filter((field) => !suggested.has(field.name));
+  const groups = [getLogGroup(suggestedFields, hasLevel)];
+
+  if (!remaining.length) {
+    return groups;
   }
 
   const isOTel = fields.some((field) => field.name === OTEL_PROBE_FIELD);
   if (!isOTel) {
-    return [{ fields, icon: 'list-ul', id: 'fields', label: t('logs.log-fields.group-fields', 'Fields') }];
+    groups.push({
+      fields: remaining.map(toItem),
+      icon: 'list-ul',
+      id: 'fields',
+      label: t('logs.log-fields.group-fields', 'Fields'),
+    });
+    return groups;
   }
 
-  return groupOTelAttributes(fields, (field) => field.name).map(({ category, items }) => ({
-    fields: items,
-    icon: category.icon,
-    id: category.id,
-    label: t(category.labelKey, category.defaultLabel),
-  }));
+  groupOTelAttributes(remaining, (field) => field.name).forEach(({ category, items }) => {
+    groups.push({
+      fields: items.map(toItem),
+      icon: category.icon,
+      id: category.id,
+      label: t(category.labelKey, category.defaultLabel),
+    });
+  });
+  return groups;
 }

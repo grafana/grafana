@@ -92,8 +92,11 @@ export const FieldSelector = ({
         activeFields={activeFields}
         collapse={collapse}
         fields={fields}
+        logLevelActive={logLevelActive}
         onRemoveField={toggle}
         onResetFields={clear}
+        suggestedFields={suggestedFields}
+        toggleLevel={toggleLevel}
       />
     );
   }
