@@ -8,7 +8,7 @@ import { Alert, LoadingPlaceholder, TextLink, useStyles2 } from '@grafana/ui';
 import { type DocsVersion } from '../../hooks/useDocsVersion';
 
 import { usePluginDocs } from './PluginDocsContext';
-import { PluginDocsNavBox } from './PluginDocsNav';
+import { PluginDocsBreadcrumb, PluginDocsNavBox } from './PluginDocsNav';
 import { getDocsStyles } from './styles';
 import { buildDocsUrl, DOC_PAGE_PARAM, getGrafanaComDocsUrl } from './utils';
 
@@ -118,6 +118,7 @@ function PluginDocsViewer({ pluginId, pluginName, showNav }: ViewerProps) {
   return (
     <div className={styles.layout}>
       {showNav && <PluginDocsNavBox />}
+      {page && <PluginDocsBreadcrumb pages={pages} currentSlug={page.slug} pathname={pathname} />}
       <div className={cx('markdown-html', styles.content)}>
         {page ? (
           <Suspense

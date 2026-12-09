@@ -45,8 +45,25 @@ export function getDocsStyles(theme: GrafanaTheme2) {
         background: theme.colors.action.selected,
       },
     }),
+    breadcrumb: css({
+      display: 'flex',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: theme.spacing(0.5),
+      listStyle: 'none',
+      margin: 0,
+      padding: 0,
+      color: theme.colors.text.secondary,
+      fontSize: theme.typography.bodySmall.fontSize,
+      li: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: theme.spacing(0.5),
+      },
+    }),
     content: css({
       minWidth: 0,
+      maxWidth: '100ch',
       // doubled so the cap outranks the global `.markdown-html img` rule
       '&& img, && video': {
         display: 'block',

@@ -166,7 +166,10 @@ describe('PluginDetailsPage', () => {
       }));
     });
 
-    it('should render the right panel on the documentation page', async () => {
+    it('should show only the docs nav in the right column on the documentation page', async () => {
+      const originalBackendSrv = getBackendSrv();
+      const manifest = { title: 'Docs', version: '1', pages: [{ title: 'Overview', slug: 'index', file: 'index.md' }] };
+      setBackendSrv({ get: jest.fn().mockResolvedValue({ manifest }) } as unknown as BackendSrv);
       setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
       mockUseGetSingle.mockReturnValue({
         ...plugin,
@@ -177,9 +180,9 @@ describe('PluginDetailsPage', () => {
         historyOptions: { initialEntries: ['/?page=documentation'] },
       });
 
-      expect(await screen.findByRole('tab', { name: 'Documentation', selected: true })).toBeInTheDocument();
-      expect(screen.getByTestId('plugin-details-panel')).toBeInTheDocument();
-      expect(screen.queryByTestId('plugin-details-docs-tab-link')).not.toBeInTheDocument();
+      expect(await screen.findByRole('navigation', { name: 'Documentation' })).toBeInTheDocument();
+      expect(screen.queryByTestId('plugin-details-panel')).not.toBeInTheDocument();
+      setBackendSrv(originalBackendSrv);
     });
 
     it('should render the documentation body instead of the not found fallback', async () => {
@@ -238,6 +241,7 @@ describe('PluginDetailsPage', () => {
       });
 
       expect(await screen.findByText('Documentation is available for a newer version of this plugin')).toBeVisible();
+      expect(screen.getByTestId('plugin-details-panel')).toBeInTheDocument();
       expect(screen.getByRole('link', { name: /View the documentation on grafana.com/ })).toHaveAttribute(
         'href',
         'https://grafana.com/grafana/plugins/test-plugin/'
