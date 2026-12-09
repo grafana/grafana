@@ -81,6 +81,8 @@ func TestCompatUpdate(t *testing.T) {
 
 		require.NoError(t, client.Delete(t.Context(), kind.deleted, metav1.DeleteOptions{}))
 		delete(versions, kind.deleted)
+
+		s.checkKeys(t, kind.gvr, kind.before, snapshot.Versions, cursor, false)
 	}
 	cursors := s.check(t, true, phaseData{Versions: versions})
 	s.save(t, phaseData{Versions: versions, Cursors: cursors, KeysBeforeUpdate: &snapshot})
@@ -100,7 +102,7 @@ func TestCompatVerify(t *testing.T) {
 		for _, f := range slices.Backward(kind.expected(true)) {
 			require.NoError(t, s.resources(kind.gvr).Delete(t.Context(), f.name, metav1.DeleteOptions{}), f.name)
 		}
-		s.checkKeys(t, kind.gvr, nil, nil, listCursor{})
+		s.checkKeys(t, kind.gvr, nil, nil, listCursor{}, false)
 	}
 }
 
@@ -331,12 +333,12 @@ func (s *phase) check(t *testing.T, afterUpdate bool, input phaseData) map[strin
 			if snapshot := input.KeysBeforeUpdate; snapshot != nil {
 				cursor := snapshot.Cursors[kind.gvr.Resource]
 				require.NotEmpty(t, cursor.Token, "list-keys cursor from before Update wrote its changes")
-				s.checkKeys(t, kind.gvr, kind.before, snapshot.Versions, cursor)
+				s.checkKeys(t, kind.gvr, kind.before, snapshot.Versions, cursor, true)
 			}
 			if previous.ListKeys.Token != "" {
-				s.checkKeys(t, kind.gvr, want, versions, previous.ListKeys)
+				s.checkKeys(t, kind.gvr, want, versions, previous.ListKeys, true)
 			}
-			next.ListKeys = s.checkKeys(t, kind.gvr, want, versions, listCursor{})
+			next.ListKeys = s.checkKeys(t, kind.gvr, want, versions, listCursor{}, false)
 		})
 		cursors[kind.gvr.Resource] = next
 	}
@@ -400,7 +402,7 @@ func (s *phase) checkSelectorList(t *testing.T, gvr schema.GroupVersionResource,
 	list := func(token string) (*unstructured.UnstructuredList, error) {
 		return client.List(t.Context(), metav1.ListOptions{LabelSelector: fixtureLabel + "=" + labelMatch, Limit: 1, Continue: token})
 	}
-	page, ok := openList(t, cursor.Token, list)
+	page, ok := openList(t, cursor.Token, true, list)
 	if !ok {
 		return listCursor{}
 	}
@@ -466,7 +468,7 @@ type listKeyPage struct {
 	Items           []listKeyItem `json:"items"`
 }
 
-func (s *phase) checkKeys(t *testing.T, gvr schema.GroupVersionResource, fixtures []fixture, versions map[string]string, cursor listCursor) listCursor {
+func (s *phase) checkKeys(t *testing.T, gvr schema.GroupVersionResource, fixtures []fixture, versions map[string]string, cursor listCursor, allowCursorRestart bool) listCursor {
 	t.Helper()
 	path := fmt.Sprintf("/apis/%s/namespaces/%s/%s/list-keys", gvr.GroupVersion().String(), s.namespace, gvr.Resource)
 	remaining := make(map[string]listKeyItem, len(fixtures))
@@ -486,7 +488,7 @@ func (s *phase) checkKeys(t *testing.T, gvr schema.GroupVersionResource, fixture
 		err = readJSON(t, req, &result)
 		return result, err
 	}
-	result, ok := openList(t, cursor.Token, list)
+	result, ok := openList(t, cursor.Token, allowCursorRestart, list)
 	if !ok {
 		return listCursor{}
 	}
@@ -533,10 +535,10 @@ func (s *phase) checkKeys(t *testing.T, gvr schema.GroupVersionResource, fixture
 
 // Allow an explicit rejection of a different build's cursor. The caller
 // checks a fresh list even when the resumed list succeeds.
-func openList[T any](t *testing.T, token string, list func(string) (T, error)) (T, bool) {
+func openList[T any](t *testing.T, token string, allowCursorRestart bool, list func(string) (T, error)) (T, bool) {
 	t.Helper()
 	page, err := list(token)
-	if token != "" && os.Getenv(compat.EnvSameBuild) != "1" && cursorRejected(err) {
+	if allowCursorRestart && token != "" && os.Getenv(compat.EnvSameBuild) != "1" && cursorRejected(err) {
 		t.Logf("restarting list after the receiving build rejected its cursor: %v", err)
 		return page, false
 	}
