@@ -66,10 +66,10 @@ describe('sanitizeTextPanelContent', () => {
     root.innerHTML = sanitizeTextPanelContent(
       '<button data-action="details" aria-controls="details" onclick="run()">More</button><section data-ref="details" hidden onmouseover="run()">Body</section>'
     );
-    expect(root.querySelector('button')).toHaveAttribute('data-action', 'details');
-    expect(root.querySelector('button')).toHaveAttribute('aria-controls', 'details');
-    expect(root.querySelector('section')).toHaveAttribute('data-ref', 'details');
-    expect(root.querySelector('section')).toHaveAttribute('hidden');
+    expect(root.querySelector('button')?.getAttribute('data-action')).toBe('details');
+    expect(root.querySelector('button')?.getAttribute('aria-controls')).toBe('details');
+    expect(root.querySelector('section')?.getAttribute('data-ref')).toBe('details');
+    expect(root.querySelector('section')?.hidden).toBe(true);
     expect(root.querySelector('[onclick], [onmouseover]')).toBeNull();
   });
 

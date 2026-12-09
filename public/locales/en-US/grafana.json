@@ -17933,6 +17933,14 @@
     "name-show-mini-map": "Show mini map"
   },
   "textng": {
+    "after-render": {
+      "failed": "After-render script failed. Interactions are unavailable for this render.",
+      "invalid-controls": "Use one named text target or one labeled button with a matching disclosure target per row."
+    },
+    "before-render": {
+      "fallback-error": "The template could not render without the before-render script. {{reason}}",
+      "skipped": "Before-render script skipped. {{reason}}"
+    },
     "category-data": "Data",
     "category-text": "Text",
     "code-view": {
@@ -17954,9 +17962,14 @@
       "text": "Formatted value without its unit, or the text of the value mapping that matched"
     },
     "editor": {
+      "after-render-file": "After render TS/JS",
       "aria-label-content": "Text content",
       "aria-label-mode": "Text mode: {{mode}}",
+      "before-render-file": "Before render TS/JS",
+      "css-file": "CSS",
+      "edit-file": "Edit file",
       "feedback": "Give feedback",
+      "file-picker-label": "File",
       "footer-line-numbers": "Line numbers",
       "format-bold": "B",
       "format-heading": "H",
@@ -17966,6 +17979,7 @@
       "mode-html": "HTML",
       "mode-markdown": "Markdown",
       "mode-picker-label": "Mode",
+      "template-file": "Template",
       "tooltip-bold": "Bold",
       "tooltip-bullet-list": "Bullet list",
       "tooltip-checklist": "Checklist",

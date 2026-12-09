@@ -3,7 +3,7 @@ import { type CodeMirrorEditorLanguage, type CodeMirrorThemeOverrides } from '@g
 
 import { CodeLanguage, TextMode } from '../panelcfg.gen';
 
-export const EMPTY_CONTENT = ' ';
+const EMPTY_CONTENT = ' ';
 
 export const TRANSPARENT_EDITOR_THEME: CodeMirrorThemeOverrides = {
   '&': { backgroundColor: 'transparent' },

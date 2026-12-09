@@ -28,7 +28,7 @@ export function validName(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z][\w-]{0,63}$/.test(value);
 }
 
-export function validRow(value: unknown): value is number {
+function validRow(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 1000;
 }
 
