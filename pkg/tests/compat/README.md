@@ -15,9 +15,11 @@ CI runs two round trips, each on a fresh database:
 2. Newer, older, newer: a rollback followed by a re-upgrade.
 
 In CI, `.github/workflows/pr-test-compat.yml` (with `run-compat-tests.yml`) runs this commit against the newest release of the previous minor, starting with 13.4.
-Until that release exists, it runs this commit against itself.
+Until the first eligible 13.4 tag exists, CI uses the `release-13.4.0` branch for the initial baseline.
+For later release cycles without an eligible tag, CI runs this commit against itself.
 It runs the Enterprise build (`-tags=enterprise`) for internal pull requests and `main`, and the OSS build for pull requests from forks, which cannot clone grafana-enterprise.
-For Enterprise, this commit pairs with the grafana-enterprise branch of the same name, or main, and the older release pairs with the grafana-enterprise tag of the same name.
+For Enterprise, this commit pairs with the grafana-enterprise branch of the same name, or main, and the older version uses the matching release branch or tag.
+CI only selects a stable Enterprise baseline tag once both repositories have published it.
 Each version runs the tests it ships with, so a change here reaches the older side only through a release that contains it.
 A package only the newer version ships runs against the newer version alone, on its own database, until a release that contains it is the older version.
 The job summary lists the commits that were tested and whether the run was really cross-version.
@@ -51,6 +53,7 @@ The smoke test cannot check field values or behavior across several objects.
 For that, add a package next to `folders/` and give it a CODEOWNERS entry.
 `folders/` builds a small tree, has the other version move folders through both the k8s and the legacy API, and checks nesting in every served version, the `parents`, `children` (with paging), `counts`, `access`, and `status` subresources, folder permissions, list pagination and label selectors, and deleting a non-empty subtree.
 `dashboards/` checks that history, rollback, trash, and restore preserve dashboard content across builds, including classic v1, v2, and v1 dashboards edited through v2.
+`iam/` checks that users, teams, service accounts, and, in Enterprise, custom roles survive an update by the other version, and that a team's folder grant, inherited by a nested folder and dashboard, still gives its members access after the other version changes it.
 Keep deep-test assertions focused on data and operations that must survive a handoff between builds. Use single-version integration and unit tests for detailed API responses, conversion rules, and editor behavior.
 Copy it as a starting point.
 The package needs:
@@ -98,6 +101,7 @@ For Enterprise, overlay grafana-enterprise onto both checkouts with its `build.s
 Smoke resource assertion failures log their owners from CODEOWNERS and add a resource entry to the GitHub Actions job summary.
 For every failed phase, including a crash or timeout, the phase runner adds a package-owner entry with the version role and round trip. A crash can leave only the package entry.
 Update and Verify change and delete the data, so each round trip needs a new `GRAFANA_COMPAT_DIR`.
+Set `GRAFANA_COMPAT_SAME_BUILD=1` when running all phases with the same binary. CI sets this automatically.
 Without `GRAFANA_COMPAT_DIR` every test skips, so these tests never run as part of the unit or integration suites.
 Only SQLite is supported for now.
 
