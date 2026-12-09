@@ -1152,14 +1152,6 @@ var (
 			Owner:       grafanaAlertingSquad,
 			Expression:  "false",
 		},
-		{
-			Name:        "alertingNavigationV2",
-			Description: "Enables the new Alerting navigation structure with improved menu grouping",
-			Stage:       FeatureStageGeneralAvailability,
-			Owner:       grafanaAlertingSquad,
-			Generate:    Generate{LegacyGo: true, LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
-			Expression:  "true",
-		},
 
 		{
 			Name:         "alertingDisableSendAlertsExternal",
@@ -1476,15 +1468,6 @@ var (
 		{
 			Name:         "alerting.dataSourceManagedRouteProxy",
 			Description:  "Hand data source managed alerting URLs over to the grafana-prometheusalerting-app plugin",
-			Stage:        FeatureStageExperimental,
-			Owner:        grafanaAlertingSquad,
-			HideFromDocs: true,
-			Expression:   "false",
-			Generate:     Generate{React: true},
-		},
-		{
-			Name:         "alerting.watchersBanner",
-			Description:  "Show the Assistant Watchers banner on the alert rule list. Watchers are only available in Grafana Cloud.",
 			Stage:        FeatureStageExperimental,
 			Owner:        grafanaAlertingSquad,
 			HideFromDocs: true,
