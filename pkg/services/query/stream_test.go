@@ -128,11 +128,6 @@ func TestQueryDataStream(t *testing.T) {
 			queries: []string{streamQueryA},
 			headers: map[string]string{models.FromAlertHeaderName: "true"},
 		},
-		{
-			name:    "a client that cannot forward chunked responses",
-			client:  func() clientapi.QueryDataClient { return &testClient{} },
-			queries: []string{streamQueryA},
-		},
 	}
 	for _, tt := range notStreamable {
 		t.Run("falls back to the buffered path for "+tt.name, func(t *testing.T) {

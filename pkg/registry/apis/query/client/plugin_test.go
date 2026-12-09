@@ -202,14 +202,6 @@ func newChunkedTestClient(t *testing.T, ds *datasources.DataSource, pluginsClien
 	return ctx, client
 }
 
-// asChunked returns the client as a ChunkedQueryDataClient, as the query service does.
-func asChunked(t *testing.T, client clientapi.QueryDataClient) clientapi.ChunkedQueryDataClient {
-	t.Helper()
-	c, ok := client.(clientapi.ChunkedQueryDataClient)
-	require.True(t, ok, "the single-tenant client must implement ChunkedQueryDataClient")
-	return c
-}
-
 func chunkedTestRequest(t *testing.T) sdkds.QueryDataRequest {
 	t.Helper()
 	req, err := expr.ConvertBackendRequestToDataRequest(&backend.QueryDataRequest{Queries: []backend.DataQuery{{
@@ -258,7 +250,7 @@ func TestPluginClientQueryChunkedData(t *testing.T) {
 		ctx, client := newChunkedTestClient(t, ds, pluginsClient, true, true)
 		sink := &sinkRecorder{}
 
-		require.NoError(t, asChunked(t, client).QueryChunkedData(ctx, chunkedTestRequest(t), sink))
+		require.NoError(t, client.QueryChunkedData(ctx, chunkedTestRequest(t), sink))
 
 		require.True(t, writerIsReceiver)
 		require.NotNil(t, got)
@@ -281,7 +273,7 @@ func TestPluginClientQueryChunkedData(t *testing.T) {
 		require.NoError(t, err)
 		ctx, client := newChunkedTestClient(t, ds, pluginsClient, true, true)
 
-		require.ErrorIs(t, asChunked(t, client).QueryChunkedData(ctx, chunkedTestRequest(t), &sinkRecorder{}), boom)
+		require.ErrorIs(t, client.QueryChunkedData(ctx, chunkedTestRequest(t), &sinkRecorder{}), boom)
 	})
 
 	t.Run("a user that cannot query the data source gets no query", func(t *testing.T) {
@@ -295,18 +287,33 @@ func TestPluginClientQueryChunkedData(t *testing.T) {
 		require.NoError(t, err)
 		ctx, client := newChunkedTestClient(t, ds, pluginsClient, false, true)
 
-		err = asChunked(t, client).QueryChunkedData(ctx, chunkedTestRequest(t), &sinkRecorder{})
+		err = client.QueryChunkedData(ctx, chunkedTestRequest(t), &sinkRecorder{})
 
 		require.ErrorIs(t, err, k8sForbiddenError)
 		require.False(t, called, "the plugin must not be queried")
 	})
 
-	t.Run("is only used when chunked query streaming is enabled", func(t *testing.T) {
-		pluginsClient, err := backend.HandlerFromMiddlewares(handlertest.Handler{})
+	t.Run("runs a regular query and sends its response as records when chunked query streaming is disabled", func(t *testing.T) {
+		chunkedCalled := false
+		pluginsClient, err := backend.HandlerFromMiddlewares(handlertest.Handler{
+			QueryDataFunc: func(context.Context, *backend.QueryDataRequest) (*backend.QueryDataResponse, error) {
+				return &backend.QueryDataResponse{Responses: backend.Responses{
+					"A": {Frames: data.Frames{data.NewFrame("f", data.NewField("v", nil, []float64{1}))}},
+				}}, nil
+			},
+			QueryChunkedDataFunc: func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error {
+				chunkedCalled = true
+				return nil
+			},
+		})
 		require.NoError(t, err)
-		_, client := newChunkedTestClient(t, ds, pluginsClient, true, false)
+		ctx, client := newChunkedTestClient(t, ds, pluginsClient, true, false)
+		sink := &sinkRecorder{}
 
-		_, ok := client.(clientapi.ChunkedQueryDataClient)
-		require.False(t, ok)
+		require.NoError(t, client.QueryChunkedData(ctx, chunkedTestRequest(t), sink))
+
+		require.False(t, chunkedCalled, "the plugin must not be asked to stream")
+		require.Len(t, sink.chunks, 1)
+		require.Equal(t, "A", sink.chunks[0].RefId)
 	})
 }

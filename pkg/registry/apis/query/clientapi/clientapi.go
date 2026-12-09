@@ -8,6 +8,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	data "github.com/grafana/grafana-plugin-sdk-go/experimental/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 )
 
@@ -18,6 +19,12 @@ type Response struct {
 
 type QueryDataClient interface {
 	QueryData(ctx context.Context, req data.QueryDataRequest) (*backend.QueryDataResponse, error)
+
+	// QueryChunkedData runs the query and calls sink.OnChunk once per record, in order, instead of
+	// collecting the frames into one QueryDataResponse. A client that cannot stream a request runs it
+	// as a regular query and hands over the response as records (see [chunked.SendResponse]).
+	// When it returns an error after sink.OnChunk was called, the receiver has already been given part of the result.
+	QueryChunkedData(ctx context.Context, req data.QueryDataRequest, sink chunked.RawChunkReceiver) error
 }
 
 type InstanceConfigurationSettings struct {

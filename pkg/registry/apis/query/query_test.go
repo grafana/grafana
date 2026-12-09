@@ -28,6 +28,7 @@ import (
 	"github.com/grafana/grafana/pkg/expr/metrics"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/registry/apis/query/clientapi"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 )
@@ -299,6 +300,14 @@ func (m mockInstance) GetDataSourceClient(ctx context.Context, ref dataapi.DataS
 		stubbedFrame: m.stubbedFrame,
 	}
 	return mclient, nil
+}
+
+func (m mockClient) QueryChunkedData(ctx context.Context, req dataapi.QueryDataRequest, sink chunked.RawChunkReceiver) error {
+	rsp, err := m.QueryData(ctx, req)
+	if err != nil {
+		return err
+	}
+	return chunked.SendResponse(rsp, sink)
 }
 
 func (m mockClient) QueryData(ctx context.Context, req dataapi.QueryDataRequest) (*backend.QueryDataResponse, error) {
