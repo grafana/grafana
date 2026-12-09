@@ -22,6 +22,67 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
+// TestRunner_MT_OnlyTouchesNamespacesWithChecks verifies that, apart from
+// the cluster-wide discovery list, the MT scheduler only sends requests for
+// namespaces that already have Checks. Having no Checks is how a namespace
+// keeps Advisor off.
+func TestRunner_MT_OnlyTouchesNamespacesWithChecks(t *testing.T) {
+	old := metav1.NewTime(time.Now().Add(-15 * 24 * time.Hour))
+	var mu sync.Mutex
+	touched := map[string]bool{}
+	touch := func(ns string) {
+		mu.Lock()
+		touched[ns] = true
+		mu.Unlock()
+	}
+	mockClient := &MockClient{
+		listFunc: func(ctx context.Context, namespace string, options resource.ListOptions) (resource.ListObject, error) {
+			if namespace == "" {
+				return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{{
+					ObjectMeta: metav1.ObjectMeta{
+						Namespace: "stacks-1", Name: "a", CreationTimestamp: old,
+						Labels: map[string]string{checks.TypeLabel: "test-check"},
+					},
+				}}}, nil
+			}
+			touch(namespace)
+			return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{}}, nil
+		},
+		createFunc: func(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.CreateOptions) (resource.Object, error) {
+			touch(obj.GetNamespace())
+			return obj, nil
+		},
+		deleteFunc: func(ctx context.Context, id resource.Identifier, opts resource.DeleteOptions) error {
+			touch(id.Namespace)
+			return nil
+		},
+		patchFunc: func(ctx context.Context, id resource.Identifier, patch resource.PatchRequest, opts resource.PatchOptions, into resource.Object) error {
+			touch(id.Namespace)
+			return nil
+		},
+	}
+	reg := &mockNamespaceSkipperCheckService{
+		MockCheckService: MockCheckService{checks: []checks.Check{&mockCheck{id: "test-check"}}},
+		skipReasonFunc: func(ctx context.Context, namespace string) (string, error) {
+			touch(namespace)
+			return "", nil
+		},
+	}
+	runner := createTestMTRunner(mockClient, &MockClient{}, reg)
+	runner.checkTypeSyncer = &mockCheckTypeSyncer{
+		syncFunc: func(ctx context.Context, logger logging.Logger, namespace string) error {
+			touch(namespace)
+			return nil
+		},
+	}
+
+	err := runAndTimeout(runner)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, map[string]bool{"stacks-1": true}, touched)
+}
+
 func TestRunner_MT_DiscoveryTwoNamespaces(t *testing.T) {
 	var createdNS []string
 	var mu sync.Mutex
@@ -623,9 +684,9 @@ func TestRunInitialCleanupParallelMT_OnlyListsNamespacesWithWork(t *testing.T) {
 }
 
 // TestRunTickParallelMT_DueByCheckType verifies that a namespace is due when
-// any registered check type has no Check or only Checks older than the
-// evaluation interval, and is skipped when every type is recent or the
-// namespace has no Checks.
+// any registered check type it has Checks for has only Checks older than the
+// evaluation interval. A registered type with no Check doesn't make the
+// namespace due, and a namespace with no Checks at all is never ticked.
 func TestRunTickParallelMT_DueByCheckType(t *testing.T) {
 	recent := time.Now().Add(-1 * time.Minute)
 	stale := time.Now().Add(-2 * time.Hour)
@@ -649,14 +710,18 @@ func TestRunTickParallelMT_DueByCheckType(t *testing.T) {
 		"stacks-2": stateWithChecks(map[string]time.Time{"a": recent, "b": stale}),
 		"stacks-3": stateWithChecks(map[string]time.Time{"a": recent}),
 		"stacks-4": stateWithChecks(map[string]time.Time{"a": recent, "b": recent, "unregistered": stale}),
+		"stacks-5": stateWithChecks(map[string]time.Time{"a": stale}),
+		"stacks-6": stateWithChecks(map[string]time.Time{"unregistered": stale}),
+		"stacks-7": stateWithChecks(map[string]time.Time{"unregistered": recent}),
 	}
-	namespaces := []string{"stacks-1", "stacks-2", "stacks-3", "stacks-4", "stacks-5"}
+	// stacks-8 has no state: it has no Checks, so Advisor is off there.
+	namespaces := []string{"stacks-1", "stacks-2", "stacks-3", "stacks-4", "stacks-5", "stacks-6", "stacks-7", "stacks-8"}
 
 	runner.runTickParallelMT(t.Context(), &logging.NoOpLogger{}, namespaces, states)
 
 	mu.Lock()
 	defer mu.Unlock()
-	assert.Equal(t, map[string]bool{"stacks-2": true, "stacks-3": true}, created)
+	assert.Equal(t, map[string]bool{"stacks-2": true, "stacks-5": true, "stacks-6": true}, created)
 }
 
 // TestRunTickParallelMT_RateLimitsDueNamespaces verifies that due namespaces

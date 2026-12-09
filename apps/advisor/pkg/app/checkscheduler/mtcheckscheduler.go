@@ -73,22 +73,26 @@ func (s *namespaceState) overHistory(maxHistory int) bool {
 }
 
 // lastRun returns the oldest of the newest Check creation times of the given
-// check types, so the namespace is due as soon as one of them is stale. A
-// type with no Check returns the zero time. hasChecks is false when the
-// namespace has no Checks at all.
+// check types that have Checks in the namespace, so the namespace is due as
+// soon as one of them is stale. Types with no Check are ignored; if none of
+// the given types has a Check, it returns the newest creation time of any
+// Check. hasChecks is false when the namespace has no Checks at all: those
+// namespaces don't use Advisor and the scheduler never creates Checks in them.
 func (s *namespaceState) lastRun(typeIDs []string) (last time.Time, hasChecks bool) {
 	if s == nil || s.lastCreated.IsZero() {
 		return time.Time{}, false
 	}
-	last = s.lastCreated
 	for _, id := range typeIDs {
 		created, ok := s.lastCreatedByType[id]
 		if !ok {
-			return time.Time{}, true
+			continue
 		}
-		if created.Before(last) {
+		if last.IsZero() || created.Before(last) {
 			last = created
 		}
+	}
+	if last.IsZero() {
+		last = s.lastCreated
 	}
 	return last, true
 }
@@ -270,8 +274,9 @@ func (r *Runner) runInitialCleanupParallelMT(ctx context.Context, logger logging
 }
 
 // runTickParallelMT processes a scheduler tick across all discovered
-// namespaces. Namespaces without Checks or whose Checks of every registered
-// type are newer than the evaluation interval are skipped without API calls.
+// namespaces. Namespaces without Checks, and namespaces whose newest Check of
+// every registered type they have is newer than the evaluation interval, are
+// skipped without API calls.
 // The rest are rate limited and processed in parallel. Per-namespace errors
 // are swallowed (and logged) so one bad namespace can't stop the whole tick.
 func (r *Runner) runTickParallelMT(ctx context.Context, logger logging.Logger, namespaces []string, states map[string]*namespaceState) {
