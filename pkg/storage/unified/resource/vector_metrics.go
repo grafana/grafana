@@ -50,12 +50,12 @@ func ProvideVectorMetrics(reg prometheus.Registerer) *VectorMetrics {
 		}, []string{"group", "resource", "status_code"}),
 		HybridSearchDuration: promauto.With(reg).NewHistogramVec(prometheus.HistogramOpts{
 			Name:                            "grafana_vector_storage_hybrid_search_duration_seconds",
-			Help:                            "Time (in seconds) spent serving the HybridSearch RPC, labeled by group, resource, and gRPC status code.",
+			Help:                            "Time (in seconds) spent serving the HybridSearch RPC, labeled by group, resource, gRPC status code, and explicit caller source.",
 			Buckets:                         instrument.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
-		}, []string{"group", "resource", "status_code"}),
+		}, []string{"group", "resource", "status_code", "source"}),
 		HybridSearchPhaseDuration: promauto.With(reg).NewHistogramVec(prometheus.HistogramOpts{
 			Name:                            "grafana_vector_storage_hybrid_search_phase_duration_seconds",
 			Help:                            "Time (in seconds) spent in one HybridSearch database, embedding-provider, or reranking-provider call, labeled by phase and call status. Calls may overlap and are not additive parts of RPC duration.",
@@ -138,8 +138,8 @@ func ProvideVectorMetrics(reg prometheus.Registerer) *VectorMetrics {
 		}, []string{"group", "resource", "status"}),
 		EmbeddingsStored: promauto.With(reg).NewGaugeVec(prometheus.GaugeOpts{
 			Name: "grafana_vector_storage_embeddings_stored",
-			Help: "Number of embedding rows in the vector store, labeled by partition key and model. Sampled on a slow timer by whichever replica holds the reconciler lock; other replicas export nothing.",
-		}, []string{"resource", "model"}),
+			Help: "Number of stored embedding rows by partition key (resource), model, api_group, and api_resource. The API labels are empty for partitions without a catalog entry. Sampled by the replica holding the reconciler lock.",
+		}, []string{"resource", "model", "api_group", "api_resource"}),
 		QueryCacheHitsTotal: promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
 			Name: "grafana_vector_storage_query_cache_hits_total",
 			Help: "Total number of VectorSearch query-embedding cache hits, labeled by model.",

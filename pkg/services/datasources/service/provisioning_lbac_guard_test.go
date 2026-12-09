@@ -54,7 +54,7 @@ datasources:
 `
 	writeConfig := func(value string) {
 		t.Helper()
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "datasources.yaml"), []byte(fmt.Sprintf(config, value)), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "datasources.yaml"), []byte(fmt.Sprintf(config, value)), 0o600))
 	}
 	provision := func() error {
 		return provisioningdatasources.Provision(ctx, dir, svc, &fileLBACGuardCorrelations{}, orgtest.NewOrgServiceFake())

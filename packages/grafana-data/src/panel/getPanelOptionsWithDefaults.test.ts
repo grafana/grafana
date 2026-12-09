@@ -249,6 +249,61 @@ describe('getPanelOptionsWithDefaults', () => {
     });
   });
 
+  describe('when changing panel type with a categorical palette colored by value', () => {
+    const defaults = { color: { mode: FieldColorModeId.PaletteCategoricalNext, assignment: 'value' as const } };
+
+    it.each([
+      { name: 'does not support by value colors', settings: { byValueSupport: false } },
+      { name: 'colors by series', settings: { byValueSupport: true, bySeriesSupport: true } },
+    ])('keeps the palette but drops the value assignment when the panel $name', ({ settings }) => {
+      const result = runScenario({
+        defaults,
+        standardOptions: { [FieldConfigProperty.Color]: { settings } },
+        isAfterPluginChange: true,
+      });
+
+      expect(result.fieldConfig.defaults.color).toEqual({ mode: FieldColorModeId.PaletteCategoricalNext });
+    });
+
+    it.each([
+      { name: 'does not support by value colors', settings: { byValueSupport: false } },
+      { name: 'colors by series', settings: { byValueSupport: true, bySeriesSupport: true } },
+    ])('drops the value assignment from color overrides when the panel $name', ({ settings }) => {
+      const result = runScenario({
+        defaults: { color: { mode: FieldColorModeId.PaletteClassic } },
+        overrides: [
+          {
+            matcher: { id: 'byName', options: 'a' },
+            properties: [
+              {
+                id: FieldConfigProperty.Color,
+                value: { mode: FieldColorModeId.PaletteCategoricalNext, assignment: 'value' },
+              },
+            ],
+          },
+        ],
+        standardOptions: { [FieldConfigProperty.Color]: { settings } },
+        isAfterPluginChange: true,
+      });
+
+      expect(result.fieldConfig.overrides[0].properties[0].value).toEqual({
+        mode: FieldColorModeId.PaletteCategoricalNext,
+      });
+    });
+
+    it('keeps the value assignment when the panel prefers thresholds', () => {
+      const result = runScenario({
+        defaults,
+        standardOptions: {
+          [FieldConfigProperty.Color]: { settings: { byValueSupport: true, preferThresholdsMode: true } },
+        },
+        isAfterPluginChange: true,
+      });
+
+      expect(result.fieldConfig.defaults.color).toEqual(defaults.color);
+    });
+  });
+
   describe('when changing panel type to one that does not use standard field config', () => {
     it('should clean defaults', () => {
       const plugin = getPanelPlugin({ id: 'graph' });

@@ -7,7 +7,9 @@ import { type SelectableValue } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { Alert, Badge, Box, Button, Field, Select, Stack, Text } from '@grafana/ui';
+import { EmailIntegrationBannerComponent } from 'app/features/alerting/unified/enterprise-components/EmailIntegrationBanner/addEmailIntegrationBanner';
 import { type NotificationChannelOption } from 'app/features/alerting/unified/types/alerting';
+import { GRAFANA_RULES_SOURCE_NAME } from 'app/features/alerting/unified/utils/constants';
 
 import {
   type ChannelValues,
@@ -44,6 +46,7 @@ interface Props<R extends ChannelValues> {
   isTestable?: boolean;
   /** Contact point level permission. Only enforced for integrations that already exist, see below. */
   canModifyProtectedFields: boolean;
+  alertManagerSourceName: string;
 
   customValidators?: React.ComponentProps<typeof ChannelOptions>['customValidators'];
 }
@@ -62,6 +65,7 @@ export function ChannelSubForm<R extends ChannelValues>({
   isEditable = true,
   isTestable,
   canModifyProtectedFields,
+  alertManagerSourceName,
   customValidators = {},
 }: Props<R>): JSX.Element {
   // The backend only checks protected fields of integrations it already knows (matched by uid),
@@ -337,6 +341,9 @@ export function ChannelSubForm<R extends ChannelValues>({
         </Stack>
         {notifier && (
           <Box width="100%" maxWidth={67}>
+            {selectedType === 'email' && alertManagerSourceName === GRAFANA_RULES_SOURCE_NAME && (
+              <EmailIntegrationBannerComponent />
+            )}
             {showTelegramWarning && (
               <Alert
                 title={t(

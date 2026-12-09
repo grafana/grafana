@@ -945,12 +945,16 @@ func TestIntegration_DeleteAlertRulesByUID(t *testing.T) {
 		require.NoError(t, err)
 
 		updates := make([]models.UpdateRule, 0, len(rules))
+		latestTitles := make(map[string]string, len(rules))
+		latestVersions := make(map[string]int64, len(rules))
 		for _, rule := range rules {
 			rule2 := models.CopyRule(rule, gen.WithTitle(util.GenerateShortUID()))
 			updates = append(updates, models.UpdateRule{
 				Existing: rule,
 				New:      *rule2,
 			})
+			latestTitles[rule.GUID] = rule2.Title
+			latestVersions[rule.GUID] = rule.Version + 1
 		}
 		err = store.UpdateAlertRules(t.Context(), &models.AlertingUserUID, updates)
 		require.NoError(t, err)
@@ -976,6 +980,9 @@ func TestIntegration_DeleteAlertRulesByUID(t *testing.T) {
 			for _, version := range versions {
 				assert.Equal(t, "", version.RuleUID)
 				assert.Equal(t, "test", *version.CreatedBy)
+				// The copy kept for recovery must be the latest version, not the first one.
+				assert.Equal(t, latestTitles[version.RuleGUID], version.Title)
+				assert.Equal(t, latestVersions[version.RuleGUID], version.Version)
 				// Remove the GUID from guids
 				for i, guid := range guids {
 					if guid == version.RuleGUID {
@@ -1436,14 +1443,21 @@ func TestIntegration_DeleteInFolder_LegacyDatabaseProvider(t *testing.T) {
 
 	rule := createRule(t, store, nil)
 
+	store.FolderRuleListTimeout = time.Minute
+	deleteCtx, cancel := context.WithTimeout(t.Context(), time.Hour)
+	defer cancel()
 	requester := &user.SignedInUser{UserID: 42}
-	err := store.DeleteInFolders(t.Context(), rule.OrgID, []string{rule.NamespaceUID}, requester)
+	err := store.DeleteInFolders(deleteCtx, rule.OrgID, []string{rule.NamespaceUID}, requester)
 	require.NoError(t, err)
 
 	assert.Contains(t, requestedTables, "alert_rule")
 	assert.True(t, spy.withDbSessionCalled, "reads should run on dbHelper.DB, not st.SQLStore directly")
 
 	require.NotNil(t, gotCtx, "provider should have been called")
+	writeDeadline, ok := gotCtx.Deadline()
+	require.True(t, ok)
+	deleteDeadline, _ := deleteCtx.Deadline()
+	require.Equal(t, deleteDeadline, writeDeadline, "the write must retain the delete deadline after the bounded re-list")
 	got, err := identity.GetRequester(gotCtx)
 	require.NoError(t, err, "requester should be attached to ctx, not just passed as an argument")
 	assert.Same(t, requester, got)

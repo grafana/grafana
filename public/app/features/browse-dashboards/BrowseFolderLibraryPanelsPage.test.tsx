@@ -4,7 +4,7 @@ import { render, screen } from 'test/test-utils';
 
 import { config, setBackendSrv } from '@grafana/runtime';
 import server, { setupMockServer } from '@grafana/test-utils/server';
-import { getFolderFixtures } from '@grafana/test-utils/unstable';
+import { folderHandlers, getFolderFixtures } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 
@@ -95,6 +95,44 @@ describe('browse-dashboards BrowseFolderLibraryPanelsPage', () => {
 
     expect(await screen.findByRole('tab', { name: /^Alert rules/ })).toBeInTheDocument();
     expect(await screen.findByRole('tab', { name: /^Alert rules/ })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('shows the managed badge of a plugin-managed folder on this tab too', async () => {
+    const folder = folderHandlers.buildFolderResource({
+      uid: mockFolderUid,
+      title: mockFolderName,
+      managedBy: 'plugin',
+      managerId: 'my-app',
+    });
+    server.use(
+      http.get(`/apis/folder.grafana.app/:version/namespaces/:namespace/folders/${mockFolderUid}`, () =>
+        HttpResponse.json(folder)
+      )
+    );
+
+    const { user } = render(<BrowseFolderLibraryPanelsPage />);
+    await user.hover(await screen.findByTestId(/^icon-exchange-alt/));
+
+    expect(await screen.findByText(/Managed by: Plugin my-app/)).toBeInTheDocument();
+  });
+
+  it('does not let a plugin-managed folder be renamed on this tab unless the plugin allows edits', async () => {
+    const folder = folderHandlers.buildFolderResource({
+      uid: mockFolderUid,
+      title: mockFolderName,
+      managedBy: 'plugin',
+      managerId: 'my-app',
+    });
+    server.use(
+      http.get(`/apis/folder.grafana.app/:version/namespaces/:namespace/folders/${mockFolderUid}`, () =>
+        HttpResponse.json(folder)
+      )
+    );
+
+    render(<BrowseFolderLibraryPanelsPage />);
+
+    expect(await screen.findByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit title' })).not.toBeInTheDocument();
   });
 
   it('displays the library panels returned by the API', async () => {

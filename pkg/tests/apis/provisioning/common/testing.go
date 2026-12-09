@@ -1895,7 +1895,7 @@ func RunGrafana(t *testing.T, options ...GrafanaOption) *ProvisioningTestHelper 
 // function (typically in TestMain after m.Run). The provisioning path uses
 // os.MkdirTemp so it survives beyond the initializing test's lifetime.
 func runGrafanaShared(t *testing.T, options ...GrafanaOption) (*ProvisioningTestHelper, func()) {
-	provisioningPath, err := os.MkdirTemp("", "grafana-provisioning-*")
+	provisioningPath, err := os.MkdirTemp("", "grafana-provisioning-*") //nolint:usetesting // must outlive the initializing test
 	require.NoError(t, err, "failed to create shared provisioning temp dir")
 
 	opts := defaultGrafanaOpts(provisioningPath)
@@ -4074,8 +4074,7 @@ func (h *GitTestHelper) cloneExportRepo(t *testing.T, repoName string) (string, 
 		t.Fatalf("repo %q not registered as export repo – call CreateExportGitRepo first", repoName)
 	}
 
-	tmpDir, err := os.MkdirTemp("", "grafana-test-clone-*")
-	require.NoError(t, err, "failed to create temp dir for git clone")
+	tmpDir := t.TempDir()
 
 	cloneDir := filepath.Join(tmpDir, "repo")
 	cmd := exec.CommandContext(t.Context(), "git", "clone", info.remote.AuthURL, cloneDir) //nolint:gosec
