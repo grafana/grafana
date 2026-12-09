@@ -3,7 +3,7 @@ import { type ComponentType, type ReactNode } from 'react';
 import { locationService } from '@grafana/runtime';
 
 /** What is being commented on. Mirrors `spec.target` of the comments API. */
-export interface CommentsTarget {
+interface CommentsTarget {
   /** The kind of resource, e.g. `Notebook`. The comments app only accepts kinds it has registered. */
   kind: string;
   /** The resource's name (its uid). Empty while there is nothing to comment on yet, e.g. an unsaved notebook. */
