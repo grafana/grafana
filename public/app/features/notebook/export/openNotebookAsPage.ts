@@ -12,7 +12,7 @@ const NOTEBOOK_PAGE_ORIGIN = 'grafana/notebook-create-page';
  * What the Assistant opens with. The Markdown lets it plan from the notebook straight away; the path
  * lets the Skill read the full spec, which the Markdown flattens, through its notebook tools.
  */
-export function notebookPageContext(uid: string, spec: NotebookSpec): ChatContextItem[] {
+function notebookPageContext(uid: string, spec: NotebookSpec): ChatContextItem[] {
   const url = notebookShareUrl(uid);
 
   return [
