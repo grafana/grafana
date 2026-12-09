@@ -284,6 +284,13 @@ describe('FlameGraphContainer top table', () => {
     expect(styles.overflowY).toBe('auto');
   });
 
+  it('ignores the deprecated useTableNG prop', () => {
+    render(<FlameGraphContainer data={makeFlameGraphData()} getTheme={getTheme} useTableNG={false} />);
+
+    expect(screen.getByRole('grid')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
   // TableNG's feature-toggle values have to travel from here down to the top table, and the refreshed
   // header lifts the sort arrow out of the label button - so the arrow's placement is the observable
   // proof that the whole chain is wired, not just the top table's own prop.

@@ -102,6 +102,13 @@ export type Props = {
   fillHeight?: boolean;
 
   /**
+   * No longer has any effect. The top table always renders with TableNG. Kept so that existing consumers passing
+   * this prop don't get a compile error.
+   * @deprecated
+   */
+  useTableNG?: boolean;
+
+  /**
    * Forwarded to the top table's TableNG. This package can't read feature toggles itself, so the
    * `table.refresh` state has to come in from the host, otherwise
    * the top table renders without them while every other TableNG in Grafana has them.
