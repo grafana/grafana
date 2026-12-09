@@ -47,6 +47,19 @@ func (e ErrResponse4xx) Error() string {
 	return fmt.Sprintf("%d", e.statusCode)
 }
 
+type ErrResponse5xx struct {
+	statusCode int
+	status     string
+}
+
+func (e ErrResponse5xx) StatusCode() int {
+	return e.statusCode
+}
+
+func (e ErrResponse5xx) Error() string {
+	return fmt.Sprintf("API returned invalid status: %s", e.status)
+}
+
 var (
 	ErrVersionUnsupportedMsg  = "{{.Public.PluginID}} v{{.Public.Version}} is not supported on your system {{.Public.SysInfo}}"
 	ErrVersionUnsupportedBase = errutil.Conflict("plugin.unsupportedVersion").

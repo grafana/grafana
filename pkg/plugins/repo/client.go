@@ -307,6 +307,13 @@ func (c *Client) handleResp(res *http.Response, compatOpts CompatOpts) (io.ReadC
 		return nil, newErrResponse4xx(res.StatusCode).withMessage(message).withCompatibilityInfo(compatOpts)
 	}
 
+	if res.StatusCode/100 == 5 {
+		if err := res.Body.Close(); err != nil {
+			c.log.Warn("Failed to close response body", "error", err)
+		}
+		return nil, ErrResponse5xx{statusCode: res.StatusCode, status: res.Status}
+	}
+
 	if res.StatusCode/100 != 2 {
 		return nil, fmt.Errorf("API returned invalid status: %s", res.Status)
 	}

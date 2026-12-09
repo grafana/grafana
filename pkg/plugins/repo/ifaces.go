@@ -18,6 +18,7 @@ type Service interface {
 	PluginVersion(ctx context.Context, pluginID, version string, compatOpts CompatOpts) (VersionData, error)
 	// GetPluginsInfo will return a list of plugins from grafana.com/api/plugins.
 	GetPluginsInfo(ctx context.Context, options GetPluginsInfoOptions, compatOpts CompatOpts) ([]PluginInfo, error)
+	GetLatestVersions(ctx context.Context, pluginIDs []string, compatOpts CompatOpts) (map[string]string, error)
 }
 
 type CompatOpts struct {

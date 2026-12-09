@@ -3,6 +3,8 @@ package plugininstaller
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/plugins"
+	pluginslog "github.com/grafana/grafana/pkg/plugins/log"
 	"github.com/grafana/grafana/pkg/plugins/manager/pluginfakes"
 	"github.com/grafana/grafana/pkg/plugins/manager/registry"
 	"github.com/grafana/grafana/pkg/plugins/repo"
@@ -71,7 +74,7 @@ func TestService_Run(t *testing.T) {
 		pluginsToInstallSync []setting.InstallPlugin
 		existingPlugins      []*plugins.Plugin
 		pluginsToFail        []string
-		latestPlugin         *repo.PluginArchiveInfo
+		latestVersion        string
 	}{
 		{
 			name:             "Installs a plugin",
@@ -124,21 +127,21 @@ func TestService_Run(t *testing.T) {
 			shouldInstall:    true,
 			pluginsToInstall: []setting.InstallPlugin{{ID: "myplugin", Version: ""}},
 			existingPlugins:  []*plugins.Plugin{{JSONData: plugins.JSONData{ID: "myplugin", Info: plugins.Info{Version: "1.0.0"}}}},
-			latestPlugin:     &repo.PluginArchiveInfo{Version: "1.0.1"},
+			latestVersion:    "1.0.1",
 		},
 		{
 			name:             "Should not update a plugin if the latest version is installed",
 			shouldInstall:    false,
 			pluginsToInstall: []setting.InstallPlugin{{ID: "myplugin", Version: ""}},
 			existingPlugins:  []*plugins.Plugin{{JSONData: plugins.JSONData{ID: "myplugin", Info: plugins.Info{Version: "1.0.0"}}}},
-			latestPlugin:     &repo.PluginArchiveInfo{Version: "1.0.0"},
+			latestVersion:    "1.0.0",
 		},
 		{
 			name:             "Should not update a plugin if the latest version is a major version",
 			shouldInstall:    false,
 			pluginsToInstall: []setting.InstallPlugin{{ID: "myplugin", Version: ""}},
 			existingPlugins:  []*plugins.Plugin{{JSONData: plugins.JSONData{ID: "myplugin", Info: plugins.Info{Version: "1.0.0"}}}},
-			latestPlugin:     &repo.PluginArchiveInfo{Version: "2.0.0"},
+			latestVersion:    "2.0.0",
 		},
 		{
 			name:             "Should install a plugin with a URL",
@@ -150,14 +153,14 @@ func TestService_Run(t *testing.T) {
 			shouldInstall:    false,
 			pluginsToInstall: []setting.InstallPlugin{{ID: "myplugin", Version: ""}},
 			existingPlugins:  []*plugins.Plugin{{JSONData: plugins.JSONData{ID: "myplugin", Info: plugins.Info{Version: "1.0.1"}}}},
-			latestPlugin:     &repo.PluginArchiveInfo{Version: "1.0.0"},
+			latestVersion:    "1.0.0",
 		},
 		{
 			name:             "Should not update a plugin if the current version is equal to the latest version, ignoring the prerelease",
 			shouldInstall:    false,
 			pluginsToInstall: []setting.InstallPlugin{{ID: "myplugin", Version: ""}},
 			existingPlugins:  []*plugins.Plugin{{JSONData: plugins.JSONData{ID: "myplugin", Info: plugins.Info{Version: "1.0.0"}}}},
-			latestPlugin:     &repo.PluginArchiveInfo{Version: "1.0.0-rc.1"},
+			latestVersion:    "1.0.0-rc.1",
 		},
 		{
 			name:                 "should install all plugins - sync and async",
@@ -201,7 +204,7 @@ func TestService_Run(t *testing.T) {
 						}
 						allPluginsToInstall := append(tt.pluginsToInstallSync, tt.pluginsToInstall...)
 						for _, plugin := range allPluginsToInstall {
-							if plugin.ID == pluginID && plugin.Version == version {
+							if plugin.ID == pluginID && (plugin.Version == version || version == tt.latestVersion) {
 								if opts.URL() != "" {
 									installedFromURL++
 								} else {
@@ -214,8 +217,12 @@ func TestService_Run(t *testing.T) {
 				},
 				prometheus.NewRegistry(),
 				&pluginfakes.FakePluginRepo{
-					GetPluginArchiveInfoFunc: func(_ context.Context, pluginID, version string, _ repo.CompatOpts) (*repo.PluginArchiveInfo, error) {
-						return tt.latestPlugin, nil
+					GetLatestVersionsFunc: func(_ context.Context, pluginIDs []string, _ repo.CompatOpts) (map[string]string, error) {
+						versions := map[string]string{}
+						for _, pluginID := range pluginIDs {
+							versions[pluginID] = tt.latestVersion
+						}
+						return versions, nil
 					},
 				},
 				pluginchecker.ProvideService(
@@ -266,6 +273,217 @@ func TestService_Run(t *testing.T) {
 				require.Equal(t, expectedInstalled, installed)
 				require.Equal(t, expectedInstalledFromURL, installedFromURL)
 			}
+		})
+	}
+}
+
+type statusErr int
+
+func (e statusErr) Error() string   { return http.StatusText(int(e)) }
+func (e statusErr) StatusCode() int { return int(e) }
+
+var (
+	_ statusError = repo.ErrResponse4xx{}
+	_ statusError = repo.ErrResponse5xx{}
+)
+
+func TestService_VersionCheck(t *testing.T) {
+	preinstall := []setting.InstallPlugin{
+		{ID: "outdated"},
+		{ID: "current"},
+		{ID: "next-major"},
+		{ID: "unlisted"},
+		{ID: "pinned", Version: "1.1.0"},
+		{ID: "from-url", URL: "https://example.com/from-url.zip"},
+		{ID: "missing"},
+		{ID: "missing-unlisted"},
+	}
+	installed := map[string]string{"outdated": "1.0.0", "current": "2.0.0", "next-major": "1.0.0", "unlisted": "1.0.0", "pinned": "1.0.0", "from-url": "1.0.0"}
+	latestVersions := map[string]string{"outdated": "1.2.0", "current": "2.0.0", "next-major": "2.0.0", "missing": "3.1.0"}
+	allUnpinned := []string{"current", "missing", "missing-unlisted", "next-major", "outdated", "unlisted"}
+
+	tests := []struct {
+		name        string
+		preinstall  []setting.InstallPlugin
+		autoUpdate  bool
+		failOnErr   bool
+		checkErr    error
+		addErrs     map[string]error
+		wantChecked [][]string
+		wantAdded   []string
+	}{
+		{
+			name:        "checks all unpinned plugins in one request and installs the versions found",
+			autoUpdate:  true,
+			wantChecked: [][]string{allUnpinned},
+			wantAdded:   []string{"outdated@1.2.0", "pinned@1.1.0", "from-url@", "missing@3.1.0", "missing-unlisted@"},
+		},
+		{
+			name:        "only checks missing plugins when auto update is disabled",
+			wantChecked: [][]string{{"missing", "missing-unlisted"}},
+			wantAdded:   []string{"pinned@1.1.0", "missing@3.1.0", "missing-unlisted@"},
+		},
+		{
+			name:        "does not check versions when no plugin needs one",
+			preinstall:  []setting.InstallPlugin{{ID: "current"}, {ID: "pinned", Version: "1.1.0"}, {ID: "from-url", URL: "https://example.com/from-url.zip"}},
+			wantChecked: nil,
+			wantAdded:   []string{"pinned@1.1.0"},
+		},
+		{
+			name:        "installs missing plugins without a version when the check fails",
+			autoUpdate:  true,
+			checkErr:    errors.New("connection refused"),
+			wantChecked: [][]string{allUnpinned},
+			wantAdded:   []string{"pinned@1.1.0", "from-url@", "missing@", "missing-unlisted@"},
+		},
+		{
+			name:        "backs off when grafana.com rate limits the check",
+			autoUpdate:  true,
+			checkErr:    statusErr(http.StatusTooManyRequests),
+			wantChecked: [][]string{allUnpinned},
+			wantAdded:   []string{"from-url@"},
+		},
+		{
+			name:        "backs off when grafana.com fails the check",
+			autoUpdate:  true,
+			checkErr:    statusErr(http.StatusServiceUnavailable),
+			wantChecked: [][]string{allUnpinned},
+			wantAdded:   []string{"from-url@"},
+		},
+		{
+			name:        "backs off after grafana.com fails an install",
+			autoUpdate:  true,
+			addErrs:     map[string]error{"outdated@1.2.0": statusErr(http.StatusBadGateway)},
+			wantChecked: [][]string{allUnpinned},
+			wantAdded:   []string{"outdated@1.2.0", "from-url@"},
+		},
+		{
+			name:        "does not back off when a plugin URL fails",
+			autoUpdate:  true,
+			addErrs:     map[string]error{"from-url@": statusErr(http.StatusBadGateway)},
+			wantChecked: [][]string{allUnpinned},
+			wantAdded:   []string{"outdated@1.2.0", "pinned@1.1.0", "from-url@", "missing@3.1.0", "missing-unlisted@"},
+		},
+		{
+			name:        "keeps installing required plugins in sync mode",
+			autoUpdate:  true,
+			failOnErr:   true,
+			checkErr:    statusErr(http.StatusTooManyRequests),
+			wantChecked: [][]string{allUnpinned},
+			wantAdded:   []string{"pinned@1.1.0", "from-url@", "missing@", "missing-unlisted@"},
+		},
+		{
+			name:       "installs a missing plugin without a version when the version found has no build for this system",
+			autoUpdate: true,
+			addErrs: map[string]error{
+				"outdated@1.2.0": repo.ErrVersionUnsupported("outdated", "1.2.0", "linux-arm"),
+				"missing@3.1.0":  repo.ErrVersionUnsupported("missing", "3.1.0", "linux-arm"),
+			},
+			wantChecked: [][]string{allUnpinned},
+			wantAdded:   []string{"outdated@1.2.0", "pinned@1.1.0", "from-url@", "missing@3.1.0", "missing@", "missing-unlisted@"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			preg := registry.NewInMemory()
+			for id, version := range installed {
+				require.NoError(t, preg.Add(t.Context(), &plugins.Plugin{JSONData: plugins.JSONData{ID: id, Info: plugins.Info{Version: version}}}))
+			}
+			store, err := pluginstore.NewPluginStoreForTest(preg, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
+			require.NoError(t, err)
+
+			var checked [][]string
+			var added []string
+			s, err := ProvideService(
+				&setting.Cfg{BuildVersion: "13.0.0", PreinstallAutoUpdate: tt.autoUpdate},
+				store,
+				&pluginfakes.FakePluginInstaller{
+					AddFunc: func(_ context.Context, pluginID, version string, _ plugins.AddOpts) error {
+						added = append(added, pluginID+"@"+version)
+						return tt.addErrs[pluginID+"@"+version]
+					},
+				},
+				prometheus.NewRegistry(),
+				&pluginfakes.FakePluginRepo{
+					GetLatestVersionsFunc: func(_ context.Context, pluginIDs []string, opts repo.CompatOpts) (map[string]string, error) {
+						grafanaVersion, _ := opts.GrafanaVersion()
+						require.Equal(t, "13.0.0", grafanaVersion)
+						checked = append(checked, slices.Sorted(slices.Values(pluginIDs)))
+						return latestVersions, tt.checkErr
+					},
+					GetPluginArchiveInfoFunc: func(_ context.Context, pluginID, _ string, _ repo.CompatOpts) (*repo.PluginArchiveInfo, error) {
+						t.Errorf("unexpected per plugin lookup for %s", pluginID)
+						return nil, errors.New("unexpected lookup")
+					},
+					PluginVersionFunc: func(_ context.Context, pluginID, _ string, _ repo.CompatOpts) (repo.VersionData, error) {
+						t.Errorf("unexpected per plugin lookup for %s", pluginID)
+						return repo.VersionData{}, errors.New("unexpected lookup")
+					},
+				},
+				pluginchecker.ProvideService(provisionedplugins.NewNoop(), &pluginchecker.FakePluginPreinstall{}),
+			)
+			require.NoError(t, err)
+
+			toInstall := preinstall
+			if tt.preinstall != nil {
+				toInstall = tt.preinstall
+			}
+			require.NoError(t, s.installPlugins(t.Context(), toInstall, tt.failOnErr))
+			require.Equal(t, tt.wantChecked, checked)
+			require.Equal(t, tt.wantAdded, added)
+		})
+	}
+}
+
+func TestService_VersionCheckWithGrafanaCom(t *testing.T) {
+	tests := []struct {
+		status    int
+		wantAdded []string
+	}{
+		{status: http.StatusOK, wantAdded: []string{"installed@1.1.0", "missing@2.0.0"}},
+		{status: http.StatusTooManyRequests},
+		{status: http.StatusServiceUnavailable},
+	}
+
+	for _, tt := range tests {
+		t.Run(http.StatusText(tt.status), func(t *testing.T) {
+			var reqs []*http.Request
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				reqs = append(reqs, r.Clone(r.Context()))
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(`[{"slug": "installed", "version": "1.1.0"}, {"slug": "missing", "version": "2.0.0"}]`))
+			}))
+			t.Cleanup(srv.Close)
+
+			preg := registry.NewInMemory()
+			require.NoError(t, preg.Add(t.Context(), &plugins.Plugin{JSONData: plugins.JSONData{ID: "installed", Info: plugins.Info{Version: "1.0.0"}}}))
+			store, err := pluginstore.NewPluginStoreForTest(preg, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
+			require.NoError(t, err)
+
+			var added []string
+			s, err := ProvideService(
+				&setting.Cfg{BuildVersion: "13.0.0", PreinstallAutoUpdate: true},
+				store,
+				&pluginfakes.FakePluginInstaller{
+					AddFunc: func(_ context.Context, pluginID, version string, _ plugins.AddOpts) error {
+						added = append(added, pluginID+"@"+version)
+						return nil
+					},
+				},
+				prometheus.NewRegistry(),
+				repo.NewManager(repo.ManagerCfg{BaseURL: srv.URL, Logger: pluginslog.NewTestPrettyLogger()}),
+				pluginchecker.ProvideService(provisionedplugins.NewNoop(), &pluginchecker.FakePluginPreinstall{}),
+			)
+			require.NoError(t, err)
+
+			require.NoError(t, s.installPlugins(t.Context(), []setting.InstallPlugin{{ID: "installed"}, {ID: "missing"}}, false))
+			require.Equal(t, tt.wantAdded, added)
+			require.Len(t, reqs, 1)
+			require.Equal(t, "/versioncheck", reqs[0].URL.Path)
+			require.Equal(t, "installed,missing", reqs[0].URL.Query().Get("slugIn"))
+			require.Equal(t, "13.0.0", reqs[0].URL.Query().Get("grafanaVersion"))
+			require.Equal(t, "preinstall", reqs[0].Header.Get("grafana-origin"))
 		})
 	}
 }
