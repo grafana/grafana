@@ -12,9 +12,13 @@ import 'uplot/dist/uPlot.min.css';
  * Receives a data frame that is x-axis aligned, as of https://github.com/leeoniya/uPlot/tree/master/docs#data-format
  * Exposes context for uPlot instance access
  */
-export function UPlotChart({ data, width, height, config, children, plotRef }: PlotProps) {
+export function UPlotChart({ data, width, height, config, children, plotRef, beforeUpdate }: PlotProps) {
   const plotContainer = useRef<HTMLDivElement>(null);
   const plotInstance = useRef<uPlot | null>(null);
+
+  useLayoutEffect(() => {
+    beforeUpdate?.();
+  }, [beforeUpdate]);
 
   // The two update effects below must stay declared above the initialisation effect.
   // Otherwise they will reapply the plot size and data on mount.

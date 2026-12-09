@@ -1152,14 +1152,6 @@ var (
 			Owner:       grafanaAlertingSquad,
 			Expression:  "false",
 		},
-		{
-			Name:        "alertingNavigationV2",
-			Description: "Enables the new Alerting navigation structure with improved menu grouping",
-			Stage:       FeatureStageGeneralAvailability,
-			Owner:       grafanaAlertingSquad,
-			Generate:    Generate{LegacyGo: true, LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
-			Expression:  "true",
-		},
 
 		{
 			Name:         "alertingDisableSendAlertsExternal",
@@ -1476,15 +1468,6 @@ var (
 		{
 			Name:         "alerting.dataSourceManagedRouteProxy",
 			Description:  "Hand data source managed alerting URLs over to the grafana-prometheusalerting-app plugin",
-			Stage:        FeatureStageExperimental,
-			Owner:        grafanaAlertingSquad,
-			HideFromDocs: true,
-			Expression:   "false",
-			Generate:     Generate{React: true},
-		},
-		{
-			Name:         "alerting.watchersBanner",
-			Description:  "Show the Assistant Watchers banner on the alert rule list. Watchers are only available in Grafana Cloud.",
 			Stage:        FeatureStageExperimental,
 			Owner:        grafanaAlertingSquad,
 			HideFromDocs: true,
@@ -2907,14 +2890,6 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
-			Name:        "datasources.useNewStackInfoToSettingsCache",
-			Description: "Use the new cache for datasource.StackInfoToSettings, backend flag",
-			Stage:       FeatureStageGeneralAvailability,
-			Generate:    Generate{Go: true},
-			Owner:       grafanaDatasourcesCoreServicesSquad,
-			Expression:  "false",
-		},
-		{
 			Name:            "plugins.marketplaceLicensing",
 			Description:     "Enables marketplace plugin licensing",
 			Stage:           FeatureStageExperimental,
@@ -3534,6 +3509,14 @@ var (
 		{
 			Name:        "grafana.megaMenuPeekAndDock",
 			Description: "Opens the mega menu over the page while the pointer rests on its toggle, and docks it when the toggle is clicked on wide screens. The toggle in the docked menu's header closes it, in place of the footer's dock button",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaFrontendNavigation,
+			Expression:  "false",
+		},
+		{
+			Name:        "grafana.megaMenuResizable",
+			Description: "Lets users resize the mega menu by dragging a handle on its edge",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{React: true},
 			Owner:       grafanaFrontendNavigation,

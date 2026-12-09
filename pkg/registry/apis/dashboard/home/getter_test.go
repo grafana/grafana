@@ -42,7 +42,7 @@ func newTestScheme(t *testing.T) *runtime.Scheme {
 	require.NoError(t, dashv2alpha1.AddToScheme(scheme))
 	require.NoError(t, dashv2beta1.AddToScheme(scheme))
 	require.NoError(t, dashv2.AddToScheme(scheme))
-	require.NoError(t, conversion.RegisterConversions(scheme, dsProvider, leProvider))
+	require.NoError(t, conversion.RegisterConversions(scheme, dsProvider, leProvider, nil))
 	return scheme
 }
 

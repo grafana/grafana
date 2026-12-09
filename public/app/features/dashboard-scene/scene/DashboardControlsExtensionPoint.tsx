@@ -18,6 +18,7 @@ import { getQuestionLabel, getQuestionSelectionId } from '../questions/utils';
 import { questionActions } from '../sidebar/questions/actions';
 import { type QuestionsOwnerKind } from '../sidebar/questions/types';
 import { isRepeatCloneOrChildOf } from '../utils/clone';
+import { DashboardInteractions } from '../utils/interactions';
 import { getDashboardSceneFor, useDashboardState } from '../utils/utils';
 import { getVizPanelKeyForPanelId } from '../utils/utils-panels';
 
@@ -162,6 +163,7 @@ function EditableQuestion({
       const { openEditQuestionPane } = await loadQuestionEdit();
       if (!signal.aborted) {
         openEditQuestionPane(owner, ownerKind, index, true);
+        DashboardInteractions.trackQuestionAction('settings', ownerKind, 'edit_popover');
       }
     });
 
@@ -170,11 +172,13 @@ function EditableQuestion({
       const { duplicateQuestion } = await loadQuestionEdit();
       if (!signal.aborted) {
         duplicateQuestion(owner, ownerKind, index);
+        DashboardInteractions.trackQuestionAction('duplicate', ownerKind, 'edit_popover');
       }
     });
 
   const onDelete = () => {
     questionActions.remove({ owner, index });
+    DashboardInteractions.trackDeleteDashboardElement('question', 'edit_popover');
     // The sidebar would show whichever question moved into this one's place.
     if (isSelected) {
       sidebar.selectObject(owner);
