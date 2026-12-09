@@ -1563,6 +1563,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
       paddingRight: theme.spacing(7),
     },
     width: '100%',
+    // The padding around the cells is blank space too: pressing it would put the caret in the editor on that
+    // row (see the scene's container). Whatever is inside the document stays selectable.
+    userSelect: 'none',
+    '& > *': { userSelect: 'text' },
   }),
   header: css({
     marginBottom: theme.spacing(3),
