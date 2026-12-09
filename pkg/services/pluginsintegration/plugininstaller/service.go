@@ -169,32 +169,33 @@ func (s *Service) installPlugins(ctx context.Context, pluginsToInstall []setting
 			continue
 		}
 
-		s.log.Info("Installing plugin", "pluginId", installPlugin.ID, "version", installPlugin.Version)
+		s.log.Info("Installing plugin", "pluginId", installPlugin.ID, "version", version)
 		start := time.Now()
 		compatOpts := plugins.NewAddOpts(s.cfg.BuildVersion, runtime.GOOS, runtime.GOARCH, installPlugin.URL)
 		err := s.pluginInstaller.Add(ctx, installPlugin.ID, version, compatOpts)
 		if err != nil && !exists && version != installPlugin.Version && isUnavailableVersion(err) {
-			err = s.pluginInstaller.Add(ctx, installPlugin.ID, installPlugin.Version, compatOpts)
+			version = installPlugin.Version
+			err = s.pluginInstaller.Add(ctx, installPlugin.ID, version, compatOpts)
 		}
 		if err != nil {
 			if _, ok := errors.AsType[plugins.DuplicateError](err); ok {
-				s.log.Debug("Plugin already installed", "pluginId", installPlugin.ID, "version", installPlugin.Version)
+				s.log.Debug("Plugin already installed", "pluginId", installPlugin.ID, "version", version)
 				continue
 			}
 			if failOnErr {
 				// Halt execution in the synchronous scenario
-				return fmt.Errorf("failed to install plugin %s@%s: %w", installPlugin.ID, installPlugin.Version, err)
+				return fmt.Errorf("failed to install plugin %s@%s: %w", installPlugin.ID, version, err)
 			}
 			if installPlugin.URL == "" && shouldBackOff(err) {
 				backOff = true
 			}
-			s.log.Error("Failed to install plugin", "pluginId", installPlugin.ID, "version", installPlugin.Version, "error", err)
+			s.log.Error("Failed to install plugin", "pluginId", installPlugin.ID, "version", version, "error", err)
 			continue
 		}
 		elapsed := time.Since(start)
-		s.log.Info("Plugin successfully installed", "pluginId", installPlugin.ID, "version", installPlugin.Version, "duration", elapsed)
-		installRequestDuration.WithLabelValues(installPlugin.ID, installPlugin.Version).Observe(elapsed.Seconds())
-		installRequestCounter.WithLabelValues(installPlugin.ID, installPlugin.Version).Inc()
+		s.log.Info("Plugin successfully installed", "pluginId", installPlugin.ID, "version", version, "duration", elapsed)
+		installRequestDuration.WithLabelValues(installPlugin.ID, version).Observe(elapsed.Seconds())
+		installRequestCounter.WithLabelValues(installPlugin.ID, version).Inc()
 	}
 
 	return nil

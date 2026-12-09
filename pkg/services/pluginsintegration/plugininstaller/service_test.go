@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/plugins"
@@ -477,8 +478,14 @@ func TestService_VersionCheckWithGrafanaCom(t *testing.T) {
 			)
 			require.NoError(t, err)
 
+			installs := func() float64 {
+				return testutil.ToFloat64(installRequestCounter.WithLabelValues("installed", "1.1.0")) + testutil.ToFloat64(installRequestCounter.WithLabelValues("missing", "2.0.0"))
+			}
+			before := installs()
+
 			require.NoError(t, s.installPlugins(t.Context(), []setting.InstallPlugin{{ID: "installed"}, {ID: "missing"}}, false))
 			require.Equal(t, tt.wantAdded, added)
+			require.Equal(t, before+float64(len(tt.wantAdded)), installs())
 			require.Len(t, reqs, 1)
 			require.Equal(t, "/versioncheck", reqs[0].URL.Path)
 			require.Equal(t, "installed,missing", reqs[0].URL.Query().Get("slugIn"))
