@@ -67,19 +67,19 @@ func (FieldRequirement) OpenAPIModelName() string {
 	return OpenAPIPrefix + "FieldRequirement"
 }
 
-// NonCompliantRuleList is the response of the non-compliant rules endpoint.
+// NonCompliantRuleList is the response of the Non-compliant rules endpoint.
 type NonCompliantRuleList struct {
-	// Page of non-compliant rules.
+	// Page of Non-compliant rules.
 	// +listType=atomic
 	Rules []NonCompliantRule `json:"rules"`
 
-	// Number of non-compliant rules, across all pages.
+	// Number of Non-compliant rules, across all pages.
 	NonCompliant int64 `json:"nonCompliant"`
 
 	// Number of rules checked, across all pages.
 	Total int64 `json:"total"`
 
-	// Number of non-compliant rules matching the current filters, across all pages.
+	// Number of Non-compliant rules matching the current filters, across all pages.
 	Matched int64 `json:"matched"`
 
 	// ComplianceScore is the share of Compliant rules on a 0 to 10 scale, absent when the policy requires nothing.
