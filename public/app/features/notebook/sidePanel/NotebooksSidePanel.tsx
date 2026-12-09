@@ -25,6 +25,7 @@ import { NOTEBOOK_EDIT_SESSION_SOURCE } from '../analytics/types';
 import { createNotebook } from '../api/notebookResource';
 import { NotebookView } from '../embed/NotebookView';
 import { canCreateNotebooks } from '../permissions';
+import { type NotebookScene } from '../scene/NotebookScene';
 import {
   isCaptureCell,
   isHeadingCell,
@@ -34,6 +35,7 @@ import {
 } from '../scene/NotebookSidebarContext';
 import { type NotebookCellItem } from '../scene/layout-notebook/NotebookCellItem';
 import { findActiveNotebookScene } from '../scene/sceneContextStack';
+import { NotebookToolbar } from '../toolbar/NotebookToolbar';
 import { defaultSpec } from '../types';
 import { notebookEditHref } from '../urls';
 
@@ -136,7 +138,7 @@ function SidebarNotebook({ uid, foldable, onTitleChange, onOpen, onClose }: Side
   const styles = useStyles2(getStyles);
   const folding = useSidebarFolding(uid);
   const [viewing, setViewing] = useState<NotebookCellItem | undefined>();
-  useEditOnceLive(uid);
+  const scene = useLiveNotebookScene(uid);
 
   const presentation = useMemo<NotebookSidebarPresentation>(
     () => ({
@@ -146,6 +148,7 @@ function SidebarNotebook({ uid, foldable, onTitleChange, onOpen, onClose }: Side
       highlightedKey: folding.highlightedKey,
       onViewPanel: setViewing,
       titleAccessory: <NotebookSwitcher currentUid={uid} onOpen={onOpen} />,
+      hideToolbar: true,
     }),
     [foldable, folding.isOpen, folding.toggle, folding.highlightedKey, uid, onOpen]
   );
@@ -179,6 +182,8 @@ function SidebarNotebook({ uid, foldable, onTitleChange, onOpen, onClose }: Side
               )}
             </Button>
           )}
+          {/* The page's own share, edit mode and More actions, moved up from the controls row. */}
+          {scene && <NotebookToolbar uid={uid} scene={scene} onDeleted={() => onOpen(undefined)} />}
           <IconButton name="times" aria-label={t('notebooks.side-panel.close', 'Close notebooks')} onClick={onClose} />
         </Stack>
       </div>
@@ -304,11 +309,16 @@ function useSidebarFolding(uid: string) {
 }
 
 /**
- * The sidebar is always editable, like the scratchpad. NotebookView's `enterEditMode` asks once, as the
+ * The scene the sidebar's NotebookView loaded, once it is live, for the header's toolbar.
+ *
+ * Also keeps the sidebar editable, like the scratchpad. NotebookView's `enterEditMode` asks once, as the
  * scene loads; in development React mounts the view twice and the first teardown ends that session, so
- * this checks again once the scene is live and stays out of the way after that.
+ * this checks again once the scene is live.
  */
-function useEditOnceLive(uid: string) {
+function useLiveNotebookScene(uid: string): NotebookScene | undefined {
+  // Kept with its uid, so switching notebooks drops the old scene without a reset in the effect.
+  const [live, setLive] = useState<{ uid: string; scene: NotebookScene } | undefined>();
+
   useEffect(() => {
     let tries = 0;
     const timer = setInterval(() => {
@@ -318,6 +328,7 @@ function useEditOnceLive(uid: string) {
         if (!scene.state.isEditing) {
           scene.onEnterEditMode(NOTEBOOK_EDIT_SESSION_SOURCE.ADD_TO_NOTEBOOK);
         }
+        setLive({ uid, scene });
         clearInterval(timer);
       } else if (tries > 40) {
         clearInterval(timer);
@@ -325,6 +336,8 @@ function useEditOnceLive(uid: string) {
     }, 250);
     return () => clearInterval(timer);
   }, [uid]);
+
+  return live?.uid === uid ? live.scene : undefined;
 }
 
 function keyOf(cell: NotebookCellItem): string[] {

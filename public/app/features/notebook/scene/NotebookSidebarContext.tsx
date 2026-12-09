@@ -27,6 +27,8 @@ export interface NotebookSidebarPresentation {
   onViewPanel?: (cell: NotebookCellItem) => void;
   /** Shown beside the title: the sidebar's notebook switcher. */
   titleAccessory?: ReactNode;
+  /** The sidebar shows share, the edit mode menu and More actions in its own header instead. */
+  hideToolbar?: boolean;
 }
 
 const NotebookSidebarContext = createContext<NotebookSidebarPresentation | undefined>(undefined);

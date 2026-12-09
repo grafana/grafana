@@ -35,11 +35,21 @@ import { NOTEBOOKS_BASE_URL, notebookShareUrl } from '../urls';
  * push the document down once a uid shows up. Copy link and the kebab need a notebook that exists,
  * so until there is one they are disabled and say why; the edit toggle works either way.
  */
-export function NotebookToolbar({ uid, scene }: { uid?: string; scene: NotebookScene }) {
-  return uid ? <NotebookActions uid={uid} scene={scene} /> : <UnavailableActions scene={scene} />;
+interface NotebookToolbarProps {
+  uid?: string;
+  scene: NotebookScene;
+  /**
+   * Where to go once the notebook is deleted. Defaults to the notebooks list; the sidebar goes back to
+   * its chooser instead, so deleting does not take you off the page you were on.
+   */
+  onDeleted?: () => void;
 }
 
-function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) {
+export function NotebookToolbar({ uid, scene, onDeleted }: NotebookToolbarProps) {
+  return uid ? <NotebookActions uid={uid} scene={scene} onDeleted={onDeleted} /> : <UnavailableActions scene={scene} />;
+}
+
+function NotebookActions({ uid, scene, onDeleted }: NotebookToolbarProps & { uid: string }) {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const { remove, isDeleting } = useDeleteNotebook(NOTEBOOK_DELETE_SOURCE.NOTEBOOK_TOOLBAR);
   // Owned here, not by the menu items: those are inside the Dropdown overlay, which unmounts as the
@@ -78,6 +88,10 @@ function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) 
     // Tells the page state manager to evict this uid from its scene cache. Published rather than
     // called directly to avoid an import cycle back to this file.
     scene.publishEvent(new NotebookDeletedEvent(), true);
+    if (onDeleted) {
+      onDeleted();
+      return;
+    }
     // replace, not push: Back must not return to a page whose notebook no longer exists.
     locationService.replace(NOTEBOOKS_BASE_URL);
   };
