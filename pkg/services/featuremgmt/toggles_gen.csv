@@ -336,7 +336,6 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-04-27,assistant.frontend.tools.dashboardTemplates,experimental,@grafana/sharing-squad,false,false,true
 2026-04-27,grafana.correlationsSkipLegacy,experimental,@grafana/dataviz-squad,false,false,false
 2026-05-21,grafana.meticulousAIMode,experimental,@grafana/dataviz-squad,false,false,false
-2026-04-30,datasources.useNewStackInfoToSettingsCache,GA,@grafana/grafana-datasources-core-services,false,false,false
 2026-05-07,plugins.marketplaceLicensing,experimental,@grafana/grafana-catalog,false,true,false
 2026-05-12,alerting.syncExternalAlertmanager,GA,@grafana/alerting-squad,false,true,false
 2026-05-13,grafana.enableScopesFirstMode,experimental,@grafana/grafana-operator-experience-squad,false,false,true
@@ -348,7 +347,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-11-09,frontend.disableGrafanaLive,experimental,@grafana/grafana-datasources-core-services,false,false,false
 2026-08-05,paneledit.buttonLabels,experimental,@grafana/grafana-dashboards-edit,false,false,true
 2026-05-28,grafana.panelEditNextFeedbackEvent,experimental,@grafana/grafana-dashboards-edit,false,false,true
-2026-06-12,grafana.visualDesignRefresh,preview,@grafana/grafana-frontend-platform,false,false,true
+2026-06-12,grafana.visualDesignRefresh,GA,@grafana/grafana-frontend-platform,false,false,true
 2026-06-17,dashboard.vectorSearch,experimental,@grafana/grafana-search-and-storage,false,false,false
 2026-10-22,search.perResourceFolderTree,experimental,@grafana/grafana-search-and-storage,false,false,false
 2026-11-30,search.elasticsearchPilot,experimental,@grafana/grafana-search-and-storage,false,false,false
@@ -410,6 +409,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-10-14,grafana.extensionSidebarFloating,experimental,@grafana/dashboards-squad,false,false,true
 2026-11-17,grafana.extensionSidebarPlacements,experimental,@grafana/dashboards-squad,false,false,true
 2026-11-17,grafana.megaMenuPeekAndDock,experimental,@grafana/grafana-frontend-navigation,false,false,true
+2026-11-24,grafana.megaMenuResizable,experimental,@grafana/grafana-frontend-navigation,false,false,true
 2026-11-16,grafana.assistantPageCanvas,experimental,@grafana/dashboards-squad,false,false,true
 2026-10-07,grafana.otelLogDetails,experimental,@grafana/observability-logs,false,false,true
 2026-10-16,grafana.announcementBannerDismissible,GA,@grafana/grafana-frontend-navigation,false,false,true
@@ -430,3 +430,4 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-11-17,grafana.logsInfiniteScrollTop,preview,@grafana/observability-logs,false,false,true
 2026-11-11,grafana.dashboardQuestions,experimental,@grafana/dashboards-squad,false,false,true
 2026-11-24,grafana.bootdataAnalytics,experimental,@grafana/grafana-frontend-platform,false,false,false
+2026-12-08,grafana.pluginCatalogDocs,experimental,@grafana/grafana-catalog,false,false,true

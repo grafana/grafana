@@ -214,8 +214,17 @@ func (b *manifestBuilder) postProcessManifestKinds(oas *spec3.OpenAPI, root stri
 				}
 			}
 
+			// The kind's own schema replaced the generic model that carried the
+			// group-version-kind extension, so put it back for clients that match
+			// a schema to its kind by it.
+			if s := oas.Components.Schemas[name]; s != nil {
+				setGroupVersionKind(s, gvk, gvk.Kind)
+			}
+
 			listName := name + "List"
-			oas.Components.Schemas[listName] = kindListSchema(kind.Kind, ref)
+			list := kindListSchema(kind.Kind, ref)
+			setGroupVersionKind(list, gvk, gvk.Kind+"List")
+			oas.Components.Schemas[listName] = list
 			if p := oas.Paths.Paths[base]; p != nil && p.Get != nil {
 				setResponseSchemaRef(p.Get, http.StatusOK,
 					spec.MustCreateRef("#/components/schemas/"+listName))
@@ -257,6 +266,16 @@ func (b *manifestBuilder) dropUnstructuredModels(oas *spec3.OpenAPI, version str
 		delete(oas.Components.Schemas,
 			common.EscapeJsonPointer(openapiutil.GetCanonicalTypeName(model)))
 	}
+}
+
+// setGroupVersionKind marks a schema as the model of a kind, in the same form
+// kube-openapi publishes for types the server registers.
+func setGroupVersionKind(s *spec.Schema, gvk schema.GroupVersionKind, kind string) {
+	s.AddExtension("x-kubernetes-group-version-kind", []any{map[string]any{
+		"group":   gvk.Group,
+		"version": gvk.Version,
+		"kind":    kind,
+	}})
 }
 
 // kindListSchema builds a list without kube-openapi's unavailable ref-wrapping pass.

@@ -8014,8 +8014,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "Ask Assistant to update",
-      "breadcrumb-draft": "Draft",
-      "breadcrumb-pending-changes": "Pending changes",
+      "breadcrumb-pending-changes": "Unsaved changes",
+      "breadcrumb-unsaved": "Unsaved",
       "change-added": "Added",
       "change-badge-parts": "Changed: {{parts}}",
       "change-edited": "Edited",
@@ -8033,27 +8033,25 @@
       "compare-json": "JSON diff",
       "compare-latest": "Latest version",
       "compare-loading": "Loading changes…",
-      "compare-title": "Your pending changes to “{{title}}”",
+      "compare-title": "Your unsaved changes to “{{title}}”",
       "discard": "Discard",
       "discard-draft-body": "It was never saved, so nothing else changes.",
-      "discard-draft-failed": "Couldn't discard the draft. Try again.",
-      "discard-draft-title": "Discard this draft?",
       "discard-pending-body": "“{{title}}” isn’t affected.",
       "discard-pending-failed": "Couldn't discard the changes. Try again.",
-      "discard-pending-title": "Discard your pending changes?",
+      "discard-pending-title": "Discard your unsaved changes?",
+      "discard-unsaved-failed": "Couldn't discard the dashboard. Try again.",
+      "discard-unsaved-title": "Discard this dashboard?",
       "draft-body": "Previewing a new dashboard, only you can see it until you save it.",
-      "draft-discarded": "Draft discarded",
-      "draft-title": "Draft",
       "edited-dashboard": "Edit dashboard",
-      "pending-body": "Previewing pending changes, only you can see them.",
-      "pending-body-source": "Previewing pending changes {{source}}, only you can see them.",
-      "pending-changes-changed": "These pending changes changed",
-      "pending-changes-changed-text": "Your last change was not saved. Showing the latest pending changes.",
-      "pending-hint": "You’re viewing the saved dashboard. It has pending changes that only you can see.",
+      "pending-body": "Previewing unsaved changes, only you can see them.",
+      "pending-body-source": "Previewing unsaved changes {{source}}, only you can see them.",
+      "pending-changes-changed": "These unsaved changes changed",
+      "pending-changes-changed-text": "Your last change didn’t go through. Showing the latest unsaved changes.",
+      "pending-hint": "You’re viewing the saved dashboard. It has unsaved changes that only you can see.",
       "pending-stale": "Dashboard has been updated since your changes were made",
-      "pending-title": "Pending changes",
+      "pending-title": "Unsaved changes",
       "preview-changes": "Preview changes",
-      "record-pending-change-failed": "Your change could not be saved",
+      "record-pending-change-failed": "Your change didn’t go through",
       "save": "Save",
       "save-failed": "Couldn't save the changes",
       "save-needs-permission": "You don’t have permission to save “{{title}}”, so you can preview these changes but not save them. Ask an admin for permission to save it.",
@@ -8062,7 +8060,9 @@
       "save-pending-title_one": "Save {{count}} change to “{{title}}”?",
       "save-pending-title_other": "Save {{count}} changes to “{{title}}”?",
       "saved-pending": "Saved your changes to {{title}}",
-      "show-original-dashboard": "Show original dashboard"
+      "show-original-dashboard": "Show original dashboard",
+      "unsaved-discarded": "Dashboard discarded",
+      "unsaved-title": "Unsaved dashboard"
     },
     "link-edit-actions": {
       "add-link": "Add link",
@@ -8357,6 +8357,7 @@
     "save-button": {
       "save": "Save",
       "save-and-overwrite": "Save and overwrite",
+      "save-as-draft": "Save as draft",
       "saving": "Saving..."
     },
     "save-dashboard-as-form": {
@@ -9625,6 +9626,9 @@
       "services": "Services: {{services}}",
       "services-span-filter-matches": "Services: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": "No data"
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Add data source"
@@ -9632,7 +9636,8 @@
       "footer": {
         "learn-more": "Learn more",
         "pro-tip-define-sources-through-configuration-files": " ProTip: You can also define data sources through configuration files. "
-      }
+      },
+      "message": "Explore requires at least one data source. Once you have added a data source, you can query it here."
     },
     "pane": {
       "loading-placeholder": "Loading..."
@@ -11007,6 +11012,8 @@
             "name-clock-ms": "clock (ms)",
             "name-clock-s": "clock (s)",
             "name-days": "days (d)",
+            "name-duration-compact-ms": "duration compact (ms)",
+            "name-duration-compact-s": "duration compact (s)",
             "name-duration-dhms": "duration (d hh:mm:ss)",
             "name-duration-hms": "duration (hh:mm:ss)",
             "name-duration-ms": "duration (ms)",
@@ -13749,6 +13756,9 @@
       "subtitle": "Create and manage PDF reports distributed via e-mail",
       "title": "Reporting"
     },
+    "resources": {
+      "title": "Resources"
+    },
     "saved-queries": {
       "subtitle": "Reusable queries across Grafana",
       "title": "Saved queries"
@@ -13917,6 +13927,9 @@
       "open": "Main menu",
       "pin-error": "Failed to update pinned menu items",
       "pinned-list-label": "Pinned items",
+      "resize": "Resize menu",
+      "resize-hint": "Use the left and right arrow keys to resize. Hold Shift for larger steps. Press Home to reset.",
+      "resize-value": "{{width}} pixels wide",
       "section-resize": "Resize navigation",
       "undock": "Undock menu"
     },

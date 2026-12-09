@@ -164,8 +164,11 @@ func TestIntegrationClusterEmbeddingLifecycle(t *testing.T) {
 		}, 10*time.Second, interval)
 	}
 	waitFor("description: connection pooling")
+	collection, found, err := vectors.ResolveCollection(ctx, group, plural)
+	require.NoError(t, err)
+	require.True(t, found)
 	fts, err := vectors.LexicalSearch(ctx, vector.LexicalQuery{
-		Resource: plural, Namespace: resource.ClusterNamespace, Model: model, Query: "pooling", Limit: 5,
+		Resource: collection.PartitionKey, Namespace: resource.ClusterNamespace, Model: model, Query: "pooling", Limit: 5,
 	})
 	require.NoError(t, err)
 	require.Len(t, fts, 1)

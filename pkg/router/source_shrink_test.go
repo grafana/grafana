@@ -14,7 +14,7 @@ type scriptedFetcher struct {
 	calls   int
 }
 
-func (f *scriptedFetcher) fetch(context.Context) ([]Backend, int, error) {
+func (f *scriptedFetcher) Fetch(context.Context) ([]Backend, int, error) {
 	if f.err != nil {
 		return nil, 0, f.err
 	}
@@ -31,9 +31,9 @@ func shrinkBackends(n int) []Backend {
 	return out
 }
 
-func newShrinkSource(results ...[]Backend) (*polledSource, *scriptedFetcher) {
+func newShrinkSource(results ...[]Backend) (*PolledSource, *scriptedFetcher) {
 	f := &scriptedFetcher{results: results}
-	return &polledSource{source: "test", fetcher: f, cooldown: newCooldown(1, 1, 1)}, f
+	return &PolledSource{source: "test", fetcher: f, cooldown: newCooldown(1, 1, 1)}, f
 }
 
 func TestPolledSourceHoldsSuspiciousShrinkUntilSecondPollAgrees(t *testing.T) {

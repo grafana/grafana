@@ -15,9 +15,11 @@ CI runs two round trips, each on a fresh database:
 2. Newer, older, newer: a rollback followed by a re-upgrade.
 
 In CI, `.github/workflows/pr-test-compat.yml` (with `run-compat-tests.yml`) runs this commit against the newest release of the previous minor, starting with 13.4.
-Until that release exists, it runs this commit against itself.
+Until the first eligible 13.4 tag exists, CI uses the `release-13.4.0` branch for the initial baseline.
+For later release cycles without an eligible tag, CI runs this commit against itself.
 It runs the Enterprise build (`-tags=enterprise`) for internal pull requests and `main`, and the OSS build for pull requests from forks, which cannot clone grafana-enterprise.
-For Enterprise, this commit pairs with the grafana-enterprise branch of the same name, or main, and the older release pairs with the grafana-enterprise tag of the same name.
+For Enterprise, this commit pairs with the grafana-enterprise branch of the same name, or main, and the older version uses the matching release branch or tag.
+CI only selects a stable Enterprise baseline tag once both repositories have published it.
 Each version runs the tests it ships with, so a change here reaches the older side only through a release that contains it.
 A package only the newer version ships runs against the newer version alone, on its own database, until a release that contains it is the older version.
 The job summary lists the commits that were tested and whether the run was really cross-version.
@@ -99,6 +101,7 @@ For Enterprise, overlay grafana-enterprise onto both checkouts with its `build.s
 Smoke resource assertion failures log their owners from CODEOWNERS and add a resource entry to the GitHub Actions job summary.
 For every failed phase, including a crash or timeout, the phase runner adds a package-owner entry with the version role and round trip. A crash can leave only the package entry.
 Update and Verify change and delete the data, so each round trip needs a new `GRAFANA_COMPAT_DIR`.
+Set `GRAFANA_COMPAT_SAME_BUILD=1` when running all phases with the same binary. CI sets this automatically.
 Without `GRAFANA_COMPAT_DIR` every test skips, so these tests never run as part of the unit or integration suites.
 Only SQLite is supported for now.
 

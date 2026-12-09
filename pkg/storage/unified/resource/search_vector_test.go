@@ -176,7 +176,6 @@ func (f *fakeVectorBackend) BackfillContentVersion(context.Context, string, stri
 func (f *fakeVectorBackend) ListIncompleteBackfillJobs(context.Context, string) ([]vector.BackfillJob, error) {
 	return nil, nil
 }
-func (f *fakeVectorBackend) EnsureResourcePartition(context.Context, string) error { return nil }
 func (f *fakeVectorBackend) CreateBackfillJob(_ context.Context, _, _ string, _ int64, _ int) error {
 	return nil
 }

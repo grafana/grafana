@@ -252,6 +252,8 @@ export const FlagKeys = {
   GrafanaLogsInfiniteScrollTop: "grafana.logsInfiniteScrollTop",
   /** Opens the mega menu over the page while the pointer rests on its toggle, and docks it when the toggle is clicked on wide screens. The toggle in the docked menu's header closes it, in place of the footer's dock button */
   GrafanaMegaMenuPeekAndDock: "grafana.megaMenuPeekAndDock",
+  /** Lets users resize the mega menu by dragging a handle on its edge */
+  GrafanaMegaMenuResizable: "grafana.megaMenuResizable",
   /** Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports */
   GrafanaMobileEditDeprecation: "grafana.mobileEditDeprecation",
   /** Enables multi-tenant fallback behavior */
@@ -284,6 +286,8 @@ export const FlagKeys = {
   GrafanaPanelPluginTransformations: "grafana.panelPluginTransformations",
   /** Adds quick edits for a panel's most-changed options to the panel edit popover in dashboard edit mode */
   GrafanaPanelQuickEdits: "grafana.panelQuickEdits",
+  /** Shows a Documentation tab on the plugin details page for plugins that ship catalog docs */
+  GrafanaPluginCatalogDocs: "grafana.pluginCatalogDocs",
   /** Pass React elements in plugin extension props by reference */
   GrafanaPluginExtensionReactElementProps: "grafana.pluginExtensionReactElementProps",
   /** Nest app plugin navigation items in the mega menu based on their URL path hierarchy */
@@ -1756,6 +1760,17 @@ export const useFlagGrafanaMegaMenuPeekAndDock = (options?: ReactFlagEvaluationO
 };
 
 /**
+ * Lets users resize the mega menu by dragging a handle on its edge
+ *
+ * **Details:**
+ * - flag key: `grafana.megaMenuResizable`
+ * - default value: `false`
+ */
+export const useFlagGrafanaMegaMenuResizable = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.megaMenuResizable", false, options).value;
+};
+
+/**
  * Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports
  *
  * **Details:**
@@ -1932,6 +1947,17 @@ export const useFlagGrafanaPanelQuickEdits = (options?: ReactFlagEvaluationOptio
 };
 
 /**
+ * Shows a Documentation tab on the plugin details page for plugins that ship catalog docs
+ *
+ * **Details:**
+ * - flag key: `grafana.pluginCatalogDocs`
+ * - default value: `false`
+ */
+export const useFlagGrafanaPluginCatalogDocs = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.pluginCatalogDocs", false, options).value;
+};
+
+/**
  * Pass React elements in plugin extension props by reference
  *
  * **Details:**
@@ -2101,10 +2127,10 @@ export const useFlagGrafanaViewPanelPane = (options?: ReactFlagEvaluationOptions
  *
  * **Details:**
  * - flag key: `grafana.visualDesignRefresh`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaVisualDesignRefresh = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.visualDesignRefresh", false, options).value;
+  return useFlag("grafana.visualDesignRefresh", true, options).value;
 };
 
 /**

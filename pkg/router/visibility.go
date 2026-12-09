@@ -96,6 +96,26 @@ func (r *GrafanaRouter) visible(ctx context.Context, v view, group string) bool 
 	return allowed
 }
 
+// visibleRequest reports whether group exists for the caller. A CustomAPIs
+// group exists only in its own namespace: no cluster-scoped resource paths, no
+// lists across namespaces, no other namespace. Its group and version discovery
+// name no namespace. info is nil for OpenAPI paths, which never name a
+// namespace or resource.
+func (r *GrafanaRouter) visibleRequest(ctx context.Context, info *request.RequestInfo, group string) bool {
+	if group == "" {
+		return true
+	}
+	if namespace, custom := r.customAPI(group); custom {
+		if namespace == "" || !inNamespace(ctx, namespace) {
+			return false
+		}
+		if info != nil && (info.Namespace != "" && info.Namespace != namespace || info.IsResourceRequest && info.Namespace == "") {
+			return false
+		}
+	}
+	return r.visible(ctx, r.viewFor(ctx, info), group)
+}
+
 // visibleBackends returns the backends v may see, in the same order.
 func (r *GrafanaRouter) visibleBackends(ctx context.Context, v view, backends []Backend) []Backend {
 	out := make([]Backend, 0, len(backends))
