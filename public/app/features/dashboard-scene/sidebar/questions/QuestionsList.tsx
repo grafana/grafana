@@ -10,6 +10,7 @@ import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/Pan
 import { type SceneQuestion } from '../../questions/types';
 import { getQuestionLabel } from '../../questions/utils';
 import { useCanEditQuestions } from '../../scene/DashboardControlsExtensionPoint';
+import { DashboardInteractions } from '../../utils/interactions';
 import { DraggableListItems } from '../dashboard/DraggableList';
 import { SidebarAddButton } from '../dashboard/SidebarAddButton';
 import { toDraggableListItemActions } from '../dashboard/helpers';
@@ -88,23 +89,33 @@ export function QuestionsList({ owner, ownerKind }: { owner: QuestionsOwner; own
   );
 
   const actions = toDraggableListItemActions<QuestionItem>(
-    (item) => openEditQuestionPane(owner, ownerKind, Number(item.state.key)),
-    (item) => duplicateQuestion(owner, ownerKind, Number(item.state.key)),
-    (item) =>
+    (item) => {
+      openEditQuestionPane(owner, ownerKind, Number(item.state.key));
+      DashboardInteractions.trackQuestionAction('settings', ownerKind, 'edit_pane');
+    },
+    (item) => {
+      duplicateQuestion(owner, ownerKind, Number(item.state.key));
+      DashboardInteractions.trackQuestionAction('duplicate', ownerKind, 'edit_pane');
+    },
+    (item) => {
       new QuestionEdit({
         ownerRef: owner.getRef(),
         ownerKind,
         questionIndex: Number(item.state.key),
-      }).onConfirmDelete()
+      }).onConfirmDelete();
+      // Reported on click, as the sidebar header reports its delete.
+      DashboardInteractions.trackDeleteDashboardElement('question', 'edit_pane');
+    }
   );
 
   const onDragEnd = useCallback(
     ({ source, destination }: DropResult) => {
       if (destination && destination.index !== source.index) {
         questionActions.move({ owner, from: source.index, to: destination.index });
+        DashboardInteractions.questionsReordered({ source: 'edit_pane', scope: ownerKind });
       }
     },
-    [owner]
+    [owner, ownerKind]
   );
 
   return (
@@ -138,7 +149,10 @@ function QuestionsCategoryTitle({ title }: { title: string }) {
 }
 
 function AddQuestionButton({ owner, ownerKind }: { owner: QuestionsOwner; ownerKind: QuestionsOwnerKind }) {
-  const onAdd = useCallback(() => openAddQuestionPane(owner, ownerKind), [owner, ownerKind]);
+  const onAdd = useCallback(() => {
+    openAddQuestionPane(owner, ownerKind);
+    DashboardInteractions.addQuestionButtonClicked({ source: 'edit_pane', scope: ownerKind });
+  }, [owner, ownerKind]);
 
   return <SidebarAddButton onAdd={onAdd} tooltip={t('dashboard.sidebar.questions.add-question', 'Add question')} />;
 }
