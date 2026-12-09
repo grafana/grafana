@@ -208,6 +208,15 @@ describe('PluginDocsTab', () => {
     expect(screen.getByText('Intro body text.')).toBeInTheDocument();
   });
 
+  it('shows no docs at all when the manifest has no landing page', async () => {
+    get.mockResolvedValue({ ...manifestResponse, manifest: { ...manifest, pages: manifest.pages.slice(1) } });
+    renderTab('setup');
+
+    expect(await screen.findByText('No documentation is available for this version')).toBeInTheDocument();
+    expect(screen.queryByText('Run the installer.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Documentation' })).not.toBeInTheDocument();
+  });
+
   it('shows page not found for an unknown page and links to the landing page', async () => {
     renderTab('does-not-exist');
 

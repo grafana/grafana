@@ -35,7 +35,7 @@ export interface PluginDocsState {
 const PluginDocsContext = createContext<PluginDocsState | undefined>(undefined);
 
 function resolvePage(pages: Page[], doc: string | null): Page | null {
-  const candidate = doc ? findDocPage(pages, doc) : (docsLandingPage(pages) ?? pages.find(firstRenderablePage));
+  const candidate = doc ? findDocPage(pages, doc) : docsLandingPage(pages);
   const page = candidate?.file ? candidate : candidate && firstRenderablePage(candidate);
 
   return page?.content ? page : null;
@@ -68,7 +68,10 @@ export function PluginDocsProvider({ pluginId, version, isInstalled, tracking, c
   );
 
   // useAsync keeps the previous value while a new request loads
-  const pages = !loading && value?.manifest && isSupportedManifest(value.manifest) ? value.manifest.pages : undefined;
+  const manifestPages =
+    !loading && value?.manifest && isSupportedManifest(value.manifest) ? value.manifest.pages : undefined;
+  // like the catalog website, docs without a landing page are not served at all
+  const pages = manifestPages && docsLandingPage(manifestPages) ? manifestPages : undefined;
   const page = pages ? resolvePage(pages, doc) : null;
 
   return (

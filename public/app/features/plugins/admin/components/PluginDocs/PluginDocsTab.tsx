@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom-v5-compat';
 
 import { t } from '@grafana/i18n';
-import { DOCS_INDEX_SLUG } from '@grafana/plugin-docs-parser';
+import { DOCS_INDEX_SLUG, isSupportedManifest } from '@grafana/plugin-docs-parser';
 import { Alert, ErrorBoundary, LoadingPlaceholder, TextLink, useStyles2 } from '@grafana/ui';
 
 import { docsStateShown } from '../../analytics/main';
@@ -150,7 +150,7 @@ function PluginDocsViewer({ pluginId, pluginName, showNav }: ViewerProps) {
     return <LoadErrorAlert pluginId={pluginId} tracking={docs.tracking} />;
   }
 
-  if (!value) {
+  if (!value || (!pages && isSupportedManifest(value.manifest))) {
     return (
       <Alert
         severity="info"
