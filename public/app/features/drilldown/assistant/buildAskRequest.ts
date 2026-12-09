@@ -24,6 +24,8 @@ export interface AskInput {
   typed: string;
   /** The services the page lists, most urgent first. The first few go to the Assistant. */
   entities: readonly KgEntity[];
+  /** Every service the search returned. The counts come from these, because the page lists only a few. */
+  all: readonly KgEntity[];
   /** False when the search returned only part of the services. */
   complete: boolean;
   range: AnalysisWindow;
@@ -36,10 +38,9 @@ export type AskRequest = AssistantRequest & { autoSend: boolean };
  * of what the page shows. A typed question is sent at once. With nothing typed the Assistant opens on the
  * default question without sending it, so the user can edit it first, as the Knowledge Graph home does.
  */
-export function buildAskRequest({ typed, entities, complete, range }: AskInput): AskRequest {
+export function buildAskRequest({ typed, entities, all, complete, range }: AskInput): AskRequest {
   const question = typed.trim();
-  const countWith = (severity: KgEntity['severity']) =>
-    entities.filter((entity) => entity.severity === severity).length;
+  const countWith = (severity: KgEntity['severity']) => all.filter((entity) => entity.severity === severity).length;
 
   return {
     origin: ASK_ORIGIN,
@@ -50,7 +51,7 @@ export function buildAskRequest({ typed, entities, complete, range }: AskInput):
         title: t('drilldown.ask.context-title', 'Drilldown home'),
         bypassLimits: true,
         data: {
-          totalServices: entities.length,
+          totalServices: all.length,
           criticalServices: countWith('critical'),
           warningServices: countWith('warning'),
           isPartialList: !complete,

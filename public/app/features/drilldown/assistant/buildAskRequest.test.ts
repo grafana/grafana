@@ -28,7 +28,13 @@ describe('buildAskRequest', () => {
   });
 
   it('sends a typed question, trimmed, at once', () => {
-    const request = buildAskRequest({ typed: '  Why is banking erroring?  ', entities: [], complete: true, range });
+    const request = buildAskRequest({
+      typed: '  Why is banking erroring?  ',
+      entities: [],
+      all: [],
+      complete: true,
+      range,
+    });
 
     expect(request.prompt).toBe('Why is banking erroring?');
     expect(request.autoSend).toBe(true);
@@ -37,7 +43,7 @@ describe('buildAskRequest', () => {
   });
 
   it.each(['', '   '])('opens on the default question without sending it when the input is %j', (typed) => {
-    const request = buildAskRequest({ typed, entities: [], complete: true, range });
+    const request = buildAskRequest({ typed, entities: [], all: [], complete: true, range });
 
     expect(request.prompt).toBe('What needs my attention right now, and where should I start?');
     expect(DEFAULT_ASK_PROMPT).toBe('What needs my attention right now, and where should I start?');
@@ -62,7 +68,7 @@ describe('buildAskRequest', () => {
       entity(4, 'quiet'),
     ];
 
-    const request = buildAskRequest({ typed: '', entities, complete: false, range });
+    const request = buildAskRequest({ typed: '', entities, all: entities, complete: false, range });
 
     expect(request.context).toHaveLength(1);
     expect(createMock.mock.calls[0][0]).toBe('structured');
@@ -108,7 +114,7 @@ describe('buildAskRequest', () => {
     const insights = ['A', 'B', 'C', 'D'].map((name) => ({ name }));
     const entities = ['s1', 's2', 's3', 's4', 's5', 's6'].map((name, index) => entity(index, name, { insights }));
 
-    buildAskRequest({ typed: '', entities, complete: true, range });
+    buildAskRequest({ typed: '', entities, all: entities, complete: true, range });
 
     const top = snapshot().topServices as Array<{ name: string; insights: Array<{ name: string }> }>;
     expect(top.map((service) => service.name)).toEqual(['s1', 's2', 's3', 's4', 's5']);
@@ -116,8 +122,30 @@ describe('buildAskRequest', () => {
     expect(snapshot().totalServices).toBe(6);
   });
 
+  it('counts every service the search returned, and lists only the ones the page shows', () => {
+    const all = [
+      entity(1, 'a', { severity: 'critical' }),
+      entity(2, 'b', { severity: 'warning' }),
+      entity(3, 'c', { severity: 'critical' }),
+      entity(4, 'd', { severity: 'warning' }),
+      entity(5, 'e'),
+    ];
+    const listed = [all[3], all[0], all[1]];
+
+    buildAskRequest({ typed: '', entities: listed, all, complete: true, range });
+
+    expect(snapshot()).toMatchObject({
+      totalServices: 5,
+      criticalServices: 2,
+      warningServices: 2,
+      isPartialList: false,
+    });
+    const top = snapshot().topServices as Array<{ name: string }>;
+    expect(top.map((service) => service.name)).toEqual(['d', 'a', 'b']);
+  });
+
   it('reports a complete list as not partial and an empty page with zero counts', () => {
-    buildAskRequest({ typed: '', entities: [], complete: true, range });
+    buildAskRequest({ typed: '', entities: [], all: [], complete: true, range });
 
     expect(snapshot()).toMatchObject({
       totalServices: 0,

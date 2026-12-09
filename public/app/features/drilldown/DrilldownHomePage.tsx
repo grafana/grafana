@@ -59,7 +59,12 @@ function KnowledgeGraphHome({ kgDatasourceUid }: { kgDatasourceUid: string }) {
     <Stack direction="column" gap={4}>
       {list.status === 'ready' && (
         <Stack direction="column" gap={2}>
-          <AskAssistantBar entities={list.entities} complete={list.complete} range={range} />
+          <AskAssistantBar
+            entities={list.entities}
+            allEntities={list.allEntities}
+            complete={list.complete}
+            range={range}
+          />
           <RecommendationsSection
             recommendations={deriveRecommendations(list.allEntities, RECOMMENDATION_LIMIT)}
             range={range}

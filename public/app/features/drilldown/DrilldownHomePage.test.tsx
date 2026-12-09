@@ -187,7 +187,7 @@ describe('DrilldownHomePage', () => {
     );
   });
 
-  it('sends the Assistant the listed services, which are fewer than the searched ones', async () => {
+  it('counts every searched service for the Assistant and lists only the ones the page shows', async () => {
     jest.mocked(createAssistantContextItem).mockImplementation((type, params) => ({ type, params }) as never);
     const user = userEvent.setup();
     setup();
@@ -196,7 +196,9 @@ describe('DrilldownHomePage', () => {
 
     const [request] = openAssistant.mock.calls[0];
     const snapshot = request.context[0].params.data;
-    expect(snapshot.totalServices).toBe(3);
+    expect(snapshot.totalServices).toBe(6);
+    expect(snapshot.criticalServices).toBe(1);
+    expect(snapshot.warningServices).toBe(1);
     expect(snapshot.topServices.map((service: { name: string }) => service.name)).toEqual([
       'banking',
       'payments',

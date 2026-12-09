@@ -31,7 +31,7 @@ function mockAssistant(state: { isAvailable: boolean; withOpen?: boolean }) {
 }
 
 function setup() {
-  render(<AskAssistantBar entities={entities} complete range={range} />);
+  render(<AskAssistantBar entities={entities} allEntities={entities} complete range={range} />);
   return { user: userEvent.setup(), input: screen.queryByRole('textbox', { name: 'Ask the Assistant' }) };
 }
 
