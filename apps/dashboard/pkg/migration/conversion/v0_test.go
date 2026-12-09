@@ -22,7 +22,7 @@ func newTestScheme(t *testing.T) *runtime.Scheme {
 	leProvider := migrationtestutil.NewTestLibraryElementProvider()
 	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 	scheme := runtime.NewScheme()
-	require.NoError(t, RegisterConversions(scheme, dsProvider, leProvider))
+	require.NoError(t, RegisterConversions(scheme, dsProvider, leProvider, nil))
 	return scheme
 }
 
