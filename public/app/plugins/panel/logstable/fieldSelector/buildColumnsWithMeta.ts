@@ -1,6 +1,6 @@
 import { type DataFrame, type FieldWithIndex } from '@grafana/data';
-import { type FieldNameMeta, type FieldNameMetaStore } from 'app/features/explore/Logs/LogsTableWrap';
 import { LOG_LINE_BODY_FIELD_NAME } from 'app/features/logs/components/fieldSelector/logFields';
+import { type FieldNameMeta, type FieldNameMetaStore } from 'app/features/logs/components/fieldSelector/types';
 
 type FieldName = string;
 
