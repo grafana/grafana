@@ -138,6 +138,7 @@ func (s *Service) setFullpath(ctx context.Context, f *folder.Folder, forceLegacy
 	defer span.End()
 
 	if f.ParentUID == "" {
+		f.Fullpath, f.FullpathUIDs = computeFullPath([]*folder.Folder{f})
 		return f, nil
 	}
 

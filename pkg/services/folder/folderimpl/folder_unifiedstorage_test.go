@@ -465,6 +465,19 @@ func TestIntegrationFolderServiceViaUnifiedStorage(t *testing.T) {
 				compareFoldersNormalizeTime(t, fooFolder, actual)
 			})
 
+			t.Run("When get top-level folder by uid with full path should return its own title and uid", func(t *testing.T) {
+				actual, err := folderService.Get(ctx, &folder.GetFolderQuery{
+					UID:              &fooFolder.UID,
+					OrgID:            fooFolder.OrgID,
+					WithFullpath:     true,
+					WithFullpathUIDs: true,
+					SignedInUser:     usr,
+				})
+				require.NoError(t, err)
+				require.Equal(t, "Foo Folder", actual.Fullpath)
+				require.Equal(t, "foo", actual.FullpathUIDs)
+			})
+
 			t.Run("When get folder by uid and uid is general should return the root folder object", func(t *testing.T) {
 				uid := accesscontrol.GeneralFolderUID
 				query := &folder.GetFolderQuery{
