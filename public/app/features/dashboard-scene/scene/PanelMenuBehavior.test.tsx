@@ -32,8 +32,10 @@ import { grantUserPermissions } from 'app/features/alerting/unified/mocks';
 import { type RuleFormValues } from 'app/features/alerting/unified/types/rule-form';
 import { scenesPanelToRuleFormValues } from 'app/features/alerting/unified/utils/rule-form';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
+import { type NotebookScene } from 'app/features/notebook/scene/NotebookScene';
 import {
   clearOpenSidePanelNotebook,
+  setBlankSidePanelNotebook,
   setOpenSidePanelNotebook,
 } from 'app/features/notebook/sidePanel/openSidePanelNotebook';
 import * as storeModule from 'app/store/store';
@@ -1525,6 +1527,20 @@ describe('panelMenuBehavior', () => {
           'Search all notebooks…',
         ]);
         expect(subMenu[0].shortcut).toBe('Last used');
+      });
+
+      it('offers the blank sidebar notebook first, which this add creates', async () => {
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the menu only reads the title
+        setBlankSidePanelNotebook({ title: 'Notebook - 2026-12-08 (2)', scene: {} as NotebookScene });
+        try {
+          const item = await notebookItemWith({ canWrite: true });
+
+          expect(item?.subMenu?.[0]).toEqual(
+            expect.objectContaining({ text: 'Notebook - 2026-12-08 (2)', shortcut: 'In sidebar' })
+          );
+        } finally {
+          setBlankSidePanelNotebook(undefined);
+        }
       });
 
       it('stays a plain item without permission to write, which appending needs', async () => {

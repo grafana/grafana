@@ -14156,9 +14156,11 @@
       "confirm-title": "Unsaved panel changes"
     },
     "sidebar": {
+      "add-code-block": "Code block",
+      "add-text": "Text",
       "collapse-item": "Collapse {{label}}",
       "empty-code": "Empty code block",
-      "empty-help": "Use Add to notebook on any dashboard panel or Explore result, or add a block below.",
+      "empty-help-folds": "Use <strong>Add to notebook</strong> on any dashboard panel or Explore result, or write a note below. Everything folds into rows you can open in place.",
       "empty-text": "Empty note",
       "empty-title": "Nothing here yet",
       "expand-item": "Expand {{label}}",
@@ -14173,6 +14175,8 @@
   },
   "notebooks": {
     "add-panel": {
+      "blank-closed": "The notebook closed before the panel was added",
+      "blank-not-created": "The notebook could not be created",
       "cancel": "Cancel",
       "card-author": "By {{author}}",
       "card-updated": "Updated {{when}}",
@@ -14574,6 +14578,7 @@
       "get-help": "Get help",
       "group-by": "Group by…",
       "hide-legend": "Hide legend",
+      "in-sidebar-notebook": "In sidebar",
       "inspect": "Inspect",
       "inspect-data": "Data",
       "inspect-json": "Panel JSON",

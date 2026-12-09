@@ -1270,6 +1270,8 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
   const sidebar = useNotebookSidebar();
   const hiddenBySection = sidebar?.foldable ? cellsHiddenBySection(cells, sidebar.isOpen) : undefined;
   const isEmptyNotebook = cells.every((cell) => !cell.state.body && isEmptyMarkdown(cell.state.content));
+  // Only the trailing empty block: once Text or Code adds a (still empty) block, that block shows.
+  const sidebarEmpty = Boolean(sidebar) && isEmptyNotebook && cells.length <= 1;
 
   const sceneTimeRange = sceneGraph.getTimeRange(model);
   const { value: timeRange } = sceneTimeRange.useState();
@@ -1429,20 +1431,32 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
         />
       </header>
 
-      {sidebar && isEmptyNotebook && (
-        <Stack direction="column" alignItems="center" gap={1}>
-          <div className={styles.emptyIcon}>
-            <Icon name="book" />
-          </div>
-          <Text element="p" weight="medium">
-            <Trans i18nKey="notebook.sidebar.empty-title">Nothing here yet</Trans>
-          </Text>
-          <Text element="p" color="secondary" variant="bodySmall" textAlignment="center">
-            <Trans i18nKey="notebook.sidebar.empty-help">
-              Use Add to notebook on any dashboard panel or Explore result, or add a block below.
-            </Trans>
-          </Text>
-        </Stack>
+      {sidebarEmpty && (
+        <div className={styles.emptySidebar}>
+          <Stack direction="column" alignItems="center" gap={1}>
+            <div className={styles.emptyIcon}>
+              <Icon name="book" />
+            </div>
+            <Text element="h4" variant="h5">
+              <Trans i18nKey="notebook.sidebar.empty-title">Nothing here yet</Trans>
+            </Text>
+            <Text element="p" color="secondary" textAlignment="center">
+              <Trans i18nKey="notebook.sidebar.empty-help-folds">
+                Use <strong>Add to notebook</strong> on any dashboard panel or Explore result, or write a note below.
+                Everything folds into rows you can open in place.
+              </Trans>
+            </Text>
+            {isEditing && (
+              <NotebookFooterAddCell
+                hideVisualization
+                showDivider={false}
+                sidebarLabels
+                onAdd={(type) => onAdd(type, cells.length, NOTEBOOK_BLOCK_INSERT_VIA.FOOTER)}
+                onAddSavedQuery={() => onAddSavedQuery(cells.length, NOTEBOOK_BLOCK_INSERT_VIA.FOOTER)}
+              />
+            )}
+          </Stack>
+        </div>
       )}
 
       <div className={styles.column}>
@@ -1468,7 +1482,8 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
                     scrollAlign={
                       focusRequest && cell.state.key === focusRequest.key ? focusRequest.scrollAlign : undefined
                     }
-                    hidden={Boolean(cell.state.key && hiddenBySection?.has(cell.state.key))}
+                    // An empty sidebar notebook shows the empty state instead of a blank line to type on.
+                    hidden={sidebarEmpty || Boolean(cell.state.key && hiddenBySection?.has(cell.state.key))}
                     isDragActive={drag !== null}
                     dropIndicator={getCellDropIndicator(drag, index)}
                     onAdd={(type, cellIndex) => onAdd(type, cellIndex, NOTEBOOK_BLOCK_INSERT_VIA.PLUS_MENU)}
@@ -1501,11 +1516,10 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
           </Droppable>
         </DragDropContext>
 
-        {isEditing && (
+        {isEditing && !sidebarEmpty && (
           <NotebookFooterAddCell
             // No room for a chart to be built in the narrow sidebar; add panels from a dashboard instead.
             hideVisualization={sidebar?.foldable}
-            showDivider={!(sidebar && isEmptyNotebook)}
             onAdd={(type) => onAdd(type, cells.length, NOTEBOOK_BLOCK_INSERT_VIA.FOOTER)}
             onAddSavedQuery={() => onAddSavedQuery(cells.length, NOTEBOOK_BLOCK_INSERT_VIA.FOOTER)}
           />
@@ -1634,13 +1648,23 @@ const getStyles = (theme: GrafanaTheme2) => ({
     paddingLeft: theme.spacing(3.75),
     paddingRight: theme.spacing(1),
   }),
+  // Centred in the sidebar's height, under the title, as in the scratchpad design.
+  emptySidebar: css({
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'center',
+    minHeight: '55vh',
+    maxWidth: 360,
+    margin: '0 auto',
+    padding: theme.spacing(0, 2),
+  }),
   emptyIcon: css({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     width: theme.spacing(4),
     height: theme.spacing(4),
-    marginTop: theme.spacing(6),
+    border: `1px solid ${theme.colors.border.weak}`,
     borderRadius: theme.shape.radius.default,
     background: theme.colors.background.secondary,
     color: theme.colors.text.secondary,

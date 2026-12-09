@@ -16,8 +16,8 @@ interface Props {
 }
 
 /**
- * One line standing in for a folded cell in the narrow sidebar: a type icon, the cell's first line,
- * and a chevron. The whole row is the button, so it opens from anywhere on it.
+ * One line standing in for a folded cell in the narrow sidebar: a type icon and the cell's first line.
+ * The whole row is the button, so it opens from anywhere on it; the chevron is the frame's fold toggle.
  */
 export function NotebookFoldedRow({ cell, onToggle }: Props) {
   const styles = useStyles2(getStyles);
@@ -38,17 +38,18 @@ export function NotebookFoldedRow({ cell, onToggle }: Props) {
     >
       <Icon name={iconFor(cell)} className={styles.icon} />
       <span className={cx(styles.label, !summary && styles.placeholder)}>{label}</span>
-      <Icon name="angle-right" className={styles.chevron} />
     </button>
   );
 }
 
-/** The chevron an open item shows in the narrow sidebar, to fold it again. */
+/** The chevron at the end of each item in the narrow sidebar: down while open, right while folded. */
 export function NotebookFoldToggle({
+  open,
   onToggle,
   label,
   className,
 }: {
+  open: boolean;
   onToggle: () => void;
   label: string;
   className?: string;
@@ -60,13 +61,14 @@ export function NotebookFoldToggle({
       type="button"
       className={cx(styles.toggle, className)}
       onClick={onToggle}
-      aria-expanded={true}
-      aria-label={t('notebook.sidebar.collapse-item', 'Collapse {{label}}', {
-        label,
-        interpolation: { escapeValue: false },
-      })}
+      aria-expanded={open}
+      aria-label={
+        open
+          ? t('notebook.sidebar.collapse-item', 'Collapse {{label}}', { label, interpolation: { escapeValue: false } })
+          : t('notebook.sidebar.expand-item', 'Expand {{label}}', { label, interpolation: { escapeValue: false } })
+      }
     >
-      <Icon name="angle-down" />
+      <Icon name={open ? 'angle-down' : 'angle-right'} size="sm" />
     </button>
   );
 }
@@ -110,8 +112,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     gap: theme.spacing(1),
     width: '100%',
     minHeight: theme.spacing(4),
-    // Less on the right, so the chevron's centre lines up with an open item's 24px fold toggle.
-    padding: theme.spacing(0.5, 0.5, 0.5, 1),
+    padding: theme.spacing(0.5, 1),
     background: 'none',
     border: 'none',
     borderRadius: theme.shape.radius.default,
@@ -141,16 +142,12 @@ const getStyles = (theme: GrafanaTheme2) => ({
   placeholder: css({
     color: theme.colors.text.secondary,
   }),
-  chevron: css({
-    flexShrink: 0,
-    color: theme.colors.text.secondary,
-  }),
   toggle: css({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: theme.spacing(3),
-    height: theme.spacing(3),
+    width: theme.spacing(2.5),
+    height: theme.spacing(2.5),
     padding: 0,
     background: 'none',
     border: 'none',

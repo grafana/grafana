@@ -8,6 +8,7 @@ import { dispatch } from 'app/store/store';
 import { NotebookAnalytics } from '../analytics/main';
 import { NOTEBOOK_ADD_TARGET, type NotebookEntryPoint } from '../analytics/types';
 import { AddedToNotebookToastActions } from '../sidePanel/AddedToNotebookToastActions';
+import { getBlankSidePanelNotebook } from '../sidePanel/openSidePanelNotebook';
 import { type PanelElement } from '../types';
 import { loadSourceForEntryPoint, notebookEditHref } from '../urls';
 
@@ -15,6 +16,7 @@ import {
   addPanelErrorMessage,
   addPanelFailureReason,
   addToExistingNotebook,
+  addToUnsavedNotebook,
   createNotebookWithContent,
 } from './addPanelToNotebook';
 import { shouldLockCapturedTimeRange, withCapturedTimeRange, type CapturedTimeRange } from './capturedTimeRange';
@@ -24,8 +26,11 @@ interface Params {
   capturedTimeRange: CapturedTimeRange;
   isLibraryPanel: boolean;
   entryPoint: NotebookEntryPoint;
-  /** The notebook to add to, or `{ newTitle }` to start one with this panel in it. */
-  open: { uid: string; title: string } | { newTitle: string };
+  /**
+   * The notebook to add to, `{ newTitle }` to start one with this panel in it, or `{ blank }` for the
+   * sidebar's blank notebook, which this add creates.
+   */
+  open: { uid: string; title: string } | { newTitle: string } | { blank: true };
 }
 
 /**
@@ -48,10 +53,7 @@ export async function addPanelToOpenNotebook({
     const panel = lockTimeRange ? withCapturedTimeRange(built, capturedTimeRange) : built;
 
     const cells = [{ kind: 'panel' as const, panel, isLibraryPanel }];
-    const added =
-      'newTitle' in open
-        ? await createNotebookWithContent({ title: open.newTitle }, cells, entryPoint, 'user', lockTimeRange)
-        : await addToExistingNotebook(open.uid, cells, entryPoint, 'user', lockTimeRange);
+    const added = await addCells(open, cells, entryPoint, lockTimeRange);
     const panelTitle = panel.spec.title;
 
     dispatch(
@@ -87,4 +89,23 @@ export async function addPanelToOpenNotebook({
     );
     dispatch(notifyApp(createErrorNotification(addPanelErrorMessage(error))));
   }
+}
+
+function addCells(
+  open: Params['open'],
+  cells: Parameters<typeof addToExistingNotebook>[1],
+  entryPoint: NotebookEntryPoint,
+  lockTimeRange: boolean
+) {
+  if ('newTitle' in open) {
+    return createNotebookWithContent({ title: open.newTitle }, cells, entryPoint, 'user', lockTimeRange);
+  }
+  if ('blank' in open) {
+    const blank = getBlankSidePanelNotebook();
+    if (!blank) {
+      throw new Error(t('notebooks.add-panel.blank-closed', 'The notebook closed before the panel was added'));
+    }
+    return addToUnsavedNotebook(blank.scene, cells);
+  }
+  return addToExistingNotebook(open.uid, cells, entryPoint, 'user', lockTimeRange);
 }

@@ -124,6 +124,30 @@ async function appendThroughScene(
 }
 
 /**
+ * Adds cells to a notebook that is on screen but not saved yet (the sidebar's blank notebook). They go
+ * in through its scene like any add, and the save that follows is the one that creates it.
+ */
+export async function addToUnsavedNotebook(
+  scene: NotebookScene,
+  cells: AppendedElement[],
+  source: AppendedCellSource = 'user'
+): Promise<AddedToNotebook> {
+  const appended = await appendThroughScene(scene, cells, source);
+  if (!appended) {
+    throw new Error(t('notebooks.add-panel.blank-closed', 'The notebook closed before the panel was added'));
+  }
+  await scene.autosave.awaitPendingSave();
+
+  const { uid, title } = scene.state;
+  if (!uid) {
+    throw new Error(t('notebooks.add-panel.blank-not-created', 'The notebook could not be created'));
+  }
+  emitNotebookCapture({ uid, firstPosition: appended.firstPosition, count: cells.length });
+  rememberLastUsedNotebook({ uid, title });
+  return { uid, title };
+}
+
+/**
  * Adds cells in one write, e.g. a single panel or a chat answer with its panels.
  *
  * `lockTimeRange` is what the person chose in the modal, passed on for the events and nothing else:

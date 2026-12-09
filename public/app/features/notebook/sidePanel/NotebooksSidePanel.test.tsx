@@ -8,6 +8,7 @@ import { createNotebook } from '../api/notebookResource';
 
 import { NotebooksSidePanel } from './NotebooksSidePanel';
 import { clearOpenSidePanelNotebook, getOpenSidePanelNotebook } from './openSidePanelNotebook';
+import { SIDE_PANEL_NOTEBOOK_STORAGE_KEY } from './sidePanelEvents';
 
 jest.mock('../addPanel/useNotebookPicker', () => ({
   useNotebookPicker: jest.fn(),
@@ -27,6 +28,16 @@ jest.mock('../embed/NotebookView', () => {
       return (
         <div>
           <div data-testid="notebook-view">{`${uid}:${String(enterEditMode)}`}</div>
+          {sidebar?.titleAccessory}
+        </div>
+      );
+    },
+    // The blank notebook the sidebar opens on, with the switcher beside its title.
+    BlankNotebookView: function MockBlankNotebookView({ title }: { title: string }) {
+      const sidebar = useNotebookSidebar();
+      return (
+        <div>
+          <div data-testid="blank-notebook-view">{title}</div>
           {sidebar?.titleAccessory}
         </div>
       );
@@ -66,7 +77,7 @@ function setPicker(rows: Array<{ uid: string; title: string }>, overrides: Recor
 
 describe('NotebooksSidePanel', () => {
   beforeEach(() => {
-    store.delete('grafana.notebooks.sidePanel.uid');
+    store.delete(SIDE_PANEL_NOTEBOOK_STORAGE_KEY);
     jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
     setPicker([{ uid: 'nb-1', title: 'Latency investigation' }]);
   });
@@ -76,8 +87,41 @@ describe('NotebooksSidePanel', () => {
     clearOpenSidePanelNotebook();
   });
 
+  /** The chooser is one step away now: the switcher's Browse all notebooks. */
+  async function openChooser(user: ReturnType<typeof render>['user']) {
+    await user.click(screen.getByRole('button', { name: 'Change notebook' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Browse all notebooks' }));
+  }
+
+  it('opens on a blank notebook, like a scratchpad', () => {
+    render(<NotebooksSidePanel onClose={jest.fn()} />);
+
+    expect(screen.getByTestId('blank-notebook-view')).toHaveTextContent(/^Notebook - \d{4}-\d{2}-\d{2}/);
+    expect(screen.queryByTestId('notebook-view')).not.toBeInTheDocument();
+  });
+
+  it('opens the notebook that "Open in sidebar" asked for, once', () => {
+    store.set(SIDE_PANEL_NOTEBOOK_STORAGE_KEY, 'nb-1');
+    render(<NotebooksSidePanel onClose={jest.fn()} />);
+
+    expect(screen.getByTestId('notebook-view')).toHaveTextContent('nb-1:true');
+    expect(store.get(SIDE_PANEL_NOTEBOOK_STORAGE_KEY)).toBeUndefined();
+  });
+
+  it('starts another blank notebook from the switcher', async () => {
+    store.set(SIDE_PANEL_NOTEBOOK_STORAGE_KEY, 'nb-1');
+    const { user } = render(<NotebooksSidePanel onClose={jest.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Change notebook' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'New notebook' }));
+
+    expect(screen.getByTestId('blank-notebook-view')).toBeInTheDocument();
+    expect(mockCreateNotebook).not.toHaveBeenCalled();
+  });
+
   it('opens an existing notebook picked from the list, ready to edit', async () => {
     const { user } = render(<NotebooksSidePanel onClose={jest.fn()} />);
+    await openChooser(user);
 
     await user.click(await screen.findByRole('radio', { name: 'Latency investigation' }));
 
@@ -85,7 +129,7 @@ describe('NotebooksSidePanel', () => {
     expect(await screen.findByTestId('notebook-view')).toHaveTextContent('nb-1:true');
   });
 
-  it('creates a notebook and opens it in edit mode', async () => {
+  it('creates a notebook from the list and opens it in edit mode', async () => {
     const create = mockCreateNotebook.mockResolvedValue({
       uid: 'new-1',
       url: '/notebooks/new-1',
@@ -93,6 +137,7 @@ describe('NotebooksSidePanel', () => {
       resourceVersion: '1',
     });
     const { user } = render(<NotebooksSidePanel onClose={jest.fn()} />);
+    await openChooser(user);
 
     await user.type(screen.getByLabelText('New notebook title'), 'Fresh');
     await user.click(screen.getByRole('button', { name: 'Create' }));
@@ -101,23 +146,13 @@ describe('NotebooksSidePanel', () => {
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ title: 'Fresh' }));
   });
 
-  it('hides creation without the create permission', () => {
+  it('hides creation without the create permission', async () => {
     jest.spyOn(contextSrv, 'hasPermission').mockImplementation((action) => action !== 'notebooks:create');
-    render(<NotebooksSidePanel onClose={jest.fn()} />);
+    const { user } = render(<NotebooksSidePanel onClose={jest.fn()} />);
+    await openChooser(user);
 
     expect(screen.queryByLabelText('New notebook title')).not.toBeInTheDocument();
     expect(screen.getByText('Latency investigation')).toBeInTheDocument();
-  });
-
-  it('returns to the chooser from the notebook switcher', async () => {
-    const { user } = render(<NotebooksSidePanel onClose={jest.fn()} />);
-    await user.click(await screen.findByRole('radio', { name: 'Latency investigation' }));
-
-    await user.click(screen.getByRole('button', { name: 'Change notebook' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Browse all notebooks' }));
-
-    expect(screen.queryByTestId('notebook-view')).not.toBeInTheDocument();
-    expect(screen.getByText('Open an existing notebook')).toBeInTheDocument();
   });
 
   describe('filters', () => {
@@ -125,15 +160,17 @@ describe('NotebooksSidePanel', () => {
       const setCreatedByMe = jest.fn();
       setPicker([{ uid: 'nb-1', title: 'Latency investigation' }], { setCreatedByMe });
       const { user } = render(<NotebooksSidePanel onClose={jest.fn()} />);
+      await openChooser(user);
 
       await user.click(screen.getByLabelText('Created by me'));
 
       expect(setCreatedByMe).toHaveBeenCalledWith(true);
     });
 
-    it('offers the tag filter, and hides created-by-me when the user is unknown', () => {
+    it('offers the tag filter, and hides created-by-me when the user is unknown', async () => {
       setPicker([{ uid: 'nb-1', title: 'Latency investigation' }], { canFilterByMe: false });
-      render(<NotebooksSidePanel onClose={jest.fn()} />);
+      const { user } = render(<NotebooksSidePanel onClose={jest.fn()} />);
+      await openChooser(user);
 
       expect(screen.getByText('Filter by tag')).toBeInTheDocument();
       expect(screen.queryByLabelText('Created by me')).not.toBeInTheDocument();
@@ -141,29 +178,29 @@ describe('NotebooksSidePanel', () => {
   });
 
   describe('open notebook signal', () => {
-    it('is unset in the chooser and set once a notebook is open', async () => {
+    it('is unset on a blank notebook and set once a saved one is open', async () => {
       const { user } = render(<NotebooksSidePanel onClose={jest.fn()} />);
       expect(getOpenSidePanelNotebook()).toBeUndefined();
 
+      await openChooser(user);
       await user.click(await screen.findByRole('radio', { name: 'Latency investigation' }));
 
       await waitFor(() => expect(getOpenSidePanelNotebook()).toEqual(expect.objectContaining({ uid: 'nb-1' })));
     });
 
     it('clears when going back to the chooser', async () => {
+      store.set(SIDE_PANEL_NOTEBOOK_STORAGE_KEY, 'nb-1');
       const { user } = render(<NotebooksSidePanel onClose={jest.fn()} />);
-      await user.click(await screen.findByRole('radio', { name: 'Latency investigation' }));
       await waitFor(() => expect(getOpenSidePanelNotebook()).toBeDefined());
 
-      await user.click(screen.getByRole('button', { name: 'Change notebook' }));
-      await user.click(await screen.findByRole('menuitem', { name: 'Browse all notebooks' }));
+      await openChooser(user);
 
       expect(getOpenSidePanelNotebook()).toBeUndefined();
     });
 
     it('clears when the panel unmounts, as when the sidebar closes', async () => {
-      const { user, unmount } = render(<NotebooksSidePanel onClose={jest.fn()} />);
-      await user.click(await screen.findByRole('radio', { name: 'Latency investigation' }));
+      store.set(SIDE_PANEL_NOTEBOOK_STORAGE_KEY, 'nb-1');
+      const { unmount } = render(<NotebooksSidePanel onClose={jest.fn()} />);
       await waitFor(() => expect(getOpenSidePanelNotebook()).toBeDefined());
 
       unmount();

@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { type NotebookScene } from '../scene/NotebookScene';
+
 export interface OpenSidePanelNotebook {
   uid: string;
   title: string;
@@ -43,4 +45,23 @@ function subscribe(listener: () => void): () => void {
 
 export function useOpenSidePanelNotebook(): OpenSidePanelNotebook | undefined {
   return useSyncExternalStore(subscribe, getOpenSidePanelNotebook);
+}
+
+/**
+ * The blank notebook the sidebar opens on: on screen, but not saved yet, so it has no uid. Adding a
+ * panel to it goes through its scene, and its first save creates it.
+ */
+export interface BlankSidePanelNotebook {
+  title: string;
+  scene: NotebookScene;
+}
+
+let blank: BlankSidePanelNotebook | undefined;
+
+export function getBlankSidePanelNotebook(): BlankSidePanelNotebook | undefined {
+  return blank;
+}
+
+export function setBlankSidePanelNotebook(next: BlankSidePanelNotebook | undefined): void {
+  blank = next;
 }

@@ -14,10 +14,10 @@ import { useQueryLibraryContext } from 'app/features/explore/QueryLibrary/QueryL
 import { NOTEBOOK_BLOCK_INSERT_VIA } from 'app/features/notebook/analytics/types';
 import { type CellContentKind } from 'app/features/notebook/types';
 
-import { cellSummary, useNotebookSidebar } from '../NotebookSidebarContext';
+import { useNotebookSidebar } from '../NotebookSidebarContext';
 
 import { type NotebookCellItem } from './NotebookCellItem';
-import { NotebookFoldedRow, NotebookFoldToggle } from './NotebookFoldedRow';
+import { NotebookFoldedRow } from './NotebookFoldedRow';
 import { NotebookPanelActions } from './NotebookPanelActions';
 import { PanelQueryEditor } from './PanelQueryEditor';
 import { MarkdownCell } from './cells/MarkdownCell';
@@ -86,19 +86,14 @@ export function NotebookCellRenderer({
         panel={panel}
         isEditing={isEditing}
         autoFocus={autoFocus}
-        onDuplicate={onDuplicate}
-        onDelete={onDelete}
+        // In the narrow sidebar the frame shows ⋮ beside + and the fold chevron instead.
+        onDuplicate={sidebar?.foldable ? undefined : onDuplicate}
+        onDelete={sidebar?.foldable ? undefined : onDelete}
       />
     );
 
-    return sidebar?.foldable ? (
-      <SidebarFoldColumn
-        cell={cell}
-        onToggle={() => sidebar.toggle(cell)}
-        onViewPanel={sidebar.onViewPanel ? () => sidebar.onViewPanel?.(cell) : undefined}
-      >
-        {panelCell}
-      </SidebarFoldColumn>
+    return sidebar?.foldable && sidebar.onViewPanel ? (
+      <SidebarViewPanelColumn onViewPanel={() => sidebar.onViewPanel?.(cell)}>{panelCell}</SidebarViewPanelColumn>
     ) : (
       panelCell
     );
@@ -121,13 +116,7 @@ export function NotebookCellRenderer({
       />
     );
 
-    return sidebar?.foldable ? (
-      <SidebarFoldColumn cell={cell} onToggle={() => sidebar.toggle(cell)}>
-        {narrativeCell}
-      </SidebarFoldColumn>
-    ) : (
-      narrativeCell
-    );
+    return narrativeCell;
   }
 
   return null;
@@ -137,33 +126,20 @@ export function NotebookCellRenderer({
  * An open item in the narrow sidebar: the item, with a small column beside it holding the control
  * that folds it back to one line (and, for a panel, View panel).
  */
-function SidebarFoldColumn({
-  cell,
-  onToggle,
-  onViewPanel,
-  children,
-}: {
-  cell: NotebookCellItem;
-  onToggle: () => void;
-  onViewPanel?: () => void;
-  children: ReactNode;
-}) {
+/** An open panel in the narrow sidebar: View panel beside it, to see it full size. */
+function SidebarViewPanelColumn({ onViewPanel, children }: { onViewPanel: () => void; children: ReactNode }) {
   const styles = useStyles2(getStyles);
-  const label = cellSummary(cell) || t('notebook.sidebar.this-item', 'this item');
 
   return (
     <div className={styles.foldColumnRow}>
       <div className={styles.foldColumnContent}>{children}</div>
       <div className={styles.foldColumn}>
-        <NotebookFoldToggle onToggle={onToggle} label={label} />
-        {onViewPanel && (
-          <IconButton
-            name="expand-arrows"
-            size="sm"
-            tooltip={t('notebook.sidebar.view-panel', 'View panel')}
-            onClick={onViewPanel}
-          />
-        )}
+        <IconButton
+          name="expand-arrows"
+          size="sm"
+          tooltip={t('notebook.sidebar.view-panel', 'View panel')}
+          onClick={onViewPanel}
+        />
       </div>
     </div>
   );

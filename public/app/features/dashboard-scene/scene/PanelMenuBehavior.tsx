@@ -31,7 +31,10 @@ import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types
 import { InspectTab } from 'app/features/inspector/types';
 import { AddPanelToNotebookScene } from 'app/features/notebook/addPanel/AddPanelToNotebookScene';
 import { canAddPanelToNotebook, canEditNotebooks } from 'app/features/notebook/permissions';
-import { getOpenSidePanelNotebook } from 'app/features/notebook/sidePanel/openSidePanelNotebook';
+import {
+  getBlankSidePanelNotebook,
+  getOpenSidePanelNotebook,
+} from 'app/features/notebook/sidePanel/openSidePanelNotebook';
 import {
   getLastUsedNotebook,
   getRecentNotebooks,
@@ -757,7 +760,7 @@ function hasLegendOptions(optionsWithLegend: unknown): optionsWithLegend is Opti
  * The menu is rebuilt each time it opens, so this reflects the sidebar and recent adds as they are now.
  */
 function buildAddToNotebookSubMenu(panel: VizPanel, openNotebookModal: () => void): PanelMenuItem[] {
-  const addTo = async (open: { uid: string; title: string } | { newTitle: string }) => {
+  const addTo = async (open: { uid: string; title: string } | { newTitle: string } | { blank: true }) => {
     // Loaded on click: the panel menu ships with every dashboard.
     const [{ addPanelToOpenNotebook }, { NOTEBOOK_ENTRY_POINT }] = await Promise.all([
       import('app/features/notebook/addPanel/addToOpenNotebook'),
@@ -773,11 +776,24 @@ function buildAddToNotebookSubMenu(panel: VizPanel, openNotebookModal: () => voi
     });
   };
 
-  // The notebook open in the sidebar wins: it is what you are looking at.
-  const lastUsed = getOpenSidePanelNotebook() ?? getLastUsedNotebook();
-  const recent = getRecentNotebooks().filter((notebook) => notebook.uid !== lastUsed?.uid);
+  // The notebook open in the sidebar wins: it is what you are looking at. A blank one counts too, and
+  // this add is what creates it.
+  const blank = getBlankSidePanelNotebook();
+  const lastUsed = blank ? undefined : (getOpenSidePanelNotebook() ?? getLastUsedNotebook());
+  // With a blank notebook first, the last used one is just another recent notebook.
+  const previous = blank ? getLastUsedNotebook() : undefined;
+  const recent = [...(previous ? [previous] : []), ...getRecentNotebooks()].filter(
+    (notebook) => notebook.uid !== lastUsed?.uid
+  );
   const items: PanelMenuItem[] = [];
 
+  if (blank) {
+    items.push({
+      text: blank.title || t('panel.header-menu.untitled-notebook', 'Untitled notebook'),
+      shortcut: t('panel.header-menu.in-sidebar-notebook', 'In sidebar'),
+      onClick: () => addTo({ blank: true }),
+    });
+  }
   if (lastUsed) {
     items.push({
       text: lastUsed.title || t('panel.header-menu.untitled-notebook', 'Untitled notebook'),
@@ -801,7 +817,7 @@ function buildAddToNotebookSubMenu(panel: VizPanel, openNotebookModal: () => voi
       onClick: () =>
         addTo({
           newTitle: nextNotebookTitle(
-            [lastUsed, ...recent].flatMap((n) => (n ? [n.title] : [])),
+            [blank, lastUsed, ...recent].flatMap((n) => (n ? [n.title] : [])),
             dateTime().format('YYYY-MM-DD')
           ),
         }),

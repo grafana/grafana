@@ -13,13 +13,21 @@ interface Props {
   hideVisualization?: boolean;
   /** Off where the row sits under an empty state instead of the last block. */
   showDivider?: boolean;
+  /** The sidebar's empty state names the blocks the way its design does: Heading, Text, Code block. */
+  sidebarLabels?: boolean;
 }
 
 /**
  * Always-visible row of add-block buttons at the bottom of the notebook, unlike the per-cell add button:
  * no hover-reveal, and each button adds a fixed type. Visualization gets a chevron menu for its saved-query option.
  */
-export function NotebookFooterAddCell({ onAdd, onAddSavedQuery, hideVisualization, showDivider = true }: Props) {
+export function NotebookFooterAddCell({
+  onAdd,
+  onAddSavedQuery,
+  hideVisualization,
+  showDivider = true,
+  sidebarLabels,
+}: Props) {
   const savedQueriesAvailable = useSavedQueriesAvailable();
 
   return (
@@ -44,7 +52,7 @@ export function NotebookFooterAddCell({ onAdd, onAddSavedQuery, hideVisualizatio
                 onClick={() => onAdd(option.type)}
                 data-testid={selectors.pages.Notebooks.Item.footerAddCellButton(option.type)}
               >
-                {option.label}
+                {(sidebarLabels && sidebarLabel(option.type)) || option.label}
               </Button>
             );
 
@@ -80,4 +88,15 @@ export function NotebookFooterAddCell({ onAdd, onAddSavedQuery, hideVisualizatio
       </Stack>
     </>
   );
+}
+
+function sidebarLabel(type: string): string | undefined {
+  switch (type) {
+    case 'paragraph':
+      return t('notebook.sidebar.add-text', 'Text');
+    case 'code':
+      return t('notebook.sidebar.add-code-block', 'Code block');
+    default:
+      return undefined;
+  }
 }

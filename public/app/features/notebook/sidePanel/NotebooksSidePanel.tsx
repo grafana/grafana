@@ -23,7 +23,7 @@ import { NotebookPickerList } from '../addPanel/NotebookPickerList';
 import { useNotebookPicker } from '../addPanel/useNotebookPicker';
 import { NOTEBOOK_EDIT_SESSION_SOURCE } from '../analytics/types';
 import { createNotebook } from '../api/notebookResource';
-import { NotebookView } from '../embed/NotebookView';
+import { BlankNotebookView, NotebookView } from '../embed/NotebookView';
 import { canCreateNotebooks } from '../permissions';
 import { type NotebookScene } from '../scene/NotebookScene';
 import {
@@ -39,8 +39,12 @@ import { NotebookToolbar } from '../toolbar/NotebookToolbar';
 import { defaultSpec } from '../types';
 import { notebookEditHref } from '../urls';
 
-import { clearOpenSidePanelNotebook, setOpenSidePanelNotebook } from './openSidePanelNotebook';
-import { nextNotebookTitle, rememberRecentNotebooks } from './recentNotebooks';
+import {
+  clearOpenSidePanelNotebook,
+  setBlankSidePanelNotebook,
+  setOpenSidePanelNotebook,
+} from './openSidePanelNotebook';
+import { getLastUsedNotebook, getRecentNotebooks, nextNotebookTitle, rememberRecentNotebooks } from './recentNotebooks';
 import { onNotebookCapture, onOpenNotebookInSidePanel, SIDE_PANEL_NOTEBOOK_STORAGE_KEY } from './sidePanelEvents';
 
 /** From this width there's room to show everything, so nothing folds and it reads like the page. */
@@ -52,25 +56,46 @@ interface Props {
   onClose: () => void;
 }
 
+/** What the sidebar shows: a blank notebook (saved once you write or add), one you picked, or the list. */
+type SidebarView =
+  { kind: 'blank'; key: number; title: string; uid?: string } | { kind: 'notebook'; uid: string } | { kind: 'browse' };
+
+function blankView(): SidebarView {
+  const known = [getLastUsedNotebook(), ...getRecentNotebooks()].flatMap((notebook) =>
+    notebook ? [notebook.title] : []
+  );
+  return { kind: 'blank', key: Date.now(), title: nextNotebookTitle(known, dateTime().format('YYYY-MM-DD')) };
+}
+
 export function NotebooksSidePanel({ onClose }: Props) {
   const styles = useStyles2(getStyles);
-  const [uid, setUid] = useState<string | undefined>(() => store.get(SIDE_PANEL_NOTEBOOK_STORAGE_KEY) || undefined);
-  const [title, setTitle] = useState<string | undefined>();
+  // Opens on a blank notebook, like a scratchpad, unless "Open in sidebar" asked for a particular one.
+  const [view, setView] = useState<SidebarView>(() => {
+    const requested = store.get(SIDE_PANEL_NOTEBOOK_STORAGE_KEY);
+    store.delete(SIDE_PANEL_NOTEBOOK_STORAGE_KEY);
+    return requested ? { kind: 'notebook', uid: requested } : blankView();
+  });
   const [width, setWidth] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const open = useCallback((nextUid: string | undefined) => {
-    setUid(nextUid);
-    setTitle(undefined);
-    if (nextUid) {
-      store.set(SIDE_PANEL_NOTEBOOK_STORAGE_KEY, nextUid);
-    } else {
-      store.delete(SIDE_PANEL_NOTEBOOK_STORAGE_KEY);
-    }
+    setView(nextUid ? { kind: 'notebook', uid: nextUid } : { kind: 'browse' });
+  }, []);
+  const openBlank = useCallback(() => setView(blankView()), []);
+  // The blank notebook keeps its scene through its first save; this only records that it now exists.
+  const onCreated = useCallback((uid: string) => {
+    setView((current) => (current.kind === 'blank' ? { ...current, uid } : current));
   }, []);
 
   // "Open in sidebar" from a toast, while the sidebar is already open.
-  useEffect(() => onOpenNotebookInSidePanel(open), [open]);
+  useEffect(
+    () =>
+      onOpenNotebookInSidePanel((uid) => {
+        store.delete(SIDE_PANEL_NOTEBOOK_STORAGE_KEY);
+        open(uid);
+      }),
+    [open]
+  );
 
   // The sidebar folds by its own width, not the window's.
   useEffect(() => {
@@ -83,28 +108,11 @@ export function NotebooksSidePanel({ onClose }: Props) {
     return () => observer.disconnect();
   }, []);
 
-  // Published for "Add to notebook" elsewhere; the panel only mounts while docked, so cleanup
-  // covers closing the sidebar as well as going back to the chooser.
-  useEffect(() => {
-    if (!uid) {
-      return;
-    }
-    setOpenSidePanelNotebook({ uid, title: title ?? '' });
-    return clearOpenSidePanelNotebook;
-  }, [uid, title]);
+  const foldable = width > 0 && width < NO_FOLD_WIDTH;
 
   return (
     <div ref={rootRef} className={styles.root}>
-      {uid ? (
-        <SidebarNotebook
-          key={uid}
-          uid={uid}
-          foldable={width > 0 && width < NO_FOLD_WIDTH}
-          onTitleChange={setTitle}
-          onOpen={open}
-          onClose={onClose}
-        />
-      ) : (
+      {view.kind === 'browse' ? (
         <>
           <div className={styles.header}>
             <Text element="h2" variant="h5" truncate>
@@ -120,25 +128,46 @@ export function NotebooksSidePanel({ onClose }: Props) {
             <NotebookChooser onOpen={open} />
           </div>
         </>
+      ) : (
+        <SidebarNotebook
+          key={view.kind === 'blank' ? `blank-${view.key}` : view.uid}
+          uid={view.uid}
+          blankTitle={view.kind === 'blank' ? view.title : undefined}
+          foldable={foldable}
+          onOpen={open}
+          onNew={openBlank}
+          onCreated={onCreated}
+          onClose={onClose}
+        />
       )}
     </div>
   );
 }
 
 interface SidebarNotebookProps {
-  uid: string;
+  /** Unset for a blank notebook until its first save creates it. */
+  uid?: string;
+  /** Set for a blank notebook: its title, and the sign to render it unsaved. */
+  blankTitle?: string;
   foldable: boolean;
-  onTitleChange: (title: string) => void;
   onOpen: (uid: string | undefined) => void;
+  onNew: () => void;
+  onCreated: (uid: string) => void;
   onClose: () => void;
 }
 
 /** One notebook, docked: the sidebar's own header over the notebook, which reads folded when narrow. */
-function SidebarNotebook({ uid, foldable, onTitleChange, onOpen, onClose }: SidebarNotebookProps) {
+function SidebarNotebook({ uid, blankTitle, foldable, onOpen, onNew, onCreated, onClose }: SidebarNotebookProps) {
   const styles = useStyles2(getStyles);
-  const folding = useSidebarFolding(uid);
+  const isBlank = blankTitle !== undefined;
   const [viewing, setViewing] = useState<NotebookCellItem | undefined>();
-  const scene = useLiveNotebookScene(uid);
+  const [blankScene, setBlankScene] = useState<NotebookScene | undefined>();
+  const liveScene = useLiveNotebookScene(isBlank ? undefined : uid);
+  const scene = isBlank ? blankScene : liveScene;
+  const folding = useSidebarFolding(scene);
+  const [title, setTitle] = useState(blankTitle ?? '');
+
+  useOpenNotebookSignal(uid, title, isBlank ? blankScene : undefined);
 
   const presentation = useMemo<NotebookSidebarPresentation>(
     () => ({
@@ -147,25 +176,38 @@ function SidebarNotebook({ uid, foldable, onTitleChange, onOpen, onClose }: Side
       toggle: folding.toggle,
       highlightedKey: folding.highlightedKey,
       onViewPanel: setViewing,
-      titleAccessory: <NotebookSwitcher currentUid={uid} onOpen={onOpen} />,
+      titleAccessory: <NotebookSwitcher currentUid={uid} onOpen={onOpen} onNew={onNew} />,
       hideToolbar: true,
     }),
-    [foldable, folding.isOpen, folding.toggle, folding.highlightedKey, uid, onOpen]
+    [foldable, folding.isOpen, folding.toggle, folding.highlightedKey, uid, onOpen, onNew]
   );
 
   return (
     <>
       <div className={styles.header}>
-        <LinkButton
-          href={notebookEditHref(uid)}
-          icon="expand-arrows-alt"
-          variant="secondary"
-          fill="text"
-          size="sm"
-          tooltip={t('notebooks.side-panel.expand-tooltip', 'Open as a full page')}
-        >
-          <Trans i18nKey="notebooks.side-panel.expand">Expand</Trans>
-        </LinkButton>
+        {uid ? (
+          <LinkButton
+            href={notebookEditHref(uid)}
+            icon="expand-arrows-alt"
+            variant="secondary"
+            fill="text"
+            size="sm"
+            tooltip={t('notebooks.side-panel.expand-tooltip', 'Open as a full page')}
+          >
+            <Trans i18nKey="notebooks.side-panel.expand">Expand</Trans>
+          </LinkButton>
+        ) : (
+          <Button
+            icon="expand-arrows-alt"
+            variant="secondary"
+            fill="text"
+            size="sm"
+            disabled
+            tooltip={t('notebooks.view.available-once-created', 'Available once you write something')}
+          >
+            <Trans i18nKey="notebooks.side-panel.expand">Expand</Trans>
+          </Button>
+        )}
         <Stack direction="row" gap={0.5} alignItems="center">
           {foldable && folding.canFold && (
             <Button
@@ -190,7 +232,16 @@ function SidebarNotebook({ uid, foldable, onTitleChange, onOpen, onClose }: Side
       <div className={styles.body}>
         <NotebookSidebarProvider value={presentation}>
           {/* Always editable here, as on the scratchpad: no edit toggle between you and a note. */}
-          <NotebookView uid={uid} enterEditMode={true} onTitleChange={onTitleChange} />
+          {isBlank ? (
+            <BlankNotebookView
+              title={blankTitle}
+              onScene={setBlankScene}
+              onCreated={onCreated}
+              onTitleChange={setTitle}
+            />
+          ) : (
+            uid && <NotebookView uid={uid} enterEditMode={true} onTitleChange={setTitle} />
+          )}
         </NotebookSidebarProvider>
       </div>
       {viewing && <ViewPanelModal cell={viewing} onDismiss={() => setViewing(undefined)} />}
@@ -203,14 +254,14 @@ function SidebarNotebook({ uid, foldable, onTitleChange, onOpen, onClose }: Side
  * headings start open and fold on demand, and a folded heading folds its section. View-only: none of
  * it is saved.
  */
-function useSidebarFolding(uid: string) {
+function useSidebarFolding(scene: NotebookScene | undefined) {
   const [openCaptures, setOpenCaptures] = useState<Set<string>>(new Set());
   const [foldedText, setFoldedText] = useState<Set<string>>(new Set());
   const [highlightedKey, setHighlightedKey] = useState<string | undefined>();
   // Set by Collapse all, cleared by Show all: the notebook is being read folded, so new adds join folded.
   const [collapsedAll, setCollapsedAll] = useState(false);
 
-  const cells = useCallback(() => findActiveNotebookScene(uid)?.state.body.state.cells ?? [], [uid]);
+  const cells = useCallback(() => scene?.state.body.state.cells ?? [], [scene]);
 
   const isOpen = useCallback(
     (cell: NotebookCellItem) => {
@@ -272,7 +323,8 @@ function useSidebarFolding(uid: string) {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = onNotebookCapture((event) => {
-      if (event.uid !== uid) {
+      // Read off the scene now: a blank notebook gets its uid from the very save this add caused.
+      if (!scene || event.uid !== scene.state.uid) {
         return;
       }
       const current = cells();
@@ -303,7 +355,7 @@ function useSidebarFolding(uid: string) {
       unsubscribe();
       clearTimeout(timer);
     };
-  }, [uid, cells, collapsedAll]);
+  }, [scene, cells, collapsedAll]);
 
   return { isOpen, toggle, showAll, hideAll, allOpen, highlightedKey, canFold: foldables.length > 0 };
 }
@@ -315,11 +367,14 @@ function useSidebarFolding(uid: string) {
  * scene loads; in development React mounts the view twice and the first teardown ends that session, so
  * this checks again once the scene is live.
  */
-function useLiveNotebookScene(uid: string): NotebookScene | undefined {
+function useLiveNotebookScene(uid: string | undefined): NotebookScene | undefined {
   // Kept with its uid, so switching notebooks drops the old scene without a reset in the effect.
   const [live, setLive] = useState<{ uid: string; scene: NotebookScene } | undefined>();
 
   useEffect(() => {
+    if (!uid) {
+      return;
+    }
     let tries = 0;
     const timer = setInterval(() => {
       const scene = findActiveNotebookScene(uid);
@@ -337,7 +392,26 @@ function useLiveNotebookScene(uid: string): NotebookScene | undefined {
     return () => clearInterval(timer);
   }, [uid]);
 
-  return live?.uid === uid ? live.scene : undefined;
+  return uid && live?.uid === uid ? live.scene : undefined;
+}
+
+/**
+ * Tells "Add to notebook" elsewhere what the sidebar has open. A blank notebook is published with its
+ * scene, so an add can go into it and create it; once saved it is published like any other. The panel
+ * only mounts while docked, so the cleanup covers closing the sidebar as well as switching.
+ */
+function useOpenNotebookSignal(uid: string | undefined, title: string, blankScene: NotebookScene | undefined) {
+  useEffect(() => {
+    if (uid) {
+      setOpenSidePanelNotebook({ uid, title });
+      return clearOpenSidePanelNotebook;
+    }
+    if (blankScene) {
+      setBlankSidePanelNotebook({ title, scene: blankScene });
+      return () => setBlankSidePanelNotebook(undefined);
+    }
+    return undefined;
+  }, [uid, title, blankScene]);
 }
 
 function keyOf(cell: NotebookCellItem): string[] {
@@ -345,10 +419,16 @@ function keyOf(cell: NotebookCellItem): string[] {
 }
 
 /** The switcher beside the title: which notebook the sidebar shows and where adds go, or a new one. */
-function NotebookSwitcher({ currentUid, onOpen }: { currentUid: string; onOpen: (uid: string | undefined) => void }) {
+interface NotebookSwitcherProps {
+  currentUid?: string;
+  onOpen: (uid: string | undefined) => void;
+  /** A fresh blank notebook, saved once you write in it. */
+  onNew: () => void;
+}
+
+function NotebookSwitcher({ currentUid, onOpen, onNew }: NotebookSwitcherProps) {
   const picker = useNotebookPicker();
   const canCreate = canCreateNotebooks();
-  const [creating, setCreating] = useState(false);
 
   // Keeps the panel menu's recent list in step with the server.
   useEffect(() => {
@@ -356,22 +436,6 @@ function NotebookSwitcher({ currentUid, onOpen }: { currentUid: string; onOpen: 
       rememberRecentNotebooks(picker.rows.map(({ uid, title, updated }) => ({ uid, title, updated })));
     }
   }, [picker.rows]);
-
-  const onNew = async () => {
-    setCreating(true);
-    try {
-      const created = await createNotebook({
-        ...defaultSpec(),
-        title: nextNotebookTitle(
-          picker.rows.map((row) => row.title),
-          dateTime().format('YYYY-MM-DD')
-        ),
-      });
-      onOpen(created.uid);
-    } finally {
-      setCreating(false);
-    }
-  };
 
   const recent = picker.rows.filter((row) => row.uid !== currentUid).slice(0, 6);
 
@@ -385,12 +449,7 @@ function NotebookSwitcher({ currentUid, onOpen }: { currentUid: string; onOpen: 
           ))}
           {recent.length > 0 && <Menu.Divider />}
           {canCreate && (
-            <Menu.Item
-              label={t('notebooks.side-panel.new-notebook', 'New notebook')}
-              icon="plus"
-              disabled={creating}
-              onClick={onNew}
-            />
+            <Menu.Item label={t('notebooks.side-panel.new-notebook', 'New notebook')} icon="plus" onClick={onNew} />
           )}
           <Menu.Item
             label={t('notebooks.side-panel.browse-all', 'Browse all notebooks')}

@@ -15,13 +15,14 @@ interface Props {
   /** "New from Saved Queries": opens the saved-queries picker for a block inserted at this index. */
   onAddSavedQuery?: (index: number) => void;
   className?: string;
+  size?: 'sm' | 'md';
 }
 
 /**
  * The per-cell "add block" button, shown next to the drag handle in edit mode: inserts a new
  * block directly above this cell.
  */
-export function NotebookCellAddButton({ index, onAdd, onAddSavedQuery, className }: Props) {
+export function NotebookCellAddButton({ index, onAdd, onAddSavedQuery, className, size = 'md' }: Props) {
   const styles = useStyles2(getStyles);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -39,7 +40,12 @@ export function NotebookCellAddButton({ index, onAdd, onAddSavedQuery, className
         placement="bottom-start"
         onVisibleChange={setIsMenuOpen}
       >
-        <IconButton name="plus" tooltip={t('notebook.add-block.label', 'Click to add above')} tooltipPlacement="left" />
+        <IconButton
+          name="plus"
+          size={size}
+          tooltip={t('notebook.add-block.label', 'Click to add above')}
+          tooltipPlacement="left"
+        />
       </Dropdown>
     </div>
   );
