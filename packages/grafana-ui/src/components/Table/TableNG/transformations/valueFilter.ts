@@ -4,7 +4,7 @@ import {
   isPillCellField,
   type FilterByValueConfig,
   type ValueSetOptions,
-} from '@grafana/data/internal';
+} from '@grafana/data/unstable';
 
 import { editableRangeFilter } from './rangeFilter';
 

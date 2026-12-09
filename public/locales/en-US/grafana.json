@@ -497,6 +497,11 @@
         "title": "Stale alert instances"
       }
     },
+    "alert-quality-banner": {
+      "description": "Find rules with missing labels and annotations. Enforce label and annotation requirements by team or globally to keep future rules compliant.",
+      "open-button": "Explore alert quality",
+      "title": "Alert rule quality is now available in preview"
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -957,6 +962,9 @@
       },
       "delivered-to": "Delivered to",
       "delivery-duration": "Last delivery took <1></1>",
+      "email-banner": {
+        "error-boundary": "Email integration banner failed to load"
+      },
       "empty-state": {
         "title": "You don't have any contact points yet"
       },
@@ -3985,8 +3993,6 @@
       "refresh": "Refresh"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "templates",
       "tooltip-copy-template-group": "Copy template group",
       "tooltip-delete-template-group": "Delete template group",
       "tooltip-edit-template-group": "Edit template group",
@@ -4017,10 +4023,7 @@
         "intro": "Notification templates use Go templating language to create notification messages.\n\nIn Grafana, a template group can define multiple notification templates using {{ define \"<NAME>\" }}.\nThese templates can then be used in contact points and within other notification templates by calling {{ template \"<NAME>\" }}.\nFor detailed information about notification templates, refer to our documentation."
       },
       "legacy-badge-text": "Legacy",
-      "legacy-badge-tooltip": "This template was imported from a Mimir Alertmanager and uses a legacy format.",
-      "misconfigured-badge-text": "Misconfigured",
-      "misconfigured-warning": "This template is misconfigured.",
-      "misconfigured-warning-details": "Templates must be defined in both the <2></2> and <5></5> sections of your alertmanager configuration."
+      "legacy-badge-tooltip": "This template was imported from a Mimir Alertmanager and uses a legacy format."
     },
     "templates-page": {
       "add-template": "New notification template",
@@ -4296,11 +4299,6 @@
     },
     "viz-wrapper": {
       "table": "Table"
-    },
-    "watchers-banner": {
-      "description": "Create a calibrated proactive agent that inspects telemetry on a schedule and surfaces potential issues to you.",
-      "open-button": "Create a Watcher",
-      "title": "Assistant Watchers are now generally available"
     },
     "welcome-header": {
       "description-alert-activity": "See what is currently alerting and explore historical data to investigate current or past issues.",
@@ -4751,6 +4749,13 @@
       "palette-classic-stacked": "Palette classic stacked",
       "viridis-hue": "Viridis hue"
     },
+    "quick-edits": {
+      "bars": "Bars",
+      "color": "Color",
+      "values": "Values",
+      "values-size": "Value size",
+      "x-axis": "X axis"
+    },
     "suggestions": {
       "horizontal": "Horizontal bar chart",
       "hz-stacked": "Horizontal bar chart - stacked",
@@ -4817,6 +4822,13 @@
       "gradient-vertical_desc": "Vertical, gradient fill, no unfilled track",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horizontal, LCD style, green-yellow-red scale"
+    },
+    "quick-edits": {
+      "display": "Display",
+      "layout": "Layout",
+      "text": "Text",
+      "text-title-size": "Title size",
+      "text-value-size": "Value size"
     },
     "suggestions": {
       "basic": "Bar gauge",
@@ -7997,8 +8009,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "Ask Assistant to update",
-      "breadcrumb-draft": "Draft",
-      "breadcrumb-pending-changes": "Pending changes",
+      "breadcrumb-pending-changes": "Unsaved changes",
+      "breadcrumb-unsaved": "Unsaved",
       "change-added": "Added",
       "change-badge-parts": "Changed: {{parts}}",
       "change-edited": "Edited",
@@ -8016,27 +8028,25 @@
       "compare-json": "JSON diff",
       "compare-latest": "Latest version",
       "compare-loading": "Loading changes…",
-      "compare-title": "Your pending changes to “{{title}}”",
+      "compare-title": "Your unsaved changes to “{{title}}”",
       "discard": "Discard",
       "discard-draft-body": "It was never saved, so nothing else changes.",
-      "discard-draft-failed": "Couldn't discard the draft. Try again.",
-      "discard-draft-title": "Discard this draft?",
       "discard-pending-body": "“{{title}}” isn’t affected.",
       "discard-pending-failed": "Couldn't discard the changes. Try again.",
-      "discard-pending-title": "Discard your pending changes?",
+      "discard-pending-title": "Discard your unsaved changes?",
+      "discard-unsaved-failed": "Couldn't discard the dashboard. Try again.",
+      "discard-unsaved-title": "Discard this dashboard?",
       "draft-body": "Previewing a new dashboard, only you can see it until you save it.",
-      "draft-discarded": "Draft discarded",
-      "draft-title": "Draft",
       "edited-dashboard": "Edit dashboard",
-      "pending-body": "Previewing pending changes, only you can see them.",
-      "pending-body-source": "Previewing pending changes {{source}}, only you can see them.",
-      "pending-changes-changed": "These pending changes changed",
-      "pending-changes-changed-text": "Your last change was not saved. Showing the latest pending changes.",
-      "pending-hint": "You’re viewing the saved dashboard. It has pending changes that only you can see.",
+      "pending-body": "Previewing unsaved changes, only you can see them.",
+      "pending-body-source": "Previewing unsaved changes {{source}}, only you can see them.",
+      "pending-changes-changed": "These unsaved changes changed",
+      "pending-changes-changed-text": "Your last change didn’t go through. Showing the latest unsaved changes.",
+      "pending-hint": "You’re viewing the saved dashboard. It has unsaved changes that only you can see.",
       "pending-stale": "Dashboard has been updated since your changes were made",
-      "pending-title": "Pending changes",
+      "pending-title": "Unsaved changes",
       "preview-changes": "Preview changes",
-      "record-pending-change-failed": "Your change could not be saved",
+      "record-pending-change-failed": "Your change didn’t go through",
       "save": "Save",
       "save-failed": "Couldn't save the changes",
       "save-needs-permission": "You don’t have permission to save “{{title}}”, so you can preview these changes but not save them. Ask an admin for permission to save it.",
@@ -8045,7 +8055,9 @@
       "save-pending-title_one": "Save {{count}} change to “{{title}}”?",
       "save-pending-title_other": "Save {{count}} changes to “{{title}}”?",
       "saved-pending": "Saved your changes to {{title}}",
-      "show-original-dashboard": "Show original dashboard"
+      "show-original-dashboard": "Show original dashboard",
+      "unsaved-discarded": "Dashboard discarded",
+      "unsaved-title": "Unsaved dashboard"
     },
     "link-edit-actions": {
       "add-link": "Add link",
@@ -8340,6 +8352,7 @@
     "save-button": {
       "save": "Save",
       "save-and-overwrite": "Save and overwrite",
+      "save-as-draft": "Save as draft",
       "saving": "Saving..."
     },
     "save-dashboard-as-form": {
@@ -8833,6 +8846,9 @@
       "description-mixed": "Use multiple data sources"
     },
     "list": {
+      "error-description": "Reload the page to try again.",
+      "error-title": "Couldn't load data sources",
+      "loading-message": "Loading data sources",
       "no-data-source-message": "No data sources found",
       "results-found_one": "{{count}} data source found",
       "results-found_other": "{{count}} data sources found"
@@ -9605,6 +9621,9 @@
       "services": "Services: {{services}}",
       "services-span-filter-matches": "Services: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": "No data"
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Add data source"
@@ -9612,7 +9631,8 @@
       "footer": {
         "learn-more": "Learn more",
         "pro-tip-define-sources-through-configuration-files": " ProTip: You can also define data sources through configuration files. "
-      }
+      },
+      "message": "Explore requires at least one data source. Once you have added a data source, you can query it here."
     },
     "pane": {
       "loading-placeholder": "Loading..."
@@ -10239,6 +10259,10 @@
       "segmented_desc": "Dashed arc, threshold color, with sparkline",
       "standard": "Standard",
       "standard_desc": "Arc gauge, threshold color, with sparkline"
+    },
+    "quick-edits": {
+      "gauge": "Gauge",
+      "gauge-shape": "Shape"
     },
     "suggestions": {
       "arc": "Gauge",
@@ -10983,6 +11007,8 @@
             "name-clock-ms": "clock (ms)",
             "name-clock-s": "clock (s)",
             "name-days": "days (d)",
+            "name-duration-compact-ms": "duration compact (ms)",
+            "name-duration-compact-s": "duration compact (s)",
             "name-duration-dhms": "duration (d hh:mm:ss)",
             "name-duration-hms": "duration (hh:mm:ss)",
             "name-duration-ms": "duration (ms)",
@@ -11066,10 +11092,13 @@
         "label": "Linear threshold",
         "warning": {
           "nan": "Linear threshold must be a number",
-          "zero": "Linear threshold cannot be zero"
+          "positive": "Linear threshold must be greater than zero"
         }
       },
       "log-base": "Log base"
+    },
+    "banner": {
+      "close-button": "Close banner"
     },
     "builder": {
       "annotation-options": {
@@ -13722,6 +13751,9 @@
       "subtitle": "Create and manage PDF reports distributed via e-mail",
       "title": "Reporting"
     },
+    "resources": {
+      "title": "Resources"
+    },
     "saved-queries": {
       "subtitle": "Reusable queries across Grafana",
       "title": "Saved queries"
@@ -13890,6 +13922,9 @@
       "open": "Main menu",
       "pin-error": "Failed to update pinned menu items",
       "pinned-list-label": "Pinned items",
+      "resize": "Resize menu",
+      "resize-hint": "Use the left and right arrow keys to resize. Hold Shift for larger steps. Press Home to reset.",
+      "resize-value": "{{width}} pixels wide",
       "section-resize": "Resize navigation",
       "undock": "Undock menu"
     },
@@ -14946,6 +14981,12 @@
     "plugin-disabled-badge": {
       "text-disabled": "Disabled"
     },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "View the documentation on grafana.com",
+        "title": "Documentation is available for a newer version of this plugin"
+      }
+    },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",
       "text-enterprise": "Enterprise",
@@ -15886,6 +15927,7 @@
       "webhook-last-event": "Last Event:",
       "webhook-url": "View Webhook"
     },
+    "repository-root-folder-tooltip": "This folder is the root of a repository and can't be moved or deleted",
     "repository-select": {
       "description": "Pick a repository to store this resource in version control and sync it from there, or leave it empty to keep it in Grafana. This can't be changed after the resource is created.",
       "label": "Repository",
@@ -17430,11 +17472,17 @@
         "label-none": "None"
       }
     },
+    "layout-options": {
+      "label-tall": "Tall",
+      "label-wide": "Wide"
+    },
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
     "name-graph-mode": "Graph mode",
+    "name-layout": "Layout",
     "name-show-percent-change": "Show percent change",
+    "name-size": "Size",
     "name-text-alignment": "Text alignment",
     "name-text-mode": "Text mode",
     "name-wide-layout": "Wide layout",
@@ -17468,6 +17516,11 @@
       "text": "Text",
       "text-title-size": "Title size",
       "text-value-size": "Value size"
+    },
+    "size-options": {
+      "label-large": "Large",
+      "label-medium": "Medium",
+      "label-small": "Small"
     },
     "suggestions": {
       "stat": "Stat",
@@ -17730,6 +17783,13 @@
     "placeholder-frozen-columns": "none",
     "placeholder-max-height": "none",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "Cell type",
+      "columns": "Columns",
+      "footer": "Footer",
+      "footer-none": "None",
+      "table": "Table"
+    },
     "tooltip-placement-options": {
       "label-auto": "Auto",
       "label-bottom": "Bottom",

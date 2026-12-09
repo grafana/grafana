@@ -1414,12 +1414,9 @@ func TestController_InitialListIsRecordedWithoutReads(t *testing.T) {
 	})
 }
 
-// A known, temporary limitation: the initial list is only recorded, so a folder already terminating
-// at start waits for its next change.
-//
-// TODO(filewalkwithme): once such folders are resumed at start, this must assert the folder is
-// released with no further change, and be renamed.
-func TestController_FolderTerminatingAtStartWaitsForItsNextChange(t *testing.T) {
+// Without pending recovery the initial list is only recorded, so a folder already terminating at
+// start waits for its next change. Recovery resumes it instead; see TestController_PendingStartupRecovery.
+func TestController_FolderTerminatingAtStartWaitsWithoutPendingRecovery(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := newMemStore()
 		m.addFolder("a", "", foldersv1.CascadeDeleteFinalizer)
@@ -1458,5 +1455,128 @@ func TestController_EventWithoutVersionForgetsTheRecordedOne(t *testing.T) {
 		c.Handler().OnUpdate(withVersion, withVersion)
 		synctest.Wait()
 		require.Equal(t, 1, m.getCount("a"), "a version recorded before a versionless list entry must not match later")
+	})
+}
+
+// startQuietNestedController starts a controller over a -> b -> c whose event source reports nothing.
+func startQuietNestedController(t *testing.T, opts ...ControllerOption) (*memStore, *Controller, func()) {
+	t.Helper()
+	m := newMemStore()
+	m.addFolder("a", "", foldersv1.CascadeDeleteFinalizer)
+	m.addFolder("b", "a", foldersv1.CascadeDeleteFinalizer)
+	m.addFolder("c", "b", foldersv1.CascadeDeleteFinalizer)
+	m.addDashboards("a", "a1")
+	m.addDashboards("b", "b1")
+	m.addDashboards("c", "c1")
+	c := NewController(m, newTestReconciler(m, 100), nil, opts...)
+	return m, c, run(c)
+}
+
+func TestController_SubfolderWakeCascadesNestedFoldersWithoutEvents(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, c, stop := startQuietNestedController(t, WithSubfolderWake())
+		defer stop()
+
+		m.userDelete("a")
+		c.Handler().OnUpdate(folderObj("a"), folderObj("a"))
+		synctest.Wait()
+
+		require.False(t, m.exists("a"))
+		require.False(t, m.exists("b"))
+		require.False(t, m.exists("c"))
+		require.Empty(t, m.dashboards)
+	})
+}
+
+func TestController_WithoutSubfolderWakeNeedsAnEventPerLevel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, c, stop := startQuietNestedController(t)
+		defer stop()
+
+		m.userDelete("a")
+		c.Handler().OnUpdate(folderObj("a"), folderObj("a"))
+		synctest.Wait()
+
+		// a deleted b, but the controller was not told b is terminating.
+		require.True(t, m.exists("a"))
+		require.True(t, m.exists("b"))
+
+		// Reporting b lets the next level through, and so on.
+		c.Handler().OnUpdate(folderObj("b"), folderObj("b"))
+		synctest.Wait()
+		require.True(t, m.exists("a"))
+		require.True(t, m.exists("c"))
+	})
+}
+
+func TestController_PendingCaptureStaysOffAfterPendingAPIFailure(t *testing.T) {
+	for _, tc := range []string{"stalled capture backs off", "failed scan skips capture"} {
+		t.Run(tc, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				m := newMemStore()
+				m.addFolder("a", "", foldersv1.CascadeDeleteFinalizer, otherFinalizer)
+				m.addFolder("b", "", foldersv1.CascadeDeleteFinalizer, otherFinalizer)
+				m.userDelete("a")
+				m.userDelete("b")
+				pending := NewPendingClient(newFake(pendingObject("a", "a-uid"), pendingObject("b", "b-uid")))
+				gets := 0
+				store := stalledPendingStore{PendingStore: pending}
+				store.get = func(ctx context.Context, namespace, name string) (*pendingv1alpha1.PendingFolderDeletion, error) {
+					gets++
+					<-ctx.Done()
+					return nil, ctx.Err()
+				}
+				c := NewController(m, newTestReconciler(m, 100), nil, WithPendingRecovery(store))
+				defer c.ShutDown()
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				if tc == "failed scan skips capture" {
+					c.pendingDown.Store(true)
+				}
+				for _, name := range []string{"a", "b"} {
+					c.queue.Add(testNamespace + "/" + name)
+					start := time.Now()
+					require.True(t, c.processNext(ctx))
+					if name == "b" || tc == "failed scan skips capture" {
+						require.Zero(t, time.Since(start), "pending API failure must not delay the cascade")
+					}
+				}
+				if tc == "failed scan skips capture" {
+					require.Zero(t, gets)
+				} else {
+					require.Equal(t, 1, gets, "the second pass must skip capture during the backoff")
+					time.Sleep(pendingCaptureBackoff)
+					m.addFolder("c", "", foldersv1.CascadeDeleteFinalizer, otherFinalizer)
+					m.userDelete("c")
+					c.queue.Add(testNamespace + "/c")
+					require.True(t, c.processNext(ctx))
+					require.Equal(t, 2, gets, "capture must resume once the backoff ends")
+				}
+			})
+		})
+	}
+}
+
+func TestController_PendingScanTracksPendingAPIHealth(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fail := true
+		store := pagedPendingStore{PendingStore: NewPendingClient(newFake()), list: func(context.Context, string, string) (*pendingv1alpha1.PendingFolderDeletionList, error) {
+			if fail {
+				return nil, errors.New("pending API unavailable")
+			}
+			return &pendingv1alpha1.PendingFolderDeletionList{}, nil
+		}}
+		c := NewController(newMemStore(), nil, nil, WithPendingRecovery(store))
+		defer c.ShutDown()
+		ctx, cancel := context.WithCancel(t.Context())
+		go c.runPendingScan(ctx)
+		synctest.Wait()
+		require.True(t, c.pendingDown.Load())
+		fail = false
+		time.Sleep(PendingScanPeriod)
+		synctest.Wait()
+		require.False(t, c.pendingDown.Load(), "a successful scan must re-enable capture")
+		cancel()
+		synctest.Wait()
 	})
 }

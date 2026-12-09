@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -55,12 +56,26 @@ type Controller struct {
 	queue          workqueue.TypedRateLimitingInterface[string]
 	pending        PendingStore
 	pendingMetrics *pendingMetrics
+	// pendingDown is set while the last recovery scan failed.
+	// captureResumeAt (unix nanos) is the end of a capture backoff.
+	pendingDown     atomic.Bool
+	captureResumeAt atomic.Int64
 
 	mu sync.Mutex
 	// seen lets a resync that repeats a folder's last version be dropped without reading it.
 	seen map[string]string
 	// waiting is the terminating folders a resync must retry: nothing names them when a subfolder goes.
 	waiting map[string]struct{}
+}
+
+// WithSubfolderWake reconciles a subfolder as soon as a pass leaves it terminating, instead of
+// waiting for the event source to report it. It sets the reconciler's OnSubfolderTerminating.
+func WithSubfolderWake() ControllerOption {
+	return func(c *Controller) {
+		c.reconciler.OnSubfolderTerminating = func(namespace, name string) {
+			c.queue.Add(namespace + "/" + name)
+		}
+	}
 }
 
 // NewController builds a controller. A nil limiter uses DefaultRateLimiter. The queue starts its

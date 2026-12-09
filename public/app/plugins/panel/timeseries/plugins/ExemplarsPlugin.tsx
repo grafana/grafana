@@ -82,11 +82,9 @@ const ExemplarsPluginInternal = ({
     [exemplars, lockedExemplar]
   );
 
-  useEffect(() => {
-    if (currentLockedExemplar !== lockedExemplar) {
-      setLockedExemplar(currentLockedExemplar);
-    }
-  }, [currentLockedExemplar, lockedExemplar]);
+  if (currentLockedExemplar !== lockedExemplar) {
+    setLockedExemplar(currentLockedExemplar);
+  }
 
   const mapExemplarToXYCoords = useCallback(
     (dataFrame: DataFrame, rowIndex: number) => {
@@ -128,31 +126,36 @@ const ExemplarsPluginInternal = ({
     [plot]
   );
 
-  useEffect(() => {
-    if (!openExemplar || !plot) {
-      return;
-    }
-    const request = openExemplar.getRequest(exemplars);
-    if (!request || !Number.isInteger(request.frameIndex)) {
-      return;
-    }
+  const [handledRequest, setHandledRequest] = useState<{ id: string; controller: NonNullable<typeof openExemplar> }>();
+  const request = useMemo(
+    () => (openExemplar && plot ? openExemplar.getRequest(exemplars) : undefined),
+    [openExemplar, plot, exemplars]
+  );
+  if (
+    request &&
+    openExemplar &&
+    (request.requestId !== handledRequest?.id || openExemplar !== handledRequest?.controller)
+  ) {
     const dataFrame = exemplars[request.frameIndex];
     if (
-      !dataFrame ||
-      typeof request.requestId !== 'string' ||
-      !Number.isInteger(request.rowIndex) ||
-      request.rowIndex < 0 ||
-      request.rowIndex >= dataFrame.length ||
-      !mapExemplarToXYCoords(dataFrame, request.rowIndex)
+      Number.isInteger(request.frameIndex) &&
+      dataFrame &&
+      typeof request.requestId === 'string' &&
+      Number.isInteger(request.rowIndex) &&
+      request.rowIndex >= 0 &&
+      request.rowIndex < dataFrame.length &&
+      mapExemplarToXYCoords(dataFrame, request.rowIndex)
     ) {
-      return;
+      setHandledRequest({ id: request.requestId, controller: openExemplar });
+      if (visibleSeries === undefined || showExemplarMarker(visibleSeries, dataFrame, request.rowIndex)) {
+        setLockedExemplar({ dataFrame, rowIndex: request.rowIndex });
+      }
     }
-    openExemplar.onHandled(request.requestId);
-    if (visibleSeries !== undefined && !showExemplarMarker(visibleSeries, dataFrame, request.rowIndex)) {
-      return;
-    }
-    setLockedExemplar({ dataFrame, rowIndex: request.rowIndex });
-  }, [exemplars, visibleSeries, openExemplar, plot, mapExemplarToXYCoords, drawCount]);
+  }
+
+  useEffect(() => {
+    handledRequest?.controller.onHandled(handledRequest.id);
+  }, [handledRequest]);
 
   const onManualSelection = useCallback(
     (selection: ExemplarSelection | undefined) => {
