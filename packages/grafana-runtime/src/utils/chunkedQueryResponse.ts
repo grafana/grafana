@@ -218,7 +218,8 @@ function fillForNewField(field: Field, typeInfo: FieldTypeInfo | undefined, fill
  * Joins `next`, the first chunk of a frame that continues `earlier` with more fields, into `earlier`.
  * It follows data.JoinContinuation of the plugin SDK: the result has the fields of `next` in its order,
  * the rows of `earlier` followed by those of `next`, and the name and meta of `earlier`. A field that is
- * new gets the fill value, or the zero value of its type, in the rows of `earlier`. It validates before it changes `earlier`.
+ * new gets the fill value, or the zero value of its type, in the rows of `earlier`. It validates before
+ * it changes `earlier`.
  */
 function joinContinuation(
   earlier: DataFrame,
@@ -311,11 +312,16 @@ function concat(parts: Uint8Array[]): Uint8Array {
  *   terminating newline has arrived. Only newly decoded text is searched for the newline.
  * - Later chunks of a frame (same refId and frameId) add their rows to the frame, as the chunked
  *   response protocol defines. They normally carry data only, and a repeated schema is ignored.
+ * - A frame whose first chunk has `meta.continues` adds fields to an earlier frame of the same refId.
+ *   It is joined into that frame, as data.JoinContinuation of the plugin SDK does, and the earlier
+ *   frame ID takes no more chunks. Only a chunk with a frame ID can continue a frame.
+ * - The frames of a query come out in the order of `queries`, as in a regular query response.
  * - An error for one query does not discard the data of the others. A Status record, which ends
  *   a stream that already started, is reported as an error as well and keeps the frames before it.
  * - If the request fails after records were received, the frames are returned with the error. If it
  *   fails before the first record was handled, `fallback` (the regular query, when given) answers
- *   instead, and otherwise the error is passed on.
+ *   instead, and otherwise the error is passed on. A 401 as the first response also goes to the
+ *   fallback, because the regular query refreshes the session and sends the request again.
  * - When the server did not stream (it falls back to one JSON body for requests it cannot
  *   stream, and returns JSON for failures) the body is handled like a regular query response.
  */
@@ -383,11 +389,12 @@ export function toChunkedDataQueryResponse(
       const acc = accumulatorFor(refId);
       const json = event.frame!;
 
-      // A later chunk with the frame ID of a frame that has started adds rows to that frame, whether
-      // or not it repeats the schema. The rows are decoded with the schema of the first chunk.
       if (event.frameId && acc.closed.has(event.frameId)) {
         throw new Error(`frame ${event.frameId} was continued by another frame and takes no more chunks`);
       }
+
+      // A later chunk with the frame ID of a frame that has started adds rows to that frame, whether
+      // or not it repeats the schema. The rows are decoded with the schema of the first chunk.
       const frame = event.frameId ? acc.frames.get(event.frameId) : undefined;
       const schema = event.frameId ? acc.schemas.get(event.frameId) : undefined;
       if (frame && schema) {
