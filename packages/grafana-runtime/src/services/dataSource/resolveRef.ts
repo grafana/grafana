@@ -49,13 +49,22 @@ export function resolveRef(
   // DataSourceSrv.get() interpolates unconditionally. When interpolation changes nothing (a
   // datasource name that merely contains `$`), fall through to the plain lookup.
   const interpolated = interpolateRef(ref, scopedVars);
-  if (interpolated !== undefined && interpolated !== nameOrUid) {
-    const item = interpolated === 'default' ? getDefaultListItem() : lookupKey(interpolated);
-    return item ? { item, templated: nameOrUid } : undefined;
+  if (interpolated === undefined || interpolated === nameOrUid) {
+    const item = lookupKey(nameOrUid);
+    return item ? { item } : undefined;
   }
 
-  const item = lookupKey(nameOrUid);
-  return item ? { item } : undefined;
+  // Like the legacy getInstanceSettings, a ref that does not start with `$` matches a data source by its exact name
+  // or uid first: a data source can be named `logs-$stage-loki`.
+  if (!nameOrUid.startsWith('$')) {
+    const literal = lookupKey(nameOrUid);
+    if (literal) {
+      return { item: literal };
+    }
+  }
+
+  const item = interpolated === 'default' ? getDefaultListItem() : lookupKey(interpolated);
+  return item ? { item, templated: nameOrUid } : undefined;
 }
 
 /**

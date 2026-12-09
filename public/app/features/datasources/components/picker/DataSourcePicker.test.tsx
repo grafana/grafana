@@ -90,6 +90,9 @@ jest.mock('@grafana/runtime', () => ({
   // Lets a test make the data source list fail to load. The real hook still runs, to keep the hook order.
   useDataSourceInstanceList: (...args: Parameters<typeof useDataSourceInstanceList>) => {
     const result = jest.requireActual('@grafana/runtime').useDataSourceInstanceList(...args);
+    if (mockListPending) {
+      return { isLoading: true, items: [] };
+    }
     return mockListError ? { isLoading: false, error: mockListError, items: [] } : result;
   },
   // Lets a test hold the current data source lookup in a loading or failed state
@@ -124,12 +127,14 @@ function toListItem({ uid, type, name, meta }: DataSourceInstanceSettings) {
 }
 
 let mockListError: Error | undefined;
+let mockListPending = false;
 let mockCurrentLookup: ReturnType<typeof useDataSourceInstanceListItem> | undefined;
 let fallbacks: ReturnType<typeof watchDataSourceFallbacks>;
 beforeEach(() => {
   seedDataSources(mockDSList, { legacySrv: 'none' });
   fallbacks = watchDataSourceFallbacks();
   mockListError = undefined;
+  mockListPending = false;
   mockCurrentLookup = undefined;
 });
 
@@ -223,6 +228,72 @@ describe('DataSourcePicker', () => {
       expect(await findByText(cards[0], mockDS2.name, { selector: 'span' })).toBeInTheDocument();
       await user.click(cards[0]);
       expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('should use the new current DS while its lookup still holds the previous one', async () => {
+      const onChange = jest.fn();
+      const { rerender } = render(<DataSourcePicker onChange={onChange} current={mockDS1.uid} />);
+      const input = screen.getByTestId(selectors.components.DataSourcePicker.inputV2);
+      await waitFor(() => expect(input).toHaveAttribute('placeholder', mockDS1.name));
+
+      // The hook keeps the item of the previous ref while it fetches the new one
+      mockCurrentLookup = { isLoading: true, item: toListItem(mockDS1) };
+      rerender(<DataSourcePicker onChange={onChange} current={mockDS2.uid} />);
+
+      await user.click(input);
+      const cards = await screen.findAllByTestId(/^data-testid data source card/);
+      expect(await findByText(cards[0], mockDS2.name, { selector: 'span' })).toBeInTheDocument();
+      await user.click(cards[0]);
+      expect(onChange).not.toHaveBeenCalled();
+
+      await user.click(input);
+      await user.click(await screen.findByText(mockDS1.name, { selector: 'span' }));
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ uid: mockDS1.uid }));
+    });
+
+    it('should compare a pick in the advanced modal with the current DS at the time of the click', async () => {
+      // Both lookups are pending when the modal opens, so the current DS is only a name then
+      mockListPending = true;
+      mockCurrentLookup = { isLoading: true };
+      const onChange = jest.fn();
+      const ui = () => (
+        <ModalsProvider>
+          <DataSourcePicker onChange={onChange} current={MockDSBuiltIn.name} />
+          <ModalRoot />
+        </ModalsProvider>
+      );
+      const { rerender } = render(ui());
+      await user.click(screen.getByRole('combobox'));
+      await user.click(await screen.findByText('Open advanced data source picker'));
+      const modal = await screen.findByRole('dialog', { name: 'Select data source' });
+
+      mockListPending = false;
+      mockCurrentLookup = undefined;
+      rerender(ui());
+      await waitFor(() => expect(screen.getByRole('combobox')).toHaveAttribute('placeholder', MockDSBuiltIn.name));
+
+      // The modal renders the built-in list twice, for the mobile layout
+      const [builtIn] = await within(modal).findAllByText(MockDSBuiltIn.name, { selector: 'span' });
+      await user.click(builtIn);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('should show a data source named with variable syntax by its exact name', async () => {
+      const literalDS = createDS('logs-${stage}-loki', 6, false);
+      seedDataSources([...mockDSList, literalDS], { legacySrv: 'none' });
+      render(
+        <DataSourcePicker
+          onChange={jest.fn()}
+          current={literalDS.name}
+          scopedVars={{ stage: { text: 'prod', value: 'prod' } }}
+        />
+      );
+
+      expect(await screen.findByAltText(`${literalDS.meta.name} logo`)).toBeVisible();
+      expect(screen.getByTestId(selectors.components.DataSourcePicker.inputV2)).toHaveAttribute(
+        'placeholder',
+        literalDS.name
+      );
     });
 
     it('should show the ref of the current DS when its lookup fails', async () => {

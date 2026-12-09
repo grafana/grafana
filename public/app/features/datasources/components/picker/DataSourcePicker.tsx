@@ -120,7 +120,7 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
     value: currentValue,
     label: currentLabel,
     isLoading: isCurrentLoading,
-    error: currentError,
+    isPending: isCurrentPending,
   } = useDataSourcePickerValue({ current, scopedVars: props.scopedVars, noDefault });
   const prefixIcon =
     filterTerm && isOpen ? <DataSourceLogoPlaceHolder /> : <DataSourceLogo dataSource={currentValue} />;
@@ -133,14 +133,17 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
     error: listError,
   } = useDataSourceInstanceList(getListFilters(props));
 
-  // Until the lookup resolves, the list and the reselect check use the list entry that the ref names, so picking it
-  // again does not call onChange
+  // Until the lookup resolves for the latest ref, the list and the reselect check use the list entry that the ref
+  // names, so picking it again does not call onChange
   const listCurrent = useMemo(
-    () =>
-      currentValue ??
-      (isCurrentLoading || currentError ? (findDataSource(dataSources, current) ?? current) : undefined),
-    [currentValue, isCurrentLoading, currentError, dataSources, current]
+    () => (isCurrentPending ? (findDataSource(dataSources, current) ?? current) : currentValue),
+    [isCurrentPending, dataSources, current, currentValue]
   );
+  // The advanced modal keeps the onChange it opened with, so the reselect check reads the latest value at click time
+  const listCurrentRef = useRef(listCurrent);
+  useEffect(() => {
+    listCurrentRef.current = listCurrent;
+  }, [listCurrent]);
 
   const reportOpenDropdown = useCallback((totalConfigured: number) => {
     reportInteraction(INTERACTION_EVENT_NAME, {
@@ -411,7 +414,7 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
               keyboardEvents={keyboardEvents}
               showFocusRing={showFocusRing}
               onChange={(ds: DataSourceInstanceListItem) => {
-                if (!isDataSourceMatch(ds, listCurrent)) {
+                if (!isDataSourceMatch(ds, listCurrentRef.current)) {
                   closeHandedOff();
                   // Reported before onChange so the journey still ends if onChange throws or navigates
                   reportInteraction(INTERACTION_EVENT_NAME, {
