@@ -998,12 +998,8 @@ type testClient struct {
 	queryDataStubbedError    error
 }
 
-func (c *testClient) QueryChunkedData(ctx context.Context, req data.QueryDataRequest, sink chunked.RawChunkReceiver) error {
-	rsp, err := c.QueryData(ctx, req)
-	if err != nil {
-		return err
-	}
-	return chunked.SendResponse(rsp, sink)
+func (c *testClient) QueryChunkedData(ctx context.Context, req data.QueryDataRequest, _ chunked.RawChunkReceiver) (*backend.QueryDataResponse, error) {
+	return c.QueryData(ctx, req)
 }
 
 func (c *testClient) QueryData(ctx context.Context, req data.QueryDataRequest) (*backend.QueryDataResponse, error) {

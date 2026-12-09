@@ -130,7 +130,7 @@ func handleQueryOrStream(
 
 	if chunked.IsRequestingChunkedResponse(httpreq.Header.Get("Accept")) {
 		sink := newStreamSink(w)
-		handled, err := service.QueryDataStream(ctx, pq.logger, pq.cache, pq.exprSvc, pq.mReq, pq.builder, pq.headers, b.concurrentQueryLimit, sink)
+		rsp, handled, err := service.QueryDataStream(ctx, pq.logger, pq.cache, pq.exprSvc, pq.mReq, pq.builder, pq.headers, b.concurrentQueryLimit, sink)
 		switch {
 		case err != nil && !sink.committed():
 			// Nothing was written yet, so this is a regular query error.
@@ -146,7 +146,12 @@ func handleQueryOrStream(
 			pq.reportMetrics()
 			return nil, true, nil
 		}
-		// Not streamable: nothing was written, so answer the regular way.
+		if rsp != nil {
+			// The client did not stream and already ran the query: answer with its response, the regular way.
+			pq.reportMetrics()
+			return rsp, false, nil
+		}
+		// Not streamable: nothing was written and nothing ran, so run the query the regular way.
 	}
 
 	qdr, err = handlePreparedQuery(ctx, pq, b.concurrentQueryLimit)

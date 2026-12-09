@@ -21,10 +21,13 @@ type QueryDataClient interface {
 	QueryData(ctx context.Context, req data.QueryDataRequest) (*backend.QueryDataResponse, error)
 
 	// QueryChunkedData runs the query and calls sink.OnChunk once per record, in order, instead of
-	// collecting the frames into one QueryDataResponse. A client that cannot stream a request runs it
-	// as a regular query and hands over the response as records (see [chunked.SendResponse]).
+	// collecting the frames into one QueryDataResponse, and returns a nil response.
+	//
+	// A client that cannot stream the request runs it as a regular query and returns the response
+	// without having called sink.OnChunk, so the caller answers it the regular way.
+	//
 	// When it returns an error after sink.OnChunk was called, the receiver has already been given part of the result.
-	QueryChunkedData(ctx context.Context, req data.QueryDataRequest, sink chunked.RawChunkReceiver) error
+	QueryChunkedData(ctx context.Context, req data.QueryDataRequest, sink chunked.RawChunkReceiver) (*backend.QueryDataResponse, error)
 }
 
 type InstanceConfigurationSettings struct {

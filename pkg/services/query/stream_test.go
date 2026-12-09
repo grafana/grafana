@@ -3,6 +3,7 @@ package query
 import (
 	"context"
 	"errors"
+	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -29,19 +30,23 @@ type chunkedTestClient struct {
 	testClient
 	chunks      []*pluginv2.QueryChunkedDataResponse
 	chunkErr    error
+	fallback    *backend.QueryDataResponse // answered instead of streaming
 	chunkCalls  int
 	chunkedWith v0alpha1.QueryDataRequest
 }
 
-func (c *chunkedTestClient) QueryChunkedData(_ context.Context, req v0alpha1.QueryDataRequest, sink chunked.RawChunkReceiver) error {
+func (c *chunkedTestClient) QueryChunkedData(_ context.Context, req v0alpha1.QueryDataRequest, sink chunked.RawChunkReceiver) (*backend.QueryDataResponse, error) {
 	c.chunkCalls++
 	c.chunkedWith = req
+	if c.fallback != nil {
+		return c.fallback, nil
+	}
 	for _, chunk := range c.chunks {
 		if err := sink.OnChunk(chunk); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return c.chunkErr
+	return nil, c.chunkErr
 }
 
 const (
@@ -60,12 +65,27 @@ func TestQueryDataStream(t *testing.T) {
 		{RefId: "B", FrameId: "0", Frame: []byte(`{"schema":{"fields":[]},"data":{"values":[]}}`), Format: pluginv2.DataFrameFormat_JSON},
 	}
 
+	t.Run("returns the response of a client that did not stream, with nothing sent to the sink", func(t *testing.T) {
+		fallback := &backend.QueryDataResponse{Responses: backend.Responses{"A": {Status: backend.StatusOK}}}
+		client := &chunkedTestClient{fallback: fallback}
+		tc := setup(t, true, client)
+		sink := &recordingSink{}
+
+		rsp, handled, err := tc.queryService.queryDataStream(t.Context(), tc.signedInUser, metricRequestWithQueries(t, streamQueryA), sink)
+
+		require.NoError(t, err)
+		assert.False(t, handled, "the caller answers it the regular way")
+		assert.Same(t, fallback, rsp)
+		assert.Empty(t, sink.chunks)
+		assert.Zero(t, client.queryDataCalls, "the query must not run a second time")
+	})
+
 	t.Run("forwards every record of a single datasource query without buffering", func(t *testing.T) {
 		client := &chunkedTestClient{chunks: frameChunks}
 		tc := setup(t, true, client)
 		sink := &recordingSink{}
 
-		handled, err := tc.queryService.queryDataStream(t.Context(), tc.signedInUser, metricRequestWithQueries(t, streamQueryA, streamQueryB), sink)
+		_, handled, err := tc.queryService.queryDataStream(t.Context(), tc.signedInUser, metricRequestWithQueries(t, streamQueryA, streamQueryB), sink)
 
 		require.NoError(t, err)
 		assert.True(t, handled)
@@ -80,7 +100,7 @@ func TestQueryDataStream(t *testing.T) {
 		tc := setup(t, true, client)
 		sink := &recordingSink{}
 
-		handled, err := tc.queryService.queryDataStream(t.Context(), tc.signedInUser, metricRequestWithQueries(t, streamQueryA), sink)
+		_, handled, err := tc.queryService.queryDataStream(t.Context(), tc.signedInUser, metricRequestWithQueries(t, streamQueryA), sink)
 
 		assert.True(t, handled)
 		require.ErrorContains(t, err, "boom")
@@ -92,7 +112,7 @@ func TestQueryDataStream(t *testing.T) {
 		tc := setup(t, true, client)
 		sink := &recordingSink{}
 
-		handled, err := tc.queryService.queryDataStream(t.Context(), tc.signedInUser, metricRequestWithQueries(t, streamQueryA), sink)
+		_, handled, err := tc.queryService.queryDataStream(t.Context(), tc.signedInUser, metricRequestWithQueries(t, streamQueryA), sink)
 
 		assert.True(t, handled)
 		require.ErrorContains(t, err, "interrupted")
@@ -136,7 +156,7 @@ func TestQueryDataStream(t *testing.T) {
 			tc.queryService.headers = tt.headers
 			sink := &recordingSink{}
 
-			handled, err := tc.queryService.queryDataStream(t.Context(), tc.signedInUser, metricRequestWithQueries(t, tt.queries...), sink)
+			_, handled, err := tc.queryService.queryDataStream(t.Context(), tc.signedInUser, metricRequestWithQueries(t, tt.queries...), sink)
 
 			require.NoError(t, err)
 			assert.False(t, handled)
@@ -151,7 +171,7 @@ func TestQueryDataStream(t *testing.T) {
 		tc := setup(t, false, nil)
 		sink := &recordingSink{}
 
-		handled, err := tc.queryService.queryDataStream(t.Context(), tc.signedInUser, metricRequestWithQueries(t, streamQueryA), sink)
+		_, handled, err := tc.queryService.queryDataStream(t.Context(), tc.signedInUser, metricRequestWithQueries(t, streamQueryA), sink)
 
 		require.NoError(t, err)
 		assert.False(t, handled)

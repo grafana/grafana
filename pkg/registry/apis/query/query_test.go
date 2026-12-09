@@ -302,12 +302,8 @@ func (m mockInstance) GetDataSourceClient(ctx context.Context, ref dataapi.DataS
 	return mclient, nil
 }
 
-func (m mockClient) QueryChunkedData(ctx context.Context, req dataapi.QueryDataRequest, sink chunked.RawChunkReceiver) error {
-	rsp, err := m.QueryData(ctx, req)
-	if err != nil {
-		return err
-	}
-	return chunked.SendResponse(rsp, sink)
+func (m mockClient) QueryChunkedData(ctx context.Context, req dataapi.QueryDataRequest, _ chunked.RawChunkReceiver) (*backend.QueryDataResponse, error) {
+	return m.QueryData(ctx, req)
 }
 
 func (m mockClient) QueryData(ctx context.Context, req dataapi.QueryDataRequest) (*backend.QueryDataResponse, error) {

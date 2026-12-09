@@ -263,7 +263,9 @@ func TestPluginClientQueryChunkedData(t *testing.T) {
 		ctx, client := newChunkedTestClient(t, ds, pluginsClient, true, true)
 		sink := &sinkRecorder{}
 
-		require.NoError(t, client.QueryChunkedData(ctx, chunkedTestRequest(t), sink))
+		rsp, err := client.QueryChunkedData(ctx, chunkedTestRequest(t), sink)
+		require.NoError(t, err)
+		require.Nil(t, rsp, "a streamed query has no response to collect")
 
 		require.True(t, writerIsReceiver)
 		require.NotNil(t, got)
@@ -286,7 +288,8 @@ func TestPluginClientQueryChunkedData(t *testing.T) {
 		require.NoError(t, err)
 		ctx, client := newChunkedTestClient(t, ds, pluginsClient, true, true)
 
-		require.ErrorIs(t, client.QueryChunkedData(ctx, chunkedTestRequest(t), &sinkRecorder{}), boom)
+		_, err = client.QueryChunkedData(ctx, chunkedTestRequest(t), &sinkRecorder{})
+		require.ErrorIs(t, err, boom)
 	})
 
 	t.Run("a user that cannot query the data source gets no query", func(t *testing.T) {
@@ -300,13 +303,13 @@ func TestPluginClientQueryChunkedData(t *testing.T) {
 		require.NoError(t, err)
 		ctx, client := newChunkedTestClient(t, ds, pluginsClient, false, true)
 
-		err = client.QueryChunkedData(ctx, chunkedTestRequest(t), &sinkRecorder{})
+		_, err = client.QueryChunkedData(ctx, chunkedTestRequest(t), &sinkRecorder{})
 
 		require.ErrorIs(t, err, k8sForbiddenError)
 		require.False(t, called, "the plugin must not be queried")
 	})
 
-	t.Run("runs a regular query and sends its response as records when chunked query streaming is disabled", func(t *testing.T) {
+	t.Run("returns the response of a regular query when chunked query streaming is disabled", func(t *testing.T) {
 		chunkedCalled := false
 		pluginsClient, err := backend.HandlerFromMiddlewares(handlertest.Handler{
 			QueryDataFunc: func(context.Context, *backend.QueryDataRequest) (*backend.QueryDataResponse, error) {
@@ -323,10 +326,12 @@ func TestPluginClientQueryChunkedData(t *testing.T) {
 		ctx, client := newChunkedTestClient(t, ds, pluginsClient, true, false)
 		sink := &sinkRecorder{}
 
-		require.NoError(t, client.QueryChunkedData(ctx, chunkedTestRequest(t), sink))
+		rsp, err := client.QueryChunkedData(ctx, chunkedTestRequest(t), sink)
 
+		require.NoError(t, err)
 		require.False(t, chunkedCalled, "the plugin must not be asked to stream")
-		require.Len(t, sink.chunks, 1)
-		require.Equal(t, "A", sink.chunks[0].RefId)
+		require.Empty(t, sink.chunks, "nothing is streamed")
+		require.NotNil(t, rsp)
+		require.Contains(t, rsp.Responses, "A")
 	})
 }

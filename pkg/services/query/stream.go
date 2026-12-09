@@ -3,6 +3,7 @@ package query
 import (
 	"context"
 
+	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/expr"
@@ -15,11 +16,14 @@ import (
 )
 
 // QueryDataStream runs a request and hands each record of the datasource response to sink as it
-// arrives, instead of returning one QueryDataResponse.
+// arrives, instead of returning one QueryDataResponse. It returns handled=true when it did.
 //
-// Only a request for a single datasource without expressions, that does not come from alerting and
-// whose client can forward chunked responses is streamed. For any other request it returns
-// handled=false and an unused sink, and the caller is expected to use QueryData.
+// Only a request for a single datasource without expressions that does not come from alerting is
+// sent to the client as a chunked query. For any other request it returns handled=false, a nil
+// response and an unused sink, and the caller is expected to use QueryData.
+//
+// A client that cannot stream the request answers it as a regular query: QueryDataStream then returns
+// that response with handled=false, and the caller answers with it instead of running the query again.
 //
 // A returned error is only a stream error when sink received at least one record. Otherwise nothing
 // was written and the caller can report it like any other query error.
@@ -33,7 +37,7 @@ func QueryDataStream(
 	headers map[string]string,
 	concurrentQueryLimit int,
 	sink chunked.RawChunkReceiver,
-) (handled bool, err error) {
+) (rsp *backend.QueryDataResponse, handled bool, err error) {
 	s := &ServiceImpl{
 		log:                        log,
 		dataSourceCache:            dscache,
@@ -46,44 +50,46 @@ func QueryDataStream(
 
 	user, err := identity.GetRequester(ctx)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 
 	return s.queryDataStream(ctx, user, reqDTO, sink)
 }
 
-func (s *ServiceImpl) queryDataStream(ctx context.Context, user identity.Requester, reqDTO dtos.MetricRequest, sink chunked.RawChunkReceiver) (bool, error) {
+func (s *ServiceImpl) queryDataStream(ctx context.Context, user identity.Requester, reqDTO dtos.MetricRequest, sink chunked.RawChunkReceiver) (*backend.QueryDataResponse, bool, error) {
 	if s.headers[models.FromAlertHeaderName] == "true" {
-		return false, nil
+		return nil, false, nil
 	}
 
 	parsedReq, err := parseMetricRequest(ctx, s.log, s.dataSourceCache, user, false, reqDTO, true)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 
 	// Expressions need every input before they can run, so they cannot be streamed.
 	if parsedReq.hasExpression || len(parsedReq.parsedQueries) != 1 {
-		return false, nil
+		return nil, false, nil
 	}
 
 	req, ds, err := s.singleDatasourceRequest(parsedReq)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 
 	qsDsClient, ok, err := s.qsDatasourceClientBuilder.BuildClient(ds.Type, ds.UID)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	if !ok {
-		return false, nil // single tenant flow
+		return nil, false, nil // the classic /api/ds/query service has no query-service client
 	}
 
 	k8sReq, err := expr.ConvertBackendRequestToDataRequest(req)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 
-	return true, qsDsClient.QueryChunkedData(ctx, *k8sReq, sink)
+	rsp, err := qsDsClient.QueryChunkedData(ctx, *k8sReq, sink)
+	// A response means the client did not stream: nothing went to the sink.
+	return rsp, rsp == nil, err
 }
