@@ -218,7 +218,7 @@ The backend conversion tests validate API version conversions and metrics instru
 go test ./apps/dashboard/pkg/migration/conversion/... -v
 
 # Metrics validation tests
-go test ./apps/dashboard/pkg/migration/... -run TestSchemaMigrationMetrics
+go test ./apps/dashboard/pkg/migration/conversion/ -run Metrics
 ```
 
 ### Backend and frontend conversion parity tests
@@ -543,33 +543,19 @@ type ConversionDataLossError struct {
 
 #### Metrics registration
 
-Metrics must be registered with Prometheus during service initialization:
+`conversion.RegisterConversions` takes a `*conversion.Metrics`; a nil value records nothing. `DashboardsAPIBuilder` owns the instance and implements `prometheus.Collector`, so registering the builder exports the metrics. `RegisterAPIService` does this for in-process Grafana; a standalone server registers the builder that `NewAPIService` returns:
 
 ```go
-import "github.com/grafana/grafana/apps/dashboard/pkg/migration"
-
-// Register metrics with Prometheus
-migration.RegisterMetrics(prometheusRegistry)
+b := dashboard.NewAPIService(...)
+reg.MustRegister(b)
 ```
 
 #### Available metrics
 
-The following metrics are available after registration:
-
-```go
-// Success counter
-migration.MDashboardConversionSuccessTotal
-
-// Failure counter  
-migration.MDashboardConversionFailureTotal
-
-// Conversion duration histogram (labels: source_version_api, target_version_api, outcome)
-migration.MDashboardConversionDuration
-
-// Converted object size histogram, JSON-encoded bytes of the source dashboard
-// (labels: source_version_api, target_version_api, outcome)
-migration.MDashboardConversionObjectSizeBytes
-```
+- `grafana_dashboard_migration_conversion_success_total`: successful conversions (labels: source_version_api, target_version_api, source_schema_version, target_schema_version)
+- `grafana_dashboard_migration_conversion_failure_total`: failed conversions (the same labels plus error_type)
+- `grafana_dashboard_migration_conversion_duration_seconds`: conversion duration histogram (labels: source_version_api, target_version_api, outcome)
+- `grafana_dashboard_migration_conversion_object_size_bytes`: JSON-encoded size of the source dashboard (labels: source_version_api, target_version_api, outcome)
 
 ## Related Documentation
 

@@ -4300,11 +4300,6 @@
     "viz-wrapper": {
       "table": "Tabella"
     },
-    "watchers-banner": {
-      "description": "",
-      "open-button": "",
-      "title": ""
-    },
     "welcome-header": {
       "description-alert-activity": "Visualizza gli avvisi correnti ed esplora i dati storici per indagare sui problemi correnti o passati.",
       "description-alert-rules": "Definisci la condizione che deve essere soddisfatta prima che venga attivata una regola di avviso",
