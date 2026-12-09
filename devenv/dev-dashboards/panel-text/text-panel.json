@@ -978,7 +978,7 @@
                 "content": "<button class=\"btn btn-secondary\" type=\"button\" data-action=\"details\" aria-controls=\"details\">Details for {{fullName}}</button>\n<div id=\"details\" data-ref=\"details\" hidden>{{email}} · {{role}}</div>",
                 "beforeRender": "const { first_name, last_name } = context.data;\ncontext.handlebars.registerHelper(\"fullName\", () => first_name + \" \" + last_name);",
                 "afterRender": "const button = context.element.querySelector('button[data-action=\"details\"]');\nconst details = context.element.querySelector('[data-ref=\"details\"]');\nif (button && details) {\n  button.addEventListener(\"click\", () => {\n    details.hidden = !details.hidden;\n  });\n}",
-                "customCSS": "button[data-action=\"details\"] {\n  margin: calc(${__theme.spacing.gridSize}px * 0.5);\n}\n\nbutton.btn[data-action=\"details\"]:focus-visible {\n  outline: 2px solid ${__theme.colors.accent.main};\n  outline-offset: 2px;\n}"
+                "customCSS": "button[data-action=\"details\"] {\n  margin: calc(${__theme.spacing.gridSize}px * 0.5);\n}\n\nbutton.btn[data-action=\"details\"]:focus-visible {\n  outline: 2px solid ${__theme.colors.accent.main};\n  outline-offset: 2px;\n}\n\nbutton[data-action=\"details\"][aria-expanded]::before {\n  content: \"\";\n  display: inline-block;\n  width: 0.5em;\n  height: 0.5em;\n  border: solid currentColor;\n  border-width: 2px 2px 0 0;\n  margin-inline-end: 0.5em;\n  transform: rotate(45deg);\n}\n\nbutton[data-action=\"details\"][aria-expanded=\"true\"]::before {\n  transform: rotate(135deg);\n}"
               },
               "fieldConfig": {
                 "defaults": {},
