@@ -280,6 +280,26 @@ describe('AnnotationsPlugin', () => {
           expect(screen.queryByLabelText('Close')).not.toBeInTheDocument();
         });
 
+        it('focuses edit, then delete, then close when an editable annotation is pinned', async () => {
+          const onAnnotationDelete: (id: string) => void = jest.fn();
+          mockUsePanelContext.mockReturnValue({
+            canExecuteActions: () => false,
+            canEditAnnotations: () => true,
+            canDeleteAnnotations: () => true,
+            onAnnotationDelete,
+          } as PanelContext);
+
+          setUp({ annotations: [frame] });
+          const thirdMarker = screen.queryAllByTestId(selectors.pages.Dashboard.Annotations.marker)[2];
+          await userEvent.click(thirdMarker);
+
+          expect(screen.getByLabelText('Edit')).toHaveFocus();
+          await userEvent.tab();
+          expect(screen.getByLabelText('Delete')).toHaveFocus();
+          await userEvent.tab();
+          expect(screen.getByLabelText('Close')).toHaveFocus();
+        });
+
         it('cannot hover other tooltips while pinned', async () => {
           mockUsePanelContext.mockReturnValue({
             canExecuteActions: () => false,

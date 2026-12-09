@@ -647,62 +647,6 @@
       "count": 1
     }
   },
-  "packages/grafana-ui/src/components/Table/TableNG/Filter/StringMatchingFilter.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
-  "packages/grafana-ui/src/components/Table/TableNG/Filter/useFilterPopupState.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/Table/TableNG/TableFlat.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 4
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/Table/TableNG/TableNG.tsx": {
-    "react-hooks/refs": {
-      "count": 4
-    }
-  },
-  "packages/grafana-ui/src/components/Table/TableNG/TableNested.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
-  "packages/grafana-ui/src/components/Table/TableNG/components/HeaderCell.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
-  "packages/grafana-ui/src/components/Table/TableNG/hooks.ts": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 2
-    },
-    "react-hooks/refs": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
   "packages/grafana-ui/src/components/Table/TableRT/Filter.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -789,25 +733,7 @@
       "count": 2
     }
   },
-  "packages/grafana-ui/src/components/uPlot/geometries/EventsCanvas.tsx": {
-    "react-hooks/refs": {
-      "count": 6
-    }
-  },
-  "packages/grafana-ui/src/components/uPlot/plugins/TooltipPlugin2.tsx": {
-    "react-hooks/refs": {
-      "count": 6
-    }
-  },
   "packages/grafana-ui/src/components/uPlot/types.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/uPlot/utils.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
@@ -921,11 +847,6 @@
       "count": 2
     }
   },
-  "public/app/core/components/GraphNG/GraphNG.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "public/app/core/components/Login/LoginCtrl.tsx": {
     "@grafana/no-config-feature-toggles": {
       "count": 1
@@ -1036,7 +957,7 @@
   },
   "public/app/core/time_series2.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 19
+      "count": 5
     }
   },
   "public/app/core/utils/ConfigProvider.tsx": {
@@ -1093,11 +1014,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "public/app/features/admin/ldap/LdapSettingsPage.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 5
     }
   },
   "public/app/features/alerting/state/alertDef.ts": {
@@ -1289,11 +1205,6 @@
       "count": 1
     }
   },
-  "public/app/features/alerting/unified/components/rule-list/extensions/EnrichmentDrawerExtension.tsx": {
-    "react-hooks/static-components": {
-      "count": 1
-    }
-  },
   "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx": {
     "@grafana/no-config-feature-toggles": {
       "count": 1
@@ -1306,11 +1217,6 @@
   },
   "public/app/features/alerting/unified/components/rule-viewer/tabs/QueryAndCondition.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/rule-viewer/tabs/extensions/RuleViewerExtension.tsx": {
-    "react-hooks/static-components": {
       "count": 1
     }
   },
@@ -2206,9 +2112,6 @@
     }
   },
   "public/app/features/datasources/hooks.ts": {
-    "@grafana/no-get-data-source-srv": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 2
     },
@@ -3425,24 +3328,11 @@
   },
   "public/app/plugins/panel/heatmap/HeatmapPanel.tsx": {
     "react-hooks/refs": {
-      "count": 11
+      "count": 1
     }
   },
   "public/app/plugins/panel/heatmap/migrations.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "public/app/plugins/panel/heatmap/palettes.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "public/app/plugins/panel/heatmap/types.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
       "count": 1
     }
   },
@@ -3539,21 +3429,6 @@
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 5
-    }
-  },
-  "public/app/plugins/panel/timeseries/plugins/AnnotationsPlugin.tsx": {
-    "react-hooks/refs": {
-      "count": 26
-    }
-  },
-  "public/app/plugins/panel/timeseries/plugins/ExemplarMarker.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "public/app/plugins/panel/timeseries/plugins/ExemplarsPlugin.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
     }
   },
   "public/app/plugins/panel/xychart/SeriesEditor.tsx": {

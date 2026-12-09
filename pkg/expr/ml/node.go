@@ -1,17 +1,33 @@
 package ml
 
 import (
+	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
-	jsoniter "github.com/json-iterator/go"
 
 	"github.com/grafana/grafana/pkg/api/response"
 )
 
-var json = jsoniter.ConfigCompatibleWithStandardLibrary
+// Preserve the command and proxy API wire format while using the JSON v2 implementation.
+var jsonOptions = json.JoinOptions(
+	jsonv1.DefaultOptionsV1(),
+	jsonv1.ReportErrorsWithLegacySemantics(false),
+	json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, value *string) error {
+		if dec.PeekKind() != 'n' {
+			return errors.ErrUnsupported
+		}
+		// The previous decoder cleared strings on null, unlike encoding/json v1.
+		_, err := dec.ReadToken()
+		*value = ""
+		return err
+	})),
+)
 
 type CommandType string
 
@@ -39,7 +55,7 @@ type Command interface {
 // Based on the value of `type` field it parses a Command
 func UnmarshalCommand(query []byte, appURL string) (Command, error) {
 	var expr CommandConfiguration
-	err := json.Unmarshal(query, &expr)
+	err := json.Unmarshal(query, &expr, jsonOptions)
 	if err != nil {
 		return nil, fmt.Errorf("failed to unmarshal Machine learning command: %w", err)
 	}
@@ -47,7 +63,7 @@ func UnmarshalCommand(query []byte, appURL string) (Command, error) {
 		return nil, fmt.Errorf("required field 'type' is not specified or empty.  Should be one of [%s]", Outlier)
 	}
 
-	if len(expr.Config) == 0 {
+	if len(expr.Config) == 0 || expr.Config.Kind() == 'n' {
 		return nil, fmt.Errorf("required field 'config' is not specified")
 	}
 
