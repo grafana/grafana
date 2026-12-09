@@ -126,20 +126,25 @@ describe('sanitizeRuleForExport — annotations', () => {
     expect(metadata.annotations?.['grafana.app/folder']).toBe('folder-uid-1');
   });
 
+  // Direct lookup via annotations[key] — `toHaveProperty` parses dots as nested paths, which would
+  // silently pass for every key containing a dot (so grafana.app/foo looks like grafana → app/foo).
   it.each([
-    ['provenance', 'grafana.app/provenance'],
-    ['managedBy', 'grafana.app/managedBy'],
-    ['managerId', 'grafana.app/managerId'],
-    ['managerAllowsEdits', 'grafana.app/managerAllowsEdits'],
-    ['managerSuspended', 'grafana.app/managerSuspended'],
-    ['sourceHash', 'grafana.app/sourceHash'],
-    ['sourcePath', 'grafana.app/sourcePath'],
-    ['updatedBy', 'grafana.app/updatedBy'],
-    ['updatedTimestamp', 'grafana.app/updatedTimestamp'],
-    ['prometheus-rule-definition', 'alerting.grafana.app/prometheus-rule-definition'],
-  ])('strips the %s annotation', (_, key) => {
-    const { metadata } = sanitizeRuleForExport(fullAlertRule());
-    expect(metadata.annotations).not.toHaveProperty(key);
+    'grafana.app/provenance',
+    'grafana.app/managedBy',
+    'grafana.app/managerId',
+    'grafana.app/managerAllowsEdits',
+    'grafana.app/managerSuspended',
+    'grafana.app/sourceHash',
+    'grafana.app/sourcePath',
+    'grafana.app/createdBy',
+    'grafana.app/updatedBy',
+    'grafana.app/updatedTimestamp',
+    'alerting.grafana.app/prometheus-rule-definition',
+  ])('strips the %s annotation', (key) => {
+    const rule = fullAlertRule();
+    rule.metadata.annotations = { ...rule.metadata.annotations, [key]: 'stamped-by-server' };
+    const { metadata } = sanitizeRuleForExport(rule);
+    expect(metadata.annotations?.[key]).toBeUndefined();
   });
 
   it.each([
@@ -149,13 +154,16 @@ describe('sanitizeRuleForExport — annotations', () => {
     'grafana.com/managerAllowsEdits',
     'grafana.com/managerSuspended',
     'grafana.com/sourceHash',
+    'grafana.com/createdBy',
     'grafana.com/updatedBy',
     'grafana.com/updatedTimestamp',
+    // Legacy-storage objects stamp the singular form (no 'd'); unified uses updatedTimestamp.
+    'grafana.com/updateTimestamp',
   ])('strips the %s annotation (grafana.com/ form)', (key) => {
     const rule = fullAlertRule();
     rule.metadata.annotations = { ...rule.metadata.annotations, [key]: 'legacy-value' };
     const { metadata } = sanitizeRuleForExport(rule);
-    expect(metadata.annotations).not.toHaveProperty(key);
+    expect(metadata.annotations?.[key]).toBeUndefined();
   });
 
   it('preserves user-defined annotations like summary and description', () => {

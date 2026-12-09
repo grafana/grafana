@@ -21,8 +21,12 @@ const SERVER_OWNED_ANNOTATION_BASES = [
   'managerId',
   'managerAllowsEdits',
   'managerSuspended',
+  'createdBy',
   'updatedBy',
   'updatedTimestamp',
+  // Legacy storage stamps the singular form (no 'd'); unified storage uses `updatedTimestamp`.
+  // Listed here so both server-stamped spellings are stripped on export.
+  'updateTimestamp',
 ];
 const SOURCE_ANNOTATION_PREFIX = 'source';
 const SERVER_OWNED_ANNOTATIONS_EXACT = new Set<string>([
