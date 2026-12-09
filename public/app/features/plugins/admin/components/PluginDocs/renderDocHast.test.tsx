@@ -47,7 +47,7 @@ describe('renderDocHast', () => {
 
       expect(screen.getByRole('link', { name: 'Setup' })).toHaveAttribute(
         'href',
-        '/plugins/test-plugin?page=documentation&doc=setup'
+        '/plugins/test-plugin?page=documentation&docPage=setup'
       );
     });
 
@@ -56,7 +56,7 @@ describe('renderDocHast', () => {
 
       expect(screen.getByRole('link', { name: 'Install' })).toHaveAttribute(
         'href',
-        '/plugins/test-plugin?page=documentation&doc=setup#install'
+        '/plugins/test-plugin?page=documentation&docPage=setup#install'
       );
     });
 
@@ -74,7 +74,7 @@ describe('renderDocHast', () => {
 
       expect(screen.getByRole('link', { name: 'Intro' })).toHaveAttribute(
         'href',
-        '/plugins/test-plugin?page=documentation&doc=guide/intro'
+        '/plugins/test-plugin?page=documentation&docPage=guide/intro'
       );
     });
 
@@ -83,7 +83,7 @@ describe('renderDocHast', () => {
 
       expect(screen.getByRole('link', { name: 'Gone' })).toHaveAttribute(
         'href',
-        '/plugins/test-plugin?page=documentation&doc=missing/page'
+        '/plugins/test-plugin?page=documentation&docPage=missing/page'
       );
     });
 

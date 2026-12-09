@@ -19,11 +19,11 @@ describe('buildDocsUrl', () => {
   });
 
   it('encodes each segment of the slug and keeps the slashes', () => {
-    expect(buildDocsUrl('/plugins/p', 'a b/c')).toBe('/plugins/p?page=documentation&doc=a%20b/c');
+    expect(buildDocsUrl('/plugins/p', 'a b/c')).toBe('/plugins/p?page=documentation&docPage=a%20b/c');
   });
 
   it('appends a hash suffix as is and turns a query suffix into extra params', () => {
-    expect(buildDocsUrl('/plugins/p', 'setup', '#install')).toBe('/plugins/p?page=documentation&doc=setup#install');
-    expect(buildDocsUrl('/plugins/p', 'setup', '?x=1#y')).toBe('/plugins/p?page=documentation&doc=setup&x=1#y');
+    expect(buildDocsUrl('/plugins/p', 'setup', '#install')).toBe('/plugins/p?page=documentation&docPage=setup#install');
+    expect(buildDocsUrl('/plugins/p', 'setup', '?x=1#y')).toBe('/plugins/p?page=documentation&docPage=setup&x=1#y');
   });
 });

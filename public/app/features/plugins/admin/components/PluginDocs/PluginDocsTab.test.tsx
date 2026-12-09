@@ -38,7 +38,7 @@ const manifest = {
 const manifestResponse = { cdnDocsBaseUrl: 'https://cdn.example.com/docs', manifest };
 
 function renderTab(doc?: string, { showNav = false, isInstalled = false } = {}) {
-  const search = doc === undefined ? '' : `&doc=${doc}`;
+  const search = doc === undefined ? '' : `&docPage=${doc}`;
   return render(
     <PluginDocsProvider pluginId="test-plugin" version="1.0.0" isInstalled={isInstalled}>
       {!showNav && <PluginDocsNavBox />}
@@ -108,7 +108,7 @@ describe('PluginDocsTab', () => {
     );
     expect(within(nav).getByRole('link', { name: 'Setup' })).toHaveAttribute(
       'href',
-      '/plugins/test-plugin?page=documentation&doc=setup'
+      '/plugins/test-plugin?page=documentation&docPage=setup'
     );
     expect(within(nav).queryByRole('link', { name: 'Install' })).not.toBeInTheDocument();
   });
@@ -139,7 +139,7 @@ describe('PluginDocsTab', () => {
 
     expect(await screen.findByRole('link', { name: 'the guide' })).toHaveAttribute(
       'href',
-      '/plugins/test-plugin?page=documentation&doc=guide/intro'
+      '/plugins/test-plugin?page=documentation&docPage=guide/intro'
     );
   });
 

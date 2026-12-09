@@ -2,8 +2,11 @@ import { DOCS_INDEX_SLUG, encodeDocSlug } from '@grafana/plugin-docs-parser';
 
 import { PluginTabIds } from '../../types';
 
+// not "doc": the Pathfinder app treats ?doc= on any page as a deep link and strips it
+export const DOC_PAGE_PARAM = 'docPage';
+
 export function buildDocsUrl(pathname: string, slug?: string, suffix = ''): string {
-  const doc = slug && slug !== DOCS_INDEX_SLUG ? `&doc=${encodeDocSlug(slug)}` : '';
+  const doc = slug && slug !== DOCS_INDEX_SLUG ? `&${DOC_PAGE_PARAM}=${encodeDocSlug(slug)}` : '';
   const normalizedSuffix = suffix.startsWith('?') ? `&${suffix.slice(1)}` : suffix;
 
   return `${pathname}?page=${PluginTabIds.DOCUMENTATION}${doc}${normalizedSuffix}`;

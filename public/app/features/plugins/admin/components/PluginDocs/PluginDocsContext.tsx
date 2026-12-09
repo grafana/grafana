@@ -12,6 +12,8 @@ import {
 
 import { type DocsManifest, getDocsManifest } from '../../api';
 
+import { DOC_PAGE_PARAM } from './utils';
+
 export interface PluginDocsState {
   loading: boolean;
   error?: Error;
@@ -43,7 +45,7 @@ interface Props {
 
 export function PluginDocsProvider({ pluginId, version, isInstalled, children }: Props) {
   const { pathname, search } = useLocation();
-  const doc = new URLSearchParams(search).get('doc');
+  const doc = new URLSearchParams(search).get(DOC_PAGE_PARAM);
   const { value, loading, error } = useAsync(() => getDocsManifest(pluginId, version), [pluginId, version]);
 
   const pages = value?.manifest && isSupportedManifest(value.manifest) ? value.manifest.pages : undefined;

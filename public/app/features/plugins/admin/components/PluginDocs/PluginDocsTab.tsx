@@ -10,7 +10,7 @@ import { type DocsVersion } from '../../hooks/useDocsVersion';
 import { usePluginDocs } from './PluginDocsContext';
 import { PluginDocsNavBox } from './PluginDocsNav';
 import { getDocsStyles } from './styles';
-import { buildDocsUrl, getGrafanaComDocsUrl } from './utils';
+import { buildDocsUrl, DOC_PAGE_PARAM, getGrafanaComDocsUrl } from './utils';
 
 const PluginDocsContent = lazy(() => import('./PluginDocsContent'));
 
@@ -63,7 +63,7 @@ interface ViewerProps {
 function PluginDocsViewer({ pluginId, pluginName, showNav }: ViewerProps) {
   const styles = useStyles2(getDocsStyles);
   const { search, hash } = useLocation();
-  const doc = new URLSearchParams(search).get('doc');
+  const doc = new URLSearchParams(search).get(DOC_PAGE_PARAM);
   const docs = usePluginDocs();
   const currentSlug = docs?.page?.slug;
 
