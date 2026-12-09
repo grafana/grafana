@@ -110,6 +110,7 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
     viewedPanelTitle && viewedPanelTitle.pathId === viewPanel
       ? t('dashboard-scene.dashboard-scene.text.view-panel-with-title', 'View panel {{title}}', {
           title: viewedPanelTitle.title,
+        interpolation: { escapeValue: false },
         })
       : undefined;
   const isPanelEditorLoading = loadingView === 'editPanel';
