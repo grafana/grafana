@@ -44,7 +44,8 @@ func (u *embeddedUpstream) get() http.Handler {
 // middleware mode, where the router serves the whole /apis tree in its place.
 // The server's groups don't change once it has started, so its discovery is
 // read once, on the first Load after it starts. A group base also serves is
-// base's: the router takes groups over from the embedded server.
+// base's: the router takes groups over from the embedded server. Only a remote
+// services backend leaves the embedded server the versions it doesn't serve.
 type embeddedLoader struct {
 	base     RoutesLoader
 	upstream *embeddedUpstream
@@ -75,12 +76,23 @@ func (l *embeddedLoader) Load(ctx context.Context) ([]Backend, error) {
 		served[b.Group().Name] = struct{}{}
 	}
 	all := make([]Backend, 0, len(embedded)+len(backends))
+	byGroup := make(map[string]*embeddedBackend, len(embedded))
 	for _, b := range embedded {
 		if _, ok := served[b.Group().Name]; !ok {
 			all = append(all, b)
+		} else if e, ok := b.(*embeddedBackend); ok {
+			byGroup[e.group.Name] = e
 		}
 	}
-	return append(all, backends...), nil
+	for _, b := range backends {
+		// A remote service keeps only its own versions, as the APIServices it
+		// replaces did (remote_versions.go).
+		if e, ok := byGroup[b.Group().Name]; ok {
+			b = splitVersions(b, e)
+		}
+		all = append(all, b)
+	}
+	return all, nil
 }
 
 // embeddedBackends reads the embedded server's discovery the first time it
@@ -98,19 +110,19 @@ func (l *embeddedLoader) embeddedBackends(ctx context.Context) ([]Backend, error
 	client := &http.Client{Transport: handlerTransport{handler}}
 	// The embedded server authenticates the requester in the context; listing
 	// its groups is the router's own request.
-	discovered, err := discoverGroupResources(identity.WithServiceIdentityContext(ctx, 1), client, embeddedBaseURL)
+	discovered, err := DiscoverGroups(identity.WithServiceIdentityContext(ctx, 1), client, embeddedBaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("router: reading the embedded API server's discovery: %w", err)
 	}
 	embedded := make([]Backend, 0, len(discovered))
 	for _, d := range discovered {
-		key, err := discoveredGroupKey(d)
+		key, err := DiscoveredGroupKey(d)
 		if err != nil {
-			return nil, fmt.Errorf("router: embedded group %q: %w", d.group.Name, err)
+			return nil, fmt.Errorf("router: embedded group %q: %w", d.Group.Name, err)
 		}
 		embedded = append(embedded, &embeddedBackend{
-			group:     d.group,
-			discovery: d.discovery,
+			group:     d.Group,
+			discovery: d.Discovery,
 			key:       embeddedSource + ":" + key,
 			handler:   embeddedHandler{handler},
 		})

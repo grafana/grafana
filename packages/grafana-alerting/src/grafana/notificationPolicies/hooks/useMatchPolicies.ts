@@ -24,8 +24,9 @@ export type InstanceMatchResult = {
   matchedRoutes: RouteMatch[];
 };
 
-interface UseMatchInstancesToRouteTreesReturnType
-  extends ReturnType<typeof notificationsAPI.endpoints.listRoutingTree.useQuery> {
+interface UseMatchInstancesToRouteTreesReturnType extends ReturnType<
+  typeof notificationsAPI.endpoints.listRoutingTree.useQuery
+> {
   matchInstancesToRouteTrees: (instances: Label[][]) => InstanceMatchResult[];
 }
 

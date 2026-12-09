@@ -69,7 +69,11 @@ type Options struct {
 	NamespaceAuthorizer authorizer.Authorizer
 	// AccessClient runs the access checks a manifest declares on its routes.
 	// A route that declares one is refused without it.
-	AccessClient     authlib.AccessChecker
+	AccessClient authlib.AccessChecker
+	// OwnedBy reports whether an access policy owns the group, which grants it
+	// every verb on the group's kinds. Set it for a group made at runtime,
+	// whose name a token's permissions can't hold in advance.
+	OwnedBy          func(identity.Requester) bool
 	HybridAPIEnabled bool
 	KeysAPIEnabled   bool
 	Search           resourcepb.ResourceIndexClient
@@ -265,6 +269,12 @@ func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Re
 		[]common.GetOpenAPIDefinitions{appsdkapiserver.GetCommonOpenAPIDefinitions}, reg, resources); err != nil {
 		return nil, fmt.Errorf("%s: setup config: %w", group, err)
 	}
+	// SetupConfig enables v2 by default; PrepareRun would generate an unused
+	// document for every group. The router supports only v3 and never routes v2
+	// to these handlers. V2 is intentionally unsupported here: do not add eager,
+	// lazy, or placeholder v2 handlers. Keep v3 enabled for discovery and the
+	// structural schemas used by resource installation and server-side apply.
+	config.OpenAPIConfig = nil
 	server, err := config.Complete().New(group, genericapiserver.NewEmptyDelegate())
 	if err != nil {
 		return nil, fmt.Errorf("%s: new server: %w", group, err)
@@ -297,14 +307,14 @@ func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Re
 	}); err != nil {
 		return nil, fmt.Errorf("%s: build group: %w", group, err)
 	}
-	info.NegotiatedSerializer = typeMetaDefaulting{grafanarest.DefaultNoProtobufNegotiatedSerializer(codecs)}
+	info.NegotiatedSerializer = listKindPreserving{typeMetaDefaulting{grafanarest.DefaultNoProtobufNegotiatedSerializer(codecs)}}
 	if err := server.InstallAPIGroup(&info); err != nil {
 		return nil, fmt.Errorf("%s: install group: %w", group, err)
 	}
 	if err := builder.AugmentWebServicesWithCustomRoutes(server.Handler.GoRestfulContainer, builders, reg, resources); err != nil {
 		return nil, fmt.Errorf("%s: install custom routes: %w", group, err)
 	}
-	// OpenAPI is installed by PrepareRun, even though this server is never Run.
+	// OpenAPI v3 is installed by PrepareRun, even though this server is never Run.
 	server.PrepareRun()
 	installed = true
 	return &Handler{Handler: server.Handler, destroy: server.Destroy}, nil

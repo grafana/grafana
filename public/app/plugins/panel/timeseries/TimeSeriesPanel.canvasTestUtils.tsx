@@ -188,7 +188,6 @@ let axisBoundary = 0;
  * Its only caller is the dynamic `require(...).getUPlotInstance()` inside each test's hoisted `jest.mock`
  * factory (jest forbids static imports there). knip can't trace that and reports this export as unused, so
  * the tag below is the repo's knip suppression annotation.
- * @lintignore
  */
 export const getUPlotInstance = () => uPlotInstance;
 

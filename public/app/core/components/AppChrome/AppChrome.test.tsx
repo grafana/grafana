@@ -51,6 +51,12 @@ jest.mock('@grafana/runtime', () => {
   };
 });
 
+// jsdom does not resolve `var()`, so the docked menu's width shows up as the written expression.
+const MENU = 'var(--mega-menu-width, 320px)';
+// The page starts past the docked menu: its left padding is set, and not 0.
+// jsdom computes no padding from `var()`, so this reads the written rule.
+const hasLeftOffset = (el: Element) => /padding-left: (?!0(px)?;)/.test(stylesFor(el));
+
 const mockPageCanvasPlugin: { setCanvas?: PageCanvasProps['setCanvas']; props?: PageCanvasProps } = {};
 const mockPageCanvasComponent = Object.assign(
   function PageCanvasPluginStub(props: PageCanvasProps) {
@@ -734,8 +740,10 @@ describe('AppChrome', () => {
 
       const mainContent = document.getElementById('pageContent')!;
       await waitFor(() => {
-        expect(parseFloat(getComputedStyle(mainContent).paddingLeft)).toBeGreaterThan(0);
+        expect(hasLeftOffset(mainContent)).toBe(true);
       });
+      // The scopes drawer keeps its own width, so a resized menu that is not docked does not change it.
+      expect(stylesFor(mainContent)).toContain('padding-left: 320px');
     });
 
     it('should not apply left padding in kiosk mode when scopes drawer is open', async () => {
@@ -743,7 +751,7 @@ describe('AppChrome', () => {
 
       const mainContent = document.getElementById('pageContent')!;
       await waitFor(() => {
-        expect(parseFloat(getComputedStyle(mainContent).paddingLeft)).toBeGreaterThan(0);
+        expect(hasLeftOffset(mainContent)).toBe(true);
       });
 
       act(() => {
@@ -751,7 +759,7 @@ describe('AppChrome', () => {
       });
 
       await waitFor(() => {
-        expect(parseFloat(getComputedStyle(mainContent).paddingLeft) || 0).toBe(0);
+        expect(hasLeftOffset(mainContent)).toBe(false);
       });
     });
 
@@ -787,7 +795,7 @@ describe('AppChrome', () => {
 
       await screen.findByTestId('scopes-dashboards-container');
       await waitFor(() => {
-        expect(parseFloat(getComputedStyle(mainContent).paddingLeft)).toBeGreaterThan(0);
+        expect(hasLeftOffset(mainContent)).toBe(true);
       });
 
       await act(async () => {
@@ -798,7 +806,7 @@ describe('AppChrome', () => {
         expect(screen.queryByTestId('scopes-dashboards-container')).not.toBeInTheDocument();
       });
       await waitFor(() => {
-        expect(parseFloat(getComputedStyle(mainContent).paddingLeft) || 0).toBe(0);
+        expect(hasLeftOffset(mainContent)).toBe(false);
       });
     });
   });
@@ -1212,13 +1220,13 @@ describe('AppChrome', () => {
         const mainContent = document.getElementById('pageContent')!;
 
         const sidebarStyles = stylesFor(container);
-        expect(sidebarStyles).toContain('left: 320px');
+        expect(sidebarStyles).toContain(`left: ${MENU}`);
         expect(sidebarStyles).toContain('right: auto');
         // Below the whole header, one 48px level on this page.
         expect(sidebarStyles).toContain('top: 48px');
         // The page starts past the nav and the sidebar, and keeps its full width.
         const pageStyles = stylesFor(mainContent);
-        expect(pageStyles).toContain('padding-left: calc(320px + 300px)');
+        expect(pageStyles).toContain(`padding-left: calc(${MENU} + 300px)`);
         expect(pageStyles).not.toContain('max-width');
         // Only the edge that faces the page resizes it.
         expect(container.querySelector('[style*="right: -7px"]')).toBeInTheDocument();
@@ -1235,11 +1243,11 @@ describe('AppChrome', () => {
           await screen.findByRole('navigation', { name: 'Administration' });
           const container = (await screen.findByTestId('ext-sidebar-stub')).parentElement!;
 
-          expect(stylesFor(container)).toContain('left: 320px');
+          expect(stylesFor(container)).toContain(`left: ${MENU}`);
           const sidePanel = (await screen.findByRole('navigation', { name: 'Administration' })).parentElement!;
-          expect(stylesFor(sidePanel)).toContain('left: calc(320px + 300px)');
+          expect(stylesFor(sidePanel)).toContain(`left: calc(${MENU} + 300px + 4px)`);
           expect(stylesFor(document.getElementById('pageContent')!)).toContain(
-            'padding-left: calc(calc(320px + 240px) + 300px)'
+            `padding-left: calc(calc(${MENU} + 240px + 4px) + 300px)`
           );
         } finally {
           await act(async () => {
@@ -1302,7 +1310,7 @@ describe('AppChrome', () => {
         const container = (await screen.findByTestId('ext-sidebar-stub')).parentElement!;
 
         const sidebarStyles = stylesFor(container);
-        expect(sidebarStyles).toContain('left: 320px');
+        expect(sidebarStyles).toContain(`left: ${MENU}`);
         expect(sidebarStyles).toContain('right: 0');
         expect(sidebarStyles).toContain('top: auto');
         expect(container.style.height).toBe('320px');
@@ -1586,9 +1594,9 @@ describe('AppChrome', () => {
       const main = document.getElementById('pageContent')!;
       const frame = main.parentElement!.parentElement!;
       await waitFor(() => {
-        expect(parseFloat(getComputedStyle(frame).paddingLeft)).toBeGreaterThan(0);
+        expect(hasLeftOffset(frame)).toBe(true);
       });
-      expect(parseFloat(getComputedStyle(main).paddingLeft) || 0).toBe(0);
+      expect(hasLeftOffset(main)).toBe(false);
     });
 
     it('shows no canvas in kiosk mode', async () => {
