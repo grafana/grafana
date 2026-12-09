@@ -23,9 +23,22 @@ interface FileExportPreviewProps {
   /*** Filename without extension ***/
   downloadFileName: string;
   onClose: () => void;
+
+  /**
+   * Override the banner shown above the code editor. Default shows the provider-based doc
+   * (File / API / Terraform provisioning). Pass `null` to render no banner — e.g., for
+   * Kubernetes-manifest exports where the file-provisioning copy would mislead.
+   */
+  inlineDocumentation?: React.ReactNode | null;
 }
 
-export function FileExportPreview({ format, textDefinition, downloadFileName, onClose }: FileExportPreviewProps) {
+export function FileExportPreview({
+  format,
+  textDefinition,
+  downloadFileName,
+  onClose,
+  inlineDocumentation,
+}: FileExportPreviewProps) {
   const styles = useStyles2(fileExportPreviewStyles);
   const provider = allGrafanaExportProviders[format];
 
@@ -40,10 +53,17 @@ export function FileExportPreview({ format, textDefinition, downloadFileName, on
     return provider.formatter ? provider.formatter(textDefinition) : textDefinition;
   }, [provider, textDefinition]);
 
+  const banner =
+    inlineDocumentation === undefined ? (
+      <FileExportInlineDocumentation exportProvider={provider} />
+    ) : (
+      inlineDocumentation
+    );
+
   return (
     // TODO Handle empty content
     <div className={styles.container}>
-      <FileExportInlineDocumentation exportProvider={provider} />
+      {banner}
       <div className={styles.content}>
         <AutoSizer disableWidth>
           {({ height }) => (

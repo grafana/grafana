@@ -189,6 +189,17 @@ describe('AlertRuleActions', () => {
     expect(editor.value).not.toContain('namespace:');
   });
 
+  it('does not show the legacy File Provisioning banner in the Export drawer', async () => {
+    renderActions(ruleWithPerms());
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
+    await screen.findByTestId('code-editor');
+
+    // The k8s manifest is not a File-Provisioning payload; the inherited banner would mislead users.
+    expect(screen.queryByText(/File Provisioning/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/File-provisioning format/i)).not.toBeInTheDocument();
+  });
+
   it('shows and opens the Silence drawer when user has AlertingInstanceCreate permission', async () => {
     grantPermissionsHelper([AccessControlAction.AlertingInstanceCreate]);
     renderActions(ruleWithPerms());

@@ -47,5 +47,15 @@ function K8sRuleManifestPreview({ rule, format, onClose }: K8sRuleManifestPrevie
 
   const name = rule.metadata.name ?? 'rule';
 
-  return <FileExportPreview format={format} textDefinition={text} downloadFileName={name} onClose={onClose} />;
+  // Suppress the preview's default banner: it says "format is only valid for File Provisioning",
+  // which doesn't describe a Kubernetes manifest applied through the k8s rules API.
+  return (
+    <FileExportPreview
+      format={format}
+      textDefinition={text}
+      downloadFileName={name}
+      onClose={onClose}
+      inlineDocumentation={null}
+    />
+  );
 }
