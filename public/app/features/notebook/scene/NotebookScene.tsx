@@ -274,9 +274,6 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
     if (!canEditNotebooks()) {
       return;
     }
-    // Editing by hand leaves Composer first, which saves what it applied.
-    this.exitComposer();
-
     // Asked before editing begins, so not answering leaves the notebook where it already was.
     const changed = this.autosave.viewOnlyVizChanges();
     if (changed.length > 0) {
@@ -294,7 +291,7 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
    * `NotebookAutosave.saveDocumentChange` treats them, and an add leaves them out of what it saves.
    */
   public enterEditModeForDocumentWrite(source: NotebookEditSessionSource): void {
-    if (this.state.isEditing || this.composer || !canEditNotebooks()) {
+    if (this.state.isEditing || !canEditNotebooks()) {
       return;
     }
     this.startEditing(source);
@@ -305,7 +302,12 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
 
     // Before the state change, because entering edit mode is itself a state change and autosave decides
     // what to write the moment it sees one.
-    this.autosave.notifyEditingStarted();
+    if (this.composer) {
+      // If a write is already in flight, Composer's save still needs its time and panel edit flags.
+      this.exitComposer();
+    } else {
+      this.autosave.notifyEditingStarted();
+    }
     this.setState({ isEditing: true });
     // Same channel DashboardScene uses to tell its layout the mode changed.
     this.state.body.editModeChanged?.(true);

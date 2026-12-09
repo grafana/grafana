@@ -317,6 +317,9 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
   /** Ends `suspend` and writes what it held back, through the usual save and conflict path. */
   public async resume(): Promise<NotebookSaveOutcome> {
     this.suspended = false;
+    if (this.state.status === 'error' && !this.state.isConflict) {
+      this.retry();
+    }
     const outcome = await this.settlePendingSave();
     return outcome.status === 'unchanged' && this.savesLanded > this.savesLandedAtSuspend
       ? { status: 'saved' }
@@ -1128,7 +1131,8 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
           // change above, and the next real edit (or the prompt's own "Save and overwrite") saves them.
           // Unless an overwrite was already chosen for it: that retry skips the precondition, and
           // dropping it would leave a confirmed write unsent.
-          if (!hitConflict || this.overwriteNextSave) {
+          const canSave = !this.suspended || document.visibilityState === 'hidden' || this.overwriteNextSave;
+          if (canSave && (!hitConflict || this.overwriteNextSave)) {
             this.saveNow();
           }
         }

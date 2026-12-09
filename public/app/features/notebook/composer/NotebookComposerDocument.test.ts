@@ -13,9 +13,11 @@ import {
   clearPendingComposerEnterRequest,
   requestComposerEnter,
 } from 'app/features/dashboard-scene/composer/composerEntryRequests';
+import { createDeferred } from 'app/features/dashboard-scene/utils/test-utils';
 import { composerApi } from 'app/features/plugins/components/restrictedGrafanaApis/composer/composerApi';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
+import { NOTEBOOK_EDIT_SESSION_SOURCE } from '../analytics/types';
 import { NotebookConflictError, notebookResourceFor, updateNotebook } from '../api/notebookResource';
 import { NotebookMutationClient } from '../mutation-api/NotebookMutationClient';
 import { NOTEBOOKS_FLAG, notebookSpec } from '../mutation-api/test-utils';
@@ -378,6 +380,47 @@ describe('saving', () => {
     expect(updateNotebook).not.toHaveBeenCalled();
   });
 
+  it('holds a queued save back when the earlier edit-mode write finishes during Composer', async () => {
+    const scene = onRoute();
+    const firstSave = createDeferred<Awaited<ReturnType<typeof updateNotebook>>>();
+    jest.mocked(updateNotebook).mockReturnValueOnce(firstSave.promise);
+    scene.onEnterEditMode();
+    scene.onTitleChange('Started saving');
+    scene.autosave.flush();
+    scene.onTitleChange('Queued while saving');
+    const session = enterNotebookComposer(scene);
+    await retitle(session, 'Edited by Composer');
+
+    firstSave.resolve({ generation: 2, resourceVersion: '2' });
+    await scene.autosave.awaitInFlightSave();
+
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    expect(scene.autosave.state.status).toBe('pending');
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(jest.mocked(updateNotebook).mock.calls[1][1].title).toBe('Edited by Composer');
+  });
+
+  it('preserves Composer time settings when Edit is selected with a save in flight', async () => {
+    const scene = onRoute();
+    const firstSave = createDeferred<Awaited<ReturnType<typeof updateNotebook>>>();
+    jest.mocked(updateNotebook).mockReturnValueOnce(firstSave.promise);
+    scene.onEnterEditMode();
+    scene.onTitleChange('Started saving');
+    scene.autosave.flush();
+    const session = enterNotebookComposer(scene);
+    const { spec, revision } = await session.readSpec();
+    await session.applySpec(
+      { ...spec, timeSettings: { ...spec.timeSettings, from: 'now-2h' } },
+      { signal: live(), baseRevision: revision }
+    );
+
+    scene.onEnterEditMode();
+    firstSave.resolve({ generation: 2, resourceVersion: '2' });
+
+    await expect(session.closed).resolves.toEqual({ save: { status: 'saved' } });
+    expect(jest.mocked(updateNotebook).mock.calls[1][1].timeSettings.from).toBe('now-2h');
+  });
+
   it('reports a failed save with its error, and saves on retry', async () => {
     const scene = onRoute();
     const session = enterNotebookComposer(scene);
@@ -424,6 +467,60 @@ describe('saving', () => {
     expect(scene.state.isComposing).toBe(true);
     await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
     expect(updateNotebook).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a failed hidden-page save when Composer exits', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    await retitle(session, 'Unsaved after hiding');
+    jest.mocked(updateNotebook).mockRejectedValueOnce(new Error('The server is down'));
+    const visibility = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    await scene.autosave.awaitInFlightSave();
+    visibility.mockRestore();
+
+    expect(scene.autosave.state.status).toBe('error');
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(2);
+  });
+
+  it('ends Composer when the route leaves a notebook that is still mounted in a canvas', async () => {
+    const scene = mounted();
+    const unregister = setRouteNotebook(scene);
+    const session = enterNotebookComposer(scene);
+    await retitle(session, 'Before the route unmounted');
+
+    unregister();
+
+    expect(scene.isActive).toBe(true);
+    await expect(session.closed).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves Composer before cells are added from another surface', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+
+    scene.enterEditModeForDocumentWrite(NOTEBOOK_EDIT_SESSION_SOURCE.ADD_TO_NOTEBOOK);
+
+    await expect(session.closed).resolves.toEqual({ save: { status: 'unchanged' } });
+    expect(scene.state.isEditing).toBe(true);
+  });
+
+  it('keeps Composer open when the user cancels the prompt to enter edit mode', () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    const prompts: ShowConfirmModalEvent[] = [];
+    const subscription = appEvents.subscribe(ShowConfirmModalEvent, (event) => prompts.push(event));
+    cleanups.push(() => subscription.unsubscribe());
+    jest.spyOn(scene.autosave, 'viewOnlyVizChanges').mockReturnValue(['panel']);
+
+    scene.onEnterEditMode();
+    prompts[0].payload.onDismiss?.();
+
+    expect(session.signal.aborted).toBe(false);
+    expect(scene.state.isComposing).toBe(true);
   });
 
   it('saves when the page navigates away mid-session, and reports it through `closed`', async () => {

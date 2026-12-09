@@ -43,11 +43,18 @@ function buildScene() {
 }
 
 describe('needsConfirmBeforeLeaving', () => {
-  it('is false for a reader, regardless of autosave status', () => {
+  it('lets a reader leave while a save is running', () => {
     const scene = buildScene();
     scene.autosave.setState({ status: 'saving' });
 
     expect(needsConfirmBeforeLeaving(scene)).toBe(false);
+  });
+
+  it('warns about a failed Composer save even after leaving Composer', () => {
+    const scene = buildScene();
+    scene.autosave.setState({ status: 'error' });
+
+    expect(needsConfirmBeforeLeaving(scene)).toBe(true);
   });
 
   it.each(['idle', 'saved'] as const)('is false while editing once autosave has settled on %s', (status) => {

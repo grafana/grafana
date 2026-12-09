@@ -43,8 +43,9 @@ function LeavePromptModal({ onStay, onDismiss, ...props }: LeavePromptModalProps
 export function needsConfirmBeforeLeaving(scene: NotebookScene): boolean {
   const { status } = scene.autosave.state;
   return (
-    Boolean(scene.state.isEditing) &&
-    (scene.state.body.hasPendingVizChanges() || (status !== 'idle' && status !== 'saved'))
+    status === 'error' ||
+    (Boolean(scene.state.isEditing) &&
+      (scene.state.body.hasPendingVizChanges() || (status !== 'idle' && status !== 'saved')))
   );
 }
 

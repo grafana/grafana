@@ -4,6 +4,10 @@
  */
 
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import {
+  clearPendingComposerEnterRequest,
+  getPendingComposerEnterTarget,
+} from 'app/features/dashboard-scene/composer/composerEntryRequests';
 import { type ComposerEnterCheck } from 'app/features/dashboard-scene/composer/types';
 
 import { canEditNotebooks } from '../permissions';
@@ -31,6 +35,12 @@ export function setRouteNotebook(scene: NotebookScene): () => void {
     if (routeNotebook === scene) {
       routeNotebook = undefined;
     }
+    const pending = getPendingComposerEnterTarget();
+    if (pending?.resource === 'notebook' && pending.uid === scene.state.uid) {
+      clearPendingComposerEnterRequest();
+    }
+    // The Assistant canvas can keep this scene active after its notebook page is gone.
+    scene.exitComposer();
   };
 }
 
