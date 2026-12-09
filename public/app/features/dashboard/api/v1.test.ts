@@ -14,6 +14,7 @@ import {
   ManagerKind,
 } from 'app/features/apiserver/types';
 import { registerDraftDashboardExtension } from 'app/features/dashboard-scene/saving/enterprise-components/DraftDashboardExtension';
+import { DashboardInteractions } from 'app/features/dashboard-scene/utils/interactions';
 import { type DashboardDataDTO } from 'app/types/dashboard';
 
 import { type DashboardWithAccessInfo } from './types';
@@ -563,6 +564,96 @@ describe('v1 dashboard API', () => {
       expect(getCreateLabels).toHaveBeenCalledTimes(1);
       expect(mockPost).toHaveBeenCalledTimes(1);
       expect(mockPost.mock.calls[0][1].metadata.labels).toBeUndefined();
+    });
+
+    describe('draft lifecycle events', () => {
+      let draftCreated: jest.SpyInstance;
+      let createdWithoutDraftLabel: jest.SpyInstance;
+
+      beforeEach(() => {
+        draftCreated = jest.spyOn(DashboardInteractions, 'draftCreated').mockImplementation(() => {});
+        createdWithoutDraftLabel = jest
+          .spyOn(DashboardInteractions, 'createdWithoutDraftLabel')
+          .mockImplementation(() => {});
+        // The create response carries the labels the request was stored with
+        mockPost.mockImplementation((_url, body) => ({
+          ...saveDashboardResponse,
+          metadata: { ...saveDashboardResponse.metadata, labels: body.metadata.labels },
+        }));
+      });
+
+      afterEach(() => {
+        draftCreated.mockRestore();
+        createdWithoutDraftLabel.mockRestore();
+        mockPost.mockResolvedValue(saveDashboardResponse);
+      });
+
+      it('reports draft_created once after creating a dashboard with the draft label', async () => {
+        const api = new K8sDashboardAPI();
+        await api.saveDashboard({
+          dashboard: { title: 'New dashboard', schemaVersion: 0 },
+          k8s: {},
+          createdFrom: 'import',
+        });
+
+        expect(draftCreated).toHaveBeenCalledTimes(1);
+        expect(draftCreated).toHaveBeenCalledWith({ dashboardUid: 'adh59cn', createdFrom: 'import' });
+        expect(createdWithoutDraftLabel).not.toHaveBeenCalled();
+      });
+
+      it('does not report draft_created when the create fails', async () => {
+        mockPost.mockRejectedValueOnce(new Error('save failed'));
+        const api = new K8sDashboardAPI();
+
+        await expect(
+          api.saveDashboard({ dashboard: { title: 'New dashboard', schemaVersion: 0 }, k8s: {} })
+        ).rejects.toThrow('save failed');
+
+        expect(draftCreated).not.toHaveBeenCalled();
+        expect(createdWithoutDraftLabel).not.toHaveBeenCalled();
+      });
+
+      it('reports a create without the draft label while draft mode is on', async () => {
+        getCreateLabels.mockResolvedValueOnce({});
+        const api = new K8sDashboardAPI();
+        await api.saveDashboard({ dashboard: { title: 'New dashboard', schemaVersion: 0 }, k8s: {} });
+
+        expect(draftCreated).not.toHaveBeenCalled();
+        expect(createdWithoutDraftLabel).toHaveBeenCalledTimes(1);
+        expect(createdWithoutDraftLabel).toHaveBeenCalledWith({
+          dashboardUid: 'adh59cn',
+          createdFrom: 'unknown',
+          reason: 'label_missing',
+        });
+      });
+
+      it('reports a create saved published while draft mode is on', async () => {
+        const api = new K8sDashboardAPI();
+        await api.saveDashboard({
+          dashboard: { title: 'New dashboard', schemaVersion: 0 },
+          k8s: {},
+          publish: true,
+          createdFrom: 'new_dashboard',
+        });
+
+        expect(draftCreated).not.toHaveBeenCalled();
+        expect(createdWithoutDraftLabel).toHaveBeenCalledWith({
+          dashboardUid: 'adh59cn',
+          createdFrom: 'new_dashboard',
+          reason: 'published',
+        });
+      });
+
+      it('does not report draft events when updating a dashboard', async () => {
+        const api = new K8sDashboardAPI();
+        await api.saveDashboard({
+          dashboard: { title: 'Existing dashboard', uid: 'adh59cn', schemaVersion: 0 },
+          k8s: { labels: { [LabelKeyLifecycle]: LifecycleDraft } },
+        });
+
+        expect(draftCreated).not.toHaveBeenCalled();
+        expect(createdWithoutDraftLabel).not.toHaveBeenCalled();
+      });
     });
 
     it('does not ask for or add the extension labels when updating a dashboard', async () => {

@@ -91,6 +91,28 @@ export const DashboardInteractions = {
     reportDashboardInteraction(isNew ? 'created' : 'saved', properties, 'grafana_dashboard');
   },
 
+  // dashboards_draft_created
+  // when a dashboard is first saved with the draft lifecycle label
+  draftCreated: (properties: { dashboardUid: string; createdFrom: DraftCreatedFrom }) => {
+    reportDashboardInteraction('draft_created', properties);
+  },
+
+  // dashboards_created_without_draft_label
+  // when a dashboard is created while draft mode is on, but is saved without the draft lifecycle label
+  createdWithoutDraftLabel: (properties: {
+    dashboardUid: string;
+    createdFrom: DraftCreatedFrom;
+    reason: CreatedWithoutDraftLabelReason;
+  }) => {
+    reportDashboardInteraction('created_without_draft_label', properties);
+  },
+
+  // dashboards_draft_published
+  // when a draft dashboard is published
+  draftPublished: (properties: { dashboardUid: string; publishedFrom: DraftPublishedFrom }) => {
+    reportDashboardInteraction('draft_published', properties);
+  },
+
   // grafana_dashboards_edit_button_clicked
   // when a user clicks the ‘edit’ or ‘make editable’ button in a dashboard view mode
   editButtonClicked: (properties: { outlineExpanded: boolean; dashboardUid?: string }) => {
@@ -590,6 +612,18 @@ export const DashboardInteractions = {
 };
 
 export type AutoLayoutScope = 'dashboard' | 'row' | 'tab';
+
+/** Where a dashboard create came from. `unknown` is a create whose caller does not say. */
+export type DraftCreatedFrom = 'new_dashboard' | 'template' | 'save_as_copy' | 'pending_changes' | 'import' | 'unknown';
+
+/**
+ * Why a create while draft mode is on was saved without the draft label:
+ * `published` when the user chose to save it published, `label_missing` when the draft extension returned no label.
+ */
+export type CreatedWithoutDraftLabelReason = 'published' | 'label_missing';
+
+/** Where a draft was published from. The values may change with the UI design decision for the publish action. */
+export type DraftPublishedFrom = 'save_menu' | 'save_drawer' | 'badge_popover' | 'banner';
 
 /** Where a question is saved: on the dashboard, or on a row or tab. */
 export type QuestionScope = 'dashboard' | 'row' | 'tab';

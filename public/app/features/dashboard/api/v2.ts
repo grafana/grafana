@@ -20,6 +20,7 @@ import {
   type ResourceList,
 } from 'app/features/apiserver/types';
 import { getDraftDashboardExtension } from 'app/features/dashboard-scene/saving/enterprise-components/DraftDashboardExtension';
+import { trackDashboardCreate } from 'app/features/dashboard-scene/saving/trackDashboardCreate';
 import { convertSpecToWireFormat } from 'app/features/dashboard-scene/serialization/transformationCompat';
 import { getDashboardUrl } from 'app/features/dashboard-scene/utils/getDashboardUrl';
 import { type DeleteDashboardResponse } from 'app/features/manage-dashboards/types';
@@ -180,7 +181,15 @@ export class K8sDashboardV2API implements DashboardAPI<
     if (createLabels && Object.keys(createLabels).length > 0) {
       obj.metadata.labels = { ...obj.metadata.labels, ...createLabels };
     }
-    return await this.client.create(obj, undefined, requestOptions).then((v) => this.asSaveDashboardResponseDTO(v));
+    return await this.client.create(obj, undefined, requestOptions).then((v) => {
+      trackDashboardCreate({
+        dashboardUid: v.metadata.name,
+        labels: v.metadata.labels,
+        createdFrom: options.createdFrom,
+        published: options.publish,
+      });
+      return this.asSaveDashboardResponseDTO(v);
+    });
   }
 
   asSaveDashboardResponseDTO(v: Resource<DashboardV2Spec>): SaveDashboardResponseDTO {

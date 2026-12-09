@@ -917,6 +917,7 @@ describe('SaveDashboardDrawer', () => {
       const dataSent = saveDashboardMutationMock.mock.calls[0][0];
       expect(dataSent.dashboard.uid).toEqual('');
       expect(dataSent.k8s).toBeUndefined();
+      expect(dataSent.createdFrom).toBe('save_as_copy');
     });
 
     it('Shows the server message rather than a blank alert when the copy cannot be saved', async () => {

@@ -14,6 +14,7 @@ import {
 } from 'app/features/dashboard/components/SaveDashboard/types';
 import { DashboardSavedEvent } from 'app/types/events';
 
+import { DASHBOARD_LIBRARY_ROUTES } from '../../dashboard/dashgrid/types';
 import { updateDashboardUidLastUsedDatasource } from '../../dashboard/utils/dashboard';
 import {
   finishCopyingPendingChanges,
@@ -23,7 +24,7 @@ import {
   withoutPendingChangesPreview,
 } from '../lifecycle/pendingChangePreview';
 import { type DashboardScene } from '../scene/DashboardScene';
-import { DashboardInteractions } from '../utils/interactions';
+import { DashboardInteractions, type DraftCreatedFrom } from '../utils/interactions';
 import { trackDashboardSceneCopied, trackDashboardSceneCreatedOrSaved } from '../utils/tracking';
 
 export function useSaveDashboard() {
@@ -73,6 +74,7 @@ export function useSaveDashboard() {
           k8s: newDashboardUid ? { ...options.k8s, name: newDashboardUid } : options.k8s,
           ...(newDashboardUid ? { create: true } : {}),
           publish: options.publish,
+          createdFrom: getCreatedFrom({ isCopy, isPendingChanges: Boolean(newDashboardUid) }),
         });
 
         if ('error' in result) {
@@ -161,4 +163,23 @@ export function useSaveDashboard() {
   );
 
   return { state, onSaveDashboard };
+}
+
+function getCreatedFrom({
+  isCopy,
+  isPendingChanges,
+}: {
+  isCopy: boolean;
+  isPendingChanges: boolean;
+}): DraftCreatedFrom {
+  if (isPendingChanges) {
+    return 'pending_changes';
+  }
+  if (isCopy) {
+    return 'save_as_copy';
+  }
+  if (locationService.getLocation().pathname === DASHBOARD_LIBRARY_ROUTES.Template) {
+    return 'template';
+  }
+  return 'new_dashboard';
 }
