@@ -37,7 +37,13 @@ type indexViewData struct {
 
 	CSPEnabled bool
 	CSPContent string
+
+	// DefaultView is the router view the page opens when its URL names none.
+	DefaultView string
 }
+
+// defaultViewStatus is the router status page.
+const defaultViewStatus = "status"
 
 // handler renders the swagger page. The core HTTP server and the standalone
 // swagger-server target both use it, so the page is the same in either mode.
@@ -69,6 +75,16 @@ func handleRedirect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) handleRequest(w http.ResponseWriter, r *http.Request) {
+	h.render(w, r, "")
+}
+
+// handleStatus renders the page opened on the router status, for a URL with
+// no query to say so.
+func (h *handler) handleStatus(w http.ResponseWriter, r *http.Request) {
+	h.render(w, r, defaultViewStatus)
+}
+
+func (h *handler) render(w http.ResponseWriter, r *http.Request, defaultView string) {
 	ctx := r.Context()
 
 	assets, err := webassets.GetWebAssets(ctx, buildDir, h.cfg, h.license)
@@ -88,6 +104,7 @@ func (h *handler) handleRequest(w http.ResponseWriter, r *http.Request) {
 		IsDevelopmentEnv: h.cfg.Env == setting.Dev,
 		Assets:           assets,
 		Nonce:            nonce,
+		DefaultView:      defaultView,
 	}
 
 	if h.cfg.CSPEnabled {

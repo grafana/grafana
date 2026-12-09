@@ -19,7 +19,7 @@ import { useNavModel } from './hooks/useNavModel';
 
 const VARIABLE_EDIT_URL = '/dashboards/variables/edit/';
 
-export function BrowseFolderVariablesPage() {
+function BrowseFolderVariablesPage() {
   const { uid: folderUID = '' } = useParams();
   const navigate = useNavigate();
   const { data: folderDTO, isLoading: isFolderLoading } = useGetCombinedFolderQuery(folderUID);

@@ -1055,6 +1055,13 @@ func schema_pkg_apis_dashboard_v0alpha1_ManagedBy(ref common.ReferenceCallback) 
 							Format: "",
 						},
 					},
+					"allowEdits": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Whether the manager allows edits outside it (grafana.app/managerAllowsEdits); unset when the search backend did not return it",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
 				},
 				Required: []string{"kind"},
 			},

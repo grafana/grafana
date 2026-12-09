@@ -13,7 +13,8 @@ import { getPortalContainer, useStyles2, useTheme2 } from '@grafana/ui';
 import { MEGA_MENU_TOGGLE_ID } from 'app/core/constants';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 
-import { MegaMenu, MENU_WIDTH } from './MegaMenu/MegaMenu';
+import { MegaMenu } from './MegaMenu/MegaMenu';
+import { MENU_WIDTH } from './MegaMenu/menuWidth';
 import { MEGA_MENU_OVERLAY_ID } from './MegaMenu/utils';
 import { getChromeHeaderLevelHeight } from './TopBar/useChromeHeaderHeight';
 
