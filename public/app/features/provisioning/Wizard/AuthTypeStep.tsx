@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useFormContext } from 'react-hook-form';
 
 import { type GrafanaTheme2 } from '@grafana/data';
@@ -120,10 +120,17 @@ export function AuthTypeStep({ onGitHubAppSubmit }: AuthTypeStepProps) {
   const connectionWebhookDisabled = Boolean(selectedConnection?.spec?.webhook?.disabled);
 
   // The repository is first saved when leaving this step, so the connection's webhook setting
-  // must be applied here; the backend rejects repositories that don't match it.
+  // must be applied here; the backend rejects repositories that don't match it. Only undo the
+  // value this effect forced, so switching to a connection or PAT that allows webhooks doesn't
+  // silently keep them off before the user has seen the webhook option.
+  const webhookForcedByConnection = useRef(false);
   useEffect(() => {
     if (connectionWebhookDisabled) {
       setValue('repository.webhook.disabled', true);
+      webhookForcedByConnection.current = true;
+    } else if (webhookForcedByConnection.current) {
+      setValue('repository.webhook.disabled', false);
+      webhookForcedByConnection.current = false;
     }
   }, [connectionWebhookDisabled, setValue]);
 
