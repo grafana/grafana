@@ -31,12 +31,7 @@ export function AlertQualityBanner() {
         trackQualityBannerDismiss();
       }}
       action={
-        <LinkButton
-          href={createRelativeUrl(ALERT_QUALITY_PATH)}
-          variant="secondary"
-          size="sm"
-          onClick={trackQualityBannerClick}
-        >
+        <LinkButton href={createRelativeUrl(ALERT_QUALITY_PATH)} onClick={trackQualityBannerClick}>
           <Trans i18nKey="alerting.alert-quality-banner.open-button">Explore alert quality</Trans>
         </LinkButton>
       }
