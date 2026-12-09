@@ -8,10 +8,12 @@ import (
 	"net/http"
 
 	"github.com/emicklei/go-restful/v3"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 
 	restclient "k8s.io/client-go/rest"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apiserver/pkg/admission"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	apirequest "k8s.io/apiserver/pkg/endpoints/request"
@@ -27,7 +29,6 @@ import (
 	rulesManifest "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/manifestdata"
 	rulesApp "github.com/grafana/grafana/apps/alerting/rules/pkg/app"
 	rulesAppConfig "github.com/grafana/grafana/apps/alerting/rules/pkg/app/config"
-	rulesequence_app "github.com/grafana/grafana/apps/alerting/rules/pkg/app/rulesequence"
 	rulesAppUtil "github.com/grafana/grafana/apps/alerting/rules/pkg/app/util"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
@@ -77,7 +78,7 @@ func RegisterAppInstaller(
 	ng *ngalert.AlertNG,
 	unifiedClient unifiedresource.ResourceClient,
 	dual dualwrite.Service,
-	_ resource.ClientGenerator, // retained for Wire compatibility; membership resolution now uses a watch-backed index
+	_ resource.ClientGenerator, // unused; kept so the Wire graph does not need regenerating
 ) (*AppInstaller, error) {
 	if ng.IsDisabled() {
 		log.New("app-registry").Info("Skipping Kubernetes Alerting Rules apiserver (rules.alerting.grafana.app): Unified Alerting is disabled")
@@ -90,8 +91,6 @@ func RegisterAppInstaller(
 		hybridSearch: search.NewHybridHandler(unifiedClient).Search,
 		dual:         dual,
 	}
-
-	membershipIndex := rulesequence_app.NewMembershipIndex()
 
 	// Search routes through a dual-writer-aware client per kind: the legacy
 	// backend (provisioning service) serves modes 0-3, the unified client 4+.
@@ -107,10 +106,10 @@ func RegisterAppInstaller(
 		BaseEvaluationInterval:           ng.Cfg.UnifiedAlerting.BaseInterval,
 		ReservedLabelKeys:                ngmodels.LabelsUserCannotSpecify,
 		ResolveRuleRef:                   newRuleRefResolver(ng),
-		MembershipResolver:               membershipIndex,
+		ResolveSequenceMemberships:       newSequenceMembershipResolver(unifiedClient),
 		AllowDeletingSequenceMembers:     newSequenceMemberDeletionAuthorizer(ng.Api.AccessControl),
-		NotificationSettingsValidator:    newNotificationSettingsValidator(ng),
 		WatchNamespace:                   watchNamespace(cfg),
+		NotificationSettingsValidator:    newNotificationSettingsValidator(ng),
 		SearchAlertRulesHandler:          search.WithAPIStatusErrorResponse(searchHandler.SearchAlertRules),
 		SearchRecordingRulesHandler:      search.WithAPIStatusErrorResponse(searchHandler.SearchRecordingRules),
 		CheckExternalRulerSyncDatasource: newExternalRulerSyncDatasourceChecker(cfg, ng.DataSourceService, ng.Api.AccessControl),
@@ -209,14 +208,14 @@ func newExternalRulerSyncDatasourceChecker(cfg *setting.Cfg, ds datasources.Data
 }
 
 // watchNamespace returns the namespace the RuleSequence informer should watch.
-// In cloud each instance serves one stack namespace and its storage identity is
-// scoped to it, so an all-namespace watch is rejected as a mismatch; on-prem
-// (no stack ID) returns "" to watch all namespaces.
+// An instance with a stack ID serves only that stack's namespace, and its
+// storage identity is scoped to it, so an all-namespace watch would be rejected.
+// Without a stack ID it returns "" to watch all namespaces.
 func watchNamespace(cfg *setting.Cfg) string {
 	if cfg == nil || cfg.StackID == "" {
 		return ""
 	}
-	// The cloud mapper ignores the org ID and returns the stack namespace.
+	// With a stack ID the mapper ignores the org ID and returns the stack namespace.
 	return reqns.GetNamespaceMapper(cfg)(0)
 }
 
@@ -290,6 +289,74 @@ func newRuleRefResolver(ng *ngalert.AlertNG) func(ctx context.Context, uid strin
 		}
 
 		return rulesAppConfig.RuleRef{UID: r.UID, FolderUID: r.NamespaceUID, IsRecording: r.Type() == ngmodels.RuleTypeRecording}, true, nil
+	}
+}
+
+// newSequenceMembershipResolver resolves rule sequence membership through the
+// RuleSequence search index.
+func newSequenceMembershipResolver(client resourcepb.ResourceIndexClient) func(ctx context.Context, namespace string, recording bool, uids []string) (map[string]rulesAppConfig.RuleSequenceMembership, error) {
+	return func(ctx context.Context, namespace string, recording bool, uids []string) (map[string]rulesAppConfig.RuleSequenceMembership, error) {
+		out := make(map[string]rulesAppConfig.RuleSequenceMembership, len(uids))
+		if len(uids) == 0 {
+			return out, nil
+		}
+		field := "alertRuleUIDs"
+		if recording {
+			field = "recordingRuleUIDs"
+		}
+		gr := rulesequence.ResourceInfo.GroupResource()
+		// Membership guards must see sequences the caller cannot read; only
+		// the admission decision, not the sequences, is returned to the caller.
+		searchCtx := identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
+		res, err := client.Search(searchCtx, &resourcepb.ResourceSearchRequest{
+			Options: &resourcepb.ListOptions{
+				Key: &resourcepb.ResourceKey{
+					Namespace: namespace,
+					Group:     gr.Group,
+					Resource:  gr.Resource,
+				},
+				Fields: []*resourcepb.Requirement{{
+					Key:      field,
+					Operator: string(selection.In),
+					Values:   uids,
+				}},
+			},
+			Fields:       []string{field},
+			Limit:        int64(len(uids)),
+			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("searching rule sequences by %s: %w", field, unifiedresource.StatusErrorFromGRPC(err))
+		}
+		// More matches than requested UIDs means some rule is already in several
+		// sequences, and the cut-off rows could hide an owner. Fail closed.
+		if res.GetTotalHits() > int64(len(res.GetRows())) {
+			return nil, fmt.Errorf("found %d rule sequences sharing %d rules, more than expected", res.GetTotalHits(), len(uids))
+		}
+		wanted := make(map[string]struct{}, len(uids))
+		for _, uid := range uids {
+			wanted[uid] = struct{}{}
+		}
+		for _, row := range res.GetRows() {
+			values, err := unifiedresource.DecodeSearchValues(res.GetFields(), row)
+			if err != nil {
+				return nil, fmt.Errorf("decoding rule sequence search result: %w", err)
+			}
+			members, _ := values[field].([]string)
+			for _, uid := range members {
+				if _, ok := wanted[uid]; !ok {
+					continue
+				}
+				// Reporting just one owner could pick the sequence being
+				// validated and hide the conflict with the other.
+				name := row.GetKey().GetName()
+				if prev, ok := out[uid]; ok && prev.SequenceUID != name {
+					return nil, fmt.Errorf("rule %q belongs to more than one rule sequence: %q and %q", uid, prev.SequenceUID, name)
+				}
+				out[uid] = rulesAppConfig.RuleSequenceMembership{SequenceUID: name, Found: true}
+			}
+		}
+		return out, nil
 	}
 }
 

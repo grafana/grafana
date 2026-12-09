@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
@@ -97,16 +98,12 @@ func TestIntegrationRuleSequenceUnifiedStorageOnly(t *testing.T) {
 		require.NoError(t, err, "RuleSequence should be creatable with unified storage only")
 		require.NotEmpty(t, created.Name)
 
-		// The app-sdk OpinionatedWatcher adds a finalizer in the background.
-		// Wait for it to land so Delete doesn't race with the patch.
-		var got *v0alpha1.RuleSequence
-		require.Eventually(t, func() bool {
-			got, err = seqClient.Get(ctx, created.Name, v1.GetOptions{})
-			return err == nil && len(got.Finalizers) > 0
-		}, 2*time.Second, 100*time.Millisecond, "finalizer was not added to RuleSequence")
+		got, err := seqClient.Get(ctx, created.Name, v1.GetOptions{})
+		require.NoError(t, err)
 		require.Equal(t, created.Name, got.Name)
 		require.Equal(t, seq.Spec.Trigger.Interval, got.Spec.Trigger.Interval)
 		require.Len(t, got.Spec.RecordingRules, 1)
+		require.Empty(t, got.Finalizers, "nothing should add a finalizer to a new sequence")
 
 		list, err := seqClient.List(ctx, v1.ListOptions{})
 		require.NoError(t, err)
@@ -114,5 +111,32 @@ func TestIntegrationRuleSequenceUnifiedStorageOnly(t *testing.T) {
 
 		err = seqClient.Delete(ctx, created.Name, v1.DeleteOptions{})
 		require.NoError(t, err, "RuleSequence should be deletable with unified storage only")
+	})
+	t.Run("a sequence left with a legacy finalizer is cleaned up and can be deleted", func(t *testing.T) {
+		created, err := seqClient.Create(ctx, &v0alpha1.RuleSequence{
+			ObjectMeta: v1.ObjectMeta{
+				Namespace:    "default",
+				GenerateName: "legacy-seq-",
+				Annotations:  map[string]string{"grafana.app/folder": "test-folder"},
+				// Stored on sequences by the watcher that once maintained an
+				// in-memory membership index.
+				Finalizers: []string{"alerting.rules-rulesequences-finalizer", "alerting.rules-wip"},
+			},
+			Spec: v0alpha1.RuleSequenceSpec{
+				Trigger:        v0alpha1.RuleSequenceIntervalTrigger{Interval: "1m"},
+				RecordingRules: []v0alpha1.RuleSequenceRuleRef{{Name: v0alpha1.RuleSequenceRuleUID(recRule.Name)}},
+			},
+		}, v1.CreateOptions{})
+		require.NoError(t, err)
+
+		require.Eventually(t, func() bool {
+			got, err := seqClient.Get(ctx, created.Name, v1.GetOptions{})
+			require.NoError(t, err)
+			return len(got.Finalizers) == 0
+		}, 10*time.Second, 100*time.Millisecond, "legacy finalizers were not removed")
+
+		require.NoError(t, seqClient.Delete(ctx, created.Name, v1.DeleteOptions{}))
+		_, err = seqClient.Get(ctx, created.Name, v1.GetOptions{})
+		require.True(t, apierrors.IsNotFound(err), "sequence should be gone after delete: %v", err)
 	})
 }

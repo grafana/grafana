@@ -41,13 +41,13 @@ func validateFolderAndSequenceMembership(ctx context.Context, r *model.AlertRule
 		}
 	}
 
-	if action == resource.AdmissionActionUpdate && oldRule != nil && cfg.MembershipResolver != nil {
+	if action == resource.AdmissionActionUpdate && oldRule != nil && cfg.ResolveSequenceMemberships != nil {
 		oldFolderUID := ""
 		if oldRule.Annotations != nil {
 			oldFolderUID = oldRule.Annotations[model.FolderAnnotationKey]
 		}
 		if oldFolderUID != folderUID {
-			memberships, err := cfg.MembershipResolver.Resolve(ctx, []string{r.Name})
+			memberships, err := cfg.ResolveSequenceMemberships(ctx, r.Namespace, false, []string{r.Name})
 			if err != nil {
 				return fmt.Errorf("failed to resolve sequence membership for rule %q: %w", r.Name, err)
 			}
@@ -90,8 +90,8 @@ func ValidateDelete(cfg config.RuntimeConfig) validation.ValidateFunc[*model.Ale
 			}
 		}
 		oldRule := req.OldObject
-		if cfg.MembershipResolver != nil {
-			memberships, err := cfg.MembershipResolver.Resolve(ctx, []string{oldRule.Name})
+		if cfg.ResolveSequenceMemberships != nil {
+			memberships, err := cfg.ResolveSequenceMemberships(ctx, oldRule.Namespace, false, []string{oldRule.Name})
 			if err != nil {
 				return fmt.Errorf("failed to resolve sequence membership for rule %q: %w", oldRule.Name, err)
 			}

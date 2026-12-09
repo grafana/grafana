@@ -7,14 +7,19 @@ import (
 	"testing"
 
 	"github.com/emicklei/go-restful/v3"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/generic"
 
+	"github.com/grafana/authlib/types"
 	alertingv1beta1 "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	rulesApp "github.com/grafana/grafana/apps/alerting/rules/pkg/app"
+	rulesAppConfig "github.com/grafana/grafana/apps/alerting/rules/pkg/app/config"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
 	"github.com/grafana/grafana/pkg/components/simplejson"
@@ -30,6 +35,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/rules/legacy"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 
 	"github.com/stretchr/testify/require"
 )
@@ -170,8 +176,8 @@ func TestWatchNamespace(t *testing.T) {
 		want string
 	}{
 		{name: "nil cfg watches all namespaces", cfg: nil, want: ""},
-		{name: "on-prem (no stack id) watches all namespaces", cfg: &setting.Cfg{}, want: ""},
-		{name: "cloud scopes to the stack namespace", cfg: &setting.Cfg{StackID: "42"}, want: "stacks-42"},
+		{name: "no stack id watches all namespaces", cfg: &setting.Cfg{}, want: ""},
+		{name: "stack id scopes to the stack namespace", cfg: &setting.Cfg{StackID: "42"}, want: "stacks-42"},
 	}
 
 	for _, tt := range tests {
@@ -288,4 +294,123 @@ func TestNotificationSettingsValidatorChecksSettingsWithoutOrg(t *testing.T) {
 	err := validate(t.Context(), settings("0s"))
 	require.ErrorContains(t, err, "group interval must be greater than zero")
 	require.True(t, apierrors.IsBadRequest(err), "the legacy store rejects these with a BadRequest: %v", err)
+}
+
+type fakeSequenceIndex struct {
+	resourcepb.ResourceIndexClient
+	reqs      []*resourcepb.ResourceSearchRequest
+	ctx       context.Context
+	rows      map[string][]string // sequence name -> member UIDs
+	totalHits int64               // defaults to len(rows)
+	err       error
+}
+
+func (f *fakeSequenceIndex) Search(ctx context.Context, req *resourcepb.ResourceSearchRequest, _ ...grpc.CallOption) (*resourcepb.ResourceSearchResponse, error) {
+	f.reqs = append(f.reqs, req)
+	f.ctx = ctx
+	if f.err != nil {
+		return nil, f.err
+	}
+	resp := &resourcepb.ResourceSearchResponse{
+		Fields: []*resourcepb.ResourceSearchField{{Name: req.Fields[0], Type: resourcepb.ResourceSearchField_STRING, IsArray: true}},
+	}
+	for name, members := range f.rows {
+		resp.Rows = append(resp.Rows, &resourcepb.ResourceSearchRow{
+			Key:    &resourcepb.ResourceKey{Name: name},
+			Values: []*resourcepb.ResourceSearchValue{{FieldIndex: 0, StringValues: members}},
+		})
+	}
+	resp.TotalHits = int64(len(resp.Rows))
+	if f.totalHits > 0 {
+		resp.TotalHits = f.totalHits
+	}
+	return resp, nil
+}
+
+func TestSequenceMembershipResolver(t *testing.T) {
+	t.Run("searches the member field for the rule kind", func(t *testing.T) {
+		for _, tc := range []struct {
+			recording bool
+			field     string
+		}{
+			{false, "alertRuleUIDs"},
+			{true, "recordingRuleUIDs"},
+		} {
+			t.Run(tc.field, func(t *testing.T) {
+				idx := &fakeSequenceIndex{}
+
+				_, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", tc.recording, []string{"a", "b"})
+				require.NoError(t, err)
+
+				require.Len(t, idx.reqs, 1)
+				req := idx.reqs[0]
+				require.Equal(t, &resourcepb.ResourceKey{Namespace: "stacks-1", Group: "rules.alerting.grafana.app", Resource: "rulesequences"}, req.Options.Key)
+				require.Equal(t, []*resourcepb.Requirement{{Key: tc.field, Operator: "in", Values: []string{"a", "b"}}}, req.Options.Fields)
+				require.Equal(t, []string{tc.field}, req.Fields)
+				require.Equal(t, resourcepb.ResourceSearchRequest_FIELD_VALUES, req.ResultFormat)
+			})
+		}
+	})
+
+	t.Run("maps each requested UID to the sequence that contains it", func(t *testing.T) {
+		idx := &fakeSequenceIndex{rows: map[string][]string{
+			"seq-1": {"a", "unrequested"},
+			"seq-2": {"b"},
+		}}
+
+		got, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", false, []string{"a", "b", "c"})
+		require.NoError(t, err)
+
+		require.Equal(t, map[string]rulesAppConfig.RuleSequenceMembership{
+			"a": {SequenceUID: "seq-1", Found: true},
+			"b": {SequenceUID: "seq-2", Found: true},
+		}, got)
+	})
+
+	t.Run("fails when the search returns fewer rows than it matched", func(t *testing.T) {
+		idx := &fakeSequenceIndex{rows: map[string][]string{"seq-1": {"a"}}, totalHits: 2}
+
+		_, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", false, []string{"a"})
+		require.ErrorContains(t, err, "more than expected")
+	})
+
+	t.Run("fails when a rule belongs to more than one sequence", func(t *testing.T) {
+		idx := &fakeSequenceIndex{rows: map[string][]string{
+			"seq-1": {"a", "b"},
+			"seq-2": {"a"},
+		}}
+
+		_, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", false, []string{"a", "b"})
+		require.ErrorContains(t, err, `rule "a" belongs to more than one rule sequence`)
+	})
+
+	t.Run("searches as the service so sequences the caller cannot read still count", func(t *testing.T) {
+		idx := &fakeSequenceIndex{}
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: types.TypeUser, UserUID: "viewer", OrgID: 1, Namespace: "stacks-1"})
+
+		_, err := newSequenceMembershipResolver(idx)(ctx, "stacks-1", false, []string{"a"})
+		require.NoError(t, err)
+
+		require.True(t, identity.IsServiceIdentity(idx.ctx))
+		requester, err := identity.GetRequester(idx.ctx)
+		require.NoError(t, err)
+		require.Equal(t, "stacks-1", requester.GetNamespace())
+	})
+
+	t.Run("does not search when there are no UIDs", func(t *testing.T) {
+		idx := &fakeSequenceIndex{}
+
+		got, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", false, nil)
+		require.NoError(t, err)
+
+		require.Empty(t, got)
+		require.Empty(t, idx.reqs)
+	})
+
+	t.Run("returns search errors", func(t *testing.T) {
+		idx := &fakeSequenceIndex{err: status.Error(codes.Unavailable, "index unavailable")}
+
+		_, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", false, []string{"a"})
+		require.True(t, apierrors.IsServiceUnavailable(err), "gRPC status should map to an API status error: %v", err)
+	})
 }

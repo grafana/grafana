@@ -55,14 +55,6 @@ func ruleSequenceValidator(t *testing.T, cfg config.RuntimeConfig) *simple.Valid
 	return v
 }
 
-// funcMembershipResolver adapts a function to the RuleSequenceMembershipResolver
-// interface for use in tests.
-type funcMembershipResolver func(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error)
-
-func (f funcMembershipResolver) Resolve(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error) {
-	return f(ctx, uids)
-}
-
 func makeDefaultRuntimeConfig() config.RuntimeConfig {
 	return config.RuntimeConfig{
 		FolderValidator:        func(ctx context.Context, folderUID string) (bool, error) { return folderUID == "f1", nil },
@@ -585,7 +577,7 @@ func TestAlertRuleValidation_DeleteAndMoveGuardrails(t *testing.T) {
 	baseCfg.FolderValidator = func(ctx context.Context, folderUID string) (bool, error) {
 		return folderUID == "f1" || folderUID == "f2", nil
 	}
-	baseCfg.MembershipResolver = funcMembershipResolver(func(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error) {
+	baseCfg.ResolveSequenceMemberships = func(ctx context.Context, _ string, _ bool, uids []string) (map[string]config.RuleSequenceMembership, error) {
 		out := map[string]config.RuleSequenceMembership{}
 		for _, uid := range uids {
 			if uid == "uid-1" {
@@ -595,7 +587,7 @@ func TestAlertRuleValidation_DeleteAndMoveGuardrails(t *testing.T) {
 			}
 		}
 		return out, nil
-	})
+	}
 
 	v := alertRuleValidator(t, baseCfg)
 
@@ -630,7 +622,7 @@ func TestRecordingRuleValidation_DeleteAndMoveGuardrails(t *testing.T) {
 	baseCfg.FolderValidator = func(ctx context.Context, folderUID string) (bool, error) {
 		return folderUID == "f1" || folderUID == "f2", nil
 	}
-	baseCfg.MembershipResolver = funcMembershipResolver(func(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error) {
+	baseCfg.ResolveSequenceMemberships = func(ctx context.Context, _ string, _ bool, uids []string) (map[string]config.RuleSequenceMembership, error) {
 		out := map[string]config.RuleSequenceMembership{}
 		for _, uid := range uids {
 			if uid == "uid-1" {
@@ -640,7 +632,7 @@ func TestRecordingRuleValidation_DeleteAndMoveGuardrails(t *testing.T) {
 			}
 		}
 		return out, nil
-	})
+	}
 
 	v := recordingRuleValidator(t, baseCfg)
 
@@ -722,13 +714,13 @@ func ruleSequenceRuntimeConfig() config.RuntimeConfig {
 			return config.RuleRef{}, false, nil
 		}
 	}
-	cfg.MembershipResolver = funcMembershipResolver(func(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error) {
+	cfg.ResolveSequenceMemberships = func(ctx context.Context, _ string, _ bool, uids []string) (map[string]config.RuleSequenceMembership, error) {
 		out := make(map[string]config.RuleSequenceMembership, len(uids))
 		for _, uid := range uids {
 			out[uid] = config.RuleSequenceMembership{}
 		}
 		return out, nil
-	})
+	}
 	return cfg
 }
 
@@ -836,7 +828,7 @@ func TestRuleSequenceValidation_Errors(t *testing.T) {
 func TestRuleSequenceValidation_MembershipGuardrails(t *testing.T) {
 	cfg := ruleSequenceRuntimeConfig()
 	// Override membership resolver: rec-1 already belongs to seq-other
-	cfg.MembershipResolver = funcMembershipResolver(func(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error) {
+	cfg.ResolveSequenceMemberships = func(ctx context.Context, _ string, _ bool, uids []string) (map[string]config.RuleSequenceMembership, error) {
 		out := make(map[string]config.RuleSequenceMembership, len(uids))
 		for _, uid := range uids {
 			if uid == "rec-1" {
@@ -846,7 +838,7 @@ func TestRuleSequenceValidation_MembershipGuardrails(t *testing.T) {
 			}
 		}
 		return out, nil
-	})
+	}
 
 	t.Run("create blocked when rule belongs to another sequence", func(t *testing.T) {
 		r := baseRuleSequence()
@@ -860,7 +852,7 @@ func TestRuleSequenceValidation_MembershipGuardrails(t *testing.T) {
 
 	t.Run("update allowed when rule belongs to same sequence", func(t *testing.T) {
 		cfg2 := cfg
-		cfg2.MembershipResolver = funcMembershipResolver(func(ctx context.Context, uids []string) (map[string]config.RuleSequenceMembership, error) {
+		cfg2.ResolveSequenceMemberships = func(ctx context.Context, _ string, _ bool, uids []string) (map[string]config.RuleSequenceMembership, error) {
 			out := make(map[string]config.RuleSequenceMembership, len(uids))
 			for _, uid := range uids {
 				if uid == "rec-1" {
@@ -871,7 +863,7 @@ func TestRuleSequenceValidation_MembershipGuardrails(t *testing.T) {
 				}
 			}
 			return out, nil
-		})
+		}
 		r := baseRuleSequence()
 		err := ruleSequenceValidator(t, cfg2).Validate(t.Context(), &appsdk.AdmissionRequest{
 			Action: resource.AdmissionActionUpdate,
