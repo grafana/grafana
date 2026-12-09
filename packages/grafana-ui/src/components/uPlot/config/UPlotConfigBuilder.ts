@@ -43,6 +43,26 @@ const cursorDefaults: Cursor = {
   },
 };
 
+function getDefaultPadding(axes: uPlot.Axis[]): Padding {
+  const occupied = [false, false, false, false];
+  for (const { side, show, size, label, labelSize } of axes) {
+    const hasTitle = label != null && (labelSize ?? 0) > 0;
+    if (side != null && show !== false && (size !== 0 || hasTitle)) {
+      occupied[side] = true;
+    }
+  }
+
+  const [top, right, bottom, left] = occupied;
+  const vertical = left || right;
+  const horizontal = top || bottom;
+  return [
+    !top && vertical ? 8 : 0,
+    !right && horizontal ? 8 : 0,
+    !bottom && vertical ? 8 : 0,
+    !left && horizontal ? 8 : 0,
+  ];
+}
+
 type PrepData = (frames: DataFrame[]) => AlignedData | FacetedData;
 type PreDataStacked = (frames: DataFrame[], stackingGroups: StackingGroup[]) => AlignedData | FacetedData;
 
@@ -213,6 +233,7 @@ export class UPlotConfigBuilder {
       ],
     };
     config.axes = this.ensureNonOverlappingAxes(Object.values(this.axes)).map((a) => a.getConfig());
+    config.padding = this.padding ?? getDefaultPadding(config.axes);
     config.series = [...config.series, ...this.series.map((s) => s.getConfig())];
     config.scales = this.scales.reduce((acc, s) => {
       return { ...acc, ...s.getConfig() };
@@ -251,9 +272,6 @@ export class UPlotConfigBuilder {
 
     config.tzDate = this.tzDate;
 
-    if (Array.isArray(this.padding)) {
-      config.padding = this.padding;
-    }
 
     this.stackingGroups.forEach((group) => {
       getStackingBands(group).forEach((band) => {

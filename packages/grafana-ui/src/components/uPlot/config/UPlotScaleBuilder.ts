@@ -1,4 +1,4 @@
-import uPlot, { type Scale, type Range } from 'uplot';
+import uPlot from 'uplot';
 
 import { type DecimalCount, incrRoundDn, incrRoundUp, isBooleanUnit } from '@grafana/data';
 import { type ScaleOrientation, type ScaleDirection, ScaleDistribution, StackingMode } from '@grafana/schema';
@@ -13,7 +13,7 @@ export interface ScaleProps {
   max?: number | null;
   softMin?: number | null;
   softMax?: number | null;
-  range?: Scale.Range;
+  range?: uPlot.Scale.Range;
   distribution?: ScaleDistribution;
   orientation: ScaleOrientation;
   direction: ScaleDirection;
@@ -26,11 +26,11 @@ export interface ScaleProps {
   padMaxBy?: number;
 }
 
-const isValidLogBase = (v: number | undefined): v is Scale.LogBase => v === 2 || v === 10;
+const isValidLogBase = (v: number | undefined): v is uPlot.Scale.LogBase => v === 2 || v === 10;
 
 // only used if no log is passed in from the consumer of UPlotScaleBuilder and logrithmic distribution is selected.
 // we probably want to avoid this fallback!
-const FALLBACK_LOG: Scale.LogBase = 10;
+const FALLBACK_LOG: uPlot.Scale.LogBase = 10;
 
 // mapping between uPlot and our ScaleDistribution enum values
 const DISTR_MAP: Record<ScaleDistribution, uPlot.Scale.Distr> = {
@@ -41,7 +41,7 @@ const DISTR_MAP: Record<ScaleDistribution, uPlot.Scale.Distr> = {
   // custom is 100 in uPlot, but we don't support it so not mapping here
 };
 
-export class UPlotScaleBuilder extends PlotConfigBuilder<ScaleProps, Scale> {
+export class UPlotScaleBuilder extends PlotConfigBuilder<ScaleProps, uPlot.Scale> {
   merge(props: ScaleProps) {
     this.props.min = optMinMax('min', this.props.min, props.min);
     this.props.max = optMinMax('max', this.props.max, props.max);
@@ -127,22 +127,16 @@ export class UPlotScaleBuilder extends PlotConfigBuilder<ScaleProps, Scale> {
       }
     }
 
-    // uPlot's default ranging config for both min & max is {pad: 0.1, hard: null, soft: 0, mode: 3}
-    const softMinMode: Range.SoftMode = softMin == null ? 3 : 1;
-    const softMaxMode: Range.SoftMode = softMax == null ? 3 : 1;
-
-    const rangeConfig: Range.Config = {
+    const rangeConfig: uPlot.Range.Config = {
       min: {
         pad: padMinBy,
         hard: hardMin ?? -Infinity,
-        soft: softMin || 0,
-        mode: softMinMode,
+        soft: softMin ?? undefined,
       },
       max: {
         pad: padMaxBy,
         hard: hardMax ?? Infinity,
-        soft: softMax || 0,
-        mode: softMaxMode,
+        soft: softMax ?? undefined,
       },
     };
 
