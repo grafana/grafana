@@ -5,6 +5,16 @@ resource, and proxy subresources through the plugin v2 client. It supports legac
 settings storage, unified storage, and the configured dual-write migration policy.
 It does not install manifest kinds, custom v3 routes, or admission hooks.
 
+A plugin built only on plugin protocol v3 serves no v2 services. When its v2
+resource call is not implemented and `Options.RouteClient` is set, a `resources`
+request is sent to the plugin's v3 `CallRoute` instead: group the plugin ID,
+version `v0alpha1`, the request namespace, path `resources/<path below the
+subresource>`, the request URL as received, and the settings object, with its
+decrypted secure values, as the parent (`app`, named `instance`). Once v3
+answers, later requests go to v3 directly, until it answers as not implemented.
+The router passes the plugin's authenticated v3 client for local plugins with a
+backend.
+
 Only `app` is an API server resource. `SubresourceHandler` serves `health`,
 `resources` and `proxy` as plain HTTP handlers mounted inside the API server's
 handler chain, so they are authenticated and authorized like `app`, and dispatch

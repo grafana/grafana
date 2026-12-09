@@ -61,6 +61,19 @@ func (b *Builder) getSettings(ctx context.Context) (*apppluginV0.Settings, plugi
 	return settings, b.secureValues.cached(settings.Namespace, settings.ResourceVersion, loader), nil
 }
 
+// getDecryptedSettings gets the settings with their decrypted secure values.
+func (b *Builder) getDecryptedSettings(ctx context.Context) (*apppluginV0.Settings, map[string]string, error) {
+	settings, secure, err := b.getSettings(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	values, err := secure(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("error decrypting secure values: %w", err)
+	}
+	return settings, values, nil
+}
+
 // secureValuesTTL matches how long the legacy plugin context keeps settings.
 const secureValuesTTL = 5 * time.Second
 
@@ -122,18 +135,21 @@ func (c *secureValuesCache) clock() time.Time {
 
 // Gets plugin context with decrypted secure values
 func (b *Builder) getPluginContext(ctx context.Context) (context.Context, backend.PluginContext, error) {
-	settings, secure, err := b.getSettings(ctx)
+	settings, values, err := b.getDecryptedSettings(ctx)
 	if err != nil {
 		return ctx, backend.PluginContext{}, err
 	}
-	instance := &backend.AppInstanceSettings{APIVersion: apppluginV0.VERSION}
+	return b.pluginContextFor(ctx, settings, values)
+}
+
+// pluginContextFor gets the plugin context for settings whose secure values are
+// already decrypted.
+func (b *Builder) pluginContextFor(ctx context.Context, settings *apppluginV0.Settings, secureValues map[string]string) (context.Context, backend.PluginContext, error) {
+	instance := &backend.AppInstanceSettings{APIVersion: apppluginV0.VERSION, DecryptedSecureJSONData: secureValues}
+	var err error
 	instance.JSONData, err = json.Marshal(settings.Spec.JsonData)
 	if err != nil {
 		return ctx, backend.PluginContext{}, fmt.Errorf("error marshalling JsonData: %w", err)
-	}
-	instance.DecryptedSecureJSONData, err = secure(ctx)
-	if err != nil {
-		return ctx, backend.PluginContext{}, fmt.Errorf("error decrypting secure values: %w", err)
 	}
 	return b.contextProvider.PluginContextForApp(ctx, b.pluginJSON.ID, instance)
 }
