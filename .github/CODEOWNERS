@@ -1078,6 +1078,7 @@ playwright.storybook.config.ts @grafana/grafana-frontend-platform
 /public/app/features/scopes/ @grafana/grafana-operator-experience-squad
 /public/app/features/datasources/ @grafana/grafana-catalog
 /public/app/features/dimensions/ @grafana/dataviz-squad
+/public/app/features/drilldown/ @grafana/observability-metrics
 /public/app/features/explore/ @grafana/sharing-squad
 /public/app/features/cloudwatch-helpers/ @grafana/data-sources-plugins
 /public/app/features/loki-helpers/ @grafana/data-sources-plugins
