@@ -83,7 +83,7 @@ type JiraIntegration struct {
 	DedupKeyFieldName *string   `yaml:"dedup_key_field,omitempty" json:"dedup_key_field,omitempty" hcl:"dedup_key_field"`
 
 	// This should be a map[string]any but gohcl does not support encoding that type. Instead, we force it to a string
-	// using a jsoniter extension `mapToJSONStringCodec` which will be handled in the TF provider.
+	// in the contact-point settings conversion, which will be handled in the TF provider.
 	Fields *string `yaml:"fields,omitempty" json:"fields,omitempty" hcl:"fields"`
 
 	User     *Secret `yaml:"user,omitempty" json:"user,omitempty" hcl:"user"`
