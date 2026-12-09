@@ -28,8 +28,7 @@ export const ExternalAlertmanagers = ({ onEditConfiguration }: Props) => {
   // Configuring an external Alertmanager belongs to the Prometheus Alerting plugin once it's
   // installed. Whether Grafana delivers its own alerts there is still ours, so enable/disable stays.
   const routeProxyActive = useRouteProxyActive();
-  const { names: vanillaAlertmanagerNames, isTypeUnknown: isAlertmanagerTypeUnknown } =
-    useVanillaPrometheusAlertmanagerNames();
+  const { names: vanillaAlertmanagerNames, isTypeKnown } = useVanillaPrometheusAlertmanagerNames();
 
   // determine if the alertmanger is receiving alerts
   // this is true if Grafana is configured to send to either "both" or "external" and the Alertmanager datasource _wants_ to receive alerts.
@@ -54,7 +53,7 @@ export const ExternalAlertmanagers = ({ onEditConfiguration }: Props) => {
 
         const isReceiving = isReceivingGrafanaAlerts(alertmanager);
         const isProvisioned = isProvisionedDataSource(alertmanager.dataSourceSettings);
-        const isReadOnly = isAlertmanagerTypeUnknown || vanillaAlertmanagerNames.has(name);
+        const isReadOnly = !isTypeKnown(name) || vanillaAlertmanagerNames.has(name);
         // typescript on next line is wrong, as DATASOURCES_ROUTES.Edit is a RelativeUrl type, and replacing :uid with uid makes still a RelativeUrl
         // @ts-ignore
         const detailHref = createRelativeUrl(DATASOURCES_ROUTES.Edit.replace(/:uid/gi, uid));

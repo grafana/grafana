@@ -327,9 +327,8 @@ function AlertmanagerDataSourceSelect({ autoSyncEligibleAlertmanagers }: Alertma
     names: vanillaAlertmanagerNames,
     isLoading: isLoadingAlertmanagerTypes,
     error: alertmanagerTypesError,
+    isTypeKnown,
   } = useVanillaPrometheusAlertmanagerNames();
-  // Without the types, a Prometheus option looks supported, so no option can be selected.
-  const canSelect = !isLoadingAlertmanagerTypes && !alertmanagerTypesError;
 
   // A plain Prometheus Alertmanager has no config endpoint. It only shares its configuration through its
   // status page, with every credential replaced by "<secret>", so importing from it would leave contact
@@ -337,10 +336,11 @@ function AlertmanagerDataSourceSelect({ autoSyncEligibleAlertmanagers }: Alertma
   const options = useMemo(
     () =>
       alertmanagerOptions.map((option) => {
-        if (!canSelect) {
+        // Without its type, a Prometheus option looks supported, so it cannot be selected.
+        if (typeof option.label !== 'string' || !isTypeKnown(option.label)) {
           return { ...option, isDisabled: true };
         }
-        if (typeof option.label === 'string' && vanillaAlertmanagerNames.has(option.label)) {
+        if (vanillaAlertmanagerNames.has(option.label)) {
           return {
             ...option,
             isDisabled: true,
@@ -352,7 +352,7 @@ function AlertmanagerDataSourceSelect({ autoSyncEligibleAlertmanagers }: Alertma
         }
         return option;
       }),
-    [alertmanagerOptions, canSelect, vanillaAlertmanagerNames]
+    [alertmanagerOptions, isTypeKnown, vanillaAlertmanagerNames]
   );
 
   return (

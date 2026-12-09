@@ -181,7 +181,7 @@ export default function AlertmanagerConfig({ alertmanagerName, onDismiss, onSave
                 aria-label={t('alerting.alertmanager-config.editor-label', 'Alertmanager configuration')}
                 onSave={(value) => setValue('configJSON', value)}
                 onBlur={(value) => setValue('configJSON', value)}
-                readOnly={isOperating}
+                readOnly={readOnly || isOperating}
               />
             )}
           </AutoSizer>

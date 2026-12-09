@@ -697,6 +697,22 @@ describe('Step1AlertmanagerResources', () => {
       expect(screen.getByPlaceholderText(/prometheus-prod/i)).toHaveValue('');
     });
 
+    it('disables an option that the Alertmanager list does not have', async () => {
+      jest.mocked(useAlertmanagerDataSources).mockReturnValue({ items: [], isLoading: false });
+      const user = userEvent.setup();
+      render(
+        <TestWrapper defaultValues={{ notificationsSource: 'datasource', policyTreeName: '' }}>
+          <Step1Content {...defaultStep1Props} />
+        </TestWrapper>
+      );
+
+      await user.click(screen.getByRole('combobox'));
+      await user.click(screen.getByText('Alertmanager'));
+
+      expect(screen.getByPlaceholderText(/prometheus-prod/i)).toHaveValue('');
+      expect(screen.queryByText('Failed to load the Alertmanager data sources')).not.toBeInTheDocument();
+    });
+
     it('shows an error and disables every option when the Alertmanager types fail to load', async () => {
       jest
         .mocked(useAlertmanagerDataSources)

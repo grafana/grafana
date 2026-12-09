@@ -56,6 +56,14 @@ describe('isVanillaPrometheusAlertmanagerByName', () => {
     expect(await isVanillaPrometheusAlertmanagerByName(name)).toBe(expected);
   });
 
+  it('reads the data source settings when the list does not have the name', async () => {
+    // A rename while the list refresh fails leaves the old name in the list and the new name in the settings.
+    jest.mocked(getAlertmanagerDataSources).mockResolvedValue([]);
+
+    expect(await isVanillaPrometheusAlertmanagerByName('vanilla')).toBe(true);
+    expect(await isVanillaPrometheusAlertmanagerByName('mimir')).toBe(false);
+  });
+
   it('reads the data source settings when the list fails', async () => {
     jest.mocked(getAlertmanagerDataSources).mockRejectedValue(new Error('list request failed'));
 
@@ -94,5 +102,23 @@ describe('useIsVanillaPrometheusAlertmanager', () => {
     expect(result.current).toEqual(
       expect.objectContaining({ isVanilla: false, isLoading: false, isTypeUnknown: true })
     );
+  });
+});
+
+describe('useIsVanillaPrometheusAlertmanager with a name that the list does not have', () => {
+  beforeEach(() => {
+    jest.mocked(useAlertmanagerDataSources).mockReturnValue({ items: [], isLoading: false });
+  });
+
+  it('reports the type as unknown', () => {
+    const { result } = renderHook(() => useIsVanillaPrometheusAlertmanager('renamed'));
+
+    expect(result.current).toEqual(expect.objectContaining({ isVanilla: false, isTypeUnknown: true }));
+  });
+
+  it('knows the type of the Grafana Alertmanager', () => {
+    const { result } = renderHook(() => useIsVanillaPrometheusAlertmanager(GRAFANA_RULES_SOURCE_NAME));
+
+    expect(result.current.isTypeUnknown).toBe(false);
   });
 });

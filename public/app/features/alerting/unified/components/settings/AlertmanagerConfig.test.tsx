@@ -122,6 +122,7 @@ describe('vanilla Alertmanager', () => {
 
     await waitForLoadedConfig();
     expect(ui.cancelButton.get()).toBeInTheDocument();
+    expect(ui.editor.get()).toHaveAttribute('aria-readonly', 'true');
     expect(ui.saveButton.query()).not.toBeInTheDocument();
     expect(ui.resetButton.query()).not.toBeInTheDocument();
   });
