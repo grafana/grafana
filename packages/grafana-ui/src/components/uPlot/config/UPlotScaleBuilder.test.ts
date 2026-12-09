@@ -131,6 +131,20 @@ describe('UPlotScaleBuilder', () => {
     const scale = builder.getConfig();
     const rangeFn = scale[scaleKey].range as uPlot.Range.Function;
 
+    it('does not anchor one-sided data far from zero when soft limits are unset', () => {
+      const u = mockUPlot(scaleKey, 1);
+      expect(rangeFn(u, 54, 79, scaleKey)).toEqual([51, 82]);
+      expect(rangeFn(u, -79, -54, scaleKey)).toEqual([-82, -51]);
+    });
+
+    it('retains explicitly configured soft zero limits', () => {
+      const scale = new UPlotScaleBuilder({ ...baseProps, softMin: 0, softMax: 0 }).getConfig();
+      const range = scale[scaleKey].range as uPlot.Range.Function;
+      const u = mockUPlot(scaleKey, 1);
+      expect(range(u, 54, 79, scaleKey)).toEqual([0, 82]);
+      expect(range(u, -79, -54, scaleKey)).toEqual([-82, 0]);
+    });
+
     // This is just asserting that the previous behavior is unchanged by https://github.com/grafana/grafana/pull/122057
     it('doesnt round deltas less than 0.0000001 clustered around 0', () => {
       const result = rangeFn(mockUPlot(scaleKey, 1), 0, 0.0000001, scaleKey);
@@ -149,9 +163,10 @@ describe('UPlotScaleBuilder', () => {
       expect(result).toEqual([0, 2]);
     });
 
-    it('rounds range deltas +/- 0.0000001', () => {
-      const result = rangeFn(mockUPlot(scaleKey, 1), 0.9999999, 1.0000001, scaleKey);
-      expect(result).toEqual([0, 2]);
+    it('keeps a narrow range when the span exceeds the relative flat threshold', () => {
+      const [min, max] = rangeFn(mockUPlot(scaleKey, 1), 0.9999999, 1.0000001, scaleKey);
+      expect(min).toBeCloseTo(0.9999999, 7);
+      expect(max).toBeCloseTo(1.0000001, 7);
     });
 
     it('rounds range deltas 10 +/- 0.0000001', () => {
