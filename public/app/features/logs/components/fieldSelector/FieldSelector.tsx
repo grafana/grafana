@@ -88,7 +88,13 @@ export const FieldSelector = ({
 
   if (newLogFieldsComponent) {
     return (
-      <LogFields activeFields={activeFields} allFieldsCount={fields.length} collapse={collapse} />
+      <LogFields
+        activeFields={activeFields}
+        allFieldsCount={fields.length}
+        collapse={collapse}
+        onRemoveField={toggle}
+        onResetFields={clear}
+      />
     );
   }
 
