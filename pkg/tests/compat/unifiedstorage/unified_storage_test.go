@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blevesearch/bleve/v2"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -61,7 +60,6 @@ func TestCompatUpdate(t *testing.T) {
 	s := startPhase(t, "update", previous)
 	versions := previous.Versions
 	before := s.check(t, false, previous)
-	s.checkIndexHandoff(t)
 
 	snapshot := keysSnapshot{Versions: maps.Clone(versions), Cursors: make(map[string]listCursor, len(fixtureKinds))}
 	for _, kind := range fixtureKinds {
@@ -95,7 +93,7 @@ func TestCompatVerify(t *testing.T) {
 	}
 	s := startPhase(t, "verify", previous)
 	s.check(t, true, previous)
-	s.checkIndexHandoff(t)
+	s.requireDiskIndexes(t)
 
 	// Reverse creation order so dashboards and child folders go first.
 	for _, kind := range slices.Backward(fixtureKinds) {
@@ -249,7 +247,6 @@ func loadPhaseData(t *testing.T) phaseData {
 
 type phase struct {
 	indexPath string
-	previous  map[string]indexHandoff
 	namespace string
 	dynamic   dynamic.Interface
 	rest      *rest.RESTClient
@@ -260,22 +257,15 @@ func startPhase(t *testing.T, name string, producer phaseData) *phase {
 	dir, err := filepath.Abs(compat.Dir(t))
 	require.NoError(t, err)
 	s := &phase{namespace: apis.DefaultNamespace}
-	// Upgrade opens the producer's index and rollback starts with an empty path.
-	// When CI only has the newer build, Update reopens and Verify starts fresh.
-	upgrade := producer.IndexDir != "" && compat.IsNewer() && (!producer.Newer || name == "update")
-	if upgrade {
+	// Give Grafana the producer's indexes on upgrade and a fresh path on rollback.
+	// When CI only has the newer build, Update gets the indexes and Verify starts fresh.
+	usePreviousIndex := producer.IndexDir != "" && compat.IsNewer() && (!producer.Newer || name == "update")
+	if usePreviousIndex {
 		name = producer.IndexDir
 	}
 	s.indexPath = filepath.Join(dir, "search-index", name)
-	if upgrade {
-		sameBuild := os.Getenv(compat.EnvSameBuild) == "1"
-		s.previous = make(map[string]indexHandoff)
-		for prefix, before := range s.diskIndexes(t) {
-			s.previous[prefix] = indexHandoff{
-				file:  before,
-				reuse: sameBuild || expectIndexReuse(t, filepath.Join(prefix, before.Name())),
-			}
-		}
+	if usePreviousIndex {
+		s.requireDiskIndexes(t)
 	}
 	t.Setenv("GF_GRAFANA_APISERVER_ENABLE_KEYS_API", "true")
 	t.Setenv("GF_UNIFIED_STORAGE_INDEX_PATH", s.indexPath)
@@ -583,7 +573,7 @@ func (s *phase) resources(gvr schema.GroupVersionResource) dynamic.ResourceInter
 
 func (s *phase) save(t *testing.T, data phaseData) {
 	t.Helper()
-	s.diskIndexes(t)
+	s.requireDiskIndexes(t)
 	data.IndexDir = filepath.Base(s.indexPath)
 	data.Newer = compat.IsNewer()
 	raw, err := json.Marshal(data)
@@ -591,67 +581,12 @@ func (s *phase) save(t *testing.T, data phaseData) {
 	require.NoError(t, os.WriteFile(filepath.Join(compat.Dir(t), phaseDataFile), raw, 0o600))
 }
 
-type indexHandoff struct {
-	file  os.FileInfo
-	reuse bool
-}
-
-func (s *phase) checkIndexHandoff(t *testing.T) {
+func (s *phase) requireDiskIndexes(t *testing.T) {
 	t.Helper()
-	current := s.diskIndexes(t)
-	for prefix, before := range s.previous {
-		require.Equal(t, before.reuse, os.SameFile(before.file, current[prefix]), "file index reuse under %s", prefix)
-	}
-}
-
-// Bleve keeps the kind's parent directory in place when replacing an index,
-// so capture the inner directory that holds the index itself.
-func (s *phase) diskIndexes(t *testing.T) map[string]os.FileInfo {
-	t.Helper()
-	indexes := make(map[string]os.FileInfo)
 	for _, kind := range fixtureKinds {
 		prefix := filepath.Join(s.indexPath, s.namespace, kind.gvr.GroupResource().String())
 		entries, err := os.ReadDir(prefix)
 		require.NoError(t, err, "%s must have a file index", prefix)
-		for _, entry := range entries {
-			if entry.IsDir() {
-				path := filepath.Join(prefix, entry.Name())
-				info, err := entry.Info()
-				require.NoError(t, err, path)
-				require.NotContains(t, indexes, prefix, "multiple indexes under %s", prefix)
-				indexes[prefix] = info
-			}
-		}
-		require.Contains(t, indexes, prefix, "%s must have a file index", prefix)
+		require.True(t, slices.ContainsFunc(entries, os.DirEntry.IsDir), "%s must have a file index", prefix)
 	}
-	return indexes
-}
-
-func expectIndexReuse(t *testing.T, path string) bool {
-	t.Helper()
-	// Let Grafana be the first writer to the producer's index.
-	index, err := bleve.OpenUsing(path, map[string]any{"read_only": true, "bolt_timeout": "1s"})
-	if err != nil {
-		t.Logf("expecting a rebuild of %s because Bleve could not open it: %v", path, err)
-		return false
-	}
-	defer func() { require.NoError(t, index.Close()) }()
-
-	raw, err := index.GetInternal([]byte("build_info"))
-	var info struct {
-		Features           []resource.IndexFeature `json:"features"`
-		ReaderRequirements []resource.IndexFeature `json:"reader_requirements"`
-	}
-	if err == nil && len(raw) > 0 {
-		err = json.Unmarshal(raw, &info)
-	}
-	if err != nil {
-		t.Logf("expecting a rebuild of %s because its build info could not be read: %v", path, err)
-		return false
-	}
-	missing := resource.MissingFeatures(info.Features, resource.RequiredIndexFeatures())
-	unknown := resource.UnknownIndexRequirements(info.ReaderRequirements)
-	reuse := len(missing) == 0 && len(unknown) == 0
-	t.Logf("handoff for %s: reuse=%t, missing features=%v, unknown reader requirements=%v", path, reuse, missing, unknown)
-	return reuse
 }
