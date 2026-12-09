@@ -1,5 +1,6 @@
 import { isRowUpdate } from './afterRender';
 import { prepareDisclosure } from './frameDisclosure';
+import { captureInputs, prepareInputs } from './frameInputs';
 import { MAX_RENDERED_ROWS } from './limits';
 import type { RenderDiagrams } from './sandboxMermaid';
 import {
@@ -54,6 +55,9 @@ let readyTimer = 0;
 let observer: ResizeObserver | undefined;
 let tickTimer = 0;
 const tickingRows = new Set<number>();
+let inputControls: Array<Map<string, HTMLInputElement>> = [];
+let inputScope: string | undefined;
+let savedInputs: ReturnType<typeof captureInputs> | undefined;
 let disclosures: Array<ReturnType<typeof prepareDisclosure>> = [];
 let content: HTMLDivElement | undefined;
 let lastDimensions: { height: number; contentHeight: number } | undefined;
@@ -251,6 +255,14 @@ async function render(command: RenderCommand) {
   if (command.globalCss !== undefined) {
     applyStyles(command.globalCss);
   }
+  // A second refresh can arrive while the first render still waits for fonts or diagrams.
+  if (!command.inputScope || command.inputScope !== inputScope) {
+    savedInputs = undefined;
+  } else if (inputControls[0]) {
+    savedInputs = captureInputs(inputControls[0]);
+  }
+  inputControls = [];
+  inputScope = command.inputScope;
   content?.remove();
   content = document.createElement('div');
   content.className = 'markdown-html';
@@ -293,16 +305,38 @@ async function render(command: RenderCommand) {
         return undefined;
       }
       try {
-        return prepareDisclosure(root, () => {
+        const disclosure = prepareDisclosure(root, () => {
           if (!isCancelled()) {
             send({ type: 'interaction', event: { type: 'click', row } });
           }
         });
+        const controls = prepareInputs(
+          root,
+          (input) => {
+            if (!isCancelled()) {
+              send({ type: 'interaction', event: { type: 'input', row, ...input } });
+            }
+          },
+          row === 0 ? savedInputs : undefined
+        );
+        inputControls[row] = controls;
+        if (!controls.size) {
+          return disclosure;
+        }
+        return {
+          snapshot: {
+            hidden: false,
+            ...disclosure?.snapshot,
+            inputs: Array.from(controls, ([name, input]) => ({ name, value: input.value })),
+          },
+          update: (hidden: boolean, text?: string) => disclosure?.update(hidden, text),
+        };
       } catch {
         invalid = true;
         return undefined;
       }
     });
+    savedInputs = undefined;
     send({
       type: 'interaction',
       event: { type: 'mount', rows: disclosures.map((item) => item?.snapshot ?? null), invalid },
@@ -338,8 +372,14 @@ function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCo
       command.updates.length <= disclosures.length &&
       command.updates.every(isRowUpdate)
     ) {
-      for (const { row, hidden, text, ticking } of command.updates) {
+      for (const { row, hidden, text, ticking, inputs } of command.updates) {
         disclosures[row]?.update(hidden, text);
+        for (const { name, value } of inputs ?? []) {
+          const input = inputControls[row]?.get(name);
+          if (input && input.value !== value) {
+            input.value = value;
+          }
+        }
         if (ticking) {
           tickingRows.add(row);
         } else {

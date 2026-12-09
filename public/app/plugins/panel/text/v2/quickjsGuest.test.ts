@@ -120,3 +120,39 @@ describe('QuickJS Handlebars', () => {
     }
   }
 });
+
+it('delivers input values to QuickJS and applies only explicit guest writes', async () => {
+  const guest = await openGuest(
+    'hello',
+    '',
+    `
+    const input = context.element.querySelector('input[data-input="message"]');
+    const reply = context.element.querySelector('[data-ref="reply"]');
+    function echo(event) {
+      if (this !== event.currentTarget || event.target !== input) throw Error('Unexpected event target');
+      reply.textContent = this.value.toUpperCase();
+      input.value = '';
+      input.removeEventListener('input', echo);
+    }
+    input.addEventListener('input', echo);
+  `
+  );
+  try {
+    guest.begin();
+    guest.render({ row: {}, variables: {}, interactionRow: 0 });
+    const dispatch = (interaction: unknown) => JSON.parse(guest.render({ interaction }));
+    dispatch({
+      type: 'mount',
+      rows: [{ ref: 'reply', hidden: false, text: '', inputs: [{ name: 'message', value: '' }] }],
+      invalid: false,
+    });
+    expect(dispatch({ type: 'input', row: 0, name: 'message', value: 'hello' })).toEqual([
+      { row: 0, hidden: false, text: 'HELLO', inputs: [{ name: 'message', value: '' }] },
+    ]);
+    expect(dispatch({ type: 'input', row: 0, name: 'message', value: 'next' })).toEqual([
+      { row: 0, hidden: false, text: 'HELLO' },
+    ]);
+  } finally {
+    guest.dispose();
+  }
+});

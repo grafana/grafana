@@ -19,6 +19,7 @@ import {
   type RowWindow,
 } from './renderContent';
 import { createRowInteractions } from './rowInteractions';
+import { randomId } from './sandboxProtocol';
 import { getInterpolateFormat } from './utils';
 
 const MAX_FRAME_FIELD_VALUES = 50_000;
@@ -36,7 +37,7 @@ export function useGuestRender(
   const enabled = mode !== TextMode.Code;
   const guest = useRef<Promise<Guest> | undefined>(undefined);
   const key = useMemo(
-    () => ({ enabled, content, beforeRender, afterRender }),
+    () => ({ enabled, content, beforeRender, afterRender, inputScope: afterRender ? randomId() : undefined }),
     [enabled, content, beforeRender, afterRender]
   );
   const [result, setResult] = useState<{ key: typeof key; output: RenderedContent }>();
@@ -131,7 +132,7 @@ export function useGuestRender(
               reason === 'markup'
                 ? t(
                     'textng.after-render.invalid-controls',
-                    'Use one named text target or one labeled button with a matching disclosure target per row.'
+                    'Check the interaction markup. Each row supports uniquely named, labeled inputs and one text or disclosure target.'
                   )
                 : t(
                     'textng.after-render.failed',
@@ -142,7 +143,8 @@ export function useGuestRender(
                 ? { ...current, output: { ...current.output, afterRenderWarning: message } }
                 : current
             );
-          }
+          },
+          renderMode === RenderMode.PerRow ? undefined : key.inputScope
         );
         return { ...output, interactions };
       };

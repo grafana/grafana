@@ -155,6 +155,7 @@ function useFrameRuntime({
       channel,
       type: 'render',
       html,
+      inputScope: protectedFrame ? interactions?.inputScope : undefined,
       interactionRows: protectedFrame ? interactions?.html : undefined,
       globalCss,
       mermaid,
@@ -402,6 +403,7 @@ function createFrameController({
     const contentChanged =
       next.html !== renderCommand.html ||
       next.interactionRows !== renderCommand.interactionRows ||
+      next.inputScope !== renderCommand.inputScope ||
       next.mermaid !== renderCommand.mermaid ||
       next.diagramError !== renderCommand.diagramError;
     const cssChanged = next.globalCss !== renderCommand.globalCss;

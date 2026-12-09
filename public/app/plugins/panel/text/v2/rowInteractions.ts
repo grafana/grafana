@@ -5,12 +5,15 @@ export function createRowInteractions(
   html: string[],
   isCurrent: () => boolean,
   evaluate: (command: { interaction: InteractionEvent } | { release: true }) => string,
-  warn: (reason: 'markup' | 'script') => void
+  warn: (reason: 'markup' | 'script') => void,
+  inputScope?: string
 ): RowInteractions {
+  let names: Array<Set<string>> = [];
   let mounted = false;
   const ticking = new Set<number>();
   return {
     html,
+    inputScope,
     release() {
       if (isCurrent() && mounted) {
         mounted = false;
@@ -31,13 +34,18 @@ export function createRowInteractions(
         if (event.rows.length !== html.length) {
           return [];
         }
-      } else if (!mounted || (event.type === 'click' ? event.row >= html.length : !ticking.size)) {
+        names = event.rows.map((row) => new Set(row?.inputs?.map((input) => input.name)));
+      } else if (
+        !mounted ||
+        (event.type === 'tick' ? !ticking.size : event.row >= html.length) ||
+        (event.type === 'input' && !names[event.row]?.has(event.name))
+      ) {
         return [];
       }
       try {
         const updates: unknown = JSON.parse(evaluate({ interaction: event }));
         const expectedRows =
-          event.type === 'click'
+          event.type === 'click' || event.type === 'input'
             ? [event.row]
             : event.type === 'tick'
               ? Array.from(ticking).sort((a, b) => a - b)
@@ -47,12 +55,17 @@ export function createRowInteractions(
           throw new Error('Unexpected interaction response');
         }
         const states = updates.map((value: unknown, index: number) => {
-          if (!isRowUpdate(value) || value.row !== rows[index]) {
+          if (
+            !isRowUpdate(value) ||
+            value.row !== rows[index] ||
+            value.inputs?.some((input) => !names[value.row]?.has(input.name))
+          ) {
             throw new Error('Invalid disclosure state');
           }
           return {
             row: value.row,
             hidden: value.hidden,
+            ...(value.inputs ? { inputs: value.inputs.map(({ name, value }) => ({ name, value })) } : {}),
             ...(value.text === undefined ? {} : { text: value.text }),
             ...(value.ticking ? { ticking: true } : {}),
           };

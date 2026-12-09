@@ -122,6 +122,35 @@ describe('sandbox runtime', () => {
     expectNotification('interaction', { event: { type: 'mount', rows: [null], invalid: true } });
   });
 
+  test('keeps Once input text, focus and selection across a data refresh and resets on a script edit', async () => {
+    initialize(policy);
+    violation(CSP_CHECK_URL);
+    await flush();
+    const render = {
+      ...command,
+      interactionRows: ['<span data-input="query">Search accounts</span>'],
+      inputScope: 'same',
+    };
+    message(render);
+    await flush();
+    const control = () => document.querySelector<HTMLInputElement>('input[data-input="query"]')!;
+    expect(control()).toHaveAccessibleName('Search accounts');
+    control().focus();
+    control().value = 'Mia';
+    control().setSelectionRange(1, 2);
+    control().dispatchEvent(new Event('input'));
+    expectNotification('interaction', { event: { type: 'input', row: 0, name: 'query', value: 'Mia' } });
+    message({ ...render, revision: 1 });
+    message({ ...render, revision: 2 });
+    await flush();
+    expect(control()).toHaveValue('Mia');
+    expect(control()).toHaveFocus();
+    expect([control().selectionStart, control().selectionEnd]).toEqual([1, 2]);
+    message({ ...render, revision: 3, inputScope: 'edited' });
+    await flush();
+    expect(control()).toHaveValue('');
+  });
+
   test('schedules a subscribed tick, writes only plain text, and cancels the timer on unmount', async () => {
     initialize(policy);
     violation(CSP_CHECK_URL);

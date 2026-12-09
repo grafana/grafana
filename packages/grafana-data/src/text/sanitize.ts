@@ -14,6 +14,7 @@ XSSWL.iframe = ['src', 'width', 'height'];
 // Allow button elements with safe presentational attributes.
 // Event handlers (onclick etc.) are stripped by the xss library automatically.
 XSSWL.button = ['class', 'style', 'type', 'disabled', 'data-action', 'aria-controls'];
+XSSWL.span = [...(XSSWL.span ?? []), 'data-input'];
 for (const tag of ['div', 'section']) {
   XSSWL[tag] = [...(XSSWL[tag] ?? []), 'data-action', 'data-ref', 'hidden'];
 }

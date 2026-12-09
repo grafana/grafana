@@ -17935,7 +17935,7 @@
   "textng": {
     "after-render": {
       "failed": "After-render script failed. Interactions are unavailable for this render.",
-      "invalid-controls": "Use one named text target or one labeled button with a matching disclosure target per row."
+      "invalid-controls": "Check the interaction markup. Each row supports uniquely named, labeled inputs and one text or disclosure target."
     },
     "before-render": {
       "fallback-error": "The template could not render without the before-render script. {{reason}}",
