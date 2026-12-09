@@ -215,6 +215,12 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   const [visualisationType, setVisualisationType] = useState<LogsVisualisationType>(
     panelState?.logs?.visualisationType ?? getDefaultVisualisationType()
   );
+  const [permalinkedLogId, setPermalinkedLogId] = useState<string | undefined>(panelState?.logs?.id);
+  const [panelPermalinkId, setPanelPermalinkId] = useState<string | undefined>(panelState?.logs?.id);
+  if (panelState?.logs?.id && panelState.logs.id !== panelPermalinkId) {
+    setPanelPermalinkId(panelState.logs.id);
+    setPermalinkedLogId(panelState.logs.id);
+  }
   const logsContainerRef = useRef<HTMLDivElement | null>(null);
   const [logListContainerElement, setLogListContainerElement] = useState<HTMLDivElement | null>(null);
   const dispatch = useDispatch();
@@ -246,6 +252,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
             displayedFields: logsPanelState.displayedFields ?? panelState?.logs?.displayedFields,
             tableSortBy: logsPanelState.tableSortBy ?? panelState?.logs?.tableSortBy,
             tableSortDir: logsPanelState.tableSortDir ?? panelState?.logs?.tableSortDir,
+            id: undefined,
           })
         );
       }
@@ -302,12 +309,29 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   }, [outlineItems, getPinnedLogsCount]);
 
   useEffect(() => {
+    const id = panelState?.logs?.id;
+    if (!id) {
+      return;
+    }
+
+    // Keep the linked log available for highlighting/scrolling, but remove it
+    // from panel state so Explore does not stay permanently linked in the URL.
+    dispatch(
+      changePanelState(exploreId, 'logs', {
+        ...panelState.logs,
+        id: undefined,
+      })
+    );
+  }, [dispatch, exploreId, panelState?.logs]);
+
+  useEffect(() => {
     // Initialize URL sort order
     if (!panelState?.logs?.sortOrder) {
       dispatch(
         changePanelState(exploreId, 'logs', {
           ...panelState?.logs,
           sortOrder: logsSortOrder,
+          id: undefined,
         })
       );
     }
@@ -333,6 +357,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
         sortOrder: undefined,
         tableSortBy: undefined,
         tableSortDir: undefined,
+        id: undefined,
       })
     );
   });
@@ -395,6 +420,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
         changePanelState(exploreId, 'logs', {
           ...panelState?.logs,
           sortOrder: newSortOrder,
+          id: undefined,
         })
       );
     },
@@ -749,11 +775,11 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
       sortOrder: logsSortOrder,
       sortBy: tableSortBy,
       displayedFields: displayedFields,
-      permalinkedLogId: props.panelState?.logs?.id,
+      permalinkedLogId,
       frameIndex: tableFrameIndex,
       fieldSelectorWidth: fieldSelectorWidth,
     }),
-    [displayedFields, fieldSelectorWidth, logsSortOrder, props.panelState?.logs?.id, tableFrameIndex, tableSortBy]
+    [displayedFields, fieldSelectorWidth, logsSortOrder, permalinkedLogId, tableFrameIndex, tableSortBy]
   );
 
   const onDisplayedSeriesChanged = useCallback((levels: string[]) => {
@@ -951,7 +977,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
                   onPermalinkClick={onPermalinkClick}
                   onPinLine={onPinToContentOutlineClick}
                   onUnpinLine={onPinToContentOutlineClick}
-                  permalinkedLogId={panelState?.logs?.id}
+                  permalinkedLogId={permalinkedLogId}
                   pinLineButtonTooltipTitle={pinLineButtonTooltipTitle}
                   pinnedLogs={pinnedLogs}
                   setDisplayedFields={setDisplayedFields}
