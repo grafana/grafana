@@ -27,6 +27,7 @@ overrides:
   "socks>ip-address": "10.7.4"
   "@mapbox/jsonlint-lines-primitives": "workspace:*"
   "get-document": "workspace:*"
+  "uplot": "workspace:*"
   "storybook@10.6.9": "10.6.9"
   "storybook-react-rsbuild>@storybook/react": "10.6.9"
   "@types/slate>immutable": "^5.0.0"
@@ -56,7 +57,6 @@ patchedDependencies:
   "react-grid-layout@1.4.4": patches/react-grid-layout-npm-1.4.4-4024c5395b.patch
   "react-calendar@6.0.1": patches/react-calendar-npm-6.0.1-22fe91a41c.patch
   "storybook@10.6.9": patches/storybook@10.6.9.patch
-  "uplot@1.6.32": patches/uplot@1.6.32.patch
 
 linkWorkspacePackages: true
 

@@ -1,0 +1,9 @@
+{
+  "name": "uplot",
+  "version": "1.6.32",
+  "private": true,
+  "license": "MIT",
+  "main": "./dist/uPlot.cjs.js",
+  "module": "./dist/uPlot.esm.js",
+  "typings": "./dist/uPlot.d.ts"
+}
