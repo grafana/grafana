@@ -1,18 +1,25 @@
 package search
 
 import (
+	"context"
+	"crypto/rand"
+	"fmt"
 	"slices"
 	"sync"
 
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"github.com/grafana/grafana/pkg/storage/unified/search/enginepb"
 )
 
 // The embedded backend handles startup and maintenance without depending on
 // the adapter. Only eligible searches open and update a remote index.
 type routedSearchBackend struct {
 	resource.SearchBackend
-	newRemote   func(resource.NamespacedResource) (*grpcSearchBackend, error)
+	engine      enginepb.SearchEngineClient
+	registry    *resource.SearchFieldsRegistry
+	postRank    PostRankAuthzConfig
+	metrics     *resource.BleveIndexMetrics
 	enabled     func(string) bool
 	closeRemote func()
 
@@ -20,17 +27,31 @@ type routedSearchBackend struct {
 	remotes map[resource.NamespacedResource]*grpcSearchBackend
 }
 
-func (b *routedSearchBackend) RemoteBackendForSearch(key resource.NamespacedResource, req *resourcepb.ResourceSearchRequest) (resource.SearchBackend, error) {
+func (b *routedSearchBackend) RemoteBackendForSearch(ctx context.Context, store resource.KV, key resource.NamespacedResource, req *resourcepb.ResourceSearchRequest) (resource.SearchBackend, error) {
 	if key.Namespace == "" || key.Group != dashboardGroup || key.Resource != dashboardResource ||
 		!supportsRemoteSearch(req) || !b.enabled(key.Namespace) {
 		return nil, nil
 	}
+	if store != nil {
+		state, err := readExternalIndexState(ctx, store, key)
+		if err != nil {
+			return nil, fmt.Errorf("read active external search index: %w", err)
+		}
+		if state != nil {
+			if state.Active == nil {
+				// Use Bleve while the first shared generation is being built.
+				return nil, nil
+			}
+			return openPublishedGRPCSearchBackend(b.engine, key, *state.Active, b.registry, b.postRank, b.metrics)
+		}
+	}
+	// A resource without shared index state still uses a per-process index.
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if remote := b.remotes[key]; remote != nil {
 		return remote, nil
 	}
-	remote, err := b.newRemote(key)
+	remote, err := b.newUnsharedBackend(key)
 	if err != nil {
 		return nil, err
 	}
@@ -39,6 +60,10 @@ func (b *routedSearchBackend) RemoteBackendForSearch(key resource.NamespacedReso
 	}
 	b.remotes[key] = remote
 	return remote, nil
+}
+
+func (b *routedSearchBackend) newUnsharedBackend(key resource.NamespacedResource) (*grpcSearchBackend, error) {
+	return newGRPCSearchBackend(b.engine, key, rand.Text(), b.registry, b.postRank, b.metrics)
 }
 
 func supportsRemoteSearch(req *resourcepb.ResourceSearchRequest) bool {

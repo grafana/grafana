@@ -1,8 +1,8 @@
 import { css } from '@emotion/css';
-import { Suspense, useMemo, useRef } from 'react';
+import { Suspense, useMemo } from 'react';
 
 import { cacheFieldDisplayNames, type DataFrame, type Field, FieldType } from '@grafana/data';
-import { cacheFieldUniqueIds } from '@grafana/data/internal';
+import { cacheFieldUniqueIds } from '@grafana/data/unstable';
 
 import { useStyles2 } from '../../../themes/ThemeContext';
 import { hasGeoCell, LazyOpenLayersProvider } from '../geo';
@@ -37,9 +37,8 @@ function Safari26Wrapper(props: { children: React.ReactNode }) {
 }
 
 export function TableNG(props: TableNGProps) {
-  const preparedFrames = useRef({
-    structureRev: props.structureRev,
-    cache: new WeakMap<
+  const frameCache = useMemo(() => {
+    const cache = new WeakMap<
       DataFrame,
       {
         fields: Field[];
@@ -53,13 +52,9 @@ export function TableNG(props: TableNGProps) {
         names: string[];
         prepared: DataFrame;
       }
-    >(),
-  });
-  if (preparedFrames.current.structureRev !== props.structureRev) {
-    preparedFrames.current.structureRev = props.structureRev;
-    preparedFrames.current.cache = new WeakMap();
-  }
-  const frameCache = preparedFrames.current.cache;
+    >();
+    return { structureRev: props.structureRev, lookup: cache.get.bind(cache), store: cache.set.bind(cache) };
+  }, [props.structureRev]);
   const data = useMemo(() => {
     if (
       !props.rowTransformationsEnabled &&
@@ -70,7 +65,7 @@ export function TableNG(props: TableNGProps) {
     const frame = props.data;
     const prepare = (frame: DataFrame, nested = false): DataFrame => {
       const hasNestedFrames = frame.fields.some((field) => field.type === FieldType.nestedFrames);
-      const cached = hasNestedFrames || !props.rowTransformationsEnabled ? undefined : frameCache.get(frame);
+      const cached = hasNestedFrames || !props.rowTransformationsEnabled ? undefined : frameCache.lookup(frame);
       if (
         cached?.nested === nested &&
         cached.fields === frame.fields &&
@@ -153,7 +148,7 @@ export function TableNG(props: TableNGProps) {
         })),
       };
       if (!hasNestedFrames) {
-        frameCache.set(frame, {
+        frameCache.store(frame, {
           fields: frame.fields,
           values: frame.fields.map((field) => field.values),
           configs: frame.fields.map((field) => field.config),
