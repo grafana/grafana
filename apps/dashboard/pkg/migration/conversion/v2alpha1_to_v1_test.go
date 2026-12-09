@@ -292,7 +292,7 @@ func TestV2alpha1ToV1LayoutErrors(t *testing.T) {
 
 	// Set up conversion scheme
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	t.Run("AutoGridLayout converts to calculated grid based on rowHeightMode", func(t *testing.T) {
@@ -497,7 +497,7 @@ func TestExpandedRowYPositionNoOverlap(t *testing.T) {
 	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	makeElement := func(name string, id float64) dashv2alpha1.DashboardElement {
@@ -757,7 +757,7 @@ func TestV2alpha1ToV1BasicFields(t *testing.T) {
 
 	// Set up conversion scheme
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	editable := true
@@ -861,7 +861,7 @@ func TestV2alpha1ToV1MatcherConfig(t *testing.T) {
 	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	scopeSeries := dashv2alpha1.DashboardMatcherScopeSeries
