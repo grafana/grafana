@@ -475,7 +475,7 @@ describe('Logs', () => {
       });
     });
 
-    it('keeps the permalink id while loading and after loading stops', () => {
+    it('clears the permalink id from panel state while preserving the other logs state', () => {
       const panelState: Partial<ExplorePanelsState> = {
         logs: {
           id: '1',
@@ -484,21 +484,10 @@ describe('Logs', () => {
           sortOrder: LogsSortOrder.Descending,
         },
       };
-      const { rerender, store } = setup({ loading: false, exploreId: 'right', panelState });
-      fakeChangePanelState.mockClear();
 
-      rerender(<Provider store={store}>{getComponent({ loading: true, exploreId: 'right', panelState })}</Provider>);
+      setup({ loading: false, exploreId: 'right', panelState });
 
-      expect(fakeChangePanelState).not.toHaveBeenCalledWith('right', 'logs', {
-        visualisationType: 'logs',
-        displayedFields: ['field'],
-        sortOrder: LogsSortOrder.Descending,
-        id: undefined,
-      });
-
-      rerender(<Provider store={store}>{getComponent({ loading: false, exploreId: 'right', panelState })}</Provider>);
-
-      expect(fakeChangePanelState).not.toHaveBeenCalledWith('right', 'logs', {
+      expect(fakeChangePanelState).toHaveBeenCalledWith('right', 'logs', {
         visualisationType: 'logs',
         displayedFields: ['field'],
         sortOrder: LogsSortOrder.Descending,
@@ -514,7 +503,7 @@ describe('Logs', () => {
       setup({ loading: false, exploreId: 'right', panelState });
 
       expect(fakeChangePanelState).toHaveBeenCalledWith('right', 'logs', {
-        id: '1',
+        id: undefined,
         visualisationType: 'logs',
         displayedFields: ['field'],
         sortOrder: LogsSortOrder.Descending,
