@@ -47,6 +47,7 @@ export function getDocsStyles(theme: GrafanaTheme2) {
     }),
     content: css({
       minWidth: 0,
+      maxWidth: '100ch',
       // doubled so the cap outranks the global `.markdown-html img` rule
       '&& img, && video': {
         display: 'block',
