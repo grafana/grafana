@@ -922,13 +922,7 @@
     }
   },
   "public/app/core/components/GraphNG/GraphNG.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "react-prefer-function-component/react-prefer-function-component": {
       "count": 1
     }
   },
@@ -3394,11 +3388,6 @@
   "public/app/plugins/panel/debug/StateView.tsx": {
     "@grafana/require-no-margin": {
       "count": 1
-    }
-  },
-  "public/app/plugins/panel/gauge/GaugePanel.tsx": {
-    "react-hooks/immutability": {
-      "count": 3
     }
   },
   "public/app/plugins/panel/geomap/GeomapPanel.tsx": {

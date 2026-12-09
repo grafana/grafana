@@ -2344,7 +2344,8 @@
       "metadata": {
         "name": "datasources.useNewStackInfoToSettingsCache",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-04-30T17:14:50Z"
+        "creationTimestamp": "2026-04-30T17:14:50Z",
+        "deletionTimestamp": "2026-12-02T14:19:42Z"
       },
       "spec": {
         "description": "Use the new cache for datasource.StackInfoToSettings, backend flag",
@@ -3702,6 +3703,20 @@
       },
       "spec": {
         "description": "Opens the mega menu over the page while the pointer rests on its toggle, and docks it when the toggle is clicked on wide screens. The toggle in the docked menu's header closes it, in place of the footer's dock button",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-frontend-navigation",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "grafana.megaMenuResizable",
+        "resourceVersion": "1795549933588",
+        "creationTimestamp": "2026-11-24T19:52:13Z"
+      },
+      "spec": {
+        "description": "Lets users resize the mega menu by dragging a handle on its edge",
         "stage": "experimental",
         "codeowner": "@grafana/grafana-frontend-navigation",
         "frontend": true,

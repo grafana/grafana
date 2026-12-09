@@ -8014,8 +8014,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Brouillon",
-      "breadcrumb-pending-changes": "Modifications en attente",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Ajouté",
       "change-badge-parts": "Modifié : {{parts}}",
       "change-edited": "Modifié",
@@ -8033,25 +8033,23 @@
       "compare-json": "Diff JSON",
       "compare-latest": "Dernière version",
       "compare-loading": "Chargement des modifications…",
-      "compare-title": "Vos modifications en attente pour « {{title}} »",
+      "compare-title": "",
       "discard": "Abandonner",
       "discard-draft-body": "Il n’a jamais été enregistré ; rien d’autre ne sera donc modifié.",
-      "discard-draft-failed": "Impossible d’abandonner le brouillon. Réessayez.",
-      "discard-draft-title": "Abandonner ce brouillon ?",
       "discard-pending-body": "« {{title}} » n’est pas affecté.",
       "discard-pending-failed": "Impossible d’annuler les modifications. Réessayez.",
-      "discard-pending-title": "Abandonner les modifications en attente ?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Prévisualisation d’un nouveau tableau de bord ; vous seul pouvez le voir tant que vous ne l’avez pas enregistré.",
-      "draft-discarded": "",
-      "draft-title": "Brouillon",
       "edited-dashboard": "",
-      "pending-body": "Prévisualisation des modifications en attente ; vous seul pouvez les voir.",
-      "pending-body-source": "Prévisualisation des modifications en attente {{source}} : vous seul pouvez les voir.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Vous consultez le tableau de bord enregistré. Il contient des modifications en attente que vous seul pouvez voir.",
+      "pending-hint": "",
       "pending-stale": "Le tableau de bord a été mis à jour depuis que vos modifications ont été effectuées",
-      "pending-title": "Modifications en attente",
+      "pending-title": "",
       "preview-changes": "Prévisualiser les modifications",
       "record-pending-change-failed": "",
       "save": "Enregistrer",
@@ -8061,6 +8059,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Afficher le tableau de bord d’origine",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8357,6 +8357,7 @@
     "save-button": {
       "save": "Enregistrer",
       "save-and-overwrite": "Enregistrer et écraser",
+      "save-as-draft": "",
       "saving": "Enregistrement en cours..."
     },
     "save-dashboard-as-form": {
@@ -8850,6 +8851,9 @@
       "description-mixed": "Utiliser plusieurs sources de données"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Aucune source de données trouvée",
       "results-found_one": "{{count}} source de données trouvée",
       "results-found_other": "{{count}} sources de données trouvées"
@@ -9622,6 +9626,9 @@
       "services": "Services : {{services}}",
       "services-span-filter-matches": "Services : {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Ajouter la source de données"
@@ -9629,7 +9636,8 @@
       "footer": {
         "learn-more": "En savoir plus",
         "pro-tip-define-sources-through-configuration-files": " Conseil de pro : vous pouvez également définir des sources de données via des fichiers de configuration. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Chargement en cours…"
@@ -11004,6 +11012,8 @@
             "name-clock-ms": "horloge (ms)",
             "name-clock-s": "horloge (s)",
             "name-days": "jours (j)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "durée (j hh:mm:ss)",
             "name-duration-hms": "durée (hh:mm:ss)",
             "name-duration-ms": "durée (ms)",
@@ -13744,6 +13754,9 @@
       "subtitle": "Créez et gérez des rapports PDF distribués par e-mail",
       "title": "Rapports"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Requêtes réutilisables partout dans Grafana",
       "title": "Requêtes enregistrées"
@@ -13912,6 +13925,9 @@
       "open": "Menu principal",
       "pin-error": "Échec de la mise à jour des éléments de menu épinglés",
       "pinned-list-label": "Éléments épinglés",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Ancrer le menu"
     },

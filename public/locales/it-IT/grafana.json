@@ -8014,8 +8014,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "",
       "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "",
       "change-badge-parts": "",
       "change-edited": "",
@@ -8036,14 +8036,12 @@
       "compare-title": "",
       "discard": "",
       "discard-draft-body": "",
-      "discard-draft-failed": "",
-      "discard-draft-title": "",
       "discard-pending-body": "",
       "discard-pending-failed": "",
       "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "",
-      "draft-discarded": "",
-      "draft-title": "",
       "edited-dashboard": "",
       "pending-body": "",
       "pending-body-source": "",
@@ -8061,6 +8059,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8357,6 +8357,7 @@
     "save-button": {
       "save": "Salva",
       "save-and-overwrite": "Salva e sovrascrivi",
+      "save-as-draft": "",
       "saving": "Salvataggio in corso..."
     },
     "save-dashboard-as-form": {
@@ -8850,6 +8851,9 @@
       "description-mixed": "Utilizza più origini dati"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Nessuna origine dati trovata",
       "results-found_one": "{{count}} origine dati trovata",
       "results-found_other": "{{count}} origini dati trovate"
@@ -9622,6 +9626,9 @@
       "services": "Servizi: {{services}}",
       "services-span-filter-matches": "Servizi: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Aggiungi origine dei dati"
@@ -9629,7 +9636,8 @@
       "footer": {
         "learn-more": "Scopri di più",
         "pro-tip-define-sources-through-configuration-files": " Suggerimento: è inoltre possibile definire le origini dei dati tramite i file di configurazione. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Caricamento in corso..."
@@ -11004,6 +11012,8 @@
             "name-clock-ms": "clock (ms)",
             "name-clock-s": "clock (s)",
             "name-days": "giorni (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "durata (d hh:mm:ss)",
             "name-duration-hms": "durata (hh:mm:ss)",
             "name-duration-ms": "durata (ms)",
@@ -13744,6 +13754,9 @@
       "subtitle": "Crea e gestisci report PDF distribuiti via e-mail",
       "title": "Segnalazione"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Query riutilizzabili in Grafana",
       "title": "Query salvate"
@@ -13912,6 +13925,9 @@
       "open": "Menu principale",
       "pin-error": "Impossibile aggiornare le voci di menu fissate",
       "pinned-list-label": "Elementi fissati",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Disancora menu"
     },
