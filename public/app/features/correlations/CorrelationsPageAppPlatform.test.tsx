@@ -9,7 +9,9 @@ import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
 import { type DataSourceInstanceSettings } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { type reportInteraction, setAppEvents, config } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
 import { mockBoundingClientRect } from '@grafana/test-utils';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { type createSuccessNotification } from 'app/core/copy/appNotification';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -169,11 +171,13 @@ beforeAll(() => {
   mockBoundingClientRect();
   mocks.contextSrv.hasPermission.mockImplementation(() => true);
   config.featureToggles.kubernetesCorrelations = true;
+  setTestFlags({ [FlagKeys.KubernetesCorrelations]: true });
 });
 
 afterAll(() => {
   jest.restoreAllMocks();
   config.featureToggles = originalFeatureToggles;
+  setTestFlags({});
 });
 
 describe('CorrelationsPage - App Platform', () => {

@@ -3,8 +3,7 @@ import { useLocation } from 'react-router-dom-v5-compat';
 
 import { type GrafanaPlugin, type NavModelItem, PluginIncludeType, PluginType } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
-import { useFlagDatasourceConnectionsTab } from '@grafana/runtime/internal';
+import { useFlagDatasourceConnectionsTab, useFlagExternalServiceAccounts } from '@grafana/runtime/internal';
 import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -40,6 +39,7 @@ export const usePluginDetailsTabs = (
   const defaultTab = useDefaultPage(plugin, pluginConfig);
   const isPublished = Boolean(plugin?.isPublished);
   const isDatasourceConnectionsTabEnabled = useFlagDatasourceConnectionsTab();
+  const isExternalServiceAccountsEnabled = useFlagExternalServiceAccounts();
 
   const currentPageId = getCurrentPageId(isNarrowScreen, defaultTab, pageId);
 
@@ -93,7 +93,7 @@ export const usePluginDetailsTabs = (
       return navModelChildren;
     }
 
-    if (config.featureToggles.externalServiceAccounts && (plugin?.iam || plugin?.details?.iam)) {
+    if (isExternalServiceAccountsEnabled && (plugin?.iam || plugin?.details?.iam)) {
       navModelChildren.push({
         text: PluginTabLabels.IAM,
         icon: 'shield',
@@ -161,6 +161,7 @@ export const usePluginDetailsTabs = (
     isNarrowScreen,
     loading,
     isDatasourceConnectionsTabEnabled,
+    isExternalServiceAccountsEnabled,
   ]);
 
   const navModel: NavModelItem = {

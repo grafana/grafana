@@ -10,7 +10,9 @@ import {
   PluginExtensionTypes,
   ThresholdsMode,
 } from '@grafana/data';
-import { config, TimeRangeUpdatedEvent, usePluginLinks } from '@grafana/runtime';
+import { TimeRangeUpdatedEvent, usePluginLinks } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { BigValueColorMode } from '@grafana/ui';
 import * as dataSourcesForRulesModule from 'app/features/alerting/unified/hooks/useDataSourcesForRules';
 import { setupMswServer } from 'app/features/alerting/unified/mockApi';
@@ -182,6 +184,10 @@ const renderPanel = (
   return render(<UnifiedAlertListPanel {...props} />, { store });
 };
 
+beforeEach(() => {
+  setTestFlags({});
+});
+
 describe('UnifiedAlertList', () => {
   jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
 
@@ -335,7 +341,7 @@ describe('UnifiedAlertList', () => {
 
   describe('stat mode with feature flag off', () => {
     beforeEach(() => {
-      config.featureToggles.alertingAlertListPanelEnhancements = false;
+      setTestFlags({ [FlagKeys.AlertingAlertListPanelEnhancements]: false });
       jest.spyOn(defaultProps, 'replaceVariables').mockReturnValue('');
     });
 
@@ -358,12 +364,8 @@ describe('UnifiedAlertList', () => {
 
   describe('stat mode with feature flag on', () => {
     beforeEach(() => {
-      config.featureToggles.alertingAlertListPanelEnhancements = true;
+      setTestFlags({ [FlagKeys.AlertingAlertListPanelEnhancements]: true });
       jest.spyOn(defaultProps, 'replaceVariables').mockReturnValue('');
-    });
-
-    afterEach(() => {
-      config.featureToggles.alertingAlertListPanelEnhancements = false;
     });
 
     it('renders stat value wrapped in a link when flag is on', async () => {
