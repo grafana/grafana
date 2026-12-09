@@ -952,6 +952,9 @@
       },
       "delivered-to": "配信先：",
       "delivery-duration": "最後の配信にかかった時間 <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "コンタクトポイントがまだありません"
       },
@@ -1487,22 +1490,56 @@
       },
       "interval": "{{interval}}ごとに評価",
       "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
         "group-interval": "",
         "groups-error": "",
         "hide-rules": "",
+        "interval": "",
         "intro": "",
+        "leave-warning": "",
         "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
         "no-groups": "",
         "no-match": "",
         "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
         "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
         "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
         "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
         "rules-in": "",
         "search-folder": "",
         "search-group": "",
         "show-rules": "",
+        "stays": "",
         "alert-count_other": "",
+        "converted_other": "",
         "folder-group-count_other": "",
         "recording-count_other": "",
         "some-plugin-managed_other": "",
@@ -3013,20 +3050,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -4681,6 +4709,13 @@
       "palette-classic-stacked": "クラシックパレット（積み上げ）",
       "viridis-hue": "Viridis色相"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "水平棒グラフ",
       "hz-stacked": "水平棒グラフ - 積み上げ",
@@ -4747,6 +4782,13 @@
       "gradient-vertical_desc": "垂直、グラデーション塗りつぶし、未塗りつぶしのトラックなし",
       "retro-lcd": "レトロLCD",
       "retro-lcd_desc": "水平、LCDスタイル、緑・黄・赤のスケール"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "バーゲージ",
@@ -5029,6 +5071,13 @@
       "all-failed_other": "{{count}}件のダッシュボードの復元に失敗しました。",
       "failed-count_other": "{{count}}件のダッシュボードで失敗しました",
       "success-count_other": "{{count}}件のダッシュボードが正常に復元されました"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_other": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "自分に共有されたもの",
     "starred-folders": "お気に入りフォルダ",
@@ -7901,8 +7950,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "下書き",
-      "breadcrumb-pending-changes": "未適用の変更",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "追加済み",
       "change-badge-parts": "変更箇所：{{parts}}",
       "change-edited": "編集済み",
@@ -7920,25 +7969,23 @@
       "compare-json": "JSONの差分",
       "compare-latest": "最新バージョン",
       "compare-loading": "変更内容を読み込んでいます…",
-      "compare-title": "「{{title}}」に対する未適用の変更",
+      "compare-title": "",
       "discard": "破棄",
       "discard-draft-body": "まだ保存されていないため、ほかに影響はありません。",
-      "discard-draft-failed": "下書きを破棄できませんでした。もう一度お試しください。",
-      "discard-draft-title": "この下書きを破棄しますか？",
       "discard-pending-body": "「{{title}}」には影響しません。",
       "discard-pending-failed": "変更を破棄できませんでした。もう一度お試しください。",
-      "discard-pending-title": "未適用の変更を破棄しますか？",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "新しいダッシュボードをプレビューしています。保存するまでは、自分だけが確認できます。",
-      "draft-discarded": "",
-      "draft-title": "下書き",
       "edited-dashboard": "",
-      "pending-body": "未適用の変更をプレビューしています。これらの変更は自分だけに表示されます。",
-      "pending-body-source": "未適用の変更{{source}}をプレビューしています。これらの変更は自分だけに表示されます。",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "現在、保存済みのダッシュボードを表示しています。自分だけに表示される未適用の変更があります。",
+      "pending-hint": "",
       "pending-stale": "変更後にダッシュボードが更新されています",
-      "pending-title": "未適用の変更",
+      "pending-title": "",
       "preview-changes": "変更をプレビュー",
       "record-pending-change-failed": "",
       "save": "保存",
@@ -7948,6 +7995,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "元のダッシュボードを表示",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_other": ""
     },
     "link-edit-actions": {
@@ -8235,6 +8284,7 @@
     "save-button": {
       "save": "保存",
       "save-and-overwrite": "保存して上書き",
+      "save-as-draft": "",
       "saving": "保存中…"
     },
     "save-dashboard-as-form": {
@@ -8726,6 +8776,9 @@
       "description-mixed": "複数のデータソースを使用する"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "データソースが見つかりません",
       "results-found_other": "{{count}}件のデータソースが見つかりました"
     },
@@ -9495,6 +9548,9 @@
       "services": "サービス：{{services}}",
       "services-span-filter-matches": "サービス：{{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "データソースを追加"
@@ -9502,7 +9558,8 @@
       "footer": {
         "learn-more": "詳細を見る",
         "pro-tip-define-sources-through-configuration-files": "豆知識：設定ファイルでもデータソースを定義できます。"
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "読み込み中..."
@@ -10125,6 +10182,10 @@
       "segmented_desc": "破線の弧、しきい値の色、スパークライン付き",
       "standard": "標準",
       "standard_desc": "円弧ゲージ、しきい値の色、スパークライン付き"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "ゲージ",
@@ -10858,6 +10919,8 @@
             "name-clock-ms": "クロック時間 (ミリ秒)",
             "name-clock-s": "クロック時間",
             "name-days": "日 (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "期間 (d hh:mm:ss)",
             "name-duration-hms": "期間 (hh:mm:ss)",
             "name-duration-ms": "期間 (ms)",
@@ -10938,10 +11001,13 @@
         "label": "線形のしきい値",
         "warning": {
           "nan": "線形のしきい値は数値である必要があります",
-          "zero": "線形のしきい値をゼロにすることはできません"
+          "positive": ""
         }
       },
       "log-base": "ログベース"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -13571,6 +13637,9 @@
       "subtitle": "メールで配布するPDFレポートを作成・管理します",
       "title": "レポート作成"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Grafana全体で再利用可能なクエリ",
       "title": "保存されたクエリ"
@@ -13739,6 +13808,9 @@
       "open": "メインメニュー",
       "pin-error": "ピン留めしたメニュー項目の更新に失敗しました",
       "pinned-list-label": "ピン留めした項目",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "メニューの固定を解除"
     },
@@ -15701,6 +15773,7 @@
       "webhook-last-event": "最新イベント：",
       "webhook-url": "Webhookを表示"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "このリソースをバージョン管理に保存する保管先を選択してそこから同期するか、空のままにしてGrafanaに保持します。リソースの作成後は変更できません。",
       "label": "リポジトリ",
@@ -17234,11 +17307,17 @@
         "label-none": "なし"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "カラーモード"
     },
     "name-graph-mode": "グラフモード",
+    "name-layout": "",
     "name-show-percent-change": "変化率を表示",
+    "name-size": "",
     "name-text-alignment": "テキストの配置",
     "name-text-mode": "テキストモード",
     "name-wide-layout": "ワイドレイアウト",
@@ -17272,6 +17351,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "統計",
@@ -17533,6 +17617,13 @@
     "placeholder-frozen-columns": "なし",
     "placeholder-max-height": "",
     "placeholder-page-size": "自動",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",

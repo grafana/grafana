@@ -32,7 +32,9 @@ import {
   MIN_EXTENSION_SIDEBAR_WIDTH,
 } from './ExtensionSidebar/constants';
 import { LazyFeatureControlFloating } from './FeatureControl/LazyFeatureControl';
-import { MegaMenu, MENU_WIDTH } from './MegaMenu/MegaMenu';
+import { MegaMenu } from './MegaMenu/MegaMenu';
+import { MENU_WIDTH, SCOPES_PANEL_WIDTH } from './MegaMenu/menuWidth';
+import { useApplyMegaMenuWidth } from './MegaMenu/useApplyMegaMenuWidth';
 import { useMegaMenuFocusHelper } from './MegaMenu/utils';
 import { PageAreaEndsAboveDockContext } from './PageAreaEnd';
 import { isPageCovered, PAGE_CANVAS_PANE_ID, PageCanvasFrame } from './PageCanvas/PageCanvasFrame';
@@ -57,6 +59,7 @@ export function AppChrome({ children }: Props) {
   const visualRefreshEnabled = useFlagGrafanaVisualDesignRefresh();
   const scopesMegaMenuEnabled = useFlagGrafanaScopesDashboardsMegaMenu();
   const megaMenuPeekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
+  useApplyMegaMenuWidth();
   const {
     isOpen: isExtensionSidebarOpen,
     extensionSidebarWidth,
@@ -93,9 +96,11 @@ export function AppChrome({ children }: Props) {
 
   // How far the page content starts from the window's left edge: past the docked nav and the scopes dashboards,
   // matching `pageContainerMenuDocked*`. A left-docked sidebar sits there.
-  const navOffset = ['0px', MENU_WIDTH, `calc(${MENU_WIDTH} * 2)`][
-    Number(menuDockedAndOpen) + Number(isScopesDashboardsOpen)
-  ];
+  const navOffset = [
+    '0px',
+    menuDockedAndOpen ? MENU_WIDTH : `${SCOPES_PANEL_WIDTH}px`,
+    `calc(${MENU_WIDTH} + ${SCOPES_PANEL_WIDTH}px)`,
+  ][Number(menuDockedAndOpen) + Number(isScopesDashboardsOpen)];
 
   const headerLevels = useChromeHeaderLevels();
   const fitsSidePanel = useMediaQueryMinWidth('md');
@@ -127,7 +132,8 @@ export function AppChrome({ children }: Props) {
   // Where the page area starts and how wide it is, past the docked nav and beside the docked sidebar. With the page
   // canvas these apply to its frame, so the tab strip, the pane and the page share them.
   const pageAreaClass = cx({
-    [styles.pageContainerMenuDocked]: menuDockedAndOpen || isScopesDashboardsOpen,
+    [styles.pageContainerMenuDocked]: menuDockedAndOpen,
+    [styles.pageContainerScopesDocked]: isScopesDashboardsOpen && !menuDockedAndOpen,
     [styles.pageContainerMenuDockedScopes]: menuDockedAndOpen && isScopesDashboardsOpen,
     [styles.pageContainerSidePanel]: showSidePanel && !menuDockedAndOpen,
     [styles.pageContainerSidePanelDocked]: showSidePanel && menuDockedAndOpen,
@@ -569,8 +575,11 @@ const getStyles = (theme: GrafanaTheme2, headerLevels: number, headerHeight: num
     pageContainerMenuDocked: css({
       paddingLeft: MENU_WIDTH,
     }),
+    pageContainerScopesDocked: css({
+      paddingLeft: `${SCOPES_PANEL_WIDTH}px`,
+    }),
     pageContainerMenuDockedScopes: css({
-      paddingLeft: `calc(${MENU_WIDTH} * 2)`,
+      paddingLeft: `calc(${MENU_WIDTH} + ${SCOPES_PANEL_WIDTH}px)`,
     }),
     pageContainer: css({
       label: 'page-container',

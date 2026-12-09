@@ -196,6 +196,8 @@ export function getNavTitle(navId: string | undefined) {
       return t('nav.synthetics.title', 'Synthetics');
     case 'plugin-page-grafana-agentictesting-app':
       return t('nav.agentic-testing.title', 'Agentic testing');
+    case 'plugin-page-grafana-unifiedresourceview-app':
+      return t('nav.resources.title', 'Resources');
     case 'help':
       return t('nav.help.title', 'Help');
     case 'profile/settings':

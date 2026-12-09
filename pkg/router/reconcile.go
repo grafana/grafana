@@ -27,7 +27,7 @@ type handlerEntry struct {
 	// breaker is replaced when the key changes, since the target may have
 	// moved and its old trip state no longer applies. breakerView follows its
 	// state; read that instead of breaker.State, which can change it.
-	breaker     *groupBreaker
+	breaker     *GroupBreaker
 	breakerView *breakerView
 
 	// watches scopes the watches served by this handler. reconcile ends it when
@@ -55,7 +55,7 @@ func (r *GrafanaRouter) newHandlerEntry(b Backend, handler http.Handler, group s
 		}
 	}
 	return &handlerEntry{
-		backend: b, handler: handler, lastKey: b.Key(), breaker: newObservedGroupBreaker(group, onChange), breakerView: view,
+		backend: b, handler: handler, lastKey: b.Key(), breaker: NewObservedGroupBreaker(group, onChange), breakerView: view,
 		watches: watches, endWatches: endWatches,
 		loadedAt: time.Now(), watching: &atomic.Int64{}, use: newHandlerUse(handler),
 	}
@@ -168,9 +168,9 @@ func (r *GrafanaRouter) storeServing(ctx context.Context, err error) {
 	r.lastReconcile.Store(time.Now().UnixNano())
 	switch {
 	case errors.Is(err, errFirstPollPending):
-		// Expected at startup: the router stays unready until every source has
-		// polled once. This is a wait, not a failure, so it is not an error in
-		// the log or in reconcile_errors_total.
+		// Expected while the loader waits for its sources' first successes.
+		// This is a wait, not a failure, so it is not an error in the log or
+		// in reconcile_errors_total.
 		logging.FromContext(ctx).Info("router: waiting for sources to poll before serving", "err", err)
 	case err != nil:
 		r.reconcileErrors.Add(1)
@@ -189,7 +189,7 @@ func (r *GrafanaRouter) storeServing(ctx context.Context, err error) {
 func (r *GrafanaRouter) reconcile(ctx context.Context) (err error) {
 	start := time.Now()
 	defer func() {
-		r.reconcileDuration.observe(time.Since(start))
+		r.reconcileDuration.Observe(time.Since(start))
 		r.storeServing(ctx, err)
 	}()
 	rawBackends, err := r.loader.Load(ctx)
@@ -338,7 +338,7 @@ func (r *GrafanaRouter) loadGroup(ctx context.Context, group string, b Backend) 
 		}
 		r.loadFailures[group] = failure
 	}
-	failure.backoff.OnFailure(now)
+	failure.backoff.OnFailure(time.Now()) // after the load, which may have been slow
 	failure.failures++
 	failure.err = fmt.Errorf("router: backend load failed for group %q, keeping current route: %w", group, err)
 	return nil, failure.err

@@ -138,7 +138,7 @@ export const PlaylistTableRows = ({
                   aria-label={t(
                     'playlist.playlist-table-rows.aria-label-playlist-item',
                     'Playlist item, {{itemType}}, {{itemValue}}',
-                    { itemType: item.type, itemValue: item.value }
+                    { itemType: item.type, itemValue: item.value, interpolation: { escapeValue: false } }
                   )}
                 >
                   {renderItem(item)}

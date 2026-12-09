@@ -1348,6 +1348,37 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
     [cells, requestFocus]
   );
 
+  // Backspace in an empty cell removes it and hands the caret to the cell it leaves behind, as in any
+  // other block editor. With no cell above, the next one takes the caret instead; with no neighbour at
+  // all there is nothing to hand off to, so the last empty cell stays as the document's typeable slot.
+  // When the cursor is already in the trailing empty markdown slot, just move the caret up without
+  // deleting and re-creating it (which would push a spurious "Delete block" entry onto undo history).
+  const onBackspace = useCallback(
+    (index: number) => {
+      const cell = cells[index];
+      const previous = cells[index - 1];
+      const next = cells[index + 1];
+      const target = previous ?? next;
+      if (!cell || !target) {
+        return;
+      }
+
+      if (index === cells.length - 1 && isEmptyMarkdown(cell.state.content)) {
+        requestFocus(target.state.key);
+        return;
+      }
+
+      confirmRemoveCell(model, cell);
+      // A non-discardable cell opened the confirmation instead of being removed; moving the caret
+      // while the modal is up would leave it somewhere the reader did not ask for.
+      if (!isDiscardableContent(cell.state.content)) {
+        return;
+      }
+      requestFocus(target.state.key, previous ? undefined : 0, previous ? undefined : 'start');
+    },
+    [cells, model, requestFocus]
+  );
+
   const onDragStart = useCallback((start: DragStart) => {
     setDrag({ source: start.source.index, destination: start.source.index });
   }, []);
@@ -1430,6 +1461,7 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
                     // Code cell still mounts a (readOnly) CodeMirror instance, so without this its own
                     // ArrowUp/Down keymap would happily fire while just reading the notebook.
                     onNavigate={isEditing ? (direction) => onNavigate(index, direction) : undefined}
+                    onBackspace={isEditing ? () => onBackspace(index) : undefined}
                   />
                 ))}
                 {dropProvided.placeholder}

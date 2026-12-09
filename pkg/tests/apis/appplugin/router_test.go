@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -28,6 +29,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/watch"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/dynamic/dynamicinformer"
 	k8srest "k8s.io/client-go/rest"
@@ -38,8 +40,10 @@ import (
 	"github.com/grafana/grafana-app-sdk/plugin/httpadapter"
 	secretv1beta1 "github.com/grafana/grafana/apps/secret/pkg/apis/secret/v1beta1"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
+	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/registry/apis/secret"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/clock"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/xkube"
@@ -173,13 +177,18 @@ func TestIntegrationPluginsOverRouter(t *testing.T) {
 	cfg := setting.NewCfg()
 	cfg.ExtJWTAuth.JWKSUrl = manifests.URL + "/jwks"
 	cfg.ExtJWTAuth.Audiences = []string{audience}
-	cfg.SectionWithEnvOverrides("cloud_router").Key("plugins_url").SetValue(manifests.URL + "/plugins")
-	loader, err := router.NewCloudRoutesLoader(cfg, router.PluginDependencies{
+	grpcConfig, err := router.ParsePluginGRPCConfig(cfg)
+	require.NoError(t, err)
+	remotePlugins, err := router.NewRemotePlugins("plugins", grpcConfig, router.PluginDependencies{
 		Cfg: cfg, Unified: helper.GetEnv().ResourceClient,
 		RESTConfigProvider: router.NewLoopbackRestConfigProvider(routerHandler),
 		SecureValues:       secret.NewMockInlineSecureValueSupport(t), Decrypter: decrypter,
-	})
+	}, allowRouterTestAppAccess)
 	require.NoError(t, err)
+	plugins := router.NewPolledSource("plugins", routerTestManifests{
+		url: manifests.URL + "/plugins", client: manifests.Client(), plugins: remotePlugins,
+	}, time.Second)
+	loader := router.NewSourcesLoader(router.SourcesLoaderOptions{Sources: []*router.PolledSource{plugins}})
 	lifecycle, ok := loader.(services.Service)
 	require.True(t, ok)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -276,6 +285,8 @@ func TestIntegrationPluginsOverRouter(t *testing.T) {
 
 			list, err := resource.List(ctx, metav1.ListOptions{})
 			require.NoError(t, err)
+			require.Equal(t, kind.name+"List", list.GetKind())
+			require.Equal(t, group+"/v1", list.GetAPIVersion())
 			require.Len(t, list.Items, 1)
 			require.Equal(t, created.GetUID(), list.Items[0].GetUID())
 
@@ -576,6 +587,51 @@ func nextWatchEvent(ctx context.Context, t *testing.T, watcher watch.Interface, 
 			return nil
 		}
 	}
+}
+
+// routerTestManifests polls the test's manifests server, as a cloud
+// manifests source does, and builds each manifest's backend.
+type routerTestManifests struct {
+	url     string
+	client  *http.Client
+	plugins *router.RemotePlugins
+}
+
+func (m routerTestManifests) Fetch(ctx context.Context) ([]router.Backend, int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.url, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	resp, err := m.client.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, 0, fmt.Errorf("manifests server returned status %d", resp.StatusCode)
+	}
+	deployments := &definition.PluginDeployments{}
+	if err := json.NewDecoder(resp.Body).Decode(deployments); err != nil {
+		return nil, 0, err
+	}
+	var backends []router.Backend
+	for _, entry := range deployments.Plugins {
+		router.PrepareRemotePlugin(ctx, &entry.Definition)
+		for _, manifest := range entry.Definition.Manifests {
+			backend, err := m.plugins.Backend(entry, manifest, false)
+			if err != nil {
+				return nil, 0, err
+			}
+			backends = append(backends, backend)
+		}
+	}
+	return backends, 0, nil
+}
+
+func (m routerTestManifests) Close() { m.plugins.Close() }
+
+func allowRouterTestAppAccess(context.Context, identity.Requester, string) (authorizer.Decision, string, error) {
+	return authorizer.DecisionAllow, "", nil
 }
 
 type pluginRouterTokenTransport struct {

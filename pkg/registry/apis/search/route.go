@@ -94,11 +94,22 @@ func (h *Handler) TrashRoute(group, version, resourceName, kindName string) Rout
 // HybridSearchRoute returns the namespaced route to mount at
 // .../namespaces/{namespace}/{resource}/search/hybrid.
 func (h *HybridHandler) HybridSearchRoute(group, version, resourceName, kindName string) Route {
+	return h.hybridSearchRoute(group, version, resourceName, kindName, false)
+}
+
+// ClusterHybridSearchRoute returns the route for a cluster kind. The server
+// must authorize the parent LIST and supply a service client. The handler disables
+// automatic client retries because a failed search may have consumed quota.
+func (h *HybridHandler) ClusterHybridSearchRoute(group, version, resourceName, kindName string) Route {
+	return h.hybridSearchRoute(group, version, resourceName, kindName, true)
+}
+
+func (h *HybridHandler) hybridSearchRoute(group, version, resourceName, kindName string, clusterScoped bool) Route {
 	kind := kindRef{group: group, version: version, resource: resourceName, kind: kindName}
 	return Route{
 		Path:    resourceName + "/" + searchPathSegment + "/" + searchv0.HybridSearchPathSegment,
-		Spec:    hybridSearchRouteSpec(kindName, version),
-		Handler: h.HybridSearchFor(kind),
+		Spec:    hybridSearchRouteSpec(kindName, version, clusterScoped),
+		Handler: h.resourceHybridSearchFor(kind, clusterScoped),
 		Schemas: envelopeSchemas(hybridSearchQueryGoName, hybridSearchResultsGoName),
 	}
 }
@@ -236,10 +247,14 @@ func trashRouteSpec(kindName, version string) *spec3.PathProps {
 	})
 }
 
-func hybridSearchRouteSpec(kindName, version string) *spec3.PathProps {
+func hybridSearchRouteSpec(kindName, version string, clusterScoped bool) *spec3.PathProps {
+	scope := " in a namespace."
+	if clusterScoped {
+		scope = " at cluster scope. The only supported filter is uid."
+	}
 	s := routeSpec(routeSpecArgs{
 		operationID:  hybridSearchOperationID(kindName, version),
-		description:  "Hybrid lexical and semantic search for " + kindName + " resources in a namespace. Returns top-k results with opaque scores meaningful only for ordering within this response. No pagination, totals, sorting or facets.",
+		description:  "Hybrid lexical and semantic search for " + kindName + " resources" + scope + " Returns top-k results with opaque scores meaningful only for ordering within this response. No pagination, totals, sorting or facets.",
 		requestKind:  searchv0.KindHybridSearchQuery,
 		requestGo:    hybridSearchQueryGoName,
 		responseKind: searchv0.KindHybridSearchResults,
@@ -249,6 +264,7 @@ func hybridSearchRouteSpec(kindName, version string) *spec3.PathProps {
 			Query:    "production",
 			Limit:    10,
 		},
+		clusterScoped: clusterScoped,
 	})
 	s.Post.RequestBody.Description = "A " + searchv0.KindHybridSearchQuery + " describing what to match and return."
 	return s
@@ -287,29 +303,32 @@ type routeSpecArgs struct {
 	responseKind string
 	responseGo   string
 	example      any
+
+	clusterScoped bool
 }
 
-// routeSpec builds what the endpoints have in common: a namespaced POST taking a
-// query envelope and returning a results envelope.
+// routeSpec builds a POST taking a query envelope and returning a results envelope.
 func routeSpec(a routeSpecArgs) *spec3.PathProps {
+	var parameters []*spec3.Parameter
+	if !a.clusterScoped {
+		parameters = []*spec3.Parameter{{
+			ParameterProps: spec3.ParameterProps{
+				Name:        "namespace",
+				In:          "path",
+				Required:    true,
+				Example:     "default",
+				Description: "workspace",
+				Schema:      spec.StringProperty(),
+			},
+		}}
+	}
 	return &spec3.PathProps{
 		Post: &spec3.Operation{
 			OperationProps: spec3.OperationProps{
 				Tags:        []string{"Search"},
 				OperationId: a.operationID,
 				Description: a.description,
-				Parameters: []*spec3.Parameter{
-					{
-						ParameterProps: spec3.ParameterProps{
-							Name:        "namespace",
-							In:          "path",
-							Required:    true,
-							Example:     "default",
-							Description: "workspace",
-							Schema:      spec.StringProperty(),
-						},
-					},
-				},
+				Parameters:  parameters,
 				RequestBody: &spec3.RequestBody{
 					RequestBodyProps: spec3.RequestBodyProps{
 						Required:    true,

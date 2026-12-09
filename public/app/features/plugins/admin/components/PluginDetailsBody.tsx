@@ -5,7 +5,11 @@ import { type GrafanaTheme2, PluginContextProvider, type UrlQueryMap, PluginType
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
-import { type PageInfoItem, useFlagDatasourceConnectionsTab } from '@grafana/runtime/internal';
+import {
+  type PageInfoItem,
+  useFlagDatasourceConnectionsTab,
+  useFlagGrafanaPluginCatalogDocs,
+} from '@grafana/runtime/internal';
 import { type CellProps, type Column, InteractiveTable, Stack, useStyles2, Carousel } from '@grafana/ui';
 import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 
@@ -14,11 +18,13 @@ import { Changelog } from '../components/Changelog';
 import { PluginDetailsPanel } from '../components/PluginDetailsPanel';
 import { VersionList } from '../components/VersionList';
 import { resolveReadmeLinks } from '../helpers';
+import { useDocsVersion } from '../hooks/useDocsVersion';
 import { usePluginConfig } from '../hooks/usePluginConfig';
 import { type CatalogPlugin, type Permission, PluginTabIds, type Screenshots } from '../types';
 
 import Connections from './ConnectionsTab';
 import { PluginDashboards } from './PluginDashboards';
+import { PluginDocsTab } from './PluginDocs/PluginDocsTab';
 import { PluginUsage } from './PluginUsage';
 
 type Props = {
@@ -46,6 +52,8 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
       }),
     [readmeSource, plugin.id, plugin.details?.changelog, plugin.details?.links]
   );
+  const isCatalogDocsEnabled = useFlagGrafanaPluginCatalogDocs();
+  const docsVersion = useDocsVersion(plugin);
   const columns: Array<Column<Permission>> = useMemo(
     () => [
       {
@@ -100,6 +108,10 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
 
   if (pageId === PluginTabIds.CHANGELOG && plugin?.details?.changelog) {
     return <Changelog sanitizedHTML={plugin?.details?.changelog} />;
+  }
+
+  if (pageId === PluginTabIds.DOCUMENTATION && isCatalogDocsEnabled && docsVersion) {
+    return <PluginDocsTab pluginId={plugin.id} kind={docsVersion.kind} version={docsVersion.version} />;
   }
 
   if (pageId === PluginTabIds.SCREENSHOTS && plugin?.details?.screenshots?.length) {
