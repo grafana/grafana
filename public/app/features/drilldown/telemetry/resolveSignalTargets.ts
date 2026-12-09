@@ -27,6 +27,8 @@ export type SignalTarget =
       alternatives?: TargetFilter[][];
       /** What each of `filters` and then the alternatives changes from the full label set, in the same order. */
       steps?: StepMeta[];
+      /** The filters a selector built from the service's own names keeps, so it stays in the service's environment. */
+      keep?: TargetFilter[];
     }
   // The configs loaded and none applies to this entity, so the signal is not set up for it.
   | { status: 'not-configured' }
@@ -62,7 +64,7 @@ export function withScope(
 }
 
 /** The planned steps, then the extra selectors the service's own names give, as the fields of a resolved target. */
-export function targetSteps(
+function targetSteps(
   planned: readonly PlannedStep[],
   extras: readonly PlannedStep[]
 ): { filters: TargetFilter[]; alternatives?: TargetFilter[][]; steps: StepMeta[] } {
@@ -78,6 +80,26 @@ export function targetSteps(
 /** A selector built from the service's own names, as a step: what it leaves out of the full label set is its meta. */
 export function extraStep(kind: 'identity' | 'workload', full: readonly TargetFilter[], filters: TargetFilter[]) {
   return { meta: { kind, dropped: filtersWithout(full, filters) }, filters } satisfies PlannedStep;
+}
+
+/**
+ * The filters a selector built from the service's own names keeps: the env, and the cluster and namespace the user
+ * chose. Those selectors find a service by another name, so without these a same-named service in another
+ * environment could answer first, and a panel stops at the first answer.
+ */
+function keptFilters(roled: readonly RoledFilter[], scope: ScopeChoice): TargetFilter[] {
+  return roled.flatMap(({ filter, role }) =>
+    role === 'env' ||
+    role === 'cluster' ||
+    (role === 'namespace' && scope.namespace !== undefined && filter.value === scope.namespace)
+      ? [filter]
+      : []
+  );
+}
+
+/** The selector with the filters to keep added, except one on a key the selector already holds. */
+export function withKept(filters: TargetFilter[], keep: readonly TargetFilter[]): TargetFilter[] {
+  return [...filters, ...keep.filter((item) => !filters.some((held) => held.key === item.key))];
 }
 
 const CONFIGURED_SIGNALS: readonly ConfiguredSignal[] = ['log', 'trace', 'profile'];
@@ -107,12 +129,16 @@ export function resolveSignalTargets(
     const roled = entity.type === 'Service' ? withScope(mapped, signal, scope) : mapped;
     const planned = entity.type === 'Service' ? planSteps(signal, roled) : planSteps('profile', roled);
     const full = planned[0].filters;
-    const extras = serviceIdentityFilters(signal, entity).map((filters) => extraStep('identity', full, filters));
+    const keep = keptFilters(roled, scope);
+    const extras = serviceIdentityFilters(signal, entity).map((filters) =>
+      extraStep('identity', full, withKept(filters, keep))
+    );
     return {
       status: 'resolved',
       configName: config.name,
       datasourceUid: config.dataSourceUid,
       ...targetSteps(planned, extras),
+      ...(keep.length > 0 && { keep }),
     };
   };
 

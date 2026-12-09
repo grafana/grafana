@@ -16,7 +16,13 @@ import { NO_SCOPE, type ScopeChoice } from '../scope/scope';
 
 import { fetchProfileServiceNames } from './pyroscopeLabelValues';
 import { withProfileServiceName } from './resolveProfileServiceName';
-import { extraStep, resolveSignalTargets, type SignalTarget, type SignalTargets } from './resolveSignalTargets';
+import {
+  extraStep,
+  resolveSignalTargets,
+  type SignalTarget,
+  type SignalTargets,
+  withKept,
+} from './resolveSignalTargets';
 import { workloadLogFilters } from './serviceIdentity';
 import { distinctSteps, type PlannedStep } from './stepPlan';
 import { fetchTelemetryConfigs } from './telemetryClient';
@@ -70,7 +76,9 @@ function withWorkloadLogs(target: SignalTarget, workload: KgWorkload | undefined
   }));
   const [first, ...rest] = distinctSteps([
     ...own,
-    ...workloadLogFilters(workload).map((filters) => extraStep('workload', target.filters, filters)),
+    ...workloadLogFilters(workload).map((filters) =>
+      extraStep('workload', target.filters, withKept(filters, target.keep ?? []))
+    ),
   ]);
   const alternatives = rest.map((step) => step.filters);
   return alternatives.length > 0

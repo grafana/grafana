@@ -330,6 +330,43 @@ describe('useSignalTargets', () => {
       });
     });
 
+    it('keeps the env on the workload stream, and does not add a second cluster', async () => {
+      workloadMock.mockResolvedValue(workload);
+      configsMock.mockResolvedValue({
+        ...loaded,
+        log: { status: 'ok', configs: [mapping('loki', 'loki-1', { job: 'job', asserts_env: 'env' })] },
+      });
+
+      const { result } = renderHook(() => useSignalTargets('kg-1', [router]));
+
+      await waitFor(() =>
+        expect(result.current.status === 'ready' && result.current.targets.get(3)?.log).toMatchObject({
+          alternatives: expect.arrayContaining([
+            [
+              label('cluster', 'ops-eu-south-0'),
+              label('namespace', 'grafana-router'),
+              label('container', 'router'),
+              label('env', 'ops-eu-south-0'),
+            ],
+          ]),
+        })
+      );
+
+      configsMock.mockResolvedValue({
+        ...loaded,
+        log: { status: 'ok', configs: [mapping('loki', 'loki-1', { job: 'job', asserts_env: 'cluster' })] },
+      });
+      const again = renderHook(() => useSignalTargets('kg-1', [router]));
+
+      await waitFor(() =>
+        expect(again.result.current.status === 'ready' && again.result.current.targets.get(3)?.log).toMatchObject({
+          alternatives: expect.arrayContaining([
+            [label('cluster', 'ops-eu-south-0'), label('namespace', 'grafana-router'), label('container', 'router')],
+          ]),
+        })
+      );
+    });
+
     it('keeps the selectors the target already had before the workload stream', async () => {
       configsMock.mockResolvedValue({
         ...loaded,

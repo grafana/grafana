@@ -149,6 +149,71 @@ describe('resolveSignalTargets', () => {
       expect(kinds(targets.log as { steps: Array<{ kind: string }> })).toEqual(['full', 'identity']);
     });
 
+    describe('what the service identity step keeps', () => {
+      const withNames: KgEntity = { ...entity, properties: { otel_service: 'banking-svc', job: 'banking' } };
+
+      it('keeps the env, so a service of the same name in another environment cannot answer', () => {
+        const targets = resolveSignalTargets(
+          all({
+            log: {
+              status: 'ok',
+              configs: [config('loki', 'loki-1', { labelMapping: { job: 'job', asserts_env: 'cluster' } })],
+            },
+            trace: {
+              status: 'ok',
+              configs: [
+                config('tempo', 'tempo-1', {
+                  labelMapping: { name: 'span.service_name', asserts_env: 'span.cluster' },
+                }),
+              ],
+            },
+          }),
+          withNames
+        );
+
+        expect(targets.log).toMatchObject({
+          alternatives: expect.arrayContaining([[label('service_name', 'banking-svc'), label('cluster', 'prod')]]),
+          keep: [label('cluster', 'prod')],
+        });
+        expect(targets.trace).toMatchObject({
+          alternatives: expect.arrayContaining([
+            [label('resource.service.name', 'banking-svc'), label('span.cluster', 'prod')],
+          ]),
+        });
+      });
+
+      it('keeps the cluster and namespace the user chose', () => {
+        const targets = resolveSignalTargets(
+          all({ log: { status: 'ok', configs: [config('loki', 'loki-1', { labelMapping: { job: 'job' } })] } }),
+          withNames,
+          { cluster: 'eu', namespace: 'bank' }
+        );
+
+        expect(targets.log).toMatchObject({
+          alternatives: expect.arrayContaining([
+            [label('service_name', 'banking-svc'), label('cluster', 'eu'), label('namespace', 'bank')],
+          ]),
+        });
+      });
+
+      it('leaves out a namespace the config maps and the user did not choose, and the env a service lacks', () => {
+        const targets = resolveSignalTargets(
+          all({
+            log: {
+              status: 'ok',
+              configs: [config('loki', 'loki-1', { labelMapping: { job: 'job', namespace: 'namespace' } })],
+            },
+          }),
+          { ...withNames, env: undefined }
+        );
+
+        expect(targets.log).toMatchObject({
+          alternatives: expect.arrayContaining([[label('service_name', 'banking-svc')]]),
+        });
+        expect(targets.log).not.toHaveProperty('keep');
+      });
+    });
+
     it('does not swap a field another filter holds, because the two would ask for different values', () => {
       const { trace } = resolveSignalTargets(mappedAll, instrumented);
 
@@ -196,7 +261,7 @@ describe('resolveSignalTargets', () => {
           [cluster, job, container],
           [cluster, label('namespace', 'shop'), container],
           [cluster, label('namespace', 'shop'), job],
-          [label('service_name', 'banking')],
+          [label('service_name', 'banking'), cluster],
         ],
       });
       expect(kinds(targets.log as { steps: Array<{ kind: string }> })).toEqual([
