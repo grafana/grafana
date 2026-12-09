@@ -1485,6 +1485,35 @@ func TestUpdateAlertRule(t *testing.T) {
 				require.Equal(t, []utils.ManagerProperties{{}}, written)
 			})
 		}
+
+		// These managers map to provenance none, the same as a release, so the release must not look unchanged.
+		for _, storedKind := range []utils.ManagerKind{utils.ManagerKindPlugin, utils.ManagerKindGrafana, utils.ManagerKindFileProvisioning, "some-custom-manager"} {
+			t.Run(fmt.Sprintf("when there are no changes and a rule managed by %s is released it should be refused", storedKind), func(t *testing.T) {
+				service, ruleStore, provenanceStore, ac := initServiceWithData(t)
+				ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
+					return false, nil
+				}
+				provenanceStore.GetManagerPropertiesFunc = func(ctx context.Context, o models.Provisionable, org int64) (utils.ManagerProperties, error) {
+					return utils.ManagerProperties{Kind: storedKind, Identity: "some-identity"}, nil
+				}
+
+				rule := models.CopyRule(rules[0])
+				_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+				require.NoError(t, err)
+
+				_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+				require.Error(t, err)
+				require.True(t, errProvenanceMismatch.Base.Is(err))
+
+				require.Empty(t, ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
+					a, ok := cmd.([]models.UpdateRule)
+					return a, ok
+				}))
+				for _, call := range provenanceStore.Calls {
+					require.NotEqual(t, "SetManagerProperties", call.MethodName)
+				}
+			})
+		}
 	})
 
 	// NoGroup-specific tests for UpdateAlertRule
