@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,6 +16,7 @@ import (
 
 	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/util/testutil/pgtest"
 )
 
@@ -320,7 +322,8 @@ func TestIntegrationPostgresCleanup(t *testing.T) {
 		store := newTestPostgresStore(t)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
-		now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+		store.config.RetentionTTL = 90 * 24 * time.Hour
+		now := time.Now().UTC()
 		old := now.AddDate(0, 0, -120)   // past a 90-day cutoff: dropped
 		recent := now.AddDate(0, 0, -30) // within the cutoff: kept
 		seed(t, store, ctx, "old", old)
@@ -333,7 +336,7 @@ func TestIntegrationPostgresCleanup(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		deleted, err := store.Cleanup(ctx, now.AddDate(0, 0, -90))
+		deleted, err := store.Cleanup(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), deleted, "only the old partition's row should be counted")
 		_, err = store.Get(ctx, ns, "spanning")
@@ -348,13 +351,14 @@ func TestIntegrationPostgresCleanup(t *testing.T) {
 		store := newTestPostgresStore(t)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
+		store.config.RetentionTTL = time.Hour
 		now := time.Now().UTC()
 		current := now                // this week: past a 1h cutoff, but inside the 24h floor
 		old := now.AddDate(0, 0, -21) // several weeks back: past both the cutoff and the floor
 		seed(t, store, ctx, "current", current)
 		seed(t, store, ctx, "old", old)
 
-		deleted, err := store.Cleanup(ctx, now.Add(-time.Hour))
+		deleted, err := store.Cleanup(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), deleted, "only the old partition's row should be counted")
 
@@ -362,6 +366,60 @@ func TestIntegrationPostgresCleanup(t *testing.T) {
 		assert.Contains(t, remaining, getPartitionName(current.UnixMilli()), "current partition should be kept by the 24h floor")
 		assert.NotContains(t, remaining, getPartitionName(old.UnixMilli()), "old partition should be dropped")
 	})
+
+	t.Run("trims each namespace to its count limit", func(t *testing.T) {
+		store := newTestPostgresStore(t)
+		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
+		const other = "other"
+		otherCtx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), other)
+
+		store.config.Retention = retentionByNamespace{ns: {
+			API:       setting.AnnotationCleanupSettings{MaxCount: 1},
+			Dashboard: setting.AnnotationCleanupSettings{MaxCount: 1},
+		}}
+		store.config.CountLimitsEnabled = true
+		store.config.CountLimitsDryRun = true
+		now := time.Now().UTC()
+		names := []string{"oldest", "older", "old", "newer", "newest"}
+		for i, name := range names {
+			ts := now.Add(time.Duration(i-len(names)) * time.Hour)
+			seed(t, store, ctx, name, ts)
+			_, err := store.Create(otherCtx, &annotationv1beta1.Annotation{
+				ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: other},
+				Spec:       annotationv1beta1.AnnotationSpec{Text: name, Time: ts.UnixMilli()},
+			})
+			require.NoError(t, err)
+		}
+		require.NoError(t, store.Delete(ctx, ns, "newest"), "a tombstone does not count toward the limit")
+
+		deleted, err := store.Cleanup(ctx)
+		require.NoError(t, err)
+		assert.Zero(t, deleted, "a dry run should delete nothing")
+		assert.Len(t, storedNames(ctx, t, store, ns), len(names))
+
+		store.config.CountLimitsDryRun = false
+		store.config.CountLimitBatchSize = 1
+		deleted, err = store.Cleanup(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), deleted, "the rows past the 2 newest live rows should be deleted across batches")
+		assert.Equal(t, []string{"newer", "newest", "old"}, storedNames(ctx, t, store, ns))
+		assert.Len(t, storedNames(ctx, t, store, other), len(names), "a namespace without a limit should be untouched")
+	})
+}
+
+type retentionByNamespace map[string]RetentionSettings
+
+func (r retentionByNamespace) GetRetentionSettings(_ context.Context, namespace string) (RetentionSettings, error) {
+	return r[namespace], nil
+}
+
+func storedNames(ctx context.Context, t *testing.T, store *PostgreSQLStore, namespace string) []string {
+	t.Helper()
+	rows, err := store.pool.Query(ctx, "SELECT name FROM annotations WHERE namespace = $1 ORDER BY name", namespace)
+	require.NoError(t, err)
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	return names
 }
 
 func TestIntegrationPostgresListPartitionPruning(t *testing.T) {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"testing"
-	"time"
 
 	authtypes "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/assert"
@@ -120,8 +119,7 @@ func (s *mockGRPCServer) Cleanup(ctx context.Context, req *storev1.CleanupReques
 		return nil, status.Error(codes.Unimplemented, "cleanup not supported")
 	}
 
-	before := time.UnixMilli(req.BeforeMs).UTC()
-	count, err := s.lifecycle.Cleanup(ctx, before)
+	count, err := s.lifecycle.Cleanup(ctx)
 	if err != nil {
 		return nil, mapToGRPCStatus(err)
 	}
@@ -184,7 +182,7 @@ func setupGRPCTestWithServer(t *testing.T, srv storev1.AnnotationStoreServer) (S
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 	)
 	require.NoError(t, err)
-	grpcStore := NewStoreGRPC(conn)
+	grpcStore := NewStoreGRPC(conn, 0)
 
 	cleanup := func() {
 		err := conn.Close()

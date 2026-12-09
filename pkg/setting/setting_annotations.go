@@ -9,10 +9,12 @@ import (
 )
 
 type AnnotationAppPlatformSettings struct {
-	Enabled      bool
-	StoreBackend string        // "legacy-sql" (default), "postgres", or "grpc" (deprecated)
-	RetentionTTL time.Duration // Retention TTL for annotations
-	MaxAge       time.Duration // Maximum age allowed when validating annotation times.
+	Enabled            bool
+	StoreBackend       string        // "legacy-sql" (default), "postgres", or "grpc" (deprecated)
+	RetentionTTL       time.Duration // Retention TTL for annotations
+	CountLimitsEnabled bool          // Enable count limits for annotations
+	CountLimitsDryRun  bool          // Enable dry run mode for count limits (default: true)
+	MaxAge             time.Duration // Maximum age allowed when validating annotation times.
 
 	GRPCAddress       string // gRPC server address (e.g., "localhost:9090")
 	GRPCUseTLS        bool   // Enable TLS for gRPC connection (default: false)
@@ -74,6 +76,8 @@ func loadAnnotationAppPlatformSettings(cfg *Cfg) (AnnotationAppPlatformSettings,
 		Enabled:            appPlatformSection.Key("enabled").MustBool(false),
 		StoreBackend:       appPlatformSection.Key("store_backend").MustString("legacy-sql"),
 		RetentionTTL:       appPlatformSection.Key("retention_ttl").MustDuration(0),
+		CountLimitsEnabled: appPlatformSection.Key("count_limits_enabled").MustBool(false),
+		CountLimitsDryRun:  appPlatformSection.Key("count_limits_dry_run").MustBool(true),
 		MaxAge:             appPlatformSection.Key("max_age").MustDuration(0),
 		EnableLegacyID:     appPlatformSection.Key("enable_legacy_id").MustBool(false),
 		MaxScopeCount:      appPlatformSection.Key("max_scope_count").MustInt(5),

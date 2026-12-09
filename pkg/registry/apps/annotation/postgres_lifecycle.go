@@ -8,14 +8,124 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Cleanup implements the LifecycleManager interface
-// It removes old partitions that are beyond the retention TTL
-func (s *PostgreSQLStore) Cleanup(ctx context.Context, before time.Time) (int64, error) {
-	// Calculate cutoff timestamp and corresponding partition name
-	cutoffMs := before.UnixMilli()
-	cutoffPartition := getPartitionName(cutoffMs)
+// Cleanup drops partitions past the retention TTL, then trims namespaces over their per-tenant limits.
+func (s *PostgreSQLStore) Cleanup(ctx context.Context) (int64, error) {
+	dropped, err := s.dropExpiredPartitions(ctx)
+	if err != nil {
+		return dropped, err
+	}
+	trimmed, err := s.enforceCountLimits(ctx)
+	return dropped + trimmed, err
+}
+
+// enforceCountLimits trims namespaces that exceed their per-tenant annotation count limits.
+// It returns the number of rows deleted and any error encountered.
+func (s *PostgreSQLStore) enforceCountLimits(ctx context.Context) (int64, error) {
+	if !s.config.CountLimitsEnabled {
+		return 0, nil
+	}
+	if s.config.Retention == nil {
+		s.logger.Warn("Annotation count limits are enabled but no retention settings provider is configured, so they will not run")
+		return 0, nil
+	}
+
+	counts, err := s.namespaceCounts(ctx)
+	if err != nil {
+		return 0, err
+	}
+
+	dryRun := s.config.CountLimitsDryRun
+	var overLimitNamespaces, lookupErrors int
+	var overLimitRows, deleted int64
+	for namespace, count := range counts {
+		settings, err := s.config.Retention.GetRetentionSettings(ctx, namespace)
+		if err != nil {
+			lookupErrors++
+			s.logger.Warn("Skipping annotation count limit", "namespace", namespace, "err", err)
+			continue
+		}
+		limit := settings.MaxCount()
+		if limit <= 0 || count <= limit {
+			continue
+		}
+
+		rows, err := s.trimNamespace(ctx, namespace, limit, dryRun)
+		if !dryRun {
+			deleted += rows
+		}
+		if err != nil {
+			return deleted, fmt.Errorf("trim namespace %s to %d annotations: %w", namespace, limit, err)
+		}
+		overLimitNamespaces++
+		overLimitRows += rows
+		s.logger.Info("Annotation namespace over its count limit", "namespace", namespace, "rows", count, "limit", limit, "over_limit_rows", rows, "dry_run", dryRun)
+	}
+
+	s.logger.Info("Checked annotation count limits", "namespaces", len(counts), "over_limit_namespaces", overLimitNamespaces,
+		"over_limit_rows", overLimitRows, "deleted", deleted, "lookup_errors", lookupErrors, "dry_run", dryRun)
+	return deleted, nil
+}
+
+// trimNamespace deletes rows in the specified namespace that exceed the given limit.
+// If dryRun is true, it only counts the rows that would be deleted without actually deleting them.
+func (s *PostgreSQLStore) trimNamespace(ctx context.Context, namespace string, limit int64, dryRun bool) (int64, error) {
+	if dryRun {
+		var rows int64
+		err := s.pool.QueryRow(ctx, `
+			SELECT count(*) FROM annotations
+			WHERE namespace = $1 AND time_end < (
+				SELECT time_end FROM annotations WHERE namespace = $1 AND deleted_at IS NULL
+				ORDER BY time_end DESC OFFSET $2::bigint - 1 LIMIT 1)`,
+			namespace, limit).Scan(&rows)
+		return rows, err
+	}
+
+	var deleted int64
+	for {
+		tag, err := s.pool.Exec(ctx, `
+			DELETE FROM annotations
+			WHERE namespace = $1 AND (name, time_end) IN (
+				SELECT name, time_end FROM annotations
+				WHERE namespace = $1 AND time_end < (
+					SELECT time_end FROM annotations WHERE namespace = $1 AND deleted_at IS NULL
+					ORDER BY time_end DESC OFFSET $2::bigint - 1 LIMIT 1)
+				LIMIT $3)`,
+			namespace, limit, s.config.CountLimitBatchSize)
+		if err != nil {
+			return deleted, err
+		}
+		deleted += tag.RowsAffected()
+		if tag.RowsAffected() < s.config.CountLimitBatchSize {
+			return deleted, nil
+		}
+	}
+}
+
+func (s *PostgreSQLStore) namespaceCounts(ctx context.Context) (map[string]int64, error) {
+	rows, err := s.pool.Query(ctx, "SELECT namespace, count(*) FROM annotations GROUP BY namespace")
+	if err != nil {
+		return nil, fmt.Errorf("count annotations per namespace: %w", err)
+	}
+	counts := map[string]int64{}
+	var namespace string
+	var count int64
+	if _, err := pgx.ForEachRow(rows, []any{&namespace, &count}, func() error {
+		counts[namespace] = count
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("count annotations per namespace: %w", err)
+	}
+	return counts, nil
+}
+
+func (s *PostgreSQLStore) dropExpiredPartitions(ctx context.Context) (int64, error) {
+	if s.config.RetentionTTL <= 0 {
+		return 0, nil
+	}
+	now := time.Now().UTC()
+	cutoffPartition := getPartitionName(now.Add(-s.config.RetentionTTL).UnixMilli())
 	// Don't drop partitions less than 24 hours old even if they're past TTL
-	minKeepPartition := getPartitionName(time.Now().UTC().Add(-24 * time.Hour).UnixMilli())
+	minKeepPartition := getPartitionName(now.Add(-24 * time.Hour).UnixMilli())
 
 	// Get all existing partitions
 	partitions, err := listPartitions(ctx, s.pool)
