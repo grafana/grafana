@@ -59,7 +59,7 @@ export class QueryConditionalRenderingBehaviour extends SceneObjectBase<QueryCon
       return undefined;
     }
 
-    // Data conditions are not supported on queries, so they are never deserialized nor offered for a query group.
+    // Data conditions are not supported on queries: they never get a result here, and are dropped on save.
     return { kind: group.kind, spec: { ...group.spec, items: group.spec.items.filter(isQueryConditionItem) } };
   }
 
