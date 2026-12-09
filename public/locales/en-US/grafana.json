@@ -497,6 +497,11 @@
         "title": "Stale alert instances"
       }
     },
+    "alert-quality-banner": {
+      "description": "Find rules with missing labels and annotations. Enforce label and annotation requirements by team or globally to keep future rules compliant.",
+      "open-button": "Explore alert quality",
+      "title": "Alert rule quality is now available in preview"
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -4299,11 +4304,6 @@
     },
     "viz-wrapper": {
       "table": "Table"
-    },
-    "watchers-banner": {
-      "description": "Create a calibrated proactive agent that inspects telemetry on a schedule and surfaces potential issues to you.",
-      "open-button": "Create a Watcher",
-      "title": "Assistant Watchers are now generally available"
     },
     "welcome-header": {
       "description-alert-activity": "See what is currently alerting and explore historical data to investigate current or past issues.",
