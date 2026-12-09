@@ -23,21 +23,19 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/query/clientapi"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/datasources"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/adapters"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/plugincontext"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tsdb/grafanads"
+	"github.com/open-feature/go-sdk/openfeature"
 )
 
 type pluginClient struct {
 	pluginClient plugins.Client
 	pCtxProvider *plugincontext.Provider
 	ac           accesscontrol.AccessControl
-
-	// chunkedStreaming lets QueryChunkedData stream the records of the plugin, as the datasource API server does
-	// for its own chunked responses. Otherwise it runs the regular query and converts the response into records.
-	chunkedStreaming bool
 }
 
 type pluginRegistry struct {
@@ -71,12 +69,11 @@ var k8sNotFoundError error = &apierrors.StatusError{
 }
 
 // NewQueryClientForPluginClient creates a client that delegates to the internal plugins.Client stack
-func newQueryClientForPluginClient(p plugins.Client, ctx *plugincontext.Provider, accessControl accesscontrol.AccessControl, chunkedStreaming bool) clientapi.QueryDataClient {
+func newQueryClientForPluginClient(p plugins.Client, ctx *plugincontext.Provider, accessControl accesscontrol.AccessControl) clientapi.QueryDataClient {
 	return &pluginClient{
-		pluginClient:     p,
-		pCtxProvider:     ctx,
-		ac:               accessControl,
-		chunkedStreaming: chunkedStreaming,
+		pluginClient: p,
+		pCtxProvider: ctx,
+		ac:           accessControl,
 	}
 }
 
@@ -175,11 +172,13 @@ func (d *pluginClient) QueryData(ctx context.Context, req data.QueryDataRequest)
 	})
 }
 
-// QueryChunkedData implements [clientapi.ChunkedQueryDataClient]. The plugin client hands the records of the plugin
+// QueryChunkedData implements [clientapi.QueryDataClient]. The plugin client hands the records of the plugin
 // to the sink as it receives them. A plugin that does not implement chunked queries is still answered by the SDK, which
 // runs the regular query and converts its response into records.
 func (d *pluginClient) QueryChunkedData(ctx context.Context, req data.QueryDataRequest, sink chunked.RawChunkReceiver) error {
-	if !d.chunkedStreaming {
+	// Streaming the records of the plugin, as the datasource API server does for its own chunked responses, is behind
+	// a flag. Otherwise run the regular query and convert the response into records.
+	if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDatasourcesChunkedQueryStreaming, false, openfeature.TransactionContext(ctx)) {
 		rsp, err := d.QueryData(ctx, req)
 		if err != nil {
 			return err

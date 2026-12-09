@@ -14,6 +14,8 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	sdkds "github.com/grafana/grafana-plugin-sdk-go/experimental/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -173,6 +175,20 @@ func newExpressionService(t *testing.T, ctx context.Context, ds *datasources.Dat
 	return expr.ProvideService(&setting.Cfg{ExpressionsEnabled: true}, nil, nil, features, nil, tracing.InitializeTracerForTest(), builder)
 }
 
+// setChunkedStreamingFlag turns the chunked query streaming flag on or off for the test, through OpenFeature.
+func setChunkedStreamingFlag(t *testing.T, enabled bool) {
+	t.Helper()
+	variant := "disabled"
+	if enabled {
+		variant = "enabled"
+	}
+	flag := featuremgmt.FlagDatasourcesChunkedQueryStreaming
+	require.NoError(t, openfeature.SetProviderAndWait(memprovider.NewInMemoryProvider(map[string]memprovider.InMemoryFlag{
+		flag: {Key: flag, DefaultVariant: variant, Variants: map[string]any{"enabled": true, "disabled": false}},
+	})))
+	t.Cleanup(func() { _ = openfeature.SetProviderAndWait(openfeature.NoopProvider{}) })
+}
+
 // newChunkedTestClient returns the single-tenant query service client, as the query API gets it, for a plugin client.
 func newChunkedTestClient(t *testing.T, ds *datasources.DataSource, pluginsClient plugins.Client, allowed bool, chunkedStreaming bool) (context.Context, clientapi.QueryDataClient) {
 	t.Helper()
@@ -190,11 +206,8 @@ func newChunkedTestClient(t *testing.T, ds *datasources.DataSource, pluginsClien
 		pluginconfig.NewFakePluginRequestConfigProvider(),
 	)
 
-	flags := []any{}
-	if chunkedStreaming {
-		flags = append(flags, featuremgmt.FlagDatasourcesChunkedQueryStreaming)
-	}
-	provider := NewSingleTenantInstanceProvider(cfg, featuremgmt.WithFeatures(flags...), pluginsClient, pCtxProvider, actest.FakeAccessControl{ExpectedEvaluate: allowed})
+	setChunkedStreamingFlag(t, chunkedStreaming)
+	provider := NewSingleTenantInstanceProvider(cfg, featuremgmt.WithFeatures(), pluginsClient, pCtxProvider, actest.FakeAccessControl{ExpectedEvaluate: allowed})
 	instance, err := provider.GetInstance(ctx, log.NewNopLogger(), nil)
 	require.NoError(t, err)
 	client, err := instance.GetDataSourceClient(ctx, sdkds.DataSourceRef{Type: ds.Type, UID: ds.UID})
