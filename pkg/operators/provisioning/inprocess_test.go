@@ -295,6 +295,16 @@ func TestConnectionControllerSDKBusPilotListsAfterSubscriptionDenial(t *testing.
 }
 
 func TestConnectionControllerSDKBusPilotRecoversAfterReconnectDenial(t *testing.T) {
+	t.Run("scheduled LIST during denial", func(t *testing.T) {
+		testConnectionPilotReconnectDenial(t, true)
+	})
+	t.Run("catch-up LIST and live delivery after access returns", func(t *testing.T) {
+		testConnectionPilotReconnectDenial(t, false)
+	})
+}
+
+func testConnectionPilotReconnectDenial(t *testing.T, expectWhileDenied bool) {
+	t.Helper()
 	allowed := startConnectionPilotBroker(t, nil)
 	denied := startConnectionPilotBroker(t, &natsserver.Permissions{Subscribe: &natsserver.SubjectPermission{Deny: []string{">"}}})
 	conn := connectConnectionPilotBroker(t, allowed)
@@ -309,8 +319,12 @@ func TestConnectionControllerSDKBusPilotRecoversAfterReconnectDenial(t *testing.
 	}))
 	require.NoError(t, err)
 	api := &fakeConnectionsAPI{listed: make(chan string, 1), read: make(chan string, 1)}
-	// Scheduled LISTs must not be able to reconcile the missed Connection during the test.
-	ready, done := runConnectionPilotTest(t, api, bus, time.Hour)
+	// Keep scheduled LISTs outside the catch-up test window.
+	resync := time.Hour
+	if expectWhileDenied {
+		resync = 100 * time.Millisecond
+	}
+	ready, done := runConnectionPilotTest(t, api, bus, resync)
 	receive(t, ready, done)
 	subject := resourcewatch.Subject(apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), "default")
 	require.NoError(t, conn.Publish(subject, []byte("before-reconnect")))
@@ -320,12 +334,18 @@ func TestConnectionControllerSDKBusPilotRecoversAfterReconnectDenial(t *testing.
 	require.NoError(t, conn.ForceReconnect())
 	require.ErrorIs(t, receive(t, failures, done), natsclient.ErrPermissionViolation)
 
-	// Storage gains a Connection while the subscription is denied. Nothing is
-	// published for it, so only a catch-up LIST can send it to the worker.
+	// Storage gains a Connection while the subscription is denied. The worker
+	// can only discover it from a LIST because we never publish a notification.
 	list := `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"ConnectionList","metadata":{"resourceVersion":"3"},"items":[
 		{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"Connection","metadata":{"namespace":"default","name":"missed-during-denial","resourceVersion":"3"}}
 	]}`
 	api.listBody.Store(&list)
+	if expectWhileDenied {
+		require.Equal(t, "missed-during-denial", receive(t, api.read, done), "a scheduled LIST reconciles while access is denied")
+		require.Equal(t, denied.ClientURL(), conn.ConnectedUrl())
+		return
+	}
+
 	require.NoError(t, conn.SetServerPool([]string{allowed.ClientURL()}))
 	require.NoError(t, conn.ForceReconnect())
 	require.Equal(t, "missed-during-denial", receive(t, api.read, done), "restoring access triggers a catch-up LIST")
@@ -500,7 +520,11 @@ type fakeConnectionsAPI struct {
 
 func (f *fakeConnectionsAPI) RoundTrip(req *http.Request) (*http.Response, error) {
 	if f.read != nil && path.Base(req.URL.Path) != "connections" {
-		f.read <- path.Base(req.URL.Path)
+		select {
+		case f.read <- path.Base(req.URL.Path):
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
 		return &http.Response{
 			StatusCode: http.StatusNotFound,
 			Header:     http.Header{"Content-Type": []string{"application/json"}},
