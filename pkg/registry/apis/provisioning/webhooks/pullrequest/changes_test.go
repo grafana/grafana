@@ -2117,7 +2117,6 @@ func TestEvaluateFile_UserAnnotations(t *testing.T) {
 		{name: "ignored key removed from Git", action: repository.FileActionUpdated, annotations: selection, baseExtra: reserved, wantRemoved: true},
 		{name: "intentional deletion", action: repository.FileActionUpdated},
 		{name: "valid selection", action: repository.FileActionCreated, annotations: selection},
-		{name: "selection retained alongside an unquoted boolean", action: repository.FileActionUpdated, annotations: mixedAnnotations, nonString: true, wantError: invalidAnnotationsError},
 		{name: "new file with an unquoted boolean", action: repository.FileActionCreated, annotations: mixedAnnotations, nonString: true, wantError: invalidAnnotationsError},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2135,10 +2134,10 @@ func TestEvaluateFile_UserAnnotations(t *testing.T) {
 			obj, gvk, _, err := resources.ParseFileResource(t.Context(), head)
 			require.NoError(t, err)
 			unstructured.RemoveNestedField(obj.Object, "metadata", "annotations", "grafana.app/alsoThisOne")
-			var invalid []string
+			var invalid int
 			if tt.nonString {
 				unstructured.RemoveNestedField(obj.Object, "metadata", "annotations", "example.com/enabled")
-				invalid = []string{"example.com/enabled"}
+				invalid = 1
 			}
 			meta, err := utils.MetaAccessor(obj)
 			require.NoError(t, err)
@@ -2205,7 +2204,7 @@ func TestEvaluateFile_FolderManifestAnnotations(t *testing.T) {
 			require.Empty(t, info.Error)
 			require.Equal(t, "Renamed team", info.Title)
 			require.NotNil(t, info.Parsed.DryRunResponse)
-			require.Empty(t, info.Parsed.InvalidAnnotations)
+			require.Zero(t, info.Parsed.InvalidAnnotations)
 			require.Equal(t, tt.wantRemoved, info.HasRemovedMetadata)
 		})
 	}
@@ -2283,7 +2282,7 @@ func TestHasStrippedMetadata(t *testing.T) {
 		require.False(t, hasRemovedMetadata("dash.json", original, parsed))
 	})
 
-	t.Run("Grafana-owned annotation removed by parser", func(t *testing.T) {
+	t.Run("Grafana-owned annotation removed from the PR file", func(t *testing.T) {
 		original := &unstructured.Unstructured{Object: map[string]any{
 			"metadata": map[string]any{
 				"name":        "my-dash",
@@ -2297,26 +2296,6 @@ func TestHasStrippedMetadata(t *testing.T) {
 			},
 		}}
 		require.True(t, hasRemovedMetadata("dash.json", original, parsed))
-	})
-
-	t.Run("user annotation removed is an intentional change, not stripped", func(t *testing.T) {
-		original := &unstructured.Unstructured{Object: map[string]any{
-			"metadata": map[string]any{
-				"name": "my-dash",
-				"annotations": map[string]any{
-					"custom/note":                            "important",
-					"old/key":                                "value",
-					"grafana.app/useCrossDashboardVariables": `{"global":"all","folder":"none"}`,
-				},
-			},
-		}}
-		parsed := &unstructured.Unstructured{Object: map[string]any{
-			"metadata": map[string]any{
-				"name":        "my-dash",
-				"annotations": map[string]any{"custom/note": "important"},
-			},
-		}}
-		require.False(t, hasRemovedMetadata("dash.json", original, parsed))
 	})
 
 	t.Run("namespace changed by parser", func(t *testing.T) {

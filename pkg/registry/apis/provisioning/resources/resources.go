@@ -392,17 +392,7 @@ func (r *ResourcesManager) ReplaceResourceFromFileByRef(ctx context.Context, pat
 	if oldInfo.Hash != "" {
 		opts = append(opts, WithExistingHash(oldInfo.Hash))
 	}
-	newName, gvk, size, writeErr := r.WriteResourceFromFile(ctx, path, ref, opts...)
-	if writeErr != nil && !errors.Is(writeErr, ErrInvalidAnnotations) {
-		return newName, gvk, size, writeErr
-	}
-
-	oldName := oldParsed.Obj.GetName()
-	if oldName == "" || oldName == newName {
-		return newName, gvk, size, writeErr
-	}
-
-	return newName, gvk, size, replaceResult(writeErr, r.deleteOldResource(ctx, path, oldName, oldParsed.GVR, newName))
+	return r.ReplaceResourceFromFile(ctx, path, ref, oldParsed.Obj.GetName(), oldParsed.GVR, opts...)
 }
 
 // replaceResult combines the outcome of a successful write, nil or a warning,

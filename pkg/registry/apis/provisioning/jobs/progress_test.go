@@ -481,7 +481,7 @@ func TestUpdateSummary_CountsWritesWithAnnotationWarnings(t *testing.T) {
 
 	recorder.Record(ctx, NewPathOnlyResult("dash.json").
 		WithAction(repository.FileActionCreated).
-		WithError(fmt.Errorf("writing resource from file dash.json: %w", &resources.InvalidAnnotationsError{Keys: []string{"example.com/enabled"}})).
+		WithError(fmt.Errorf("writing resource from file dash.json: %w", &resources.InvalidAnnotationsError{Count: 1})).
 		Build())
 	recorder.Record(ctx, NewPathOnlyResult("bad path.json").
 		WithAction(repository.FileActionCreated).

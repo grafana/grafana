@@ -82,8 +82,8 @@ type fileChangeInfo struct {
 	PreviewURL           string
 	PreviewScreenshotURL string
 
-	// HasRemovedMetadata is true when the file on the default branch contains
-	// metadata fields (namespace, labels, annotations) that the PR file lost.
+	// HasRemovedMetadata is true when the PR file lost metadata that Git Sync
+	// does not keep in files (see hasRemovedMetadata).
 	HasRemovedMetadata bool
 }
 
@@ -311,8 +311,8 @@ func (e *evaluator) evaluateFile(ctx context.Context, repo repository.Reader, ba
 	err = info.Parsed.DryRun(ctx)
 	if err != nil {
 		info.Error = err.Error()
-	} else if keys := info.Parsed.InvalidAnnotations; len(keys) > 0 {
-		info.Error = (&resources.InvalidAnnotationsError{Keys: keys}).Error()
+	} else if count := info.Parsed.InvalidAnnotations; count > 0 {
+		info.Error = (&resources.InvalidAnnotationsError{Count: count}).Error()
 	}
 
 	// Link back to the resource in Grafana when it already exists there.
@@ -479,9 +479,9 @@ func renderPath(grafanaBaseURL, urlPath string) string {
 	return path
 }
 
-// hasRemovedMetadata returns true if the original object contains metadata
-// fields (namespace, labels, annotations) that are absent or different in the
-// updated object.
+// hasRemovedMetadata reports whether updated lost or changed the namespace of original, lost one
+// of its labels (Git Sync writes none to files), or lost an annotation Git Sync does not keep
+// (see resources.HasRemovedAnnotations).
 func hasRemovedMetadata(path string, original, updated *unstructured.Unstructured) bool {
 	if original.GetNamespace() != "" && updated.GetNamespace() != original.GetNamespace() {
 		return true
@@ -492,10 +492,10 @@ func hasRemovedMetadata(path string, original, updated *unstructured.Unstructure
 	return resources.HasRemovedAnnotations(path, original, updated)
 }
 
-// hasMissingKeys returns true if any key in original is absent from parsed.
-func hasMissingKeys(original, parsed map[string]string) bool {
+// hasMissingKeys returns true if any key in original is absent from updated.
+func hasMissingKeys(original, updated map[string]string) bool {
 	for k := range original {
-		if _, exists := parsed[k]; !exists {
+		if _, exists := updated[k]; !exists {
 			return true
 		}
 	}

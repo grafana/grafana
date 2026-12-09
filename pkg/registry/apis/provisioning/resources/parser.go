@@ -128,9 +128,9 @@ type ParsedResource struct {
 
 	// Parsed contents
 	Obj *unstructured.Unstructured
-	// InvalidAnnotations lists the annotations dropped from the source file because
+	// InvalidAnnotations counts the annotations dropped from the source file because
 	// their values are not strings, so previews and syncs can report them.
-	InvalidAnnotations []string
+	InvalidAnnotations int
 	// Metadata accessor for the file object
 	Meta utils.GrafanaMetaAccessor
 
@@ -638,8 +638,7 @@ func (f *ParsedResource) forceCreate(ctx context.Context) (done bool, err error)
 	return false, nil
 }
 
-// ToSaveBytes writes the resource name and, for ordinary resource files, user
-// annotations. Folder manifests retain only the name in metadata.
+// ToSaveBytes writes the resource name and its user annotations.
 func (f *ParsedResource) ToSaveBytes() ([]byte, error) {
 	obj := f.Obj.DeepCopy().Object
 	delete(obj, "status")
@@ -648,11 +647,9 @@ func (f *ParsedResource) ToSaveBytes() ([]byte, error) {
 		delete(obj, "metadata")
 	} else {
 		metadata := map[string]any{"name": name}
-		if !IsFolderMetadataFile(f.Info.Path) {
-			filterAnnotationsForFile(obj)
-			if annotations := (&unstructured.Unstructured{Object: obj}).GetAnnotations(); len(annotations) > 0 {
-				metadata["annotations"] = annotations
-			}
+		filterAnnotationsForFile(obj)
+		if annotations := (&unstructured.Unstructured{Object: obj}).GetAnnotations(); len(annotations) > 0 {
+			metadata["annotations"] = annotations
 		}
 		obj["metadata"] = metadata
 	}

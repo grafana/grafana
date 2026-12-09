@@ -257,7 +257,7 @@ func TestReplaceResourceFromFile(t *testing.T) {
 		fileInfo := &repository.FileInfo{Data: []byte(`{}`), Path: "alerts/rule.json"}
 		repo.On("Read", mock.Anything, "alerts/rule.json", "").Return(fileInfo, nil)
 		parsed, client := newWritableParsedResource("same-uid")
-		parsed.InvalidAnnotations = []string{"example.com/enabled"}
+		parsed.InvalidAnnotations = 1
 		mockParser.On("Parse", mock.Anything, fileInfo).Return(parsed, nil)
 
 		mgr := NewResourcesManager(repo, nil, mockParser, emptyClients(t))
@@ -265,7 +265,7 @@ func TestReplaceResourceFromFile(t *testing.T) {
 
 		var invalid *InvalidAnnotationsError
 		require.ErrorAs(t, err, &invalid)
-		require.Equal(t, []string{"example.com/enabled"}, invalid.Keys)
+		require.Equal(t, 1, invalid.Count)
 		require.Equal(t, "same-uid", name)
 		client.AssertCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
@@ -291,7 +291,7 @@ func TestReplaceResourceFromFile(t *testing.T) {
 			repo.On("Read", mock.Anything, "alerts/rule.json", "").Return(fileInfo, nil)
 			repo.On("Config").Return(replaceRepoConfig())
 			parsed, _ := newWritableParsedResource("new-uid")
-			parsed.InvalidAnnotations = []string{"example.com/enabled"}
+			parsed.InvalidAnnotations = 1
 			mockParser.On("Parse", mock.Anything, fileInfo).Return(parsed, nil)
 			mockClients.On("ForResource", mock.Anything, replaceTestGVR).Return(deleteClient, replaceTestGVK, nil)
 			deleteClient.On("Get", mock.Anything, "old-uid", metav1.GetOptions{}, mock.Anything).Return(managedGrafanaObj("old-uid", "default", tt.existing), nil)
@@ -317,7 +317,7 @@ func TestReplaceResourceFromFile(t *testing.T) {
 		repo.On("Read", mock.Anything, "alerts/rule.json", "").Return(fileInfo, nil)
 		repo.On("Config").Return(replaceRepoConfig())
 		parsed, _ := newWritableParsedResource("new-uid")
-		parsed.InvalidAnnotations = []string{"example.com/enabled"}
+		parsed.InvalidAnnotations = 1
 		mockParser.On("Parse", mock.Anything, fileInfo).Return(parsed, nil)
 		mockClients.On("ForResource", mock.Anything, replaceTestGVR).Return(deleteClient, replaceTestGVK, nil)
 

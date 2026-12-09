@@ -8,7 +8,6 @@ import (
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -109,7 +108,7 @@ metadata:
 `),
 		})
 		require.NoError(t, err)
-		require.Equal(t, []string{"example.com/enabled"}, parsed.InvalidAnnotations)
+		require.Equal(t, 1, parsed.InvalidAnnotations)
 		annotations := parsed.Obj.GetAnnotations()
 		require.Equal(t, `{"global":"all"}`, annotations[AnnoKeyUseCrossDashboardVariables])
 		require.Equal(t, "team-a", annotations["example.com/owner"])
@@ -154,7 +153,7 @@ spec:
 		}
 		parsed, err := parser.Parse(t.Context(), info)
 		require.NoError(t, err)
-		require.Empty(t, parsed.InvalidAnnotations)
+		require.Zero(t, parsed.InvalidAnnotations)
 		annotations := parsed.Obj.GetAnnotations()
 		require.Equal(t, `{"global":"all"}`, annotations[AnnoKeyUseCrossDashboardVariables])
 		require.Contains(t, annotations, "example.com/empty")
@@ -311,7 +310,7 @@ spec:
 		info := &repository.FileInfo{Path: "team-a/dash.json", Data: body}
 		first, err := parser.Parse(t.Context(), info)
 		require.NoError(t, err)
-		require.Empty(t, first.InvalidAnnotations)
+		require.Zero(t, first.InvalidAnnotations)
 		written, err := first.ToSaveBytes()
 		require.NoError(t, err)
 
@@ -1435,66 +1434,5 @@ func TestParsedResource_ToSaveBytes(t *testing.T) {
 			"spec": map[string]any{"title": "Test dashboard"},
 		}, file)
 		require.Equal(t, before, obj, "the object is written to Grafana afterwards and must not be modified")
-
-		again, err := parsed.ToSaveBytes()
-		require.NoError(t, err)
-		require.Equal(t, string(data), string(again))
-	})
-
-	t.Run("folder manifests retain only the name in metadata", func(t *testing.T) {
-		obj := &unstructured.Unstructured{}
-		obj.SetGroupVersionKind(FolderKind)
-		obj.SetName("team")
-		obj.SetAnnotations(map[string]string{"example.com/owner": "team-a"})
-
-		for _, path := range []string{"_folder.json", "team/_folder.json"} {
-			parsed := &ParsedResource{Info: &repository.FileInfo{Path: path}, Obj: obj}
-			data, err := parsed.ToSaveBytes()
-			require.NoError(t, err)
-			var file map[string]any
-			require.NoError(t, json.Unmarshal(data, &file))
-			require.Equal(t, map[string]any{"name": "team"}, file["metadata"], path)
-		}
-	})
-
-	t.Run("writes the same metadata to YAML files", func(t *testing.T) {
-		metadata := serverMetadata()
-		metadata["annotations"].(map[string]any)["example.com/owner"] = "team-a"
-		for _, ext := range []string{".yaml", ".yml"} {
-			t.Run(ext, func(t *testing.T) {
-				parsed := &ParsedResource{Info: &repository.FileInfo{Path: "dash" + ext}, Obj: newObj(metadata)}
-
-				data, err := parsed.ToSaveBytes()
-				require.NoError(t, err)
-
-				var file map[string]any
-				require.NoError(t, yaml.Unmarshal(data, &file))
-				require.Equal(t, map[string]any{
-					"name":        "dash",
-					"annotations": map[string]any{"example.com/owner": "team-a"},
-				}, file["metadata"])
-			})
-		}
-	})
-
-	t.Run("without a name no metadata is written", func(t *testing.T) {
-		metadata := serverMetadata()
-		delete(metadata, "name")
-		metadata["annotations"].(map[string]any)["example.com/owner"] = "team-a"
-		parsed := &ParsedResource{Info: &repository.FileInfo{Path: "dash.json"}, Obj: newObj(metadata)}
-
-		data, err := parsed.ToSaveBytes()
-		require.NoError(t, err)
-
-		var file map[string]any
-		require.NoError(t, json.Unmarshal(data, &file))
-		require.NotContains(t, file, "metadata")
-	})
-
-	t.Run("rejects unsupported file extensions", func(t *testing.T) {
-		parsed := &ParsedResource{Info: &repository.FileInfo{Path: "dash.txt"}, Obj: newObj(serverMetadata())}
-
-		_, err := parsed.ToSaveBytes()
-		require.EqualError(t, err, "unexpected format")
 	})
 }

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"slices"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -16,19 +15,18 @@ import (
 // values are not strings.
 var ErrInvalidAnnotations = errors.New("annotations with non-string values")
 
-// InvalidAnnotationsError lists the annotations dropped from a file because
-// their values are not strings. The resource itself is still written.
+// InvalidAnnotationsError counts the annotations dropped from a file because their values are
+// not strings. The resource itself is still written. It holds no keys: they come from the file,
+// and the message is copied into job and repository status.
 type InvalidAnnotationsError struct {
-	Keys []string
+	Count int
 }
 
-// Error reports only how many annotations were dropped: the keys come from the
-// file, and the message is copied into job and repository status.
 func (e *InvalidAnnotationsError) Error() string {
-	if len(e.Keys) == 1 {
+	if e.Count == 1 {
 		return "Git Sync ignores 1 annotation whose value is not a string. Quote its value in the file to keep it."
 	}
-	return fmt.Sprintf("Git Sync ignores %d annotations whose values are not strings. Quote their values in the file to keep them.", len(e.Keys))
+	return fmt.Sprintf("Git Sync ignores %d annotations whose values are not strings. Quote their values in the file to keep them.", e.Count)
 }
 
 func (e *InvalidAnnotationsError) Unwrap() error {
@@ -37,10 +35,10 @@ func (e *InvalidAnnotationsError) Unwrap() error {
 
 // invalidAnnotationsWarning returns the warning for a resource written from parsed, if any.
 func invalidAnnotationsWarning(parsed *ParsedResource) error {
-	if len(parsed.InvalidAnnotations) == 0 {
+	if parsed.InvalidAnnotations == 0 {
 		return nil
 	}
-	return &InvalidAnnotationsError{Keys: parsed.InvalidAnnotations}
+	return &InvalidAnnotationsError{Count: parsed.InvalidAnnotations}
 }
 
 // AnnoKeyUseCrossDashboardVariables holds the dashboard's selection of global and folder variables.
@@ -77,9 +75,7 @@ func omitAnnotationFromFile(key string) bool {
 // that Git Sync does not keep in the file. Other user annotations can be deleted
 // intentionally, except in folder manifests, which Git Sync writes without any.
 func HasRemovedAnnotations(path string, original, updated *unstructured.Unstructured) bool {
-	// Raw maps, because a non-string value makes GetAnnotations lose every key.
-	originalKeys, _, _ := unstructured.NestedMap(original.Object, "metadata", "annotations")
-	updatedKeys, _, _ := unstructured.NestedMap(updated.Object, "metadata", "annotations")
+	originalKeys, updatedKeys := rawAnnotations(original.Object), rawAnnotations(updated.Object)
 	folderManifest := IsFolderMetadataFile(path)
 	for k := range originalKeys {
 		if _, exists := updatedKeys[k]; !exists && (folderManifest || omitAnnotationFromFile(k)) {
@@ -90,29 +86,23 @@ func HasRemovedAnnotations(path string, original, updated *unstructured.Unstruct
 }
 
 // filterAnnotationsForGrafana prepares the annotations of a repository file or request body for
-// the Grafana write (Git to storage). It removes the keys omitAnnotationFromFile ignores, except
-// the version-history message and the request for default permissions, and the values that are
-// not strings. It returns the keys dropped for their values, which are reported.
-func filterAnnotationsForGrafana(obj map[string]any) []string {
+// the Grafana write (Git to storage). It returns how many it dropped for non-string values.
+func filterAnnotationsForGrafana(obj map[string]any) int {
 	annotations := rawAnnotations(obj)
-	var dropped []string
+	dropped := 0
 	for key, v := range annotations {
 		_, isString := v.(string)
-		if omitAnnotationFromFile(key) {
-			// The message and the permissions request are inputs for this write, kept as before
-			// Git Sync filtered annotations. filterAnnotationsForFile still leaves them out of files.
-			if !isString || (key != utils.AnnoKeyMessage && key != utils.AnnoKeyGrantPermissions) {
-				delete(annotations, key)
-			}
-			continue
+		switch {
+		case isString && (key == utils.AnnoKeyMessage || key == utils.AnnoKeyGrantPermissions):
+			// Inputs for this write, kept as before Git Sync filtered annotations;
+			// filterAnnotationsForFile leaves them out of files.
+		case omitAnnotationFromFile(key):
+			delete(annotations, key)
+		case !isString && v != nil: // nulls are read as empty strings
+			delete(annotations, key)
+			dropped++
 		}
-		if isString || v == nil { // nulls are read as empty strings
-			continue
-		}
-		delete(annotations, key)
-		dropped = append(dropped, key)
 	}
-	slices.Sort(dropped)
 	return dropped
 }
 

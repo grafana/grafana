@@ -1061,7 +1061,7 @@ func TestRenameResourceFile(t *testing.T) {
 			GVR:                fakeGVR,
 			Client:             mockClient,
 			Repo:               testRepoInfo(),
-			InvalidAnnotations: invalidAnnotations,
+			InvalidAnnotations: len(invalidAnnotations),
 		}, nil)
 
 		grafanaObj := managedGrafanaObj("same-name", "default", nil)
