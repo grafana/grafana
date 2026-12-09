@@ -44,16 +44,18 @@ export const ValueMappingsEditor = memo((props: Props) => {
 
   const onChangeColor = useCallback(
     (color: string, index: number) => {
-      rows[index].result.color = color;
-      onChange(editModelToSaveModel(rows));
+      onChange(
+        editModelToSaveModel(rows.map((row, i) => (i === index ? { ...row, result: { ...row.result, color } } : row)))
+      );
     },
     [rows, onChange]
   );
 
   const onChangeIcon = useCallback(
     (icon: string | undefined, index: number) => {
-      rows[index].result.icon = icon;
-      onChange(editModelToSaveModel(rows));
+      onChange(
+        editModelToSaveModel(rows.map((row, i) => (i === index ? { ...row, result: { ...row.result, icon } } : row)))
+      );
     },
     [rows, onChange]
   );

@@ -93,7 +93,7 @@ export function validateScaleOptions(options?: ScaleDimensionOptions): ScaleDime
 export function validateScaleConfig(copy: ScaleDimensionConfig, options: ScaleDimensionOptions): ScaleDimensionConfig {
   let { min, max } = validateScaleOptions(options);
   if (!copy) {
-    copy = {} as ScaleDimensionConfig;
+    copy = { min, max, fixed: (min + max) / 2 };
   }
 
   if (copy.max == null) {

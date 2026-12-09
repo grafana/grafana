@@ -1,6 +1,6 @@
 import { css } from '@emotion/css';
 import { type DropResult } from '@hello-pangea/dnd';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { type GrafanaTheme2, MappingType, type SelectableValue, type ValueMapping } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
@@ -20,7 +20,9 @@ export interface Props {
 export function ValueMappingsEditorModal({ value, onChange, onClose, showIconPicker }: Props) {
   const { DragDropContext, Droppable, isReady } = useDragAndDrop();
   const styles = useStyles2(getStyles);
-  const [rows, updateRows] = useState<ValueMappingEditRowModel[]>(() => buildEditRowModels(value));
+  const [rows, updateRows] = useState<ValueMappingEditRowModel[]>(() =>
+    value?.length ? buildEditRowModels(value) : [createRow({ type: MappingType.ValueToText, result: {}, isNew: true })]
+  );
   const [prevValue, setPrevValue] = useState(value);
   if (value !== prevValue) {
     setPrevValue(value);
@@ -106,14 +108,6 @@ export function ValueMappingsEditorModal({ value, onChange, onClose, showIconPic
     onChange(editModelToSaveModel(rows));
     onClose();
   };
-
-  // Start with an empty row
-  useEffect(() => {
-    if (!value?.length) {
-      onAddValueMapping({ value: MappingType.ValueToText });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   return (
     <>
