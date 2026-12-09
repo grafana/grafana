@@ -119,6 +119,9 @@ const getStyles = (theme: GrafanaTheme2) => ({
     position: 'sticky',
     alignSelf: 'flex-start',
     flexShrink: 0,
+    // A sticky rail is its own stacking context, so the Sidebar's z-index inside it counts for nothing out here:
+    // without this, the comment boxes (just under the navbar's level) float over an open pane.
+    zIndex: theme.zIndex.navbarFixed,
     '@media print': {
       display: 'none',
     },
