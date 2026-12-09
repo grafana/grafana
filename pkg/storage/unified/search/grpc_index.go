@@ -23,7 +23,9 @@ import (
 
 type grpcSearchIndex struct {
 	key         resource.NamespacedResource
-	writer      grpcbackend.IndexWriter
+	client      enginepb.SearchEngineClient
+	scope       *enginepb.IndexScope
+	writer      *grpcbackend.IndexWriter
 	schema      kindSearchFields
 	config      PostRankAuthzConfig
 	metrics     *resource.BleveIndexMetrics
@@ -83,7 +85,7 @@ func (i *grpcSearchIndex) Search(ctx context.Context, access authlib.AccessClien
 	if len(req.SearchBefore) > 0 {
 		window.SearchAfter, window.Reverse = req.SearchBefore, true
 	}
-	backend := &grpcbackend.QueryBackend{Client: i.writer.Client, Scope: i.writer.Scope, Query: query}
+	backend := &grpcbackend.QueryBackend{Client: i.client, Scope: i.scope, Query: query}
 	cfg := i.config
 	cfg.MaxWindow = min(cfg.MaxWindow, 10000)
 	runner := postRankSearch{key: i.key, backend: backend, config: cfg, indexMetrics: i.metrics}
@@ -109,16 +111,22 @@ func (i *grpcSearchIndex) DocCount(ctx context.Context, folder string, _ *resour
 	if folder != "" {
 		query.Requirements = []*enginepb.Requirement{{Key: resource.SEARCH_FIELD_FOLDER, Operator: enginepb.SelectorOperator_SELECTOR_OPERATOR_EXACT_EQUALS, Values: []string{folder}}}
 	}
-	b := grpcbackend.QueryBackend{Client: i.writer.Client, Scope: i.writer.Scope, Query: query}
+	b := grpcbackend.QueryBackend{Client: i.client, Scope: i.scope, Query: query}
 	res, err := b.Search(ctx, queryRequest{Size: 1})
 	return int64(res.Total), err
 }
 
 var _ resource.ResourceIndex = (*grpcSearchIndex)(nil)
 
-var errWriteOutcomeUnknown = status.Error(codes.FailedPrecondition, "a write failed; rebuild into a fresh index generation")
+var (
+	errWriteOutcomeUnknown   = status.Error(codes.FailedPrecondition, "a write failed; rebuild into a fresh index generation")
+	errReadOnlyExternalIndex = status.Error(codes.FailedPrecondition, "published external index opened for reading only")
+)
 
 func (i *grpcSearchIndex) BulkIndex(req *resource.BulkIndexRequest) error {
+	if i.writer == nil {
+		return errReadOnlyExternalIndex
+	}
 	i.writeMu.Lock()
 	defer i.writeMu.Unlock()
 	if i.writeFailed {
