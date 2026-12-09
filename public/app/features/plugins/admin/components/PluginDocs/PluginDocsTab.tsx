@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { useLocation } from 'react-router-dom-v5-compat';
 
 import { t } from '@grafana/i18n';
+import { isSupportedManifest } from '@grafana/plugin-docs-parser';
 import { Alert, LoadingPlaceholder, TextLink, useStyles2 } from '@grafana/ui';
 
 import { type DocsVersion } from '../../hooks/useDocsVersion';
@@ -90,7 +91,7 @@ function PluginDocsViewer({ pluginId, pluginName, showNav }: ViewerProps) {
     );
   }
 
-  if (!value) {
+  if (!value || (!pages && isSupportedManifest(value.manifest))) {
     return (
       <Alert
         severity="info"
