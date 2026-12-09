@@ -34,9 +34,12 @@ type pluginClient struct {
 	pluginClient plugins.Client
 	pCtxProvider *plugincontext.Provider
 	ac           accesscontrol.AccessControl
+}
 
-	// chunkedStreaming allows QueryChunkedData, as the datasource API server does for its own chunked responses.
-	chunkedStreaming bool
+// chunkedPluginClient is a pluginClient that also hands the records of a chunked plugin query to a receiver. It is
+// only built when chunked query streaming is enabled, so the query service falls back to regular queries otherwise.
+type chunkedPluginClient struct {
+	*pluginClient
 }
 
 type pluginRegistry struct {
@@ -51,7 +54,7 @@ type pluginRegistry struct {
 }
 
 var _ clientapi.QueryDataClient = (*pluginClient)(nil)
-var _ clientapi.ChunkedQueryDataClient = (*pluginClient)(nil)
+var _ clientapi.ChunkedQueryDataClient = (*chunkedPluginClient)(nil)
 var _ dsV0.DataSourceApiServerRegistry = (*pluginRegistry)(nil)
 
 var k8sForbiddenError error = &apierrors.StatusError{
@@ -72,12 +75,15 @@ var k8sNotFoundError error = &apierrors.StatusError{
 
 // NewQueryClientForPluginClient creates a client that delegates to the internal plugins.Client stack
 func newQueryClientForPluginClient(p plugins.Client, ctx *plugincontext.Provider, accessControl accesscontrol.AccessControl, chunkedStreaming bool) clientapi.QueryDataClient {
-	return &pluginClient{
-		pluginClient:     p,
-		pCtxProvider:     ctx,
-		ac:               accessControl,
-		chunkedStreaming: chunkedStreaming,
+	client := &pluginClient{
+		pluginClient: p,
+		pCtxProvider: ctx,
+		ac:           accessControl,
 	}
+	if chunkedStreaming {
+		return &chunkedPluginClient{client}
+	}
+	return client
 }
 
 func NewDataSourceRegistryFromStore(pluginStore pluginstore.Store,
@@ -175,22 +181,16 @@ func (d *pluginClient) QueryData(ctx context.Context, req data.QueryDataRequest)
 	})
 }
 
-// CanQueryChunked implements [clientapi.ChunkedQueryDataClient].
-// A plugin that does not implement chunked queries is still answered: the plugin client runs the regular query and
-// converts its response into records, so the caller only gets nothing streamed in that case.
-func (d *pluginClient) CanQueryChunked(context.Context) bool {
-	return d.chunkedStreaming
-}
-
 // QueryChunkedData implements [clientapi.ChunkedQueryDataClient]. The plugin client hands the records of the plugin
-// to the sink as it receives them.
-func (d *pluginClient) QueryChunkedData(ctx context.Context, req data.QueryDataRequest, sink chunked.RawChunkReceiver) error {
+// to the sink as it receives them. A plugin that does not implement chunked queries is still answered: the plugin
+// client runs the regular query and converts its response into records.
+func (d *chunkedPluginClient) QueryChunkedData(ctx context.Context, req data.QueryDataRequest, sink chunked.RawChunkReceiver) error {
 	pCtx, queries, err := d.pluginRequest(ctx, req)
 	if err != nil {
 		return err
 	}
 
-	return d.pluginClient.QueryChunkedData(ctx, &backend.QueryChunkedDataRequest{
+	return d.pluginClient.pluginClient.QueryChunkedData(ctx, &backend.QueryChunkedDataRequest{
 		PluginContext: pCtx,
 		Queries:       queries,
 		Headers:       clientapi.RequestHeaders(ctx),
