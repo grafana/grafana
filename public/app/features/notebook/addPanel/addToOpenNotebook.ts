@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+
 import { t } from '@grafana/i18n';
 import { createErrorNotification, createSuccessNotification } from 'app/core/copy/appNotification';
 import { notifyApp } from 'app/core/reducers/appNotification';
@@ -5,9 +7,16 @@ import { dispatch } from 'app/store/store';
 
 import { NotebookAnalytics } from '../analytics/main';
 import { NOTEBOOK_ADD_TARGET, type NotebookEntryPoint } from '../analytics/types';
+import { AddedToNotebookToastActions } from '../sidePanel/AddedToNotebookToastActions';
 import { type PanelElement } from '../types';
+import { loadSourceForEntryPoint, notebookEditHref } from '../urls';
 
-import { addPanelErrorMessage, addPanelFailureReason, addToExistingNotebook } from './addPanelToNotebook';
+import {
+  addPanelErrorMessage,
+  addPanelFailureReason,
+  addToExistingNotebook,
+  createNotebookWithContent,
+} from './addPanelToNotebook';
 import { shouldLockCapturedTimeRange, withCapturedTimeRange, type CapturedTimeRange } from './capturedTimeRange';
 
 interface Params {
@@ -15,7 +24,8 @@ interface Params {
   capturedTimeRange: CapturedTimeRange;
   isLibraryPanel: boolean;
   entryPoint: NotebookEntryPoint;
-  open: { uid: string; title: string };
+  /** The notebook to add to, or `{ newTitle }` to start one with this panel in it. */
+  open: { uid: string; title: string } | { newTitle: string };
 }
 
 /**
@@ -37,31 +47,43 @@ export async function addPanelToOpenNotebook({
     panelWasBuilt = true;
     const panel = lockTimeRange ? withCapturedTimeRange(built, capturedTimeRange) : built;
 
-    const added = await addToExistingNotebook(
-      open.uid,
-      [{ kind: 'panel', panel, isLibraryPanel }],
-      entryPoint,
-      'user',
-      lockTimeRange
-    );
+    const cells = [{ kind: 'panel' as const, panel, isLibraryPanel }];
+    const added =
+      'newTitle' in open
+        ? await createNotebookWithContent({ title: open.newTitle }, cells, entryPoint, 'user', lockTimeRange)
+        : await addToExistingNotebook(open.uid, cells, entryPoint, 'user', lockTimeRange);
+    const panelTitle = panel.spec.title;
 
     dispatch(
       notifyApp(
         createSuccessNotification(
-          t('notebooks.add-panel.success', 'Panel added to {{title}}', {
-            title: added.title,
-            interpolation: { escapeValue: false },
+          panelTitle
+            ? t('notebooks.add-panel.success-named', 'Added "{{panel}}" to "{{title}}"', {
+                panel: panelTitle,
+                title: added.title,
+                interpolation: { escapeValue: false },
+              })
+            : t('notebooks.add-panel.success', 'Panel added to {{title}}', {
+                title: added.title,
+                interpolation: { escapeValue: false },
+              }),
+          '',
+          undefined,
+          createElement(AddedToNotebookToastActions, {
+            uid: added.uid,
+            href: notebookEditHref(added.uid, loadSourceForEntryPoint(entryPoint)),
           })
         )
       )
     );
   } catch (error) {
     NotebookAnalytics.addToNotebookFailed(
-      open.uid,
+      'uid' in open ? open.uid : '',
       entryPoint,
-      NOTEBOOK_ADD_TARGET.EXISTING,
+      'uid' in open ? NOTEBOOK_ADD_TARGET.EXISTING : NOTEBOOK_ADD_TARGET.NEW,
       addPanelFailureReason(error, panelWasBuilt),
-      lockTimeRange
+      lockTimeRange,
+      false
     );
     dispatch(notifyApp(createErrorNotification(addPanelErrorMessage(error))));
   }

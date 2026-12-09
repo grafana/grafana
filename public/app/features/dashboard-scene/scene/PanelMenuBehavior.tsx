@@ -1,6 +1,7 @@
 import { firstValueFrom } from 'rxjs';
 
 import {
+  dateTime,
   getTimeZone,
   type InterpolateFunction,
   type LinkModel,
@@ -31,6 +32,11 @@ import { InspectTab } from 'app/features/inspector/types';
 import { AddPanelToNotebookScene } from 'app/features/notebook/addPanel/AddPanelToNotebookScene';
 import { canAddPanelToNotebook, canEditNotebooks } from 'app/features/notebook/permissions';
 import { getOpenSidePanelNotebook } from 'app/features/notebook/sidePanel/openSidePanelNotebook';
+import {
+  getLastUsedNotebook,
+  getRecentNotebooks,
+  nextNotebookTitle,
+} from 'app/features/notebook/sidePanel/recentNotebooks';
 import { getScenePanelLinksSupplier } from 'app/features/panel/panellinks/linkSuppliers';
 import { dispatch } from 'app/store/store';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -458,45 +464,13 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
       const openNotebookModal = () => {
         dashboard.showModal(new AddPanelToNotebookScene({ panelRef: panel.getRef() }));
       };
-      // The menu is rebuilt each time it opens, so this reflects the side panel as it is right now.
-      const openNotebook = canEditNotebooks() ? getOpenSidePanelNotebook() : undefined;
 
-      if (openNotebook) {
+      if (canEditNotebooks()) {
         items.push({
           text: t('panel.header-menu.add-to-notebook', 'Add to notebook'),
           iconClassName: 'gf-notebook',
           type: 'submenu',
-          subMenu: [
-            {
-              text: openNotebook.title
-                ? t('panel.header-menu.add-to-open-notebook-titled', 'Add to open: {{title}}', {
-                    title: openNotebook.title,
-                    interpolation: { escapeValue: false },
-                  })
-                : t('panel.header-menu.add-to-open-notebook', 'Add to open notebook'),
-              iconClassName: 'gf-notebook',
-              onClick: async () => {
-                // Loaded on click: the panel menu ships with every dashboard.
-                const [{ addPanelToOpenNotebook }, { NOTEBOOK_ENTRY_POINT }] = await Promise.all([
-                  import('app/features/notebook/addPanel/addToOpenNotebook'),
-                  import('app/features/notebook/analytics/types'),
-                ]);
-                const source = new AddPanelToNotebookScene({ panelRef: panel.getRef() });
-                await addPanelToOpenNotebook({
-                  buildPanel: source.buildPanel,
-                  capturedTimeRange: source.getCapturedTimeRange(),
-                  isLibraryPanel: source.isLibraryPanel(),
-                  entryPoint: NOTEBOOK_ENTRY_POINT.DASHBOARD_PANEL,
-                  open: openNotebook,
-                });
-              },
-            },
-            {
-              text: t('panel.header-menu.choose-notebook', 'Choose notebook…'),
-              iconClassName: 'search',
-              onClick: openNotebookModal,
-            },
-          ],
+          subMenu: buildAddToNotebookSubMenu(panel, openNotebookModal),
           onClick: (e) => {
             e.preventDefault();
           },
@@ -773,4 +747,71 @@ export function toggleVizPanelLegend(vizPanel: VizPanel): void {
 
 function hasLegendOptions(optionsWithLegend: unknown): optionsWithLegend is OptionsWithLegend {
   return optionsWithLegend != null && typeof optionsWithLegend === 'object' && 'legend' in optionsWithLegend;
+}
+
+/**
+ * Add to notebook's submenu: the notebook you last added to first, marked "Last used", then up to five
+ * other recent notebooks, then New notebook (starts one with this panel in it) and Search all
+ * notebooks (the full picker). Whatever you pick becomes the default for the next add.
+ *
+ * The menu is rebuilt each time it opens, so this reflects the sidebar and recent adds as they are now.
+ */
+function buildAddToNotebookSubMenu(panel: VizPanel, openNotebookModal: () => void): PanelMenuItem[] {
+  const addTo = async (open: { uid: string; title: string } | { newTitle: string }) => {
+    // Loaded on click: the panel menu ships with every dashboard.
+    const [{ addPanelToOpenNotebook }, { NOTEBOOK_ENTRY_POINT }] = await Promise.all([
+      import('app/features/notebook/addPanel/addToOpenNotebook'),
+      import('app/features/notebook/analytics/types'),
+    ]);
+    const source = new AddPanelToNotebookScene({ panelRef: panel.getRef() });
+    await addPanelToOpenNotebook({
+      buildPanel: source.buildPanel,
+      capturedTimeRange: source.getCapturedTimeRange(),
+      isLibraryPanel: source.isLibraryPanel(),
+      entryPoint: NOTEBOOK_ENTRY_POINT.DASHBOARD_PANEL,
+      open,
+    });
+  };
+
+  // The notebook open in the sidebar wins: it is what you are looking at.
+  const lastUsed = getOpenSidePanelNotebook() ?? getLastUsedNotebook();
+  const recent = getRecentNotebooks().filter((notebook) => notebook.uid !== lastUsed?.uid);
+  const items: PanelMenuItem[] = [];
+
+  if (lastUsed) {
+    items.push({
+      text: lastUsed.title || t('panel.header-menu.untitled-notebook', 'Untitled notebook'),
+      shortcut: t('panel.header-menu.last-used-notebook', 'Last used'),
+      onClick: () => addTo({ uid: lastUsed.uid, title: lastUsed.title }),
+    });
+  }
+  for (const notebook of recent) {
+    items.push({
+      text: notebook.title || t('panel.header-menu.untitled-notebook', 'Untitled notebook'),
+      onClick: () => addTo({ uid: notebook.uid, title: notebook.title }),
+    });
+  }
+  if (items.length) {
+    items.push({ type: 'divider', text: '' });
+  }
+  items.push(
+    {
+      text: t('panel.header-menu.new-notebook', 'New notebook'),
+      iconClassName: 'plus',
+      onClick: () =>
+        addTo({
+          newTitle: nextNotebookTitle(
+            [lastUsed, ...recent].flatMap((n) => (n ? [n.title] : [])),
+            dateTime().format('YYYY-MM-DD')
+          ),
+        }),
+    },
+    {
+      text: t('panel.header-menu.search-all-notebooks', 'Search all notebooks…'),
+      iconClassName: 'search',
+      onClick: openNotebookModal,
+    }
+  );
+
+  return items;
 }

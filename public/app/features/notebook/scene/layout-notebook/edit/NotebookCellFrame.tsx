@@ -8,6 +8,7 @@ import { type VizPanel } from '@grafana/scenes';
 import { Icon, useStyles2 } from '@grafana/ui';
 import { getFocusStyles } from '@grafana/ui/internal';
 
+import { useNotebookSidebar } from '../../NotebookSidebarContext';
 import { type NotebookCellItem } from '../NotebookCellItem';
 import { NotebookCellRenderer } from '../NotebookCellRenderer';
 import { resolveScrollAlign } from '../cells/focusExtension';
@@ -94,6 +95,8 @@ interface Props {
    * once the empty one is gone.
    */
   onBackspace?: () => void;
+  /** Inside a folded section in the narrow sidebar. Still rendered, so drag indices stay dense. */
+  hidden?: boolean;
 }
 
 /**
@@ -139,13 +142,21 @@ export function NotebookCellFrame({
   onFocusRequest,
   onNavigate,
   onBackspace,
+  hidden,
 }: Props) {
   const styles = useStyles2(getStyles);
   const { collapsed, body, content } = cell.useState();
+  const sidebar = useNotebookSidebar();
+  // The narrow sidebar: a thin grip margin on the left, "+" moves right beside the block actions.
+  const compact = Boolean(sidebar?.foldable);
+  const folded = compact && !sidebar?.isOpen(cell);
+  const highlighted = Boolean(cell.state.key) && sidebar?.highlightedKey === cell.state.key;
+  // A folded panel is a row, so it takes the same block actions as a note.
+  const showsFrameActions = !body || collapsed || folded;
   // Markdown/Code hand a focus grant to their own editor's caret (via useFocusExtension) and detect
   // an ArrowUp/Down boundary themselves. A Panel or Collapsed cell has no caret to do either with, so
   // the frame itself stands in for both below.
-  const isEditorCell = !collapsed && !body && (content?.kind === 'Markdown' || content?.kind === 'Code');
+  const isEditorCell = !collapsed && !folded && !body && (content?.kind === 'Markdown' || content?.kind === 'Code');
 
   // Not elementName: it ends in a random suffix, which a screen reader would spell out.
   const panelTitle = usePanelTitle(body);
@@ -189,6 +200,13 @@ export function NotebookCellFrame({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- focusFrame is a fresh closure every render over the same ref/callback shape; only the nonce/mode inputs should re-run this
   }, [focusRequestId, isEditing, isEditorCell]);
 
+  // What just landed from Add to notebook scrolls into view.
+  useEffect(() => {
+    if (highlighted) {
+      frameRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [highlighted]);
+
   const onFrameKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Only when the bare frame itself is focused — never for a key bubbling up from something
     // interactive inside it (a panel's own legend, menu, etc.), which owns its own arrow keys.
@@ -226,7 +244,10 @@ export function NotebookCellFrame({
             NOTEBOOK_CELL_FRAME_CLASS,
             styles.frame,
             isEditing && styles.frameEditing,
+            isEditing && compact && styles.frameCompact,
             !isEditorCell && styles.frameFocusable,
+            highlighted && styles.highlighted,
+            hidden && styles.hidden,
             dragSnapshot.isDragging && styles.dragging,
             (dragSnapshot.isDragging || isDragActive) && styles.controlsHidden,
             dropIndicator === 'top' && styles.dropLineTop,
@@ -250,11 +271,11 @@ export function NotebookCellFrame({
               index={index}
               onAdd={onAdd}
               onAddSavedQuery={onAddSavedQuery}
-              className={NOTEBOOK_CELL_CONTROLS_CLASS}
+              className={cx(NOTEBOOK_CELL_CONTROLS_CLASS, compact && styles.addCompact)}
             />
           )}
 
-          {isEditing && onDuplicate && onDelete && (!body || collapsed) && (
+          {isEditing && onDuplicate && onDelete && showsFrameActions && (
             <NotebookCellActions
               onDuplicate={onDuplicate}
               onDelete={onDelete}
@@ -265,7 +286,8 @@ export function NotebookCellFrame({
           <div
             className={cx(
               NOTEBOOK_CELL_CONTENT_CLASS,
-              isEditing && onDuplicate && onDelete && (!body || collapsed) && styles.contentWithActions
+              isEditing && onDuplicate && onDelete && showsFrameActions && styles.contentWithActions,
+              isEditing && compact && styles.contentCompact
             )}
           >
             <NotebookCellRenderer
@@ -364,6 +386,34 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   contentWithActions: css({
     paddingRight: theme.spacing(4),
+  }),
+  frameCompact: css({
+    paddingLeft: theme.spacing(3),
+    marginLeft: 0,
+    [theme.breakpoints.up('md')]: {
+      paddingLeft: theme.spacing(3),
+      marginLeft: 0,
+    },
+  }),
+  // Room for "+" and the block actions on the right.
+  contentCompact: css({
+    paddingRight: theme.spacing(7),
+  }),
+  addCompact: css({
+    left: 'auto',
+    right: theme.spacing(3.5),
+  }),
+  highlighted: css({
+    [`& > .${NOTEBOOK_CELL_CONTENT_CLASS}`]: {
+      borderRadius: theme.shape.radius.default,
+      background: theme.colors.primary.transparent,
+      [theme.transitions.handleMotion('no-preference', 'reduce')]: {
+        transition: theme.transitions.create('background-color', { duration: 600 }),
+      },
+    },
+  }),
+  hidden: css({
+    display: 'none',
   }),
   dragging: css({
     opacity: 0.9,

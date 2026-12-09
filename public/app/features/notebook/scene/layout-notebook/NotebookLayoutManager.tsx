@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AppEvents, CoreApp, type GrafanaTheme2, type PanelPluginVisualizationSuggestion } from '@grafana/data';
 import { clearCustomFieldConfig } from '@grafana/data/internal';
-import { t } from '@grafana/i18n';
+import { t, Trans } from '@grafana/i18n';
 import {
   sceneGraph,
   SceneObjectBase,
@@ -16,7 +16,7 @@ import {
   type SceneQueryRunner,
 } from '@grafana/scenes';
 import { type DataQuery } from '@grafana/schema';
-import { useStyles2 } from '@grafana/ui';
+import { Icon, Stack, Text, useStyles2 } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
 import { getUpdatedHoverHeader } from 'app/features/dashboard-scene/scene/panel-timerange/utils';
 import { type DashboardLayoutManager } from 'app/features/dashboard-scene/scene/types/DashboardLayoutManager';
@@ -42,6 +42,7 @@ import {
   type NotebookLayoutKind,
 } from '../../types';
 import { NOTEBOOK_EDIT_KIND, type NotebookEditAction, type NotebookEditHistory } from '../NotebookEditHistory';
+import { cellsHiddenBySection, useNotebookSidebar } from '../NotebookSidebarContext';
 import { isNotebookScene } from '../isNotebookScene';
 
 import { NotebookCellItem } from './NotebookCellItem';
@@ -1266,6 +1267,9 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
   const styles = useStyles2(getStyles);
   const { cells, title, tags, isEditing, showTimeRange, key } = model.useState();
   const { openDrawer } = useQueryLibraryContext();
+  const sidebar = useNotebookSidebar();
+  const hiddenBySection = sidebar?.foldable ? cellsHiddenBySection(cells, sidebar.isOpen) : undefined;
+  const isEmptyNotebook = cells.every((cell) => !cell.state.body && isEmptyMarkdown(cell.state.content));
 
   const sceneTimeRange = sceneGraph.getTimeRange(model);
   const { value: timeRange } = sceneTimeRange.useState();
@@ -1402,9 +1406,17 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
   );
 
   return (
-    <div className={cx(NOTEBOOK_DOCUMENT_CLASS, styles.document)}>
-      <header className={styles.header}>
+    <div
+      className={cx(
+        NOTEBOOK_DOCUMENT_CLASS,
+        styles.document,
+        sidebar && (sidebar.foldable ? styles.documentSidebarNarrow : styles.documentSidebarWide)
+      )}
+    >
+      <header className={cx(styles.header, sidebar && styles.headerSidebar)}>
         <NotebookDocumentHeader
+          titleVariant={sidebar ? 'h3' : 'h1'}
+          titleAccessory={sidebar?.titleAccessory}
           title={title}
           tags={tags}
           timeRange={showTimeRange ? timeRange : undefined}
@@ -1414,6 +1426,22 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
           onTitleChange={onTitleChange}
         />
       </header>
+
+      {sidebar && isEmptyNotebook && (
+        <Stack direction="column" alignItems="center" gap={1}>
+          <div className={styles.emptyIcon}>
+            <Icon name="book" />
+          </div>
+          <Text element="p" weight="medium">
+            <Trans i18nKey="notebook.sidebar.empty-title">Nothing here yet</Trans>
+          </Text>
+          <Text element="p" color="secondary" variant="bodySmall" textAlignment="center">
+            <Trans i18nKey="notebook.sidebar.empty-help">
+              Use Add to notebook on any dashboard panel or Explore result, or add a block below.
+            </Trans>
+          </Text>
+        </Stack>
+      )}
 
       <div className={styles.column}>
         <DragDropContext onDragStart={onDragStart} onDragUpdate={onDragUpdate} onDragEnd={onDragEnd}>
@@ -1438,6 +1466,7 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
                     scrollAlign={
                       focusRequest && cell.state.key === focusRequest.key ? focusRequest.scrollAlign : undefined
                     }
+                    hidden={Boolean(cell.state.key && hiddenBySection?.has(cell.state.key))}
                     isDragActive={drag !== null}
                     dropIndicator={getCellDropIndicator(drag, index)}
                     onAdd={(type, cellIndex) => onAdd(type, cellIndex, NOTEBOOK_BLOCK_INSERT_VIA.PLUS_MENU)}
@@ -1472,6 +1501,9 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
 
         {isEditing && (
           <NotebookFooterAddCell
+            // No room for a chart to be built in the narrow sidebar; add panels from a dashboard instead.
+            hideVisualization={sidebar?.foldable}
+            showDivider={!(sidebar && isEmptyNotebook)}
             onAdd={(type) => onAdd(type, cells.length, NOTEBOOK_BLOCK_INSERT_VIA.FOOTER)}
             onAddSavedQuery={() => onAddSavedQuery(cells.length, NOTEBOOK_BLOCK_INSERT_VIA.FOOTER)}
           />
@@ -1568,6 +1600,39 @@ const getStyles = (theme: GrafanaTheme2) => ({
     marginBottom: theme.spacing(3),
     paddingBottom: theme.spacing(2),
     borderBottom: `1px solid ${theme.colors.border.weak}`,
+  }),
+  // The sidebar sizes to itself, not the window, so the page's viewport padding does not apply.
+  documentSidebarNarrow: css({
+    maxWidth: 'none',
+    padding: theme.spacing(1, 1, 4, 1),
+    [theme.breakpoints.up('md')]: {
+      paddingLeft: theme.spacing(1),
+      paddingRight: theme.spacing(1),
+    },
+  }),
+  documentSidebarWide: css({
+    maxWidth: 'none',
+    padding: theme.spacing(1, 3, 4, 10),
+    [theme.breakpoints.up('md')]: {
+      paddingLeft: theme.spacing(10),
+      paddingRight: theme.spacing(3),
+    },
+  }),
+  headerSidebar: css({
+    marginBottom: theme.spacing(2),
+    paddingBottom: theme.spacing(1),
+    borderBottom: 'none',
+  }),
+  emptyIcon: css({
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: theme.spacing(4),
+    height: theme.spacing(4),
+    marginTop: theme.spacing(6),
+    borderRadius: theme.shape.radius.default,
+    background: theme.colors.background.secondary,
+    color: theme.colors.text.secondary,
   }),
   // Wraps the droppable cell list and the footer add-row; the per-cell rhythm belongs to the list.
   column: css({

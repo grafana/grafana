@@ -79,6 +79,7 @@ describe('addPanelToOpenNotebook', () => {
       NOTEBOOK_ENTRY_POINT.DASHBOARD_PANEL,
       expect.anything(),
       NOTEBOOK_ADD_FAILED_REASON.CONFLICT,
+      false,
       false
     );
     expect(mockDispatch).toHaveBeenCalledTimes(1);
@@ -93,6 +94,7 @@ describe('addPanelToOpenNotebook', () => {
       expect.anything(),
       expect.anything(),
       NOTEBOOK_ADD_FAILED_REASON.BUILD_FAILED,
+      false,
       false
     );
   });

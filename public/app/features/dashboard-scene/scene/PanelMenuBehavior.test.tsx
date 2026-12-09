@@ -1513,14 +1513,18 @@ describe('panelMenuBehavior', () => {
         return (menu.state.items ?? []).find((item) => item.text === 'Add to notebook');
       }
 
-      it('becomes a submenu offering the open notebook and the picker', async () => {
+      it('becomes a submenu offering the open notebook first, then a new notebook and search', async () => {
         const item = await notebookItemWith({ canWrite: true });
 
         expect(item?.type).toBe('submenu');
-        expect(item?.subMenu?.map((sub) => sub.text)).toEqual([
-          'Add to open: Latency investigation',
-          'Choose notebook…',
+        const subMenu = item?.subMenu ?? [];
+        expect(subMenu.map((sub) => (sub.type === 'divider' ? '---' : sub.text))).toEqual([
+          'Latency investigation',
+          '---',
+          'New notebook',
+          'Search all notebooks…',
         ]);
+        expect(subMenu[0].shortcut).toBe('Last used');
       });
 
       it('stays a plain item without permission to write, which appending needs', async () => {

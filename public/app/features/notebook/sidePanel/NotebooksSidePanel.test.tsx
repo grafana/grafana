@@ -4,7 +4,7 @@ import { store } from '@grafana/data';
 import { contextSrv } from 'app/core/services/context_srv';
 
 import { useNotebookPicker } from '../addPanel/useNotebookPicker';
-import * as notebookResource from '../api/notebookResource';
+import { createNotebook } from '../api/notebookResource';
 
 import { NotebooksSidePanel } from './NotebooksSidePanel';
 import { clearOpenSidePanelNotebook, getOpenSidePanelNotebook } from './openSidePanelNotebook';
@@ -13,13 +13,29 @@ jest.mock('../addPanel/useNotebookPicker', () => ({
   useNotebookPicker: jest.fn(),
 }));
 
-jest.mock('../embed/NotebookView', () => ({
-  NotebookView: ({ uid, enterEditMode }: { uid: string; enterEditMode?: boolean }) => (
-    <div data-testid="notebook-view">{`${uid}:${String(enterEditMode)}`}</div>
-  ),
+jest.mock('../api/notebookResource', () => ({
+  ...jest.requireActual('../api/notebookResource'),
+  createNotebook: jest.fn(),
 }));
 
+jest.mock('../embed/NotebookView', () => {
+  const { useNotebookSidebar } = jest.requireActual('../scene/NotebookSidebarContext');
+  return {
+    // Renders the title accessory (the notebook switcher) the way the real document header does.
+    NotebookView: function MockNotebookView({ uid, enterEditMode }: { uid: string; enterEditMode?: boolean }) {
+      const sidebar = useNotebookSidebar();
+      return (
+        <div>
+          <div data-testid="notebook-view">{`${uid}:${String(enterEditMode)}`}</div>
+          {sidebar?.titleAccessory}
+        </div>
+      );
+    },
+  };
+});
+
 const mockPicker = jest.mocked(useNotebookPicker);
+const mockCreateNotebook = jest.mocked(createNotebook);
 
 function setPicker(rows: Array<{ uid: string; title: string }>, overrides: Record<string, unknown> = {}) {
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- only the fields the panel reads
@@ -60,16 +76,17 @@ describe('NotebooksSidePanel', () => {
     clearOpenSidePanelNotebook();
   });
 
-  it('opens an existing notebook picked from the list', async () => {
+  it('opens an existing notebook picked from the list, ready to edit', async () => {
     const { user } = render(<NotebooksSidePanel onClose={jest.fn()} />);
 
     await user.click(await screen.findByRole('radio', { name: 'Latency investigation' }));
 
-    expect(await screen.findByTestId('notebook-view')).toHaveTextContent('nb-1:false');
+    // The sidebar is always editable, like a scratchpad.
+    expect(await screen.findByTestId('notebook-view')).toHaveTextContent('nb-1:true');
   });
 
   it('creates a notebook and opens it in edit mode', async () => {
-    const create = jest.spyOn(notebookResource, 'createNotebook').mockResolvedValue({
+    const create = mockCreateNotebook.mockResolvedValue({
       uid: 'new-1',
       url: '/notebooks/new-1',
       generation: 1,
@@ -92,11 +109,12 @@ describe('NotebooksSidePanel', () => {
     expect(screen.getByText('Latency investigation')).toBeInTheDocument();
   });
 
-  it('returns to the chooser from an open notebook', async () => {
+  it('returns to the chooser from the notebook switcher', async () => {
     const { user } = render(<NotebooksSidePanel onClose={jest.fn()} />);
     await user.click(await screen.findByRole('radio', { name: 'Latency investigation' }));
 
-    await user.click(screen.getByRole('button', { name: 'Back to notebooks' }));
+    await user.click(screen.getByRole('button', { name: 'Change notebook' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Browse all notebooks' }));
 
     expect(screen.queryByTestId('notebook-view')).not.toBeInTheDocument();
     expect(screen.getByText('Open an existing notebook')).toBeInTheDocument();
@@ -137,7 +155,8 @@ describe('NotebooksSidePanel', () => {
       await user.click(await screen.findByRole('radio', { name: 'Latency investigation' }));
       await waitFor(() => expect(getOpenSidePanelNotebook()).toBeDefined());
 
-      await user.click(screen.getByRole('button', { name: 'Back to notebooks' }));
+      await user.click(screen.getByRole('button', { name: 'Change notebook' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Browse all notebooks' }));
 
       expect(getOpenSidePanelNotebook()).toBeUndefined();
     });

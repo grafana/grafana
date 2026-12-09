@@ -16,6 +16,8 @@ import {
 } from '../api/notebookResource';
 import { type NotebookScene } from '../scene/NotebookScene';
 import { findActiveNotebookScene } from '../scene/sceneContextStack';
+import { rememberLastUsedNotebook } from '../sidePanel/recentNotebooks';
+import { emitNotebookCapture } from '../sidePanel/sidePanelEvents';
 import { defaultSpec as defaultNotebookSpec, type NotebookElement, type Spec as NotebookSpec } from '../types';
 
 import { appendElementsToNotebook, type AppendedCellSource, type AppendedElement } from './appendPanelToNotebook';
@@ -140,6 +142,9 @@ export async function addToExistingNotebook(
   originPluginId?: string
 ): Promise<AddedToNotebook> {
   const { spec, firstPosition } = await appendToExistingNotebook(uid, cells, source);
+  // The sidebar, if it shows this notebook, opens and highlights what landed; the next add follows here.
+  emitNotebookCapture({ uid, firstPosition, count: cells.length });
+  rememberLastUsedNotebook({ uid, title: spec.title });
 
   // Reported here, not in the layout manager, which only reports cells added from inside the notebook.
   // Markdown too: a chat answer sends its text alongside its panels.
@@ -173,6 +178,7 @@ export async function createNotebookWithContent(
   const spec = appendElementsToNotebook({ ...defaultNotebookSpec(), title: fields.title }, cells, source);
 
   const created = await createNotebook(spec);
+  rememberLastUsedNotebook({ uid: created.uid, title: spec.title });
   // The created event describes a panel only when there is exactly one to describe.
   const panels = cells.filter((cell): cell is PanelCell => cell.kind === 'panel');
   NotebookAnalytics.created(

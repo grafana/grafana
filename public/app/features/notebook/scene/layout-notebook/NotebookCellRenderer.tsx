@@ -1,20 +1,23 @@
 import { css } from '@emotion/css';
 import { offset, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
-import { type CSSProperties, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useMeasure } from 'react-use';
 
 import { CoreApp, type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { SceneDataTransformer, useSceneObjectState, type VizPanel } from '@grafana/scenes';
-import { Box, floatingUtils, Portal, Stack, useStyles2 } from '@grafana/ui';
+import { Box, floatingUtils, IconButton, Portal, Stack, useStyles2 } from '@grafana/ui';
 import { getQueryRunnerFor } from 'app/features/dashboard-scene/utils/getQueryRunnerFor';
 import { isLibraryPanel } from 'app/features/dashboard-scene/utils/utils';
 import { useQueryLibraryContext } from 'app/features/explore/QueryLibrary/QueryLibraryContext';
 import { NOTEBOOK_BLOCK_INSERT_VIA } from 'app/features/notebook/analytics/types';
 import { type CellContentKind } from 'app/features/notebook/types';
 
+import { cellSummary, useNotebookSidebar } from '../NotebookSidebarContext';
+
 import { type NotebookCellItem } from './NotebookCellItem';
+import { NotebookFoldedRow, NotebookFoldToggle } from './NotebookFoldedRow';
 import { NotebookPanelActions } from './NotebookPanelActions';
 import { PanelQueryEditor } from './PanelQueryEditor';
 import { MarkdownCell } from './cells/MarkdownCell';
@@ -62,6 +65,7 @@ export function NotebookCellRenderer({
   onDelete,
 }: { cell: NotebookCellItem; onDuplicate?: () => void; onDelete?: () => void } & NarrativeCellFocusProps) {
   const { body: panel, content: narrative, collapsed, elementName } = cell.useState();
+  const sidebar = useNotebookSidebar();
 
   // Panel and Collapsed cells have no caret of their own to detect an ArrowUp/Down boundary with —
   // NotebookCellFrame's own frame wrapper already handles that case, so `onNavigate` isn't threaded
@@ -70,8 +74,13 @@ export function NotebookCellRenderer({
     return <CollapsedCell name={elementName} />;
   }
 
+  // The narrow sidebar folds a cell to one line until it is opened.
+  if (sidebar?.foldable && !sidebar.isOpen(cell)) {
+    return <NotebookFoldedRow cell={cell} onToggle={() => sidebar.toggle(cell)} />;
+  }
+
   if (panel) {
-    return (
+    const panelCell = (
       <PanelCell
         cell={cell}
         panel={panel}
@@ -81,10 +90,22 @@ export function NotebookCellRenderer({
         onDelete={onDelete}
       />
     );
+
+    return sidebar?.foldable ? (
+      <SidebarFoldColumn
+        cell={cell}
+        onToggle={() => sidebar.toggle(cell)}
+        onViewPanel={sidebar.onViewPanel ? () => sidebar.onViewPanel?.(cell) : undefined}
+      >
+        {panelCell}
+      </SidebarFoldColumn>
+    ) : (
+      panelCell
+    );
   }
 
   if (narrative) {
-    return (
+    const narrativeCell = (
       <NarrativeCell
         cell={cell}
         content={narrative}
@@ -99,9 +120,53 @@ export function NotebookCellRenderer({
         onBackspace={onBackspace}
       />
     );
+
+    return sidebar?.foldable ? (
+      <SidebarFoldColumn cell={cell} onToggle={() => sidebar.toggle(cell)}>
+        {narrativeCell}
+      </SidebarFoldColumn>
+    ) : (
+      narrativeCell
+    );
   }
 
   return null;
+}
+
+/**
+ * An open item in the narrow sidebar: the item, with a small column beside it holding the control
+ * that folds it back to one line (and, for a panel, View panel).
+ */
+function SidebarFoldColumn({
+  cell,
+  onToggle,
+  onViewPanel,
+  children,
+}: {
+  cell: NotebookCellItem;
+  onToggle: () => void;
+  onViewPanel?: () => void;
+  children: ReactNode;
+}) {
+  const styles = useStyles2(getStyles);
+  const label = cellSummary(cell) || t('notebook.sidebar.this-item', 'this item');
+
+  return (
+    <div className={styles.foldColumnRow}>
+      <div className={styles.foldColumnContent}>{children}</div>
+      <div className={styles.foldColumn}>
+        <NotebookFoldToggle onToggle={onToggle} label={label} />
+        {onViewPanel && (
+          <IconButton
+            name="expand-arrows"
+            size="sm"
+            tooltip={t('notebook.sidebar.view-panel', 'View panel')}
+            onClick={onViewPanel}
+          />
+        )}
+      </div>
+    </div>
+  );
 }
 
 function PanelCell({
@@ -464,6 +529,22 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   content: css({
     padding: theme.spacing(1, 0),
+  }),
+  foldColumnRow: css({
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: theme.spacing(0.5),
+  }),
+  foldColumnContent: css({
+    flex: 1,
+    minWidth: 0,
+  }),
+  foldColumn: css({
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: theme.spacing(0.5),
+    paddingTop: theme.spacing(1),
   }),
   collapsed: css({
     padding: theme.spacing(1),

@@ -3,20 +3,31 @@ import { render, screen } from 'test/test-utils';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
 
-import * as provider from '../ExtensionSidebar/ExtensionSidebarProvider';
+import { useExtensionSidebarContext } from '../ExtensionSidebar/ExtensionSidebarProvider';
 import { CORE_NOTEBOOKS_COMPONENT_ID } from '../ExtensionSidebar/coreSidebarComponents';
 
 import { NotebooksTopBarButton } from './NotebooksTopBarButton';
 
+jest.mock('../ExtensionSidebar/ExtensionSidebarProvider', () => ({
+  ...jest.requireActual('../ExtensionSidebar/ExtensionSidebarProvider'),
+  useExtensionSidebarContext: jest.fn(),
+}));
+
 function mockSidebar(dockedComponentId?: string) {
   const setDockedComponentId = jest.fn();
-  jest.spyOn(provider, 'useExtensionSidebarContext').mockReturnValue({
+  jest.mocked(useExtensionSidebarContext).mockReturnValue({
     isOpen: dockedComponentId !== undefined,
     dockedComponentId,
     setDockedComponentId,
     availableComponents: new Map(),
     extensionSidebarWidth: 500,
     setExtensionSidebarWidth: jest.fn(),
+    extensionSidebarHeight: 400,
+    setExtensionSidebarHeight: jest.fn(),
+    floatingHeightOptions: null,
+    floatingExtensionSidebarHeight: undefined,
+    setFloatingExtensionSidebarHeight: jest.fn(),
+    dockSide: 'right',
     floatingExtensionSidebarWidth: 500,
     setFloatingExtensionSidebarWidth: jest.fn(),
     presentation: 'docked',
