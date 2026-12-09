@@ -1,10 +1,9 @@
 import { Trans } from '@grafana/i18n';
-import { useFlagAlertingNavigationV2 } from '@grafana/runtime/internal';
 import { Text, TextLink } from '@grafana/ui';
 import { MAINTENANCE_WINDOWS_APP_ID } from 'app/core/appPluginIds';
 
 import { usePluginBridge } from '../../hooks/usePluginBridge';
-import { getTimeIntervalParentUrl } from '../../utils/navigation';
+import { ALERTING_PATHS } from '../../utils/navigation';
 
 const NEW_MAINTENANCE_WINDOW_PATH = `/a/${MAINTENANCE_WINDOWS_APP_ID}/maintenance-windows/new`;
 
@@ -16,7 +15,7 @@ const NEW_MAINTENANCE_WINDOW_PATH = `/a/${MAINTENANCE_WINDOWS_APP_ID}/maintenanc
  */
 export function SilenceAlternatives() {
   const { installed: hasMaintenanceWindows } = usePluginBridge(MAINTENANCE_WINDOWS_APP_ID);
-  const timeIntervalsUrl = getTimeIntervalParentUrl(useFlagAlertingNavigationV2());
+  const timeIntervalsUrl = ALERTING_PATHS.TIME_INTERVALS;
 
   return (
     <Text element="p" color="secondary">
