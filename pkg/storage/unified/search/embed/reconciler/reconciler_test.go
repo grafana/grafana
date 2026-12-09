@@ -506,6 +506,117 @@ func TestReconciler_PartialReembed_NoChangeSkipsWrite(t *testing.T) {
 	assert.Empty(t, vec.delsubs, "nothing deleted")
 }
 
+func TestReconciler_PublishingDraftRefreshesUnchangedPanelsWithoutEmbedding(t *testing.T) {
+	vec := newFakeVector()
+	s, provider := newReconciler(t, &fakeStorage{}, vec)
+	draft := func() []byte {
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(threePanelDashboard("Mem"), &body))
+		body["metadata"] = map[string]any{"labels": map[string]any{"grafana.app/lifecycle": "draft"}}
+		out, err := json.Marshal(body)
+		require.NoError(t, err)
+		return out
+	}
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, draft()))
+	s.sweep(t.Context())
+	require.Len(t, vec.upserts, 1)
+	require.Equal(t, 1, provider.calls)
+
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, threePanelDashboard("Mem")))
+	s.sweep(t.Context())
+	require.Equal(t, 1, provider.calls)
+	require.Len(t, vec.metaWrites, 1)
+	require.Len(t, vec.metaWrites[0], 3)
+	for _, row := range vec.metaWrites[0] {
+		require.NotContains(t, string(row.Metadata), "lifecycle")
+	}
+
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 300, threePanelDashboard("Mem")))
+	s.sweep(t.Context())
+	require.Len(t, vec.metaWrites, 1)
+	require.Equal(t, 1, provider.calls)
+}
+
+func TestReconciler_EquivalentMetadataAndStoredTitleSkipWrite(t *testing.T) {
+	vec := newFakeVector()
+	s, provider := newReconciler(t, &fakeStorage{}, vec)
+	title := strings.Repeat("x", 1100)
+	value := minimalDashboard("dash-1", title)
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, value))
+	s.sweep(t.Context())
+	require.Len(t, vec.upserts, 1)
+	key := subsKey("ns", testModel, dashRes, "dash-1")
+	state := vec.storedState[key]["panel/1"]
+	require.Len(t, []rune(state.Title), 1024)
+	state.Metadata = []byte(`{"panelIds":[1],"dashboardTitle":"` + title + `"}`)
+	vec.storedState[key]["panel/1"] = state
+
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, value))
+	s.sweep(t.Context())
+	require.Len(t, vec.upserts, 1)
+	require.Empty(t, vec.metaWrites)
+	require.Equal(t, 1, provider.calls)
+}
+
+type metadataChangingBuilder struct{ fakeBuilder }
+
+func (b metadataChangingBuilder) Extract(_ context.Context, key *resourcepb.ResourceKey, value []byte, _ string) ([]embed.Item, error) {
+	return []embed.Item{{UID: key.Name, Title: "Item", Content: "unchanged", Metadata: value}}, nil
+}
+
+func TestReconciler_NonDashboardMetadataChangeUsesExistingVector(t *testing.T) {
+	builder := metadataChangingBuilder{fakeBuilder{group: "example.test", resource: "records"}}
+	vec := newFakeVector()
+	vec.latestRV = snowflakeRV(50)
+	s := newReconcilerWithBuilders(t, &fakeStorage{}, vec, builder)
+	add := func(rv int64, metadata string) {
+		addStoredEvent(t, s, &reconcileEvent{action: resourcepb.WatchEvent_MODIFIED, group: builder.group, resource: builder.resource, namespace: "ns", name: "record", rv: rv, value: []byte(metadata)})
+		s.sweep(t.Context())
+	}
+	add(snowflakeRV(100), `{"a":1}`)
+	require.Len(t, vec.upserts, 1)
+	add(snowflakeRV(200), `{"a":2}`)
+	require.Len(t, vec.upserts, 1)
+	require.Len(t, vec.metaWrites, 1)
+	require.JSONEq(t, `{"a":2}`, string(vec.metaWrites[0][0].Metadata))
+}
+
+func TestReconciler_NilMetadataNoOp(t *testing.T) {
+	builder := fakeBuilder{group: "example.test", resource: "records"}
+	vec := newFakeVector()
+	vec.latestRV = snowflakeRV(50)
+	s := newReconcilerWithBuilders(t, &fakeStorage{}, vec, builder)
+	for _, rv := range []int64{100, 200} {
+		addStoredEvent(t, s, &reconcileEvent{action: resourcepb.WatchEvent_MODIFIED, group: builder.group, resource: builder.resource, namespace: "ns", name: "record", rv: snowflakeRV(rv), value: []byte("text")})
+		s.sweep(t.Context())
+	}
+	require.Len(t, vec.upserts, 1)
+	require.Empty(t, vec.metaWrites)
+}
+
+func TestReconciler_PublishingWithOneEditedPanelReusesOtherVectors(t *testing.T) {
+	vec := newFakeVector()
+	s, provider := newReconciler(t, &fakeStorage{}, vec)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(threePanelDashboard("Mem"), &body))
+	body["metadata"] = map[string]any{"labels": map[string]any{"grafana.app/lifecycle": "draft"}}
+	draft, err := json.Marshal(body)
+	require.NoError(t, err)
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, draft))
+	s.sweep(t.Context())
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, threePanelDashboard("Memory")))
+	s.sweep(t.Context())
+	require.Equal(t, 2, provider.calls)
+	require.Equal(t, []int{1}, provider.textSets[1])
+	require.Len(t, vec.upserts, 2)
+	require.Equal(t, "panel/2", vec.upserts[1][0].Subresource)
+	require.Len(t, vec.metaWrites, 1)
+	require.Len(t, vec.metaWrites[0], 2)
+	for _, row := range vec.metaWrites[0] {
+		require.NotContains(t, string(row.Metadata), "lifecycle")
+	}
+}
+
 // dashboardInFolder sets the folder UID via the grafana.app/folder annotation.
 func dashboardInFolder(uid, title, folderUID string) []byte {
 	body, _ := json.Marshal(map[string]any{

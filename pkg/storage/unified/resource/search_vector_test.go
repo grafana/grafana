@@ -149,6 +149,9 @@ func (f *fakeVectorBackend) DeleteNamespace(context.Context, string) (int64, err
 func (f *fakeVectorBackend) GetSubresourceContent(context.Context, string, string, string, string) (map[string]string, string, error) {
 	return nil, "", nil
 }
+func (f *fakeVectorBackend) GetSubresourceState(context.Context, string, string, string, string) (map[string]vector.SubresourceState, string, error) {
+	return nil, "", nil
+}
 func (f *fakeVectorBackend) Exists(context.Context, string, string, string, string) (bool, error) {
 	return false, nil
 }
@@ -268,6 +271,57 @@ func TestVectorSearch_HappyPath(t *testing.T) {
 	assert.Equal(t, "test/model-1", backend.gotModel)
 	assert.Equal(t, "r", backend.gotResource)
 	assert.Equal(t, 10, backend.gotLimit)
+}
+
+func TestVectorSearch_DashboardLifecycleModes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		filters []*resourcepb.Requirement
+		want    vector.DashboardLifecycle
+		invalid bool
+	}{
+		{name: "omitted", want: vector.DashboardPublished},
+		{name: "draft", filters: []*resourcepb.Requirement{{Key: "lifecycle", Operator: "in", Values: []string{"draft"}}}, want: vector.DashboardDraft},
+		{name: "all", filters: []*resourcepb.Requirement{{Key: "lifecycle", Values: []string{"all"}}}},
+		{name: "bad value", filters: []*resourcepb.Requirement{{Key: "lifecycle", Values: []string{"published"}}}, invalid: true},
+		{name: "multiple values", filters: []*resourcepb.Requirement{{Key: "lifecycle", Values: []string{"draft", "all"}}}, invalid: true},
+		{name: "bad operator", filters: []*resourcepb.Requirement{{Key: "lifecycle", Operator: "notin", Values: []string{"draft"}}}, invalid: true},
+		{name: "duplicate", filters: []*resourcepb.Requirement{{Key: "lifecycle", Values: []string{"draft"}}, {Key: "lifecycle", Values: []string{"all"}}}, invalid: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := &fakeVectorBackend{}
+			s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), backend)
+			s.collectionAllowlist = vector.NewCollectionAllowlist([]string{"dashboard.grafana.app/dashboards"}, nil)
+			key := &resourcepb.ResourceKey{Namespace: "ns", Group: "dashboard.grafana.app", Resource: "dashboards"}
+			_, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{Key: key, Query: "cpu", Filters: tc.filters})
+			if tc.invalid {
+				require.Equal(t, codes.InvalidArgument, status.Code(err))
+				require.Equal(t, 0, backend.gotLimit)
+				return
+			}
+			require.NoError(t, err)
+			if tc.want == "" {
+				require.Empty(t, backend.gotFilters)
+			} else {
+				require.Equal(t, []vector.SearchFilter{{DashboardLifecycle: tc.want}}, backend.gotFilters)
+			}
+		})
+	}
+}
+
+func TestVectorSearch_OtherCollectionsKeepLiteralLifecycleMetadata(t *testing.T) {
+	for _, collection := range []vector.Collection{
+		{Group: "other.grafana.app", Resource: "dashboards", PartitionKey: "dashboards"},
+		{Group: "docs.example.com", Resource: "manuals", PartitionKey: "manuals_external", IsExternal: true},
+	} {
+		backend := &fakeVectorBackend{collection: &collection}
+		s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), backend)
+		s.collectionAllowlist = vector.NewCollectionAllowlist([]string{collection.Group + "/" + collection.Resource}, []string{collection.Group + "/" + collection.Resource})
+		filter := &resourcepb.Requirement{Key: "lifecycle", Values: []string{"draft"}}
+		_, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{Key: &resourcepb.ResourceKey{Namespace: "ns", Group: collection.Group, Resource: collection.Resource}, Query: "cpu", Filters: []*resourcepb.Requirement{filter}})
+		require.NoError(t, err)
+		require.Equal(t, []vector.SearchFilter{{Field: "lifecycle", Values: []string{"draft"}}}, backend.gotFilters)
+	}
 }
 
 func TestVectorSearch_ScoreUnchanged_NoConversion(t *testing.T) {

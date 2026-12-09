@@ -65,6 +65,14 @@ func TestVectorQueries(t *testing.T) {
 			},
 			sqlVectorCollectionLexicalSearch: {
 				{
+					Name: "dashboard_published",
+					Data: &sqlVectorCollectionLexicalSearchRequest{SQLTemplate: mocks.NewTestingSQLTemplate(), Resource: "dashboards", Namespace: "stacks-123", Model: "text-embedding-005", Query: "cpu", Limit: 40, vectorSearchFilterArgs: vectorSearchFilterArgs{DashboardLifecycle: DashboardPublished}, Response: &sqlVectorCollectionLexicalSearchResponse{}},
+				},
+				{
+					Name: "dashboard_draft",
+					Data: &sqlVectorCollectionLexicalSearchRequest{SQLTemplate: mocks.NewTestingSQLTemplate(), Resource: "dashboards", Namespace: "stacks-123", Model: "text-embedding-005", Query: "cpu", Limit: 40, vectorSearchFilterArgs: vectorSearchFilterArgs{DashboardLifecycle: DashboardDraft}, Response: &sqlVectorCollectionLexicalSearchResponse{}},
+				},
+				{
 					Name: "no_filters",
 					Data: &sqlVectorCollectionLexicalSearchRequest{
 						SQLTemplate: mocks.NewTestingSQLTemplate(),
@@ -454,6 +462,14 @@ func TestVectorQueries(t *testing.T) {
 				},
 			},
 			sqlVectorCollectionSearch: {
+				{
+					Name: "dashboard published",
+					Data: &sqlVectorCollectionSearchRequest{SQLTemplate: mocks.NewTestingSQLTemplate(), Resource: "dashboards", Namespace: "stacks-123", Model: "text-embedding-005", QueryEmbedding: []float32{0.1, 0.2, 0.3}, Limit: 10, vectorSearchFilterArgs: vectorSearchFilterArgs{DashboardLifecycle: DashboardPublished}, Response: &sqlVectorCollectionSearchResponse{}},
+				},
+				{
+					Name: "dashboard draft",
+					Data: &sqlVectorCollectionSearchRequest{SQLTemplate: mocks.NewTestingSQLTemplate(), Resource: "dashboards", Namespace: "stacks-123", Model: "text-embedding-005", QueryEmbedding: []float32{0.1, 0.2, 0.3}, Limit: 10, vectorSearchFilterArgs: vectorSearchFilterArgs{DashboardLifecycle: DashboardDraft}, Response: &sqlVectorCollectionSearchResponse{}},
+				},
 				{
 					Name: "no filters",
 					Data: &sqlVectorCollectionSearchRequest{

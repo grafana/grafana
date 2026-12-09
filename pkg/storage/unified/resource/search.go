@@ -1221,6 +1221,17 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 	if !collAllowed {
 		return nil, GRPCStatusError(NewNotFoundError(req.Key))
 	}
+	filters := translateVectorSearchFilters(req.Filters)
+	if isDashboardSearchTarget(req.Key, target.collection.IsExternal) {
+		mode, err := dashboardSearchLifecycle(req.Filters)
+		if err != nil {
+			return nil, err
+		}
+		filters = translateVectorSearchFilters(withoutLifecycleRequirements(req.Filters))
+		if mode != "" {
+			filters = append(filters, vector.SearchFilter{DashboardLifecycle: mode})
+		}
+	}
 
 	dense, err := s.embedVectorSearchQuery(ctx, queryEmbeddingNamespace(req.Key.Namespace), req.Query)
 	if err != nil {
@@ -1229,7 +1240,7 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 
 	results, err := s.vectorBackend.Search(ctx,
 		target.storageNamespace, s.embedder.Model, target.collection.PartitionKey,
-		dense, limit, translateVectorSearchFilters(req.Filters)...)
+		dense, limit, filters...)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, status.FromContextError(ctx.Err()).Err()

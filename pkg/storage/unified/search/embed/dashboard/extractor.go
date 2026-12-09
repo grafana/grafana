@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/search/embed"
 )
@@ -79,6 +80,9 @@ func (e *Extractor) Extract(ctx context.Context, key *resourcepb.ResourceKey, va
 	}
 	content.FolderUID = embed.FolderUIDFromValue(value)
 	content.FolderTitle = folderTitle
+	if labels := extractMap("$.metadata.labels", dashboardJSON); labels != nil {
+		content.Draft = labels[utils.LabelKeyLifecycle] == utils.LifecycleDraft
+	}
 
 	uid := content.DashboardUID
 	if uid == "" {
@@ -151,6 +155,9 @@ func buildEmbeddableItem(content *dashboardContent, p panelContent, uid string, 
 		"dashboardTitle": content.DashboardTitle,
 		"panelIds":       []int{p.PanelID},
 	}
+	if content.Draft {
+		md["lifecycle"] = utils.LifecycleDraft
+	}
 	if p.RowName != "" {
 		md["rowName"] = p.RowName
 	}
@@ -209,6 +216,7 @@ func displayTitle(dashboardTitle, panelTitle, uid string) string {
 
 // dashboardContent is the intermediate parsed representation.
 type dashboardContent struct {
+	Draft          bool
 	DashboardUID   string
 	DashboardTitle string
 	Description    string

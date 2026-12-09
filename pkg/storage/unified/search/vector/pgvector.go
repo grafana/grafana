@@ -490,6 +490,21 @@ func (b *pgvectorBackend) DeleteNamespace(ctx context.Context, namespace string)
 }
 
 func (b *pgvectorBackend) GetSubresourceContent(ctx context.Context, namespace, model, resource, uid string) (map[string]string, string, error) {
+	states, folder, err := b.GetSubresourceState(ctx, namespace, model, resource, uid)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(states) == 0 {
+		return nil, folder, nil
+	}
+	content := make(map[string]string, len(states))
+	for sub, state := range states {
+		content[sub] = state.Content
+	}
+	return content, folder, nil
+}
+
+func (b *pgvectorBackend) GetSubresourceState(ctx context.Context, namespace, model, resource, uid string) (map[string]SubresourceState, string, error) {
 	if err := b.validateResource(ctx, resource); err != nil {
 		return nil, "", err
 	}
@@ -508,9 +523,9 @@ func (b *pgvectorBackend) GetSubresourceContent(ctx context.Context, namespace, 
 	if len(rows) == 0 {
 		return nil, "", nil
 	}
-	out := make(map[string]string, len(rows))
+	out := make(map[string]SubresourceState, len(rows))
 	for _, r := range rows {
-		out[r.Subresource] = r.Content
+		out[r.Subresource] = SubresourceState{Content: r.Content, Title: r.Title, Metadata: r.Metadata}
 	}
 	// Folder is uniform across a resource's rows, so any row works.
 	return out, rows[0].Folder, nil
@@ -632,7 +647,7 @@ func (b *pgvectorBackend) Search(ctx context.Context, namespace, model, resource
 		Response:       &sqlVectorCollectionSearchResponse{},
 	}
 
-	req.UIDValues, req.FolderValues, req.MetadataFilterGroups = searchFilterPredicates(filters)
+	req.UIDValues, req.FolderValues, req.MetadataFilterGroups, req.DashboardLifecycle = searchFilterPredicates(filters)
 
 	budget := min(1000, max(40, limit))
 	err = b.db.WithTx(ctx, nil, func(ctx context.Context, tx db.Tx) error {

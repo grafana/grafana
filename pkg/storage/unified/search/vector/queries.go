@@ -441,6 +441,8 @@ func (r *sqlVectorBackfillJobsCompleteRequest) Validate() error {
 type sqlVectorCollectionGetContentResponse struct {
 	Subresource string
 	Content     string
+	Title       string
+	Metadata    []byte
 	Folder      string
 }
 
@@ -489,6 +491,7 @@ type vectorSearchFilterArgs struct {
 	UIDValues            []string
 	FolderValues         []string
 	MetadataFilterGroups []MetadataFilterGroup
+	DashboardLifecycle   DashboardLifecycle
 }
 
 func (r *vectorSearchFilterArgs) UIDFilter() bool {

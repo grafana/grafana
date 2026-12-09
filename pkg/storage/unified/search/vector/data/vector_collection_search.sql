@@ -10,6 +10,11 @@ SELECT
     WHERE {{ .Ident "resource" }}  = {{ .Arg .Resource }}
     AND {{ .Ident "namespace" }} = {{ .Arg .Namespace }}
     AND {{ .Ident "model" }}     = {{ .Arg .Model }}
+    {{ if eq .DashboardLifecycle "published" }}
+    AND ({{ .Ident "metadata" }} IS NULL OR {{ .Ident "metadata" }} ->> 'lifecycle' IS DISTINCT FROM 'draft')
+    {{ else if eq .DashboardLifecycle "draft" }}
+    AND {{ .Ident "metadata" }} ->> 'lifecycle' = 'draft'
+    {{ end }}
     {{ if .UIDFilter }}
     AND {{ .Ident "uid" }} IN ({{ .ArgList .UIDFilterSlice }})
     {{ end }}

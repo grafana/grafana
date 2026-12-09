@@ -25,6 +25,7 @@ import (
 	"github.com/grafana/authlib/authz"
 	"github.com/grafana/authlib/types"
 
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/metrics/metricutil"
 	"github.com/grafana/grafana/pkg/storage/unified/resourceclient/resourceutil"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -115,7 +116,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 		return nil, err
 	}
 	phaseCtx := withHybridPhaseObserver(ctx, s.vectorMetrics)
-	targets, err := s.prepareHybridTargets(phaseCtx, req, keys)
+	targets, sharedFilters, err := s.prepareHybridTargets(phaseCtx, req, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +126,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 			return nil, err
 		}
 	}
-	candidates, err := s.hybridSearchCandidates(phaseCtx, user, req, targets, semanticQuery, hybridFetchDepth(limit))
+	candidates, err := s.hybridSearchCandidates(phaseCtx, user, req, targets, sharedFilters, semanticQuery, hybridFetchDepth(limit))
 	if err != nil {
 		return nil, err
 	}
@@ -322,6 +323,7 @@ type hybridTarget struct {
 	storageNamespace string
 	shared           bool
 	kind             string
+	lifecycle        vector.DashboardLifecycle
 }
 
 type hybridCandidates struct {
@@ -332,35 +334,35 @@ type hybridCandidates struct {
 	shared   bool
 }
 
-func (s *searchServer) prepareHybridTargets(ctx context.Context, req *resourcepb.HybridSearchRequest, keys []*resourcepb.ResourceKey) ([]hybridTarget, error) {
+func (s *searchServer) prepareHybridTargets(ctx context.Context, req *resourcepb.HybridSearchRequest, keys []*resourcepb.ResourceKey) ([]hybridTarget, []*resourcepb.Requirement, error) {
 	targets := make([]hybridTarget, len(keys))
 	for i, key := range keys {
 		target := hybridTarget{key: key, storageNamespace: key.Namespace}
 		if key.Namespace == "" && (s.vectorBackend == nil || s.embedder == nil || s.externalLexical == nil) {
-			return nil, clusterHybridUnavailableBeforeQuota("cluster hybrid search backend unavailable")
+			return nil, nil, clusterHybridUnavailableBeforeQuota("cluster hybrid search backend unavailable")
 		}
 		sharedConfigured := s.sharedCollectionAllowlist.Allows(vector.Collection{Group: key.Group, Resource: key.Resource, IsExternal: true})
 		if s.vectorBackend != nil {
 			resolved, allowed, err := s.resolveAllowedCollection(ctx, key.Namespace, key.Group, key.Resource)
 			if err != nil {
-				return nil, s.grpcStatusError(ctx, "hybrid search: resolve collection", err)
+				return nil, nil, s.grpcStatusError(ctx, "hybrid search: resolve collection", err)
 			}
 			if !allowed {
 				if s.embedder != nil || sharedConfigured || resolved.collection.IsExternal || (resolved.collection.Scope == vector.ScopeShared || resolved.collection.Scope == vector.ScopeCluster) {
-					return nil, status.Error(codes.NotFound, "collection not found")
+					return nil, nil, status.Error(codes.NotFound, "collection not found")
 				}
 			} else {
 				target.collection, target.storageNamespace, target.shared = resolved.collection, resolved.storageNamespace, resolved.shared
 			}
 		} else if sharedConfigured {
-			return nil, status.Error(codes.Unavailable, "shared collection backend unavailable")
+			return nil, nil, status.Error(codes.Unavailable, "shared collection backend unavailable")
 		}
 		if target.collection.IsExternal {
 			if s.externalLexical == nil {
-				return nil, status.Error(codes.InvalidArgument, "hybrid search requires an indexed resource; use VectorSearch for external collections")
+				return nil, nil, status.Error(codes.InvalidArgument, "hybrid search requires an indexed resource; use VectorSearch for external collections")
 			}
 			if s.embedder == nil || s.vectorBackend == nil {
-				return nil, status.Error(codes.Unavailable, "external hybrid search backend unavailable")
+				return nil, nil, status.Error(codes.Unavailable, "external hybrid search backend unavailable")
 			}
 		}
 		config := hybridSearchConfig{}
@@ -368,15 +370,32 @@ func (s *searchServer) prepareHybridTargets(ctx context.Context, req *resourcepb
 			config = s.hybridConfigFor(key.Group, key.Resource)
 		}
 		if req.RequireHybridEnabled && !target.collection.IsExternal && !config.enabled && (key.Namespace != "" || !config.clusterEnabled) {
-			return nil, status.Errorf(codes.InvalidArgument, "hybrid search is not enabled for %s/%s", key.Group, key.Resource)
-		}
-		if err := validateHybridSearchFilters(req.Filters, key, target.collection.IsExternal); err != nil {
-			return nil, err
+			return nil, nil, status.Errorf(codes.InvalidArgument, "hybrid search is not enabled for %s/%s", key.Group, key.Resource)
 		}
 		target.kind = config.kind
 		targets[i] = target
 	}
-	return targets, nil
+	sharedFilters := req.Filters
+	for i := range targets {
+		if !isDashboardSearchTarget(targets[i].key, targets[i].collection.IsExternal) {
+			continue
+		}
+		mode, err := dashboardSearchLifecycle(req.Filters)
+		if err != nil {
+			return nil, nil, err
+		}
+		targets[i].lifecycle = mode
+		sharedFilters = withoutLifecycleRequirements(req.Filters)
+	}
+	if len(targets) > 1 && hasLifecycleFilter(req.Filters) && len(sharedFilters) == len(req.Filters) {
+		return nil, nil, status.Error(codes.InvalidArgument, "cross-resource lifecycle requires dashboards")
+	}
+	for _, target := range targets {
+		if err := validateHybridSearchFilters(sharedFilters, target.key, target.collection.IsExternal); err != nil {
+			return nil, nil, err
+		}
+	}
+	return targets, sharedFilters, nil
 }
 
 const clusterHybridBeforeQuotaReason = "ClusterHybridSearchUnavailableBeforeQuota"
@@ -388,7 +407,7 @@ func clusterHybridUnavailableBeforeQuota(message string) error {
 	})
 }
 
-func (s *searchServer) hybridSearchCandidates(ctx context.Context, user types.AuthInfo, req *resourcepb.HybridSearchRequest, targets []hybridTarget, semanticQuery string, depth int) ([]hybridCandidates, error) {
+func (s *searchServer) hybridSearchCandidates(ctx context.Context, user types.AuthInfo, req *resourcepb.HybridSearchRequest, targets []hybridTarget, sharedFilters []*resourcepb.Requirement, semanticQuery string, depth int) ([]hybridCandidates, error) {
 	g, gctx := errgroup.WithContext(ctx)
 	// Each resource has two legs; bound their total concurrency across resources.
 	g.SetLimit(8)
@@ -403,9 +422,12 @@ func (s *searchServer) hybridSearchCandidates(ctx context.Context, user types.Au
 		if gctx.Err() != nil {
 			break
 		}
-		filters := hybridVectorFilters(req.Filters)
+		filters := hybridVectorFilters(sharedFilters)
 		if target.collection.IsExternal {
-			filters = hybridExternalFilters(req.Filters)
+			filters = hybridExternalFilters(sharedFilters)
+		}
+		if target.lifecycle != "" {
+			filters = append(filters, vector.SearchFilter{DashboardLifecycle: target.lifecycle})
 		}
 		g.Go(func() error {
 			var err error
@@ -452,6 +474,13 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 	key, coll := target.key, target.collection
 	if !coll.IsExternal && coll.Scope != vector.ScopeCluster {
 		lexReq := hybridLexicalRequest(req, key, depth)
+		if target.lifecycle != "" {
+			op := string(selection.NotIn)
+			if target.lifecycle == vector.DashboardDraft {
+				op = string(selection.In)
+			}
+			lexReq.Options.Labels = append(lexReq.Options.Labels, &resourcepb.Requirement{Key: utils.LabelKeyLifecycle, Operator: op, Values: []string{utils.LifecycleDraft}})
+		}
 		lexResp, err := s.searchWithIndex(ctx, lexReq, func(idx ResourceIndex) {
 			queryFields, rerankFields := hybridLexicalFields(idx.SearchFieldDefinitions(), s.reranker != nil && !req.SkipRerank)
 			lexReq.QueryFields = queryFields
@@ -1130,8 +1159,8 @@ func validateHybridSearchQuery(req *resourcepb.HybridSearchRequest, targetCount 
 	}
 	if targetCount > 1 {
 		for _, filter := range req.Filters {
-			if filter.Key != "uid" && filter.Key != "folder" {
-				return reqErr("cross-resource filters support only uid and folder")
+			if filter.Key != "uid" && filter.Key != "folder" && filter.Key != "lifecycle" {
+				return reqErr("cross-resource filters support only uid, folder, and dashboard lifecycle")
 			}
 		}
 	}
@@ -1169,6 +1198,16 @@ func validateHybridSearchFilters(filters []*resourcepb.Requirement, key *resourc
 		}
 	}
 	return nil
+}
+
+func withoutLifecycleRequirements(filters []*resourcepb.Requirement) []*resourcepb.Requirement {
+	out := make([]*resourcepb.Requirement, 0, len(filters))
+	for _, f := range filters {
+		if f == nil || f.Key != "lifecycle" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // hybridLexicalRequest maps the hybrid request onto the Search contract.
