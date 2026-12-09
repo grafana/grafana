@@ -2199,14 +2199,6 @@ var (
 			Generate:    Generate{LegacyGo: true, LegacyFrontend: true},
 		},
 		{
-			Name:        "transformationsEmptyPlaceholder",
-			Description: "Show transformation quick-start cards in empty transformations state",
-			Stage:       FeatureStagePublicPreview,
-			Generate:    Generate{LegacyFrontend: true, React: true},
-			Owner:       grafanaDashboardsEditSquad,
-			Expression:  "false",
-		},
-		{
 			Name:        "ttlPluginInstanceManager",
 			Description: "Enable TTL plugin instance manager",
 			Stage:       FeatureStageExperimental,

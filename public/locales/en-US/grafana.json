@@ -8002,11 +8002,6 @@
       "resource-validation-error-title": "Unable to save changes",
       "save-and-overwrite": "Save and overwrite"
     },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Add transformation"
-      }
-    },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} by<person />",
       "usage-count_one": "Used on {{count}} dashboards",
@@ -18286,12 +18281,6 @@
     "empty": {
       "add-transformation-body": "Transformations allow data to be changed in various ways before your visualization is shown.<br/>This includes joining data together, renaming fields, making calculations, formatting data for display, and more.",
       "add-transformation-header": "Add a Transformation"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "Transformations allow data to be changed in various ways before your visualization is shown.<br/>This includes joining data together, renaming fields, making calculations, formatting data for display, and more.",
-        "add-transformation-header": "Start transforming data"
-      }
     }
   },
   "transformers": {

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {
@@ -13,7 +13,6 @@ import {
 import { selectors } from '@grafana/e2e-selectors';
 import { reportInteraction } from '@grafana/runtime';
 import { SceneDataTransformer, SceneQueryRunner } from '@grafana/scenes';
-import config from 'app/core/config';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { getStandardTransformers } from 'app/features/transformers/standardTransformers';
 import { type DashboardDataDTO } from 'app/types/dashboard';
@@ -73,7 +72,7 @@ describe('PanelDataTransformationsTab', () => {
     const modelMock = createModelMock({} as PanelData);
     render(<PanelDataTransformationsTabRendered model={modelMock}></PanelDataTransformationsTabRendered>);
 
-    await screen.findByTestId(selectors.components.Transforms.noTransformationsMessage);
+    expect(await screen.findByText('Add a Transformation')).toBeInTheDocument();
   });
 
   it('renders transformations when there are transformations', async () => {
@@ -178,19 +177,6 @@ describe('PanelDataTransformationsTab', () => {
     await screen.findByTestId(selectors.components.TransformTab.newTransform('Add field from calculation'));
     const reduce = screen.queryByTestId(selectors.components.TransformTab.newTransform('Reduce'));
     expect(reduce).toBeNull();
-  });
-
-  it('renders the new empty transformations message with transformationsEmptyPlaceholder on', async () => {
-    config.featureToggles.transformationsEmptyPlaceholder = true;
-    const modelMock = createModelMock(mockData);
-    render(<PanelDataTransformationsTabRendered model={modelMock}></PanelDataTransformationsTabRendered>);
-
-    // Flush useHasBackendDatasource so setResolved is wrapped in act
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(screen.getByText('Add a Transformation')).toBeInTheDocument();
   });
 
   describe('transformation tracking', () => {

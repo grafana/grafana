@@ -7,7 +7,7 @@ import { getDataSourceInstanceSettings } from '@grafana/runtime';
 import config from 'app/core/config';
 import { getStandardTransformers } from 'app/features/transformers/standardTransformers';
 
-import { EmptyTransformationsMessage, LegacyEmptyTransformationsMessage } from './EmptyTransformationsMessage';
+import { EmptyTransformationsMessage } from './EmptyTransformationsMessage';
 
 const MOCK_DATA_SOURCE_UID = 'test-ds';
 
@@ -32,33 +32,11 @@ describe('EmptyTransformationsMessage', () => {
 
     // Set up feature toggles
     config.featureToggles = config.featureToggles || {};
-    config.featureToggles.transformationsEmptyPlaceholder = false;
     config.featureToggles.sqlExpressions = true;
-  });
-
-  describe('LegacyEmptyTransformationsMessage', () => {
-    it('should render the legacy empty state message', () => {
-      render(<LegacyEmptyTransformationsMessage onShowPicker={onShowPicker} />);
-
-      expect(screen.getByText('Start transforming data')).toBeInTheDocument();
-      expect(screen.getByText(/Transformations allow data to be changed in various ways/)).toBeInTheDocument();
-    });
-
-    it('should call onShowPicker when "Add transformation" button is clicked', async () => {
-      const user = userEvent.setup();
-      render(<LegacyEmptyTransformationsMessage onShowPicker={onShowPicker} />);
-
-      const button = screen.getByTestId(selectors.components.Transforms.addTransformationButton);
-      await user.click(button);
-
-      expect(onShowPicker).toHaveBeenCalledTimes(1);
-    });
   });
 
   describe('EmptyTransformationsMessage (new UI)', () => {
     beforeEach(() => {
-      config.featureToggles.transformationsEmptyPlaceholder = true;
-
       mockGetDataSourceInstanceSettings.mockResolvedValue({
         uid: MOCK_DATA_SOURCE_UID,
         type: 'test',

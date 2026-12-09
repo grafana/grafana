@@ -39,38 +39,7 @@ const TRANSFORMATION_IDS = [
   DataTransformerID.filterByValue,
 ];
 
-export function LegacyEmptyTransformationsMessage({ onShowPicker }: { onShowPicker: () => void }) {
-  return (
-    <Box alignItems="center" padding={4}>
-      <Stack direction="column" alignItems="center" gap={2}>
-        <Text element="h3" textAlignment="center">
-          <Trans i18nKey="transformations.legacy.empty.add-transformation-header">Start transforming data</Trans>
-        </Text>
-        <Text element="p" textAlignment="center" data-testid={selectors.components.Transforms.noTransformationsMessage}>
-          <Trans i18nKey="transformations.legacy.empty.add-transformation-body">
-            Transformations allow data to be changed in various ways before your visualization is shown.
-            <br />
-            This includes joining data together, renaming fields, making calculations, formatting data for display, and
-            more.
-          </Trans>
-        </Text>
-        <Button
-          icon="plus"
-          variant="primary"
-          size="md"
-          onClick={onShowPicker}
-          data-testid={selectors.components.Transforms.addTransformationButton}
-        >
-          <Trans i18nKey="dashboard-scene.legacy.empty-transformations-message.add-transformation">
-            Add transformation
-          </Trans>
-        </Button>
-      </Stack>
-    </Box>
-  );
-}
-
-function NewEmptyTransformationsMessage(props: EmptyTransformationsProps) {
+export function EmptyTransformationsMessage(props: EmptyTransformationsProps) {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
 
@@ -178,14 +147,6 @@ function NewEmptyTransformationsMessage(props: EmptyTransformationsProps) {
       </Stack>
     </Box>
   );
-}
-
-export function EmptyTransformationsMessage(props: EmptyTransformationsProps) {
-  if (config.featureToggles.transformationsEmptyPlaceholder) {
-    return <NewEmptyTransformationsMessage {...props} />;
-  }
-
-  return <LegacyEmptyTransformationsMessage onShowPicker={props.onShowPicker} />;
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({

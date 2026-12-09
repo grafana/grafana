@@ -7250,6 +7250,7 @@
         "name": "transformationsEmptyPlaceholder",
         "resourceVersion": "1795699798510",
         "creationTimestamp": "2025-11-17T13:57:05Z",
+        "deletionTimestamp": "2026-12-09T16:16:21Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-11-26 13:29:58.510529 +0000 UTC"
         }

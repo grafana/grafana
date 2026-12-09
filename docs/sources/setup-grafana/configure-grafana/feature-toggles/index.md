@@ -96,7 +96,6 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `alertingListViewV2PreviewToggle`     | Enables the alerting list view v2 preview toggle                                                                                                         |
 | `grafana.newTextPanel`                | Enables the new text panel                                                                                                                               |
 | `interactiveLearning`                 | Enables the interactive learning app                                                                                                                     |
-| `transformationsEmptyPlaceholder`     | Show transformation quick-start cards in empty transformations state                                                                                     |
 | `grafana.dashboardVariablesMigration` | Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables |
 | `pyroscopeUTF8LabelNames`             | Enables support for UTF-8 label names in Pyroscope label selectors                                                                                       |
 | `grafana.viewPanelPane`               | Enables the sidebar pane with new toggles and options in panel view mode                                                                                 |
