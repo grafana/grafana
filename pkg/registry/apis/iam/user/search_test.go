@@ -716,12 +716,12 @@ func TestRequestNamespace(t *testing.T) {
 	requester := &legacyuser.SignedInUser{Namespace: "requester-ns"}
 
 	t.Run("uses the request namespace when set", func(t *testing.T) {
-		ctx := genericapirequest.WithNamespace(context.Background(), "org-1")
+		ctx := genericapirequest.WithNamespace(t.Context(), "org-1")
 		require.Equal(t, "org-1", requestNamespace(ctx, requester))
 	})
 
 	t.Run("falls back to the requester namespace", func(t *testing.T) {
-		require.Equal(t, "requester-ns", requestNamespace(context.Background(), requester))
+		require.Equal(t, "requester-ns", requestNamespace(t.Context(), requester))
 	})
 }
 
@@ -733,7 +733,7 @@ func TestSearchUsesRequestNamespace(t *testing.T) {
 	})
 	handler := NewSearchHandler(tracing.NewNoopTracerService(), selectorForBackend(backend), nil, nil)
 
-	ctx := genericapirequest.WithNamespace(context.Background(), "org-1")
+	ctx := genericapirequest.WithNamespace(t.Context(), "org-1")
 	ctx = identity.WithRequester(ctx, &legacyuser.SignedInUser{})
 	req := httptest.NewRequest("GET", "/searchUsers", nil).WithContext(ctx)
 	rr := httptest.NewRecorder()
