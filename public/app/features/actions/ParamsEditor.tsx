@@ -1,9 +1,9 @@
 import { css } from '@emotion/css';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 import { contentTypeOptions, type GrafanaTheme2, type VariableSuggestion } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { IconButton, InlineField, Input, Label, Stack, Select, useStyles2 } from '@grafana/ui';
+import { Field, IconButton, InlineField, Input, Stack, Select, useStyles2 } from '@grafana/ui';
 import { SuggestionsInput } from 'app/core/components/SuggestionsInput/SuggestionsInput';
 
 interface Props {
@@ -17,11 +17,6 @@ const collator = new Intl.Collator();
 
 export const ParamsEditor = ({ value, onChange, suggestions, contentTypeHeader = false }: Props) => {
   const styles = useStyles2(getStyles);
-  const keyId = useId();
-  const valueId = useId();
-  const keyLabelId = useId();
-  const valueLabelId = useId();
-  const contentTypeId = useId();
 
   const headersContentType = value.find(([key, value]) => key === 'Content-Type');
 
@@ -77,32 +72,24 @@ export const ParamsEditor = ({ value, onChange, suggestions, contentTypeHeader =
   return (
     <Stack direction="column" gap={1}>
       <Stack direction="row" alignItems="flex-end" key={entryKey}>
-        <div>
-          <Label id={keyLabelId} htmlFor={keyId}>
-            {t('actions.params-editor.label-key', 'Key')}
-          </Label>
+        <Field label={t('actions.params-editor.label-key', 'Key')} noMargin>
           <SuggestionsInput
-            id={keyId}
             value={paramName}
             onChange={changeParamName}
             suggestions={suggestions}
             placeholder={t('actions.params-editor.placeholder-key', 'Key')}
             style={{ width: 332 }}
           />
-        </div>
-        <div>
-          <Label id={valueLabelId} htmlFor={valueId}>
-            {t('actions.params-editor.label-value', 'Value')}
-          </Label>
+        </Field>
+        <Field label={t('actions.params-editor.label-value', 'Value')} noMargin>
           <SuggestionsInput
-            id={valueId}
             value={paramValue}
             onChange={changeParamValue}
             suggestions={suggestions}
             placeholder={t('actions.params-editor.placeholder-value', 'Value')}
             style={{ width: 332 }}
           />
-        </div>
+        </Field>
         <IconButton
           aria-label={t('actions.params-editor.aria-label-add', 'Add')}
           name="plus-circle"
@@ -114,8 +101,8 @@ export const ParamsEditor = ({ value, onChange, suggestions, contentTypeHeader =
       <Stack direction="column" gap={1}>
         {Array.from(value.filter((param) => param[0] !== 'Content-Type') || []).map((entry) => (
           <Stack key={entry[0]} direction="row">
-            <Input disabled value={entry[0]} aria-labelledby={keyLabelId} />
-            <Input disabled value={entry[1]} aria-labelledby={valueLabelId} />
+            <Input disabled value={entry[0]} aria-label={t('actions.params-editor.label-key', 'Key')} />
+            <Input disabled value={entry[1]} aria-label={t('actions.params-editor.label-value', 'Value')} />
             <IconButton
               aria-label={t('actions.params-editor.aria-label-delete', 'Delete')}
               onClick={removeParam(entry[0])}
@@ -129,7 +116,6 @@ export const ParamsEditor = ({ value, onChange, suggestions, contentTypeHeader =
         <div className={styles.extraHeader}>
           <InlineField label={t('actions.params-editor.label-content-type', 'Content-Type')} grow>
             <Select
-              inputId={contentTypeId}
               onChange={(select) => changeContentTypeParamValue(select.value as string)}
               options={contentTypeOptions}
               value={contentTypeParamValue}

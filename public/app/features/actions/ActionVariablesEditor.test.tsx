@@ -21,7 +21,7 @@ describe('ActionVariablesEditor', () => {
     expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
   });
 
-  it('associates visible column labels with disabled variable inputs', () => {
+  it('labels disabled variable inputs with column names', () => {
     const existingVariables = [{ key: 'key1', name: 'name1', type: ActionVariableType.String }];
 
     render(<ActionVariablesEditor value={existingVariables} onChange={mockOnChange} />);

@@ -1,8 +1,8 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 import { type ActionVariable, ActionVariableType } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { IconButton, Input, Label, Stack, Combobox, type ComboboxOption } from '@grafana/ui';
+import { Field, IconButton, Input, Stack, Combobox, type ComboboxOption } from '@grafana/ui';
 
 interface Props {
   onChange: (v: ActionVariable[]) => void;
@@ -15,12 +15,6 @@ export const ActionVariablesEditor = ({ value, onChange }: Props) => {
   const [key, setKey] = useState('');
   const [name, setName] = useState('');
   const [type, setType] = useState<ActionVariableType>(ActionVariableType.String);
-  const keyId = useId();
-  const nameId = useId();
-  const typeId = useId();
-  const keyLabelId = useId();
-  const nameLabelId = useId();
-  const typeLabelId = useId();
 
   const changeKey = (key: string) => {
     setKey(key);
@@ -71,36 +65,24 @@ export const ActionVariablesEditor = ({ value, onChange }: Props) => {
   return (
     <Stack direction="column" gap={1}>
       <Stack direction="row" alignItems="flex-end">
-        <div>
-          <Label id={keyLabelId} htmlFor={keyId}>
-            {t('actions.variables-editor.label-key', 'Key')}
-          </Label>
+        <Field label={t('actions.variables-editor.label-key', 'Key')} noMargin>
           <Input
-            id={keyId}
             value={key}
             onChange={(e) => changeKey(e.currentTarget.value)}
             placeholder={t('actions.params-editor.placeholder-key', 'Key')}
             width={300}
           />
-        </div>
-        <div>
-          <Label id={nameLabelId} htmlFor={nameId}>
-            {t('actions.variables-editor.label-name', 'Name')}
-          </Label>
+        </Field>
+        <Field label={t('actions.variables-editor.label-name', 'Name')} noMargin>
           <Input
-            id={nameId}
             value={name}
             onChange={(e) => changeName(e.currentTarget.value)}
             placeholder={t('actions.params-editor.placeholder-name', 'Name')}
             width={300}
           />
-        </div>
-        <div>
-          <Label id={typeLabelId} htmlFor={typeId}>
-            {t('actions.variables-editor.label-type', 'Type')}
-          </Label>
+        </Field>
+        <Field label={t('actions.variables-editor.label-type', 'Type')} noMargin>
           <Combobox
-            id={typeId}
             value={type}
             onChange={changeType}
             placeholder={t('actions.variables-editor.placeholder-type', 'Type')}
@@ -109,7 +91,7 @@ export const ActionVariablesEditor = ({ value, onChange }: Props) => {
             minWidth={10}
             width={'auto'}
           />
-        </div>
+        </Field>
         <IconButton
           aria-label={t('actions.params-editor.aria-label-add', 'Add')}
           name="plus-circle"
@@ -121,9 +103,19 @@ export const ActionVariablesEditor = ({ value, onChange }: Props) => {
       <Stack direction="column" gap={1}>
         {value.map((entry) => (
           <Stack key={entry.key} direction="row">
-            <Input disabled value={entry.key} width={300} aria-labelledby={keyLabelId} />
-            <Input disabled value={entry.name} width={300} aria-labelledby={nameLabelId} />
-            <Input disabled value={entry.type} width={100} aria-labelledby={typeLabelId} />
+            <Input disabled value={entry.key} width={300} aria-label={t('actions.variables-editor.label-key', 'Key')} />
+            <Input
+              disabled
+              value={entry.name}
+              width={300}
+              aria-label={t('actions.variables-editor.label-name', 'Name')}
+            />
+            <Input
+              disabled
+              value={entry.type}
+              width={100}
+              aria-label={t('actions.variables-editor.label-type', 'Type')}
+            />
             <IconButton
               aria-label={t('actions.params-editor.aria-label-delete', 'Delete')}
               onClick={removeVariable(entry.key)}

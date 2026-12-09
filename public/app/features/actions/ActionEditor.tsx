@@ -17,6 +17,7 @@ import { t } from '@grafana/i18n';
 import {
   ColorPicker,
   Field,
+  FieldSet,
   InlineField,
   InlineFieldRow,
   JSONFormatter,
@@ -266,32 +267,25 @@ export const ActionEditor = memo(({ index, value, onChange, suggestions, showOne
         </InlineFieldRow>
       </div>
 
-      <Field
-        label={t('grafana-ui.action-editor.modal.action-variables', 'Variables')}
-        className={styles.fieldGap}
-        useFieldset
-        noMargin
-      >
+      <FieldSet label={t('grafana-ui.action-editor.modal.action-variables', 'Variables')} className={styles.fieldGap}>
         <ActionVariablesEditor onChange={onVariablesChange} value={value.variables ?? []} />
-      </Field>
+      </FieldSet>
 
-      <Field
+      <FieldSet
         label={t('grafana-ui.action-editor.modal.action-query-params', 'Query parameters')}
         className={styles.fieldGap}
-        useFieldset
-        noMargin
       >
         <ParamsEditor value={actionConfig.queryParams ?? []} onChange={onQueryParamsChange} suggestions={suggestions} />
-      </Field>
+      </FieldSet>
 
-      <Field label={t('actions.action-editor.label-headers', 'Headers')} useFieldset noMargin>
+      <FieldSet label={t('actions.action-editor.label-headers', 'Headers')} className={styles.fieldSet}>
         <ParamsEditor
           value={actionConfig.headers ?? []}
           onChange={onHeadersChange}
           suggestions={suggestions}
           contentTypeHeader={true}
         />
-      </Field>
+      </FieldSet>
 
       {actionConfig.method !== HttpRequestMethod.GET && (
         <Field label={t('grafana-ui.action-editor.modal.action-body', 'Body')} className={styles.inputField} noMargin>
@@ -340,6 +334,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   fieldGap: css({
     marginTop: theme.spacing(2),
+    marginBottom: 0,
+  }),
+  fieldSet: css({
+    marginBottom: 0,
   }),
   inputField: css({
     marginRight: 4,
