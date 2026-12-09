@@ -1,19 +1,17 @@
-import { css } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 import { memoize } from 'micro-memoize';
 import { useEffect, useRef } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { IconButton, Stack, useStyles2 } from '@grafana/ui';
+import { CloseButton, IconButton, useStyles2, VizTooltipHeader } from '@grafana/ui';
 
 import { AnnotationAlertState } from './AnnotationAlertState';
 import { AnnotationAvatar } from './AnnotationAvatar';
-import { AnnotationTooltipHeaderCloseIcon } from './AnnotationTooltipHeaderCloseIcon';
 
 export function AnnotationTooltipHeader({
   clusterLength,
   clusterIndex,
-  text,
   avatarImg,
   alertState,
   timeRange,
@@ -27,7 +25,6 @@ export function AnnotationTooltipHeader({
 }: {
   clusterLength?: string;
   clusterIndex?: number;
-  text?: string;
   avatarImg?: string | undefined;
   alertState?: string | undefined;
   timeRange: string;
@@ -40,88 +37,54 @@ export function AnnotationTooltipHeader({
   isCluster?: boolean;
 }) {
   const styles = useStyles2(memoize(getStyles));
-  const focusRef = useRef<HTMLButtonElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (isPinned) {
-      focusRef.current?.focus();
+      headerRef.current?.querySelector('button')?.focus();
     }
   }, [isPinned]);
 
   return (
-    <div className={isCluster ? styles.clusterWrapper : styles.wrapper}>
-      <div className={styles.header}>
-        <Stack gap={2} basis="100%" justifyContent="space-between" alignItems="center">
-          <div className={styles.meta}>
-            {clusterIndex && <span className={styles.clusterIndex}>{clusterIndex}</span>}
-            <span>
-              <AnnotationAvatar src={avatarImg} />
-              <AnnotationAlertState alertState={alertState} />
-            </span>
-            <Stack width="100%" basis="100%" justifyContent="space-between" alignItems="center">
-              <span className={styles.timeRange}>{timeRange}</span>
-              {clusterLength && <span className={styles.clusterCount}>{clusterLength}</span>}
-            </Stack>
-          </div>
-          <div className={styles.controls}>
-            {(canEdit || canDelete || isPinned) && (
-              <>
-                {canEdit && (
-                  <IconButton
-                    ref={focusRef}
-                    name={'pen'}
-                    size={'sm'}
-                    onClick={onEdit}
-                    tooltip={t('timeseries.annotation-tooltip2.tooltip-edit', 'Edit')}
-                  />
-                )}
-                {canDelete && (
-                  <IconButton
-                    ref={canEdit ? null : focusRef}
-                    name={'trash-alt'}
-                    size={'sm'}
-                    onClick={onDelete}
-                    tooltip={t('timeseries.annotation-tooltip2.tooltip-delete', 'Delete')}
-                  />
-                )}
-                {onRemove && isPinned && (
-                  <AnnotationTooltipHeaderCloseIcon
-                    onClick={onRemove}
-                    forwardRef={canEdit || canDelete ? null : focusRef}
-                  />
-                )}
-              </>
-            )}
-          </div>
-        </Stack>
-      </div>
-      {text && (
-        <Stack gap={2} basis="100%" alignItems="center">
-          <span className={styles.subHeader}>{text}</span>
-        </Stack>
+    <div ref={headerRef} className={cx(styles.header, isCluster && styles.cluster)}>
+      {Boolean(clusterIndex || avatarImg || alertState) && (
+        <span className={styles.meta}>
+          {clusterIndex && <span className={styles.clusterIndex}>{clusterIndex}</span>}
+          <AnnotationAvatar src={avatarImg} />
+          <AnnotationAlertState alertState={alertState} />
+        </span>
+      )}
+      <VizTooltipHeader item={{ label: clusterLength ?? '', value: timeRange }} isPinned={isPinned} />
+      {(canEdit || canDelete) && (
+        <span className={styles.controls}>
+          {canEdit && (
+            <IconButton
+              name={'pen'}
+              onClick={onEdit}
+              tooltip={t('timeseries.annotation-tooltip2.tooltip-edit', 'Edit')}
+            />
+          )}
+          {canDelete && (
+            <IconButton
+              name={'trash-alt'}
+              onClick={onDelete}
+              tooltip={t('timeseries.annotation-tooltip2.tooltip-delete', 'Delete')}
+            />
+          )}
+        </span>
+      )}
+      {onRemove && isPinned && (
+        <CloseButton onClick={onRemove} aria-label={t('timeseries.annotation-editor2.tooltip-close', 'Close')} />
       )}
     </div>
   );
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
-  wrapper: css({
-    borderBottom: `1px solid ${theme.colors.border.weak}`,
+  header: css({
+    display: 'flex',
+    alignItems: 'center',
   }),
-  subHeader: css({
-    fontSize: theme.typography.bodySmall.fontSize,
-    padding: theme.spacing(0, 1),
-  }),
-  clusterIndex: css({
-    fontWeight: theme.typography.fontWeightBold,
-    marginRight: theme.spacing(1),
-  }),
-  clusterCount: css({
-    fontSize: theme.typography.bodySmall.fontSize,
-  }),
-  timeRange: css({
-    fontFamily: theme.typography.fontFamilyMonospace,
-  }),
-  clusterWrapper: css({
+  cluster: css({
     background: theme.colors.background.elevated,
     position: 'sticky',
     top: 0,
@@ -130,28 +93,20 @@ const getStyles = (theme: GrafanaTheme2) => ({
     boxShadow: theme.shadows.z1,
     borderBottom: `1px solid ${theme.colors.border.weak}`,
   }),
-  header: css({
-    label: 'annotation-header',
-    padding: theme.spacing(0.5, 1),
-    fontWeight: theme.typography.fontWeightBold,
-    fontSize: theme.typography.fontSize,
-    color: theme.colors.text.primary,
-    display: 'flex',
-  }),
   meta: css({
-    width: '100%',
     display: 'flex',
+    alignItems: 'center',
+    gap: theme.spacing(1),
+    paddingLeft: theme.spacing(1),
     whiteSpace: 'nowrap',
-    color: theme.colors.text.primary,
-    fontWeight: 400,
+  }),
+  clusterIndex: css({
+    fontWeight: theme.typography.fontWeightBold,
   }),
   controls: css({
-    // space for all three icons
-    minWidth: '54px',
-    justifyContent: 'flex-end',
     display: 'flex',
-    '> :last-child': {
-      marginLeft: 0,
-    },
+    alignSelf: 'flex-start',
+    marginTop: 5,
+    marginRight: theme.spacing(2.5),
   }),
 });
