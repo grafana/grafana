@@ -56,7 +56,8 @@ type Controller struct {
 	queue          workqueue.TypedRateLimitingInterface[string]
 	pending        PendingStore
 	pendingMetrics *pendingMetrics
-	// pendingDown is set while the last recovery scan failed; captureResumeAt (unix nanos) is the end of a capture backoff.
+	// pendingDown is set while the last recovery scan failed.
+	// captureResumeAt (unix nanos) is the end of a capture backoff.
 	pendingDown     atomic.Bool
 	captureResumeAt atomic.Int64
 
