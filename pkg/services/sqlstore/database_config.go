@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/go-sql-driver/mysql"
@@ -38,6 +39,8 @@ type DatabaseConfig struct {
 	CacheMode                   string
 	WALEnabled                  bool
 	UrlQueryParams              map[string][]string
+	MySQLMaxAllowedPacket       *int
+	MySQLInterpolateParams      bool
 	SkipMigrations              bool
 	EnsureDefaultOrgAndUser     bool
 	MigrationLock               bool
@@ -115,6 +118,15 @@ func (dbCfg *DatabaseConfig) readConfig(cfg *setting.Cfg) error {
 	dbCfg.ServerCertName = sec.Key("server_cert_name").String()
 	dbCfg.Path = sec.Key("path").MustString("data/grafana.db")
 	dbCfg.IsolationLevel = sec.Key("isolation_level").String()
+	dbCfg.MySQLInterpolateParams = sec.Key("mysql_interpolate_params").MustBool(false)
+	// Unset keeps the MySQL driver's 64 MiB default; 0 reads max_allowed_packet from the server.
+	if v := strings.TrimSpace(sec.Key("mysql_max_allowed_packet").String()); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return fmt.Errorf("invalid mysql_max_allowed_packet %q: must be a non-negative number of bytes", v)
+		}
+		dbCfg.MySQLMaxAllowedPacket = &n
+	}
 
 	dbCfg.CacheMode = sec.Key("cache_mode").MustString("private")
 	dbCfg.WALEnabled = sec.Key("wal").MustBool(false)
@@ -167,6 +179,16 @@ func (dbCfg *DatabaseConfig) buildConnectionString(cfg *setting.Cfg, features fe
 		}
 
 		cnnstr += "&sql_mode=ANSI_QUOTES"
+		// interpolateParams sends each parameterized statement as one query
+		// instead of prepare, execute and close. The driver only falls back to
+		// prepared statements above its own packet limit, so pair it with
+		// mysql_max_allowed_packet = 0 when the server's limit is below 64 MiB.
+		if dbCfg.MySQLInterpolateParams {
+			cnnstr += "&interpolateParams=true"
+		}
+		if dbCfg.MySQLMaxAllowedPacket != nil {
+			cnnstr += "&maxAllowedPacket=" + strconv.Itoa(*dbCfg.MySQLMaxAllowedPacket)
+		}
 		cnnstr += buildExtraConnectionString('&', dbCfg.UrlQueryParams)
 	case migrator.Postgres:
 		addr, err := util.SplitHostPortDefault(dbCfg.Host, "127.0.0.1", "5432")

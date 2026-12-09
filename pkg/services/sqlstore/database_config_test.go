@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -213,4 +214,58 @@ func TestBuildConnectionStringPostgres(t *testing.T) {
 			assert.Equal(t, tc.expectedConnStr, tc.dbCfg.ConnectionString)
 		})
 	}
+}
+
+func TestMySQLDriverOptions(t *testing.T) {
+	mysqlKeys := databaseConfigTest{dbType: "mysql", dbHost: "1.2.3.4:5678"}
+	mysqlURL := databaseConfigTest{dbURL: "mysql://grafana:secret@1.2.3.4:5678/test_db"}
+	for name, tc := range map[string]struct {
+		db                databaseConfigTest
+		interpolate       string
+		maxAllowedPacket  string
+		expInterpolate    bool
+		expMaxAllowedPckt int
+	}{
+		"unset keeps driver defaults":     {db: mysqlKeys, expMaxAllowedPckt: 64 << 20},
+		"interpolate, packet from server": {db: mysqlKeys, interpolate: "true", maxAllowedPacket: "0", expInterpolate: true},
+		"url form":                        {db: mysqlURL, interpolate: "true", maxAllowedPacket: "0", expInterpolate: true},
+		"explicit packet size":            {db: mysqlKeys, maxAllowedPacket: "16777216", expMaxAllowedPckt: 16 << 20},
+		"interpolate with default packet": {db: mysqlKeys, interpolate: "true", expInterpolate: true, expMaxAllowedPckt: 64 << 20},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := makeDatabaseTestConfig(t, tc.db)
+			sec := cfg.Raw.Section("database")
+			sec.Key("mysql_interpolate_params").SetValue(tc.interpolate)
+			sec.Key("mysql_max_allowed_packet").SetValue(tc.maxAllowedPacket)
+			dbCfg, err := NewDatabaseConfig(cfg, nil)
+			require.NoError(t, err)
+
+			parsed, err := mysql.ParseDSN(dbCfg.ConnectionString)
+			require.NoError(t, err)
+			assert.Equal(t, "test_db", parsed.DBName)
+			assert.Equal(t, "ANSI_QUOTES", parsed.Params["sql_mode"])
+			assert.Equal(t, tc.expInterpolate, parsed.InterpolateParams)
+			assert.Equal(t, tc.expMaxAllowedPckt, parsed.MaxAllowedPacket)
+		})
+	}
+
+	t.Run("invalid packet size fails", func(t *testing.T) {
+		for _, v := range []string{"-1", "16MB"} {
+			cfg := makeDatabaseTestConfig(t, mysqlKeys)
+			cfg.Raw.Section("database").Key("mysql_max_allowed_packet").SetValue(v)
+			_, err := NewDatabaseConfig(cfg, nil)
+			require.ErrorContains(t, err, "mysql_max_allowed_packet")
+		}
+	})
+
+	t.Run("ignored for other databases", func(t *testing.T) {
+		cfg := makeDatabaseTestConfig(t, databaseConfigTest{dbType: "postgres", dbHost: "1.2.3.4:5678"})
+		sec := cfg.Raw.Section("database")
+		sec.Key("mysql_interpolate_params").SetValue("true")
+		sec.Key("mysql_max_allowed_packet").SetValue("0")
+		dbCfg, err := NewDatabaseConfig(cfg, nil)
+		require.NoError(t, err)
+		assert.NotContains(t, dbCfg.ConnectionString, "interpolateParams")
+		assert.NotContains(t, dbCfg.ConnectionString, "maxAllowedPacket")
+	})
 }
