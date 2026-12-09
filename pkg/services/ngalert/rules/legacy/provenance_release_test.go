@@ -61,12 +61,12 @@ func newReleaseEnv(t *testing.T, stored utils.ManagerProperties) *releaseEnv {
 	t.Helper()
 	const orgID = 1
 	gen := models.RuleGen
-	alerting := gen.With(gen.WithOrgID(orgID)).GenerateRef()
+	alerting := gen.With(gen.WithOrgID(orgID), gen.WithVersion(1)).GenerateRef()
 	// Notification settings need a validator, which these tests do not exercise.
 	alerting.NotificationSettings = nil
 	alerting.Record = nil
 	alerting.Condition = alerting.Data[0].RefID
-	recording := gen.With(gen.WithOrgID(orgID), gen.WithAllRecordingRules()).GenerateRef()
+	recording := gen.With(gen.WithOrgID(orgID), gen.WithAllRecordingRules(), gen.WithVersion(1)).GenerateRef()
 	recording.Record.From = recording.Data[0].RefID
 
 	ruleStore := fakes.NewRuleStore(t)
