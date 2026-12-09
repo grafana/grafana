@@ -132,7 +132,6 @@
     "text-options": (import '../dev-dashboards/panel-text/text-options.json'),
     "text-panel": (import '../dev-dashboards/panel-text/text-panel.json'),
     "text-panel-examples": (import '../dev-dashboards/panel-text/text-panel-examples.json'),
-    "text-quickjs": (import '../dev-dashboards/panel-text/text-quickjs.json'),
     "text-reducer-macros": (import '../dev-dashboards/panel-text/text-reducer-macros.json'),
     "text-suggestions": (import '../dev-dashboards/panel-text/text-suggestions.json'),
     "text-theme-macro": (import '../dev-dashboards/panel-text/text-theme-macro.json'),
