@@ -148,6 +148,36 @@ describe('PluginDocsTab', () => {
     expect(screen.queryByText('Version 1.0.0')).not.toBeInTheDocument();
   });
 
+  it('shows a breadcrumb on a nested page that links back up the tree', async () => {
+    const guide = {
+      title: 'Guide',
+      slug: 'guide',
+      file: 'guide/index.md',
+      content: 'Guide body.',
+      children: [{ title: 'Intro', slug: 'guide/intro', file: 'guide/intro.md', content: 'Intro body text.' }],
+    };
+    get.mockResolvedValue({ ...manifestResponse, manifest: { ...manifest, pages: [manifest.pages[0], guide] } });
+    renderTab('guide/intro');
+
+    const breadcrumb = await screen.findByRole('navigation', { name: 'Documentation breadcrumb' });
+    expect(within(breadcrumb).getByRole('link', { name: 'Documentation' })).toHaveAttribute(
+      'href',
+      '/plugins/test-plugin?page=documentation'
+    );
+    expect(within(breadcrumb).getByRole('link', { name: 'Guide' })).toHaveAttribute(
+      'href',
+      '/plugins/test-plugin?page=documentation&docPage=guide'
+    );
+    expect(within(breadcrumb).getByText('Intro')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('shows no breadcrumb on a top-level page', async () => {
+    renderTab('setup');
+
+    expect(await screen.findByText('Run the installer.')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Documentation breadcrumb' })).not.toBeInTheDocument();
+  });
+
   it('links between doc pages inside the tab', async () => {
     renderTab('setup');
 
