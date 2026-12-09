@@ -31,7 +31,7 @@ export function isPlainLeftClick(event: MouseEvent): boolean {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
-export function getLinkHost(href: string): string | undefined {
+function getLinkHost(href: string): string | undefined {
   try {
     return new URL(href, 'https://grafana.com').hostname || undefined;
   } catch {
