@@ -40,7 +40,8 @@ func NewSingleTenantInstanceProvider(cfg *setting.Cfg, features featuremgmt.Feat
 
 	return &singleTenantInstanceProvider{
 		instanceConf: conf,
-		client:       newQueryClientForPluginClient(p, ctxProv, accessControl, features.IsEnabledGlobally(featuremgmt.FlagDatasourcesChunkedQueryStreaming)),
+		//nolint:staticcheck // not yet migrated to OpenFeature
+		client: newQueryClientForPluginClient(p, ctxProv, accessControl, features.IsEnabledGlobally(featuremgmt.FlagDatasourcesChunkedQueryStreaming)),
 	}
 }
 
