@@ -191,7 +191,6 @@ ActionRow.displayName = 'ActionRow';
 const getStyles = (theme: GrafanaTheme2) => {
   return {
     checkboxWrapper: css({
-      // A block wrapper puts the inline-grid Checkbox on a text baseline, which drops it below the row's center
       display: 'flex',
       label: {
         lineHeight: '1.2',
