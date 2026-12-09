@@ -12887,8 +12887,8 @@
       "clear-search": "Clear",
       "collapse": "Collapse sidebar",
       "search-placeholder": "Search field names and values",
-      "view-all": "All",
-      "view-displayed": "Displayed"
+      "view-all": "All {{total}}",
+      "view-displayed": "Displayed {{total}}"
     },
     "log-labels": {
       "collapse": "Collapse labels",
