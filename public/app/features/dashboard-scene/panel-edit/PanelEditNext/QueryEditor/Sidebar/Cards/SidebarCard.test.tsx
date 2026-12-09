@@ -1,5 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import { type DataQuery } from '@grafana/schema';
@@ -181,6 +182,40 @@ describe('SidebarCard', () => {
 
       expect(setSelectedTransformation).toHaveBeenCalledTimes(1);
       expect(setSelectedTransformation).toHaveBeenCalledWith(transformation);
+    });
+  });
+
+  describe('data source logo', () => {
+    const otherDsSettings = {
+      ...ds1SettingsMock,
+      id: 2,
+      uid: 'other',
+      name: 'Other DS',
+      type: 'other',
+      meta: { ...ds1SettingsMock.meta, id: 'other', name: 'Other' },
+    };
+
+    function SwitchableQueryCard() {
+      const [query, setQuery] = useState<DataQuery>({ refId: 'A', datasource: { type: 'test', uid: 'test' } });
+      return (
+        <>
+          <button onClick={() => setQuery({ refId: 'A', datasource: { type: 'other', uid: 'other' } })}>
+            Switch data source
+          </button>
+          <QueryCard query={query} />
+        </>
+      );
+    }
+
+    it('does not show the previous logo while the new data source loads', async () => {
+      seedDataSources([ds1SettingsMock, otherDsSettings], { legacySrv: 'none' });
+      renderWithQueryEditorProvider(<SwitchableQueryCard />);
+      expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Switch data source' }));
+
+      expect(screen.queryByAltText('Test logo')).not.toBeInTheDocument();
+      expect(await screen.findByAltText('Other logo')).toBeInTheDocument();
     });
   });
 

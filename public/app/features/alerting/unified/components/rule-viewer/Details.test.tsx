@@ -13,10 +13,21 @@ import { Details } from './Details';
 const server = setupMockServer();
 
 const TARGET_DS = mockDataSource({ uid: 'target-ds-uid', name: 'Target data source' });
+const OTHER_TARGET_DS = mockDataSource({ uid: 'other-target-ds-uid', name: 'Other target' });
+
+function recordingRuleWithTarget(targetDatasourceUid: string) {
+  return mockCombinedRule({
+    rulerRule: alertingFactory.ruler.grafana.recordingRule.build({
+      grafana_alert: {
+        record: { from: 'A', metric: 'my_metric', target_datasource_uid: targetDatasourceUid },
+      },
+    }),
+  });
+}
 
 beforeAll(() => {
   setupBackendSrv();
-  setupDataSources(TARGET_DS);
+  setupDataSources(TARGET_DS, OTHER_TARGET_DS);
 });
 
 describe('Details', () => {
@@ -39,18 +50,28 @@ describe('Details', () => {
   });
 
   it('should link to the target data source of a recording rule', async () => {
-    const rule = mockCombinedRule({
-      rulerRule: alertingFactory.ruler.grafana.recordingRule.build({
-        grafana_alert: {
-          record: { from: 'A', metric: 'my_metric', target_datasource_uid: TARGET_DS.uid },
-        },
-      }),
-    });
-
-    render(<Details rule={rule} />);
+    render(<Details rule={recordingRuleWithTarget(TARGET_DS.uid)} />);
 
     const link = await screen.findByRole('link', { name: /Target data source/ });
     expect(link).toHaveAttribute('href', `/connections/datasources/edit/${TARGET_DS.uid}`);
+  });
+
+  it('should show the uid without a link when the target data source does not exist', async () => {
+    render(<Details rule={recordingRuleWithTarget('missing-ds-uid')} />);
+
+    expect(await screen.findByText('missing-ds-uid')).toBeInTheDocument();
+    expect(screen.queryByAltText('datasource logo')).not.toBeInTheDocument();
+  });
+
+  it('should link to the new target data source when the target changes', async () => {
+    const { rerender } = render(<Details rule={recordingRuleWithTarget(TARGET_DS.uid)} />);
+    expect(await screen.findByRole('link', { name: /Target data source/ })).toBeInTheDocument();
+
+    rerender(<Details rule={recordingRuleWithTarget(OTHER_TARGET_DS.uid)} />);
+
+    expect(screen.queryByRole('link', { name: /Target data source/ })).not.toBeInTheDocument();
+    const link = await screen.findByRole('link', { name: /Other target/ });
+    expect(link).toHaveAttribute('href', `/connections/datasources/edit/${OTHER_TARGET_DS.uid}`);
   });
 
   it('should render simplified routing information', async () => {

@@ -1,5 +1,6 @@
-import { useDataSourceInstanceListItem } from '@grafana/runtime';
-import { type DataQuery } from '@grafana/schema';
+import { type ScopedVars } from '@grafana/data';
+import { getTemplateSrv, useDataSourceInstanceListItem } from '@grafana/runtime';
+import { type DataQuery, type DataSourceRef } from '@grafana/schema';
 import { Icon } from '@grafana/ui';
 import { DataSourceLogo } from 'app/features/datasources/components/picker/DataSourceLogo';
 
@@ -21,7 +22,6 @@ import { SidebarCard } from './SidebarCard';
 export const QueryCard = ({ query }: { query: DataQuery }) => {
   const editorType = getEditorType(query);
   const scopedVars = usePanelScopedVars();
-  const { item: queryDsSettings } = useDataSourceInstanceListItem(query.datasource, scopedVars);
   const {
     selectedQuery,
     setSelectedQuery,
@@ -56,7 +56,11 @@ export const QueryCard = ({ query }: { query: DataQuery }) => {
         onToggleHide={() => toggleQueryHide(query.refId)}
       >
         {editorType === QueryEditorType.Query ? (
-          <DataSourceLogo dataSource={queryDsSettings} size={14} />
+          <QueryDataSourceLogo
+            key={dataSourceKey(query.datasource, scopedVars)}
+            dsRef={query.datasource}
+            scopedVars={scopedVars}
+          />
         ) : (
           <Icon name={typeConfig[editorType].icon} color={typeConfig[editorType].color} size="sm" />
         )}
@@ -71,3 +75,20 @@ export const QueryCard = ({ query }: { query: DataQuery }) => {
     </>
   );
 };
+
+interface QueryDataSourceLogoProps {
+  dsRef: DataSourceRef | null | undefined;
+  scopedVars: ScopedVars;
+}
+
+// Keyed by the query's data source, so a switch starts a new lookup and shows the placeholder, not the previous logo
+const QueryDataSourceLogo = ({ dsRef, scopedVars }: QueryDataSourceLogoProps) => {
+  const { item } = useDataSourceInstanceListItem(dsRef, scopedVars);
+  return <DataSourceLogo dataSource={item} size={14} />;
+};
+
+function dataSourceKey(dsRef: DataSourceRef | null | undefined, scopedVars: ScopedVars): string {
+  // A variable ref points at another data source when the variable's value changes
+  const uid = dsRef?.uid?.includes('$') ? getTemplateSrv().replace(dsRef.uid, scopedVars) : (dsRef?.uid ?? '');
+  return `${dsRef?.type ?? ''}/${uid}`;
+}
