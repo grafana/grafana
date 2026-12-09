@@ -16,7 +16,6 @@ import { AssistantToolbarButtons } from './AssistantToolbarButtons';
 
 const FULLSCREEN_WORKSPACE_FLAG = 'assistant.fullscreenWorkspace';
 const PAGE_CANVAS_FLAG = 'grafana.assistantPageCanvas';
-const PAGES_STANDALONE_VIEW_FLAG = 'assistant.pagesStandaloneView';
 const UNSAVED_PAGE_URL = '/a/grafana-assistant-app/pages/new/chat-1?page=page-1';
 const REMIX_URL = '/a/grafana-assistant-app/pages/new/chat-1?remix=published-1';
 const ASSISTANT_PLUGIN_ID = 'grafana-assistant-app';
@@ -202,9 +201,9 @@ describe('AssistantToolbarButtons', () => {
     expect(locationService.getLocation().pathname).toBe('/a/grafana-assistant-app/workspace/chat-1');
   });
 
-  it('shows only Exit Workspace on the new page route while pages open in the Workspace, even while the plugin hides its sidebar entry there', () => {
+  it('shows only Exit Workspace on the workspace, even while the plugin hides its sidebar entry there', () => {
     useAsyncMock.mockReturnValue({ loading: false, value: new Map() });
-    renderButtons(UNSAVED_PAGE_URL);
+    renderButtons('/a/grafana-assistant-app/workspace');
 
     expect(screen.getByRole('button', { name: 'Exit Workspace' })).toBeInTheDocument();
     expect(screen.queryByText('Chat')).not.toBeInTheDocument();
@@ -214,8 +213,7 @@ describe('AssistantToolbarButtons', () => {
   it.each([
     ['an unsaved page', UNSAVED_PAGE_URL],
     ['a remix', REMIX_URL],
-  ])('opens the assistant sidebar from the Chat pill on %s while pages open standalone', (_name, url) => {
-    setTestFlags({ [FULLSCREEN_WORKSPACE_FLAG]: true, [PAGES_STANDALONE_VIEW_FLAG]: true });
+  ])('opens the assistant sidebar from the Chat pill on %s', (_name, url) => {
     renderButtons(url);
 
     fireEvent.click(screen.getByTestId('extension-toolbar-button-open'));
@@ -223,8 +221,7 @@ describe('AssistantToolbarButtons', () => {
     expect(screen.getByRole('status', { name: 'docked' })).toHaveTextContent(assistantComponentId);
   });
 
-  it('exits the workspace to the unsaved page visited before it while pages open standalone', () => {
-    setTestFlags({ [FULLSCREEN_WORKSPACE_FLAG]: true, [PAGES_STANDALONE_VIEW_FLAG]: true });
+  it('exits the workspace to the unsaved page visited before it', () => {
     renderButtons(UNSAVED_PAGE_URL);
     navigate('/a/grafana-assistant-app/workspace');
 
@@ -234,8 +231,7 @@ describe('AssistantToolbarButtons', () => {
     expect(pathname + search).toBe(UNSAVED_PAGE_URL);
   });
 
-  it('keeps the docked mega menu open on an unsaved page while pages open standalone', () => {
-    setTestFlags({ [FULLSCREEN_WORKSPACE_FLAG]: true, [PAGES_STANDALONE_VIEW_FLAG]: true });
+  it('keeps the docked mega menu open on an unsaved page', () => {
     const chrome = new AppChromeService();
     chrome.update({ megaMenuDocked: true, megaMenuOpen: true });
     renderButtons('/explore?left=1', chrome);

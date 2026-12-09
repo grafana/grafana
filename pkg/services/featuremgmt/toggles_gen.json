@@ -1243,20 +1243,6 @@
     },
     {
       "metadata": {
-        "name": "assistant.pagesStandaloneView",
-        "resourceVersion": "1796830352232",
-        "creationTimestamp": "2026-12-09T15:32:32Z"
-      },
-      "spec": {
-        "description": "Shows the regular top bar on Grafana Assistant's new page route instead of the Assistant Workspace's. Set it to match the plugin flag assistant.frontend.pages-standalone-view",
-        "stage": "experimental",
-        "codeowner": "@grafana/grafana-frontend-platform",
-        "frontend": true,
-        "expression": "false"
-      }
-    },
-    {
-      "metadata": {
         "name": "auditLoggingAppPlatform",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2025-12-29T15:28:29Z"

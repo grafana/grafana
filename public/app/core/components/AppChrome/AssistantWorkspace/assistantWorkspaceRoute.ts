@@ -1,8 +1,6 @@
 import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 const ASSISTANT_WORKSPACE_URL = `/a/${ASSISTANT_APP_ID}/workspace`;
 
-const CREATE_PAGE_URL = `/a/${ASSISTANT_APP_ID}/pages/new`;
-
 // Per browser tab, so Exit Workspace returns where this tab came from.
 const PAGE_BEFORE_WORKSPACE_KEY = 'grafana.assistant.workspace.pageBefore';
 
@@ -18,19 +16,12 @@ interface PageBeforeWorkspace {
   sidebarComponentId?: string;
 }
 
-function isPathUnder(pathname: string, base: string): boolean {
-  return pathname === base || pathname.startsWith(`${base}/`);
-}
-
 /**
- * Whether the path shows the Assistant Workspace. `/pages/new`, which also holds unsaved pages, shows the Workspace
- * opened on the page builder only while the Assistant's pages standalone view is off. With that view on, it is a
- * regular plugin page beside the Assistant sidebar, so it gets the regular top bar.
+ * Whether the path shows the Assistant Workspace. The Assistant's `/pages/new` route, which also holds unsaved pages and
+ * remixes, is a regular plugin page beside the Assistant sidebar, so it is not the Workspace.
  */
-export function isAssistantWorkspacePath(pathname: string, pagesStandaloneView: boolean): boolean {
-  return (
-    isPathUnder(pathname, ASSISTANT_WORKSPACE_URL) || (!pagesStandaloneView && isPathUnder(pathname, CREATE_PAGE_URL))
-  );
+export function isAssistantWorkspacePath(pathname: string): boolean {
+  return pathname === ASSISTANT_WORKSPACE_URL || pathname.startsWith(`${ASSISTANT_WORKSPACE_URL}/`);
 }
 
 export function workspaceUrlFor(chatId: string | undefined): string {

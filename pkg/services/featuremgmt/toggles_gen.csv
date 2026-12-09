@@ -356,7 +356,6 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-11-16,grafana.cmdkHybridSearchSkipRerank,experimental,@grafana/grafana-frontend-navigation,false,false,true
 2026-10-29,grafana.cmdkDashboardTags,experimental,@grafana/grafana-frontend-navigation,false,false,true
 2026-07-16,assistant.fullscreenWorkspace,experimental,@grafana/grafana-frontend-platform,false,false,true
-2026-12-09,assistant.pagesStandaloneView,experimental,@grafana/grafana-frontend-platform,false,false,true
 2026-10-21,assistant.dashboard.artifacts,experimental,@grafana/dashboards-squad,false,false,true
 2026-06-19,splunk.useLegacyResultsApi,experimental,@grafana/data-sources-plugins,false,false,false
 2026-08-18,table.refresh,preview,@grafana/dataviz-squad,false,false,true
