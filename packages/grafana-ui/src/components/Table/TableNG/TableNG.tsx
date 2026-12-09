@@ -2,7 +2,7 @@ import { css } from '@emotion/css';
 import { Suspense, useMemo, useRef } from 'react';
 
 import { cacheFieldDisplayNames, type DataFrame, type Field, FieldType } from '@grafana/data';
-import { cacheFieldUniqueIds } from '@grafana/data/internal';
+import { cacheFieldUniqueIds } from '@grafana/data/unstable';
 
 import { useStyles2 } from '../../../themes/ThemeContext';
 import { hasGeoCell, LazyOpenLayersProvider } from '../geo';
