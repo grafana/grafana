@@ -477,6 +477,22 @@ describe('toChunkedDataQueryResponse', () => {
       expect(completed).toBe(true);
     });
 
+    it('answers with the fallback when the first response is a 401, so the regular query can refresh the session', () => {
+      const fallback = jest.fn(() => of(fallbackResponse));
+      const emitted: DataQueryResponse[] = [];
+
+      toChunkedDataQueryResponse(
+        of(
+          response(undefined, { status: 401, statusText: 'Unauthorized', ok: false, contentType: 'application/json' })
+        ),
+        undefined,
+        fallback
+      ).subscribe((r) => emitted.push(r));
+
+      expect(fallback).toHaveBeenCalledTimes(1);
+      expect(emitted).toEqual([fallbackResponse]);
+    });
+
     it('does not answer with the fallback when the connection fails after a Status record', () => {
       const source = new Subject<FetchResponse<Uint8Array | undefined>>();
       const fallback = jest.fn(() => of(fallbackResponse));

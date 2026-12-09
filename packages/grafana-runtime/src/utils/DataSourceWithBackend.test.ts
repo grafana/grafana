@@ -1083,6 +1083,40 @@ describe('DataSourceWithBackend', () => {
       );
     });
 
+    it('does not add Accept to the headers object of the caller', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
+      mockChunkedRequest.mockReturnValue(
+        of({
+          data: new TextEncoder().encode('{"refId":"A","frame":{"schema":{"fields":[]},"data":{"values":[]}}}\n'),
+          status: 200,
+          statusText: 'OK',
+          ok: true,
+          headers: new Headers(),
+          redirected: false,
+          type: 'basic',
+          url: '/query',
+          config: { url: '/query' },
+        })
+      );
+      const callerHeaders: Record<string, string> = { 'X-Custom': 'yes' };
+
+      const { ds } = createMockDatasource();
+      await firstValueFrom(
+        ds.query({
+          maxDataPoints: 10,
+          intervalMs: 5000,
+          app: CoreApp.Dashboard,
+          targets: [{ refId: 'A' }],
+          range: getDefaultTimeRange(),
+          headers: callerHeaders,
+        } as DataQueryRequest)
+      );
+
+      expect(mockChunkedRequest.mock.calls[0][0].headers).toMatchObject({ Accept: 'text/jsonl', 'X-Custom': 'yes' });
+      expect(callerHeaders).toEqual({ 'X-Custom': 'yes' });
+    });
+
     it('does not use chunked query streaming when the datasource type is not enabled', async () => {
       mockIsQueryServiceCompatible.mockReturnValue(true);
       mockGetObjectValue.mockImplementation((key: string) => {

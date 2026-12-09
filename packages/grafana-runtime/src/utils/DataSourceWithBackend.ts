@@ -243,7 +243,8 @@ class DataSourceWithBackend<
       to: range?.to.valueOf().toString(),
     };
 
-    const headers: Record<string, string> = request.headers ?? {};
+    // Copy the headers: the caller owns request.headers and may reuse it for a request that is not chunked.
+    const headers: Record<string, string> = { ...request.headers };
     headers[PluginRequestHeaders.PluginID] = Array.from(pluginIDs).join(', ');
     headers[PluginRequestHeaders.DatasourceUID] = Array.from(dsUIDs).join(', ');
 

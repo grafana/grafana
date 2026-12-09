@@ -340,6 +340,12 @@ export function toChunkedDataQueryResponse(
         }
         try {
           lastResponse = response;
+          if (mode === 'unknown' && response.status === 401 && fallback) {
+            // chunked() does not refresh the session. Let the regular query answer: fetch() rotates the
+            // token and sends the request again.
+            fail(toResponseError(response));
+            return;
+          }
           if (mode === 'unknown') {
             mode = isJSONLResponse(response) ? 'stream' : 'buffered';
           }
