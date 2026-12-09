@@ -261,6 +261,7 @@ export interface Version {
   grafanaDependency: string | null;
   angularDetected?: boolean;
   status?: string; // Status of the version: 'active', 'deprecated'
+  hasDocumentation?: boolean;
 }
 
 export enum PluginStatus {
@@ -282,6 +283,7 @@ export enum PluginTabLabels {
   PLUGINDETAILS = 'Plugin details',
   DATASOURCE_CONNECTIONS = 'Data source connections',
   SCREENSHOTS = 'Screenshots',
+  DOCUMENTATION = 'Documentation',
 }
 
 export enum PluginTabIds {
@@ -295,6 +297,7 @@ export enum PluginTabIds {
   PLUGINDETAILS = 'right-panel',
   DATASOURCE_CONNECTIONS = 'datasource-connections',
   SCREENSHOTS = 'screenshots',
+  DOCUMENTATION = 'documentation',
 }
 
 export enum RequestStatus {
@@ -339,6 +342,7 @@ export type PluginVersion = {
   isCompatible: boolean;
   grafanaDependency: string | null;
   angularDetected?: boolean;
+  hasDocumentation?: boolean;
 };
 
 export type InstancePlugin = { pluginSlug: string; version: string };

@@ -106,6 +106,12 @@ describe('DashboardPrompt', () => {
     const queries = (panel: VizPanel | undefined) => getQueryRunnerFor(panel)?.state.queries.map(({ refId }) => refId);
     const prompt = () => screen.findByRole('dialog', { name: 'Unsaved library panel changes' });
 
+    function unload() {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    }
+
     function expectDashboardRestore(dashboard: DashboardScene, expectedQueries: string[]) {
       act(() => dashboard.discardChangesAndKeepEditing());
       const panels = dashboard.state.body.getVizPanels();
@@ -117,8 +123,10 @@ describe('DashboardPrompt', () => {
       editQueries = true,
       repeat,
       beforeLibraryUpdate,
+      leave = true,
     }: {
       editQueries?: boolean;
+      leave?: boolean;
       repeat?: 'auto' | 'custom';
       beforeLibraryUpdate?: (attempt: number) => Promise<boolean | void>;
     } = {}) {
@@ -224,7 +232,9 @@ describe('DashboardPrompt', () => {
       expect(dashboard.state.isDirty).toBe(false);
       expect(updateLibraryPanel).not.toHaveBeenCalled();
 
-      act(() => locationService.getHistory().goBack());
+      if (leave) {
+        act(() => locationService.getHistory().goBack());
+      }
 
       return { user, unmount, dashboard, ordinaryPanel, libraryItem, repeatVariable, updateLibraryPanel };
     }
@@ -350,6 +360,30 @@ describe('DashboardPrompt', () => {
       expect(ordinaryPanel.state.title).toBe('Renamed ordinary panel');
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(updateLibraryPanel).not.toHaveBeenCalled();
+    });
+
+    it('warns before a reload drops an unpublished library panel edit', async () => {
+      await saveDashboardWithLibraryPanel({ leave: false });
+
+      expect(unload()).toBe(true);
+    });
+
+    it('lets a reload leave a clean library panel without a warning', async () => {
+      await saveDashboardWithLibraryPanel({ editQueries: false, leave: false });
+
+      expect(unload()).toBe(false);
+    });
+
+    it('lets a viewer who cannot save reload an ordinary panel edit without a warning', () => {
+      getTestContext().contextSrv.isEditor = false;
+      const dashboard = buildTestScene({ isEditing: true, meta: { canSave: false, version: 1 } });
+      dashboard.setInitialSaveModel(transformSceneToSaveModel(dashboard));
+      const editor = buildPanelEditScene(dashboard.state.body.getVizPanels()[0]);
+      dashboard.setState({ editPanel: editor });
+      editor.setState({ isDirty: true });
+      render(<DashboardPrompt dashboard={dashboard} />);
+
+      expect(unload()).toBe(false);
     });
   });
 

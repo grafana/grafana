@@ -51,7 +51,7 @@ export function CompareDrawer({
 
   return (
     <Drawer
-      title={t('dashboard-scene.lifecycle.compare-title', 'Your pending changes to “{{title}}”', { title })}
+      title={t('dashboard-scene.lifecycle.compare-title', 'Your unsaved changes to “{{title}}”', { title })}
       onClose={onClose}
       size="md"
       tabs={
