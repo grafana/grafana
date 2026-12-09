@@ -106,7 +106,7 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 	folders := dynamic.New(restClient)
 	var controllerOptions []cascadedelete.ControllerOption
 	// Recovery is on unless explicitly disabled. Against an apiserver that does not serve the resource
-	// the scan fails with an error log each period and nothing else.
+	// the scan logs an error each period and inline timestamp capture stays off until a scan succeeds.
 	if rt.Cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(true) {
 		controllerOptions = append(controllerOptions,
 			cascadedelete.WithPendingRecovery(cascadedelete.NewPendingClient(folders)),
