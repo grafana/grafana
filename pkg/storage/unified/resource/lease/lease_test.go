@@ -94,23 +94,34 @@ func TestAcquireTTLValidation(t *testing.T) {
 	}
 }
 
-// mapKV is a thread-safe, in-memory kv.KV implementation scoped to a single
-// section (the lease package's section). It is the minimum needed to
-// exercise the lease contract: Get, Keys, Save, and Batch (Create only). Any
-// unused method panics so an accidental new dependency is loud.
+// mapKV is a thread-safe, in-memory kv.KV implementation scoped to the lease
+// package's sections. It is the minimum needed to exercise the lease
+// contract. Any unused method panics so an accidental new dependency is loud.
 type mapKV struct {
-	mu   sync.Mutex
-	data map[string][]byte
+	mu       sync.Mutex
+	sections map[string]map[string][]byte
 }
 
 func newMapKV() *mapKV {
-	return &mapKV{data: make(map[string][]byte)}
+	return &mapKV{sections: map[string]map[string][]byte{
+		kv.LeasesSection:   {},
+		kv.LeasesV2Section: {},
+	}}
+}
+
+// section returns the data of section s. Callers must hold m.mu.
+func (m *mapKV) section(s string) map[string][]byte {
+	data, ok := m.sections[s]
+	if !ok {
+		panic(fmt.Sprintf("mapKV: unexpected section %q", s))
+	}
+	return data
 }
 
 func (m *mapKV) checkSection(s string) {
-	if s != kv.LeasesSection {
-		panic(fmt.Sprintf("mapKV: unexpected section %q (only %q is supported)", s, kv.LeasesSection))
-	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.section(s)
 }
 
 func (m *mapKV) Get(ctx context.Context, sec, key string) (io.ReadCloser, error) {
@@ -121,7 +132,7 @@ func (m *mapKV) Get(ctx context.Context, sec, key string) (io.ReadCloser, error)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	v, ok := m.data[key]
+	v, ok := m.section(sec)[key]
 	if !ok {
 		return nil, kv.ErrNotFound
 	}
@@ -135,8 +146,9 @@ func (m *mapKV) Keys(ctx context.Context, sec string, opt kv.ListOptions) iter.S
 	// so consumers can call other mapKV methods during iteration without
 	// deadlocking.
 	m.mu.Lock()
-	keys := make([]string, 0, len(m.data))
-	for k := range m.data {
+	data := m.section(sec)
+	keys := make([]string, 0, len(data))
+	for k := range data {
 		if opt.StartKey != "" && k < opt.StartKey {
 			continue
 		}
@@ -177,37 +189,42 @@ func (m *mapKV) Batch(ctx context.Context, sec string, ops []kv.BatchOp) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	data := m.section(sec)
 	// Snapshot for atomic rollback on failure.
-	snapshot := make(map[string][]byte, len(m.data))
-	maps.Copy(snapshot, m.data)
+	snapshot := maps.Clone(data)
+	fail := func(i int, op kv.BatchOp, err error) error {
+		m.sections[sec] = snapshot
+		return &kv.BatchError{Err: err, Index: i, Op: op}
+	}
 
 	for i, op := range ops {
+		if (op.Mode != kv.BatchOpDelete && len(op.Value) == 0) || (op.Mode == kv.BatchOpCompareAndSwap && len(op.Expected) == 0) {
+			return fail(i, op, kv.ErrEmptyValue)
+		}
+		current, exists := data[op.Key]
 		switch op.Mode {
 		case kv.BatchOpCreate:
-			if len(op.Value) == 0 {
-				m.data = snapshot
-				return &kv.BatchError{Err: kv.ErrEmptyValue, Index: i, Op: op}
+			if exists {
+				return fail(i, op, kv.ErrKeyAlreadyExists)
 			}
-			if _, exists := m.data[op.Key]; exists {
-				m.data = snapshot
-				return &kv.BatchError{Err: kv.ErrKeyAlreadyExists, Index: i, Op: op}
-			}
-			v := make([]byte, len(op.Value))
-			copy(v, op.Value)
-			m.data[op.Key] = v
-
 		case kv.BatchOpUpdate:
-			if _, exists := m.data[op.Key]; !exists {
-				m.data = snapshot
-				return &kv.BatchError{Err: kv.ErrNotFound, Index: i, Op: op}
+			if !exists {
+				return fail(i, op, kv.ErrNotFound)
 			}
-			v := make([]byte, len(op.Value))
-			copy(v, op.Value)
-			m.data[op.Key] = v
-
+		case kv.BatchOpCompareAndSwap:
+			if !exists {
+				return fail(i, op, kv.ErrNotFound)
+			}
+			if !bytes.Equal(current, op.Expected) {
+				return fail(i, op, kv.ErrCompareAndSwapFailed)
+			}
+		case kv.BatchOpDelete:
+			delete(data, op.Key)
+			continue
 		default:
 			panic(fmt.Sprintf("mapKV: Batch mode %d not implemented", op.Mode))
 		}
+		data[op.Key] = bytes.Clone(op.Value)
 	}
 	return nil
 }
@@ -217,14 +234,15 @@ func (m *mapKV) Save(ctx context.Context, sec, key string) (io.WriteCloser, erro
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return &mapKVWriter{m: m, ctx: ctx, key: key}, nil
+	return &mapKVWriter{m: m, ctx: ctx, section: sec, key: key}, nil
 }
 
 type mapKVWriter struct {
-	m   *mapKV
-	ctx context.Context
-	key string
-	buf bytes.Buffer
+	m       *mapKV
+	ctx     context.Context
+	section string
+	key     string
+	buf     bytes.Buffer
 }
 
 func (w *mapKVWriter) Write(p []byte) (int, error) {
@@ -243,7 +261,7 @@ func (w *mapKVWriter) Close() error {
 
 	w.m.mu.Lock()
 	defer w.m.mu.Unlock()
-	w.m.data[w.key] = data
+	w.m.section(w.section)[w.key] = data
 	return nil
 }
 
@@ -254,7 +272,7 @@ func (m *mapKV) Delete(ctx context.Context, section, key string) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	delete(m.data, key)
+	delete(m.section(section), key)
 	return nil
 }
 
@@ -267,9 +285,10 @@ func (m *mapKV) BatchGet(ctx context.Context, section string, keys []string) ite
 	}
 
 	m.mu.Lock()
+	data := m.section(section)
 	items := make([]item, 0, len(keys))
 	for _, key := range keys {
-		v, ok := m.data[key]
+		v, ok := data[key]
 		if !ok {
 			continue
 		}
@@ -299,8 +318,9 @@ func (m *mapKV) BatchDelete(ctx context.Context, section string, keys []string) 
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	data := m.section(section)
 	for _, key := range keys {
-		delete(m.data, key)
+		delete(data, key)
 	}
 	return nil
 }

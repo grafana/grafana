@@ -23,8 +23,15 @@ const (
 	lossReasonError   = "error"
 )
 
+// Values of the implementation label.
+const (
+	implementationV1 = "v1"
+	implementationV2 = "v2"
+)
+
 // Metrics holds Prometheus collectors for the lease manager and its
-// background garbage collector.
+// background garbage collector. Only v1 has a garbage collector, so the GC
+// collectors are nil in v2 metrics.
 type Metrics struct {
 	AcquireDuration    *prometheus.HistogramVec
 	AcquireRetries     prometheus.Histogram
@@ -36,13 +43,20 @@ type Metrics struct {
 	GCKeysDeletedTotal prometheus.Counter
 }
 
-// NewMetrics creates the lease manager metrics and registers them with reg.
+// NewMetrics creates the v1 lease manager metrics and registers them with reg.
 // A nil registerer is accepted and causes the collectors to remain
 // unregistered — callers that don't care about exposing metrics (e.g. tests
 // exercising unrelated behavior) can pass nil rather than wiring up a
 // throwaway registry.
 func NewMetrics(reg prometheus.Registerer, component string) *Metrics {
-	reg = prometheus.WrapRegistererWith(prometheus.Labels{"component": component}, reg)
+	return newMetrics(reg, component, implementationV1)
+}
+
+// newMetrics registers the metrics of one lease implementation. Both
+// implementations share metric names and tell themselves apart with the
+// implementation label, so a dual-mode manager can register both.
+func newMetrics(reg prometheus.Registerer, component, implementation string) *Metrics {
+	reg = prometheus.WrapRegistererWith(prometheus.Labels{"component": component, "implementation": implementation}, reg)
 	m := &Metrics{
 		AcquireDuration: promauto.With(reg).NewHistogramVec(prometheus.HistogramOpts{
 			Name:                            "grafana_lease_manager_acquire_duration_seconds",
@@ -73,22 +87,6 @@ func NewMetrics(reg prometheus.Registerer, component string) *Metrics {
 			Name: "grafana_lease_manager_losses_total",
 			Help: "Total number of leases lost involuntarily, labeled by reason (expired, lost, error).",
 		}, []string{"reason"}),
-		GCDurationSeconds: promauto.With(reg).NewHistogramVec(prometheus.HistogramOpts{
-			Name:                            "grafana_lease_manager_gc_duration_seconds",
-			Help:                            "Wall-clock duration (in seconds) of a single garbage collection run, labeled by outcome.",
-			Buckets:                         instrument.DefBuckets,
-			NativeHistogramBucketFactor:     1.1,
-			NativeHistogramMaxBucketNumber:  160,
-			NativeHistogramMinResetDuration: time.Hour,
-		}, []string{"outcome"}),
-		GCKeysScannedTotal: promauto.With(reg).NewCounter(prometheus.CounterOpts{
-			Name: "grafana_lease_manager_gc_keys_scanned_total",
-			Help: "Total number of lease keys scanned by garbage collection.",
-		}),
-		GCKeysDeletedTotal: promauto.With(reg).NewCounter(prometheus.CounterOpts{
-			Name: "grafana_lease_manager_gc_keys_deleted_total",
-			Help: "Total number of lease keys deleted by garbage collection.",
-		}),
 	}
 
 	// Pre-initialise label series so they're always present in scrapes.
@@ -101,6 +99,26 @@ func NewMetrics(reg prometheus.Registerer, component string) *Metrics {
 	m.LossesTotal.WithLabelValues(lossReasonExpired).Add(0)
 	m.LossesTotal.WithLabelValues(lossReasonLost).Add(0)
 	m.LossesTotal.WithLabelValues(lossReasonError).Add(0)
+
+	if implementation != implementationV1 {
+		return m
+	}
+	m.GCDurationSeconds = promauto.With(reg).NewHistogramVec(prometheus.HistogramOpts{
+		Name:                            "grafana_lease_manager_gc_duration_seconds",
+		Help:                            "Wall-clock duration (in seconds) of a single garbage collection run, labeled by outcome.",
+		Buckets:                         instrument.DefBuckets,
+		NativeHistogramBucketFactor:     1.1,
+		NativeHistogramMaxBucketNumber:  160,
+		NativeHistogramMinResetDuration: time.Hour,
+	}, []string{"outcome"})
+	m.GCKeysScannedTotal = promauto.With(reg).NewCounter(prometheus.CounterOpts{
+		Name: "grafana_lease_manager_gc_keys_scanned_total",
+		Help: "Total number of lease keys scanned by garbage collection.",
+	})
+	m.GCKeysDeletedTotal = promauto.With(reg).NewCounter(prometheus.CounterOpts{
+		Name: "grafana_lease_manager_gc_keys_deleted_total",
+		Help: "Total number of lease keys deleted by garbage collection.",
+	})
 	m.GCDurationSeconds.WithLabelValues(outcomeExecuted)
 	m.GCDurationSeconds.WithLabelValues(outcomeSkipped)
 	m.GCDurationSeconds.WithLabelValues(outcomeError)

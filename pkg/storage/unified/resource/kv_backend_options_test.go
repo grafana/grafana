@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resource/lease"
 )
 
 // callerSuppliedFields lists the options NewKVBackendOptions does not set, and
@@ -142,6 +143,7 @@ func TestNewKVBackendOptionsValues(t *testing.T) {
 	cfg.GarbageCollectionMaxAge = 8 * time.Minute
 	cfg.DashboardsGarbageCollectionMaxAge = 9 * time.Minute
 	cfg.KVLeaseTTL = 9 * time.Minute
+	cfg.KVLeaseMode = "dual"
 
 	opts := NewKVBackendOptions(cfg)
 
@@ -153,6 +155,7 @@ func TestNewKVBackendOptionsValues(t *testing.T) {
 	require.Equal(t, 7, opts.DashboardVersionsToKeep)
 	require.NotEmpty(t, opts.Holder)
 	require.Equal(t, 9*time.Minute, opts.LeaseTTL)
+	require.Equal(t, lease.ModeDual, opts.LeaseMode)
 	require.Equal(t, GarbageCollectionConfig{
 		Enabled:          true,
 		DryRun:           true,

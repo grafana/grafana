@@ -73,7 +73,10 @@ func (k *SqlKV) getQueryBuilder(section string) (*queryBuilder, error) {
 		tableName = "resource_history"
 	case PendingDeleteSection:
 		tableName = "pending_tenant_deletions"
-	case LeasesSection:
+	// Both lease layouts share a table. Their key paths never overlap because
+	// each is prefixed by its section, so listing one section cannot return
+	// the other's keys.
+	case LeasesSection, LeasesV2Section:
 		tableName = "kv_leases"
 	case SearchSnapshotManifestSection:
 		tableName = "search_snapshot_manifest"

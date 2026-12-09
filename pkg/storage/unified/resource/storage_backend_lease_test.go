@@ -20,10 +20,25 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
+func TestNewKVStorageBackendRejectsInvalidLeaseMode(t *testing.T) {
+	_, err := NewKVStorageBackend(KVBackendOptions{KvStore: setupBadgerKV(t), LeaseMode: "v3"})
+	require.ErrorContains(t, err, "invalid lease mode")
+}
+
 func TestKVStorageBackendWriteLeases(t *testing.T) {
-	for _, namespace := range []string{"ns", ""} {
-		t.Run("namespace="+namespace, func(t *testing.T) {
-			backend := setupTestStorageBackend(t)
+	for _, tc := range []struct {
+		namespace string
+		mode      lease.Mode
+	}{
+		{namespace: "ns", mode: lease.ModeV1},
+		{namespace: "", mode: lease.ModeV1},
+		{namespace: "ns", mode: lease.ModeDual},
+		{namespace: "ns", mode: lease.ModeV2},
+	} {
+		namespace := tc.namespace
+		t.Run("namespace="+namespace+"/mode="+string(tc.mode), func(t *testing.T) {
+			backend := setupTestStorageBackend(t, func(opts *KVBackendOptions) { opts.LeaseMode = tc.mode })
+			require.Equal(t, tc.mode, backend.LeaseManager().Mode())
 			key := &resourcepb.ResourceKey{Group: "group", Resource: "resources", Namespace: namespace, Name: "name"}
 			name := "write/group/resources/" + namespace + "/name"
 			event := WriteEvent{Key: key}
