@@ -81,6 +81,7 @@ func (m mockProvisioningV0alpha1Interface) Repositories(namespace string) client
 
 type mockRepoInterface struct {
 	patchFunc func(ctx context.Context, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, subresources ...string) (result *provisioning.Repository, err error)
+	getFunc   func(ctx context.Context, name string, opts metav1.GetOptions) (*provisioning.Repository, error)
 }
 
 func (m mockRepoInterface) Create(ctx context.Context, repository *provisioning.Repository, opts metav1.CreateOptions) (*provisioning.Repository, error) {
@@ -104,7 +105,16 @@ func (m mockRepoInterface) DeleteCollection(ctx context.Context, opts metav1.Del
 }
 
 func (m mockRepoInterface) Get(ctx context.Context, name string, opts metav1.GetOptions) (*provisioning.Repository, error) {
+	if m.getFunc != nil {
+		return m.getFunc(ctx, name, opts)
+	}
 	panic("not needed for testing")
+}
+
+func repoClientWith(repoClient mockRepoInterface) *mockProvisioningV0alpha1Interface {
+	return &mockProvisioningV0alpha1Interface{
+		repositoriesFunc: func(string) client.RepositoryInterface { return repoClient },
+	}
 }
 
 func (m mockRepoInterface) List(ctx context.Context, opts metav1.ListOptions) (*provisioning.RepositoryList, error) {
@@ -407,6 +417,158 @@ func TestRepositoryController_handleDelete_RetriesOnConflict(t *testing.T) {
 	require.Equal(t, int32(2), calls.Load(), "finalizer-removal patch should retry once after a conflict")
 }
 
+// TestRepositoryController_handleDelete_FinalizerNotFound verifies that a NotFound
+// from the finalizers sends handleDelete to the live repository. The reconcile
+// read can be behind the API server, so another reconcile may have finished the
+// deletion already.
+func TestRepositoryController_handleDelete_FinalizerNotFound(t *testing.T) {
+	now := metav1.Now()
+	repo := &provisioning.Repository{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:              "my-repo",
+			DeletionTimestamp: &now,
+			Finalizers:        []string{repository.CleanFinalizer},
+		},
+	}
+	gr := schema.GroupResource{Group: provisioning.GROUP, Resource: "repositories"}
+	notFound := apierrors.NewNotFound(gr, "my-repo")
+
+	finished := []struct {
+		name string
+		live *provisioning.Repository
+		err  error
+	}{
+		{name: "repository is gone", err: notFound},
+		{
+			name: "repository has no finalizers left",
+			live: &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", DeletionTimestamp: &now}},
+		},
+		{
+			name: "repository is not being deleted anymore",
+			live: &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", Finalizers: []string{repository.CleanFinalizer}}},
+		},
+	}
+	for _, tc := range finished {
+		t.Run(tc.name, func(t *testing.T) {
+			finalizer := NewMockFinalizerProcessor(t)
+			finalizer.On("process", mock.Anything, mock.Anything).Once().Return(notFound)
+			repoClient := mockRepoInterface{
+				getFunc: func(context.Context, string, metav1.GetOptions) (*provisioning.Repository, error) {
+					return tc.live, tc.err
+				},
+				patchFunc: func(context.Context, string, types.PatchType, []byte, metav1.PatchOptions, ...string) (*provisioning.Repository, error) {
+					t.Error("the finalizers must not be patched")
+					return nil, nil
+				},
+			}
+			c := &RepositoryController{
+				finalizer: finalizer,
+				tracer:    tracing.InitializeTracerForTest(),
+				client:    repoClientWith(repoClient),
+			}
+
+			require.NoError(t, c.handleDelete(t.Context(), repo))
+		})
+	}
+
+	failed := []struct {
+		name string
+		live *provisioning.Repository
+		err  error
+	}{
+		{name: "repository still waits for its finalizers", live: repo},
+		{name: "live repository cannot be read", err: assert.AnError},
+	}
+	for _, tc := range failed {
+		t.Run(tc.name, func(t *testing.T) {
+			finalizer := NewMockFinalizerProcessor(t)
+			finalizer.On("process", mock.Anything, mock.Anything).Once().Return(notFound)
+			statusPatcher := mocks.NewStatusPatcher(t)
+			statusPatcher.
+				On("Patch", mock.Anything, mock.AnythingOfType("*v0alpha1.Repository"), mock.Anything, mock.Anything).
+				Once().
+				Return(nil)
+			repoClient := mockRepoInterface{
+				getFunc: func(context.Context, string, metav1.GetOptions) (*provisioning.Repository, error) {
+					return tc.live, tc.err
+				},
+			}
+			c := &RepositoryController{
+				finalizer:       finalizer,
+				statusPatcher:   statusPatcher,
+				tracer:          tracing.InitializeTracerForTest(),
+				deletionMetrics: registerRepositoryDeletionMetrics(prometheus.NewPedanticRegistry()),
+				client:          repoClientWith(repoClient),
+			}
+
+			err := c.handleDelete(t.Context(), repo)
+			require.ErrorIs(t, err, notFound)
+			require.ErrorContains(t, err, "process finalizers")
+		})
+	}
+
+	t.Run("other finalizer errors do not read the live repository", func(t *testing.T) {
+		finalizer := NewMockFinalizerProcessor(t)
+		finalizer.On("process", mock.Anything, mock.Anything).Once().Return(assert.AnError)
+		statusPatcher := mocks.NewStatusPatcher(t)
+		statusPatcher.
+			On("Patch", mock.Anything, mock.AnythingOfType("*v0alpha1.Repository"), mock.Anything, mock.Anything).
+			Once().
+			Return(nil)
+		repoClient := mockRepoInterface{
+			getFunc: func(context.Context, string, metav1.GetOptions) (*provisioning.Repository, error) {
+				t.Error("the live repository must not be read")
+				return nil, nil
+			},
+		}
+		c := &RepositoryController{
+			finalizer:       finalizer,
+			statusPatcher:   statusPatcher,
+			tracer:          tracing.InitializeTracerForTest(),
+			deletionMetrics: registerRepositoryDeletionMetrics(prometheus.NewPedanticRegistry()),
+			client:          repoClientWith(repoClient),
+		}
+
+		require.ErrorIs(t, c.handleDelete(t.Context(), repo), assert.AnError)
+	})
+}
+
+// TestRepositoryController_handleDelete_RepositoryAlreadyDeleted verifies that a
+// NotFound from the finalizer-removal patch ends the deletion without an error.
+// Another reconcile removed the finalizers first, and that reconcile counted the
+// deletion.
+func TestRepositoryController_handleDelete_RepositoryAlreadyDeleted(t *testing.T) {
+	finalizer := NewMockFinalizerProcessor(t)
+	finalizer.
+		On("process", mock.Anything, mock.Anything).
+		Once().
+		Return(nil)
+
+	repoClient := &mockRepoInterface{
+		patchFunc: func(ctx context.Context, name string, pt types.PatchType, data []byte, opts metav1.PatchOptions, subresources ...string) (*provisioning.Repository, error) {
+			return nil, apierrors.NewNotFound(schema.GroupResource{Group: provisioning.GROUP, Resource: "repositories"}, name)
+		},
+	}
+
+	reg := prometheus.NewPedanticRegistry()
+	c := &RepositoryController{
+		finalizer:       finalizer,
+		tracer:          tracing.InitializeTracerForTest(),
+		deletionMetrics: registerRepositoryDeletionMetrics(reg),
+		client: &mockProvisioningV0alpha1Interface{
+			repositoriesFunc: func(string) client.RepositoryInterface { return repoClient },
+		},
+	}
+
+	repo := &provisioning.Repository{
+		ObjectMeta: metav1.ObjectMeta{
+			Finalizers: []string{repository.CleanFinalizer},
+		},
+	}
+	require.NoError(t, c.handleDelete(t.Context(), repo))
+	assert.Equal(t, 0.0, counterValue(t, reg, repositoryDeletionsMetric), "the reconcile that finished the deletion counts it")
+}
+
 func TestRepositoryController_handleDelete_ReturnsErrorWhenConflictPersists(t *testing.T) {
 	finalizer := NewMockFinalizerProcessor(t)
 	finalizer.
@@ -612,18 +774,18 @@ func TestRepositoryController_handleDelete_RecordsCauseForNextReconcile(t *testi
 			})
 			patcher := &capturePatcher{}
 			reg := prometheus.NewPedanticRegistry()
-			c := &RepositoryController{
-				finalizer:       finalizer,
-				statusPatcher:   patcher,
-				tracer:          tracing.InitializeTracerForTest(),
-				deletionMetrics: registerRepositoryDeletionMetrics(reg),
-			}
 			deletion := metav1.NewTime(time.Now().Add(-30 * time.Minute))
 			repo := &provisioning.Repository{
 				ObjectMeta: metav1.ObjectMeta{
 					DeletionTimestamp: &deletion,
 					Finalizers:        []string{repository.CleanFinalizer},
 				},
+			}
+			c := &RepositoryController{
+				finalizer:       finalizer,
+				statusPatcher:   patcher,
+				tracer:          tracing.InitializeTracerForTest(),
+				deletionMetrics: registerRepositoryDeletionMetrics(reg),
 			}
 
 			require.ErrorIs(t, c.handleDelete(t.Context(), repo), tc.err)

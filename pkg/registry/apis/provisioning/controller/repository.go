@@ -473,6 +473,12 @@ func (rc *RepositoryController) handleDelete(ctx context.Context, obj *provision
 		if errors.Is(err, errJobsRunning) {
 			return err
 		}
+		// The reconcile read can be behind the API server. A NotFound can mean that
+		// another reconcile already finished the deletion.
+		if apierrors.IsNotFound(err) && rc.deletionFinished(ctx, obj) {
+			logger.Info("repository deletion already finished, nothing to do")
+			return nil
+		}
 		if err != nil {
 			rc.deletionMetrics.recordError(deletionStageFinalizers)
 			if statusErr := rc.updateDeleteStatus(ctx, obj, fmt.Errorf("remove finalizers: %w", err)); statusErr != nil {
@@ -495,6 +501,11 @@ func (rc *RepositoryController) handleDelete(ctx context.Context, obj *provision
 			return err
 		})
 		if err != nil {
+			if apierrors.IsNotFound(err) {
+				// Another reconcile finished the deletion first, and it counted it.
+				logger.Info("repository already deleted while removing finalizers")
+				return nil
+			}
 			// This failure (typically RetryOnConflict exhaustion) leaves the
 			// repository in Terminating with its finalizers still attached. It is
 			// outside the finalizer SLO, so meter it here and record it on the
@@ -518,6 +529,18 @@ func (rc *RepositoryController) handleDelete(ctx context.Context, obj *provision
 	}
 
 	return nil
+}
+
+func (rc *RepositoryController) deletionFinished(ctx context.Context, obj *provisioning.Repository) bool {
+	live, err := rc.client.Repositories(obj.GetNamespace()).Get(ctx, obj.GetName(), v1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return true
+	}
+	if err != nil {
+		logging.FromContext(ctx).Warn("cannot read repository to check the deletion", "error", err)
+		return false
+	}
+	return live.DeletionTimestamp == nil || len(live.Finalizers) == 0
 }
 
 func (rc *RepositoryController) updateDeleteStatus(ctx context.Context, obj *provisioning.Repository, err error) error {
