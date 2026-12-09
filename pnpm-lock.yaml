@@ -743,8 +743,8 @@ importers:
         specifier: 0.18.1
         version: 0.18.1
       '@grafana/plugin-e2e':
-        specifier: ^3.12.0
-        version: 3.12.0(@axe-core/playwright@4.11.1(playwright-core@1.65.2))(@playwright/test@1.65.2)
+        specifier: ^4.0.0
+        version: 4.1.1(@axe-core/playwright@4.11.1(playwright-core@1.65.2))(@playwright/test@1.65.2)
       '@grafana/test-utils':
         specifier: workspace:*
         version: link:packages/grafana-test-utils
@@ -3837,9 +3837,9 @@ packages:
       '@grafana/schema': '>=12.0.0'
       react: '>=18'
 
-  '@grafana/plugin-e2e@3.12.0':
-    resolution: {integrity: sha512-GlB64mpsehUk+zF/gIX6hJdq337EOjl8+71czw8qxA833rKvdurF8cDgbnhlVq6Lup0rqCA33yrycaBuTMwyaQ==}
-    engines: {node: '>=20 <=24'}
+  '@grafana/plugin-e2e@4.1.1':
+    resolution: {integrity: sha512-wKv2dYbfDibBOWlyfBoiyISFeMtCZFnump5OUjkSe1hFvkKyqZ3f7RW3YJBhsZl7ypctEFm0o6DPUME+EYgmiw==}
+    engines: {node: '>=22'}
     peerDependencies:
       '@axe-core/playwright': ^4.11.1
       '@playwright/test': ^1.52.0
@@ -16434,9 +16434,8 @@ snapshots:
       '@grafana/schema': link:packages/grafana-schema
       react: 19.2.8
 
-  '@grafana/plugin-e2e@3.12.0(@axe-core/playwright@4.11.1(playwright-core@1.65.2))(@playwright/test@1.65.2)':
+  '@grafana/plugin-e2e@4.1.1(@axe-core/playwright@4.11.1(playwright-core@1.65.2))(@playwright/test@1.65.2)':
     dependencies:
-      '@grafana/e2e-selectors': link:packages/grafana-e2e-selectors
       '@playwright/test': 1.65.2
       yaml: 2.9.1
     optionalDependencies:
