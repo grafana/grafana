@@ -30,6 +30,7 @@ const QuickJSFileEditor = lazy(() => import('./QuickJSFileEditor').then((m) => (
 const files = [
   { value: 'template', label: 'Template' },
   { value: 'beforeRender', label: 'Before render TS/JS' },
+  { value: 'afterRender', label: 'After render TS/JS' },
   { value: 'customCSS', label: 'CSS' },
 ] as const;
 
@@ -46,6 +47,7 @@ export interface TextNGEditorChange {
 export interface TextNGEditorProps {
   guestPreview?: RenderedContent;
   beforeRender?: string;
+  afterRender?: string;
   customCSS?: string;
   renderedCSS?: string;
   onFileChange?: (file: ScriptFile, value: string) => void;
@@ -92,6 +94,7 @@ const PREVIEW_DEBOUNCE_MS = 150;
 export function TextNGEditor({
   guestPreview,
   beforeRender,
+  afterRender,
   customCSS,
   renderedCSS,
   onFileChange,
@@ -300,6 +303,7 @@ export function TextNGEditor({
       <div ref={previewFillRef} className={styles.fullHeight}>
         <TextNGHtmlView
           html={previewHtml}
+          interactions={guestPreview?.interactions}
           customCSS={guestPreview ? renderedCSS : undefined}
           hasData={Boolean(guestPreview || series?.length)}
           minHeight={previewFillHeight}
@@ -371,7 +375,7 @@ export function TextNGEditor({
                 <QuickJSFileEditor
                   key={file}
                   file={file}
-                  value={(file === 'beforeRender' ? beforeRender : customCSS) ?? ''}
+                  value={{ beforeRender, afterRender, customCSS }[file] ?? ''}
                   onChange={onFileChange}
                 />
               </Suspense>

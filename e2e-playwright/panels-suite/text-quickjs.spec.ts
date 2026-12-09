@@ -60,5 +60,30 @@ for (const wasm of [true, false]) {
       .poll(() => body.locator('b').evaluate((el) => getComputedStyle(el).getPropertyValue('--dashboard-text').trim()))
       .toBe('temp');
     await expect(cssEditor).toHaveText(css);
+    await pickFile('Template');
+    await template.fill(
+      '<button data-action="show" aria-controls="details">Show {{hello}}</button><div data-ref="details" hidden>Account details</div>'
+    );
+    await pickFile('After render TS/JS');
+    const after = page.getByRole('textbox', { name: 'After render TS/JS' });
+    await after.fill(`
+      const button = context.element.querySelector('button[data-action="show"]');
+      const details = context.element.querySelector('[data-ref="details"]');
+      const greeting = context.handlebars.helpers.hello();
+      button.addEventListener('click', () => { if (greeting === 'blue sky') details.hidden = !details.hidden; });
+    `);
+    const button = body.getByRole('button', { name: 'Show blue sky' });
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await button.focus();
+    await button.press('Enter');
+    await expect(body.getByText('Account details')).toBeVisible();
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await button.press('Space');
+    await expect(body.getByText('Account details')).toBeHidden();
+    await expect(button).toBeFocused();
+    await after.fill('throw Error("broken hook")');
+    await warning.click();
+    await expect(page.getByText(/After-render script failed/)).toBeVisible();
+    await expect(button).toBeVisible();
   });
 }

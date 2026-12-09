@@ -14,6 +14,7 @@ import { variableRegex } from 'app/features/variables/utils';
 
 import { RenderMode, TextMode } from '../panelcfg.gen';
 
+import type { RowInteractions } from './afterRender';
 import { buildAllRowsContext, buildRows, type CompiledTemplate, compileTemplate } from './handlebars';
 import { withReducerMacros } from './reducerMacros';
 import { transformContent } from './utils';
@@ -35,6 +36,8 @@ export interface RowWindow {
 
 /** What to render, built from either the panel options or the editor's draft. */
 export interface TextTemplate {
+  /** Preserve row boundaries for independently mounted interaction roots. */
+  separateRows?: boolean;
   content: string;
   mode: TextMode;
   series?: DataFrame[];
@@ -50,12 +53,15 @@ export interface RenderedContent {
   content: string;
   error?: string;
   beforeRenderWarning?: string;
+  interactions?: RowInteractions;
+  afterRenderWarning?: string;
   /** The character ceiling cut the output short, so what renders is incomplete. */
   truncated?: boolean;
 }
 
 /** Interpolated output, and whether the character ceiling cut it short. */
 export interface InterpolatedContent {
+  rows?: string[];
   content: string;
   truncated: boolean;
 }
@@ -286,7 +292,21 @@ function interpolateEveryRow(
   const totalRows = countRows(series);
   const requestedRows = rowWindow ? Math.min(rowWindow.count, Math.max(0, totalRows - windowStart)) : totalRows;
 
-  return { ...cut, truncated: cut.truncated || blocks.length < requestedRows };
+  const output = { ...cut, truncated: cut.truncated || blocks.length < requestedRows };
+  if (!template.separateRows) {
+    return output;
+  }
+  // Keep exactly the portion admitted by the combined character budget, including its separators.
+  let remaining = cut.content.length;
+  const rows: string[] = [];
+  for (const block of blocks) {
+    if (remaining < 0) {
+      break;
+    }
+    rows.push(block.slice(0, remaining));
+    remaining -= block.length + (mode === TextMode.Markdown ? 2 : 1);
+  }
+  return { ...output, rows };
 }
 
 export function renderContent(
@@ -294,7 +314,10 @@ export function renderContent(
   replaceVariables: InterpolateFunction,
   disableSanitizeHtml: boolean
 ): InterpolatedContent {
-  const { content, truncated } = interpolateTemplate(template, replaceVariables);
-
+  const { content, truncated, rows } = interpolateTemplate(template, replaceVariables);
+  if (rows) {
+    const html = rows.map((row) => transformContent(template.mode, row, disableSanitizeHtml));
+    return { content: html.join('\n'), truncated, rows: html };
+  }
   return { content: transformContent(template.mode, content, disableSanitizeHtml), truncated };
 }

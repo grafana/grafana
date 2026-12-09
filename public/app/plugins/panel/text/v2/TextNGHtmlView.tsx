@@ -3,6 +3,7 @@ import { TextSandbox, type TextSandboxProps } from './TextSandbox';
 interface Props {
   html: string;
   customCSS?: string;
+  interactions?: TextSandboxProps['interactions'];
   className?: string;
   testId?: string;
   hasData?: boolean;

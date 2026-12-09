@@ -1,3 +1,5 @@
+import { isRowUpdate } from './afterRender';
+import { prepareDisclosure } from './frameDisclosure';
 import type { RenderDiagrams } from './sandboxMermaid';
 import {
   MAX_BLOCKED_URL_CHARS,
@@ -14,6 +16,7 @@ import {
   type RenderCommand,
   type MermaidCommand,
   type StylesCommand,
+  type InteractionCommand,
 } from './sandboxProtocol';
 
 const bootstrap = document.currentScript;
@@ -48,6 +51,9 @@ let violationTimer = 0;
 let verificationTimer = 0;
 let readyTimer = 0;
 let observer: ResizeObserver | undefined;
+let tickTimer = 0;
+const tickingRows = new Set<number>();
+let disclosures: Array<ReturnType<typeof prepareDisclosure>> = [];
 let content: HTMLDivElement | undefined;
 let lastDimensions: { height: number; contentHeight: number } | undefined;
 let receiveMermaid: ((source?: string) => void) | undefined;
@@ -254,6 +260,12 @@ async function render(command: RenderCommand) {
     const range = document.createRange();
     range.selectNodeContents(content);
     content.append(range.createContextualFragment(command.html));
+  } else if (command.interactionRows) {
+    for (const html of command.interactionRows) {
+      const root = document.createElement('div');
+      root.innerHTML = html;
+      content.append(root);
+    }
   } else {
     content.innerHTML = command.html;
   }
@@ -273,6 +285,28 @@ async function render(command: RenderCommand) {
   if (isCancelled()) {
     return;
   }
+  if (policy !== undefined && command.interactionRows) {
+    let invalid = false;
+    disclosures = Array.from(container.children, (root, row) => {
+      if (!(root instanceof HTMLElement)) {
+        return undefined;
+      }
+      try {
+        return prepareDisclosure(root, () => {
+          if (!isCancelled()) {
+            send({ type: 'interaction', event: { type: 'click', row } });
+          }
+        });
+      } catch {
+        invalid = true;
+        return undefined;
+      }
+    });
+    send({
+      type: 'interaction',
+      event: { type: 'mount', rows: disclosures.map((item) => item?.snapshot ?? null), invalid },
+    });
+  }
   measure();
   // Hidden/offscreen cross-origin frames can suspend animation frames. Yield a task for queued CSP reports instead.
   readyTimer = window.setTimeout(() => {
@@ -282,7 +316,7 @@ async function render(command: RenderCommand) {
   }, 0);
 }
 
-function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCommand>) {
+function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCommand | InteractionCommand>) {
   const command = event.data;
   if (
     event.source !== window.parent ||
@@ -293,6 +327,38 @@ function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCo
     !verified ||
     disposed
   ) {
+    return;
+  }
+  if (command.type === 'disclosure-state') {
+    if (
+      policy !== undefined &&
+      revision === command.revision &&
+      Array.isArray(command.updates) &&
+      command.updates.length <= disclosures.length &&
+      command.updates.every(isRowUpdate)
+    ) {
+      for (const { row, hidden, text, ticking } of command.updates) {
+        disclosures[row]?.update(hidden, text);
+        if (ticking) {
+          tickingRows.add(row);
+        } else {
+          tickingRows.delete(row);
+        }
+      }
+      if (!command.updates.length || !tickingRows.size) {
+        clearTimeout(tickTimer);
+        tickTimer = 0;
+        tickingRows.clear();
+      } else if (!tickTimer) {
+        tickTimer = window.setTimeout(
+          () => {
+            tickTimer = 0;
+            send({ type: 'interaction', event: { type: 'tick' } });
+          },
+          1000 - (Date.now() % 1000)
+        );
+      }
+    }
     return;
   }
   if (command.type === 'styles') {
@@ -325,10 +391,18 @@ function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCo
     command.revision <= revision ||
     (policy === undefined && revision >= 0) ||
     typeof command.html !== 'string' ||
+    (command.interactionRows !== undefined &&
+      (!Array.isArray(command.interactionRows) ||
+        command.interactionRows.length > 1000 ||
+        !command.interactionRows.every((html) => typeof html === 'string'))) ||
     (command.globalCss === undefined ? globalCss === undefined : typeof command.globalCss !== 'string')
   ) {
     return;
   }
+  clearTimeout(tickTimer);
+  tickTimer = 0;
+  tickingRows.clear();
+  disclosures = [];
   revision = command.revision;
   receiveMermaid?.();
   receiveMermaid = undefined;
@@ -345,6 +419,9 @@ function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCo
 }
 
 function dispose() {
+  clearTimeout(tickTimer);
+  tickTimer = 0;
+  tickingRows.clear();
   disposed = true;
   receiveMermaid?.();
   receiveMermaid = undefined;

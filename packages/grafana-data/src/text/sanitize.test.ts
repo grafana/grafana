@@ -61,6 +61,18 @@ describe('sanitizeTextPanelContent', () => {
     expect(str).toContain('Click me');
   });
 
+  it('preserves disclosure markers through sanitization and removes author event handlers', () => {
+    const root = document.createElement('div');
+    root.innerHTML = sanitizeTextPanelContent(
+      '<button data-action="details" aria-controls="details" onclick="run()">More</button><section data-ref="details" hidden onmouseover="run()">Body</section>'
+    );
+    expect(root.querySelector('button')).toHaveAttribute('data-action', 'details');
+    expect(root.querySelector('button')).toHaveAttribute('aria-controls', 'details');
+    expect(root.querySelector('section')).toHaveAttribute('data-ref', 'details');
+    expect(root.querySelector('section')).toHaveAttribute('hidden');
+    expect(root.querySelector('[onclick], [onmouseover]')).toBeNull();
+  });
+
   it('should strip event handlers from button elements', () => {
     const str = sanitizeTextPanelContent('<button onclick="alert(1)">Click me</button>');
     expect(str).not.toContain('onclick');

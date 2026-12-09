@@ -124,21 +124,23 @@ export function TextNGPanel(props: Props) {
 
   const guestResult = useGuestRender({ ...props, replaceVariables }, series, rowWindow, isEditing);
   const guest: RenderedContent = guestResult ?? { content };
-  const { beforeRenderWarning, error } = guest;
+  const { beforeRenderWarning, afterRenderWarning, error } = guest;
   const notices = useMemo<PanelNotice[]>(() => {
-    if (!beforeRenderWarning) {
-      return [];
+    const items: PanelNotice[] = [];
+    if (afterRenderWarning) {
+      items.push({ id: 'text-after-render', severity: 'warning', text: afterRenderWarning, assistant: 'hidden' });
     }
-    const items: PanelNotice[] = [
-      {
-        id: 'text-before-render',
-        severity: 'warning',
-        assistant: 'hidden',
-        text: t('textng.before-render.skipped', 'Before-render script skipped. {{reason}}', {
-          reason: beforeRenderWarning,
-        }),
-      },
-    ];
+    if (!beforeRenderWarning) {
+      return items;
+    }
+    items.push({
+      id: 'text-before-render',
+      severity: 'warning',
+      assistant: 'hidden',
+      text: t('textng.before-render.skipped', 'Before-render script skipped. {{reason}}', {
+        reason: beforeRenderWarning,
+      }),
+    });
     if (error) {
       items.push({
         id: 'text-fallback-render',
@@ -152,7 +154,7 @@ export function TextNGPanel(props: Props) {
       });
     }
     return items;
-  }, [beforeRenderWarning, error]);
+  }, [beforeRenderWarning, afterRenderWarning, error]);
   const noticeController = usePanelNotices(notices);
   const output = beforeRenderWarning && error && noticeController ? { ...guest, error: undefined } : guest;
   const customCSS =
@@ -216,6 +218,7 @@ export function TextNGPanel(props: Props) {
       <TextNGEditor
         guestPreview={output}
         beforeRender={options.beforeRender}
+        afterRender={options.afterRender}
         customCSS={options.customCSS}
         renderedCSS={customCSS}
         onFileChange={(file, value) => onOptionsChange({ ...options, [file]: value })}
@@ -321,6 +324,7 @@ const TextNGView = memo(function TextNGView({
   transparent,
   hasData,
   customCSS,
+  interactions,
   consent,
 }: TextNGViewProps) {
   const styles = useStyles2(getStyles);
@@ -355,6 +359,7 @@ const TextNGView = memo(function TextNGView({
   const rendered = (
     <TextNGHtmlView
       customCSS={customCSS}
+      interactions={interactions}
       html={content}
       hasData={hasData}
       minHeight={fitContent ? undefined : fillHeight}

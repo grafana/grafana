@@ -78,6 +78,27 @@ it.each([
   expect(shell.body.childNodes).toHaveLength(1);
 });
 
+it('dispatches only valid interaction payloads for the current protected frame', async () => {
+  const dispatch = jest.fn(() => [{ row: 0, hidden: false }]);
+  const interactions = { html: ['<p>Row</p>'], dispatch, release: jest.fn() };
+  const { unmount } = render(<SandboxFrame {...props({ interactions })} />);
+  const element = await frame();
+  const post = jest.spyOn(element.contentWindow!, 'postMessage').mockImplementation(() => {});
+  notify(element, 'ready');
+  notify(element, 'interaction', { event: { type: 'click', row: -1 } });
+  notify(element, 'interaction', { revision: 12, event: { type: 'click', row: 0 } });
+  notify(element, 'interaction', { event: { type: 'click', row: 0 } }, { origin: 'https://example.com' });
+  expect(dispatch).not.toHaveBeenCalled();
+  notify(element, 'interaction', { event: { type: 'click', row: 0 } });
+  expect(dispatch).toHaveBeenCalledWith({ type: 'click', row: 0 });
+  expect(post).toHaveBeenLastCalledWith(
+    expect.objectContaining({ type: 'disclosure-state', revision: 0, updates: [{ row: 0, hidden: false }] }),
+    '*'
+  );
+  unmount();
+  expect(interactions.release).toHaveBeenCalled();
+});
+
 it('mounts visibly immediately but sends data only after the current runtime is ready', async () => {
   const options = props();
   render(

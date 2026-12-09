@@ -936,7 +936,7 @@
         "spec": {
           "id": 14,
           "title": "Account details",
-          "description": "The before-render helper formats a name from each query row.",
+          "description": "Before render formats each account name. After render binds a native disclosure button for that row. Use Enter or Space to toggle each account independently.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -975,8 +975,51 @@
                 "mode": "html",
                 "renderMode": "perRow",
                 "pageSize": 2,
-                "content": "<p><strong>{{fullName}}</strong></p>\n<p>{{email}}</p>",
-                "beforeRender": "const { first_name, last_name } = context.data;\ncontext.handlebars.registerHelper(\"fullName\", () => first_name + \" \" + last_name);"
+                "content": "<button class=\"btn btn-secondary\" type=\"button\" data-action=\"details\" aria-controls=\"details\">Details for {{fullName}}</button>\n<div id=\"details\" data-ref=\"details\" hidden>{{email}} · {{role}}</div>",
+                "beforeRender": "const { first_name, last_name } = context.data;\ncontext.handlebars.registerHelper(\"fullName\", () => first_name + \" \" + last_name);",
+                "afterRender": "const button = context.element.querySelector('button[data-action=\"details\"]');\nconst details = context.element.querySelector('[data-ref=\"details\"]');\nif (button && details) {\n  button.addEventListener(\"click\", () => {\n    details.hidden = !details.hidden;\n  });\n}",
+                "customCSS": "button[data-action=\"details\"] {\n  margin: calc(${__theme.spacing.gridSize}px * 0.5);\n}\n\nbutton.btn[data-action=\"details\"]:focus-visible {\n  outline: 2px solid ${__theme.colors.accent.main};\n  outline-offset: 2px;\n}"
+              },
+              "fieldConfig": {
+                "defaults": {},
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-15": {
+        "kind": "Panel",
+        "spec": {
+          "id": 15,
+          "title": "GrafanaCON 2027 opening keynote",
+          "description": "Live countdown to the opening keynote in New York. The start time is estimated.",
+          "links": [
+            {
+              "title": "GrafanaCON agenda",
+              "url": "https://grafana.com/events/grafanacon/2027/",
+              "targetBlank": true
+            }
+          ],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "text",
+            "version": "13.2.0-local",
+            "spec": {
+              "options": {
+                "mode": "html",
+                "renderMode": "once",
+                "content": "<div class=\"keynote\"><img class=\"grot\" alt=\"\" width=\"48\" height=\"46\" src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAuCAMAAABZAGpeAAABC1BMVEUAAADuZiL/uxH/dyL/zBH/iBH/mRH/qhH/dxG7mVXMqkTMqjPduyJVVapVVZlmZpmqiFXuuxFERIgzIlUiEUQiETMzM2aqiGYRACIRESIiIkRmZqoiIlXdqjMRETN3d4gzImYzM3dERJl3Zpn///+ZiHeId3eZiGbdqiL/7u7/zCLdqhF3ZgD/zAD/3ZmZdwAAAABEMwD/zDP/3VX/3Yj/7rv//+7/3XdERCJERETu3ar/7sz/3Wb/7t3/7qru7t3u7u7/qiL/u0T/3aru7v//qjPu///MzMyqqqrd3d3/zGa7u7v/u2aZmard7u7uzJn/u1Xdu3eqqrvdzKru3Yj/zFX/7pnuqgDuqhGVak7zAAAAAXRSTlMAQObYZgAAAfVJREFUSMe1k3t7kzAUxkMIZNoxbW3r/Y6bZVNnu1K1a5cO14LTbd79/p/Ek6RKbgX7qO8fPCG8P95zDgGhfycPtKZ9HcBbD/C8/wx4awLeXwJ1KPY9l1a4CSGYP/aDIAyDwK8BCBcO/IBiLNc49CsAQpYuomiJVPgt4Q03QFYKBy6AVAi7qqoCCLX7vnTZVGNTL0oDomhLVwS6crX5mwgNf+tau6Oq3RXI9TJCL2irfcNUV2RsKm1rATct4BYHbjfcNUWtjgXcEQl3VzQRde8Z/k6LA/eb6mC1IbW6D1Q9fMT9jxvKYJUm4hihJ9u2dp4SJxCDEBxRU/bpUIBeInZ39/Z2CXlGksRxZBFSI56L3Rf7+y+b/cHBcGgTSAfSkUh49Xr7zTiF+8MqAE3AMTkcjKbDIxZL2RGKf3ac8Qx48VvGlkQ6MLsu/ZSGJ2NumrNFnhcS6L2j1AKWGAVlwgX+/FRE9N7PQooN4BcHfpkQFx/yU4hg7Oycv8UGZAaUdJEK4AwS8mJeLBYfQ9jViRJANDzuCYAV+acFiwH4fEJnMxMou0BIArEcElzZOMuyxNU1Kb+dqdT+eMp0XcS0wu9A0smwr9Vino8SSSfj6cGXr/3EZdLE5tDwt9GgTzDcfa/1SzXhf8ByyceKawFAfpTLP7DX6Scnf1c9tSEvCgAAAABJRU5ErkJggg==\">\n<div class=\"countdown\" data-ref=\"clock\" role=\"timer\">Loading countdown…</div></div>\n<p>April 28, 2027 · New York City · Estimated start 9:00 AM EDT</p>",
+                "customCSS": ".countdown {\n  margin: 0;\n  font-size: 2rem;\n  font-variant-numeric: tabular-nums;\n  font-weight: ${__theme.typography.fontWeightMedium};\n}\n.keynote {\n  display: flex;\n  align-items: center;\n  gap: ${__theme.spacing.gridSize}px;\n}\n@media (prefers-reduced-motion: no-preference) {\n  .grot { animation: hop 1.2s ease-in-out 3; }\n  @keyframes hop {\n    50% { transform: translateY(-4px) rotate(-5deg); }\n  }\n}",
+                "afterRender": "const clock = context.element.querySelector('[data-ref=\"clock\"]');\nconst keynote = Date.parse(\"2027-04-28T09:00:00-04:00\");\nconst pad = (value) => String(value).padStart(2, \"0\");\n\nif (clock) {\n  const update = () => {\n    const seconds = Math.ceil((keynote - Date.now()) / 1000);\n    if (seconds <= 0) {\n      clock.textContent = \"The countdown has ended\";\n      stop();\n      return;\n    }\n    const days = Math.floor(seconds / 86400);\n    const hours = Math.floor(seconds / 3600) % 24;\n    const minutes = Math.floor(seconds / 60) % 60;\n    clock.textContent = days + \"d \" + pad(hours) + \"h \" + pad(minutes) + \"m \" + pad(seconds % 60) + \"s\";\n  };\n  const stop = context.onTick(update);\n  update();\n}"
               },
               "fieldConfig": {
                 "defaults": {},
@@ -1144,6 +1187,19 @@
               "element": {
                 "kind": "ElementReference",
                 "name": "panel-14"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 63,
+              "width": 12,
+              "height": 5,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-15"
               }
             }
           }

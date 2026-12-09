@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { getLocale, type DataFrame, type PanelProps } from '@grafana/data';
+import { t } from '@grafana/i18n';
 import { getTemplateSrv } from '@grafana/runtime';
 
 import { defaultOptions, RenderMode, TextMode } from '../panelcfg.gen';
@@ -17,6 +18,7 @@ import {
   type RenderedContent,
   type RowWindow,
 } from './renderContent';
+import { createRowInteractions } from './rowInteractions';
 import { getInterpolateFormat } from './utils';
 
 type Guest = Awaited<ReturnType<typeof openGuest>>;
@@ -28,10 +30,13 @@ export function useGuestRender(
   editing = false
 ): RenderedContent | undefined {
   const { options, timeZone, timeRange, replaceVariables, renderCounter } = props;
-  const { mode, content = defaultOptions.content, beforeRender, renderMode } = options;
+  const { mode, content = defaultOptions.content, beforeRender, afterRender, renderMode } = options;
   const enabled = mode !== TextMode.Code;
   const guest = useRef<Promise<Guest> | undefined>(undefined);
-  const key = useMemo(() => ({ enabled, content, beforeRender }), [enabled, content, beforeRender]);
+  const key = useMemo(
+    () => ({ enabled, content, beforeRender, afterRender }),
+    [enabled, content, beforeRender, afterRender]
+  );
   const [result, setResult] = useState<{ key: typeof key; output: RenderedContent }>();
 
   useEffect(() => {
@@ -50,14 +55,15 @@ export function useGuestRender(
       return;
     }
     let cancelled = false;
+    let fallback: Guest | undefined;
     async function render() {
       const { openGuest } = await import('./quickjsGuest');
       if (cancelled) {
         return;
       }
       const source = escapeCommentedTemplates(key.content ?? '');
-      const pending = (guest.current ??= openGuest(source, key.beforeRender ?? ''));
-      const renderPass = (instance: Guest) => {
+      const pending = (guest.current ??= openGuest(source, key.beforeRender ?? '', key.afterRender));
+      const renderPass = (instance: Guest, interactive = Boolean(key.afterRender)): RenderedContent => {
         const variables = Object.create(null);
         for (const { name } of getTemplateSrv().getVariables()) {
           const token = '${' + name + '}';
@@ -79,7 +85,8 @@ export function useGuestRender(
           timeZone,
           timeRange: { from: timeRange.from.toISOString(), to: timeRange.to.toISOString() },
         };
-        return renderContent(
+        let rowIndex = 0;
+        const output = renderContent(
           {
             mode,
             format: getInterpolateFormat(mode),
@@ -87,12 +94,14 @@ export function useGuestRender(
             renderMode,
             series,
             rowWindow,
+            separateRows: interactive,
             guest: (row) => {
               const rows = perRow ? [row] : Array.isArray(row.data) ? row.data : [];
               const display = rows.map(snapshotDisplay);
               return instance.render({
                 row: perRow ? row : { data: rows },
                 display,
+                interactionRow: interactive ? rowIndex++ : undefined,
                 panelData,
                 variables,
                 locale: getLocale(),
@@ -104,6 +113,36 @@ export function useGuestRender(
           replaceVariables,
           false
         );
+        if (!interactive) {
+          return output;
+        }
+        const html = output.rows ?? [output.content];
+        const interactions = createRowInteractions(
+          html,
+          () => !cancelled && instance.alive,
+          (command) => {
+            instance.begin();
+            return instance.render(command);
+          },
+          (reason) => {
+            const message =
+              reason === 'markup'
+                ? t(
+                    'textng.after-render.invalid-controls',
+                    'Use one named text target or one labeled button with a matching disclosure target per row.'
+                  )
+                : t(
+                    'textng.after-render.failed',
+                    'After-render script failed. Interactions are unavailable for this render.'
+                  );
+            setResult((current) =>
+              current?.key === key
+                ? { ...current, output: { ...current.output, afterRenderWarning: message } }
+                : current
+            );
+          }
+        );
+        return { ...output, interactions };
       };
       try {
         const instance = await pending;
@@ -126,14 +165,12 @@ export function useGuestRender(
         );
         const warning = error.message;
         try {
-          const fallback = await openGuest(source, '');
-          try {
-            if (!cancelled) {
-              setResult({ key, output: { ...renderPass(fallback), beforeRenderWarning: warning } });
-            }
-          } finally {
+          fallback = await openGuest(source, '', key.afterRender);
+          if (cancelled) {
             fallback.dispose();
+            return;
           }
+          setResult({ key, output: { ...renderPass(fallback), beforeRenderWarning: warning } });
         } catch (fallbackError) {
           if (!cancelled) {
             setResult({ key, output: { content: '', beforeRenderWarning: warning, error: String(fallbackError) } });
@@ -148,6 +185,7 @@ export function useGuestRender(
     });
     return () => {
       cancelled = true;
+      fallback?.dispose();
     };
   }, [key, mode, content, renderMode, series, rowWindow, timeZone, timeRange, replaceVariables, renderCounter]);
   if (!enabled) {

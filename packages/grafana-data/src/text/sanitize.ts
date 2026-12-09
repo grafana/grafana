@@ -13,7 +13,10 @@ XSSWL.iframe = ['src', 'width', 'height'];
 
 // Allow button elements with safe presentational attributes.
 // Event handlers (onclick etc.) are stripped by the xss library automatically.
-XSSWL.button = ['class', 'style', 'type', 'disabled'];
+XSSWL.button = ['class', 'style', 'type', 'disabled', 'data-action', 'aria-controls'];
+for (const tag of ['div', 'section']) {
+  XSSWL[tag] = [...(XSSWL[tag] ?? []), 'data-action', 'data-ref', 'hidden'];
+}
 
 const sanitizeTextPanelWhitelist = new xss.FilterXSS({
   // Add sandbox attribute to iframe tags if an attribute is allowed.

@@ -12,6 +12,7 @@ import {
 } from 'app/features/dashboard-scene/scene/sandbox-consent/sandboxConsent';
 
 import { SandboxFrame } from './SandboxFrame';
+import type { RowInteractions } from './afterRender';
 import { getPreparedSandboxFonts, inlineSandboxFonts } from './sandboxFonts';
 import { textSandboxPolicy, type TextSandboxState } from './sandboxPolicy';
 import { getSandboxCss } from './sandboxStyles';
@@ -19,6 +20,7 @@ import { getSandboxCss } from './sandboxStyles';
 export interface TextSandboxProps {
   html: string;
   customCSS?: string;
+  interactions?: RowInteractions;
   /** Any dataframe, even with zero rows, enables protection; omit restrictions only for no-data legacy content. */
   hasData?: boolean;
   testId?: string;
@@ -31,6 +33,7 @@ export interface TextSandboxProps {
 export function TextSandbox({
   html,
   customCSS,
+  interactions,
   hasData = true,
   testId,
   className,
@@ -44,7 +47,22 @@ export function TextSandbox({
   const origins = useAllowedOrigins(dashboardUid, panelId);
   const [globalCss, setGlobalCss] = useState<string>();
   // Height and consent updates must not repeat HTML sanitization when content is unchanged.
-  const sanitizedHtml = useMemo(() => (hasData ? textUtil.sanitizeTextPanelContent(html) : html), [html, hasData]);
+  const sanitizedHtml = useMemo(() => {
+    if (!hasData) {
+      return html;
+    }
+    return interactions ? '' : textUtil.sanitizeTextPanelContent(html);
+  }, [html, hasData, interactions]);
+  const safeInteractions = useMemo(
+    () =>
+      hasData && interactions
+        ? {
+            ...interactions,
+            html: interactions.html.map((html) => textUtil.sanitizeTextPanelContent(html)),
+          }
+        : undefined,
+    [hasData, interactions]
+  );
   const mermaid = useMemo(() => getMermaidConfig(theme), [theme]);
   const fontRoot = `${window.__grafana_public_path__ || 'public/'}fonts/`;
 
@@ -86,6 +104,7 @@ export function TextSandbox({
         {globalCss !== undefined && (
           <SandboxFrame
             html={sanitizedHtml}
+            interactions={safeInteractions}
             globalCss={hasData && customCSS ? globalCss + '\n' + customCSS.slice(0, 100_000) : globalCss}
             policy={hasData ? textSandboxPolicy(origins, fontRoot) : undefined}
             mermaid={mermaid}

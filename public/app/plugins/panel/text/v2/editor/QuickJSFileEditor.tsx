@@ -6,15 +6,15 @@ import { useDebounce } from 'react-use';
 import { t } from '@grafana/i18n';
 import { InternalCodeMirrorEditor as CodeMirrorEditor } from '@grafana/ui/internal';
 
-export type ScriptFile = 'beforeRender' | 'customCSS';
+export type ScriptFile = 'beforeRender' | 'afterRender' | 'customCSS';
 
 const scriptExtensions = [
   lintGutter(),
   linter(
     async (view) => {
       const source = view.state.doc.toString();
-      const { beforeRenderDiagnostic } = await import('../beforeRenderSyntax');
-      const diagnostic = beforeRenderDiagnostic(source);
+      const { scriptDiagnostic } = await import('../scriptSyntax');
+      const diagnostic = scriptDiagnostic(source);
       return diagnostic ? [{ ...diagnostic, severity: 'error' as const }] : [];
     },
     { delay: 150 }
@@ -56,10 +56,12 @@ export function QuickJSFileEditor({
       aria-label={
         file === 'beforeRender'
           ? t('textng.editor.before-render-file', 'Before render TS/JS')
-          : t('textng.editor.css-file', 'CSS')
+          : file === 'afterRender'
+            ? t('textng.editor.after-render-file', 'After render TS/JS')
+            : t('textng.editor.css-file', 'CSS')
       }
-      language={file === 'beforeRender' ? 'typescript' : undefined}
-      extensions={file === 'beforeRender' ? scriptExtensions : cssExtensions}
+      language={file === 'customCSS' ? undefined : 'typescript'}
+      extensions={file === 'customCSS' ? cssExtensions : scriptExtensions}
       lineWrapping
       height="100%"
     />

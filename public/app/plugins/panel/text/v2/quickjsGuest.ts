@@ -3,36 +3,53 @@ import source from 'handlebars/dist/handlebars.min.js?guest-source';
 import { BeforeRenderError } from './beforeRenderError';
 import { createGuestFunction } from './quickjsRuntime';
 
-export async function openGuest(template: string, setup: string) {
+async function compileScript(source: string) {
+  if (!source) {
+    return '';
+  }
+  const { scriptDiagnostic } = await import('./scriptSyntax');
+  const diagnostic = scriptDiagnostic(source);
+  if (diagnostic) {
+    throw new BeforeRenderError(diagnostic.message);
+  }
+  const { transform } = await import('sucrase');
+  try {
+    return transform(source, { transforms: ['typescript'], disableESTransforms: true }).code;
+  } catch {
+    throw new BeforeRenderError('Invalid script syntax.');
+  }
+}
+
+export async function openGuest(template: string, setup: string, afterRender = '') {
   if (template.length > 100_000) {
     throw new Error('Template and setup exceed 100,000 characters');
   }
   if (template.length + setup.length > 100_000) {
     throw new BeforeRenderError('Template and setup exceed 100,000 characters.');
   }
-  if (setup) {
-    const { beforeRenderDiagnostic } = await import('./beforeRenderSyntax');
-    const diagnostic = beforeRenderDiagnostic(setup);
-    if (diagnostic) {
-      throw new BeforeRenderError(diagnostic.message);
-    }
-    const { transform } = await import('sucrase');
-    try {
-      setup = transform(setup, { transforms: ['typescript'], disableESTransforms: true }).code;
-    } catch (error) {
-      throw new BeforeRenderError(error instanceof Error ? error.message : 'Invalid before-render source');
-    }
-  }
+  setup = await compileScript(setup);
+  // A broken after-render script must leave the rendered template available.
+  const afterSource = await compileScript(afterRender).catch(() => 'throw Error("Invalid after-render script")');
+  const shim = afterRender ? (await import('./guestDisclosure?text-panel-runtime')).default : '';
   return createGuestFunction(
-    source,
+    source + '\n' + shim,
     `(() => {
       const env = Handlebars.create();
       const spec = Function('return (' + env.precompile(${JSON.stringify(template)}) + ')')();
       const compiled = env.template(spec);
+      const afterSource = ${JSON.stringify(afterSource)};
+      let after;
+      const interactions = afterSource && createTextInteractions(context => {
+        after ??= Function('context', afterSource);
+        after(context);
+      });
       let setup;
       try { setup = Function('context', ${JSON.stringify(setup)}); } catch { return () => false; }
       return input => {
-        const { row, panelData, variables, locale, frame, perRow, display = [] } = JSON.parse(input);
+        const payload = JSON.parse(input);
+        if (payload.release) { interactions.release(); return ''; }
+        if (payload.interaction) return JSON.stringify(interactions.dispatch(payload.interaction));
+        const { row, panelData, variables, locale, frame, perRow, display = [], interactionRow } = payload;
         if (!perRow && row && typeof row === 'object' && !row.frames && Array.isArray(row.data)) {
           row.frames = frame ? [{ name: frame.name, refId: frame.refId, data: row.data }] : [];
         }
@@ -68,10 +85,12 @@ export async function openGuest(template: string, setup: string) {
         registry.registerHelper('variable', name => variables[name]?.values ?? []);
         registry.registerHelper('variableValue', name => variables[name]?.text ?? '');
         try {
-          setup({ handlebars: registry, data: perRow ? row : row?.data, dataFrame: frame && { ...frame, data: rows }, panelData, grafana: { getLocale: () => locale, replaceVariables: token => {
+          const context = { handlebars: registry, data: perRow ? row : row?.data, dataFrame: frame && { ...frame, data: rows }, panelData, grafana: { getLocale: () => locale, replaceVariables: token => {
             const name = Object.keys(variables).find(key => token === '$' + key || token === '$' + '{' + key + '}');
             return name ? variables[name].text : token;
-          } } });
+          } } };
+          setup(context);
+          if (interactionRow !== undefined) interactions.remember(interactionRow, context);
         } catch { return false; }
         const output = compiled(row, { helpers: registry.helpers });
         return output.length > 100000 ? output.slice(0, 100001) : output;

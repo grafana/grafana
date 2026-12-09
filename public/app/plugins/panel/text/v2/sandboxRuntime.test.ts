@@ -83,6 +83,71 @@ describe('sandbox runtime', () => {
     );
   }
 
+  test('binds disclosures per row and rejects stale clicks and state writes after a page change', async () => {
+    initialize(policy);
+    violation(CSP_CHECK_URL);
+    await flush();
+    const html =
+      '<button data-action="show" aria-controls="detail">More</button><div data-ref="detail" hidden>Body</div>';
+    message({ ...command, interactionRows: [html, html] });
+    await flush();
+    const [first, second] = Array.from(document.querySelectorAll('button'));
+    const id = first.getAttribute('aria-controls')!;
+    expect(second.getAttribute('aria-controls')).not.toBe(id);
+    expectNotification('interaction', {
+      event: { type: 'mount', rows: Array(2).fill({ action: 'show', ref: 'detail', hidden: true }), invalid: false },
+    });
+    first.click();
+    expectNotification('interaction', { event: { type: 'click', row: 0 } });
+    const apply = { ...command, type: 'disclosure-state', updates: [{ row: 0, hidden: false }] };
+    message(apply);
+    expect(document.getElementById(id)).toBeVisible();
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    expect(second).toHaveAttribute('aria-expanded', 'false');
+    message({ ...command, revision: 1, interactionRows: [html] });
+    await flush();
+    postMessage.mockClear();
+    first.click();
+    message(apply);
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(document.querySelector('button')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('reports invalid disclosure markup without binding arbitrary elements', async () => {
+    initialize(policy);
+    violation(CSP_CHECK_URL);
+    await flush();
+    message({ ...command, interactionRows: ['<div data-action="show">More</div>'] });
+    await flush();
+    expectNotification('interaction', { event: { type: 'mount', rows: [null], invalid: true } });
+  });
+
+  test('schedules a subscribed tick, writes only plain text, and cancels the timer on unmount', async () => {
+    initialize(policy);
+    violation(CSP_CHECK_URL);
+    await flush();
+    message({ ...command, interactionRows: ['<div data-ref="clock">Initial</div>'] });
+    await flush();
+    expectNotification('interaction', {
+      event: { type: 'mount', rows: [{ ref: 'clock', hidden: false, text: 'Initial' }], invalid: false },
+    });
+    const reply = {
+      ...command,
+      type: 'disclosure-state',
+      updates: [{ row: 0, hidden: false, text: '<b>tick</b>', ticking: true }],
+    };
+    message(reply);
+    expect(document.querySelector('[data-ref="clock"]')).toHaveTextContent('<b>tick</b>');
+    expect(document.querySelector('[data-ref="clock"] b')).toBeNull();
+    await jest.advanceTimersByTimeAsync(1000);
+    expectNotification('interaction', { event: { type: 'tick' } });
+    message(reply);
+    window.dispatchEvent(new Event('pagehide'));
+    postMessage.mockClear();
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
   test('requires a bootstrap script', () => {
     jest.spyOn(document, 'currentScript', 'get').mockReturnValue(null);
     expect(() => jest.isolateModules(() => require('./sandboxRuntime'))).toThrow('bootstrap script');

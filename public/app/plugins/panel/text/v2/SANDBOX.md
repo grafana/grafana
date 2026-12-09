@@ -52,6 +52,8 @@ Before it reports `ready`, the runtime loads a probe image from `CSP_CHECK_URL` 
 
 The parent sanitizes HTML with `sanitizeTextPanelContent` before it sends it to the frame. This happens even when `disable_sanitize_html` is enabled. Mermaid source loads from Grafana's bundle through the parent, and the runtime sanitizes Mermaid SVG output with DOMPurify. The parent only uses the Trusted Types policy `grafana-text-panel-shell` for the shell that `buildFrameShell` generates. Panel HTML never goes through it. It arrives later by message.
 
+Protected frames can publish a bounded snapshot of native disclosure controls and a row index on activation. Guest updates can change row visibility, subscribe to a one-second tick, and write bounded plain text to a named leaf target. See [After-render disclosures](AFTER_RENDER.md).
+
 ### Message channel
 
 The parent and the frame talk over `postMessage` with the `grafana-text-frame-v1` protocol. The parent accepts a message only when all of the following are true:
