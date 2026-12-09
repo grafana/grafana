@@ -7,21 +7,21 @@ import { config } from '../../config';
 import { type MonitoringLogger } from '../../utils/logging';
 import { type BackendSrv, type BackendSrvRequest, type FetchError, setBackendSrv } from '../backendSrv';
 
-import { API_DISCOVERY_TIMEOUT_MS, getAPIGroup, invalidateAPIDiscovery, setAPIDiscoveryForTesting } from './discovery';
-import { type K8sAPIGroup, type K8sAPIGroupList } from './types';
+import { getAPIGroup, invalidateAPIDiscovery, setAPIDiscoveryForTesting } from './discovery';
+import { API_DISCOVERY_TIMEOUT_MS } from './request';
 
 const backendFetch = jest.fn<Observable<{ data: unknown }>, [BackendSrvRequest]>();
 let logger: MonitoringLogger;
 const originalUser = config.bootData.user;
 const originalPublicDashboardAccessToken = config.publicDashboardAccessToken;
 
-const dashboardGroup: K8sAPIGroup = {
+const dashboardGroup = {
   name: 'dashboard.grafana.app',
   versions: [{ version: 'v1beta1' }, { version: 'v0alpha1' }],
   preferredVersion: { version: 'v1beta1' },
 };
 
-const groupList: K8sAPIGroupList = { groups: [dashboardGroup] };
+const groupList = { groups: [dashboardGroup] };
 
 const dashboardInfo = {
   group: 'dashboard.grafana.app',
@@ -81,16 +81,30 @@ describe('getAPIGroup', () => {
       await expect(getAPIGroup('dashboard.grafana.app')).resolves.toEqual(dashboardInfo);
     });
 
-    it('returns a copy, so a caller changing it does not change the next answer', async () => {
+    it('returns the same answer on every call until invalidateAPIDiscovery()', async () => {
+      const first = await getAPIGroup('dashboard.grafana.app');
+
+      await expect(getAPIGroup('dashboard.grafana.app')).resolves.toBe(first);
+
+      invalidateAPIDiscovery();
+      const afterInvalidation = await getAPIGroup('dashboard.grafana.app');
+
+      expect(afterInvalidation).not.toBe(first);
+      expect(afterInvalidation).toEqual(dashboardInfo);
+    });
+
+    it('returns a frozen answer, so a caller changing it throws instead of changing the next answer', async () => {
       // Untyped plugin code can change the result, whatever `readonly` says.
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
       const first = (await getAPIGroup('dashboard.grafana.app')) as unknown as {
         versions: string[];
         preferredVersion: string;
       };
-      first.versions.reverse();
-      first.preferredVersion = 'v0alpha1';
 
+      expect(() => first.versions.reverse()).toThrow(TypeError);
+      expect(() => {
+        first.preferredVersion = 'v0alpha1';
+      }).toThrow(TypeError);
       await expect(getAPIGroup('dashboard.grafana.app')).resolves.toEqual(dashboardInfo);
     });
 
@@ -237,6 +251,19 @@ describe('getAPIGroup', () => {
       await getAPIGroup('dashboard.grafana.app');
 
       expect(requestedUrls()).toEqual(['/apis', '/apis/dashboard.grafana.app/']);
+    });
+
+    it('returns the same frozen group endpoint answer on every call', async () => {
+      respondTo({
+        '/apis': () => Promise.reject(fetchError(500)),
+        '/apis/dashboard.grafana.app/': () => Promise.resolve(dashboardGroup),
+      });
+
+      const first = await getAPIGroup('dashboard.grafana.app');
+
+      await expect(getAPIGroup('dashboard.grafana.app')).resolves.toBe(first);
+      expect(Object.isFrozen(first)).toBe(true);
+      expect(Object.isFrozen(first?.versions)).toBe(true);
     });
 
     it('requests the group again after invalidateAPIDiscovery()', async () => {
@@ -444,6 +471,17 @@ describe('setAPIDiscoveryForTesting', () => {
     groups[0].versions.push('v2');
 
     await expect(getAPIGroup('dashboard.grafana.app')).resolves.toEqual(dashboardInfo);
+  });
+
+  it('answers with the same frozen object on every call, leaving the given groups unfrozen', async () => {
+    const groups = [{ ...dashboardInfo, versions: [...dashboardInfo.versions] }];
+    setAPIDiscoveryForTesting(groups);
+
+    const first = await getAPIGroup('dashboard.grafana.app');
+
+    await expect(getAPIGroup('dashboard.grafana.app')).resolves.toBe(first);
+    expect(Object.isFrozen(first?.versions)).toBe(true);
+    expect(Object.isFrozen(groups[0].versions)).toBe(false);
   });
 
   it('is cleared by invalidateAPIDiscovery()', async () => {

@@ -24,9 +24,9 @@ import {
 } from '../lifecycle/pendingChangePreview';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { DashboardInteractions } from '../utils/interactions';
-import { trackDashboardSceneCreatedOrSaved } from '../utils/tracking';
+import { trackDashboardSceneCopied, trackDashboardSceneCreatedOrSaved } from '../utils/tracking';
 
-export function useSaveDashboard(isCopy = false) {
+export function useSaveDashboard() {
   const notifyApp = useAppNotification();
   const [saveDashboardRtkQuery] = useSaveDashboardMutation();
 
@@ -42,6 +42,7 @@ export function useSaveDashboard(isCopy = false) {
       {
         let saveModel = options.rawDashboardJSON ?? scene.getSaveModel();
         const saveAsSource = options.saveAsCopy ? scene.state : undefined;
+        const isCopy = Boolean(options.saveAsCopy && !options.isNew);
 
         if (options.saveAsCopy) {
           saveModel = scene.getSaveAsModel({
@@ -71,6 +72,7 @@ export function useSaveDashboard(isCopy = false) {
           showErrorAlert: false,
           k8s: newDashboardUid ? { ...options.k8s, name: newDashboardUid } : options.k8s,
           ...(newDashboardUid ? { create: true } : {}),
+          publish: options.publish,
         });
 
         if ('error' in result) {
@@ -117,7 +119,7 @@ export function useSaveDashboard(isCopy = false) {
         updateDashboardUidLastUsedDatasource(resultData.uid);
 
         if (isCopy) {
-          DashboardInteractions.dashboardCopied({
+          trackDashboardSceneCopied(scene, {
             name: saveModel.title || '',
             url: resultData.url,
             diff_count: diffCount,

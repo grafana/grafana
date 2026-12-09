@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { type Field, getDisplayProcessor, type RangeValueMatcherOptions, type SelectableValue } from '@grafana/data';
-import { type ValueSetOptions } from '@grafana/data/internal';
+import { type ValueSetOptions } from '@grafana/data/unstable';
 
 import { useTheme2 } from '../../../../themes/ThemeContext';
 import { useTableFilters } from '../TableFilterContext';
@@ -75,20 +75,32 @@ export function useFilterPopupState({
   const setOpenFilterKey = view?.setOpenFilterKey;
 
   const [localPopoverVisible, setLocalPopoverVisible] = useState(false);
-  const isPopoverVisible = view ? view.openFilterKey === filterKey : localPopoverVisible;
+  // Becoming editable again must not reopen a popup dismissed by an unsupported filter.
+  const [dismissed, setDismissed] = useState(false);
+  const requestedVisible = view ? view.openFilterKey === filterKey : localPopoverVisible;
+  const isPopoverVisible = requestedVisible && !unsupportedReason && !dismissed;
+  if (unsupportedReason && requestedVisible && !dismissed) {
+    setDismissed(true);
+  }
+  if (!requestedVisible && dismissed) {
+    setDismissed(false);
+  }
   const setPopoverVisible = useCallback<React.Dispatch<React.SetStateAction<boolean>>>(
     (next) => {
+      setDismissed(false);
       if (!setOpenFilterKey) {
-        setLocalPopoverVisible(next);
+        setLocalPopoverVisible((visible) =>
+          typeof next === 'function' ? next(visible && !dismissed && !unsupportedReason) : next
+        );
         return;
       }
       setOpenFilterKey((current) => {
-        const visible = current === filterKey;
+        const visible = current === filterKey && !dismissed && !unsupportedReason;
         const nextVisible = typeof next === 'function' ? next(visible) : next;
-        return nextVisible ? filterKey : visible ? undefined : current;
+        return nextVisible ? filterKey : current === filterKey ? undefined : current;
       });
     },
-    [setOpenFilterKey, filterKey]
+    [setOpenFilterKey, filterKey, dismissed, unsupportedReason]
   );
 
   useEffect(
@@ -102,13 +114,12 @@ export function useFilterPopupState({
     operatorSelectableValues()[FilterOperator.CONTAINS]
   );
 
-  useEffect(() => {
+  const [previousSelection, setPreviousSelection] = useState({ snapshot, filterKey });
+  if (previousSelection.snapshot !== snapshot || previousSelection.filterKey !== filterKey) {
+    setPreviousSelection({ snapshot, filterKey });
     setSearchFilter('');
     setOperator(operatorSelectableValues()[FilterOperator.CONTAINS]);
-    if (unsupportedReason) {
-      setPopoverVisible(false);
-    }
-  }, [snapshot, unsupportedReason, setPopoverVisible]);
+  }
 
   // Show options scoped to the current cross-filter state:
   // - Active filter: rows available before that filter was applied (keeps its own options visible).

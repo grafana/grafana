@@ -44,7 +44,7 @@ func doSnapshotTests(t *testing.T, builder resource.DocumentBuilder, kind string
 			// nolint:gosec
 			expect, _ := os.ReadFile(outpath)
 			if !assert.JSONEq(t, string(expect), string(out)) {
-				err = os.WriteFile(outpath, out, 0600) // #nosec G703 -- test golden-file regeneration on controlled path
+				err = os.WriteFile(outpath, out, 0o600) // #nosec G703 -- test golden-file regeneration on controlled path
 				require.NoError(t, err)
 			}
 		})
@@ -167,6 +167,25 @@ func TestDashboardDocumentBuilder(t *testing.T) {
 	}, []string{
 		"aaa",
 	})
+}
+
+func TestDashboardDocumentBuilderStoredSurrogateEscapes(t *testing.T) {
+	key := &resourcepb.ResourceKey{
+		Namespace: "default",
+		Group:     "dashboard.grafana.app",
+		Resource:  "dashboards",
+		Name:      "surrogates",
+	}
+	builder := &DashboardDocumentBuilder{DatasourceLookup: dashboard.CreateDatasourceLookup(nil)}
+	// Keep the stored bytes intact: unmarshaling and marshaling first would replace the escapes.
+	value := []byte(`{"apiVersion":"dashboard.grafana.app/v1beta1","kind":"Dashboard","metadata":{"name":"surrogates","namespace":"default"},"spec":{"title":"before \uD800 after","description":"low \uDC00","tags":["pair \uD83D\uDE00"],"panels":[{"title":"panel \uD800","type":"text"}],"ignored":{"text":"\uD800"}}}`)
+	doc, err := builder.BuildDocument(t.Context(), key, 1, value)
+	require.NoError(t, err)
+	require.NotNil(t, doc)
+	assert.Equal(t, "before \uFFFD after", doc.Title)
+	assert.Equal(t, "low \uFFFD", doc.Description)
+	assert.Equal(t, []string{"pair 😀"}, doc.Tags)
+	assert.Equal(t, []string{"panel \uFFFD"}, doc.Fields[DASHBOARD_PANEL_TITLE])
 }
 
 type stalledDashboardBlob struct {

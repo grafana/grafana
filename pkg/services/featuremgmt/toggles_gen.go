@@ -92,7 +92,7 @@ const (
 	FlagProvisioningExport = "provisioningExport"
 
 	// FlagAppPlatformSdkNatsInformers
-	// Use Grafana App SDK informers for supported controllers in NATS-enabled deployments
+	// Use Grafana App SDK informers for supported controllers
 	FlagAppPlatformSdkNatsInformers = "appPlatform.sdkNatsInformers"
 
 	// FlagGrafanaFrontendLegacyFeatureToggleHandling
@@ -159,6 +159,10 @@ const (
 	// Enable finalizer-driven asynchronous cascade deletion of folder.grafana.app folders: deleting a folder marks it terminating and a controller removes its descendants, reporting progress in status.cascadeDelete
 	FlagFolderAsyncCascadeDeleteThroughController = "folder.asyncCascadeDeleteThroughController"
 
+	// FlagGrafanaAnnotationsProxyAPIVersion
+	// The annotation.grafana.app API version used by the legacy API migration proxy.
+	FlagGrafanaAnnotationsProxyAPIVersion = "grafana.annotationsProxyAPIVersion"
+
 	// FlagKubernetesCorrelations
 	// Adds support for Kubernetes correlations
 	FlagKubernetesCorrelations = "kubernetesCorrelations"
@@ -182,6 +186,10 @@ const (
 	// FlagDatasourcesChunkedQueryStreaming
 	// Allow requesting query results as chunked jsonl rather than single json blob
 	FlagDatasourcesChunkedQueryStreaming = "datasources.chunkedQueryStreaming"
+
+	// FlagDatasourcesChunkedQueries
+	// Use QueryChunkedData instead of QueryData for backend plugin queries, falling back to QueryData when unsupported
+	FlagDatasourcesChunkedQueries = "datasources.chunkedQueries"
 
 	// FlagDatasourceLegacyIdApi
 	// Register legacy datasource apis that use the numeric id
@@ -938,10 +946,6 @@ const (
 	// Controls the Meticulous AI session recorder. One of "off", "on-prod-env" (recorder enabled, production-environment behaviour), or "on-dev-env" (recorder enabled, high-volume/development behaviour).
 	FlagGrafanaMeticulousAIMode = "grafana.meticulousAIMode"
 
-	// FlagDatasourcesUseNewStackInfoToSettingsCache
-	// Use the new cache for datasource.StackInfoToSettings, backend flag
-	FlagDatasourcesUseNewStackInfoToSettingsCache = "datasources.useNewStackInfoToSettingsCache"
-
 	// FlagPluginsMarketplaceLicensing
 	// Enables marketplace plugin licensing
 	FlagPluginsMarketplaceLicensing = "plugins.marketplaceLicensing"
@@ -977,10 +981,6 @@ const (
 	// FlagSplunkUseLegacyResultsApi
 	// Makes the Splunk data source use the deprecated REST API v1 search result endpoints instead of v2
 	FlagSplunkUseLegacyResultsApi = "splunk.useLegacyResultsApi"
-
-	// FlagDatetimeUseLuxon
-	// Uses the Luxon-backed compatibility implementation for Grafana date and time APIs
-	FlagDatetimeUseLuxon = "datetime.useLuxon"
 
 	// FlagAuthTokenRotationGracePeriod
 	// Keeps a recently rotated previous session token valid instead of forcing an urgent re-rotation, which should prevent multi-tab race-condition logouts

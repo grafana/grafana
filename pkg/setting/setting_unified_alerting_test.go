@@ -39,6 +39,15 @@ func TestCfg_ReadUnifiedAlertingSettings(t *testing.T) {
 		require.NoError(t, cfg.ReadUnifiedAlertingSettings(cfg.Raw))
 	})
 
+	t.Run("validate_template_external_url", func(t *testing.T) {
+		require.False(t, cfg.UnifiedAlerting.ValidateTemplateExternalURL)
+		cfg.Raw.Section("unified_alerting").Key("validate_template_external_url").SetValue("true")
+		require.NoError(t, cfg.ReadUnifiedAlertingSettings(cfg.Raw))
+		require.True(t, cfg.UnifiedAlerting.ValidateTemplateExternalURL)
+		cfg.Raw.Section("unified_alerting").Key("validate_template_external_url").SetValue("false")
+		require.NoError(t, cfg.ReadUnifiedAlertingSettings(cfg.Raw))
+	})
+
 	t.Run("screenshot include_alert_history", func(t *testing.T) {
 		require.True(t, cfg.UnifiedAlerting.Screenshots.IncludeAlertHistory)
 		for _, value := range []bool{false, true} {
