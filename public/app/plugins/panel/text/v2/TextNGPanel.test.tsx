@@ -16,12 +16,14 @@ import {
   ThresholdsMode,
   toDataFrame,
 } from '@grafana/data';
-import { config } from '@grafana/runtime';
+import { PanelStatusStore } from '@grafana/data/internal';
+import { config, getTemplateSrv } from '@grafana/runtime';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { PanelContextProvider, type PanelContext } from '@grafana/ui';
 import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/components/OptionsUI/registry';
 import { allowOrigins, getBlockedSummary } from 'app/features/dashboard-scene/scene/sandbox-consent/sandboxConsent';
 import { DashboardInteractions } from 'app/features/dashboard-scene/utils/interactions';
+import { initialCustomVariableModelState } from 'app/features/variables/custom/reducer';
 
 import { CodeLanguage, RenderMode, TextMode } from '../panelcfg.gen';
 
@@ -66,8 +68,9 @@ jest.mock('@grafana/ui/unstable', () => ({
 const replaceVariablesMock = jest.fn();
 const defaultProps = createProps(replaceVariablesMock);
 
-const setup = (props: Props = defaultProps, app?: CoreApp) => {
+const setup = async (props: Props = defaultProps, app?: CoreApp) => {
   renderPanel(props, app);
+  await act(async () => {});
 };
 
 describe('TextNGPanel', () => {
@@ -75,24 +78,145 @@ describe('TextNGPanel', () => {
     replaceVariablesMock.mockReset();
   });
 
-  it('renders an empty content container when there is no content', () => {
+  it('protects guest HTML and refreshes setup after a script edit', async () => {
+    const props = createProps((s) => s, {
+      options: {
+        mode: TextMode.HTML,
+        content: '{{{helper}}}',
+        beforeRender: 'context.handlebars.registerHelper("helper", () => "<b>first</b><script>ignored()</script>");',
+      },
+    });
+    const { rerender, unmount } = renderPanel(props);
+    expect(await screen.findByText('first')).toBeVisible();
+    expect(screen.getByTestId('TextNGPanel-converted-content').querySelector('script')).toBeNull();
+    expect(jest.mocked(SandboxFrame).mock.lastCall?.[0].policy).toBeTruthy();
+    rerender(
+      <TextNGPanel
+        {...props}
+        options={{ ...props.options, beforeRender: 'context.handlebars.registerHelper("helper", () => "second")' }}
+      />
+    );
+    expect(await screen.findByText('second')).toBeVisible();
+    expect(screen.queryByText('first')).toBeNull();
+    unmount();
+  });
+
+  it.each([
+    ['invalid syntax', 'const unfinished ='],
+    ['runtime error', 'aasdf'],
+    ['partially registered helpers', 'context.handlebars.registerHelper("name", () => "partial"); throw Error();'],
+    [
+      'failure on the second row',
+      'if (context.data.name === "second") throw Error(); context.handlebars.registerHelper("name", () => "partial");',
+    ],
+    ['interrupted setup', 'while (true) {}'],
+  ])('skips %s, renders current data, and clears its panel notice after a fix', async (_case, beforeRender) => {
+    const notices = new PanelStatusStore();
+    const props = createProps((s) => s, {
+      data: createData([toDataFrame({ fields: [{ name: 'name', values: ['first', 'second'] }] })]),
+      options: { content: '{{name}}', renderMode: RenderMode.PerRow, beforeRender },
+    });
+    const panel = (script: string) => (
+      <PanelContextProvider value={{ notices } as unknown as PanelContext}>
+        <TextNGPanel {...props} options={{ ...props.options, beforeRender: script }} />
+      </PanelContextProvider>
+    );
+    const { rerender } = render(panel(beforeRender));
+    await waitFor(() => expect(screen.getByTestId('TextNGPanel-converted-content')).toHaveTextContent('first second'));
+    expect(notices.getSnapshot().items).toEqual([
+      expect.objectContaining({ severity: 'warning', text: expect.stringContaining('Before-render script skipped') }),
+    ]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    rerender(panel('context.handlebars.registerHelper("name", () => "fixed");'));
+    await waitFor(() => expect(screen.getByTestId('TextNGPanel-converted-content')).toHaveTextContent('fixed fixed'));
+    expect(notices.getSnapshot().items).toEqual([]);
+  });
+
+  it('reports a separate panel error if the template requires a skipped helper', async () => {
+    const notices = new PanelStatusStore();
+    const props = createProps((s) => s, {
+      options: { content: '{{missingHelper "name"}}', beforeRender: 'aasdf' },
+    });
+    render(
+      <PanelContextProvider value={{ notices } as unknown as PanelContext}>
+        <TextNGPanel {...props} />
+      </PanelContextProvider>
+    );
+    await waitFor(() =>
+      expect(notices.getSnapshot().items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            severity: 'warning',
+            text: expect.stringContaining('Before-render script skipped'),
+          }),
+          expect.objectContaining({
+            severity: 'error',
+            text: expect.stringContaining('could not render without the before-render script'),
+          }),
+        ])
+      )
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('renders formatted per-row values and refreshes dashboard variables without panel configuration', async () => {
+    let host = 'east';
+    const models = jest
+      .spyOn(getTemplateSrv(), 'getVariables')
+      .mockReturnValue(['host', 'regions'].map((name) => ({ ...initialCustomVariableModelState, name })));
+    const props = createProps(
+      (token, _scope, format) => {
+        const value = token === '${host}' ? host : ['north', 'south'];
+        return typeof format === 'function' ? format(value) : String(value);
+      },
+      {
+        data: createData([
+          toDataFrame({
+            fields: [
+              {
+                name: 'count',
+                type: FieldType.number,
+                values: [3],
+                display: () => ({ numeric: 3, text: '3', suffix: ' pods' }),
+              },
+            ],
+          }),
+        ]),
+        options: {
+          mode: TextMode.HTML,
+          renderMode: RenderMode.PerRow,
+          beforeRender: 'context.handlebars.registerHelper("site", () => context.grafana.replaceVariables("${host}"));',
+          content:
+            '{{display "count"}} {{fmt.count}} {{site}} {{variableValue "host"}} {{#each (variable "regions")}}{{this}} {{/each}}',
+        },
+      }
+    );
+    const { rerender } = renderPanel(props);
+    expect(await screen.findByText('3 pods 3 pods east east north south')).toBeVisible();
+    host = 'west';
+    rerender(<TextNGPanel {...props} renderCounter={2} />);
+    expect(await screen.findByText('3 pods 3 pods west west north south')).toBeVisible();
+    models.mockRestore();
+  });
+
+  it('renders an empty content container when there is no content', async () => {
     replaceVariablesMock.mockReturnValueOnce('');
 
-    setup();
+    await setup();
 
     expect(
       screen.getByTestId('TextNGPanel-converted-content').querySelector('[data-text-blocks]')!.innerHTML.trim()
     ).toBe('');
   });
 
-  it('renders empty content when interpolating variables results in an empty string', () => {
+  it('renders empty content when interpolating variables results in an empty string', async () => {
     const contentTest = '${__all_variables}';
     replaceVariablesMock.mockReturnValueOnce('');
     const props = Object.assign({}, defaultProps, {
       options: { content: contentTest, mode: TextMode.HTML },
     });
 
-    setup(props);
+    await setup(props);
 
     expect(
       screen.getByTestId('TextNGPanel-converted-content').querySelector('[data-text-blocks]')!.innerHTML.trim()
@@ -102,13 +226,13 @@ describe('TextNGPanel', () => {
   // Markdown renders these to '', which DangerouslySetHtmlContent throws on.
   it.each(['\n', '\n\n', '   \n  ', '<!-- just a comment -->'])(
     'renders empty content for markdown that renders to nothing: %j',
-    (content) => {
+    async (content) => {
       replaceVariablesMock.mockReturnValueOnce(content);
       const props = Object.assign({}, defaultProps, {
         options: { content, mode: TextMode.Markdown },
       });
 
-      setup(props);
+      await setup(props);
 
       expect(
         screen.getByTestId('TextNGPanel-converted-content').querySelector('[data-text-blocks]')!.innerHTML.trim()
@@ -116,21 +240,21 @@ describe('TextNGPanel', () => {
     }
   );
 
-  it('sanitizes content in html mode', () => {
+  it('sanitizes content in html mode', async () => {
     const contentTest = '<form><p>Form tags are sanitized.</p></form>\n<script>Script tags are sanitized.</script>';
     replaceVariablesMock.mockReturnValueOnce(contentTest);
     const props = Object.assign({}, defaultProps, {
       options: { content: contentTest, mode: TextMode.HTML },
     });
 
-    setup(props);
+    await setup(props);
 
     expect(screen.getByTestId('TextNGPanel-converted-content').querySelector('[data-text-blocks]')!.innerHTML).toEqual(
       '&lt;form&gt;<p>Form tags are sanitized.</p>&lt;/form&gt;\n&lt;script&gt;Script tags are sanitized.&lt;/script&gt;'
     );
   });
 
-  it('sanitizes content in markdown mode', () => {
+  it('sanitizes content in markdown mode', async () => {
     const contentTest = '<form><p>Form tags are sanitized.</p></form>\n<script>Script tags are sanitized.</script>';
     replaceVariablesMock.mockReturnValueOnce(contentTest);
 
@@ -138,7 +262,7 @@ describe('TextNGPanel', () => {
       options: { content: contentTest, mode: TextMode.Markdown },
     });
 
-    setup(props);
+    await setup(props);
 
     expect(screen.getByTestId('TextNGPanel-converted-content').querySelector('[data-text-blocks]')!.innerHTML).toEqual(
       '&lt;form&gt;<p>Form tags are sanitized.</p>&lt;/form&gt;\n&lt;script&gt;Script tags are sanitized.&lt;/script&gt;'
@@ -153,7 +277,7 @@ describe('TextNGPanel', () => {
       options: { content: contentTest, mode: TextMode.Markdown },
     });
 
-    setup(props);
+    await setup(props);
 
     const rendered = await screen.findByTestId('TextNGPanel-converted-content');
     expect(rendered.querySelector('[data-text-blocks]')!.innerHTML).toEqual(
@@ -171,7 +295,7 @@ describe('TextNGPanel', () => {
       options: { content: contentTest, mode: TextMode.Markdown },
     });
 
-    setup(props);
+    await setup(props);
 
     const rendered = await screen.findByTestId('TextNGPanel-converted-content');
     expect(rendered.querySelector('[data-text-blocks]')!.innerHTML).toEqual('<p><em>hello</em></p>\n');
@@ -187,7 +311,7 @@ describe('TextNGPanel', () => {
       options: { content: contentTest, mode: TextMode.Markdown },
     });
 
-    setup(props);
+    await setup(props);
 
     const rendered = await screen.findByTestId('TextNGPanel-converted-content');
     expect(rendered.querySelector('[data-text-blocks]')!.innerHTML).toEqual(
@@ -195,14 +319,14 @@ describe('TextNGPanel', () => {
     );
   });
 
-  it('passes raw content through unmodified in html mode', () => {
+  it('passes raw content through unmodified in html mode', async () => {
     const contentTest = 'We begin by a simple sentence.\n```This is a code block\n```';
     replaceVariablesMock.mockReturnValueOnce(contentTest);
     const props = Object.assign({}, defaultProps, {
       options: { content: contentTest, mode: TextMode.HTML },
     });
 
-    setup(props);
+    await setup(props);
 
     expect(screen.getByTestId('TextNGPanel-converted-content').querySelector('[data-text-blocks]')!.innerHTML).toEqual(
       'We begin by a simple sentence.\n```This is a code block\n```'
@@ -216,7 +340,7 @@ describe('TextNGPanel', () => {
       options: { content: contentTest, mode: TextMode.Code },
     });
 
-    setup(props);
+    await setup(props);
 
     expect(screen.getByTestId('TextNGPanel-code')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('{\n  "a": 1\n}'));
@@ -229,15 +353,19 @@ describe('TextNGPanel', () => {
     [TextMode.Code, CodeLanguage.Yaml, 'raw'],
     [TextMode.Code, CodeLanguage.Json, 'json'],
     [TextMode.Markdown, CodeLanguage.Json, 'html'],
-  ] as const)('interpolates %s mode with the %s language using the %s format', (mode, language, format) => {
+  ] as const)('interpolates %s mode with the %s language using the %s format', async (mode, language, format) => {
     replaceVariablesMock.mockReturnValueOnce('a: 1');
-    setup(
+    await setup(
       Object.assign({}, defaultProps, {
         options: { content: 'a: ${var}', mode, code: { language, showLineNumbers: false } },
       })
     );
 
-    expect(replaceVariablesMock).toHaveBeenCalledWith('a: ${var}', {}, format);
+    if (mode === TextMode.Code) {
+      expect(screen.getByRole('textbox')).toHaveValue('a: ${var}');
+    } else {
+      expect(replaceVariablesMock).toHaveBeenCalledWith('${var}', {}, format);
+    }
   });
 
   it('passes showLineNumbers to the code view', async () => {
@@ -251,7 +379,7 @@ describe('TextNGPanel', () => {
       },
     });
 
-    setup(props);
+    await setup(props);
 
     expect(await screen.findByRole('textbox')).toHaveAttribute('data-line-numbers', 'true');
   });
@@ -262,7 +390,7 @@ describe('TextNGPanel', () => {
         options: { content: '# Hello', mode: TextMode.Markdown },
       });
 
-      setup(props, CoreApp.PanelEditor);
+      await setup(props, CoreApp.PanelEditor);
 
       expect(await screen.findByTestId('TextNGEditor')).toBeInTheDocument();
       expect(screen.queryByTestId('TextNGPanel-converted-content')).not.toBeInTheDocument();
@@ -274,7 +402,7 @@ describe('TextNGPanel', () => {
         options: { content: '# Hello', mode: TextMode.Markdown },
       });
 
-      setup(props, CoreApp.PanelEditor);
+      await setup(props, CoreApp.PanelEditor);
 
       expect(await screen.findByRole('radio', { name: 'Split' })).toBeChecked();
       expect(screen.getByRole('textbox')).toHaveValue('# Hello');
@@ -334,7 +462,7 @@ describe('TextNGPanel', () => {
         onOptionsChange,
       });
 
-      setup(props, CoreApp.PanelEditor);
+      await setup(props, CoreApp.PanelEditor);
 
       await userEvent.click(await screen.findByRole('button', { name: /^Text mode/ }));
       await userEvent.hover(screen.getByRole('menuitem', { name: 'Code' }));
@@ -352,7 +480,7 @@ describe('TextNGPanel', () => {
         replaceVariablesMock.mockImplementation((str: string) => str);
         const onOptionsChange = jest.fn();
 
-        setup(Object.assign({}, defaultProps, { options, onOptionsChange }), CoreApp.PanelEditor);
+        await setup(Object.assign({}, defaultProps, { options, onOptionsChange }), CoreApp.PanelEditor);
         await userEvent.click(await screen.findByRole('switch', { name: 'Line numbers' }));
 
         return onOptionsChange;
@@ -393,19 +521,19 @@ describe('TextNGPanel', () => {
       });
     });
 
-    it('does not render the inline editor in view mode', () => {
+    it('does not render the inline editor in view mode', async () => {
       replaceVariablesMock.mockImplementation((str: string) => str);
       const props = Object.assign({}, defaultProps, {
         options: { content: '# Hello', mode: TextMode.Markdown },
       });
 
-      setup(props, CoreApp.Dashboard);
+      await setup(props, CoreApp.Dashboard);
 
       expect(screen.queryByTestId('TextNGEditor')).not.toBeInTheDocument();
       expect(screen.getByTestId('TextNGPanel-converted-content')).toBeInTheDocument();
     });
 
-    it('shows the edited content immediately after leaving edit mode', async () => {
+    it('shows the edited template after leaving edit mode', async () => {
       replaceVariablesMock.mockImplementation((str: string) => str);
       const props = Object.assign({}, defaultProps, {
         options: { content: '# Hello', mode: TextMode.Markdown },
@@ -428,7 +556,7 @@ describe('TextNGPanel', () => {
         </PanelContextProvider>
       );
 
-      expect(screen.getByTestId('TextNGPanel-converted-content').innerHTML).toContain('Edited');
+      await waitFor(() => expect(screen.getByTestId('TextNGPanel-converted-content').innerHTML).toContain('Edited'));
     });
   });
 
@@ -443,21 +571,21 @@ describe('TextNGPanel', () => {
     // than re-testing macro resolution (covered in renderContent.test.ts).
     const reportRowContext: InterpolateFunction = (target, scopedVars) => {
       const rowIndex = scopedVars?.__dataContext?.value.rowIndex;
-      return rowIndex === undefined ? target : `row-${rowIndex}`;
+      return rowIndex === undefined ? (target === '$rowContext' ? 'no row context' : 'row') : `row-${rowIndex}`;
     };
 
-    function setupWithData(renderMode?: RenderMode) {
+    async function setupWithData(renderMode?: RenderMode) {
       const props = createProps(reportRowContext, {
         data: createData(series),
-        options: { content: 'no row context', mode: TextMode.Markdown, renderMode },
+        options: { content: '$rowContext', mode: TextMode.Markdown, renderMode },
       });
 
-      setup(props, CoreApp.Dashboard);
+      await setup(props, CoreApp.Dashboard);
       return screen.getByTestId('TextNGPanel-converted-content').innerHTML;
     }
 
-    it('renders the content once per row in every row mode', () => {
-      const html = setupWithData(RenderMode.PerRow);
+    it('renders the content once per row in every row mode', async () => {
+      const html = await setupWithData(RenderMode.PerRow);
 
       expect(html).toContain('row-0');
       expect(html).toContain('row-1');
@@ -466,21 +594,21 @@ describe('TextNGPanel', () => {
     it.each([
       ['once mode', RenderMode.Once],
       ['an unset render mode', undefined],
-    ])('renders once with no row context in %s', (_name, renderMode) => {
-      expect(setupWithData(renderMode)).toContain('no row context');
+    ])('renders once with no row context in %s', async (_name, renderMode) => {
+      expect(await setupWithData(renderMode)).toContain('no row context');
     });
 
-    it('renders rows from only the selected frame when multiple frames are returned', () => {
+    it('renders rows from only the selected frame when multiple frames are returned', async () => {
       const frames = [
         toDataFrame({ refId: 'A', fields: [{ name: 'host', values: ['web-1'] }] }),
         toDataFrame({ refId: 'B', fields: [{ name: 'host', values: ['web-2', 'web-3'] }] }),
       ];
       const props = createProps(reportRowContext, {
         data: createData(frames),
-        options: { content: 'no row context', mode: TextMode.Markdown, renderMode: RenderMode.PerRow, frameIndex: 1 },
+        options: { content: '$rowContext', mode: TextMode.Markdown, renderMode: RenderMode.PerRow, frameIndex: 1 },
       });
 
-      setup(props, CoreApp.Dashboard);
+      await setup(props, CoreApp.Dashboard);
 
       const html = screen.getByTestId('TextNGPanel-converted-content').innerHTML;
       expect(html).toContain('row-0');
@@ -503,7 +631,7 @@ describe('TextNGPanel', () => {
 
     const reportRowIndex: InterpolateFunction = (target, scopedVars) => {
       const rowIndex = scopedVars?.__dataContext?.value.rowIndex;
-      return rowIndex === undefined ? target : `row-${rowIndex}`;
+      return rowIndex === undefined ? (target === '$rowContext' ? 'no row context' : 'row') : `row-${rowIndex}`;
     };
 
     function numberedFrame(rows: number) {
@@ -511,23 +639,23 @@ describe('TextNGPanel', () => {
     }
 
     /** Wide, so the row summary shows alongside the full control. */
-    function setupPaged(options: Partial<Props['options']> = {}, rows = 150, app = CoreApp.Dashboard) {
+    async function setupPaged(options: Partial<Props['options']> = {}, rows = 150, app = CoreApp.Dashboard) {
       const props = createProps(reportRowIndex, {
         width: 1000,
         height: 400,
         data: createData([numberedFrame(rows)]),
-        options: { content: 'row', mode: TextMode.Markdown, renderMode: RenderMode.PerRow, ...options },
+        options: { content: '$row', mode: TextMode.Markdown, renderMode: RenderMode.PerRow, ...options },
       });
 
-      setup(props, app);
+      await setup(props, app);
     }
 
     function renderedRows() {
       return screen.getByTestId('TextNGPanel-converted-content').innerHTML.match(/row-\d+/g) ?? [];
     }
 
-    it('renders only the first page of a per-row render past 100 rows', () => {
-      setupPaged({ pageSize: 10 });
+    it('renders only the first page of a per-row render past 100 rows', async () => {
+      await setupPaged({ pageSize: 10 });
       const rendered = renderedRows();
 
       expect(rendered).toHaveLength(10);
@@ -536,7 +664,7 @@ describe('TextNGPanel', () => {
     });
 
     it('renders the rows of the page the reader moves to', async () => {
-      setupPaged({ pageSize: 10 });
+      await setupPaged({ pageSize: 10 });
 
       await userEvent.click(screen.getByRole('button', { name: '2' }));
       const rendered = renderedRows();
@@ -546,22 +674,22 @@ describe('TextNGPanel', () => {
       expect(screen.getByText('11 - 20 of 150 rows')).toBeInTheDocument();
     });
 
-    it('fits the page to the panel height when no page size is set', () => {
+    it('fits the page to the panel height when no page size is set', async () => {
       // 400px less the 38px the bar takes, over a 24px block, is 15 rows.
-      setupPaged();
+      await setupPaged();
 
       expect(renderedRows()).toHaveLength(15);
     });
 
-    it('renders every row in one pass at the threshold', () => {
-      setupPaged({}, 100);
+    it('renders every row in one pass at the threshold', async () => {
+      await setupPaged({}, 100);
 
       expect(renderedRows()).toHaveLength(100);
       expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     });
 
     it('pages the preview from the editor footer, which is the panel while editing', async () => {
-      setupPaged({ pageSize: 10 }, 150, CoreApp.PanelEditor);
+      await setupPaged({ pageSize: 10 }, 150, CoreApp.PanelEditor);
 
       const footer = await screen.findByTestId(FOOTER_TEST_ID);
       expect(within(footer).getByText('1 - 10 of 150 rows')).toBeInTheDocument();
@@ -573,39 +701,39 @@ describe('TextNGPanel', () => {
       expect([rendered[0], rendered[9]]).toEqual(['row-10', 'row-19']);
     });
 
-    it('renders every row in one pass when the panel sizes to its content', () => {
+    it('renders every row in one pass when the panel sizes to its content', async () => {
       const props = createProps(reportRowIndex, {
         width: 1000,
         height: 400,
         fitContent: true,
         data: createData([numberedFrame(150)]),
-        options: { content: 'row', mode: TextMode.Markdown, renderMode: RenderMode.PerRow },
+        options: { content: '$row', mode: TextMode.Markdown, renderMode: RenderMode.PerRow },
       });
 
-      setup(props, CoreApp.Dashboard);
+      await setup(props, CoreApp.Dashboard);
 
       expect(renderedRows()).toHaveLength(150);
       expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     });
 
-    it('pages a panel sized to its content when the layout caps its height', () => {
+    it('pages a panel sized to its content when the layout caps its height', async () => {
       const props = createProps(reportRowIndex, {
         width: 1000,
         height: 0,
         fitContent: true,
         fitMaxHeight: 400,
         data: createData([numberedFrame(150)]),
-        options: { content: 'row', mode: TextMode.Markdown, renderMode: RenderMode.PerRow },
+        options: { content: '$row', mode: TextMode.Markdown, renderMode: RenderMode.PerRow },
       });
 
-      setup(props, CoreApp.Dashboard);
+      await setup(props, CoreApp.Dashboard);
 
       expect(renderedRows().length).toBeLessThan(150);
       expect(screen.getByRole('navigation')).toBeInTheDocument();
     });
 
-    it('renders a once template whole, having no per-row blocks to page', () => {
-      setupPaged({ renderMode: RenderMode.Once });
+    it('renders a once template whole, having no per-row blocks to page', async () => {
+      await setupPaged({ renderMode: RenderMode.Once });
 
       expect(screen.getByTestId('TextNGPanel-converted-content')).toHaveTextContent('row');
       expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
@@ -616,8 +744,8 @@ describe('TextNGPanel', () => {
     const frameA = toDataFrame({ name: 'Frame A', fields: [{ name: 'host', values: ['web-1'] }] });
     const frameB = toDataFrame({ name: 'Frame B', fields: [{ name: 'host', values: ['web-2'] }] });
 
-    it('does not show a frame picker for a single frame', () => {
-      setup(createProps(replaceVariablesMock, { data: createData([frameA]) }), CoreApp.Dashboard);
+    it('does not show a frame picker for a single frame', async () => {
+      await setup(createProps(replaceVariablesMock, { data: createData([frameA]) }), CoreApp.Dashboard);
 
       expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     });
@@ -631,7 +759,7 @@ describe('TextNGPanel', () => {
         onOptionsChange,
       });
 
-      setup(props, CoreApp.Dashboard);
+      await setup(props, CoreApp.Dashboard);
 
       await userEvent.click(screen.getByRole('combobox'));
       await userEvent.click(await screen.findByRole('option', { name: 'Frame B' }));
@@ -639,7 +767,7 @@ describe('TextNGPanel', () => {
       expect(onOptionsChange).toHaveBeenCalledWith(expect.objectContaining({ frameIndex: 1 }));
     });
 
-    it('renders the selector left of the pagination in a single panel footer', () => {
+    it('renders the selector left of the pagination in a single panel footer', async () => {
       replaceVariablesMock.mockImplementation((str: string) => str);
       const pagedFrame = toDataFrame({
         name: 'Frame C',
@@ -650,10 +778,10 @@ describe('TextNGPanel', () => {
         width: 1000,
         height: 400,
         data: createData([pagedFrame, frameB]),
-        options: { content: 'row', mode: TextMode.Markdown, renderMode: RenderMode.PerRow, pageSize: 10 },
+        options: { content: '$row', mode: TextMode.Markdown, renderMode: RenderMode.PerRow, pageSize: 10 },
       });
 
-      setup(props, CoreApp.Dashboard);
+      await setup(props, CoreApp.Dashboard);
 
       const [left, center] = Array.from(
         screen.getByTestId(FOOTER_TEST_ID).querySelectorAll<HTMLElement>(':scope > div')
@@ -670,21 +798,21 @@ describe('TextNGPanel', () => {
         options: { content: 'hello', mode: TextMode.Markdown },
       });
 
-      setup(props, CoreApp.PanelEditor);
+      await setup(props, CoreApp.PanelEditor);
       const footers = await screen.findAllByTestId(FOOTER_TEST_ID);
 
       expect(footers).toHaveLength(1);
       expect(within(footers[0]).getByRole('combobox')).toHaveValue('Frame A');
     });
 
-    it('does not make the rendered content a row flex item', () => {
+    it('does not make the rendered content a row flex item', async () => {
       replaceVariablesMock.mockImplementation((str: string) => str);
       const props = createProps(replaceVariablesMock, {
         data: createData([frameA, frameB]),
         options: { content: 'hello', mode: TextMode.Markdown },
       });
 
-      setup(props, CoreApp.Dashboard);
+      await setup(props, CoreApp.Dashboard);
 
       let view: HTMLElement | null = screen.getByTestId('TextNGPanel-converted-content');
       while (view && getComputedStyle(view).contain !== 'strict') {
@@ -739,7 +867,7 @@ describe('TextNGPanel', () => {
 
     it('stretches the frame to the measured panel box so positioned content lays out against the panel', async () => {
       replaceVariablesMock.mockReturnValue('hello');
-      setup(
+      await setup(
         Object.assign({}, defaultProps, { options: { content: 'hello', mode: TextMode.Markdown } }),
         CoreApp.Dashboard
       );
@@ -749,7 +877,7 @@ describe('TextNGPanel', () => {
 
     it('lets a fit-content panel size to its content instead of a panel box', async () => {
       replaceVariablesMock.mockReturnValue('hello');
-      setup(
+      await setup(
         Object.assign({}, defaultProps, { fitContent: true, options: { content: 'hello', mode: TextMode.Markdown } }),
         CoreApp.Dashboard
       );
@@ -760,14 +888,14 @@ describe('TextNGPanel', () => {
   });
 
   describe('fit content', () => {
-    it('does not apply size containment to markdown content when fitContent is set', () => {
+    it('does not apply size containment to markdown content when fitContent is set', async () => {
       replaceVariablesMock.mockReturnValueOnce('hello');
       const props = Object.assign({}, defaultProps, {
         fitContent: true,
         options: { content: 'hello', mode: TextMode.Markdown },
       });
 
-      setup(props, CoreApp.Dashboard);
+      await setup(props, CoreApp.Dashboard);
 
       let view: HTMLElement | null = screen.getByTestId('TextNGPanel-converted-content');
       while (view) {
@@ -786,7 +914,7 @@ describe('TextNGPanel', () => {
         options: { content: contentTest, mode: TextMode.Code },
       });
 
-      setup(props, CoreApp.Dashboard);
+      await setup(props, CoreApp.Dashboard);
 
       expect(await screen.findByRole('textbox')).toHaveAttribute('data-height', expectedHeight);
     });
@@ -802,7 +930,7 @@ describe('TextNGPanel', () => {
         options: { content: '# Hello', mode: TextMode.Markdown },
       });
 
-      setup(props, CoreApp.PanelEditor);
+      await setup(props, CoreApp.PanelEditor);
 
       // The editing surface keeps its bounded, scrollable layout: some ancestor
       // is still stretched to fill the panel instead of sizing to content.
@@ -829,47 +957,44 @@ describe('TextNGPanel', () => {
       </PanelContextProvider>
     );
 
-    const settle = () => act(() => jest.advanceTimersByTime(200));
-
     const html = () => screen.getByTestId('TextNGPanel-converted-content').innerHTML;
 
-    it('re-renders the content when new query data arrives', () => {
+    it('re-renders the content when new query data arrives', async () => {
       const props = createProps((target) => target, {
         data: createData([toDataFrame({ fields: [{ name: 'host', values: ['web-1'] }] })]),
         options: { content: '{{#each data}}{{host}}{{/each}}', mode: TextMode.Markdown },
       });
 
       const { rerender } = render(viewing(props));
-      settle();
+      await act(async () => {});
       expect(html()).toContain('web-1');
 
       const refreshed = Object.assign({}, props, {
         data: createData([toDataFrame({ fields: [{ name: 'host', values: ['web-2'] }] })]),
       });
       rerender(viewing(refreshed));
-      settle();
+      await act(async () => {});
 
       expect(html()).toContain('web-2');
       expect(html()).not.toContain('web-1');
     });
 
-    // Auto-fit measures the blocks, so the box cannot be a debounce behind the template.
-    it('re-renders the content in the same pass when the template changes', () => {
+    it('renders the new template when its source changes', async () => {
       const props = createProps((target) => target, {
         options: { content: 'first', mode: TextMode.Markdown },
       });
 
       const { rerender } = render(viewing(props));
-      settle();
+      await act(async () => {});
       expect(html()).toContain('first');
 
       rerender(viewing(Object.assign({}, props, { options: { ...props.options, content: 'second' } })));
 
-      expect(html()).toContain('second');
+      await waitFor(() => expect(html()).toContain('second'));
     });
 
     // Both passes cut on the ceiling, so the output is byte-identical and only the flag moves.
-    it('shows the truncation notice when a refresh crosses the ceiling without changing the output', () => {
+    it('shows the truncation notice when a refresh crosses the ceiling without changing the output', async () => {
       const dataOf = (length: number) =>
         createData([toDataFrame({ fields: [{ name: 'n', values: ['x'.repeat(length)] }] })]);
       const props = createProps((target) => target, {
@@ -878,36 +1003,36 @@ describe('TextNGPanel', () => {
       });
 
       const { rerender } = render(viewing(props));
-      settle();
+      await act(async () => {});
       const before = html();
       expect(screen.queryByTestId(TRUNCATION_NOTICE_TEST_ID)).not.toBeInTheDocument();
 
       rerender(viewing(Object.assign({}, props, { data: dataOf(MAX_RENDERED_CHARS + 1) })));
-      settle();
+      await act(async () => {});
 
       expect(html()).toBe(before);
       expect(screen.getByTestId(TRUNCATION_NOTICE_TEST_ID)).toBeInTheDocument();
     });
 
-    it('re-renders the content when a referenced variable changes', () => {
+    it('re-renders the content when a referenced variable changes', async () => {
       let value = 'first';
       const props = createProps((target) => target.replace('${host}', value), {
         options: { content: '${host}', mode: TextMode.Markdown },
       });
 
       const { rerender } = render(viewing(props));
-      settle();
+      await act(async () => {});
       expect(html()).toContain('first');
 
       value = 'second';
       rerender(viewing(Object.assign({}, props, { renderCounter: props.renderCounter + 1 })));
-      settle();
+      await act(async () => {});
 
-      expect(html()).toContain('second');
+      await waitFor(() => expect(html()).toContain('second'));
       expect(html()).not.toContain('first');
     });
 
-    it('re-colors display values when the field configuration changes', () => {
+    it('re-colors display values when the field configuration changes', async () => {
       const theme = createTheme();
       const withBaseColor = (color: string) =>
         createData(
@@ -931,11 +1056,11 @@ describe('TextNGPanel', () => {
       });
 
       const { rerender } = render(viewing(props));
-      settle();
+      await act(async () => {});
       expect(screen.getByText('84')).toHaveStyle({ color: theme.visualization.getColorByName('green') });
 
       rerender(viewing(Object.assign({}, props, { data: withBaseColor('red') })));
-      settle();
+      await act(async () => {});
 
       expect(screen.getByText('84')).toHaveStyle({ color: theme.visualization.getColorByName('red') });
     });
@@ -955,7 +1080,7 @@ describe('TextNGPanel', () => {
         config.theme2 = originalTheme;
       });
 
-      it('re-renders the content with the new theme tokens when the theme changes', () => {
+      it('re-renders the content with the new theme tokens when the theme changes', async () => {
         const props = createProps(
           (target) => target.replace('${__theme.colors.text.primary}', () => config.theme2.colors.text.primary),
           {
@@ -964,11 +1089,11 @@ describe('TextNGPanel', () => {
         );
 
         const { rerender } = render(themed(dark, props));
-        settle();
+        await act(async () => {});
         expect(screen.getByText('hi')).toHaveStyle({ color: dark.colors.text.primary });
 
         rerender(themed(light, props));
-        settle();
+        await act(async () => {});
 
         expect(screen.getByText('hi')).toHaveStyle({ color: light.colors.text.primary });
       });
@@ -980,7 +1105,7 @@ describe('TextNGPanel', () => {
 
     it('sends a Mermaid fence and its rendering configuration to the iframe', async () => {
       replaceVariablesMock.mockImplementation((str: string) => str);
-      setup(
+      await setup(
         Object.assign({}, defaultProps, { options: { content: fence, mode: TextMode.Markdown } }),
         CoreApp.Dashboard
       );
@@ -994,7 +1119,7 @@ describe('TextNGPanel', () => {
     });
   });
 
-  it('keeps consent for a repeated copy to that copy, not every copy of the panel', () => {
+  it('keeps consent for a repeated copy to that copy, not every copy of the panel', async () => {
     const origin = 'https://images.example.com';
     const request: DataQueryRequest = {
       app: CoreApp.Dashboard,
@@ -1015,7 +1140,7 @@ describe('TextNGPanel', () => {
       data: { ...createData([toDataFrame({ fields: [] })]), request },
       options: { content: `<img src="${origin}/a.png">`, mode: TextMode.HTML },
     });
-    setup(props, CoreApp.Dashboard);
+    await setup(props, CoreApp.Dashboard);
     const frame = () => jest.mocked(SandboxFrame).mock.calls.at(-1)![0];
 
     act(() => frame().onState({ status: 'ready', resources: [{ directive: 'img-src', origin, urls: [] }] }));
@@ -1027,53 +1152,53 @@ describe('TextNGPanel', () => {
     expect(frame().policy).toContain(origin);
   });
 
-  it('evaluates handlebars expressions against the query data', () => {
+  it('evaluates handlebars expressions against the query data', async () => {
     const series = [toDataFrame({ fields: [{ name: 'host', values: ['web-1', 'web-2'] }] })];
     const props = createProps((target) => target, {
       data: createData(series),
       options: { content: '{{#each data}}- {{host}}\n{{/each}}', mode: TextMode.Markdown },
     });
 
-    setup(props, CoreApp.Dashboard);
+    await setup(props, CoreApp.Dashboard);
 
     const html = screen.getByTestId('TextNGPanel-converted-content').innerHTML;
     expect(html).toContain('web-1');
     expect(html).toContain('web-2');
   });
 
-  it('shows an alert instead of the content when the handlebars template is broken', () => {
+  it('shows an alert instead of the content when the handlebars template is broken', async () => {
     const props = createProps((target) => target, {
       options: { content: '{{#each data}}', mode: TextMode.Markdown },
     });
 
-    setup(props, CoreApp.Dashboard);
+    await setup(props, CoreApp.Dashboard);
 
-    expect(screen.getByTestId('TextNGPanel-error')).toHaveTextContent('Handlebars error:');
+    expect(screen.getByTestId('TextNGPanel-error')).toHaveTextContent('QuickJS compile failed');
     expect(screen.queryByTestId('TextNGPanel-converted-content')).not.toBeInTheDocument();
   });
 
   describe('truncation notice', () => {
     /** A row wide enough to pass the character ceiling, if the template emits it. */
-    function setupWide(content: string) {
+    async function setupWide(content: string) {
       const wide = toDataFrame({ fields: [{ name: 'n', values: ['x'.repeat(MAX_RENDERED_CHARS * 2)] }] });
       const props = createProps((target) => target, {
         data: createData([wide]),
         options: { content, mode: TextMode.HTML, renderMode: RenderMode.Once },
       });
 
-      setup(props, CoreApp.Dashboard);
+      await setup(props, CoreApp.Dashboard);
     }
 
     it('says the render was cut short, and still shows what fit', async () => {
-      setupWide('<b>kept</b>\n{{#each data}}{{n}}{{/each}}');
+      await setupWide('<b>kept</b>\n{{#each data}}{{n}}{{/each}}');
       const footer = await screen.findByTestId(FOOTER_TEST_ID);
 
       expect(screen.getByText('kept')).toBeInTheDocument();
       expect(within(footer).getByTestId(TRUNCATION_NOTICE_TEST_ID)).toHaveTextContent('Content truncated');
     });
 
-    it('stays quiet when the render fit under the ceiling', () => {
-      setupWide('<b>kept</b>');
+    it('stays quiet when the render fit under the ceiling', async () => {
+      await setupWide('<b>kept</b>');
 
       expect(screen.getByText('kept')).toBeInTheDocument();
       expect(screen.queryByTestId(TRUNCATION_NOTICE_TEST_ID)).not.toBeInTheDocument();

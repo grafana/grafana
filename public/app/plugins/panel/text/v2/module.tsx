@@ -1,9 +1,10 @@
 import { FieldConfigProperty, PanelPlugin, type PanelOptionsSupplier } from '@grafana/data';
 import { t } from '@grafana/i18n';
 
-import { defaultCodeOptions, defaultOptions, type Options, RenderMode } from '../panelcfg.gen';
+import { defaultCodeOptions, defaultOptions, RenderMode } from '../panelcfg.gen';
 
 import { TextNGPanel } from './TextNGPanel';
+import { type QuickJSOptions as Options } from './quickjsOptions';
 import { hasRenderableData, MAX_RENDERED_ROWS } from './renderContent';
 import { textSuggestionsSupplier } from './suggestions';
 import { textPanelMigrationHandler } from './textPanelMigrationHandler';
@@ -12,8 +13,7 @@ export const textNGPanelOptions: PanelOptionsSupplier<Options> = (builder) => {
   const category = [t('textng.category-text', 'Text')];
   const dataCategory = [t('textng.category-data', 'Data')];
 
-  // Everything is edited in the panel itself, so options are registered here
-  // only so their defaults are applied.
+  // Register defaults for options edited inside the panel.
   const addHiddenOption = <T,>(path: string, defaultValue: T) =>
     builder.addCustomEditor({
       id: path,

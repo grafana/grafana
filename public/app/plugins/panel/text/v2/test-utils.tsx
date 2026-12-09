@@ -8,6 +8,15 @@ import { TextMode } from '../panelcfg.gen';
 
 import { type Props, TextNGPanel } from './TextNGPanel';
 
+jest.mock(
+  'handlebars/dist/handlebars.min.js?guest-source',
+  () => ({
+    __esModule: true,
+    default: jest.requireActual('fs').readFileSync(require.resolve('handlebars/dist/handlebars.min.js'), 'utf8'),
+  }),
+  { virtual: true }
+);
+
 // Edit mode builds variable suggestions from the template service.
 setTemplateSrv({
   getVariables: () => [],

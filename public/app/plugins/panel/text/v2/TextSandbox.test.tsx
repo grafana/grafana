@@ -23,21 +23,23 @@ it('passes legacy embeds to the same renderer without a custom CSP', () => {
   expect(mount.mock.calls.at(-1)![0].policy).toBeUndefined();
 });
 
-it('protects even a zero-row dataframe and synchronously changes rendering mode when frames disappear', () => {
+it('protects guest content with a zero-row frame and when frames disappear', async () => {
   const props = createProps((content) => content, {
     options: { mode: TextMode.HTML, content: '<p>Panel content</p>' },
     data: createData([toDataFrame({ fields: [] })]),
   });
   const { rerender } = render(<TextNGPanel {...props} />);
-  expect(mount.mock.calls[0][0].html).toBe('<p>Panel content</p>');
+  await screen.findByText('Panel content');
+  expect(mount.mock.calls.at(-1)![0].html).toBe('<p>Panel content</p>');
   expect(mount.mock.calls[0][0].policy).toContain("default-src 'none'");
 
-  mount.mockClear();
   rerender(<TextNGPanel {...props} data={createData([])} />);
+  await act(async () => {});
   expect(screen.getByText('Panel content')).toBeVisible();
-  expect(mount.mock.calls.at(-1)![0].policy).toBeUndefined();
+  expect(mount.mock.calls.at(-1)![0].policy).toContain("default-src 'none'");
 
   rerender(<TextNGPanel {...props} />);
+  await act(async () => {});
   expect(mount.mock.calls.at(-1)![0].html).toBe('<p>Panel content</p>');
 });
 
@@ -138,17 +140,17 @@ it('reuses sanitization on height changes but sanitizes changed content and prot
   }
 });
 
-it('does not rerender unchanged frame content when panel width changes', () => {
+it('does not rerender unchanged frame content when panel width changes', async () => {
   const props = createProps((content) => content, {
     options: { mode: TextMode.HTML, content: '<p>Stable content</p>' },
   });
   const { rerender } = render(<TextNGPanel {...props} />);
-  expect(screen.getByText('Stable content')).toBeVisible();
+  expect(await screen.findByText('Stable content')).toBeVisible();
   mount.mockClear();
   rerender(<TextNGPanel {...props} width={400} />);
   rerender(<TextNGPanel {...props} width={600} />);
   expect(mount).not.toHaveBeenCalled();
   rerender(<TextNGPanel {...props} width={600} options={{ ...props.options, content: '<p>Updated content</p>' }} />);
-  expect(screen.getByText('Updated content')).toBeVisible();
+  expect(await screen.findByText('Updated content')).toBeVisible();
   expect(mount.mock.calls.at(-1)![0].html).toBe('<p>Updated content</p>');
 });

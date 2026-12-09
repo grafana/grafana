@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { initTemplateSrv } from 'test/helpers/initTemplateSrv';
 
 import {
@@ -1026,15 +1026,7 @@ describe('generated templates', () => {
 });
 
 describe('an applied suggestion', () => {
-  beforeEach(() => {
-    jest.useFakeTimers();
-  });
-
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
-  it('keeps its values in step with new query data', () => {
+  it('keeps its values in step with new query data', async () => {
     const props = createProps(createReplaceVariables(), {
       data: createData(withDisplay([usage()])),
       options: getOptions(SUMMARY, [usage()]),
@@ -1042,23 +1034,24 @@ describe('an applied suggestion', () => {
 
     const { rerender } = render(<TextNGPanel {...props} />);
 
-    expect(listItems(screen.getByTestId('TextNGPanel-converted-content'))).toEqual([
-      'CPU: 75.0%',
-      'Memory usage: 120 B',
-    ]);
+    await waitFor(() =>
+      expect(listItems(screen.getByTestId('TextNGPanel-converted-content'))).toEqual([
+        'CPU: 75.0%',
+        'Memory usage: 120 B',
+      ])
+    );
 
     rerender(<TextNGPanel {...props} data={createData(withDisplay([usage([40, 75, 90])]))} />);
-    act(() => {
-      jest.advanceTimersByTime(200);
-    });
 
-    expect(listItems(screen.getByTestId('TextNGPanel-converted-content'))).toEqual([
-      'CPU: 90.0%',
-      'Memory usage: 120 B',
-    ]);
+    await waitFor(() =>
+      expect(listItems(screen.getByTestId('TextNGPanel-converted-content'))).toEqual([
+        'CPU: 90.0%',
+        'Memory usage: 120 B',
+      ])
+    );
   });
 
-  it('keeps one list item per row as the rows change', () => {
+  it('keeps one list item per row as the rows change', async () => {
     const props = createProps(createReplaceVariables(), {
       data: createData(withDisplay([services()])),
       options: getOptions(LIST, [services()]),
@@ -1066,21 +1059,22 @@ describe('an applied suggestion', () => {
 
     const { rerender } = render(<TextNGPanel {...props} />);
 
-    expect(listItems(screen.getByTestId('TextNGPanel-converted-content'))).toEqual([
-      'API: 99.9%',
-      'Worker: 97.5%',
-      'Web: 100%',
-    ]);
+    await waitFor(() =>
+      expect(listItems(screen.getByTestId('TextNGPanel-converted-content'))).toEqual([
+        'API: 99.9%',
+        'Worker: 97.5%',
+        'Web: 100%',
+      ])
+    );
 
     rerender(<TextNGPanel {...props} data={createData(withDisplay([services(['API', 'Web'], [99.5, 98])]))} />);
-    act(() => {
-      jest.advanceTimersByTime(200);
-    });
 
-    expect(listItems(screen.getByTestId('TextNGPanel-converted-content'))).toEqual(['API: 99.5%', 'Web: 98%']);
+    await waitFor(() =>
+      expect(listItems(screen.getByTestId('TextNGPanel-converted-content'))).toEqual(['API: 99.5%', 'Web: 98%'])
+    );
   });
 
-  it('leaves out the values each row is missing as the rows change', () => {
+  it('leaves out the values each row is missing as the rows change', async () => {
     const props = createProps(createReplaceVariables(), {
       data: createData(withDisplay([colors()])),
       options: getOptions(LIST, [colors()]),
@@ -1088,11 +1082,13 @@ describe('an applied suggestion', () => {
 
     const { rerender } = render(<TextNGPanel {...props} />);
 
-    expect(listItems(screen.getByTestId('TextNGPanel-converted-content'))).toEqual([
-      'alpha: color red, value 2',
-      'bravo: color orange, value 9',
-      'charlie: color yellow, value 6',
-    ]);
+    await waitFor(() =>
+      expect(listItems(screen.getByTestId('TextNGPanel-converted-content'))).toEqual([
+        'alpha: color red, value 2',
+        'bravo: color orange, value 9',
+        'charlie: color yellow, value 6',
+      ])
+    );
 
     rerender(
       <TextNGPanel
@@ -1100,15 +1096,14 @@ describe('an applied suggestion', () => {
         data={createData(withDisplay([colors(['alpha', 'bravo', null], ['red', null, 'yellow'], [2, 9, 6])]))}
       />
     );
-    act(() => {
-      jest.advanceTimersByTime(200);
-    });
 
-    expect(listItems(screen.getByTestId('TextNGPanel-converted-content'))).toEqual([
-      'alpha: color red, value 2',
-      'bravo: value 9',
-      'color yellow, value 6',
-    ]);
+    await waitFor(() =>
+      expect(listItems(screen.getByTestId('TextNGPanel-converted-content'))).toEqual([
+        'alpha: color red, value 2',
+        'bravo: value 9',
+        'color yellow, value 6',
+      ])
+    );
   });
 });
 

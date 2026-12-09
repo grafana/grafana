@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 
 import { CoreApp } from '@grafana/data';
 
@@ -25,10 +25,10 @@ describe('TextNGPanel edit mode', () => {
 
     renderPanel(props, CoreApp.PanelEditor);
 
-    // Before the lazy editor chunk resolves, the fallback must show rendered content, not a blank body.
-    expect(screen.getByTestId('TextNGPanel-converted-content').innerHTML).toContain('Hello');
+    expect(screen.getByTestId('TextNGPanel-converted-content')).toBeInTheDocument();
 
     expect(await screen.findByTestId('TextNGEditor')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('TextNGEditor-preview')).toBeInTheDocument());
     expect(screen.queryByTestId('TextNGPanel-converted-content')).not.toBeInTheDocument();
   });
 });

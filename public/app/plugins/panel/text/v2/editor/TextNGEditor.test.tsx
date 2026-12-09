@@ -411,6 +411,28 @@ describe('TextNGEditor', () => {
     });
   });
 
+  it('offers the file menu for HTML and Markdown and returns to the source in Code mode', async () => {
+    const props = {
+      content: 'literal source',
+      guestPreview: { content: 'preview' },
+      showLineNumbers: false,
+      replaceVariables: (value: string) => value,
+      view: 'write' as const,
+      onViewChange: jest.fn(),
+      onChange: jest.fn(),
+      onFileChange: jest.fn(),
+    };
+    const { rerender } = render(<TextNGEditor {...props} mode={TextMode.HTML} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit file' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Template' })).toBeChecked();
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Before render TS/JS' }));
+    rerender(<TextNGEditor {...props} mode={TextMode.Markdown} />);
+    expect(screen.getByRole('button', { name: 'Edit file' })).toHaveTextContent('Before render TS/JS');
+    rerender(<TextNGEditor {...props} mode={TextMode.Code} />);
+    expect(screen.queryByRole('button', { name: 'Edit file' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveValue('literal source');
+  });
+
   describe('mode picker', () => {
     it('shows the current mode in the toolbar, in every view', async () => {
       setup('<p>Hello</p>', TextMode.HTML);
