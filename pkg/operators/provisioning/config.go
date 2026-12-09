@@ -63,6 +63,8 @@ type RunnerOption func(ctx context.Context, r *ProvisioningRunner) error
 type ProvisioningRunner struct {
 	*runner.Runtime
 	routerConfig         *rest.Config
+	routerTLS            rest.TLSClientConfig
+	routerExchanger      authn.TokenExchanger
 	settingService       settingservice.Service
 	provisioningClient   *client.Clientset
 	provisioningRESTCfg  *rest.Config
@@ -105,7 +107,7 @@ type ProvisioningRunner struct {
 // grpc_server_tls_skip_verify =
 // [operator]
 // provisioning_server_public_url =
-// aggregated_server_url =
+// router_url =
 // tls_insecure =
 // tls_cert_file =
 // tls_key_file =
@@ -179,7 +181,7 @@ func (c *ProvisioningRunner) NewSupportedResourceProvider() (resources.Supported
 // resources of [ProvisioningRunner.Clients] in sync with the API servers, or
 // nil when the clients were supplied and their host keeps them in sync.
 func (c *ProvisioningRunner) ManifestWatcher() (services.Service, error) {
-	if _, err := c.ResourceClients(); err != nil {
+	if _, err := c.ClientFactory(); err != nil {
 		return nil, fmt.Errorf("failed to get clients: %w", err)
 	}
 	return c.manifestWatcher, nil
@@ -210,9 +212,9 @@ func (c *ProvisioningRunner) RepositoryValidator() (repository.Validator, error)
 	return c.repositoryValidator, nil
 }
 
-// RouterConfig is the client config for the resources that repositories manage, through
-// the router at [operator] aggregated_server_url. Each token names the API group of its
-// request, or the router's discovery group for root discovery. Copy it before a change.
+// RouterConfig is the client config for the router at [operator] router_url. Each token names
+// the API group of its request, or the router's discovery group for root discovery. Copy it
+// before a change.
 func (c *ProvisioningRunner) RouterConfig() (*rest.Config, error) {
 	if c.routerConfig != nil {
 		return c.routerConfig, nil
@@ -222,9 +224,9 @@ func (c *ProvisioningRunner) RouterConfig() (*rest.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	routerURL := c.Cfg.SectionWithEnvOverrides("operator").Key("aggregated_server_url").String()
+	routerURL := c.Cfg.SectionWithEnvOverrides("operator").Key("router_url").String()
 	if routerURL == "" {
-		return nil, fmt.Errorf("aggregated_server_url is required in [operator] section")
+		return nil, fmt.Errorf("router_url is required in [operator] section")
 	}
 	tlsConfig, err := remote.TLSConfig()
 	if err != nil {
@@ -255,6 +257,8 @@ func (c *ProvisioningRunner) RouterConfig() (*rest.Config, error) {
 		},
 		RateLimiter: flowcontrol.NewFakeAlwaysRateLimiter(),
 	}
+	c.routerTLS = tlsConfig
+	c.routerExchanger = tokenExchangeClient
 	return c.routerConfig, nil
 }
 
@@ -267,23 +271,11 @@ func (c *ProvisioningRunner) SettingService() (settingservice.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	remote, err := runner.Remote(c.Clients)
-	if err != nil {
-		return nil, err
-	}
-	tlsConfig, err := remote.TLSConfig()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get TLS configuration: %w", err)
-	}
-	tokenExchangeClient, err := remote.TokenExchangeClient()
-	if err != nil {
-		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
-	}
 	settingService, err := settingservice.New(settingservice.Config{
-		URL:                 routerConfig.Host,
-		TokenExchangeClient: tokenExchangeClient,
-		TLSClientConfig:     tlsConfig,
-		ServiceName:         "provisioning",
+		URL:             routerConfig.Host,
+		WrapTransport:   routerConfig.WrapTransport,
+		TLSClientConfig: c.routerTLS,
+		ServiceName:     "provisioning",
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create setting service client: %w", err)
@@ -293,8 +285,9 @@ func (c *ProvisioningRunner) SettingService() (settingservice.Service, error) {
 	return settingService, nil
 }
 
-// ResourceClients are the clients for the resources that repositories manage.
-func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) {
+// ClientFactory gives the clients of each stack for the resources that repositories manage,
+// through the router.
+func (c *ProvisioningRunner) ClientFactory() (resources.ClientFactory, error) {
 	if c.clients != nil {
 		return c.clients, nil
 	}
@@ -303,18 +296,6 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 	if err != nil {
 		return nil, err
 	}
-	remote, err := runner.Remote(c.Clients)
-	if err != nil {
-		return nil, err
-	}
-	tlsConfig, err := remote.TLSConfig()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get TLS configuration: %w", err)
-	}
-	tokenExchangeClient, err := remote.TokenExchangeClient()
-	if err != nil {
-		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
-	}
 	supportedResourceProvider, err := c.NewSupportedResourceProvider()
 	if err != nil {
 		return nil, err
@@ -322,8 +303,8 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 	c.manifestWatcher, err = resources.NewRemoteManifestWatcher(supportedResourceProvider, c.Registerer, resource.ManifestWatcherConfig{
 		DiscoveryURL:      routerConfig.Host,
 		DiscoveryAudience: router.DiscoveryGroup,
-		Exchanger:         tokenExchangeClient,
-		TLS:               &tlsConfig,
+		Exchanger:         c.routerExchanger,
+		TLS:               &c.routerTLS,
 		PollInterval:      time.Minute,
 		Log:               c.Cfg.Logger,
 	})
@@ -385,7 +366,7 @@ func (c *ProvisioningRunner) ProvisioningClient() (*client.Clientset, error) {
 		return c.provisioningClient, nil
 	}
 
-	config, err := c.Clients.RESTConfig("aggregated_server_url", provisioning.GROUP)
+	config, err := c.Clients.RESTConfig("router_url", provisioning.GROUP)
 	if err != nil {
 		return nil, err
 	}
