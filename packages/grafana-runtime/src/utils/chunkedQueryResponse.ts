@@ -169,7 +169,8 @@ function concat(parts: Uint8Array[]): Uint8Array {
  *
  * - Browser ReadableStream chunks are arbitrary byte sequences, so lines are retained until their
  *   terminating newline has arrived. Only newly decoded text is searched for the newline.
- * - Later chunks of a frame (same refId and frameId) carry data only and are appended to the frame.
+ * - Later chunks of a frame (same refId and frameId) add their rows to the frame, as the chunked
+ *   response protocol defines. They normally carry data only, and a repeated schema is ignored.
  * - An error for one query does not discard the data of the others. A Status record, which ends
  *   a stream that already started, is reported as an error as well and keeps the frames before it.
  * - If the request fails after frames were received, they are returned with the error.
@@ -226,24 +227,29 @@ export function toChunkedDataQueryResponse(
       const acc = accumulatorFor(refId);
       const json = event.frame!;
 
-      if (json.schema) {
-        // A chunk without a frame ID is a separate frame. Reusing a frame ID replaces that frame.
-        const frameKey = event.frameId ?? `anonymous-${acc.anonymousFrames++}`;
-        const frame = dataFrameFromJSON({ schema: json.schema, data: json.data });
-        frame.refId ??= refId;
-        acc.frames.set(frameKey, frame);
-        acc.schemas.set(frameKey, json.schema);
-      } else {
-        const frame = event.frameId ? acc.frames.get(event.frameId) : undefined;
-        const schema = event.frameId ? acc.schemas.get(event.frameId) : undefined;
-        if (!frame || !schema) {
-          throw new Error(`frame ${event.frameId ?? ''} continues a frame that has not started`);
+      // A later chunk with the frame ID of a frame that has started adds rows to that frame, whether
+      // or not it repeats the schema. The rows are decoded with the schema of the first chunk.
+      const frame = event.frameId ? acc.frames.get(event.frameId) : undefined;
+      const schema = event.frameId ? acc.schemas.get(event.frameId) : undefined;
+      if (frame && schema) {
+        if (json.data) {
+          if (json.data.values.length !== frame.fields.length) {
+            throw new Error('chunked frame continuation does not match the frame schema');
+          }
+          appendRows(frame, dataFrameFromJSON({ schema, data: json.data }));
         }
-        if (json.data!.values.length !== frame.fields.length) {
-          throw new Error('chunked frame continuation does not match the frame schema');
-        }
-        appendRows(frame, dataFrameFromJSON({ schema, data: json.data }));
+        return;
       }
+
+      if (!json.schema) {
+        throw new Error(`frame ${event.frameId ?? ''} continues a frame that has not started`);
+      }
+      // A chunk without a frame ID is a separate frame.
+      const frameKey = event.frameId ?? `anonymous-${acc.anonymousFrames++}`;
+      const first = dataFrameFromJSON({ schema: json.schema, data: json.data });
+      first.refId ??= refId;
+      acc.frames.set(frameKey, first);
+      acc.schemas.set(frameKey, json.schema);
     };
 
     const handleLine = (line: string, response: FetchResponse<Uint8Array | undefined>) => {

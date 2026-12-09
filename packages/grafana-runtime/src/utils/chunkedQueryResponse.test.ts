@@ -170,13 +170,52 @@ describe('toChunkedDataQueryResponse', () => {
       expect(result.data.map((f) => f.fields[0].values)).toEqual([[1], [2]]);
     });
 
-    it('replaces a frame when a chunk with a schema reuses its frame ID', async () => {
+    it('appends the rows of a chunk that repeats the schema and the frame ID', async () => {
       const result = await collectOne([
         frameEvent('A', [1, 2], { frameId: '0' }),
         frameEvent('A', [9], { frameId: '0' }),
       ]);
 
-      expect(result.data.map((f) => f.fields[0].values)).toEqual([[9]]);
+      expect(result.data.map((f) => f.fields[0].values)).toEqual([[1, 2, 9]]);
+      expect(result.data[0].length).toBe(3);
+    });
+
+    it('decodes a repeated schema chunk with the schema of the first chunk', async () => {
+      const result = await collectOne([
+        frameEvent('A', [1], { frameId: '0' }),
+        line({
+          refId: 'A',
+          frameId: '0',
+          frame: { schema, data: { values: [[null, 7]], entities: [{ NaN: [0] }] } },
+        }),
+      ]);
+
+      expect(result.data[0].fields[0].values).toEqual([1, NaN, 7]);
+    });
+
+    it('leaves a frame unchanged when a chunk repeats its frame ID with a schema and no data', async () => {
+      const result = await collectOne([
+        frameEvent('A', [1, 2], { frameId: '0' }),
+        line({ refId: 'A', frameId: '0', frame: { schema } }),
+      ]);
+
+      expect(result.data.map((f) => f.fields[0].values)).toEqual([[1, 2]]);
+    });
+
+    it('fails when a chunk that repeats a frame ID has a different number of fields than the first chunk', async () => {
+      const twoFields: DataFrameJSON['schema'] = {
+        fields: [
+          { name: 'a', type: FieldType.number },
+          { name: 'b', type: FieldType.number },
+        ],
+      };
+
+      await expect(
+        collect([
+          frameEvent('A', [1], { frameId: '0' }),
+          line({ refId: 'A', frameId: '0', frame: { schema: twoFields, data: { values: [[2], [3]] } } }),
+        ])
+      ).rejects.toThrow('does not match the frame schema');
     });
 
     it('fails when a data-only chunk continues a frame that has not started', async () => {
