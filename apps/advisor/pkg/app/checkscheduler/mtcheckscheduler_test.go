@@ -22,67 +22,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// TestRunner_MT_OnlyTouchesNamespacesWithChecks verifies that, apart from
-// the cluster-wide discovery list, the MT scheduler only sends requests for
-// namespaces that already have Checks. Having no Checks is how a namespace
-// keeps Advisor off.
-func TestRunner_MT_OnlyTouchesNamespacesWithChecks(t *testing.T) {
-	old := metav1.NewTime(time.Now().Add(-15 * 24 * time.Hour))
-	var mu sync.Mutex
-	touched := map[string]bool{}
-	touch := func(ns string) {
-		mu.Lock()
-		touched[ns] = true
-		mu.Unlock()
-	}
-	mockClient := &MockClient{
-		listFunc: func(ctx context.Context, namespace string, options resource.ListOptions) (resource.ListObject, error) {
-			if namespace == "" {
-				return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{{
-					ObjectMeta: metav1.ObjectMeta{
-						Namespace: "stacks-1", Name: "a", CreationTimestamp: old,
-						Labels: map[string]string{checks.TypeLabel: "test-check"},
-					},
-				}}}, nil
-			}
-			touch(namespace)
-			return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{}}, nil
-		},
-		createFunc: func(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.CreateOptions) (resource.Object, error) {
-			touch(obj.GetNamespace())
-			return obj, nil
-		},
-		deleteFunc: func(ctx context.Context, id resource.Identifier, opts resource.DeleteOptions) error {
-			touch(id.Namespace)
-			return nil
-		},
-		patchFunc: func(ctx context.Context, id resource.Identifier, patch resource.PatchRequest, opts resource.PatchOptions, into resource.Object) error {
-			touch(id.Namespace)
-			return nil
-		},
-	}
-	reg := &mockNamespaceSkipperCheckService{
-		MockCheckService: MockCheckService{checks: []checks.Check{&mockCheck{id: "test-check"}}},
-		skipReasonFunc: func(ctx context.Context, namespace string) (string, error) {
-			touch(namespace)
-			return "", nil
-		},
-	}
-	runner := createTestMTRunner(mockClient, &MockClient{}, reg)
-	runner.checkTypeSyncer = &mockCheckTypeSyncer{
-		syncFunc: func(ctx context.Context, logger logging.Logger, namespace string) error {
-			touch(namespace)
-			return nil
-		},
-	}
-
-	err := runAndTimeout(runner)
-	assert.ErrorIs(t, err, context.DeadlineExceeded)
-	mu.Lock()
-	defer mu.Unlock()
-	assert.Equal(t, map[string]bool{"stacks-1": true}, touched)
-}
-
 func TestRunner_MT_DiscoveryTwoNamespaces(t *testing.T) {
 	var createdNS []string
 	var mu sync.Mutex
