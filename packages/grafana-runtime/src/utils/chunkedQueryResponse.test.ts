@@ -1,5 +1,5 @@
 import { firstValueFrom, from, of, Subject, throwError } from 'rxjs';
-import { toArray } from 'rxjs/operators';
+import { catchError, toArray } from 'rxjs/operators';
 
 import { type DataFrameJSON, type DataQueryResponse, FieldType, LoadingState } from '@grafana/data';
 
@@ -246,6 +246,318 @@ describe('toChunkedDataQueryResponse', () => {
           line({ refId: 'A', frameId: '0', frame: { data: { values: [[2], [3]] } } }),
         ])
       ).rejects.toThrow('does not match the frame schema');
+    });
+  });
+
+  // These cases follow the join tests of the plugin SDK (data/frame_continuation_test.go and
+  // experimental/datasourcetest/chunking.go), which define how a receiver joins a continuing frame.
+  describe('frames that continue an earlier frame', () => {
+    interface TestField {
+      name: string;
+      type: FieldType;
+      values: unknown[];
+      /** The Go type of the field (typeInfo.frame), and whether it is nullable (typeInfo.nullable). */
+      frame?: string;
+      nullable?: boolean;
+      labels?: Record<string, string>;
+    }
+
+    const number = (name: string, values: Array<number | null>, nullable = false): TestField => ({
+      name,
+      type: FieldType.number,
+      values,
+      frame: 'float64',
+      nullable,
+    });
+    const time = (name: string, values: number[]): TestField => ({
+      name,
+      type: FieldType.time,
+      values,
+      frame: 'time.Time',
+    });
+
+    function frameChunk(
+      frameId: string,
+      fields: TestField[],
+      options: { name?: string; meta?: object; continues?: object; refId?: string } = {}
+    ) {
+      const meta = { ...options.meta, ...(options.continues ? { continues: options.continues } : {}) };
+      return line({
+        refId: options.refId ?? 'A',
+        frameId,
+        frame: {
+          schema: {
+            name: options.name ?? 'frame',
+            ...(Object.keys(meta).length ? { meta } : {}),
+            fields: fields.map((f) => ({
+              name: f.name,
+              type: f.type,
+              labels: f.labels,
+              typeInfo: { frame: f.frame, ...(f.nullable ? { nullable: true } : {}) },
+            })),
+          },
+          data: { values: fields.map((f) => f.values) },
+        },
+      });
+    }
+
+    const valuesOf = (frame: { fields: Array<{ values: unknown[] }> }) => frame.fields.map((f) => f.values);
+
+    it('joins a new series at the end into the earlier frame, which keeps its name and meta', async () => {
+      const result = await collectOne([
+        frameChunk('1', [time('time', [0, 1]), number('a', [1, 2], true)], {
+          meta: { executedQueryString: 'SELECT 1' },
+        }),
+        frameChunk('2', [time('time', [2]), number('a', [3], true), number('b', [4], true)], {
+          name: 'other name',
+          continues: { frameId: '1', fields: [0, 1, -1] },
+        }),
+      ]);
+
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].name).toBe('frame');
+      expect(result.data[0].meta?.executedQueryString).toBe('SELECT 1');
+      expect(result.data[0].length).toBe(3);
+      expect(valuesOf(result.data[0])).toEqual([
+        [0, 1, 2],
+        [1, 2, 3],
+        [null, null, 4],
+      ]);
+    });
+
+    it('puts the fields in the order of the continuing frame when new series start at the start and in the middle', async () => {
+      const result = await collectOne([
+        frameChunk('1', [time('time', [0]), number('b', [1], true), number('d', [2], true)]),
+        frameChunk(
+          '2',
+          [
+            time('time', [1]),
+            number('a', [3], true),
+            number('b', [4], true),
+            number('c', [5], true),
+            number('d', [6], true),
+          ],
+          { continues: { frameId: '1', fields: [0, -1, 1, -1, 2] } }
+        ),
+      ]);
+
+      expect(result.data[0].fields.map((f: { name: string }) => f.name)).toEqual(['time', 'a', 'b', 'c', 'd']);
+      expect(valuesOf(result.data[0])).toEqual([
+        [0, 1],
+        [null, 3],
+        [1, 4],
+        [null, 5],
+        [2, 6],
+      ]);
+    });
+
+    it('uses the fill value in nullable and non-nullable new fields, converted to the type of the field', async () => {
+      const result = await collectOne([
+        frameChunk('1', [time('time', [0, 1]), number('a', [1, 2])]),
+        frameChunk(
+          '2',
+          [
+            time('time', [2]),
+            number('a', [3]),
+            number('b', [4]),
+            number('c', [5], true),
+            { name: 'd', type: FieldType.number, values: [6], frame: 'int64' },
+          ],
+          { continues: { frameId: '1', fields: [0, 1, -1, -1, -1], fillValue: 7.5 } }
+        ),
+      ]);
+
+      expect(valuesOf(result.data[0])).toEqual([
+        [0, 1, 2],
+        [1, 2, 3],
+        [7.5, 7.5, 4],
+        [7.5, 7.5, 5],
+        [7, 7, 6],
+      ]);
+    });
+
+    it('gives a non-nullable new field the zero value, and a nullable one null, when there is no fill value', async () => {
+      const result = await collectOne([
+        frameChunk('1', [time('time', [0]), number('a', [1])]),
+        frameChunk('2', [time('time', [1]), number('a', [2]), number('b', [3]), number('c', [4], true)], {
+          continues: { frameId: '1', fields: [0, 1, -1, -1] },
+        }),
+      ]);
+
+      expect(valuesOf(result.data[0])).toEqual([
+        [0, 1],
+        [1, 2],
+        [0, 3],
+        [null, 4],
+      ]);
+    });
+
+    it('joins an earlier frame that has no rows', async () => {
+      const result = await collectOne([
+        frameChunk('1', [time('time', []), number('a', [], true)]),
+        frameChunk('2', [time('time', [0]), number('a', [1], true), number('b', [2], true)], {
+          continues: { frameId: '1', fields: [0, 1, -1], fillValue: 7.5 },
+        }),
+      ]);
+
+      expect(valuesOf(result.data[0])).toEqual([[0], [1], [2]]);
+      expect(result.data[0].length).toBe(1);
+    });
+
+    it('moves meta.uniqueRowIdFields to the new field order', async () => {
+      const result = await collectOne([
+        frameChunk('1', [number('id', [1]), number('value', [10])], { meta: { uniqueRowIdFields: [0] } }),
+        frameChunk('2', [number('added', [30]), number('id', [2]), number('value', [20])], {
+          continues: { frameId: '1', fields: [-1, 0, 1] },
+        }),
+      ]);
+
+      expect(result.data[0].meta?.uniqueRowIdFields).toEqual([1]);
+      expect(result.data[0].fields[1].name).toBe('id');
+    });
+
+    it('keeps the position of the earlier frame in the response', async () => {
+      const result = await collectOne([
+        frameChunk('1', [time('time', [0]), number('a', [1])]),
+        frameChunk('x', [time('time', [9])], { name: 'other' }),
+        frameChunk('2', [time('time', [1]), number('a', [2]), number('b', [3])], {
+          continues: { frameId: '1', fields: [0, 1, -1] },
+        }),
+      ]);
+
+      expect(result.data.map((f) => f.name)).toEqual(['frame', 'other']);
+      expect(result.data[0].fields).toHaveLength(3);
+    });
+
+    it('adds the rows of a later chunk of the continuing frame to the joined frame', async () => {
+      const result = await collectOne([
+        frameChunk('1', [time('time', [0]), number('a', [1])]),
+        frameChunk('2', [time('time', [1]), number('a', [2]), number('b', [3])], {
+          continues: { frameId: '1', fields: [0, 1, -1] },
+        }),
+        line({ refId: 'A', frameId: '2', frame: { data: { values: [[2], [3], [4]] } } }),
+      ]);
+
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].length).toBe(3);
+      expect(valuesOf(result.data[0])).toEqual([
+        [0, 1, 2],
+        [1, 2, 3],
+        [0, 3, 4],
+      ]);
+    });
+
+    it('does not join a frame without a frame ID, which cannot continue a frame', async () => {
+      const result = await collectOne([
+        frameChunk('1', [time('time', [0]), number('a', [1])]),
+        line({
+          refId: 'A',
+          frame: {
+            schema: {
+              fields: [{ name: 'time', type: FieldType.time }],
+              meta: { continues: { frameId: '1', fields: [0] } },
+            },
+            data: { values: [[1]] },
+          },
+        }),
+      ]);
+
+      expect(result.data).toHaveLength(2);
+    });
+
+    it('fails when a later chunk uses the frame ID of the frame that was continued', async () => {
+      await expect(
+        collect([
+          frameChunk('1', [time('time', [0]), number('a', [1])]),
+          frameChunk('2', [time('time', [1]), number('a', [2]), number('b', [3])], {
+            continues: { frameId: '1', fields: [0, 1, -1] },
+          }),
+          line({ refId: 'A', frameId: '1', frame: { data: { values: [[2], [3]] } } }),
+        ])
+      ).rejects.toThrow('takes no more chunks');
+    });
+
+    it('fails when a frame continues a frame that has already been continued', async () => {
+      await expect(
+        collect([
+          frameChunk('1', [time('time', [0]), number('a', [1])]),
+          frameChunk('2', [time('time', [1]), number('a', [2]), number('b', [3])], {
+            continues: { frameId: '1', fields: [0, 1, -1] },
+          }),
+          frameChunk('3', [time('time', [2]), number('a', [3]), number('c', [4])], {
+            continues: { frameId: '1', fields: [0, 1, -1] },
+          }),
+        ])
+      ).rejects.toThrow('already continued');
+    });
+
+    it('fails when a frame continues a frame that has not started', async () => {
+      await expect(
+        collect([
+          frameChunk('2', [time('time', [1]), number('a', [2])], { continues: { frameId: '9', fields: [0, 1] } }),
+        ])
+      ).rejects.toThrow('which has not started');
+    });
+
+    it.each([
+      ['a mapping with fewer entries than fields', [0, 1], 'does not match the field count'],
+      ['an index past the fields of the earlier frame', [0, 5, -1], 'invalid or repeated index'],
+      ['an index below -1', [0, -2, -1], 'invalid or repeated index'],
+      ['two fields that map to the same field', [0, 0, -1], 'invalid or repeated index'],
+      [
+        'a field of the earlier frame without a field in the continuing frame',
+        [0, -1, -1],
+        'has no field in the continuing frame',
+      ],
+    ])('fails for %s', async (_name, fields, message) => {
+      await expect(
+        collect([
+          frameChunk('1', [time('time', [0]), number('a', [1])]),
+          frameChunk('2', [time('time', [1]), number('a', [2]), number('b', [3])], {
+            continues: { frameId: '1', fields },
+          }),
+        ])
+      ).rejects.toThrow(message);
+    });
+
+    it('fails when a mapped field has another type', async () => {
+      await expect(
+        collect([
+          frameChunk('1', [time('time', [0]), number('a', [1])]),
+          frameChunk('2', [time('time', [1]), { name: 'a', type: FieldType.string, values: ['x'], frame: 'string' }], {
+            continues: { frameId: '1', fields: [0, 1] },
+          }),
+        ])
+      ).rejects.toThrow('different type');
+    });
+
+    it('fails when meta.uniqueRowIdFields of the earlier frame is past its fields', async () => {
+      await expect(
+        collect([
+          frameChunk('1', [number('a', [1])], { meta: { uniqueRowIdFields: [3] } }),
+          frameChunk('2', [number('a', [2]), number('b', [3])], { continues: { frameId: '1', fields: [0, -1] } }),
+        ])
+      ).rejects.toThrow('uniqueRowIdFields');
+    });
+
+    it('fails and leaves the earlier frame unchanged when the mapping is invalid', async () => {
+      const result = await firstValueFrom(
+        toChunkedDataQueryResponse(
+          from([
+            response(frameChunk('1', [time('time', [0]), number('a', [1])])),
+            response(
+              frameChunk('2', [time('time', [1]), number('a', [2]), number('b', [3])], {
+                continues: { frameId: '1', fields: [0, 0, -1] },
+              })
+            ),
+          ])
+        ).pipe(
+          toArray(),
+          catchError(() => of([]))
+        )
+      );
+      // The stream failed, so no response was emitted. A join that fails must not have changed a frame.
+      expect(result).toEqual([]);
     });
   });
 

@@ -7,6 +7,8 @@ import {
   type DataQuery,
   type DataQueryError,
   type DataQueryResponse,
+  type Field,
+  FieldType,
   LoadingState,
 } from '@grafana/data';
 
@@ -30,6 +32,16 @@ interface RefAccumulator {
   frames: Map<string, DataFrame>;
   schemas: Map<string, DataFrameJSON['schema']>;
   anonymousFrames: number;
+  /** Frame IDs that were continued by another frame, and take no more chunks. */
+  closed: Set<string>;
+}
+
+/** The value of `meta.continues` on the first chunk of a frame that adds fields to an earlier frame. */
+interface FrameContinuation {
+  frameId: string;
+  /** For each field of the new frame: the index of the same field in the earlier frame, or -1 if it is new. */
+  fields: number[];
+  fillValue?: number;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -123,26 +135,154 @@ function toResponseError(response: FetchResponse<Uint8Array | undefined>): DataQ
   };
 }
 
+/** Append the values of `extra` (decoded with the schema of the first chunk) to `field`. */
+function appendField(field: Field, extra: Field) {
+  // push in a loop: spreading a large chunk into push() can overflow the call stack
+  for (const value of extra.values) {
+    field.values.push(value);
+  }
+  if (extra.nanos) {
+    field.nanos ??= new Array<number>(field.values.length - extra.values.length).fill(0);
+    for (const value of extra.nanos) {
+      field.nanos.push(value);
+    }
+  } else if (field.nanos) {
+    for (let i = 0; i < extra.values.length; i++) {
+      field.nanos.push(0);
+    }
+  }
+}
+
 /** Append the rows of `next` (a continuation decoded with the first chunk's schema) to `frame`. */
 function appendRows(frame: DataFrame, next: DataFrame) {
-  frame.fields.forEach((field, index) => {
-    const extra = next.fields[index];
-    // push in a loop: spreading a large chunk into push() can overflow the call stack
-    for (const value of extra.values) {
-      field.values.push(value);
-    }
-    if (extra.nanos) {
-      field.nanos ??= new Array<number>(field.values.length - extra.values.length).fill(0);
-      for (const value of extra.nanos) {
-        field.nanos.push(value);
-      }
-    } else if (field.nanos) {
-      for (let i = 0; i < extra.values.length; i++) {
-        field.nanos.push(0);
-      }
-    }
-  });
+  frame.fields.forEach((field, index) => appendField(field, next.fields[index]));
   frame.length += next.length;
+}
+
+interface FieldTypeInfo {
+  frame?: string;
+  nullable?: boolean;
+}
+
+/** The `typeInfo` (Go type, nullable) the plugin SDK writes in the schema of a field. */
+function typeInfoOf(fieldSchema: unknown): FieldTypeInfo | undefined {
+  const info = isObject(fieldSchema) ? fieldSchema.typeInfo : undefined;
+  if (!isObject(info)) {
+    return undefined;
+  }
+  return {
+    frame: typeof info.frame === 'string' ? info.frame : undefined,
+    nullable: info.nullable === true,
+  };
+}
+
+/** The `meta.continues` of the schema of a frame, when it has a valid one. */
+function continuationOf(schemaMeta: unknown): FrameContinuation | undefined {
+  const value = isObject(schemaMeta) ? schemaMeta.continues : undefined;
+  if (!isObject(value)) {
+    return undefined;
+  }
+  const { frameId, fields, fillValue } = value;
+  if (typeof frameId !== 'string' || !Array.isArray(fields) || !fields.every((j) => typeof j === 'number')) {
+    throw new Error('meta.continues needs a frameId and a list of field indexes');
+  }
+  return { frameId, fields, fillValue: typeof fillValue === 'number' ? fillValue : undefined };
+}
+
+/**
+ * The value of a new field in the rows of the earlier frame. The plugin SDK converts the fill value to the
+ * type of the field, and keeps the zero value of the type when there is no fill value: null for a nullable
+ * field, and 0, an empty string or false for a non-nullable number, string or boolean. Other types get null.
+ */
+function fillForNewField(field: Field, typeInfo: FieldTypeInfo | undefined, fillValue?: number) {
+  const goType = typeInfo?.frame ?? '';
+  if (field.type === FieldType.number && fillValue !== undefined) {
+    return /^u?int/.test(goType) ? Math.trunc(fillValue) : fillValue;
+  }
+  if (typeInfo?.nullable) {
+    return null;
+  }
+  switch (field.type) {
+    case FieldType.number:
+      return 0;
+    case FieldType.string:
+      return '';
+    case FieldType.boolean:
+      return false;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Joins `next`, the first chunk of a frame that continues `earlier` with more fields, into `earlier`.
+ * It follows data.JoinContinuation of the plugin SDK: the result has the fields of `next` in its order,
+ * the rows of `earlier` followed by those of `next`, and the name and meta of `earlier`. A field that is
+ * new gets the fill value, or the zero value of its type, in the rows of `earlier`. It validates before it changes `earlier`.
+ */
+function joinContinuation(
+  earlier: DataFrame,
+  next: DataFrame,
+  continues: FrameContinuation,
+  schemaFields: unknown[]
+): DataFrame {
+  if (!Array.isArray(continues.fields) || continues.fields.length !== next.fields.length) {
+    throw new Error('continues.fields does not match the field count of the frame');
+  }
+  // For each field of the earlier frame, the field of `next` that maps to it.
+  const mappedFrom = earlier.fields.map(() => -1);
+  continues.fields.forEach((j, i) => {
+    if (j === -1) {
+      return;
+    }
+    if (!Number.isInteger(j) || j < 0 || j >= earlier.fields.length || mappedFrom[j] !== -1) {
+      throw new Error(`continues.fields maps field ${i} to an invalid or repeated index ${j}`);
+    }
+    if (earlier.fields[j].type !== next.fields[i].type) {
+      throw new Error(`field ${i} has a different type than field ${j} of the earlier frame`);
+    }
+    mappedFrom[j] = i;
+  });
+  if (mappedFrom.includes(-1)) {
+    throw new Error('a field of the earlier frame has no field in the continuing frame');
+  }
+  for (const j of earlier.meta?.uniqueRowIdFields ?? []) {
+    if (!Number.isInteger(j) || j < 0 || j >= earlier.fields.length) {
+      throw new Error(`uniqueRowIdFields has index ${j}, and the earlier frame has ${earlier.fields.length} fields`);
+    }
+  }
+  for (const frame of [earlier, next]) {
+    if (frame.fields.some((f) => f.values.length !== frame.fields[0].values.length)) {
+      throw new Error('the fields of a frame that is joined have different lengths');
+    }
+  }
+
+  const earlierRows = earlier.length;
+  const fields = next.fields.map((nextField, i) => {
+    const j = continues.fields[i];
+    if (j !== -1) {
+      appendField(earlier.fields[j], nextField);
+      return earlier.fields[j];
+    }
+    // A new field: the rows of the earlier frame get the fill value, or the zero value of the field.
+    const fill = fillForNewField(nextField, typeInfoOf(schemaFields[i]), continues.fillValue);
+    const values: unknown[] = new Array(earlierRows).fill(fill);
+    for (const value of nextField.values) {
+      values.push(value);
+    }
+    const nanos = nextField.nanos ? new Array<number>(earlierRows).fill(0).concat(nextField.nanos) : undefined;
+    return { ...nextField, values, nanos };
+  });
+
+  const uniqueRowIdFields = earlier.meta?.uniqueRowIdFields;
+  return {
+    ...earlier,
+    fields,
+    length: earlierRows + next.length,
+    meta: uniqueRowIdFields
+      ? { ...earlier.meta, uniqueRowIdFields: uniqueRowIdFields.map((j) => mappedFrom[j]) }
+      : earlier.meta,
+  };
 }
 
 function isJSONLResponse(response: FetchResponse<Uint8Array | undefined>): boolean {
@@ -196,7 +336,7 @@ export function toChunkedDataQueryResponse(
     const refs = new Map<string, RefAccumulator>();
     for (const query of queries ?? []) {
       if (!refs.has(query.refId)) {
-        refs.set(query.refId, { frames: new Map(), schemas: new Map(), anonymousFrames: 0 });
+        refs.set(query.refId, { frames: new Map(), schemas: new Map(), anonymousFrames: 0, closed: new Set() });
       }
     }
     const errors: DataQueryError[] = [];
@@ -233,7 +373,7 @@ export function toChunkedDataQueryResponse(
     const accumulatorFor = (refId: string): RefAccumulator => {
       let acc = refs.get(refId);
       if (!acc) {
-        acc = { frames: new Map(), schemas: new Map(), anonymousFrames: 0 };
+        acc = { frames: new Map(), schemas: new Map(), anonymousFrames: 0, closed: new Set() };
         refs.set(refId, acc);
       }
       return acc;
@@ -245,6 +385,9 @@ export function toChunkedDataQueryResponse(
 
       // A later chunk with the frame ID of a frame that has started adds rows to that frame, whether
       // or not it repeats the schema. The rows are decoded with the schema of the first chunk.
+      if (event.frameId && acc.closed.has(event.frameId)) {
+        throw new Error(`frame ${event.frameId} was continued by another frame and takes no more chunks`);
+      }
       const frame = event.frameId ? acc.frames.get(event.frameId) : undefined;
       const schema = event.frameId ? acc.schemas.get(event.frameId) : undefined;
       if (frame && schema) {
@@ -264,6 +407,27 @@ export function toChunkedDataQueryResponse(
       const frameKey = event.frameId ?? `anonymous-${acc.anonymousFrames++}`;
       const first = dataFrameFromJSON({ schema: json.schema, data: json.data });
       first.refId ??= refId;
+      // Only a chunk with a frame ID can continue a frame: later chunks refer to a frame by its ID.
+      const continues = event.frameId ? continuationOf(json.schema.meta) : undefined;
+      if (continues) {
+        const earlier = acc.frames.get(continues.frameId);
+        if (acc.closed.has(continues.frameId)) {
+          throw new Error(`frame ${frameKey} continues frame ${continues.frameId}, which was already continued`);
+        }
+        if (!earlier) {
+          throw new Error(`frame ${frameKey} continues frame ${continues.frameId}, which has not started`);
+        }
+        // The joined frame takes the place of the earlier one, under the new frame ID, so that later chunks
+        // of the new frame add rows to it.
+        const joined = joinContinuation(earlier, first, continues, json.schema.fields);
+        acc.frames = new Map(
+          [...acc.frames].map(([key, f]) => (key === continues.frameId ? [frameKey, joined] : [key, f]))
+        );
+        acc.schemas.delete(continues.frameId);
+        acc.schemas.set(frameKey, json.schema);
+        acc.closed.add(continues.frameId);
+        return;
+      }
       acc.frames.set(frameKey, first);
       acc.schemas.set(frameKey, json.schema);
     };
