@@ -1,12 +1,14 @@
 # Text panel sandbox
 
-This document describes the security boundaries of the Text v2 panel when it renders content for a panel with query data, and what a viewer's consent to load a blocked source grants. Read it before you change `SandboxFrame.tsx`, `sandboxPolicy.ts`, `sandboxRuntime.ts`, `sandboxProtocol.ts`, or `public/app/features/dashboard-scene/scene/sandbox-consent/`.
+This document describes the security boundaries of the Text v2 panel when it renders protected content, and what a viewer's consent to load a blocked source grants. Read it before you change `SandboxFrame.tsx`, `sandboxPolicy.ts`, `sandboxRuntime.ts`, `sandboxProtocol.ts`, or `public/app/features/dashboard-scene/scene/sandbox-consent/`.
 
 The user-facing version is the "Security and external content" section of the Text visualization docs.
 
 ## Threat model
 
 Panel content is untrusted. A dashboard editor, a provisioned dashboard, a dashboard variable, or a query result can all put content into it. Handlebars and variable interpolation run before rendering, so query data and variable values can appear anywhere in the HTML, including in URLs. Sanitization runs after interpolation, so it covers interpolated values too.
+
+On this POC branch every HTML and Markdown guest result takes the protected path, including static panels. Before- and after-render scripts execute in a panel-local QuickJS VM. The iframe runs the trusted frame runtime. See the [QuickJS execution model](QUICKJS.md).
 
 The sandbox protects:
 
@@ -52,7 +54,7 @@ Before it reports `ready`, the runtime loads a probe image from `CSP_CHECK_URL` 
 
 The parent sanitizes HTML with `sanitizeTextPanelContent` before it sends it to the frame. This happens even when `disable_sanitize_html` is enabled. Mermaid source loads from Grafana's bundle through the parent, and the runtime sanitizes Mermaid SVG output with DOMPurify. The parent only uses the Trusted Types policy `grafana-text-panel-shell` for the shell that `buildFrameShell` generates. Panel HTML never goes through it. It arrives later by message.
 
-Protected frames can publish a bounded snapshot of native disclosure controls and a row index on activation. Guest updates can change row visibility, subscribe to a one-second tick, and write bounded plain text to a named leaf target. See [After-render disclosures](AFTER_RENDER.md).
+For interactive Per row output the host sanitizes each visible block separately. The sanitizer preserves named control markers. The frame constructs a labeled native text input from a validated `span[data-input]` marker. The runtime reads user edits locally and delivers them to QuickJS through the host. The CSP continues to block form submissions. See [After-render bindings](AFTER_RENDER.md).
 
 ### Message channel
 
@@ -68,6 +70,8 @@ The parent treats every report from the frame as untrusted:
 - It drops reported URLs whose origin doesn't match the origin they're reported under.
 - It caps blocked URLs at `MAX_BLOCKED_URL_CHARS` per directive and origin, and URL counts at `MAX_BLOCKED_URL_COUNT`. A source over the cap is marked `truncated`, never listed in part.
 - It ignores resize values outside a fixed range.
+- A mount reports row-local control names, initial visibility, leaf text, and input values. Clicks identify a row. Input events identify the row and mounted control name and carry a bounded string. A tick requests callbacks for subscribed rows.
+- The host also validates guest replies. It accepts visibility, tick subscription state, plain text, and writes to mounted inputs for the expected rows. A row supports up to eight named text inputs. Each input value or leaf-text update is limited to 512 UTF-16 code units. The iframe applies values through DOM properties.
 
 ## Content updates
 
@@ -76,6 +80,8 @@ Initial render commands include the shared stylesheet. Content-only updates omit
 Protected frames reuse their document for HTML changes while their policy and diagram configuration remain unchanged. Each update replaces the content container, disconnects its observer, cancels pending completion and violation timers, resets resource reports, and advances the render revision. The shared stylesheet, loaded fonts, and the evaluated Mermaid bundle remain in the document, so later diagrams don't request or evaluate the bundle again. A document that failed or reported blocked resources is replaced on the next HTML change instead; the controller makes that decision synchronously, so a failure batched into the same render as new HTML can't be overwritten by it. Mermaid work is serialized because the library uses document-global state; cancelled work cannot update the new content or complete its render.
 
 Policy and diagram configuration changes still create a new document. A document that reported blocked resources or failed also starts fresh on its next content update, so unchanged stylesheet violations are reported again. Legacy frames without a policy always recreate on content changes: removing their DOM cannot dispose scripts, timers, or listeners they may have installed.
+
+Within a reused document, Once mode can restore named input values, focus, and selection across a content refresh in the same template and script scope. Per-row values reset on remount. Changing policy and recreating the frame discards input state.
 
 Browser CSP events do not carry render revisions. A delayed violation from a removed resource can therefore still appear in the current report; it remains a blocked request and does not grant permission. The revision guard rejects already-posted notifications from earlier renders.
 
