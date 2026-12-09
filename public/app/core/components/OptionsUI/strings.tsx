@@ -13,12 +13,22 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
   // Rows are keyed by value so removals remount the uncontrolled inputs, but a row edited here keeps
   // its key so the remount does not drop focus from its remove button after Tab.
   const [editedRow, setEditedRow] = useState<{ index: number; value: string; key: string }>();
+  // Bumped when the edited row no longer matches the value, so every row remounts with the current text
+  // instead of reusing a preserved key that a later value could collide with.
+  const [keyGeneration, setKeyGeneration] = useState(0);
   const styles = useStyles2(getStyles);
+
+  if (editedRow && value[editedRow.index] !== editedRow.value) {
+    setEditedRow(undefined);
+    setKeyGeneration(keyGeneration + 1);
+  }
 
   const getRowKey = useCallback(
     (v: string, index: number) =>
-      editedRow && editedRow.index === index && editedRow.value === v ? editedRow.key : `${index}/${v}`,
-    [editedRow]
+      editedRow && editedRow.index === index && editedRow.value === v
+        ? editedRow.key
+        : `${keyGeneration}/${index}/${v}`,
+    [editedRow, keyGeneration]
   );
 
   const onRemoveString = useCallback(

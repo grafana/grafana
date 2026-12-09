@@ -120,6 +120,33 @@ describe('StringArrayEditor', () => {
     expect(screen.getByRole('button', { name: 'Remove item 2' })).toBeInTheDocument();
   });
 
+  it('shows the current value when an edited row is changed back from outside', async () => {
+    const user = userEvent.setup();
+    const ExternalResetEditor = () => {
+      const [value, setValue] = useState(['one', 'two']);
+      return (
+        <>
+          <StringArrayEditor
+            value={value}
+            onChange={(next) => setValue(next ?? [])}
+            item={baseItem}
+            context={emptyContext}
+          />
+          <button type="button" onClick={() => setValue(['one', 'two'])}>
+            Reset
+          </button>
+        </>
+      );
+    };
+    render(<ExternalResetEditor />);
+
+    await user.type(screen.getByDisplayValue('one'), 'X');
+    await user.tab();
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+
+    expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['one', 'two']);
+  });
+
   it('adds a new string from the add row on Enter', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();
