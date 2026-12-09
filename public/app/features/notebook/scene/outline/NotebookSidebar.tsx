@@ -47,6 +47,9 @@ export function NotebookSidebar({ scene, stickyTop, scrollingChromeHeight = 0 }:
     contentMargin: 1,
     position: 'right',
     persistenceKey: 'notebook',
+    // Docked, the sidebar takes its width from the notebook instead of floating over it. The user's own choice, once
+    // made, is remembered and wins.
+    defaultToDocked: true,
     onClosePane: () => setOpenPane(undefined),
     defaultIsHidden: isMobile,
   });
