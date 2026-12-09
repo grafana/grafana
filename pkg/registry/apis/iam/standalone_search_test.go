@@ -24,6 +24,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/legacy"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/resourcepermission"
+	iamuser "github.com/grafana/grafana/pkg/registry/apis/iam/user"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/team"
 	"github.com/grafana/grafana/pkg/services/user"
@@ -113,6 +114,39 @@ func TestStandaloneIAMAdmissionSearchOnlyWiresEnabledResources(t *testing.T) {
 	require.NoError(t, b.configureStandaloneAdmissionSearch(opts, true, false))
 	require.Nil(t, b.userSearchClient)
 	require.NotNil(t, b.teamSearchClient)
+}
+
+func TestLegacyUserSearchRoutesLookupsToStore(t *testing.T) {
+	var searched []iamuser.SearchQuery
+	s := legacyUserSearch{
+		lookup: standaloneUserSearch{standaloneAdmissionTestStore{}},
+		search: searchBackendFunc(func(_ context.Context, q iamuser.SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+			searched = append(searched, q)
+			// A substring search would also return near matches like this one.
+			return &iamv0.GetSearchUsersResponse{TotalHits: 1, Hits: []iamv0.GetSearchUsersUserHit{{Name: "existing-login-2"}}}, nil
+		}),
+	}
+	ctx := t.Context()
+	login, other := "existing-login", "existing"
+
+	resp, err := s.Search(ctx, iamuser.SearchQuery{Namespace: "default", Login: &login})
+	require.NoError(t, err)
+	require.Equal(t, []iamv0.GetSearchUsersUserHit{{Name: "existing"}}, resp.Hits)
+
+	resp, err = s.Search(ctx, iamuser.SearchQuery{Namespace: "default", Login: &other})
+	require.NoError(t, err)
+	require.Empty(t, resp.Hits)
+	require.Empty(t, searched, "lookups must not use the substring search")
+
+	_, err = s.Search(ctx, iamuser.SearchQuery{Namespace: "default", Query: "existing"})
+	require.NoError(t, err)
+	require.Len(t, searched, 1)
+}
+
+type searchBackendFunc func(context.Context, iamuser.SearchQuery) (*iamv0.GetSearchUsersResponse, error)
+
+func (f searchBackendFunc) Search(ctx context.Context, q iamuser.SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+	return f(ctx, q)
 }
 
 type standaloneAdmissionTestStore struct{ legacy.LegacyIdentityStore }

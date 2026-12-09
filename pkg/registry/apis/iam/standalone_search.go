@@ -44,7 +44,24 @@ func (b *IdentityAccessManagementAPIBuilder) configureStandaloneAdmissionSearch(
 }
 
 // Standalone only uses these backends for exact admission lookups, not search routes.
+// standaloneUserSearch also answers in-process admission lookups (see legacyUserSearch).
 type standaloneUserSearch struct{ store legacy.LegacyIdentityStore }
+
+// legacyUserSearch sends exact login and email lookups to the identity store and
+// every other query to search. Only admission sets Login or Email; the legacy
+// search backend matches substrings and pages its results, which cannot prove
+// that an identifier is free.
+type legacyUserSearch struct {
+	lookup standaloneUserSearch
+	search user.SearchBackend
+}
+
+func (s legacyUserSearch) Search(ctx context.Context, q user.SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+	if q.Email != nil || q.Login != nil {
+		return s.lookup.Search(ctx, q)
+	}
+	return s.search.Search(ctx, q)
+}
 
 type standaloneTeamSearch struct{ store legacy.LegacyIdentityStore }
 

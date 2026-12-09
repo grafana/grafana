@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
-	"strings"
 
 	"github.com/grafana/authlib/types"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -225,7 +224,7 @@ func validateEmail(ctx context.Context, searchClient SearchBackend, namespace, n
 	if err != nil {
 		return err
 	}
-	if isTakenByOther(resp, name, email, func(h iamv0alpha1.GetSearchUsersUserHit) string { return h.Email }) {
+	if isTakenByOther(resp, name) {
 		return apierrors.NewConflict(iamv0alpha1.UserResourceInfo.GroupResource(),
 			name,
 			fmt.Errorf("email '%s' is already taken", email))
@@ -243,7 +242,7 @@ func validateLogin(ctx context.Context, searchClient SearchBackend, namespace, n
 	if err != nil {
 		return err
 	}
-	if isTakenByOther(resp, name, login, func(h iamv0alpha1.GetSearchUsersUserHit) string { return h.Login }) {
+	if isTakenByOther(resp, name) {
 		return apierrors.NewConflict(iamv0alpha1.UserResourceInfo.GroupResource(),
 			name,
 			fmt.Errorf("login '%s' is already taken", login))
@@ -252,22 +251,16 @@ func validateLogin(ctx context.Context, searchClient SearchBackend, namespace, n
 	return nil
 }
 
-// isTakenByOther reports whether a hit other than the user itself holds value.
-// A hit on the user itself is not a conflict: in Mode 2 the object is written
-// to both legacy and unified storage, so a lookup can find it. The legacy
-// backend matches substrings and reports each hit's login and email, so hits
-// whose reported value differs are near matches, not conflicts. The unified and
-// standalone backends only return exact matches and leave those fields empty.
-// A count without rows fails closed.
-func isTakenByOther(resp *iamv0alpha1.GetSearchUsersResponse, name, value string, field func(iamv0alpha1.GetSearchUsersUserHit) string) bool {
-	if resp.TotalHits > 0 && len(resp.Hits) == 0 {
+// isTakenByOther reports whether a user other than name holds the identifier.
+// Lookups are exact on every backend. A hit on the user itself is not a
+// conflict: in Mode 2 the object is written to both legacy and unified storage,
+// so a lookup can find it. More matches than returned hits fail closed.
+func isTakenByOther(resp *iamv0alpha1.GetSearchUsersResponse, name string) bool {
+	if resp.TotalHits > int64(len(resp.Hits)) {
 		return true
 	}
 	for _, hit := range resp.Hits {
-		if hit.Name == name {
-			continue
-		}
-		if got := field(hit); got == "" || strings.EqualFold(got, value) {
+		if hit.Name != name {
 			return true
 		}
 	}

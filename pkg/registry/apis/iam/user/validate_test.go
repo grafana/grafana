@@ -393,14 +393,13 @@ func TestValidateUniqueIdentifierHits(t *testing.T) {
 		backend := hits(self, iamv0alpha1.GetSearchUsersUserHit{Name: "other"})
 		require.ErrorContains(t, validateLogin(t.Context(), backend, "default", "user-1", "taken"), "already taken")
 	})
-	t.Run("legacy near match is not a conflict", func(t *testing.T) {
-		backend := hits(self, iamv0alpha1.GetSearchUsersUserHit{Name: "other", Login: "bobby", Email: "bobby@example.com"})
-		require.NoError(t, validateLogin(t.Context(), backend, "default", "user-1", "bob"))
-		require.NoError(t, validateEmail(t.Context(), backend, "default", "user-1", "bob@example.com"))
-	})
-	t.Run("legacy exact match differing in case is a conflict", func(t *testing.T) {
-		backend := hits(iamv0alpha1.GetSearchUsersUserHit{Name: "other", Login: "Bob"})
-		require.ErrorContains(t, validateLogin(t.Context(), backend, "default", "user-1", "bob"), "already taken")
+	t.Run("more matches than returned hits is a conflict", func(t *testing.T) {
+		backend := &fakeSearchBackend{SearchFunc: func(context.Context, SearchQuery) (*iamv0alpha1.GetSearchUsersResponse, error) {
+			resp := iamv0alpha1.NewGetSearchUsersResponse()
+			resp.Hits, resp.TotalHits = []iamv0alpha1.GetSearchUsersUserHit{self}, 2
+			return resp, nil
+		}}
+		require.ErrorContains(t, validateEmail(t.Context(), backend, "default", "user-1", "taken@example.com"), "already taken")
 	})
 }
 
