@@ -2,6 +2,16 @@ import Handlebars from 'handlebars';
 
 import { compileTemplate } from './handlebars';
 import { interpret } from './handlebarsInterpreter';
+import { openGuest } from './quickjsGuest';
+
+jest.mock(
+  'handlebars/dist/handlebars.min.js?guest-source',
+  () => ({
+    __esModule: true,
+    default: jest.requireActual('fs').readFileSync(require.resolve('handlebars/dist/handlebars.min.js'), 'utf8'),
+  }),
+  { virtual: true }
+);
 
 function interpretTemplate(template: string, context: unknown) {
   const env = Handlebars.create();
@@ -162,7 +172,16 @@ describe('interpret', () => {
       { name: 'comments', template: 'x{{! hi }}{{!-- {{a}} --}}y', context: { a: 1 }, expected: 'xy' },
       { name: 'a raw block with no helper', template: '{{{{raw}}}}{{a}}{{{{/raw}}}}', context: {}, expected: '' },
       { name: 'the length of a string', template: '{{#with "abc"}}{{length}}{{/with}}', context: {}, expected: '3' },
-    ])('$name', ({ template, context, expected }) => {
+    ])('$name', async ({ template, context, expected }) => {
+      if (!Object.values(context ?? {}).some((value) => typeof value === 'function')) {
+        const guest = await openGuest(template, '');
+        try {
+          guest.begin();
+          expect(guest.render({ row: context, variables: {} })).toBe(expected);
+        } finally {
+          guest.dispose();
+        }
+      }
       expect(compileReference(template, context)).toBe(expected);
       expect(interpretTemplate(template, context)).toBe(expected);
     });
@@ -274,7 +293,16 @@ describe('interpret', () => {
         context: {},
         expected: 'S',
       },
-    ])('$name', ({ template, context, expected }) => {
+    ])('$name', async ({ template, context, expected }) => {
+      if (!Object.values(context ?? {}).some((value) => typeof value === 'function')) {
+        const guest = await openGuest(template, '');
+        try {
+          guest.begin();
+          expect(guest.render({ row: context, variables: {} })).toBe(expected);
+        } finally {
+          guest.dispose();
+        }
+      }
       expect(compileReference(template, context)).toBe(expected);
       expect(interpretTemplate(template, context)).toBe(expected);
     });

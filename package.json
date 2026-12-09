@@ -253,6 +253,7 @@
     "zod": "^4.3.0"
   },
   "dependencies": {
+    "@babel/parser": "7.29.9",
     "@codemirror/lang-markdown": "6.5.3",
     "@codemirror/language": "6.13.1",
     "@codemirror/lint": "^6.8.0",
@@ -288,6 +289,7 @@
     "@grafana/sql": "workspace:*",
     "@grafana/ui": "workspace:*",
     "@hello-pangea/dnd": "18.0.1",
+    "@jitl/quickjs-singlefile-cjs-release-sync": "0.32.0",
     "@kusto/monaco-kusto": "^10.0.0",
     "@leeoniya/ufuzzy": "1.0.19",
     "@lezer/common": "1.5.7",
@@ -370,6 +372,7 @@
     "pluralize": "^8.0.0",
     "pmtiles": "4.5.0",
     "prismjs": "1.30.0",
+    "quickjs-emscripten-core": "0.32.0",
     "re-resizable": "6.11.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -403,6 +406,7 @@
     "slate": "0.47.9",
     "slate-plain-serializer": "0.7.13",
     "slate-react": "0.22.10",
+    "sucrase": "3.35.1",
     "swagger-ui-react": "5.36.0",
     "systemjs": "6.15.1",
     "tinycolor2": "1.6.0",

@@ -1,0 +1,88 @@
+import variant from '@jitl/quickjs-singlefile-cjs-release-sync';
+import { newQuickJSWASMModuleFromVariant, type QuickJSHandle } from 'quickjs-emscripten-core';
+
+import { BeforeRenderError } from './beforeRenderError';
+
+let modulePromise: ReturnType<typeof newQuickJSWASMModuleFromVariant> | undefined;
+
+export async function createGuestFunction(source: string, program: string) {
+  modulePromise ??= newQuickJSWASMModuleFromVariant(variant).catch(() => {
+    modulePromise = undefined;
+    throw new Error("QuickJS failed to load. Check that WebAssembly is enabled and CSP permits 'wasm-unsafe-eval'.");
+  });
+  const vm = (await modulePromise).newContext();
+  vm.runtime.setMemoryLimit(32 * 1024 * 1024);
+  vm.runtime.setMaxStackSize(512 * 1024);
+  let deadline = performance.now() + 250;
+  vm.runtime.setInterruptHandler(() => performance.now() > deadline);
+
+  function checked(result: ReturnType<typeof vm.evalCode>, stage: string) {
+    if (result.error) {
+      result.error.dispose();
+      if (stage === 'setup or render' && performance.now() > deadline) {
+        throw new BeforeRenderError('Scripted render exceeded execution limits.');
+      }
+      throw new Error('QuickJS ' + stage + ' failed or exceeded execution limits');
+    }
+    return result.value;
+  }
+
+  let render: QuickJSHandle;
+  try {
+    checked(vm.evalCode(source, 'prelude.js', { type: 'global' }), 'load').dispose();
+    render = checked(vm.evalCode(program), 'compile');
+  } catch (error) {
+    vm.dispose();
+    throw error;
+  }
+  return {
+    get alive() {
+      return vm.alive;
+    },
+    begin() {
+      deadline = performance.now() + 150;
+    },
+    render(input: unknown) {
+      if (performance.now() > deadline) {
+        throw new Error('QuickJS render exceeded execution limits');
+      }
+      let budget = 1_000_000;
+      const json = JSON.stringify(input, (key, value) => {
+        budget -= key.length + 1 + (typeof value === 'string' ? value.length : 1);
+        if (budget < 0) {
+          throw new Error('QuickJS input exceeds one million characters');
+        }
+        return value;
+      });
+      if (json.length > 1_000_000) {
+        throw new Error('QuickJS input exceeds one million characters');
+      }
+      const arg = vm.newString(json);
+      try {
+        const result = checked(vm.callFunction(render, vm.undefined, arg), 'setup or render');
+        try {
+          if (vm.typeof(result) !== 'string') {
+            throw new BeforeRenderError('The script threw during setup.');
+          }
+          const length = vm.getProp(result, 'length');
+          try {
+            if (vm.getNumber(length) > 100_001) {
+              throw new Error('QuickJS output exceeds rendering limit');
+            }
+          } finally {
+            length.dispose();
+          }
+          return vm.getString(result);
+        } finally {
+          result.dispose();
+        }
+      } finally {
+        arg.dispose();
+      }
+    },
+    dispose() {
+      render.dispose();
+      vm.dispose();
+    },
+  };
+}

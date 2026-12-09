@@ -1,0 +1,7 @@
+{
+  "replace": "context.handlebars.registerHelper(\"replace\", (context, pattern, replacement) =>\n  context.replace(pattern, replacement)\n);",
+  "translate": "const messages = {\n  Hello: {\n    en: \"Hello\",\n    fr: \"Salut\",\n    es: \"Hola\",\n  },\n  Default: {\n    en: \"The query didn't return any results.\",\n    fr: \"La requ\u00eate n'a renvoy\u00e9 aucun r\u00e9sultat.\",\n    es: \"La consulta no arroj\u00f3 ning\u00fan resultado.\",\n  },\n};\n\nconst locale = getLocale();\n\ncontext.handlebars.registerHelper(\n  \"translate\",\n  (message) => messages[message][locale] ?? messages[message][\"en\"]\n);",
+  "time": "const dashboardTimeZone = context.panelData.timeZone\nconst dashboardTimeRange = context.panelData.timeRange\n\ncontext.handlebars.registerHelper('tz', () => dashboardTimeZone);\ncontext.handlebars.registerHelper('range', () => dashboardTimeRange);\ncontext.handlebars.registerHelper('browser', () => Intl.DateTimeFormat().resolvedOptions().timeZone);",
+  "unique": "context.handlebars.registerHelper(\"unique\", (context, key) => {\n  return [...new Set(context.map((item) => item[key]))];\n});",
+  "parse": "context.handlebars.registerHelper(\"parse\", (context) => JSON.parse(context));"
+}
