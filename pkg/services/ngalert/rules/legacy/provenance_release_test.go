@@ -65,6 +65,11 @@ func newReleaseEnv(t *testing.T, stored utils.ManagerProperties) *releaseEnv {
 	// Notification settings need a validator, which these tests do not exercise.
 	alerting.NotificationSettings = nil
 	alerting.Record = nil
+	// A panel ID of 0 is not representable in the API object, so the rule would read back with no panel and no longer
+	// compare as unchanged.
+	if alerting.PanelID != nil && *alerting.PanelID == 0 {
+		alerting.PanelID = new(int64(1))
+	}
 	alerting.Condition = alerting.Data[0].RefID
 	recording := gen.With(gen.WithOrgID(orgID), gen.WithAllRecordingRules(), gen.WithVersion(1)).GenerateRef()
 	recording.Record.From = recording.Data[0].RefID
