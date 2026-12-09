@@ -43,7 +43,6 @@ export function ExploreQueryInspector(props: Props) {
     errors = [queryResponse.error];
   }
   const styles = useStyles2(getStyles);
-  const useTableNG = true;
 
   useEffect(() => {
     reportInteraction('grafana_explore_query_inspector_opened');
@@ -77,7 +76,6 @@ export function ExploreQueryInspector(props: Props) {
         app={CoreApp.Explore}
         formattedDataDescription="Matches the format in the panel"
         onOptionsChange={setDataOptions}
-        useTableNG={useTableNG}
       />
     ),
   };

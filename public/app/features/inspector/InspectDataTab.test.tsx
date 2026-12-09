@@ -1,7 +1,7 @@
 import { OpenFeatureProvider } from '@openfeature/react-sdk';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { type ComponentProps } from 'react';
+import { type ReactElement, type ComponentProps } from 'react';
 import { type Props } from 'react-virtualized-auto-sizer';
 
 import { type DataFrame, FieldType } from '@grafana/data';
@@ -13,6 +13,13 @@ import { type TableNG } from '@grafana/ui/unstable';
 
 import { InspectDataTab } from './InspectDataTab';
 import { downloadDataFrameAsCsv } from './utils/download';
+
+const render = (ui: ReactElement) =>
+  rtlRender(ui, {
+    wrapper: ({ children }) => (
+      <OpenFeatureProvider client={getTestFeatureFlagClient()}>{children}</OpenFeatureProvider>
+    ),
+  });
 
 type TableNGProps = ComponentProps<typeof TableNG>;
 
@@ -87,17 +94,17 @@ describe('InspectDataTab', () => {
   describe('when panel is not passed as prop (Explore)', () => {
     it('should render InspectDataTab', async () => {
       render(<InspectDataTab {...createProps()} />);
-      await screen.findByRole('table');
+      await screen.findByRole('grid');
       expect(screen.getByTestId(selectors.components.PanelInspector.Data.content)).toBeInTheDocument();
     });
     it('should render Data Option row', async () => {
       render(<InspectDataTab {...createProps()} />);
-      await screen.findByRole('table');
+      await screen.findByRole('grid');
       expect(screen.getByText(/Data options/i)).toBeInTheDocument();
     });
     it('should show available options', async () => {
       render(<InspectDataTab {...createProps()} />);
-      await screen.findByRole('table');
+      await screen.findByRole('grid');
       const dataOptions = screen.getByText(/Data options/i);
       await userEvent.click(dataOptions);
       expect(screen.getByText(/Show data frame/i)).toBeInTheDocument();
@@ -105,7 +112,7 @@ describe('InspectDataTab', () => {
     });
     it('should show available dataFrame options', async () => {
       render(<InspectDataTab {...createProps()} />);
-      await screen.findByRole('table');
+      await screen.findByRole('grid');
       const dataOptions = screen.getByText(/Data options/i);
       await userEvent.click(dataOptions);
       const dataFrameInput = screen.getByRole('combobox', { name: /Select dataframe/i });
@@ -130,7 +137,7 @@ describe('InspectDataTab', () => {
         },
       ] as unknown as DataFrame[];
       render(<InspectDataTab {...createProps({ data: dataWithLogs })} />);
-      await screen.findByRole('table');
+      await screen.findByRole('grid');
       expect(screen.getByText(/Download logs/i)).toBeInTheDocument();
       config.exploreHideLogsDownload = oldConfig;
     });
@@ -152,13 +159,13 @@ describe('InspectDataTab', () => {
         },
       ] as unknown as DataFrame[];
       render(<InspectDataTab {...createProps({ data: dataWithLogs })} />);
-      await screen.findByRole('table');
+      await screen.findByRole('grid');
       expect(screen.queryByText(/Download logs/i)).not.toBeInTheDocument();
       config.exploreHideLogsDownload = oldConfig;
     });
     it('should not show download logs button if no logs data', async () => {
       render(<InspectDataTab {...createProps()} />);
-      await screen.findByRole('table');
+      await screen.findByRole('grid');
       expect(screen.queryByText(/Download logs/i)).not.toBeInTheDocument();
     });
     it('should show download traces button if traces data', async () => {
@@ -219,12 +226,12 @@ describe('InspectDataTab', () => {
         },
       ] as unknown as DataFrame[];
       render(<InspectDataTab {...createProps({ data: dataWithtraces })} />);
-      await screen.findByRole('table');
+      await screen.findByRole('grid');
       expect(screen.getByText(/Download traces/i)).toBeInTheDocument();
     });
     it('should not show download traces button if no traces data', async () => {
       render(<InspectDataTab {...createProps()} />);
-      await screen.findByRole('table');
+      await screen.findByRole('grid');
       expect(screen.queryByText(/Download traces/i)).not.toBeInTheDocument();
     });
     it('should show download service graph button', async () => {
@@ -253,12 +260,12 @@ describe('InspectDataTab', () => {
           })}
         />
       );
-      await screen.findByRole('table');
+      await screen.findByRole('grid');
       expect(screen.getByText(/Download service graph/i)).toBeInTheDocument();
     });
     it('should download the displayed data frame when the selected one no longer exists', async () => {
       const { rerender } = render(<InspectDataTab {...createProps()} />);
-      await screen.findByRole('table');
+      await screen.findByRole('grid');
       await userEvent.click(screen.getByText(/Data options/i));
       await userEvent.click(screen.getByRole('combobox', { name: /Select dataframe/i }));
       await userEvent.click(screen.getByText('Second data frame (1)'));
@@ -277,7 +284,7 @@ describe('InspectDataTab', () => {
     });
   });
 
-  describe('when useTableNG is true', () => {
+  describe('table rendering', () => {
     beforeAll(() => {
       mockTransformationsRegistry([joinByFieldTransformer]);
     });
@@ -288,22 +295,14 @@ describe('InspectDataTab', () => {
     });
 
     it('passes inspector timezone to TableNG for value filtering', () => {
-      render(
-        <OpenFeatureProvider client={getTestFeatureFlagClient()}>
-          <InspectDataTab {...createProps({ useTableNG: true, timeZone: 'Pacific/Auckland' })} />
-        </OpenFeatureProvider>
-      );
+      render(<InspectDataTab {...createProps({ timeZone: 'Pacific/Auckland' })} />);
       expect(screen.getByRole('grid')).toBeInTheDocument();
       expect(tableNGTimeZone).toBe('Pacific/Auckland');
     });
 
     it('should render the data with TableNG instead of the legacy Table', () => {
       // CommonTableNG reads table.refresh via useFlagTableRefresh, which needs an OpenFeature client.
-      render(
-        <OpenFeatureProvider client={getTestFeatureFlagClient()}>
-          <InspectDataTab {...createProps({ useTableNG: true })} />
-        </OpenFeatureProvider>
-      );
+      render(<InspectDataTab {...createProps()} />);
       expect(screen.getByTestId(selectors.components.PanelInspector.Data.content)).toBeInTheDocument();
       // react-data-grid (TableNG) uses role="grid", unlike the legacy Table's role="table"
       expect(screen.getByRole('grid')).toBeInTheDocument();
@@ -314,23 +313,13 @@ describe('InspectDataTab', () => {
       // withFieldConfig runs the data through applyFieldOverrides, which always clears any
       // previously cached displayName (see fieldOverrides.ts) — the fix must re-cache after that,
       // not before, or the pre-cache never survives to the frame TableNG actually renders.
-      render(
-        <OpenFeatureProvider client={getTestFeatureFlagClient()}>
-          <InspectDataTab
-            {...createProps({ useTableNG: true, options: { withTransforms: false, withFieldConfig: true } })}
-          />
-        </OpenFeatureProvider>
-      );
+      render(<InspectDataTab {...createProps({ options: { withTransforms: false, withFieldConfig: true } })} />);
 
       expect(dataArrivedWithCachedDisplayNames).toBe(true);
     });
 
     it('should not prefix display names with the frame name when there are multiple frames', () => {
-      render(
-        <OpenFeatureProvider client={getTestFeatureFlagClient()}>
-          <InspectDataTab {...createProps({ useTableNG: true })} />
-        </OpenFeatureProvider>
-      );
+      render(<InspectDataTab {...createProps()} />);
 
       expect(tableNGFrames.at(-1)!.fields.map((f) => f.state?.displayName)).toEqual(['time', 'name', 'value']);
     });
@@ -341,11 +330,7 @@ describe('InspectDataTab', () => {
         await userEvent.click(screen.getByRole('combobox', { name: /Select dataframe/i }));
         await userEvent.click(screen.getByText(label));
       };
-      const renderTab = (data?: DataFrame[]) => (
-        <OpenFeatureProvider client={getTestFeatureFlagClient()}>
-          <InspectDataTab {...createProps({ useTableNG: true, ...(data && { data }) })} />
-        </OpenFeatureProvider>
-      );
+      const renderTab = (data?: DataFrame[]) => <InspectDataTab {...createProps({ ...(data && { data }) })} />;
 
       const { rerender } = render(renderTab());
       await userEvent.click(screen.getByText(/Data options/i));
@@ -370,13 +355,7 @@ describe('InspectDataTab', () => {
 
     it('should show the joined frame when panel transformations are applied', async () => {
       const hasValue = (frame: DataFrame, value: string) => frame.fields.some((f) => f.values.includes(value));
-      render(
-        <OpenFeatureProvider client={getTestFeatureFlagClient()}>
-          <InspectDataTab
-            {...createProps({ useTableNG: true, options: { withTransforms: true, withFieldConfig: false } })}
-          />
-        </OpenFeatureProvider>
-      );
+      render(<InspectDataTab {...createProps({ options: { withTransforms: true, withFieldConfig: false } })} />);
 
       await userEvent.click(screen.getByText(/Data options/i));
       await userEvent.click(screen.getByRole('combobox', { name: /Select dataframe/i }));

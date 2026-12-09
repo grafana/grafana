@@ -55,7 +55,6 @@ function InspectDataTabComponent({ model }: SceneComponentProps<InspectDataTab>)
   const { data: sourceData } = getQuerySourceOf(dataProvider).useState();
   const data = options.withTransforms ? transformedData : sourceData;
   const timeRange = sceneGraph.getTimeRange(panel);
-  const useTableNG = true;
 
   if (!data) {
     <div>
@@ -74,7 +73,6 @@ function InspectDataTabComponent({ model }: SceneComponentProps<InspectDataTab>)
       dataName={sceneGraph.interpolate(panel, panel.state.title)}
       fieldConfig={panel.state.fieldConfig}
       onOptionsChange={model.onOptionsChange}
-      useTableNG={useTableNG}
     />
   );
 }
