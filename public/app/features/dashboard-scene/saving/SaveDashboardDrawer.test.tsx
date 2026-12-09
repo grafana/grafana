@@ -5,9 +5,10 @@ import { TestProvider } from 'test/helpers/TestProvider';
 import { byTestId, byText } from 'testing-library-selector';
 
 import { selectors } from '@grafana/e2e-selectors';
-import { config, type FetchError, reportInteraction } from '@grafana/runtime';
+import { config, type FetchError, locationService, reportInteraction } from '@grafana/runtime';
 import { ConstantVariable, sceneGraph, SceneRefreshPicker, VizPanel } from '@grafana/scenes';
 import { defaultSpec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { type CorsWorker } from 'app/core/utils/CorsWorker';
 import {
@@ -906,6 +907,26 @@ describe('SaveDashboardDrawer', () => {
         expect(draftPublishedCalls()[0][1]).toEqual(expect.objectContaining({ publishedFrom: 'save_drawer' }));
       });
 
+      it('closes the drawer after Save and publish succeeds even if reporting throws', async () => {
+        registerDraftMode(true);
+        jest.mocked(reportInteraction).mockImplementation((name) => {
+          if (name === 'dashboards_draft_published') {
+            throw new Error('tracking failed');
+          }
+        });
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard();
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+
+        await waitFor(() => expect(dashboard.state.overlay).toBeUndefined());
+        expect(draftPublishedCalls()).toHaveLength(1);
+        expect(dashboard.isDraft()).toBe(false);
+        jest.mocked(reportInteraction).mockReset();
+      });
+
       it('does not report a publish when Save and publish fails', async () => {
         registerDraftMode(true);
         const { dashboard, openAndRender } = setup({ meta: draftMeta });
@@ -982,6 +1003,53 @@ describe('SaveDashboardDrawer', () => {
         /^Save$/
       );
       expect(screen.queryByRole('button', { name: 'Save and publish' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('createdFrom for a new dashboard', () => {
+    afterEach(() => {
+      setTestFlags({});
+      act(() => locationService.push('/'));
+    });
+
+    const saveNewDashboard = async (location: string) => {
+      locationService.push(location);
+      const { dashboard, openAndRender } = setup();
+      dashboard.setState({
+        uid: '',
+        title: 'New dashboard',
+        meta: { ...dashboard.state.meta, k8s: undefined, newDashboardUid: 'new-uid' },
+      });
+      await openAndRender();
+      const user = userEvent.setup();
+      await user.clear(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveAsTitleInput));
+      await user.type(screen.getByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveAsTitleInput), 'Saved');
+      mockSaveDashboard();
+
+      await waitFor(() =>
+        expect(screen.getByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton)).toBeEnabled()
+      );
+      await user.click(screen.getByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+      await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+      return saveDashboardMutationMock.mock.calls[0][0];
+    };
+
+    it('reports a pending-changes save of a custom template as template', async () => {
+      setTestFlags({ 'grafana.customDashboardTemplates': true });
+
+      const dataSent = await saveNewDashboard('/d/new-uid?pendingChanges=chat-1&dashboardTemplateUid=tpl-42');
+
+      expect(dataSent.create).toBe(true);
+      expect(dataSent.createdFrom).toBe('template');
+    });
+
+    it('reports a pending-changes save without a template as pending_changes', async () => {
+      setTestFlags({ 'grafana.customDashboardTemplates': true });
+
+      const dataSent = await saveNewDashboard('/d/new-uid?pendingChanges=chat-1');
+
+      expect(dataSent.create).toBe(true);
+      expect(dataSent.createdFrom).toBe('pending_changes');
     });
   });
 

@@ -519,8 +519,11 @@ describe('v2 dashboard API', () => {
         expect(createdWithoutDraftLabel).not.toHaveBeenCalled();
       });
 
-      it('reports a create without the draft label while draft mode is on', async () => {
-        getCreateLabels.mockResolvedValueOnce({});
+      it('reports label_missing when the draft label was requested but not stored', async () => {
+        mockPost.mockImplementationOnce((_url, data) => ({
+          metadata: { name: data.metadata?.name || 'restored-dash' },
+          spec: data.spec,
+        }));
         const api = new K8sDashboardV2API();
         await api.saveDashboard({ dashboard: defaultDashboardV2Spec(), k8s: {} });
 
@@ -531,6 +534,29 @@ describe('v2 dashboard API', () => {
           createdFrom: 'unknown',
           reason: 'label_missing',
         });
+      });
+
+      it('does not report label_missing when a fresh read says draft mode is off', async () => {
+        // The cached isEnabled() still says on, but getCreateLabels() read draft mode fresh and returned no label
+        getCreateLabels.mockResolvedValueOnce({});
+        const api = new K8sDashboardV2API();
+        await api.saveDashboard({ dashboard: defaultDashboardV2Spec(), k8s: {} });
+
+        expect(draftCreated).not.toHaveBeenCalled();
+        expect(createdWithoutDraftLabel).not.toHaveBeenCalled();
+      });
+
+      it('resolves the save when reporting the create throws', async () => {
+        draftCreated.mockImplementation(() => {
+          throw new Error('tracking failed');
+        });
+        const api = new K8sDashboardV2API();
+
+        await expect(api.saveDashboard({ dashboard: defaultDashboardV2Spec(), k8s: {} })).resolves.toMatchObject({
+          uid: 'restored-dash',
+          status: 'success',
+        });
+        expect(draftCreated).toHaveBeenCalledTimes(1);
       });
 
       it('reports a create saved published while draft mode is on', async () => {

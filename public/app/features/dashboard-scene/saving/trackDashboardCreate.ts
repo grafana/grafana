@@ -1,3 +1,4 @@
+import { logWarning } from '@grafana/runtime';
 import { LabelKeyLifecycle, LifecycleDraft, type ObjectMeta } from 'app/features/apiserver/types';
 
 import { DashboardInteractions, type DraftCreatedFrom } from '../utils/interactions';
@@ -5,31 +6,44 @@ import { DashboardInteractions, type DraftCreatedFrom } from '../utils/interacti
 import { getDraftDashboardExtension } from './enterprise-components/DraftDashboardExtension';
 
 /**
- * Reports a dashboard create that succeeded. Call it with the labels of the created resource, so the event
- * reflects what was stored rather than what was sent.
+ * Reports a dashboard create that succeeded. It never throws, so reporting cannot fail a save that went through.
+ *
+ * `storedLabels` are the labels of the created resource, so the event reflects what was stored rather than what was
+ * sent. `requestedLabels` are what the draft extension's getCreateLabels() returned for this create: it reads draft
+ * mode fresh and returns the draft label exactly when draft mode is on.
  */
 export function trackDashboardCreate({
   dashboardUid,
-  labels,
+  storedLabels,
+  requestedLabels,
   createdFrom = 'unknown',
   published,
 }: {
   dashboardUid: string;
-  labels: ObjectMeta['labels'];
+  storedLabels: ObjectMeta['labels'];
+  requestedLabels: Record<string, string> | undefined;
   createdFrom?: DraftCreatedFrom;
   published?: boolean;
 }) {
-  if (labels?.[LabelKeyLifecycle] === LifecycleDraft) {
-    DashboardInteractions.draftCreated({ dashboardUid, createdFrom });
-    return;
-  }
+  try {
+    if (storedLabels?.[LabelKeyLifecycle] === LifecycleDraft) {
+      DashboardInteractions.draftCreated({ dashboardUid, createdFrom });
+      return;
+    }
 
-  // isEnabled() is cached and can be stale, so this misses creates made right after draft mode was turned on
-  if (getDraftDashboardExtension()?.isEnabled()) {
-    DashboardInteractions.createdWithoutDraftLabel({
-      dashboardUid,
-      createdFrom,
-      reason: published ? 'published' : 'label_missing',
-    });
+    if (published) {
+      // A create saved published skips getCreateLabels(), so the cached isEnabled() is the only draft mode state.
+      // It is also the state that offered the user Save and publish.
+      if (getDraftDashboardExtension()?.isEnabled()) {
+        DashboardInteractions.createdWithoutDraftLabel({ dashboardUid, createdFrom, reason: 'published' });
+      }
+      return;
+    }
+
+    if (requestedLabels?.[LabelKeyLifecycle] === LifecycleDraft) {
+      DashboardInteractions.createdWithoutDraftLabel({ dashboardUid, createdFrom, reason: 'label_missing' });
+    }
+  } catch (error) {
+    logWarning('Failed to report dashboard create', { error: String(error) });
   }
 }

@@ -9,6 +9,8 @@ jest.mock('@grafana/runtime', () => ({
   reportInteraction: jest.fn(),
 }));
 
+const draftLabels = { [LabelKeyLifecycle]: LifecycleDraft };
+
 const registerDraftMode = (enabled: boolean) =>
   registerDraftDashboardExtension({
     isEnabled: () => enabled,
@@ -19,7 +21,7 @@ const registerDraftMode = (enabled: boolean) =>
 
 describe('trackDashboardCreate', () => {
   beforeEach(() => {
-    jest.mocked(reportInteraction).mockClear();
+    jest.mocked(reportInteraction).mockReset();
   });
 
   afterEach(() => {
@@ -31,7 +33,8 @@ describe('trackDashboardCreate', () => {
 
     trackDashboardCreate({
       dashboardUid: 'new-uid',
-      labels: { [LabelKeyLifecycle]: LifecycleDraft },
+      storedLabels: draftLabels,
+      requestedLabels: draftLabels,
       createdFrom: 'template',
     });
 
@@ -42,10 +45,10 @@ describe('trackDashboardCreate', () => {
     );
   });
 
-  it('reports a draft label even when the cached draft mode setting is off', () => {
+  it('reports a stored draft label even when the cached draft mode setting is off', () => {
     registerDraftMode(false);
 
-    trackDashboardCreate({ dashboardUid: 'new-uid', labels: { [LabelKeyLifecycle]: LifecycleDraft } });
+    trackDashboardCreate({ dashboardUid: 'new-uid', storedLabels: draftLabels, requestedLabels: draftLabels });
 
     expect(reportInteraction).toHaveBeenCalledWith(
       'dashboards_draft_created',
@@ -53,10 +56,15 @@ describe('trackDashboardCreate', () => {
     );
   });
 
-  it('reports dashboards_created_without_draft_label when draft mode is on and the label is missing', () => {
-    registerDraftMode(true);
+  it('reports label_missing when the draft label was requested but not stored', () => {
+    registerDraftMode(false);
 
-    trackDashboardCreate({ dashboardUid: 'new-uid', labels: {}, createdFrom: 'new_dashboard' });
+    trackDashboardCreate({
+      dashboardUid: 'new-uid',
+      storedLabels: {},
+      requestedLabels: draftLabels,
+      createdFrom: 'new_dashboard',
+    });
 
     expect(reportInteraction).toHaveBeenCalledTimes(1);
     expect(reportInteraction).toHaveBeenCalledWith(
@@ -65,10 +73,24 @@ describe('trackDashboardCreate', () => {
     );
   });
 
-  it('reports the reason as published when the create was saved published', () => {
+  it('does not report label_missing when the cached setting is on but no label was requested', () => {
+    // getCreateLabels() read draft mode fresh and found it off
     registerDraftMode(true);
 
-    trackDashboardCreate({ dashboardUid: 'new-uid', labels: undefined, published: true });
+    trackDashboardCreate({ dashboardUid: 'new-uid', storedLabels: {}, requestedLabels: {} });
+
+    expect(reportInteraction).not.toHaveBeenCalled();
+  });
+
+  it('reports the reason as published when the create was saved published while draft mode is on', () => {
+    registerDraftMode(true);
+
+    trackDashboardCreate({
+      dashboardUid: 'new-uid',
+      storedLabels: undefined,
+      requestedLabels: undefined,
+      published: true,
+    });
 
     expect(reportInteraction).toHaveBeenCalledWith(
       'dashboards_created_without_draft_label',
@@ -79,11 +101,22 @@ describe('trackDashboardCreate', () => {
   it.each([
     ['draft mode is off', () => registerDraftMode(false)],
     ['no draft extension is registered', () => registerDraftDashboardExtension(null)],
-  ])('reports nothing for a create without the draft label when %s', (_name, register) => {
+  ])('reports nothing for a create saved published when %s', (_name, register) => {
     register();
 
-    trackDashboardCreate({ dashboardUid: 'new-uid', labels: {} });
+    trackDashboardCreate({ dashboardUid: 'new-uid', storedLabels: {}, requestedLabels: undefined, published: true });
 
     expect(reportInteraction).not.toHaveBeenCalled();
+  });
+
+  it('does not throw when reporting throws', () => {
+    registerDraftMode(true);
+    jest.mocked(reportInteraction).mockImplementation(() => {
+      throw new Error('tracking failed');
+    });
+
+    expect(() =>
+      trackDashboardCreate({ dashboardUid: 'new-uid', storedLabels: draftLabels, requestedLabels: draftLabels })
+    ).not.toThrow();
   });
 });

@@ -98,6 +98,8 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
 
     // for v1 in g12, we will ignore the schema version validation from all default clients,
     // as we implement the necessary backend conversions, we will drop this query param
+    // An update can also create the dashboard, for example an import that keeps the uid from its JSON. Such a create
+    // gets no draft labels and reports no create event: the update response does not say whether it was new.
     if (dashboard.uid) {
       obj.metadata.name = dashboard.uid;
       delete obj.metadata.labels?.[DeprecatedInternalId];
@@ -123,7 +125,8 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
     return this.client.create(obj, { fieldValidation: 'Ignore' }).then((v) => {
       trackDashboardCreate({
         dashboardUid: v.metadata.name,
-        labels: v.metadata.labels,
+        storedLabels: v.metadata.labels,
+        requestedLabels: createLabels,
         createdFrom: options.createdFrom,
         published: options.publish,
       });

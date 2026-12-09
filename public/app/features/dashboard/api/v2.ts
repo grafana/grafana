@@ -164,6 +164,8 @@ export class K8sDashboardV2API implements DashboardAPI<
 
     const requestOptions = getRequestOptions(options);
 
+    // An update can also create the dashboard, for example an import that keeps the uid from its JSON. Such a create
+    // gets no draft labels and reports no create event: the update response does not say whether it was new.
     if (obj.metadata.name && !options.create) {
       delete obj.metadata.labels?.[DeprecatedInternalId];
       if (options.publish) {
@@ -184,7 +186,8 @@ export class K8sDashboardV2API implements DashboardAPI<
     return await this.client.create(obj, undefined, requestOptions).then((v) => {
       trackDashboardCreate({
         dashboardUid: v.metadata.name,
-        labels: v.metadata.labels,
+        storedLabels: v.metadata.labels,
+        requestedLabels: createLabels,
         createdFrom: options.createdFrom,
         published: options.publish,
       });

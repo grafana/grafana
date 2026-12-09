@@ -618,7 +618,8 @@ export type DraftCreatedFrom = 'new_dashboard' | 'template' | 'save_as_copy' | '
 
 /**
  * Why a create while draft mode is on was saved without the draft label:
- * `published` when the user chose to save it published, `label_missing` when the draft extension returned no label.
+ * `published` when the user chose to save it published, `label_missing` when the draft label was requested but the
+ * created dashboard does not have it.
  */
 export type CreatedWithoutDraftLabelReason = 'published' | 'label_missing';
 
