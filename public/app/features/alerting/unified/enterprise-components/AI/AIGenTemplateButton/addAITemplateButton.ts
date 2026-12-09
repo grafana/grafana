@@ -11,6 +11,8 @@ export interface GenAITemplateButtonProps {
 
 const slot = createExtensionSlot<GenAITemplateButtonProps>({
   getTitle: () => t('alerting.ai.error-boundary.template-button', 'AI Template Button failed to load'),
+  // onTemplateGenerated is a callback, so it is deliberately not a reset dependency
+  getResetDeps: ({ disabled }) => [disabled],
 });
 
 // this is the component that is used by the consumer in the grafana repo
