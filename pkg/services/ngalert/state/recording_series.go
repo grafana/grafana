@@ -339,6 +339,8 @@ func (m *RecordingSeriesManager) warm(ctx context.Context, orgID int64, rules ma
 
 		for _, s := range series {
 			if !m.admit() {
+				// The next per-rule save must replace the stored set with what fits.
+				tr.dirty = true
 				dropped++
 				continue
 			}

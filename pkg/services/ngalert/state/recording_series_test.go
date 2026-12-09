@@ -943,6 +943,48 @@ func TestRecordingSeriesManager_Warm(t *testing.T) {
 		require.EqualValues(t, 1, testutil.ToFloat64(mt.RecordingRuleUntrackedSeries))
 	})
 
+	t.Run("write-through saves the warm set only when the budget drops series", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			limit   int64
+			prefill bool
+			want    int
+		}{
+			{name: "all fit", limit: 3, want: 3},
+			{name: "some dropped", limit: 2, want: 2},
+			{name: "all dropped", limit: 1, prefill: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				ctx := t.Context()
+				rec := seriesTestRule("rec")
+				series := []models.RecordingSeries{
+					storedSeries(1, seriesTarget1, seriesTick0),
+					storedSeries(2, seriesTarget1, seriesTick0),
+					storedSeries(3, seriesTarget1, seriesTick0),
+				}
+				store := &fakeSeriesStore{stored: map[int64]map[string][]models.RecordingSeries{rec.OrgID: {rec.UID: series}}}
+				m, _ := newSeriesTestManager(RecordingSeriesCfg{Budget: NewSeriesBudget(tc.limit), WriteThrough: true}, store)
+				if tc.prefill {
+					m.Track(seriesTestRule("other"), seriesTarget1, seriesTick0, seriesLabels(9))
+				}
+
+				loaded, ok := m.warm(ctx, rec.OrgID, map[string]*models.AlertRule{rec.UID: rec}, log.NewNopLogger())
+				require.True(t, ok)
+				require.Equal(t, tc.want, loaded)
+				require.Empty(t, store.saves, "warm does not write to the store")
+
+				require.NoError(t, m.Persist(ctx, rec.GetKeyWithGroup()))
+				if tc.want == len(series) {
+					require.Empty(t, store.saves, "an unchanged set does not need saving")
+					return
+				}
+				require.Len(t, store.saves, 1)
+				require.Equal(t, rec.GetKeyWithGroup(), store.saves[0].key)
+				require.ElementsMatch(t, series[:tc.want], store.saves[0].series)
+			})
+		}
+	})
+
 	t.Run("what a rule already tracks wins over the stored series", func(t *testing.T) {
 		rec := seriesTestRule("rec")
 		store := &fakeSeriesStore{stored: map[int64]map[string][]models.RecordingSeries{1: {
