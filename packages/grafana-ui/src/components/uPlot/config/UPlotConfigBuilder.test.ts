@@ -47,10 +47,10 @@ describe('UPlotConfigBuilder', () => {
           "mode": 1,
           "ms": 1,
           "padding": [
-            [Function],
-            [Function],
-            [Function],
-            [Function],
+            0,
+            0,
+            0,
+            0,
           ],
           "scales": {},
           "select": undefined,
@@ -110,10 +110,10 @@ describe('UPlotConfigBuilder', () => {
           "mode": 1,
           "ms": 1,
           "padding": [
-            [Function],
-            [Function],
-            [Function],
-            [Function],
+            0,
+            0,
+            0,
+            0,
           ],
           "scales": {
             "scale-x": {
@@ -203,10 +203,10 @@ describe('UPlotConfigBuilder', () => {
             "mode": 1,
             "ms": 1,
             "padding": [
-              [Function],
-              [Function],
-              [Function],
-              [Function],
+              0,
+              0,
+              0,
+              0,
             ],
             "scales": {
               "scale-y": {
@@ -269,10 +269,10 @@ describe('UPlotConfigBuilder', () => {
               "mode": 1,
               "ms": 1,
               "padding": [
-                [Function],
-                [Function],
-                [Function],
-                [Function],
+                0,
+                0,
+                0,
+                0,
               ],
               "scales": {
                 "scale-y": {
@@ -336,10 +336,10 @@ describe('UPlotConfigBuilder', () => {
               "mode": 1,
               "ms": 1,
               "padding": [
-                [Function],
-                [Function],
-                [Function],
-                [Function],
+                0,
+                0,
+                0,
+                0,
               ],
               "scales": {
                 "scale-y": {
@@ -468,10 +468,10 @@ describe('UPlotConfigBuilder', () => {
         "mode": 1,
         "ms": 1,
         "padding": [
-          [Function],
-          [Function],
-          [Function],
-          [Function],
+          0,
+          8,
+          0,
+          8,
         ],
         "scales": {},
         "select": undefined,
@@ -483,6 +483,36 @@ describe('UPlotConfigBuilder', () => {
         "tzDate": [Function],
       }
     `);
+  });
+
+  describe('padding', () => {
+    it('pads empty sides with a perpendicular axis after auto placement', () => {
+      const builder = new UPlotConfigBuilder();
+      builder.addAxis({ scaleKey: 'x', placement: AxisPlacement.Bottom, theme: darkTheme });
+      builder.addAxis({ scaleKey: 'y', placement: AxisPlacement.Auto, theme: darkTheme });
+      expect(builder.getConfig().padding).toEqual([8, 8, 0, 0]);
+    });
+
+    it('ignores hidden and zero-size axes when determining occupied sides', () => {
+      const builder = new UPlotConfigBuilder();
+      builder.addAxis({ scaleKey: 'x', placement: AxisPlacement.Bottom, theme: darkTheme });
+      builder.addAxis({ scaleKey: 'y1', placement: AxisPlacement.Right, theme: darkTheme });
+      builder.addAxis({ scaleKey: 'y2', placement: AxisPlacement.Hidden, theme: darkTheme });
+      builder.addAxis({ scaleKey: 'y3', placement: AxisPlacement.Top, show: false, theme: darkTheme });
+      expect(builder.getConfig().padding).toEqual([8, 0, 0, 8]);
+    });
+
+    it('counts an axis title even when its ticks take no space', () => {
+      const builder = new UPlotConfigBuilder();
+      builder.addAxis({ scaleKey: 'y', placement: AxisPlacement.Left, size: 0, label: 'Value', theme: darkTheme });
+      expect(builder.getConfig().padding).toEqual([8, 0, 8, 0]);
+    });
+
+    it('preserves explicit panel padding', () => {
+      const builder = new UPlotConfigBuilder();
+      builder.setPadding([1, 2, 3, 4]);
+      expect(builder.getConfig().padding).toEqual([1, 2, 3, 4]);
+    });
   });
 
   it('handles auto axis placement', () => {
@@ -599,10 +629,10 @@ describe('UPlotConfigBuilder', () => {
         "mode": 1,
         "ms": 1,
         "padding": [
-          [Function],
-          [Function],
-          [Function],
-          [Function],
+          0,
+          0,
+          0,
+          0,
         ],
         "scales": {},
         "select": undefined,
@@ -726,10 +756,10 @@ describe('UPlotConfigBuilder', () => {
           "mode": 1,
           "ms": 1,
           "padding": [
-            [Function],
-            [Function],
-            [Function],
-            [Function],
+            0,
+            0,
+            0,
+            0,
           ],
           "scales": {},
           "select": undefined,
