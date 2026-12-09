@@ -186,10 +186,8 @@ export type ListPlaylistApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreatePlaylistApiResponse = /** status 200 OK */
-  | Playlist
-  | /** status 201 Created */ Playlist
-  | /** status 202 Accepted */ Playlist;
+export type CreatePlaylistApiResponse =
+  /** status 200 OK */ Playlist | /** status 201 Created */ Playlist | /** status 202 Accepted */ Playlist;
 export type CreatePlaylistApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;

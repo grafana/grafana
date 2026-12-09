@@ -1,5 +1,5 @@
-import { t } from '@grafana/i18n';
-import { Badge, Box, Icon, IconButton, Stack, Text } from '@grafana/ui';
+import { Trans, t } from '@grafana/i18n';
+import { Badge, Box, Button, Icon, IconButton, Stack, Text } from '@grafana/ui';
 import { type GrafanaPromRuleGroupDTO, PromRuleType } from 'app/types/unified-alerting-dto';
 
 import { isProvisionedResource } from '../../utils/k8s/utils';
@@ -14,9 +14,10 @@ interface LegacyGroupRowProps {
   group: GrafanaPromRuleGroupDTO;
   showRules: boolean;
   onToggle: () => void;
+  onConvert: () => void;
 }
 
-export function LegacyGroupRow({ group, showRules, onToggle }: LegacyGroupRowProps) {
+export function LegacyGroupRow({ group, showRules, onToggle, onConvert }: LegacyGroupRowProps) {
   const recordingCount = group.rules.filter((rule) => rule.type === PromRuleType.Recording).length;
   const alertCount = group.rules.length - recordingCount;
   const allRules = group.rules.length;
@@ -25,6 +26,7 @@ export function LegacyGroupRow({ group, showRules, onToggle }: LegacyGroupRowPro
   const provisionedCount = group.rules.filter(
     (rule) => !getRulePluginOrigin({ labels: rule.labels }) && isProvisionedResource(rule.provenance)
   ).length;
+  const notConvertible = notConvertibleReason(allRules, pluginCount, provisionedCount);
   const interval = formatPrometheusDuration(group.interval * 1000);
 
   return (
@@ -109,6 +111,24 @@ export function LegacyGroupRow({ group, showRules, onToggle }: LegacyGroupRowPro
                 }
               />
             )}
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="folder-plus"
+              onClick={onConvert}
+              disabled={Boolean(notConvertible)}
+              tooltip={notConvertible}
+              aria-label={t(
+                'alerting.gma-rule-list.legacy-groups.convert-button-label',
+                'Convert {{group}} to subfolder',
+                {
+                  group: group.name,
+                  interpolation: { escapeValue: false },
+                }
+              )}
+            >
+              <Trans i18nKey="alerting.gma-rule-list.legacy-groups.convert-button">Convert to subfolder</Trans>
+            </Button>
           </>
         }
       />
@@ -130,4 +150,21 @@ export function LegacyGroupRow({ group, showRules, onToggle }: LegacyGroupRowPro
       )}
     </>
   );
+}
+
+/** Why the group can't be converted here: its provisioning setup or plugin owns the grouping. */
+function notConvertibleReason(allRules: number, pluginCount: number, provisionedCount: number): string | undefined {
+  if (pluginCount === allRules) {
+    return t(
+      'alerting.gma-rule-list.legacy-groups.plugin-tooltip',
+      'Converting groups managed by a plugin isn’t supported. The plugin manages their grouping.'
+    );
+  }
+  if (pluginCount + provisionedCount === allRules) {
+    return t(
+      'alerting.gma-rule-list.legacy-groups.provisioned-tooltip',
+      'Converting provisioned groups isn’t supported. Change the grouping in your provisioning setup.'
+    );
+  }
+  return undefined;
 }

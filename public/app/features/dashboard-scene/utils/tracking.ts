@@ -4,7 +4,7 @@ import { FieldConfigProperty, MappingType, store, type ThresholdsConfig, type Va
 import { hasVarMappingVariableReference, isVarMappingProp, unwrapVarMappingPropId } from '@grafana/data/internal';
 import { config, locationService } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
-import { type SceneGridItemLike, type VizPanel } from '@grafana/scenes';
+import { type SceneGridItemLike, sceneGraph, type SceneObject, type VizPanel } from '@grafana/scenes';
 import {
   isTemplateDashboardAssistantEnabled,
   isSuggestedDashboardAssistantEnabled,
@@ -15,10 +15,16 @@ import { getTextDataUsage } from 'app/plugins/panel/text/dataUsage';
 import { type Options, TextMode } from 'app/plugins/panel/text/panelcfg.gen';
 
 import { CustomDashboardTemplateInteractions } from '../analytics/dashboard-templates/main';
+import { PENDING_CHANGES_QUERY_PARAM } from '../lifecycle/pendingChangePreview';
+import { type SceneQuestion } from '../questions/types';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { AutoGridItem } from '../scene/layout-auto-grid/AutoGridItem';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
+import { type RowItem } from '../scene/layout-rows/RowItem';
+import { type TabItem } from '../scene/layout-tabs/TabItem';
+import { isRowItem, isTabItem } from '../scene/types/LayoutItemTypeGuards';
 
+import { isRepeatCloneOrChildOf } from './clone';
 import { type DashboardEditSessionTracking } from './dashboardModeTracking';
 import { DashboardInteractions } from './interactions';
 
@@ -48,6 +54,7 @@ export function trackDashboardSceneLoaded(dashboard: DashboardScene, duration?: 
   trackTextPanelUsage(dashboard);
   trackTablePanelUsage(dashboard);
   trackPanelOptionVariableUsage(dashboard, 'load');
+  trackQuestionsUsage(dashboard, 'load');
 }
 
 export const trackDashboardSceneEditButtonClicked = (dashboardUid?: string) => {
@@ -68,6 +75,8 @@ export async function trackDashboardSceneCreatedOrSaved(
     expression_counts?: Record<string, number>;
   } & Partial<DashboardEditSessionTracking>
 ) {
+  // Read before the first await: a save that moves the page queues its navigation right after calling this.
+  const { pathname, search } = locationService.getLocation();
   const sceneDashboardTrackingInfo = dashboard.getTrackingInformation();
   const dynamicDashboardsTrackingInformation = dashboard.getDynamicDashboardsTrackingInformation();
 
@@ -106,18 +115,31 @@ export async function trackDashboardSceneCreatedOrSaved(
   });
 
   trackPanelOptionVariableUsage(dashboard, 'save');
+  trackQuestionsUsage(dashboard, 'save');
 
   if (getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCustomDashboardTemplates, false) && isNew) {
-    const { pathname, search } = locationService.getLocation();
+    const params = new URLSearchParams(search);
     const isOnTemplateRoute = pathname === DASHBOARD_LIBRARY_ROUTES.Template;
-    const templateUid = new URLSearchParams(search).get('dashboardTemplateUid');
-    if (isOnTemplateRoute && templateUid) {
+    // A template the Assistant made a conversation's draft is saved from the draft's page, which keeps the
+    // template's params.
+    const isDraftOfTemplate = pathname.startsWith('/d/') && params.has(PENDING_CHANGES_QUERY_PARAM);
+    const templateUid = params.get('dashboardTemplateUid');
+    if ((isOnTemplateRoute || isDraftOfTemplate) && templateUid) {
       CustomDashboardTemplateInteractions.dashboardSavedFromTemplate({
         dashboardUid: dashboard.state.uid ?? '',
         templateUid,
       });
     }
   }
+}
+
+export function trackDashboardSceneCopied(
+  dashboard: DashboardScene,
+  properties: { name: string; url: string; diff_count: number } & Partial<DashboardEditSessionTracking>
+) {
+  DashboardInteractions.dashboardCopied(properties);
+  trackPanelOptionVariableUsage(dashboard, 'save');
+  trackQuestionsUsage(dashboard, 'save');
 }
 
 export function trackDropItemCrossLayout(gridItem: SceneGridItemLike) {
@@ -170,6 +192,44 @@ function trackTablePanelUsage(dashboard: DashboardScene) {
     dashboard_uid: dashboard.state.uid,
     table_panel_count: tablePanelCount,
   });
+}
+
+/** Reports the questions a dashboard holds, when it holds any, so adoption can be read from loads and saves. */
+function trackQuestionsUsage(dashboard: DashboardScene, trigger: 'load' | 'save') {
+  if (!dashboard.isV2() || !getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardQuestions, false)) {
+    return;
+  }
+
+  const dashboardQuestions = dashboard.state.questions ?? [];
+  // Repeated rows and tabs copy their source's questions, which viewers ask only on the first repeat.
+  const sections = sceneGraph
+    .findAllObjects(dashboard.state.body, (object) => isSection(object) && !isRepeatCloneOrChildOf(object))
+    .filter(isSection);
+  const rowQuestions = sections.flatMap((section) => (isRowItem(section) ? (section.state.questions ?? []) : []));
+  const tabQuestions = sections.flatMap((section) => (isTabItem(section) ? (section.state.questions ?? []) : []));
+  const questions = [...dashboardQuestions, ...rowQuestions, ...tabQuestions];
+
+  if (questions.length === 0) {
+    return;
+  }
+
+  DashboardInteractions.questionsUsage({
+    trigger,
+    dashboard_uid: dashboard.state.uid,
+    dashboard_question_count: dashboardQuestions.length,
+    row_question_count: rowQuestions.length,
+    tab_question_count: tabQuestions.length,
+    with_title_count: questions.filter(hasTitle).length,
+    with_sources_count: questions.filter((question) => Boolean(question.sources?.length)).length,
+  });
+}
+
+function isSection(object: SceneObject): object is RowItem | TabItem {
+  return isRowItem(object) || isTabItem(object);
+}
+
+function hasTitle(question: SceneQuestion): boolean {
+  return typeof question.title === 'string' && question.title.trim() !== '';
 }
 
 function getTextPanelUsage(panels: VizPanel[]) {

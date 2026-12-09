@@ -480,6 +480,18 @@ identity share a fallback quota. The quota uses `[database_vector]`
 `rate_limit_per_tenant` and `rate_limit_window`, which default to 60
 requests per minute.
 
+An authorized service listed in a cluster collection's
+`vector_allowed_read_services` can set `quota_tenant_namespace` from its
+authenticated caller. When rate limiting is enabled, each tenant gets one
+quarter of the service's quota (rounded down, with a minimum of one) across
+cluster kinds. With the default service limit of 60, each tenant gets 15
+requests per window. The service limit must be at least two when enforcing
+tenant quotas. Deploy server support before the proxy starts setting the field.
+
+A failed search may already have consumed quota. The GAP route disables
+automatic client retries. Direct RPC callers that set `quota_tenant_namespace`
+must disable automatic retries to avoid charging the tenant more than once.
+
 ### Publish and search a shared external collection
 
 In `custom.ini` on every serving storage and search server, map each shared `group/resource` collection to its allowed publisher service identities.
@@ -1527,6 +1539,12 @@ Key metrics for monitoring Unified Search:
 - `unified_search_shadow_requests_total`: Shadow traffic request counts
 - `unified_search_ring_members`: Number of active search server instances
 - `grafana_vector_storage_hybrid_search_phase_duration_seconds`: HybridSearch database, embedding, and reranking call latency by phase and status.
+
+`grafana_vector_storage_embeddings_stored` counts stored embeddings by `resource` and `model`.
+The `resource` label holds the physical partition key. The collection catalog supplies the logical names in `api_group` and `api_resource`.
+Both API labels are empty when a partition has no catalog mapping.
+Samples from before this change have no API labels, so use a time range after all samplers upgrade for logical breakdowns.
+Existing queries that take `max by (resource, model)` and then `sum by (resource)` keep their grouping and replica deduplication.
 
 The `grafana_vector_storage_hybrid_search_duration_seconds` histogram counts HybridSearch server invocations, including calls that fail inside the search server. Its `source` label is `assistant`, `gcx`, `cmdk`, or `unknown`; only an explicit `x-grafana-caller-id` marker selects the first three. The Assistant wire value `grafana-assistant-app` and legacy `assistant` both produce `source="assistant"`. Retries that reach the server each count once. Use the query matching the Prometheus scrape format:
 

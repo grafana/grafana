@@ -3,7 +3,7 @@ import { act, cleanup, getByLabelText, render, screen, userEvent, waitFor, withi
 
 import { selectors } from '@grafana/e2e-selectors';
 import { config, locationService, setBackendSrv } from '@grafana/runtime';
-import { PROVISIONING_API_BASE } from '@grafana/test-utils/handlers';
+import { getCustomSearchHandler, PROVISIONING_API_BASE } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
@@ -242,6 +242,34 @@ describe('browse-dashboards BrowseView', () => {
       const childRow = await screen.findByRole('row', { name: childFolder.title });
       await waitFor(() => expect(within(childRow).getByRole('checkbox')).toBeDisabled());
     });
+  });
+
+  it('locks a plugin-managed folder row, badge and checkbox, only when the plugin does not allow edits', async () => {
+    server.use(
+      getCustomSearchHandler([
+        {
+          resource: 'folders',
+          name: 'locked',
+          title: 'Locked',
+          managedBy: { kind: 'plugin', id: 'my-app', allowEdits: false },
+        },
+        {
+          resource: 'folders',
+          name: 'editable',
+          title: 'Editable',
+          managedBy: { kind: 'plugin', id: 'my-app', allowEdits: true },
+        },
+      ])
+    );
+    render(<BrowseView permissions={mockPermissions} folderUID={undefined} width={WIDTH} height={HEIGHT} />);
+
+    const lockedRow = await screen.findByRole('row', { name: 'Locked' });
+    const editableRow = screen.getByRole('row', { name: 'Editable' });
+    expect(within(lockedRow).getByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
+    expect(within(editableRow).getByTestId('icon-exchange-alt')).toBeInTheDocument();
+    expect(within(editableRow).queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
+    expect(within(lockedRow).getByRole('checkbox')).toBeDisabled();
+    expect(within(editableRow).getByRole('checkbox')).toBeEnabled();
   });
 
   describe('when there is no item in the folder', () => {

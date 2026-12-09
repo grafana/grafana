@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { useLayoutEffect, useRef, useReducer, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useReducer, useState, type CSSProperties } from 'react';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import type uPlot from 'uplot';
@@ -126,12 +126,9 @@ export const TooltipPlugin2 = ({
   getAdHocFilters = getAdHocFiltersFallback,
 }: TooltipPlugin2Props) => {
   const domRef = useRef<HTMLDivElement>(null);
-  const portalRoot = useRef<HTMLElement | null>(null);
+  const [portalRoot, setPortalRoot] = useState(() => getPortalContainer());
+  const [plotReady, setPlotReady] = useState(false);
   const plotRef = useRef<uPlot | null>(null);
-
-  if (portalRoot.current == null) {
-    portalRoot.current = getPortalContainer();
-  }
 
   const [{ isHovering, isPinned, contents, style, dismiss }, setState] = useReducer(mergeState, null, initState);
 
@@ -139,13 +136,19 @@ export const TooltipPlugin2 = ({
   const styles = useStyles2(getStyles);
 
   const renderRef = useRef(render);
-  renderRef.current = render;
+  useLayoutEffect(() => {
+    renderRef.current = render;
+  }, [render]);
 
   const getLinksRef = useRef(getDataLinks);
-  getLinksRef.current = getDataLinks;
+  useLayoutEffect(() => {
+    getLinksRef.current = getDataLinks;
+  }, [getDataLinks]);
 
   const getAdHocFiltersRef = useRef(getAdHocFilters);
-  getAdHocFiltersRef.current = getAdHocFilters;
+  useLayoutEffect(() => {
+    getAdHocFiltersRef.current = getAdHocFilters;
+  }, [getAdHocFilters]);
 
   useLayoutEffect(() => {
     sizeRef.current?.observer.disconnect();
@@ -178,6 +181,11 @@ export const TooltipPlugin2 = ({
     let _style = style;
 
     let plotVisible = false;
+
+    // The chart can render in another window than this one, such as a Document Picture-in-Picture window. Listen
+    // and measure there once the plot exists and says where it is.
+    let plotDocument = document;
+    let plotWindow = window;
 
     const syncTooltip = syncMode === DashboardCursorSync.Tooltip;
 
@@ -235,7 +243,7 @@ export const TooltipPlugin2 = ({
 
     // in some ways this is similar to ClickOutsideWrapper.tsx
     const downEventOutside = (e: Event) => {
-      if (e instanceof KeyboardEvent) {
+      if (e instanceof plotWindow.KeyboardEvent) {
         if (e.key === 'Escape') {
           e.preventDefault();
           e.stopPropagation();
@@ -248,7 +256,10 @@ export const TooltipPlugin2 = ({
       const isModalOrPortaled = '[role="dialog"], #grafana-portal-container';
 
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      if ((e.target as HTMLElement).closest(isModalOrPortaled) == null) {
+      const target = e.target as HTMLElement;
+
+      // in another window, the tooltip is not in the portal container
+      if (target.closest(isModalOrPortaled) == null && !domRef.current?.contains(target)) {
         dismiss();
       }
     };
@@ -263,11 +274,11 @@ export const TooltipPlugin2 = ({
         _plot!.cursor._lock = _isPinned;
 
         if (_isPinned) {
-          document.addEventListener('mousedown', downEventOutside, true);
-          document.addEventListener('keydown', downEventOutside, true);
+          plotDocument.addEventListener('mousedown', downEventOutside, true);
+          plotDocument.addEventListener('keydown', downEventOutside, true);
         } else {
-          document.removeEventListener('mousedown', downEventOutside, true);
-          document.removeEventListener('keydown', downEventOutside, true);
+          plotDocument.removeEventListener('mousedown', downEventOutside, true);
+          plotDocument.removeEventListener('keydown', downEventOutside, true);
         }
 
         pendingPinned = false;
@@ -315,6 +326,17 @@ export const TooltipPlugin2 = ({
 
     config.addHook('init', (u) => {
       plotRef.current = _plot = u;
+      setPlotReady(true);
+
+      if (u.root.ownerDocument !== plotDocument) {
+        removeWindowListeners();
+        plotDocument = u.root.ownerDocument;
+        plotWindow = plotDocument.defaultView ?? window;
+        addWindowListeners();
+        updateWinSize();
+        // this window's portal container is not visible from another window
+        setPortalRoot(plotDocument.body);
+      }
 
       // uPlot caches the plot's page position and only refreshes it on scroll, resize and mouseenter. A layout
       // shift without any of those (for example the filter bar growing a row after a click adds a filter) leaves
@@ -340,10 +362,10 @@ export const TooltipPlugin2 = ({
               let onUp = (e: MouseEvent) => {
                 u.cursor.drag!.x = true;
                 u.cursor.drag!.y = false;
-                document.removeEventListener('mouseup', onUp, true);
+                plotDocument.removeEventListener('mouseup', onUp, true);
               };
 
-              document.addEventListener('mouseup', onUp, true);
+              plotDocument.addEventListener('mouseup', onUp, true);
             }
           },
           true
@@ -364,10 +386,10 @@ export const TooltipPlugin2 = ({
 
               let onUp = () => {
                 u.over.classList.remove('zoom-drag');
-                document.removeEventListener('mouseup', onUp, true);
+                plotDocument.removeEventListener('mouseup', onUp, true);
               };
 
-              document.addEventListener('mouseup', onUp, true);
+              plotDocument.addEventListener('mouseup', onUp, true);
             }
           },
           true
@@ -608,9 +630,11 @@ export const TooltipPlugin2 = ({
 
     const updateWinSize = () => {
       _isHovering && !_isPinned && dismiss();
+      // uPlot refreshes its cached plot position on resizes of the window it was loaded in, not of this one
+      plotWindow !== window && _plot?.syncRect(true);
 
-      winWid = window.innerWidth - scrollbarWidth;
-      winHgt = window.innerHeight - scrollbarWidth;
+      winWid = plotWindow.innerWidth - scrollbarWidth;
+      winHgt = plotWindow.innerHeight - scrollbarWidth;
     };
 
     const updatePlotVisible = () => {
@@ -687,22 +711,32 @@ export const TooltipPlugin2 = ({
     });
 
     const onscroll = (e: Event) => {
+      // uPlot refreshes its cached plot position on scrolls in the window it was loaded in, not in this one
+      plotWindow !== window && _plot?.syncRect(true);
       updatePlotVisible();
-      _isHovering && e.target instanceof Node && e.target.contains(_plot!.root) && dismiss();
+      _isHovering && e.target instanceof plotWindow.Node && e.target.contains(_plot!.root) && dismiss();
     };
 
-    window.addEventListener('resize', updateWinSize);
-    window.addEventListener('scroll', onscroll, true);
+    const addWindowListeners = () => {
+      plotWindow.addEventListener('resize', updateWinSize);
+      plotWindow.addEventListener('scroll', onscroll, true);
+    };
+
+    const removeWindowListeners = () => {
+      plotWindow.removeEventListener('resize', updateWinSize);
+      plotWindow.removeEventListener('scroll', onscroll, true);
+    };
+
+    addWindowListeners();
 
     return () => {
       sizeRef.current?.observer.disconnect();
 
-      window.removeEventListener('resize', updateWinSize);
-      window.removeEventListener('scroll', onscroll, true);
+      removeWindowListeners();
 
       // in case this component unmounts while anchored (due to data auto-refresh + re-config)
-      document.removeEventListener('mousedown', downEventOutside, true);
-      document.removeEventListener('keydown', downEventOutside, true);
+      plotDocument.removeEventListener('mousedown', downEventOutside, true);
+      plotDocument.removeEventListener('keydown', downEventOutside, true);
     };
   }, [config]);
 
@@ -743,7 +777,9 @@ export const TooltipPlugin2 = ({
         // this works around the fact that uPlot does not unset cursor.event (for perf reasons)
         // so if the last real mouse event was mouseleave and you manually trigger u.setCursor()
         // it would end up re-dispatching mouseleave
-        const isStaleEvent = isMobile ? false : performance.now() - event.timeStamp > 16;
+        // its timeStamp counts from when its own window opened, which for a chart in another window is not this one
+        const eventClock = (_plot?.root.ownerDocument.defaultView ?? window).performance;
+        const isStaleEvent = isMobile ? false : eventClock.now() - event.timeStamp > 16;
 
         !isStaleEvent && _plot?.over.dispatchEvent(event);
       } else {
@@ -761,7 +797,7 @@ export const TooltipPlugin2 = ({
     }
   }, [isHovering]);
 
-  if (plotRef.current && isHovering) {
+  if (plotReady && isHovering) {
     return createPortal(
       <div className={styles.tooltipWrapper} style={style} aria-live="polite" aria-atomic="true" ref={domRef}>
         {isPinned && <CloseButton onClick={dismiss} />}
@@ -769,7 +805,7 @@ export const TooltipPlugin2 = ({
           {contents}
         </VizTooltipWrapper>
       </div>,
-      portalRoot.current
+      portalRoot
     );
   }
 

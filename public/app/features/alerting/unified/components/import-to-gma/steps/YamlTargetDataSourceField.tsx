@@ -4,7 +4,7 @@ import {
   type DataSourcesWithValidRecordingTargetByUidResult,
   isSupportedExternalPrometheusFlavoredRulesSourceType,
 } from '@grafana/alerting/internal';
-import { type DataSourceInstanceSettings } from '@grafana/data';
+import { type DataSourceInstanceListItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Field } from '@grafana/ui';
 import { DataSourcePicker } from 'app/features/datasources/components/picker/DataSourcePicker';
@@ -24,7 +24,7 @@ export function YamlTargetDataSourceField({ recordingTargets }: YamlTargetDataSo
     formState: { errors },
   } = useFormContext<ImportFormValues>();
 
-  const handleChange = (ds: DataSourceInstanceSettings, onChange: (uid: string) => void) => {
+  const handleChange = (ds: DataSourceInstanceListItem, onChange: (uid: string) => void) => {
     onChange(ds.uid);
     setValue('yamlImportTargetDatasourceName', ds.name);
     if (!getValues('targetDatasourceUID') && recordingTargets.byUid.has(ds.uid)) {

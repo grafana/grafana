@@ -63,6 +63,7 @@ import { buildGridItemForPanel, transformSaveModelToScene } from '../serializati
 import * as DashboardTemplateExtensionModule from '../settings/enterprise-components/DashboardTemplateExtension';
 import { openShareDrawer } from '../sharing/ShareDrawer/openShareDrawer';
 import { DashboardSidebar } from '../sidebar/DashboardSidebar';
+import { registerDashboardPageStateCaches } from '../utils/cache';
 import { getCloneKey } from '../utils/clone';
 import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { findVizPanelByKey } from '../utils/findVizPanel';
@@ -983,6 +984,26 @@ describe('DashboardScene', () => {
         scene.exitEditMode({ skipConfirm: true });
         expect(scene.state.title).toEqual('Updated title');
         expect(scene.state.meta.version).toEqual(2);
+      });
+
+      it('Drops the cached scene under the old uid when a save as copy gives the scene the copy uid', async () => {
+        const removeSceneCache = jest.fn();
+        registerDashboardPageStateCaches({
+          clearDashboardCache: jest.fn(),
+          clearSceneCache: jest.fn(),
+          removeSceneCache,
+        });
+        const copyModel = { ...(scene.getSaveModel() as Dashboard), title: 'Copy' };
+
+        await scene.saveCompleted(
+          copyModel,
+          { slug: 'copy', uid: 'copy-uid', url: 'sss', version: 1, status: 'aaa' },
+          undefined,
+          { title: scene.state.title, description: scene.state.description, tags: scene.state.tags }
+        );
+
+        expect(scene.state.uid).toBe('copy-uid');
+        expect(removeSceneCache).toHaveBeenCalledWith('dash-1');
       });
 
       it('Keeps "Allow" given before a new dashboard was first saved', async () => {
@@ -4165,6 +4186,58 @@ describe('DashboardScene', () => {
   });
 
   describe('setPredefinedVariables', () => {
+    it('loads options for replacements after the variable set has been active before', async () => {
+      const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
+      const variableSet = sceneGraph.getVariables(scene);
+      const globalVar = (query: string) =>
+        [
+          {
+            kind: 'CustomVariable' as const,
+            spec: {
+              name: 'globalVar',
+              current: { text: 'a', value: 'a' },
+              query,
+              origin: toControlSourceRef({ type: 'global' }),
+            },
+          },
+        ] as VariableKind[];
+
+      scene.setPredefinedVariables(globalVar('a,b'));
+      // Deactivating records the variable's value by name, as leaving and revisiting the dashboard does.
+      variableSet.activate()();
+
+      scene.setPredefinedVariables(globalVar('a,b,c'));
+      const deactivate = variableSet.activate();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const variable = variableSet.getByName('globalVar') as MultiValueVariable;
+      expect(variable.state.options.map((option) => option.value)).toEqual(['a', 'b', 'c']);
+      deactivate();
+    });
+
+    it('registers one activation handler for repeated calls while the variable set is inactive', () => {
+      const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
+      const variableSet = sceneGraph.getVariables(scene);
+      const globalVar = [
+        {
+          kind: 'CustomVariable' as const,
+          spec: {
+            name: 'globalVar',
+            current: { text: 'a', value: 'a' },
+            query: 'a,b',
+            origin: toControlSourceRef({ type: 'global' }),
+          },
+        },
+      ] as VariableKind[];
+      const addActivationHandler = jest.spyOn(variableSet, 'addActivationHandler');
+
+      scene.setPredefinedVariables(globalVar);
+      scene.setPredefinedVariables(globalVar);
+      scene.setPredefinedVariables(globalVar);
+
+      expect(addActivationHandler).toHaveBeenCalledTimes(1);
+    });
+
     it('should replace previous predefined variables on subsequent calls', () => {
       const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
       const existingVarCount = sceneGraph.getVariables(scene).state.variables.length;

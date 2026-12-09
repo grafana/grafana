@@ -25,6 +25,17 @@ function createField<T>(name: string, values?: T[], type?: FieldType): Field<T> 
 }
 
 describe('fieldReducer.ts', () => {
+  it.each([
+    [ReducerID.last, true],
+    ['avg', true],
+    ['p95', true],
+    [ReducerID.delta, false],
+    [ReducerID.allIsNull, false],
+    [ReducerID.allValues, false],
+  ])('reports whether %s preserves the input range', (id, preservesRange) => {
+    expect(fieldReducers.get(id).preservesRange ?? false).toBe(preservesRange);
+  });
+
   describe('Stats Calculators', () => {
     const basicTable = createDataFrame({
       fields: [

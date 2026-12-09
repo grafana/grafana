@@ -12,7 +12,6 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend/gtime"
 
 	"github.com/grafana/grafana/pkg/api/dtos"
-	"github.com/grafana/grafana/pkg/infra/fs"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/authn"
 	"github.com/grafana/grafana/pkg/services/authn/authntest"
@@ -243,9 +242,7 @@ func middlewareScenario(t *testing.T, desc string, fn scenarioFunc, cbs ...func(
 		sc := &scenarioContext{t: t, cfg: cfg}
 		viewsPath, err := filepath.Abs("../../public/views")
 		require.NoError(t, err)
-		exists, err := fs.Exists(viewsPath)
-		require.NoError(t, err)
-		require.Truef(t, exists, "Views directory should exist at %q", viewsPath)
+		require.DirExistsf(t, viewsPath, "Views directory should exist at %q", viewsPath)
 
 		sc.m = web.New()
 		sc.m.Use(AddCustomResponseHeaders(cfg))
