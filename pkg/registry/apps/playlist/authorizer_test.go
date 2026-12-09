@@ -198,12 +198,12 @@ func TestGetAuthorizer(t *testing.T) {
 				verb:              tt.verb,
 			}
 
-			ctx := context.Background()
+			ctx := t.Context()
 			if !tt.withoutUser {
 				ctx = identity.WithRequester(ctx, &identity.StaticRequester{
 					OrgID:   1,
 					UserID:  1,
-					OrgRole: identity.RoleViewer,
+					OrgRole: authlib.RoleViewer,
 				})
 			}
 
@@ -238,15 +238,15 @@ func TestGetAuthorizer(t *testing.T) {
 func TestGetAuthorizerToggleOff(t *testing.T) {
 	mockAC := &mockAccessClient{}
 
-	noneCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	noneCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		OrgID:   1,
 		UserID:  1,
-		OrgRole: identity.RoleNone,
+		OrgRole: authlib.RoleNone,
 	})
-	viewerCtx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	viewerCtx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		OrgID:   1,
 		UserID:  2,
-		OrgRole: identity.RoleViewer,
+		OrgRole: authlib.RoleViewer,
 	})
 
 	t.Run("non-resource request defers regardless of role", func(t *testing.T) {

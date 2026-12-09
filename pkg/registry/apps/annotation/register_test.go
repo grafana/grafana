@@ -13,7 +13,7 @@ import (
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
@@ -31,12 +31,12 @@ func TestK8sRESTAdapter_Create(t *testing.T) {
 	expectedCreatedBy := authtypes.NewTypeID(authtypes.TypeUser, userUID)
 
 	t.Run("should generate name from generateName", func(t *testing.T) {
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				GenerateName: "test-anno-",
 				Namespace:    "default",
 			},
-			Spec: annotationV0.AnnotationSpec{
+			Spec: annotationv1beta1.AnnotationSpec{
 				Text: "test annotation",
 				Time: 12345,
 			},
@@ -46,7 +46,7 @@ func TestK8sRESTAdapter_Create(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, created)
 
-		result := created.(*annotationV0.Annotation)
+		result := created.(*annotationv1beta1.Annotation)
 
 		// Name should start with the generateName prefix and have a random suffix appended
 		assert.True(t, strings.HasPrefix(result.Name, "test-anno-"),
@@ -57,12 +57,12 @@ func TestK8sRESTAdapter_Create(t *testing.T) {
 	})
 
 	t.Run("should accept explicit name", func(t *testing.T) {
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      "my-annotation-name",
 				Namespace: "default",
 			},
-			Spec: annotationV0.AnnotationSpec{
+			Spec: annotationv1beta1.AnnotationSpec{
 				Text: "test annotation with explicit name",
 				Time: 12345,
 			},
@@ -72,18 +72,18 @@ func TestK8sRESTAdapter_Create(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, created)
 
-		result := created.(*annotationV0.Annotation)
+		result := created.(*annotationv1beta1.Annotation)
 		assert.Equal(t, "my-annotation-name", result.Name,
 			"expected name to match the provided name")
 		assert.Equal(t, expectedCreatedBy, result.GetCreatedBy())
 	})
 
 	t.Run("should reject when both name and generateName are empty", func(t *testing.T) {
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Namespace: "default",
 			},
-			Spec: annotationV0.AnnotationSpec{
+			Spec: annotationv1beta1.AnnotationSpec{
 				Text: "test annotation",
 				Time: 12345,
 			},
@@ -96,12 +96,12 @@ func TestK8sRESTAdapter_Create(t *testing.T) {
 	})
 
 	t.Run("should return error when identity is not in context", func(t *testing.T) {
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      "anno-no-identity",
 				Namespace: "default",
 			},
-			Spec: annotationV0.AnnotationSpec{
+			Spec: annotationv1beta1.AnnotationSpec{
 				Text: "test annotation",
 				Time: 12345,
 			},
@@ -112,13 +112,13 @@ func TestK8sRESTAdapter_Create(t *testing.T) {
 	})
 
 	t.Run("name takes precedence over generateName", func(t *testing.T) {
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:         "my-special-name",
 				GenerateName: "generated-",
 				Namespace:    "default",
 			},
-			Spec: annotationV0.AnnotationSpec{
+			Spec: annotationv1beta1.AnnotationSpec{
 				Text: "test annotation",
 				Time: 12345,
 			},
@@ -128,7 +128,7 @@ func TestK8sRESTAdapter_Create(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, created)
 
-		result := created.(*annotationV0.Annotation)
+		result := created.(*annotationv1beta1.Annotation)
 
 		// When both are provided, name takes priority
 		assert.Equal(t, "my-special-name", result.Name,
@@ -150,12 +150,12 @@ func TestK8sRESTAdapter_TenantIsolation(t *testing.T) {
 
 	t.Run("annotations are isolated by namespace", func(t *testing.T) {
 		// Create annotation in namespace1
-		anno1 := &annotationV0.Annotation{
+		anno1 := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      "anno-1",
 				Namespace: namespace1,
 			},
-			Spec: annotationV0.AnnotationSpec{
+			Spec: annotationv1beta1.AnnotationSpec{
 				Text: "annotation in org 1",
 				Time: 12345,
 			},
@@ -164,12 +164,12 @@ func TestK8sRESTAdapter_TenantIsolation(t *testing.T) {
 		require.NoError(t, err)
 
 		// Create annotation in namespace2
-		anno2 := &annotationV0.Annotation{
+		anno2 := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      "anno-2",
 				Namespace: namespace2,
 			},
-			Spec: annotationV0.AnnotationSpec{
+			Spec: annotationv1beta1.AnnotationSpec{
 				Text: "annotation in org 2",
 				Time: 12346,
 			},
@@ -180,7 +180,7 @@ func TestK8sRESTAdapter_TenantIsolation(t *testing.T) {
 		// List from namespace1 should only see anno1
 		list1, err := adapter.List(ctx1, &metainternalversion.ListOptions{})
 		require.NoError(t, err)
-		annoList1 := list1.(*annotationV0.AnnotationList)
+		annoList1 := list1.(*annotationv1beta1.AnnotationList)
 		assert.Len(t, annoList1.Items, 1)
 		assert.Equal(t, "anno-1", annoList1.Items[0].Name)
 		assert.Equal(t, namespace1, annoList1.Items[0].Namespace)
@@ -188,7 +188,7 @@ func TestK8sRESTAdapter_TenantIsolation(t *testing.T) {
 		// List from namespace2 should only see anno2
 		list2, err := adapter.List(ctx2, &metainternalversion.ListOptions{})
 		require.NoError(t, err)
-		annoList2 := list2.(*annotationV0.AnnotationList)
+		annoList2 := list2.(*annotationv1beta1.AnnotationList)
 		assert.Len(t, annoList2.Items, 1)
 		assert.Equal(t, "anno-2", annoList2.Items[0].Name)
 		assert.Equal(t, namespace2, annoList2.Items[0].Namespace)
@@ -196,12 +196,12 @@ func TestK8sRESTAdapter_TenantIsolation(t *testing.T) {
 
 	t.Run("get fails when accessing annotation from different namespace", func(t *testing.T) {
 		// Create annotation in namespace1
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      "cross-ns-test",
 				Namespace: namespace1,
 			},
-			Spec: annotationV0.AnnotationSpec{
+			Spec: annotationv1beta1.AnnotationSpec{
 				Text: "test annotation",
 				Time: 12347,
 			},
@@ -212,7 +212,7 @@ func TestK8sRESTAdapter_TenantIsolation(t *testing.T) {
 		// Try to get from namespace1 (should succeed)
 		retrieved1, err := adapter.Get(ctx1, "cross-ns-test", nil)
 		require.NoError(t, err)
-		assert.Equal(t, "cross-ns-test", retrieved1.(*annotationV0.Annotation).Name)
+		assert.Equal(t, "cross-ns-test", retrieved1.(*annotationv1beta1.Annotation).Name)
 
 		// Try to get from namespace2 (should fail - not found)
 		_, err = adapter.Get(ctx2, "cross-ns-test", nil)
@@ -222,12 +222,12 @@ func TestK8sRESTAdapter_TenantIsolation(t *testing.T) {
 
 	t.Run("update enforces namespace consistency", func(t *testing.T) {
 		// Create annotation in namespace1
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      "update-test",
 				Namespace: namespace1,
 			},
-			Spec: annotationV0.AnnotationSpec{
+			Spec: annotationv1beta1.AnnotationSpec{
 				Text: "original text",
 				Time: 12348,
 			},
@@ -236,12 +236,12 @@ func TestK8sRESTAdapter_TenantIsolation(t *testing.T) {
 		require.NoError(t, err)
 
 		// Try to update with mismatched namespace in body
-		updatedAnno := &annotationV0.Annotation{
+		updatedAnno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      "update-test",
 				Namespace: namespace2, // Wrong namespace!
 			},
-			Spec: annotationV0.AnnotationSpec{
+			Spec: annotationv1beta1.AnnotationSpec{
 				Text: "updated text",
 				Time: 12348,
 			},
@@ -255,12 +255,12 @@ func TestK8sRESTAdapter_TenantIsolation(t *testing.T) {
 
 	t.Run("delete is isolated by namespace", func(t *testing.T) {
 		// Create annotation in namespace1
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      "delete-test",
 				Namespace: namespace1,
 			},
-			Spec: annotationV0.AnnotationSpec{
+			Spec: annotationv1beta1.AnnotationSpec{
 				Text: "to be deleted",
 				Time: 12349,
 			},
@@ -275,7 +275,7 @@ func TestK8sRESTAdapter_TenantIsolation(t *testing.T) {
 		// Verify annotation still exists in namespace1
 		retrieved, err := adapter.Get(ctx1, "delete-test", nil)
 		require.NoError(t, err)
-		assert.Equal(t, "delete-test", retrieved.(*annotationV0.Annotation).Name)
+		assert.Equal(t, "delete-test", retrieved.(*annotationv1beta1.Annotation).Name)
 
 		// Delete from namespace1 (should succeed)
 		_, _, err = adapter.Delete(ctx1, "delete-test", nil, nil)
@@ -298,12 +298,12 @@ func TestK8sRESTAdapter_UIDIsSet(t *testing.T) {
 	}), "default")
 
 	// Create an annotation
-	anno := &annotationV0.Annotation{
+	anno := &annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "uid-test",
 			Namespace: "default",
 		},
-		Spec: annotationV0.AnnotationSpec{
+		Spec: annotationv1beta1.AnnotationSpec{
 			Text: "test annotation",
 			Time: 12345,
 		},
@@ -314,14 +314,14 @@ func TestK8sRESTAdapter_UIDIsSet(t *testing.T) {
 	t.Run("get returns annotation with non-empty UID", func(t *testing.T) {
 		obj, err := adapter.Get(ctx, "uid-test", nil)
 		require.NoError(t, err)
-		result := obj.(*annotationV0.Annotation)
+		result := obj.(*annotationv1beta1.Annotation)
 		assert.NotEmpty(t, result.UID)
 	})
 
 	t.Run("list returns annotations with non-empty UID", func(t *testing.T) {
 		obj, err := adapter.List(ctx, &metainternalversion.ListOptions{})
 		require.NoError(t, err)
-		list := obj.(*annotationV0.AnnotationList)
+		list := obj.(*annotationv1beta1.AnnotationList)
 		require.NotEmpty(t, list.Items)
 		for _, item := range list.Items {
 			assert.NotEmpty(t, item.UID)
@@ -342,12 +342,12 @@ func TestK8sRESTAdapter_NotFound(t *testing.T) {
 	})
 
 	t.Run("update returns k8s NotFound for nonexistent annotation", func(t *testing.T) {
-		updated := &annotationV0.Annotation{
+		updated := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      "does-not-exist",
 				Namespace: "default",
 			},
-			Spec: annotationV0.AnnotationSpec{
+			Spec: annotationv1beta1.AnnotationSpec{
 				Text: "updated text",
 				Time: 12345,
 			},

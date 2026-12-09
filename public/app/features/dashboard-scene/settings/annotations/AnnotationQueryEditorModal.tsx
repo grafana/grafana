@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-import { type DataSourceInstanceSettings, getDataSourceRef } from '@grafana/data';
+import { type DataSourceInstanceListItem, getDataSourceRef } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 import { useDataSourceInstance, useDataSourceInstanceSettings } from '@grafana/runtime';
 import { Button, Field, Modal, Stack } from '@grafana/ui';
@@ -79,7 +79,7 @@ function AnnotationDataSourcePicker({ layer, onBeforeChange, onAfterChange }: An
   const { query } = layer.useState();
 
   const onDataSourceChange = useCallback(
-    (ds: DataSourceInstanceSettings) => {
+    (ds: DataSourceInstanceListItem) => {
       const dsRef = getDataSourceRef(ds);
       const oldQuery = query;
 
@@ -121,7 +121,13 @@ function AnnotationDataSourcePicker({ layer, onBeforeChange, onAfterChange }: An
 
   return (
     <Field label={t('dashboard.sidebar.annotation.data-source', 'Data source')} noMargin>
-      <DataSourcePicker annotations variables current={query?.datasource} onChange={onDataSourceChange} />
+      <DataSourcePicker
+        annotations
+        variables
+        journeySurface="annotation_editor"
+        current={query?.datasource}
+        onChange={onDataSourceChange}
+      />
     </Field>
   );
 }

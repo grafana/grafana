@@ -20,6 +20,7 @@ import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { edit } from '../../actions/utils/edit';
 import { ConditionalRenderingGroup } from '../../conditional-rendering/group/ConditionalRenderingGroup';
+import { type SceneQuestion } from '../../questions/types';
 import { serializeRow } from '../../serialization/layoutSerializers/RowsLayoutSerializer';
 import { getElements } from '../../serialization/layoutSerializers/utils';
 import { SectionFiltersSet } from '../../settings/variables/SectionFiltersSet';
@@ -34,6 +35,7 @@ import { AutoGridLayoutManager } from '../layout-auto-grid/AutoGridLayoutManager
 import { DashboardGridItem } from '../layout-default/DashboardGridItem';
 import { clearClipboard } from '../layouts-shared/paste';
 import { scrollCanvasElementIntoView } from '../layouts-shared/scrollCanvasElementIntoView';
+import { getLayoutSwitchCallbacks } from '../layouts-shared/utils';
 import { type BulkActionElement } from '../types/BulkActionElement';
 import { type DashboardDropTarget } from '../types/DashboardDropTarget';
 import { isDashboardLayoutGrid } from '../types/DashboardLayoutGrid';
@@ -56,6 +58,8 @@ export interface RowItemState extends SceneObjectState {
   isDropTarget?: boolean;
   conditionalRendering?: ConditionalRenderingGroup;
   repeatByVariable?: string;
+  /** Questions viewers can run on the panels in this row, offered by plugins in the row's controls */
+  questions?: SceneQuestion[];
   repeatedRows?: RowItem[];
   /** Marks object as a repeated object and a key pointer to source object */
   repeatSourceKey?: string;
@@ -158,15 +162,13 @@ export class RowItem
   }
 
   public switchLayout(layout: DashboardLayoutManager, skipUndo?: boolean) {
-    const currentLayout = this.state.layout;
-
-    const perform = () => {
+    const setLayout = (layout: DashboardLayoutManager) => {
       this.setState({ layout });
       this.publishEvent(new NewSceneObjectAddedEvent(this), true);
     };
 
     if (skipUndo) {
-      perform();
+      setLayout(layout);
       return;
     }
 
@@ -174,11 +176,7 @@ export class RowItem
       meta: { actionId: 'layout.switch', scope: 'row' },
       description: t('dashboard.edit-actions.switch-layout-row', 'Switch layout'),
       source: this,
-      perform,
-      undo: () => {
-        this.setState({ layout: currentLayout });
-        this.publishEvent(new NewSceneObjectAddedEvent(this), true);
-      },
+      ...getLayoutSwitchCallbacks(this.state.layout, layout, setLayout),
     });
   }
 

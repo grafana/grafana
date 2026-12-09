@@ -236,6 +236,21 @@ func ErrResp(status int, err error, msg string, args ...any) *response.NormalRes
 	return response.Error(status, err.Error(), err)
 }
 
+// validationErrResp creates a 400 response, with the structured body of a rule rejection when err is one.
+func validationErrResp(err error) *response.NormalResponse {
+	var rejection *ngmodels.RuleRejection
+	if errors.As(err, &rejection) {
+		return response.JSON(http.StatusBadRequest, ruleRejectionBody{Message: rejection.Error(), Details: rejection.Details})
+	}
+	return ErrResp(http.StatusBadRequest, err, "")
+}
+
+// ruleRejectionBody is the 400 body of a rule rejection. Message is the same text a plain validation error carries.
+type ruleRejectionBody struct {
+	Message string                         `json:"message"`
+	Details []ngmodels.RuleRejectionDetail `json:"details"`
+}
+
 // accessForbiddenResp creates a response of forbidden access.
 func accessForbiddenResp() response.Response {
 	//nolint:staticcheck // Grandfathered capitalization of error.

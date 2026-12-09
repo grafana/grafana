@@ -190,7 +190,7 @@ func TestMigrationStatusReader_GetStorageMode_ConfigResolution(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			reader := newTestStatusReader(t, tt.cfg, NewMigrationRegistry())
 
-			mode, err := reader.GetStorageMode(context.Background(), tt.gr)
+			mode, err := reader.GetStorageMode(t.Context(), tt.gr)
 			require.NoError(t, err)
 			require.Equal(t, tt.wantMode, mode)
 		})
@@ -202,7 +202,7 @@ func TestMigrationStatusReader_GetStorageMode_MigrationLogOverridesConfig(t *tes
 	playlistGR := schema.GroupResource{Resource: "playlists", Group: "playlist.grafana.app"}
 	registry := newPlaylistRegistry()
 
-	require.NoError(t, EnsureMigrationLogTable(context.Background(), sqlStore, cfg))
+	require.NoError(t, EnsureMigrationLogTable(t.Context(), sqlStore, cfg))
 
 	cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 		"playlists.playlist.grafana.app": {DualWriterMode: rest.Mode1},
@@ -213,7 +213,7 @@ func TestMigrationStatusReader_GetStorageMode_MigrationLogOverridesConfig(t *tes
 
 	require.NoError(t, insertMigrationLogRow(sqlStore, "playlists migration", true, ""))
 
-	mode, err := reader.GetStorageMode(context.Background(), playlistGR)
+	mode, err := reader.GetStorageMode(t.Context(), playlistGR)
 	require.NoError(t, err)
 	require.Equal(t, contract.StorageModeUnified, mode)
 }
@@ -223,7 +223,7 @@ func TestMigrationStatusReader_GetStorageMode_IgnoresFailedMigrationLogRows(t *t
 	playlistGR := schema.GroupResource{Resource: "playlists", Group: "playlist.grafana.app"}
 	registry := newPlaylistRegistry()
 
-	require.NoError(t, EnsureMigrationLogTable(context.Background(), sqlStore, cfg))
+	require.NoError(t, EnsureMigrationLogTable(t.Context(), sqlStore, cfg))
 
 	cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 		"playlists.playlist.grafana.app": {DualWriterMode: rest.Mode1},
@@ -234,7 +234,7 @@ func TestMigrationStatusReader_GetStorageMode_IgnoresFailedMigrationLogRows(t *t
 
 	require.NoError(t, insertMigrationLogRow(sqlStore, "playlists migration", false, "boom"))
 
-	mode, err := reader.GetStorageMode(context.Background(), playlistGR)
+	mode, err := reader.GetStorageMode(t.Context(), playlistGR)
 	require.NoError(t, err)
 	require.Equal(t, contract.StorageModeDualWrite, mode)
 }
@@ -250,7 +250,7 @@ func TestMigrationStatusReader_GetStorageMode_ConfigFallbackWhenLogMissing(t *te
 	reader, err := ProvideMigrationStatusReader(sqlStore, cfg, newPlaylistRegistry(), prometheus.NewRegistry())
 	require.NoError(t, err)
 
-	mode, err := reader.GetStorageMode(context.Background(), playlistGR)
+	mode, err := reader.GetStorageMode(t.Context(), playlistGR)
 	require.NoError(t, err)
 	require.Equal(t, contract.StorageModeUnified, mode)
 }
@@ -275,7 +275,7 @@ func TestMigrationStatusReader_OnlyCfgRecoveryWhenTableAppears(t *testing.T) {
 	// resolveStorageMode should detect it, clear onlyCfg, and read the log.
 	require.NoError(t, insertMigrationLogRow(sqlStore, "playlists migration", true, ""))
 
-	mode, err := reader.GetStorageMode(context.Background(), playlistGR)
+	mode, err := reader.GetStorageMode(t.Context(), playlistGR)
 	require.NoError(t, err)
 	require.Equal(t, contract.StorageModeUnified, mode, "should recover and use migration log")
 	require.False(t, typed.onlyCfg.Load(), "onlyCfg should be cleared after table is found")
@@ -295,13 +295,13 @@ func TestMigrationStatusReader_OnlyCfgPersistsWhenTableMissing(t *testing.T) {
 	typed := reader.(*migrationStatusReader)
 
 	// Drop the table and set onlyCfg to simulate a real bootstrap failure.
-	require.NoError(t, sqlStore.WithDbSession(context.Background(), func(sess *infraDB.Session) error {
+	require.NoError(t, sqlStore.WithDbSession(t.Context(), func(sess *infraDB.Session) error {
 		_, err := sess.Exec("DROP TABLE IF EXISTS " + migrationLogTableName)
 		return err
 	}))
 	typed.onlyCfg.Store(true)
 
-	mode, err := reader.GetStorageMode(context.Background(), playlistGR)
+	mode, err := reader.GetStorageMode(t.Context(), playlistGR)
 	require.NoError(t, err)
 	require.Equal(t, contract.StorageModeDualWrite, mode, "should use config when table is missing")
 	require.True(t, typed.onlyCfg.Load(), "onlyCfg should remain set when table is still missing")
@@ -312,7 +312,7 @@ func TestMigrationStatusReader_GetStorageMode_DBErrorFallsBackToConfig(t *testin
 	playlistGR := schema.GroupResource{Resource: "playlists", Group: "playlist.grafana.app"}
 	registry := newPlaylistRegistry()
 
-	require.NoError(t, EnsureMigrationLogTable(context.Background(), sqlStore, cfg))
+	require.NoError(t, EnsureMigrationLogTable(t.Context(), sqlStore, cfg))
 
 	cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 		"playlists.playlist.grafana.app": {DualWriterMode: rest.Mode1},
@@ -329,7 +329,7 @@ func TestMigrationStatusReader_GetStorageMode_DBErrorFallsBackToConfig(t *testin
 	typed.metrics = &statusReaderMetrics{bootstrapFailures: bootstrapCounter}
 
 	failingDB.fail = true
-	mode, err := reader.GetStorageMode(context.Background(), playlistGR)
+	mode, err := reader.GetStorageMode(t.Context(), playlistGR)
 	require.Error(t, err)
 	require.Equal(t, contract.StorageModeDualWrite, mode)
 
@@ -341,7 +341,7 @@ func TestMigrationStatusReader_GetStorageMode_NoErrorWhenBootstrapSucceeds(t *te
 	sqlStore, cfg := infraDB.InitTestDBWithCfg(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	playlistGR := schema.GroupResource{Resource: "playlists", Group: "playlist.grafana.app"}
 
-	require.NoError(t, EnsureMigrationLogTable(context.Background(), sqlStore, cfg))
+	require.NoError(t, EnsureMigrationLogTable(t.Context(), sqlStore, cfg))
 
 	cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 		"playlists.playlist.grafana.app": {DualWriterMode: rest.Mode1},
@@ -355,7 +355,7 @@ func TestMigrationStatusReader_GetStorageMode_NoErrorWhenBootstrapSucceeds(t *te
 	require.False(t, typed.onlyCfg.Load())
 	typed.metrics = &statusReaderMetrics{bootstrapFailures: bootstrapCounter}
 
-	mode, err := reader.GetStorageMode(context.Background(), playlistGR)
+	mode, err := reader.GetStorageMode(t.Context(), playlistGR)
 	require.NoError(t, err)
 	require.Equal(t, contract.StorageModeDualWrite, mode)
 	require.Equal(t, float64(0), testutil.ToFloat64(bootstrapCounter))

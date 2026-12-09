@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import memoize from 'micro-memoize';
+import { memoize } from 'micro-memoize';
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 
 import { type DataFrame, type Field, FieldType } from '@grafana/data';
@@ -31,6 +31,7 @@ import { COLUMN, NESTED_LAST_ROW_CLASS, TABLE } from './constants';
 import {
   useColumnResize,
   useColWidths,
+  useColumnWidthReset,
   useContentAwareWidths,
   useFilteredRows,
   useHeaderHeight,
@@ -86,7 +87,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     disableKeyboardEvents,
     hoverOverflow,
     disableSanitizeHtml,
-    jsonSyntaxHighlightingEnabled,
+    onTimeRangeSelected,
     enablePagination = false,
     enableSharedCrosshair = false,
     enableVirtualization,
@@ -113,8 +114,9 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     initialRowIndex,
     sortBy,
     sortByBehavior = 'initial',
-    contentAwareWidthsEnabled = false,
     tableRefreshEnabled = false,
+    contentAwareWidthsEnabled = tableRefreshEnabled,
+    jsonSyntaxHighlightingEnabled = tableRefreshEnabled,
     preventHorizontalOverflow = false,
     zebraStriping = false,
     showRowNumbers = false,
@@ -224,13 +226,13 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     [getCellActions]
   );
 
-  const [expandedRows, setExpandedRows] = useState<Set<string>>(() => {
-    if (data.meta?.custom?.expandAllRows) {
-      const nestedField = data.fields.find((f) => f.type === FieldType.nestedFrames);
-      return new Set(Array.from({ length: data.length }, (_, i) => getStableRowKey(i, nestedField?.values?.[i]?.[0])));
-    }
-    return new Set();
-  });
+  const expandAllRows = Boolean(data.meta?.custom?.expandAllRows);
+  // Holds only the rows the user toggled, so rows a later result adds follow the default.
+  const [expansionOverrides, setExpansionOverrides] = useState<Map<string, boolean>>(() => new Map());
+  const expandedRows = useMemo(() => {
+    const keys = nestedData.map((frame, i) => getStableRowKey(i, frame));
+    return new Set(keys.filter((key) => expansionOverrides.get(key) ?? expandAllRows));
+  }, [nestedData, expansionOverrides, expandAllRows]);
 
   const gridRef = useRef<DataGridHandle>(null);
   const scrollbarWidth = useScrollbarWidth(gridRef, height);
@@ -283,11 +285,11 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     (count, field) => count + (field.config.custom?.width != null ? 1 : 0),
     0
   );
-  const prevConfiguredWidthCount = useRef(configuredWidthCount);
-  const widthConfigResetKey = configuredWidthCount < prevConfiguredWidthCount.current ? Symbol() : undefined;
-  const resetColumnWidths = widthConfigResetKey != null ? new Map() : undefined;
-
-  prevConfiguredWidthCount.current = configuredWidthCount;
+  const {
+    resetKey: widthConfigResetKey,
+    columnWidths: resetColumnWidths,
+    setColumnWidths,
+  } = useColumnWidthReset(configuredWidthCount);
 
   const contentAwareWidths = useContentAwareWidths({
     hasAssistantAction: onFieldAddToAssistant != null,
@@ -413,20 +415,23 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     zebraStriping
   );
 
-  const rowHeightFn = useMemo((): ((row: TableRow) => number) => {
-    if (typeof defaultNestedRowHeight === 'string') {
-      return (row: TableRow) => (expandedRows.has(getRowStableKeyForRowIdx(row.__index)) ? TABLE.MAX_CELL_HEIGHT : 0);
-    }
-    if (typeof rowHeight === 'function') {
-      // safe: we only return a (row: TableRow) => string function when defaultNestedRowHeight is a string.
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      return rowHeight as unknown as (row: TableRow) => number;
-    }
-    if (typeof rowHeight === 'string') {
-      return () => TABLE.MAX_CELL_HEIGHT;
-    }
-    return () => rowHeight;
-  }, [rowHeight, defaultNestedRowHeight, expandedRows, getRowStableKeyForRowIdx]);
+  const rowHeightFn = useCallback(
+    (row: TableRow): number => {
+      if (typeof defaultNestedRowHeight === 'string') {
+        return expandedRows.has(getRowStableKeyForRowIdx(row.__index)) ? TABLE.MAX_CELL_HEIGHT : 0;
+      }
+      if (typeof rowHeight === 'function') {
+        // safe: we only return a (row: TableRow) => string function when defaultNestedRowHeight is a string.
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        return (rowHeight as unknown as (row: TableRow) => number)(row);
+      }
+      if (typeof rowHeight === 'string') {
+        return TABLE.MAX_CELL_HEIGHT;
+      }
+      return rowHeight;
+    },
+    [rowHeight, defaultNestedRowHeight, expandedRows, getRowStableKeyForRowIdx]
+  );
 
   const renderRow = useDataGridRows(
     data.fields,
@@ -502,6 +507,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       disableKeyboardEvents,
       hoverOverflow,
       disableSanitizeHtml,
+      onTimeRangeSelected,
       jsonSyntaxHighlightingEnabled,
       showTypeIcons,
       timeRange,
@@ -515,6 +521,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       disableKeyboardEvents,
       hoverOverflow,
       disableSanitizeHtml,
+      onTimeRangeSelected,
       jsonSyntaxHighlightingEnabled,
       getCellActions,
       getCellColorInlineStyles,
@@ -570,21 +577,13 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
         if (row.__depth === 0) {
           const rowIdx = row.__index;
           const stableKey = getRowStableKeyForRowIdx(rowIdx);
+          const isExpanded = expandedRows.has(stableKey);
 
           return (
             <RowExpander
               rowId={rowId}
-              isExpanded={expandedRows.has(stableKey)}
-              onCellExpand={() => {
-                setExpandedRows((er) => {
-                  if (er.has(stableKey)) {
-                    er.delete(stableKey);
-                  } else {
-                    er.add(stableKey);
-                  }
-                  return new Set(er);
-                });
-              }}
+              isExpanded={isExpanded}
+              onCellExpand={() => setExpansionOverrides((overrides) => new Map(overrides).set(stableKey, !isExpanded))}
             />
           );
         }
@@ -771,7 +770,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       noValue={noValue}
       renderers={{ renderRow, renderCell: renderCellRoot }}
       columnWidths={resetColumnWidths}
-      onColumnWidthsChange={resetColumnWidths != null ? () => {} : undefined}
+      onColumnWidthsChange={resetColumnWidths != null ? setColumnWidths : undefined}
       onColumnResize={resizeHandler}
       onCellClick={onCellClick}
       onCellKeyDown={({ column, row }, event) => {

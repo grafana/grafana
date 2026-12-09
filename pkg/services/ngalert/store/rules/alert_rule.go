@@ -179,16 +179,19 @@ func (st RuleStore) getLatestVersionOfRulesByUID(ctx context.Context, orgID int6
 // caller already in a transaction can reuse it instead of opening a second session.
 func latestVersionOfRulesByUID(sess *db.Session, logger log.Logger, orgID int64, ruleUIDs []string, alertRuleVersionTable string) ([]alertRuleVersion, error) {
 	args, in := getINSubQueryArgs(ruleUIDs)
-	// take only the latest versions of each rule by GUID
+	// take only the latest versions of each rule by GUID.
+	// MAX(version) is answered from the (rule_org_id, rule_uid, rule_guid, version) index alone, and the
+	// join uses the unique (rule_guid, version) index. MAX(id) needed a heap fetch for every stored version
+	// on PostgreSQL, which is slow for rules with a long version history.
 	rows, err := sess.SQL(fmt.Sprintf(`
 	SELECT v1.* FROM %[1]s AS v1
 		INNER JOIN (
-		    SELECT rule_guid, MAX(id) AS id
+		    SELECT rule_guid, MAX(version) AS version
 		    FROM %[1]s
 		    WHERE rule_org_id = ?
 		      AND rule_uid IN (%[2]s)
 		    GROUP BY rule_guid
-		) AS v2 ON v1.rule_guid = v2.rule_guid AND v1.id = v2.id
+		) AS v2 ON v1.rule_guid = v2.rule_guid AND v1.version = v2.version
 	`, alertRuleVersionTable, strings.Join(in, ",")), append([]any{orgID}, args...)...).Rows(new(alertRuleVersion))
 	if err != nil {
 		return nil, err
@@ -1743,6 +1746,26 @@ func (st RuleStore) Count(ctx context.Context, orgID int64) (int64, error) {
 	return r.Count, err
 }
 
+// CountByOrg returns the number of alert rules in each organization that has at least one rule.
+func (st RuleStore) CountByOrg(ctx context.Context) (map[int64]int64, error) {
+	var rows []struct {
+		OrgID int64 `xorm:"org_id"`
+		Count int64 `xorm:"count"`
+	}
+	err := st.SQLStore.WithDbSession(ctx, func(sess *sqlstore.DBSession) error {
+		return sess.SQL("SELECT org_id, COUNT(*) AS count FROM alert_rule GROUP BY org_id").Find(&rows)
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	counts := make(map[int64]int64, len(rows))
+	for _, r := range rows {
+		counts[r.OrgID] = r.Count
+	}
+	return counts, nil
+}
+
 // CountRuleGroups counts distinct rule group names, across all organizations when orgID is zero.
 // Groups with the same name in different folders or organizations count only once.
 func (st RuleStore) CountRuleGroups(ctx context.Context, orgID int64) (int64, error) {
@@ -1964,6 +1987,11 @@ func (st RuleStore) DeleteInFoldersUnchecked(ctx context.Context, orgID int64, f
 // LegacyDatabaseProvider, for callers that only need rule UIDs scoped to one folder (the delete
 // path here, and the folder reconciler) rather than ListAlertRules' many other callers.
 func (st RuleStore) ListAlertRuleUIDsInFolder(ctx context.Context, orgID int64, folderUID string) ([]string, error) {
+	if st.FolderRuleListTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, st.FolderRuleListTimeout)
+		defer cancel()
+	}
 	dbHelper, err := st.legacyDatabaseProvider(ctx)
 	if err != nil {
 		return nil, err
@@ -2005,6 +2033,16 @@ var GenerateNewAlertRuleUID = func(sess *db.Session, orgID int64, ruleTitle stri
 	}
 
 	return "", ngmodels.ErrAlertRuleFailedGenerateUniqueUID
+}
+
+// ValidateAlertRuleForWrite runs the checks that InsertAlertRules and UpdateAlertRules apply to a rule before
+// writing it, so a dry run rejects what the write would reject. It works on a copy and writes nothing.
+func (st RuleStore) ValidateAlertRuleForWrite(alertRule ngmodels.AlertRule) error {
+	rule := alertRule.Copy()
+	if err := st.validateAlertRule(*rule); err != nil {
+		return err
+	}
+	return rule.PreSave(timeNow, nil)
 }
 
 // validateAlertRule validates the alert rule including db-level restrictions on field lengths.

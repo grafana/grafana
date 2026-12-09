@@ -51,7 +51,7 @@ func indexDocumentsWithTitles(t *testing.T, index resource.ResourceIndex, key re
 }
 
 func checkSearchQuery(t *testing.T, index resource.ResourceIndex, query *resourcepb.ResourceSearchRequest, orderedExpectedNames []string) {
-	res, err := index.Search(context.Background(), nil, query, nil, nil)
+	res, err := index.Search(t.Context(), nil, query, nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(len(orderedExpectedNames)), res.TotalHits)
 	require.True(t, res.TotalHitsExact, "search reports an exact total")
@@ -336,7 +336,7 @@ func TestCanSearchByTitle(t *testing.T) {
 		})
 
 		q := newTestQuery("hello")
-		res, err := index.Search(context.Background(), nil, q, nil, nil)
+		res, err := index.Search(t.Context(), nil, q, nil, nil)
 		require.NoError(t, err)
 
 		cols := make([]string, 0, len(res.Fields))
@@ -452,7 +452,7 @@ func TestWildcardQuery(t *testing.T) {
 		req.QueryFields = []*resourcepb.ResourceSearchRequest_QueryField{
 			{Name: resource.SEARCH_FIELD_TITLE},
 		}
-		res, err := index.Search(context.Background(), nil, req, nil, nil)
+		res, err := index.Search(t.Context(), nil, req, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, int64(1), res.TotalHits)
 
@@ -461,7 +461,7 @@ func TestWildcardQuery(t *testing.T) {
 		req2.QueryFields = []*resourcepb.ResourceSearchRequest_QueryField{
 			{Name: resource.SEARCH_FIELD_FOLDER},
 		}
-		res2, err := index.Search(context.Background(), nil, req2, nil, nil)
+		res2, err := index.Search(t.Context(), nil, req2, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, int64(0), res2.TotalHits)
 	})
@@ -474,7 +474,7 @@ func TestWildcardQuery(t *testing.T) {
 			"name3": "Alert Rules",
 		})
 
-		res, err := index.Search(context.Background(), nil, newTestQuery("dashboard*"), nil, nil)
+		res, err := index.Search(t.Context(), nil, newTestQuery("dashboard*"), nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, int64(2), res.TotalHits)
 	})
@@ -537,7 +537,7 @@ func TestWildcardQuery(t *testing.T) {
 		// Wildcard on email matching domain across both users (order is non-deterministic).
 		reqDomain := newTestQuery("*grafana.com*")
 		reqDomain.QueryFields = []*resourcepb.ResourceSearchRequest_QueryField{{Name: emailField}}
-		res, err := index.Search(context.Background(), nil, reqDomain, nil, nil)
+		res, err := index.Search(t.Context(), nil, reqDomain, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, int64(2), res.TotalHits)
 	})
@@ -555,7 +555,7 @@ func TestWildcardQuery(t *testing.T) {
 		req.QueryFields = []*resourcepb.ResourceSearchRequest_QueryField{
 			{Name: resource.SEARCH_FIELD_TITLE},
 		}
-		res, err := index.Search(context.Background(), nil, req, nil, nil)
+		res, err := index.Search(t.Context(), nil, req, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, int64(1), res.TotalHits)
 	})
@@ -802,7 +802,7 @@ func TestDoubleEqualsExactMatch(t *testing.T) {
 			},
 			Limit: 100000,
 		}
-		_, err := index.Search(context.Background(), nil, req, nil, nil)
+		_, err := index.Search(t.Context(), nil, req, nil, nil)
 		resErr := resourceutil.ErrorResultFromGRPCDetails(err)
 		require.NotNil(t, resErr)
 		require.Equal(t, int32(400), resErr.Code)
@@ -826,7 +826,7 @@ func TestDoubleEqualsExactMatch(t *testing.T) {
 			},
 			Limit: 100000,
 		}
-		_, err := index.Search(context.Background(), nil, req, nil, nil)
+		_, err := index.Search(t.Context(), nil, req, nil, nil)
 		resErr := resourceutil.ErrorResultFromGRPCDetails(err)
 		require.NotNil(t, resErr)
 		require.Equal(t, int32(400), resErr.Code)
@@ -971,7 +971,7 @@ func TestLabelFilterExactMatch(t *testing.T) {
 		// Stored values are not analyzed, so retrieval is unaffected by the mapping.
 		q := labelFilterQuery("in", "team", "Team Alpha")
 		q.Fields = []string{"labels.team"}
-		res, err := seed(t).Search(context.Background(), nil, q, nil, nil)
+		res, err := seed(t).Search(t.Context(), nil, q, nil, nil)
 		require.NoError(t, err)
 		require.Len(t, res.Rows, 1)
 		values, err := resource.DecodeSearchValues(res.Fields, res.Rows[0])
@@ -1329,7 +1329,7 @@ func indexRegexKeywordValues(t testing.TB, index resource.ResourceIndex, key res
 
 func requireBadRequestSearch(t *testing.T, index resource.ResourceIndex, query *resourcepb.ResourceSearchRequest) *resourcepb.ErrorResult {
 	t.Helper()
-	res, err := index.Search(context.Background(), nil, query, nil, nil)
+	res, err := index.Search(t.Context(), nil, query, nil, nil)
 	require.Nil(t, res)
 	errRes := resourceutil.ErrorResultFromGRPCDetails(err)
 	require.NotNil(t, errRes, "expected an ErrorResult detail on %v", err)
@@ -1339,7 +1339,7 @@ func requireBadRequestSearch(t *testing.T, index resource.ResourceIndex, query *
 
 func requireBadRequestSearchError(t *testing.T, index resource.ResourceIndex, access authlib.AccessClient, query *resourcepb.ResourceSearchRequest) *resourcepb.ErrorResult {
 	t.Helper()
-	res, err := index.Search(context.Background(), access, query, nil, nil)
+	res, err := index.Search(t.Context(), access, query, nil, nil)
 	require.Error(t, err)
 	require.Nil(t, res)
 	errorResult := resource.AsErrorResult(err)
@@ -1426,7 +1426,7 @@ func newTestDashboardsIndex(t testing.TB, threshold int64, size int64, writer re
 
 	t.Cleanup(backend.Stop)
 
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "ns"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "ns"})
 
 	index, err := backend.BuildIndex(ctx, resource.NamespacedResource{
 		Namespace: key.Namespace,
@@ -1455,7 +1455,7 @@ func newTestIndexWithFields(t testing.TB, key resource.NamespacedResource, sfds 
 	require.NoError(t, err)
 	t.Cleanup(backend.Stop)
 
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "ns"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "ns"})
 
 	index, err := backend.BuildIndex(ctx, key, 2, "test", noop, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.NoError(t, err)
@@ -1521,7 +1521,7 @@ func TestIndexAndSearchSelectableFields(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(backend.Stop)
 
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "ns"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "ns"})
 
 	index, err := backend.BuildIndex(ctx, resource.NamespacedResource{
 		Namespace: key.Namespace,
@@ -1590,7 +1590,7 @@ func TestIndexAndSearchSelectableFields(t *testing.T) {
 
 	// A field the index was not built with is refused, rather than answered with an
 	// empty result that reads as "nothing matches".
-	_, err = index.Search(context.Background(), nil, selectableFieldQuery(key, resource.SEARCH_SELECTABLE_FIELDS_PREFIX+"unknown.field", "another_value"), nil, nil)
+	_, err = index.Search(t.Context(), nil, selectableFieldQuery(key, resource.SEARCH_SELECTABLE_FIELDS_PREFIX+"unknown.field", "another_value"), nil, nil)
 	resErr := resourceutil.ErrorResultFromGRPCDetails(err)
 	require.NotNil(t, resErr)
 	require.True(t, resource.IsSelectableFieldNotIndexed(resErr))
@@ -1637,7 +1637,7 @@ func checkSearchQueryWithAccess(t *testing.T, index resource.ResourceIndex, ac a
 		UserID:    1,
 		Namespace: query.Options.Key.Namespace,
 	}
-	ctx := authlib.WithAuthInfo(context.Background(), user)
+	ctx := authlib.WithAuthInfo(t.Context(), user)
 	res, err := index.Search(ctx, ac, query, nil, nil)
 	require.NoError(t, err)
 	names := make([]string, 0, len(res.Rows))
@@ -1744,13 +1744,20 @@ func newTestDashboardsIndexPostRankWithConfig(t testing.TB, size int64, cfg sear
 	return newTestDashboardsIndexAuthz(t, size, cfg)
 }
 
+func newTestGlobalIndexPostRankWithConfig(t testing.TB, size int64, cfg search.PostRankAuthzConfig) resource.ResourceIndex {
+	t.Helper()
+	return newTestIndexAuthz(t, size, cfg, resource.GlobalSearchKey("default"))
+}
+
 func newTestDashboardsIndexAuthz(t testing.TB, size int64, cfg search.PostRankAuthzConfig) resource.ResourceIndex {
 	t.Helper()
-	key := &resourcepb.ResourceKey{
-		Namespace: "default",
-		Group:     "dashboard.grafana.app",
-		Resource:  "dashboards",
-	}
+	return newTestIndexAuthz(t, size, cfg, resource.NamespacedResource{
+		Namespace: "default", Group: "dashboard.grafana.app", Resource: "dashboards",
+	})
+}
+
+func newTestIndexAuthz(t testing.TB, size int64, cfg search.PostRankAuthzConfig, key resource.NamespacedResource) resource.ResourceIndex {
+	t.Helper()
 	backend, err := search.NewBleveBackend(search.BleveOptions{
 		Root:          t.TempDir(),
 		FileThreshold: threshold, // use in-memory for tests
@@ -1762,7 +1769,7 @@ func newTestDashboardsIndexAuthz(t testing.TB, size int64, cfg search.PostRankAu
 	require.NoError(t, err)
 	t.Cleanup(backend.Stop)
 
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "ns"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "ns"})
 	index, err := backend.BuildIndex(ctx, resource.NamespacedResource{
 		Namespace: key.Namespace,
 		Group:     key.Group,
@@ -1881,7 +1888,7 @@ func listQuery(limit int64) *resourcepb.ResourceSearchRequest {
 func searchNames(t *testing.T, index resource.ResourceIndex, ac authlib.AccessClient, q *resourcepb.ResourceSearchRequest) ([]string, *resourcepb.ResourceSearchResponse) {
 	t.Helper()
 	requester := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: postRankKey.Namespace}
-	ctx := authlib.WithAuthInfo(context.Background(), requester)
+	ctx := authlib.WithAuthInfo(t.Context(), requester)
 	res, err := index.Search(ctx, ac, q, nil, nil)
 	require.NoError(t, err)
 	names := make([]string, 0, len(res.Rows))
@@ -1906,7 +1913,7 @@ func columnNames(res *resourcepb.ResourceSearchResponse) []string {
 func searchResponse(t *testing.T, index resource.ResourceIndex, ac authlib.AccessClient, q *resourcepb.ResourceSearchRequest) *resourcepb.ResourceSearchResponse {
 	t.Helper()
 	requester := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: postRankKey.Namespace}
-	ctx := authlib.WithAuthInfo(context.Background(), requester)
+	ctx := authlib.WithAuthInfo(t.Context(), requester)
 	res, err := index.Search(ctx, ac, q, nil, nil)
 	require.NoError(t, err)
 	return res
@@ -1940,6 +1947,72 @@ func pageAll(t *testing.T, index resource.ResourceIndex, ac authlib.AccessClient
 
 //nolint:gocyclo // The subtests share post-rank fixtures and helpers.
 func TestSearchPostRankAuthz(t *testing.T) {
+	t.Run("counts complete small result sets after filling the page", func(t *testing.T) {
+		for _, tc := range []struct {
+			name          string
+			total         int   // Matches before authorization; this fixture allows every other match.
+			offset        int64 // Authorized hits to skip before filling the page.
+			maxCandidates int   // Existing scan budget, independent of threshold; zero uses its default.
+			threshold     int   // Maximum pre-auth match count eligible for optional exact counting.
+			wantTotal     int64 // Expected authorized count if exact, otherwise the pre-auth upper bound.
+			wantExact     bool  // Whether every match was checked, making wantTotal exact.
+		}{
+			{name: "disabled", total: 80, wantTotal: 80},
+			{name: "negative disables", total: 80, threshold: -1, wantTotal: 80},
+			{name: "below threshold", total: 80, threshold: 100, wantTotal: 40, wantExact: true},
+			{name: "at threshold", total: 100, threshold: 100, maxCandidates: 25, wantTotal: 50, wantExact: true},
+			{name: "at threshold on a window boundary", total: 27, threshold: 27, wantTotal: 14, wantExact: true},
+			{name: "above threshold", total: 102, threshold: 100, wantTotal: 102},
+			{name: "offset includes skipped hits", total: 80, threshold: 100, offset: 5, wantTotal: 40, wantExact: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				index := newTestGlobalIndexPostRankWithConfig(t, 2, search.PostRankAuthzConfig{
+					ExactCountThreshold: tc.threshold, OverFetchFactor: 1, MaxWindow: 17, MaxCandidates: tc.maxCandidates,
+				})
+				docs := make([]*resource.BulkIndexItem, tc.total)
+				for i := range docs {
+					folder := "denied"
+					if i%2 == 0 {
+						folder = "allowed"
+					}
+					docs[i] = newDoc(fmt.Sprintf("doc-%03d", i), folder)
+				}
+				indexDocs(t, index, docs)
+				ac := &countingAccessClient{allowedFolders: map[string]bool{"allowed": true}}
+				q := listQuery(10)
+				q.Offset = tc.offset
+				names, res := searchNames(t, index, ac, q)
+				require.Len(t, names, 10)
+				for i, name := range names {
+					require.Equal(t, fmt.Sprintf("doc-%03d", 2*(int(tc.offset)+i)), name)
+				}
+				require.Equal(t, tc.wantTotal, res.TotalHits)
+				require.Equal(t, tc.wantExact, res.TotalHitsExact)
+				if tc.wantExact {
+					require.Equal(t, tc.total, ac.checked)
+				} else {
+					require.Less(t, ac.checked, tc.total)
+				}
+			})
+		}
+	})
+
+	t.Run("returns authorization errors after filling an eligible page", func(t *testing.T) {
+		index := newTestGlobalIndexPostRankWithConfig(t, 2, search.PostRankAuthzConfig{
+			ExactCountThreshold: 100, OverFetchFactor: 1, MaxWindow: 10,
+		})
+		docs := make([]*resource.BulkIndexItem, 30)
+		for i := range docs {
+			docs[i] = newDoc(fmt.Sprintf("doc-%03d", i), "allowed")
+		}
+		indexDocs(t, index, docs)
+		ac := &failingCountAccessClient{countingAccessClient: countingAccessClient{allowAll: true}}
+		requester := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: postRankKey.Namespace}
+		ctx := authlib.WithAuthInfo(t.Context(), requester)
+		_, err := index.Search(ctx, ac, listQuery(10), nil, nil)
+		require.ErrorContains(t, err, "count authorization failed")
+	})
+
 	t.Run("regex expansion errors are returned as bad requests", func(t *testing.T) {
 		index := newPostRankRegexExpansionIndex(t)
 
@@ -1948,7 +2021,7 @@ func TestSearchPostRankAuthz(t *testing.T) {
 	})
 
 	t.Run("stops checking once the page is full", func(t *testing.T) {
-		index := newTestDashboardsIndexPostRank(t, 2)
+		index := newTestDashboardsIndexPostRankWithConfig(t, 2, search.PostRankAuthzConfig{ExactCountThreshold: 1000})
 		// More than one BatchCheck batch (500) worth of docs, all authorized.
 		docs := make([]*resource.BulkIndexItem, 0, 700)
 		for i := range 700 {
@@ -2125,8 +2198,8 @@ func TestSearchPostRankAuthz(t *testing.T) {
 	})
 
 	t.Run("count-only request approximates once the budget is hit", func(t *testing.T) {
-		cfg := search.PostRankAuthzConfig{MaxWindow: 20, MaxCandidates: 40}
-		index := newTestDashboardsIndexPostRankWithConfig(t, 2, cfg)
+		cfg := search.PostRankAuthzConfig{MaxWindow: 20, MaxCandidates: 40, ExactCountThreshold: 300}
+		index := newTestGlobalIndexPostRankWithConfig(t, 2, cfg)
 		docs := make([]*resource.BulkIndexItem, 0, 200)
 		for i := range 200 {
 			folder := "denied"
@@ -2261,7 +2334,7 @@ func TestSearchPostRankAuthz(t *testing.T) {
 		// With req.SearchAfter set, the scan only authorizes the tail beyond the
 		// cursor; on exhaustion that's not the whole-query total, so the final
 		// short cursor page must fall back to firstRes.Total (unfiltered).
-		index := newTestDashboardsIndexPostRank(t, 2)
+		index := newTestGlobalIndexPostRankWithConfig(t, 2, search.PostRankAuthzConfig{MaxWindow: 10, ExactCountThreshold: 100})
 		const n = 25
 		docs := make([]*resource.BulkIndexItem, 0, n)
 		for i := range n {
@@ -2270,17 +2343,27 @@ func TestSearchPostRankAuthz(t *testing.T) {
 		indexDocs(t, index, docs)
 		ac := &countingAccessClient{allowAll: true}
 
-		// Page 1 (no cursor): fills early -> unfiltered total.
+		// Page 1 counts the whole set, but its cursor still follows the page.
 		p1, r1 := searchNames(t, index, ac, listQuery(10))
 		require.Len(t, p1, 10)
 		require.Equal(t, int64(n), r1.TotalHits)
+		require.True(t, r1.TotalHitsExact)
 
 		// Page 2: still fills early -> unfiltered total.
 		q2 := listQuery(10)
 		q2.SearchAfter = r1.Rows[9].SortFields
+		checksBefore := ac.checked
 		p2, r2 := searchNames(t, index, ac, q2)
+		require.Less(t, ac.checked-checksBefore, 15, "a full cursor page must not count the entire remaining tail")
 		require.Len(t, p2, 10)
 		require.Equal(t, int64(n), r2.TotalHits)
+		require.False(t, r2.TotalHitsExact)
+
+		before := listQuery(5)
+		before.SearchBefore = r2.Rows[0].SortFields
+		_, backwards := searchNames(t, index, ac, before)
+		require.False(t, backwards.TotalHitsExact)
+		require.Equal(t, int64(n), backwards.TotalHits)
 
 		// Page 3: the tail (5 docs) exhausts. Pre-fix this reported
 		// TotalHits=5 (the tail authorized count); it must stay n (25).
@@ -2294,8 +2377,8 @@ func TestSearchPostRankAuthz(t *testing.T) {
 
 	t.Run("sparse short pages exhaust all matches beyond MaxCandidates", func(t *testing.T) {
 		// A short page must prove exhaustion, even with only one authorized hit.
-		cfg := search.PostRankAuthzConfig{MaxWindow: 20, MaxCandidates: 50}
-		index := newTestDashboardsIndexPostRankWithConfig(t, 2, cfg)
+		cfg := search.PostRankAuthzConfig{MaxWindow: 20, MaxCandidates: 50, ExactCountThreshold: 100}
+		index := newTestGlobalIndexPostRankWithConfig(t, 2, cfg)
 		docs := make([]*resource.BulkIndexItem, 0, 2000)
 		for i := range 2000 {
 			folder := "denied"
@@ -2404,6 +2487,32 @@ func TestSearchPostRankAuthz(t *testing.T) {
 		require.Greater(t, len(colsAll), 1, "empty Fields returns the full column set, not just the folder authz field")
 	})
 
+	t.Run("explicit all-columns request returns stored values", func(t *testing.T) {
+		index := newTestDashboardsIndexPostRank(t, 2)
+		indexDocs(t, index, []*resource.BulkIndexItem{
+			newDocWithTags("doc-0", "allowed", []string{"tag-a"}),
+			newDocWithTags("doc-1", "denied", []string{"tag-b"}),
+		})
+		ac := &countingAccessClient{allowedFolders: map[string]bool{"allowed": true}}
+		q := listQuery(10)
+		q.Fields = []string{resource.SEARCH_FIELD_ALL_FIELDS}
+
+		res := searchResponse(t, index, ac, q)
+		require.Len(t, res.Rows, 1)
+		require.Equal(t, "doc-0", res.Rows[0].Key.Name)
+		cols := columnNames(res)
+		titleIdx := slices.Index(cols, resource.SEARCH_FIELD_TITLE)
+		tagsIdx := slices.Index(cols, resource.SEARCH_FIELD_TAGS)
+		require.GreaterOrEqual(t, titleIdx, 0)
+		require.GreaterOrEqual(t, tagsIdx, 0)
+		values := map[int][]string{}
+		for _, v := range res.Rows[0].Values {
+			values[int(v.FieldIndex)] = v.StringValues
+		}
+		require.Equal(t, []string{"doc-0"}, values[titleIdx])
+		require.Equal(t, []string{"tag-a"}, values[tagsIdx])
+	})
+
 	t.Run("field-value results", func(t *testing.T) {
 		index := newTestDashboardsIndexPostRank(t, 2)
 		indexDocs(t, index, []*resource.BulkIndexItem{
@@ -2465,7 +2574,7 @@ func TestSearchPostRankAuthz(t *testing.T) {
 		q := listQuery(10)
 		q.SearchAfter = []string{"a", "b", "c", "d"}
 		requester := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: postRankKey.Namespace}
-		res, err := index.Search(authlib.WithAuthInfo(context.Background(), requester), ac, q, nil, nil)
+		res, err := index.Search(authlib.WithAuthInfo(t.Context(), requester), ac, q, nil, nil)
 		require.Nil(t, res)
 		require.Equal(t, int32(http.StatusBadRequest), resourceutil.ErrorResultFromGRPCDetails(err).GetCode())
 	})
@@ -2475,7 +2584,7 @@ func TestSearchPostRankAuthz(t *testing.T) {
 		q := listQuery(10)
 		q.SearchAfter = []string{"doc-a", ""}
 		requester := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: postRankKey.Namespace}
-		res, err := index.Search(authlib.WithAuthInfo(context.Background(), requester), &countingAccessClient{allowAll: true}, q, nil, nil)
+		res, err := index.Search(authlib.WithAuthInfo(t.Context(), requester), &countingAccessClient{allowAll: true}, q, nil, nil)
 		require.Nil(t, res)
 		require.Equal(t, int32(http.StatusBadRequest), resourceutil.ErrorResultFromGRPCDetails(err).GetCode())
 	})
@@ -2806,8 +2915,8 @@ func TestSearchPostRankAuthz(t *testing.T) {
 	t.Run("facet sample stays exact when the budget covers every match", func(t *testing.T) {
 		// The sample consumes its whole budget, but that budget spans the entire
 		// match set, so no authorized document went uncounted.
-		cfg := search.PostRankAuthzConfig{MaxWindow: 10, FacetSampleSize: 20, MaxCandidates: 100}
-		index := newTestDashboardsIndexPostRankWithConfig(t, 2, cfg)
+		cfg := search.PostRankAuthzConfig{MaxWindow: 10, FacetSampleSize: 20, MaxCandidates: 100, ExactCountThreshold: 100}
+		index := newTestGlobalIndexPostRankWithConfig(t, 2, cfg)
 		docs := make([]*resource.BulkIndexItem, 0, 20)
 		for i := range 20 {
 			folder := "denied"
@@ -2822,10 +2931,10 @@ func TestSearchPostRankAuthz(t *testing.T) {
 		q.Facet = map[string]*resourcepb.ResourceSearchRequest_Facet{
 			"tags": {Field: "tags", Limit: 10},
 		}
-		_, res := searchNames(t, index, &countingAccessClient{
-			allowedFolders: map[string]bool{"allowed": true},
-		}, q)
+		ac := &countingAccessClient{allowedFolders: map[string]bool{"allowed": true}}
+		_, res := searchNames(t, index, ac, q)
 
+		require.Less(t, ac.checked, 40, "the page scan must not repeat the complete facet counting scan")
 		require.Equal(t, int64(10), res.TotalHits)
 		require.True(t, res.TotalHitsExact, "the sample budget covered every match")
 		require.Equal(t, map[string]int64{"shared": 10}, facetTermCounts(res.Facet["tags"]))
@@ -3043,7 +3152,7 @@ func newTestFoldersIndexPostRank(t testing.TB, size int64, cfg search.PostRankAu
 	require.NoError(t, err)
 	t.Cleanup(backend.Stop)
 
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "ns"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "ns"})
 	// Folders use the default (empty) searchable field set, matching bleve_test.go.
 	index, err := backend.BuildIndex(ctx, resource.NamespacedResource{
 		Namespace: key.Namespace,
@@ -3052,6 +3161,17 @@ func newTestFoldersIndexPostRank(t testing.TB, size int64, cfg search.PostRankAu
 	}, size, "test", noop, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.NoError(t, err)
 	return index
+}
+
+type failingCountAccessClient struct {
+	countingAccessClient
+}
+
+func (c *failingCountAccessClient) BatchCheck(ctx context.Context, user authlib.AuthInfo, req authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error) {
+	if c.batchChecks > 0 {
+		return authlib.BatchCheckResponse{}, fmt.Errorf("count authorization failed")
+	}
+	return c.countingAccessClient.BatchCheck(ctx, user, req)
 }
 
 // changingAccessClient runs change once, during the first authorization call,
@@ -3091,27 +3211,33 @@ func TestSearchAuthzDoesNotReturnAnObjectChangedDuringAuthorization(t *testing.T
 	}
 	byTitle := listQuery(1)
 	byTitle.SortBy = []*resourcepb.ResourceSearchRequest_Sort{{Field: resource.SEARCH_FIELD_TITLE}}
-	for change, apply := range changes {
-		t.Run(change, func(t *testing.T) {
-			index := newTestDashboardsIndexAuthz(t, 3, search.PostRankAuthzConfig{})
-			indexDocs(t, index, []*resource.BulkIndexItem{newDoc("doc", "allowed"), newDoc("next", "allowed")})
-			ac := &changingAccessClient{countingAccessClient: countingAccessClient{allowedFolders: map[string]bool{"allowed": true}}}
-			ac.change = func() {
-				changed := newDoc("doc", "allowed")
-				changed.Doc.RV = 2
-				apply(changed)
-				indexDocs(t, index, []*resource.BulkIndexItem{changed})
-			}
+	for _, global := range []bool{false, true} {
+		for change, apply := range changes {
+			t.Run(fmt.Sprintf("global=%t/%s", global, change), func(t *testing.T) {
+				newIndex := newTestDashboardsIndexPostRankWithConfig
+				if global {
+					newIndex = newTestGlobalIndexPostRankWithConfig
+				}
+				index := newIndex(t, 3, search.PostRankAuthzConfig{ExactCountThreshold: 100})
+				indexDocs(t, index, []*resource.BulkIndexItem{newDoc("doc", "allowed"), newDoc("next", "allowed")})
+				ac := &changingAccessClient{countingAccessClient: countingAccessClient{allowedFolders: map[string]bool{"allowed": true}}}
+				ac.change = func() {
+					changed := newDoc("doc", "allowed")
+					changed.Doc.RV = 2
+					apply(changed)
+					indexDocs(t, index, []*resource.BulkIndexItem{changed})
+				}
 
-			names, res := searchNames(t, index, ac, byTitle)
-			require.Equal(t, []string{"next"}, names, "the changed object is left out and the page refilled")
-			for _, row := range res.Rows {
-				values, err := resource.DecodeSearchValues(res.Fields, row)
-				require.NoError(t, err)
-				require.Equal(t, "allowed", values[resource.SEARCH_FIELD_FOLDER])
-				require.NotEqual(t, "private title", values[resource.SEARCH_FIELD_TITLE])
-			}
-		})
+				names, res := searchNames(t, index, ac, byTitle)
+				require.Equal(t, []string{"next"}, names, "the changed object is left out and the page refilled")
+				for _, row := range res.Rows {
+					values, err := resource.DecodeSearchValues(res.Fields, row)
+					require.NoError(t, err)
+					require.Equal(t, "allowed", values[resource.SEARCH_FIELD_FOLDER])
+					require.NotEqual(t, "private title", values[resource.SEARCH_FIELD_TITLE])
+				}
+			})
+		}
 	}
 }
 
@@ -3161,19 +3287,27 @@ func TestSearchPostRankAuthzPaginationDoesNotSkipResults(t *testing.T) {
 }
 
 func TestSearchPostRankAuthzRefillsPagesAfterValidationPastCandidateBudget(t *testing.T) {
-	index := newTestDashboardsIndexAuthz(t, 4, search.PostRankAuthzConfig{OverFetchFactor: 1, MaxWindow: 1, MaxCandidates: 1})
-	indexDocs(t, index, []*resource.BulkIndexItem{newDoc("doc", "allowed"), newDoc("e", "denied"), newDoc("next", "allowed"), newDoc("z-next", "allowed")})
-	ac := &changingAccessClient{countingAccessClient: countingAccessClient{allowedFolders: map[string]bool{"allowed": true}}}
-	ac.change = func() {
-		moved := newDoc("doc", "denied")
-		moved.Doc.RV = 2
-		indexDocs(t, index, []*resource.BulkIndexItem{moved})
-	}
-	q := listQuery(2)
-	q.SortBy = []*resourcepb.ResourceSearchRequest_Sort{{Field: resource.SEARCH_FIELD_TITLE}}
+	for _, threshold := range []int{0, 100} {
+		t.Run(fmt.Sprintf("threshold=%d", threshold), func(t *testing.T) {
+			index := newTestGlobalIndexPostRankWithConfig(t, 4, search.PostRankAuthzConfig{OverFetchFactor: 1, MaxWindow: 1, MaxCandidates: 1, ExactCountThreshold: threshold})
+			indexDocs(t, index, []*resource.BulkIndexItem{newDoc("doc", "allowed"), newDoc("e", "denied"), newDoc("next", "allowed"), newDoc("z-next", "allowed")})
+			ac := &changingAccessClient{countingAccessClient: countingAccessClient{allowedFolders: map[string]bool{"allowed": true}}}
+			ac.change = func() {
+				moved := newDoc("doc", "denied")
+				moved.Doc.RV = 2
+				indexDocs(t, index, []*resource.BulkIndexItem{moved})
+			}
+			q := listQuery(2)
+			q.SortBy = []*resourcepb.ResourceSearchRequest_Sort{{Field: resource.SEARCH_FIELD_TITLE}}
 
-	names, _ := searchNames(t, index, ac, q)
-	require.Equal(t, []string{"next", "z-next"}, names)
+			names, res := searchNames(t, index, ac, q)
+			require.Equal(t, []string{"next", "z-next"}, names)
+			if threshold > 0 {
+				require.Equal(t, int64(2), res.TotalHits)
+				require.True(t, res.TotalHitsExact)
+			}
+		})
+	}
 }
 
 func TestSearchPostRankAuthzReturnsExpectedRows(t *testing.T) {
@@ -3311,7 +3445,7 @@ func TestSearchPostRankAuthzFederated(t *testing.T) {
 	searchFederated := func(t *testing.T, dash, folderIdx resource.ResourceIndex, ac authlib.AccessClient, q *resourcepb.ResourceSearchRequest) ([][2]string, *resourcepb.ResourceSearchResponse) {
 		t.Helper()
 		requester := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: dashKey.Namespace}
-		ctx := authlib.WithAuthInfo(context.Background(), requester)
+		ctx := authlib.WithAuthInfo(t.Context(), requester)
 		res, err := dash.Search(ctx, ac, q, &resource.SearchIndexes{Federated: []resource.ResourceIndex{folderIdx}}, nil)
 		require.NoError(t, err)
 		out := make([][2]string, 0, len(res.Rows))
@@ -3698,7 +3832,7 @@ func TestSearchSeparatesDeletedFromLiveDocuments(t *testing.T) {
 			"tags": {Field: resource.SEARCH_FIELD_TAGS, Limit: 100},
 		}
 
-		res, err := index.Search(context.Background(), nil, q, nil, nil)
+		res, err := index.Search(t.Context(), nil, q, nil, nil)
 		require.NoError(t, err)
 		require.Equal(t, int64(len(liveNames)), res.TotalHits)
 
@@ -3711,11 +3845,11 @@ func TestSearchSeparatesDeletedFromLiveDocuments(t *testing.T) {
 	})
 
 	t.Run("doc counts ignore deleted documents", func(t *testing.T) {
-		all, err := index.DocCount(context.Background(), "", nil)
+		all, err := index.DocCount(t.Context(), "", nil)
 		require.NoError(t, err)
 		require.Equal(t, int64(len(liveNames)), all)
 
-		inFolder, err := index.DocCount(context.Background(), folder, nil)
+		inFolder, err := index.DocCount(t.Context(), folder, nil)
 		require.NoError(t, err)
 		require.Equal(t, int64(len(liveNames)), inFolder)
 	})
@@ -3770,7 +3904,7 @@ func TestSearchSeparatesDeletedFromLiveDocuments(t *testing.T) {
 
 	// A deleted object provisioning can still see looks like one to keep managing.
 	t.Run("managed object listing and counts ignore deleted documents", func(t *testing.T) {
-		listed, err := index.ListManagedObjects(context.Background(), &resourcepb.ListManagedObjectsRequest{
+		listed, err := index.ListManagedObjects(t.Context(), &resourcepb.ListManagedObjectsRequest{
 			Namespace: key.Namespace,
 			Kind:      string(manager.Kind),
 			Id:        manager.Identity,
@@ -3783,7 +3917,7 @@ func TestSearchSeparatesDeletedFromLiveDocuments(t *testing.T) {
 		}
 		require.ElementsMatch(t, liveNames, names)
 
-		counts, err := index.CountManagedObjects(context.Background(), &resource.SearchStats{})
+		counts, err := index.CountManagedObjects(t.Context(), &resource.SearchStats{})
 		require.NoError(t, err)
 		require.Len(t, counts, 1)
 		require.Equal(t, int64(len(liveNames)), counts[0].Count)
@@ -3885,7 +4019,7 @@ func facetTermCounts(f *resourcepb.ResourceSearchResponse_Facet) map[string]int6
 // test.
 func checkSearchQueryUnordered(t *testing.T, index resource.ResourceIndex, query *resourcepb.ResourceSearchRequest, expectedNames []string) {
 	t.Helper()
-	res, err := index.Search(context.Background(), nil, query, nil, nil)
+	res, err := index.Search(t.Context(), nil, query, nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(len(expectedNames)), res.TotalHits)
 
@@ -3994,7 +4128,7 @@ func TestTrashFieldsAreFilterableSortableAndReturned(t *testing.T) {
 		q.SearchAfter = []string{"0000000000000000003", ""}
 
 		for _, name := range []string{"oldest", "middle", "newest"} {
-			res, err := index.Search(context.Background(), nil, q, nil, nil)
+			res, err := index.Search(t.Context(), nil, q, nil, nil)
 			require.NoError(t, err)
 			require.Len(t, res.Rows, 1)
 			row := res.Rows[0]
@@ -4014,7 +4148,7 @@ func TestTrashFieldsAreFilterableSortableAndReturned(t *testing.T) {
 		}
 		q.SortBy = []*resourcepb.ResourceSearchRequest_Sort{{Field: resource.SEARCH_FIELD_DELETION_TIME}}
 
-		res, err := index.Search(context.Background(), nil, q, nil, nil)
+		res, err := index.Search(t.Context(), nil, q, nil, nil)
 		require.NoError(t, err)
 		require.Len(t, res.Fields, 3, "a field without a column definition is dropped silently")
 		require.Equal(t, resource.SEARCH_FIELD_DELETED_BY, res.Fields[0].Name)
@@ -4048,7 +4182,7 @@ func TestTrashFieldsAreFilterableSortableAndReturned(t *testing.T) {
 		q := newTestQuery("snowflake")
 		q.IsDeleted = true
 		q.Fields = []string{resource.SEARCH_FIELD_DELETED_RV}
-		res, err := index.Search(context.Background(), nil, q, nil, nil)
+		res, err := index.Search(t.Context(), nil, q, nil, nil)
 		require.NoError(t, err)
 		require.Len(t, res.Rows, 1)
 		values, err := resource.DecodeSearchValues(res.Fields, res.Rows[0])
@@ -4091,7 +4225,7 @@ func TestTrashFieldsAreFilterableSortableAndReturned(t *testing.T) {
 				q := newTestQuery("")
 				tc.mutate(q)
 
-				res, err := index.Search(context.Background(), nil, q, nil, nil)
+				res, err := index.Search(t.Context(), nil, q, nil, nil)
 				require.Nil(t, res)
 				resErr := resourceutil.ErrorResultFromGRPCDetails(err)
 				require.NotNil(t, resErr)
@@ -4099,7 +4233,7 @@ func TestTrashFieldsAreFilterableSortableAndReturned(t *testing.T) {
 
 				// The same request against trash is fine.
 				q.IsDeleted = true
-				res, err = index.Search(context.Background(), nil, q, nil, nil)
+				res, err = index.Search(t.Context(), nil, q, nil, nil)
 				require.NoError(t, err)
 				require.NotNil(t, res)
 			})
@@ -4175,7 +4309,7 @@ func TestTrashSearchFiltersAndReturnsTags(t *testing.T) {
 		q.Fields = []string{resource.SEARCH_FIELD_TAGS}
 		q.SortBy = []*resourcepb.ResourceSearchRequest_Sort{{Field: resource.SEARCH_FIELD_NAME}}
 
-		res, err := index.Search(context.Background(), nil, q, nil, nil)
+		res, err := index.Search(t.Context(), nil, q, nil, nil)
 		require.NoError(t, err)
 		require.Len(t, res.Fields, 1, "a field without a column definition is dropped silently")
 		require.Equal(t, resource.SEARCH_FIELD_TAGS, res.Fields[0].Name)
@@ -4271,7 +4405,7 @@ func TestFilteringOnBooleanAndNumericFields(t *testing.T) {
 		{"filter on a field that only declares retrieve", filter(resource.SEARCH_FIELD_MANAGER_ALLOW_EDITS, "=", "true")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := index.Search(context.Background(), nil, tc.query, nil, nil)
+			_, err := index.Search(t.Context(), nil, tc.query, nil, nil)
 			resErr := resourceutil.ErrorResultFromGRPCDetails(err)
 			require.NotNil(t, resErr)
 			require.Equal(t, int32(400), resErr.Code)
@@ -4297,7 +4431,7 @@ func newTestIndexWithTypedFields(t testing.TB, key resource.NamespacedResource, 
 	require.NoError(t, err)
 	t.Cleanup(backend.Stop)
 
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "ns"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "ns"})
 	index, err := backend.BuildIndex(ctx, key, 2, "test", noop, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.NoError(t, err)
 	return index
@@ -4325,7 +4459,7 @@ func TestSearchReturnsExactResourceVersion(t *testing.T) {
 	want := map[string]int64{"lower": rvLower, "upper": rvUpper, "no-rv": 0}
 
 	t.Run("serves the row resource version", func(t *testing.T) {
-		res, err := index.Search(context.Background(), nil, &resourcepb.ResourceSearchRequest{
+		res, err := index.Search(t.Context(), nil, &resourcepb.ResourceSearchRequest{
 			Options:      opts,
 			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 			Fields:       []string{resource.SEARCH_FIELD_RV, resource.SEARCH_FIELD_TITLE},
@@ -4357,7 +4491,7 @@ func TestSearchReturnsExactResourceVersion(t *testing.T) {
 	// A caller naming no fields gets the curated column set, which takes a
 	// different path through the Bleve load list.
 	t.Run("a request naming no fields still carries the resource version", func(t *testing.T) {
-		res, err := index.Search(context.Background(), nil, &resourcepb.ResourceSearchRequest{
+		res, err := index.Search(t.Context(), nil, &resourcepb.ResourceSearchRequest{
 			Options:      opts,
 			Limit:        10,
 			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
@@ -4373,7 +4507,7 @@ func TestSearchReturnsExactResourceVersion(t *testing.T) {
 	// The resource version is not a field a caller can name, so asking for it is a
 	// bad request rather than a way to read the stored string.
 	t.Run("the stored field is not requestable", func(t *testing.T) {
-		_, err := index.Search(context.Background(), nil, &resourcepb.ResourceSearchRequest{
+		_, err := index.Search(t.Context(), nil, &resourcepb.ResourceSearchRequest{
 			Options:      opts,
 			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 			Fields:       []string{resource.SEARCH_FIELD_RV_STRING},
@@ -4390,7 +4524,7 @@ func TestPostRankAuthzSearchReturnsExactResourceVersion(t *testing.T) {
 	key := resource.NamespacedResource{Namespace: "default", Group: "dashboard.grafana.app", Resource: "dashboards"}
 	index := newResourceVersionIndex(t, key)
 
-	ctx := authlib.WithAuthInfo(context.Background(),
+	ctx := authlib.WithAuthInfo(t.Context(),
 		&identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: key.Namespace})
 	res, err := index.Search(ctx, &countingAccessClient{allowAll: true}, &resourcepb.ResourceSearchRequest{
 		Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
@@ -4415,7 +4549,7 @@ func TestTrashSearchReturnsExactResourceVersion(t *testing.T) {
 	key := resource.NamespacedResource{Namespace: "default", Group: "dashboard.grafana.app", Resource: "dashboards"}
 	index := newResourceVersionIndex(t, key)
 
-	res, err := index.Search(context.Background(), nil, &resourcepb.ResourceSearchRequest{
+	res, err := index.Search(t.Context(), nil, &resourcepb.ResourceSearchRequest{
 		Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
 			Namespace: key.Namespace, Group: key.Group, Resource: key.Resource,
 		}},
@@ -4458,7 +4592,7 @@ func newResourceVersionIndex(t testing.TB, key resource.NamespacedResource) reso
 	deleted.IsDeleted = new(true)
 	deleted.DeletedRV = &deletedRV
 
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "ns"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "ns"})
 	index, err := backend.BuildIndex(ctx, key, 4, "test", func(i resource.ResourceIndex) (int64, error) {
 		return 1, i.BulkIndex(&resource.BulkIndexRequest{Items: []*resource.BulkIndexItem{
 			{Action: resource.ActionIndex, Doc: doc("lower", rvLower)},
@@ -4487,7 +4621,7 @@ func TestSearchRejectsInternalFields(t *testing.T) {
 	}
 	search := func(t *testing.T, req *resourcepb.ResourceSearchRequest) *resourcepb.ResourceSearchResponse {
 		t.Helper()
-		res, err := index.Search(context.Background(), nil, req, nil, nil)
+		res, err := index.Search(t.Context(), nil, req, nil, nil)
 		require.NoError(t, err)
 		return res
 	}
@@ -4523,7 +4657,7 @@ func TestSearchRejectsInternalFields(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					req := newRequest()
 					mutate(req)
-					res, err := index.Search(context.Background(), nil, req, nil, nil)
+					res, err := index.Search(t.Context(), nil, req, nil, nil)
 					require.Nil(t, res, "request naming %q must be refused", field)
 					require.Equal(t, int32(http.StatusBadRequest), resourceutil.ErrorResultFromGRPCDetails(err).GetCode())
 				})
