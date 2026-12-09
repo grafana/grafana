@@ -1,5 +1,5 @@
 import { cx } from '@emotion/css';
-import { useId, useMemo } from 'react';
+import { type MouseEvent, useId, useMemo } from 'react';
 
 import { t } from '@grafana/i18n';
 import { type DocsTreeNode, toDocsTree, type Page } from '@grafana/plugin-docs-parser';
@@ -7,7 +7,14 @@ import { Box, Link, Text, useStyles2 } from '@grafana/ui';
 
 import { usePluginDocs } from './PluginDocsContext';
 import { getDocsStyles } from './styles';
+import { isPlainLeftClick, setPendingDocsSource } from './tracking';
 import { buildDocsUrl } from './utils';
+
+function markNavClick(event: MouseEvent) {
+  if (isPlainLeftClick(event)) {
+    setPendingDocsSource('nav');
+  }
+}
 
 interface Props {
   pages: Page[];
@@ -29,6 +36,7 @@ function PluginDocsNav({ pages, currentSlug, pathname }: Props) {
             <Link
               href={buildDocsUrl(pathname, node.page.slug)}
               aria-current={active ? 'page' : undefined}
+              onClick={active ? undefined : markNavClick}
               className={cx(styles.navLink, active && styles.navLinkActive)}
             >
               {node.title}

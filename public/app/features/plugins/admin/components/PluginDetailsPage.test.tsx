@@ -5,10 +5,13 @@ import { PluginSignatureStatus, PluginSignatureType, PluginType } from '@grafana
 import { type BackendSrv, getBackendSrv, setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
+import { interceptLinkClicks } from 'app/core/navigation/patch/interceptLinkClicks';
 
+import { captureReportedEvents } from '../mocks/reportedEvents';
 import { type CatalogPlugin } from '../types';
 
 import { PluginDetailsPage } from './PluginDetailsPage';
+import { takePendingDocsSource } from './PluginDocs/tracking';
 
 const plugin: CatalogPlugin = {
   description: 'Test plugin description',
@@ -269,6 +272,145 @@ describe('PluginDetailsPage', () => {
       render(<PluginDetailsPage pluginId="test-plugin" />);
 
       expect(screen.getByTestId('plugin-details-panel')).toBeInTheDocument();
+    });
+
+    describe('tracking', () => {
+      const originalBackendSrv = getBackendSrv();
+      const docsPlugin: CatalogPlugin = {
+        ...plugin,
+        details: { ...plugin.details!, versions: [{ ...plugin.details!.versions![0], hasDocumentation: true }] },
+      };
+      const manifest = {
+        version: '1',
+        pages: [{ title: 'Overview', slug: 'index', file: 'index.md', content: 'Hello docs' }],
+      };
+      const TAB_AVAILABLE = 'grafana_plugins_catalog_docs_tab_available';
+      const PAGE_VIEWED = 'grafana_plugins_catalog_docs_page_viewed';
+      const baseProperties = {
+        schema_version: 1,
+        plugin_id: 'test-plugin',
+        plugin_type: 'app',
+        version: '1.0.0',
+        installed: true,
+      };
+      let reported: ReturnType<typeof captureReportedEvents>;
+
+      beforeEach(() => {
+        reported = captureReportedEvents();
+        setBackendSrv({ get: jest.fn().mockResolvedValue({ cdnDocsBaseUrl: '', manifest }) } as unknown as BackendSrv);
+        setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+        mockUseGetSingle.mockReturnValue(docsPlugin);
+        takePendingDocsSource();
+        // the tabs are plain anchors that the app routes through this global listener
+        document.addEventListener('click', interceptLinkClicks);
+      });
+
+      afterEach(() => {
+        document.removeEventListener('click', interceptLinkClicks);
+      });
+
+      afterAll(() => {
+        setBackendSrv(originalBackendSrv);
+      });
+
+      it('reports docs_tab_available once per visit and not again when switching tabs', async () => {
+        const { user } = render(<PluginDetailsPage pluginId="test-plugin" />);
+
+        await screen.findByRole('tab', { name: 'Documentation' });
+        await user.click(screen.getByRole('tab', { name: 'Documentation' }));
+        await screen.findByText('Hello docs');
+        await user.click(screen.getByRole('tab', { name: 'Overview' }));
+        await user.click(screen.getByRole('tab', { name: 'Documentation' }));
+
+        expect(reported(TAB_AVAILABLE)).toEqual([
+          { name: TAB_AVAILABLE, properties: { ...baseProperties, active_tab: 'overview', kind: 'docs' } },
+        ]);
+      });
+
+      it('reports docs_tab_available with the active tab when the visit starts on another tab', async () => {
+        render(<PluginDetailsPage pluginId="test-plugin" />, {
+          historyOptions: { initialEntries: ['/?page=changelog'] },
+        });
+
+        await screen.findByRole('tab', { name: 'Documentation' });
+
+        expect(reported(TAB_AVAILABLE)).toEqual([
+          { name: TAB_AVAILABLE, properties: { ...baseProperties, active_tab: 'changelog', kind: 'docs' } },
+        ]);
+      });
+
+      it('reports docs_tab_available on the documentation tab', async () => {
+        render(<PluginDetailsPage pluginId="test-plugin" />, {
+          historyOptions: { initialEntries: ['/?page=documentation'] },
+        });
+
+        await screen.findByText('Hello docs');
+
+        expect(reported(TAB_AVAILABLE)).toEqual([
+          { name: TAB_AVAILABLE, properties: { ...baseProperties, active_tab: 'documentation', kind: 'docs' } },
+        ]);
+      });
+
+      it('reports docs_tab_available with the newer version and kind newer_only', async () => {
+        mockUseGetSingle.mockReturnValue({
+          ...plugin,
+          details: {
+            ...plugin.details!,
+            versions: [
+              { ...plugin.details!.versions![0], version: '1.1.0', hasDocumentation: true },
+              plugin.details!.versions![0],
+            ],
+          },
+        });
+        render(<PluginDetailsPage pluginId="test-plugin" />);
+
+        await screen.findByRole('tab', { name: 'Documentation' });
+
+        expect(reported(TAB_AVAILABLE)).toEqual([
+          {
+            name: TAB_AVAILABLE,
+            properties: { ...baseProperties, version: '1.1.0', active_tab: 'overview', kind: 'newer_only' },
+          },
+        ]);
+      });
+
+      it('does not report docs_tab_available when there is no Documentation tab', async () => {
+        mockUseGetSingle.mockReturnValue(plugin);
+        render(<PluginDetailsPage pluginId="test-plugin" />);
+
+        await screen.findByRole('tab', { name: 'Overview' });
+        expect(reported(TAB_AVAILABLE)).toHaveLength(0);
+      });
+
+      it('does not report docs_tab_available when the feature toggle is off', async () => {
+        setTestFlags({});
+        render(<PluginDetailsPage pluginId="test-plugin" />);
+
+        await screen.findByRole('tab', { name: 'Overview' });
+        expect(reported(TAB_AVAILABLE)).toHaveLength(0);
+      });
+
+      it('reports source tab for the landing page after a click on the Documentation tab', async () => {
+        const { user } = render(<PluginDetailsPage pluginId="test-plugin" />);
+
+        await user.click(await screen.findByRole('tab', { name: 'Documentation' }));
+        await screen.findByText('Hello docs');
+
+        expect(reported(PAGE_VIEWED)).toEqual([
+          { name: PAGE_VIEWED, properties: { ...baseProperties, doc: 'index', source: 'tab' } },
+        ]);
+      });
+
+      it('reports source url for the landing page after a full load', async () => {
+        render(<PluginDetailsPage pluginId="test-plugin" />, {
+          historyOptions: { initialEntries: ['/?page=documentation'] },
+        });
+        await screen.findByText('Hello docs');
+
+        expect(reported(PAGE_VIEWED)).toEqual([
+          { name: PAGE_VIEWED, properties: { ...baseProperties, doc: 'index', source: 'url' } },
+        ]);
+      });
     });
   });
 

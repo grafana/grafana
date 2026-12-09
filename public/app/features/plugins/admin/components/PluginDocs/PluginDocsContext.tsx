@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useRef } from 'react';
 import { useLocation } from 'react-router-dom-v5-compat';
 import { useAsync } from 'react-use';
 
@@ -10,6 +10,7 @@ import {
   type Page,
 } from '@grafana/plugin-docs-parser';
 
+import { type DocsEventBase } from '../../analytics/types';
 import { type DocsManifest, getDocsManifest } from '../../api';
 
 import { DOC_PAGE_PARAM } from './utils';
@@ -25,6 +26,10 @@ export interface PluginDocsState {
   pathname: string;
   version: string;
   isInstalled: boolean;
+  /** The properties every docs event carries */
+  tracking: DocsEventBase;
+  /** Runs `report` unless the last report made through this provider had the same key */
+  reportOnce: (key: string, report: () => void) => void;
 }
 
 const PluginDocsContext = createContext<PluginDocsState | undefined>(undefined);
@@ -40,20 +45,36 @@ interface Props {
   pluginId: string;
   version: string;
   isInstalled: boolean;
+  tracking: DocsEventBase;
   children: ReactNode;
 }
 
-export function PluginDocsProvider({ pluginId, version, isInstalled, children }: Props) {
+export function PluginDocsProvider({ pluginId, version, isInstalled, tracking, children }: Props) {
   const { pathname, search } = useLocation();
   const doc = new URLSearchParams(search).get(DOC_PAGE_PARAM);
   const { value, loading, error } = useAsync(() => getDocsManifest(pluginId, version), [pluginId, version]);
+  const lastReportedKey = useRef<string | undefined>(undefined);
+  const { plugin_id, version: trackedVersion } = tracking;
+
+  const reportOnce = useCallback(
+    (key: string, report: () => void) => {
+      const fullKey = `${plugin_id}|${trackedVersion}|${key}`;
+      if (lastReportedKey.current !== fullKey) {
+        lastReportedKey.current = fullKey;
+        report();
+      }
+    },
+    [plugin_id, trackedVersion]
+  );
 
   // useAsync keeps the previous value while a new request loads
   const pages = !loading && value?.manifest && isSupportedManifest(value.manifest) ? value.manifest.pages : undefined;
   const page = pages ? resolvePage(pages, doc) : null;
 
   return (
-    <PluginDocsContext.Provider value={{ loading, error, value, pages, page, pathname, version, isInstalled }}>
+    <PluginDocsContext.Provider
+      value={{ loading, error, value, pages, page, pathname, version, isInstalled, tracking, reportOnce }}
+    >
       {children}
     </PluginDocsContext.Provider>
   );

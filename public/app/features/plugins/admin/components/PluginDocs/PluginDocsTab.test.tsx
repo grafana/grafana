@@ -37,12 +37,21 @@ const manifest = {
 
 const manifestResponse = { cdnDocsBaseUrl: 'https://cdn.example.com/docs', manifest };
 
+const tracking = { plugin_id: 'test-plugin', plugin_type: 'panel', version: '1.0.0', installed: false };
+
 function renderTab(doc?: string, { showNav = false, isInstalled = false } = {}) {
   const search = doc === undefined ? '' : `&docPage=${doc}`;
   return render(
-    <PluginDocsProvider pluginId="test-plugin" version="1.0.0" isInstalled={isInstalled}>
+    <PluginDocsProvider pluginId="test-plugin" version="1.0.0" isInstalled={isInstalled} tracking={tracking}>
       {!showNav && <PluginDocsNavBox />}
-      <PluginDocsTab pluginId="test-plugin" pluginName="Test Plugin" kind="docs" version="1.0.0" showNav={showNav} />
+      <PluginDocsTab
+        pluginId="test-plugin"
+        pluginName="Test Plugin"
+        kind="docs"
+        version="1.0.0"
+        tracking={tracking}
+        showNav={showNav}
+      />
     </PluginDocsProvider>,
     { historyOptions: { initialEntries: [`/plugins/test-plugin?page=documentation${search}`] } }
   );
@@ -62,7 +71,15 @@ describe('PluginDocsTab', () => {
   });
 
   it('shows an info alert linking to grafana.com when docs exist only for a newer version', () => {
-    render(<PluginDocsTab pluginId="test-plugin" pluginName="Test Plugin" kind="newer-only" version="1.1.0" />);
+    render(
+      <PluginDocsTab
+        pluginId="test-plugin"
+        pluginName="Test Plugin"
+        kind="newer-only"
+        version="1.1.0"
+        tracking={tracking}
+      />
+    );
 
     expect(screen.getByRole('status')).toHaveTextContent('Documentation is available for a newer version');
     const link = screen.getByRole('link', { name: /View the documentation on grafana.com/ });
@@ -127,7 +144,7 @@ describe('PluginDocsTab', () => {
 
     get.mockReturnValue(new Promise(() => {}));
     rerender(
-      <PluginDocsProvider pluginId="test-plugin" version="1.1.0" isInstalled={false}>
+      <PluginDocsProvider pluginId="test-plugin" version="1.1.0" isInstalled={false} tracking={tracking}>
         <PluginDocsNavBox />
       </PluginDocsProvider>
     );

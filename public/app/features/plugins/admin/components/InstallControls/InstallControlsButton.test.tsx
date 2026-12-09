@@ -1,14 +1,26 @@
 import { render, screen } from '@testing-library/react';
 import { TestProvider } from 'test/helpers/TestProvider';
+import { render as renderWithRouter } from 'test/test-utils';
 
 import { PluginSignatureStatus } from '@grafana/data';
-import { config } from '@grafana/runtime';
+import { config, reportInteraction } from '@grafana/runtime';
 import { configureStore } from 'app/store/configureStore';
 
 import { getPluginsStateMock } from '../../mocks/mockHelpers';
 import { type CatalogPlugin, PluginStatus } from '../../types';
 
 import { InstallControlsButton } from './InstallControlsButton';
+
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  reportInteraction: jest.fn(),
+}));
+
+jest.mock('../../state/hooks', () => ({
+  ...jest.requireActual('../../state/hooks'),
+  useInstall: () => jest.fn().mockResolvedValue({}),
+  useFetchDetailsLazy: () => jest.fn().mockResolvedValue({}),
+}));
 
 const plugin: CatalogPlugin = {
   description: 'The test plugin',
@@ -318,6 +330,57 @@ describe('InstallControlsButton', () => {
       const button = screen.getByRole('button');
       expect(button).toHaveTextContent(/install/i);
       expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('tracking', () => {
+    const installedPlugin = { ...plugin, isInstalled: true, installedVersion: '1.0.0', hasUpdate: true };
+
+    beforeEach(() => {
+      jest.mocked(reportInteraction).mockClear();
+    });
+
+    it.each([
+      ['documentation', '/plugins/test-plugin?page=documentation'],
+      ['overview', '/plugins/test-plugin'],
+      ['overview', '/plugins/test-plugin?page=overview'],
+      ['changelog', '/plugins/test-plugin?page=changelog'],
+    ])('sends active_tab %s on grafana_plugin_install_clicked for %s', async (activeTab, url) => {
+      const { user } = renderWithRouter(<InstallControlsButton plugin={plugin} pluginStatus={PluginStatus.INSTALL} />, {
+        historyOptions: { initialEntries: [url] },
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Install' }));
+
+      expect(reportInteraction).toHaveBeenCalledWith('grafana_plugin_install_clicked', {
+        plugin_id: 'test-plugin',
+        plugin_type: undefined,
+        path: '/plugins/test-plugin',
+        active_tab: activeTab,
+        creator_team: 'grafana_plugins_catalog',
+        schema_version: '1.0.0',
+      });
+    });
+
+    it.each([
+      ['documentation', '/plugins/test-plugin?page=documentation'],
+      ['overview', '/plugins/test-plugin'],
+    ])('sends active_tab %s on plugin_update_clicked for %s', async (activeTab, url) => {
+      const { user } = renderWithRouter(
+        <InstallControlsButton plugin={installedPlugin} pluginStatus={PluginStatus.UPDATE} />,
+        { historyOptions: { initialEntries: [url] } }
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Update' }));
+
+      expect(reportInteraction).toHaveBeenCalledWith('plugin_update_clicked', {
+        plugin_id: 'test-plugin',
+        plugin_type: undefined,
+        path: '/plugins/test-plugin',
+        active_tab: activeTab,
+        creator_team: 'grafana_plugins_catalog',
+        schema_version: '1.0.0',
+      });
     });
   });
 

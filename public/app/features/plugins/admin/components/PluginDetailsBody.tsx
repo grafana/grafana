@@ -24,6 +24,7 @@ import { type CatalogPlugin, type Permission, PluginTabIds, type Screenshots } f
 import Connections from './ConnectionsTab';
 import { PluginDashboards } from './PluginDashboards';
 import { PluginDocsTab } from './PluginDocs/PluginDocsTab';
+import { getDocsEventBase } from './PluginDocs/tracking';
 import { PluginUsage } from './PluginUsage';
 
 type Props = {
@@ -106,6 +107,7 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
         pluginName={plugin.name}
         kind={docsVersion.kind}
         version={docsVersion.version}
+        tracking={getDocsEventBase(plugin, docsVersion.version)}
         showNav={showDetails}
       />
     );

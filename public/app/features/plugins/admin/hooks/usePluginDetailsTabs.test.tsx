@@ -7,6 +7,7 @@ import { config } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unstable';
 
+import { takePendingDocsSource } from '../components/PluginDocs/tracking';
 import { type CatalogPlugin } from '../types';
 
 import { usePluginDetailsTabs } from './usePluginDetailsTabs';
@@ -200,6 +201,37 @@ describe('usePluginDetailsTabs', () => {
       setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
 
       expect(getTabIds(makePlugin(false))).not.toContain('documentation');
+    });
+
+    it('flags the next docs page as reached through the tab only for the documentation tab', () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+      takePendingDocsSource();
+      const { result } = renderHook(() => usePluginDetailsTabs(makePlugin(true), undefined, false), { wrapper });
+      const tabs = result.current.navModel.children ?? [];
+
+      tabs.find((tab) => tab.id === 'changelog')?.onClick?.();
+      expect(takePendingDocsSource()).toBe('url');
+
+      tabs.find((tab) => tab.id === 'documentation')?.onClick?.();
+      expect(takePendingDocsSource()).toBe('tab');
+    });
+
+    it('does not flag the tab for a modified click or a click on the landing page it already shows', () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+      takePendingDocsSource();
+      const { result, rerender } = renderHook(({ page }) => usePluginDetailsTabs(makePlugin(true), page, false), {
+        wrapper,
+        initialProps: { page: 'overview' },
+      });
+      const onDocsTabClick = result.current.navModel.children?.find((tab) => tab.id === 'documentation')?.onClick as (
+        event: Partial<MouseEvent>
+      ) => void;
+
+      onDocsTabClick({ button: 0, metaKey: true });
+      expect(takePendingDocsSource()).toBe('url');
+
+      rerender({ page: 'documentation' });
+      expect(result.current.navModel.children?.find((tab) => tab.id === 'documentation')?.onClick).toBeUndefined();
     });
   });
 
