@@ -25,6 +25,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -245,6 +246,61 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 				require.NotEmpty(t, response.Body())
 				require.Contains(t, string(response.Body()), "template must have content")
 			})
+		})
+
+		t.Run("hide promoted Mimir templates", func(t *testing.T) {
+			mimir := v1.NewTemplateGroup("mimir-template", "shared", "{{ define \"mimir\" }}mimir{{ end }}", v1.TemplateKindMimir, models.ProvenanceNone)
+			grafana := v1.NewTemplateGroup("grafana-template", "grafana", "{{ define \"grafana\" }}grafana{{ end }}", v1.TemplateKindGrafana, models.ProvenanceNone)
+			config, err := notifier.Load([]byte(testConfig))
+			require.NoError(t, err)
+			config.Templates = map[v1.ResourceUID]v1.TemplateGroup{
+				mimir.UID:   mimir,
+				grafana.UID: grafana,
+			}
+			raw, err := legacy_storage.SerializeAlertmanagerConfig(*config)
+			require.NoError(t, err)
+
+			env := createTestEnv(t, string(raw))
+			prov := env.prov.(*provisioning.MockProvisioningStore)
+			sut := createProvisioningSrvSutFromEnv(t, &env)
+			configStore := legacy_storage.NewAlertmanagerConfigStore(&env.store, notifier.NewExtraConfigsCrypto(env.secrets), env.features)
+			templateService := provisioning.NewTemplateService(configStore, env.prov, env.xact, env.log, validation.ValidateProvenanceRelaxed)
+			rc := createTestRequestCtx()
+
+			response := sut.RouteGetTemplates(&rc)
+			require.Equal(t, http.StatusOK, response.Status())
+			require.Contains(t, string(response.Body()), grafana.Title)
+			require.NotContains(t, string(response.Body()), mimir.Title)
+
+			response = sut.RouteGetTemplate(&rc, string(mimir.UID))
+			require.Equal(t, http.StatusNotFound, response.Status())
+
+			response = sut.RoutePutTemplate(&rc, definitions.NotificationTemplateContent{
+				Template:        "{{ define \"grafana\" }}conditional{{ end }}",
+				ResourceVersion: mimir.Version,
+			}, mimir.Title)
+			require.Equal(t, http.StatusNotFound, response.Status())
+
+			templatesBefore, err := templateService.WithIncludeImported().GetTemplates(t.Context(), 1)
+			require.NoError(t, err)
+
+			response = sut.RoutePutTemplate(&rc, definitions.NotificationTemplateContent{
+				Template: "{{ define \"grafana\" }}created{{ end }}",
+			}, mimir.Title)
+			require.Equal(t, http.StatusBadRequest, response.Status())
+			require.Contains(t, string(response.Body()), "alerting.notifications.templates.nameExists")
+
+			templatesAfter, err := templateService.WithIncludeImported().GetTemplates(t.Context(), 1)
+			require.NoError(t, err)
+			require.Equal(t, templatesBefore, templatesAfter)
+
+			response = sut.RouteDeleteTemplate(&rc, string(mimir.UID))
+			require.Equal(t, http.StatusNoContent, response.Status())
+			stored, err := templateService.WithIncludeImported().GetTemplate(t.Context(), 1, string(mimir.UID))
+			require.NoError(t, err)
+			require.Equal(t, mimir, stored)
+			prov.AssertNotCalled(t, "SetProvenance", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+			prov.AssertNotCalled(t, "DeleteProvenance", mock.Anything, mock.Anything, mock.Anything)
 		})
 	})
 
@@ -538,6 +594,28 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 			require.Equal(t, 403, response.Status())
 		})
 
+		t.Run("are rejected by a rule mutation validator, POST returns 400 with the structured rejection", func(t *testing.T) {
+			env := createTestEnv(t, testConfig)
+			env.ruleValidator = rejectingRuleValidator{}
+			sut := createProvisioningSrvSutFromEnv(t, &env)
+			rc := createTestRequestCtx()
+
+			rule := createTestAlertRule("rule", 1)
+			rule.UID = ""
+
+			response := sut.RoutePostAlertRule(&rc, rule)
+
+			require.Equal(t, 400, response.Status())
+			require.JSONEq(t, fmt.Sprintf(`{
+				"message": "invalid alert rule: 1 of 1 alert rules do not meet an alert rule quality policy",
+				"details": [{
+					"folderUID": "%s",
+					"title": "rule",
+					"missingFields": [{"field": "annotations.summary", "policies": [{"name": "Platform", "uid": "team-a"}]}]
+				}]
+			}`, rule.FolderUID), string(response.Body()))
+		})
+
 		t.Run("with notification settings", func(t *testing.T) {
 			t.Run("POST returns 400 when receiver does not exist", func(t *testing.T) {
 				env := createTestEnv(t, testConfig)
@@ -799,6 +877,15 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 				response := sut.RouteGetAlertRuleGroupExport(&rc, "folder-uid", "does not exist")
 
 				require.Equal(t, 404, response.Status())
+			})
+
+			t.Run("folder is missing, GET returns 500", func(t *testing.T) {
+				sut := createMissingFolderSut(t)
+				rc := createTestRequestCtx()
+
+				response := sut.RouteGetAlertRuleGroupExport(&rc, "folder-uid", "my-cool-group")
+
+				require.Equal(t, 500, response.Status())
 			})
 
 			t.Run("accept header contains yaml, GET returns text yaml", func(t *testing.T) {
@@ -1079,6 +1166,15 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 				response := sut.RouteGetAlertRuleExport(&rc, "rule404")
 
 				require.Equal(t, 404, response.Status())
+			})
+
+			t.Run("folder is missing, GET returns 500", func(t *testing.T) {
+				sut := createMissingFolderSut(t)
+				rc := createTestRequestCtx()
+
+				response := sut.RouteGetAlertRuleExport(&rc, "rule1")
+
+				require.Equal(t, 500, response.Status())
 			})
 
 			t.Run("accept header contains yaml, GET returns text yaml", func(t *testing.T) {
@@ -2283,7 +2379,7 @@ type testEnvironment struct {
 	secrets          secrets.Service //nolint:staticcheck // SA1019: Legacy envelope encryption for single-tenant feature
 	log              log.Logger
 	store            store.DBstore
-	ruleStore        rulestore.Store
+	ruleService      rulesvc.RuleService
 	folderService    folder.Service
 	dashboardService dashboards.DashboardService
 	xact             provisioning.TransactionManager
@@ -2294,6 +2390,7 @@ type testEnvironment struct {
 	rulesAuthz       *fakes.FakeRuleService
 	features         featuremgmt.FeatureToggles
 	nsValidator      provisioning.NotificationSettingsValidatorProvider
+	ruleValidator    provisioning.RuleMutationValidator
 	settings         setting.UnifiedAlertingSettings
 }
 
@@ -2389,7 +2486,7 @@ func createTestEnv(t *testing.T, testConfig string) testEnvironment {
 	require.NoError(t, err)
 	// if not one of the two above, return ErrFolderNotFound
 	folderService.ExpectedError = dashboards.ErrFolderNotFound
-	err = store.SaveAlertmanagerConfiguration(context.Background(), &models.SaveAlertmanagerConfigurationCmd{
+	err = store.SaveAlertmanagerConfiguration(t.Context(), &models.SaveAlertmanagerConfigurationCmd{
 		AlertmanagerConfiguration: string(raw),
 		ConfigurationVersion:      "v1",
 		Default:                   false,
@@ -2413,7 +2510,7 @@ func createTestEnv(t *testing.T, testConfig string) testEnvironment {
 		secrets:          secretsService,
 		log:              log,
 		store:            store,
-		ruleStore:        ruleService,
+		ruleService:      ruleService,
 		folderService:    folderService,
 		dashboardService: dashboardService,
 		xact:             xact,
@@ -2424,8 +2521,28 @@ func createTestEnv(t *testing.T, testConfig string) testEnvironment {
 		rulesAuthz:       ruleAuthz,
 		features:         features,
 		nsValidator:      &provisioning.NotificationSettingsValidatorProviderFake{},
+		ruleValidator:    provisioning.NoopRuleMutationValidator{},
 		settings:         settings,
 	}
+}
+
+// missingFolderService fails folder lookups with the folder service's not-found error, which carries a 404 status.
+type missingFolderService struct {
+	folder.Service
+}
+
+func (missingFolderService) Get(context.Context, *folder.GetFolderQuery) (*folder.Folder, error) {
+	return nil, folder.ErrFolderNotFound.Errorf("%w", dashboards.ErrFolderNotFound)
+}
+
+// createMissingFolderSut returns a server whose stored rule "rule1" points at a folder that no longer exists.
+func createMissingFolderSut(t *testing.T) ProvisioningSrv {
+	t.Helper()
+
+	env := createTestEnv(t, testConfig)
+	insertRule(t, createProvisioningSrvSutFromEnv(t, &env), createTestAlertRule("rule1", 1))
+	env.folderService = missingFolderService{Service: env.folderService}
+	return createProvisioningSrvSutFromEnv(t, &env)
 }
 
 func createProvisioningSrvSut(t *testing.T) ProvisioningSrv {
@@ -2448,7 +2565,7 @@ func createProvisioningSrvSutFromEnv(t *testing.T, env *testEnvironment) Provisi
 		receiverAuthz,
 		configStore,
 		env.prov,
-		env.ruleStore,
+		env.ruleService,
 		rs,
 		env.secrets,
 		env.xact,
@@ -2475,10 +2592,10 @@ func createProvisioningSrvSutFromEnv(t *testing.T, env *testEnvironment) Provisi
 	return ProvisioningSrv{
 		log:                 env.log,
 		policies:            provisioning.NewNotificationPolicyService(configStore, env.prov, env.xact, provisionRouteService, env.settings, env.log, validation.ValidateProvenanceRelaxed),
-		contactPointService: provisioning.NewContactPointService(receiverAuthz, configStore, env.secrets, env.prov, env.xact, receiverSvc, env.log, env.ruleStore, ngalertfakes.NewFakeReceiverPermissionsService(), nil, &notifier.NoopOrgEmailValidator{}),
+		contactPointService: provisioning.NewContactPointService(receiverAuthz, configStore, env.secrets, env.prov, env.xact, receiverSvc, env.log, env.ruleService, ngalertfakes.NewFakeReceiverPermissionsService(), nil, &notifier.NoopOrgEmailValidator{}),
 		templates:           provisioning.NewTemplateService(configStore, env.prov, env.xact, env.log, validation.ValidateProvenanceRelaxed),
-		muteTimings:         provisioning.NewMuteTimingService(configStore, env.prov, env.xact, env.log, env.ruleStore, rs, validation.ValidateProvenanceRelaxed),
-		alertRules:          provisioning.NewAlertRuleService(env.ruleStore, env.prov, env.folderService, env.quotas, env.xact, 60, 10, 100, env.log, env.nsValidator, env.rulesAuthz, provisioning.NoopRuleMutationValidator{}),
+		muteTimings:         provisioning.NewMuteTimingService(configStore, env.prov, env.xact, env.log, env.ruleService, rs, validation.ValidateProvenanceRelaxed),
+		alertRules:          provisioning.NewAlertRuleService(env.ruleService, env.prov, env.folderService, env.quotas, env.xact, 60, 10, 100, env.log, env.nsValidator, env.rulesAuthz, env.ruleValidator),
 		folderSvc:           env.folderService,
 		featureManager:      env.features,
 	}
@@ -2932,4 +3049,17 @@ func TestEscapeContactPointReturnsErrorOnInvalidSettings(t *testing.T) {
 		_, err := escapeAlertingFileExport(definitions.AlertingFileExport{ContactPoints: []definitions.ContactPointExport{cp}})
 		require.ErrorContains(t, err, "failed to marshal settings to JSON")
 	})
+}
+
+// rejectingRuleValidator rejects every rule, naming the UID it was given.
+type rejectingRuleValidator struct{}
+
+func (rejectingRuleValidator) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, _ utils.ManagerProperties) error {
+	rejection := &models.RuleRejection{Message: "1 of 1 alert rules do not meet an alert rule quality policy"}
+	for _, rule := range rules {
+		rejection.Details = append(rejection.Details, models.RuleRejectionDetail{
+			RuleUID: rule.UID, FolderUID: rule.NamespaceUID, Title: rule.Title, MissingFields: []models.RuleRejectionMissingField{{Field: "annotations.summary", Policies: []models.RuleRejectionPolicy{{Name: "Platform", UID: "team-a"}}}},
+		})
+	}
+	return rejection
 }

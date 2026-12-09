@@ -319,8 +319,8 @@
       window.__grafanaRenderBindingSupported = true;
       [[end]]
 
-      [[if .UseLuxon]]
-      window.__grafanaUseLuxon = true;
+      [[if .LiveDisabled]]
+      window.grafanaBootData.settings.liveEnabled = false;
       [[end]]
 
       [[if .AssetSriChecksEnabled]]
@@ -329,6 +329,7 @@
       [[end]]
 
       window.__grafanaLegacyFeatureToggleMode = [[.LegacyFeatureToggleMode]];
+      window.__grafanaBootdataAnalytics = [[.BootdataAnalytics]];
 
       // FEMT index.html uses this, and we want to keep the index.ts the same for both
       window.__grafana_boot_data_promise = Promise.resolve();

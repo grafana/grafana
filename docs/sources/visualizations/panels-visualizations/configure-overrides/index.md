@@ -244,8 +244,8 @@ The temperature fields are displaying correctly, but the humidity has incorrect 
 To add a field override, follow these steps:
 
 1. Navigate to the panel to which you want to add the data link.
-1. Hover over any part of the panel to display the menu icon in the upper-right corner.
-1. Click the menu icon and select **Edit** to open the panel editor.
+1. Hover over any part of the panel to display the actions tooltip.
+1. Click the **Edit visualization** icon to open the panel editor.
 1. At the bottom of the panel editor pane, click **Add field override**.
 1. Select the fields to which the override will be applied:
    - **Fields with name**
@@ -259,15 +259,16 @@ To add a field override, follow these steps:
 1. Add as many overrides as you need.
 1. When you're finished, click **Save** in the top-right corner.
 1. Enter an optional description of your changes and click **Save**.
-1. Click **Back** and then **Exit edit**.
+1. Click **Back**.
+1. Select **Viewing** in the dashboard mode drop-down list.
 
 ## Edit a field override
 
 To edit a field override, follow these steps:
 
 1. Navigate to the panel to which you want to add the data link.
-1. Hover over any part of the panel to display the menu icon in the upper-right corner.
-1. Click the menu icon and select **Edit** to open the panel editor.
+1. Hover over any part of the panel to display the actions tooltip.
+1. Click the **Edit visualization** icon to open the panel editor.
 1. In the panel editor pane, click the **Overrides** tab.
 1. Locate the override you want to change.
 1. Perform any of the following tasks:
@@ -276,6 +277,7 @@ To edit a field override, follow these steps:
    - Delete an override entirely by clicking the trash icon at the top-right corner.
 1. Click **Save** in the top-right corner.
 1. Enter an optional description of your changes and click **Save**.
-1. Click **Back** and then **Exit edit**.
+1. Click **Back**.
+1. Select **Viewing** in the dashboard mode drop-down list.
 
 The changes you make take effect immediately.

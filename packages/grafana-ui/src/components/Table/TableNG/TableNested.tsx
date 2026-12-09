@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import memoize from 'micro-memoize';
+import { memoize } from 'micro-memoize';
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 
 import { type DataFrame, type Field, FieldType } from '@grafana/data';
@@ -21,10 +21,17 @@ import { type DataLinksActionsTooltipState } from '../cellUtils';
 import { TableDataGrid } from './TableDataGrid';
 import { EmptyTablePlaceholder } from './components/EmptyTablePlaceholder';
 import { RowExpander } from './components/RowExpander';
+import {
+  createRowNumberColumn,
+  getDisplayedParentRowNumbers,
+  getRowNumberGutterWidth,
+  ROW_NUMBER_COLUMN_KEY,
+} from './components/RowNumberColumn';
 import { COLUMN, NESTED_LAST_ROW_CLASS, TABLE } from './constants';
 import {
   useColumnResize,
   useColWidths,
+  useColumnWidthReset,
   useContentAwareWidths,
   useFilteredRows,
   useHeaderHeight,
@@ -80,7 +87,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     disableKeyboardEvents,
     hoverOverflow,
     disableSanitizeHtml,
-    jsonSyntaxHighlightingEnabled,
+    onTimeRangeSelected,
     enablePagination = false,
     enableSharedCrosshair = false,
     enableVirtualization,
@@ -107,10 +114,12 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     initialRowIndex,
     sortBy,
     sortByBehavior = 'initial',
-    contentAwareWidthsEnabled = false,
     tableRefreshEnabled = false,
+    contentAwareWidthsEnabled = tableRefreshEnabled,
+    jsonSyntaxHighlightingEnabled = tableRefreshEnabled,
     preventHorizontalOverflow = false,
     zebraStriping = false,
+    showRowNumbers = false,
   } = props;
 
   const uniqueId = useId();
@@ -198,12 +207,11 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
   const [tooltipState, setTooltipState] = useState<DataLinksActionsTooltipState>();
   const onCellClick: OnCellClick = useCallback(
     ({ column, row }, ev) => {
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      const field = (column as unknown as TableColumn).field;
-
-      if (column.key === EXPANDED_COLUMN_KEY) {
+      if (column.key === EXPANDED_COLUMN_KEY || column.key === ROW_NUMBER_COLUMN_KEY) {
         return;
       }
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+      const field = (column as unknown as TableColumn).field;
 
       if (ev.target instanceof HTMLElement && ev.target.closest('a[aria-haspopup], .rdg-cell')?.matches('a')) {
         const rowIdx = row.__index;
@@ -218,37 +226,56 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     [getCellActions]
   );
 
-  const [expandedRows, setExpandedRows] = useState<Set<string>>(() => {
-    if (data.meta?.custom?.expandAllRows) {
-      const nestedField = data.fields.find((f) => f.type === FieldType.nestedFrames);
-      return new Set(Array.from({ length: data.length }, (_, i) => getStableRowKey(i, nestedField?.values?.[i]?.[0])));
-    }
-    return new Set();
-  });
+  const expandAllRows = Boolean(data.meta?.custom?.expandAllRows);
+  // Holds only the rows the user toggled, so rows a later result adds follow the default.
+  const [expansionOverrides, setExpansionOverrides] = useState<Map<string, boolean>>(() => new Map());
+  const expandedRows = useMemo(() => {
+    const keys = nestedData.map((frame, i) => getStableRowKey(i, frame));
+    return new Set(keys.filter((key) => expansionOverrides.get(key) ?? expandAllRows));
+  }, [nestedData, expansionOverrides, expandAllRows]);
 
   const gridRef = useRef<DataGridHandle>(null);
   const scrollbarWidth = useScrollbarWidth(gridRef, height);
+  const typographyCtx = useTypographyCtx(theme);
+  const headerTypographyCtx = useHeaderTypographyCtx(theme);
+  const parentRowCount = sortedRows.reduce((count, row) => count + (row.__depth === 0 ? 1 : 0), 0);
+  const parentGutterWidth = showRowNumbers
+    ? getRowNumberGutterWidth(
+        parentRowCount,
+        typographyCtx.monoCharWidth,
+        parseFloat(theme.spacing(4)),
+        parseFloat(theme.spacing(0.5)),
+        noPanelPadding
+      )
+    : 0;
+  // Each nested DataGrid starts numbering at one. Reserve enough room for the
+  // largest nested result, not just the current virtualized/expanded rows.
+  const maxNestedRows = nestedRows.reduce((count, entry) => Math.max(count, entry?.final.length ?? 0), 0);
+  const nestedGutterWidth = showRowNumbers
+    ? getRowNumberGutterWidth(
+        maxNestedRows,
+        typographyCtx.monoCharWidth,
+        parseFloat(theme.spacing(4)),
+        parseFloat(theme.spacing(0.5))
+      )
+    : 0;
   // nested tables don't support frozen columns; subtract expander column width
   const frozenColumns = 0;
   const numFrozenColsFullyInView = 0;
   // A scrollbar appearing/disappearing changes how much room the columns have, so factor it out.
-  // The expander column only exists when there's a nested frame to expand into (see the columns
-  // memo below), so with no rows its width isn't taken out of what the real columns get to use.
   const availableWidth = useMemo(
     () =>
       width -
-      (firstRowNestedData ? COLUMN.EXPANDER_WIDTH : 0) -
+      COLUMN.EXPANDER_WIDTH -
+      parentGutterWidth -
       scrollbarWidth -
       (tableRefreshEnabled && (!noPanelPadding || transparent) ? TABLE.FRAME_BORDER_WIDTH * 2 : 0),
-    [width, scrollbarWidth, firstRowNestedData, tableRefreshEnabled, noPanelPadding, transparent]
+    [width, scrollbarWidth, parentGutterWidth, tableRefreshEnabled, noPanelPadding, transparent]
   );
-  const nestedAvailableWidth = useMemo(() => availableWidth - TABLE.CELL_PADDING - 1, [availableWidth]);
+  const nestedAvailableWidth = Math.max(0, availableWidth - TABLE.CELL_PADDING - 1 - nestedGutterWidth);
 
   const getCellColorInlineStyles = useMemo(() => getCellColorInlineStylesFactory(theme), [theme]);
   const getTextColorForBackground = useMemo(() => memoize(_getTextColorForBackground, { maxSize: 1000 }), []);
-
-  const typographyCtx = useTypographyCtx(theme);
-  const headerTypographyCtx = useHeaderTypographyCtx(theme);
 
   // When a width override is removed from field config, the configured-width count drops. That
   // change to field.config.custom.width is a mutation on the existing field objects, so it doesn't
@@ -258,11 +285,11 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     (count, field) => count + (field.config.custom?.width != null ? 1 : 0),
     0
   );
-  const prevConfiguredWidthCount = useRef(configuredWidthCount);
-  const widthConfigResetKey = configuredWidthCount < prevConfiguredWidthCount.current ? Symbol() : undefined;
-  const resetColumnWidths = widthConfigResetKey != null ? new Map() : undefined;
-
-  prevConfiguredWidthCount.current = configuredWidthCount;
+  const {
+    resetKey: widthConfigResetKey,
+    columnWidths: resetColumnWidths,
+    setColumnWidths,
+  } = useColumnWidthReset(configuredWidthCount);
 
   const contentAwareWidths = useContentAwareWidths({
     hasAssistantAction: onFieldAddToAssistant != null,
@@ -374,6 +401,10 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     transparent,
   });
 
+  const displayedParentRowNumbers = useMemo(
+    () => getDisplayedParentRowNumbers(paginatedRows, pageRangeStart),
+    [paginatedRows, pageRangeStart]
+  );
   const showPagination = enablePagination && numRows > 0;
   const styles = useStyles2(
     getGridStyles,
@@ -384,20 +415,23 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     zebraStriping
   );
 
-  const rowHeightFn = useMemo((): ((row: TableRow) => number) => {
-    if (typeof defaultNestedRowHeight === 'string') {
-      return (row: TableRow) => (expandedRows.has(getRowStableKeyForRowIdx(row.__index)) ? TABLE.MAX_CELL_HEIGHT : 0);
-    }
-    if (typeof rowHeight === 'function') {
-      // safe: we only return a (row: TableRow) => string function when defaultNestedRowHeight is a string.
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      return rowHeight as unknown as (row: TableRow) => number;
-    }
-    if (typeof rowHeight === 'string') {
-      return () => TABLE.MAX_CELL_HEIGHT;
-    }
-    return () => rowHeight;
-  }, [rowHeight, defaultNestedRowHeight, expandedRows, getRowStableKeyForRowIdx]);
+  const rowHeightFn = useCallback(
+    (row: TableRow): number => {
+      if (typeof defaultNestedRowHeight === 'string') {
+        return expandedRows.has(getRowStableKeyForRowIdx(row.__index)) ? TABLE.MAX_CELL_HEIGHT : 0;
+      }
+      if (typeof rowHeight === 'function') {
+        // safe: we only return a (row: TableRow) => string function when defaultNestedRowHeight is a string.
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        return (rowHeight as unknown as (row: TableRow) => number)(row);
+      }
+      if (typeof rowHeight === 'string') {
+        return TABLE.MAX_CELL_HEIGHT;
+      }
+      return rowHeight;
+    },
+    [rowHeight, defaultNestedRowHeight, expandedRows, getRowStableKeyForRowIdx]
+  );
 
   const renderRow = useDataGridRows(
     data.fields,
@@ -473,6 +507,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       disableKeyboardEvents,
       hoverOverflow,
       disableSanitizeHtml,
+      onTimeRangeSelected,
       jsonSyntaxHighlightingEnabled,
       showTypeIcons,
       timeRange,
@@ -486,6 +521,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       disableKeyboardEvents,
       hoverOverflow,
       disableSanitizeHtml,
+      onTimeRangeSelected,
       jsonSyntaxHighlightingEnabled,
       getCellActions,
       getCellColorInlineStyles,
@@ -541,21 +577,13 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
         if (row.__depth === 0) {
           const rowIdx = row.__index;
           const stableKey = getRowStableKeyForRowIdx(rowIdx);
+          const isExpanded = expandedRows.has(stableKey);
 
           return (
             <RowExpander
               rowId={rowId}
-              isExpanded={expandedRows.has(stableKey)}
-              onCellExpand={() => {
-                setExpandedRows((er) => {
-                  if (er.has(stableKey)) {
-                    er.delete(stableKey);
-                  } else {
-                    er.add(stableKey);
-                  }
-                  return new Set(er);
-                });
-              }}
+              isExpanded={isExpanded}
+              onCellExpand={() => setExpansionOverrides((overrides) => new Map(overrides).set(stableKey, !isExpanded))}
             />
           );
         }
@@ -642,6 +670,12 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
           nestedRows[row.__index].raw,
           nestedRows[row.__index].final
         );
+        if (showRowNumbers) {
+          built.columns.unshift(createRowNumberColumn(1, nestedGutterWidth));
+          built.cellRootRenderers[ROW_NUMBER_COLUMN_KEY] = function renderNestedRowNumberCell(key, cellProps) {
+            return <Cell key={key} {...cellProps} />;
+          };
+        }
         // Each nested table is its own grid with its own header row, so it needs its own edge
         // markers — the outer table's markers sit on the outer columns, the first of which is the
         // expander that this nested grid is rendered inside.
@@ -649,15 +683,13 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       }
     }
     return result;
-  }, [rows, nestedData, nestedRows, nestedFieldWidths, fromFields]);
+  }, [rows, nestedData, nestedRows, nestedFieldWidths, fromFields, showRowNumbers, nestedGutterWidth]);
 
   const { columns, cellRootRenderers } = useMemo(() => {
     const result = fromFields(visibleFields, widths, data, rows, sortedRows, lastColumnExtraPadding);
 
-    if (!firstRowNestedData) {
-      return { ...result, columns: markEdgeColumns(result.columns) };
-    }
-
+    // Keep the expander column even with no rows: nested tables have no first-column inset of their
+    // own, so without it the first header cell sits closer to the panel edge than the panel title.
     const expanderCellRenderer: CellRootRenderer = (key, cellProps) => <Cell key={key} {...cellProps} />;
     result.cellRootRenderers[EXPANDED_COLUMN_KEY] = expanderCellRenderer;
 
@@ -676,12 +708,23 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       )
     );
 
-    // after the expander column is in place, so it (not the first field) is tagged as the edge.
+    if (showRowNumbers) {
+      // Parent positions never count the depth-1 rows carrying expanded grids.
+      result.columns.unshift(
+        createRowNumberColumn(1, parentGutterWidth, (row) =>
+          row.__depth === 0 ? displayedParentRowNumbers.get(row.__index) : undefined
+        )
+      );
+      result.cellRootRenderers[ROW_NUMBER_COLUMN_KEY] = function renderParentRowNumberCell(key, cellProps) {
+        return <Cell key={key} {...cellProps} />;
+      };
+    }
+
+    // Tag edge columns after all fixed presentation columns have been added.
     return { ...result, columns: markEdgeColumns(result.columns) };
   }, [
     buildNestedTableExpanderColumn,
     data,
-    firstRowNestedData,
     fromFields,
     hasNestedHeaders,
     nestedColumnsMatrix,
@@ -694,6 +737,9 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     visibleFields,
     widths,
     lastColumnExtraPadding,
+    showRowNumbers,
+    parentGutterWidth,
+    displayedParentRowNumbers,
   ]);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -713,7 +759,10 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
   return (
     <TableDataGrid
       role="treegrid"
-      className={tableRefreshEnabled ? styles.lastColumnInset : undefined}
+      className={clsx(
+        tableRefreshEnabled && styles.lastColumnInset,
+        showRowNumbers && noPanelPadding && styles.firstColumnInset
+      )}
       gridRef={gridRef}
       columns={structureRevColumns}
       rows={paginatedRows}
@@ -721,7 +770,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       noValue={noValue}
       renderers={{ renderRow, renderCell: renderCellRoot }}
       columnWidths={resetColumnWidths}
-      onColumnWidthsChange={resetColumnWidths != null ? () => {} : undefined}
+      onColumnWidthsChange={resetColumnWidths != null ? setColumnWidths : undefined}
       onColumnResize={resizeHandler}
       onCellClick={onCellClick}
       onCellKeyDown={({ column, row }, event) => {

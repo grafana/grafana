@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -168,10 +169,13 @@ func (f *fakeVectorBackend) SetLatestRV(context.Context, int64) error   { return
 func (f *fakeVectorBackend) TryAcquireReconcilerLock(context.Context) (func(), bool, error) {
 	return func() {}, true, nil
 }
+func (f *fakeVectorBackend) BackfillContentVersion(context.Context, string, string) (int, error) {
+	return 0, nil
+}
+
 func (f *fakeVectorBackend) ListIncompleteBackfillJobs(context.Context, string) ([]vector.BackfillJob, error) {
 	return nil, nil
 }
-func (f *fakeVectorBackend) EnsureResourcePartition(context.Context, string) error { return nil }
 func (f *fakeVectorBackend) CreateBackfillJob(_ context.Context, _, _ string, _ int64, _ int) error {
 	return nil
 }
@@ -244,7 +248,6 @@ func TestVectorSearch_HappyPath(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NotNil(t, resp)
-	assert.Nil(t, resp.Error)
 	require.Len(t, resp.Results, 2)
 
 	// Results map fields one-for-one and pass Score through unchanged.
@@ -359,32 +362,29 @@ func TestVectorSearch_NoVectorBackendReturnsUnimplemented(t *testing.T) {
 
 func TestVectorSearch_EmptyQueryReturnsBadRequestError(t *testing.T) {
 	s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), &fakeVectorBackend{})
-	resp, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{
+	_, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{
 		Key: validKey(), Query: "   ",
 	})
-	require.NoError(t, err)
-	require.NotNil(t, resp.Error)
+	assert.Equal(t, int32(400), rpcErrorResult(t, err).Code)
 }
 
 func TestVectorSearch_QueryTooLongReturnsBadRequestError(t *testing.T) {
 	s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), &fakeVectorBackend{})
-	resp, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{
+	_, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{
 		Key:   validKey(),
 		Query: strings.Repeat("a", 1001),
 	})
-	require.NoError(t, err)
-	require.NotNil(t, resp.Error)
-	assert.Equal(t, int32(400), resp.Error.Code)
+	respErr := rpcErrorResult(t, err)
+	assert.Equal(t, int32(400), respErr.Code)
 }
 
 func TestVectorSearch_MissingKeyReturnsBadRequestError(t *testing.T) {
 	s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), &fakeVectorBackend{})
-	resp, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{
+	_, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{
 		Key:   &resourcepb.ResourceKey{Namespace: "ns"}, // missing group/resource
 		Query: "q",
 	})
-	require.NoError(t, err)
-	require.NotNil(t, resp.Error)
+	assert.Equal(t, int32(400), rpcErrorResult(t, err).Code)
 }
 
 func TestVectorSearch_EmbedderErrorReturnsInternal(t *testing.T) {
@@ -396,6 +396,28 @@ func TestVectorSearch_EmbedderErrorReturnsInternal(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.Equal(t, codes.Internal, status.Code(err))
+}
+
+func TestVectorSearch_RetryableEmbedderErrorIsRetryable(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		err       *embedder.RetryableError
+		wantCode  codes.Code
+		wantDelay time.Duration
+	}{
+		{name: "throttled", err: &embedder.RetryableError{Err: errors.New("throttled"), RetryAfter: 30 * time.Second, Throttled: true}, wantCode: codes.ResourceExhausted, wantDelay: 30 * time.Second},
+		{name: "transient", err: &embedder.RetryableError{Err: errors.New("provider unavailable")}, wantCode: codes.Unavailable},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			emb := newTestEmbedder(&fakeTextEmbedder{dim: 4, wantErr: fmt.Errorf("bedrock: invoke: %w", tt.err)})
+			s := newTestSearchServer(emb, &fakeVectorBackend{})
+			_, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{Key: validKey(), Query: "q"})
+			st := status.Convert(err)
+			assert.Equal(t, tt.wantCode, st.Code())
+			assert.Equal(t, "embed query", st.Message())
+			assertRetryDelay(t, st, tt.wantDelay)
+		})
+	}
 }
 
 func TestVectorSearch_BackendErrorReturnsInternal(t *testing.T) {
@@ -528,16 +550,15 @@ func TestVectorSearch_NoUserInContextReturnsUnauthenticated(t *testing.T) {
 	}
 	s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), backend)
 
-	// context.Background() has no auth info — requireUserNamespace rejects
+	// t.Context() has no auth info — requireUserNamespace rejects
 	// with a 401 ErrorResult before any work happens (same shape as the
 	// other delegated-only RPCs).
-	resp, err := s.VectorSearch(context.Background(), &resourcepb.VectorSearchRequest{
+	resp, err := s.VectorSearch(t.Context(), &resourcepb.VectorSearchRequest{
 		Key: validKey(), Query: "q",
 	})
-	require.NoError(t, err)
-	require.NotNil(t, resp.Error)
-	assert.Equal(t, int32(401), resp.Error.Code)
-	assert.Empty(t, resp.Results)
+	respErr := rpcErrorResult(t, err)
+	assert.Equal(t, int32(401), respErr.Code)
+	assert.Nil(t, resp)
 	assert.Empty(t, backend.gotResource, "backend search must not run")
 }
 
@@ -697,12 +718,11 @@ func TestVectorSearch_UnknownCollectionIsNotFound(t *testing.T) {
 	backend := &fakeVectorBackend{resolveNotFound: true}
 	s := newTestSearchServer(newTestEmbedder(fake), backend)
 
-	resp, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{
+	_, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{
 		Key: validKey(), Query: "q", Limit: 1,
 	})
-	require.NoError(t, err)
-	require.NotNil(t, resp.Error)
-	assert.Equal(t, int32(404), resp.Error.Code)
+	respErr := rpcErrorResult(t, err)
+	assert.Equal(t, int32(404), respErr.Code)
 	assert.Empty(t, backend.gotResource, "backend search must not run")
 	assert.Empty(t, fake.gotIn.Texts, "query must not be embedded")
 }
@@ -738,7 +758,6 @@ func TestVectorSearch_ExternalCollectionEnforcesAuthz(t *testing.T) {
 		Key: validKey(), Query: "q", Limit: 5,
 	})
 	require.NoError(t, err)
-	assert.Nil(t, resp.Error)
 	require.Len(t, resp.Results, 1)
 	assert.Equal(t, "u1", resp.Results[0].Name)
 	assert.NotZero(t, access.batchCalls, "BatchCheck must run for external collections")
@@ -763,16 +782,14 @@ func TestVectorSearch_NamespaceMismatchIsForbidden(t *testing.T) {
 	}
 	s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), backend)
 
-	ctx := authlib.WithAuthInfo(context.Background(),
+	ctx := authlib.WithAuthInfo(t.Context(),
 		&identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: "other-tenant", Type: authlib.TypeUser},
 	)
-	resp, err := s.VectorSearch(ctx, &resourcepb.VectorSearchRequest{
+	_, err := s.VectorSearch(ctx, &resourcepb.VectorSearchRequest{
 		Key: validKey(), Query: "q", Limit: 1, // validKey() is namespace "ns"
 	})
-	require.NoError(t, err)
-	require.NotNil(t, resp.Error)
-	assert.Equal(t, int32(403), resp.Error.Code)
-	assert.Empty(t, resp.Results)
+	respErr := rpcErrorResult(t, err)
+	assert.Equal(t, int32(403), respErr.Code)
 	assert.Empty(t, backend.gotResource, "backend search must not run")
 }
 
@@ -783,12 +800,11 @@ func TestVectorSearch_CollectionNotInAllowlistIsNotFound(t *testing.T) {
 	s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), backend)
 	s.collectionAllowlist = vector.NewCollectionAllowlist(nil, nil)
 
-	resp, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{
+	_, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{
 		Key: validKey(), Query: "q", Limit: 1,
 	})
-	require.NoError(t, err)
-	require.NotNil(t, resp.Error)
-	assert.Equal(t, int32(404), resp.Error.Code)
+	respErr := rpcErrorResult(t, err)
+	assert.Equal(t, int32(404), respErr.Code)
 	assert.Empty(t, backend.gotResource, "backend search must not run")
 }
 
@@ -800,12 +816,11 @@ func TestVectorSearch_AllowlistSeparatesInternalAndExternal(t *testing.T) {
 	s := newTestSearchServer(newTestEmbedder(&fakeTextEmbedder{dim: 4}), backend)
 	s.collectionAllowlist = vector.NewCollectionAllowlist([]string{"g/r"}, nil)
 
-	resp, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{
+	_, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{
 		Key: validKey(), Query: "q", Limit: 1,
 	})
-	require.NoError(t, err)
-	require.NotNil(t, resp.Error)
-	assert.Equal(t, int32(404), resp.Error.Code)
+	respErr := rpcErrorResult(t, err)
+	assert.Equal(t, int32(404), respErr.Code)
 }
 
 func TestVectorSearchSharedCollectionReadableByTwoTenants(t *testing.T) {
@@ -820,7 +835,6 @@ func TestVectorSearchSharedCollectionReadableByTwoTenants(t *testing.T) {
 			ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{UserID: 1, UserUID: "reader", Namespace: namespace, Type: authlib.TypeUser})
 			response, err := s.VectorSearch(ctx, &resourcepb.VectorSearchRequest{Key: &resourcepb.ResourceKey{Namespace: namespace, Group: "docs.example.com", Resource: "manuals"}, Query: "guide"})
 			require.NoError(t, err)
-			require.Nil(t, response.GetError())
 			require.Len(t, response.GetResults(), 1)
 			require.Equal(t, "guide", response.GetResults()[0].GetName())
 			require.Equal(t, vector.SharedNamespace, backend.gotNamespace)
@@ -835,7 +849,7 @@ func TestVectorSearchSharedCollectionRejectsUnauthenticatedAndMismatchedNamespac
 		namespace string
 		code      int32
 	}{
-		{name: "missing identity", ctx: context.Background(), namespace: "tenant-a", code: http.StatusUnauthorized},
+		{name: "missing identity", ctx: t.Context(), namespace: "tenant-a", code: http.StatusUnauthorized},
 		{name: "other tenant", ctx: authedCtx(), namespace: "tenant-a", code: http.StatusForbidden},
 		{name: "shared storage marker", ctx: authedCtx(), namespace: vector.SharedNamespace, code: http.StatusForbidden},
 	} {
@@ -845,9 +859,8 @@ func TestVectorSearchSharedCollectionRejectsUnauthenticatedAndMismatchedNamespac
 			s := newTestSearchServer(newTestEmbedder(embed), backend)
 			s.sharedCollectionAllowlist = vector.NewCollectionAllowlist(nil, []string{"docs.example.com/manuals"})
 			response, err := s.VectorSearch(tc.ctx, &resourcepb.VectorSearchRequest{Key: &resourcepb.ResourceKey{Namespace: tc.namespace, Group: "docs.example.com", Resource: "manuals"}, Query: "guide"})
-			require.NoError(t, err)
-			require.Equal(t, tc.code, response.GetError().GetCode())
-			require.Empty(t, response.GetResults())
+			require.Nil(t, response)
+			require.Equal(t, tc.code, rpcErrorResult(t, err).GetCode())
 			require.Zero(t, backend.resolveCalls)
 			require.Empty(t, embed.gotIn.Texts)
 			require.Empty(t, backend.gotNamespace)
@@ -890,8 +903,8 @@ func TestVectorSearchSharedCatalogAndEnrollmentMustAgree(t *testing.T) {
 			}
 			response, err := s.VectorSearch(authedCtx(), &resourcepb.VectorSearchRequest{Key: &resourcepb.ResourceKey{Namespace: "ns", Group: shared.Group, Resource: shared.Resource}, Query: "guide"})
 			if tc.wantCode == codes.NotFound {
-				require.NoError(t, err)
-				require.EqualValues(t, http.StatusNotFound, response.GetError().GetCode())
+				require.Nil(t, response)
+				require.EqualValues(t, http.StatusNotFound, rpcErrorResult(t, err).GetCode())
 			} else {
 				require.Equal(t, tc.wantCode, status.Code(err))
 				require.Nil(t, response)

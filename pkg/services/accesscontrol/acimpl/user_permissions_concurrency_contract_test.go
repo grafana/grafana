@@ -1,7 +1,6 @@
 package acimpl
 
 import (
-	"context"
 	"sync"
 	"testing"
 
@@ -42,7 +41,7 @@ func TestIntegrationGetUserPermissions_ContractConcurrentIsolation(t *testing.T)
 					defer done.Done()
 					ready.Done()
 					<-start
-					results[i], errs[i] = s.GetUserPermissions(context.Background(), &cases[i%len(cases)].requester, accesscontrol.Options{})
+					results[i], errs[i] = s.GetUserPermissions(t.Context(), &cases[i%len(cases)].requester, accesscontrol.Options{})
 				}()
 			}
 			ready.Wait()

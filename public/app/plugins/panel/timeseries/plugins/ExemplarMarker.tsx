@@ -1,6 +1,6 @@
 import { css, cx } from '@emotion/css';
 import { autoUpdate, safePolygon, useDismiss, useFloating, useHover, useInteractions } from '@floating-ui/react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import * as React from 'react';
 
 import { type DataFrame, type Field, formattedValueToString, type GrafanaTheme2, type LinkModel } from '@grafana/data';
@@ -8,6 +8,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { type TimeZone } from '@grafana/schema';
 import {
   floatingUtils,
+  VizTooltipWrapper,
   Portal,
   type UPlotConfigBuilder,
   type VizTooltipItem,
@@ -55,7 +56,11 @@ export const ExemplarMarker = ({
   // the order of middleware is important!
   const middleware = floatingUtils.getPositioningMiddleware(placement);
 
-  const { context, refs, floatingStyles } = useFloating({
+  const {
+    context,
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: isOpen,
     placement,
     onOpenChange: setIsOpen,
@@ -72,9 +77,11 @@ export const ExemplarMarker = ({
 
   const { getReferenceProps, getFloatingProps } = useInteractions([dismiss, hover]);
 
-  useEffect(() => {
+  const [previousLockedExemplar, setPreviousLockedExemplar] = useState(lockedExemplar);
+  if (previousLockedExemplar !== lockedExemplar) {
+    setPreviousLockedExemplar(lockedExemplar);
     setIsOpen(false);
-  }, [lockedExemplar]);
+  }
 
   const getSymbol = () => {
     return (
@@ -146,15 +153,16 @@ export const ExemplarMarker = ({
     });
 
     return (
-      <div
+      <VizTooltipWrapper
+        scrollable={false}
         className={cx(styles.tooltipWrapper, isLocked && styles.pinned)}
-        ref={refs.setFloating}
+        ref={setFloating}
         style={floatingStyles}
         {...getFloatingProps()}
       >
         {isLocked && <CloseButton onClick={onClose} />}
         <ExemplarTooltip items={items} links={links} isPinned={isLocked} maxHeight={maxHeight} />
-      </div>
+      </VizTooltipWrapper>
     );
   }, [
     dataFrame.fields,
@@ -164,7 +172,7 @@ export const ExemplarMarker = ({
     setLockedExemplar,
     floatingStyles,
     getFloatingProps,
-    refs.setFloating,
+    setFloating,
     maxHeight,
   ]);
 
@@ -178,7 +186,7 @@ export const ExemplarMarker = ({
   return (
     <>
       <div
-        ref={refs.setReference}
+        ref={setReference}
         className={styles.markerWrapper}
         data-testid={selectors.components.DataSource.Prometheus.exemplarMarker}
         role="button"

@@ -1,27 +1,29 @@
 import testV2DashWithRepeats from '../dashboards/V2DashWithRepeats.json';
 import testV2DashWithRowRepeats from '../dashboards/V2DashWithRowRepeats.json';
 
-import { test, expect } from './fixtures';
+import { expect, test } from './fixtures';
 import {
-  expectRepeatedPanelTitlesToBe,
   expectDashboardChangesToContain,
+  expectNoUnsavedChanges,
+  expectRepeatedPanelTitlesToBe,
   flows,
-  movePanel,
+  dragAndDrop,
   getPanelBox,
 } from './helpers';
-import { type Panels } from './page-objects';
+import { type Controls, type PanelEditor, type Panels, type Sidebar } from './page-objects';
 
 const REPEAT_TITLE_BASE = 'repeat - ';
 const NEW_TITLE_BASE = 'edited rep - ';
 const REPEAT_OPTIONS = [1, 2, 3, 4];
 const getTitleInRepeatRow = (rowIndex: number, panelIndex: number) =>
   `repeated-row-${rowIndex}-repeated-panel-${panelIndex}`;
+const REPEATED_TITLES = REPEAT_OPTIONS.map((option) => `${REPEAT_TITLE_BASE}${option}`);
+const LAYOUT_TITLES = [...REPEATED_TITLES, 'New panel', 'Right panel'];
 
-test.use({
-  featureToggles: {
-    dashboardNewLayouts: true,
-  },
-});
+const testV2DashWithRepeatsAndUniqueTitles = structuredClone(testV2DashWithRepeats);
+testV2DashWithRepeatsAndUniqueTitles.spec.elements['panel-3'].spec.title = 'Right panel';
+
+type PanelBox = Awaited<ReturnType<typeof getPanelBox>>;
 
 test.use({
   viewport: { width: 1920, height: 1080 },
@@ -177,7 +179,7 @@ test.describe(
         page,
         components,
         controls,
-        sidebar,
+        panelEditor,
         panels,
         canvas,
       }) => {
@@ -202,7 +204,7 @@ test.describe(
         // verify original repeat panel is loaded
         await expect(panels.getPanel(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`)).toBeVisible();
 
-        await sidebar.panelOptions.setTitle(`${NEW_TITLE_BASE}$c1`);
+        await panelEditor.options.setTitle(`${NEW_TITLE_BASE}$c1`);
 
         // playwright too fast, verifying JSON diff that changes landed
         await expectDashboardChangesToContain(dashboardPage, page, selectors, NEW_TITLE_BASE);
@@ -227,7 +229,7 @@ test.describe(
         page,
         components,
         controls,
-        sidebar,
+        panelEditor,
         panels,
         canvas,
       }) => {
@@ -248,7 +250,7 @@ test.describe(
 
         await expect(panels.getPanel(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`)).toBeVisible();
 
-        await sidebar.panelOptions.setTitle(`${NEW_TITLE_BASE}$c1`);
+        await panelEditor.options.setTitle(`${NEW_TITLE_BASE}$c1`);
 
         // playwright too fast, verifying JSON diff that changes landed
         await expectDashboardChangesToContain(dashboardPage, page, selectors, NEW_TITLE_BASE);
@@ -269,6 +271,8 @@ test.describe(
 
     test.describe('Move', () => {
       test('can move repeated panels', async ({ selectors, page, controls, panels }) => {
+        // drag, undo/redo, then save and reload
+        test.slow();
         await flows.dashboards.importTestDashboard(
           page,
           selectors,
@@ -277,17 +281,32 @@ test.describe(
         );
 
         await controls.enterEditMode();
+        const repeatedTitles = REPEAT_OPTIONS.map((option) => `${REPEAT_TITLE_BASE}${option}`);
+        const initialOrder = [...repeatedTitles, 'New panel', 'New panel'];
+        await expect(panels.getHeaders()).toHaveText(initialOrder);
 
-        await movePanel(panels, `${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`, 'New panel');
+        const repeatedPanel = `${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`;
+        await dragAndDrop(
+          page,
+          `panel "${repeatedPanel}"`,
+          panels.getHeader(repeatedPanel),
+          'panel "New panel"',
+          panels.getHeader('New panel')
+        );
 
         // verify move by panel title order
-        await expect(panels.getHeaders().first()).toHaveText('New panel');
-        await expect(panels.getHeaders().last()).toHaveText(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(-1)}`);
+        const movedOrder = ['New panel', 'New panel', ...repeatedTitles];
+        await expect(panels.getHeaders()).toHaveText(movedOrder);
 
         // verify move by panel position
         let repeatedPanelBox = await getPanelBox(panels, `${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
         let normalPanelBox = await getPanelBox(panels, 'New panel');
         expect(normalPanelBox.y).toBeLessThan(repeatedPanelBox.y);
+
+        await controls.undo();
+        await expect(panels.getHeaders()).toHaveText(initialOrder);
+        await controls.redo();
+        await expect(panels.getHeaders()).toHaveText(movedOrder);
 
         await flows.dashboards.saveDashboard(page, controls);
 
@@ -295,8 +314,140 @@ test.describe(
         normalPanelBox = await getPanelBox(panels, 'New panel');
 
         expect(normalPanelBox.y).toBeLessThan(repeatedPanelBox.y);
-        await expect(panels.getHeaders().first()).toHaveText('New panel');
-        await expect(panels.getHeaders().last()).toHaveText(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(-1)}`);
+        await expect(panels.getHeaders()).toHaveText(movedOrder);
+
+        await controls.enterEditMode();
+        await expectNoUnsavedChanges(controls);
+      });
+    });
+
+    test.describe('Undo and redo of panel editor changes', () => {
+      test.use({ viewport: { width: 1920, height: 2160 } });
+
+      test('can undo and redo a repeat direction change', async ({
+        selectors,
+        page,
+        controls,
+        sidebar,
+        panelEditor,
+        panels,
+      }) => {
+        test.slow();
+        await flows.dashboards.importTestDashboard(
+          page,
+          selectors,
+          'Custom grid repeats - undo repeat direction',
+          JSON.stringify(testV2DashWithRepeatsAndUniqueTitles)
+        );
+        await controls.enterEditMode();
+        const original = await getSettledPanelBoxes(panels, LAYOUT_TITLES);
+
+        await openPanelEditor(panels, sidebar, panelEditor, REPEATED_TITLES[0]);
+        await panelEditor.options.repeatOptions.setRepeatDirection('Vertical');
+        await goBackWithPanelChanges(controls, panelEditor);
+
+        await expectRepeatedPanelsStackedVertically(panels, REPEAT_TITLE_BASE, REPEAT_OPTIONS);
+        const edited = await getSettledPanelBoxes(panels, LAYOUT_TITLES);
+        expect(edited.at(-1)!.y).toBeGreaterThan(original.at(-1)!.y);
+
+        await expectUndoAndRedoToRestore(controls, panels, LAYOUT_TITLES, original, edited);
+
+        await flows.dashboards.saveDashboard(page, controls);
+        await controls.enterEditMode();
+        await expectPanelBoxes(panels, LAYOUT_TITLES, edited);
+      });
+
+      test('can undo and redo a max per row change', async ({
+        selectors,
+        page,
+        controls,
+        sidebar,
+        panelEditor,
+        panels,
+      }) => {
+        test.slow();
+        await flows.dashboards.importTestDashboard(
+          page,
+          selectors,
+          'Custom grid repeats - undo max per row',
+          JSON.stringify(testV2DashWithRepeatsAndUniqueTitles)
+        );
+        await controls.enterEditMode();
+        const original = await getSettledPanelBoxes(panels, LAYOUT_TITLES);
+
+        await openPanelEditor(panels, sidebar, panelEditor, REPEATED_TITLES[0]);
+        await panelEditor.options.repeatOptions.selectMaxPerRow(2);
+        await goBackWithPanelChanges(controls, panelEditor);
+
+        await expectRepeatedPanelsWrappedHorizontally(panels, REPEAT_TITLE_BASE, REPEAT_OPTIONS, 2);
+        const edited = await getSettledPanelBoxes(panels, LAYOUT_TITLES);
+        expect(edited.at(-1)!.y).toBeGreaterThan(original.at(-1)!.y);
+
+        await expectUndoAndRedoToRestore(controls, panels, LAYOUT_TITLES, original, edited);
+
+        await flows.dashboards.saveDashboard(page, controls);
+        await controls.enterEditMode();
+        await expectPanelBoxes(panels, LAYOUT_TITLES, edited);
+      });
+
+      test('can undo and redo a repeat added in the panel editor', async ({
+        selectors,
+        page,
+        controls,
+        sidebar,
+        panelEditor,
+        panels,
+      }) => {
+        test.slow();
+        await flows.dashboards.importTestDashboard(
+          page,
+          selectors,
+          'Custom grid repeats - undo new repeat',
+          JSON.stringify(testV2DashWithRepeatsAndUniqueTitles)
+        );
+        await controls.enterEditMode();
+        const original = await getSettledPanelBoxes(panels, LAYOUT_TITLES);
+
+        await openPanelEditor(panels, sidebar, panelEditor, 'New panel');
+        await panelEditor.options.repeatOptions.repeatByVariable('c1');
+        await goBackWithPanelChanges(controls, panelEditor);
+
+        await expect(panels.getPanels('New panel')).toHaveCount(REPEAT_OPTIONS.length);
+        const edited = await getSettledPanelBoxes(panels, LAYOUT_TITLES);
+        expect(edited.at(-1)!.y).toBeGreaterThan(original.at(-1)!.y);
+
+        await expectUndoAndRedoToRestore(controls, panels, LAYOUT_TITLES, original, edited);
+
+        await flows.dashboards.saveDashboard(page, controls);
+        await controls.enterEditMode();
+        await expectPanelBoxes(panels, LAYOUT_TITLES, edited);
+      });
+
+      test('can discard a repeat direction change', async ({
+        selectors,
+        page,
+        controls,
+        sidebar,
+        panelEditor,
+        panels,
+      }) => {
+        await flows.dashboards.importTestDashboard(
+          page,
+          selectors,
+          'Custom grid repeats - discard repeat direction',
+          JSON.stringify(testV2DashWithRepeatsAndUniqueTitles)
+        );
+        await controls.enterEditMode();
+        const original = await getSettledPanelBoxes(panels, LAYOUT_TITLES);
+
+        await openPanelEditor(panels, sidebar, panelEditor, REPEATED_TITLES[0]);
+        await panelEditor.options.repeatOptions.setRepeatDirection('Vertical');
+        await panelEditor.options.toggleTransparentBackground();
+        await expect(controls.getDiscardButton()).toBeEnabled();
+        await controls.discardPanelChanges();
+
+        await expect(panelEditor.getContainer()).toBeHidden();
+        await expectPanelBoxes(panels, LAYOUT_TITLES, original);
       });
     });
 
@@ -447,4 +598,51 @@ async function expectRepeatedPanelsWrappedHorizontally(
       }
     }
   }).toPass();
+}
+
+async function openPanelEditor(panels: Panels, sidebar: Sidebar, panelEditor: PanelEditor, panelTitle: string) {
+  await panels.selectByTitle(panelTitle);
+  await sidebar.panelOptions.editVisualization();
+  await expect(panelEditor.getContainer()).toBeVisible();
+}
+
+async function goBackWithPanelChanges(controls: Controls, panelEditor: PanelEditor) {
+  await panelEditor.options.toggleTransparentBackground();
+  await expect(controls.getDiscardButton()).toBeEnabled();
+  await controls.goBackToDashboard();
+}
+
+async function getPanelBoxes(panels: Panels, titles: string[]) {
+  return Promise.all(titles.map((title) => getPanelBox(panels, title)));
+}
+
+async function getSettledPanelBoxes(panels: Panels, titles: string[]) {
+  let boxes: PanelBox[] = [];
+  await expect(async () => {
+    const previous = boxes;
+    boxes = await getPanelBoxes(panels, titles);
+    expect(boxes).toEqual(previous);
+  }).toPass();
+  return boxes;
+}
+
+async function expectPanelBoxes(panels: Panels, titles: string[], expected: PanelBox[]) {
+  await expect(async () => {
+    expect(await getPanelBoxes(panels, titles)).toEqual(expected);
+  }).toPass();
+}
+
+async function expectUndoAndRedoToRestore(
+  controls: Controls,
+  panels: Panels,
+  titles: string[],
+  original: PanelBox[],
+  edited: PanelBox[]
+) {
+  for (let cycle = 0; cycle < 2; cycle++) {
+    await controls.undo();
+    await expectPanelBoxes(panels, titles, original);
+    await controls.redo();
+    await expectPanelBoxes(panels, titles, edited);
+  }
 }

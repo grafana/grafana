@@ -25,6 +25,8 @@ export interface PlotProps {
   children?: React.ReactNode;
   // Reference to uPlot instance
   plotRef?: (u: uPlot) => void;
+  /** Publish imperative inputs before uPlot consumes size, data, or config changes. */
+  beforeUpdate?: () => void;
 }
 
 export abstract class PlotConfigBuilder<P, T> {

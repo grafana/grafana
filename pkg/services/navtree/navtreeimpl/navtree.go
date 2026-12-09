@@ -95,18 +95,8 @@ func (s *ServiceImpl) GetNavTree(c *contextmodel.ReqContext, prefs *pref.Prefere
 
 	treeRoot.AddSection(s.getHomeNode(c, prefs))
 
-	if hasAccess(ac.EvalPermission(dashboards.ActionDashboardsRead)) {
-		// Starred dashboards are populated client-side (useSyncStarredItemsInNav).
-		// The backend only emits the empty section as a container for the client to fill.
-		treeRoot.AddSection(&navtree.NavLink{
-			Text:           "Starred",
-			Id:             "starred",
-			Icon:           "star",
-			SortWeight:     navtree.WeightSavedItems,
-			Children:       []*navtree.NavLink{},
-			EmptyMessageId: "starred-empty",
-			Url:            s.cfg.AppSubURL + "/dashboards?starred",
-		})
+	if starredSection := s.buildStarredNavLink(c); starredSection != nil {
+		treeRoot.AddSection(starredSection)
 	}
 
 	if c.IsPublicDashboardView() || hasAccess(ac.EvalAny(
@@ -200,6 +190,25 @@ func (s *ServiceImpl) GetNavTree(c *contextmodel.ReqContext, prefs *pref.Prefere
 	}
 
 	return treeRoot, nil
+}
+
+// buildStarredNavLink returns the Starred section for signed-in users. Stars cover
+// plugin kinds, so dashboard read access is not required to have something starred.
+// The section is empty: the client fills it with the user's starred items
+// (useSyncStarredItemsInNav).
+func (s *ServiceImpl) buildStarredNavLink(c *contextmodel.ReqContext) *navtree.NavLink {
+	if !c.IsSignedIn {
+		return nil
+	}
+	return &navtree.NavLink{
+		Text:           "Starred",
+		Id:             "starred",
+		Icon:           "star",
+		SortWeight:     navtree.WeightSavedItems,
+		Children:       []*navtree.NavLink{},
+		EmptyMessageId: "starred-empty",
+		Url:            s.cfg.AppSubURL + "/dashboards?starred",
+	}
 }
 
 func (s *ServiceImpl) getHomeNode(c *contextmodel.ReqContext, prefs *pref.Preference) *navtree.NavLink {
@@ -334,7 +343,7 @@ func (s *ServiceImpl) buildNotebooksNavLink(c *contextmodel.ReqContext) *navtree
 		Text:       "Notebooks",
 		Id:         navtree.NavIDNotebooks,
 		SubTitle:   "Create and manage notebooks to tell a story with your data",
-		Icon:       "book",
+		Icon:       "gf-notebook",
 		SortWeight: navtree.WeightNotebooks,
 		Url:        s.cfg.AppSubURL + "/notebooks",
 	}
@@ -441,25 +450,15 @@ func (s *ServiceImpl) buildAlertNavLinks(c *contextmodel.ReqContext) *navtree.Na
 		alertRulesAccess := hasAccess(ac.EvalAny(ac.EvalPermission(ac.ActionAlertingRuleRead), ac.EvalPermission(ac.ActionAlertingRuleExternalRead)))
 		instanceAccess := hasAccess(ac.EvalAny(ac.EvalPermission(ac.ActionAlertingInstanceRead), ac.EvalPermission(ac.ActionAlertingInstancesExternalRead)))
 
-		//nolint:staticcheck // not yet migrated to OpenFeature
-		if s.features.IsEnabled(c.Req.Context(), featuremgmt.FlagAlertingNavigationV2) {
-			// V2 Navigation: Group Alert activity and Alert groups under single parent (tabs managed on frontend)
-			if alertRulesAccess || instanceAccess {
-				alertChildNavs = append(alertChildNavs, &navtree.NavLink{
-					Text:     "Alert activity",
-					SubTitle: "View alerts and active notifications",
-					Id:       "alert-activity",
-					Url:      s.cfg.AppSubURL + "/alerting/alerts",
-					Icon:     "bell",
-				})
-			}
-		} else {
-			// Legacy: Show Alert activity as standalone
-			if alertRulesAccess {
-				alertChildNavs = append(alertChildNavs, &navtree.NavLink{
-					Text: "Alert activity", SubTitle: "Visualize active and pending alerts", Id: "alert-alerts", Url: s.cfg.AppSubURL + "/alerting/alerts", Icon: "bell",
-				})
-			}
+		// Alert activity and Alert groups are grouped under a single parent (tabs managed on frontend)
+		if alertRulesAccess || instanceAccess {
+			alertChildNavs = append(alertChildNavs, &navtree.NavLink{
+				Text:     "Alert activity",
+				SubTitle: "View alerts and active notifications",
+				Id:       "alert-activity",
+				Url:      s.cfg.AppSubURL + "/alerting/alerts",
+				Icon:     "bell",
+			})
 		}
 	}
 
@@ -486,22 +485,13 @@ func (s *ServiceImpl) buildAlertNavLinks(c *contextmodel.ReqContext) *navtree.Na
 			)
 		}
 	} else if hasAccess(ac.EvalAny(ac.EvalPermission(ac.ActionAlertingRuleRead), ac.EvalPermission(ac.ActionAlertingRuleExternalRead))) {
-		navLink := &navtree.NavLink{
+		alertChildNavs = append(alertChildNavs, &navtree.NavLink{
+			Id:       "alert-rules", // tabs managed on frontend
 			Text:     "Alert rules",
 			SubTitle: "Rules that determine whether an alert will fire",
 			Url:      s.cfg.AppSubURL + "/alerting/list",
 			Icon:     "list-ul",
-		}
-
-		//nolint:staticcheck // not yet migrated to OpenFeature
-		// Since we're changing the navigation structure we have to assign different nav IDs
-		if s.features.IsEnabled(c.Req.Context(), featuremgmt.FlagAlertingNavigationV2) {
-			navLink.Id = "alert-rules" // New navigation: Alert rules (tabs managed on frontend)
-		} else {
-			navLink.Id = "alert-list" // Legacy navigation
-		}
-
-		alertChildNavs = append(alertChildNavs, navLink)
+		})
 	}
 
 	// Permissions for notification configuration items
@@ -532,30 +522,15 @@ func (s *ServiceImpl) buildAlertNavLinks(c *contextmodel.ReqContext) *navtree.Na
 	hasContactPointsAccess := hasAccess(ac.EvalAny(contactPointsPerms...))
 	hasNotificationPoliciesAccess := hasAccess(ac.EvalAny(notificationPoliciesPerms...))
 
-	//nolint:staticcheck // not yet migrated to OpenFeature
-	if s.features.IsEnabled(c.Req.Context(), featuremgmt.FlagAlertingNavigationV2) {
-		// V2 Navigation: Group notification config items under a single parent (tabs managed on frontend)
-		if hasContactPointsAccess || hasNotificationPoliciesAccess {
-			alertChildNavs = append(alertChildNavs, &navtree.NavLink{
-				Text:     "Notification configuration",
-				SubTitle: "Manage contact points, notification policies, templates, and time intervals",
-				Id:       "notification-config",
-				Url:      s.cfg.AppSubURL + "/alerting/notifications",
-				Icon:     "comment-alt-share",
-			})
-		}
-	} else {
-		// Legacy Navigation: Show contact points and notification policies as separate items
-		if hasContactPointsAccess {
-			alertChildNavs = append(alertChildNavs, &navtree.NavLink{
-				Text: "Contact points", SubTitle: "Choose how to notify your contact points when an alert instance fires", Id: "receivers", Url: s.cfg.AppSubURL + "/alerting/notifications",
-				Icon: "comment-alt-share",
-			})
-		}
-
-		if hasNotificationPoliciesAccess {
-			alertChildNavs = append(alertChildNavs, &navtree.NavLink{Text: "Notification policies", SubTitle: "Determine how alerts are routed to contact points", Id: "am-routes", Url: s.cfg.AppSubURL + "/alerting/routes", Icon: "sitemap"})
-		}
+	// Notification config items are grouped under a single parent (tabs managed on frontend)
+	if hasContactPointsAccess || hasNotificationPoliciesAccess {
+		alertChildNavs = append(alertChildNavs, &navtree.NavLink{
+			Text:     "Notification configuration",
+			SubTitle: "Manage contact points, notification policies, templates, and time intervals",
+			Id:       "notification-config",
+			Url:      s.cfg.AppSubURL + "/alerting/notifications",
+			Icon:     "comment-alt-share",
+		})
 	}
 
 	if hasAccess(ac.EvalAny(
@@ -567,10 +542,8 @@ func (s *ServiceImpl) buildAlertNavLinks(c *contextmodel.ReqContext) *navtree.Na
 	}
 
 	if hasAccess(ac.EvalAny(ac.EvalPermission(ac.ActionAlertingInstanceRead), ac.EvalPermission(ac.ActionAlertingInstancesExternalRead))) {
-		// In V2 navigation with alert activity enabled, Alert groups is shown as a tab under Alert activity
-		//nolint:staticcheck // not yet migrated to OpenFeature
-		isV2WithTriage := s.features.IsEnabled(c.Req.Context(), featuremgmt.FlagAlertingNavigationV2) && alertActivityEnabled
-		if !isV2WithTriage {
+		// With alert activity enabled, Alert groups is shown as a tab under Alert activity
+		if !alertActivityEnabled {
 			alertChildNavs = append(alertChildNavs, &navtree.NavLink{Text: "Alert groups", SubTitle: "See grouped alerts with active notifications", Id: "groups", Url: s.cfg.AppSubURL + "/alerting/groups", Icon: "layer-group"})
 		}
 	}
@@ -587,18 +560,6 @@ func (s *ServiceImpl) buildAlertNavLinks(c *contextmodel.ReqContext) *navtree.Na
 	}
 
 	if c.GetOrgRole() == org.RoleAdmin {
-		// Only show as standalone item in legacy navigation (V2 shows it as a tab under Alert rules).
-		// The gmaOnlyListView pages have their own Recently deleted tabs.
-		//nolint:staticcheck // not yet migrated to OpenFeature
-		if !s.features.IsEnabled(c.Req.Context(), featuremgmt.FlagAlertingNavigationV2) && !gmaOnlyListView {
-			alertChildNavs = append(alertChildNavs, &navtree.NavLink{
-				Text:     "Recently deleted",
-				SubTitle: "Any items listed here for more than 30 days will be automatically deleted.",
-				Id:       "alerts/recently-deleted",
-				Url:      s.cfg.AppSubURL + "/alerting/recently-deleted",
-			})
-		}
-
 		alertChildNavs = append(alertChildNavs, &navtree.NavLink{
 			Text: "Settings", Id: "alerting-admin", Url: s.cfg.AppSubURL + "/alerting/admin",
 			Icon: "cog",

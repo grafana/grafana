@@ -97,6 +97,15 @@ describe('entering Composer on a notebook', () => {
     expect(composerApi.canEnter(NOTEBOOK)).toEqual({ ok: true });
   });
 
+  it('offers Select for cells and regions and keeps it active when another tool is requested', async () => {
+    onRoute();
+    const session = await composerApi.enter(NOTEBOOK, { presentation: 'none' });
+
+    expect(session.tools).toEqual(['select']);
+    session.setTool('remove');
+    expect(session.tool).toBe('select');
+  });
+
   it('is unsupported while its toggle is off, even with notebooks on', async () => {
     onRoute();
     setTestFlags({ [NOTEBOOKS_FLAG]: true });

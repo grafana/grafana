@@ -22,12 +22,7 @@ import (
 
 func TestStatic(t *testing.T) {
 	// Create a temporary directory for test files
-	tmpDir, err := os.MkdirTemp("", "static-test")
-	require.NoError(t, err)
-	defer func() {
-		err := os.RemoveAll(tmpDir)
-		require.NoError(t, err)
-	}()
+	tmpDir := t.TempDir()
 
 	// Create test files
 	testFiles := map[string]string{

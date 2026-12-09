@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from 'test/test-utils';
+import { act, render, screen, userEvent, within } from 'test/test-utils';
 
 import { getPanelPlugin } from '@grafana/data/test';
 import { config, setPluginImportUtils } from '@grafana/runtime';
@@ -67,9 +67,15 @@ function sidebarContext(assistant: 'available' | 'missing', docked = false): Ext
         : new Map(),
     extensionSidebarWidth: 300,
     setExtensionSidebarWidth: jest.fn(),
+    extensionSidebarHeight: 280,
+    setExtensionSidebarHeight: jest.fn(),
     floatingExtensionSidebarWidth: 480,
     setFloatingExtensionSidebarWidth: jest.fn(),
+    floatingHeightOptions: null,
+    floatingExtensionSidebarHeight: undefined,
+    setFloatingExtensionSidebarHeight: jest.fn(),
     presentation: 'docked',
+    dockSide: 'right',
     floatingHidden: false,
   };
 }
@@ -119,21 +125,37 @@ function notebook({ isDraft = false }: { isDraft?: boolean } = {}) {
   return scene;
 }
 
-const radio = (name: string) => screen.queryByRole('radio', { name });
-const composerOption = () => radio('Composer');
+type ModeLabel = 'Viewing' | 'Editing' | 'Composer';
+
+const modeButton = (mode?: ModeLabel) =>
+  screen.getByRole('button', { name: mode ? `Notebook mode: ${mode}` : /^Notebook mode:/ });
+const modeOption = (mode: ModeLabel) => screen.queryByRole('menuitemradio', { name: new RegExp(`^${mode}`) });
+const composerOption = () => modeOption('Composer');
+
+async function openModeMenu(user: ReturnType<typeof userEvent.setup>) {
+  if (!screen.queryByRole('menu', { name: 'Notebook mode' })) {
+    await user.click(modeButton());
+  }
+}
+
+async function chooseMode(user: ReturnType<typeof userEvent.setup>, mode: ModeLabel) {
+  await openModeMenu(user);
+  await user.click(screen.getByRole('menuitemradio', { name: new RegExp(`^${mode}`) }));
+}
 
 describe('Composer in the notebook mode switch', () => {
-  it('is the third option, after View and Edit, with the Composer icon and its description', async () => {
+  it('offers Composer after Viewing and Editing', async () => {
     const { user } = render(<NotebookEditToggle notebook={notebook()} />);
 
-    expect(screen.getAllByRole('radio').map((option) => option.closest('div')?.textContent)).toEqual([
-      'View',
-      'Edit',
-      'Composer',
+    await openModeMenu(user);
+
+    expect(screen.getAllByRole('menuitemradio').map((option) => option.textContent)).toEqual([
+      'ViewingView and explore the notebook.',
+      'EditingEdit text and panels.',
+      'ComposerPoint at cells and regions and ask Assistant to change them',
     ]);
-    expect(within(screen.getByText('Composer').closest('label')!).getByTestId('icon-ai-select')).toBeInTheDocument();
-    await user.hover(composerOption()!);
-    expect(await screen.findByText('Point at cells and regions and ask Assistant to change them')).toBeInTheDocument();
+    const composer = screen.getByRole('menuitemradio', { name: /^Composer/ });
+    expect(within(composer).getByTestId('icon-ai-select')).toBeInTheDocument();
   });
 
   it.each([
@@ -142,20 +164,22 @@ describe('Composer in the notebook mode switch', () => {
       'Assistant has not registered',
       () => jest.mocked(useExtensionSidebarContext).mockReturnValue(sidebarContext('missing')),
     ],
-  ])('is left out while %s, leaving View and Edit', (_, arrange) => {
+  ])('is left out while %s, leaving Viewing and Editing', async (_, arrange) => {
     arrange();
-    render(<NotebookEditToggle notebook={notebook()} />);
+    const { user } = render(<NotebookEditToggle notebook={notebook()} />);
+    await openModeMenu(user);
 
-    expect(radio('View')).toBeInTheDocument();
-    expect(radio('Edit')).toBeInTheDocument();
+    expect(modeOption('Viewing')).toBeInTheDocument();
+    expect(modeOption('Editing')).toBeInTheDocument();
     expect(composerOption()).not.toBeInTheDocument();
   });
 
-  it('follows the document types Assistant listens for', () => {
+  it('follows the document types Assistant listens for', async () => {
     // Assistant registered without options: dashboards only.
     stopAssistant();
     let stop = addComposerEnterRequestListener(jest.fn());
-    render(<NotebookEditToggle notebook={notebook()} />);
+    const { user } = render(<NotebookEditToggle notebook={notebook()} />);
+    await openModeMenu(user);
     expect(composerOption()).not.toBeInTheDocument();
 
     act(() => {
@@ -180,10 +204,10 @@ describe('Composer in the notebook mode switch', () => {
     // Nothing listens.
     act(() => stop());
     expect(composerOption()).not.toBeInTheDocument();
-    expect(radio('View')).toBeInTheDocument();
+    expect(modeOption('Viewing')).toBeInTheDocument();
   });
 
-  it('is left out on a fresh page before Assistant registers, where only dashboards are assumed', () => {
+  it('is left out on a fresh page before Assistant registers, where only dashboards are assumed', async () => {
     const original = {
       allow: config.bootData.settings.pluginRestrictedAPIsAllowList,
     };
@@ -201,25 +225,29 @@ describe('Composer in the notebook mode switch', () => {
     });
     config.bootData.settings.pluginRestrictedAPIsAllowList = { composer: [ASSISTANT] };
 
-    render(<NotebookEditToggle notebook={notebook()} />);
+    const { user } = render(<NotebookEditToggle notebook={notebook()} />);
+    await openModeMenu(user);
 
     expect(getSupportedComposerResources()).toEqual(['dashboard']);
-    expect(radio('Edit')).toBeInTheDocument();
+    expect(modeOption('Editing')).toBeInTheDocument();
     expect(composerOption()).not.toBeInTheDocument();
   });
 
-  it('is left out while Composer cannot start on the notebook, such as a draft', () => {
-    render(<NotebookEditToggle notebook={notebook({ isDraft: true })} />);
+  it('is left out for an unsaved notebook', async () => {
+    const { user } = render(<NotebookEditToggle notebook={notebook({ isDraft: true })} />);
+    await openModeMenu(user);
+    expect(modeOption('Editing')).toBeInTheDocument();
     expect(composerOption()).not.toBeInTheDocument();
   });
 
-  it('is left out where a host such as the Assistant canvas draws the notebook', () => {
-    render(
+  it('is left out where a host such as the Assistant canvas draws the notebook', async () => {
+    const { user } = render(
       <NotebookEmbeddedHost>
         <NotebookEditToggle notebook={notebook()} />
       </NotebookEmbeddedHost>
     );
-    expect(radio('Edit')).toBeInTheDocument();
+    await openModeMenu(user);
+    expect(modeOption('Editing')).toBeInTheDocument();
     expect(composerOption()).not.toBeInTheDocument();
   });
 
@@ -234,7 +262,7 @@ describe('Composer in the notebook mode switch', () => {
     });
     const { user } = render(<NotebookEditToggle notebook={notebook()} />);
 
-    await user.click(composerOption()!);
+    await chooseMode(user, 'Composer');
 
     const opened = publish.mock.calls
       .map(([event]) => event)
@@ -242,7 +270,7 @@ describe('Composer in the notebook mode switch', () => {
     expect(opened.map((event) => event.payload)).toEqual([{ pluginId: ASSISTANT, componentTitle: TITLE }]);
     // The request floats the sidebar before it opens (the floating flag is off here).
     expect(layoutWhenOpened).toEqual(['floating']);
-    expect(assistant).toHaveBeenCalledWith(TARGET);
+    expect(assistant).toHaveBeenCalledWith(TARGET, { assistantEdit: false });
     expect(sidebarPresentation()).toBe('floating');
   });
 
@@ -250,8 +278,8 @@ describe('Composer in the notebook mode switch', () => {
     const scene = notebook();
     const { user } = render(<NotebookEditToggle notebook={scene} />);
 
-    await user.click(composerOption()!);
-    expect(composerOption()).toBeChecked();
+    await chooseMode(user, 'Composer');
+    expect(modeButton('Composer')).toBeInTheDocument();
     expect(scene.state.isComposing).toBeFalsy();
 
     await act(async () => {
@@ -259,32 +287,33 @@ describe('Composer in the notebook mode switch', () => {
     });
 
     expect(scene.state.isComposing).toBe(true);
-    expect(composerOption()).toBeChecked();
+    expect(modeButton('Composer')).toBeInTheDocument();
   });
 
   it('falls back to the mode the notebook is in when entering fails', async () => {
     const scene = notebook();
     const { user } = render(<NotebookEditToggle notebook={scene} />);
-    await user.click(radio('Edit')!);
-    await user.click(composerOption()!);
-    expect(composerOption()).toBeChecked();
+    await chooseMode(user, 'Editing');
+    await chooseMode(user, 'Composer');
+    expect(modeButton('Composer')).toBeInTheDocument();
 
     act(() => settleComposerEnterRequest(TARGET.uid));
 
-    expect(radio('Edit')).toBeChecked();
+    expect(modeButton('Editing')).toBeInTheDocument();
     expect(scene.state.isEditing).toBe(true);
   });
 
   it('falls back to the previous mode when nobody takes the request within the expiry', async () => {
     jest.useFakeTimers();
     render(<NotebookEditToggle notebook={notebook()} />);
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 
-    fireEvent.click(composerOption()!);
-    expect(composerOption()).toBeChecked();
+    await chooseMode(user, 'Composer');
+    expect(modeButton('Composer')).toBeInTheDocument();
     expect(sidebarPresentation()).toBe('floating');
     act(() => jest.advanceTimersByTime(PENDING_REQUEST_TTL_MS + 1));
 
-    expect(radio('View')).toBeChecked();
+    expect(modeButton('Viewing')).toBeInTheDocument();
     expect(getPendingComposerEnterTarget()).toBeUndefined();
     expect(sidebarPresentation()).toBe('docked');
   });
@@ -295,34 +324,34 @@ describe('Composer in the notebook mode switch', () => {
     stopAssistant = addComposerEnterRequestListener(decline, { resources: ['notebook'] });
     const { user } = render(<NotebookEditToggle notebook={notebook()} />);
 
-    await user.click(composerOption()!);
+    await chooseMode(user, 'Composer');
 
-    expect(decline).toHaveBeenCalledWith(TARGET);
-    expect(radio('View')).toBeChecked();
+    expect(decline).toHaveBeenCalledWith(TARGET, { assistantEdit: false });
+    expect(modeButton('Viewing')).toBeInTheDocument();
     expect(getPendingComposerEnterTarget()).toBeUndefined();
     expect(sidebarPresentation()).toBe('docked');
   });
 
   it('withdraws a waiting request when the user picks another mode', async () => {
     const { user } = render(<NotebookEditToggle notebook={notebook()} />);
-    await user.click(composerOption()!);
+    await chooseMode(user, 'Composer');
 
-    await user.click(radio('View')!);
+    await chooseMode(user, 'Viewing');
 
-    expect(radio('View')).toBeChecked();
+    expect(modeButton('Viewing')).toBeInTheDocument();
     expect(getPendingComposerEnterTarget()).toBeUndefined();
   });
 
   it('still hands the request over, docked, when the user docks the sidebar while it waits', async () => {
     const { user } = render(<NotebookEditToggle notebook={notebook()} />);
-    await user.click(composerOption()!);
+    await chooseMode(user, 'Composer');
 
     setExtensionSidebarPresentation('docked');
 
     expect(sidebarPresentation()).toBe('docked');
     // What composerApi.enter reads to keep the session docked.
     expect(isExtensionSidebarFloatingOverridden()).toBe(false);
-    expect(assistant).toHaveBeenCalledWith(TARGET);
+    expect(assistant).toHaveBeenCalledWith(TARGET, { assistantEdit: false });
     expect(getPendingComposerEnterTarget()).toEqual(TARGET);
   });
 
@@ -330,10 +359,10 @@ describe('Composer in the notebook mode switch', () => {
     jest.mocked(useExtensionSidebarContext).mockReturnValue(sidebarContext('available', true));
     const scene = notebook();
     const { user } = render(<NotebookEditToggle notebook={scene} />);
-    await user.click(composerOption()!);
+    await chooseMode(user, 'Composer');
 
     expect(assistant).toHaveBeenCalledTimes(1);
-    expect(assistant).toHaveBeenCalledWith(TARGET);
+    expect(assistant).toHaveBeenCalledWith(TARGET, { assistantEdit: false });
     expect(scene.state.isComposing).toBeFalsy();
   });
 
@@ -349,7 +378,7 @@ describe('Composer in the notebook mode switch', () => {
     const deactivate = scene.activate();
     cleanups.push(setRouteNotebook(scene));
     const { user } = render(<NotebookEditToggle notebook={scene} />);
-    await user.click(composerOption()!);
+    await chooseMode(user, 'Composer');
     expect(sidebarPresentation()).toBe('floating');
 
     act(() => deactivate());
@@ -361,29 +390,29 @@ describe('Composer in the notebook mode switch', () => {
   it('selects Composer when Assistant enters it by other means', () => {
     const scene = notebook();
     render(<NotebookEditToggle notebook={scene} />);
-    expect(radio('View')).toBeChecked();
+    expect(modeButton('Viewing')).toBeInTheDocument();
 
     act(() => {
       enterNotebookComposer(scene);
     });
 
-    expect(composerOption()).toBeChecked();
+    expect(modeButton('Composer')).toBeInTheDocument();
   });
 
   it.each([
-    ['View', false],
-    ['Edit', true],
-  ])('ends the session from Composer and lands in %s', async (name, editing) => {
+    ['Viewing', false],
+    ['Editing', true],
+  ] as const)('ends the session from Composer and lands in %s', async (name, editing) => {
     const scene = notebook();
     const session = enterNotebookComposer(scene);
     const { user } = render(<NotebookEditToggle notebook={scene} />);
-    expect(composerOption()).toBeChecked();
+    expect(modeButton('Composer')).toBeInTheDocument();
 
-    await user.click(radio(name)!);
+    await chooseMode(user, name);
 
     expect(session.signal.aborted).toBe(true);
     expect(scene.state.isComposing).toBe(false);
     expect(Boolean(scene.state.isEditing)).toBe(editing);
-    expect(radio(name)).toBeChecked();
+    expect(modeButton(name)).toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { type FormEvent } from 'react';
+import { type FormEvent, useCallback, useEffect, useReducer, useRef } from 'react';
 
 import { type GrafanaTheme2, type SelectableValue } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
@@ -8,6 +8,7 @@ import { Button, Checkbox, Stack, RadioButtonGroup, useStyles2 } from '@grafana/
 import { SortPicker } from 'app/core/components/Select/SortPicker';
 import { TagFilter, type TermCount } from 'app/core/components/TagFilter/TagFilter';
 import { contextSrv } from 'app/core/services/context_srv';
+import { getDraftDashboardExtension } from 'app/features/dashboard-scene/saving/enterprise-components/DraftDashboardExtension';
 
 import { SearchLayout, type SearchState } from '../../types';
 import { needsListLayout } from '../../utils';
@@ -42,6 +43,7 @@ interface ActionRowProps {
   onSetIncludePanels: (v: boolean) => void;
   onCreatedByChange?: (createdBy?: string) => void;
   onOwnerReferenceChange?: (ownerReference: string[]) => void;
+  onDraftsOnlyChange?: (draftsOnly: boolean) => void;
 }
 
 function getValidQueryLayout(q: SearchState): SearchLayout {
@@ -71,6 +73,7 @@ export const ActionRow = ({
   onSetIncludePanels,
   onCreatedByChange,
   onOwnerReferenceChange,
+  onDraftsOnlyChange,
 }: ActionRowProps) => {
   const styles = useStyles2(getStyles);
 
@@ -81,6 +84,23 @@ export const ActionRow = ({
 
   const createdByMe = `user:${contextSrv.user.uid}`;
   const isFilteredByMe = state.createdBy === createdByMe;
+
+  const draftExtension = getDraftDashboardExtension();
+  const DraftModeControl = onDraftsOnlyChange ? draftExtension?.DraftModeControl : undefined;
+  // isEnabled() is not reactive, so re-render when the control changes draft mode
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  // Stable, so a control can call it from an effect. Reads the filter when called, not at render.
+  const latest = useRef({ draftsOnly: state.draftsOnly, onDraftsOnlyChange });
+  useEffect(() => {
+    latest.current = { draftsOnly: state.draftsOnly, onDraftsOnlyChange };
+  });
+  const onDraftModeChange = useCallback(() => {
+    // Without draft mode the Drafts checkbox is hidden, so an active drafts filter could not be cleared
+    if (!getDraftDashboardExtension()?.isEnabled() && latest.current.draftsOnly) {
+      latest.current.onDraftsOnlyChange?.(false);
+    }
+    rerender();
+  }, []);
 
   return (
     <Stack justifyContent="space-between" alignItems="center" wrap={true}>
@@ -118,6 +138,16 @@ export const ActionRow = ({
             />
           </div>
         )}
+        {onDraftsOnlyChange && draftExtension?.isEnabled() && (
+          <div className={styles.checkboxWrapper}>
+            <Checkbox
+              label={t('search.actions.drafts-only', 'Drafts')}
+              value={Boolean(state.draftsOnly)}
+              onChange={() => onDraftsOnlyChange(!state.draftsOnly)}
+            />
+          </div>
+        )}
+        {DraftModeControl && <DraftModeControl onChange={onDraftModeChange} />}
         {state.datasource && (
           <Button icon="times" variant="secondary" onClick={() => onDatasourceChange(undefined)}>
             <Trans i18nKey="search.actions.remove-datasource-filter">
@@ -161,6 +191,7 @@ ActionRow.displayName = 'ActionRow';
 const getStyles = (theme: GrafanaTheme2) => {
   return {
     checkboxWrapper: css({
+      display: 'flex',
       label: {
         lineHeight: '1.2',
       },

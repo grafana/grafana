@@ -12,9 +12,13 @@ import 'uplot/dist/uPlot.min.css';
  * Receives a data frame that is x-axis aligned, as of https://github.com/leeoniya/uPlot/tree/master/docs#data-format
  * Exposes context for uPlot instance access
  */
-export function UPlotChart({ data, width, height, config, children, plotRef }: PlotProps) {
+export function UPlotChart({ data, width, height, config, children, plotRef, beforeUpdate }: PlotProps) {
   const plotContainer = useRef<HTMLDivElement>(null);
   const plotInstance = useRef<uPlot | null>(null);
+
+  useLayoutEffect(() => {
+    beforeUpdate?.();
+  }, [beforeUpdate]);
 
   // The two update effects below must stay declared above the initialisation effect.
   // Otherwise they will reapply the plot size and data on mount.
@@ -27,7 +31,8 @@ export function UPlotChart({ data, width, height, config, children, plotRef }: P
   }, [data]);
 
   useLayoutEffect(() => {
-    if (width === 0 && height === 0) {
+    const container = plotContainer.current;
+    if (!container || (width === 0 && height === 0)) {
       return;
     }
 
@@ -38,7 +43,12 @@ export function UPlotChart({ data, width, height, config, children, plotRef }: P
     };
 
     pluginLog('UPlot', false, 'Reinitializing plot', options);
-    const plot = new uPlot(options, data as AlignedData, plotContainer.current!);
+    // uPlot checks `instanceof HTMLElement` to tell a container from a mount callback. That check fails for elements
+    // in another window (e.g. a Document Picture-in-Picture window), so always mount through the callback.
+    const plot = new uPlot(options, data as AlignedData, (u, init) => {
+      container.appendChild(u.root);
+      init();
+    });
 
     plotInstance.current = plot;
     plotRef?.(plot);

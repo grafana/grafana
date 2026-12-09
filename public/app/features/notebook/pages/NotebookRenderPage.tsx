@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom-v5-compat';
 
 import { t } from '@grafana/i18n';
@@ -7,6 +7,7 @@ import { UrlSyncContextProvider } from '@grafana/scenes';
 import { Alert } from '@grafana/ui';
 import { PageNotFound } from 'app/core/components/PageNotFound/PageNotFound';
 
+import { NOTEBOOK_LOAD_SOURCE } from '../analytics/types';
 import { NotebookPdfLayout } from '../scene/NotebookPdfLayout';
 import { type NotebookScene } from '../scene/NotebookScene';
 
@@ -30,7 +31,7 @@ export function NotebookRenderPage() {
 
   useEffect(() => {
     if (notebooksEnabled && uid) {
-      stateManager.loadNotebook(uid);
+      stateManager.loadNotebook(uid, NOTEBOOK_LOAD_SOURCE.DIRECT, { readOnly: true });
     }
 
     return () => {
@@ -96,7 +97,15 @@ function NotebookRenderDocument({ scene, reportRenderComplete }: NotebookRenderD
     };
   }, [scene, reportRenderComplete]);
 
-  return <scene.Component model={scene} />;
+  const stickyStyle: CSSProperties & { '--notebook-sticky-top': string } = {
+    '--notebook-sticky-top': '0px',
+  };
+
+  return (
+    <div style={stickyStyle}>
+      <scene.Component model={scene} />
+    </div>
+  );
 }
 
 export default NotebookRenderPage;

@@ -57,6 +57,8 @@ export class NotebookComposerDocument implements ComposerDocument<ComposerNotebo
   public readonly elementSelector = CELL_SELECTOR;
   public readonly elementKeyAttribute = NOTEBOOK_CELL_KEY_ATTRIBUTE;
   public readonly reportsSave = true;
+  // Select covers both cell picks and regions. The other tools need notebook-specific feedback formatting.
+  public readonly tools = ['select'] as const;
 
   private session?: NotebookSession;
   private events?: ComposerDocumentEvents;

@@ -1,6 +1,6 @@
 import { css } from '@emotion/css';
 import { clsx } from 'clsx';
-import memoize from 'micro-memoize';
+import { memoize } from 'micro-memoize';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { type Field, type GrafanaTheme2 } from '@grafana/data';
@@ -50,8 +50,6 @@ interface HeaderCellProps {
 
 const TABBABLE_SELECTOR = 'button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-const MENU_BUTTON_TEST_ID = selectors.components.Panels.Visualization.TableNG.headerColumnMenu.button;
-
 const HEADER_LINE_BOX = `${TABLE.HEADER_LINE_HEIGHT}px`;
 
 // Once the focused node is removed, document.activeElement can read as the body, the document element,
@@ -82,6 +80,7 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
   warnings = [],
 }) => {
   const ref = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const headerCellWrap = field.config.custom?.wrapHeaderText ?? false;
   const sortable = isSortableField(field);
   const styles = useStyles2(getStyles, headerCellWrap, sortable, tableRefreshEnabled);
@@ -96,7 +95,7 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
   const headerTooltip = field.config.custom?.headerTooltip ?? field.config.description;
 
   // The menu item and active-filter icon share this popup.
-  const filterIconRef = useRef<HTMLButtonElement>(null);
+  const [filterIcon, setFilterIcon] = useState<HTMLButtonElement | null>(null);
   const [filterAnchor, setFilterAnchor] = useState<HTMLButtonElement | null>(null);
   const { isPopoverVisible, setPopoverVisible, popupProps, filterEnabled, unsupportedReason } = useFilterPopupState({
     name: column.key,
@@ -130,7 +129,7 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
       setFilterAnchor(anchor);
       setPopoverVisible(true);
     },
-    [setPopoverVisible]
+    [setPopoverVisible, setFilterAnchor]
   );
 
   useEffect(() => {
@@ -138,7 +137,7 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
     if (isPopoverVisible || !anchorRemoved || !isFocusLost()) {
       return;
     }
-    ref.current?.querySelector<HTMLButtonElement>(`[data-testid="${MENU_BUTTON_TEST_ID}"]`)?.focus();
+    menuButtonRef.current?.focus();
   }, [isPopoverVisible, filterAnchor]);
 
   useEffect(() => {
@@ -225,7 +224,7 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
           {/* The hover-only menu needs a persistent marker for active filters. */}
           {tableRefreshEnabled && hasActiveFilter && (
             <button
-              ref={filterIconRef}
+              ref={setFilterIcon}
               type="button"
               className={styles.headerCellFilterButton}
               aria-label={t('grafana-ui.table.edit-column-filter', 'Edit filter on {{name}}', {
@@ -233,11 +232,11 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
                 interpolation: { escapeValue: false },
               })}
               aria-haspopup="dialog"
-              aria-expanded={isPopoverVisible && filterAnchor === filterIconRef.current}
+              aria-expanded={isPopoverVisible && filterAnchor === filterIcon}
               data-testid={selectors.components.Panels.Visualization.TableNG.headerColumnMenu.activeFilterButton}
               onClick={(ev) => {
                 ev.stopPropagation();
-                openFilter(filterIconRef.current);
+                openFilter(filterIcon);
               }}
               onMouseDown={(ev) => ev.stopPropagation()}
             >
@@ -273,10 +272,11 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
         {columnOptions.length > 0 && (
           <Stack direction="row" gap={0.5} alignItems="center" height={HEADER_LINE_BOX} shrink={0}>
             <HeaderCellMenu
+              buttonRef={menuButtonRef}
               displayName={displayName}
               groups={columnOptions}
               hasActiveFilter={hasActiveFilter}
-              isFilterOpen={isPopoverVisible && filterAnchor !== filterIconRef.current}
+              isFilterOpen={isPopoverVisible && filterAnchor !== filterIcon}
               onOpenFilter={openFilter}
               onHideColumn={hideable ? onHideColumn : undefined}
               canHideColumn={canHideColumn}

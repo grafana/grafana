@@ -3,10 +3,12 @@ package builders
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -14,6 +16,7 @@ import (
 
 	iam "github.com/grafana/grafana/apps/iam/pkg/apis"
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/store/kind/dashboard"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -30,7 +33,7 @@ func doSnapshotTests(t *testing.T, builder resource.DocumentBuilder, kind string
 			in, err := os.ReadFile(filepath.Join("testdata", "doc", prefix+".json"))
 			require.NoError(t, err)
 
-			doc, err := builder.BuildDocument(context.Background(), key, int64(1234), in)
+			doc, err := builder.BuildDocument(t.Context(), key, int64(1234), in)
 			require.NoError(t, err)
 
 			out, err := json.MarshalIndent(doc, "", "  ")
@@ -41,7 +44,7 @@ func doSnapshotTests(t *testing.T, builder resource.DocumentBuilder, kind string
 			// nolint:gosec
 			expect, _ := os.ReadFile(outpath)
 			if !assert.JSONEq(t, string(expect), string(out)) {
-				err = os.WriteFile(outpath, out, 0600) // #nosec G703 -- test golden-file regeneration on controlled path
+				err = os.WriteFile(outpath, out, 0o600) // #nosec G703 -- test golden-file regeneration on controlled path
 				require.NoError(t, err)
 			}
 		})
@@ -134,7 +137,7 @@ func TestDashboardDocumentBuilder(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	builder, err := info.Namespaced(context.Background(), key.Namespace, nil)
+	builder, err := info.Namespaced(t.Context(), key.Namespace, nil)
 	require.NoError(t, err)
 
 	doSnapshotTests(t, builder, "dashboard", key, []string{
@@ -166,6 +169,77 @@ func TestDashboardDocumentBuilder(t *testing.T) {
 	})
 }
 
+func TestDashboardDocumentBuilderStoredSurrogateEscapes(t *testing.T) {
+	key := &resourcepb.ResourceKey{
+		Namespace: "default",
+		Group:     "dashboard.grafana.app",
+		Resource:  "dashboards",
+		Name:      "surrogates",
+	}
+	builder := &DashboardDocumentBuilder{DatasourceLookup: dashboard.CreateDatasourceLookup(nil)}
+	// Keep the stored bytes intact: unmarshaling and marshaling first would replace the escapes.
+	value := []byte(`{"apiVersion":"dashboard.grafana.app/v1beta1","kind":"Dashboard","metadata":{"name":"surrogates","namespace":"default"},"spec":{"title":"before \uD800 after","description":"low \uDC00","tags":["pair \uD83D\uDE00"],"panels":[{"title":"panel \uD800","type":"text"}],"ignored":{"text":"\uD800"}}}`)
+	doc, err := builder.BuildDocument(t.Context(), key, 1, value)
+	require.NoError(t, err)
+	require.NotNil(t, doc)
+	assert.Equal(t, "before \uFFFD after", doc.Title)
+	assert.Equal(t, "low \uFFFD", doc.Description)
+	assert.Equal(t, []string{"pair 😀"}, doc.Tags)
+	assert.Equal(t, []string{"panel \uFFFD"}, doc.Fields[DASHBOARD_PANEL_TITLE])
+}
+
+type stalledDashboardBlob struct {
+	resource.BlobSupport
+	err error
+}
+
+func (b stalledDashboardBlob) GetResourceBlob(ctx context.Context, _ *resourcepb.ResourceKey, _ *utils.BlobInfo, _ bool) (*resourcepb.GetBlobResponse, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return nil, fmt.Errorf("missing blob read deadline")
+	}
+	<-ctx.Done()
+	if b.err != nil {
+		return nil, b.err
+	}
+	return nil, ctx.Err()
+}
+
+func TestDashboardDocumentBuilderBlobReadDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		parentTimeout time.Duration
+		blobErr       error
+	}{
+		{name: "default deadline"},
+		{name: "shorter parent deadline", parentTimeout: time.Second},
+		{name: "preserves blob error", blobErr: errors.New("blob read failed")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := t.Context()
+				want := 30 * time.Second
+				if tc.parentTimeout > 0 {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, tc.parentTimeout)
+					defer cancel()
+					want = tc.parentTimeout
+				}
+				blob := (&utils.BlobInfo{UID: "body", Size: 1}).String()
+				value := fmt.Appendf(nil, `{"metadata":{"name":"dashboard","annotations":{%q:%q}}}`, utils.AnnoKeyBlob, blob)
+				builder := &DashboardDocumentBuilder{Blob: stalledDashboardBlob{err: tc.blobErr}}
+				start := time.Now()
+				doc, err := builder.BuildDocument(ctx, &resourcepb.ResourceKey{Name: "dashboard"}, 1, value)
+				require.Nil(t, doc)
+				require.ErrorIs(t, err, context.DeadlineExceeded)
+				if tc.blobErr != nil {
+					require.ErrorIs(t, err, tc.blobErr)
+				}
+				require.Equal(t, want, time.Since(start))
+			})
+		})
+	}
+}
+
 func BenchmarkDashboardBuildDocument(b *testing.B) {
 	key := &resourcepb.ResourceKey{
 		Namespace: "default",
@@ -183,7 +257,7 @@ func BenchmarkDashboardBuildDocument(b *testing.B) {
 	})
 	require.NoError(b, err)
 
-	builder, err := info.Namespaced(context.Background(), key.Namespace, nil)
+	builder, err := info.Namespaced(b.Context(), key.Namespace, nil)
 	require.NoError(b, err)
 
 	data, err := os.ReadFile(filepath.Join("testdata", "doc", "dashboard-aaa.json"))
@@ -192,7 +266,7 @@ func BenchmarkDashboardBuildDocument(b *testing.B) {
 	b.ResetTimer()
 	b.ReportAllocs()
 	for b.Loop() {
-		_, err := builder.BuildDocument(context.Background(), key, 1234, data)
+		_, err := builder.BuildDocument(b.Context(), key, 1234, data)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -235,7 +309,7 @@ func TestUserDocumentBuilder_Created(t *testing.T) {
 		"spec": {"login": "jdoe", "email": "jdoe@example.com", "role": "Admin"}
 	}`)
 
-	doc, err := info.Builder.BuildDocument(context.Background(),
+	doc, err := info.Builder.BuildDocument(t.Context(),
 		&resourcepb.ResourceKey{Namespace: "default", Group: "iam.grafana.app", Resource: "users", Name: "uid-1"},
 		1, value)
 	require.NoError(t, err)
