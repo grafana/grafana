@@ -1,14 +1,13 @@
 package dashboard
 
 import (
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"strconv"
 	"strings"
-
-	jsoniter "github.com/json-iterator/go"
 
 	"github.com/grafana/grafana/pkg/infra/log"
 )
@@ -22,7 +21,7 @@ const (
 
 type templateVariable struct {
 	current struct {
-		value any
+		value []string
 	}
 	name         string
 	query        any
@@ -77,15 +76,7 @@ func (d *datasourceVariableLookup) add(templateVariable templateVariable) {
 		return
 	}
 
-	if values, multiValueVariable := templateVariable.current.value.([]any); multiValueVariable {
-		for _, value := range values {
-			if valueAsString, ok := value.(string); ok {
-				refs = append(refs, d.getDsRefsByTemplateVariableValue(valueAsString, datasourceType)...)
-			}
-		}
-	}
-
-	if value, stringValue := templateVariable.current.value.(string); stringValue {
+	for _, value := range templateVariable.current.value {
 		refs = append(refs, d.getDsRefsByTemplateVariableValue(value, datasourceType)...)
 	}
 
@@ -126,162 +117,181 @@ func ReadDashboard(stream io.Reader, lookup DatasourceLookup) (*DashboardSummary
 }
 
 func ReadDashboardWithLogContext(stream io.Reader, lookup DatasourceLookup, logContext map[string]any) (*DashboardSummaryInfo, error) {
-	iter := jsoniter.Parse(jsoniter.ConfigDefault, stream, 1024)
-	return readDashboardIter("$", iter, lookup, logContext, 0)
+	iter := newDashboardJSONReader(stream)
+	defer iter.release()
+	dash, err := readDashboardJSON(iter, lookup, logContext, 0)
+	if err != nil {
+		return dash, err
+	}
+	// A dashboard is one JSON document; validate the entire wrapper and trailing input.
+	if _, err := iter.decoder.ReadToken(); !errors.Is(err, io.EOF) {
+		if err == nil {
+			err = errors.New("unexpected data after dashboard JSON")
+		}
+		return dash, err
+	}
+	return dash, nil
 }
 
 // nolint:gocyclo
-func readDashboardIter(jsonPath string, iter *jsoniter.Iterator, lookup DatasourceLookup, lc map[string]any, specDepth int) (*DashboardSummaryInfo, error) {
+func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[string]any, specDepth int) (*DashboardSummaryInfo, error) {
 	dash := &DashboardSummaryInfo{}
 
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsoniter.ObjectValue) {
-		return dash, errors.New("expected JSON object at " + jsonPath)
+	if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
+		if iter.err != nil {
+			return dash, iter.err
+		}
+		return dash, fmt.Errorf("expected JSON object at JSON pointer %q", iter.decoder.StackPointer())
 	}
 
 	datasourceVariablesLookup := newDatasourceVariableLookup(lookup)
+	var wrapped *DashboardSummaryInfo
 
-	for field := iter.ReadObject(); field != ""; field = iter.ReadObject() {
+	for field := range iter.object() {
+		if wrapped != nil {
+			iter.skip()
+			continue
+		}
 		// Skip null values so we don't need special int handling
-		if iter.WhatIsNext() == jsoniter.NilValue {
-			iter.Skip()
+		if iter.kind() == jsontext.KindNull {
+			iter.skip()
 			continue
 		}
 
 		switch field {
 		// k8s metadata wrappers (skip)
 		case "metadata", "kind", "apiVersion":
-			iter.Skip()
+			iter.skip()
 
 		// recursively read the spec as dashboard json
 		case "spec":
 			if specDepth >= maxSpecDepth {
-				logRecursionLimit(jsonPath+".spec", "spec", lc)
-				iter.Skip()
+				iter.skip()
+				logRecursionLimit(iter, "spec", lc)
 				continue
 			}
-			return readDashboardIter(jsonPath+".spec", iter, lookup, lc, specDepth+1)
+			var err error
+			wrapped, err = readDashboardJSON(iter, lookup, lc, specDepth+1)
+			if err != nil {
+				return wrapped, err
+			}
 
 		case "id":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".id", lc, jsoniter.NumberValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindNumber) {
 				continue
 			}
-			dash.ID = iter.ReadInt64()
+			dash.ID = iter.int64()
 
 		case "title":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".title", lc, jsoniter.StringValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
-			dash.Title = iter.ReadString()
+			dash.Title = iter.string()
 
 		case "description":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".description", lc, jsoniter.StringValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
-			dash.Description = iter.ReadString()
+			dash.Description = iter.string()
 
 		case "schemaVersion":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".schemaVersion", lc, jsoniter.NumberValue, jsoniter.StringValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindNumber, jsontext.KindString) {
 				continue
 			}
 
-			switch iter.WhatIsNext() {
-			case jsoniter.NumberValue:
-				dash.SchemaVersion = iter.ReadInt64()
-			case jsoniter.StringValue:
-				val := iter.ReadString()
+			switch iter.kind() {
+			case jsontext.KindNumber:
+				dash.SchemaVersion = iter.int64()
+			case jsontext.KindString:
+				val := iter.string()
 				if v, err := strconv.ParseInt(val, 10, 64); err == nil {
 					dash.SchemaVersion = v
 				}
 			default:
-				iter.Skip()
+				iter.skip()
 			}
 
 		case "timezone":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".timezone", lc, jsoniter.StringValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
-			dash.TimeZone = iter.ReadString()
+			dash.TimeZone = iter.string()
 
 		case "editable":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".editable", lc, jsoniter.StringValue, jsoniter.BoolValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString, jsontext.KindTrue, jsontext.KindFalse) {
 				continue
 			}
 
-			switch iter.WhatIsNext() {
-			case jsoniter.BoolValue:
-				dash.ReadOnly = !iter.ReadBool()
-			case jsoniter.StringValue:
-				dash.ReadOnly = iter.ReadString() != "true"
+			switch iter.kind() {
+			case jsontext.KindTrue, jsontext.KindFalse:
+				dash.ReadOnly = !iter.boolean()
+			case jsontext.KindString:
+				dash.ReadOnly = iter.string() != "true"
 			default:
-				iter.Skip()
+				iter.skip()
 			}
 
 		case "refresh":
 			// "refresh" used to be boolean. We will silently skip it in such case.
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".refresh", lc, jsoniter.StringValue, jsoniter.BoolValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString, jsontext.KindTrue, jsontext.KindFalse) {
 				continue
 			}
 
-			if iter.WhatIsNext() == jsoniter.BoolValue {
-				iter.Skip()
+			if iter.kind() == jsontext.KindTrue || iter.kind() == jsontext.KindFalse {
+				iter.skip()
 				continue
 			}
-			dash.Refresh = iter.ReadString()
+			dash.Refresh = iter.string()
 
 		case "tags":
-			tagsPath := jsonPath + ".tags"
-
 			// Only support string array tags. Ignore everything else.
-			if !checkAndSkipUnexpectedElement(iter, tagsPath, lc, jsoniter.ArrayValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
 				continue
 			}
 
-			for ix := 0; iter.ReadArray(); ix++ {
-				if !checkAndSkipUnexpectedElement(iter, fmt.Sprintf("%s[%d]", tagsPath, ix), lc, jsoniter.StringValue) {
+			for range iter.array() {
+				if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 					continue
 				}
 
 				// An empty tag has nothing to search for or show, and it would still take a
 				// slot in the tag list a user picks from. The reader that indexes deleted
 				// dashboards skips it too, so both report the same tags for one dashboard.
-				if tag := iter.ReadString(); tag != "" {
+				if tag := iter.string(); tag != "" {
 					dash.Tags = append(dash.Tags, tag)
 				}
 			}
 
 		case "links":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".links", lc, jsoniter.ArrayValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
 				continue
 			}
 
-			for iter.ReadArray() {
-				iter.Skip()
+			for range iter.array() {
+				iter.skip()
 				dash.LinkCount++
 			}
 
 		case "time":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".time", lc, jsoniter.ObjectValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 				continue
 			}
 
-			obj, ok := iter.Read().(map[string]any)
-			if ok {
-				if timeFrom, ok := obj["from"].(string); ok {
-					dash.TimeFrom = timeFrom
-				}
-				if timeTo, ok := obj["to"].(string); ok {
-					dash.TimeTo = timeTo
-				}
+			values := readObjectStrings(iter, "from", "to")
+			if values[0].valid {
+				dash.TimeFrom = values[0].value
+			}
+			if values[1].valid {
+				dash.TimeTo = values[1].value
 			}
 
 		case "panels":
-			panelsPath := jsonPath + ".panels"
-			if !checkAndSkipUnexpectedElement(iter, panelsPath, lc, jsoniter.ArrayValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
 				continue
 			}
 
-			for ix := 0; iter.ReadArray(); ix++ {
-				p, ok := readpanelInfo(iter, lookup, fmt.Sprintf("%s[%d]", panelsPath, ix), lc, 0)
+			for range iter.array() {
+				p, ok := readpanelInfo(iter, lookup, lc, 0)
 				if ok {
 					dash.Panels = append(dash.Panels, p)
 				}
@@ -289,86 +299,87 @@ func readDashboardIter(jsonPath string, iter *jsoniter.Iterator, lookup Datasour
 
 		case "elements":
 			// needed for v2 dashboards
-			elementsPath := jsonPath + ".elements"
-			if !checkAndSkipUnexpectedElement(iter, elementsPath, lc, jsoniter.ObjectValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 				continue
 			}
-			for elementKey := iter.ReadObject(); elementKey != ""; elementKey = iter.ReadObject() {
-				p, ok := readV2ElementInfo(iter, lookup, fmt.Sprintf("%s.%s", elementsPath, elementKey), lc)
+			for range iter.object() {
+				p, ok := readV2ElementInfo(iter, lookup, lc)
 				if ok {
 					dash.Panels = append(dash.Panels, p)
 				}
 			}
 
 		case "templating":
-			templatingPath := jsonPath + ".templating"
-			if !checkAndSkipUnexpectedElement(iter, templatingPath, lc, jsoniter.ObjectValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 				continue
 			}
 
-			for sub := iter.ReadObject(); sub != ""; sub = iter.ReadObject() {
+			for sub := range iter.object() {
 				// Skip all null values silently.
-				if iter.WhatIsNext() == jsoniter.NilValue {
-					iter.Skip()
+				if iter.kind() == jsontext.KindNull {
+					iter.skip()
 					continue
 				}
 
 				if sub == "list" {
-					templatingListPath := templatingPath + ".list"
-					if !checkAndSkipUnexpectedElement(iter, templatingListPath, lc, jsoniter.ArrayValue) {
+					if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
 						continue
 					}
 
-					for ix := 0; iter.ReadArray(); ix++ {
+					for range iter.array() {
 						// Skip all null elements silently.
-						if iter.WhatIsNext() == jsoniter.NilValue {
-							iter.Skip()
+						if iter.kind() == jsontext.KindNull {
+							iter.skip()
 							continue
 						}
 
 						tv := templateVariable{}
 
-						templatingListElementPath := fmt.Sprintf("%s[%d]", templatingListPath, ix)
-						if !checkAndSkipUnexpectedElement(iter, templatingListElementPath, lc, jsoniter.ObjectValue) {
+						if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 							continue
 						}
 
-						for k := iter.ReadObject(); k != ""; k = iter.ReadObject() {
+						for k := range iter.object() {
 							switch k {
 							case "name":
-								if !checkAndSkipUnexpectedElement(iter, templatingListElementPath+".name", lc, jsoniter.StringValue) {
+								if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 									continue
 								}
 
-								name := iter.ReadString()
+								name := iter.string()
 								dash.TemplateVars = append(dash.TemplateVars, name)
 								tv.name = name
 							case "type":
-								if !checkAndSkipUnexpectedElement(iter, templatingListElementPath+".type", lc, jsoniter.StringValue) {
+								if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 									continue
 								}
-								tv.variableType = iter.ReadString()
+								tv.variableType = iter.string()
 							case "query":
-								tv.query = iter.Read()
+								if iter.kind() == jsontext.KindString {
+									tv.query = iter.string()
+								} else {
+									tv.query = nil
+									iter.skip()
+								}
 							case "current":
-								if !checkAndSkipUnexpectedElement(iter, templatingListElementPath+".current", lc, jsoniter.ObjectValue, jsoniter.ArrayValue) {
+								if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject, jsontext.KindBeginArray) {
 									continue
 								}
 
-								if iter.WhatIsNext() == jsoniter.ArrayValue {
-									iter.Skip()
+								if iter.kind() == jsontext.KindBeginArray {
+									iter.skip()
 									continue
 								}
 
-								for c := iter.ReadObject(); c != ""; c = iter.ReadObject() {
+								for c := range iter.object() {
 									if c == "value" {
-										tv.current.value = iter.Read()
+										tv.current.value = readDatasourceVariableValue(iter)
 									} else {
-										iter.Skip()
+										iter.skip()
 									}
 								}
 							default:
-								iter.Skip()
+								iter.skip()
 							}
 						}
 
@@ -377,14 +388,21 @@ func readDashboardIter(jsonPath string, iter *jsoniter.Iterator, lookup Datasour
 						}
 					}
 				} else {
-					iter.Skip()
+					iter.skip()
 				}
 			}
 
 		// Ignore everything else
 		default:
-			iter.Skip()
+			iter.skip()
 		}
+	}
+
+	if iter.err != nil {
+		return dash, iter.err
+	}
+	if wrapped != nil {
+		return wrapped, nil
 	}
 
 	replaceDatasourceVariables(dash, datasourceVariablesLookup)
@@ -405,25 +423,48 @@ func readDashboardIter(jsonPath string, iter *jsoniter.Iterator, lookup Datasour
 	}
 	dash.Datasource = targets.GetDatasourceInfo()
 
-	return dash, iter.Error
+	return dash, iter.err
 }
 
-var logger = log.New("services.store.kind.dashboard")
+var logger log.Logger = log.New("services.store.kind.dashboard")
 
-// checkAndSkipUnexpectedElement verifies if the next JSON element matches any allowed value types for the specified JSON path.
-// If the type matches, it returns true, otherwise it skips the element, logs an error, and returns false.
-func checkAndSkipUnexpectedElement(iter *jsoniter.Iterator, jsonPath string, logContext map[string]any, allowedValues ...jsoniter.ValueType) bool {
-	next := iter.WhatIsNext()
+func readDatasourceVariableValue(iter *dashboardJSONReader) []string {
+	switch iter.kind() {
+	case jsontext.KindString:
+		return []string{iter.string()}
+	case jsontext.KindBeginArray:
+		var values []string
+		for range iter.array() {
+			if iter.kind() == jsontext.KindString {
+				values = append(values, iter.string())
+			} else {
+				iter.skip()
+			}
+		}
+		return values
+	default:
+		iter.skip()
+		return nil
+	}
+}
+
+// checkAndSkipUnexpectedElement skips and logs values of unexpected types.
+// Read the pointer after skipping so containers identify the value, not their last child.
+func checkAndSkipUnexpectedElement(iter *dashboardJSONReader, logContext map[string]any, allowedValues ...jsontext.Kind) bool {
+	next := iter.kind()
 	if slices.Contains(allowedValues, next) {
 		return true
 	}
 
 	// Skip unexpected element.
-	iter.Skip()
+	iter.skip()
+	if iter.err != nil {
+		return false
+	}
 
 	// Prepare log message.
 	params := []any{
-		"jsonPath", jsonPath,
+		"jsonPointer", string(iter.decoder.StackPointer()),
 		"got", valueTypesToString(next),
 		"expected", valueTypesToString(allowedValues...),
 	}
@@ -439,34 +480,44 @@ func checkAndSkipUnexpectedElement(iter *jsoniter.Iterator, jsonPath string, log
 
 // logRecursionLimit logs when a nested element is skipped because it exceeds the maximum
 // allowed nesting depth, mirroring how checkAndSkipUnexpectedElement appends log context.
-func logRecursionLimit(jsonPath, field string, logContext map[string]any) {
+func logRecursionLimit(iter *dashboardJSONReader, field string, logContext map[string]any) {
+	if iter.err != nil {
+		return
+	}
 	params := make([]any, 0, 4+2*len(logContext))
-	params = append(params, "jsonPath", jsonPath, "field", field)
+	params = append(params, "jsonPointer", string(iter.decoder.StackPointer()), "field", field)
 	for k, v := range logContext {
 		params = append(params, k, v)
 	}
 	logger.Error("Dashboard JSON nesting exceeds maximum depth", params...)
 }
 
-func valueTypesToString(allowedValues ...jsoniter.ValueType) string {
+func valueTypesToString(allowedValues ...jsontext.Kind) string {
 	expected := strings.Builder{}
-	for ix, a := range allowedValues {
-		if ix > 0 {
+	boolWritten := false
+	for _, a := range allowedValues {
+		if a == jsontext.KindTrue || a == jsontext.KindFalse {
+			if boolWritten {
+				continue
+			}
+			boolWritten = true
+		}
+		if expected.Len() > 0 {
 			expected.WriteString(", ")
 		}
 
 		switch a {
-		case jsoniter.NilValue:
+		case jsontext.KindNull:
 			expected.WriteString("null")
-		case jsoniter.StringValue:
+		case jsontext.KindString:
 			expected.WriteString("string")
-		case jsoniter.NumberValue:
+		case jsontext.KindNumber:
 			expected.WriteString("number")
-		case jsoniter.BoolValue:
+		case jsontext.KindTrue, jsontext.KindFalse:
 			expected.WriteString("bool")
-		case jsoniter.ArrayValue:
+		case jsontext.KindBeginArray:
 			expected.WriteString("array")
-		case jsoniter.ObjectValue:
+		case jsontext.KindBeginObject:
 			expected.WriteString("object")
 		default:
 			expected.WriteString(fmt.Sprintf("unknown: %d", a))
@@ -565,119 +616,115 @@ func findDatasourceRefsForVariables(dsVariableRefs []DataSourceRef, datasourceVa
 }
 
 // nolint:gocyclo
-func readpanelInfo(iter *jsoniter.Iterator, lookup DatasourceLookup, jsonPath string, lc map[string]any, depth int) (PanelSummaryInfo, bool) {
+func readpanelInfo(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[string]any, depth int) (PanelSummaryInfo, bool) {
 	panel := PanelSummaryInfo{}
 
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsoniter.ObjectValue) {
+	if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 		return panel, false
 	}
 
 	targets := newTargetInfo(lookup)
 
-	for field := iter.ReadObject(); field != ""; field = iter.ReadObject() {
-		if iter.WhatIsNext() == jsoniter.NilValue {
+	for field := range iter.object() {
+		if iter.kind() == jsontext.KindNull {
 			if field == "datasource" {
-				targets.addDatasource(iter, jsonPath+".datasource", lc)
+				targets.addDatasource(iter, lc)
 				continue
 			}
 
 			// Skip null values so we don't need special int handling
-			iter.Skip()
+			iter.skip()
 			continue
 		}
 
 		switch field {
 		case "id":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".id", lc, jsoniter.NumberValue, jsoniter.StringValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindNumber, jsontext.KindString) {
 				continue
 			}
 
-			if iter.WhatIsNext() == jsoniter.StringValue {
-				id, err := strconv.ParseInt(iter.ReadString(), 10, 64)
+			if iter.kind() == jsontext.KindString {
+				id, err := strconv.ParseInt(iter.string(), 10, 64)
 				if err == nil {
 					panel.ID = id
 				}
 			} else {
-				panel.ID = iter.ReadInt64()
+				panel.ID = iter.int64()
 			}
 
 		case "type":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".type", lc, jsoniter.StringValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
-			panel.Type = iter.ReadString()
+			panel.Type = iter.string()
 
 		case "title":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".title", lc, jsoniter.StringValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
-			panel.Title = iter.ReadString()
+			panel.Title = iter.string()
 
 		case "description":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".description", lc, jsoniter.StringValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
-			panel.Description = iter.ReadString()
+			panel.Description = iter.string()
 
 		case "pluginVersion":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".pluginVersion", lc, jsoniter.StringValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
-			panel.PluginVersion = iter.ReadString() // since 7x (the saved version for the plugin model)
+			panel.PluginVersion = iter.string() // since 7x (the saved version for the plugin model)
 
 		case "libraryPanel":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".libraryPanel", lc, jsoniter.ObjectValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 				continue
 			}
 
-			var v map[string]interface{}
-			iter.ReadVal(&v)
-			if uid, ok := v["uid"]; ok {
-				if u, isString := uid.(string); isString {
-					panel.LibraryPanel = u
-				}
+			if uid := readObjectStrings(iter, "uid")[0]; uid.valid {
+				panel.LibraryPanel = uid.value
 			}
 
 		case "datasource":
-			targets.addDatasource(iter, jsonPath+".datasource", lc)
+			targets.addDatasource(iter, lc)
 
 		case "targets":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".targets", lc, jsoniter.ArrayValue, jsoniter.ObjectValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray, jsontext.KindBeginObject) {
 				continue
 			}
 
-			switch iter.WhatIsNext() {
-			case jsoniter.ArrayValue:
-				for ix := 0; iter.ReadArray(); ix++ {
-					targets.addTarget(iter, fmt.Sprintf("%s.targets[%d]", jsonPath, ix), lc)
+			switch iter.kind() {
+			case jsontext.KindBeginArray:
+				for range iter.array() {
+					targets.addTarget(iter, lc)
 				}
-			case jsoniter.ObjectValue:
-				for fn := iter.ReadObject(); fn != ""; fn = iter.ReadObject() {
-					targets.addTarget(iter, jsonPath+".targets."+fn, lc)
+			case jsontext.KindBeginObject:
+				for range iter.object() {
+					targets.addTarget(iter, lc)
 				}
 			default:
-				iter.Skip()
+				iter.skip()
 			}
 
 		case "transformations":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".transformations", lc, jsoniter.ArrayValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
 				continue
 			}
 
-			for ix := 0; iter.ReadArray(); ix++ {
-				if !checkAndSkipUnexpectedElement(iter, fmt.Sprintf("%s.transformations[%d]", jsonPath, ix), lc, jsoniter.ObjectValue) {
+			for range iter.array() {
+				if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 					continue
 				}
 
-				for sub := iter.ReadObject(); sub != ""; sub = iter.ReadObject() {
+				for sub := range iter.object() {
 					if sub == "id" {
-						if !checkAndSkipUnexpectedElement(iter, fmt.Sprintf("%s.transformations[%d].id", jsonPath, ix), lc, jsoniter.StringValue) {
+						if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 							continue
 						}
 
-						panel.Transformer = append(panel.Transformer, iter.ReadString())
+						panel.Transformer = append(panel.Transformer, iter.string())
 					} else {
-						iter.Skip()
+						iter.skip()
 					}
 				}
 			}
@@ -685,27 +732,27 @@ func readpanelInfo(iter *jsoniter.Iterator, lookup DatasourceLookup, jsonPath st
 		// Rows have nested panels
 		case "panels":
 			if depth >= maxPanelDepth {
-				logRecursionLimit(jsonPath+".panels", "panels", lc)
-				iter.Skip()
+				iter.skip()
+				logRecursionLimit(iter, "panels", lc)
 				continue
 			}
 
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".panels", lc, jsoniter.ArrayValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
 				continue
 			}
 
-			for ix := 0; iter.ReadArray(); ix++ {
-				p, ok := readpanelInfo(iter, lookup, fmt.Sprintf("%s.panels[%d]", jsonPath, ix), lc, depth+1)
+			for range iter.array() {
+				p, ok := readpanelInfo(iter, lookup, lc, depth+1)
 				if ok {
 					panel.Collapsed = append(panel.Collapsed, p)
 				}
 			}
 
 		case "options", "gridPos", "fieldConfig":
-			iter.Skip()
+			iter.skip()
 
 		default:
-			iter.Skip()
+			iter.skip()
 		}
 	}
 
@@ -714,148 +761,202 @@ func readpanelInfo(iter *jsoniter.Iterator, lookup DatasourceLookup, jsonPath st
 	return panel, true
 }
 
-func readV2ElementInfo(iter *jsoniter.Iterator, lookup DatasourceLookup, jsonPath string, lc map[string]any) (PanelSummaryInfo, bool) {
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsoniter.ObjectValue) {
+func readV2ElementInfo(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[string]any) (PanelSummaryInfo, bool) {
+	if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 		return PanelSummaryInfo{}, false
 	}
 	var kind string
 	var panel PanelSummaryInfo
-	for field := iter.ReadObject(); field != ""; field = iter.ReadObject() {
-		if iter.WhatIsNext() == jsoniter.NilValue {
-			iter.Skip()
+	for field := range iter.object() {
+		if iter.kind() == jsontext.KindNull {
+			iter.skip()
 			continue
 		}
 		switch field {
 		case "kind":
-			if !checkAndSkipUnexpectedElement(iter, jsonPath+".kind", lc, jsoniter.StringValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
 				continue
 			}
-			kind = iter.ReadString()
+			kind = iter.string()
 		case "spec":
-			specPath := jsonPath + ".spec"
-			if !checkAndSkipUnexpectedElement(iter, specPath, lc, jsoniter.ObjectValue) {
+			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 				continue
 			}
 			switch kind {
 			case "Panel":
-				panel = readV2PanelSpec(iter, lookup, specPath, lc)
+				panel = readV2PanelSpec(iter, lookup, lc)
 			case "LibraryPanel":
-				panel = readV2LibraryPanelSpec(iter, specPath, lc)
+				panel = readV2LibraryPanelSpec(iter, lc)
 			default:
-				iter.Skip()
+				iter.skip()
 			}
 		default:
-			iter.Skip()
+			iter.skip()
 		}
 	}
 	return panel, kind == "Panel" || kind == "LibraryPanel"
 }
 
-func readObjectValueGetString(iter *jsoniter.Iterator, key string) (string, bool) {
-	if iter.WhatIsNext() != jsoniter.ObjectValue {
-		return "", false
-	}
-	v, _ := iter.Read().(map[string]any)
-	if v == nil {
-		return "", false
-	}
-	s, ok := v[key].(string)
-	return s, ok
-}
-
-func readV2PanelSpec(iter *jsoniter.Iterator, lookup DatasourceLookup, jsonPath string, lc map[string]any) PanelSummaryInfo {
+func readV2PanelSpec(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[string]any) PanelSummaryInfo {
 	panel := PanelSummaryInfo{}
-	for field := iter.ReadObject(); field != ""; field = iter.ReadObject() {
-		if iter.WhatIsNext() == jsoniter.NilValue {
-			iter.Skip()
+	for field := range iter.object() {
+		if iter.kind() == jsontext.KindNull {
+			iter.skip()
 			continue
 		}
 		switch field {
 		case "title":
-			if checkAndSkipUnexpectedElement(iter, jsonPath+".title", lc, jsoniter.StringValue) {
-				panel.Title = iter.ReadString()
+			if checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
+				panel.Title = iter.string()
 			}
 		case "description":
-			if checkAndSkipUnexpectedElement(iter, jsonPath+".description", lc, jsoniter.StringValue) {
-				panel.Description = iter.ReadString()
+			if checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
+				panel.Description = iter.string()
 			}
 		case "vizConfig":
-			if iter.WhatIsNext() == jsoniter.ObjectValue {
-				vc, _ := iter.Read().(map[string]any)
-				// In the stable v2 envelope the panel plugin id lives in
-				// vizConfig.group; kind is the literal "VizConfig". Older
-				// v2alpha1 dashboards carry the plugin id directly in kind.
-				if g, ok := vc["group"].(string); ok && g != "" {
-					panel.Type = g
-				} else if k, ok := vc["kind"].(string); ok && k != "" && k != "VizConfig" {
-					// Guard the fallback: on a stable v2 panel with a missing or empty
-					// group, kind is the literal "VizConfig" - never index that as a type.
-					panel.Type = k
+			if iter.kind() == jsontext.KindBeginObject {
+				values := readObjectStrings(iter, "group", "kind")
+				group, kind := values[0], values[1]
+				// Stable v2 uses group; v2alpha1 puts the plugin id in kind.
+				if group.valid && group.value != "" {
+					panel.Type = group.value
+				} else if kind.valid && kind.value != "" && kind.value != "VizConfig" {
+					panel.Type = kind.value
 				}
 			} else {
-				iter.Skip()
+				iter.skip()
 			}
 		case "data":
-			if iter.WhatIsNext() == jsoniter.ObjectValue {
-				v, _ := iter.Read().(map[string]any)
-				if spec, _ := v["spec"].(map[string]any); spec != nil {
-					if trans, _ := spec["transformations"].([]any); trans != nil {
-						for _, t := range trans {
-							if m, ok := t.(map[string]any); ok {
-								if id, ok := m["id"].(string); ok {
-									panel.Transformer = append(panel.Transformer, id)
-								}
-							}
-						}
-					}
-					if queries, _ := spec["queries"].([]any); queries != nil {
-						for _, q := range queries {
-							if m, ok := q.(map[string]any); ok {
-								if ds, ok := m["datasource"].(map[string]any); ok {
-									uid, _ := ds["uid"].(string)
-									typ, _ := ds["type"].(string)
-									if uid != "" {
-										panel.Datasource = append(panel.Datasource, DataSourceRef{UID: uid, Type: typ})
-									}
-								}
-							}
-						}
-					}
-				}
+			if iter.kind() == jsontext.KindBeginObject {
+				readV2PanelData(iter, &panel)
 			} else {
-				iter.Skip()
+				iter.skip()
 			}
 		default:
-			iter.Skip()
+			iter.skip()
 		}
 	}
 	panel.Datasource = filterSpecialDatasourcesFromRefs(panel.Datasource)
 	return panel
 }
 
-func readV2LibraryPanelSpec(iter *jsoniter.Iterator, jsonPath string, lc map[string]any) PanelSummaryInfo {
+func readV2LibraryPanelSpec(iter *dashboardJSONReader, lc map[string]any) PanelSummaryInfo {
 	panel := PanelSummaryInfo{}
-	for field := iter.ReadObject(); field != ""; field = iter.ReadObject() {
-		if iter.WhatIsNext() == jsoniter.NilValue {
-			iter.Skip()
+	for field := range iter.object() {
+		if iter.kind() == jsontext.KindNull {
+			iter.skip()
 			continue
 		}
 		switch field {
 		case "title":
-			if checkAndSkipUnexpectedElement(iter, jsonPath+".title", lc, jsoniter.StringValue) {
-				panel.Title = iter.ReadString()
+			if checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
+				panel.Title = iter.string()
 			}
 		case "libraryPanel":
-			if iter.WhatIsNext() == jsoniter.ObjectValue {
-				if uid, ok := readObjectValueGetString(iter, "uid"); ok {
-					panel.LibraryPanel = uid
+			if iter.kind() == jsontext.KindBeginObject {
+				if uid := readObjectStrings(iter, "uid")[0]; uid.valid {
+					panel.LibraryPanel = uid.value
 				}
 			} else {
-				iter.Skip()
+				iter.skip()
 			}
 		default:
-			iter.Skip()
+			iter.skip()
 		}
 	}
 	return panel
+}
+
+func readV2PanelData(iter *dashboardJSONReader, panel *PanelSummaryInfo) {
+	var data PanelSummaryInfo
+	for field := range iter.object() {
+		if field != "spec" {
+			iter.skip()
+			continue
+		}
+		data = PanelSummaryInfo{}
+		if iter.kind() == jsontext.KindBeginObject {
+			readV2QueryGroupSpec(iter, &data)
+		} else {
+			iter.skip()
+		}
+	}
+	panel.Transformer = append(panel.Transformer, data.Transformer...)
+	panel.Datasource = append(panel.Datasource, data.Datasource...)
+}
+
+func readV2QueryGroupSpec(iter *dashboardJSONReader, panel *PanelSummaryInfo) {
+	for field := range iter.object() {
+		switch field {
+		case "transformations":
+			panel.Transformer = nil
+		case "queries":
+			panel.Datasource = nil
+		default:
+			iter.skip()
+			continue
+		}
+		if iter.kind() != jsontext.KindBeginArray {
+			iter.skip()
+			continue
+		}
+		for range iter.array() {
+			if iter.kind() != jsontext.KindBeginObject {
+				iter.skip()
+				continue
+			}
+			if field == "transformations" {
+				if id := readObjectStrings(iter, "id")[0]; id.valid {
+					panel.Transformer = append(panel.Transformer, id.value)
+				}
+			} else {
+				ref := readV2QueryDatasource(iter)
+				if ref.UID != "" {
+					panel.Datasource = append(panel.Datasource, ref)
+				}
+			}
+		}
+	}
+}
+
+func readV2QueryDatasource(iter *dashboardJSONReader) DataSourceRef {
+	var ref DataSourceRef
+	for name := range iter.object() {
+		if name != "datasource" {
+			iter.skip()
+			continue
+		}
+		ref = DataSourceRef{}
+		if iter.kind() == jsontext.KindBeginObject {
+			values := readObjectStrings(iter, "uid", "type")
+			ref = DataSourceRef{UID: values[0].value, Type: values[1].value}
+		} else {
+			iter.skip()
+		}
+	}
+	return ref
+}
+
+type jsonStringValue struct {
+	value string
+	valid bool
+}
+
+// Only materialize the indexed strings, since plugin configuration can be large.
+func readObjectStrings(iter *dashboardJSONReader, names ...string) []jsonStringValue {
+	values := make([]jsonStringValue, len(names))
+	for name := range iter.object() {
+		index := slices.Index(names, name)
+		if index < 0 {
+			iter.skip()
+			continue
+		}
+		values[index] = jsonStringValue{}
+		if iter.kind() == jsontext.KindString {
+			values[index] = jsonStringValue{value: iter.string(), valid: true}
+		} else {
+			iter.skip()
+		}
+	}
+	return values
 }
