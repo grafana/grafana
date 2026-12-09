@@ -1413,7 +1413,9 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
         sidebar && (sidebar.foldable ? styles.documentSidebarNarrow : styles.documentSidebarWide)
       )}
     >
-      <header className={cx(styles.header, sidebar && styles.headerSidebar)}>
+      <header
+        className={cx(styles.header, sidebar && styles.headerSidebar, sidebar?.foldable && styles.headerSidebarNarrow)}
+      >
         <NotebookDocumentHeader
           titleVariant={sidebar ? 'h3' : 'h1'}
           titleAccessory={sidebar?.titleAccessory}
@@ -1622,6 +1624,12 @@ const getStyles = (theme: GrafanaTheme2) => ({
     marginBottom: theme.spacing(2),
     paddingBottom: theme.spacing(1),
     borderBottom: 'none',
+  }),
+  // Lines the title and tags up with the blocks, which leave room on the left for their drag handle.
+  headerSidebarNarrow: css({
+    paddingTop: theme.spacing(1),
+    paddingLeft: theme.spacing(3),
+    paddingRight: theme.spacing(1),
   }),
   emptyIcon: css({
     display: 'flex',
