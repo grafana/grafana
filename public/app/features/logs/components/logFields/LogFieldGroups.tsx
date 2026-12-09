@@ -6,7 +6,7 @@ import { SERVICE_HEXAGON_CATEGORY_ICON } from '../otel/details';
 import { type LogFieldGroup } from './groupLogFields';
 
 interface LogFieldGroupsProps {
-  groups: Array<LogFieldGroup<{ name: string }>>;
+  groups: LogFieldGroup[];
 }
 
 export const LogFieldGroups = ({ groups }: LogFieldGroupsProps) => (
@@ -23,8 +23,8 @@ export const LogFieldGroups = ({ groups }: LogFieldGroupsProps) => (
         <Box paddingLeft={3}>
           <Stack direction="column" gap={0.5}>
             {group.fields.map((field) => (
-              <Text key={field.name} variant="bodySmall">
-                {field.name}
+              <Text key={field.type === 'field' ? field.name : field.type} variant="bodySmall">
+                {field.label}
               </Text>
             ))}
           </Stack>
