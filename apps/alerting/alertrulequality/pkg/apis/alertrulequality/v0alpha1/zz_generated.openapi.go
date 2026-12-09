@@ -311,7 +311,7 @@ func schema_pkg_apis_alertrulequality_v0alpha1_NonCompliantRuleList(ref common.R
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NonCompliantRuleList is the response of the Non-compliant rules endpoint.",
+				Description: "NonCompliantRuleList is the response of the non-compliant rules endpoint.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"rules": {
@@ -321,7 +321,7 @@ func schema_pkg_apis_alertrulequality_v0alpha1_NonCompliantRuleList(ref common.R
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Page of Non-compliant rules.",
+							Description: "Page of non-compliant rules.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -334,7 +334,7 @@ func schema_pkg_apis_alertrulequality_v0alpha1_NonCompliantRuleList(ref common.R
 					},
 					"nonCompliant": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Number of Non-compliant rules, across all pages.",
+							Description: "Number of non-compliant rules, across all pages.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -350,7 +350,7 @@ func schema_pkg_apis_alertrulequality_v0alpha1_NonCompliantRuleList(ref common.R
 					},
 					"matched": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Number of Non-compliant rules matching the current filters, across all pages.",
+							Description: "Number of non-compliant rules matching the current filters, across all pages.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
