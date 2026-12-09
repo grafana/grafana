@@ -3493,6 +3493,20 @@
     },
     {
       "metadata": {
+        "name": "grafana.extensionSidebarMultiple",
+        "resourceVersion": "1796856921173",
+        "creationTimestamp": "2026-12-09T22:55:21Z"
+      },
+      "spec": {
+        "description": "Lets two extension sidebars be open at once, each docked on its own edge or floating. Needs grafana.extensionSidebarFloating and grafana.extensionSidebarPlacements",
+        "stage": "experimental",
+        "codeowner": "@grafana/dashboards-squad",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.extensionSidebarPlacements",
         "resourceVersion": "1794908123209",
         "creationTimestamp": "2026-11-17T09:35:23Z"

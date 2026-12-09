@@ -11,6 +11,7 @@ import { locationSearchToObject, locationService, useScopes } from '@grafana/run
 import {
   useFlagGrafanaAssistantPageCanvas,
   useFlagGrafanaExtensionSidebarFloating,
+  useFlagGrafanaExtensionSidebarMultiple,
   useFlagGrafanaExtensionSidebarPlacements,
   useFlagGrafanaMegaMenuPeekAndDock,
   useFlagGrafanaScopesDashboardsMegaMenu,
@@ -64,10 +65,11 @@ export function AppChrome({ children }: Props) {
   const scopesMegaMenuEnabled = useFlagGrafanaScopesDashboardsMegaMenu();
   const megaMenuPeekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
   useApplyMegaMenuWidth();
-  // The provider's limit: more than one sidebar may be open only with both flags on.
+  // The provider's limit: more than one sidebar may be open only with all three flags on.
   const extensionSidebarFloating = useFlagGrafanaExtensionSidebarFloating();
   const extensionSidebarPlacements = useFlagGrafanaExtensionSidebarPlacements();
-  const multipleExtensionSidebars = extensionSidebarFloating && extensionSidebarPlacements;
+  const extensionSidebarMultiple = useFlagGrafanaExtensionSidebarMultiple();
+  const multipleExtensionSidebars = extensionSidebarFloating && extensionSidebarPlacements && extensionSidebarMultiple;
   const {
     slots: extensionSidebarSlots,
     hiddenSlots: hiddenExtensionSidebarSlots,

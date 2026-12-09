@@ -1441,7 +1441,11 @@ describe('AppChrome', () => {
     });
 
     describe('while only one sidebar may be open', () => {
-      const FLAGS = { 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true };
+      const FLAGS = {
+        'grafana.extensionSidebarFloating': true,
+        'grafana.extensionSidebarPlacements': true,
+        'grafana.extensionSidebarMultiple': true,
+      };
       const slotOf = (pluginId: string) =>
         createExtensionSidebarContext({
           slots: [createExtensionSidebarSlot({ componentId: `${pluginId}/c`, pluginId })],
@@ -1464,6 +1468,7 @@ describe('AppChrome', () => {
         ['both flags are off', {}],
         ['placements are off', { 'grafana.extensionSidebarFloating': true }],
         ['floating is off', { 'grafana.extensionSidebarPlacements': true }],
+        ['multiple is off', { 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true }],
       ])('keeps the one container mounted as a panel replaces another while %s', async (_name, flags) => {
         await act(async () => {
           setTestFlags(flags);

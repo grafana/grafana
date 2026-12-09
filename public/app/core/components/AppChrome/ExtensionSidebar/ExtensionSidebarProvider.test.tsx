@@ -992,7 +992,11 @@ describe('ExtensionSidebarProvider', () => {
       [PATHFINDER]: 'pathfinder',
       [DASH]: 'dash',
     };
-    const FLAGS = { 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true };
+    const FLAGS = {
+      'grafana.extensionSidebarFloating': true,
+      'grafana.extensionSidebarPlacements': true,
+      'grafana.extensionSidebarMultiple': true,
+    };
     const idOf = (pluginId: string) => getComponentIdFromComponentMeta(pluginId, mockComponent.title);
 
     /** Every open sidebar as `plugin:layout`, oldest first: `docked-left`, `floating`, and so on. */
@@ -1350,6 +1354,7 @@ describe('ExtensionSidebarProvider', () => {
       describe.each([
         ['placements are off', { 'grafana.extensionSidebarFloating': true }],
         ['floating is off', { 'grafana.extensionSidebarPlacements': true }],
+        ['multiple is off', { 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true }],
         ['both are off', {}],
       ])('when %s', (_name, flags) => {
         beforeEach(async () => {

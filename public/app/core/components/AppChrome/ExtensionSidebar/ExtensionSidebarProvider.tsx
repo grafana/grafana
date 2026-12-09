@@ -16,6 +16,7 @@ import { PluginExtensionPoints, store } from '@grafana/data';
 import { getAppEvents, reportInteraction, usePluginLinks, locationService } from '@grafana/runtime';
 import {
   useFlagGrafanaExtensionSidebarFloating,
+  useFlagGrafanaExtensionSidebarMultiple,
   useFlagGrafanaExtensionSidebarPlacements,
 } from '@grafana/runtime/internal';
 import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
@@ -87,7 +88,7 @@ const PERMITTED_EXTENSION_SIDEBAR_PLUGINS = [
 
 /**
  * One open sidebar: a plugin's component, docked on an edge of the page or floating over it. While more than one can
- * be open (`grafana.extensionSidebarPlacements`), each edge holds at most one, floating takes no edge, and at most
+ * be open (`grafana.extensionSidebarMultiple`), each edge holds at most one, floating takes no edge, and at most
  * two are open.
  */
 export type ExtensionSidebarSlot = {
@@ -266,7 +267,7 @@ interface ExtensionSidebarContextProps {
 type OpenComponent = { componentId: string; props?: Record<string, unknown> };
 
 interface SlotLimits {
-  /** More than one sidebar may be open: `grafana.extensionSidebarPlacements`. */
+  /** More than one sidebar may be open: `grafana.extensionSidebarMultiple`, with floating's and placements' flags. */
   multiple: boolean;
   /** The window fits two docked sidebars beside the page. */
   wide: boolean;
@@ -314,6 +315,8 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
   const canFloat = useFlagGrafanaExtensionSidebarFloating();
   // The left and bottom docks need their own flag on top of floating's.
   const canPlace = useFlagGrafanaExtensionSidebarPlacements() && canFloat;
+  // Two open at once need a flag of their own on top of those two.
+  const canHaveMultiple = useFlagGrafanaExtensionSidebarMultiple() && canPlace;
   const floatingHeld = useSyncExternalStore(subscribeToExtensionSidebarPresentation, isFloatingExtensionSidebarHeld);
   // Any plugin's side changing can move one sidebar onto another's edge.
   const layoutVersion = useSyncExternalStore(subscribeToExtensionSidebarPresentation, getExtensionSidebarLayoutVersion);
@@ -496,16 +499,16 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [presentationOf, canPlace, layoutVersion]
   );
-  const limits = useMemo<SlotLimits>(() => ({ multiple: canPlace, wide }), [canPlace, wide]);
+  const limits = useMemo<SlotLimits>(() => ({ multiple: canHaveMultiple, wide }), [canHaveMultiple, wide]);
 
   // What the user has open, oldest first, restored from the last page. A stored list that opening could not have
   // produced (more than two, or two for one edge) closes the older ones, as opening would. What shows is worked out
   // from it below.
   const [openComponents, setOpenComponents] = useState<OpenComponent[]>(() =>
     keepOpenComponents(
-      getStoredOpenExtensionSidebarComponentIds(canPlace).map((componentId) => ({ componentId })),
+      getStoredOpenExtensionSidebarComponentIds(canHaveMultiple).map((componentId) => ({ componentId })),
       placementOf,
-      { multiple: canPlace, wide: true }
+      { multiple: canHaveMultiple, wide: true }
     )
   );
 
@@ -709,7 +712,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     }
     const current = offeredComponents.map((component) => component.componentId);
     const restored = reportedComponentIds.current === undefined;
-    const previous = reportedComponentIds.current ?? getStoredOpenExtensionSidebarComponentIds(canPlace);
+    const previous = reportedComponentIds.current ?? getStoredOpenExtensionSidebarComponentIds(canHaveMultiple);
     reportedComponentIds.current = current;
     const report = (componentId: string, opened: boolean) => {
       const componentMeta = getComponentMetaFromComponentId(componentId);
@@ -730,9 +733,9 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     // What the user has open is saved, including a sidebar a narrow window hides.
     storeOpenExtensionSidebarComponentIds(
       offeredComponents.map((component) => component.componentId),
-      canPlace
+      canHaveMultiple
     );
-  }, [offeredComponents, isLoading, canPlace]);
+  }, [offeredComponents, isLoading, canHaveMultiple]);
 
   return (
     <ExtensionSidebarContext.Provider

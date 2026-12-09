@@ -3507,6 +3507,14 @@ var (
 			Expression:  "false",
 		},
 		{
+			Name:        "grafana.extensionSidebarMultiple",
+			Description: "Lets two extension sidebars be open at once, each docked on its own edge or floating. Needs grafana.extensionSidebarFloating and grafana.extensionSidebarPlacements",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaDashboardsSquad,
+			Expression:  "false",
+		},
+		{
 			Name:        "grafana.megaMenuPeekAndDock",
 			Description: "Opens the mega menu over the page while the pointer rests on its toggle, and docks it when the toggle is clicked on wide screens. The toggle in the docked menu's header closes it, in place of the footer's dock button",
 			Stage:       FeatureStageExperimental,

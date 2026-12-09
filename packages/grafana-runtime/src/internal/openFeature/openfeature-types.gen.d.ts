@@ -203,6 +203,7 @@ declare module "@openfeature/core" {
     | "grafana.pluginExtensionReactElementProps"
     | "grafana.extensionSidebarFloating"
     | "grafana.extensionSidebarPlacements"
+    | "grafana.extensionSidebarMultiple"
     | "grafana.megaMenuPeekAndDock"
     | "grafana.megaMenuResizable"
     | "grafana.assistantPageCanvas"

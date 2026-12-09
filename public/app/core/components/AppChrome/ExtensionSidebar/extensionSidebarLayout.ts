@@ -140,12 +140,21 @@ export function canFloatExtensionSidebar(): boolean {
 
 /**
  * Whether the user may dock the sidebar on the left or at the bottom, move it from the Chat button's menu, and pop
- * it up: `grafana.extensionSidebarPlacements`, on top of floating's flag, which the other edges need.
+ * it up: `grafana.extensionSidebarPlacements`, on top of floating's flag, which the other edges need. It does not
+ * allow a second sidebar open: see `canHaveMultipleExtensionSidebars`.
  */
 export function canPlaceExtensionSidebar(): boolean {
   return (
     canFloatExtensionSidebar() &&
     getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaExtensionSidebarPlacements, false)
+  );
+}
+
+/** Whether two sidebars may be open at once: `grafana.extensionSidebarMultiple`, on top of the two flags above. */
+export function canHaveMultipleExtensionSidebars(): boolean {
+  return (
+    canPlaceExtensionSidebar() &&
+    getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaExtensionSidebarMultiple, false)
   );
 }
 

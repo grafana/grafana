@@ -28,7 +28,11 @@ describe('getAssistantChatIdToContinue', () => {
 
   describe('while more than one sidebar may be open', () => {
     beforeEach(() => {
-      setTestFlags({ 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true });
+      setTestFlags({
+        'grafana.extensionSidebarFloating': true,
+        'grafana.extensionSidebarPlacements': true,
+        'grafana.extensionSidebarMultiple': true,
+      });
     });
 
     it('continues the chat when the assistant is open beside another plugin', () => {
@@ -47,6 +51,7 @@ describe('getAssistantChatIdToContinue', () => {
   describe.each([
     ['placements are off', { 'grafana.extensionSidebarFloating': true }],
     ['floating is off', { 'grafana.extensionSidebarPlacements': true }],
+    ['multiple is off', { 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true }],
     ['both are off', {}],
   ])('while only one sidebar may be open, when %s', (_name, flags) => {
     beforeEach(() => {

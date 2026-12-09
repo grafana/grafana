@@ -1,6 +1,6 @@
 import { ASSISTANT_PLUGIN_ID } from '@grafana/assistant';
 import { store } from '@grafana/data';
-import { canPlaceExtensionSidebar } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
+import { canHaveMultipleExtensionSidebars } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
 import {
   getComponentMetaFromComponentId,
   getStoredOpenExtensionSidebarComponentIds,
@@ -17,7 +17,7 @@ const ACTIVE_ASSISTANT_CHAT_ID_KEY = 'grafana-assistant-active-chat-id';
  * the provider does: an earlier page with the flags on may have left one that nothing has cleared yet.
  */
 function isAssistantVisible(): boolean {
-  return getStoredOpenExtensionSidebarComponentIds(canPlaceExtensionSidebar()).some(
+  return getStoredOpenExtensionSidebarComponentIds(canHaveMultipleExtensionSidebars()).some(
     (componentId) => getComponentMetaFromComponentId(componentId)?.pluginId === ASSISTANT_PLUGIN_ID
   );
 }
