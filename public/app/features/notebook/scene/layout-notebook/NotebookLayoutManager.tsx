@@ -1270,8 +1270,10 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
   const sidebar = useNotebookSidebar();
   const hiddenBySection = sidebar?.foldable ? cellsHiddenBySection(cells, sidebar.isOpen) : undefined;
   const isEmptyNotebook = cells.every((cell) => !cell.state.body && isEmptyMarkdown(cell.state.content));
-  // Only the trailing empty block: once Text or Code adds a (still empty) block, that block shows.
-  const sidebarEmpty = Boolean(sidebar) && isEmptyNotebook && cells.length <= 1;
+  // The sidebar shows its empty state while every block is empty, until you pick Heading, Text or
+  // Code block from it here. Then the (still empty) blocks show so you can type.
+  const [startedWritingIn, setStartedWritingIn] = useState<string | undefined>();
+  const sidebarEmpty = Boolean(sidebar) && isEmptyNotebook && startedWritingIn !== key;
 
   const sceneTimeRange = sceneGraph.getTimeRange(model);
   const { value: timeRange } = sceneTimeRange.useState();
@@ -1452,8 +1454,14 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
                 hideVisualization
                 showDivider={false}
                 sidebarLabels
-                onAdd={(type) => onAdd(type, cells.length, NOTEBOOK_BLOCK_INSERT_VIA.FOOTER)}
-                onAddSavedQuery={() => onAddSavedQuery(cells.length, NOTEBOOK_BLOCK_INSERT_VIA.FOOTER)}
+                onAdd={(type) => {
+                  setStartedWritingIn(key);
+                  onAdd(type, cells.length, NOTEBOOK_BLOCK_INSERT_VIA.FOOTER);
+                }}
+                onAddSavedQuery={() => {
+                  setStartedWritingIn(key);
+                  onAddSavedQuery(cells.length, NOTEBOOK_BLOCK_INSERT_VIA.FOOTER);
+                }}
               />
             )}
           </Stack>
