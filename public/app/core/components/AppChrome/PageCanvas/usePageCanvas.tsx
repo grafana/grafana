@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 
 import { PluginExtensionPoints } from '@grafana/data';
 import { renderLimitedComponents, usePluginComponents } from '@grafana/runtime';
@@ -43,21 +43,13 @@ export function usePageCanvas(enabled: boolean, chromeState: AppChromeState): Pa
 
 /**
  * A component of its own, so the extension hook only runs while the canvas is on: the hook loads the app plugin
- * metas, which a signed-out visitor must not request.
+ * metas, which a signed-out user must not request.
  */
 function PageCanvasPlugin({ props }: { props: PageCanvasProps }) {
   const { components } = usePluginComponents<PageCanvasProps>({
     extensionPointId: PluginExtensionPoints.PageCanvas,
   });
-  const pane = renderLimitedComponents({ props, components, limit: 1, pluginId: ASSISTANT_APP_ID });
-  const empty = pane === null;
-  const { setCanvas } = props;
-  useLayoutEffect(() => {
-    if (empty) {
-      setCanvas(null);
-    }
-  }, [empty, setCanvas]);
-  return pane;
+  return renderLimitedComponents({ props, components, limit: 1, pluginId: ASSISTANT_APP_ID });
 }
 
 /**
