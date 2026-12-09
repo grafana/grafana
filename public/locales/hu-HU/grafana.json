@@ -4300,11 +4300,6 @@
     "viz-wrapper": {
       "table": "Táblázat"
     },
-    "watchers-banner": {
-      "description": "Hozzon létre egy kalibrált proaktív ügynököt, amely ütemezetten ellenőrzi a telemetriát, és felhívja a figyelmét a potenciális problémákra.",
-      "open-button": "Figyelő létrehozása",
-      "title": "Az Asszisztensfigyelők mostantól általánosan elérhetők"
-    },
     "welcome-header": {
       "description-alert-activity": "Tekintse meg, hogy mi vált ki jelenleg riasztást, és nézze át az előzményadatokat a jelenlegi vagy múltbeli problémák kivizsgálásához.",
       "description-alert-rules": "Határozza meg azt a feltételt, amelynek teljesülnie kell, mielőtt egy riasztási szabály aktiválódik",

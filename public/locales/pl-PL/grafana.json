@@ -4390,11 +4390,6 @@
     "viz-wrapper": {
       "table": "Tabela"
     },
-    "watchers-banner": {
-      "description": "Utwórz skalibrowanego proaktywnego agenta, który będzie sprawdzał dane telemetryczne zgodnie z harmonogramem i informował Cię o potencjalnych problemach.",
-      "open-button": "Utwórz Asystenta Watcher",
-      "title": "Asystenci Watcher są już ogólnie dostępni"
-    },
     "welcome-header": {
       "description-alert-activity": "Sprawdzaj bieżące alerty i przeglądaj dane historyczne, aby zbadać obecne lub wcześniejsze problemy.",
       "description-alert-rules": "Zdefiniuj warunek, który musi zostać spełniony przed uruchomieniem reguły alertu",

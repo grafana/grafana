@@ -4300,11 +4300,6 @@
     "viz-wrapper": {
       "table": "Tabell"
     },
-    "watchers-banner": {
-      "description": "Skapa en kalibrerad proaktiv agent som inspekterar telemetri enligt ett schema och visar potentiella problem för dig.",
-      "open-button": "Skapa en Watcher",
-      "title": "Assistant Watchers är nu allmänt tillgängliga"
-    },
     "welcome-header": {
       "description-alert-activity": "Se vilka larm som är aktiva just nu och utforska historiska data för att undersöka nuvarande eller tidigare problem.",
       "description-alert-rules": "Definiera villkoret som måste uppfyllas innan en larmregel utlöses",

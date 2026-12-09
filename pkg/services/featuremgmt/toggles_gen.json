@@ -346,7 +346,8 @@
       "metadata": {
         "name": "alerting.watchersBanner",
         "resourceVersion": "1793832854718",
-        "creationTimestamp": "2026-11-04T22:54:14Z"
+        "creationTimestamp": "2026-11-04T22:54:14Z",
+        "deletionTimestamp": "2026-12-04T15:57:44Z"
       },
       "spec": {
         "description": "Show the Assistant Watchers banner on the alert rule list. Watchers are only available in Grafana Cloud.",
