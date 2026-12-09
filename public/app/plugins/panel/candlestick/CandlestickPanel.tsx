@@ -56,39 +56,14 @@ export const CandlestickPanel = ({
   const theme = useTheme2();
 
   const info = useMemo(() => {
-    const info = prepareCandlestickFields(data.series, options, theme, timeRange);
-    if (!info || info.names.open == null || info.names.close == null) {
-      return info;
-    }
-
-    const volume = info.volume;
-    if (volume && options.mode !== VizDisplayMode.Candles && options.mode !== VizDisplayMode.Volume) {
-      volume.config = { ...volume.config, unit: 'short' };
-      volume.display = getDisplayProcessor({ field: volume, theme });
-    }
-
-    if (options.mode !== VizDisplayMode.Volume && info.names.high != null && info.names.low != null) {
-      const fields = [info.open, info.high, info.low, info.close];
-      if (options.mode !== VizDisplayMode.Candles && info.names.volume != null) {
-        fields.push(volume);
-      }
-      for (const field of fields) {
-        if (field) {
-          field.config = {
-            ...field.config,
-            custom: { ...field.config.custom, hideFrom: { legend: true, tooltip: false, viz: false } },
-          };
-        }
-      }
-    }
-    return info;
+    return prepareCandlestickFields(data.series, options, theme, timeRange);
   }, [data.series, options, theme, timeRange]);
 
   // temp range set for adding new annotation set by TooltipPlugin2, consumed by AnnotationPlugin2
   const [newAnnotationRange, setNewAnnotationRange] = useState<TimeRange2 | null>(null);
   const cursorSync = sync?.() ?? DashboardCursorSync.Off;
 
-  const { renderers, tweakScale, tweakAxis } = useMemo(() => {
+  const { renderers, tweakScale, tweakAxis, shouldRenderPrice } = useMemo(() => {
     let tweakScale = (opts: ScaleProps, forField: Field) => opts;
     let tweakAxis = (opts: AxisProps, forField: Field) => opts;
 
@@ -141,6 +116,13 @@ export const CandlestickPanel = ({
 
         // we only want to put volume on own shorter axis when rendered with price
         if (mode !== VizDisplayMode.Volume) {
+          volumeField.config = { ...volumeField.config };
+          volumeField.config.unit = 'short';
+          volumeField.display = getDisplayProcessor({
+            field: volumeField,
+            theme,
+          });
+
           tweakAxis = (opts: AxisProps, forField: Field) => {
             // we can't do forField === info.volume because of copies :(
             if (forField.name === info.volume?.name) {
@@ -245,6 +227,20 @@ export const CandlestickPanel = ({
         needsNumberField={true}
       />
     );
+  }
+
+  if (shouldRenderPrice) {
+    // hide series from legend that are rendered as composite markers
+    for (let key in renderers[0].fieldMap) {
+      let field: Field = (info as any)[key];
+      field.config = {
+        ...field.config,
+        custom: {
+          ...field.config.custom,
+          hideFrom: { legend: true, tooltip: false, viz: false },
+        },
+      };
+    }
   }
 
   const enableAnnotationCreation = Boolean(canAddAnnotations?.());
