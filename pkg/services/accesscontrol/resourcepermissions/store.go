@@ -829,6 +829,11 @@ func generateNewRoleUID(sess *db.Session, orgID int64) (string, error) {
 
 func (s *store) getPermissions(sess *db.Session, resource, resourceID, resourceAttribute string, roleID int64) ([]flatResourcePermission, error) {
 	var result []flatResourcePermission
+	// LEFT JOIN role and filter on p.role_id: after a unique-constraint race
+	// recovery in getOrCreateManagedRole the role was committed by another
+	// transaction and can be invisible to this transaction's snapshot
+	// (REPEATABLE READ on MySQL, snapshot isolation on SQLite), and an inner
+	// join on role would return no rows.
 	rawSql := `
 	SELECT
 		p.*,
@@ -840,11 +845,6 @@ func (s *store) getPermissions(sess *db.Session, resource, resourceID, resourceA
 		t.email AS team_email,
 		r.name as role_name,
 		br.role AS built_in_role
-	// LEFT JOIN role and filter on p.role_id: after a unique-constraint race
-	// recovery in getOrCreateManagedRole the role was committed by another
-	// transaction and can be invisible to this transaction's snapshot
-	// (REPEATABLE READ on MySQL, snapshot isolation on SQLite), and an inner
-	// join on role would return no rows.
 	FROM permission p
 		LEFT JOIN role r ON p.role_id = r.id
 		LEFT JOIN team_role tr ON r.id = tr.role_id
