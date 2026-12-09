@@ -952,6 +952,9 @@
       },
       "delivered-to": "수신처",
       "delivery-duration": "마지막 전송에 걸린 시간: <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "아직 연락처가 없습니다."
       },
@@ -1487,22 +1490,56 @@
       },
       "interval": "{{interval}}마다 평가됨",
       "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
         "group-interval": "",
         "groups-error": "",
         "hide-rules": "",
+        "interval": "",
         "intro": "",
+        "leave-warning": "",
         "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
         "no-groups": "",
         "no-match": "",
         "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
         "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
         "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
         "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
         "rules-in": "",
         "search-folder": "",
         "search-group": "",
         "show-rules": "",
+        "stays": "",
         "alert-count_other": "",
+        "converted_other": "",
         "folder-group-count_other": "",
         "recording-count_other": "",
         "some-plugin-managed_other": "",
@@ -3013,20 +3050,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -4681,6 +4709,13 @@
       "palette-classic-stacked": "클래식 팔레트 스택형",
       "viridis-hue": "비리디스 색조"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "가로 막대 차트",
       "hz-stacked": "가로 막대 차트 - 누적",
@@ -4747,6 +4782,13 @@
       "gradient-vertical_desc": "세로, 그라디언트 채우기, 채워지지 않은 트랙 없음",
       "retro-lcd": "레트로 LCD",
       "retro-lcd_desc": "가로, LCD 스타일, 녹색-노란색-빨간색 스케일"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "막대 게이지",
@@ -5029,6 +5071,13 @@
       "all-failed_other": "대시보드 {{count}}개를 복원하지 못했습니다.",
       "failed-count_other": "대시보드 {{count}}개 실패",
       "success-count_other": "대시보드 {{count}}개가 성공적으로 복원되었습니다"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_other": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "나와 공유됨",
     "starred-folders": "별표 표시된 폴더",
@@ -7901,8 +7950,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "초안",
-      "breadcrumb-pending-changes": "보류 중인 변경 사항",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "추가됨 ",
       "change-badge-parts": "변경됨: {{parts}}",
       "change-edited": "편집됨",
@@ -7920,25 +7969,23 @@
       "compare-json": "JSON 차이",
       "compare-latest": "최신 버전",
       "compare-loading": "변경 사항 로딩 중...",
-      "compare-title": "“{{title}}”에 대한 보류 중인 변경 사항",
+      "compare-title": "",
       "discard": "무시",
       "discard-draft-body": "저장된 적이 없으므로 다른 변경 사항은 없습니다.",
-      "discard-draft-failed": "초안을 취소하지 못했습니다. 다시 시도하세요.",
-      "discard-draft-title": "이 초안을 취소하시겠습니까?",
       "discard-pending-body": "“{{title}}”에는 영향을 주지 않습니다.",
       "discard-pending-failed": "변경 사항을 취소하지 못했습니다. 다시 시도하세요.",
-      "discard-pending-title": "보류 중인 변경 사항을 취소하시겠습니까?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "새 대시보드를 미리 보는 중입니다. 저장하기 전까지는 본인에게만 표시됩니다.",
-      "draft-discarded": "",
-      "draft-title": "초안",
       "edited-dashboard": "",
-      "pending-body": "보류 중인 변경 사항을 미리 보는 중입니다. 본인에게만 표시됩니다.",
-      "pending-body-source": "대기 중인 변경 사항 {{source}}을(를) 미리 보는 중입니다. 본인에게만 표시됩니다.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "저장된 대시보드를 보고 있습니다. 본인에게만 표시되는 보류 중인 변경 사항이 있습니다.",
+      "pending-hint": "",
       "pending-stale": "변경 사항이 적용된 후 대시보드가 업데이트되었습니다",
-      "pending-title": "보류 중인 변경 사항",
+      "pending-title": "",
       "preview-changes": "변경 사항 미리 보기",
       "record-pending-change-failed": "",
       "save": "저장",
@@ -7948,6 +7995,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "원래 대시보드 표시",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_other": ""
     },
     "link-edit-actions": {
@@ -8235,6 +8284,7 @@
     "save-button": {
       "save": "저장",
       "save-and-overwrite": "저장 및 덮어쓰기",
+      "save-as-draft": "",
       "saving": "저장 중..."
     },
     "save-dashboard-as-form": {
@@ -8726,6 +8776,9 @@
       "description-mixed": "여러 데이터 소스를 사용합니다."
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "데이터 소스를 찾을 수 없습니다.",
       "results-found_other": "데이터 소스 {{count}}개 발견"
     },
@@ -9495,6 +9548,9 @@
       "services": "서비스: {{services}}",
       "services-span-filter-matches": "서비스: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "데이터 소스 추가"
@@ -9502,7 +9558,8 @@
       "footer": {
         "learn-more": "자세히 알아보기",
         "pro-tip-define-sources-through-configuration-files": " 전문가 팁: 구성 파일을 통해 데이터 소스를 정의할 수도 있습니다. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "로딩 중..."
@@ -10125,6 +10182,10 @@
       "segmented_desc": "점선 아크, 임계값 색상, 스파크라인 포함",
       "standard": "표준",
       "standard_desc": "아크 게이지, 임계값 색상, 스파크라인 포함"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "게이지",
@@ -10858,6 +10919,8 @@
             "name-clock-ms": "클럭(ms)",
             "name-clock-s": "클럭(s)",
             "name-days": "일(d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "지속 시간(d hh:mm:ss)",
             "name-duration-hms": "지속 시간(hh:mm:ss)",
             "name-duration-ms": "지속 시간(ms)",
@@ -10938,10 +11001,13 @@
         "label": "선형 임계값",
         "warning": {
           "nan": "선형 임계값은 숫자여야 합니다",
-          "zero": "선형 임계값은 0이 될 수 없습니다"
+          "positive": ""
         }
       },
       "log-base": "로그 베이스"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -13571,6 +13637,9 @@
       "subtitle": "이메일을 통해 배포되는 PDF 보고서 생성 및 관리",
       "title": "보고"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Grafana 전반에 걸친 재사용 가능한 쿼리",
       "title": "저장된 쿼리"
@@ -13739,6 +13808,9 @@
       "open": "메인 메뉴",
       "pin-error": "고정된 메뉴 항목을 업데이트하지 못했습니다",
       "pinned-list-label": "고정된 항목",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "메뉴 고정 해제"
     },
@@ -15701,6 +15773,7 @@
       "webhook-last-event": "마지막 이벤트:",
       "webhook-url": "웹훅 보기"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "이 리소스를 버전 관리에 저장하고 해당 리포지토리에서 동기화하려면 리포지토리를 선택하고, Grafana에 유지하려면 비워 두세요. 리소스가 생성된 후에는 변경할 수 없습니다.",
       "label": "리포지토리",
@@ -17234,11 +17307,17 @@
         "label-none": "없음"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "색상 모드"
     },
     "name-graph-mode": "그래프 모드",
+    "name-layout": "",
     "name-show-percent-change": "비율 변화 표시",
+    "name-size": "",
     "name-text-alignment": "문자 정렬",
     "name-text-mode": "텍스트 모드",
     "name-wide-layout": "와이드 레이아웃",
@@ -17272,6 +17351,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "통계",
@@ -17533,6 +17617,13 @@
     "placeholder-frozen-columns": "없음",
     "placeholder-max-height": "",
     "placeholder-page-size": "자동",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "바닥",

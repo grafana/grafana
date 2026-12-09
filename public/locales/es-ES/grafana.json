@@ -957,6 +957,9 @@
       },
       "delivered-to": "Entregado a",
       "delivery-duration": "La última entrega tardó <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Aún no tienes ningún punto de contacto"
       },
@@ -1494,23 +1497,58 @@
       },
       "interval": "Evaluado cada {{interval}}",
       "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
         "group-interval": "",
         "groups-error": "",
         "hide-rules": "",
+        "interval": "",
         "intro": "",
+        "leave-warning": "",
         "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
         "no-groups": "",
         "no-match": "",
         "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
         "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
         "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
         "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
         "rules-in": "",
         "search-folder": "",
         "search-group": "",
         "show-rules": "",
+        "stays": "",
         "alert-count_one": "",
         "alert-count_other": "",
+        "converted_one": "",
+        "converted_other": "",
         "folder-group-count_one": "",
         "folder-group-count_other": "",
         "recording-count_one": "",
@@ -3042,20 +3080,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -4725,6 +4754,13 @@
       "palette-classic-stacked": "Paleta clásica apilada",
       "viridis-hue": "Tono viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Gráfico de barras horizontales",
       "hz-stacked": "Gráfico de barras horizontales: apilado",
@@ -4791,6 +4827,13 @@
       "gradient-vertical_desc": "Vertical, relleno degradado, sin franja sin relleno",
       "retro-lcd": "LCD retro",
       "retro-lcd_desc": "Horizontal, estilo LCD, escala verde-amarillo-rojo"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Medidor de barra",
@@ -5083,6 +5126,15 @@
       "failed-count_other": "{{count}} dashboards fallidos",
       "success-count_one": "{{count}} dashboard restaurado correctamente",
       "success-count_other": "{{count}} dashboards restaurado correctamente"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_one": "",
+      "select-all_other": "",
+      "selected-count_one": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Compartida conmigo",
     "starred-folders": "Carpetas destacadas",
@@ -7962,8 +8014,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Borrador",
-      "breadcrumb-pending-changes": "Cambios pendientes",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Añadido",
       "change-badge-parts": "Cambiado: {{parts}}",
       "change-edited": "Editado",
@@ -7981,25 +8033,23 @@
       "compare-json": "Diferencia de JSON",
       "compare-latest": "Versión más reciente",
       "compare-loading": "Cargando cambios...",
-      "compare-title": "Tus cambios pendientes en «{{title}}»",
+      "compare-title": "",
       "discard": "Descartar",
       "discard-draft-body": "Nunca se guardó, así que no cambia nada más.",
-      "discard-draft-failed": "No se ha podido descartar el borrador. Vuelve a intentarlo.",
-      "discard-draft-title": "¿Descartar este borrador?",
       "discard-pending-body": "No afectará a «{{title}}».",
       "discard-pending-failed": "No se han podido descartar los cambios. Vuelve a intentarlo.",
-      "discard-pending-title": "¿Descartar los cambios pendientes?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Se está previsualizando un dashboard nuevo. Solo tú puedes verlo hasta que lo guardes.",
-      "draft-discarded": "",
-      "draft-title": "Borrador",
       "edited-dashboard": "",
-      "pending-body": "Se están previsualizando los cambios pendientes. Solo tú puedes verlos.",
-      "pending-body-source": "Se están previsualizando los cambios pendientes {{source}}. Solo tú puedes verlos.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Estás viendo el dashboard guardado. Tiene cambios pendientes que solo tú puedes ver.",
+      "pending-hint": "",
       "pending-stale": "El dashboard se ha actualizado desde que se realizaron tus cambios",
-      "pending-title": "Cambios pendientes",
+      "pending-title": "",
       "preview-changes": "Previsualizar cambios",
       "record-pending-change-failed": "",
       "save": "Guardar",
@@ -8009,6 +8059,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Mostrar el dashboard original",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8305,6 +8357,7 @@
     "save-button": {
       "save": "Guardar",
       "save-and-overwrite": "Guardar y sobrescribir",
+      "save-as-draft": "",
       "saving": "Guardando…"
     },
     "save-dashboard-as-form": {
@@ -8798,6 +8851,9 @@
       "description-mixed": "Usar múltiples fuentes de datos"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "No se ha encontrado ninguna fuente de datos",
       "results-found_one": "{{count}} fuente de datos encontrada",
       "results-found_other": "{{count}} fuentes de datos encontradas"
@@ -9570,6 +9626,9 @@
       "services": "Servicios: {{services}}",
       "services-span-filter-matches": "Servicios: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Añadir fuente de datos"
@@ -9577,7 +9636,8 @@
       "footer": {
         "learn-more": "Más información",
         "pro-tip-define-sources-through-configuration-files": " Un consejo: también puedes definir fuentes de datos a través de archivos de configuración. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Cargando..."
@@ -10204,6 +10264,10 @@
       "segmented_desc": "Arco discontinuo, color según umbral, con minigráfico",
       "standard": "Estándar",
       "standard_desc": "Medidor de arco, color según umbral, con minigráfico"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "Medidor",
@@ -10948,6 +11012,8 @@
             "name-clock-ms": "reloj (ms)",
             "name-clock-s": "reloj (s)",
             "name-days": "días (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "duración (d hh:mm:ss)",
             "name-duration-hms": "duración (hh:mm:ss)",
             "name-duration-ms": "duración (ms)",
@@ -11029,10 +11095,13 @@
         "label": "Umbral lineal",
         "warning": {
           "nan": "El umbral lineal debe ser un número",
-          "zero": "El umbral lineal no puede ser cero"
+          "positive": ""
         }
       },
       "log-base": "Base de registro"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -13685,6 +13754,9 @@
       "subtitle": "Crea y gestiona informes en PDF distribuidos por correo electrónico",
       "title": "Creación de informes"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Consultas reutilizables en todo Grafana",
       "title": "Consultas guardadas"
@@ -13853,6 +13925,9 @@
       "open": "Menú principal",
       "pin-error": "Error al actualizar los elementos del menú anclados",
       "pinned-list-label": "Elementos anclados",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Desanclar el menú"
     },
@@ -15844,6 +15919,7 @@
       "webhook-last-event": "Último evento:",
       "webhook-url": "Ver webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Elige un repositorio para almacenar este recurso en el control de versiones y sincronizarlo desde allí, o déjalo vacío para mantenerlo en Grafana. Esto no se puede cambiar después de crear el recurso.",
       "label": "Repositorio",
@@ -17388,11 +17464,17 @@
         "label-none": "Ninguno"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Modo de color"
     },
     "name-graph-mode": "Modo gráfico",
+    "name-layout": "",
     "name-show-percent-change": "Mostrar cambio porcentual",
+    "name-size": "",
     "name-text-alignment": "Alineación de texto",
     "name-text-mode": "Modo texto",
     "name-wide-layout": "Diseño ancho",
@@ -17426,6 +17508,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Estadística",
@@ -17688,6 +17775,13 @@
     "placeholder-frozen-columns": "ninguno",
     "placeholder-max-height": "ninguna",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",

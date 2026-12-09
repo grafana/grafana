@@ -957,6 +957,9 @@
       },
       "delivered-to": "Delivered to",
       "delivery-duration": "Last delivery took <1></1>",
+      "email-banner": {
+        "error-boundary": "Email integration banner failed to load"
+      },
       "empty-state": {
         "title": "You don't have any contact points yet"
       },
@@ -1498,21 +1501,55 @@
       "legacy-groups": {
         "alert-count_one": "{{count}} alert rule",
         "alert-count_other": "{{count}} alert rules",
+        "check-error": "Could not check the rules",
+        "checking": "Checking the rules...",
+        "consequences": "Rule UIDs and links stay the same. Alerts from moved rules carry the new folder in their grafana_folder label, so notification policies, silences and grouping that match the old folder stop matching them, and firing alerts may resolve and fire again.",
+        "convert": "Convert",
+        "convert-button": "Convert to subfolder",
+        "convert-button-label": "Convert {{group}} to subfolder",
+        "converted_one": "Moved {{count}} rule to {{path}}",
+        "converted_other": "Moved {{count}} rules to {{path}}",
+        "existing-folder": "The rules join whatever is already in that folder.",
+        "existing-folder-title": "{{path}} already exists",
+        "folder-failed": "Couldn’t create the folder: {{message}}",
         "folder-group-count_one": "{{count}} group",
         "folder-group-count_other": "{{count}} groups",
+        "group-empty": "This group has no rules any more",
         "group-interval": "Every {{interval}}",
         "groups-error": "Failed to load groups",
         "hide-rules": "Hide rules in {{group}}",
+        "interval": "Each rule keeps the group’s evaluation interval of {{interval}}.",
         "intro": "Evaluation groups used to bundle rules in a folder under one evaluation interval. The rule pages no longer show them: every rule keeps running on its interval and appears directly in its folder. Groups you leave here keep working, but you won't see them anywhere else. To keep a group's rules together, convert it into a subfolder named after the group.",
+        "leave-warning": "Rules are still being moved.",
         "list-label": "Legacy evaluation groups by folder",
+        "modal-title": "Convert {{group}} to a subfolder",
+        "move-failed": "Couldn’t move {{rule}}: {{message}}",
+        "moves": "Moves ({{moveCount}})",
+        "new-folder": "Rules move into a new folder, <1>{{path}}</1>.",
         "no-groups": "No legacy groups",
         "no-match": "No groups match",
         "no-match-hint": "Looking for a folder? Use the folder filter.",
+        "no-undo": "This can’t be undone",
+        "nothing-moves": "None of these rules can move",
+        "nothing-moves-body": "Each rule below says why it stays in the group.",
+        "open-folder": "Open folder",
+        "partial": "{{moved}} of {{total}} rules moved",
         "plugin-managed": "Plugin",
+        "plugin-tooltip": "Converting groups managed by a plugin isn’t supported. The plugin manages their grouping.",
+        "progress": "Moving rules: {{moved}} of {{total}} done",
         "provisioned": "Provisioned",
+        "provisioned-tooltip": "Converting provisioned groups isn’t supported. Change the grouping in your provisioning setup.",
+        "reason-imported": "Evaluated in order with its imported group",
+        "reason-permission": "No permission to move",
+        "reason-sequence": "In a rule sequence",
+        "reason-sequence-unknown": "Couldn’t check rule sequences",
         "recording-count_one": "{{count}} recording rule",
         "recording-count_other": "{{count}} recording rules",
         "recording-rule": "Recording rule",
+        "reserved": "This group can’t become a folder",
+        "reserved-body": "“General” is reserved for the root folder.",
+        "retry": "Retry",
+        "rule-left-group": "{{rule}} was moved out of the group after this drawer opened, so it wasn’t moved. Close the drawer to see the group as it is now.",
         "rules-in": "Rules in {{group}}",
         "search-folder": "Filter by folder",
         "search-group": "Search by group name",
@@ -1520,7 +1557,8 @@
         "some-plugin-managed_one": "{{count}} plugin-managed",
         "some-plugin-managed_other": "{{count}} plugin-managed",
         "some-provisioned_one": "{{count}} provisioned",
-        "some-provisioned_other": "{{count}} provisioned"
+        "some-provisioned_other": "{{count}} provisioned",
+        "stays": "Stays in the group ({{stayCount}})"
       },
       "recorded-metric": {
         "records": "Records",
@@ -3042,20 +3080,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "Restore",
+        "clone": "Clone",
         "review": "Review"
       },
       "empty": "No recently deleted rules found",
       "error": "Failed to load deleted rules",
-      "restore": {
-        "body": "Restore \"{{title}}\"?",
-        "confirm": "Restore",
-        "conflict": "A rule with this name already exists.",
-        "error": "Failed to restore rule. Please try again.",
-        "recording-title": "Restore recording rule",
-        "restoring": "Restoring…",
-        "title": "Restore alert rule"
-      },
       "retry": "Retry",
       "review": {
         "advanced": "Advanced",
@@ -4725,6 +4754,13 @@
       "palette-classic-stacked": "Palette classic stacked",
       "viridis-hue": "Viridis hue"
     },
+    "quick-edits": {
+      "bars": "Bars",
+      "color": "Color",
+      "values": "Values",
+      "values-size": "Value size",
+      "x-axis": "X axis"
+    },
     "suggestions": {
       "horizontal": "Horizontal bar chart",
       "hz-stacked": "Horizontal bar chart - stacked",
@@ -4791,6 +4827,13 @@
       "gradient-vertical_desc": "Vertical, gradient fill, no unfilled track",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horizontal, LCD style, green-yellow-red scale"
+    },
+    "quick-edits": {
+      "display": "Display",
+      "layout": "Layout",
+      "text": "Text",
+      "text-title-size": "Title size",
+      "text-value-size": "Value size"
     },
     "suggestions": {
       "basic": "Bar gauge",
@@ -5083,6 +5126,15 @@
       "success-single": "Dashboard restored",
       "view-dashboard": "View dashboard",
       "view-folder": "View folder"
+    },
+    "select-all-matching": {
+      "capped": "Only the first {{max}} of {{total}} items are selected.",
+      "load-error": "Failed to load all matching items",
+      "select-all_one": "Select the {{count}} item matching this search",
+      "select-all_other": "Select all {{count}} items matching this search",
+      "select-first": "Select the first {{max}} of {{total}} items",
+      "selected-count_one": "{{count}} item selected",
+      "selected-count_other": "{{count}} items selected"
     },
     "shared-with-me": "Shared with me",
     "starred-folders": "Starred folders",
@@ -7962,8 +8014,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "Ask Assistant to update",
-      "breadcrumb-draft": "Draft",
-      "breadcrumb-pending-changes": "Pending changes",
+      "breadcrumb-pending-changes": "Unsaved changes",
+      "breadcrumb-unsaved": "Unsaved",
       "change-added": "Added",
       "change-badge-parts": "Changed: {{parts}}",
       "change-edited": "Edited",
@@ -7981,27 +8033,25 @@
       "compare-json": "JSON diff",
       "compare-latest": "Latest version",
       "compare-loading": "Loading changes…",
-      "compare-title": "Your pending changes to “{{title}}”",
+      "compare-title": "Your unsaved changes to “{{title}}”",
       "discard": "Discard",
       "discard-draft-body": "It was never saved, so nothing else changes.",
-      "discard-draft-failed": "Couldn't discard the draft. Try again.",
-      "discard-draft-title": "Discard this draft?",
       "discard-pending-body": "“{{title}}” isn’t affected.",
       "discard-pending-failed": "Couldn't discard the changes. Try again.",
-      "discard-pending-title": "Discard your pending changes?",
+      "discard-pending-title": "Discard your unsaved changes?",
+      "discard-unsaved-failed": "Couldn't discard the dashboard. Try again.",
+      "discard-unsaved-title": "Discard this dashboard?",
       "draft-body": "Previewing a new dashboard, only you can see it until you save it.",
-      "draft-discarded": "Draft discarded",
-      "draft-title": "Draft",
       "edited-dashboard": "Edit dashboard",
-      "pending-body": "Previewing pending changes, only you can see them.",
-      "pending-body-source": "Previewing pending changes {{source}}, only you can see them.",
-      "pending-changes-changed": "These pending changes changed",
-      "pending-changes-changed-text": "Your last change was not saved. Showing the latest pending changes.",
-      "pending-hint": "You’re viewing the saved dashboard. It has pending changes that only you can see.",
+      "pending-body": "Previewing unsaved changes, only you can see them.",
+      "pending-body-source": "Previewing unsaved changes {{source}}, only you can see them.",
+      "pending-changes-changed": "These unsaved changes changed",
+      "pending-changes-changed-text": "Your last change didn’t go through. Showing the latest unsaved changes.",
+      "pending-hint": "You’re viewing the saved dashboard. It has unsaved changes that only you can see.",
       "pending-stale": "Dashboard has been updated since your changes were made",
-      "pending-title": "Pending changes",
+      "pending-title": "Unsaved changes",
       "preview-changes": "Preview changes",
-      "record-pending-change-failed": "Your change could not be saved",
+      "record-pending-change-failed": "Your change didn’t go through",
       "save": "Save",
       "save-failed": "Couldn't save the changes",
       "save-needs-permission": "You don’t have permission to save “{{title}}”, so you can preview these changes but not save them. Ask an admin for permission to save it.",
@@ -8010,7 +8060,9 @@
       "save-pending-title_one": "Save {{count}} change to “{{title}}”?",
       "save-pending-title_other": "Save {{count}} changes to “{{title}}”?",
       "saved-pending": "Saved your changes to {{title}}",
-      "show-original-dashboard": "Show original dashboard"
+      "show-original-dashboard": "Show original dashboard",
+      "unsaved-discarded": "Dashboard discarded",
+      "unsaved-title": "Unsaved dashboard"
     },
     "link-edit-actions": {
       "add-link": "Add link",
@@ -8305,6 +8357,7 @@
     "save-button": {
       "save": "Save",
       "save-and-overwrite": "Save and overwrite",
+      "save-as-draft": "Save as draft",
       "saving": "Saving..."
     },
     "save-dashboard-as-form": {
@@ -8798,6 +8851,9 @@
       "description-mixed": "Use multiple data sources"
     },
     "list": {
+      "error-description": "Reload the page to try again.",
+      "error-title": "Couldn't load data sources",
+      "loading-message": "Loading data sources",
       "no-data-source-message": "No data sources found",
       "results-found_one": "{{count}} data source found",
       "results-found_other": "{{count}} data sources found"
@@ -9570,6 +9626,9 @@
       "services": "Services: {{services}}",
       "services-span-filter-matches": "Services: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": "No data"
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Add data source"
@@ -9577,7 +9636,8 @@
       "footer": {
         "learn-more": "Learn more",
         "pro-tip-define-sources-through-configuration-files": " ProTip: You can also define data sources through configuration files. "
-      }
+      },
+      "message": "Explore requires at least one data source. Once you have added a data source, you can query it here."
     },
     "pane": {
       "loading-placeholder": "Loading..."
@@ -10204,6 +10264,10 @@
       "segmented_desc": "Dashed arc, threshold color, with sparkline",
       "standard": "Standard",
       "standard_desc": "Arc gauge, threshold color, with sparkline"
+    },
+    "quick-edits": {
+      "gauge": "Gauge",
+      "gauge-shape": "Shape"
     },
     "suggestions": {
       "arc": "Gauge",
@@ -10948,6 +11012,8 @@
             "name-clock-ms": "clock (ms)",
             "name-clock-s": "clock (s)",
             "name-days": "days (d)",
+            "name-duration-compact-ms": "duration compact (ms)",
+            "name-duration-compact-s": "duration compact (s)",
             "name-duration-dhms": "duration (d hh:mm:ss)",
             "name-duration-hms": "duration (hh:mm:ss)",
             "name-duration-ms": "duration (ms)",
@@ -11031,10 +11097,13 @@
         "label": "Linear threshold",
         "warning": {
           "nan": "Linear threshold must be a number",
-          "zero": "Linear threshold cannot be zero"
+          "positive": "Linear threshold must be greater than zero"
         }
       },
       "log-base": "Log base"
+    },
+    "banner": {
+      "close-button": "Close banner"
     },
     "builder": {
       "annotation-options": {
@@ -13687,6 +13756,9 @@
       "subtitle": "Create and manage PDF reports distributed via e-mail",
       "title": "Reporting"
     },
+    "resources": {
+      "title": "Resources"
+    },
     "saved-queries": {
       "subtitle": "Reusable queries across Grafana",
       "title": "Saved queries"
@@ -13855,6 +13927,9 @@
       "open": "Main menu",
       "pin-error": "Failed to update pinned menu items",
       "pinned-list-label": "Pinned items",
+      "resize": "Resize menu",
+      "resize-hint": "Use the left and right arrow keys to resize. Hold Shift for larger steps. Press Home to reset.",
+      "resize-value": "{{width}} pixels wide",
       "section-resize": "Resize navigation",
       "undock": "Undock menu"
     },
@@ -14906,6 +14981,12 @@
     "plugin-disabled-badge": {
       "text-disabled": "Disabled"
     },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "View the documentation on grafana.com",
+        "title": "Documentation is available for a newer version of this plugin"
+      }
+    },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",
       "text-enterprise": "Enterprise",
@@ -15846,6 +15927,7 @@
       "webhook-last-event": "Last Event:",
       "webhook-url": "View Webhook"
     },
+    "repository-root-folder-tooltip": "This folder is the root of a repository and can't be moved or deleted",
     "repository-select": {
       "description": "Pick a repository to store this resource in version control and sync it from there, or leave it empty to keep it in Grafana. This can't be changed after the resource is created.",
       "label": "Repository",
@@ -17390,11 +17472,17 @@
         "label-none": "None"
       }
     },
+    "layout-options": {
+      "label-tall": "Tall",
+      "label-wide": "Wide"
+    },
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
     "name-graph-mode": "Graph mode",
+    "name-layout": "Layout",
     "name-show-percent-change": "Show percent change",
+    "name-size": "Size",
     "name-text-alignment": "Text alignment",
     "name-text-mode": "Text mode",
     "name-wide-layout": "Wide layout",
@@ -17428,6 +17516,11 @@
       "text": "Text",
       "text-title-size": "Title size",
       "text-value-size": "Value size"
+    },
+    "size-options": {
+      "label-large": "Large",
+      "label-medium": "Medium",
+      "label-small": "Small"
     },
     "suggestions": {
       "stat": "Stat",
@@ -17690,6 +17783,13 @@
     "placeholder-frozen-columns": "none",
     "placeholder-max-height": "none",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "Cell type",
+      "columns": "Columns",
+      "footer": "Footer",
+      "footer-none": "None",
+      "table": "Table"
+    },
     "tooltip-placement-options": {
       "label-auto": "Auto",
       "label-bottom": "Bottom",

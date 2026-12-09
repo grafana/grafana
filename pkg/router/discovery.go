@@ -26,8 +26,8 @@ type cachedDoc struct {
 	contentType string
 }
 
-// quoteETag wraps an opaque value as an HTTP entity tag per RFC 7232 §2.3.
-func quoteETag(s string) string {
+// QuoteETag wraps an opaque value as an HTTP entity tag per RFC 7232 §2.3.
+func QuoteETag(s string) string {
 	return `"` + s + `"`
 }
 
@@ -61,7 +61,7 @@ func buildAPIGroupList(ctx context.Context, backends []Backend) cachedDoc {
 		logging.FromContext(ctx).Error("router: failed to marshal APIGroupList", "error", err)
 		body = []byte(`{"kind":"APIGroupList","apiVersion":"v1","groups":[]}`)
 	}
-	return cachedDoc{body: body, etag: quoteETag(hashHex(hashInput.String()))}
+	return cachedDoc{body: body, etag: QuoteETag(hashHex(hashInput.String()))}
 }
 
 // publishRootDocs publishes the /apis and /openapi/v3 root documents for
@@ -98,9 +98,9 @@ func hashHex(s string) string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
-// hashHexBytes is hashHex of the concatenated parts, without copying them
+// HashHexBytes is hashHex of the concatenated parts, without copying them
 // into one string: a document can be many megabytes.
-func hashHexBytes(parts ...[]byte) string {
+func HashHexBytes(parts ...[]byte) string {
 	h := sha256.New()
 	for _, part := range parts {
 		_, _ = h.Write(part)
@@ -140,5 +140,5 @@ func buildOpenAPIV3Index(ctx context.Context, backends []Backend) cachedDoc {
 		logging.FromContext(ctx).Error("router: failed to marshal OpenAPIV3Discovery", "error", err)
 		body = []byte(`{"paths":{}}`)
 	}
-	return cachedDoc{body: body, etag: quoteETag(hashHex(hashInput.String()))}
+	return cachedDoc{body: body, etag: QuoteETag(hashHex(hashInput.String()))}
 }

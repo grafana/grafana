@@ -967,6 +967,9 @@
       },
       "delivered-to": "Место доставки:",
       "delivery-duration": "Последняя доставка заняла <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "У вас еще нет точек контакта"
       },
@@ -1508,25 +1511,62 @@
       },
       "interval": "Проверка каждые {{interval}}",
       "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
         "group-interval": "",
         "groups-error": "",
         "hide-rules": "",
+        "interval": "",
         "intro": "",
+        "leave-warning": "",
         "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
         "no-groups": "",
         "no-match": "",
         "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
         "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
         "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
         "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
         "rules-in": "",
         "search-folder": "",
         "search-group": "",
         "show-rules": "",
+        "stays": "",
         "alert-count_one": "",
         "alert-count_few": "",
         "alert-count_many": "",
         "alert-count_other": "",
+        "converted_one": "",
+        "converted_few": "",
+        "converted_many": "",
+        "converted_other": "",
         "folder-group-count_one": "",
         "folder-group-count_few": "",
         "folder-group-count_many": "",
@@ -3100,20 +3140,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -4813,6 +4844,13 @@
       "palette-classic-stacked": "Классическая палитра, с накоплением",
       "viridis-hue": "Оттенок Viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Горизонтальная гистограмма",
       "hz-stacked": "Горизонтальная гистограмма: с накоплением",
@@ -4879,6 +4917,13 @@
       "gradient-vertical_desc": "Вертикальная ориентация, градиентная заливка, нет незаполненной области",
       "retro-lcd": "Ретро ЖК",
       "retro-lcd_desc": "Горизонтальная ориентация, стиль ЖК, шкала «зеленый–желтый–красный»"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Столбчатый индикатор",
@@ -5191,6 +5236,19 @@
       "success-count_few": "Восстановлено {{count}} дашборда",
       "success-count_many": "Восстановлено {{count}} дашбордов",
       "success-count_other": "Восстановлено {{count}} дашборда"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_one": "",
+      "select-all_few": "",
+      "select-all_many": "",
+      "select-all_other": "",
+      "selected-count_one": "",
+      "selected-count_few": "",
+      "selected-count_many": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Доступные мне",
     "starred-folders": "Избранные папки",
@@ -8084,8 +8142,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Черновик",
-      "breadcrumb-pending-changes": "Ожидающие изменения",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Добавлено",
       "change-badge-parts": "Изменено: {{parts}}",
       "change-edited": "Отредактировано",
@@ -8103,25 +8161,23 @@
       "compare-json": "Сравнение JSON",
       "compare-latest": "Последняя версия",
       "compare-loading": "Загрузка изменений…",
-      "compare-title": "Ожидающие изменения в «{{title}}»",
+      "compare-title": "",
       "discard": "Отменить",
       "discard-draft-body": "Изменения не были сохранены, поэтому больше ничего не изменится.",
-      "discard-draft-failed": "Не удалось сбросить черновик. Повторите попытку.",
-      "discard-draft-title": "Сбросить черновик?",
       "discard-pending-body": "«{{title}}» не изменится.",
       "discard-pending-failed": "Не удалось отменить изменения. Повторите попытку.",
-      "discard-pending-title": "Отменить ожидающие изменения?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Предпросмотр нового дашборда. Пока вы его не сохраните, его можете видеть только вы.",
-      "draft-discarded": "",
-      "draft-title": "Черновик",
       "edited-dashboard": "",
-      "pending-body": "Предпросмотр ожидающих изменений. Их можете видеть только вы.",
-      "pending-body-source": "Предпросмотр ожидающих изменений в {{source}}. Их можете видеть только вы.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Вы просматриваете сохраненный дашборд. В нём есть ожидающие изменения, которые можете видеть только вы.",
+      "pending-hint": "",
       "pending-stale": "Дашборд был обновлен после внесения вами изменений",
-      "pending-title": "Ожидающие изменения",
+      "pending-title": "",
       "preview-changes": "Предпросмотр изменений",
       "record-pending-change-failed": "",
       "save": "Сохранить",
@@ -8131,6 +8187,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Показать исходный дашборд",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_few": "",
       "save-pending-title_many": "",
@@ -8445,6 +8503,7 @@
     "save-button": {
       "save": "Сохранить",
       "save-and-overwrite": "Сохранить и перезаписать",
+      "save-as-draft": "",
       "saving": "Сохранение..."
     },
     "save-dashboard-as-form": {
@@ -8942,6 +9001,9 @@
       "description-mixed": "Используйте несколько источников данных."
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Источники данных не найдены",
       "results-found_one": "Найден {{count}} источник данных",
       "results-found_few": "Найдено {{count}} источника данных",
@@ -9720,6 +9782,9 @@
       "services": "Службы: {{services}}",
       "services-span-filter-matches": "Службы: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Добавить источник данных"
@@ -9727,7 +9792,8 @@
       "footer": {
         "learn-more": "Подробнее",
         "pro-tip-define-sources-through-configuration-files": "Совет. Источники данных можно также задавать в файлах конфигурации. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Загрузка…"
@@ -10362,6 +10428,10 @@
       "segmented_desc": "Пунктирная дуга, цвет в зависимости от пороговых значений, со спарклайном",
       "standard": "Стандартный",
       "standard_desc": "Дуговой индикатор, цвет в зависимости от пороговых значений, со спарклайном"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "Индикатор",
@@ -11128,6 +11198,8 @@
             "name-clock-ms": "время (мс)",
             "name-clock-s": "время (с)",
             "name-days": "дни (д)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "продолжительность (д чч:мм:сс)",
             "name-duration-hms": "продолжительность (чч:мм:сс)",
             "name-duration-ms": "продолжительность (мс)",
@@ -11211,10 +11283,13 @@
         "label": "Линейный порог",
         "warning": {
           "nan": "Линейный порог должен быть числом",
-          "zero": "Линейный порог не может быть равен нулю"
+          "positive": ""
         }
       },
       "log-base": "База журналов"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -13913,6 +13988,9 @@
       "subtitle": "Создавайте PDF-отчеты для рассылки по электронной почте и управляйте ими",
       "title": "Создание отчетов"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Запросы, которые можно повторно использовать в Grafana",
       "title": "Сохраненные запросы"
@@ -14081,6 +14159,9 @@
       "open": "Главное меню",
       "pin-error": "Не удалось обновить закрепленные элементы меню",
       "pinned-list-label": "Закрепленные элементы",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Открепить меню"
     },
@@ -16130,6 +16211,7 @@
       "webhook-last-event": "Последнее событие:",
       "webhook-url": "Просмотр веб-перехватчика"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Выберите репозиторий, в котором ресурс будет храниться с контролем версий, чтобы синхронизировать его оттуда, или оставьте поле пустым, чтобы сохранить его в Grafana. Это невозможно изменить после создания ресурса.",
       "label": "Репозиторий",
@@ -17696,11 +17778,17 @@
         "label-none": "Нет"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Цветовой режим"
     },
     "name-graph-mode": "Режим графа",
+    "name-layout": "",
     "name-show-percent-change": "Показать процентное изменение",
+    "name-size": "",
     "name-text-alignment": "Выравнивание текста",
     "name-text-mode": "Текстовый режим",
     "name-wide-layout": "Широкий макет",
@@ -17734,6 +17822,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Статистика",
@@ -17998,6 +18091,13 @@
     "placeholder-frozen-columns": "нет",
     "placeholder-max-height": "нет",
     "placeholder-page-size": "автоматически",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "Автоматически",
       "label-bottom": "Снизу",

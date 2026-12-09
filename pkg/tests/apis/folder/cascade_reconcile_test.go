@@ -34,6 +34,23 @@ type cascadeEnv struct {
 	r       *cascadedelete.Reconciler
 }
 
+// newCascadeEnv builds the clients a cascade test uses against helper's server.
+func newCascadeEnv(t *testing.T, helper *apis.K8sTestHelper) *cascadeEnv {
+	t.Helper()
+	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+	require.NoError(t, err)
+	orgID := helper.Org1.Admin.Identity.GetOrgID()
+	ns := helper.Namespacer(orgID)
+	return &cascadeEnv{
+		t:       t,
+		ctx:     identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID),
+		folders: dyn.Resource(folders.FolderResourceInfo.GroupVersionResource()).Namespace(ns),
+		dashes:  dyn.Resource(dashv1.DashboardResourceInfo.GroupVersionResource()).Namespace(ns),
+		lister:  cascadedelete.NewSearchChildLister(helper.GetEnv().ResourceClient),
+		ns:      ns,
+	}
+}
+
 func (e *cascadeEnv) createFolder(name, parent string) {
 	e.t.Helper()
 	obj := newFolderObject(folders.FolderResourceInfo.GroupVersion().String(), name)
@@ -104,7 +121,7 @@ func (e *cascadeEnv) waitIndexed(folderUID string, want int) {
 	e.t.Helper()
 	require.Eventually(e.t, func() bool {
 		var total int64
-		for _, kind := range []cascadedelete.ChildKind{cascadedelete.ChildFolder, cascadedelete.ChildDashboard} {
+		for _, kind := range []cascadedelete.ChildKind{cascadedelete.ChildFolder, cascadedelete.ChildDashboard, cascadedelete.ChildLibraryPanel} {
 			_, n, err := e.lister.ListChildren(e.ctx, e.ns, folderUID, kind, 0, 1)
 			if err != nil {
 				return false
@@ -191,6 +208,8 @@ func TestFolderCascadeReconcile(t *testing.T) {
 		DisableAnonymous:     true,
 		APIServerStorageType: "unified",
 		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
+		// The test reconciles by hand.
+		DisableControllers: true,
 	})
 	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
 	require.NoError(t, err)
@@ -212,6 +231,7 @@ func TestFolderCascadeReconcile(t *testing.T) {
 				Handlers: []cascadedelete.KindHandler{
 					{Kind: cascadedelete.ChildFolder, Lister: lister, Deleter: clients},
 					{Kind: cascadedelete.ChildDashboard, Lister: lister, Deleter: clients},
+					{Kind: cascadedelete.ChildLibraryPanel, Lister: lister, Deleter: clients},
 				},
 				Folders:   clients,
 				BatchSize: batchSize,

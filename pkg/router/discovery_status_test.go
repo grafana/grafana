@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -31,7 +32,7 @@ type fakeStatusBackend struct {
 func (b *fakeStatusBackend) PluginStatus() (PluginStatus, bool) { return b.plugin, true }
 
 // failBreaker records n consecutive failures on a group's breaker.
-func failBreaker(t *testing.T, cb *groupBreaker, n int) {
+func failBreaker(t *testing.T, cb *GroupBreaker, n int) {
 	t.Helper()
 	for range n {
 		done, err := cb.Allow()
@@ -131,7 +132,7 @@ func TestRouterStatusIsOpenToAdminByConfiguration(t *testing.T) {
 			if tc.setting != "" {
 				cfg.Raw.Section(routerSection).Key(statusOpenKey).SetValue(tc.setting)
 			}
-			r, err := ProvideGrafanaRouter(cfg)
+			r, err := ProvideGrafanaRouter(cfg, nil)
 			require.NoError(t, err)
 			require.Equal(t, tc.open, r.statusOpenToAdmin)
 		})
@@ -163,6 +164,27 @@ func TestRouterStatusOpenToAdmin(t *testing.T) {
 	}
 }
 
+// Pods behind one Service are told apart by the pod each status names.
+func TestRouterStatusReportsPod(t *testing.T) {
+	r := NewGrafanaRouter(staticLoader{}, nil)
+	doc, _ := readStatus(t, r)
+	require.Empty(t, doc.Pod, "outside Kubernetes there is none")
+
+	r.podName = "router-7d9f-abcde"
+	doc, _ = readStatus(t, r)
+	require.Equal(t, "router-7d9f-abcde", doc.Pod)
+}
+
+func TestPodName(t *testing.T) {
+	hostname, _ := os.Hostname()
+
+	t.Setenv("POD_NAME", "router-7d9f-abcde")
+	require.Equal(t, "router-7d9f-abcde", podName())
+
+	t.Setenv("POD_NAME", "")
+	require.Equal(t, hostname, podName(), "Kubernetes sets the hostname to the pod's name")
+}
+
 func TestRouterStatus(t *testing.T) {
 	plugin := &fakeStatusBackend{
 		fakeManifestBackend: *testManifestBackends()[0].(*fakeManifestBackend),
@@ -179,7 +201,7 @@ func TestRouterStatus(t *testing.T) {
 	provided := testManifestBackends()[1].(*fakeDiscoveryBackend)
 	failing := &fakeBackend{key: "failing", group: testAPIGroup("failing.ext.grafana.app", "v1")}
 	broken := &fakeBackend{key: "broken", group: testAPIGroup("broken.ext.grafana.app", "v1")}
-	st := &fakeBackend{key: "st", group: testAPIGroup("st.ext.grafana.app", "v1"), handler: &singleTenantFallback{}}
+	st := &fakeBackend{key: "st", group: testAPIGroup("st.ext.grafana.app", "v1"), handler: &perDestinationProxy{}}
 
 	r := NewGrafanaRouter(staticLoader{backends: []Backend{plugin, provided, failing, broken, st}}, nil)
 	before := time.Now().UTC()
