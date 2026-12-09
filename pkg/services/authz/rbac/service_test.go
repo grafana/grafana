@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-jose/go-jose/v4/jwt"
@@ -1275,6 +1276,72 @@ func TestService_getUserPermissions(t *testing.T) {
 			} else {
 				require.Equal(t, 3, store.calls) // get user id, basic role, and permissions
 			}
+		})
+	}
+}
+
+type blockingPermissionStore struct {
+	store.PermissionStore
+	release chan struct{}
+	calls   int
+}
+
+func (s *blockingPermissionStore) GetUserPermissions(ctx context.Context, ns types.NamespaceInfo, query store.PermissionsQuery) ([]accesscontrol.Permission, error) {
+	s.calls++
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-s.release:
+		return s.PermissionStore.GetUserPermissions(ctx, ns, query)
+	}
+}
+
+func TestService_sharedPermissionLookupCancellation(t *testing.T) {
+	const action = "datasources:query"
+	const scope = "datasources:uid:example"
+	for _, identityType := range []types.IdentityType{types.TypeUser, types.TypeAnonymous} {
+		t.Run(string(identityType), func(t *testing.T) {
+			s := NewTestService("alice", []accesscontrol.Permission{{Action: action, Scope: scope}}, nil)
+			synctest.Test(t, func(t *testing.T) {
+				backend := &blockingPermissionStore{PermissionStore: s.permissionStore, release: make(chan struct{})}
+				s.permissionStore = backend
+				ns := types.NamespaceInfo{Value: "stacks-12", OrgID: 1, StackID: 12}
+				ctx := request.WithNamespace(t.Context(), ns.Value)
+
+				type result struct {
+					permissions map[string]bool
+					err         error
+				}
+				lookup := func(ctx context.Context) <-chan result {
+					done := make(chan result, 1)
+					go func() {
+						permissions, err := s.getIdentityPermissions(ctx, ns, identityType, "alice", action, nil)
+						done <- result{permissions, err}
+					}()
+					return done
+				}
+
+				firstCtx, cancel := context.WithCancel(ctx)
+				defer cancel()
+				first := lookup(firstCtx)
+				synctest.Wait()
+				second := lookup(ctx)
+				synctest.Wait()
+
+				cancel()
+				synctest.Wait()
+				select {
+				case r := <-first:
+					assert.ErrorIs(t, r.err, context.Canceled)
+				default:
+					t.Error("canceled caller is still waiting for the store")
+				}
+				close(backend.release)
+				r := <-second
+				require.NoError(t, r.err)
+				require.Equal(t, map[string]bool{scope: true}, r.permissions)
+				require.Equal(t, 1, backend.calls)
+			})
 		})
 	}
 }

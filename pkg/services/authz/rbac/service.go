@@ -36,6 +36,8 @@ import (
 const (
 	shortCacheTTL = 30 * time.Second
 	longCacheTTL  = 2 * time.Minute
+
+	permissionLookupTimeout = 10 * time.Second
 )
 
 type Service struct {
@@ -755,7 +757,7 @@ func (s *Service) getUserPermissions(ctx context.Context, ns types.NamespaceInfo
 	}
 
 	userPermKey := userPermCacheKey(ns.Value, userIdentifiers.UID, action, actionSets)
-	res, err, _ := s.sf.Do(userPermKey+"_getUserPermissions", func() (interface{}, error) {
+	return s.sharedPermissionLookup(ctx, userPermKey+"_getUserPermissions", func(ctx context.Context) (map[string]bool, error) {
 		basicRoles, err := s.getUserBasicRole(ctx, ns, userIdentifiers)
 		if err != nil {
 			return nil, err
@@ -791,12 +793,6 @@ func (s *Service) getUserPermissions(ctx context.Context, ns types.NamespaceInfo
 
 		return scopeMap, nil
 	})
-
-	if err != nil {
-		return nil, err
-	}
-
-	return res.(map[string]bool), nil
 }
 
 func (s *Service) getAnonymousPermissions(ctx context.Context, ns types.NamespaceInfo, action string, actionSets []string) (map[string]bool, error) {
@@ -804,7 +800,7 @@ func (s *Service) getAnonymousPermissions(ctx context.Context, ns types.Namespac
 	defer span.End()
 
 	anonPermKey := anonymousPermCacheKey(ns.Value, action, actionSets)
-	res, err, _ := s.sf.Do(anonPermKey+"_getAnonymousPermissions", func() (interface{}, error) {
+	return s.sharedPermissionLookup(ctx, anonPermKey+"_getAnonymousPermissions", func(ctx context.Context) (map[string]bool, error) {
 		permissions, err := s.permissionStore.GetUserPermissions(ctx, ns, store.PermissionsQuery{Action: action, ActionSets: actionSets, Role: s.settings.AnonOrgRole})
 		if err != nil {
 			return nil, err
@@ -813,12 +809,29 @@ func (s *Service) getAnonymousPermissions(ctx context.Context, ns types.Namespac
 		s.permCache.Set(ctx, anonPermKey, scopeMap)
 		return scopeMap, nil
 	})
+}
 
-	if err != nil {
+func (s *Service) sharedPermissionLookup(ctx context.Context, key string, lookup func(context.Context) (map[string]bool, error)) (map[string]bool, error) {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 
-	return res.(map[string]bool), nil
+	result := s.sf.DoChan(key, func() (any, error) {
+		// The first request supplies the namespace and tracing context. Its cancellation
+		// must not propagate to other callers waiting on the same store lookup.
+		lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), permissionLookupTimeout)
+		defer cancel()
+		return lookup(lookupCtx)
+	})
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case r := <-result:
+		if r.Err != nil {
+			return nil, r.Err
+		}
+		return r.Val.(map[string]bool), nil
+	}
 }
 
 // Renderer permissions are not stored in the database and are instead derived from the action being checked.
