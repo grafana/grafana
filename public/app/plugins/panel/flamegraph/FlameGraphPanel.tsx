@@ -1,7 +1,7 @@
 import { CoreApp, type PanelProps } from '@grafana/data';
 import { FlameGraph, checkFields, getMessageCheckFieldsResult } from '@grafana/flamegraph';
 import { PanelDataErrorView, reportInteraction, config } from '@grafana/runtime';
-import { useFlagFlameGraphTableNg, useFlagTableRefresh } from '@grafana/runtime/internal';
+import { useFlagTableRefresh } from '@grafana/runtime/internal';
 import { useTheme2 } from '@grafana/ui';
 
 import { type Options } from './types';
@@ -16,7 +16,7 @@ function interaction(name: string, context: Record<string, string | number> = {}
 
 export const FlameGraphPanel = (props: PanelProps<Options>) => {
   const theme = useTheme2();
-  const useTableNG = useFlagFlameGraphTableNg();
+  const useTableNG = true;
   const tableRefreshEnabled = useFlagTableRefresh();
   const wrongFields = checkFields(props.data.series[0]);
   if (wrongFields) {
