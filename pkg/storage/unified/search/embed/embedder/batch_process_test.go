@@ -20,7 +20,7 @@ func echoFn(_ context.Context, inputs []int) ([]int, error) {
 }
 
 func TestBatchProcess_EmptyInputReturnsNil(t *testing.T) {
-	out, err := BatchProcess(context.Background(), []int{}, 10, echoFn)
+	out, err := BatchProcess(t.Context(), []int{}, 10, echoFn)
 	require.NoError(t, err)
 	assert.Nil(t, out)
 }
@@ -31,7 +31,7 @@ func TestBatchProcess_PreservesOrderAcrossChunks(t *testing.T) {
 	// per-chunk goroutines complete in.
 	inputs := []int{10, 11, 12, 13, 14, 15, 16}
 
-	out, err := BatchProcess(context.Background(), inputs, 3, echoFn)
+	out, err := BatchProcess(t.Context(), inputs, 3, echoFn)
 	require.NoError(t, err)
 	assert.Equal(t, inputs, out)
 }
@@ -42,7 +42,7 @@ func TestBatchProcess_LateChunkDoesntScrambleResult(t *testing.T) {
 	// completion order instead of input order, this fails.
 	inputs := []int{1, 2, 3, 4, 5, 6, 7}
 
-	out, err := BatchProcess(context.Background(), inputs, 3, func(_ context.Context, batch []int) ([]int, error) {
+	out, err := BatchProcess(t.Context(), inputs, 3, func(_ context.Context, batch []int) ([]int, error) {
 		// chunk that owns "4,5,6" sleeps; the trailing chunk "7" returns first.
 		if len(batch) > 0 && batch[0] == 4 {
 			time.Sleep(50 * time.Millisecond)
@@ -62,7 +62,7 @@ func TestBatchProcess_OneChunkErrorCancelsOthers(t *testing.T) {
 	wantErr := errors.New("chunk one exploded")
 
 	var siblingObservedCancel atomic.Bool
-	_, err := BatchProcess(context.Background(), inputs, 2, func(ctx context.Context, batch []int) ([]int, error) {
+	_, err := BatchProcess(t.Context(), inputs, 2, func(ctx context.Context, batch []int) ([]int, error) {
 		if batch[0] == 1 {
 			return nil, wantErr
 		}
@@ -82,7 +82,7 @@ func TestBatchProcess_OneChunkErrorCancelsOthers(t *testing.T) {
 
 func TestBatchProcess_SizeLargerThanInputUsesSingleChunk(t *testing.T) {
 	var calls atomic.Int32
-	_, err := BatchProcess(context.Background(), []int{1, 2, 3}, 100, func(_ context.Context, b []int) ([]int, error) {
+	_, err := BatchProcess(t.Context(), []int{1, 2, 3}, 100, func(_ context.Context, b []int) ([]int, error) {
 		calls.Add(1)
 		return b, nil
 	})
@@ -94,7 +94,7 @@ func TestBatchProcess_SizeZeroFallsBackToSingleChunk(t *testing.T) {
 	// size <= 0 is treated as "one chunk for everything"; no division-by-
 	// zero, no infinite loop.
 	var calls atomic.Int32
-	out, err := BatchProcess(context.Background(), []int{1, 2, 3}, 0, func(_ context.Context, b []int) ([]int, error) {
+	out, err := BatchProcess(t.Context(), []int{1, 2, 3}, 0, func(_ context.Context, b []int) ([]int, error) {
 		calls.Add(1)
 		return b, nil
 	})
@@ -106,7 +106,7 @@ func TestBatchProcess_SizeZeroFallsBackToSingleChunk(t *testing.T) {
 func TestBatchProcess_RejectsTooFewResults(t *testing.T) {
 	// Callback returns fewer outputs than inputs. Without explicit
 	// validation, copy() would silently leave zero-value gaps; we surface it.
-	_, err := BatchProcess(context.Background(), []int{1, 2, 3, 4}, 2, func(_ context.Context, inputs []int) ([]int, error) {
+	_, err := BatchProcess(t.Context(), []int{1, 2, 3, 4}, 2, func(_ context.Context, inputs []int) ([]int, error) {
 		// Always return one fewer than asked.
 		return inputs[:len(inputs)-1], nil
 	})
@@ -117,7 +117,7 @@ func TestBatchProcess_RejectsTooFewResults(t *testing.T) {
 func TestBatchProcess_RejectsTooManyResults(t *testing.T) {
 	// Callback returns more outputs than inputs — copy would silently
 	// truncate; we reject.
-	_, err := BatchProcess(context.Background(), []int{1, 2}, 2, func(_ context.Context, inputs []int) ([]int, error) {
+	_, err := BatchProcess(t.Context(), []int{1, 2}, 2, func(_ context.Context, inputs []int) ([]int, error) {
 		return append([]int{99}, inputs...), nil // 3 outputs for 2 inputs
 	})
 	require.Error(t, err)
@@ -125,7 +125,7 @@ func TestBatchProcess_RejectsTooManyResults(t *testing.T) {
 }
 
 func TestBatchProcess_ParentContextCancellationPropagates(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel() // already cancelled
 
 	_, err := BatchProcess(ctx, []int{1, 2, 3, 4}, 2, func(ctx context.Context, b []int) ([]int, error) {

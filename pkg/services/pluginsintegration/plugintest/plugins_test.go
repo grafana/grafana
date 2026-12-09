@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -15,7 +16,6 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 
-	"github.com/grafana/grafana/pkg/infra/fs"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -26,7 +26,6 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
-	"github.com/grafana/grafana/pkg/tsdb/azuremonitor"
 	testdatasource "github.com/grafana/grafana/pkg/tsdb/grafana-testdata-datasource"
 	"github.com/grafana/grafana/pkg/tsdb/grafanads"
 	"github.com/grafana/grafana/pkg/tsdb/graphite"
@@ -46,12 +45,14 @@ func TestIntegrationPluginDashboards(t *testing.T) {
 		AnonymousUserRole: org.RoleAdmin,
 	})
 
-	appProvisioningPath := filepath.Join(".", "testdata", "provisioning", "apps.yaml")
-	err := fs.CopyRecursive(appProvisioningPath, filepath.Join(dir, "conf", "provisioning", "plugins", "apps.yaml"))
+	appProvisioningPath, err := filepath.Abs(filepath.Join("testdata", "provisioning", "apps.yaml"))
+	require.NoError(t, err)
+	err = os.Symlink(appProvisioningPath, filepath.Join(dir, "conf", "provisioning", "plugins", "apps.yaml"))
 	require.NoError(t, err)
 
-	pluginPath := filepath.Join("testdata", "test-app")
-	err = fs.CopyRecursive(pluginPath, filepath.Join(dir, "plugins", "test-app"))
+	pluginPath, err := filepath.Abs(filepath.Join("testdata", "test-app"))
+	require.NoError(t, err)
+	err = os.Symlink(pluginPath, filepath.Join(dir, "plugins", "test-app"))
 	require.NoError(t, err)
 
 	grafanaListedAddr, _ := testinfra.StartGrafanaEnv(t, dir, path)
@@ -132,15 +133,14 @@ func TestIntegrationPluginManager(t *testing.T) {
 	tracer := tracing.InitializeTracerForTest()
 
 	hcp := httpclient.NewProvider()
-	am := azuremonitor.ProvideService(hcp)
 	grap := graphite.ProvideService(hcp, tracer)
 	td := testdatasource.ProvideService()
 	graf := grafanads.ProvideService(nil, features)
-	coreRegistry := coreplugin.ProvideCoreRegistry(tracing.InitializeTracerForTest(), am, grap, td, graf)
+	coreRegistry := coreplugin.ProvideCoreRegistry(tracing.InitializeTracerForTest(), grap, td, graf)
 
 	testCtx := pluginsintegration.CreateIntegrationTestCtx(t, cfg, coreRegistry)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	verifyCorePluginCatalogue(t, ctx, testCtx.PluginStore)
 	verifyPluginStaticRoutes(t, ctx, testCtx.PluginStore, testCtx.PluginStore)
 	verifyBackendProcesses(t, testCtx.PluginRegistry.Plugins(ctx))
@@ -207,13 +207,12 @@ func verifyCorePluginCatalogue(t *testing.T, ctx context.Context, ps *pluginstor
 	}
 
 	expDataSources := map[string]struct{}{
-		"grafana-azure-monitor-datasource": {},
-		"graphite":                         {},
-		"grafana-testdata-datasource":      {},
-		"grafana":                          {},
-		"alertmanager":                     {},
-		"dashboard":                        {},
-		"mixed":                            {},
+		"graphite":                    {},
+		"grafana-testdata-datasource": {},
+		"grafana":                     {},
+		"alertmanager":                {},
+		"dashboard":                   {},
+		"mixed":                       {},
 	}
 
 	expApps := map[string]struct{}{

@@ -1,8 +1,9 @@
 import type { BooleanFieldSettings } from '@react-awesome-query-builder/ui';
-import { type ComponentType, lazy, Suspense } from 'react';
+import { type ComponentType, lazy, Suspense, useState } from 'react';
 
 import {
   type FieldConfigPropertyItem,
+  type Field,
   FieldType,
   standardEditorsRegistry,
   type StandardEditorsRegistryItem,
@@ -32,21 +33,58 @@ import {
 } from '@grafana/data';
 import { actionsOverrideProcessor } from '@grafana/data/internal';
 import { t } from '@grafana/i18n';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type FieldConfig } from '@grafana/schema';
 import { RadioButtonGroup, Switch, TimeZonePicker } from '@grafana/ui';
 
 import type { DashboardPickerOptions } from './DashboardPicker';
 import type { ColorValueEditorSettings } from './color';
 
-// Wraps lazily-loaded editor components in a Suspense fallback so they can be used as standard editors
+const editorLoads: Array<() => Promise<unknown>> = [];
+
+// Wraps lazily-loaded editor components in a Suspense fallback so they can be used as standard editors. Once an
+// editor's code has loaded, editors mounted after that render it at once, rather than nothing for a moment as lazy()
+// does on each first render, so what holds them sees their full size as they mount.
 function lazyEditor<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
-  const LazyComponent = lazy(() => load().then((component) => ({ default: component })));
-  const LazyEditor = (props: P) => (
-    <Suspense fallback={null}>
-      <LazyComponent {...props} />
-    </Suspense>
-  );
+  let loaded: ComponentType<P> | undefined;
+  let loading: Promise<ComponentType<P>> | undefined;
+  const loadOnce = () =>
+    (loading ??= load().then(
+      (component) => (loaded = component),
+      (error) => {
+        // Forgotten, so a load that failed, e.g. while preloading, is tried again by the next preload or render.
+        loading = undefined;
+        throw error;
+      }
+    ));
+  editorLoads.push(loadOnce);
+
+  const LazyComponent = lazy(() => loadOnce().then((component) => ({ default: component })));
+  const LazyEditor = (props: P) => {
+    // Kept for as long as the editor is mounted, as switching from the lazy component would remount it.
+    const [Loaded] = useState(() => loaded);
+    return Loaded ? (
+      <Loaded {...props} />
+    ) : (
+      <Suspense fallback={null}>
+        <LazyComponent {...props} />
+      </Suspense>
+    );
+  };
   return LazyEditor;
+}
+
+let editorsPreloaded = false;
+
+/** Loads the code of every lazily loaded option editor, so the editors mounted after it resolves render in full. */
+export function preloadOptionEditors(): Promise<void> {
+  return Promise.all(editorLoads.map((load) => load())).then(() => {
+    editorsPreloaded = true;
+  });
+}
+
+export function areOptionEditorsPreloaded(): boolean {
+  return editorsPreloaded;
 }
 
 // Because this OptionsUI is built eagerly into the initial chunks, all editors are lazy-loaded.
@@ -275,6 +313,11 @@ export const getAllOptionEditors = () => {
   ];
 };
 
+// Sharing one range across a frame field's sparklines changes how existing tables scale, so frame
+// fields only take Field min/max while table.refresh is on.
+const isSharedRangeFrameField = (field?: Field) =>
+  field?.type === FieldType.frame && getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefresh, false);
+
 /**
  * Returns collection of common field config properties definitions
  */
@@ -328,9 +371,13 @@ export const getAllStandardFieldConfigs = () => {
 
     editor: standardEditorsRegistry.get('boolean').editor,
     override: standardEditorsRegistry.get('boolean').editor,
-    process: booleanOverrideProcessor,
+    // Overrides skip shouldApply, so frame fields are gated here as well.
+    process: (value, context) =>
+      context.field?.type !== FieldType.frame || isSharedRangeFrameField(context.field)
+        ? booleanOverrideProcessor(value, context)
+        : undefined,
 
-    shouldApply: (field) => field.type === FieldType.number,
+    shouldApply: (field) => field.type === FieldType.number || isSharedRangeFrameField(field),
     showIf: (options) => {
       return options.min === undefined || options.max === undefined;
     },
@@ -482,7 +529,9 @@ export const getAllStandardFieldConfigs = () => {
     editor: standardEditorsRegistry.get('mappings').editor,
     override: standardEditorsRegistry.get('mappings').editor,
     process: valueMappingsOverrideProcessor,
-    settings: {},
+    settings: {
+      interpolateText: getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelOptionInterpolation, false),
+    },
     defaultValue: [],
     shouldApply: (x) => x.type !== FieldType.time,
     category: [t('options-ui.registry.standard-field-configs.category-value-mappings', 'Value mappings')],
@@ -512,7 +561,7 @@ export const getAllStandardFieldConfigs = () => {
   const filterable: FieldConfigPropertyItem<FieldConfig, boolean | undefined, {}> = {
     id: 'filterable',
     path: 'filterable',
-    name: t('options-ui.registry.standard-field-configs.name-ad-hoc', 'Filter from values'),
+    name: t('options-ui.registry.standard-field-configs.name-ad-hoc', 'Cross-filter'),
     description: t(
       'options-ui.registry.standard-field-configs.description-ad-hoc',
       'Allow viewers to update dashboard filters by interacting with this panel.'

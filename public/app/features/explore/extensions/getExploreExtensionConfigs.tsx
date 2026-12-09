@@ -153,14 +153,18 @@ export function getExploreExtensionConfigs(): PluginExtensionAddedLinkConfig[] {
           }
 
           // Loaded on click: this module is evaluated at startup.
-          const [{ addPanelToOpenNotebook }, { getExploreNotebookSource }, { NOTEBOOK_ENTRY_POINT }, { getTimeZone }] =
+          const [{ addPanelToOpenNotebook }, { getExploreNotebookSource }, { NOTEBOOK_ENTRY_POINT }, { getTimeZone, getFiscalYearStartMonth }] =
             await Promise.all([
               import('app/features/notebook/addPanel/addToOpenNotebook'),
               import('./AddToNotebook/getExploreNotebookSource'),
               import('app/features/notebook/analytics/types'),
               import('app/features/profile/state/selectors'),
             ]);
-          const { buildPanel, capturedTimeRange } = getExploreNotebookSource(exploreItem, getTimeZone(getState().user));
+          const { buildPanel, capturedTimeRange } = getExploreNotebookSource(
+            exploreItem,
+            getTimeZone(getState().user),
+            getFiscalYearStartMonth(getState().user)
+          );
 
           await addPanelToOpenNotebook({
             buildPanel,

@@ -37,15 +37,18 @@ test.describe('Notebook create, rename, and delete', () => {
     await page.locator('.cm-content').last().click();
     await page.keyboard.type('Created by the notebook CRUD e2e test.');
 
-    const editModeToggle = page.getByTestId(selectors.pages.Notebooks.Item.editModeToggle);
-    await editModeToggle.getByTestId(selectors.components.RadioButton.option('false')).click();
+    const chooseMode = async (mode: 'Viewing' | 'Editing') => {
+      await page.getByTestId(selectors.pages.Notebooks.Item.editModeToggle).click();
+      await page.getByRole('menuitemradio', { name: new RegExp(mode) }).click();
+    };
+    await chooseMode('Viewing');
 
     await page.waitForURL(/\/notebooks\/(?!new)[^/?]+/, { timeout: 20000 });
     notebookUid = new URL(page.url()).pathname.split('/').pop();
     expect(notebookUid).toBeTruthy();
 
     // Back into edit mode, now on the notebook's permanent URL, to rename it with the keyboard.
-    await editModeToggle.getByTestId(selectors.components.RadioButton.option('true')).click();
+    await chooseMode('Editing');
 
     const titleTrigger = page.getByTestId(selectors.pages.Notebooks.Item.titleEditorTrigger);
     const originalTitle = (await titleTrigger.textContent())?.trim();
@@ -91,7 +94,7 @@ test.describe('Notebook create, rename, and delete', () => {
 
     // Flush the rename and the tag before navigating away - otherwise the debounced save can be
     // left in flight and the list below would still show the notebook's old title/tags.
-    await editModeToggle.getByTestId(selectors.components.RadioButton.option('false')).click();
+    await chooseMode('Viewing');
 
     // Still there once persisted and re-rendered read-only, confirming the tag actually saved
     // rather than only existing in the field's own local selection state.
@@ -100,7 +103,15 @@ test.describe('Notebook create, rename, and delete', () => {
     await page.goto('/notebooks');
     // Scoped by search rather than relying on this notebook being the newest - the pagination
     // spec's 21 concurrent creates can otherwise push it past the default first page.
+    // The search is debounced, so until its filtered request lands the page still shows the
+    // unfiltered list - which can already contain this notebook. Acting on that row lets the
+    // reload remount the table underneath the open row menu and the confirm modal.
+    const filteredSearch = page.waitForResponse(
+      (response) =>
+        response.url().includes('/notebooks/search') && (response.request().postData() ?? '').includes(finalTitle)
+    );
     await page.getByTestId(selectors.pages.Notebooks.List.searchInput).fill(finalTitle);
+    await filteredSearch;
     const row = page.getByTestId(selectors.pages.Notebooks.List.table.row(notebookUid!));
     await expect(row).toBeVisible();
 

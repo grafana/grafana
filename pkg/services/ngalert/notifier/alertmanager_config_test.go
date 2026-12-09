@@ -65,7 +65,7 @@ func TestMultiOrgAlertmanager_SaveAndApplyExtraConfiguration(t *testing.T) {
 
 	t.Run("fails when organization does not exist", func(t *testing.T) {
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		extraConfig := v1.ExtraConfiguration{
@@ -81,7 +81,7 @@ func TestMultiOrgAlertmanager_SaveAndApplyExtraConfiguration(t *testing.T) {
 
 	t.Run("save new extra configuration", func(t *testing.T) {
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		extraConfig := v1.ExtraConfiguration{
@@ -120,7 +120,7 @@ receivers:
 
 	t.Run("dry run validates configuration without saving", func(t *testing.T) {
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		extraConfig := v1.ExtraConfiguration{
@@ -144,7 +144,7 @@ receivers:
 
 	t.Run("replace existing extra configuration with same identifier", func(t *testing.T) {
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		identifier := "test-config"
@@ -184,7 +184,7 @@ receivers:
 
 	t.Run("fail to create multiple extra configurations", func(t *testing.T) {
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		firstConfig := v1.ExtraConfiguration{
@@ -236,7 +236,7 @@ receivers:
 
 	t.Run("promote merges extra config into main config", func(t *testing.T) {
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		identifier := "promoted-config"
@@ -283,7 +283,7 @@ receivers:
 
 	t.Run("non-promoted extra config templates are provisioned", func(t *testing.T) {
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		extraConfig := v1.ExtraConfiguration{
@@ -316,7 +316,7 @@ receivers:
 
 	t.Run("fail to create extra configuration with identifier that used in managed routes", func(t *testing.T) {
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		identifier := "test-config"
@@ -362,6 +362,29 @@ receivers:
 		_, err = mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, originalConfig, false, false, false)
 		require.ErrorIs(t, err, ErrIdentifierAlreadyExists)
 	})
+
+	for _, identifier := range []string{
+		models.DefaultRoutingTreeName,
+		models.DefaultRoutingTreeNameAlias,
+	} {
+		t.Run("fail to create extra configuration with reserved identifier "+identifier, func(t *testing.T) {
+			mam := setupMam(t, nil)
+			ctx := t.Context()
+			require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
+
+			extraConfig := v1.ExtraConfiguration{
+				Identifier: identifier,
+				AlertmanagerConfig: `route:
+  receiver: original-receiver
+receivers:
+  - name: original-receiver`,
+			}
+
+			_, err := mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, extraConfig, false, false, false)
+			require.ErrorIs(t, err, ErrIdentifierAlreadyExists.Base)
+			require.ErrorContains(t, err, identifier)
+		})
+	}
 }
 
 func TestMultiOrgAlertmanager_DeleteExtraConfiguration(t *testing.T) {
@@ -369,7 +392,7 @@ func TestMultiOrgAlertmanager_DeleteExtraConfiguration(t *testing.T) {
 
 	t.Run("successfully delete existing extra configuration", func(t *testing.T) {
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		identifier := "test-identifier"
@@ -401,7 +424,7 @@ receivers:
 
 	t.Run("deletion of non-existent configuration", func(t *testing.T) {
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		err := mam.DeleteExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, "non-existent")
@@ -410,7 +433,7 @@ receivers:
 
 	t.Run("deletion in non-existent org fails", func(t *testing.T) {
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 
 		err := mam.DeleteExtraConfiguration(ctx, 999, &user.SignedInUser{}, noopExtraConfigAuthz{}, "test-config")
 		require.Error(t, err)
@@ -420,7 +443,7 @@ receivers:
 
 func TestMultiOrgAlertmanager_ExtraConfigurationAuthz(t *testing.T) {
 	orgID := int64(1)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	validConfig := v1.ExtraConfiguration{
 		Identifier: "config-a",
@@ -522,7 +545,7 @@ receivers:
 
 func TestMultiOrgAlertmanager_PromoteExtraConfiguration(t *testing.T) {
 	orgID := int64(1)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	extraConfig := v1.ExtraConfiguration{
 		Identifier: "my-import",
@@ -653,6 +676,15 @@ receivers:
 	})
 }
 
+// withConfigClient gives the syncer a Config client without resources. Reads succeed and find
+// nothing, like an org that never recorded an identifier.
+func withConfigClient(mam *MultiOrgAlertmanager) *fakeConfigClient {
+	c := newFakeConfigClient()
+	mam.externalAMSyncer.clientGenerator = c
+	mam.externalAMSyncer.namespaceMapper = c.nsMapper
+	return c
+}
+
 func TestMultiOrgAlertmanager_ExtraConfigManagedBy(t *testing.T) {
 	orgID := int64(1)
 
@@ -684,7 +716,7 @@ receivers:
 
 	t.Run("no staged config", func(t *testing.T) {
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		gettableConfig, err := mam.GetAlertmanagerConfiguration(ctx, orgID, false)
@@ -694,7 +726,7 @@ receivers:
 
 	t.Run("manual import with no active sync is manual", func(t *testing.T) {
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		_, err := mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, newStagedConfig("manual-import"), false, false, false)
@@ -710,7 +742,7 @@ receivers:
 		// Flag on but setupMam's syncer has no clientGenerator, so resolution errors.
 		enableSyncFlag(t)
 		mam := setupMam(t, nil)
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		_, err := mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, newStagedConfig("manual-import"), false, false, false)
@@ -730,7 +762,8 @@ receivers:
 	t.Run("identifier matching the ini-configured sync datasource is auto-sync", func(t *testing.T) {
 		enableSyncFlag(t)
 		mam := setupMam(t, cfgWithSyncUID(t, "mimir-ds-uid"))
-		ctx := context.Background()
+		withConfigClient(mam)
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		_, err := mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, asAutoSync(newStagedConfig("mimir-ds-uid")), false, false, false)
@@ -745,7 +778,8 @@ receivers:
 	t.Run("manual import staged alongside an unrelated active sync is still manual", func(t *testing.T) {
 		enableSyncFlag(t)
 		mam := setupMam(t, cfgWithSyncUID(t, "mimir-ds-uid"))
-		ctx := context.Background()
+		withConfigClient(mam)
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		_, err := mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, newStagedConfig("manual-import"), false, false, false)
@@ -761,7 +795,8 @@ receivers:
 		// Regression: a leftover config from before a flag rollback must not read as
 		// auto-sync-owned once the syncer has stopped touching it.
 		mam := setupMam(t, cfgWithSyncUID(t, "mimir-ds-uid"))
-		ctx := context.Background()
+		withConfigClient(mam)
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		_, err := mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, newStagedConfig("mimir-ds-uid"), false, false, false)
@@ -778,7 +813,7 @@ receivers:
 		extraConfigs := []definitions.ExtraConfiguration{{Identifier: "whatever"}}
 
 		require.NotPanics(t, func() {
-			mam.setExtraConfigOrigin(context.Background(), orgID, extraConfigs)
+			mam.setExtraConfigOrigin(t.Context(), orgID, extraConfigs)
 		})
 		require.Equal(t, "manual", extraConfigs[0].ManagedBy)
 	})
@@ -786,7 +821,8 @@ receivers:
 	t.Run("manual stage using the sync datasource identifier is not mislabelled auto-sync", func(t *testing.T) {
 		enableSyncFlag(t)
 		mam := setupMam(t, cfgWithSyncUID(t, "mimir-ds-uid"))
-		ctx := context.Background()
+		withConfigClient(mam)
+		ctx := t.Context()
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 
 		_, err := mam.SaveAndApplyExtraConfiguration(ctx, orgID, &user.SignedInUser{}, noopExtraConfigAuthz{}, newStagedConfig("mimir-ds-uid"), false, false, false)
@@ -804,7 +840,7 @@ func TestExtraConfigOwnership(t *testing.T) {
 		orgID   = int64(1)
 		syncUID = "mimir-ds-uid"
 	)
-	ctx := context.Background()
+	ctx := t.Context()
 	signedIn := &user.SignedInUser{}
 
 	setSyncFlag := func(t *testing.T, on bool) {
@@ -833,6 +869,7 @@ receivers:
 				ExternalAlertmanagerUID:        syncUID,
 			},
 		})
+		withConfigClient(mam)
 		require.NoError(t, mam.LoadAndSyncAlertmanagersForOrgs(ctx))
 		return mam
 	}

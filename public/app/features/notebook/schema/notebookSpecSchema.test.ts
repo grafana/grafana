@@ -50,6 +50,26 @@ const PANEL: NotebookElement = {
 };
 
 describe('validateNotebookSpec', () => {
+  it('keeps the id the server gave a cell, which a non-strict parse would otherwise drop', () => {
+    const base = spec();
+    const withId = spec({
+      layout: {
+        kind: 'NotebookLayout',
+        spec: {
+          cells: base.layout.spec.cells.map((item) => ({
+            ...item,
+            spec: { ...item.spec, id: '00000000-0000-4000-8000-000000000001' },
+          })),
+        },
+      },
+    });
+
+    const result = validateNotebookSpec(withId);
+
+    expect(result.data?.layout.spec.cells[0].spec.id).toBe('00000000-0000-4000-8000-000000000001');
+    expect(validateNotebookSpec(base).data?.layout.spec.cells[0].spec).not.toHaveProperty('id');
+  });
+
   it('accepts a minimal notebook', () => {
     expect(validateNotebookSpec(spec())).toMatchObject({ success: true, errors: [], warnings: [] });
   });
@@ -156,6 +176,70 @@ describe('validateNotebookSpec', () => {
       throw new Error('expected a Panel element');
     }
     expect(parsed.spec.data.spec.queryOptions).toMatchObject({ timeFrom: 'now-6h', timeTo: 'now' });
+  });
+
+  it("keeps a panel element's annotations, which a non-strict parse would otherwise drop", () => {
+    const annotations = [
+      {
+        kind: 'AnnotationQuery' as const,
+        spec: {
+          name: 'Annotations & Alerts',
+          enable: true,
+          hide: true,
+          iconColor: 'rgba(0, 211, 255, 1)',
+          query: {
+            kind: 'DataQuery' as const,
+            version: 'v0',
+            group: 'grafana',
+            spec: { refId: 'Anno', queryType: 'snapshot', snapshot: [] },
+          },
+        },
+      },
+    ];
+
+    const result = validateNotebookSpec({
+      ...spec(),
+      elements: { panel: { ...PANEL, spec: { ...PANEL.spec, annotations } } },
+      layout: {
+        kind: 'NotebookLayout',
+        spec: {
+          cells: [
+            {
+              kind: 'NotebookLayoutItem',
+              spec: { element: { kind: 'ElementReference', name: 'panel' }, source: 'user' },
+            },
+          ],
+        },
+      },
+    });
+
+    const parsed = result.data?.elements.panel;
+    if (parsed?.kind !== 'Panel') {
+      throw new Error('expected a Panel element');
+    }
+    expect(parsed.spec.annotations).toEqual(annotations);
+  });
+
+  it("reads a panel element's null annotations, as a Go nil slice can be sent, as none", () => {
+    const result = validateNotebookSpec({
+      ...spec(),
+      elements: { panel: { ...PANEL, spec: { ...PANEL.spec, annotations: null } } },
+      layout: {
+        kind: 'NotebookLayout',
+        spec: {
+          cells: [
+            {
+              kind: 'NotebookLayoutItem',
+              spec: { element: { kind: 'ElementReference', name: 'panel' }, source: 'user' },
+            },
+          ],
+        },
+      },
+    });
+
+    const parsed = result.data?.elements.panel;
+    expect(result.success).toBe(true);
+    expect(parsed?.kind === 'Panel' && parsed.spec.annotations).toEqual([]);
   });
 
   it('rejects the retired v2beta1 transformation shape', () => {

@@ -1,6 +1,6 @@
 import { AddPanelToNotebookModalBody } from 'app/features/notebook/addPanel/AddPanelToNotebookModalBody';
 import { NOTEBOOK_ENTRY_POINT } from 'app/features/notebook/analytics/types';
-import { getTimeZone } from 'app/features/profile/state/selectors';
+import { getFiscalYearStartMonth, getTimeZone } from 'app/features/profile/state/selectors';
 import { useSelector, type StoreState } from 'app/types/store';
 
 import { getExploreItemSelector } from '../../state/selectors';
@@ -22,7 +22,8 @@ interface Props {
 export function ExploreToNotebookPanel({ exploreId, onClose }: Props) {
   const exploreItem = useSelector(getExploreItemSelector(exploreId))!;
   const timeZone = useSelector((state: StoreState) => getTimeZone(state.user));
-  const { buildPanel, capturedTimeRange } = getExploreNotebookSource(exploreItem, timeZone);
+  const fiscalYearStartMonth = useSelector((state: StoreState) => getFiscalYearStartMonth(state.user));
+  const { buildPanel, capturedTimeRange } = getExploreNotebookSource(exploreItem, timeZone, fiscalYearStartMonth);
 
   return (
     <AddPanelToNotebookModalBody

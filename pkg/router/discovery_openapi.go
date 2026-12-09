@@ -164,7 +164,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 
 // discoveryOpenAPIURL is the discovery group's /openapi/v3 index entry,
 // cache-busted by the document's own content.
-var discoveryOpenAPIURL = openapiV3Prefix + "/" + discoveryOpenAPIPath + "?hash=" + strings.Trim(discoveryOpenAPIDoc.etag, `"`)
+var discoveryOpenAPIURL = OpenAPIV3Prefix + "/" + discoveryOpenAPIPath + "?hash=" + strings.Trim(discoveryOpenAPIDoc.etag, `"`)
 
 func discoveryOpenAPIEntry() (path, serverRelativeURL string) {
 	return discoveryOpenAPIPath, discoveryOpenAPIURL

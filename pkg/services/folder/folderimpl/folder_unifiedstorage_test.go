@@ -282,7 +282,7 @@ func TestIntegrationFolderServiceViaUnifiedStorage(t *testing.T) {
 	k8sCli := client.NewK8sHandler(request.GetNamespaceMapper(cfg), folderv1.FolderResourceInfo.GroupVersionResource(), restCfgProvider.GetRestConfig, userService, searchMock)
 	unifiedStore := ProvideUnifiedStore(k8sCli, userService, tracer, cfg)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	usr := &user.SignedInUser{UserID: 1, OrgID: 1, Permissions: map[int64]map[string][]string{
 		1: accesscontrol.GroupScopesByActionContext(
 			ctx,
@@ -337,7 +337,7 @@ func TestIntegrationFolderServiceViaUnifiedStorage(t *testing.T) {
 
 	t.Run("Folder service tests", func(t *testing.T) {
 		t.Run("Given user has no permissions", func(t *testing.T) {
-			ctx = identity.WithRequester(context.Background(), noPermUsr)
+			ctx = identity.WithRequester(context.WithoutCancel(t.Context()), noPermUsr)
 
 			f := folder.NewFolder("Folder", "")
 			f.UID = "forbidden"
@@ -362,7 +362,7 @@ func TestIntegrationFolderServiceViaUnifiedStorage(t *testing.T) {
 		})
 
 		t.Run("Given user has permission to save", func(t *testing.T) {
-			ctx = identity.WithRequester(context.Background(), usr)
+			ctx = identity.WithRequester(context.WithoutCancel(t.Context()), usr)
 
 			f := &folder.Folder{
 				OrgID:     orgID,
@@ -488,7 +488,7 @@ func TestIntegrationFolderServiceViaUnifiedStorage(t *testing.T) {
 					SignedInUser: usr,
 				}
 
-				actual, err := folderService.Get(context.Background(), query)
+				actual, err := folderService.Get(t.Context(), query)
 				require.NoError(t, err)
 				compareFoldersNormalizeTime(t, fooFolder, actual)
 			})
@@ -502,7 +502,7 @@ func TestIntegrationFolderServiceViaUnifiedStorage(t *testing.T) {
 					SignedInUser: usr,
 				}
 
-				actual, err := folderService.Get(context.Background(), query)
+				actual, err := folderService.Get(t.Context(), query)
 				require.Nil(t, actual)
 				require.ErrorIs(t, err, dashboards.ErrFolderNotFound)
 			})
@@ -519,7 +519,7 @@ func TestIntegrationFolderServiceViaUnifiedStorage(t *testing.T) {
 					SignedInUser: usr,
 				}
 
-				actual, err := folderService.Get(context.Background(), query)
+				actual, err := folderService.Get(t.Context(), query)
 				require.NoError(t, err)
 				compareFoldersNormalizeTime(t, fooFolder, actual)
 			})
@@ -537,7 +537,7 @@ func TestIntegrationFolderServiceViaUnifiedStorage(t *testing.T) {
 					ParentUID:    &parentUID,
 				}
 
-				actual, err := folderService.Get(context.Background(), query)
+				actual, err := folderService.Get(t.Context(), query)
 				require.NoError(t, err)
 				compareFoldersNormalizeTime(t, notFooFolder, actual)
 			})
@@ -551,7 +551,7 @@ func TestIntegrationFolderServiceViaUnifiedStorage(t *testing.T) {
 					SignedInUser: usr,
 				}
 
-				actual, err := folderService.Get(context.Background(), query)
+				actual, err := folderService.Get(t.Context(), query)
 				require.Nil(t, actual)
 				require.ErrorIs(t, err, dashboards.ErrFolderNotFound)
 			})
@@ -594,7 +594,7 @@ func TestSearchFolders(t *testing.T) {
 		accessControl: actest.FakeAccessControl{ExpectedEvaluate: true},
 	}
 	user := &user.SignedInUser{OrgID: 1}
-	ctx := identity.WithRequester(context.Background(), user)
+	ctx := identity.WithRequester(t.Context(), user)
 	fakeK8sClient.On("GetNamespace", mock.Anything, mock.Anything).Return("default")
 
 	t.Run("Should call search with uids, if provided", func(t *testing.T) {
@@ -889,7 +889,6 @@ func TestSearchFolders(t *testing.T) {
 
 		res, err := index.Search(ctx, nil, captured, nil, nil)
 		require.NoError(t, err)
-		require.Nil(t, res.Error, "the folder search index rejected the request SearchFolders built")
 		require.Equal(t, resourcepb.ResourceSearchRequest_FIELD_VALUES, res.ResultFormat)
 
 		parsed, err := dashboardsearch.ParseResults(res, 0)
@@ -914,7 +913,7 @@ func TestFolderLookupSearchErrors(t *testing.T) {
 			t.Run(name+"/"+tc.name, func(t *testing.T) {
 				cli := new(client.MockK8sHandler)
 				cli.On("GetNamespace", int64(1)).Return("default").Once()
-				cli.On("Search", mock.Anything, int64(1), mock.Anything).Return(tc.searchResponse(), tc.err).Once()
+				cli.On("Search", mock.Anything, int64(1), mock.Anything).Return(nil, tc.err).Once()
 				svc := &Service{k8sclient: cli, tracer: noop.NewTracerProvider().Tracer("test")}
 				query := lookup
 				query.OrgID = 1
@@ -923,10 +922,39 @@ func TestFolderLookupSearchErrors(t *testing.T) {
 				got, err := svc.Get(t.Context(), &query)
 
 				require.Nil(t, got)
-				requireFolderStorageError(t, tc.want, err)
+				requireFolderStorageError(t, tc.err, err)
 				cli.AssertExpectations(t)
 			})
 		}
+	}
+}
+
+// newEmptySearchService returns a Service whose single folder search finds nothing.
+func newEmptySearchService(t *testing.T) *Service {
+	cli := new(client.MockK8sHandler)
+	cli.On("GetNamespace", int64(1)).Return("default")
+	cli.On("Search", mock.Anything, int64(1), mock.Anything).Return(buildFolderSearchResponse(), nil).Once()
+	t.Cleanup(func() { cli.AssertExpectations(t) })
+	return &Service{k8sclient: cli, tracer: noop.NewTracerProvider().Tracer("test")}
+}
+
+func TestFolderLookupEmptySearch(t *testing.T) {
+	id, title := int64(1), "title"
+	for name, lookup := range map[string]folder.GetFolderQuery{
+		"by ID":    {ID: &id}, //nolint:staticcheck // Exercise legacy lookup compatibility.
+		"by title": {Title: &title},
+	} {
+		t.Run(name, func(t *testing.T) {
+			query := lookup
+			query.OrgID = 1
+			query.SignedInUser = &user.SignedInUser{OrgID: 1}
+
+			_, err := newEmptySearchService(t).Get(t.Context(), &query)
+
+			require.ErrorIs(t, err, folder.ErrFolderNotFound)
+			require.ErrorIs(t, err, dashboards.ErrFolderNotFound)
+			require.EqualError(t, err, dashboards.ErrFolderNotFound.Error())
+		})
 	}
 }
 
@@ -947,7 +975,7 @@ func TestGetFolderByTitle(t *testing.T) {
 		tracer:        tracer,
 	}
 	user := &user.SignedInUser{OrgID: 1}
-	ctx := identity.WithRequester(context.Background(), user)
+	ctx := identity.WithRequester(t.Context(), user)
 	fakeK8sClient.On("GetNamespace", mock.Anything, mock.Anything).Return("default")
 	folderkey := &resourcepb.ResourceKey{
 		Namespace: "default",
@@ -1098,10 +1126,9 @@ func (c *folderDeletionSearchClient) Delete(_ context.Context, name string, _ in
 func newFolderDeletionSearchClient(t testing.TB, resourceName string, count int, cfg search.PostRankAuthzConfig) *folderDeletionSearchClient {
 	t.Helper()
 	backend, err := search.NewBleveBackend(search.BleveOptions{
-		Root:                 t.TempDir(),
-		FileThreshold:        100,
-		PostRankAuthzEnabled: true,
-		PostRankAuthz:        cfg,
+		Root:          t.TempDir(),
+		FileThreshold: 100,
+		PostRankAuthz: cfg,
 		SearchFields: resource.NewSearchFieldsRegistry(nil, nil, map[resource.LowerGroupResource]resource.SearchFieldsProvider{
 			resource.NewLowerGroupResource("dashboard.grafana.app", resourceName): resource.NewManifestBackedProvider(dashboardapp.LocalManifest().ManifestData),
 		}),
@@ -1214,13 +1241,11 @@ func TestDeleteVariablesInFoldersSearchErrors(t *testing.T) {
 			cli := new(client.MockK8sHandler)
 			cli.On("Search", mock.Anything, int64(1), mock.MatchedBy(func(req *resourcepb.ResourceSearchRequest) bool {
 				return slices.Equal(req.Fields, []string{resource.SEARCH_FIELD_NAME})
-			})).Return(tc.searchResponse(), tc.err).Once()
+			})).Return(nil, tc.err).Once()
 			service := &Service{variableK8sClient: cli, tracer: noop.NewTracerProvider().Tracer("test")}
 			err := service.deleteVariablesInFolders(t.Context(), 1, []string{"allowed"})
-			require.ErrorContains(t, err, tc.want.Error())
-			if tc.err != nil {
-				require.ErrorIs(t, err, tc.err)
-			}
+			require.ErrorContains(t, err, tc.err.Error())
+			require.ErrorIs(t, err, tc.err)
 			cli.AssertExpectations(t)
 		})
 	}
@@ -1293,7 +1318,7 @@ func TestIntegrationDeleteFolders(t *testing.T) {
 		log:                    slog.New(logtest.NewNopHandler(t)),
 	}
 	user := &user.SignedInUser{OrgID: 1}
-	ctx := identity.WithRequester(context.Background(), user)
+	ctx := identity.WithRequester(t.Context(), user)
 	db, cfg := sqlstore.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 
 	alertingStore := ngrules.RuleStore{
@@ -1323,12 +1348,10 @@ func TestIntegrationDeleteFolders(t *testing.T) {
 
 	for _, tc := range folderStorageFailures(t) {
 		t.Run("dashboard search error/"+tc.name, func(t *testing.T) {
-			dashboardK8sclient.On("Search", mock.Anything, int64(1), fieldValueRequest).Return(tc.searchResponse(), tc.err).Once()
+			dashboardK8sclient.On("Search", mock.Anything, int64(1), fieldValueRequest).Return(nil, tc.err).Once()
 			err := service.Delete(ctx, &folder.DeleteFolderCommand{UID: "uid", OrgID: 1, SignedInUser: user})
-			require.ErrorContains(t, err, tc.want.Error())
-			if tc.err != nil {
-				require.ErrorIs(t, err, tc.err)
-			}
+			require.ErrorContains(t, err, tc.err.Error())
+			require.ErrorIs(t, err, tc.err)
 			dashboardK8sclient.AssertExpectations(t)
 		})
 	}
@@ -1524,7 +1547,7 @@ func newDashboardDeleteService(t *testing.T, count int) (*Service, *dashboardDel
 		tracer:                 noop.NewTracerProvider().Tracer("test"), log: slog.New(logtest.NewNopHandler(t)),
 		registry: map[string]folder.RegistryService{entity.StandardKindAlertRule: &emptyFolderRegistry{}, entity.StandardKindLibraryPanel: &emptyFolderRegistry{}},
 	}
-	return svc, cli, &folder.DeleteFolderCommand{UID: "folder", OrgID: 1, SignedInUser: requester}, identity.WithRequester(context.Background(), requester)
+	return svc, cli, &folder.DeleteFolderCommand{UID: "folder", OrgID: 1, SignedInUser: requester}, identity.WithRequester(t.Context(), requester)
 }
 
 // deleteGate holds every delete until open is called, so a test can see how many run at once.

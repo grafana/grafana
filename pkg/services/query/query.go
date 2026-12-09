@@ -40,9 +40,9 @@ const (
 	HeaderDashboardTitle = "X-Dashboard-Title" // used for identifying the dashboard with heavy query load
 	HeaderPanelTitle     = "X-Panel-Title"     // used for identifying the panel with heavy query load
 	HeaderPanelPluginId  = "X-Panel-Plugin-Id"
-	HeaderQueryGroupID   = "X-Query-Group-Id"    // mainly useful for finding related queries with query chunking
-	HeaderFromExpression = "X-Grafana-From-Expr" // used by datasources to identify expression queries
-	HeaderCallerID       = "X-Grafana-Caller-Id" // identifies the caller that initiated this query (e.g. an app plugin id or external tool name)
+	HeaderQueryGroupID   = "X-Query-Group-Id"        // mainly useful for finding related queries with query chunking
+	HeaderFromExpression = expr.HeaderFromExpression // used by datasources to identify expression queries
+	HeaderCallerID       = "X-Grafana-Caller-Id"     // identifies the caller that initiated this query (e.g. an app plugin id or external tool name)
 )
 
 func ProvideService(
@@ -111,7 +111,7 @@ func (s *ServiceImpl) queryData(ctx context.Context, user identity.Requester, sk
 		}
 	}
 	// Parse the request into parsed queries grouped by datasource uid
-	parsedReq, err := s.parseMetricRequest(ctx, user, skipDSCache, reqDTO, supportLocaltimeRange)
+	parsedReq, err := parseMetricRequest(ctx, s.log, s.dataSourceCache, user, skipDSCache, reqDTO, supportLocaltimeRange)
 	if err != nil {
 		return nil, err
 	}
@@ -392,8 +392,8 @@ func queryToJson(query *simplejson.Json, supportLocalTimeRange bool) ([]byte, er
 	return simplejson.NewFromAny(d).MarshalJSON()
 }
 
-// parseRequest parses a request into parsed queries grouped by datasource uid
-func (s *ServiceImpl) parseMetricRequest(ctx context.Context, user identity.Requester, skipDSCache bool, reqDTO dtos.MetricRequest, supportLocalTimeRange bool) (*parsedRequest, error) {
+// parseMetricRequest parses a request into parsed queries grouped by datasource uid
+func parseMetricRequest(ctx context.Context, logger log.Logger, dataSourceCache datasources.CacheService, user identity.Requester, skipDSCache bool, reqDTO dtos.MetricRequest, supportLocalTimeRange bool) (*parsedRequest, error) {
 	if len(reqDTO.Queries) == 0 {
 		return nil, ErrNoQueriesFound
 	}
@@ -407,7 +407,7 @@ func (s *ServiceImpl) parseMetricRequest(ctx context.Context, user identity.Requ
 	// Parse the queries and store them by datasource
 	datasourcesByUid := map[string]*datasources.DataSource{}
 	for _, query := range reqDTO.Queries {
-		ds, err := s.getDataSourceFromQuery(ctx, user, skipDSCache, query, datasourcesByUid)
+		ds, err := getDataSourceFromQuery(ctx, dataSourceCache, user, skipDSCache, query, datasourcesByUid)
 		if err != nil {
 			return nil, err
 		}
@@ -459,7 +459,7 @@ func (s *ServiceImpl) parseMetricRequest(ctx context.Context, user identity.Requ
 		}
 		req.parsedQueries[ds.UID] = append(req.parsedQueries[ds.UID], pq)
 
-		s.log.Debug("Processed metrics query",
+		logger.Debug("Processed metrics query",
 			"ref_id", pq.query.RefID,
 			"from", timeRange.GetFromAsMsEpoch(),
 			"to", timeRange.GetToAsMsEpoch(),
@@ -470,7 +470,7 @@ func (s *ServiceImpl) parseMetricRequest(ctx context.Context, user identity.Requ
 	return req, req.validateRequest(ctx)
 }
 
-func (s *ServiceImpl) getDataSourceFromQuery(ctx context.Context, user identity.Requester, skipDSCache bool, query *simplejson.Json, history map[string]*datasources.DataSource) (*datasources.DataSource, error) {
+func getDataSourceFromQuery(ctx context.Context, dataSourceCache datasources.CacheService, user identity.Requester, skipDSCache bool, query *simplejson.Json, history map[string]*datasources.DataSource) (*datasources.DataSource, error) {
 	var err error
 	uid := query.Get("datasource").Get("uid").MustString()
 
@@ -494,7 +494,7 @@ func (s *ServiceImpl) getDataSourceFromQuery(ctx context.Context, user identity.
 	}
 
 	if uid != "" {
-		ds, err = s.dataSourceCache.GetDatasourceByUID(ctx, uid, user, skipDSCache)
+		ds, err = dataSourceCache.GetDatasourceByUID(ctx, uid, user, skipDSCache)
 		if err != nil {
 			return nil, err
 		}
@@ -504,7 +504,7 @@ func (s *ServiceImpl) getDataSourceFromQuery(ctx context.Context, user identity.
 	// use datasourceId if it exists
 	id := query.Get("datasourceId").MustInt64(0)
 	if id > 0 {
-		ds, err = s.dataSourceCache.GetDatasource(ctx, id, user, skipDSCache)
+		ds, err = dataSourceCache.GetDatasource(ctx, id, user, skipDSCache)
 		if err != nil {
 			return nil, err
 		}

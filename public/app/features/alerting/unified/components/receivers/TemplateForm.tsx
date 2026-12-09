@@ -9,7 +9,7 @@ import AutoSizer from 'react-virtualized-auto-sizer';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { config, isFetchError, locationService } from '@grafana/runtime';
+import { isFetchError, locationService } from '@grafana/runtime';
 import {
   Alert,
   Box,
@@ -27,7 +27,6 @@ import {
   useStyles2,
 } from '@grafana/ui';
 import { useAppNotification } from 'app/core/copy/appNotification';
-import { ActiveTab as ContactPointsActiveTabs } from 'app/features/alerting/unified/components/contact-points/ContactPoints';
 import { type TestTemplateAlert } from 'app/plugins/datasource/alertmanager/types';
 
 import { AITemplateButtonComponent } from '../../enterprise-components/AI/AIGenTemplateButton/addAITemplateButton';
@@ -35,7 +34,7 @@ import { isGranted } from '../../hooks/abilities/abilityUtils';
 import { useNotificationTemplateAbility } from '../../hooks/abilities/alertmanager/useNotificationTemplateAbility';
 import { NotificationTemplateAction } from '../../hooks/abilities/types';
 import { KnownProvenance } from '../../types/knownProvenance';
-import { GRAFANA_RULES_SOURCE_NAME } from '../../utils/datasource';
+import { GRAFANA_RULES_SOURCE_NAME } from '../../utils/constants';
 import { DOCS_URL_TEMPLATE_EXAMPLES, DOCS_URL_TEMPLATE_NOTIFICATIONS } from '../../utils/docs';
 import { isProvisionedResource } from '../../utils/k8s/utils';
 import { makeAMLink, stringifyErrorLike } from '../../utils/misc';
@@ -162,13 +161,7 @@ export const TemplateForm = ({ originalTemplate, prefill, alertmanager }: Props)
   } = formApi;
 
   const submit = async (values: TemplateFormValues) => {
-    // V2 nav has dedicated templates page, legacy nav uses tab parameter
-    const useV2Nav = config.featureToggles.alertingNavigationV2;
-    const returnLink = useV2Nav
-      ? makeAMLink(ALERTING_PATHS.TEMPLATES, alertmanager)
-      : makeAMLink(ALERTING_PATHS.NOTIFICATIONS, alertmanager, {
-          tab: ContactPointsActiveTabs.NotificationTemplates,
-        });
+    const returnLink = makeAMLink(ALERTING_PATHS.TEMPLATES, alertmanager);
 
     try {
       if (!originalTemplate) {
@@ -267,9 +260,7 @@ export const TemplateForm = ({ originalTemplate, prefill, alertmanager }: Props)
                   </Button>
                   <LinkButton
                     disabled={isSubmitting}
-                    href={makeAMLink('alerting/notifications', alertmanager, {
-                      tab: ContactPointsActiveTabs.NotificationTemplates,
-                    })}
+                    href={makeAMLink(ALERTING_PATHS.TEMPLATES, alertmanager)}
                     variant="secondary"
                   >
                     <Trans i18nKey="common.cancel">Cancel</Trans>
@@ -345,11 +336,12 @@ export const TemplateForm = ({ originalTemplate, prefill, alertmanager }: Props)
                           <AutoSizer>
                             {({ width, height }) => (
                               <TemplateEditor
-                                value={getValues('content')}
+                                value={watch('content')}
                                 onBlur={(value) => setValue('content', value)}
-                                containerStyles={styles.editorContainer}
+                                readOnly={isProvisioned}
                                 width={width}
-                                height={height}
+                                height={`${height}px`}
+                                aria-label={t('alerting.template-form.label-template-group', 'Template group')}
                               />
                             )}
                           </AutoSizer>
@@ -523,10 +515,6 @@ const getStyles = (theme: GrafanaTheme2) => {
     }),
     templatePayload: css({
       flex: 1,
-    }),
-    editorContainer: css({
-      width: 'fit-content',
-      border: 'none',
     }),
     payloadCollapseButton: css({
       backgroundColor: theme.colors.info.transparent,

@@ -1,7 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { type Field, FieldType } from '@grafana/data';
+import { type Field, FieldType, MappingType, type ValueMapping } from '@grafana/data';
 
 import { FilterPopup } from './FilterPopup';
 import { operatorSelectableValues } from './utils';
@@ -66,6 +66,15 @@ describe('FilterPopup', () => {
 
     await user.click(screen.getByRole('checkbox', { name: 'inactive' }));
     expect(screen.getByRole('status')).toHaveTextContent('3 of 3 rows');
+  });
+
+  it('tolerates a null field passed through the optional field prop', () => {
+    // A null field must behave like a missing one, not throw while hoisting
+    // the pill flag. Cast through the optional type to simulate a caller
+    // passing null at runtime.
+    renderPopup({ field: null as unknown as Field, rangeFiltersEnabled: true });
+    expect(screen.getByPlaceholderText('Filter values')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('2 of 2 rows');
   });
 
   it('clears the search with an accessible icon button and returns focus to the input', async () => {
@@ -179,6 +188,38 @@ describe('FilterPopup', () => {
     expect(screen.getByRole('checkbox', { name: '0' })).toBeChecked();
   });
 
+  describe('numeric fields with value mappings', () => {
+    const mappedField = (mappings: ValueMapping[]): Field => ({
+      name: 'Status',
+      type: FieldType.number,
+      values: [1, 2, 3],
+      config: { mappings },
+      display: (value) => ({ text: value === 1 ? 'Ready' : String(value), numeric: Number(value) }),
+    });
+    const rows = [1, 2, 3].map((value, i) => ({ __depth: 0, __index: i, Status: value }));
+
+    it('uses the value list when a mapping shows text', async () => {
+      const field = mappedField([{ type: MappingType.ValueToText, options: { '1': { text: 'Ready' } } }]);
+      const { onApplyValues } = renderPopup({ field, rows, rangeFiltersEnabled: true });
+
+      expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: '2' })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Ready' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+      expect(onApplyValues).toHaveBeenCalledWith([{ label: 'Ready', value: 'Ready' }], false);
+    });
+
+    it.each<[string, ValueMapping]>([
+      ['numeric text', { type: MappingType.ValueToText, options: { '1': { text: '10' } } }],
+      ['color only', { type: MappingType.ValueToText, options: { '1': { color: 'green' } } }],
+    ])('keeps the numeric filter for a mapping with %s', (_, mapping) => {
+      renderPopup({ field: mappedField([mapping]), rows, rangeFiltersEnabled: true });
+
+      expect(screen.getByRole('slider', { name: 'Minimum' })).toBeInTheDocument();
+      expect(screen.queryByPlaceholderText('Filter values')).not.toBeInTheDocument();
+    });
+  });
+
   describe('Ok button', () => {
     it('closes when Ok is clicked', async () => {
       const user = userEvent.setup();
@@ -221,6 +262,33 @@ describe('FilterPopup', () => {
     expect(screen.getByRole('button', { name: 'Ok' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Include missing values' })).not.toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  describe('focus', () => {
+    it.each([
+      { name: 'Ok', rangeFiltersEnabled: false },
+      { name: 'Cancel', rangeFiltersEnabled: false },
+      { name: 'Clear filter', rangeFiltersEnabled: false },
+      { name: 'Apply', rangeFiltersEnabled: true },
+      { name: 'Cancel', rangeFiltersEnabled: true },
+      { name: 'Clear filter', rangeFiltersEnabled: true },
+    ])(
+      'returns focus to the trigger button when $name is pressed (rangeFiltersEnabled=$rangeFiltersEnabled)',
+      async ({ name, rangeFiltersEnabled }) => {
+        const user = userEvent.setup();
+        const { buttonElement, onClose } = renderPopup({
+          filterValue: [{ value: 'active', label: 'active' }],
+          rangeFiltersEnabled,
+        });
+        await waitFor(() => expect(screen.getByPlaceholderText('Filter values')).toHaveFocus());
+
+        act(() => screen.getByRole('button', { name }).focus());
+        await user.keyboard('{Enter}');
+
+        expect(buttonElement).toHaveFocus();
+        expect(onClose).toHaveBeenCalledTimes(1);
+      }
+    );
   });
 
   describe('Escape key', () => {

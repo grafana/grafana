@@ -11,7 +11,11 @@ import { type ExploreItemState } from 'app/types/explore';
  * The time zone is the pane's own, so the captured window is described the way Explore's time picker
  * described it.
  */
-export function getExploreNotebookSource(exploreItem: ExploreItemState, timeZone: TimeZone) {
+export function getExploreNotebookSource(
+  exploreItem: ExploreItemState,
+  timeZone: TimeZone,
+  fiscalYearStartMonth?: number
+) {
   return {
     buildPanel: async () => {
       // buildPanelElementFromExplore is synchronous and reads the panel metas map.
@@ -24,6 +28,6 @@ export function getExploreNotebookSource(exploreItem: ExploreItemState, timeZone
         panelState: exploreItem.panelsState,
       });
     },
-    capturedTimeRange: captureTimeRange(exploreItem.range.raw, timeZone),
+    capturedTimeRange: captureTimeRange(exploreItem.range.raw, timeZone, fiscalYearStartMonth),
   };
 }

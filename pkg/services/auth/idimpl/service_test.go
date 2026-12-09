@@ -87,7 +87,7 @@ func TestService_SignIdentity(t *testing.T) {
 			setting.NewCfg(), signer, remotecache.NewFakeCacheStorage(),
 			&authntest.FakeService{}, nil, tracing.InitializeTracerForTest(),
 		)
-		token, _, err := s.SignIdentity(context.Background(), &authn.Identity{ID: "1", Type: claims.TypeUser})
+		token, _, err := s.SignIdentity(t.Context(), &authn.Identity{ID: "1", Type: claims.TypeUser})
 		require.NoError(t, err)
 		require.NotEmpty(t, token)
 	})
@@ -97,7 +97,7 @@ func TestService_SignIdentity(t *testing.T) {
 			setting.NewCfg(), signer, remotecache.NewFakeCacheStorage(),
 			&authntest.FakeService{}, nil, tracing.InitializeTracerForTest(),
 		)
-		token, _, err := s.SignIdentity(context.Background(), &authn.Identity{
+		token, _, err := s.SignIdentity(t.Context(), &authn.Identity{
 			ID:              "1",
 			Type:            claims.TypeUser,
 			AuthenticatedBy: login.AzureADAuthModule,
@@ -122,7 +122,7 @@ func TestService_SignIdentity(t *testing.T) {
 			setting.NewCfg(), signer, remotecache.NewFakeCacheStorage(),
 			&authntest.FakeService{}, nil, tracing.InitializeTracerForTest(),
 		)
-		_, gotClaims, err := s.SignIdentity(context.Background(), &authn.Identity{
+		_, gotClaims, err := s.SignIdentity(t.Context(), &authn.Identity{
 			ID:              "1",
 			Type:            claims.TypeUser,
 			AuthenticatedBy: login.AzureADAuthModule,
@@ -153,7 +153,7 @@ func TestService_SignIdentity(t *testing.T) {
 				&authntest.FakeService{}, nil, tracing.InitializeTracerForTest(),
 			)
 
-			_, gotClaims, err := s.SignIdentity(context.Background(), ident)
+			_, gotClaims, err := s.SignIdentity(t.Context(), ident)
 			require.NoError(t, err)
 			assert.Equal(t, ident.Groups, gotClaims.Rest.Groups)
 		})
@@ -166,7 +166,7 @@ func TestService_SignIdentity(t *testing.T) {
 				&authntest.FakeService{}, nil, tracing.InitializeTracerForTest(),
 			)
 
-			_, gotClaims, err := s.SignIdentity(context.Background(), ident)
+			_, gotClaims, err := s.SignIdentity(t.Context(), ident)
 			require.NoError(t, err)
 			assert.Equal(t, ident.ExternalGroups, gotClaims.Rest.Groups)
 		})
@@ -188,16 +188,16 @@ func TestService_SignIdentity(t *testing.T) {
 			OrgRoles:        map[int64]org.RoleType{1: org.RoleAdmin},
 		}
 
-		first, _, err := s.SignIdentity(context.Background(), ident)
+		first, _, err := s.SignIdentity(t.Context(), ident)
 		require.NoError(t, err)
 
-		second, _, err := s.SignIdentity(context.Background(), ident)
+		second, _, err := s.SignIdentity(t.Context(), ident)
 		require.NoError(t, err)
 
 		assert.Equal(t, first, second)
 
 		ident.OrgRoles[1] = org.RoleEditor
-		third, _, err := s.SignIdentity(context.Background(), ident)
+		third, _, err := s.SignIdentity(t.Context(), ident)
 		require.NoError(t, err)
 		assert.NotEqual(t, first, third)
 	})
@@ -222,22 +222,22 @@ func TestService_SignIdentity(t *testing.T) {
 		}
 
 		// A render (e.g. a scheduled report) signs in as the user first.
-		renderToken, renderClaims, err := s.SignIdentity(context.Background(), newIdent(login.RenderModule))
+		renderToken, renderClaims, err := s.SignIdentity(t.Context(), newIdent(login.RenderModule))
 		require.NoError(t, err)
 		assert.Equal(t, login.RenderModule, renderClaims.Rest.AuthenticatedBy)
 
 		// The same user's browser session must get its own token, not the cached render token.
-		proxyToken, proxyClaims, err := s.SignIdentity(context.Background(), newIdent(login.AuthProxyAuthModule))
+		proxyToken, proxyClaims, err := s.SignIdentity(t.Context(), newIdent(login.AuthProxyAuthModule))
 		require.NoError(t, err)
 		assert.NotEqual(t, renderToken, proxyToken)
 		assert.Equal(t, login.AuthProxyAuthModule, proxyClaims.Rest.AuthenticatedBy)
 
 		// Each auth module still reuses its own cached token.
-		renderAgain, _, err := s.SignIdentity(context.Background(), newIdent(login.RenderModule))
+		renderAgain, _, err := s.SignIdentity(t.Context(), newIdent(login.RenderModule))
 		require.NoError(t, err)
 		assert.Equal(t, renderToken, renderAgain)
 
-		proxyAgain, _, err := s.SignIdentity(context.Background(), newIdent(login.AuthProxyAuthModule))
+		proxyAgain, _, err := s.SignIdentity(t.Context(), newIdent(login.AuthProxyAuthModule))
 		require.NoError(t, err)
 		assert.Equal(t, proxyToken, proxyAgain)
 	})
@@ -256,15 +256,51 @@ func TestService_SignIdentity(t *testing.T) {
 		)
 		ident := &authn.Identity{ID: "1", Type: claims.TypeUser}
 
-		token, gotClaims, err := s.SignIdentity(context.Background(), ident)
+		token, gotClaims, err := s.SignIdentity(t.Context(), ident)
 		require.ErrorIs(t, err, signErr)
 		assert.Empty(t, token)
 		assert.Nil(t, gotClaims)
 
-		_, _, err = s.SignIdentity(context.Background(), ident)
+		_, _, err = s.SignIdentity(t.Context(), ident)
 		require.ErrorIs(t, err, signErr)
 		assert.Equal(t, 2, calls, "failed signing must not be cached")
 	})
+}
+
+func TestService_SignIdentity_UserAttributeChange(t *testing.T) {
+	calls := 0
+	signer := &idtest.FakeSigner{
+		SignIDTokenFn: func(_ context.Context, c *auth.IDClaims) (string, error) {
+			calls++
+			s, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: testKey}, nil)
+			require.NoError(t, err)
+			return jwt.Signed(s).Claims(c.Claims).Claims(c.Rest).Serialize()
+		},
+	}
+	s := ProvideService(
+		setting.NewCfg(), signer, remotecache.NewFakeCacheStorage(),
+		&authntest.FakeService{}, nil, tracing.InitializeTracerForTest(),
+	)
+	newIdent := func(email string, verified bool) *authn.Identity {
+		return &authn.Identity{
+			ID: "1", Type: claims.TypeUser, OrgID: 1, AuthenticatedBy: login.PasswordAuthModule,
+			Email: email, EmailVerified: verified, Login: "u1", Name: "U1",
+			OrgRoles: map[int64]org.RoleType{1: org.RoleAdmin},
+		}
+	}
+
+	_, first, err := s.SignIdentity(t.Context(), newIdent("old@example.com", false))
+	require.NoError(t, err)
+	_, cached, err := s.SignIdentity(t.Context(), newIdent("old@example.com", false))
+	require.NoError(t, err)
+	assert.Equal(t, 1, calls, "unchanged identity should be served from the cache")
+	assert.Equal(t, first.Rest.Email, cached.Rest.Email)
+
+	_, changed, err := s.SignIdentity(t.Context(), newIdent("new@example.com", true))
+	require.NoError(t, err)
+	assert.Equal(t, 2, calls, "changed email must not be served from the cache")
+	assert.Equal(t, "new@example.com", changed.Rest.Email)
+	assert.True(t, changed.Rest.EmailVerified)
 }
 
 func TestService_IDTokenCacheDisabled(t *testing.T) {
@@ -288,7 +324,7 @@ func TestService_IDTokenCacheDisabled(t *testing.T) {
 
 	t.Run("should sign on every call and not write to the cache", func(t *testing.T) {
 		for range 2 {
-			token, _, err := s.SignIdentity(context.Background(), ident)
+			token, _, err := s.SignIdentity(t.Context(), ident)
 			require.NoError(t, err)
 			require.NotEmpty(t, token)
 		}
@@ -317,7 +353,7 @@ func TestService_IDTokenCacheDisabled(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				_, _, err := bs.SignIdentity(context.Background(), ident)
+				_, _, err := bs.SignIdentity(t.Context(), ident)
 				assert.NoError(t, err)
 			}()
 		}
@@ -332,13 +368,13 @@ func TestService_IDTokenCacheDisabled(t *testing.T) {
 	t.Run("should not read tokens from the cache", func(t *testing.T) {
 		cache.Storage[s.getCacheKey(ident)] = []byte("not-a-jwt")
 
-		token, _, err := s.SignIdentity(context.Background(), ident)
+		token, _, err := s.SignIdentity(t.Context(), ident)
 		require.NoError(t, err)
 		assert.NotEqual(t, "not-a-jwt", token)
 	})
 
 	t.Run("should not touch the cache when removing a token", func(t *testing.T) {
-		require.NoError(t, s.RemoveIDToken(context.Background(), ident))
+		require.NoError(t, s.RemoveIDToken(t.Context(), ident))
 		assert.Contains(t, cache.Storage, s.getCacheKey(ident))
 	})
 }
@@ -356,7 +392,7 @@ func TestService_SyncIDToken(t *testing.T) {
 		)
 		ident := &authn.Identity{ID: "1", Type: claims.TypeUser}
 
-		require.NoError(t, s.SyncIDToken(context.Background(), ident, &authn.Request{}))
+		require.NoError(t, s.SyncIDToken(t.Context(), ident, &authn.Request{}))
 		assert.Empty(t, ident.IDToken)
 		assert.Nil(t, ident.IDTokenClaims)
 	})
