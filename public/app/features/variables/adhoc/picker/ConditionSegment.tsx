@@ -1,11 +1,13 @@
+import { InlineLabel } from '@grafana/ui';
+
 interface Props {
   label: string;
 }
 
 export const ConditionSegment = ({ label }: Props) => {
   return (
-    <div className="gf-form">
-      <span className="gf-form-label query-keyword">{label}</span>
-    </div>
+    <InlineLabel as="span" width="auto">
+      {label}
+    </InlineLabel>
   );
 };

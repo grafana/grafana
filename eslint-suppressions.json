@@ -2963,11 +2963,6 @@
       "count": 1
     }
   },
-  "public/app/features/variables/adhoc/picker/ConditionSegment.tsx": {
-    "@grafana/no-gf-form": {
-      "count": 2
-    }
-  },
   "public/app/features/variables/editor/getVariableQueryEditor.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
