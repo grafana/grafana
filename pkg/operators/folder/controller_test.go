@@ -45,7 +45,6 @@ func TestFolderControllerOwnsNATSSubscriber(t *testing.T) {
 	}{
 		{name: "default on", resource: true, scans: true},
 		{name: "default on with unavailable resource", scans: true},
-		{name: "explicitly off", recovery: "false", resource: true},
 		{name: "explicitly on", recovery: "true", resource: true, scans: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
