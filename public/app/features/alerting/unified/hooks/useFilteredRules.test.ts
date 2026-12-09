@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 
 import { DEFAULT_ROUTING_TREE_NAME_ALIAS, USER_DEFINED_TREE_NAME } from '@grafana/alerting';
 import { useDataSourceInstanceList } from '@grafana/runtime';
@@ -57,7 +57,7 @@ describe('filterRules', function () {
       groups: [mockCombinedRuleGroup('Resources usage group', rules)],
     });
 
-    const filtered = filterRules([ns], getFilter({ ruleName: nameFilter }), new Set());
+    const filtered = filterRules([ns], getFilter({ ruleName: nameFilter }));
 
     expect(filtered[0].groups[0].rules).toHaveLength(1);
     expect(filtered[0].groups[0].rules[0].name).toBe('High CPU usage');
@@ -74,7 +74,7 @@ describe('filterRules', function () {
         ],
       });
 
-      const filtered = filterRules([ns], getFilter({ groupName: groupFilter }), new Set());
+      const filtered = filterRules([ns], getFilter({ groupName: groupFilter }));
 
       expect(filtered[0].groups).toHaveLength(1);
       expect(filtered[0].groups[0].rules[0].name).toBe('Memory too low');
@@ -91,7 +91,7 @@ describe('filterRules', function () {
       groups: [mockCombinedRuleGroup('Resources usage group', rules)],
     });
 
-    const filtered = filterRules([ns], getFilter({ labels: ['severity=critical'] }), new Set());
+    const filtered = filterRules([ns], getFilter({ labels: ['severity=critical'] }));
 
     expect(filtered[0].groups[0].rules).toHaveLength(1);
     expect(filtered[0].groups[0].rules[0].name).toBe('Memory too low');
@@ -113,7 +113,7 @@ describe('filterRules', function () {
       groups: [mockCombinedRuleGroup('Resources usage group', rules)],
     });
 
-    const filtered = filterRules([ns], getFilter({ labels: ['severity=warning'] }), new Set());
+    const filtered = filterRules([ns], getFilter({ labels: ['severity=warning'] }));
 
     expect(filtered[0].groups[0].rules).toHaveLength(1);
     expect(filtered[0].groups[0].rules[0].name).toBe('High CPU usage');
@@ -135,7 +135,7 @@ describe('filterRules', function () {
       groups: [mockCombinedRuleGroup('Resources usage group', rules)],
     });
 
-    const filtered = filterRules([ns], getFilter({ ruleState: PromAlertingRuleState.Firing }), new Set());
+    const filtered = filterRules([ns], getFilter({ ruleState: PromAlertingRuleState.Firing }));
 
     expect(filtered[0].groups[0].rules).toHaveLength(1);
     expect(filtered[0].groups[0].rules[0].name).toBe('Memory too low');
@@ -157,7 +157,7 @@ describe('filterRules', function () {
       groups: [mockCombinedRuleGroup('Resources usage group', rules)],
     });
 
-    const filtered = filterRules([ns], getFilter({ ruleHealth: RuleHealth.Error }), new Set());
+    const filtered = filterRules([ns], getFilter({ ruleHealth: RuleHealth.Error }));
 
     expect(filtered[0].groups[0].rules).toHaveLength(1);
     expect(filtered[0].groups[0].rules[0].name).toBe('Memory too low');
@@ -228,8 +228,7 @@ describe('filterRules', function () {
       getFilter({
         ruleHealth: RuleHealth.Ok,
         labels: ['team=operations', 'region=EMEA'],
-      }),
-      new Set()
+      })
     );
 
     expect(filtered[0]?.groups[0]?.rules).toHaveLength(1);
@@ -251,7 +250,7 @@ describe('filterRules', function () {
       groups: [mockCombinedRuleGroup('Memory group', [memoryRule])],
     });
 
-    const filtered = filterRules([teamEmeaNs, teamNasaNs], getFilter({ namespace: namespaceFilter }), new Set());
+    const filtered = filterRules([teamEmeaNs, teamNasaNs], getFilter({ namespace: namespaceFilter }));
 
     expect(filtered[0].groups[0].rules).toHaveLength(1);
     expect(filtered[0].groups[0].rules[0].name).toBe('Memory too low');
@@ -276,7 +275,7 @@ describe('filterRules', function () {
       groups: [mockCombinedRuleGroup('Resources usage group', rules)],
     });
 
-    const filtered = filterRules([ns], getFilter({ dashboardUid: 'dashboard-cpu' }), new Set());
+    const filtered = filterRules([ns], getFilter({ dashboardUid: 'dashboard-cpu' }));
 
     expect(filtered[0]?.groups[0]?.rules).toHaveLength(1);
     expect(filtered[0]?.groups[0]?.rules[0]?.name).toBe('CPU too high');
@@ -303,8 +302,7 @@ describe('filterRules', function () {
     expect(
       filterRules(
         [ns],
-        getFilter({ groupName: groupQuery, ruleName: ruleQuery, namespace: namespaceQuery, freeFormWords: [freeForm] }),
-        new Set()
+        getFilter({ groupName: groupQuery, ruleName: ruleQuery, namespace: namespaceQuery, freeFormWords: [freeForm] })
       )
     ).toEqual(expect.any(Array));
   });
@@ -318,7 +316,7 @@ describe('filterRules', function () {
       groups: [mockCombinedRuleGroup('group', rules)],
     });
 
-    expect(filterRules([ns], getFilter({ freeFormWords: ['.+'] }), new Set())).toEqual(expect.any(Array));
+    expect(filterRules([ns], getFilter({ freeFormWords: ['.+'] }))).toEqual(expect.any(Array));
   });
 
   it.each(['[square-bracket]', '[5m]', '(bracket-test)', 'aste-risk*', 'with+ plus'])(
@@ -331,7 +329,7 @@ describe('filterRules', function () {
         groups: [mockCombinedRuleGroup('group', rules)],
       });
 
-      const filtered = filterRules([ns], getFilter({ freeFormWords: [expression] }), new Set());
+      const filtered = filterRules([ns], getFilter({ freeFormWords: [expression] }));
 
       expect(filtered[0]?.groups[0]?.rules).toHaveLength(1);
       expect(filtered[0]?.groups[0]?.rules[0]?.name).toBe(expression);
@@ -347,7 +345,7 @@ describe('filterRules', function () {
     });
 
     const longSearchTerm = 'very:long:rule:name:that:definitely:exceeds:max:needle:length';
-    const filtered = filterRules([ns], getFilter({ ruleName: longSearchTerm }), new Set());
+    const filtered = filterRules([ns], getFilter({ ruleName: longSearchTerm }));
 
     expect(filtered[0]?.groups[0]?.rules).toHaveLength(1);
     expect(filtered[0]?.groups[0]?.rules[0]?.name).toBe(longRuleName);
@@ -397,7 +395,7 @@ describe('filterRules — default policy recognition', () => {
         groups: [mockCombinedRuleGroup('g', [defaultPolicyRule, namedPolicyRule])],
       });
 
-      const filtered = filterRules([ns], getFilter({ policy }), new Set());
+      const filtered = filterRules([ns], getFilter({ policy }));
       const names = filtered[0]?.groups[0]?.rules.map((r) => r.name) ?? [];
 
       expect(names).toContain('Default policy rule');
@@ -406,7 +404,32 @@ describe('filterRules — default policy recognition', () => {
   );
 });
 
-describe('useFilteredRules — data source list errors', () => {
+describe('useFilteredRules', () => {
+  it('matches rules using current and legacy Expression UIDs when Expression is selected', async () => {
+    setupDataSources(dataSources.prometheus);
+    const rules = [
+      { name: 'Expression rule', datasourceUid: '__expr__' },
+      { name: 'Legacy expression rule', datasourceUid: '-100' },
+      { name: 'Prometheus rule', datasourceUid: dataSources.prometheus.uid },
+    ].map(({ name, datasourceUid }) =>
+      mockCombinedRule({
+        name,
+        rulerRule: mockRulerGrafanaRule(undefined, { data: [mockAlertQuery({ datasourceUid })] }),
+      })
+    );
+    const namespaces = [mockCombinedRuleNamespace({ groups: [mockCombinedRuleGroup('g', rules)] })];
+    const filter = getFilter({ dataSourceNames: ['Expression'] });
+
+    const { result } = renderHook(() => useFilteredRules(namespaces, filter));
+
+    expect(result.current.isLoading).toBe(true);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.filteredRules[0]?.groups[0]?.rules.map((rule) => rule.name)).toEqual([
+      'Expression rule',
+      'Legacy expression rule',
+    ]);
+  });
+
   it('exposes the data source error when a data source filter is active', () => {
     const error = new Error('data source list failed');
     useDataSourceInstanceListMock.mockReturnValue({ items: [], isLoading: false, error });
