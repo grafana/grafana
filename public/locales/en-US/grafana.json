@@ -13941,6 +13941,11 @@
       "loading-aria-label": "Loading {{sectionName}}",
       "reorder-aria-label": "Reorder {{itemName}}"
     },
+    "notebooks": {
+      "aria-label": "Notebooks",
+      "close-tooltip": "Close notebooks panel",
+      "open-tooltip": "Open notebooks panel"
+    },
     "org-switcher": {
       "aria-label": "Change organization"
     },
@@ -14151,14 +14156,27 @@
       "confirm-title": "Unsaved panel changes"
     },
     "sidebar": {
+      "add-code-block": "Code block",
+      "add-text": "Text",
+      "collapse-item": "Collapse {{label}}",
+      "empty-code": "Empty code block",
+      "empty-help-folds": "Use <strong>Add to notebook</strong> on any dashboard panel or Explore result, or write a note below. Everything folds into rows you can open in place.",
+      "empty-text": "Empty note",
+      "empty-title": "Nothing here yet",
+      "expand-item": "Expand {{label}}",
       "outline": {
         "title": "Outline",
         "tooltip": "Content outline"
-      }
+      },
+      "this-item": "this item",
+      "untitled-panel": "Untitled panel",
+      "view-panel": "View panel"
     }
   },
   "notebooks": {
     "add-panel": {
+      "blank-closed": "The notebook closed before the panel was added",
+      "blank-not-created": "The notebook could not be created",
       "cancel": "Cancel",
       "card-author": "By {{author}}",
       "card-updated": "Updated {{when}}",
@@ -14194,6 +14212,7 @@
       "submit": "Add to notebook",
       "success": "Panel added to {{title}}",
       "success-cells": "Added to {{title}}",
+      "success-named": "Added \"{{panel}}\" to \"{{title}}\"",
       "success-open-link": "Open notebook",
       "tag-placeholder": "Filter by tag",
       "target-description": "Choose where to add the panel.",
@@ -14201,6 +14220,8 @@
       "target-label": "Target notebook",
       "target-new": "New notebook",
       "title": "Add panel to notebook",
+      "toast-open": "Open",
+      "toast-open-in-sidebar": "Open in sidebar",
       "undo-label": "Add to notebook"
     },
     "add-to-notebook-form": {
@@ -14324,6 +14345,26 @@
       "retry": "Retry",
       "saved": "Saved",
       "saving": "Saving…"
+    },
+    "side-panel": {
+      "browse-all": "Browse all notebooks",
+      "close": "Close notebooks",
+      "collapse-all": "Collapse all",
+      "create": "Create",
+      "create-heading": "Create a new notebook",
+      "created-by-me": "Created by me",
+      "expand": "Expand",
+      "expand-tooltip": "Open as a full page",
+      "new-notebook": "New notebook",
+      "open-heading": "Open an existing notebook",
+      "search-placeholder": "Search notebooks",
+      "show-all": "Show all",
+      "switch-notebook": "Change notebook",
+      "tag-placeholder": "Filter by tag",
+      "title": "Notebooks",
+      "title-label": "New notebook title",
+      "title-placeholder": "Notebook title (optional)",
+      "view-panel-untitled": "Panel"
     },
     "view": {
       "available-once-created": "Available once you write something",
@@ -14537,21 +14578,26 @@
       "get-help": "Get help",
       "group-by": "Group by…",
       "hide-legend": "Hide legend",
+      "in-sidebar-notebook": "In sidebar",
       "inspect": "Inspect",
       "inspect-data": "Data",
       "inspect-json": "Panel JSON",
+      "last-used-notebook": "Last used",
       "more": "More...",
       "new-alert-rule": "New alert rule",
+      "new-notebook": "New notebook",
       "panel-copy-success": "Panel \"{{panelName}}\" copied to clipboard",
       "paste-styles": "Paste styles",
       "query": "Query",
       "remove": "Remove",
       "replace-library-panel": "Replace library panel",
+      "search-all-notebooks": "Search all notebooks…",
       "share": "Share",
       "show-legend": "Show legend",
       "styles": "Styles",
       "time-settings": "Time settings",
       "unlink-library-panel": "Unlink library panel",
+      "untitled-notebook": "Untitled notebook",
       "view": "View"
     },
     "panel-data-error-view": {

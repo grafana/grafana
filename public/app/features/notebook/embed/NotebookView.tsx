@@ -16,7 +16,7 @@ import { type NotebookScene } from '../scene/NotebookScene';
 import { NotebookSceneControls } from '../scene/NotebookSceneControls';
 import { transformNotebookSceneToSaveModel } from '../serialization/transformNotebookSceneToSaveModel';
 import { transformNotebookToScene } from '../serialization/transformNotebookToScene';
-import { type Spec as NotebookSpec } from '../types';
+import { defaultSpec as defaultNotebookSpec, type Spec as NotebookSpec } from '../types';
 
 /**
  * How long editing has to pause before a draft reports itself. Matches the debounce a saved
@@ -113,6 +113,74 @@ export function NotebookView(props: NotebookViewProps) {
       )}
     </NotebookEmbeddedHost>
   );
+}
+
+interface BlankNotebookViewProps {
+  /** The new notebook's title, e.g. "Notebook - 2026-12-08 (2)". Read once. */
+  title: string;
+  /** The scene, once built, for a host that shows its own toolbar or adds to it. */
+  onScene?: (scene: NotebookScene | undefined) => void;
+  /** Called once the first save has created the notebook. */
+  onCreated?: (uid: string) => void;
+  onTitleChange?: (title: string) => void;
+}
+
+/**
+ * Not part of the exposed `notebook-view/v1` contract: for core's notebook sidebar only.
+ *
+ * A blank notebook, open for editing, with nothing saved behind it. Like the /notebooks/new route, its
+ * first save creates it: the first thing typed, or the first panel added. Opening it costs nothing,
+ * so the sidebar can start on one every time without leaving empty notebooks behind.
+ */
+export function BlankNotebookView(props: BlankNotebookViewProps) {
+  const notebooksEnabled = useFlagDashboardNotebooks();
+  const { value: panelMetas, error } = usePanelPluginMetasMap();
+
+  if (!notebooksEnabled) {
+    return null;
+  }
+
+  return (
+    <NotebookEmbeddedHost>
+      {error && <NotebookViewError error={{ message: error.message }} />}
+      {!error && !panelMetas && (
+        <Centered>
+          <PageLoader />
+        </Centered>
+      )}
+      {!error && panelMetas && <BlankNotebookDocument {...props} />}
+    </NotebookEmbeddedHost>
+  );
+}
+
+function BlankNotebookDocument({ title, onScene, onCreated, onTitleChange }: BlankNotebookViewProps) {
+  // Built once: the scene keeps this notebook through its first save, when it gets its uid.
+  const scene = useMemo(
+    () => transformNotebookToScene(notebookResourceFor(undefined, { ...defaultNotebookSpec(), title })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the title is only the starting point
+    []
+  );
+  const { uid } = scene.useState();
+
+  useEffect(() => {
+    onScene?.(scene);
+    return () => onScene?.(undefined);
+  }, [scene, onScene]);
+
+  useEffect(() => {
+    if (uid) {
+      onCreated?.(uid);
+    }
+  }, [uid, onCreated]);
+
+  // After NotebookDocument's own effect has activated the scene: child effects run first.
+  useEffect(() => {
+    if (scene.isActive && !scene.state.isEditing) {
+      scene.onEnterEditMode(NOTEBOOK_EDIT_SESSION_SOURCE.ADD_TO_NOTEBOOK);
+    }
+  }, [scene]);
+
+  return <NotebookDocument scene={scene} onTitleChange={onTitleChange} />;
 }
 
 function SavedNotebookView({ uid, enterEditMode, onTitleChange }: SavedNotebookViewProps) {

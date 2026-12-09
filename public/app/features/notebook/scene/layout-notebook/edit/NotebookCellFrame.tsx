@@ -8,8 +8,10 @@ import { type VizPanel } from '@grafana/scenes';
 import { Icon, useStyles2 } from '@grafana/ui';
 import { getFocusStyles } from '@grafana/ui/internal';
 
+import { cellSummary, isEmptyMarkdownCell, useNotebookSidebar } from '../../NotebookSidebarContext';
 import { type NotebookCellItem } from '../NotebookCellItem';
 import { NotebookCellRenderer } from '../NotebookCellRenderer';
+import { NotebookFoldToggle } from '../NotebookFoldedRow';
 import { resolveScrollAlign } from '../cells/focusExtension';
 
 import { type NotebookBlockType } from './NotebookBlockTypeMenu';
@@ -94,6 +96,8 @@ interface Props {
    * once the empty one is gone.
    */
   onBackspace?: () => void;
+  /** Inside a folded section in the narrow sidebar. Still rendered, so drag indices stay dense. */
+  hidden?: boolean;
 }
 
 /**
@@ -139,13 +143,23 @@ export function NotebookCellFrame({
   onFocusRequest,
   onNavigate,
   onBackspace,
+  hidden,
 }: Props) {
   const styles = useStyles2(getStyles);
   const { collapsed, body, content } = cell.useState();
+  const sidebar = useNotebookSidebar();
+  // The narrow sidebar: a thin grip margin on the left, "+" moves right beside the block actions.
+  const compact = Boolean(sidebar?.foldable);
+  const folded = compact && !sidebar?.isOpen(cell);
+  const highlighted = Boolean(cell.state.key) && sidebar?.highlightedKey === cell.state.key;
+  // A folded panel is a row, so it takes the same block actions as a note. In the narrow sidebar every
+  // item does, so + / ⋮ / fold read the same way down the column.
+  const showsFrameActions = !body || collapsed || folded || compact;
+  const canFold = Boolean(compact && sidebar && !isEmptyMarkdownCell(cell));
   // Markdown/Code hand a focus grant to their own editor's caret (via useFocusExtension) and detect
   // an ArrowUp/Down boundary themselves. A Panel or Collapsed cell has no caret to do either with, so
   // the frame itself stands in for both below.
-  const isEditorCell = !collapsed && !body && (content?.kind === 'Markdown' || content?.kind === 'Code');
+  const isEditorCell = !collapsed && !folded && !body && (content?.kind === 'Markdown' || content?.kind === 'Code');
 
   // Not elementName: it ends in a random suffix, which a screen reader would spell out.
   const panelTitle = usePanelTitle(body);
@@ -189,6 +203,13 @@ export function NotebookCellFrame({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- focusFrame is a fresh closure every render over the same ref/callback shape; only the nonce/mode inputs should re-run this
   }, [focusRequestId, isEditing, isEditorCell]);
 
+  // What just landed from Add to notebook scrolls into view.
+  useEffect(() => {
+    if (highlighted) {
+      frameRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [highlighted]);
+
   const onFrameKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Only when the bare frame itself is focused — never for a key bubbling up from something
     // interactive inside it (a panel's own legend, menu, etc.), which owns its own arrow keys.
@@ -226,7 +247,10 @@ export function NotebookCellFrame({
             NOTEBOOK_CELL_FRAME_CLASS,
             styles.frame,
             isEditing && styles.frameEditing,
+            isEditing && compact && styles.frameCompact,
             !isEditorCell && styles.frameFocusable,
+            highlighted && styles.highlighted,
+            hidden && styles.hidden,
             dragSnapshot.isDragging && styles.dragging,
             (dragSnapshot.isDragging || isDragActive) && styles.controlsHidden,
             dropIndicator === 'top' && styles.dropLineTop,
@@ -237,7 +261,7 @@ export function NotebookCellFrame({
             <div
               {...dragProvided.dragHandleProps}
               aria-label={dragHandleLabel}
-              className={cx(styles.handle, NOTEBOOK_CELL_CONTROLS_CLASS)}
+              className={cx(styles.handle, NOTEBOOK_CELL_CONTROLS_CLASS, folded && styles.handleFolded)}
             >
               {/* Labelled on the handle, not through a Tooltip: Tooltip makes its child a tab stop,
                   so the icon was a second stop with no name. */}
@@ -250,22 +274,38 @@ export function NotebookCellFrame({
               index={index}
               onAdd={onAdd}
               onAddSavedQuery={onAddSavedQuery}
-              className={NOTEBOOK_CELL_CONTROLS_CLASS}
+              size={compact ? 'sm' : 'md'}
+              className={cx(NOTEBOOK_CELL_CONTROLS_CLASS, compact && styles.addCompact, folded && styles.controlFolded)}
             />
           )}
 
-          {isEditing && onDuplicate && onDelete && (!body || collapsed) && (
+          {isEditing && onDuplicate && onDelete && showsFrameActions && (
             <NotebookCellActions
               onDuplicate={onDuplicate}
               onDelete={onDelete}
-              className={NOTEBOOK_CELL_CONTROLS_CLASS}
+              className={cx(
+                NOTEBOOK_CELL_CONTROLS_CLASS,
+                compact && styles.actionsCompact,
+                folded && styles.controlFolded
+              )}
+            />
+          )}
+
+          {/* Rightmost, after + and ⋮, and always shown: folding is how the narrow sidebar is read. */}
+          {canFold && (
+            <NotebookFoldToggle
+              open={!folded}
+              onToggle={() => sidebar?.toggle(cell)}
+              label={cellSummary(cell) || t('notebook.sidebar.this-item', 'this item')}
+              className={cx(styles.foldCompact, folded && styles.controlFolded)}
             />
           )}
 
           <div
             className={cx(
               NOTEBOOK_CELL_CONTENT_CLASS,
-              isEditing && onDuplicate && onDelete && (!body || collapsed) && styles.contentWithActions
+              isEditing && onDuplicate && onDelete && showsFrameActions && styles.contentWithActions,
+              isEditing && compact && styles.contentCompact
             )}
           >
             <NotebookCellRenderer
@@ -364,6 +404,59 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   contentWithActions: css({
     paddingRight: theme.spacing(4),
+  }),
+  frameCompact: css({
+    paddingLeft: theme.spacing(3),
+    marginLeft: 0,
+    [theme.breakpoints.up('md')]: {
+      paddingLeft: theme.spacing(3),
+      marginLeft: 0,
+    },
+  }),
+  // Room for "+" and the block actions on the right.
+  // Room on the right for + / ⋮ / fold, 20px each.
+  contentCompact: css({
+    paddingRight: theme.spacing(8.5),
+  }),
+  // The narrow sidebar's controls, right to left: fold, ⋮, +. 20px boxes centred on the handle's line.
+  addCompact: css({
+    left: 'auto',
+    right: theme.spacing(5.5),
+    top: theme.spacing(2.25),
+    width: theme.spacing(2.5),
+    height: theme.spacing(2.5),
+  }),
+  actionsCompact: css({
+    right: theme.spacing(3),
+    top: theme.spacing(2.25),
+    width: theme.spacing(2.5),
+    height: theme.spacing(2.5),
+    justifyContent: 'center',
+  }),
+  foldCompact: css({
+    position: 'absolute',
+    right: theme.spacing(0.5),
+    top: theme.spacing(2.25),
+    zIndex: 2,
+  }),
+  // A folded row is 32px tall, so its controls move up to the row's centre line.
+  handleFolded: css({
+    top: theme.spacing(1.5),
+  }),
+  controlFolded: css({
+    top: theme.spacing(1.75),
+  }),
+  highlighted: css({
+    [`& > .${NOTEBOOK_CELL_CONTENT_CLASS}`]: {
+      borderRadius: theme.shape.radius.default,
+      background: theme.colors.primary.transparent,
+      [theme.transitions.handleMotion('no-preference', 'reduce')]: {
+        transition: theme.transitions.create('background-color', { duration: 600 }),
+      },
+    },
+  }),
+  hidden: css({
+    display: 'none',
   }),
   dragging: css({
     opacity: 0.9,

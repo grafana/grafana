@@ -18,6 +18,12 @@ interface Props {
   isEditing?: boolean;
   onTagsChange?: (tags: string[]) => void;
   onTitleChange?: (title: string) => void;
+  /** h3 in the notebook sidebar, where the page's h1 would crowd the panel. */
+  titleVariant?: 'h1' | 'h3';
+  /** Shown right after the title, e.g. the sidebar's notebook switcher. */
+  titleAccessory?: React.ReactNode;
+  /** Shown on its own line right under the title, e.g. the sidebar's time row. */
+  belowTitle?: React.ReactNode;
 }
 
 // The notebook document header: the title and the document's metadata as labelled rows.
@@ -31,6 +37,9 @@ export function NotebookDocumentHeader({
   isEditing,
   onTagsChange,
   onTitleChange,
+  titleVariant = 'h1',
+  titleAccessory,
+  belowTitle,
 }: Props) {
   const canEditTags = Boolean(isEditing && onTagsChange);
   const canEditTitle = Boolean(isEditing && onTitleChange);
@@ -41,13 +50,17 @@ export function NotebookDocumentHeader({
 
   return (
     <Stack direction="column" gap={1} alignItems="flex-start">
-      {canEditTitle && onTitleChange ? (
-        <NotebookTitleEditor title={title ?? ''} onChange={onTitleChange} />
-      ) : title ? (
-        <Text element="h1" variant="h1">
-          {title}
-        </Text>
-      ) : null}
+      <Stack direction="row" gap={0.5} alignItems="center" minWidth={0} width="100%">
+        {canEditTitle && onTitleChange ? (
+          <NotebookTitleEditor title={title ?? ''} onChange={onTitleChange} variant={titleVariant} />
+        ) : title ? (
+          <Text element={titleVariant} variant={titleVariant} truncate={titleVariant !== 'h1'}>
+            {title}
+          </Text>
+        ) : null}
+        {titleAccessory}
+      </Stack>
+      {belowTitle}
 
       {timeRange ? (
         <MetaRow label={t('dashboard.notebook-layout.time', 'Time')}>

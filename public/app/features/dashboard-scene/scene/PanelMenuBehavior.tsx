@@ -1,6 +1,7 @@
 import { firstValueFrom } from 'rxjs';
 
 import {
+  dateTime,
   getTimeZone,
   type InterpolateFunction,
   type LinkModel,
@@ -29,7 +30,16 @@ import { appendExtensionsToPanelMenu } from 'app/features/dashboard/utils/append
 import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
 import { InspectTab } from 'app/features/inspector/types';
 import { AddPanelToNotebookScene } from 'app/features/notebook/addPanel/AddPanelToNotebookScene';
-import { canAddPanelToNotebook } from 'app/features/notebook/permissions';
+import { canAddPanelToNotebook, canEditNotebooks } from 'app/features/notebook/permissions';
+import {
+  getBlankSidePanelNotebook,
+  getOpenSidePanelNotebook,
+} from 'app/features/notebook/sidePanel/openSidePanelNotebook';
+import {
+  getLastUsedNotebook,
+  getRecentNotebooks,
+  nextNotebookTitle,
+} from 'app/features/notebook/sidePanel/recentNotebooks';
 import { getScenePanelLinksSupplier } from 'app/features/panel/panellinks/linkSuppliers';
 import { dispatch } from 'app/store/store';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -454,13 +464,27 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
         type: 'divider',
       });
 
-      items.push({
-        text: t('panel.header-menu.add-to-notebook', 'Add to notebook'),
-        iconClassName: 'gf-notebook',
-        onClick: () => {
-          dashboard.showModal(new AddPanelToNotebookScene({ panelRef: panel.getRef() }));
-        },
-      });
+      const openNotebookModal = () => {
+        dashboard.showModal(new AddPanelToNotebookScene({ panelRef: panel.getRef() }));
+      };
+
+      if (canEditNotebooks()) {
+        items.push({
+          text: t('panel.header-menu.add-to-notebook', 'Add to notebook'),
+          iconClassName: 'gf-notebook',
+          type: 'submenu',
+          subMenu: buildAddToNotebookSubMenu(panel, openNotebookModal),
+          onClick: (e) => {
+            e.preventDefault();
+          },
+        });
+      } else {
+        items.push({
+          text: t('panel.header-menu.add-to-notebook', 'Add to notebook'),
+          iconClassName: 'gf-notebook',
+          onClick: openNotebookModal,
+        });
+      }
     }
 
     if (isFullDashboardEditing(dashboard.state) && !isReadOnlyRepeat && !isEditingPanel && !popoverHasLayoutActions) {
@@ -726,4 +750,84 @@ export function toggleVizPanelLegend(vizPanel: VizPanel): void {
 
 function hasLegendOptions(optionsWithLegend: unknown): optionsWithLegend is OptionsWithLegend {
   return optionsWithLegend != null && typeof optionsWithLegend === 'object' && 'legend' in optionsWithLegend;
+}
+
+/**
+ * Add to notebook's submenu: the notebook you last added to first, marked "Last used", then up to five
+ * other recent notebooks, then New notebook (starts one with this panel in it) and Search all
+ * notebooks (the full picker). Whatever you pick becomes the default for the next add.
+ *
+ * The menu is rebuilt each time it opens, so this reflects the sidebar and recent adds as they are now.
+ */
+function buildAddToNotebookSubMenu(panel: VizPanel, openNotebookModal: () => void): PanelMenuItem[] {
+  const addTo = async (open: { uid: string; title: string } | { newTitle: string } | { blank: true }) => {
+    // Loaded on click: the panel menu ships with every dashboard.
+    const [{ addPanelToOpenNotebook }, { NOTEBOOK_ENTRY_POINT }] = await Promise.all([
+      import('app/features/notebook/addPanel/addToOpenNotebook'),
+      import('app/features/notebook/analytics/types'),
+    ]);
+    const source = new AddPanelToNotebookScene({ panelRef: panel.getRef() });
+    await addPanelToOpenNotebook({
+      buildPanel: source.buildPanel,
+      capturedTimeRange: source.getCapturedTimeRange(),
+      isLibraryPanel: source.isLibraryPanel(),
+      entryPoint: NOTEBOOK_ENTRY_POINT.DASHBOARD_PANEL,
+      open,
+    });
+  };
+
+  // The notebook open in the sidebar wins: it is what you are looking at. A blank one counts too, and
+  // this add is what creates it.
+  const blank = getBlankSidePanelNotebook();
+  const lastUsed = blank ? undefined : (getOpenSidePanelNotebook() ?? getLastUsedNotebook());
+  // With a blank notebook first, the last used one is just another recent notebook.
+  const previous = blank ? getLastUsedNotebook() : undefined;
+  const recent = [...(previous ? [previous] : []), ...getRecentNotebooks()].filter(
+    (notebook) => notebook.uid !== lastUsed?.uid
+  );
+  const items: PanelMenuItem[] = [];
+
+  if (blank) {
+    items.push({
+      text: blank.title || t('panel.header-menu.untitled-notebook', 'Untitled notebook'),
+      shortcut: t('panel.header-menu.in-sidebar-notebook', 'In sidebar'),
+      onClick: () => addTo({ blank: true }),
+    });
+  }
+  if (lastUsed) {
+    items.push({
+      text: lastUsed.title || t('panel.header-menu.untitled-notebook', 'Untitled notebook'),
+      shortcut: t('panel.header-menu.last-used-notebook', 'Last used'),
+      onClick: () => addTo({ uid: lastUsed.uid, title: lastUsed.title }),
+    });
+  }
+  for (const notebook of recent) {
+    items.push({
+      text: notebook.title || t('panel.header-menu.untitled-notebook', 'Untitled notebook'),
+      onClick: () => addTo({ uid: notebook.uid, title: notebook.title }),
+    });
+  }
+  if (items.length) {
+    items.push({ type: 'divider', text: '' });
+  }
+  items.push(
+    {
+      text: t('panel.header-menu.new-notebook', 'New notebook'),
+      iconClassName: 'plus',
+      onClick: () =>
+        addTo({
+          newTitle: nextNotebookTitle(
+            [blank, lastUsed, ...recent].flatMap((n) => (n ? [n.title] : [])),
+            dateTime().format('YYYY-MM-DD')
+          ),
+        }),
+    },
+    {
+      text: t('panel.header-menu.search-all-notebooks', 'Search all notebooks…'),
+      iconClassName: 'search',
+      onClick: openNotebookModal,
+    }
+  );
+
+  return items;
 }

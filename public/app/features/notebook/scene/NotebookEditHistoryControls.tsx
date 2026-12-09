@@ -5,7 +5,13 @@ import { IconButton, Stack } from '@grafana/ui';
 
 import { type NotebookEditHistory } from './NotebookEditHistory';
 
-export function NotebookEditHistoryControls({ history }: { history: NotebookEditHistory }) {
+export function NotebookEditHistoryControls({
+  history,
+  size = 'md',
+}: {
+  history: NotebookEditHistory;
+  size?: 'sm' | 'md';
+}) {
   const { canUndo, canRedo, undoLabel, redoLabel } = history.useState();
 
   useEffect(() => {
@@ -40,6 +46,7 @@ export function NotebookEditHistoryControls({ history }: { history: NotebookEdit
   return (
     <Stack gap={0.5}>
       <IconButton
+        size={size}
         name="corner-up-left"
         tooltip={
           undoLabel
@@ -50,6 +57,7 @@ export function NotebookEditHistoryControls({ history }: { history: NotebookEdit
         onClick={() => history.undo()}
       />
       <IconButton
+        size={size}
         name="corner-up-right"
         tooltip={
           redoLabel

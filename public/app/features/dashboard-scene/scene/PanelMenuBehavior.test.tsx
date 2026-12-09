@@ -32,6 +32,12 @@ import { grantUserPermissions } from 'app/features/alerting/unified/mocks';
 import { type RuleFormValues } from 'app/features/alerting/unified/types/rule-form';
 import { scenesPanelToRuleFormValues } from 'app/features/alerting/unified/utils/rule-form';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
+import { type NotebookScene } from 'app/features/notebook/scene/NotebookScene';
+import {
+  clearOpenSidePanelNotebook,
+  setBlankSidePanelNotebook,
+  setOpenSidePanelNotebook,
+} from 'app/features/notebook/sidePanel/openSidePanelNotebook';
 import * as storeModule from 'app/store/store';
 import { AccessControlAction } from 'app/types/accessControl';
 import { ShowConfirmModalEvent } from 'app/types/events';
@@ -61,6 +67,11 @@ jest.mock('app/core/utils/explore', () => ({
 }));
 
 jest.mock('app/core/services/context_srv');
+
+const mockAddPanelToOpenNotebook = jest.fn();
+jest.mock('app/features/notebook/addPanel/addToOpenNotebook', () => ({
+  addPanelToOpenNotebook: (...args: unknown[]) => mockAddPanelToOpenNotebook(...args),
+}));
 
 jest.mock('app/store/store', () => ({
   dispatch: jest.fn(),
@@ -1483,6 +1494,72 @@ describe('panelMenuBehavior', () => {
         expect.objectContaining({ iconClassName: 'gf-notebook' })
       );
       expect(items.find((item) => item.text === 'Remove')).toBeUndefined();
+    });
+
+    describe('with a notebook open in the side panel', () => {
+      afterEach(() => {
+        clearOpenSidePanelNotebook();
+        mockAddPanelToOpenNotebook.mockReset();
+      });
+
+      async function notebookItemWith({ canWrite }: { canWrite: boolean }) {
+        setTestFlags({ [FlagKeys.DashboardNotebooks]: true });
+        mocks.contextSrv.hasPermission.mockImplementation((action: string) => canWrite || action !== 'notebooks:write');
+        setOpenSidePanelNotebook({ uid: 'nb-1', title: 'Latency investigation' });
+
+        const { menu, panel } = await buildTestScene({});
+        panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
+        menu.activate();
+        await new Promise((r) => setTimeout(r, 1));
+
+        return (menu.state.items ?? []).find((item) => item.text === 'Add to notebook');
+      }
+
+      it('becomes a submenu offering the open notebook first, then a new notebook and search', async () => {
+        const item = await notebookItemWith({ canWrite: true });
+
+        expect(item?.type).toBe('submenu');
+        const subMenu = item?.subMenu ?? [];
+        expect(subMenu.map((sub) => (sub.type === 'divider' ? '---' : sub.text))).toEqual([
+          'Latency investigation',
+          '---',
+          'New notebook',
+          'Search all notebooks…',
+        ]);
+        expect(subMenu[0].shortcut).toBe('Last used');
+      });
+
+      it('offers the blank sidebar notebook first, which this add creates', async () => {
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the menu only reads the title
+        setBlankSidePanelNotebook({ title: 'Notebook - 2026-12-08 (2)', scene: {} as NotebookScene });
+        try {
+          const item = await notebookItemWith({ canWrite: true });
+
+          expect(item?.subMenu?.[0]).toEqual(
+            expect.objectContaining({ text: 'Notebook - 2026-12-08 (2)', shortcut: 'In sidebar' })
+          );
+        } finally {
+          setBlankSidePanelNotebook(undefined);
+        }
+      });
+
+      it('stays a plain item without permission to write, which appending needs', async () => {
+        const item = await notebookItemWith({ canWrite: false });
+
+        expect(item?.type).not.toBe('submenu');
+        expect(item?.subMenu).toBeUndefined();
+      });
+
+      it('adds the panel to the open notebook from the first sub-option', async () => {
+        const item = await notebookItemWith({ canWrite: true });
+
+        await item?.subMenu?.[0].onClick?.(new MouseEvent('click') as never);
+
+        await waitFor(() => expect(mockAddPanelToOpenNotebook).toHaveBeenCalledTimes(1));
+        expect(mockAddPanelToOpenNotebook).toHaveBeenCalledWith(
+          expect.objectContaining({ open: { uid: 'nb-1', title: 'Latency investigation' } })
+        );
+      });
     });
 
     it('sits in its own section immediately above Remove while editing', async () => {

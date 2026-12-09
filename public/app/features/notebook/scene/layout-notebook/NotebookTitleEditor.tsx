@@ -1,4 +1,4 @@
-import { css } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 import { useCallback, useRef, useState } from 'react';
 import * as React from 'react';
 
@@ -12,6 +12,8 @@ const TITLE_INPUT_ID = 'notebook-title';
 interface Props {
   title: string;
   onChange: (title: string) => void;
+  /** h3 in the notebook sidebar; long titles then end in an ellipsis instead of wrapping. */
+  variant?: 'h1' | 'h3';
 }
 
 /**
@@ -23,7 +25,7 @@ interface Props {
  * Back button dropping `?edit=true` does exactly that — so a value held back until blur would arrive
  * too late to be written.
  */
-export function NotebookTitleEditor({ title, onChange }: Props) {
+export function NotebookTitleEditor({ title, onChange, variant = 'h1' }: Props) {
   const styles = useStyles2(getStyles);
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(title);
@@ -115,7 +117,7 @@ export function NotebookTitleEditor({ title, onChange }: Props) {
 
   if (!isEditing) {
     return (
-      <Text element="h1" variant="h1">
+      <Text element={variant} variant={variant} truncate={variant !== 'h1'}>
         {/*
           `title` rather than `aria-label`: it names the button alone, so the h1 still announces the
           notebook's name. Rendered whatever the title is - an emptied one would otherwise lose the
@@ -124,7 +126,7 @@ export function NotebookTitleEditor({ title, onChange }: Props) {
         <button
           type="button"
           ref={focusTrigger}
-          className={styles.trigger}
+          className={cx(styles.trigger, variant !== 'h1' && styles.triggerTruncate)}
           title={t('dashboard.notebook-layout.title-edit', 'Edit title')}
           data-testid={selectors.pages.Notebooks.Item.titleEditorTrigger}
           onClick={() => {
@@ -161,7 +163,7 @@ export function NotebookTitleEditor({ title, onChange }: Props) {
       <Input
         id={TITLE_INPUT_ID}
         ref={focusInput}
-        className={styles.input}
+        className={variant === 'h1' ? styles.input : styles.inputH3}
         value={draft}
         autoComplete="off"
         onChange={onInputChange}
@@ -198,5 +200,17 @@ const getStyles = (theme: GrafanaTheme2) => ({
     input: {
       ...theme.typography.h1,
     },
+  }),
+  inputH3: css({
+    input: {
+      ...theme.typography.h3,
+    },
+  }),
+  triggerTruncate: css({
+    // The hover padding sits outside the text (see the negative margin above), so it gets the room back.
+    maxWidth: `calc(100% + ${theme.spacing(2)})`,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
   }),
 });

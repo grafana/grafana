@@ -35,11 +35,27 @@ import { NOTEBOOKS_BASE_URL, notebookShareUrl } from '../urls';
  * push the document down once a uid shows up. Copy link and the kebab need a notebook that exists,
  * so until there is one they are disabled and say why; the edit toggle works either way.
  */
-export function NotebookToolbar({ uid, scene }: { uid?: string; scene: NotebookScene }) {
-  return uid ? <NotebookActions uid={uid} scene={scene} /> : <UnavailableActions scene={scene} />;
+interface NotebookToolbarProps {
+  uid?: string;
+  scene: NotebookScene;
+  /**
+   * Where to go once the notebook is deleted. Defaults to the notebooks list; the sidebar goes back to
+   * its chooser instead, so deleting does not take you off the page you were on.
+   */
+  onDeleted?: () => void;
+  /** Small ghost (text) buttons, for the notebook sidebar's header. */
+  compact?: boolean;
 }
 
-function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) {
+export function NotebookToolbar({ uid, scene, onDeleted, compact }: NotebookToolbarProps) {
+  return uid ? (
+    <NotebookActions uid={uid} scene={scene} onDeleted={onDeleted} compact={compact} />
+  ) : (
+    <UnavailableActions scene={scene} compact={compact} />
+  );
+}
+
+function NotebookActions({ uid, scene, onDeleted, compact }: NotebookToolbarProps & { uid: string }) {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const { remove, isDeleting } = useDeleteNotebook(NOTEBOOK_DELETE_SOURCE.NOTEBOOK_TOOLBAR);
   // Owned here, not by the menu items: those are inside the Dropdown overlay, which unmounts as the
@@ -78,6 +94,10 @@ function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) 
     // Tells the page state manager to evict this uid from its scene cache. Published rather than
     // called directly to avoid an import cycle back to this file.
     scene.publishEvent(new NotebookDeletedEvent(), true);
+    if (onDeleted) {
+      onDeleted();
+      return;
+    }
     // replace, not push: Back must not return to a page whose notebook no longer exists.
     locationService.replace(NOTEBOOKS_BASE_URL);
   };
@@ -119,16 +139,41 @@ function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) 
 
   return (
     <>
-      {!isEmbedded && (
-        <ToolbarButton
-          variant="canvas"
-          icon="share-alt"
-          tooltip={t('notebooks.view.copy-link', 'Copy link')}
-          onClick={onCopyLink}
-        />
+      {!isEmbedded &&
+        (compact ? (
+          <Button
+            variant="secondary"
+            fill="text"
+            size="sm"
+            icon="share-alt"
+            tooltip={t('notebooks.view.copy-link', 'Copy link')}
+            aria-label={t('notebooks.view.copy-link', 'Copy link')}
+            onClick={onCopyLink}
+          />
+        ) : (
+          <ToolbarButton
+            variant="canvas"
+            icon="share-alt"
+            tooltip={t('notebooks.view.copy-link', 'Copy link')}
+            onClick={onCopyLink}
+          />
+        ))}
+      <NotebookEditToggle notebook={scene} compact={compact} />
+      {!isEmbedded && compact && (
+        <Dropdown overlay={moreMenu} placement="bottom-end">
+          <Button
+            variant="secondary"
+            fill="text"
+            size="sm"
+            icon="ellipsis-v"
+            aria-haspopup="menu"
+            aria-label={t('notebooks.view.more-actions', 'More actions')}
+            tooltip={t('notebooks.view.more-actions', 'More actions')}
+            data-testid={selectors.pages.Notebooks.Item.toolbarKebabButton}
+          />
+        </Dropdown>
       )}
-      <NotebookEditToggle notebook={scene} />
-      {!isEmbedded && (
+      {!isEmbedded && !compact && (
         <Dropdown overlay={moreMenu} placement="bottom-end">
           <ToolbarButton
             variant="canvas"
@@ -170,7 +215,7 @@ function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) 
  * for aria-disabled when it has a tooltip, so the reason stays reachable instead of being on an
  * element that ignores the pointer — IconButton has no such fallback.
  */
-function UnavailableActions({ scene }: { scene: NotebookScene }) {
+function UnavailableActions({ scene, compact }: { scene: NotebookScene; compact?: boolean }) {
   const reason = t('notebooks.view.available-once-created', 'Available once you write something');
   // A draft embed never gets a uid, so this branch renders for its whole session — same rule.
   const isEmbedded = useIsNotebookEmbedded();
@@ -180,18 +225,20 @@ function UnavailableActions({ scene }: { scene: NotebookScene }) {
       {!isEmbedded && (
         <Button
           variant="secondary"
-          size="md"
+          fill={compact ? 'text' : 'solid'}
+          size={compact ? 'sm' : 'md'}
           icon="share-alt"
           disabled
           tooltip={reason}
           aria-label={t('notebooks.view.copy-link', 'Copy link')}
         />
       )}
-      <NotebookEditToggle notebook={scene} />
+      <NotebookEditToggle notebook={scene} compact={compact} />
       {!isEmbedded && (
         <Button
           variant="secondary"
-          size="md"
+          fill={compact ? 'text' : 'solid'}
+          size={compact ? 'sm' : 'md'}
           icon="ellipsis-v"
           disabled
           tooltip={reason}
