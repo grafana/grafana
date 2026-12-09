@@ -70,7 +70,7 @@ func (s standaloneUserSearch) Search(ctx context.Context, q user.SearchQuery) (*
 	if err != nil {
 		return nil, err
 	}
-	query := legacy.ListUserQuery{Pagination: common.Pagination{Limit: 2}}
+	query := legacy.ListUserQuery{FoldCase: true, Pagination: common.Pagination{Limit: 2}}
 	if q.Email != nil {
 		query.Email = *q.Email
 	}

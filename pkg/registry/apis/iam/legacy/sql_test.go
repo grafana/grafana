@@ -303,6 +303,22 @@ func TestIdentityQueries(t *testing.T) {
 						Pagination: common.Pagination{Limit: 5},
 					}),
 				},
+				{
+					Name: "users_email_fold_case",
+					Data: listUsers(&ListUserQuery{
+						Email:      "Test@Example.com",
+						FoldCase:   true,
+						Pagination: common.Pagination{Limit: 2},
+					}),
+				},
+				{
+					Name: "users_login_fold_case",
+					Data: listUsers(&ListUserQuery{
+						Login:      "TestUser",
+						FoldCase:   true,
+						Pagination: common.Pagination{Limit: 2},
+					}),
+				},
 			},
 			sqlQueryDisplayTemplate: {
 				{

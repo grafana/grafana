@@ -2,6 +2,7 @@ package iam
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/grafana/authlib/types"
@@ -152,6 +153,9 @@ func (f searchBackendFunc) Search(ctx context.Context, q iamuser.SearchQuery) (*
 type standaloneAdmissionTestStore struct{ legacy.LegacyIdentityStore }
 
 func (standaloneAdmissionTestStore) ListUsers(_ context.Context, _ types.NamespaceInfo, q legacy.ListUserQuery) (*legacy.ListUserResult, error) {
+	if !q.FoldCase {
+		return nil, errors.New("admission lookups must fold case")
+	}
 	if q.Login == "existing-login" || q.Email == "existing@example.invalid" {
 		return &legacy.ListUserResult{Items: []common.UserWithRole{{User: user.User{UID: "existing"}}}}, nil
 	}
