@@ -12,6 +12,7 @@ import {
   setPluginLinksHook,
 } from '@grafana/runtime';
 import { getAppPluginMetas } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { AppWrapper } from './AppWrapper';
 import { appEvents } from './core/app_events';
@@ -54,13 +55,11 @@ describe('AppWrapper', () => {
 
   beforeEach(() => {
     jest.mocked(getAppPluginMetas).mockClear();
+    // The page canvas is the extension point that used to request the metas on the login page.
+    setTestFlags({ 'grafana.assistantPageCanvas': true });
     locationService.push('/login');
     // index.html's loading screen, which AppWrapper removes once ready.
     document.body.innerHTML = '<div class="preloader"></div>';
-  });
-
-  afterEach(() => {
-    config.bootData.user = bootUser;
   });
 
   it('loads the app plugin metas for a signed-in user', async () => {
