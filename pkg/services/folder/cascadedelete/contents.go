@@ -27,18 +27,13 @@ type ContentsObserver interface {
 }
 
 // handledGroupResource names where a handler's kind lives in unified storage; "" for a kind
-// that is not indexed there, such as alert rules in the legacy database.
+// that is not stored there, such as alert rules in the legacy database.
 func handledGroupResource(k ChildKind) string {
-	switch k {
-	case ChildFolder:
-		return folderGVR.Group + "/" + folderGVR.Resource
-	case ChildDashboard:
-		return dashboardGVR.Group + "/" + dashboardGVR.Resource
-	case ChildLibraryPanel:
-		return libraryPanelGVR.Group + "/" + libraryPanelGVR.Resource
-	default:
+	gvr, ok := childGVR(k)
+	if !ok {
 		return ""
 	}
+	return gvr.Group + "/" + gvr.Resource
 }
 
 // contentsLogger logs how many resources of each kind the global search index holds directly in a

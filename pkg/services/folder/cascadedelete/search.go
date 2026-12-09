@@ -30,16 +30,24 @@ func NewSearchChildLister(searcher resourcepb.ResourceIndexClient) ChildLister {
 	return &searchChildLister{searcher: searcher}
 }
 
-func (l *searchChildLister) ListChildren(ctx context.Context, namespace, folderUID string, kind ChildKind, offset, limit int64) ([]Child, int64, error) {
-	var gvr schema.GroupVersionResource
+// childGVR is where a child kind is stored in unified storage; false for a kind that is not, such
+// as alert rules in the legacy database.
+func childGVR(kind ChildKind) (schema.GroupVersionResource, bool) {
 	switch kind {
 	case ChildFolder:
-		gvr = folderGVR
+		return folderGVR, true
 	case ChildDashboard:
-		gvr = dashboardGVR
+		return dashboardGVR, true
 	case ChildLibraryPanel:
-		gvr = libraryPanelGVR
+		return libraryPanelGVR, true
 	default:
+		return schema.GroupVersionResource{}, false
+	}
+}
+
+func (l *searchChildLister) ListChildren(ctx context.Context, namespace, folderUID string, kind ChildKind, offset, limit int64) ([]Child, int64, error) {
+	gvr, ok := childGVR(kind)
+	if !ok {
 		return nil, 0, fmt.Errorf("unsupported child kind %q", kind)
 	}
 
