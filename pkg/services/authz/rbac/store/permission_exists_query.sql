@@ -1,4 +1,4 @@
-SELECT 1 FROM {{ .Ident .PermissionTable }} as p{{ if and .ForcePermissionRoleActionIndex .Query.Action (eq .DialectName "mysql") }} FORCE INDEX (IDX_permission_role_id_action){{ end }}
+SELECT 1 FROM {{ .Ident .PermissionTable }} as p{{ if and .ForcePermissionRoleActionIndex .Query.Action (not .Query.Scopes) (eq .DialectName "mysql") }} FORCE INDEX (IDX_permission_role_id_action){{ end }}
 INNER JOIN (
   SELECT role_id FROM {{ .Ident .BuiltinRoleTable }} as br WHERE (br.role = {{ .Arg .Query.Role }} AND (br.org_id = {{ .Arg .Query.OrgID }} OR br.org_id = 0))
     {{ if .Query.IsServerAdmin }}
@@ -12,7 +12,7 @@ INNER JOIN (
   UNION ALL
   SELECT role_id FROM {{ .Ident .TeamRoleTable }} as tr WHERE tr.team_id IN ({{ .ArgList .Query.TeamIDs }}) AND tr.org_id = {{ .Arg .Query.OrgID }}
   {{ end }}
-) as roles ON p.role_id = roles.role_id
+) as roles ON p.role_id = roles.role_id{{ if .Query.Scopes }} AND p.scope IN ({{ .ArgList .Query.Scopes }}){{ end }}
 {{ if .Query.Action }}
 WHERE
   {{ if .Query.ActionSets }}

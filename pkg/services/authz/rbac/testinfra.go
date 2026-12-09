@@ -133,7 +133,15 @@ func (f *fakeStore) HasUserPermissions(
 	query store.PermissionsQuery,
 ) (bool, error) {
 	permissions, err := f.GetUserPermissions(ctx, namespace, query)
-	return len(permissions) > 0, err
+	if err != nil {
+		return false, err
+	}
+	for _, p := range permissions {
+		if len(query.Scopes) == 0 || slices.Contains(query.Scopes, p.Scope) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (f *fakeStore) ListFolders(ctx context.Context, namespace types.NamespaceInfo) ([]store.Folder, error) {

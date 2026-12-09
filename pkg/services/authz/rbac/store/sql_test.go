@@ -96,6 +96,19 @@ func TestIdentityQueries(t *testing.T) {
 						ActionSets:    []string{"folders:edit", "folders:admin"},
 					}, true),
 				},
+				{
+					// The scope filter uses the action and scope index, so the
+					// role and action index hint must not be applied.
+					Name: "with_scopes_and_index_option_enabled",
+					Data: getPermissions(&PermissionsQuery{
+						UserID:     1,
+						OrgID:      1,
+						Role:       "Editor",
+						Action:     "dashboards:write",
+						ActionSets: []string{"dashboards:edit", "dashboards:admin"},
+						Scopes:     []string{"*", "dashboards:*", "dashboards:uid:*"},
+					}, true),
+				},
 			},
 			sqlUserPerms: {
 				{
@@ -264,6 +277,55 @@ func TestIntegrationSQLPermissionStoreIndexOption(t *testing.T) {
 						ActionSets: []string{"folders:edit"},
 					},
 					want: true,
+				},
+				{
+					name:  "matching scope",
+					orgID: 1,
+					query: PermissionsQuery{
+						Role:   "Viewer",
+						Action: "folders:read",
+						Scopes: []string{"folders:*", "folders:uid:one"},
+					},
+					want: true,
+				},
+				{
+					name:  "scope granted for another action",
+					orgID: 1,
+					query: PermissionsQuery{
+						Role:   "Viewer",
+						Action: "folders:read",
+						Scopes: []string{"folders:uid:two"},
+					},
+					want: false,
+				},
+				{
+					name:  "scope granted through an action set",
+					orgID: 1,
+					query: PermissionsQuery{
+						Role:       "Viewer",
+						Action:     "folders:write",
+						ActionSets: []string{"folders:edit"},
+						Scopes:     []string{"folders:uid:three"},
+					},
+					want: true,
+				},
+				{
+					name:  "scope without action",
+					orgID: 1,
+					query: PermissionsQuery{
+						Role:   "Viewer",
+						Scopes: []string{"dashboards:uid:four"},
+					},
+					want: true,
+				},
+				{
+					name:  "missing scope without action",
+					orgID: 1,
+					query: PermissionsQuery{
+						Role:   "Viewer",
+						Scopes: []string{"folders:*"},
+					},
+					want: false,
 				},
 			} {
 				t.Run(tc.name, func(t *testing.T) {

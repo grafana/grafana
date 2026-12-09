@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -24,6 +25,9 @@ type PermissionsQuery struct {
 	TeamIDs       []int64
 	Role          string
 	IsServerAdmin bool
+	// Scopes limits HasUserPermissions to permissions with one of these exact
+	// scopes. GetUserPermissions does not apply it.
+	Scopes []string
 }
 
 func NewSQLPermissionStore(sql legacysql.LegacyDatabaseProvider, tracer tracing.Tracer, forcePermissionRoleActionIndex bool) *SQLPermissionsStore {
@@ -187,7 +191,9 @@ func (s *StaticPermissionStore) HasUserPermissions(
 ) (bool, error) {
 	for _, role := range s.getStaticRoles(ctx, query) {
 		for _, permission := range role.Permissions {
-			if query.Action == "" || permission.Action == query.Action {
+			actionMatches := query.Action == "" || permission.Action == query.Action
+			scopeMatches := len(query.Scopes) == 0 || slices.Contains(query.Scopes, permission.Scope)
+			if actionMatches && scopeMatches {
 				return true, nil
 			}
 		}

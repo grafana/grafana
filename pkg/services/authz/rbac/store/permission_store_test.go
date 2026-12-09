@@ -105,6 +105,24 @@ func TestStaticPermissionStoreHasUserPermissions(t *testing.T) {
 			},
 			want: true,
 		},
+		{
+			name: "requested scope exists",
+			query: PermissionsQuery{
+				Role:   "Viewer",
+				Action: "dashboards:read",
+				Scopes: []string{"*", "dashboards:*"},
+			},
+			want: true,
+		},
+		{
+			name: "requested scope belongs to another action",
+			query: PermissionsQuery{
+				Role:   "Viewer",
+				Action: "dashboards:read",
+				Scopes: []string{"folders:*"},
+			},
+			want: false,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := store.HasUserPermissions(t.Context(), types.NamespaceInfo{}, tc.query)

@@ -2,7 +2,9 @@ package rbac
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -1273,9 +1275,196 @@ func TestService_getUserPermissions(t *testing.T) {
 			if tc.cacheHit {
 				require.Equal(t, 1, store.calls) // only get user id
 			} else {
-				require.Equal(t, 3, store.calls) // get user id, basic role, and permissions
+				require.Equal(t, 4, store.calls) // get user id, basic role, wildcard probe, and permissions
 			}
 		})
+	}
+}
+
+// probeCountingStore counts the wildcard probe and the full permission fetch apart.
+type probeCountingStore struct {
+	*fakeStore
+	getCalls  int
+	hasCalls  int
+	hasErr    error
+	hasScopes []string
+}
+
+func (p *probeCountingStore) GetUserPermissions(ctx context.Context, ns types.NamespaceInfo, query store.PermissionsQuery) ([]accesscontrol.Permission, error) {
+	p.getCalls++
+	return p.fakeStore.GetUserPermissions(ctx, ns, query)
+}
+
+func (p *probeCountingStore) HasUserPermissions(ctx context.Context, ns types.NamespaceInfo, query store.PermissionsQuery) (bool, error) {
+	p.hasCalls++
+	p.hasScopes = query.Scopes
+	if p.hasErr != nil {
+		return false, p.hasErr
+	}
+	return p.fakeStore.HasUserPermissions(ctx, ns, query)
+}
+
+func TestService_getUserPermissions_wildcardProbe(t *testing.T) {
+	perm := func(action, scope string) accesscontrol.Permission {
+		kind, attribute, identifier := accesscontrol.SplitScope(scope)
+		return accesscontrol.Permission{Action: action, Scope: scope, Kind: kind, Attribute: attribute, Identifier: identifier}
+	}
+	managedDashboardGrants := func(n int) []accesscontrol.Permission {
+		perms := make([]accesscontrol.Permission, 0, n)
+		for i := range n {
+			perms = append(perms, perm("dashboards:admin", fmt.Sprintf("dashboards:uid:d%d", i)))
+		}
+		return perms
+	}
+	withGrants := func(perms ...accesscontrol.Permission) []accesscontrol.Permission {
+		return append(managedDashboardGrants(50), perms...)
+	}
+
+	for _, tc := range []struct {
+		name          string
+		action        string
+		actionSets    []string
+		permissions   []accesscontrol.Permission
+		wantFullFetch bool
+	}{
+		{
+			name:        "basic role wildcard skips the full fetch",
+			action:      "dashboards:write",
+			actionSets:  []string{"dashboards:edit", "dashboards:admin"},
+			permissions: withGrants(perm("dashboards:write", "dashboards:*")),
+		},
+		{
+			name:        "folder wildcard skips the full fetch",
+			action:      "dashboards:write",
+			actionSets:  []string{"dashboards:edit", "dashboards:admin"},
+			permissions: withGrants(perm("dashboards:write", "folders:uid:*")),
+		},
+		{
+			name:        "action set wildcard skips the full fetch",
+			action:      "dashboards:write",
+			actionSets:  []string{"dashboards:edit", "dashboards:admin"},
+			permissions: withGrants(perm("dashboards:admin", "*")),
+		},
+		{
+			name:          "per-dashboard grants use the full fetch",
+			action:        "dashboards:write",
+			actionSets:    []string{"dashboards:edit", "dashboards:admin"},
+			permissions:   withGrants(),
+			wantFullFetch: true,
+		},
+		{
+			name:          "wildcard for another action uses the full fetch",
+			action:        "dashboards:write",
+			actionSets:    []string{"dashboards:edit", "dashboards:admin"},
+			permissions:   withGrants(perm("dashboards:read", "dashboards:*")),
+			wantFullFetch: true,
+		},
+		{
+			// The probe does not list this scope, so the full fetch collapses it.
+			name:          "unlisted wildcard shape uses the full fetch",
+			action:        "dashboards:write",
+			actionSets:    []string{"dashboards:edit", "dashboards:admin"},
+			permissions:   withGrants(perm("dashboards:write", "dashboards:*:x")),
+			wantFullFetch: true,
+		},
+		{
+			name:          "settings section wildcard uses the full fetch",
+			action:        accesscontrol.ActionSettingsRead,
+			permissions:   []accesscontrol.Permission{perm(accesscontrol.ActionSettingsRead, "settings:auth.saml:*")},
+			wantFullFetch: true,
+		},
+		{
+			name:        "settings global wildcard skips the full fetch",
+			action:      accesscontrol.ActionSettingsRead,
+			permissions: []accesscontrol.Permission{perm(accesscontrol.ActionSettingsRead, "settings:*")},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			ns := types.NamespaceInfo{Value: "stacks-12", OrgID: 1, StackID: 12}
+			userID := &store.UserIdentifiers{UID: "test-uid", ID: 112}
+
+			matching := make([]accesscontrol.Permission, 0, len(tc.permissions))
+			for _, p := range tc.permissions {
+				if p.Action == tc.action || slices.Contains(tc.actionSets, p.Action) {
+					matching = append(matching, p)
+				}
+			}
+			s := setupService()
+			want := s.getScopeMap(matching)
+
+			fake := &probeCountingStore{fakeStore: &fakeStore{
+				userID:          userID,
+				basicRole:       &store.BasicRole{Role: "Editor"},
+				userPermissions: tc.permissions,
+				disableNsCheck:  true,
+			}}
+			s.store = fake
+			s.permissionStore = fake
+			s.identityStore = &fakeIdentityStore{disableNsCheck: true}
+
+			got, err := s.getIdentityPermissions(ctx, ns, types.TypeServiceAccount, userID.UID, tc.action, tc.actionSets)
+			require.NoError(t, err)
+			require.Equal(t, want, got, "the probe must not change the full fetch result")
+			require.Equal(t, 1, fake.hasCalls)
+			require.Equal(t, wildcardScopes(tc.action), fake.hasScopes)
+			if tc.wantFullFetch {
+				require.Equal(t, 1, fake.getCalls)
+			} else {
+				require.Zero(t, fake.getCalls)
+			}
+
+			cached, ok := s.permCache.Get(ctx, userPermCacheKey(ns.Value, userID.UID, tc.action, tc.actionSets))
+			require.True(t, ok)
+			require.Equal(t, want, cached)
+		})
+	}
+
+	t.Run("probe error fails the lookup", func(t *testing.T) {
+		probeErr := errors.New("database unavailable")
+		s := setupService()
+		fake := &probeCountingStore{
+			fakeStore: &fakeStore{
+				userID:          &store.UserIdentifiers{UID: "test-uid", ID: 112},
+				basicRole:       &store.BasicRole{Role: "Editor"},
+				userPermissions: []accesscontrol.Permission{perm("dashboards:write", "dashboards:*")},
+				disableNsCheck:  true,
+			},
+			hasErr: probeErr,
+		}
+		s.store = fake
+		s.permissionStore = fake
+		s.identityStore = &fakeIdentityStore{disableNsCheck: true}
+		ns := types.NamespaceInfo{Value: "stacks-12", OrgID: 1, StackID: 12}
+
+		_, err := s.getIdentityPermissions(t.Context(), ns, types.TypeServiceAccount, "test-uid", "dashboards:write", nil)
+		require.ErrorIs(t, err, probeErr)
+		require.Zero(t, fake.getCalls)
+		_, ok := s.permCache.Get(t.Context(), userPermCacheKey(ns.Value, "test-uid", "dashboards:write", nil))
+		require.False(t, ok)
+	})
+}
+
+func TestWildcardScopes(t *testing.T) {
+	s := setupService()
+	for _, action := range []string{"dashboards:write", "folders:read", "alert.rules:read", "library.panels:write", "teams:read", accesscontrol.ActionSettingsRead} {
+		t.Run(action, func(t *testing.T) {
+			scopes := wildcardScopes(action)
+			require.Contains(t, scopes, "*")
+			require.Contains(t, scopes, "folders:*")
+			seen := map[string]bool{}
+			for _, scope := range scopes {
+				require.False(t, seen[scope], "duplicate scope %q", scope)
+				seen[scope] = true
+				kind, attribute, identifier := accesscontrol.SplitScope(scope)
+				got := s.getScopeMap([]accesscontrol.Permission{{Action: action, Scope: scope, Kind: kind, Attribute: attribute, Identifier: identifier}})
+				require.Equal(t, map[string]bool{"*": true}, got, "scope %q must collapse to a wildcard", scope)
+			}
+		})
+	}
+
+	for _, action := range []string{"", "nocolon", ":read"} {
+		require.Nil(t, wildcardScopes(action), "action %q", action)
 	}
 }
 
