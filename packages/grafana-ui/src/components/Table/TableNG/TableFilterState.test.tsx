@@ -23,6 +23,7 @@ import { mockBoundingClientRect } from '@grafana/test-utils';
 
 import { type PanelRuntimeTransformations } from '../../PanelChrome/PanelContext';
 
+import { useFilterPopupState } from './Filter/useFilterPopupState';
 import { TableFilterProvider, useTableFilters } from './TableFilterContext';
 import { TableNG } from './TableNG';
 
@@ -739,4 +740,34 @@ it('does not clear an opaque filter when its field is not filterable', () => {
 
   expect(api.get('table')).toEqual([opaque]);
   expect(screen.queryByRole('button', { name: 'Filter Name' })).not.toBeInTheDocument();
+});
+
+it('keeps an unsupported filter popup closed until the user reopens the editable filter', () => {
+  const { props, api, filter } = setup();
+  const editable = filter('Name', ['alpha']);
+  const opaque = filter('Name', ['alpha']);
+  opaque.options.filters[0].config = { id: 'isNotNull', options: {} };
+  api.set('table', [editable]);
+  const { result } = renderHook(
+    () =>
+      useFilterPopupState({
+        name: 'Name',
+        field: props.data.fields[0],
+        crossFilterRows: {},
+        crossFilterTailRows: [],
+      }),
+    { wrapper: ({ children }) => <TableFilterProvider props={props}>{children}</TableFilterProvider> }
+  );
+
+  act(() => result.current.setPopoverVisible(true));
+  expect(result.current.isPopoverVisible).toBe(true);
+  act(() => api.set('table', [opaque]));
+  expect(result.current.unsupportedReason).toBe('uneditable');
+  expect(result.current.isPopoverVisible).toBe(false);
+
+  act(() => api.set('table', [editable]));
+  expect(result.current.filterEnabled).toBe(true);
+  expect(result.current.isPopoverVisible).toBe(false);
+  act(() => result.current.setPopoverVisible((visible) => !visible));
+  expect(result.current.isPopoverVisible).toBe(true);
 });

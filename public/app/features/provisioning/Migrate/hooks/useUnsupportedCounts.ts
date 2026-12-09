@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { t } from '@grafana/i18n';
 import { isFetchError } from '@grafana/runtime';
 import { folderAPIv1beta1 } from 'app/api/clients/folder/v1beta1';
-import { getParsedCounts } from 'app/api/clients/folder/v1beta1/utils';
+import { getParsedCounts } from 'app/api/clients/folder/v1beta1/counts';
 import { useDispatch } from 'app/types/store';
 
 import { type UnsupportedCounts, unsupportedFromCounts } from '../unsupported';

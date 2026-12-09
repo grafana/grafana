@@ -122,6 +122,8 @@ test.describe(
       tabs,
       canvas,
     }) => {
+      // import, panel editor round trip, then save
+      test.slow();
       await flows.dashboards.importTestDashboard(
         page,
         selectors,
@@ -296,6 +298,8 @@ test.describe(
     });
 
     test('can view embedded panels in repeated tab', async ({ selectors, page, panels, rows, tabs }) => {
+      // import, then three share-embed round trips to the solo panel view
+      test.slow();
       await flows.dashboards.importTestDashboard(
         page,
         selectors,

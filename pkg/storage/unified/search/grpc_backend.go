@@ -25,25 +25,47 @@ type grpcSearchBackend struct {
 
 var _ resource.SearchBackend = (*grpcSearchBackend)(nil)
 
-func newGRPCSearchBackend(client enginepb.SearchEngineClient, key resource.NamespacedResource, generation string, registry *resource.SearchFieldsRegistry, cfg PostRankAuthzConfig, metrics *resource.BleveIndexMetrics) (*grpcSearchBackend, error) {
+func newGRPCSearchIndex(client enginepb.SearchEngineClient, key resource.NamespacedResource, generation, revision string, provider resource.SearchFieldsProvider, selectable []string, cfg PostRankAuthzConfig, metrics *resource.BleveIndexMetrics) (*grpcSearchIndex, error) {
 	if client == nil || key.Namespace == "" || key.Group == "" || key.Resource == "" || key.IsGlobal() || generation == "" {
 		return nil, status.Error(codes.InvalidArgument, "gRPC search backend requires a client and one namespaced index generation")
-	}
-	selectable, revision, provider := registry.ForKey(key)
-	fields, err := resource.SearchableFieldsFromProvider(provider, key.Group, key.Resource)
-	if err != nil {
-		return nil, err
 	}
 	if metrics == nil {
 		metrics = resource.ProvideIndexMetrics(nil)
 	}
 	scope := &enginepb.IndexScope{Namespace: key.Namespace, Indexes: []*enginepb.IndexReference{{Group: key.Group, Resource: key.Resource, Generation: generation, SchemaRevision: revision}}}
-	return &grpcSearchBackend{index: &grpcSearchIndex{
+	return &grpcSearchIndex{
 		key: key, config: cfg.effective(), metrics: metrics,
 		schema: newKindSearchFields(provider, key.Group, key.Resource, selectable),
-		writer: grpcbackend.IndexWriter{Client: client, Scope: scope, Definitions: fields},
-		info:   resource.IndexBuildInfo{SelectableFields: selectable, SearchFieldsHash: revision},
-	}}, nil
+		client: client, scope: scope,
+		info: resource.IndexBuildInfo{SelectableFields: selectable, SearchFieldsHash: revision},
+	}, nil
+}
+
+func newGRPCSearchBackend(client enginepb.SearchEngineClient, key resource.NamespacedResource, generation string, registry *resource.SearchFieldsRegistry, cfg PostRankAuthzConfig, metrics *resource.BleveIndexMetrics) (*grpcSearchBackend, error) {
+	selectable, revision, provider := registry.ForKey(key)
+	idx, err := newGRPCSearchIndex(client, key, generation, revision, provider, selectable, cfg, metrics)
+	if err != nil {
+		return nil, err
+	}
+	fields, err := resource.SearchableFieldsFromProvider(provider, key.Group, key.Resource)
+	if err != nil {
+		return nil, err
+	}
+	idx.writer = &grpcbackend.IndexWriter{Client: client, Scope: idx.scope, Definitions: fields}
+	return &grpcSearchBackend{index: idx}, nil
+}
+
+func openPublishedGRPCSearchBackend(client enginepb.SearchEngineClient, key resource.NamespacedResource, published publishedExternalIndex, registry *resource.SearchFieldsRegistry, cfg PostRankAuthzConfig, metrics *resource.BleveIndexMetrics) (resource.SearchBackend, error) {
+	selectable, _, provider := registry.ForKey(key)
+	idx, err := newGRPCSearchIndex(client, key, published.Generation, published.SchemaRevision, provider, selectable, cfg, metrics)
+	if err != nil {
+		return nil, err
+	}
+	idx.scope.RequiredFeatures = []string{enginepb.FeatureIndexGenerations}
+	idx.rv.Store(published.BuildResourceVersion)
+	backend := &grpcSearchBackend{index: idx}
+	backend.ready.Store(true)
+	return backend, nil
 }
 
 func (b *grpcSearchBackend) GetIndex(key resource.NamespacedResource) resource.ResourceIndex {
@@ -68,6 +90,9 @@ func (b *grpcSearchBackend) BuildIndex(ctx context.Context, key resource.Namespa
 	if key != b.index.key {
 		return nil, status.Error(codes.InvalidArgument, "index key is outside the configured gRPC scope")
 	}
+	if b.index.writer == nil {
+		return nil, errReadOnlyExternalIndex
+	}
 	if opts.SkipIfBuilding {
 		if !b.buildMu.TryLock() {
 			return nil, resource.ErrIndexBuildInProgress
@@ -87,7 +112,7 @@ func (b *grpcSearchBackend) BuildIndex(ctx context.Context, key resource.Namespa
 		return nil, status.Error(codes.FailedPrecondition, "the initial build did not finish; configure a fresh index generation")
 	}
 	idx := b.index
-	if _, err := idx.writer.Client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: idx.writer.Scope, RequireNew: true}); err != nil {
+	if _, err := idx.client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: idx.scope, RequireNew: true}); err != nil {
 		return nil, err
 	}
 	b.buildStarted = true

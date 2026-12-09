@@ -1,0 +1,135 @@
+/**
+ * Gives rendered markdown's headings the ids a table of contents links to.
+ *
+ * `marked` leaves headings without ids, so a hand-written `[Section](#section)` in one cell had
+ * nothing to jump to. Slugs follow GitHub's rules, which is what authors copy from their editor:
+ * lower case, punctuation dropped, spaces turned into hyphens ("Sun & Wind" -> "sun--wind-assessment").
+ */
+const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
+export const HEADING_ID_PREFIX = 'notebook-heading-';
+
+function notebookHeadingContainers(): HTMLElement[] {
+  // `.markdown-html` is Grafana's generic markdown class (plugin help, panel descriptions, ...), so
+  // only containers that live inside a notebook cell are in scope for notebook heading ids.
+  const scoped = Array.from(document.querySelectorAll<HTMLElement>('[data-notebook-cell-key] .markdown-html'));
+  if (scoped.length > 0) {
+    return scoped;
+  }
+  return Array.from(document.querySelectorAll<HTMLElement>('.markdown-html'));
+}
+
+function collectHeadingContainers(container: HTMLElement): HTMLElement[] {
+  if (document.contains(container)) {
+    const containers = notebookHeadingContainers();
+    return containers.length > 0 ? containers : [container];
+  }
+  return [container];
+}
+
+function assignHeadingIds(containers: HTMLElement[]): void {
+  const headings = containers.flatMap((c) => Array.from(c.querySelectorAll<HTMLElement>(HEADING_SELECTOR)));
+
+  // Clear any ids these headings already had so a re-run (e.g. after an edit) does not keep
+  // accumulating `-1`, `-2` suffixes.
+  headings.forEach((heading) => {
+    heading.id = '';
+  });
+
+  const used = new Set<string>();
+  headings.forEach((heading) => {
+    const base = slugifyHeading(heading.textContent ?? '');
+    if (!base) {
+      return;
+    }
+
+    // Repeated headings (within one cell or across cells) get the same `-1`, `-2` suffixes GitHub
+    // gives them, so a link to the second one resolves to it.
+    let slug = base;
+    for (let suffix = 1; used.has(slug); suffix++) {
+      slug = `${base}-${suffix}`;
+    }
+    used.add(slug);
+    // Prefix DOM ids so user-authored headings cannot collide with Grafana's app-level element ids.
+    heading.id = `${HEADING_ID_PREFIX}${slug}`;
+  });
+}
+
+export function reconcileHeadingIds(): void {
+  const scoped = Array.from(document.querySelectorAll<HTMLElement>('[data-notebook-cell-key] .markdown-html'));
+  if (scoped.length === 0) {
+    return;
+  }
+  assignHeadingIds(scoped);
+}
+
+export function addHeadingIds(container: HTMLElement): void {
+  assignHeadingIds(collectHeadingContainers(container));
+}
+
+export function slugifyHeading(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .replace(/\s/g, '-');
+}
+
+/**
+ * The heading id a url fragment points at, or undefined when the fragment is not one.
+ *
+ * The decode is guarded: a link whose fragment is malformed percent-encoding (say `#%`) is the
+ * author's mistake, not a reason for the click handler to throw, so the raw text is used instead.
+ */
+/**
+ * Finds the rendered markdown heading a url fragment points at, scoped to the notebook's own rendered
+ * markdown so a fragment can never resolve to one of Grafana's app-level elements (or an id another
+ * cell's heading happens to share with one). Returns null when no such heading exists.
+ */
+export function findMarkdownHeading(id: string, container?: HTMLElement | null): HTMLElement | null {
+  const prefixedId = `${HEADING_ID_PREFIX}${id}`;
+
+  // Prefer a heading in the same cell, so an intra-cell anchor link (e.g. "Back to Top") lands on
+  // that cell's own section instead of an earlier cell's. Match on the heading's base slug (its
+  // slugified text) rather than on a numeric id suffix, so a heading legitimately titled "Section 1"
+  // does not answer to a link written as `#section`.
+  if (container) {
+    const headings = container.querySelectorAll<HTMLElement>(HEADING_SELECTOR);
+    for (const heading of headings) {
+      if (heading.id === prefixedId) {
+        return heading;
+      }
+      if (slugifyHeading(heading.textContent ?? '') === id) {
+        return heading;
+      }
+    }
+  }
+
+  const containers = notebookHeadingContainers();
+  const headings =
+    containers.length > 0
+      ? containers.flatMap((container) => Array.from(container.querySelectorAll<HTMLElement>(HEADING_SELECTOR)))
+      : Array.from(
+          document.querySelectorAll<HTMLElement>(
+            '.markdown-html h1, .markdown-html h2, .markdown-html h3, .markdown-html h4, .markdown-html h5, .markdown-html h6'
+          )
+        );
+  for (const heading of headings) {
+    if (heading.id === prefixedId) {
+      return heading;
+    }
+  }
+  return null;
+}
+
+export function headingIdFromHash(hash: string): string | undefined {
+  if (!hash.startsWith('#')) {
+    return undefined;
+  }
+
+  const fragment = hash.slice(1);
+  try {
+    return decodeURIComponent(fragment) || undefined;
+  } catch {
+    return fragment || undefined;
+  }
+}
