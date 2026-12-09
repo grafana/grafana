@@ -624,6 +624,9 @@ approval_rules:
           - ^pkg\/apimachinery\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/apiserver\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/apis\/(?:(?:[^/]*(?:/|$))*)$
+          - ^pkg\/operators\/inprocess\/(?:(?:[^/]*(?:/|$))*)$
+          - ^pkg\/operators\/provisioning\/(?:(?:[^/]*(?:/|$))*)$
+          - ^pkg\/operators\/runner\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/components\/simplejson\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/registry\/apis\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/registry\/apps\/(?:(?:[^/]*(?:/|$))*)$
@@ -650,6 +653,7 @@ approval_rules:
           - ^pkg\/setting\/setting_annotations\.go$
           - ^pkg\/storage\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/tests\/apis\/helper\.go$
+          - ^pkg\/tests\/apis\/provisioning\/common\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/tests\/compat\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/tests\/testinfra\/(?:(?:[^/]*(?:/|$))*)$
           - ^\.github\/actions\/run-compat-phase\/(?:(?:[^/]*(?:/|$))*)$
