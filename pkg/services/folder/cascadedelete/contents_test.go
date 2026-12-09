@@ -7,9 +7,13 @@ import (
 	"errors"
 	"log/slog"
 	"testing"
+	"time"
 
+	grpc_retry "github.com/grpc-ecosystem/go-grpc-middleware/retry"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
@@ -159,4 +163,33 @@ func TestContentsLogger_SaysWhetherTheCountsAreExact(t *testing.T) {
 		require.NoError(t, json.Unmarshal(logs.Bytes(), &entry))
 		require.Equal(t, exact, entry.Exact)
 	}
+}
+
+// retryingSearcher runs Search through the retry interceptor the unified storage client uses, over a
+// server that answers Unavailable, as the global index does while it is disabled.
+type retryingSearcher struct {
+	resourcepb.ResourceIndexClient
+	attempts int
+}
+
+func (s *retryingSearcher) Search(ctx context.Context, req *resourcepb.ResourceSearchRequest, opts ...grpc.CallOption) (*resourcepb.ResourceSearchResponse, error) {
+	retry := grpc_retry.UnaryClientInterceptor(
+		grpc_retry.WithMax(3),
+		grpc_retry.WithBackoff(grpc_retry.BackoffLinear(time.Millisecond)),
+		grpc_retry.WithCodes(codes.Unavailable),
+	)
+	err := retry(ctx, "/resource.ResourceIndex/Search", req, nil, nil,
+		func(context.Context, string, any, any, *grpc.ClientConn, ...grpc.CallOption) error {
+			s.attempts++
+			return status.Error(codes.Unavailable, "the global search index is not enabled")
+		}, opts...)
+	return nil, err
+}
+
+func TestContentsLogger_DoesNotRetryAnUnavailableIndex(t *testing.T) {
+	s := &retryingSearcher{}
+
+	(&contentsLogger{searcher: s}).ObserveContents(t.Context(), testNamespace, "a", nil)
+
+	require.Equal(t, 1, s.attempts)
 }

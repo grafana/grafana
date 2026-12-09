@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	grpc_retry "github.com/grpc-ecosystem/go-grpc-middleware/retry"
 	"k8s.io/apimachinery/pkg/selection"
 
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -78,7 +79,9 @@ func (l *contentsLogger) ObserveContents(ctx context.Context, namespace, folderU
 			resource.SEARCH_FIELD_GROUP_RESOURCE: {Field: resource.SEARCH_FIELD_GROUP_RESOURCE, Limit: contentsFacetLimit},
 		},
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
-	})
+		// The global index is off by default and answers Unavailable then, which the client retries with
+		// backoff. This call is best-effort, so it must not hold up the cascade by retrying.
+	}, grpc_retry.Disable())
 	if err := resource.StatusErrorFromGRPC(err); err != nil {
 		logger.Warn("Folder cascade delete: cannot list folder contents", "error", err)
 		return
