@@ -18,7 +18,7 @@ import { type PanelState } from './usePanelSeries';
 
 const SPARKLINE_HEIGHT = 40;
 
-export type StatTone = 'neutral' | 'error';
+type StatTone = 'neutral' | 'error';
 
 export interface StatPanelProps {
   title: string;

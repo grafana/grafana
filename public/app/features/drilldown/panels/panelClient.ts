@@ -3,7 +3,7 @@ import { getBackendSrv, isFetchError } from '@grafana/runtime';
 import { PANEL_STEP_SECONDS } from './panelQueries';
 
 /** Pyroscope's name for CPU time: name, type, unit, period type and period unit. */
-export const CPU_PROFILE_TYPE = 'process_cpu:cpu:nanoseconds:cpu:nanoseconds';
+const CPU_PROFILE_TYPE = 'process_cpu:cpu:nanoseconds:cpu:nanoseconds';
 
 const NANOSECONDS_PER_SECOND = 1e9;
 

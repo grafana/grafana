@@ -19,7 +19,7 @@ export interface RecommendationsSectionProps {
   range: AnalysisWindow;
 }
 
-export const PAGE_SIZE = 3;
+const PAGE_SIZE = 3;
 
 const SEVERITY_COLOR: Record<KgSeverity, BadgeColor> = { critical: 'red', warning: 'orange', info: 'blue' };
 

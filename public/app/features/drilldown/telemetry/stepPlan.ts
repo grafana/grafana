@@ -11,7 +11,7 @@ export interface RoledFilter {
   role?: FilterRole;
 }
 
-export type StepKind = 'full' | 'rename' | 'drop' | 'identity' | 'workload';
+type StepKind = 'full' | 'rename' | 'drop' | 'identity' | 'workload';
 
 /** What a step changed from the full label set, so a reader can name it without comparing queries. */
 export interface StepMeta {
@@ -49,7 +49,7 @@ const CANDIDATES: Partial<Record<PlanSignal, Partial<Record<VariedRole, readonly
 };
 
 /** The labels that have more than one field somewhere, in the order their rename steps are built. */
-export const VARIED_ROLES = ['service_name', 'cluster', 'namespace'] as const;
+const VARIED_ROLES = ['service_name', 'cluster', 'namespace'] as const;
 type VariedRole = (typeof VARIED_ROLES)[number];
 
 export function candidateFields(signal: PlanSignal, role: VariedRole): readonly string[] {
@@ -60,7 +60,7 @@ export function candidateFields(signal: PlanSignal, role: VariedRole): readonly 
  * The labels that name the service or its workload. A selector with none of them reaches whatever else runs in the
  * namespace, so a step only exists when a positive filter on one of them is left.
  */
-export const IDENTITY_KEYS = new Set([
+const IDENTITY_KEYS = new Set([
   'service_name',
   'job',
   'container',

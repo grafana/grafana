@@ -17,7 +17,7 @@ import {
 import { errorLogCountQuery, latencyP95Query, logLinesQuery, profileSelector, traceCountQuery } from './panelQueries';
 import { selectorText } from './selectorText';
 
-export type PanelSignal = 'traces' | 'metrics' | 'logs' | 'profiles';
+type PanelSignal = 'traces' | 'metrics' | 'logs' | 'profiles';
 
 export type PanelState =
   | { status: 'loading' }
@@ -32,7 +32,7 @@ export type PanelState =
   | { status: 'error'; message: string; httpStatus?: number; selector?: string };
 
 /** The step that found the data, and the steps tried up to it, so a panel can say its query was relaxed. */
-export interface MatchedStep {
+interface MatchedStep {
   /** The position in try order, from zero. */
   index: number;
   meta: StepMeta;
@@ -44,7 +44,7 @@ export interface MatchedStep {
 
 export type PanelStates = Record<PanelSignal, PanelState>;
 
-export const FETCHERS = {
+const FETCHERS = {
   traces: fetchTraceSeries,
   metrics: fetchLatencySeries,
   logs: fetchErrorLogSeries,
@@ -54,7 +54,7 @@ export const FETCHERS = {
 type Target = ServiceTargets['log'] | ServiceTargets['metric'];
 
 /** One way to ask a datasource for a service. `lines` reads the stream behind an error count, for logs. */
-export interface Attempt {
+interface Attempt {
   query: string;
   selector: string;
   /** The filters the query was built from, so a reader can compare one attempt with another. */
@@ -64,7 +64,7 @@ export interface Attempt {
   lines?: string;
 }
 
-export type Input =
+type Input =
   | { status: 'query'; datasourceUid: string; attempts: Attempt[] }
   | { status: 'not-configured' }
   | { status: 'unknown'; message: string };
@@ -106,7 +106,7 @@ function input(
  * Asks the datasource one way. For logs, a stream with lines and no errors counts as data, with a count of zero.
  * `empty` means the datasource answered with no points, and an error is returned as a result, not thrown.
  */
-export async function runAttempt(
+async function runAttempt(
   signal: PanelSignal,
   datasourceUid: string,
   { query, lines }: Attempt,
@@ -192,7 +192,7 @@ function usePanelQuery(signal: PanelSignal, source: Input, range: PanelRange): P
 }
 
 /** The attempts behind each of a service's four panels, in the order the panels try them. */
-export function panelInputs(targets: ServiceTargets): Record<PanelSignal, Input> {
+function panelInputs(targets: ServiceTargets): Record<PanelSignal, Input> {
   return {
     traces: input(targets.trace, traceCountQuery),
     metrics: input(targets.metric, latencyP95Query),
