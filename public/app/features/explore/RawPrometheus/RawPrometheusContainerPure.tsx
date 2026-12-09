@@ -3,7 +3,6 @@ import { memo, useState } from 'react';
 
 import { type DataFrame, type GrafanaTheme2, type LoadingState, type SelectableValue } from '@grafana/data';
 import { config } from '@grafana/runtime';
-import { useFlagRawPrometheusTableNg } from '@grafana/runtime/internal';
 import { type TimeZone } from '@grafana/schema';
 import { RadioButtonGroup, Table, type AdHocFilterItem, PanelChrome, useStyles2 } from '@grafana/ui';
 import { PANEL_BORDER } from 'app/core/constants';
@@ -56,7 +55,7 @@ export const RawPrometheusContainerPure = memo(
     showRawPrometheus,
   }: RawPrometheusContainerPureProps) => {
     const styles = useStyles2(getStyles);
-    const useTableNG = useFlagRawPrometheusTableNg();
+    const useTableNG = true;
 
     // If resultsStyle is undefined we won't render the toggle, and the default table will be rendered
     const [resultsStyle, setResultsStyle] = useState<TableResultsStyle | undefined>(
