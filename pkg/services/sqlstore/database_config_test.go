@@ -299,3 +299,22 @@ func TestMySQLDriverOptions(t *testing.T) {
 		}
 	})
 }
+
+func TestMySQLDriverOptionsFromCommandLine(t *testing.T) {
+	home, err := filepath.Abs("../../..")
+	require.NoError(t, err)
+	cfg, err := setting.NewCfgFromArgs(setting.CommandLineArgs{HomePath: home, Args: []string{
+		"cfg:default.database.type=mysql",
+		"cfg:default.database.host=1.2.3.4:5678",
+		"cfg:default.database.mysql_interpolate_params=true",
+		"cfg:default.database.mysql_max_allowed_packet=1048576",
+	}})
+	require.NoError(t, err)
+	dbCfg, err := NewDatabaseConfig(cfg, nil)
+	require.NoError(t, err)
+
+	parsed, err := mysql.ParseDSN(dbCfg.ConnectionString)
+	require.NoError(t, err)
+	assert.True(t, parsed.InterpolateParams)
+	assert.Equal(t, 1<<20, parsed.MaxAllowedPacket)
+}

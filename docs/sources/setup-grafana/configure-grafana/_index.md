@@ -459,6 +459,20 @@ This is enabled by default on SSL-enabled connections.
 
 Only the MySQL driver supports isolation levels in Grafana. In case the value is empty, the driver's default isolation level is applied. Available options are "READ-UNCOMMITTED", "READ-COMMITTED", "REPEATABLE-READ" or "SERIALIZABLE".
 
+#### `mysql_interpolate_params`
+
+Only applicable for the `mysql` database.
+Set to `true` to send each parameterized query as a single statement instead of preparing, executing, and closing a statement, which halves the round trips to the database.
+The default is `false`.
+
+#### `mysql_max_allowed_packet`
+
+Only applicable for the `mysql` database.
+The packet size limit, in bytes, that the MySQL driver uses.
+Set to `0` to read `max_allowed_packet` from the server on each new connection.
+If empty, the driver default of 64 MiB is used, or `0` when `mysql_interpolate_params` is enabled.
+With `mysql_interpolate_params` enabled, the driver only falls back to prepared statements for queries larger than this limit, so the value must not exceed the server's `max_allowed_packet`.
+
 #### `ca_cert_path`
 
 The path to the CA certificate to use. On many Linux systems, certs can be found in `/etc/ssl/certs`.
