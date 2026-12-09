@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom-v5-compat';
 
 import { t } from '@grafana/i18n';
 import { DOCS_INDEX_SLUG } from '@grafana/plugin-docs-parser';
-import { Alert, LoadingPlaceholder, TextLink, useStyles2 } from '@grafana/ui';
+import { Alert, ErrorBoundary, LoadingPlaceholder, TextLink, useStyles2 } from '@grafana/ui';
 
 import { docsStateShown } from '../../analytics/main';
 import { type DocsEventBase, type DocsState } from '../../analytics/types';
@@ -12,6 +12,7 @@ import { type DocsVersion } from '../../hooks/useDocsVersion';
 
 import { type PluginDocsState, usePluginDocs } from './PluginDocsContext';
 import { PluginDocsNavBox } from './PluginDocsNav';
+import { logDocsError, logDocsState } from './monitoring';
 import { getDocsStyles } from './styles';
 import { getLeavingLinkHandlers, takePendingDocsSource } from './tracking';
 import { buildDocsUrl, DOC_PAGE_PARAM, getGrafanaComDocsUrl } from './utils';
@@ -84,6 +85,14 @@ function GrafanaComLink({ pluginId, tracking }: { pluginId: string; tracking: Do
   );
 }
 
+function LoadErrorAlert({ pluginId, tracking }: { pluginId: string; tracking: DocsEventBase }) {
+  return (
+    <Alert severity="error" title={t('plugins.plugin-docs.error.title', 'Failed to load the documentation')}>
+      <GrafanaComLink pluginId={pluginId} tracking={tracking} />
+    </Alert>
+  );
+}
+
 function scrollToTop() {
   document.documentElement.scrollTop = 0;
   // above a docked sidebar the page scrolls inside its card instead of the document
@@ -124,6 +133,7 @@ function PluginDocsViewer({ pluginId, pluginName, showNav }: ViewerProps) {
       } else {
         docsStateShown({ ...docs.tracking, state: shownState });
       }
+      logDocsState(shownState, docs.tracking, docs);
     });
   }, [docs, shownState, doc]);
 
@@ -137,11 +147,7 @@ function PluginDocsViewer({ pluginId, pluginName, showNav }: ViewerProps) {
   }
 
   if (error) {
-    return (
-      <Alert severity="error" title={t('plugins.plugin-docs.error.title', 'Failed to load the documentation')}>
-        <GrafanaComLink pluginId={pluginId} tracking={docs.tracking} />
-      </Alert>
-    );
+    return <LoadErrorAlert pluginId={pluginId} tracking={docs.tracking} />;
   }
 
   if (!value) {
@@ -174,17 +180,37 @@ function PluginDocsViewer({ pluginId, pluginName, showNav }: ViewerProps) {
       {showNav && <PluginDocsNavBox />}
       <div className={cx('markdown-html', styles.content)}>
         {page ? (
-          <Suspense
-            fallback={<LoadingPlaceholder text={t('plugins.plugin-docs.loading', 'Loading documentation...')} />}
+          <ErrorBoundary
+            boundaryName="plugin-docs-content"
+            dependencies={[page.slug]}
+            errorLogger={(boundaryError) =>
+              logDocsError(boundaryError, 'Failed to render a docs page', docs.tracking, page.slug)
+            }
+            onError={() =>
+              docs.reportOnce(`state:load_error:${page.slug}`, () => {
+                takePendingDocsSource();
+                docsStateShown({ ...docs.tracking, state: 'load_error' });
+              })
+            }
           >
-            <PluginDocsContent
-              page={page}
-              pages={pages}
-              assetBaseUrl={value.assetBaseUrl}
-              pluginId={pluginId}
-              pluginName={pluginName}
-            />
-          </Suspense>
+            {({ error: renderError }) =>
+              renderError ? (
+                <LoadErrorAlert pluginId={pluginId} tracking={docs.tracking} />
+              ) : (
+                <Suspense
+                  fallback={<LoadingPlaceholder text={t('plugins.plugin-docs.loading', 'Loading documentation...')} />}
+                >
+                  <PluginDocsContent
+                    page={page}
+                    pages={pages}
+                    assetBaseUrl={value.assetBaseUrl}
+                    pluginId={pluginId}
+                    pluginName={pluginName}
+                  />
+                </Suspense>
+              )
+            }
+          </ErrorBoundary>
         ) : (
           <Alert severity="warning" title={t('plugins.plugin-docs.not-found.title', 'Page not found')}>
             <TextLink href={buildDocsUrl(pathname)}>

@@ -11,6 +11,7 @@ import { docsContentCopied, docsPageViewed, docsStateShown } from '../../analyti
 
 import { useHashTargetOpener } from './DocsCollapsible';
 import { usePluginDocs } from './PluginDocsContext';
+import { logDocsError } from './monitoring';
 import { renderDocHast } from './renderDocHast';
 import { getCodeLanguage, getLeavingLinkHandlers, takePendingDocsSource } from './tracking';
 import { getGrafanaComDocsUrl } from './utils';
@@ -28,16 +29,16 @@ export default function PluginDocsContent({ page, pages, assetBaseUrl, pluginId,
   const { pathname, search, hash } = useLocation();
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const parsed = useMemo(() => {
+  const { parsed, parseError } = useMemo(() => {
     try {
-      return parseMarkdown(page.content ?? '', {
+      const result = parseMarkdown(page.content ?? '', {
         assetBaseUrl,
         file: page.file,
         snippetValues: { pluginName, pluginId },
       });
+      return { parsed: result, parseError: undefined };
     } catch (error) {
-      console.error('Failed to parse plugin documentation page', error);
-      return null;
+      return { parsed: null, parseError: error };
     }
   }, [page, assetBaseUrl, pluginId, pluginName]);
 
@@ -49,13 +50,11 @@ export default function PluginDocsContent({ page, pages, assetBaseUrl, pluginId,
   useHashTargetOpener(containerRef, page.slug, hash);
 
   const docs = usePluginDocs();
-  const parsedOk = Boolean(parsed);
-
   useEffect(() => {
     if (!docs) {
       return;
     }
-    if (parsedOk) {
+    if (!parseError) {
       docs.reportOnce(`page:${page.slug}`, () => {
         docsPageViewed({ ...docs.tracking, doc: page.slug, source: takePendingDocsSource() });
       });
@@ -63,9 +62,10 @@ export default function PluginDocsContent({ page, pages, assetBaseUrl, pluginId,
       docs.reportOnce(`state:load_error:${page.slug}`, () => {
         takePendingDocsSource();
         docsStateShown({ ...docs.tracking, state: 'load_error' });
+        logDocsError(parseError, 'Failed to parse a docs page', docs.tracking, page.slug);
       });
     }
-  }, [docs, parsedOk, page.slug]);
+  }, [docs, parseError, page.slug]);
 
   // a click on a link that resolves to the page already shown leaves a source no page view took
   useEffect(() => {
