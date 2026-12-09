@@ -1,5 +1,5 @@
 import { css, cx, keyframes } from '@emotion/css';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 
 import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -42,6 +42,8 @@ const CHECKBOX_SLOT_OPEN_WIDTH = CHECKBOX_BOX_SIZE + CHECKBOX_HIT_PADDING * 2;
 interface SidebarCardProps {
   children: React.ReactNode;
   id: string;
+  /** Visible card title; names the card's controls so the accessible name matches what users see. */
+  name: string;
   isSelected: boolean;
   isMultiSelected?: boolean;
   item: ActionItem;
@@ -56,6 +58,7 @@ interface SidebarCardProps {
 export const SidebarCard = ({
   children,
   id,
+  name,
   isSelected,
   isMultiSelected = false,
   item,
@@ -73,6 +76,11 @@ export const SidebarCard = ({
   const [hasFocusWithin, setHasFocusWithin] = useState(false);
   const shiftRangeSelectRef = useRef(false);
   const { multiSelectMode } = useQueryEditorUIContext();
+  const stateIdPrefix = useId();
+  const hiddenStateId = `${stateIdPrefix}-hidden`;
+  const errorStateId = `${stateIdPrefix}-error`;
+  const stateDescribedBy =
+    [item.isHidden && hiddenStateId, item.error && errorStateId].filter(Boolean).join(' ') || undefined;
 
   const styles = useStyles2(getStyles, { isSelected, item });
 
@@ -158,8 +166,9 @@ export const SidebarCard = ({
                 className={styles.checkboxHitArea}
                 value={isMultiSelected}
                 onChange={handleCheckboxChange}
-                aria-label={t('query-editor-next.sidebar.card-multi-select', 'Include card {{id}} in bulk selection', {
-                  id,
+                aria-label={t('query-editor-next.sidebar.card-bulk-select', 'Include {{name}} in bulk selection', {
+                  name,
+                  interpolation: { escapeValue: false },
                 })}
               />
             </div>
@@ -180,7 +189,8 @@ export const SidebarCard = ({
             onKeyDown={handleKeyDown}
             role="button"
             tabIndex={0}
-            aria-label={t('query-editor-next.sidebar.card-click', 'Select card {{id}}', { id })}
+            aria-label={name}
+            aria-describedby={stateDescribedBy}
             aria-pressed={isSelected}
           >
             <div className={styles.cardContent}>{children}</div>
@@ -191,6 +201,23 @@ export const SidebarCard = ({
               </div>
             )}
           </div>
+          {/* Referenced by aria-describedby; `hidden` keeps the text out of the visual and browse-mode flow,
+              where the eye-slash and error icons already convey the state. */}
+          {item.isHidden && (
+            <span id={hiddenStateId} hidden>
+              {item.type === QueryEditorType.Transformation
+                ? t('query-editor-next.sidebar.card-state-disabled', 'Disabled')
+                : t('query-editor-next.sidebar.card-state-hidden', 'Hidden')}
+            </span>
+          )}
+          {!!item.error && (
+            <span id={errorStateId} hidden>
+              {t('query-editor-next.sidebar.card-state-error', 'Error: {{error}}', {
+                error: item.error,
+                interpolation: { escapeValue: false },
+              })}
+            </span>
+          )}
           {/* Siblings of the select control, not children, so buttons never nest inside role="button". */}
           {hasActions && !multiSelectMode && (
             <div className={cx(styles.hoverActions, { [styles.hoverActionsVisible]: hasFocusWithin })}>
@@ -212,7 +239,7 @@ export const SidebarCard = ({
       </div>
       {/* The inline add button is absolutely positioned into the left gutter, which the bulk
           checkbox occupies in multi-select mode. Hide it there to avoid the visual collision. */}
-      {!multiSelectMode && <AddCardButton variant={addVariant} afterId={id} />}
+      {!multiSelectMode && <AddCardButton variant={addVariant} afterId={id} afterName={name} />}
     </div>
   );
 };

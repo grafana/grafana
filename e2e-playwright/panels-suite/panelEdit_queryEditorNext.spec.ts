@@ -50,7 +50,7 @@ function clickSidebarCard(card: Locator, options?: { delay?: number }) {
 
 // Selected state lives on the card's select control, not the card container that also holds the actions.
 function cardSelectControl(card: Locator) {
-  return card.getByRole('button', { name: /^Select card/ });
+  return card.locator('[role="button"][aria-pressed]');
 }
 
 async function switchDatasource(
