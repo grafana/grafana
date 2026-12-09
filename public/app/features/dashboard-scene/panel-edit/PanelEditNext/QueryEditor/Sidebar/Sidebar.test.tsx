@@ -4,16 +4,9 @@ import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { SidebarSize } from '../../constants';
-import { ds1SettingsMock, renderWithQueryEditorProvider } from '../testUtils';
+import { renderWithQueryEditorProvider } from '../testUtils';
 
 import { Sidebar } from './Sidebar';
-
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  getDataSourceSrv: () => ({
-    getInstanceSettings: () => ds1SettingsMock,
-  }),
-}));
 
 describe('QueryEditorSidebar', () => {
   beforeEach(() => {

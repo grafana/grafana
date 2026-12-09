@@ -2122,9 +2122,6 @@
     }
   },
   "public/app/features/datasources/hooks.ts": {
-    "@grafana/no-get-data-source-srv": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 2
     },

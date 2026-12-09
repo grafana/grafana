@@ -3,8 +3,7 @@ import type * as React from 'react';
 import { useLocalStorage } from 'react-use';
 import { type Observable } from 'rxjs';
 
-import { type DataSourceInstanceListItem, type DataSourceRef, type ScopedVars } from '@grafana/data';
-import { getDataSourceSrv } from '@grafana/runtime';
+import { type DataSourceInstanceListItem } from '@grafana/data';
 
 const LOCAL_STORAGE_KEY = 'grafana.features.datasources.components.picker.DataSourceDropDown.history';
 
@@ -40,22 +39,6 @@ export function useRecentlyUsedDataSources(): [string[], (ds: DataSourceInstance
   );
 
   return [value, pushRecentlyUsedDataSource];
-}
-
-/**
- * @deprecated Use `useDataSourceInstanceListItem` from `@grafana/runtime`. It resolves the ref with the async data source API.
- */
-export function useDatasource(
-  dataSource: string | DataSourceRef | DataSourceInstanceListItem | null | undefined,
-  scopedVars?: ScopedVars
-) {
-  const dataSourceSrv = getDataSourceSrv();
-
-  if (typeof dataSource === 'string') {
-    return dataSourceSrv.getInstanceSettings(dataSource, scopedVars);
-  }
-
-  return dataSourceSrv.getInstanceSettings(dataSource, scopedVars);
 }
 
 export interface KeyboardNavigatableListProps {
