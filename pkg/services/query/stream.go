@@ -82,7 +82,7 @@ func (s *ServiceImpl) queryDataStream(ctx context.Context, user identity.Request
 	}
 
 	chunkedClient, ok := qsDsClient.(clientapi.ChunkedQueryDataClient)
-	if !ok || !chunkedClient.CanQueryChunked(ctx) {
+	if !ok {
 		return false, nil
 	}
 
