@@ -8,6 +8,7 @@ import { LabelKeyLifecycle } from 'app/features/apiserver/types';
 import { type SaveDashboardOptions } from 'app/features/dashboard/components/SaveDashboard/types';
 
 import { type DashboardScene } from '../scene/DashboardScene';
+import { DashboardInteractions } from '../utils/interactions';
 import { writePredefinedVariableValues } from '../utils/persistUseCrossDashboardVariables';
 
 import { type SaveDashboardDrawer } from './SaveDashboardDrawer';
@@ -47,6 +48,7 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
 
   const onSave = async (overwrite: boolean, publish = false) => {
     setPublishIntent(publish);
+    const publishesDraft = publish && dashboard.isDraft();
     const restorePredefinedValues = drawer.state.saveVariables ? writePredefinedVariableValues(dashboard) : undefined;
     // Re-merge annotations at save time so denylist edits after the form mounted still persist.
     const latestK8s = dashboard.serializer.getK8SMetadata();
@@ -69,6 +71,9 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
       if (publish) {
         // The save response carries no labels, so update the open dashboard to match what was stored
         dashboard.setK8sLabels(omit(dashboard.state.meta.k8s?.labels ?? {}, LabelKeyLifecycle));
+      }
+      if (publishesDraft) {
+        DashboardInteractions.draftPublished({ dashboardUid: result.uid, publishedFrom: 'save_drawer' });
       }
       dashboard.closeModal();
       drawer.state.onSaveSuccess?.();

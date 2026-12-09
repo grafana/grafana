@@ -865,6 +865,88 @@ describe('SaveDashboardDrawer', () => {
       expect(dashboard.isDraft()).toBe(true);
     });
 
+    describe('draft published event', () => {
+      const draftPublishedCalls = () =>
+        jest.mocked(reportInteraction).mock.calls.filter(([name]) => name === 'dashboards_draft_published');
+
+      beforeEach(() => {
+        jest.mocked(reportInteraction).mockClear();
+      });
+
+      it('reports the publish once after Save and publish succeeds', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard();
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+
+        await waitFor(() => expect(draftPublishedCalls()).toHaveLength(1));
+        expect(draftPublishedCalls()[0][1]).toEqual(
+          expect.objectContaining({ dashboardUid: 'my-uid-from-resp', publishedFrom: 'save_drawer' })
+        );
+      });
+
+      it('reports the publish once when Save and publish succeeds after overwriting', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard({ saveError: 'version-mismatch' });
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+        expect(await screen.findByText('Someone else has updated this dashboard')).toBeInTheDocument();
+        expect(draftPublishedCalls()).toHaveLength(0);
+
+        mockSaveDashboard();
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and overwrite' }));
+
+        await waitFor(() => expect(draftPublishedCalls()).toHaveLength(1));
+        expect(draftPublishedCalls()[0][1]).toEqual(expect.objectContaining({ publishedFrom: 'save_drawer' }));
+      });
+
+      it('does not report a publish when Save and publish fails', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard({ saveError: 'version-mismatch' });
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+
+        expect(await screen.findByText('Someone else has updated this dashboard')).toBeInTheDocument();
+        expect(draftPublishedCalls()).toHaveLength(0);
+        expect(dashboard.isDraft()).toBe(true);
+      });
+
+      it('does not report a publish when a draft is saved as a draft', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard();
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save as draft' }));
+
+        await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+        expect(draftPublishedCalls()).toHaveLength(0);
+      });
+
+      it('does not report a publish when a published dashboard is saved', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup();
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard();
+
+        await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+        await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+        expect(draftPublishedCalls()).toHaveLength(0);
+      });
+    });
+
     it('does not offer Save and publish for a published dashboard', async () => {
       registerDraftMode(true);
       const { dashboard, openAndRender } = setup();
