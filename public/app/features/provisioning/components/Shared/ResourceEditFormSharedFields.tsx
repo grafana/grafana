@@ -92,8 +92,8 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
     const canOnlyPushToConfiguredBranch = canPushToConfiguredBranch && !canPushToNonConfiguredBranch;
     const isBranchReadOnly = canOnlyPushToConfiguredBranch || lockBranch;
 
-    // `currentData`, not `data`: after a switch to a repository that skips the query, `data` keeps
-    // the previous repository's refs and the folder picker would request that repository's branch.
+    // Only the selected repository's refs: after switching repositories, the previous one's branches
+    // must not reach the branch dropdown or decide which branch the folder picker lists.
     const {
       currentData: branchData,
       isFetching: branchFetching,
@@ -218,7 +218,7 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
                           'Select or enter branch name'
                         )}
                         options={branchOptions}
-                        // `isLoading` counts the previous repository's data, so it misses a newly selected one loading.
+                        // Spins until the selected repository's refs arrive, but not during a background refetch.
                         loading={branchFetching && !branchData}
                         createCustomValue
                         isClearable

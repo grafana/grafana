@@ -26,8 +26,10 @@ const RESOLVED_WRITE: BranchStatus = { isNewBranch: false, isResolving: false };
  * A failed refs request stops resolving and treats the branch as existing, so the form stays usable.
  */
 export function useBranchStatus(repository: RepositoryView | undefined, ref: string | undefined): BranchStatus {
-  // Write-only repositories never need refs: the backend rejects any other branch there. Repositories
-  // with branches keep the subscription across branch changes, so a failed request isn't retried.
+  // Write-only repositories never need refs: the backend rejects any other branch there.
+  // Repositories with branches query even while the ref is the configured branch: starting the
+  // query only when the user picks another branch would re-send a request that already failed
+  // (e.g. a 403 for folder-scoped users) and hold Submit until it fails again.
   const queryArg =
     repository?.name && isGitProvider(repository.type) && repository.workflows?.includes('branch')
       ? { name: repository.name }
