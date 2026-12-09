@@ -22,6 +22,8 @@ interface Props {
   titleVariant?: 'h1' | 'h3';
   /** Shown right after the title, e.g. the sidebar's notebook switcher. */
   titleAccessory?: React.ReactNode;
+  /** Shown on its own line right under the title, e.g. the sidebar's time row. */
+  belowTitle?: React.ReactNode;
 }
 
 // The notebook document header: the title and the document's metadata as labelled rows.
@@ -37,6 +39,7 @@ export function NotebookDocumentHeader({
   onTitleChange,
   titleVariant = 'h1',
   titleAccessory,
+  belowTitle,
 }: Props) {
   const canEditTags = Boolean(isEditing && onTagsChange);
   const canEditTitle = Boolean(isEditing && onTitleChange);
@@ -57,6 +60,7 @@ export function NotebookDocumentHeader({
         ) : null}
         {titleAccessory}
       </Stack>
+      {belowTitle}
 
       {timeRange ? (
         <MetaRow label={t('dashboard.notebook-layout.time', 'Time')}>

@@ -39,6 +39,7 @@ import { NotebookToolbar } from '../toolbar/NotebookToolbar';
 import { defaultSpec } from '../types';
 import { notebookEditHref } from '../urls';
 
+import { SidebarTimeRow } from './SidebarTimeRow';
 import {
   clearOpenSidePanelNotebook,
   setBlankSidePanelNotebook,
@@ -178,8 +179,9 @@ function SidebarNotebook({ uid, blankTitle, foldable, onOpen, onNew, onCreated, 
       onViewPanel: setViewing,
       titleAccessory: <NotebookSwitcher currentUid={uid} onOpen={onOpen} onNew={onNew} />,
       hideToolbar: true,
+      belowTitle: scene ? <SidebarTimeRow scene={scene} /> : undefined,
     }),
-    [foldable, folding.isOpen, folding.toggle, folding.highlightedKey, uid, onOpen, onNew]
+    [foldable, folding.isOpen, folding.toggle, folding.highlightedKey, uid, onOpen, onNew, scene]
   );
 
   return (

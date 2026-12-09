@@ -1421,6 +1421,7 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
         <NotebookDocumentHeader
           titleVariant={sidebar ? 'h3' : 'h1'}
           titleAccessory={sidebar?.titleAccessory}
+          belowTitle={sidebar?.belowTitle}
           title={title}
           tags={tags}
           timeRange={showTimeRange ? timeRange : undefined}

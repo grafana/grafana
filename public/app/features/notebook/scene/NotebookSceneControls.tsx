@@ -48,6 +48,7 @@ export function NotebookSceneControls({ model, stickyOffset, onHeightChange }: P
 
   const hostConfig = useNotebookEmbedHostConfig();
   const sidebar = useNotebookSidebar();
+  const replacedBySidebar = Boolean(sidebar?.belowTitle);
   const usesCanvasBackground = hostConfig.embedded || !visualRefreshEnabled;
 
   // offsetHeight rather than the observer's contentRect, which leaves out the row's own padding.
@@ -60,6 +61,11 @@ export function NotebookSceneControls({ model, stickyOffset, onHeightChange }: P
     observer.observe(node);
     return () => observer.disconnect();
   }, [onHeightChange]);
+
+  // The sidebar shows a compact row of its own under the title instead.
+  if (replacedBySidebar) {
+    return null;
+  }
 
   return (
     <div

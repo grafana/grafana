@@ -29,6 +29,11 @@ export interface NotebookSidebarPresentation {
   titleAccessory?: ReactNode;
   /** The sidebar shows share, the edit mode menu and More actions in its own header instead. */
   hideToolbar?: boolean;
+  /**
+   * The sidebar's own compact time row (undo/redo, then the time range), shown under the title. While
+   * set, the controls row above the document is not drawn.
+   */
+  belowTitle?: ReactNode;
 }
 
 const NotebookSidebarContext = createContext<NotebookSidebarPresentation | undefined>(undefined);
