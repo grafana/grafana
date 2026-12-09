@@ -25,7 +25,8 @@ import { getAllSuggestions } from 'app/features/panel/suggestions/getAllSuggesti
 import { RenderMode, TextMode } from '../panelcfg.gen';
 
 import { TextNGPanel } from './TextNGPanel';
-import { MAX_RENDERED_ROWS, renderContent } from './renderContent';
+import { MAX_RENDERED_ROWS } from './limits';
+import { renderContent } from './renderContent';
 import { MAX_LIST_ROWS, MAX_TEMPLATE_FIELDS, textSuggestionsSupplier } from './suggestions';
 import { createData, createProps } from './test-utils';
 

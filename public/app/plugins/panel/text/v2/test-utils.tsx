@@ -1,3 +1,5 @@
+import './mockGuestSources';
+
 import { render } from '@testing-library/react';
 
 import { type CoreApp, type DataFrame, dateTime, EventBusSrv, LoadingState } from '@grafana/data';
@@ -7,15 +9,6 @@ import { PanelContextProvider, type PanelContext } from '@grafana/ui';
 import { TextMode } from '../panelcfg.gen';
 
 import { type Props, TextNGPanel } from './TextNGPanel';
-
-jest.mock(
-  'handlebars/dist/handlebars.min.js?guest-source',
-  () => ({
-    __esModule: true,
-    default: jest.requireActual('fs').readFileSync(require.resolve('handlebars/dist/handlebars.min.js'), 'utf8'),
-  }),
-  { virtual: true }
-);
 
 // Edit mode builds variable suggestions from the template service.
 setTemplateSrv({

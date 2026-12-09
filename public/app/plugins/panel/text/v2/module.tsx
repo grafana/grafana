@@ -4,8 +4,9 @@ import { t } from '@grafana/i18n';
 import { defaultCodeOptions, defaultOptions, RenderMode } from '../panelcfg.gen';
 
 import { TextNGPanel } from './TextNGPanel';
+import { MAX_RENDERED_ROWS } from './limits';
 import { type QuickJSOptions as Options } from './quickjsOptions';
-import { hasRenderableData, MAX_RENDERED_ROWS } from './renderContent';
+import { hasRenderableData } from './renderContent';
 import { textSuggestionsSupplier } from './suggestions';
 import { textPanelMigrationHandler } from './textPanelMigrationHandler';
 

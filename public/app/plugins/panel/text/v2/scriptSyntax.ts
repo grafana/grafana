@@ -1,8 +1,10 @@
 import { parse } from '@babel/parser';
 
+import { MAX_SOURCE_CHARS } from './limits';
+
 export function scriptDiagnostic(source: string) {
-  if (source.length > 100_000) {
-    return { from: 100_000, to: source.length, message: 'Script source exceeds 100,000 characters' };
+  if (source.length > MAX_SOURCE_CHARS) {
+    return { from: MAX_SOURCE_CHARS, to: source.length, message: 'Script source exceeds 100,000 characters' };
   }
   try {
     parse(source, { sourceType: 'script', plugins: ['typescript'], allowReturnOutsideFunction: true });

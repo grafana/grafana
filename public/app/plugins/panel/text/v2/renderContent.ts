@@ -16,14 +16,9 @@ import { RenderMode, TextMode } from '../panelcfg.gen';
 
 import type { RowInteractions } from './afterRender';
 import { buildAllRowsContext, buildRows, type CompiledTemplate, compileTemplate } from './handlebars';
+import { MAX_RENDERED_CHARS, MAX_RENDERED_ROWS } from './limits';
 import { withReducerMacros } from './reducerMacros';
 import { transformContent } from './utils';
-
-/** Hard ceiling on the rows a single render pass may cover, so a large query cannot hang the panel. */
-export const MAX_RENDERED_ROWS = 1000;
-
-/** Render cost follows output size, not row count, and markdown-it degrades superlinearly. */
-export const MAX_RENDERED_CHARS = 100_000;
 
 /** How far back from the cap a line break is still worth cutting on. */
 const CUT_BACKTRACK_CHARS = 1000;

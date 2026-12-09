@@ -4,6 +4,7 @@ import { toDataFrame } from '@grafana/data';
 
 import { RenderMode, TextMode } from '../panelcfg.gen';
 
+import { MAX_RENDERED_ROWS } from './limits';
 import {
   BLOCKS_ATTR,
   clampPageSize,
@@ -12,7 +13,6 @@ import {
   usePagination,
   type PaginationOptions,
 } from './pagination';
-import { MAX_RENDERED_ROWS } from './renderContent';
 
 /**
  * jsdom lays nothing out, so the geometry is defined here, in the rendered shape: a

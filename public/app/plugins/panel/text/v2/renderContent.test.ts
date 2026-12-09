@@ -18,13 +18,12 @@ import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/compon
 
 import { RenderMode, TextMode } from '../panelcfg.gen';
 
+import { MAX_RENDERED_CHARS, MAX_RENDERED_ROWS } from './limits';
 import {
   catchTemplateError,
   countRows,
   hasRenderableData,
   interpolateTemplate,
-  MAX_RENDERED_CHARS,
-  MAX_RENDERED_ROWS,
   renderContent,
   type RowWindow,
 } from './renderContent';

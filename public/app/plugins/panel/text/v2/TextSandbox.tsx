@@ -13,6 +13,7 @@ import {
 
 import { SandboxFrame } from './SandboxFrame';
 import type { RowInteractions } from './afterRender';
+import { MAX_CSS_CHARS } from './limits';
 import { getPreparedSandboxFonts, inlineSandboxFonts } from './sandboxFonts';
 import { textSandboxPolicy, type TextSandboxState } from './sandboxPolicy';
 import { getSandboxCss } from './sandboxStyles';
@@ -105,7 +106,7 @@ export function TextSandbox({
           <SandboxFrame
             html={sanitizedHtml}
             interactions={safeInteractions}
-            globalCss={hasData && customCSS ? globalCss + '\n' + customCSS.slice(0, 100_000) : globalCss}
+            globalCss={hasData && customCSS ? globalCss + '\n' + customCSS.slice(0, MAX_CSS_CHARS) : globalCss}
             policy={hasData ? textSandboxPolicy(origins, fontRoot) : undefined}
             mermaid={mermaid}
             diagramError={t('textng.sandbox.diagram-error', 'Diagram could not be rendered')}

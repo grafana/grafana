@@ -1,15 +1,8 @@
+import './mockGuestSources';
+
 import { compileTemplate } from './handlebars';
 import { openGuest } from './quickjsGuest';
 import recipes from './quickjsRecipes.fixture.json';
-
-jest.mock(
-  'handlebars/dist/handlebars.min.js?guest-source',
-  () => ({
-    __esModule: true,
-    default: jest.requireActual('fs').readFileSync(require.resolve('handlebars/dist/handlebars.min.js'), 'utf8'),
-  }),
-  { virtual: true }
-);
 
 const variables = { host: { values: ['alpha', 'beta'], text: 'alpha + beta' } };
 const rows = [{ 'hostname.keyword': 'Paris' }, { 'hostname.keyword': 'Paris' }, { 'hostname.keyword': 'Lyon' }];

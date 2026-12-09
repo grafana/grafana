@@ -4,7 +4,8 @@ import { type DataFrame } from '@grafana/data';
 
 import { RenderMode, type TextMode } from '../panelcfg.gen';
 
-import { countRows, MAX_RENDERED_ROWS, type RowWindow } from './renderContent';
+import { MAX_RENDERED_ROWS } from './limits';
+import { countRows, type RowWindow } from './renderContent';
 
 const PAGINATION_ROW_THRESHOLD = 100;
 const PAGINATION_HEIGHT = 38;

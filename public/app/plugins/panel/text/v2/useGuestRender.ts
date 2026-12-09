@@ -8,18 +8,20 @@ import { defaultOptions, RenderMode, TextMode } from '../panelcfg.gen';
 
 import { BeforeRenderError } from './beforeRenderError';
 import { snapshotDisplay } from './handlebars';
+import { MAX_RENDERED_ROWS } from './limits';
 import { type openGuest } from './quickjsGuest';
 import { type QuickJSOptions } from './quickjsOptions';
 import {
   escapeCommentedTemplates,
   hasRenderableData,
-  MAX_RENDERED_ROWS,
   renderContent,
   type RenderedContent,
   type RowWindow,
 } from './renderContent';
 import { createRowInteractions } from './rowInteractions';
 import { getInterpolateFormat } from './utils';
+
+const MAX_FRAME_FIELD_VALUES = 50_000;
 
 type Guest = Awaited<ReturnType<typeof openGuest>>;
 
@@ -76,7 +78,7 @@ export function useGuestRender(
         }
         const perRow = renderMode === RenderMode.PerRow && hasRenderableData(series);
         const limit = perRow ? (rowWindow?.count ?? MAX_RENDERED_ROWS) : MAX_RENDERED_ROWS;
-        if (series.some((frame) => frame.fields.length * Math.min(frame.length, limit) > 50_000)) {
+        if (series.some((frame) => frame.fields.length * Math.min(frame.length, limit) > MAX_FRAME_FIELD_VALUES)) {
           throw new Error('QuickJS input exceeds 50,000 field values');
         }
         instance.begin();

@@ -1,3 +1,7 @@
+import { MAX_RENDERED_ROWS } from './limits';
+
+const MAX_INTERACTION_TEXT_CHARS = 512;
+
 /** One native disclosure per rendered row. Node names are authored, row indexes are assigned by the runtime. */
 export interface DisclosureSnapshot {
   action?: string;
@@ -29,7 +33,7 @@ export function validName(value: unknown): value is string {
 }
 
 function validRow(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 1000;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < MAX_RENDERED_ROWS;
 }
 
 export function isInteractionEvent(event: unknown): event is InteractionEvent {
@@ -48,7 +52,7 @@ export function isInteractionEvent(event: unknown): event is InteractionEvent {
     typeof event.invalid === 'boolean' &&
     'rows' in event &&
     Array.isArray(event.rows) &&
-    event.rows.length <= 1000 &&
+    event.rows.length <= MAX_RENDERED_ROWS &&
     event.rows.every(
       (row) =>
         row === null ||
@@ -62,7 +66,7 @@ export function isInteractionEvent(event: unknown): event is InteractionEvent {
 }
 
 export function validText(text: unknown): text is string {
-  return typeof text === 'string' && text.length <= 512;
+  return typeof text === 'string' && text.length <= MAX_INTERACTION_TEXT_CHARS;
 }
 
 export function isRowUpdate(value: unknown): value is RowUpdate {

@@ -3,8 +3,8 @@ import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/compon
 
 import { type Options, RenderMode } from '../panelcfg.gen';
 
+import { MAX_RENDERED_ROWS } from './limits';
 import { textNGPanelOptions } from './module';
-import { MAX_RENDERED_ROWS } from './renderContent';
 
 // addSelect resolves its editor from the registry, which app.ts normally seeds.
 standardEditorsRegistry.setInit(getAllOptionEditors);

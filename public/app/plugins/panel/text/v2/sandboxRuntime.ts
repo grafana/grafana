@@ -1,5 +1,6 @@
 import { isRowUpdate } from './afterRender';
 import { prepareDisclosure } from './frameDisclosure';
+import { MAX_RENDERED_ROWS } from './limits';
 import type { RenderDiagrams } from './sandboxMermaid';
 import {
   MAX_BLOCKED_URL_CHARS,
@@ -393,7 +394,7 @@ function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCo
     typeof command.html !== 'string' ||
     (command.interactionRows !== undefined &&
       (!Array.isArray(command.interactionRows) ||
-        command.interactionRows.length > 1000 ||
+        command.interactionRows.length > MAX_RENDERED_ROWS ||
         !command.interactionRows.every((html) => typeof html === 'string'))) ||
     (command.globalCss === undefined ? globalCss === undefined : typeof command.globalCss !== 'string')
   ) {

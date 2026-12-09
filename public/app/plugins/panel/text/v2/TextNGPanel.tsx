@@ -34,6 +34,7 @@ import { type TextNGEditorChange } from './editor/TextNGEditor';
 import { getEditorLayoutStyles } from './editor/editorLayout';
 import { useTextEditorChangeReporter } from './editor/useTextEditorChangeReporter';
 import { DEFAULT_VIEW_MODE, type ViewMode } from './editor/viewMode';
+import { MAX_CSS_CHARS } from './limits';
 import { usePagination } from './pagination';
 import { type QuickJSOptions as Options } from './quickjsOptions';
 import { type RenderedContent } from './renderContent';
@@ -159,7 +160,7 @@ export function TextNGPanel(props: Props) {
   const output = beforeRenderWarning && error && noticeController ? { ...guest, error: undefined } : guest;
   const customCSS =
     options.mode !== TextMode.Code && options.customCSS
-      ? replaceVariables(options.customCSS.slice(0, 100_000), {}, 'raw')
+      ? replaceVariables(options.customCSS.slice(0, MAX_CSS_CHARS), {}, 'raw')
       : undefined;
   const processed = { ...output, mode: options.mode, hasData: true, customCSS };
 

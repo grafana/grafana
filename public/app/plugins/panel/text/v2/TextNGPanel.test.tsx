@@ -32,7 +32,7 @@ import { FOOTER_TEST_ID } from './TextNGFooter';
 import { type Props, TextNGPanel } from './TextNGPanel';
 import { TRUNCATION_NOTICE_TEST_ID } from './TextNGTruncationNotice';
 import { PREVIEW_TEST_ID } from './editor/TextNGEditor';
-import { MAX_RENDERED_CHARS } from './renderContent';
+import { MAX_RENDERED_CHARS } from './limits';
 import { createData, createProps, renderPanel } from './test-utils';
 
 mockComboboxRect();

@@ -137,5 +137,3 @@ export function createTextInteractions(run: (context: AfterRenderContext) => voi
     },
   };
 }
-
-Object.assign(globalThis, { createTextInteractions });

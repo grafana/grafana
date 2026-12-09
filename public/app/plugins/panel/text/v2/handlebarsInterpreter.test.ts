@@ -1,17 +1,10 @@
+import './mockGuestSources';
+
 import Handlebars from 'handlebars';
 
 import { compileTemplate } from './handlebars';
 import { interpret } from './handlebarsInterpreter';
 import { openGuest } from './quickjsGuest';
-
-jest.mock(
-  'handlebars/dist/handlebars.min.js?guest-source',
-  () => ({
-    __esModule: true,
-    default: jest.requireActual('fs').readFileSync(require.resolve('handlebars/dist/handlebars.min.js'), 'utf8'),
-  }),
-  { virtual: true }
-);
 
 function interpretTemplate(template: string, context: unknown) {
   const env = Handlebars.create();
