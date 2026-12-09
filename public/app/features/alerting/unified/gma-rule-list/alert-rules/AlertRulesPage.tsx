@@ -7,7 +7,8 @@ import { Dropdown, EmptyState, LinkButton, Menu, Stack, useStyles2 } from '@graf
 
 import { AlertingPageWrapper } from '../../components/AlertingPageWrapper';
 import MoreButton from '../../components/MoreButton';
-import { AlertingAction, useAlertingAbility } from '../../hooks/useAbilities';
+import { useGlobalRuleAbility } from '../../hooks/abilities/rules/ruleAbilities';
+import { RuleAction } from '../../hooks/abilities/types';
 import { useAlertRulesNav } from '../../navigation/useAlertRulesNav';
 import { grafanaRulesNav } from '../../utils/navigation';
 import { withPageErrorBoundary } from '../../withPageErrorBoundary';
@@ -78,8 +79,8 @@ function AlertRulesPage() {
 export default withPageErrorBoundary(withSavedSearchesSetup('alert', AlertRulesPage));
 
 function AlertRulesPageHeader() {
-  const [createSupported, createAllowed] = useAlertingAbility(AlertingAction.CreateAlertRule);
-  const canCreate = createSupported && createAllowed;
+  const { granted: createAllowed } = useGlobalRuleAbility(RuleAction.Create);
+  const canCreate = createAllowed;
 
   const moreMenu = (
     <Menu>

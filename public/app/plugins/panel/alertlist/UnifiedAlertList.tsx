@@ -46,7 +46,11 @@ import { type Matcher } from 'app/plugins/datasource/alertmanager/types';
 import { type ThunkDispatch, useDispatch } from 'app/types/store';
 import { PromAlertingRuleState } from 'app/types/unified-alerting-dto';
 
-import { AlertingAction, useAlertingAbility } from '../../../features/alerting/unified/hooks/useAbilities';
+import {
+  useExternalGlobalRuleAbility,
+  useGlobalRuleAbility,
+} from '../../../features/alerting/unified/hooks/abilities/rules/ruleAbilities';
+import { ExternalRuleAction, RuleAction } from '../../../features/alerting/unified/hooks/abilities/types';
 import { getAlertingRule } from '../../../features/alerting/unified/utils/rules';
 import { type AlertingRule, type CombinedRuleWithLocation } from '../../../types/unified-alerting';
 
@@ -115,7 +119,7 @@ const fetchPromAndRuler = ({
 function UnifiedAlertList(props: PanelProps<UnifiedAlertListOptions>) {
   const dispatch = useDispatch();
   const [limitInstances, toggleLimit] = useToggle(true);
-  const [, gmaViewAllowed] = useAlertingAbility(AlertingAction.ViewAlertRule);
+  const { granted: gmaViewAllowed } = useGlobalRuleAbility(RuleAction.View);
 
   const { usePrometheusRulesByNamespaceQuery } = alertRuleApi;
 
@@ -460,8 +464,8 @@ function filterRules(props: PanelProps<UnifiedAlertListOptions>, rules: Combined
 }
 
 export function UnifiedAlertListPanel(props: PanelProps<UnifiedAlertListOptions>) {
-  const [, gmaReadAllowed] = useAlertingAbility(AlertingAction.ViewAlertRule);
-  const [, externalReadAllowed] = useAlertingAbility(AlertingAction.ViewExternalAlertRule);
+  const { granted: gmaReadAllowed } = useGlobalRuleAbility(RuleAction.View);
+  const { granted: externalReadAllowed } = useExternalGlobalRuleAbility(ExternalRuleAction.ViewAlertRule);
 
   if (!gmaReadAllowed && !externalReadAllowed) {
     return (

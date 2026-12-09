@@ -20,6 +20,7 @@ import {
   rulerRuleType,
 } from '../utils/rules';
 
+import { type SkipToken, skipToken } from './abilities/rules/ruleAbilities.utils';
 import { type FolderBulkAction } from './abilities/types';
 import { useIsRuleEditable } from './useIsRuleEditable';
 
@@ -380,9 +381,6 @@ function useIsGrafanaPromRuleEditable(rule?: GrafanaPromRuleDTO): IsGrafanaPromR
     };
   }, [rule, folderUID, folder, loading]);
 }
-
-export const skipToken = Symbol('ability-skip-token');
-type SkipToken = typeof skipToken;
 
 /**
  * Hook for checking a single ability on a GrafanaPromRuleDTO

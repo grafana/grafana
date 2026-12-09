@@ -7,7 +7,8 @@ import { type CombinedRule } from 'app/types/unified-alerting';
 
 import { getGrafanaRule } from '../mocks';
 
-import { AlertRuleAction, useAlertRuleAbility } from './useAbilities';
+import { skipToken } from './abilities/rules/ruleAbilities.utils';
+import { AlertRuleAction, useAlertRuleAbility, useGrafanaPromRuleAbilities } from './useAbilities';
 
 setupMswServer();
 
@@ -76,5 +77,23 @@ describe('AlertRule abilities', () => {
 
     expect(updateSupported).toBe(true);
     expect(deleteSupported).toBe(true);
+  });
+});
+
+describe('useGrafanaPromRuleAbilities', () => {
+  it('honours the skipToken exported by the modular ability hooks', async () => {
+    const actions = [
+      AlertRuleAction.Update,
+      AlertRuleAction.Delete,
+      AlertRuleAction.Silence,
+      AlertRuleAction.ModifyExport,
+    ];
+    const { result } = renderHook(() => useGrafanaPromRuleAbilities(skipToken, actions), { wrapper: wrapper() });
+
+    await waitFor(() => {
+      expect(result.current.map(([, allowed]) => allowed)).toEqual([false, false, false, false]);
+    });
+    // ModifyExport is only supported for Grafana alerting rules, so skipping the rule makes it unsupported
+    expect(result.current[3][0]).toBe(false);
   });
 });
