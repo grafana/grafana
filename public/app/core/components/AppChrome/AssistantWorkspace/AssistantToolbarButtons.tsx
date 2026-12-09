@@ -5,7 +5,11 @@ import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
 import { useObservable } from '@grafana/data/unstable';
 import { t } from '@grafana/i18n';
 import { locationService, reportInteraction } from '@grafana/runtime';
-import { useFlagAssistantFullscreenWorkspace, useFlagGrafanaAssistantPageCanvas } from '@grafana/runtime/internal';
+import {
+  useFlagAssistantPagesStandaloneView,
+  useFlagAssistantFullscreenWorkspace,
+  useFlagGrafanaAssistantPageCanvas,
+} from '@grafana/runtime/internal';
 import { Icon, ToolbarButton, useStyles2, useTheme2 } from '@grafana/ui';
 import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { getAssistantChatIdToContinue } from 'app/core/assistant/assistantSidebarState';
@@ -76,11 +80,12 @@ export function AssistantToolbarButtons() {
   const styles = useStyles2(getStyles);
   const workspaceEnabled = useFlagAssistantFullscreenWorkspace();
   const pageCanvasEnabled = useFlagGrafanaAssistantPageCanvas();
+  const pagesStandaloneView = useFlagAssistantPagesStandaloneView();
   const isSmallScreen = !useMediaQueryMinWidth('sm');
   const { availableComponents, dockedComponentId, floatingHidden } = useExtensionSidebarContext();
   // The top bar also renders outside a router, so the location comes from the location service.
   const location = useObservable(locationService.getLocationObservable(), locationService.getLocation());
-  const onWorkspace = isAssistantWorkspacePath(location.pathname);
+  const onWorkspace = isAssistantWorkspacePath(location.pathname, pagesStandaloneView);
 
   const assistantComponentTitle = availableComponents.get(ASSISTANT_APP_ID)?.addedComponents[0]?.title;
   const assistantComponentId = assistantComponentTitle
@@ -89,7 +94,7 @@ export function AssistantToolbarButtons() {
   // Held hidden, the sidebar reads as closed, so the button shows it instead of closing it unseen.
   const isOpen = assistantComponentId !== undefined && dockedComponentId === assistantComponentId && !floatingHidden;
 
-  useRememberPageBeforeWorkspace(workspaceEnabled, location, onWorkspace);
+  useRememberPageBeforeWorkspace(workspaceEnabled, location, onWorkspace, pagesStandaloneView);
   useCollapseMegaMenuOnWorkspace(workspaceEnabled && onWorkspace);
 
   if (!workspaceEnabled || isSmallScreen) {
@@ -170,7 +175,8 @@ export function AssistantToolbarButtons() {
 function useRememberPageBeforeWorkspace(
   enabled: boolean,
   location: { pathname: string; search: string; hash: string },
-  onWorkspace: boolean
+  onWorkspace: boolean,
+  pagesStandaloneView: boolean
 ) {
   const { dockedComponentId, setDockedComponentId, floatingHidden } = useExtensionSidebarContext();
   const previousPathname = useRef(location.pathname);
@@ -179,7 +185,7 @@ function useRememberPageBeforeWorkspace(
     !floatingHidden && getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId === ASSISTANT_APP_ID;
 
   useEffect(() => {
-    const leftWorkspace = isAssistantWorkspacePath(previousPathname.current) && !onWorkspace;
+    const leftWorkspace = isAssistantWorkspacePath(previousPathname.current, pagesStandaloneView) && !onWorkspace;
     previousPathname.current = pathname;
     if (!enabled || onWorkspace) {
       return;
@@ -193,7 +199,17 @@ function useRememberPageBeforeWorkspace(
       }
     }
     rememberPageBeforeWorkspace({ pathname, search, hash }, assistantDocked ? dockedComponentId : undefined);
-  }, [enabled, onWorkspace, pathname, search, hash, assistantDocked, dockedComponentId, setDockedComponentId]);
+  }, [
+    enabled,
+    onWorkspace,
+    pagesStandaloneView,
+    pathname,
+    search,
+    hash,
+    assistantDocked,
+    dockedComponentId,
+    setDockedComponentId,
+  ]);
 }
 
 /**

@@ -3080,6 +3080,14 @@ var (
 			Generate:    Generate{React: true},
 		},
 		{
+			Name:        "assistant.pagesStandaloneView",
+			Description: "Shows the regular top bar on Grafana Assistant's new page route instead of the Assistant Workspace's. Set it to match the plugin flag assistant.frontend.pages-standalone-view",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaFrontendPlatformSquad,
+			Expression:  "false",
+			Generate:    Generate{React: true},
+		},
+		{
 			Name:        "assistant.dashboard.artifacts",
 			Description: "Previews the dashboard changes a plugin such as Grafana Assistant proposes, and lets plugins reload and embed dashboards with them",
 			Stage:       FeatureStageExperimental,

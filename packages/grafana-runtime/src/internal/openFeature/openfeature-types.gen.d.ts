@@ -171,6 +171,7 @@ declare module "@openfeature/core" {
     | "grafana.cmdkHybridSearchSkipRerank"
     | "grafana.cmdkDashboardTags"
     | "assistant.fullscreenWorkspace"
+    | "assistant.pagesStandaloneView"
     | "assistant.dashboard.artifacts"
     | "table.refresh"
     | "table.inspectDataTableNG"

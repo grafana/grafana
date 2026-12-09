@@ -90,6 +90,8 @@ export const FlagKeys = {
   AssistantFrontendToolsDashboardTemplates: "assistant.frontend.tools.dashboardTemplates",
   /** Shows the Grafana Assistant Chat and Workspace buttons in the top bar, and Exit Workspace on the Assistant Workspace page */
   AssistantFullscreenWorkspace: "assistant.fullscreenWorkspace",
+  /** Shows the regular top bar on Grafana Assistant's new page route instead of the Assistant Workspace's. Set it to match the plugin flag assistant.frontend.pages-standalone-view */
+  AssistantPagesStandaloneView: "assistant.pagesStandaloneView",
   /** Generate a per-datasource external ID for Grafana Assume Role (jsonData.grafanaExternalId). When disabled, new datasources keep using the stack-level external ID. */
   AwsAssumeRolePerDatasourceExternalId: "awsAssumeRolePerDatasourceExternalId",
   /** Enables user auth for Azure Monitor datasource only */
@@ -866,6 +868,17 @@ export const useFlagAssistantFrontendToolsDashboardTemplates = (options?: ReactF
  */
 export const useFlagAssistantFullscreenWorkspace = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("assistant.fullscreenWorkspace", false, options).value;
+};
+
+/**
+ * Shows the regular top bar on Grafana Assistant's new page route instead of the Assistant Workspace's. Set it to match the plugin flag assistant.frontend.pages-standalone-view
+ *
+ * **Details:**
+ * - flag key: `assistant.pagesStandaloneView`
+ * - default value: `false`
+ */
+export const useFlagAssistantPagesStandaloneView = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("assistant.pagesStandaloneView", false, options).value;
 };
 
 /**
