@@ -183,14 +183,29 @@ describe('QueryConditionalRenderingBehaviour', () => {
       expect(behaviour.getAuthoredHide(queryRunner.state.queries[0])).toBe(true);
     });
 
-    it('keeps the condition hide of a query removed and restored, e.g. by undo', () => {
-      const { variable, queryRunner, behaviour } = buildScene([panelQuery('P90', false, 'P90')], ['P50']);
-      const removedQueries = queryRunner.state.queries;
+    it('drops the condition of a removed query, so a new query reusing its refId starts without one', () => {
+      const { queryRunner, panel } = buildScene([panelQuery('A', false), panelQuery('B', false, 'P90')], ['P50']);
+      const [a] = queryRunner.state.queries;
 
-      queryRunner.setState({ queries: [] });
-      queryRunner.setState({ queries: removedQueries });
+      queryRunner.setState({ queries: [a] });
+      queryRunner.setState({ queries: [a, { refId: 'B' }] });
 
-      expect(behaviour.getAuthoredHide(queryRunner.state.queries[0])).toBe(false);
+      expect(hiddenRefIds(queryRunner)).toEqual([]);
+      expect(getVizPanelQueries(panel)[1].spec).toMatchObject({ refId: 'B', hidden: false });
+      expect(getVizPanelQueries(panel)[1].spec.conditionalRendering).toBeUndefined();
+    });
+
+    it('copies the condition of a duplicated query to the copy', () => {
+      const { variable, queryRunner, panel } = buildScene([panelQuery('P90', false, 'P90')], ['P50']);
+      const [p90] = queryRunner.state.queries;
+
+      queryRunner.setState({ queries: [p90, { ...p90, refId: 'Copy' }] });
+
+      expect(getVizPanelQueries(panel)[1].spec).toMatchObject({
+        refId: 'Copy',
+        hidden: false,
+        conditionalRendering: panelQuery('P90', false, 'P90').spec.conditionalRendering,
+      });
 
       variable.changeValueTo(['P90']);
 

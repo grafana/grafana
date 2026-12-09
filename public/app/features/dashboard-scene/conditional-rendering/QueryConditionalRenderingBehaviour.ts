@@ -1,3 +1,5 @@
+import { isEqual, omit } from 'lodash';
+
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type SceneDataQuery, SceneObjectBase, type SceneObjectState, SceneQueryRunner } from '@grafana/scenes';
 import {
@@ -25,6 +27,9 @@ export interface QueryConditionalRenderingBehaviourState extends SceneObjectStat
  * `getAuthoredHide`.
  */
 export class QueryConditionalRenderingBehaviour extends SceneObjectBase<QueryConditionalRenderingBehaviourState> {
+  /** Stops watching each active group, see `_watchGroup` */
+  private _unwatchGroups = new Map<ConditionalRenderingGroup, () => void>();
+
   public constructor(state: Partial<QueryConditionalRenderingBehaviourState>) {
     super({ refIds: [], groups: [], conditionallyHidden: [], ...state });
 
@@ -68,7 +73,7 @@ export class QueryConditionalRenderingBehaviour extends SceneObjectBase<QueryCon
     return Boolean(query.hide) && !this.state.conditionallyHidden.includes(query.refId);
   }
 
-  private _activationHandler(): void {
+  private _activationHandler(): () => void {
     const queryRunner = this.parent;
 
     if (!(queryRunner instanceof SceneQueryRunner)) {
@@ -76,17 +81,7 @@ export class QueryConditionalRenderingBehaviour extends SceneObjectBase<QueryCon
     }
 
     for (const group of this.state.groups) {
-      if (!group.isActive) {
-        this._subs.add(group.activate());
-      }
-
-      this._subs.add(
-        group.subscribeToState((newState, prevState) => {
-          if (newState.result !== prevState.result && this._applyConditions(queryRunner)) {
-            queryRunner.runQueries();
-          }
-        })
-      );
+      this._watchGroup(group, queryRunner);
     }
 
     // Queries replaced from outside (query editor, undo) get their conditions re-applied synchronously, so the run
@@ -94,7 +89,7 @@ export class QueryConditionalRenderingBehaviour extends SceneObjectBase<QueryCon
     this._subs.add(
       queryRunner.subscribeToState((newState, prevState) => {
         if (newState.queries !== prevState.queries) {
-          this._followRenamedQueries(prevState.queries, newState.queries);
+          this._syncWithQueries(prevState.queries, newState.queries, queryRunner);
           this._applyConditions(queryRunner);
         }
       })
@@ -105,39 +100,103 @@ export class QueryConditionalRenderingBehaviour extends SceneObjectBase<QueryCon
     if (this._applyConditions(queryRunner) && queryRunner.state.data) {
       queryRunner.runQueries();
     }
+
+    return () => {
+      this._unwatchGroups.forEach((unwatch) => unwatch());
+      this._unwatchGroups.clear();
+    };
   }
 
-  /**
-   * Moves the group and the condition hide of each gated query renamed in place (same position, new `refId`) to its
-   * new `refId`, so its condition keeps applying and the `hide` it carries is not mistaken for an authored one.
-   */
-  private _followRenamedQueries(previousQueries: SceneDataQuery[], queries: SceneDataQuery[]): void {
-    if (previousQueries.length !== queries.length) {
-      return;
-    }
-
-    const previousRefIds = new Set(previousQueries.map((query) => query.refId));
-    const currentRefIds = new Set(queries.map((query) => query.refId));
-    const renames = new Map<string, string>();
-
-    queries.forEach((query, index) => {
-      const previousRefId = previousQueries[index].refId;
-
-      // A refId still present elsewhere means the queries were reordered, not renamed.
-      if (query.refId !== previousRefId && !currentRefIds.has(previousRefId) && !previousRefIds.has(query.refId)) {
-        renames.set(previousRefId, query.refId);
+  /** Activates the group and re-applies the conditions, re-running the panel if needed, when its result changes. */
+  private _watchGroup(group: ConditionalRenderingGroup, queryRunner: SceneQueryRunner): void {
+    const deactivate = group.isActive ? undefined : group.activate();
+    const subscription = group.subscribeToState((newState, prevState) => {
+      if (newState.result !== prevState.result && this._applyConditions(queryRunner)) {
+        queryRunner.runQueries();
       }
     });
 
-    if (!this.state.refIds.some((refId) => renames.has(refId))) {
+    this._unwatchGroups.set(group, () => {
+      subscription.unsubscribe();
+      deactivate?.();
+    });
+  }
+
+  /**
+   * Updates the groups and the condition hides after a change of the query list:
+   * - a query renamed in place (same position, new `refId`) keeps its group and condition hide under its new `refId`;
+   * - a duplicate of a gated query (same content, new `refId`) gets a copy of its group and condition hide;
+   * - the group and condition hide of a removed query are dropped, so a new query reusing its `refId` starts without a
+   *   condition and with an authored `hide`.
+   */
+  private _syncWithQueries(
+    previousQueries: SceneDataQuery[],
+    queries: SceneDataQuery[],
+    queryRunner: SceneQueryRunner
+  ): void {
+    const renames = findRenames(previousQueries, queries);
+    const currentRefIds = new Set(queries.map((query) => query.refId));
+    const refIds: string[] = [];
+    const groups: ConditionalRenderingGroup[] = [];
+    const conditionallyHidden: string[] = [];
+    let changed = false;
+
+    this.state.refIds.forEach((previousRefId, index) => {
+      const group = this.state.groups[index];
+      const refId = renames.get(previousRefId) ?? previousRefId;
+
+      if (!currentRefIds.has(refId)) {
+        this._unwatchGroups.get(group)?.();
+        this._unwatchGroups.delete(group);
+        changed = true;
+        return;
+      }
+
+      changed ||= refId !== previousRefId;
+      refIds.push(refId);
+      groups.push(group);
+      if (this.state.conditionallyHidden.includes(previousRefId)) {
+        conditionallyHidden.push(refId);
+      }
+    });
+
+    const previousRefIds = new Set(previousQueries.map((query) => query.refId));
+    const renamedRefIds = new Set(renames.values());
+    const copiedGroups: ConditionalRenderingGroup[] = [];
+
+    for (const query of queries) {
+      if (previousRefIds.has(query.refId) || renamedRefIds.has(query.refId)) {
+        continue;
+      }
+
+      const original = previousQueries.find(
+        (previous) => refIds.includes(previous.refId) && isEqual(omit(previous, 'refId'), omit(query, 'refId'))
+      );
+
+      if (!original) {
+        continue;
+      }
+
+      const copy = ConditionalRenderingGroup.deserialize(groups[refIds.indexOf(original.refId)].serialize());
+      refIds.push(query.refId);
+      groups.push(copy);
+      copiedGroups.push(copy);
+      if (conditionallyHidden.includes(original.refId)) {
+        conditionallyHidden.push(query.refId);
+      }
+      changed = true;
+    }
+
+    if (!changed) {
       return;
     }
 
-    const rename = (refId: string) => renames.get(refId) ?? refId;
-    this.setState({
-      refIds: this.state.refIds.map(rename),
-      conditionallyHidden: this.state.conditionallyHidden.map(rename),
-    });
+    this.setState({ refIds, groups, conditionallyHidden });
+
+    // Watched once in the state, so their conditions can look up variables through this behaviour.
+    for (const group of copiedGroups) {
+      this._watchGroup(group, queryRunner);
+    }
   }
 
   /**
@@ -149,8 +208,6 @@ export class QueryConditionalRenderingBehaviour extends SceneObjectBase<QueryCon
       return false;
     }
 
-    // refIds of queries currently absent from the runner are kept, so a query restored with the `hide` flag set by
-    // its condition (e.g. by undo) is still recognized as conditionally hidden.
     const conditionallyHidden = new Set(this.state.conditionallyHidden);
     let queriesChanged = false;
 
@@ -192,6 +249,29 @@ export class QueryConditionalRenderingBehaviour extends SceneObjectBase<QueryCon
 
     return queriesChanged;
   }
+}
+
+/** Returns the `refId` renames between two query lists, mapping each previous `refId` to its new one. */
+function findRenames(previousQueries: SceneDataQuery[], queries: SceneDataQuery[]): Map<string, string> {
+  const renames = new Map<string, string>();
+
+  if (previousQueries.length !== queries.length) {
+    return renames;
+  }
+
+  const previousRefIds = new Set(previousQueries.map((query) => query.refId));
+  const currentRefIds = new Set(queries.map((query) => query.refId));
+
+  queries.forEach((query, index) => {
+    const previousRefId = previousQueries[index].refId;
+
+    // A refId still present elsewhere means the queries were reordered, not renamed.
+    if (query.refId !== previousRefId && !currentRefIds.has(previousRefId) && !previousRefIds.has(query.refId)) {
+      renames.set(previousRefId, query.refId);
+    }
+  });
+
+  return renames;
 }
 
 function isQueryConditionItem(
