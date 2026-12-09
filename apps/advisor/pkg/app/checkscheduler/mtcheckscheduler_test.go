@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -17,6 +18,7 @@ import (
 	"github.com/grafana/grafana/apps/advisor/pkg/app/metrics"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
+	"golang.org/x/time/rate"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -138,10 +140,10 @@ func TestDiscoverNamespaces_Pagination(t *testing.T) {
 		checksMetadata: metadataGetterFromClient(mockClient),
 		log:            &logging.NoOpLogger{},
 	}
-	ns, last, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
+	ns, states, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
 	assert.NoError(t, err)
 	assert.Equal(t, []string{"stacks-1", "stacks-2"}, ns)
-	assert.Len(t, last, 2)
+	assert.Len(t, states, 2)
 	assert.Equal(t, int32(2), listCalls.Load())
 }
 
@@ -177,11 +179,11 @@ func TestDiscoverNamespaces_LatestCreationAcrossPages(t *testing.T) {
 		checksMetadata: metadataGetterFromClient(mockClient),
 		log:            &logging.NoOpLogger{},
 	}
-	ns, last, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
+	ns, states, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
 	assert.NoError(t, err)
 	assert.Equal(t, []string{"stacks-1", "stacks-2"}, ns)
-	assert.Equal(t, newer.Time, last["stacks-1"])
-	assert.Equal(t, newer.Time, last["stacks-2"])
+	assert.Equal(t, newer.Time, states["stacks-1"].lastCreated)
+	assert.Equal(t, newer.Time, states["stacks-2"].lastCreated)
 	assert.Equal(t, int32(3), listCalls.Load())
 }
 
@@ -205,10 +207,10 @@ func TestDiscoverNamespaces_PageErrorFailsDiscovery(t *testing.T) {
 		checksMetadata: metadataGetterFromClient(mockClient),
 		log:            &logging.NoOpLogger{},
 	}
-	ns, last, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
+	ns, states, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
 	assert.Error(t, err)
 	assert.Nil(t, ns)
-	assert.Nil(t, last)
+	assert.Nil(t, states)
 }
 
 func TestDiscoverNamespaces_IgnoresNonStacksNamespaces(t *testing.T) {
@@ -260,11 +262,11 @@ func TestDiscoverNamespaces_IgnoresNonStacksNamespaces(t *testing.T) {
 		checksMetadata: metadataGetterFromClient(mockClient),
 		log:            &logging.NoOpLogger{},
 	}
-	ns, last, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
+	ns, states, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
 	assert.NoError(t, err)
 	assert.Equal(t, []string{"stacks-42"}, ns)
-	assert.Len(t, last, 1)
-	assert.Equal(t, old.Time, last["stacks-42"])
+	assert.Len(t, states, 1)
+	assert.Equal(t, old.Time, states["stacks-42"].lastCreated)
 }
 
 func TestRunner_MT_ErrorIsolation(t *testing.T) {
@@ -371,14 +373,14 @@ func TestRunTickParallelMT_TicksAllStaleNamespaces(t *testing.T) {
 	runner := createTestMTRunnerWithConcurrency(mockClient, mockTypes, reg)
 
 	namespaces := make([]string, 0, namespaceCount)
-	lastCreated := make(map[string]time.Time, namespaceCount)
+	states := make(map[string]*namespaceState, namespaceCount)
 	for i := range namespaceCount {
 		ns := fmt.Sprintf("stacks-%d", i)
 		namespaces = append(namespaces, ns)
-		lastCreated[ns] = stale
+		states[ns] = stateWithChecks(map[string]time.Time{"test-check": stale})
 	}
 
-	runner.runTickParallelMT(t.Context(), &logging.NoOpLogger{}, namespaces, lastCreated)
+	runner.runTickParallelMT(t.Context(), &logging.NoOpLogger{}, namespaces, states)
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -404,33 +406,6 @@ func TestRunner_MT_InitialDiscoveryFailure(t *testing.T) {
 	err := runAndTimeout(runner)
 	assert.ErrorIs(t, err, bootErr)
 	assert.NotErrorIs(t, err, context.DeadlineExceeded)
-}
-
-// TestTickNamespace_SkipsWhenNotStale verifies that tickNamespace does no work
-// (no Create call) when the namespace's last check is newer than the
-// evaluation interval, and returns the input lastCreated unchanged so the
-// caller does not overwrite it.
-func TestTickNamespace_SkipsWhenNotStale(t *testing.T) {
-	var createCalled atomic.Bool
-	mockClient := &MockClient{
-		listFunc: func(ctx context.Context, namespace string, options resource.ListOptions) (resource.ListObject, error) {
-			return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{}}, nil
-		},
-		createFunc: func(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.CreateOptions) (resource.Object, error) {
-			createCalled.Store(true)
-			return obj, nil
-		},
-	}
-	r := &Runner{
-		checksClient:        mockClient,
-		defaultEvalInterval: 1 * time.Hour,
-		log:                 &logging.NoOpLogger{},
-	}
-	recent := time.Now().Add(-1 * time.Minute)
-	newLast, err := r.tickNamespace(t.Context(), &logging.NoOpLogger{}, "stacks-1", recent)
-	assert.NoError(t, err)
-	assert.Equal(t, recent, newLast)
-	assert.False(t, createCalled.Load(), "tickNamespace must not create checks when not stale")
 }
 
 // TestTickNamespace_SyncsCheckTypesBeforeCreatingChecks verifies that a stale
@@ -467,8 +442,7 @@ func TestTickNamespace_SyncsCheckTypesBeforeCreatingChecks(t *testing.T) {
 		maxHistory:          defaultMaxHistory,
 		log:                 &logging.NoOpLogger{},
 	}
-	stale := time.Now().Add(-2 * time.Hour)
-	_, err := r.tickNamespace(t.Context(), &logging.NoOpLogger{}, "stacks-1", stale)
+	_, err := r.tickNamespace(t.Context(), &logging.NoOpLogger{}, "stacks-1")
 	assert.NoError(t, err)
 	mu.Lock()
 	defer mu.Unlock()
@@ -476,8 +450,8 @@ func TestTickNamespace_SyncsCheckTypesBeforeCreatingChecks(t *testing.T) {
 }
 
 // TestTickNamespace_SyncFailureAbortsCheckCreation verifies that a CheckType
-// sync failure aborts the tick before any Check is created, returning the
-// input lastCreated so the namespace is retried on the next tick.
+// sync failure aborts the tick before any Check is created, so the namespace
+// stays stale and is retried on the next tick.
 func TestTickNamespace_SyncFailureAbortsCheckCreation(t *testing.T) {
 	var createCalled atomic.Bool
 	mockClient := &MockClient{
@@ -499,10 +473,9 @@ func TestTickNamespace_SyncFailureAbortsCheckCreation(t *testing.T) {
 		maxHistory:          defaultMaxHistory,
 		log:                 &logging.NoOpLogger{},
 	}
-	stale := time.Now().Add(-2 * time.Hour)
-	newLast, err := r.tickNamespace(t.Context(), &logging.NoOpLogger{}, "stacks-1", stale)
+	ran, err := r.tickNamespace(t.Context(), &logging.NoOpLogger{}, "stacks-1")
 	assert.ErrorIs(t, err, syncErr)
-	assert.Equal(t, stale, newLast)
+	assert.False(t, ran)
 	assert.False(t, createCalled.Load(), "tickNamespace must not create checks when CheckType sync fails")
 }
 
@@ -550,20 +523,201 @@ func TestTickNamespace_NamespaceSkipper(t *testing.T) {
 				log:                 &logging.NoOpLogger{},
 			}
 			before := testutil.ToFloat64(metrics.MTSchedulerNamespaceTicksTotal.WithLabelValues(tt.wantResult))
-			stale := time.Now().Add(-2 * time.Hour)
-			newLast, err := r.tickNamespace(t.Context(), &logging.NoOpLogger{}, "stacks-1", stale)
+			ran, err := r.tickNamespace(t.Context(), &logging.NoOpLogger{}, "stacks-1")
 			assert.NoError(t, err)
 			assert.Equal(t, "stacks-1", lookedUp)
 			assert.Equal(t, tt.wantCreate, createCalled.Load())
 			assert.Equal(t, before+1, testutil.ToFloat64(metrics.MTSchedulerNamespaceTicksTotal.WithLabelValues(tt.wantResult)))
-			if !tt.wantCreate {
-				assert.Equal(t, stale, newLast)
-			}
+			assert.Equal(t, tt.wantCreate, ran)
 		})
 	}
 }
 
+// TestDiscoverNamespaces_CollectsCheckState verifies that discovery records,
+// per namespace, the Check count and newest creation time of each check type
+// and whether any Check is unprocessed.
+func TestDiscoverNamespaces_CollectsCheckState(t *testing.T) {
+	older := metav1.NewTime(time.Now().Add(-15 * 24 * time.Hour))
+	newer := metav1.NewTime(time.Now().Add(-8 * 24 * time.Hour))
+	check := func(ns, name, checkType, status string, created metav1.Time) advisorv0alpha1.Check {
+		c := advisorv0alpha1.Check{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name, CreationTimestamp: created}}
+		if checkType != "" {
+			c.Labels = map[string]string{checks.TypeLabel: checkType}
+		}
+		if status != "" {
+			c.Annotations = map[string]string{checks.StatusAnnotation: status}
+		}
+		return c
+	}
+	mockClient := &MockClient{
+		listFunc: func(ctx context.Context, namespace string, options resource.ListOptions) (resource.ListObject, error) {
+			return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{
+				check("stacks-1", "a1", "a", checks.StatusAnnotationProcessed, older),
+				check("stacks-1", "a2", "a", checks.StatusAnnotationProcessed, newer),
+				check("stacks-1", "a3", "a", "", older),
+				check("stacks-1", "b1", "b", checks.StatusAnnotationError, older),
+				check("stacks-1", "untyped", "", checks.StatusAnnotationProcessed, newer),
+				check("stacks-2", "a1", "a", checks.StatusAnnotationProcessed, older),
+			}}, nil
+		},
+	}
+	r := &Runner{
+		checksMetadata: metadataGetterFromClient(mockClient),
+		log:            &logging.NoOpLogger{},
+	}
+	ns, states, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"stacks-1", "stacks-2"}, ns)
+
+	s1 := states["stacks-1"]
+	assert.Equal(t, map[string]int{"a": 3, "b": 1}, s1.countByType)
+	assert.Equal(t, map[string]time.Time{"a": newer.Time, "b": older.Time}, s1.lastCreatedByType)
+	assert.Equal(t, newer.Time, s1.lastCreated)
+	assert.True(t, s1.hasUnprocessed)
+
+	s2 := states["stacks-2"]
+	assert.Equal(t, map[string]int{"a": 1}, s2.countByType)
+	assert.False(t, s2.hasUnprocessed)
+}
+
+// TestRunInitialCleanupParallelMT_OnlyListsNamespacesWithWork verifies that
+// the initial cleanup lists Checks only in namespaces whose discovered state
+// has a check type over maxHistory or an unprocessed Check, and only for the
+// step that needs it.
+func TestRunInitialCleanupParallelMT_OnlyListsNamespacesWithWork(t *testing.T) {
+	var mu sync.Mutex
+	listed := map[string]int{}
+	mockClient := &MockClient{
+		listFunc: func(ctx context.Context, namespace string, options resource.ListOptions) (resource.ListObject, error) {
+			mu.Lock()
+			listed[namespace]++
+			mu.Unlock()
+			return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{}}, nil
+		},
+	}
+	runner := createTestMTRunner(mockClient, &MockClient{}, &MockCheckService{})
+	runner.maxHistory = 2
+
+	now := time.Now()
+	clean := stateWithChecks(map[string]time.Time{"a": now})
+	clean.countByType["a"] = 2
+	overHistory := stateWithChecks(map[string]time.Time{"a": now})
+	overHistory.countByType["a"] = 3
+	unprocessed := stateWithChecks(map[string]time.Time{"a": now})
+	unprocessed.hasUnprocessed = true
+	both := stateWithChecks(map[string]time.Time{"a": now})
+	both.countByType["a"] = 3
+	both.hasUnprocessed = true
+	states := map[string]*namespaceState{
+		"stacks-1": clean,
+		"stacks-2": overHistory,
+		"stacks-3": unprocessed,
+		"stacks-4": both,
+	}
+
+	runner.runInitialCleanupParallelMT(t.Context(), &logging.NoOpLogger{}, []string{"stacks-1", "stacks-2", "stacks-3", "stacks-4"}, states)
+
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, map[string]int{"stacks-2": 1, "stacks-3": 1, "stacks-4": 2}, listed)
+}
+
+// TestRunTickParallelMT_DueByCheckType verifies that a namespace is due when
+// any registered check type has no Check or only Checks older than the
+// evaluation interval, and is skipped when every type is recent or the
+// namespace has no Checks.
+func TestRunTickParallelMT_DueByCheckType(t *testing.T) {
+	recent := time.Now().Add(-1 * time.Minute)
+	stale := time.Now().Add(-2 * time.Hour)
+
+	var mu sync.Mutex
+	created := map[string]bool{}
+	mockClient := &MockClient{
+		createFunc: func(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.CreateOptions) (resource.Object, error) {
+			mu.Lock()
+			created[obj.GetNamespace()] = true
+			mu.Unlock()
+			return obj, nil
+		},
+	}
+	reg := &MockCheckService{checks: []checks.Check{&mockCheck{id: "a"}, &mockCheck{id: "b"}}}
+	runner := createTestMTRunner(mockClient, &MockClient{}, reg)
+	runner.defaultEvalInterval = time.Hour
+
+	states := map[string]*namespaceState{
+		"stacks-1": stateWithChecks(map[string]time.Time{"a": recent, "b": recent}),
+		"stacks-2": stateWithChecks(map[string]time.Time{"a": recent, "b": stale}),
+		"stacks-3": stateWithChecks(map[string]time.Time{"a": recent}),
+		"stacks-4": stateWithChecks(map[string]time.Time{"a": recent, "b": recent, "unregistered": stale}),
+	}
+	namespaces := []string{"stacks-1", "stacks-2", "stacks-3", "stacks-4", "stacks-5"}
+
+	runner.runTickParallelMT(t.Context(), &logging.NoOpLogger{}, namespaces, states)
+
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, map[string]bool{"stacks-2": true, "stacks-3": true}, created)
+}
+
+// TestRunTickParallelMT_RateLimitsDueNamespaces verifies that due namespaces
+// are started at the configured rate and that namespaces skipped without API
+// calls don't consume the rate.
+func TestRunTickParallelMT_RateLimitsDueNamespaces(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		recent := time.Now().Add(-1 * time.Minute)
+		stale := time.Now().Add(-2 * time.Hour)
+
+		var created atomic.Int32
+		mockClient := &MockClient{
+			createFunc: func(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.CreateOptions) (resource.Object, error) {
+				created.Add(1)
+				return obj, nil
+			},
+		}
+		reg := &MockCheckService{checks: []checks.Check{&mockCheck{id: "test-check"}}}
+		runner := createTestMTRunner(mockClient, &MockClient{}, reg)
+		runner.defaultEvalInterval = time.Hour
+		runner.mtNamespaceRate = 1
+
+		states := map[string]*namespaceState{}
+		namespaces := make([]string, 0, 5)
+		for i := range 5 {
+			ns := fmt.Sprintf("stacks-%d", i+1)
+			namespaces = append(namespaces, ns)
+			last := stale
+			if i%2 == 1 {
+				last = recent
+			}
+			states[ns] = stateWithChecks(map[string]time.Time{"test-check": last})
+		}
+
+		start := time.Now()
+		runner.runTickParallelMT(t.Context(), &logging.NoOpLogger{}, namespaces, states)
+		elapsed := time.Since(start)
+
+		assert.Equal(t, int32(3), created.Load())
+		// Three due namespaces at 1/s with a burst of 1: the first starts at
+		// once and the other two wait one second each.
+		assert.GreaterOrEqual(t, elapsed, 2*time.Second)
+		assert.Less(t, elapsed, 3*time.Second)
+	})
+}
+
 // MT test helpers
+
+// stateWithChecks returns a namespaceState with one Check per type, created
+// at the given time.
+func stateWithChecks(lastByType map[string]time.Time) *namespaceState {
+	s := newNamespaceState()
+	for checkType, created := range lastByType {
+		s.lastCreatedByType[checkType] = created
+		s.countByType[checkType] = 1
+		if created.After(s.lastCreated) {
+			s.lastCreated = created
+		}
+	}
+	return s
+}
 
 type mockNamespaceSkipperCheckService struct {
 	MockCheckService
@@ -617,6 +771,7 @@ func createTestMTRunnerWithConcurrency(checkClient, typesClient *MockClient, che
 		log:                 &logging.NoOpLogger{},
 		orgService:          nil,
 		stackID:             "",
+		mtNamespaceRate:     rate.Inf,
 	}
 }
 
