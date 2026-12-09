@@ -46,7 +46,8 @@ describe('TooltipPlugin2', () => {
     const getHook = (hookName: UPlotConfigHookName) =>
       addHookSpy.mock.calls.filter((call) => call[0] === hookName).at(-1)?.[1];
 
-    const initCallback = getHook('init') as (u: uPlot) => void;
+    const initialize = getHook('init') as (u: uPlot) => void;
+    const initCallback = (plot: uPlot) => act(() => initialize(plot));
     const setSeriesCallback = getHook('setSeries') as (u: uPlot, seriesIdx: number | null) => void;
     const readyCallback = getHook('ready') as () => void;
     const setLegendCallback = getHook('setLegend') as (u: uPlot) => void;
