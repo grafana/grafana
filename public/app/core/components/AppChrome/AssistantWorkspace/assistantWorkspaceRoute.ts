@@ -16,10 +16,6 @@ interface PageBeforeWorkspace {
   sidebarComponentId?: string;
 }
 
-/**
- * Whether the path shows the Assistant Workspace. The Assistant's `/pages/new` route, which also holds unsaved pages and
- * remixes, is a regular plugin page beside the Assistant sidebar, so it is not the Workspace.
- */
 export function isAssistantWorkspacePath(pathname: string): boolean {
   return pathname === ASSISTANT_WORKSPACE_URL || pathname.startsWith(`${ASSISTANT_WORKSPACE_URL}/`);
 }
