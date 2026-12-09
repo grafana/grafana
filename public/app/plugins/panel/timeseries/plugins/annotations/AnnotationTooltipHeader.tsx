@@ -59,6 +59,7 @@ export function AnnotationTooltipHeader({
           {canEdit && (
             <IconButton
               name={'pen'}
+              className={styles.actionButton}
               onClick={onEdit}
               tooltip={t('timeseries.annotation-tooltip2.tooltip-edit', 'Edit')}
             />
@@ -66,6 +67,7 @@ export function AnnotationTooltipHeader({
           {canDelete && (
             <IconButton
               name={'trash-alt'}
+              className={styles.actionButton}
               onClick={onDelete}
               tooltip={t('timeseries.annotation-tooltip2.tooltip-delete', 'Delete')}
             />
@@ -108,5 +110,12 @@ const getStyles = (theme: GrafanaTheme2) => ({
     alignSelf: 'flex-start',
     marginTop: 5,
     marginRight: theme.spacing(2.5),
+  }),
+  actionButton: css({
+    // Scale the artwork without changing the button's layout or hover target.
+    // The close button appears smaller than other icons so this keeps things looking consistent.
+    svg: {
+      transform: 'scale(0.75)',
+    },
   }),
 });
