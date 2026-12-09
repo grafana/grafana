@@ -7,12 +7,19 @@ import { entries, field, hasList } from './fields';
 import { logAPIDiscoveryWarning } from './logging';
 import { invalidateAppManifests } from './manifests';
 import { getDiscoveryDocument } from './request';
-import { type APIGroupInfo } from './types';
+import {
+  fetchAllAPIResources,
+  fetchAPIResources,
+  type GroupVersionResources,
+  StaleAPIResourcesError,
+} from './resources';
+import { type APIGroupInfo, type APIResourceInfo, type APIResourceQuery } from './types';
 
 type GroupsByName = ReadonlyMap<string, APIGroupInfo>;
 
 const ROOT_URL = '/apis';
 const ROOT_CACHE_KEY = 'grafana-runtime:api-discovery:root';
+const ALL_RESOURCES_CACHE_KEY = 'grafana-runtime:api-discovery:all-resources';
 // A DNS subdomain, as Kubernetes requires for group names. The name ends up in a URL path.
 const GROUP_NAME_PATTERN = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/;
 
@@ -20,6 +27,9 @@ const GROUP_NAME_PATTERN = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*
 // them skip `/apis`, so a broken root endpoint isn't retried on every call, and invalidation uses them
 // to find their cache entries.
 const groupsFromFallback = new Map<string, Promise<APIGroupInfo | undefined>>();
+
+// Group versions with a pending or cached resource list, so invalidation can find their cache entries.
+const resourceCacheKeys = new Set<string>();
 
 /**
  * Returns the versions the server serves for an `/apis` group, such as `dashboard.grafana.app`.
@@ -59,14 +69,115 @@ export async function getAPIGroup(group: string): Promise<APIGroupInfo | undefin
 }
 
 /**
- * Forgets every cached discovery answer, app manifests included, so the next call asks the server again. Call it after
- * something changes which groups the server serves, such as installing or removing an app plugin.
+ * Returns the resources the server serves in one version of an `/apis` group, such as
+ * `('dashboard.grafana.app', 'v1beta1')`. Each subresource is listed under its resource.
+ * Answers are cached until {@link invalidateAPIDiscovery} or a page reload, and every call until then returns
+ * the same frozen array: copy it before changing it, e.g. `[...resources].sort()`.
+ *
+ * Resolves `undefined` when the group version is not served (cached) or when the answer is unknown
+ * (not cached), as for {@link getAPIGroup}. Only a version that {@link getAPIGroup} lists is
+ * requested, from `GET /apis/<group>/<version>`. A malformed resource is skipped, so it doesn't hide
+ * the others.
+ *
+ * It never rejects or shows an error.
+ *
+ * Important! It isn't filtered by RBAC, license, feature toggles or installed plugins, so a served
+ * resource can still be unusable for the current user or instance.
+ *
+ * @alpha
+ */
+export async function getAPIResources(group: string, version: string): Promise<readonly APIResourceInfo[] | undefined> {
+  return (await findGroupVersionResources(group, version))?.resources;
+}
+
+/**
+ * Whether the server serves `resource` in the group version, and `subresource` and `verb` when
+ * given. Uses {@link getAPIResources}, so it resolves `false` both when they are not served and when
+ * the answer is unknown.
+ *
+ * Only registered subresources are listed. Custom routes, such as an app plugin's `proxy`, `health`
+ * and `resources`, are not, so this resolves `false` for them.
+ *
+ * Important! It isn't filtered by RBAC, license, feature toggles or installed plugins, so a request
+ * can still fail with a 403.
+ *
+ * @example
+ * ```ts
+ * const canWatch = await isAPIResourceAvailable({
+ *   group: 'dashboard.grafana.app',
+ *   version: 'v1beta1',
+ *   resource: 'dashboards',
+ *   verb: 'watch',
+ * });
+ * ```
+ *
+ * @alpha
+ */
+export async function isAPIResourceAvailable({
+  group,
+  version,
+  resource,
+  subresource,
+  verb,
+}: APIResourceQuery): Promise<boolean> {
+  const served = await findGroupVersionResources(group, version);
+  const info = served?.resources.find((candidate) => candidate.resource === resource);
+  if (!served || !info) {
+    return false;
+  }
+
+  if (subresource === undefined) {
+    return verb === undefined || info.verbs.includes(verb);
+  }
+  const subresourceVerbs = served.subresourceVerbs.get(`${resource}/${subresource}`);
+  return subresourceVerbs !== undefined && (verb === undefined || subresourceVerbs.includes(verb));
+}
+
+/**
+ * Returns the resources of every group version the server serves, preferred or not, from the
+ * aggregated discovery list at `GET /apis`. Filter by `group` and `version` as needed.
+ * Answers are cached until {@link invalidateAPIDiscovery} or a page reload, and every call until then returns
+ * the same frozen array: copy it before changing it, e.g. `[...resources].sort()`.
+ *
+ * Resolves `undefined` when the answer is unknown (not cached), as for {@link getAPIGroup}. When the
+ * server lists a version as stale, it resolves the resources the server last knew of, without caching
+ * them, so the next call asks again and returns a new array. A malformed resource is skipped, so it
+ * doesn't hide the others.
+ *
+ * It never rejects or shows an error.
+ *
+ * Important! It isn't filtered by RBAC, license, feature toggles or installed plugins, so a served
+ * resource can still be unusable for the current user or instance.
+ *
+ * @alpha
+ */
+export async function getAllAPIResources(): Promise<readonly APIResourceInfo[] | undefined> {
+  try {
+    return await getCachedPromise(fetchAllAPIResources, { cacheKey: ALL_RESOURCES_CACHE_KEY });
+  } catch (error) {
+    return error instanceof StaleAPIResourcesError ? error.resources : undefined;
+  }
+}
+
+/**
+ * Forgets every cached discovery answer, resources and app manifests included, so the next call asks
+ * the server again. Call it after something changes which groups or resources the server serves, such
+ * as installing or removing an app plugin.
  *
  * @alpha
  */
 export function invalidateAPIDiscovery(): void {
   invalidateAPIGroups();
+  invalidateAPIResources();
   invalidateAppManifests();
+}
+
+function invalidateAPIResources(): void {
+  invalidateCachedPromise(ALL_RESOURCES_CACHE_KEY);
+  for (const cacheKey of resourceCacheKeys) {
+    invalidateCachedPromise(cacheKey);
+  }
+  resourceCacheKeys.clear();
 }
 
 function invalidateAPIGroups(): void {
@@ -79,7 +190,7 @@ function invalidateAPIGroups(): void {
 
 /**
  * Makes discovery answer from `groups` without requests or a session, until `invalidateAPIDiscovery()`.
- * It resets the groups only: app manifests from `setAppManifestsForTesting()` stay.
+ * It resets the groups and their resources only: app manifests from `setAppManifestsForTesting()` stay.
  *
  * @internal
  */
@@ -89,6 +200,7 @@ export function setAPIDiscoveryForTesting(groups: readonly APIGroupInfo[]): void
   }
 
   invalidateAPIGroups();
+  invalidateAPIResources();
   // A copy, so the caller's objects stay unfrozen and changing them later doesn't change the answers.
   const infos = deepFreeze(structuredClone(groups));
   replaceCachedPromise(ROOT_CACHE_KEY, new Map(infos.map((info) => [info.group, info])));
@@ -96,6 +208,22 @@ export function setAPIDiscoveryForTesting(groups: readonly APIGroupInfo[]): void
 
 function groupCacheKey(group: string): string {
   return `grafana-runtime:api-discovery:group:${group}`;
+}
+
+async function findGroupVersionResources(group: string, version: string): Promise<GroupVersionResources | undefined> {
+  // Checking the group first keeps unserved versions, and anything unsafe in a URL, from being requested.
+  const info = await getAPIGroup(group);
+  if (!info?.versions.includes(version)) {
+    return undefined;
+  }
+
+  const cacheKey = `grafana-runtime:api-discovery:resources:${group}/${version}`;
+  resourceCacheKeys.add(cacheKey);
+  try {
+    return await getCachedPromise(() => fetchAPIResources(group, version), { cacheKey });
+  } catch {
+    return undefined;
+  }
 }
 
 async function getAPIGroupFromFallback(group: string): Promise<APIGroupInfo | undefined> {
