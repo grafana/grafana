@@ -17,6 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	dsV0 "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/registry/apis/query/clientapi"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/datasources"
@@ -107,6 +108,15 @@ func getGrafanaDataSourceSettings(ctx context.Context) (*backend.DataSourceInsta
 	}
 
 	return adapters.ModelToInstanceSettings(ds, decryptFunc)
+}
+
+// QueryChunkedData implements [clientapi.QueryDataClient]. It runs the regular query and hands over the response as records.
+func (d *pluginClient) QueryChunkedData(ctx context.Context, req data.QueryDataRequest, sink chunked.RawChunkReceiver) error {
+	rsp, err := d.QueryData(ctx, req)
+	if err != nil {
+		return err
+	}
+	return chunked.SendResponse(rsp, sink)
 }
 
 func (d *pluginClient) QueryData(ctx context.Context, req data.QueryDataRequest) (*backend.QueryDataResponse, error) {

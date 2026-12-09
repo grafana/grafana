@@ -8,7 +8,6 @@ import (
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
-	"github.com/grafana/grafana/pkg/registry/apis/query/clientapi"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/dsquerierclient"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -81,15 +80,10 @@ func (s *ServiceImpl) queryDataStream(ctx context.Context, user identity.Request
 		return false, nil // single tenant flow
 	}
 
-	chunkedClient, ok := qsDsClient.(clientapi.ChunkedQueryDataClient)
-	if !ok {
-		return false, nil
-	}
-
 	k8sReq, err := expr.ConvertBackendRequestToDataRequest(req)
 	if err != nil {
 		return false, err
 	}
 
-	return true, chunkedClient.QueryChunkedData(ctx, *k8sReq, sink)
+	return true, qsDsClient.QueryChunkedData(ctx, *k8sReq, sink)
 }
