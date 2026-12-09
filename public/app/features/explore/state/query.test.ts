@@ -713,7 +713,50 @@ describe('includeAdditionalLogs', () => {
 });
 
 describe('includeAdditionalLogs / queryStreamUpdatedAction reducer', () => {
-  it('resets includedAdditionalLogsCount on a real query/loadMore update', () => {
+  const logsUpdate = (
+    rowCount: number,
+    payload: Pick<QueryEndedPayload, 'includedAdditionalLogsDelta' | 'logsResultChangeSource'> = {}
+  ) =>
+    queryStreamUpdatedAction({
+      exploreId: 'left',
+      response: {
+        request: { intervalMs: 1000 },
+        logsResult: { hasUniqueLabels: false, rows: new Array(rowCount).fill({}), queries: [] },
+        traceFrames: [],
+        nodeGraphFrames: [],
+        rawPrometheusFrames: [],
+        flameGraphFrames: [],
+      } as unknown as QueryEndedPayload['response'],
+      ...payload,
+    });
+
+  it('keeps includedAdditionalLogsCount on a loadMore update', () => {
+    reducerTester<ExploreItemState>()
+      .givenReducer(queryReducer, {
+        ...makeExplorePaneState(),
+        includedAdditionalLogsCount: 3,
+      } as unknown as ExploreItemState)
+      .whenActionIsDispatched(logsUpdate(20, { logsResultChangeSource: 'loadMore' }))
+      .thenStatePredicateShouldEqual((state) => state.includedAdditionalLogsCount === 3);
+  });
+
+  it('counts includes on both sides of a loadMore', () => {
+    reducerTester<ExploreItemState>()
+      .givenReducer(queryReducer, {
+        ...makeExplorePaneState(),
+        includedAdditionalLogsCount: 0,
+      } as unknown as ExploreItemState)
+      .whenActionIsDispatched(
+        logsUpdate(1100, { includedAdditionalLogsDelta: 100, logsResultChangeSource: 'includeAdditionalLogs' })
+      )
+      .whenActionIsDispatched(logsUpdate(2100, { logsResultChangeSource: 'loadMore' }))
+      .whenActionIsDispatched(
+        logsUpdate(2200, { includedAdditionalLogsDelta: 100, logsResultChangeSource: 'includeAdditionalLogs' })
+      )
+      .thenStatePredicateShouldEqual((state) => state.includedAdditionalLogsCount === 200);
+  });
+
+  it('resets includedAdditionalLogsCount on a real query update', () => {
     reducerTester<ExploreItemState>()
       .givenReducer(queryReducer, {
         ...makeExplorePaneState(),

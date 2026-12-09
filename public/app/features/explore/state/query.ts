@@ -1452,11 +1452,11 @@ const processQueryResponse = (state: ExploreItemState, action: PayloadAction<Que
     return { ...state };
   }
 
-  // A normal fetch resets this; an includeAdditionalLogs response accumulates onto it instead.
+  // A logsResultChangeSource of type 'query' resets the "included" count, which the other accumulate any delta.
   const includedAdditionalLogsCount =
-    includedAdditionalLogsDelta === undefined
+    logsResultChangeSource === 'query'
       ? 0
-      : (state.includedAdditionalLogsCount ?? 0) + includedAdditionalLogsDelta;
+      : (state.includedAdditionalLogsCount ?? 0) + (includedAdditionalLogsDelta ?? 0);
 
   return {
     ...state,
