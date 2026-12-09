@@ -92,7 +92,6 @@ export const StateTimelinePanel = ({
   return (
     <div className={containerStyles}>
       <TimelineChart
-        theme={theme}
         frames={paginatedFrames}
         structureRev={data.structureRev}
         paginationRev={paginationRev}
@@ -177,7 +176,7 @@ export const StateTimelinePanel = ({
                   canvasRegionRendering={false}
                 />
               )}
-              <OutsideRangePlugin config={builder} onChangeTimeRange={onChangeTimeRange} />
+              <OutsideRangePlugin config={builder} onChangeTimeRange={onChangeTimeRange} holdLastValue />
             </>
           );
         }}

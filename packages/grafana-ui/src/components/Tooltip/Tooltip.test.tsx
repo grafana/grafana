@@ -1,5 +1,5 @@
 ﻿import { FloatingFocusManager, FloatingPortal, useFloating } from '@floating-ui/react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type MutableRefObject, useState } from 'react';
 
@@ -115,6 +115,23 @@ describe('Tooltip', () => {
     expect(await screen.findByText('Tooltip content')).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByText('Tooltip content')).not.toBeInTheDocument();
+  });
+
+  it('closes when a scrollable ancestor is scrolled if dismissOnScroll is set', async () => {
+    render(
+      <div style={{ overflow: 'auto' }} data-testid="scroll-container">
+        <Tooltip content="Tooltip content" dismissOnScroll>
+          <span>On the page</span>
+        </Tooltip>
+      </div>
+    );
+
+    await userEvent.hover(screen.getByText('On the page'));
+    expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+    fireEvent.scroll(screen.getByTestId('scroll-container'));
+
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('is always visible when show prop is true', async () => {

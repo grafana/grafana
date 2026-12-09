@@ -384,6 +384,31 @@ func (c *cache) getStatesForRuleUID(orgID int64, alertRuleUID string) []*State {
 	return result
 }
 
+func (c *cache) getStatesForRuleUIDs(orgID int64, alertRuleUIDs []string) []*State {
+	c.mtxStates.RLock()
+	defer c.mtxStates.RUnlock()
+	orgRules, ok := c.states[orgID]
+	if !ok {
+		return nil
+	}
+	var result []*State
+	seen := make(map[string]struct{}, len(alertRuleUIDs))
+	for _, uid := range alertRuleUIDs {
+		if _, dup := seen[uid]; dup {
+			continue
+		}
+		seen[uid] = struct{}{}
+		rs, ok := orgRules[uid]
+		if !ok {
+			continue
+		}
+		for _, state := range rs.states {
+			result = append(result, state)
+		}
+	}
+	return result
+}
+
 // removeByRuleUID deletes all entries in the state cache that match the given UID. Returns removed states
 func (c *cache) removeByRuleUID(orgID int64, uid string) []*State {
 	c.mtxStates.Lock()

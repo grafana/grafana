@@ -8,14 +8,25 @@ type RuleRejection struct {
 	Details []RuleRejectionDetail
 }
 
-// RuleRejectionDetail is one rejected rule. Policy is a team UID, or the name of the Org policy.
+// RuleRejectionDetail is one rejected rule.
 type RuleRejectionDetail struct {
-	RuleUID       string   `json:"ruleUID,omitempty"`
-	FolderUID     string   `json:"folderUID"`
-	Title         string   `json:"title"`
-	Group         string   `json:"group,omitempty"`
-	Policy        string   `json:"policy"`
-	MissingFields []string `json:"missingFields"`
+	RuleUID       string                      `json:"ruleUID,omitempty"`
+	FolderUID     string                      `json:"folderUID"`
+	Group         string                      `json:"group,omitempty"`
+	Title         string                      `json:"title"`
+	MissingFields []RuleRejectionMissingField `json:"missingFields"`
+}
+
+// RuleRejectionMissingField is a field the rule lacks, with the policies that require it.
+type RuleRejectionMissingField struct {
+	Field    string                `json:"field"`
+	Policies []RuleRejectionPolicy `json:"policies"`
+}
+
+// RuleRejectionPolicy identifies a policy by name and UID.
+type RuleRejectionPolicy struct {
+	Name string `json:"name"`
+	UID  string `json:"uid"`
 }
 
 // ClearRuleUID blanks a UID the client never had, such as one generated for a new rule.

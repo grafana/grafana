@@ -2,7 +2,7 @@ import { type FormEvent, useCallback } from 'react';
 import { useAsync } from 'react-use';
 
 import {
-  type DataSourceInstanceSettings,
+  type DataSourceInstanceListItem,
   type ScopedVars,
   type SelectableValue,
   type TimeRange,
@@ -34,7 +34,7 @@ type VariableQueryType = QueryVariable['state']['query'];
 interface QueryVariableEditorFormProps {
   datasource?: DataSourceRef;
   scopedVars?: ScopedVars;
-  onDataSourceChange: (dsSettings: DataSourceInstanceSettings, preserveQuery?: boolean) => void;
+  onDataSourceChange: (dsSettings: DataSourceInstanceListItem, preserveQuery?: boolean) => void;
   query: VariableQueryType;
   onQueryChange: (query: VariableQueryType) => void;
   onLegacyQueryChange: (query: VariableQueryType, definition: string) => void;
@@ -122,7 +122,7 @@ export function QueryVariableEditorForm({
 
   // adjusting type miss match between DataSourcePicker onChange and onDataSourceChange
   const datasourceChangeHandler = useCallback(
-    (dsSettings: DataSourceInstanceSettings) => onDataSourceChange(dsSettings),
+    (dsSettings: DataSourceInstanceListItem) => onDataSourceChange(dsSettings),
     [onDataSourceChange]
   );
 
