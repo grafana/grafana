@@ -14106,6 +14106,11 @@
         "tooltip-default": "Lock panel time range"
       }
     },
+    "comments": {
+      "add": "Add comment",
+      "hide": "Hide comments",
+      "save-first": "Save the notebook to add comments"
+    },
     "composer": {
       "cell-code": "Code",
       "cell-text": "Text",
