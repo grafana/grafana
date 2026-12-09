@@ -774,11 +774,6 @@
       "count": 2
     }
   },
-  "packages/grafana-ui/src/components/VizTooltip/VizTooltipRow.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
   "packages/grafana-ui/src/components/uPlot/Plot.tsx": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
@@ -809,11 +804,6 @@
       "count": 1
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "packages/grafana-ui/src/options/builder/hideSeries.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
       "count": 1
     }
   },
@@ -946,11 +936,6 @@
       "count": 2
     }
   },
-  "public/app/core/components/OptionsUI/fieldColor.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 1
-    }
-  },
   "public/app/core/components/RolePicker/RolePickerMenu.tsx": {
     "react-hooks/refs": {
       "count": 1
@@ -984,7 +969,7 @@
       "count": 1
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     }
   },
   "public/app/core/config.ts": {
@@ -3311,11 +3296,6 @@
       "count": 1
     }
   },
-  "public/app/plugins/panel/barchart/bars.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    }
-  },
   "public/app/plugins/panel/barchart/quadtree.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -3513,24 +3493,9 @@
       "count": 1
     }
   },
-  "public/app/plugins/panel/table/TableCellOptionEditor.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
   "public/app/plugins/panel/text/v1/textPanelMigrationHandler.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "public/app/plugins/panel/text/v2/TextSandbox.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "public/app/plugins/panel/text/v2/editor/TextNGEditor.tsx": {
-    "react-hooks/refs": {
-      "count": 4
     }
   },
   "public/app/plugins/panel/timeseries/migrations.ts": {
@@ -3556,23 +3521,12 @@
       "count": 2
     }
   },
-  "public/app/plugins/panel/xychart/SeriesEditor.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 5
-    },
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 4
-    },
-    "react-hooks/immutability": {
-      "count": 10
-    }
-  },
   "public/app/plugins/panel/xychart/scatter.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 9
+      "count": 7
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
+      "count": 2
     }
   },
   "public/app/routes/routes.tsx": {

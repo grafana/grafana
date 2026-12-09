@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useDebounce, useMeasure } from 'react-use';
 
 import { type DataFrame, type GrafanaTheme2, type InterpolateFunction, type VariableSuggestion } from '@grafana/data';
@@ -104,7 +104,7 @@ export function TextNGEditor({
   const [draft, setDraft] = useState(content);
   // a blur can fire before React re-renders with the new draft.
   const draftRef = useRef(content);
-  const committedContent = useRef(content);
+  const [committedContent, setCommittedContent] = useState(content);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Trails `draft`, except where waiting would show something stale.
@@ -113,9 +113,8 @@ export function TextNGEditor({
   const [prevContent, setPrevContent] = useState(content);
   if (content !== prevContent) {
     setPrevContent(content);
-    if (content !== committedContent.current) {
-      committedContent.current = content;
-      draftRef.current = content;
+    if (content !== committedContent) {
+      setCommittedContent(content);
       setDraft(content);
       setPreviewSource(content);
     }
@@ -124,8 +123,12 @@ export function TextNGEditor({
   const [prevView, setPrevView] = useState(view);
   if (prevView !== view) {
     setPrevView(view);
-    setPreviewSource(draftRef.current);
+    setPreviewSource(draft);
   }
+
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
 
   const handleDraftChange = (next: string) => {
     draftRef.current = next;
@@ -134,15 +137,15 @@ export function TextNGEditor({
 
   const commitDraft = () => {
     const next = draftRef.current;
-    if (next !== committedContent.current) {
-      committedContent.current = next;
+    if (next !== committedContent) {
+      setCommittedContent(next);
       onChange({ content: next });
     }
   };
 
   // Carries the pending draft, so the single options update cannot drop it.
   const changeOption = (change: Omit<TextNGEditorChange, 'content'>) => {
-    committedContent.current = draftRef.current;
+    setCommittedContent(draftRef.current);
     onChange({ ...change, content: draftRef.current });
   };
 

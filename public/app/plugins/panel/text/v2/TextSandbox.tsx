@@ -33,7 +33,8 @@ export function TextSandbox({ html, hasData = true, testId, className, minHeight
   const consentKey = useId();
   const { dashboardUid, panelId, panelTitle } = consent ?? {};
   const origins = useAllowedOrigins(dashboardUid, panelId);
-  const [globalCss, setGlobalCss] = useState<string>();
+  const [inlinedFonts, setInlinedFonts] = useState<{ source: string; root: string; css: string }>();
+  const css = useMemo(() => getSandboxCss(theme), [theme]);
   // Height and consent updates must not repeat HTML sanitization when content is unchanged.
   const sanitizedHtml = useMemo(() => (hasData ? textUtil.sanitizeTextPanelContent(html) : html), [html, hasData]);
   const mermaid = useMemo(() => getMermaidConfig(theme), [theme]);
@@ -41,21 +42,23 @@ export function TextSandbox({ html, hasData = true, testId, className, minHeight
 
   useLayoutEffect(() => {
     let disposed = false;
-    const css = getSandboxCss(theme);
     const preparedCss = getPreparedSandboxFonts(css, fontRoot);
-    // Render with fallback fonts immediately; slow font downloads must not hold content back.
-    setGlobalCss(preparedCss ?? css.replace(/@font-face\s*\{[^}]*\}/g, ''));
     if (preparedCss === undefined && css.includes('@font-face')) {
-      void inlineSandboxFonts(css, fontRoot).then((css) => {
+      void inlineSandboxFonts(css, fontRoot).then((inlinedCss) => {
         if (!disposed) {
-          setGlobalCss(css);
+          setInlinedFonts({ source: css, root: fontRoot, css: inlinedCss });
         }
       });
     }
     return () => {
       disposed = true;
     };
-  }, [theme, fontRoot]);
+  }, [css, fontRoot]);
+  const globalCss =
+    inlinedFonts?.source === css && inlinedFonts.root === fontRoot
+      ? inlinedFonts.css
+      : (getPreparedSandboxFonts(css, fontRoot) ?? css.replace(/@font-face\s*\{[^}]*\}/g, ''));
+
   const onHeight = useCallback(() => {
     host.current?.dispatchEvent(new Event('text-content-resized', { bubbles: true }));
   }, []);

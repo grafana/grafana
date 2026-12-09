@@ -262,7 +262,7 @@ export const getAllOptionEditors = () => {
     editor: TimeZonePicker,
   };
 
-  const fieldName: StandardEditorsRegistryItem<string, FieldNamePickerConfigSettings> = {
+  const fieldName: StandardEditorsRegistryItem<string | undefined, FieldNamePickerConfigSettings> = {
     id: 'field-name',
     name: 'Field name',
     description: 'Allows selecting a field name from a data frame',

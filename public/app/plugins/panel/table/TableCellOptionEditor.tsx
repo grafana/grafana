@@ -73,9 +73,9 @@ export const TableCellOptionEditor = ({ value, onChange, id }: Props) => {
   // When options for a cell change we merge
   // any option changes with our options object
   const onCellOptionsChange = (options: TableCellOptions) => {
-    settingCache[value.type] = merge({}, value, options);
-    setSettingCache(settingCache);
-    onChange(settingCache[value.type]);
+    const nextOptions = merge({}, value, options);
+    setSettingCache((cache) => ({ ...cache, [value.type]: nextOptions }));
+    onChange(nextOptions);
   };
 
   // Setup and inject editor

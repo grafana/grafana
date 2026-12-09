@@ -105,7 +105,10 @@ import { ANNOTATION_LANE_SIZE } from '../../../plugins/panel/timeseries/plugins/
 const UPLOT_DEFAULT_AXIS_SIZE = 17;
 export const UPLOT_DEFAULT_AXIS_GAP = 5;
 
-const defaultFormatter = (v: any, decimals: DecimalCount = 1) => (v == null ? '-' : v.toFixed(decimals));
+const defaultFormatter = (v: number | null | undefined, decimals: DecimalCount = 1) => ({
+  text: v == null ? '-' : v.toFixed(decimals ?? undefined),
+  numeric: v ?? NaN,
+});
 
 const defaultConfig: GraphFieldConfig = {
   drawStyle: GraphDrawStyle.Line,
