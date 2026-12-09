@@ -1,0 +1,281 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { createAssistantContextItem, useAssistant } from '@grafana/assistant';
+
+import { DrilldownHomePage } from './DrilldownHomePage';
+import { useDataSourceChoices } from './datasources/useDataSourceChoices';
+import { useHomeGates } from './gates/useHomeGates';
+import { type KgEntity } from './kg/kgTypes';
+import { type ServiceListState, useServiceList } from './services/useServiceList';
+import { useSignalTargets } from './telemetry/useSignalTargets';
+
+jest.mock('app/core/components/Page/Page', () => {
+  const Page = ({
+    children,
+    renderTitle,
+  }: {
+    children: React.ReactNode;
+    renderTitle?: (title: string) => React.ReactNode;
+  }) => (
+    <div>
+      {renderTitle?.('Drilldown')}
+      {children}
+    </div>
+  );
+  Page.Contents = ({ children }: { children: React.ReactNode }) => <div>{children}</div>;
+  return { Page };
+});
+
+jest.mock('@grafana/assistant', () => ({
+  ...jest.requireActual('@grafana/assistant'),
+  useAssistant: jest.fn(),
+}));
+
+jest.mock('./datasources/DataSourcesButton', () => ({
+  renderDrilldownTitle: (title: string) => <button>Data sources for {title}</button>,
+}));
+jest.mock('./datasources/useDataSourceChoices', () => ({ useDataSourceChoices: jest.fn() }));
+jest.mock('./gates/useHomeGates', () => ({ useHomeGates: jest.fn() }));
+jest.mock('./services/useServiceList', () => ({ useServiceList: jest.fn() }));
+jest.mock('./telemetry/useSignalTargets', () => ({ useSignalTargets: jest.fn() }));
+jest.mock('./scope/ScopeFilter', () => ({
+  ScopeFilter: ({ onChange }: { onChange: (scope: { cluster: string; namespace: string }) => void }) => (
+    <button onClick={() => onChange({ cluster: 'prod', namespace: 'shop' })}>pick scope</button>
+  ),
+}));
+jest.mock('./services/ServiceCard', () => ({
+  ServiceCard: ({
+    entity,
+    lastSearched,
+    onUnpin,
+  }: {
+    entity: KgEntity;
+    lastSearched?: boolean;
+    onUnpin?: () => void;
+  }) => (
+    <div data-testid="card">
+      {entity.name}
+      {lastSearched && onUnpin && <button onClick={onUnpin}>Unpin {entity.name}</button>}
+    </div>
+  ),
+}));
+
+const choicesMock = jest.mocked(useDataSourceChoices);
+const gatesMock = jest.mocked(useHomeGates);
+const listMock = jest.mocked(useServiceList);
+const targetsMock = jest.mocked(useSignalTargets);
+const assistantMock = jest.mocked(useAssistant);
+
+const search = jest.fn();
+const clearSearch = jest.fn();
+const unpin = jest.fn();
+const openAssistant = jest.fn();
+
+function entity(id: number, name: string, overrides: Partial<KgEntity> = {}): KgEntity {
+  return { id, name, type: 'Service', env: 'prod', properties: {}, insights: [], ...overrides };
+}
+
+const critical = entity(1, 'banking', {
+  severity: 'critical',
+  insights: [{ name: 'HighLatency', severity: 'critical' }],
+});
+const warning = entity(2, 'payments', { severity: 'warning', insights: [{ name: 'ErrorBurst', severity: 'warning' }] });
+const quiet = entity(3, 'ledger');
+const extra = [4, 5, 6].map((id) => entity(id, `svc-${id}`, { insights: [{ name: `I${id}`, severity: 'info' }] }));
+
+const ready = (overrides: Partial<Extract<ServiceListState, { status: 'ready' }>> = {}): ServiceListState => ({
+  status: 'ready',
+  entities: [critical, warning, quiet],
+  allEntities: [critical, warning, quiet, ...extra],
+  capped: false,
+  complete: true,
+  ...overrides,
+});
+
+function setup(list: ServiceListState = ready()) {
+  gatesMock.mockReturnValue({ status: 'ready', kgDatasourceUid: 'kg-1' });
+  listMock.mockReturnValue({ state: list, search, clearSearch, unpin });
+  targetsMock.mockReturnValue({ status: 'loading' });
+  return render(<DrilldownHomePage />);
+}
+
+const headings = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+
+describe('DrilldownHomePage', () => {
+  beforeEach(() => {
+    jest.spyOn(Date, 'now').mockReturnValue(1_700_000_045_000);
+    for (const mock of [gatesMock, listMock, targetsMock, choicesMock, search, clearSearch, unpin, openAssistant]) {
+      mock.mockReset();
+    }
+    choicesMock.mockReturnValue({});
+    assistantMock.mockReturnValue({
+      isAvailable: true,
+      isLoading: false,
+      openAssistant,
+      closeAssistant: jest.fn(),
+      toggleAssistant: jest.fn(),
+    } as unknown as ReturnType<typeof useAssistant>);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('puts the Data sources button in the page title once the gates are ready, and not before', () => {
+    setup();
+    expect(screen.getByRole('button', { name: 'Data sources for Drilldown' })).toBeInTheDocument();
+  });
+
+  it.each([{ status: 'loading' as const }, { status: 'unavailable' as const }])(
+    'has no Data sources button while the gates are $status',
+    (gates) => {
+      gatesMock.mockReturnValue(gates);
+
+      render(<DrilldownHomePage />);
+
+      expect(screen.queryByRole('button', { name: /Data sources/ })).not.toBeInTheDocument();
+    }
+  );
+
+  it('gives the signal targets the data sources the URL names', () => {
+    choicesMock.mockReturnValue({ logs: 'loki-9' });
+
+    setup();
+
+    expect(targetsMock).toHaveBeenLastCalledWith('kg-1', expect.any(Array), { logs: 'loki-9' }, {});
+  });
+
+  it.each([{ status: 'loading' as const }, { status: 'unavailable' as const }])(
+    'shows only the signal tiles while the gates are $status, and never calls the Knowledge Graph',
+    (gates) => {
+      gatesMock.mockReturnValue(gates);
+
+      render(<DrilldownHomePage />);
+
+      expect(headings()).toEqual(['Start from a signal']);
+      expect(listMock).not.toHaveBeenCalled();
+      expect(targetsMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it('orders the sections Recommendations, Start from a signal, Your services when the gates are ready', () => {
+    setup();
+
+    expect(headings()).toEqual(['Recommendations', 'Start from a signal', 'Your services']);
+  });
+
+  it('derives three recommendations from every searched service, not only the listed ones', () => {
+    setup();
+
+    const cards = screen.getAllByRole('listitem');
+    expect(cards.map((card) => card.textContent)).toEqual([
+      expect.stringContaining('HighLatency'),
+      expect.stringContaining('ErrorBurst'),
+      expect.stringContaining('I4'),
+    ]);
+  });
+
+  it('opens the Assistant with the listed services when the user asks a question', async () => {
+    const user = userEvent.setup();
+    setup();
+
+    await user.type(screen.getByRole('textbox', { name: 'Ask the Assistant' }), 'Why?{Enter}');
+
+    expect(openAssistant).toHaveBeenCalledWith(
+      expect.objectContaining({ prompt: 'Why?', origin: 'grafana/drilldown-home/ask', autoSend: true })
+    );
+  });
+
+  it('sends the Assistant the listed services, which are fewer than the searched ones', async () => {
+    jest.mocked(createAssistantContextItem).mockImplementation((type, params) => ({ type, params }) as never);
+    const user = userEvent.setup();
+    setup();
+
+    await user.type(screen.getByRole('textbox', { name: 'Ask the Assistant' }), 'Why?{Enter}');
+
+    const [request] = openAssistant.mock.calls[0];
+    const snapshot = request.context[0].params.data;
+    expect(snapshot.totalServices).toBe(3);
+    expect(snapshot.topServices.map((service: { name: string }) => service.name)).toEqual([
+      'banking',
+      'payments',
+      'ledger',
+    ]);
+  });
+
+  it('gives the list and the signal targets one window, the hour before the page opened rounded to the minute', () => {
+    setup();
+
+    const window = { startMs: 1_699_996_440_000, endMs: 1_700_000_040_000 };
+    expect(listMock).toHaveBeenCalledWith({ kgDatasourceUid: 'kg-1', range: window, scope: {} });
+    expect(targetsMock).toHaveBeenCalledWith('kg-1', [critical, warning, quiet], {}, {});
+  });
+
+  it('gives the chosen cluster and namespace to the list and to the signal targets', async () => {
+    const user = userEvent.setup();
+    setup();
+
+    await user.click(screen.getByRole('button', { name: 'pick scope' }));
+
+    const scope = { cluster: 'prod', namespace: 'shop' };
+    expect(listMock).toHaveBeenLastCalledWith(expect.objectContaining({ scope }));
+    expect(targetsMock).toHaveBeenLastCalledWith('kg-1', expect.any(Array), {}, scope);
+  });
+
+  it('asks for no signal targets until the list is ready', () => {
+    setup({ status: 'loading' });
+
+    expect(targetsMock).toHaveBeenCalledWith('kg-1', [], {}, {});
+  });
+
+  it('shows no recommendations or question box while the list loads or after it fails, and keeps the tiles and the services section', () => {
+    const { unmount } = setup({ status: 'loading' });
+    expect(headings()).toEqual(['Start from a signal', 'Your services']);
+    expect(screen.queryByRole('textbox', { name: 'Ask the Assistant' })).not.toBeInTheDocument();
+    unmount();
+
+    setup({ status: 'error', message: 'kg down' });
+    expect(headings()).toEqual(['Start from a signal', 'Your services']);
+    expect(screen.getByText('kg down')).toBeInTheDocument();
+  });
+
+  it('shows no recommendations or question box when the Assistant is unavailable', () => {
+    assistantMock.mockReturnValue({ isAvailable: false, isLoading: false } as unknown as ReturnType<
+      typeof useAssistant
+    >);
+
+    setup();
+
+    expect(headings()).toEqual(['Start from a signal', 'Your services']);
+  });
+
+  it('passes the search and clear handlers of the list to the services section', async () => {
+    const user = userEvent.setup();
+    setup(ready({ searchedName: 'banking', lastSearchedId: 1 }));
+
+    await user.type(screen.getByRole('textbox', { name: 'Search for a service by name' }), 'payments{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Clear the search' }));
+
+    expect(search).toHaveBeenCalledWith('payments');
+    expect(clearSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the unpin handler of the list to the last searched service', async () => {
+    const user = userEvent.setup();
+    const notConfigured = { status: 'not-configured' } as const;
+    gatesMock.mockReturnValue({ status: 'ready', kgDatasourceUid: 'kg-1' });
+    listMock.mockReturnValue({ state: ready({ lastSearchedId: 1 }), search, clearSearch, unpin });
+    targetsMock.mockReturnValue({
+      status: 'ready',
+      targets: new Map([
+        [1, { trace: notConfigured, metric: notConfigured, log: notConfigured, profile: notConfigured }],
+      ]),
+    });
+    render(<DrilldownHomePage />);
+
+    await user.click(screen.getByRole('button', { name: 'Unpin banking' }));
+
+    expect(unpin).toHaveBeenCalledTimes(1);
+  });
+});

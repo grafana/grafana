@@ -9277,6 +9277,127 @@
       "update": "Update"
     }
   },
+  "drilldown": {
+    "ask": {
+      "button": "Ask",
+      "context-title": "Drilldown home",
+      "input-label": "Ask the Assistant",
+      "placeholder": "Ask the Assistant, for example 'Why is payments erroring?'"
+    },
+    "datasources": {
+      "button": "Data sources",
+      "logs": "Logs",
+      "metrics": "Metrics",
+      "modal-title": "Data sources",
+      "placeholder": "Set by the Knowledge Graph for each service",
+      "profiles": "Profiles",
+      "traces": "Traces"
+    },
+    "panel": {
+      "not-configured": "Not set up yet",
+      "not-measured": "Not measured"
+    },
+    "panels": {
+      "logs-caption": "Error lines per minute",
+      "logs-empty": "No log lines in this time range",
+      "logs-empty-for": "No log lines match {{selector}} in this time range",
+      "logs-empty-for-source": "No log lines match {{selector}} in the {{source}} data source in this time range",
+      "logs-empty-source": "No log lines in the {{source}} data source in this time range",
+      "logs-open": "View logs",
+      "logs-title": "Logs",
+      "metrics-caption": "p95 latency",
+      "metrics-empty": "No latency recorded in this time range",
+      "metrics-empty-for": "No latency series match {{selector}} in this time range",
+      "metrics-empty-for-source": "No latency series match {{selector}} in the {{source}} data source in this time range",
+      "metrics-empty-source": "No latency recorded in the {{source}} data source in this time range",
+      "metrics-open": "View metrics",
+      "metrics-title": "Metrics",
+      "profiles-caption": "CPU cores",
+      "profiles-empty": "No CPU profiles in this time range",
+      "profiles-empty-for": "No CPU profiles match {{selector}} in this time range",
+      "profiles-empty-for-source": "No CPU profiles match {{selector}} in the {{source}} data source in this time range",
+      "profiles-empty-source": "No CPU profiles in the {{source}} data source in this time range",
+      "profiles-open": "View profiles",
+      "profiles-title": "Profiles",
+      "relaxed": "Relaxed query",
+      "relaxed-dropped": "Left out: {{filters}}",
+      "relaxed-kept": "Sent: {{selector}}",
+      "relaxed-tried": "Steps tried: {{steps}}",
+      "traces-empty": "No spans in this time range",
+      "traces-empty-for": "No spans match {{selector}} in this time range",
+      "traces-empty-for-source": "No spans match {{selector}} in the {{source}} data source in this time range",
+      "traces-empty-source": "No spans in the {{source}} data source in this time range",
+      "traces-error": "Error",
+      "traces-ok": "OK",
+      "traces-open": "View traces",
+      "traces-subtitle": "Spans per minute by status",
+      "traces-title": "Traces"
+    },
+    "recommendations": {
+      "analyze": "Analyze with Grafana Assistant",
+      "analyze-aria": "Analyze {{insight}} on {{service}} with Assistant",
+      "empty": "No service has an insight to look at right now.",
+      "more-insights_one": "{{count}} more insight",
+      "more-insights_other": "{{count}} more insights",
+      "service-count_one": "{{count}} service",
+      "service-count_other": "{{count}} services",
+      "severity-critical": "Critical",
+      "severity-info": "Info",
+      "severity-warning": "Warning",
+      "subtitle": "Insights the Knowledge Graph holds on your services. Open one in Grafana Assistant to analyze it.",
+      "title": "Recommendations"
+    },
+    "scope": {
+      "cluster": "Cluster",
+      "cluster-placeholder": "Any cluster",
+      "namespace": "Namespace",
+      "namespace-placeholder": "Any namespace"
+    },
+    "service": {
+      "last-searched": "Last searched",
+      "unpin": "Unpin",
+      "unpin-label": "Unpin {{name}}"
+    },
+    "services": {
+      "capped": "The Knowledge Graph search hit its result limit",
+      "capped-detail": "These are the most urgent of the services it returned, and a more urgent service may be missing.",
+      "clear-search": "Clear the search",
+      "empty": "The Knowledge Graph has no services to list yet.",
+      "empty-scope": "No service was found in this cluster and namespace.",
+      "error-title": "Could not load the services",
+      "loading": "Loading services",
+      "loading-service": "Loading {{name}}",
+      "no-match": "No service is named {{name}}. These are the most urgent services.",
+      "partial": "The search returned only some of the services",
+      "partial-detail": "These are the most urgent of the services it returned.",
+      "search": "Search",
+      "search-label": "Search for a service by name",
+      "search-placeholder": "Search for a service by name",
+      "title": "Your services"
+    },
+    "signals": {
+      "logs-description": "See log volume and patterns for each service.",
+      "logs-open": "View all logs",
+      "logs-title": "Logs",
+      "metrics-description": "Browse every metric by label, no PromQL needed.",
+      "metrics-open": "View all metrics",
+      "metrics-title": "Metrics",
+      "profiles-description": "See which function burns the CPU or memory.",
+      "profiles-open": "View all profiles",
+      "profiles-title": "Profiles",
+      "title": "Start from a signal",
+      "traces-description": "Find slow and failing requests across services.",
+      "traces-open": "View all traces",
+      "traces-title": "Traces"
+    },
+    "steps": {
+      "name-drop": "Without {{keys}}",
+      "name-full": "Full label set",
+      "name-identity": "Service identity",
+      "name-rename": "Use {{field}} for {{label}}",
+      "name-workload": "Workload log stream"
+    }
+  },
   "embed": {
     "share": {
       "time-range-description": "Change the current relative time range to an absolute time range",
