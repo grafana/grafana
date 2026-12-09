@@ -13,6 +13,7 @@ import {
   useFlagGrafanaMegaMenuPeekAndDock,
   useFlagGrafanaScopesDashboardsMegaMenu,
   useFlagGrafanaVisualDesignRefresh,
+  isSignedInOrAnonymous,
 } from '@grafana/runtime/internal';
 import { ErrorBoundaryAlert, floatingUtils, getDragStyles, LinkButton, useStyles2 } from '@grafana/ui';
 import { DRAWER_INSIDE_ATTRIBUTE } from '@grafana/ui/internal';
@@ -82,7 +83,11 @@ export function AppChrome({ children }: Props) {
   const scopes = useScopes();
   const isSplashScreenEnabled = useBooleanFlagValue('splashScreen', false);
   const pageCanvasEnabled = useFlagGrafanaAssistantPageCanvas();
-  const { canvas: pageCanvas, pane: pageCanvasPane } = usePageCanvas(pageCanvasEnabled && !state.chromeless, state);
+  // A signed-out user gets no canvas
+  const { canvas: pageCanvas, pane: pageCanvasPane } = usePageCanvas(
+    pageCanvasEnabled && !state.chromeless && isSignedInOrAnonymous(),
+    state
+  );
   // With a canvas, its tab strip stays above the page, so the page scrolls inside the page area as it does beside the
   // docked sidebar.
   const pageAreaContained = !state.chromeless && (isExtensionSidebarOpen || pageCanvas !== null);

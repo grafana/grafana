@@ -3,12 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { KBarProvider } from 'kbar';
 import { type ReactNode, useEffect } from 'react';
 import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
-import { render, screen, waitFor, act, cleanup, getWrapper, within } from 'test/test-utils';
+import { render, screen, waitFor, act, getWrapper, within } from 'test/test-utils';
 
-import { type NavModelItem, PluginExtensionTypes } from '@grafana/data';
+import { type NavModelItem, OrgRole, PluginExtensionTypes } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { config, locationService, setBackendSrv, useScopes, usePluginComponents } from '@grafana/runtime';
-import { clearAppPluginMetas, invalidateCachedPromisesCache } from '@grafana/runtime/internal';
 import { getCustomSearchHandler } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
@@ -16,9 +15,6 @@ import { getPortalContainer, PortalContainer } from '@grafana/ui';
 import { DRAWER_INSIDE_ATTRIBUTE } from '@grafana/ui/internal';
 import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
 import { HOME_NAV_ID } from 'app/core/reducers/navModel';
-import { ExtensionRegistriesProvider } from 'app/features/plugins/extensions/ExtensionRegistriesContext';
-import { initRegistries } from 'app/features/plugins/extensions/registry/setup';
-import { useLoadAppPlugins } from 'app/features/plugins/extensions/useLoadAppPlugins';
 import { useScopesServices } from 'app/features/scopes/ScopesContextProvider';
 import { KioskMode } from 'app/types/dashboard';
 
@@ -49,7 +45,7 @@ jest.mock('@grafana/runtime', () => {
     // The Assistant's page canvas component; every other extension point keeps the real hook.
     usePluginComponents: jest.fn((options: { extensionPointId: string }) =>
       options.extensionPointId === 'grafana/page-canvas/v0-alpha'
-        ? { components: [mockPageCanvasComponent], isLoading: false }
+        ? { components: mockPageCanvasPlugin.components, isLoading: false }
         : actual.usePluginComponents(options)
     ),
   };
@@ -61,7 +57,11 @@ const MENU = 'var(--mega-menu-width, 320px)';
 // jsdom computes no padding from `var()`, so this reads the written rule.
 const hasLeftOffset = (el: Element) => /padding-left: (?!0(px)?;)/.test(stylesFor(el));
 
-const mockPageCanvasPlugin: { setCanvas?: PageCanvasProps['setCanvas']; props?: PageCanvasProps } = {};
+const mockPageCanvasPlugin: {
+  setCanvas?: PageCanvasProps['setCanvas'];
+  props?: PageCanvasProps;
+  components: Array<typeof mockPageCanvasComponent>;
+} = { components: [] };
 const mockPageCanvasComponent = Object.assign(
   function PageCanvasPluginStub(props: PageCanvasProps) {
     mockPageCanvasPlugin.setCanvas = props.setCanvas;
@@ -238,16 +238,13 @@ const setup = (
     historyOptions: path ? { initialEntries: [path] } : undefined,
   });
 
-  // As AppWrapper does for a signed-out user: empty registries, without loading the app plugin metas.
   const chrome = (
-    <ExtensionRegistriesProvider registries={initRegistries([])}>
-      <KBarProvider>
-        <AppChrome>
-          <SectionSidePanel />
-          <div data-testid="page-children">{children}</div>
-        </AppChrome>
-      </KBarProvider>
-    </ExtensionRegistriesProvider>
+    <KBarProvider>
+      <AppChrome>
+        <SectionSidePanel />
+        <div data-testid="page-children">{children}</div>
+      </AppChrome>
+    </KBarProvider>
   );
   // As AppWrapper does: overlays, popovers and menus all render into Grafana's portal container.
   const tree = withPortalContainer ? (
@@ -721,50 +718,6 @@ describe('AppChrome', () => {
 
     await userEvent.click(skipLink);
     expect(mainContent).toHaveFocus();
-  });
-
-  describe('unauthenticated user', () => {
-    const stubbedUsePluginComponents = jest.mocked(usePluginComponents).getMockImplementation();
-    const stubbedUseLoadAppPlugins = jest.mocked(useLoadAppPlugins).getMockImplementation();
-
-    afterEach(() => {
-      // Unmount before the stubs come back, or the next render calls a different set of hooks.
-      cleanup();
-      jest.mocked(usePluginComponents).mockImplementation(stubbedUsePluginComponents);
-      jest.mocked(useLoadAppPlugins).mockImplementation(stubbedUseLoadAppPlugins);
-    });
-
-    beforeEach(() => {
-      // The real extension hooks, which setupTests otherwise stubs, for every extension point.
-      jest
-        .mocked(usePluginComponents)
-        .mockImplementation(
-          jest.requireActual('app/features/plugins/extensions/usePluginComponents').usePluginComponents
-        );
-      jest
-        .mocked(useLoadAppPlugins)
-        .mockImplementation(jest.requireActual('app/features/plugins/extensions/useLoadAppPlugins').useLoadAppPlugins);
-      // An earlier test may have filled the metas cache, which would hide a request from this one.
-      clearAppPluginMetas();
-      invalidateCachedPromisesCache();
-      setTestFlags({ 'plugins.useMTPlugins': true, 'grafana.assistantPageCanvas': true });
-    });
-
-    it('does not attempt to call the plugin metas api', async () => {
-      const metasRequests: string[] = [];
-      const onRequest = ({ request }: { request: Request }) => {
-        if (new URL(request.url).pathname.endsWith('/metas')) {
-          metasRequests.push(request.url);
-        }
-      };
-      server.events.on('request:start', onRequest);
-
-      setup('Login page');
-      expect(await screen.findByText('Login page')).toBeInTheDocument();
-
-      server.events.removeListener('request:start', onRequest);
-      expect(metasRequests).toEqual([]);
-    });
   });
 
   it('should not render a skip link if the page is chromeless', async () => {
@@ -1573,13 +1526,32 @@ describe('AppChrome', () => {
   });
 
   describe('page canvas', () => {
+    const bootUser = config.bootData.user;
+    const requestedPageCanvas = () =>
+      jest
+        .mocked(usePluginComponents)
+        .mock.calls.some(([options]) => options.extensionPointId === 'grafana/page-canvas/v0-alpha');
+
     beforeEach(async () => {
       pageMounts = 0;
       mockPageCanvasPlugin.setCanvas = undefined;
       mockPageCanvasPlugin.props = undefined;
-      await act(async () => {
-        setTestFlags({ 'grafana.assistantPageCanvas': true });
-      });
+      mockPageCanvasPlugin.components = [mockPageCanvasComponent];
+      jest.mocked(usePluginComponents).mockClear();
+      config.bootData.user = { ...bootUser, orgRole: OrgRole.Viewer };
+      setTestFlags({ 'grafana.assistantPageCanvas': true });
+    });
+
+    afterEach(() => {
+      config.bootData.user = bootUser;
+    });
+
+    it('does not load the plugin for a signed-out user', async () => {
+      config.bootData.user = { ...bootUser, orgRole: '' };
+      setup(<Page navId="child1">Children</Page>);
+      expect(await screen.findByText('Children')).toBeInTheDocument();
+      expect(screen.queryByTestId('page-canvas-plugin')).not.toBeInTheDocument();
+      expect(requestedPageCanvas()).toBe(false);
     });
 
     it('keeps the page mounted as the canvas opens, covers it for a pane tab and shows it for a page tab', async () => {
