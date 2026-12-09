@@ -1,5 +1,5 @@
 import { useFloating, useInteractions, useMergeRefs } from '@floating-ui/react';
-import { useRef, useState, useLayoutEffect } from 'react';
+import { useRef, useState, useLayoutEffect, useMemo } from 'react';
 import * as React from 'react';
 
 import { selectors } from '@grafana/e2e-selectors';
@@ -35,6 +35,17 @@ export interface ContextMenuProps {
 export const ContextMenu = React.memo(
   ({ x, y, contextElement, onClose, focusOnOpen = true, size, renderMenuItems, renderHeader }: ContextMenuProps) => {
     const menuRef = useRef<HTMLDivElement>(null);
+    // The origin supplies scroll ancestors without exempting its descendants from outside presses.
+    const reference = useMemo(
+      () =>
+        contextElement
+          ? {
+              contextElement,
+              getBoundingClientRect: () => contextElement.getBoundingClientRect(),
+            }
+          : undefined,
+      [contextElement]
+    );
     const { context, refs } = useFloating({
       open: true,
       onOpenChange: (open) => {
@@ -42,9 +53,11 @@ export const ContextMenu = React.memo(
           onClose?.();
         }
       },
-      elements: { reference: contextElement },
     });
-    const dismiss = useMenuDismiss(context, { escapeKey: false, outsidePressEvent: 'mousedown' });
+    useLayoutEffect(() => {
+      refs.setPositionReference(reference ?? null);
+    }, [reference, refs]);
+    const dismiss = useMenuDismiss(context, { escapeKey: false });
     const { getFloatingProps } = useInteractions([dismiss]);
     const floatingRef = useMergeRefs([menuRef, refs.setFloating]);
     const [positionStyles, setPositionStyles] = useState({});

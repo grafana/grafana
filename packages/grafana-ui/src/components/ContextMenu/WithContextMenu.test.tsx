@@ -240,7 +240,7 @@ describe('WithContextMenu', () => {
       expect(within(otherWindow.document.body).getByTestId('menu-item')).toBeInTheDocument();
 
       act(() => {
-        otherWindow.document.body.dispatchEvent(new otherWindow.MouseEvent('mousedown', { bubbles: true }));
+        otherWindow.document.body.dispatchEvent(new otherWindow.MouseEvent('pointerdown', { bubbles: true }));
       });
 
       expect(within(otherWindow.document.body).queryByTestId('menu-item')).not.toBeInTheDocument();
@@ -254,7 +254,7 @@ describe('WithContextMenu', () => {
       const moved = otherWindow.document.body.appendChild(document.createElement('div'));
 
       act(() => {
-        moved.dispatchEvent(new otherWindow.MouseEvent('mousedown', { bubbles: true }));
+        moved.dispatchEvent(new otherWindow.MouseEvent('pointerdown', { bubbles: true }));
       });
 
       expect(within(otherWindow.document.body).queryByTestId('menu-item')).not.toBeInTheDocument();
