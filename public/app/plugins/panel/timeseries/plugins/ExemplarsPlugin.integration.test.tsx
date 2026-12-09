@@ -222,7 +222,21 @@ describe('ExemplarsPlugin', () => {
       );
     };
 
-    return { ...result, rerenderExemplars };
+    const rerenderOpenExemplar = (openExemplar: PanelContext['openExemplar']) => {
+      result.rerender(
+        <div>
+          <ExemplarsPlugin
+            config={configWithDefaults}
+            timeZone="browser"
+            {...props}
+            exemplars={exemplarsWithOverrides}
+            openExemplar={openExemplar}
+          />
+        </div>
+      );
+    };
+
+    return { ...result, rerenderExemplars, rerenderOpenExemplar };
   };
 
   const createOpenExemplar = (requestId: string, rowIndex: number) => {
@@ -234,6 +248,36 @@ describe('ExemplarsPlugin', () => {
       }),
     } satisfies NonNullable<PanelContext['openExemplar']>;
   };
+
+  it.each(['pinned', 'dismissed'] as const)(
+    'opens a new controller request with unchanged frames after the previous request is %s',
+    async (previousSelection) => {
+      const sample = createDataFrame({
+        fields: [
+          { name: 'Time', values: [1670418750000, 1670418800000] },
+          { name: 'Value', values: [0.5, 0.6] },
+          { name: 'traceID', type: FieldType.string, values: ['first-trace', 'second-trace'] },
+        ],
+      });
+      const first = createOpenExemplar('navigation-first', 0);
+      const second = createOpenExemplar('navigation-second', 1);
+      const result = setUp({ exemplars: [sample], openExemplar: first });
+
+      expect(await screen.findByText('first-trace')).toBeVisible();
+      if (previousSelection === 'dismissed') {
+        await userEvent.click(screen.getByLabelText('Close'));
+      }
+
+      result.rerenderOpenExemplar(second);
+
+      expect(await screen.findByText('second-trace')).toBeVisible();
+      expect(screen.queryByText('first-trace')).not.toBeInTheDocument();
+      expect(first.onHandled).toHaveBeenCalledTimes(1);
+      expect(first.onHandled).toHaveBeenCalledWith('navigation-first');
+      expect(second.onHandled).toHaveBeenCalledTimes(1);
+      expect(second.onHandled).toHaveBeenCalledWith('navigation-second');
+    }
+  );
 
   it('renders nothing before uPlot hooks', () => {
     setUp(undefined, undefined, undefined, false);

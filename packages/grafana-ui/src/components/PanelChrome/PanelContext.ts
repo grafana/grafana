@@ -53,6 +53,8 @@ export interface PanelContext {
   /**
    * Experimental one-shot exemplar selection. The caller retains the request until the panel
    * acknowledges it, so panel remounts cannot replay a handled navigation request.
+   * Supply a new controller object for each new request, even if the annotation frames are unchanged.
+   * The panel does not poll an existing controller for new requests on every redraw.
    * Frame indexes refer to the supplied annotation frames, including field overrides.
    * `onHandled` may be called more than once for the same request and should be idempotent.
    *
