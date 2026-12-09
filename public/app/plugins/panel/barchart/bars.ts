@@ -314,7 +314,8 @@ export function getConfig(opts: BarsOptions, theme: GrafanaTheme2) {
       },
       size: {
         unit: 2,
-        values: (u, seriesIdx) => barsPctLayout[seriesIdx]!.size,
+        kind: 1,
+        values: (u, seriesIdx) => barsPctLayout[seriesIdx]!.size[0] ?? 0,
       },
       ...mappedColorDisp,
     },
