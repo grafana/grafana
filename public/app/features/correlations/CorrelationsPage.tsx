@@ -156,8 +156,7 @@ export default function CorrelationsPage(props: CorrelationsPageProps) {
         )
       );
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [handleDelete]
+    [handleDelete, page, corrData.length]
   );
 
   const columns = useMemo<Array<Column<CorrelationData>>>(
