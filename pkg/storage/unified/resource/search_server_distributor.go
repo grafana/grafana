@@ -422,8 +422,10 @@ func callWithRetries[Req, Resp any](
 		result := AsErrorResult(err)
 		// A client pool error means we could not connect to the instance.
 		// 429 is not retried: search rate limits are shared by all replicas, and
-		// each retry would use up more of the tenant's limit.
+		// each retry would use up more of the tenant's limit. Nor is an
+		// unavailable embedding provider: every replica shares it.
 		retryable := clientErr != nil || (result.GetCode() == http.StatusServiceUnavailable &&
+			!isEmbeddingProviderReason(result.GetReason()) &&
 			(retryUnavailable || result.GetReason() == clusterHybridBeforeQuotaReason))
 		if !retryable || attempt == maxAttempts-1 {
 			break

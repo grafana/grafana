@@ -1922,6 +1922,7 @@
         "name": "dashboardUndoRedo",
         "resourceVersion": "1796228954041",
         "creationTimestamp": "2025-08-29T14:46:39Z",
+        "deletionTimestamp": "2026-12-08T09:41:14Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-12-02 16:29:14.041933 +0000 UTC"
         }
@@ -2344,7 +2345,8 @@
       "metadata": {
         "name": "datasources.useNewStackInfoToSettingsCache",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-04-30T17:14:50Z"
+        "creationTimestamp": "2026-04-30T17:14:50Z",
+        "deletionTimestamp": "2026-12-02T14:19:42Z"
       },
       "spec": {
         "description": "Use the new cache for datasource.StackInfoToSettings, backend flag",
@@ -3070,6 +3072,20 @@
     },
     {
       "metadata": {
+        "name": "grafana.annotationsProxyAPIVersion",
+        "resourceVersion": "1796662436018",
+        "creationTimestamp": "2026-12-07T16:53:56Z"
+      },
+      "spec": {
+        "description": "The annotation.grafana.app API version used by the legacy API migration proxy.",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-backend-services-squad",
+        "hideFromDocs": true,
+        "expression": "v0alpha1"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.announcementBannerDismissible",
         "resourceVersion": "1792146769363",
         "creationTimestamp": "2026-10-16T10:32:49Z"
@@ -3358,12 +3374,15 @@
     {
       "metadata": {
         "name": "grafana.dashboardVariablesMigration",
-        "resourceVersion": "1792033601704",
-        "creationTimestamp": "2026-10-15T03:06:41Z"
+        "resourceVersion": "1796673512300",
+        "creationTimestamp": "2026-10-15T03:06:41Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-07 19:58:32.300401 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Enables the tool that finds identical local variables across dashboards and promotes them to shared variables. Requires grafana.dashboardGlobalVariables",
-        "stage": "experimental",
+        "stage": "preview",
         "codeowner": "@grafana/dashboards-squad",
         "expression": "false"
       }
@@ -3693,6 +3712,20 @@
     },
     {
       "metadata": {
+        "name": "grafana.megaMenuResizable",
+        "resourceVersion": "1795549933588",
+        "creationTimestamp": "2026-11-24T19:52:13Z"
+      },
+      "spec": {
+        "description": "Lets users resize the mega menu by dragging a handle on its edge",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-frontend-navigation",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.meticulousAIMode",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-05-21T18:23:23Z"
@@ -3708,15 +3741,18 @@
     {
       "metadata": {
         "name": "grafana.mobileEditDeprecation",
-        "resourceVersion": "1792599255577",
-        "creationTimestamp": "2026-10-21T16:14:15Z"
+        "resourceVersion": "1796653343284",
+        "creationTimestamp": "2026-10-21T16:14:15Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-07 14:22:23.284088 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -3963,6 +3999,20 @@
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
         "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "grafana.pluginCatalogDocs",
+        "resourceVersion": "1796716330183",
+        "creationTimestamp": "2026-12-08T07:52:10Z"
+      },
+      "spec": {
+        "description": "Shows a Documentation tab on the plugin details page for plugins that ship catalog docs",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-catalog",
+        "frontend": true,
         "expression": "false"
       }
     },
@@ -4343,19 +4393,19 @@
     {
       "metadata": {
         "name": "grafana.visualDesignRefresh",
-        "resourceVersion": "1794999519670",
+        "resourceVersion": "1796695406514",
         "creationTimestamp": "2026-06-12T11:11:47Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-11-18 10:58:39.670875 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-08 02:03:26.51435 +0000 UTC"
         }
       },
       "spec": {
         "description": "Enables the new visual design refresh for the Grafana UI",
-        "stage": "preview",
+        "stage": "GA",
         "codeowner": "@grafana/grafana-frontend-platform",
         "frontend": true,
         "hideFromDocs": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {

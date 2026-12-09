@@ -95,7 +95,7 @@ host = 127.0.0.1:10000
 `)
 	dev, err := newDevTargets(cfg, PluginDependencies{})
 	require.NoError(t, err)
-	t.Cleanup(dev.conns.closeConnections)
+	t.Cleanup(dev.plugins.Close)
 
 	backends := dev.backends(t.Context())
 	require.Len(t, backends, 2, "the broken manifest is skipped without failing the others")
@@ -103,7 +103,7 @@ host = 127.0.0.1:10000
 	for _, b := range backends {
 		require.Equal(t, "widgets.ext.grafana.app", b.Group().Name)
 		require.Equal(t, sourceDev, b.Source())
-		require.True(t, strings.HasPrefix(b.Key(), devKeyPrefix+":"), b.Key())
+		require.True(t, strings.HasPrefix(b.Key(), sourceDev+":"), b.Key())
 	}
 	require.NotEqual(t, backends[0].Key(), backends[1].Key(), "the host is part of the key")
 
@@ -122,7 +122,7 @@ host = 127.0.0.1:10000
 
 func TestPluginLoaderServesDevTargetsWithoutPluginSources(t *testing.T) {
 	cfg := devTestCfg(t, "[router.dev.widgets]\nmanifest = "+writeDevManifest(t, devTestManifest)+"\nhost = http://127.0.0.1:8080\n")
-	loader, err := ProvideRoutesLoader(cfg, PluginLoaderDependencies{}, nil)
+	loader, err := ProvideRoutesLoader(cfg, PluginLoaderDependencies{}, nil, nil)
 	require.NoError(t, err)
 
 	backends, err := loader.Load(t.Context())
@@ -134,7 +134,7 @@ func TestPluginLoaderServesDevTargetsWithoutPluginSources(t *testing.T) {
 func TestDevTargetsNotifyOnManifestChange(t *testing.T) {
 	manifest := writeDevManifest(t, devTestManifest)
 	cfg := devTestCfg(t, "[router.dev.widgets]\nmanifest = "+manifest+"\nhost = http://127.0.0.1:8080\n")
-	loader, err := ProvideRoutesLoader(cfg, PluginLoaderDependencies{}, nil)
+	loader, err := ProvideRoutesLoader(cfg, PluginLoaderDependencies{}, nil, nil)
 	require.NoError(t, err)
 
 	dirty, err := loader.Notify(t.Context())

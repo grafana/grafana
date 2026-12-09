@@ -57,6 +57,7 @@ import { canGroupSelection } from '../layouts-shared/groupLayout';
 import { clearClipboard, getDashboardGridItemFromClipboard } from '../layouts-shared/paste';
 import { dashboardCanvasAddButtonHoverStyles } from '../layouts-shared/styles';
 import { findAdjacentVizPanel, focusVizPanel } from '../layouts-shared/utils';
+import { collectAdHocTransformations, restoreAdHocTransformations } from '../panel-actions/adHocTransformations';
 import { type DashboardLayoutGrid } from '../types/DashboardLayoutGrid';
 import { type DashboardLayoutManager, type GroupTarget, type GroupingResult } from '../types/DashboardLayoutManager';
 import { type LayoutRegistryItem } from '../types/LayoutRegistryItem';
@@ -119,7 +120,7 @@ export class DefaultGridLayoutManager
     const sourceGrid =
       other instanceof DefaultGridLayoutManager
         ? other.state.grid
-        : DefaultGridLayoutManager.createFromLayout(other).state.grid;
+        : DefaultGridLayoutManager.fromVizPanels(other.getVizPanels()).state.grid;
     const movedChildren = [...sourceGrid.state.children];
 
     for (const child of movedChildren) {
@@ -550,7 +551,9 @@ export class DefaultGridLayoutManager
     const panels = currentLayout.getVizPanels();
     const root = currentLayout.getRoot();
     const isEditing = !isDashboardSceneLike(root) || isFullDashboardEditing(root.state);
-    const layout = DefaultGridLayoutManager.fromVizPanels(panels);
+    // Keep the original panels attached to the layout that undo will restore.
+    const layout = DefaultGridLayoutManager.fromVizPanels(panels, { clonePanels: true });
+    restoreAdHocTransformations(layout, collectAdHocTransformations(currentLayout));
     layout.state.grid.setState({ isDraggable: isEditing, isResizable: isEditing });
     return layout;
   }
@@ -565,17 +568,17 @@ export class DefaultGridLayoutManager
     });
   }
 
-  public static fromVizPanels(panels: VizPanel[] = []): DefaultGridLayoutManager {
+  public static fromVizPanels(panels: VizPanel[] = [], { clonePanels = false } = {}): DefaultGridLayoutManager {
     const children: DashboardGridItem[] = [];
     const panelHeight = 10;
     const panelWidth = GRID_COLUMN_COUNT / 3;
     let currentY = 0;
     let currentX = 0;
 
-    for (let panel of panels) {
+    for (const panel of panels) {
       const variableName = panel.parent instanceof AutoGridItem ? panel.parent.state.variableName : undefined;
-
-      panel.clearParent();
+      const body = clonePanels ? panel.clone() : panel;
+      body.clearParent();
 
       children.push(
         new DashboardGridItem({
@@ -585,7 +588,7 @@ export class DefaultGridLayoutManager
           width: panelWidth,
           height: panelHeight,
           itemHeight: panelHeight,
-          body: panel,
+          body,
           variableName,
         })
       );

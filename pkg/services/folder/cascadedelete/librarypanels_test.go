@@ -38,13 +38,18 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 	a.SetLabels(map[string]string{utils.LabelKeyDeprecatedInternalID: "11"})
 	folderClient := NewDynamicClients(newFake(a, unstructuredFolder("b", true)))
 	var calls []string
-	h := &libraryPanels{provider: func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+	tenantDB := func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
 		ns, ok := request.NamespaceFrom(ctx)
 		require.True(t, ok)
 		require.Equal(t, testNamespace, ns)
 		return provider(ctx)
-	}, folders: folderClient, cfg: cfg, search: search, unified: tagDeleter{&calls}}
-	r := &Reconciler{Handlers: []KindHandler{{ChildLibraryPanel, h, h}}, Folders: m}
+	}
+	newHandler := func(cfg *setting.Cfg) (*libraryPanels, *Reconciler) {
+		handler := NewLibraryPanelHandler(tenantDB, cfg, search, folderClient, 0, 0)
+		return handler.Lister.(*libraryPanels), &Reconciler{Handlers: []KindHandler{handler}, Folders: m}
+	}
+	h, r := newHandler(cfg)
+	h.unified = tagDeleter{&calls}
 	insert := func(org int64, uid, folder string, folderID int64) {
 		t.Helper()
 		now := time.Now()
@@ -118,6 +123,7 @@ func TestIntegrationCascadeLibraryPanels(t *testing.T) {
 	insert(1, "p1", "b", 22)
 	insert(1, "p2", "b", 22)
 	cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{libraryPanelGVR.GroupResource().String(): {DualWriterMode: grafanarest.Mode1}}
+	h, r = newHandler(cfg)
 	page, total := list("b", 1, 1)
 	require.Equal(t, int64(2), total)
 	require.Equal(t, []Child{{ChildLibraryPanel, "p2"}}, page)
