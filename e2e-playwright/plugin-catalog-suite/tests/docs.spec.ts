@@ -239,41 +239,46 @@ test.describe('plugin catalog documentation tab', { tag: ['@plugins'] }, () => {
     await expect(content.locator('h3#headings')).toBeVisible();
   });
 
-  test('images and videos load from the docs base url', async ({ page, selectors }) => {
-    const content = await openDoc(page, selectors, markdownTests('images-and-videos'));
+  test.describe('media', () => {
+    // the e2e server's CSP sets media-src 'none', so a docs video would never load
+    test.use({ contextOptions: { bypassCSP: true } });
 
-    // youtube thumbnails are images too, so count only the authored ones
-    const images = content.locator('img:not(button img)');
-    await expect(images).toHaveCount(6);
-    for (const image of await images.all()) {
-      const src = (await image.getAttribute('src')) ?? '';
-      expect(src.startsWith(`${CDN_BASE_URL}/markdown-tests/img/`), `${src} resolves against the docs base url`).toBe(
-        true
+    test('images and videos load from the docs base url', async ({ page, selectors }) => {
+      const content = await openDoc(page, selectors, markdownTests('images-and-videos'));
+
+      // youtube thumbnails are images too, so count only the authored ones
+      const images = content.locator('img:not(button img)');
+      await expect(images).toHaveCount(6);
+      for (const image of await images.all()) {
+        const src = (await image.getAttribute('src')) ?? '';
+        expect(src.startsWith(`${CDN_BASE_URL}/markdown-tests/img/`), `${src} resolves against the docs base url`).toBe(
+          true
+        );
+      }
+
+      const loadable = content.locator('img[src$="/img/sample.png"]');
+      await expect(loadable).toHaveCount(3);
+      for (const image of await loadable.all()) {
+        await image.scrollIntoViewIfNeeded();
+        await expect(image).toHaveJSProperty('complete', true);
+        expect(await image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+      }
+
+      // chromium bundled with playwright can't decode mp4, so only the webm is played
+      const videos = content.locator('video');
+      await expect(videos).toHaveCount(2);
+      await expect(content.locator('video[src$="/video/sample.mp4"]')).toHaveAttribute(
+        'src',
+        `${CDN_BASE_URL}/markdown-tests/video/sample.mp4`
       );
-    }
-
-    const loadable = content.locator('img[src$="/img/sample.png"]');
-    await expect(loadable).toHaveCount(3);
-    for (const image of await loadable.all()) {
-      await image.scrollIntoViewIfNeeded();
-      await expect(image).toHaveJSProperty('complete', true);
-      expect(await image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
-    }
-
-    // chromium bundled with playwright can't decode mp4, so only the webm is played
-    const videos = content.locator('video');
-    await expect(videos).toHaveCount(2);
-    await expect(content.locator('video[src$="/video/sample.mp4"]')).toHaveAttribute(
-      'src',
-      `${CDN_BASE_URL}/markdown-tests/video/sample.mp4`
-    );
-    for (const video of await videos.all()) {
-      await expect(video).toHaveAttribute('controls', '');
-      await expect(video).not.toHaveAttribute('autoplay');
-    }
-    const webm = content.locator('video[src$="/video/sample.webm"]');
-    await webm.scrollIntoViewIfNeeded();
-    await expect.poll(() => webm.evaluate((el: HTMLVideoElement) => el.readyState)).toBeGreaterThanOrEqual(1);
+      for (const video of await videos.all()) {
+        await expect(video).toHaveAttribute('controls', '');
+        await expect(video).not.toHaveAttribute('autoplay');
+      }
+      const webm = content.locator('video[src$="/video/sample.webm"]');
+      await webm.scrollIntoViewIfNeeded();
+      await expect.poll(() => webm.evaluate((el: HTMLVideoElement) => el.readyState)).toBeGreaterThanOrEqual(1);
+    });
   });
 
   test('youtube links become click to load players', async ({ page, selectors }) => {
