@@ -42,6 +42,9 @@ export function useRecentlyUsedDataSources(): [string[], (ds: DataSourceInstance
   return [value, pushRecentlyUsedDataSource];
 }
 
+/**
+ * @deprecated Use `useDataSourceInstanceListItem` from `@grafana/runtime`. It resolves the ref with the async data source API.
+ */
 export function useDatasource(
   dataSource: string | DataSourceRef | DataSourceInstanceListItem | null | undefined,
   scopedVars?: ScopedVars
