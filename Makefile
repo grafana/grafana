@@ -8,7 +8,7 @@ WIRE_TAGS = "oss"
 include .citools/Variables.mk
 
 GO = go
-GO_VERSION = 1.27.3
+GO_VERSION = 1.27.4
 GO_HOST_OS := $(shell $(GO) env GOHOSTOS)
 GO_HOST_ARCH := $(shell $(GO) env GOHOSTARCH)
 GO_LINT_FILES ?= $(shell ./scripts/go-workspace/golangci-lint-includes.sh)
@@ -419,7 +419,6 @@ $(TARGZ_FILE): dist/frontend data/plugins-bundled | bin/$(OS)/$(ARCH)/grafana$(i
 	OS="$(OS)" \
 	ARCH="$(ARCH)" \
 	$(if $(ARM),GOARM="$(ARM)") \
-	GO="$(GO)" \
 	bash scripts/build-targz.sh
 
 .PHONY: build-deb
@@ -856,6 +855,8 @@ GENERATE_POLICY_BOT_CONFIG_SHA := sha256:ebd798a15f5d05af418da11366eb7cc01d1c474
 	sed -i.bak '/- Workflow \.github\/workflows\/create-security-patch-from-security-mirror/d' .policy.yml; rm -f .policy.yml.bak
 # The frontend preview deploy is opt-in and only triggers on `synchronize`, so a PR opened without a further push never produces a run for policy-bot to find.
 	sed -i.bak '/- Workflow \.github\/workflows\/deploy-frontend-preview/d' .policy.yml; rm -f .policy.yml.bak
+# pr-commands runs on `pull_request_target`, which GitHub's default policy now blocks, so its runs end in startup_failure and policy-bot never sees a result. It only sets labels and projects, so it should not gate merges.
+	sed -i.bak -e '/- Workflow \.github\/workflows\/pr-commands\.yml/d' -e '/name: Workflow \.github\/workflows\/pr-commands\.yml/,/- \.github\/workflows\/pr-commands\.yml$$/d' .policy.yml; rm -f .policy.yml.bak
 # Make govulncheck non-blocking - accept failure so it doesn't prevent merge
 	sed -i.bak '/name: Workflow \.github\/workflows\/govulncheck\.yml/,/workflows:/{s/- success/- success\n            - failure/;}' .policy.yml; rm -f .policy.yml.bak
 # Make detect-breaking-changes-levitate non-blocking - accept failure so it doesn't prevent merge

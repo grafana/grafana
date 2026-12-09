@@ -43,7 +43,7 @@ func ProvideDefaultBuildHandlerChainFuncFromBuilders() BuildHandlerChainFuncFrom
 	return GetDefaultBuildHandlerChainFunc
 }
 
-// PathRewriters is a temporary hack to make rest.Connecter work with resource level routes (TODO)
+// PathRewriters keeps legacy API paths working with the currently registered routes.
 var PathRewriters = []filters.PathRewriter{
 	{
 		Pattern: regexp.MustCompile(`(/apis/scope.grafana.app/v0alpha1/namespaces/.*/)find/(.*)$`),
@@ -51,29 +51,21 @@ var PathRewriters = []filters.PathRewriter{
 			return matches[1] + matches[2] + "/name" // connector requires a name
 		},
 	},
-	{ // Migrate datasource.grafana.app to query.grafana.app
-		Pattern: regexp.MustCompile(`/apis/datasource.grafana.app/v0alpha1(.*$)`),
+	// Normalize legacy endpoint names in the same pass as the group alias:
+	// WithPathRewriters stops after the first match.
+	{
+		Pattern: regexp.MustCompile(`^/apis/(?:query|datasource)\.grafana\.app/v0alpha1(/namespaces/[^/]+)/(query/name|sqlschemas)$`),
 		ReplaceFunc: func(matches []string) string {
-			result := "/apis/query.grafana.app/v0alpha1" + matches[1]
-			if strings.HasSuffix(matches[1], "/sqlschemas") && !strings.Contains(matches[1], "/query/") {
-				result = strings.Replace(result, "/sqlschemas", "/query/sqlschemas", 1)
+			if matches[2] == "sqlschemas" {
+				return "/apis/datasource.grafana.app/v0alpha1" + matches[1] + "/query/sqlschemas"
 			}
-			return result
+			return "/apis/datasource.grafana.app/v0alpha1" + matches[1] + "/query"
 		},
 	},
 	{
-		Pattern: regexp.MustCompile(`(/apis/query.grafana.app/v0alpha1/namespaces/.*/)query/name$`),
+		Pattern: regexp.MustCompile(`^(/apis|/openapi/v3/apis)/query\.grafana\.app(/v0alpha1(?:/.*)?|/?)$`),
 		ReplaceFunc: func(matches []string) string {
-			return matches[1] + "query" // redirect from with-name to without-name
-		},
-	},
-	{
-		Pattern: regexp.MustCompile(`(/apis/query.grafana.app/v0alpha1/namespaces/.*/)sqlschemas$`),
-		ReplaceFunc: func(matches []string) string {
-			if strings.HasSuffix(matches[0], "query/sqlschemas") {
-				return matches[0] // already rewritten
-			}
-			return matches[1] + "query/sqlschemas"
+			return matches[1] + "/datasource.grafana.app" + matches[2]
 		},
 	},
 	{
@@ -210,7 +202,7 @@ func SetupConfig(
 		if false {
 			// Safe to ignore G304 -- this will be removed before merging to main, and just helps audit the conversion
 			// nolint:gosec
-			f, err := os.OpenFile("test.csv", os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0644)
+			f, err := os.OpenFile("test.csv", os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
 			if err != nil {
 				fmt.Printf("ERROR: %s\n", err)
 			} else {
@@ -380,7 +372,7 @@ func InstallAPIs(
 	for group, buildersForGroup := range buildersGroupMap {
 		g := genericapiserver.NewDefaultAPIGroupInfo(group, scheme, metav1.ParameterCodec, codecs)
 		for _, b := range buildersForGroup {
-			if err := installAPIGroupsForBuilder(&g, group, b, apiResourceConfig, scheme, optsGetter, dualWrite, reg, optsregister, storageOpts, features); err != nil {
+			if err := installAPIGroupsForBuilder(&g, group, b, apiResourceConfig, scheme, optsGetter, dualWrite, dualWriteService, reg, optsregister, storageOpts, features); err != nil {
 				return err
 			}
 		}
@@ -401,12 +393,13 @@ func InstallAPIs(
 }
 
 func installAPIGroupsForBuilder(g *genericapiserver.APIGroupInfo, group string, b APIGroupBuilder, apiResourceConfig *serverstorage.ResourceConfig, scheme *runtime.Scheme,
-	optsGetter generic.RESTOptionsGetter, dualWrite grafanarest.DualWriteBuilder, reg prometheus.Registerer, optsregister apistore.StorageOptionsRegister,
+	optsGetter generic.RESTOptionsGetter, dualWrite grafanarest.DualWriteBuilder, dualWriteService dualwrite.Service, reg prometheus.Registerer, optsregister apistore.StorageOptionsRegister,
 	storageOpts *options.StorageOptions, features featuremgmt.FeatureToggles) error {
 	if err := b.UpdateAPIGroupInfo(g, APIGroupOptions{
 		Scheme:              scheme,
 		OptsGetter:          optsGetter,
 		DualWriteBuilder:    dualWrite,
+		DualWriteService:    dualWriteService,
 		MetricsRegister:     reg,
 		StorageOptsRegister: optsregister,
 		StorageOpts:         storageOpts,
@@ -447,12 +440,15 @@ func installAPIGroupsForBuilder(g *genericapiserver.APIGroupInfo, group string, 
 	return nil
 }
 
-// AddPostStartHooks adds post start hooks to a generic API server config
+// AddPostStartHooks adds post start hooks and readyz checks to a generic API server config
 func AddPostStartHooks(
 	config *genericapiserver.RecommendedConfig,
 	builders []APIGroupBuilder,
 ) error {
 	for _, b := range builders {
+		if checkProvider, ok := b.(APIGroupReadyzCheckProvider); ok {
+			config.AddReadyzChecks(checkProvider.GetReadyzChecks()...)
+		}
 		hookProvider, ok := b.(APIGroupPostStartHookProvider)
 		if !ok {
 			continue

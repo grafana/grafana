@@ -2,6 +2,7 @@ import { render, act, waitFor, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as React from 'react';
 import { of } from 'rxjs';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import {
   FieldType,
@@ -16,7 +17,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { setRunRequest } from '@grafana/runtime';
 import { AdHocFiltersVariable, type AdHocFilterWithLabels } from '@grafana/scenes';
 import { mockBoundingClientRect } from '@grafana/test-utils';
-import { mockDataSource } from 'app/features/alerting/unified/mocks';
+import { mockDataSource } from 'app/features/alerting/unified/testSetup/mockDataSource';
 import { OptionsPaneCategoryDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneCategoryDescriptor';
 import { LegacyVariableQueryEditor } from 'app/features/variables/editor/LegacyVariableQueryEditor';
 
@@ -27,8 +28,7 @@ import { AdHocFiltersVariableEditor, getAdHocFilterOptions } from './AdHocFilter
 
 let capturedOriginController: AdHocOriginFiltersController | undefined;
 let capturedDefaultGroupByProps:
-  | { values: Array<SelectableValue<string>>; options?: Array<SelectableValue<string>>; onChange: Function }
-  | undefined;
+  { values: Array<SelectableValue<string>>; options?: Array<SelectableValue<string>>; onChange: Function } | undefined;
 
 jest.mock('../components/AdHocOriginFiltersEditor', () => ({
   AdHocOriginFiltersEditor: ({ controller }: { controller: AdHocOriginFiltersController }) => {
@@ -48,17 +48,25 @@ jest.mock('../components/DefaultGroupByValueEditor', () => ({
   },
 }));
 
-const defaultDatasource = mockDataSource({
-  name: 'Default Test Data Source',
-  uid: 'test-ds',
-  type: 'test',
-});
+const defaultDatasource = mockDataSource(
+  {
+    name: 'Default Test Data Source',
+    uid: 'test-ds',
+    type: 'test',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
-const promDatasource = mockDataSource({
-  name: 'Prometheus',
-  uid: 'prometheus',
-  type: 'prometheus',
-});
+const promDatasource = mockDataSource(
+  {
+    name: 'Prometheus',
+    uid: 'prometheus',
+    type: 'prometheus',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
 let getTagKeysMock: Function | undefined = () => [];
 let getGroupByKeysMock: Function | undefined;
@@ -90,6 +98,11 @@ jest.mock('@grafana/runtime', () => ({
     getGroupByKeys: getGroupByKeysMock,
   })),
 }));
+
+beforeEach(() => {
+  // The picker lists data sources from the async cache
+  seedDataSources([defaultDatasource, promDatasource], { legacySrv: 'none' });
+});
 const runRequestMock = jest.fn().mockReturnValue(
   of<PanelData>({
     state: LoadingState.Done,

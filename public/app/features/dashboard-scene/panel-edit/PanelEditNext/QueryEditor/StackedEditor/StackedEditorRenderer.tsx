@@ -12,6 +12,7 @@ import { QueryOptionsOverlay } from '../QueryOptionsOverlay';
 
 import { StackedAddBar } from './StackedAddBar';
 import { StackedSection } from './StackedSection';
+import { getStackedLayoutStyles } from './styles';
 import { useStackedItemScroll } from './useStackedItemScroll';
 import {
   getSelectedStackedItem,
@@ -33,13 +34,11 @@ export function StackedEditorRenderer() {
 
   const items: StackedItem[] = [
     ...queries.map((query): StackedItem => ({ type: getStackedQueryEditorType(query), id: query.refId, query })),
-    ...transformations.map(
-      (transformation): StackedItem => ({
-        type: QueryEditorType.Transformation,
-        id: transformation.transformId,
-        transformation,
-      })
-    ),
+    ...transformations.map((transformation): StackedItem => ({
+      type: QueryEditorType.Transformation,
+      id: transformation.transformId,
+      transformation,
+    })),
   ];
 
   // The selected card, in the identity-only shape the scroll machinery speaks.
@@ -100,15 +99,7 @@ export function StackedEditorRenderer() {
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
-  container: css({
-    display: 'flex',
-    flexDirection: 'column',
-    flex: 1,
-    minHeight: 0,
-  }),
-  errorAlert: css({
-    flex: '0 0 auto',
-  }),
+  ...getStackedLayoutStyles(),
   scrollArea: css({
     flex: 1,
     minHeight: 0,

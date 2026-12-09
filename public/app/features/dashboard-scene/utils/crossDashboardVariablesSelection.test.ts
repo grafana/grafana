@@ -1,10 +1,18 @@
-import { defaultCustomVariableSpec, type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+import {
+  defaultCustomVariableSpec,
+  defaultDatasourceVariableSpec,
+  defaultIntervalVariableSpec,
+  defaultQueryVariableSpec,
+  defaultTextVariableSpec,
+  type VariableKind,
+} from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types';
 
 import {
   applyUseCrossDashboardVariables,
   countPredefinedVariableOrigins,
   getGlobalVariablesMode,
+  getPredefinedVariableDependents,
   isPredefinedNameSelected,
   isScopeNameSelected,
   mayInjectAnyPredefinedVariables,
@@ -15,6 +23,7 @@ import {
   setShownScopeNames,
   toggleSelectionName,
   toggleScopeName,
+  withDependenciesSelected,
   writeUseCrossDashboardVariables,
 } from './crossDashboardVariablesSelection';
 import { toControlSourceRef } from './predefinedVariables';
@@ -27,6 +36,29 @@ function makeVar(name: string, origin: 'global' | 'folder'): VariableKind {
       name,
       query: 'a,b',
       origin: toControlSourceRef(origin === 'global' ? { type: 'global' } : { type: 'folder', folderUid: 'folder-1' }),
+    },
+  };
+}
+
+function makeOrigin(origin: 'global' | 'folder') {
+  return toControlSourceRef(origin === 'global' ? { type: 'global' } : { type: 'folder', folderUid: 'folder-1' });
+}
+
+function makeDatasourceVar(name: string, origin: 'global' | 'folder'): VariableKind {
+  return {
+    kind: 'DatasourceVariable',
+    spec: { ...defaultDatasourceVariableSpec(), name, pluginId: 'prometheus', origin: makeOrigin(origin) },
+  };
+}
+
+function makeQueryVar(name: string, datasourceName: string, origin: 'global' | 'folder'): VariableKind {
+  return {
+    kind: 'QueryVariable',
+    spec: {
+      ...defaultQueryVariableSpec(),
+      name,
+      query: { kind: 'DataQuery', group: 'prometheus', version: 'v0', datasource: { name: datasourceName }, spec: {} },
+      origin: makeOrigin(origin),
     },
   };
 }
@@ -231,6 +263,111 @@ describe('resolvePredefinedVariablesForDashboard', () => {
       }).map((v) => v.spec.name)
     ).toEqual(['region']);
   });
+
+  describe('datasource variable references', () => {
+    const select = (variables: VariableKind[], selection: string) =>
+      resolvePredefinedVariablesForDashboard(variables, {
+        annotations: { [AnnoKeyUseCrossDashboardVariables]: selection },
+      }).map((v) => v.spec.name);
+
+    it.each(['${ds}', '$ds', '[[ds]]'])('pulls in the global datasource variable referenced as %s', (ref) => {
+      const variables = [makeDatasourceVar('ds', 'global'), makeQueryVar('labels', ref, 'global')];
+
+      expect(select(variables, '{"global":["labels"],"folder":"none"}')).toEqual(['ds', 'labels']);
+    });
+
+    it('pulls in a global datasource variable for a selected folder query variable', () => {
+      const variables = [makeDatasourceVar('ds', 'global'), makeQueryVar('labels', '${ds}', 'folder')];
+
+      expect(select(variables, '{"global":"none","folder":["labels"]}')).toEqual(['ds', 'labels']);
+    });
+
+    it('ignores a concrete datasource uid and references to unknown variables', () => {
+      const variables = [
+        makeDatasourceVar('ds', 'global'),
+        makeQueryVar('byUid', 'prom-uid', 'global'),
+        makeQueryVar('byMissing', '${missing}', 'global'),
+      ];
+
+      expect(select(variables, '{"global":["byUid","byMissing"],"folder":"none"}')).toEqual(['byUid', 'byMissing']);
+    });
+
+    it('skips dependencies of a shadowed variable and shadowed dependencies', () => {
+      const variables = [makeDatasourceVar('ds', 'global'), makeQueryVar('labels', '${ds}', 'folder')];
+      const resolve = (localVariableNames: string[]) =>
+        resolvePredefinedVariablesForDashboard(variables, {
+          annotations: { [AnnoKeyUseCrossDashboardVariables]: '{"global":"none","folder":["labels"]}' },
+          localVariableNames,
+        }).map((v) => v.spec.name);
+
+      expect(resolve(['labels'])).toEqual([]);
+      expect(resolve(['ds'])).toEqual(['labels']);
+    });
+
+    it('terminates on a self-reference', () => {
+      const variables = [makeQueryVar('loop', '${loop}', 'global')];
+
+      expect(select(variables, '{"global":["loop"],"folder":"none"}')).toEqual(['loop']);
+    });
+  });
+});
+
+describe('getPredefinedVariableDependents', () => {
+  const ds = makeDatasourceVar('ds', 'global');
+  const labels = makeQueryVar('labels', '${ds}', 'folder');
+  const pods = makeQueryVar('pods', '${ds}', 'folder');
+  const variables = [ds, labels, pods];
+
+  it('maps an implicitly injected variable to every selected variable that requires it', () => {
+    const dependents = getPredefinedVariableDependents(variables, { global: 'none', folder: ['pods', 'labels'] });
+
+    expect([...dependents]).toEqual([[ds, ['labels', 'pods']]]);
+  });
+
+  it('still reports a dependency that is also selected explicitly, so it stays locked', () => {
+    const dependents = getPredefinedVariableDependents(variables, { global: ['ds'], folder: ['labels'] });
+
+    expect([...dependents]).toEqual([[ds, ['labels']]]);
+  });
+
+  it('skips predefined variables shadowed by dashboard variables', () => {
+    expect(getPredefinedVariableDependents(variables, { global: 'none', folder: ['labels'] }, ['labels']).size).toBe(0);
+    expect(getPredefinedVariableDependents(variables, { global: 'none', folder: ['labels'] }, ['ds']).size).toBe(0);
+  });
+
+  it('reports nothing when the dashboard has not opted in', () => {
+    expect(getPredefinedVariableDependents(variables, undefined).size).toBe(0);
+  });
+});
+
+describe('withDependenciesSelected', () => {
+  const ds = makeDatasourceVar('ds', 'global');
+  const labels = makeQueryVar('labels', '${ds}', 'folder');
+  const variables = [ds, labels];
+
+  it('adds a datasource dependency to its own scope', () => {
+    expect(withDependenciesSelected({ global: 'none', folder: ['labels'] }, variables)).toEqual({
+      global: ['ds'],
+      folder: ['labels'],
+    });
+  });
+
+  it('keeps the dependency once the variable that needed it is unchecked', () => {
+    const pinned = withDependenciesSelected({ global: 'none', folder: ['labels'] }, variables);
+    const unchecked = toggleSelectionName(pinned, 'folder', 'labels', false, ['labels']);
+
+    expect(
+      resolvePredefinedVariablesForDashboard(variables, {
+        annotations: { [AnnoKeyUseCrossDashboardVariables]: serializeUseCrossDashboardVariables(unchecked) },
+      }).map((v) => v.spec.name)
+    ).toEqual(['ds']);
+  });
+
+  it('leaves the selection alone when the dependency is shadowed by a dashboard variable', () => {
+    const selection = { global: 'none' as const, folder: ['labels'] };
+
+    expect(withDependenciesSelected(selection, variables, ['ds'])).toEqual(selection);
+  });
 });
 
 describe('mayInjectAnyPredefinedVariables', () => {
@@ -414,5 +551,151 @@ describe('countPredefinedVariableOrigins', () => {
       folder_count: 0,
       total_count: 0,
     });
+  });
+});
+
+describe('saved predefined variable values', () => {
+  const globalProd = { origin: 'global' as const, text: 'prod', value: 'prod' };
+  const folderProd = { origin: 'folder' as const, folderUid: 'folder-1', text: 'prod', value: 'prod' };
+
+  function annotation(value: unknown) {
+    return { [AnnoKeyUseCrossDashboardVariables]: JSON.stringify(value) };
+  }
+
+  function withCurrent(variable: VariableKind, value: string): VariableKind {
+    if (variable.kind !== 'CustomVariable') {
+      throw new Error('expected a custom variable');
+    }
+    return { ...variable, spec: { ...variable.spec, current: { text: value, value } } };
+  }
+
+  it('parses values and drops malformed entries without dropping the opt-in', () => {
+    const parsed = parseUseCrossDashboardVariables(
+      annotation({
+        global: 'all',
+        folder: 'none',
+        values: {
+          env: globalProd,
+          missingFolderUid: { origin: 'folder', text: 'a', value: 'a' },
+          badValue: { origin: 'global', text: 'a', value: 1 },
+          unknownOrigin: { origin: 'org', text: 'a', value: 'a' },
+        },
+      })
+    );
+
+    expect(parsed).toEqual({ global: 'all', folder: 'none', values: { env: globalProd } });
+  });
+
+  it('serializes values sorted by name and only for selected variables', () => {
+    const serialized = serializeUseCrossDashboardVariables({
+      global: ['region', 'env'],
+      folder: 'none',
+      values: {
+        region: { value: 'eu', text: 'eu', origin: 'global' },
+        env: globalProd,
+        dropped: { origin: 'global', text: 'x', value: 'x' },
+      },
+    });
+
+    expect(serialized).toBe(
+      '{"global":["env","region"],"folder":"none","values":{"env":{"origin":"global","text":"prod","value":"prod"},"region":{"origin":"global","text":"eu","value":"eu"}}}'
+    );
+  });
+
+  it('omits values when none are left', () => {
+    expect(serializeUseCrossDashboardVariables({ global: 'all', folder: 'none', values: {} })).toBe(
+      '{"global":"all","folder":"none"}'
+    );
+  });
+
+  it('keeps values for remaining names when one is unchecked', () => {
+    const next = toggleSelectionName(
+      {
+        global: ['env', 'region'],
+        folder: 'none',
+        values: { env: globalProd, region: { ...globalProd, value: 'eu' } },
+      },
+      'global',
+      'env',
+      false,
+      ['env', 'region']
+    );
+
+    expect(next).toEqual({ global: ['region'], folder: 'none', values: { region: { ...globalProd, value: 'eu' } } });
+  });
+
+  it('keeps values when the shown names are unchecked from a list', () => {
+    const next = setShownScopeNames(
+      { global: ['env', 'region'], folder: 'none', values: { env: globalProd } },
+      'global',
+      ['region'],
+      ['env', 'region'],
+      false
+    );
+
+    expect(next).toEqual({ global: ['env'], folder: 'none', values: { env: globalProd } });
+  });
+
+  it('applies a saved value and records the definition default on the origin', () => {
+    const [variable] = resolvePredefinedVariablesForDashboard([withCurrent(makeVar('env', 'global'), 'dev')], {
+      annotations: annotation({ global: 'all', folder: 'none', values: { env: globalProd } }),
+    });
+
+    expect(variable.spec).toMatchObject({
+      current: { text: 'prod', value: 'prod' },
+      origin: { type: 'global', defaultCurrent: { text: 'dev', value: 'dev' } },
+    });
+  });
+
+  it('records the query as the default of a Text variable with an empty current', () => {
+    const text: VariableKind = {
+      kind: 'TextVariable',
+      spec: { ...defaultTextVariableSpec(), name: 'host', query: 'web-1', origin: makeOrigin('global') },
+    };
+    const [variable] = resolvePredefinedVariablesForDashboard([text], {
+      annotations: annotation({ global: 'all', folder: 'none' }),
+    });
+
+    expect(variable.spec.origin).toMatchObject({ defaultCurrent: { text: 'web-1', value: 'web-1' } });
+  });
+
+  it('records the first interval as the default of an Interval variable with an empty current', () => {
+    const interval: VariableKind = {
+      kind: 'IntervalVariable',
+      spec: { ...defaultIntervalVariableSpec(), name: 'step', query: '5m,1h', origin: makeOrigin('global') },
+    };
+    const [variable] = resolvePredefinedVariablesForDashboard([interval], {
+      annotations: annotation({ global: 'all', folder: 'none' }),
+    });
+
+    expect(variable.spec.origin).toMatchObject({ defaultCurrent: { text: '5m', value: '5m' } });
+  });
+
+  it('ignores a value saved for the global variable once a folder variable shadows it', () => {
+    const [variable] = resolvePredefinedVariablesForDashboard([withCurrent(makeVar('env', 'folder'), 'dev')], {
+      annotations: annotation({ global: 'all', folder: 'all', values: { env: globalProd } }),
+    });
+
+    expect(variable.spec).toMatchObject({ current: { text: 'dev', value: 'dev' } });
+  });
+
+  it('ignores a folder value saved in another folder', () => {
+    const [variable] = resolvePredefinedVariablesForDashboard([withCurrent(makeVar('env', 'folder'), 'dev')], {
+      annotations: annotation({
+        global: 'none',
+        folder: 'all',
+        values: { env: { ...folderProd, folderUid: 'other-folder' } },
+      }),
+    });
+
+    expect(variable.spec).toMatchObject({ current: { text: 'dev', value: 'dev' } });
+  });
+
+  it('applies a folder value saved in the same folder', () => {
+    const [variable] = resolvePredefinedVariablesForDashboard([withCurrent(makeVar('env', 'folder'), 'dev')], {
+      annotations: annotation({ global: 'none', folder: 'all', values: { env: folderProd } }),
+    });
+
+    expect(variable.spec).toMatchObject({ current: { text: 'prod', value: 'prod' } });
   });
 });

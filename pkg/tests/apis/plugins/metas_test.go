@@ -1,7 +1,6 @@
 package plugins
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -17,7 +16,7 @@ func TestIntegrationPluginMeta(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	t.Run("list plugin metas", func(t *testing.T) {
 		helper := setupHelper(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvrPlugins,
@@ -84,7 +83,7 @@ func TestIntegrationPluginMeta(t *testing.T) {
 
 	t.Run("get plugin meta", func(t *testing.T) {
 		helper := setupHelper(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvrPlugins,
@@ -131,7 +130,7 @@ func TestIntegrationPluginMeta(t *testing.T) {
 
 	t.Run("get plugin meta for plugin with non-existent metadata", func(t *testing.T) {
 		helper := setupHelper(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvrPlugins,

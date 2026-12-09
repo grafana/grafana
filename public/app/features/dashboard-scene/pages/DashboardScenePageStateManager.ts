@@ -69,9 +69,11 @@ import {
   pendingChangesIdFromLocation,
   previewedDashboardUid,
   proposesNewDashboard,
+  stopPreviewingPendingChanges,
 } from '../lifecycle/pendingChangePreview';
 import { resumeRecordingPendingChanges } from '../lifecycle/pendingChangesHistory';
-import { setPendingChangesPageReload } from '../lifecycle/pendingChangesPageReload';
+import { setPendingChangesPageClose, setPendingChangesPageReload } from '../lifecycle/pendingChangesPageReload';
+import { openPendingChangesForEditing } from '../lifecycle/pendingChangesSave';
 import { type PanelEditor } from '../panel-edit/PanelEditor';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { buildNewDashboardSaveModel, buildNewDashboardSaveModelV2 } from '../serialization/buildNewDashboardSaveModel';
@@ -85,6 +87,7 @@ import {
 import { getDashboardTemplateExtension } from '../settings/enterprise-components/DashboardTemplateExtension';
 import { registerDashboardPageStateCaches } from '../utils/cache';
 import {
+  applyUseCrossDashboardVariables,
   countPredefinedVariableOrigins,
   getGlobalVariablesMode,
   mayInjectAnyPredefinedVariables,
@@ -170,9 +173,7 @@ type HomeDashboardDTO = DashboardDTO & {
  * `default_home_dashboard_path` points at a `dashboard.grafana.app/*` file.
  */
 type HomeDashboardFetchResult =
-  | HomeDashboardDTO
-  | DashboardWithAccessInfo<DashboardV2Spec>
-  | DashboardWithAccessInfo<DashboardDataDTO>;
+  HomeDashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | DashboardWithAccessInfo<DashboardDataDTO>;
 
 interface DashboardScenePageStateManagerLike<T> {
   fetchDashboard(options: LoadDashboardOptions): Promise<T | null>;
@@ -494,6 +495,10 @@ abstract class DashboardScenePageStateManagerBase<T>
         Boolean(options.uid)
       ) {
         restoreDashboardStateFromLocalStorage(dashboard);
+      }
+
+      if (options.route === DashboardRoutes.Normal) {
+        openPendingChangesForEditing(dashboard);
       }
 
       this.setState({ dashboard: dashboard, isLoading: false });
@@ -1113,7 +1118,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     }
 
     // fetchPredefinedVariables is a no-op when the feature flag is off.
-    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false)) {
+    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, true)) {
       return options;
     }
 
@@ -1126,9 +1131,14 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
         annotations[key] = value;
       }
     }
-    const resolutionInput = { annotations };
+    const localVariableNames = [
+      ...(rsp.spec.variables ?? []).map((variable) => variable.spec.name),
+      ...(options.defaultVariables ?? []).map((variable) => variable.spec.name),
+    ];
+    const resolutionInput = { annotations, localVariableNames };
 
-    const mode = getGlobalVariablesMode(parseUseCrossDashboardVariables(resolutionInput.annotations));
+    const selection = parseUseCrossDashboardVariables(resolutionInput.annotations);
+    const mode = getGlobalVariablesMode(selection);
 
     if (!mayInjectAnyPredefinedVariables(resolutionInput)) {
       DashboardInteractions.predefinedVariablesLoaded({
@@ -1146,7 +1156,10 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     // Fail open on initial load: a null fetch (error) is treated as no predefined variables.
     const candidates = (await fetchPredefinedVariables(folderUid)) ?? [];
     const predefinedVariables = resolvePredefinedVariablesForDashboard(candidates, resolutionInput);
-    const counts = countPredefinedVariableOrigins(predefinedVariables);
+    // Count what the user selected, not the datasource dependencies injected alongside it.
+    const counts = countPredefinedVariableOrigins(
+      selection ? applyUseCrossDashboardVariables(predefinedVariables, selection) : []
+    );
 
     DashboardInteractions.predefinedVariablesLoaded({
       ...counts,
@@ -1501,7 +1514,8 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
   }
 
   private async withVersionHandling<T>(
-    operation: (manager: DashboardScenePageStateManager | DashboardScenePageStateManagerV2) => Promise<T>
+    operation: (manager: DashboardScenePageStateManager | DashboardScenePageStateManagerV2) => Promise<T>,
+    { syncState = true }: { syncState?: boolean } = {}
   ): Promise<T> {
     try {
       return await operation(this.activeManager);
@@ -1516,7 +1530,9 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
     } finally {
       // need to sync the state of the active manager with the unified manager
       // in cases when components are subscribed to unified manager's state
-      this.setState(this.activeManager.state);
+      if (syncState) {
+        this.setState(this.activeManager.state);
+      }
     }
   }
 
@@ -1530,10 +1546,14 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
         : Promise.resolve(undefined);
     let rsp: DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null;
     try {
-      rsp = await this.withVersionHandling<DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null>((manager) =>
-        // The id the page read from its URL too, so a missing dashboard isn't alerted before the
-        // pending changes say whether they propose it.
-        manager.fetchDashboard({ ...options, pendingChanges: id })
+      rsp = await this.withVersionHandling<DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null>(
+        (manager) =>
+          // The id the page read from its URL too, so a missing dashboard isn't alerted before the
+          // pending changes say whether they propose it.
+          manager.fetchDashboard({ ...options, pendingChanges: id }),
+        // A fetch leaves the managers' state as it is. The active manager still holds the dashboard
+        // shown before this load, which would show again while the pending changes load.
+        { syncState: false }
       );
     } catch (error) {
       const preview = await loadingPreview;
@@ -1541,6 +1561,11 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
         return this.newDashboardPreview(preview, options.route);
       }
       throw error;
+    }
+    if (!rsp) {
+      // A cancelled fetch ends the load without a dashboard, so the page shows the one the active
+      // manager loaded last, as before.
+      this.setState(this.activeManager.state);
     }
     const preview = await loadingPreview;
     // Only a dashboard that loaded shows it exists: a cancelled load also returns null.
@@ -1565,6 +1590,7 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
     route: DashboardRoutes
   ): Promise<DashboardWithAccessInfo<DashboardV2Spec>> {
     const created = await buildNewDashboardSaveModelV2();
+    preview.newDashboard = structuredClone(created.spec);
     if (route === DashboardRoutes.Embedded) {
       // Embedded like a saved dashboard in that route: view-only, so it can't be edited or saved there.
       created.metadata.annotations = { ...created.metadata.annotations, [AnnoKeyEmbedded]: 'embedded' };
@@ -1597,10 +1623,11 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
       }
       // Editable as far as the requester may edit the dashboard itself.
       const editable = Boolean(preview.pending.history) && options.route === DashboardRoutes.Normal;
+      // Copies: building the scene adds defaults to the spec it is given, and Save's changes are
+      // measured between the two as stored.
+      preview.saved = { spec: structuredClone(saved.spec), generation: saved.metadata.generation ?? 0 };
       const previewRsp = {
         ...saved,
-        // A copy: building the scene adds defaults to the spec it is given, and the banner
-        // diffs the pending changes as saved.
         spec: structuredClone(preview.pending.proposed),
         access: editable
           ? { ...saved.access, canDelete: false }
@@ -1807,6 +1834,17 @@ setPendingChangesPageReload(async (uid, editing) => {
     reloaded.onEnterEditMode();
   }
   return false;
+});
+
+// Once pending changes are saved or discarded, the page shows the saved dashboard and a URL without them.
+setPendingChangesPageClose(async (uid) => {
+  const manager = getDashboardScenePageStateManager();
+  // The page loads the dashboard for the new URL: fresh, as reloadDashboardFresh does.
+  manager.clearDashboardCache();
+  manager.removeSceneCache(uid);
+  if (!stopPreviewingPendingChanges()) {
+    await manager.reloadDashboardFresh({ uid, route: DashboardRoutes.Normal });
+  }
 });
 
 /** Each scene's in-place reloads, one at a time, and the latest one asked for. */

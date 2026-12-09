@@ -28,7 +28,7 @@ func TestIsAppPluginID(t *testing.T) {
 		"":                         false,
 		"grafana-example-app.evil": false,
 	} {
-		require.Equal(t, want, isAppPluginID(id), id)
+		require.Equal(t, want, IsAppPluginID(id), id)
 	}
 }
 

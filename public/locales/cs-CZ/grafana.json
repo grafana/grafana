@@ -893,7 +893,8 @@
       "label-disabled": "Zdroj dat",
       "message": {
         "please-select-a-data-source": "Vyberte zdroj dat"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Období, během kterého musí být splněna podmínka prahové hodnoty pro spuštění výstrahy. Výběrem možnosti „Žádné“ se spustí výstraha okamžitě po splnění podmínky.",
@@ -966,6 +967,9 @@
       },
       "delivered-to": "Doručeno",
       "delivery-duration": "Poslední doručení trvalo <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Zatím nemáte žádné kontaktní body"
       },
@@ -998,10 +1002,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "Hledat podle názvu nebo typu",
       "placeholder-search": "Hledat"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "Kontaktní body",
-      "label-notification-templates": "Šablony oznámení"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "přidat kontaktní bod",
@@ -1458,6 +1458,25 @@
       "title-error-saving-receiver": "Chyba při ukládání příjemce"
     },
     "gma-rule-list": {
+      "actions": {
+        "copy-link": "",
+        "copy-link-error": "",
+        "copy-link-success": "",
+        "delete": "",
+        "delete-confirm-body": "",
+        "delete-confirm-button": "",
+        "delete-confirm-title": "",
+        "delete-error": "",
+        "duplicate": "",
+        "manage-enrichments": "",
+        "pause": "",
+        "pause-action": "",
+        "pause-error": "",
+        "resume": "",
+        "resume-action": "",
+        "silence": "",
+        "view": ""
+      },
       "alert-rules": {
         "folders-error": "Složky se nepodařilo načíst",
         "load-more-rules-in-folder": "Načíst další pravidla v {{title}}",
@@ -1477,6 +1496,10 @@
         "count-unavailable": "Počet není k dispozici",
         "expand": "Rozbalit {{title}}"
       },
+      "header": {
+        "design-for-provisioning": "",
+        "new-alert-rule": ""
+      },
       "instances": {
         "error": "",
         "firing": "",
@@ -1487,13 +1510,107 @@
         "view-instances": ""
       },
       "interval": "Interval vyhodnocování: {{interval}}",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_one": "",
+        "alert-count_few": "",
+        "alert-count_many": "",
+        "alert-count_other": "",
+        "converted_one": "",
+        "converted_few": "",
+        "converted_many": "",
+        "converted_other": "",
+        "folder-group-count_one": "",
+        "folder-group-count_few": "",
+        "folder-group-count_many": "",
+        "folder-group-count_other": "",
+        "recording-count_one": "",
+        "recording-count_few": "",
+        "recording-count_many": "",
+        "recording-count_other": "",
+        "some-plugin-managed_one": "",
+        "some-plugin-managed_few": "",
+        "some-plugin-managed_many": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_one": "",
+        "some-provisioned_few": "",
+        "some-provisioned_many": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "Záznamy",
         "to": "do"
       },
+      "recording-rule-actions": {
+        "copy-link": "",
+        "copy-link-error": "",
+        "copy-link-success": "",
+        "delete": "",
+        "delete-confirm-body": "",
+        "delete-confirm-button": "",
+        "delete-confirm-title": "",
+        "delete-error": "",
+        "duplicate": "",
+        "pause": "",
+        "pause-action": "",
+        "pause-error": "",
+        "resume": "",
+        "resume-action": "",
+        "view": ""
+      },
       "recording-rules": {
         "folder-rules-error": "",
         "folders-error": "",
+        "header": {
+          "new-rule": ""
+        },
         "load-more-rules-in-folder": "",
         "loading-folders": "",
         "no-rules": "Nebyla nalezena žádná pravidla záznamu",
@@ -1518,6 +1635,9 @@
         "recording-rules_many": "{{formatted}} pravidel záznamu",
         "recording-rules_other": "{{formatted}} pravidel záznamu"
       },
+      "saved-searches": {
+        "applied-default": ""
+      },
       "search": {
         "default-policy-unavailable": "Filtrování podle výchozích zásad zatím není k dispozici.",
         "folders-disabled": "Pro procházení podle složky vymažte filtry",
@@ -1525,12 +1645,13 @@
           "contact-point": "Přímý kontaktní bod (vzájemně se vylučuje s nastavením policy:).",
           "dashboard": "Dashboard, s nímž je pravidlo propojeno (kanonická hodnota je UID dashboardu).",
           "datasource": "Dotaz na zdroj dat, na který odkazuje pravidlo (kanonická hodnota je UID).",
-          "folder": "Složka (kanonická hodnota je UID složky).",
+          "folder": "",
+          "folder-uid": "",
           "health": "Stav pravidla: ok, nodata, error nebo unknown.",
           "label": "Porovnávač štítků: label:key (existuje), label:!key (chybí), label:key=value (rovná se), label:key!=value (nerovná se), label:key=~re (regulární výraz), label:key!~re (není regulární výraz). Uveďte hodnotu s mezerami v uvozovkách: label:team=\"a b\".",
           "metric": "Zaznamenaný název metriky (přesná shoda).",
           "panel-id": "Panel, s nímž je pravidlo propojeno. ID panelů jsou jedinečná v rámci konkrétního dashboardu; uvádějte je společně s dashboard:",
-          "paused": "Zda je pravidlo pozastaveno (pravda/nepravda).",
+          "paused": "",
           "plugins": "plugins:hide vylučuje pravidla vytvořená pluginy.",
           "policy": "Pojmenovaná zásada oznamování (vzájemně se vylučuje s contactPoint:).",
           "rule": "Vyhledávání textu názvu pravidla (ekvivalent volného textu).",
@@ -1546,13 +1667,14 @@
         "invalid-tokens": "Některé filtry se nepodařilo použít: {{tokens}}",
         "invalid-value": "Použijte jednu z těchto hodnot pro {{key}}: {{values}}",
         "label": "Hledat",
-        "not-paused-unavailable": "Filtrování podle kritéria „nepozastaveno“ zatím není k dispozici.",
+        "missing-value": "",
         "placeholder": "Hledejte podle názvu nebo zadejte dotaz na filtr…",
         "property": {
           "contact-point": "Kontaktní bod",
           "dashboard": "Dashboard",
           "datasource": "Zdroj dat dotazu",
           "folder": "Složka",
+          "folder-uid": "",
           "health": "Stav vyhodnocování",
           "labels": "Štítky",
           "metric": "Zaznamenaná metrika",
@@ -1574,12 +1696,86 @@
         "view-list": "Seznam",
         "wildcard-in-text": "Hledaný text nemůže obsahovat * nebo %."
       },
+      "sequence-drawer": {
+        "alert-rules": "",
+        "error": "",
+        "interval": "",
+        "missing-rule": "",
+        "recording-rules": "",
+        "this-rule": "",
+        "title": ""
+      },
+      "sequence-pill": {
+        "label-with-interval": "",
+        "tooltip-with-interval": ""
+      },
       "shared": {
+        "folder-search-limit": "",
+        "folder-search-limit-description": "",
         "load-more": "Načíst další",
         "load-more-error": "Další výsledky se nepodařilo načíst",
         "loading-rules": "Načítání pravidel",
         "refresh-error": "Výsledky se nepodařilo obnovit",
         "retry": "Zkusit znovu"
+      },
+      "sidebar": {
+        "all": "",
+        "contact-point": "",
+        "contact-point-description": "",
+        "contact-point-help": "",
+        "contact-point-placeholder": "",
+        "dashboard": "",
+        "datasource": "",
+        "datasource-placeholder": "",
+        "filters": "",
+        "folder": "",
+        "folder-description": "",
+        "folder-help": "",
+        "folder-placeholder": "",
+        "health": "",
+        "health-error": "",
+        "health-nodata": "",
+        "health-ok": "",
+        "health-unknown": "",
+        "label-add": "",
+        "label-key": "",
+        "label-key-placeholder": "",
+        "label-operator": "",
+        "label-remove": "",
+        "label-value": "",
+        "label-value-any": "",
+        "label-value-placeholder": "",
+        "label-value-unset": "",
+        "labels": "",
+        "metric": "",
+        "metric-placeholder": "",
+        "operator-absent": "",
+        "operator-absent-description": "",
+        "operator-equal": "",
+        "operator-exists": "",
+        "operator-exists-description": "",
+        "operator-not-equal": "",
+        "operator-not-regex": "",
+        "operator-regex": "",
+        "panel-id": "",
+        "paused": "",
+        "paused-true": "",
+        "plugin-rules": "",
+        "plugin-rules-hide": "",
+        "plugin-rules-show": "",
+        "policy": "",
+        "policy-description": "",
+        "policy-help": "",
+        "policy-placeholder": "",
+        "rule-name": "",
+        "rule-name-placeholder": "",
+        "state": "",
+        "state-firing": "",
+        "state-normal": "",
+        "state-pending": "",
+        "state-recovering": "",
+        "target-datasource": "",
+        "target-datasource-placeholder": ""
       },
       "status": {
         "error": "Pravidlo se nepodařilo vyhodnotit",
@@ -1782,33 +1978,32 @@
       "additional-settings": "Další nastavení",
       "alert-rules": "Pravidla výstrah",
       "autosync-active-block": {
-        "description": "Grafana nepřetržitě synchronizuje konfiguraci výstrah ze zdroje dat, takže zdroje oznámení jsou zrcadlenou kopií jen pro čtení a nelze je importovat. Stále můžete importovat pravidla výstrah.",
-        "disable-sync": "Chcete-li importovat zdroje oznámení, nejprve deaktivujte automatickou synchronizaci v Nastavení upozorňování.",
-        "go-to-settings": "Přejít na Nastavení upozorňování",
-        "import-rules": "Importovat pravidla výstrah",
+        "description": "",
         "title": "Automatická synchronizace je povolena"
       },
       "confirm": {
         "autosync-body": "Opravdu chcete povolit automatickou synchronizaci? Grafana bude nepřetržitě synchronizovat konfiguraci výstrah z tohoto zdroje dat, dokud tuto funkci nevypnete v Nastavení upozorňování.",
         "autosync-confirm": "Povolit automatickou synchronizaci",
-        "autosync-error-body": "Automatickou synchronizaci se nepodařilo povolit. Zkontrolujte podrobnosti o chybě a zkuste to znovu.",
+        "autosync-error-body": "",
         "autosync-error-title": "Automatická synchronizace se nezdařila",
         "autosync-importing-body": "Povolování automatické synchronizace. Prosím čekejte…",
         "autosync-importing-title": "Povolování automatické synchronizace…",
-        "autosync-rules-error-body": "Automatická synchronizace byla povolena, ale import pravidel výstrah se nezdařil. Zkontrolujte podrobnosti o chybě a zkuste to znovu.",
+        "autosync-rules-error-body": "",
         "autosync-rules-error-title": "Import pravidel se nezdařil",
         "autosync-rules-imported-note": "Vaše vybraná pravidla výstrah byla také importována.",
         "autosync-rules-note": "Vaše vybraná pravidla výstrah budou také importována.",
-        "autosync-success-body": "Automatická synchronizace je povolena. Přesměrování…",
+        "autosync-success-body": "",
         "autosync-success-title": "Automatická synchronizace je povolena",
         "autosync-title": "Potvrdit automatickou synchronizaci",
         "body": "Opravdu chcete zahájit import? Tato akce vytvoří nové zdroje v Upozorňování Grafana.",
         "confirm": "Spustit import",
-        "error-body": "Nepodařilo se importovat zdroje. Zkontrolujte podrobnosti o chybě a zkuste to znovu.",
+        "continue": "",
+        "error-body": "",
+        "error-details": "",
         "error-title": "Import se nezdařil",
         "importing-body": "Importují se zdroje do Upozorňování Grafana. Počkejte prosím…",
         "importing-title": "Importování…",
-        "success-body": "Zdroje byly úspěšně importovány. Probíhá přesměrování…",
+        "success-body": "",
         "success-title": "Import proběhl úspěšně",
         "title": "Potvrdit import"
       },
@@ -1836,17 +2031,21 @@
           "title": "Zdroj dat"
         },
         "label": "Zdroj dat",
-        "required-message": "Vyberte zdroj dat"
+        "required-message": "Vyberte zdroj dat",
+        "rules-sources-error": ""
       },
       "error": "Nepodařilo se importovat pravidla výstrah: {{error}}",
       "group": {
         "description": "Zadejte a vyhledejte existující skupinu",
         "label": "Skupina"
       },
+      "import-api-disabled": {
+        "description": "",
+        "title": ""
+      },
       "import-location-and-filters": "Importovat lokalitu a filtry",
       "import-source": "Importovat zdroj",
-      "info-description": "Tento průvodce vám pomůže importovat pravidla výstrah a zdroje oznámení z externích zdrojů do Upozorňování Grafana. Další informace najdete v <2>dokumentaci</2>.",
-      "info-title": "Průvodce importem",
+      "info-description": "",
       "loading": "Nahrávání…",
       "namespace": {
         "description": "Zadejte a vyhledejte existující jmenný prostor",
@@ -1872,16 +2071,16 @@
       "recording-rules": "Pravidla nahrávání",
       "review": {
         "autosync-badge": "Bude se synchronizovat nepřetržitě",
-        "back": "Pravidla výstrah",
+        "back": "",
         "enable-autosync": "Povolit automatickou synchronizaci",
         "filter": "Filtr",
         "folder": "Cílová složka",
         "heading": "Zkontrolovat import",
         "namespace": "Jmenný prostor",
         "nothing": "Nic k importování",
-        "nothing-desc": "Oba kroky byly přeskočeny. Vraťte se a nakonfigurujte alespoň jeden zdroj importu.",
-        "notifications-skipped": "Zdroje oznámení nebudou importovány.",
-        "notifications-title": "Zdroje oznámení",
+        "nothing-desc": "",
+        "notifications-skipped": "",
+        "notifications-title": "",
         "pause": "Pozastavit pravidla",
         "pause-alerting": "Pravidla výstrah pozastavena",
         "pause-all": "Všechna pravidla byla pozastavena",
@@ -1892,10 +2091,10 @@
         "preview-config-aria": "Zobrazit náhled konfigurace",
         "preview-rules-aria": "Náhled pravidel výstrah",
         "routing": "Směrování oznámení",
-        "routing-none": "Není vybrán žádný strom zásad",
         "routing-tree": "Strom zásad: {{name}}",
+        "rules-error": "",
         "rules-skipped": "Pravidla výstrah nebudou importována.",
-        "rules-title": "Pravidla výstrah",
+        "rules-title": "",
         "skipped": "Přeskočeno",
         "source": "Zdroj",
         "start": "Spustit import",
@@ -1906,6 +2105,7 @@
         "validation-warning": "Některé zdroje budou přejmenovány, aby se předešlo konfliktům.",
         "will-import-config": "Importuje tuto konfiguraci",
         "will-import-rules": "Importuje pravidla skupiny",
+        "yaml-datasource": "",
         "will-import-rules-count_one": "Importuje {{count}} pravidlo",
         "will-import-rules-count_few": "Importuje {{count}} pravidla",
         "will-import-rules-count_many": "Importuje {{count}} pravidel",
@@ -1918,43 +2118,52 @@
         "yaml": "Soubor Prometheus YAML",
         "yaml-description": "Importovat pravidla ze souboru Prometheus YAML."
       },
+      "staged-block": {
+        "description": "",
+        "title": ""
+      },
       "step1": {
         "autosync-label": "Automatická synchronizace",
+        "autosync-name-reserved": "",
+        "autosync-name-taken": "",
         "autosync-tooltip": "Průběžně synchronizujte konfiguraci výstrah z tohoto zdroje dat namísto jednorázového importu. Pravidla výstrah nejsou synchronizována automaticky – v případě potřeby je v dalším kroku importujte samostatně.",
         "autosync-tooltip-unsupported": "Automatická synchronizace není pro tento typ správce výstrah k dispozici. Vyberte zdroj dat Mimir nebo Cortex pro povolení.",
         "datasource": "Zdroj dat správce výstrah",
         "datasource-autosync-badge": "Automatická synchronizace",
+        "datasource-prometheus-unsupported": "",
         "embedded-yaml-parse-error": "YAML v „alertmanager_config“ obsahuje syntaktickou chybu: {{message}}",
-        "heading": "Importovat zdroje oznámení",
+        "heading": "",
         "invalid-alertmanager-config": "Klíč „alertmanager_config“ musí být konfigurační objekt správce výstrah nebo řetězec YAML",
         "next-disabled-tooltip": "Před pokračováním vyplňte povinná pole.",
         "no-datasources": "Nebyly nalezeny žádné zdroje dat správce výstrah",
-        "no-permission-desc": "Nemáte oprávnění k importu zdrojů oznámení. Potřebujete oprávnění <strong>alerting.notifications:write</strong>. Tento krok můžete přeskočit.",
+        "no-permission-desc": "",
         "no-permission-title": "Nedostatečná oprávnění",
-        "policy-tree-autosync-disabled": "Není potřeba. Automatická synchronizace zrcadlí zdroj přímo, takže není třeba pojmenovat žádný strom zásad.",
+        "policy-tree-autosync-disabled": "",
+        "policy-tree-autosync-name": "",
         "policy-tree-desc": "Při importu Grafana vytvoří samostatný strom zásady oznamování. Zadejte název, který snadno rozpoznáte.",
         "policy-tree-help": "Když importujete tuto konfiguraci správce výstrah, Grafana pro ni vytvoří samostatný strom zásady oznamování. Název, který zde zadáte, bude sloužit k identifikaci tohoto stromu v uživatelském rozhraní a budete ho vybírat při importu pravidel výstrah, která by měla používat toto směrování. Použijte označení, které snadno poznáte – například zdroj dat, tým, cluster nebo prostředí (například prometheus-prod nebo platform-team).",
         "policy-tree-help-title": "O názvech stromů zásad",
         "policy-tree-name": "Název stromu zásad",
-        "policy-tree-placeholder": "prometheus-prod",
+        "policy-tree-placeholder": "",
         "policy-tree-required": "Název stromu zásad je povinný",
+        "policy-tree-reserved": "",
+        "policy-tree-taken": "",
         "policy-tree-title": "Název stromu zásad",
         "select-datasource": "Vyberte zdroj dat",
-        "skip": "Přeskočit tento krok",
+        "skip": "",
         "source": {
           "datasource": "Zdroj dat",
           "datasource-desc": "Importovat ze zdroje dat správce výstrah",
           "yaml": "Soubor YAML",
           "yaml-desc": "Importovat ze souboru YAML s konfigurací správce výstrah"
         },
-        "source-title": "Importovat zdroj",
+        "source-title": "",
         "subtitle": "Importujte kontaktní body, zásady oznámení, šablony a načasování ztlumení z externího správce výstrah.",
         "templates-desc": "Nepovinné. Nahrajte soubory šablon, na které odkazuje vaše konfigurace správce výstrah. Každý soubor je importován jako šablona pojmenovaná podle souboru.",
         "templates-dropzone": "Přetáhněte soubory šablon sem nebo klikněte pro nahrání",
         "templates-duplicate": "Duplikovat název souboru šablony: „{{name}}“. Názvy souborů šablon musí být jedinečné.",
         "templates-label": "Šablony oznámení",
         "templates-remove": "Odebrat {{name}}",
-        "upload": "Přetáhněte soubor YAML sem nebo klikněte pro nahrání",
         "validating": "Ověřování konfigurace…",
         "validation-error": "Ověření se nezdařilo",
         "validation-error-desc": "Konfiguraci se nepodařilo ověřit.",
@@ -1962,11 +2171,8 @@
         "validation-success-desc": "Nebyly nalezeny žádné konflikty. Konfigurace je připravena k importu.",
         "validation-warning": "Některé zdroje budou přejmenovány, aby se předešlo konfliktům se stávajícími zdroji",
         "yaml-added-title": "Konfigurační soubor byl nahrán",
-        "yaml-desc": "Akceptované typy souborů: {{extensions}}",
         "yaml-file": "Konfigurace správce výstrah YAML",
-        "yaml-invalid-type": "Soubor musí být ve formátu YAML ({{extensions}})",
         "yaml-parse-error": "Váš YAML obsahuje syntaktickou chybu: {{message}}",
-        "yaml-remove": "Odebrat {{name}}",
         "templates-added-title_one": "Soubor šablony přidán",
         "templates-added-title_few": "Soubory šablony přidány",
         "templates-added-title_many": "Soubory šablony přidány",
@@ -1976,7 +2182,7 @@
         "datasource": "Zdroj dat",
         "group": "Skupina",
         "group-desc": "Filtrovat podle skupiny (volitelné)",
-        "heading": "Importovat pravidla výstrah",
+        "heading": "",
         "namespace": "Jmenný prostor",
         "namespace-desc": "Filtrovat podle jmenného prostoru (volitelné)",
         "no-permission-desc": "Nemáte oprávnění k importu pravidel výstrah. Potřebujete oprávnění <strong>alerting.rules:create</strong> a <strong>alerting.provisioning:write</strong>. Tento krok můžete přeskočit.",
@@ -1989,33 +2195,35 @@
         "plugin-rules-warning-body": "Byla zjištěna pravidla spravovaná pluginy, integracemi nebo syntetickým monitorováním, která nebudou importována.",
         "plugin-rules-warning-title": "Některá pravidla jsou vyloučena z importu",
         "policy-desc": "Vyberte způsob přesměrování importovaných výstrah do kontaktních bodů.",
-        "policy-title": "Směrování oznámení",
+        "policy-title": "",
         "policy-tree": "Strom zásad",
         "policy-tree-desc": "Vyberte strom zásad oznamování pro směrování importovaných výstrah",
         "select-group": "Všechny skupiny",
         "select-namespace": "Všechny jmenné prostory",
         "select-policy": "Vyberte strom zásad",
-        "settings-title": "Dodatečná nastavení",
-        "skip": "Přeskočit tento krok",
-        "skipped-step1": "Krok 1 byl přeskočen",
-        "skipped-step1-desc": "Přeskočili jste import zdrojů správce výstrah. Stále můžete importovat pravidla a přesměrovat je pomocí výchozí zásady Grafana nebo vlastního štítku.",
+        "settings-title": "",
+        "skip": "",
         "source": {
           "datasource": "Zdroj dat",
           "datasource-desc": "Importovat ze zdroje dat Prometheus, Mimir nebo Loki",
           "yaml": "Soubor YAML",
           "yaml-desc": "Importovat z pravidel Prometheus ze souboru YAML"
         },
-        "source-title": "Importovat zdroj",
+        "source-title": "",
         "subtitle": "Importovat pravidla výstrah a pravidla nahrávání z externího zdroje.",
         "target-datasource": "Cílový zdroj dat",
         "target-datasource-desc": "Zdroj dat Prometheus, do kterého se uloží pravidla nahrávání",
         "target-datasource-required": "Vyberte cílový zdroj dat",
         "target-folder": "Cílová složka",
         "target-folder-desc": "Složka, do které budou uložena importovaná pravidla",
-        "upload": "Nahrát soubor YAML",
+        "yaml-empty-group": "",
         "yaml-error": "Nepodařilo se analyzovat soubor YAML: {{error}}",
         "yaml-file": "Soubor YAML s pravidly",
-        "yaml-required": "Vyberte soubor"
+        "yaml-no-rules": "",
+        "yaml-required": "Vyberte soubor",
+        "yaml-target-datasource": "",
+        "yaml-target-datasource-desc": "",
+        "yaml-target-datasource-required": ""
       },
       "success": "Pravidla výstrah byla úspěšně importována do pravidel spravovaných Grafanou.",
       "target-folder": {
@@ -2027,17 +2235,14 @@
         "duplicate-file-name": "Duplikovat název souboru šablony: „{{name}}“"
       },
       "wizard": {
-        "cancel": "Zrušit",
-        "cancel-confirm-body": "Opravdu chcete akci zrušit? Veškerý váš postup bude ztracen.",
-        "cancel-confirm-no": "Zamítnout",
-        "cancel-confirm-title": "Zrušit import?",
-        "cancel-confirm-yes": "Zahodit změny",
+        "continue": "",
+        "review": "",
         "skip": "Přeskočit",
-        "step-notifications": "Zdroje oznámení",
+        "step-notifications": "",
         "step-notifications-desc": "Kontaktní body, zásady, šablony",
         "step-review": "Zkontrolovat a importovat",
         "step-review-desc": "Zobrazit náhled a potvrdit import",
-        "step-rules": "Pravidla výstrah",
+        "step-rules": "",
         "step-rules-desc": "Pravidla pro výstrahy a nahrávání"
       },
       "yaml": {
@@ -2049,6 +2254,13 @@
         "target-datasource-required": "Vyberte cílový zdroj dat"
       },
       "yaml-error": "Nepodařilo se analyzovat soubor YAML: {{error}}",
+      "yaml-file": {
+        "description": "",
+        "invalid-type": "",
+        "remove": "",
+        "remove-button": "",
+        "upload": ""
+      },
       "renamed-intervals_one": "{{count}} časový interval bude přejmenován",
       "renamed-intervals_few": "{{count}} časové intervaly budou přejmenovány",
       "renamed-intervals_many": "{{count}} časových intervalů bude přejmenováno",
@@ -2062,9 +2274,6 @@
       "description": "Přeneste konfiguraci svého externího správce výstrah do upozorňování spravovaných Grafanou pomocí průvodce importem.",
       "open-button": "Importovat do Upozorňování Grafana",
       "title": "Importujte svého externího správce výstrah do Grafany"
-    },
-    "import-to-gma-tool": {
-      "pageTitle": "Importovat do Upozorňování Grafana"
     },
     "inhibition-rules": {
       "body": "Tento správce výstrah má nakonfigurována pravidla blokování. Některé výstrahy mohou být potlačeny při spuštění odpovídajících výstrah.",
@@ -2396,8 +2605,10 @@
       "alert-rules": "Pravidla výstrah",
       "alerts": "Výstrahy",
       "contact-points": "Kontaktní body",
+      "legacy-groups": "",
       "notification-policies": "Zásady oznamování",
       "recently-deleted": "Nedávno odstraněné",
+      "recording-rules": "",
       "templates": "Šablony",
       "time-intervals": "Časové intervaly"
     },
@@ -2524,10 +2735,6 @@
       "title-error-loading-alertmanager-config": "Chyba při načítání konfigurace správce výstrah",
       "title-notification-policies-have-changed": "Zásady oznamování se změnily"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Zásady oznamování",
-      "label-time-intervals": "Časové intervaly"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "Zobrazit strom zásady oznamování"
     },
@@ -2573,10 +2780,6 @@
       },
       "text-loading-notification-templates": "Načítání šablon oznámení",
       "title-failed-to-fetch-notification-templates": "Nepodařilo se načíst šablony oznámení"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "Nová šablona oznámení",
-      "create-notification-templates-customize-notifications": "Vytvořte šablony oznámení pro přizpůsobení oznámení."
     },
     "notifications-list": {
       "error-fetching": "Chyba při načítání oznámení",
@@ -2706,6 +2909,10 @@
       },
       "filter-description": "Filtrujte trasy pomocí seznamu odpovídajících osob oddělených čárkami, např.:<1>závažnost = kritická, region = EMEA</1>",
       "generated-policies": "Automaticky generované zásady",
+      "manage-import": {
+        "label": "",
+        "return-title": ""
+      },
       "matchers": "Srovnávače",
       "metadata": {
         "active-time": "Aktivní, když",
@@ -2931,6 +3138,28 @@
         }
       }
     },
+    "recently-deleted": {
+      "action": {
+        "clone": "",
+        "review": ""
+      },
+      "empty": "",
+      "error": "",
+      "retry": "",
+      "review": {
+        "advanced": "",
+        "deleted-at": "",
+        "deleted-by": "",
+        "title": ""
+      },
+      "table": {
+        "deleted": "",
+        "deleted-by": "",
+        "folder": "",
+        "title": ""
+      },
+      "unknown": ""
+    },
     "recording-rule": {
       "term": "Pravidlo nahrávání"
     },
@@ -3066,19 +3295,15 @@
         },
         "group-name": "Název hodnotící skupiny",
         "group-text": "Všechna pravidla ve vybrané skupině jsou vyhodnocena každých {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Interval hodnocení",
-        "mode": {
-          "legacy": "Použít skupiny (starší verze)",
-          "new": "Nastavit interval"
-        },
         "new-group": "Nová hodnotící skupina",
         "pause": {
           "alerting": "Zapnutím pozastavíte hodnocení tohoto pravidla výstrahy.",
           "recording": "Zapnutím pozastavíte hodnocení tohoto pravidla záznamu."
         },
         "select-folder-first-tooltip": "Nejprve vyberte složku",
-        "ungroup-warning": "Tento krok je nevratný. Po uložení ji nebudete moci přidat zpět do skupiny.",
-        "ungroup-warning-title": "Tímto odeberete pravidlo výstrahy z její skupiny"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3173,6 +3398,8 @@
         "action": "Zobrazit pravidla v Prometheus Alerting",
         "body": "Jejich pravidla pro výstrahy a záznamy se zde již nezobrazují.",
         "inline-action": "Zobrazit",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} zdroj dat spravuje plugin Prometheus Alerting",
         "inline_few": "{{count}} zdroje dat spravuje plugin Prometheus Alerting",
         "inline_many": "{{count}} zdroje dat spravuje plugin Prometheus Alerting",
@@ -3226,6 +3453,10 @@
       "return-button": {
         "title": "Pravidla výstrah"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Použít nové prostředí",
         "view-previous-experience-deprecated": "Vrátit se k předchozímu prostředí (zastaralé)"
@@ -3242,6 +3473,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Chyby při načítání pravidel",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Konfiguraci pravidel Grafany se nepodařilo načíst:",
       "failed-to-load-grafana-rules-state": "Stav pravidel Grafany se nepodařilo načíst:",
       "failed-to-load-rules-config": "Konfiguraci pravidel se nepodařilo načíst z <2>{{dataSource}}</2>",
@@ -3266,8 +3498,7 @@
       "expand-all": "Rozbalit vše"
     },
     "rule-list-v2": {
-      "import-to-gma": "Importovat pravidla výstrah",
-      "import-to-gma-tool": "Importovat do Upozorňování Grafana"
+      "import-to-gma": "Importovat pravidla výstrah"
     },
     "rule-modify-export": {
       "text-loading-the-rule": "Načítání pravidla…",
@@ -3495,6 +3726,7 @@
     "settings": {
       "auto-sync": {
         "action-disable": "Zakázat synchronizaci",
+        "action-enable": "",
         "add-datasource-link": "Přidat zdroj dat Mimir",
         "badge-active": "Aktivní",
         "badge-failing": "Synchronizace selhává",
@@ -3518,6 +3750,7 @@
         "orphan-warning-title": "Konfigurovaný zdroj dat nebyl nalezen",
         "picker-empty": "Nejsou k dispozici žádné zdroje dat Mimir nebo Cortex",
         "picker-label": "Zdroj dat",
+        "picker-locked-description": "",
         "picker-placeholder": "Vyberte zdroj dat Mimir nebo Cortex Alertmanager…",
         "read-error-message": "Nelze načíst konfiguraci automatické synchronizace: {{-error}}",
         "read-error-title": "Nelze načíst konfiguraci automatické synchronizace",
@@ -3528,16 +3761,14 @@
         "staged-conflict-active-title": "Automatická synchronizace není spuštěna",
         "staged-conflict-body": "Grafana uchovává vždy jednu importovanou konfiguraci a {{identifier}} v současné době zabírá toto místo. Níže ji propagujte nebo vraťte zpět, abyste uvolnili automatickou synchronizaci.",
         "staged-conflict-title": "Automatická synchronizace není k dispozici, dokud je konfigurace ve fázi přípravy",
+        "stopped-description": "",
         "sync-failed-title": "Poslední pokus o synchronizaci se nezdařil",
-        "title": "Konfigurace automatické synchronizace"
+        "title": "Konfigurace automatické synchronizace",
+        "waiting-first-sync": ""
       },
       "import": {
         "any": "jakékoli",
         "collapse-all": "Sbalit vše",
-        "empty-body": "Importujte konfiguraci správce výstrah a připravte ji zde jako bezpečnou reverzibilní kopii. Zkontrolujte, co obsahuje, a až budete připraveni, propagujte ji do svého aktivního Správce výstrah Grafana.",
-        "empty-cta": "Importovat konfiguraci správce výstrah",
-        "empty-learn-more": "Zjistěte více o importování konfigurací",
-        "empty-title": "Zatím nebyla importována žádná konfigurace",
         "error-body": "Požadavek na rozhraní API pro upozorňování se nezdařil. Zkontrolujte své připojení a zkuste to znovu.",
         "error-retry": "Zkusit znovu",
         "error-title": "Importované konfigurace se nepodařilo načíst",
@@ -3566,9 +3797,9 @@
           "rules-note-body": "Pravidla výstrah a pravidla záznamu jsou již aktivní jako pravidla spravovaná Grafanou – propagací se pouze sloučí výše uvedené zdroje správce výstrah.",
           "success-body": "Importované zdroje byly sloučeny s vaší aktivní konfigurací.",
           "success-title": "Konfigurace byla propagována",
-          "sync-ini-managed-body": "Grafana pokračuje v synchronizaci ze zdroje dat nastaveného v souboru grafana.ini. Odeberte tento klíč, abyste zastavili synchronizaci a znovu importovali zdroje oznámení.",
+          "sync-ini-managed-body": "",
           "sync-ini-managed-title": "Konfigurace byla propagována, ale automatická synchronizace je stále aktivní",
-          "sync-not-cleared-body": "Nastavení automatické synchronizace se nepodařilo vymazat. Deaktivujte automatickou synchronizaci v Nastavení upozorňování, abyste mohli znovu importovat zdroje oznámení.",
+          "sync-not-cleared-body": "",
           "sync-not-cleared-title": "Konfigurace byla propagována, ale automatická synchronizace je stále nakonfigurována",
           "sync-stops-body": "Po sloučení se zdroje stanou běžnými zdroji Grafany a přestanou sledovat zdroj dat. Automatická synchronizace je v rámci sloučení vypnuta.",
           "sync-stops-title": "Tímto se zastaví automatická synchronizace",
@@ -3590,7 +3821,7 @@
           "merge-time-intervals_many": "časové intervaly přidány",
           "merge-time-intervals_other": "časových intervalů přidáno"
         },
-        "promote-button": "Propagovat do aktivní konfigurace",
+        "promote-button": "",
         "resources": "Zdroje",
         "revert": {
           "body": "Tímto se odstraní fázová kopie importované konfigurace z Grafany.",
@@ -4159,11 +4390,6 @@
     "viz-wrapper": {
       "table": "Tabulka"
     },
-    "watchers-banner": {
-      "description": "Vytvořte kalibrovaného proaktivního agenta, který bude podle plánu kontrolovat telemetrii a upozorní vás na potenciální problémy.",
-      "open-button": "Vytvořit sledovatele",
-      "title": "Sledovací asistenti jsou nyní obecně k dispozici"
-    },
     "welcome-header": {
       "description-alert-activity": "Podívejte se na aktuální výstrahy a historická data, abyste prozkoumali aktuální nebo minulé problémy.",
       "description-alert-rules": "Definujte podmínku, která musí být splněna před spuštěním pravidla výstrahy",
@@ -4176,11 +4402,9 @@
       "title-notification-policies": "Zásady oznamování"
     },
     "wizard-import-to-gma": {
-      "autosync-rules-error": "Automatická synchronizace byla povolena, ale import pravidel výstrah se nezdařil.",
       "autosync-rules-imported-note": "Vaše pravidla výstrah byla také importována.",
       "autosync-success-body": "Grafana bude nadále synchronizovat konfiguraci výstrah z tohoto zdroje dat.",
       "autosync-success-title": "Automatická synchronizace je povolena",
-      "error": "Nepodařilo se importovat zdroje",
       "staged-success-body": "Vaše importovaná konfigurace je nyní připravena na záložce Import.",
       "staged-success-title": "Konfigurace byla připravena",
       "success": "Zdroje byly úspěšně importovány do Upozorňování Grafana."
@@ -4256,7 +4480,8 @@
     },
     "unified-alert-list": {
       "clear": "Vymazat",
-      "text-loading": "Načítání…"
+      "text-loading": "Načítání…",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Je nám líto, ale nemáte potřebná oprávnění k čtení pravidel výstrah.",
@@ -4336,6 +4561,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "Přejít na hlavní obsah",
     "st-loading": {
       "background-tooltip": "Příprava {{itemName}}",
@@ -4603,6 +4839,13 @@
       "palette-classic-stacked": "Klasická kumulovaná paleta",
       "viridis-hue": "Odstín Viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Horizontální sloupcový graf",
       "hz-stacked": "Horizontální sloupcový graf – kumulovaný",
@@ -4669,6 +4912,13 @@
       "gradient-vertical_desc": "Vertikální, výplň s přechodem, žádná nevyplněná stopa",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horizontální, styl LCD, zeleno-žluto-červená škála"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Sloupcové metriky",
@@ -4854,6 +5104,12 @@
     "folder-owners": {
       "owned-by": "Vlastník:"
     },
+    "folder-permissions": {
+      "no-access": ""
+    },
+    "folder-permissions-exposed": {
+      "not-found": ""
+    },
     "folder-picker": {
       "accessible-label": "Vybrat složku: {{ label }} aktuálně vybraná",
       "button-label": "Vybrat složku",
@@ -4890,6 +5146,10 @@
       "cancel-label": "Zrušit",
       "create-label": "Vytvořit",
       "name-label": "Název složky"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Vytvořit",
@@ -4971,6 +5231,19 @@
       "success-count_few": "{{count}} nástěnky byly úspěšně obnoveny",
       "success-count_many": "{{count}} nástěnek bylo úspěšně obnoveno",
       "success-count_other": "{{count}} nástěnek bylo úspěšně obnoveno"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_one": "",
+      "select-all_few": "",
+      "select-all_many": "",
+      "select-all_other": "",
+      "selected-count_one": "",
+      "selected-count_few": "",
+      "selected-count_many": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Sdíleno se mnou",
     "starred-folders": "Složky označené hvězdičkou",
@@ -5420,16 +5693,10 @@
       "change-theme": "Změnit motiv",
       "dark-theme": "Tmavý",
       "dashboard-from-template": "Nástěnka ze šablony",
+      "experimental": "",
       "light-theme": "Světlý",
       "open-saved-queries": "Otevřít uložené dotazy",
       "scopes": "Rozsahy"
-    },
-    "deep-search": {
-      "no-matches": "Žádné shody",
-      "more-panels_one": "{{count}} další shodný panel",
-      "more-panels_few": "Další shodné panely: {{count}}",
-      "more-panels_many": "Další shodné panely: {{count}}",
-      "more-panels_other": "Další shodné panely: {{count}}"
     },
     "dialog-label": "Paleta příkazů",
     "empty-state": {
@@ -5447,7 +5714,6 @@
     "section": {
       "actions": "Akce",
       "dashboard-search-results": "Nástěnky",
-      "deep-search": "Hloubkové vyhledávání nástěnek",
       "folder-search-results": "Složky",
       "notebook-search-results": "Zápisníky",
       "pages": "Stránky",
@@ -5666,6 +5932,40 @@
       "view-json-diff": "Zobrazit JSON diff pro zobrazení všech změn"
     }
   },
+  "core-kinds": {
+    "connection": {
+      "label": "",
+      "label-plural": ""
+    },
+    "dashboard": {
+      "label": "",
+      "label-plural": ""
+    },
+    "datasource": {
+      "label": "",
+      "label-plural": ""
+    },
+    "folder": {
+      "label": "",
+      "label-plural": ""
+    },
+    "librarypanel": {
+      "label": "",
+      "label-plural": ""
+    },
+    "notebook": {
+      "label": "",
+      "label-plural": ""
+    },
+    "playlist": {
+      "label": "",
+      "label-plural": ""
+    },
+    "repository": {
+      "label": "",
+      "label-plural": ""
+    }
+  },
   "correlations": {
     "add-new": "Přidat nový",
     "alert": {
@@ -5879,11 +6179,21 @@
     },
     "composer": {
       "annotation-pin": "Komentář {{label}}",
+      "annotation-pin-remove": "",
       "apply-undo-title": "Upravit pomocí asistenta v Composeru",
       "overlay": {
-        "hint-panel": "Kliknutím okomentujte panel nebo přetažením nakreslete oblast",
+        "hint-elements": "",
+        "hint-layer": "",
+        "hint-layer-select": "",
+        "hint-not-removable": "",
+        "hint-panel": "",
+        "hint-panel-select": "",
         "hint-region": "Přetažením nakreslete oblast",
-        "hint-variable": ""
+        "hint-remove": "",
+        "hint-screenshot": "",
+        "hint-text": "",
+        "hint-variable": "",
+        "hint-variable-select": ""
       },
       "region": "Oblast",
       "untitled-panel": "Panel {{panelId}}",
@@ -6160,7 +6470,10 @@
       "add-visualization-body": "Vyberte zdroj dat a poté se dotazujte a vizualizujte data pomocí grafů, statistik a tabulek nebo vytvářejte seznamy, přehledy a další widgety.",
       "add-visualization-button": "Přidat vizualizaci",
       "add-visualization-header": "Začněte novou nástěnku přidáním vizualizace",
+      "assistant-limit-reached": "",
       "assistant-placeholder": "Popište svůj dashboard. Tímto se otevře chat asistenta a zahájí se konverzace.",
+      "assistant-placeholder-template": "",
+      "assistant-sign-in": "",
       "auto-grid": "Automatická mřížka",
       "auto-grid-description": "Panely mění velikost tak, aby odpovídaly jednotným mřížkám",
       "build-assistant": "Vytvořte si dashboard pomocí asistenta",
@@ -6171,8 +6484,11 @@
       "import-a-dashboard-header": "Importovat nástěnku",
       "import-dashboard-button": "Importovat nástěnku",
       "layout-default-hint": "Vybrané rozvržení bude také použito jako výchozí pro všechny nové karty a řádky. Toto můžete později změnit v části Nastavení nástěnky > Obecné.",
+      "mobile-not-available": "",
       "or-start-blank": "Nebo si ji vytvořte sami",
       "select-layout-header": "Vybrat rozvržení",
+      "templates-empty": "",
+      "templates-title": "",
       "title": "Nová nástěnka"
     },
     "errors": {
@@ -6275,6 +6591,9 @@
         "title": "Název",
         "transparent-background": "Průhledné pozadí"
       }
+    },
+    "get-var-mapping-option-overrides": {
+      "uses-variables": ""
     },
     "inspect": {
       "data-tab": "Data",
@@ -6472,9 +6791,6 @@
       "placeholder-search-options": "Možnosti hledání",
       "visualization-button-tooltip": "Možnosti hledání"
     },
-    "panel-editor": {
-      "ad-hoc-transformations-disabled": "Transformace ad hoc jsou v režimu úprav zakázány"
-    },
     "plan-building-overlay": {
       "quip-corners": "Zjemňování rohů panelu…",
       "quip-green": "Výběr pěkného odstínu zelené…",
@@ -6499,6 +6815,10 @@
       "does-not-exist": "Nástěnka, ke které se pokoušíte získat přístup, neexistuje",
       "paused": "Tato nástěnka byla pozastavena správcem",
       "try-again-later": "Zkuste to později znovu"
+    },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
     },
     "remove-panel": {
       "text": {
@@ -6626,6 +6946,10 @@
           "description": "Kliknutím nebo přetažením vložte panel",
           "title": "Vložit panel"
         },
+        "question": {
+          "label": "",
+          "tooltip": ""
+        },
         "row": {
           "add-label": "Přidat řádek",
           "group-label": "Seskupit do řádků"
@@ -6687,6 +7011,7 @@
         "global-section": "Globální",
         "load-error": "Nelze načíst globální proměnné a proměnné složek.",
         "pane-header": "Globální proměnná nebo proměnná složky",
+        "required-by": "",
         "select-all-folder": "Všechny složky",
         "select-all-global": "Všechny globální"
       },
@@ -6748,6 +7073,7 @@
         "objects": "Objekty",
         "panel": "Panel",
         "panels": "Panely",
+        "question": "",
         "row": "Řádek",
         "rows": "Řádky",
         "section-filters-set": "Filtry",
@@ -6801,7 +7127,40 @@
           "no-title": "<bez názvu>"
         }
       },
-      "redo": "Opakovat",
+      "questions": {
+        "add-question": "",
+        "description-dashboard": "",
+        "description-row": "",
+        "description-tab": "",
+        "new-question": "",
+        "placeholder": "",
+        "question": "",
+        "question-title": "",
+        "question-title-description": "",
+        "question-title-placeholder": "",
+        "sources": {
+          "collapse": "",
+          "description-dashboard": "",
+          "description-row": "",
+          "description-tab": "",
+          "entire-dashboard": "",
+          "expand": "",
+          "label": "",
+          "no-panels": "",
+          "unavailable-panel": "",
+          "untitled-row": "",
+          "untitled-tab": "",
+          "panel-count_one": "",
+          "panel-count_few": "",
+          "panel-count_many": "",
+          "panel-count_other": "",
+          "picked-count_one": "",
+          "picked-count_few": "",
+          "picked-count_many": "",
+          "picked-count_other": ""
+        },
+        "title": ""
+      },
       "row": {
         "header": {
           "hide": "Skrýt",
@@ -6818,7 +7177,6 @@
         "title": "Zdroj",
         "tooltip": "Otevřít původní nástěnku"
       },
-      "undo": "Zpět",
       "variable": {
         "change-type": "Typ změny",
         "change-type-aria-label": "Změnit typ proměnné",
@@ -6855,11 +7213,10 @@
         "open-editor": "Otevřít editor proměnných",
         "open-editor-tooltip": "Pro další možnosti proměnných otevřete editor proměnných",
         "query-options": {
-          "close": "Zavřít",
-          "old-modal-title": "Proměnná dotazu",
           "preview": "Náhled"
         },
         "remove": "Odebrat",
+        "required-by": "",
         "selection-options": {
           "allow-custom-values": "Povolit vlastní hodnoty",
           "allow-custom-values-description": "Umožňuje uživatelům zadávat hodnoty",
@@ -7026,6 +7383,8 @@
       "playlist-next": "Přejít na další nástěnku",
       "playlist-previous": "Přejít na předchozí nástěnku",
       "playlist-stop": "Zastavit playlist",
+      "redo": "",
+      "redo-action": "",
       "save-as-template": {
         "label": "Uložit jako šablonu"
       },
@@ -7044,6 +7403,8 @@
       "star-added": "Přidáno do oblíbených",
       "star-remove-error": "Nepodařilo se odebrat z oblíbených",
       "star-removed": "Odebráno z oblíbených",
+      "undo": "",
+      "undo-action": "",
       "unlink-library-panel": "Odpojit panel knihovny",
       "unlink-library-panel-short": "Zrušit propojení"
     },
@@ -7060,6 +7421,8 @@
     },
     "transformation-operation-row": {
       "body-delete": "Upozorňujeme, že odstranění jedné transformace může narušit ostatní transformace. Pokud je k dispozici pouze jedna transformace, vrátíte se zpět na hlavní obrazovku výběru.",
+      "expander-close": "",
+      "expander-open": "",
       "render-actions": {
         "confirmText-delete": "Odstranit",
         "title-debug": "Ladění",
@@ -7147,6 +7510,7 @@
   },
   "dashboard-library": {
     "card": {
+      "attach-template-button-label": "",
       "community-badge": "Komunita",
       "customize-with-assistant-button": "Přizpůsobit pomocí asistenta",
       "customize-with-assistant-button-label": "Přizpůsobit pomocí asistenta: {{title}}",
@@ -7163,6 +7527,9 @@
       "edit-template-menu-item": "Upravit",
       "more-actions-label": "Další akce pro {{title}}",
       "no-preview": "Náhled není k dispozici ",
+      "preview-template-button": "",
+      "preview-template-button-label": "",
+      "provisioned-by-grafana": "",
       "use-template-button": "Použít šablonu",
       "use-template-button-label": "Použít šablonu: {{title}}",
       "view-dashboard-button": "Zobrazit nástěnku",
@@ -7200,6 +7567,10 @@
     "custom-dashboard-template-filters": {
       "creator-placeholder": "Filtrovat podle vytvořil(a)",
       "search-placeholder": "Hledat",
+      "sort": {
+        "asc": "",
+        "desc": ""
+      },
       "sort-placeholder": "Třídit"
     },
     "dashboard-card": {
@@ -7392,6 +7763,7 @@
       "duplicate-tooltip": "Duplikovat",
       "duplicate-tooltip-disabled": "Opakované panely nelze duplikovat jednotlivě",
       "remove-tooltip": "Odebrat",
+      "required-by": "",
       "view": "Zobrazit"
     },
     "conversion-warning-banner": {
@@ -7764,13 +8136,9 @@
       "usage-count_other": "Použito na {{count}} nástěnkách"
     },
     "lifecycle": {
-      "applied": "Změny byly použity na {{title}}",
-      "apply": "Použít",
-      "apply-body": "Uvidí je všichni s přístupem. Předchozí verzi můžete obnovit z historie verzí.",
-      "apply-failed": "Změny se nepodařilo použít. Zkuste to znovu nebo je nejdřív porovnejte.",
-      "apply-needs-edit": "Pro použití je potřeba přístup k úpravám „{{title}}“. Tyto změny si můžete prohlédnout v náhledu, ale nemůžete je použít.",
-      "breadcrumb-draft": "Návrh",
-      "breadcrumb-pending-changes": "Nevyřízené změny",
+      "ask-assistant-to-update": "",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Přidáno",
       "change-badge-parts": "Změněno: {{parts}}",
       "change-edited": "Upraveno",
@@ -7788,36 +8156,38 @@
       "compare-json": "Rozdíl JSON",
       "compare-latest": "Poslední verze",
       "compare-loading": "Načítání změn…",
-      "compare-title": "Vaše nevyřízené změny: „{{title}}“",
+      "compare-title": "",
       "discard": "Zahodit",
       "discard-draft-body": "Nikdy nebyl uložen, takže se nic jiného nemění.",
-      "discard-draft-failed": "Koncept se nepodařilo zahodit. Zkuste to znovu.",
-      "discard-draft-title": "Zahodit tento koncept?",
       "discard-pending-body": "„{{title}}“ není ovlivněno.",
       "discard-pending-failed": "Změny se nepodařilo zahodit. Zkuste to znovu.",
-      "discard-pending-title": "Zahodit nevyřízené změny?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Prohlížíte si nový dashboard. Dokud jej neuložíte, bude viditelný pouze pro vás.",
-      "draft-discarded": "",
-      "draft-title": "Návrh",
       "edited-dashboard": "",
-      "highlight-changes": "Zvýraznit změny na dashboardu",
-      "pending-body": "Prohlížíte si nevyřízené změny. Jsou viditelné pouze pro vás.",
-      "pending-body-source": "Prohlížíte si nevyřízené změny pro {{source}}. Jsou viditelné pouze pro vás.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Prohlížíte si uložený dashboard. Obsahuje nevyřízené změny, které viditelné pouze vy.",
+      "pending-hint": "",
       "pending-stale": "Dashboard byl od provedení vašich změn aktualizován",
-      "pending-title": "Nevyřízené změny",
+      "pending-title": "",
       "preview-changes": "Náhled změn",
-      "rebase": "Změnit základ",
       "record-pending-change-failed": "",
       "save": "Uložit",
+      "save-failed": "",
+      "save-needs-permission": "",
+      "save-pending-body": "",
+      "save-pending-failed": "",
+      "saved-pending": "",
       "show-original-dashboard": "Zobrazit původní dashboard",
-      "stop-highlighting-changes": "Zastavit zvýrazňování změn",
-      "apply-title_one": "Použít {{count}} změnu na „{{title}}“?",
-      "apply-title_few": "Použít {{count}} změny na „{{title}}“?",
-      "apply-title_many": "Použít {{count}} změn na „{{title}}“?",
-      "apply-title_other": "Použít {{count}} změn na „{{title}}“?"
+      "unsaved-discarded": "",
+      "unsaved-title": "",
+      "save-pending-title_one": "",
+      "save-pending-title_few": "",
+      "save-pending-title_many": "",
+      "save-pending-title_other": ""
     },
     "link-edit-actions": {
       "add-link": "Přidat odkaz",
@@ -7876,6 +8246,19 @@
       "title-drag-and-drop-to-reorder": "Přetažením změníte pořadí",
       "tooltip-remove-option": "Odebrat možnost"
     },
+    "panel-actions-popover": {
+      "aria-label": "",
+      "edit": "",
+      "edit-tooltip-disabled": "",
+      "expand": "",
+      "explore": "",
+      "more-actions": "",
+      "remove": "",
+      "remove-confirm": "",
+      "remove-tooltip-disabled": "",
+      "restore-size": "",
+      "settings": ""
+    },
     "panel-data-alerting-tab": {
       "tab-label": "Výstraha"
     },
@@ -7907,6 +8290,9 @@
       "title-delete-all-transformations": "Odstranit všechny transformace?"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_one": "",
@@ -7976,16 +8362,6 @@
     "query-editor": {
       "query": "Dotaz"
     },
-    "query-editor-banner": {
-      "description-classic": "Vyzkoušejte vylepšené prostředí pro úpravy dotazů.",
-      "description-new": "Vítejte ve vylepšeném prostředí pro úpravy dotazů.",
-      "dismiss": "Zamítnout",
-      "downgrade-title": "Nový editor dotazů",
-      "give-feedback": "Poskytnout zpětnou vazbu",
-      "go-back": "Zpět na klasické rozhraní",
-      "try-it": "Vyzkoušet",
-      "upgrade-title": "Nový editor je k dispozici"
-    },
     "query-variable-editor": {
       "modal": {
         "apply": "Použít",
@@ -8033,6 +8409,20 @@
       "selection-options": "Možnosti výběru",
       "static-options-legend": "Statické možnosti"
     },
+    "question-actions": {
+      "add": "",
+      "remove": "",
+      "reorder": "",
+      "update": ""
+    },
+    "question-edit": {
+      "delete-confirm": "",
+      "delete-text": "",
+      "delete-title": ""
+    },
+    "question-edit-actions": {
+      "tooltip-question-settings": ""
+    },
     "refresh-select": {
       "options": {
         "label": {
@@ -8057,6 +8447,12 @@
       "body-restore-version": "Opravdu chcete obnovit nástěnku na verzi {{version}}? Veškeré neuložené změny budou ztraceny.",
       "confirmText-restore-version": "Ano, obnovit na verzi {{version}}",
       "title-restore-version": "Obnovit verzi"
+    },
+    "row-edit-actions": {
+      "copy-disabled": "",
+      "delete-disabled": "",
+      "duplicate-disabled": "",
+      "tooltip-row-settings": ""
     },
     "sandbox-consent": {
       "allow": "Povolit",
@@ -8102,6 +8498,7 @@
     "save-button": {
       "save": "Uložit",
       "save-and-overwrite": "Uložit a přepsat",
+      "save-as-draft": "",
       "saving": "Ukládání…"
     },
     "save-dashboard-as-form": {
@@ -8270,6 +8667,12 @@
       "value-pair-type": "Typ páru hodnot",
       "value-pair-type-description": "Vyberte typ hodnot pro stavy přepínače"
     },
+    "tab-edit-actions": {
+      "copy-disabled": "",
+      "delete-disabled": "",
+      "duplicate-disabled": "",
+      "tooltip-tab-settings": ""
+    },
     "text-box-variable": {
       "name-default-value": "Výchozí hodnota"
     },
@@ -8370,6 +8773,7 @@
       "delete-text": "Opravdu chcete odstranit: {{name}}?",
       "delete-title": "Odstranit proměnnou",
       "remove-confirm": "Odebrat",
+      "remove-required": "",
       "remove-text": "Určitě chcete odebrat: {{name}}?",
       "remove-title": "Odebrat proměnnou"
     },
@@ -8459,6 +8863,8 @@
     },
     "viz-and-data-pane": {
       "aria-label-open-query-pane": "Otevřít podokno dotazu",
+      "open-query-pane": "",
+      "open-sidebar": "",
       "tooltip-open-query-pane": "Otevřít podokno dotazu"
     },
     "viz-panel-links-renderer": {
@@ -8590,6 +8996,9 @@
       "description-mixed": "Použijte více zdrojů dat"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Nebyly nalezeny žádné zdroje dat",
       "results-found_one": "{{count}} zdroj dat nalezen",
       "results-found_few": "Zdroje dat ({{count}}) nalezeny",
@@ -8610,7 +9019,11 @@
   },
   "data-sources": {
     "datasource-add-button": {
-      "label": "Přidat nový zdroj dat"
+      "label": "Přidat nový zdroj dat",
+      "setup-assistant": "",
+      "setup-assistant-description": "",
+      "setup-manually": "",
+      "setup-manually-description": ""
     },
     "empty-state": {
       "message": "Nebyly nalezeny žádné zdroje dat"
@@ -8742,6 +9155,7 @@
     },
     "edit-data-source-actions": {
       "add-favorite": "Přidat do oblíbených",
+      "configure-with-assistant": "",
       "explore-data": "Prozkoumat data",
       "open-in-explore": "Otevřít v zobrazení Prozkoumat",
       "remove-favorite": "Odebrat z oblíbených"
@@ -9363,6 +9777,9 @@
       "services": "Služby: {{services}}",
       "services-span-filter-matches": "Služby: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Přidat zdroj dat"
@@ -9370,7 +9787,8 @@
       "footer": {
         "learn-more": "Zjistěte víc",
         "pro-tip-define-sources-through-configuration-files": " Pro tip: Zdroje dat můžete definovat také prostřednictvím konfiguračních souborů. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Načítání…"
@@ -9817,10 +10235,6 @@
       "to": "DO",
       "when": "KDY"
     },
-    "expression-query-editor": {
-      "helper-text-sql": "Spusťte SQL v dialektu MySQL na tabulkách vrácených z vašich zdrojů dat. Dotazy na zdroje dat (tj. „A“, „B“) jsou k dispozici jako tabulky a jsou odkazovány podle názvu dotazu. Pole jsou k dispozici jako sloupce, jak jsou vráceny ze zdroje dat.",
-      "label-operation": "Činnost"
-    },
     "math": {
       "available-math-functions": "Dostupné matematické funkce",
       "run-math-operations": "Proveďte matematické operace na jednom nebo více dotazech. Odkazujete na dotaz podle {{refExample}}, např. {{ref1}}, {{ref2}}, {{ref3}} atd.<br/>Příklad: <12>{{example}}</12>",
@@ -9872,13 +10286,17 @@
     }
   },
   "feature-control": {
+    "add-new-flag": "",
     "button": {
       "aria-label": "Ovládání funkcí",
       "close-tooltip": "Zavřít ovládání funkcí",
       "open-tooltip": "Otevřít ovládání funkcí"
     },
+    "cancel-flag": "",
+    "close": "",
     "delete-flag": "Odstranit",
     "description": "Lokálně přepište příznaky funkcí frontendu pro účely testování a vývoje.",
+    "disable-overrides": "",
     "dismiss": {
       "label": "Odebrat uživatelské rozhraní a tlačítko panelu nástrojů",
       "tooltip": "Všechna definovaná přepsání příznaků funkce zůstanou aktivní.<br/> Použijte <3>{{ param }}</3> v adrese URL pro opětovné povolení uživatelského rozhraní."
@@ -9888,22 +10306,31 @@
     "flag-type": "Typ příznaku",
     "flag-value": "Hodnota příznaku",
     "menu": "Otevřít nabídku",
-    "new-flag": "new-flag-override",
     "ofrep-evaluation": "Hodnocení OFREP",
     "ofrep-reason": "Důvod: <2>{{reason}}</2>",
     "ofrep-variant": "Varianta: <2>{{variant}}</2>",
+    "override-status": {
+      "different": "",
+      "new": "",
+      "same": ""
+    },
+    "restore-overrides": "",
     "save-flag": "Uložit",
+    "suspended-warning": "",
+    "suspended-warning-body": "",
     "title": "Ovládání funkcí"
   },
   "folder-filter": {
     "select-aria-label": "Filtr složky",
     "select-placeholder": "Filtrovat podle složky"
   },
+  "folder-picker": {
+    "read-only-folder-tooltip": ""
+  },
   "folders": {
     "api": {
       "anonymous-user": "Anonymní",
       "folder-delete-error-provisioned": "",
-      "folder-deleted-success": "Složka byla odstraněna",
       "folder-move-error-provisioned": "Poskytnutou složku nelze přesunout. Přesuňte ji do úložiště a proveďte synchronizaci pro použití změn.",
       "folder-moved-success": "Složka byla přesunuta"
     }
@@ -9996,6 +10423,10 @@
       "segmented_desc": "Přerušovaný oblouk, barva prahové hodnoty, s minigrafem",
       "standard": "Standardní",
       "standard_desc": "Obloukový ukazatel, barva prahové hodnoty, s minigrafem"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "Metrika",
@@ -10375,6 +10806,27 @@
         "otherGroup": "Ostatní"
       }
     },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_one": "",
+        "with-decimals_few": "",
+        "with-decimals_many": "",
+        "with-decimals_other": ""
+      }
+    },
     "valueFormats": {
       "categories": {
         "acceleration": {
@@ -10741,6 +11193,8 @@
             "name-clock-ms": "hodiny (ms)",
             "name-clock-s": "hodiny (s)",
             "name-days": "dny (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "doba trvání (d hh:mm:ss)",
             "name-duration-hms": "doba trvání (hh:mm:ss)",
             "name-duration-ms": "doba trvání (ms)",
@@ -10824,10 +11278,13 @@
         "label": "Lineární prahová hodnota",
         "warning": {
           "nan": "Lineární prahová hodnota musí být číslo",
-          "zero": "Lineární prahová hodnota nemůže být nula"
+          "positive": ""
         }
       },
       "log-base": "Základ protokolu"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -10895,6 +11352,13 @@
         "placement-options": {
           "label-bottom": "Dolní",
           "label-right": "Vpravo"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_one": "",
+          "values_few": "",
+          "values_many": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -10912,6 +11376,8 @@
       "tooltip": {
         "category": "Popisek",
         "description-hover-proximity": "Jak blízko musí být kurzor k bodu, aby se spustil popisek, v pixelech",
+        "description-max-height": "",
+        "description-max-width": "",
         "modeOptions": {
           "label-all": "Vše",
           "label-hidden": "Skryté",
@@ -10988,6 +11454,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "Jedno kliknutí"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "Přidat odkaz",
@@ -11414,6 +11883,8 @@
         "unbounded": "Bez limitu"
       },
       "reorder-column-label": "Změnit pořadí {{columnName}}",
+      "row-number": "",
+      "row-number-column": "",
       "show-column-label": "Zobrazit {{columnName}}",
       "sort-by-column": "Seřadit podle sloupce {{column}}",
       "sort-by-column-ascending": "Seřadit podle sloupce {{column}}, vzestupně",
@@ -11426,6 +11897,9 @@
         "trigger": "Přepnout popisek"
       },
       "wrapping-disabled-warning": "Zalomení textu je pro tento sloupec zakázáno, protože hodnota je příliš dlouhá. Pro zobrazení celého obsahu použijte možnost Zkontrolovat hodnotu."
+    },
+    "tag": {
+      "remove": ""
     },
     "tags": {
       "list-label": "Tagy"
@@ -11517,14 +11991,12 @@
       "remove-button": "Odebrat {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Vybrány všechny řady",
       "clear-filters": "Vymazat vše",
       "color-picker": "Upravit barvu pro řadu {{seriesName}}",
       "faceted-by-labels": "Podle štítků",
       "faceted-by-name": "Podle názvu",
       "faceted-deselect-all": "Zrušit výběr všeho",
       "faceted-select-all": "Vybrat vše",
-      "only-this-series-selected": "Vybrán pouze štítek {{label}}",
       "pin-filter": "Připnout k postrannímu panelu",
       "right-axis-indicator": "(pravá osa y)",
       "series-visibility": "Viditelnost řady",
@@ -11872,8 +12344,8 @@
           },
           "website-monitoring": {
             "cta": "Spustit nastavení",
-            "description": "Sledujte dostupnost svých webových stránek a jejich výkon z různých lokalit.",
-            "title": "Sledujte provozuschopnost a výkon webových stránek"
+            "description": "",
+            "title": ""
           }
         },
         "show-less": "Zobrazit méně průvodců",
@@ -11911,13 +12383,19 @@
       "filter-apps": "Aplikace",
       "filter-dashboards": "Dashboardy",
       "filter-explore": "Prozkoumat",
+      "filter-folders": "",
       "filter-label": "Zobrazit pouze",
+      "filter-notebooks": "",
       "filter-pages": "Stránky",
+      "filter-playlists": "",
       "kind-alerting": "Upozorňování",
       "kind-app": "Aplikace",
       "kind-dashboard": "Dashboard",
       "kind-explore": "Prozkoumat",
+      "kind-folder": "",
+      "kind-notebook": "",
       "kind-page": "Stránka",
+      "kind-playlist": "",
       "loading": "Načítání vaší nedávné aktivity…"
     },
     "recommendations": {
@@ -11994,10 +12472,10 @@
       "switchSolution": "Přepnout řešení",
       "synthetic-monitoring": {
         "action": "Povolit syntetické monitorování",
-        "context": "Black-box testy služeb běžících ve vašem clusteru",
-        "description": "Testujte své koncové body z globálních lokalit pomocí kontrol HTTP, DNS a pingu a dostávejte výstrahy o prostojích.",
+        "context": "",
+        "description": "",
         "setup-action": "Vytvořte svou první kontrolu",
-        "title": "Sledujte provozní dostupnost zvenčí"
+        "title": ""
       },
       "title": "Doporučení pro váš stack"
     },
@@ -12118,7 +12596,7 @@
       },
       "synthetics": {
         "create-check": "Vytvořit kontrolu",
-        "description": "Sledujte provozní dostupnost a výkon svých koncových bodů pomocí sond po celém světě.",
+        "description": "",
         "failing-worst": "{{check}} na {{percent}} %",
         "filter": {
           "instances": "Ignorovat cíle",
@@ -12559,7 +13037,7 @@
     },
     "description-allow-download": "Když jsou ovládací prvky povoleny, zobrazit na obrazovce možnost stažení protokolů.",
     "description-enable-field-selector": "Experimentální. Zobrazit komponentu pro správu zobrazených polí z protokolů.",
-    "description-enable-infinite-scrolling": "Experimentální. Požádejte o další výsledky posunutím do dolní části seznamu protokolů.",
+    "description-enable-infinite-scrolling": "",
     "description-enable-logs-highlighting": "Použijte předdefinované barevné schéma pro zvýraznění příslušných částí řádků protokolu.",
     "description-order": "Zobrazit nejdříve nejnovější nebo nejstarší protokoly. Pokud je vybrána možnost Nejstarší nejdříve, zobrazení se automaticky posune na nejnovější protokoly ve spodní části.",
     "description-prettify-json": "Formátovat záznamy protokolu JSON pomocí odsazení a zalomení řádků.",
@@ -12627,6 +13105,8 @@
       "has-error": "Obsahuje chyby",
       "has-error-fields": "Obsahuje pole s chybami",
       "has-stacktrace": "Obsahuje výpis zásobníku volání",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Je vzorkováno",
       "show-less": "zobrazit méně",
       "show-more": "zobrazit více",
@@ -13254,6 +13734,10 @@
       "subtitle": "Vyberte, jak upozornit kontaktní bod, když je spuštěna instance výstrahy",
       "title": "Kontaktní body"
     },
+    "alerting-recording-rules": {
+      "subtitle": "",
+      "title": ""
+    },
     "alerting-silences": {
       "subtitle": "Zastavit oznamování z jednoho nebo více pravidel výstrahy",
       "title": "Potlačení"
@@ -13439,6 +13923,9 @@
     "new-folder": {
       "title": "Nová složka"
     },
+    "new-grafana-page": {
+      "title": ""
+    },
     "new-notebook": {
       "title": "Nový zápisník"
     },
@@ -13495,6 +13982,9 @@
     "reporting": {
       "subtitle": "Vytvářejte a spravujte PDF zprávy distribuované e-mailem",
       "title": "Vykazování"
+    },
+    "resources": {
+      "title": ""
     },
     "saved-queries": {
       "subtitle": "Opakovaně použitelné dotazy napříč Grafanou",
@@ -13575,6 +14065,28 @@
     }
   },
   "navigation": {
+    "administration-section-nav": {
+      "label": ""
+    },
+    "assistant-toolbar-button": {
+      "arrange-window": "",
+      "assistant-page": "",
+      "bottom": "",
+      "floating": "",
+      "left": "",
+      "menu": "",
+      "move": "",
+      "navigation-assistant-page": "",
+      "page-only": "",
+      "pop-out": "",
+      "right": ""
+    },
+    "assistant-workspace": {
+      "exit": "",
+      "exit-tooltip": "",
+      "open": "",
+      "open-tooltip": ""
+    },
     "breadcrumbs": {
       "aria-label": "Drobečková navigace"
     },
@@ -13589,15 +14101,8 @@
         "open": "Otevřít {{title}}",
         "open-all": "Asistenti Open AI a aplikace postranních panelů"
       },
-      "floating-resize": "Změnit šířku postranního panelu"
-    },
-    "fullscreen-workspace": {
-      "enter": "Vstoupit do pracovního prostoru",
-      "error-exit": "Opustit pracovní prostor",
-      "error-message": "Pracovní prostor Grafana Assistant se nepodařilo načíst.",
-      "error-reload": "Znovu načíst stránku",
-      "error-title": "Pracovní prostor není k dispozici",
-      "workspace": "Pracovní prostor"
+      "floating-resize": "Změnit šířku postranního panelu",
+      "floating-resize-height": ""
     },
     "help": {
       "aria-label": "Nápověda",
@@ -13635,6 +14140,7 @@
       "tv-alert": "Stisknutím klávesy ESC ukončíte režim kiosku"
     },
     "megamenu": {
+      "click-to-dock": "",
       "close": "Zavřít nabídku",
       "customise": "Přizpůsobit navigaci",
       "customise-cancel": "Zrušit",
@@ -13648,16 +14154,19 @@
       "open": "Hlavní nabídka",
       "pin-error": "Aktualizace připnutých položek nabídky se nezdařila",
       "pinned-list-label": "Připnuté položky",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
+      "section-resize": "",
       "undock": "Odpojit nabídku"
     },
     "megamenu-item": {
       "children-error": "Položky se nepodařilo načíst",
+      "children-partial-error": "",
       "collapse-aria-label": "Sbalit sekci: {{sectionName}}",
       "expand-aria-label": "Rozbalit sekci: {{sectionName}}",
       "loading-aria-label": "Načítání {{sectionName}}",
-      "reorder-aria-label": "Změnit pořadí {{itemName}}",
-      "starred-dashboard-icon": "Nástěnka",
-      "starred-folder-icon": "Složka"
+      "reorder-aria-label": "Změnit pořadí {{itemName}}"
     },
     "org-switcher": {
       "aria-label": "Změnit organizaci"
@@ -13669,7 +14178,10 @@
       "aria-label": "Nové",
       "new-template-dashboard-button": "Použít šablonu"
     },
-    "rss-button": "Novinky z blogu"
+    "rss-button": "Novinky z blogu",
+    "section-nav-menu": {
+      "label": ""
+    }
   },
   "news": {
     "category-news": "Novinky",
@@ -13779,8 +14291,12 @@
       "code": "Kód",
       "heading": "Nadpis",
       "label": "Klikněte pro přidání nahoře",
+      "more-visualization-options": "",
+      "new-from-saved-queries": "",
       "paragraph": "Odstavec",
       "prompt": "Zadejte a začněte psát – stiskněte / pro bloky",
+      "saved-query-no-suggestion": "",
+      "saved-query-no-suggestion-detail": "",
       "visualization": "Vizualizace"
     },
     "cell": {
@@ -13798,17 +14314,21 @@
       "drag-handle": "Přetažením změníte pořadí",
       "duplicate": "Duplikovat blok",
       "frame": {
-        "aria-label-collapsed": "Sbalený blok: {{name}}",
-        "aria-label-panel": "Vizualizační blok: {{name}}"
+        "aria-label-collapsed-titled": "",
+        "aria-label-collapsed-untitled": "",
+        "aria-label-panel-titled": "",
+        "aria-label-panel-untitled": ""
       },
       "markdown": {
         "aria-label-editor": "Markdown",
+        "checklist-item": "",
         "format-bold": "B",
         "format-italic": "I",
         "format-strikethrough": "S",
         "loading-editor": "Načítání editoru",
         "tooltip-bold": "Tučné",
         "tooltip-bulleted-list": "Seznam s odrážkami",
+        "tooltip-checklist": "",
         "tooltip-code": "Kód",
         "tooltip-italic": "Kurzíva",
         "tooltip-link": "Odkaz",
@@ -13846,12 +14366,32 @@
         "undo-label": "Úprava asistenta"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "Zrušit",
       "confirm-discard": "Zahodit",
       "confirm-keep": "Ponechat",
       "confirm-text": "Chcete zachovat změny provedené při prohlížení tohoto zápisníku?",
       "confirm-title": "Neuložené změny panelu"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -13859,6 +14399,8 @@
       "cancel": "Zrušit",
       "card-author": "Autor: {{author}}",
       "card-updated": "Aktualizováno {{when}}",
+      "convert-to-absolute": "",
+      "convert-to-absolute-description": "",
       "create-name": "Název zápisníku",
       "create-name-required": "Název zápisníku je povinný",
       "create-name-taken": "Zápisník s tímto názvem již existuje",
@@ -13866,6 +14408,8 @@
       "error-conflict": "Tento zápisník se změnil, zatímco jste do něj přidávali obsah. Zkuste znovu přidat panel do nejnovější verze.",
       "error-generic": "Nepodařilo se přidat panel do zápisníku",
       "error-open-conflict": "Tento zápisník se od otevření změnil. Znovu jej načtěte a zkuste to znovu.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Zápisníky se nepodařilo načíst",
       "list-error-body": "Při načítání vašich zápisníků se něco pokazilo. Zkuste to znovu nebo místo toho vytvořte nový.",
       "list-label": "Zápisníky",
@@ -13873,10 +14417,12 @@
       "list-none": "Zatím nemáte žádné zápisníky. Vytvořte zápisník.",
       "list-none-read-only": "Zatím nemáte žádné zápisníky a nemáte oprávnění k jejich vytváření.",
       "list-truncated": "Ne každý zápisník je zobrazen. Zužte vyhledávání, abyste našli další.",
-      "lock-time-range": "Uzamknout na rozsah {{range}}",
       "lock-time-range-description": "Ponechat tuto vizualizaci v okně, ve kterém byla zachycena. Po odemknutí se řídí časovým rozsahem zápisníku.",
+      "lock-time-range-short": "",
       "lock-time-ranges": "Zamknout panely k časovým rozsahům, které zobrazovaly",
       "lock-time-ranges-description": "Ponechat každou vizualizaci v okně, ve kterém byla zachycena. Pokud jsou odemčené, řídí se časovým rozsahem zápisníku.",
+      "note-description": "",
+      "note-label": "",
       "search-placeholder": "Hledat podle názvu",
       "sort-alphabetical": "Abecedně (A–Z)",
       "sort-label": "Seřadit zápisníky",
@@ -13885,7 +14431,7 @@
       "submit": "Přidat do zápisníku",
       "success": "Panel přidán do {{title}}",
       "success-cells": "Přidáno do {{title}}",
-      "success-link": "Zobrazit zápisník",
+      "success-open-link": "",
       "tag-placeholder": "Filtrovat podle štítku",
       "target-description": "Vyberte, kam chcete panel přidat.",
       "target-existing": "Existující zápisník",
@@ -13904,7 +14450,8 @@
       "conflict-confirm": "Uložit a přepsat",
       "conflict-text": "Chcete přesto tento zápisník uložit?",
       "conflict-title": "Tento zápisník aktualizoval jiný uživatel",
-      "error-conflict": "Tento zápisník uložil někdo jiný dříve."
+      "error-conflict": "Tento zápisník uložil někdo jiný dříve.",
+      "error-title": ""
     },
     "delete": {
       "body": "Opravdu chcete odstranit „{{title}}“?",
@@ -14059,7 +14606,15 @@
       "swatch-placeholder-aria-label": "Vyberte barvu, {{placeholder}}"
     },
     "field-color": {
-      "color-by-label": "Vybarvit řady podle"
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
+      "color-by-label": "Vybarvit řady podle",
+      "reverse-label": ""
     },
     "number-input": {
       "error-out-of-range": "Mimo rozsah. {{range}}",
@@ -14088,7 +14643,7 @@
         "description-no-value": "Co zobrazit, když neexistuje žádná hodnota",
         "description-value-mappings": "Upravit zobrazovaný text na základě vstupní hodnoty",
         "name-actions": "Akce",
-        "name-ad-hoc": "Filtrovat z hodnot",
+        "name-ad-hoc": "",
         "name-color-scheme": "Barevné schéma",
         "name-data-links": "Propojení dat",
         "name-decimals": "Desetinná čísla",
@@ -14205,18 +14760,21 @@
     },
     "get-panel-links-variable-suggestions": {
       "label": {
-        "all-variables": "Všechny proměnné"
+        "all-variables": "Všechny proměnné",
+        "current-dashboard-tabs": ""
       }
     },
     "header-menu": {
       "add-to-notebook": "Přidat do zápisníku",
       "copy": "Kopírovat",
+      "copy-repeated-panel": "",
       "copy-styles": "Kopírovat styly",
       "download-diagnostics": "Stáhnout diagnostiku",
       "duplicate": "Duplikovat",
       "edit": "Upravit",
       "explore": "Prozkoumat",
       "get-help": "Získat nápovědu",
+      "group-by": "",
       "hide-legend": "Skrýt legendu",
       "inspect": "Zkontrolovat",
       "inspect-data": "Data",
@@ -14343,7 +14901,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Položka playlistu, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Bylo nalezeno více položek: {{items}}",
       "no-dashboards-found": "Nebyly nalezeny žádné nástěnky",
       "not-found": "Nenalezeno: {{items}}"
@@ -14379,6 +14941,7 @@
       "add-title-label": "Přidat podle názvu",
       "cancel": "Zrušit",
       "heading": "Přidat nástěnky",
+      "interval-invalid": "",
       "interval-label": "Interval",
       "interval-placeholder": "5 m",
       "interval-required": "Interval je povinný",
@@ -14537,6 +15100,9 @@
     },
     "empty-state": {
       "message": "Nebyly nalezeny žádné pluginy"
+    },
+    "errors": {
+      "app-plugin-metas-error": ""
     },
     "extensions": {
       "extension-error-alert-description": "Další podrobnosti o chybě najdete v konzole.",
@@ -14772,6 +15338,7 @@
       "description-filename": "Název souboru pro nástěnku (.json nebo .yaml)",
       "description-folder": "Složka uvnitř úložiště. Ponechte prázdné pro kořenový adresář úložiště.",
       "description-folder-path": "",
+      "description-folder-with-path": "",
       "description-inside-repository": "",
       "error-configured-branch-disabled": "Prosazení do nakonfigurované větve je pro toto úložiště deaktivováno",
       "info-branch-disabled": "Prosazení do nakonfigurované větve je deaktivováno",
@@ -15035,6 +15602,7 @@
       "delete-confirm": "Opravdu chcete odstranit toto připojení? Tato akce je nevratná.",
       "delete-title": "Odstranit připojení",
       "error-loading": "Připojení se nepodařilo načíst",
+      "export": "",
       "kind-github-app": "Aplikace GitHub",
       "kind-oauth-app": "Aplikace OAuth",
       "no-connections": "Nejsou nakonfigurována žádná připojení",
@@ -15115,7 +15683,6 @@
     "finish-step": {
       "description-enable-previews": "Přidá náhled obrázku změn nástěnky v pull requestech. Obrázky nástěnek Grafana budou sdíleny ve vašem úložišti Git a uvidí je každý, kdo má přístup k úložišti.",
       "description-image-rendering": "Vyžaduje vykreslení obrázků. <2>Nastavit vykreslování obrázků</2>",
-      "description-read-only": "Zdroje nelze upravovat přes Grafanu.",
       "description-sync-interval": "Jak často synchronizovat změny z úložiště",
       "error-sync-interval-required": "Je vyžadován interval synchronizace",
       "label-enable-previews": "Povolit náhledy nástěnek v pull requestech",
@@ -15135,9 +15702,6 @@
       "submitting": "Probíhá oprava…",
       "success-title": "Metadata složky byla úspěšně opravena",
       "title": "Opravit metadata složky"
-    },
-    "folder-permissions": {
-      "loading": "Načítání…"
     },
     "folder-repository-list": {
       "no-results-matching-your-query": "Vašemu dotazu neodpovídají žádné výsledky",
@@ -15297,12 +15861,17 @@
       "path-required": "Cesta k úložišti je povinná"
     },
     "managed-badge": {
+      "actions": "",
       "classic-file-provisioning": "Spravuje: Zajišťování souborů",
+      "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Spravuje: Kubectl",
       "manage-repository": "Spravovat úložiště",
       "plugin": "Spravováno pluginem {{id}}",
       "provisioned": "Zajištěno",
+      "read-only": "",
       "terraform": "Spravuje: Terraform",
+      "view-source": "",
       "view-source-file": "Zobrazit zdrojový soubor"
     },
     "managed-by-repository-tooltip": "Spravuje: Úložiště",
@@ -15319,9 +15888,16 @@
     },
     "migrate": {
       "all-resources": "Všechny zdroje",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana vytvoří tuto větev a otevře pro vás žádost o stažení. Upravte název pro použití jiné větve.",
       "branch-label": "Cílová větev",
       "branch-must-differ": "Vyberte jinou větev než nakonfigurovanou větev ({{branch}})",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "Zrušit",
       "drawer-description": "Všechny zdroje, které ještě nejsou spravovány Git, budou migrovány do vybraného úložiště. Toto je jednorázová operace.",
       "drawer-title": "Migrovat na GitOps",
@@ -15349,6 +15925,7 @@
       "migrate-button-selected": "Migrovat vybrané",
       "migrate-everything": "Migrovat vše",
       "n-of-m-managed": "{{managed}} z {{total}} spravovaných",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} nejsou zobrazeny níže, takže tento seznam je neúplný. Výběrem všeho zde se migrují pouze uvedené zdroje; použijte Migrovat vše, abyste zahrnuli všechny nespravované zdroje, nebo obnovte stránku, abyste načetli úplný seznam.",
       "partial-error-title": "Některé typy zdrojů se nepodařilo načíst",
       "repo-description": "Úložiště, do kterého budou vaše zdroje migrovány.",
@@ -15369,7 +15946,7 @@
       "resources-to-migrate-empty": "Aktuálnímu vyhledávání neodpovídají žádné složky ani zdroje.",
       "resources-to-migrate-heading": "Zdroje k migraci",
       "resources-to-migrate-search": "Vyhledat složky a zdroje",
-      "resources-to-migrate-subtitle": "Vyberte celé složky nebo jednotlivé obsažené zdroje. Výběrem složky se vybere také vše v jejích podsložkách.",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "Ponechte migrované zdroje v této instanci, dokud je žádost o stažení otevřená, aby zůstaly aktivní, dokud nebude větev sloučena. Tyto zdroje musí být ručně odstraněny před sloučením žádosti o stažení, jinak dojde během synchronizace k chybám z důvodu konfliktních zdrojů.",
       "retain-resources-label": "Ponechat stávající zdroje během kontroly",
       "retain-resources-warning-body": "Před sloučením žádosti o stažení musíte migrované zdroje odstranit sami. Pokud budou po sloučení větve stále existovat, budou v konfliktu s příchozími spravovanými zdroji a nebudou sladěny.",
@@ -15379,6 +15956,10 @@
       "workflow-label": "Jak by měly být změny použity?",
       "workflow-write-description": "Zapište migrované zdroje přímo do nakonfigurované větve úložiště.",
       "workflow-write-title": "Předložit do nakonfigurované větve",
+      "counts-error-more_one": "",
+      "counts-error-more_few": "",
+      "counts-error-more_many": "",
+      "counts-error-more_other": "",
       "drawer-description-selective_one": "{{count}} vybraný zdroj (a složka, která jej obsahuje) bude migrován do vybraného úložiště. Toto je jednorázová operace.",
       "drawer-description-selective_few": "Vybrané zdroje ({{count}}) (a složky, které je obsahují) budou migrovány do vybraného úložiště. Toto je jednorázová operace.",
       "drawer-description-selective_many": "Vybrané zdroje ({{count}}) (a složky, které je obsahují) budou migrovány do vybraného úložiště. Toto je jednorázová operace.",
@@ -15398,7 +15979,23 @@
       "resources-to-migrate-migrate-selected_one": "Migrovat vybrané ({{count}})",
       "resources-to-migrate-migrate-selected_few": "Migrovat vybrané ({{count}})",
       "resources-to-migrate-migrate-selected_many": "Migrovat vybrané ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "Migrovat vybrané ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "Migrovat vybrané ({{count}})",
+      "unsupported-alert-rules_one": "",
+      "unsupported-alert-rules_few": "",
+      "unsupported-alert-rules_many": "",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_one": "",
+      "unsupported-library-panels_few": "",
+      "unsupported-library-panels_many": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_one": "",
+      "unsupported-recording-rules_few": "",
+      "unsupported-recording-rules_many": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_one": "",
+      "unsupported-variables_few": "",
+      "unsupported-variables_many": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "Nepodařilo se ověřit, zda tato složka obsahuje soubor s metadaty. Zkuste to znovu později.",
@@ -15541,9 +16138,6 @@
       "message-resource-onprem_many": "Vaše instance je omezena na {{count}} synchronizovaných zdrojů na úložiště.",
       "message-resource-onprem_other": "Vaše instance je omezena na {{count}} synchronizovaných zdrojů na úložiště."
     },
-    "read-only-badge": {
-      "text": "Jen pro čtení"
-    },
     "read-only-local-tooltip": "Tento zdroj je jen pro čtení a je zajištěn prostřednictvím zajištění souborů. Chcete-li provést jakékoli změny, aktualizujte připojené úložiště. Chcete-li upravit nastavení, přejděte do části Správa > Zajištění > Úložiště.",
     "read-only-remote-tooltip": "Tento zdroj je jen pro čtení a je zajištěn prostřednictvím Gitu. Chcete-li provést jakékoli změny, aktualizujte připojené úložiště. Chcete-li upravit nastavení, přejděte do části Správa > Zajištění > Úložiště.",
     "recent-jobs": {
@@ -15567,6 +16161,7 @@
       "view-folder": "Zobrazit složku"
     },
     "repository-card": {
+      "export": "",
       "last-sync": "Poslední synchronizace: {{date}}",
       "settings": "Nastavení",
       "view": "Zobrazit"
@@ -15611,6 +16206,7 @@
       "webhook-last-event": "Poslední událost:",
       "webhook-url": "Zobrazit webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Vyberte úložiště pro uložení tohoto zdroje ve správci verzí a synchronizujte jej odtud, nebo ponechte prázdné, aby zůstal v Grafaně. Po vytvoření zdroje nelze uložení změnit.",
       "label": "Úložiště",
@@ -15671,24 +16267,14 @@
       "pure-git-description": "Připojit k jakémukoli úložišti Git",
       "pure-git-tooltip": "Připojí se k jakémukoli úložišti Git pomocí protokolu Smart HTTP v2. Základní pracovní postup synchronizace bez funkcí specifických pro poskytovatele (webhooky, komentáře k požadavkům na stažení, přesné odkazy)."
     },
-    "resource-kind": {
-      "dashboard": "nástěnka",
-      "dashboards": "Nástěnky",
-      "datasource": "",
-      "datasources": "",
-      "folder": "složka",
-      "folders": "Složky",
-      "library-panel": "panel knihovny",
-      "library-panels": "Panely knihovny",
-      "playlist": "playlist",
-      "playlists": "Playlisty"
-    },
     "resource-tree": {
       "header-hash": "Hash",
       "header-status": "Stav",
       "header-title": "Název",
       "header-type": "Typ",
       "missing-folder-metadata": "Chybí soubor metadat složky",
+      "resource-filter-aria-label": "",
+      "resource-filter-placeholder": "",
       "search-placeholder": "Hledat podle cesty nebo názvu",
       "source": "Zdroj",
       "status-filter-aria-label": "Filtrovat podle stavu",
@@ -15698,6 +16284,7 @@
       "status-filter-warning": "Varování",
       "status-pending": "Nevyřízeno",
       "status-synced": "Synchronizováno",
+      "type-file": "",
       "view": "Zobrazit"
     },
     "resource-view": {
@@ -15933,6 +16520,17 @@
       "button-submitting": "Odesílání…",
       "error-instance-repository-exists": "Instance úložiště už existuje",
       "error-save-repository-setting": "Nastavení úložiště se nepodařilo uložit"
+    },
+    "workflow": {
+      "direct-push": "",
+      "direct-push-description": "",
+      "direct-push-description-no-branch": "",
+      "merge-request": "",
+      "merge-request-description": "",
+      "merge-request-description-no-branch": "",
+      "pull-request": "",
+      "pull-request-description": "",
+      "pull-request-description-no-branch": ""
     }
   },
   "public-dashboard": {
@@ -16253,12 +16851,6 @@
       "width-of-panel": "Šířka panelu"
     },
     "edit-query-name": "Upravit název dotazu",
-    "experimental-button": {
-      "aria-label": "Možnosti experimentálních funkcí",
-      "back-to-classic": "Zpět na klasický editor",
-      "give-feedback": "Poskytnout zpětnou vazbu",
-      "tooltip": "Možnosti experimentálních funkcí"
-    },
     "header": {
       "alert": "Výstraha",
       "enter-stacked-view": "",
@@ -16392,6 +16984,9 @@
     },
     "query-editor-not-exported": "Doplněk zdroje dat neexportuje žádnou komponentu editoru dotazů"
   },
+  "read-only-badge": {
+    "text": ""
+  },
   "recent-queries": {
     "error-state": {
       "title": "Něco se pokazilo."
@@ -16499,6 +17094,9 @@
     },
     "off-option": {
       "label": "Vypnuto"
+    },
+    "refresh-button": {
+      "label": ""
     },
     "tooltip": {
       "interval-selected": "Nastavit interval automatického obnovení",
@@ -16609,6 +17207,7 @@
     },
     "actions": {
       "created-by-me": "Vytvořené mnou",
+      "drafts-only": "",
       "include-panels": "Zahrnout panely",
       "remove-datasource-filter": "Zdroj dat: {{datasource}}",
       "sort-placeholder": "Třídit",
@@ -16636,8 +17235,6 @@
       "location-header": "Poloha",
       "name-header": "Název",
       "tags-header": "Tagy",
-      "type-dashboard": "Nástěnka",
-      "type-folder": "Složka",
       "type-header": "Typ"
     },
     "search-input": {
@@ -17176,11 +17773,17 @@
         "label-none": "Žádné"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Barevný režim"
     },
     "name-graph-mode": "Režim grafu",
+    "name-layout": "",
     "name-show-percent-change": "Zobrazit procentuální změnu",
+    "name-size": "",
     "name-text-alignment": "Zarovnání textu",
     "name-text-mode": "Textový režim",
     "name-wide-layout": "Široké rozvržení",
@@ -17207,6 +17810,18 @@
       "threshold-value-sparkline-desc": "Barva hodnoty podle prahových hodnot, plošný minigraf",
       "wide-list": "Široký seznam",
       "wide-list-desc": "Horizontální, název a hodnota, plošný minigraf, jedna barva"
+    },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Statistika",
@@ -17412,6 +18027,8 @@
     "description-min-column-width": "Minimální šířka pro automatickou změnu velikosti sloupce",
     "description-page-size": "Počet řádků na stránku. Pokud je prázdné, velikost stránky vychází z výšky panelu.",
     "description-show-columns-sidebar": "Otevřete postranní panel pro správu sloupců pomocí panelu, nikoli z nabídky sloupce",
+    "description-show-row-numbers": "",
+    "description-sparkline-select-time-range": "",
     "description-styling-from-field": "Pole obsahující objekty JSON s vlastnostmi CSS",
     "description-tooltip-from-field": "",
     "description-zebra-striping": "Střídat barvu pozadí každého druhého řádku",
@@ -17454,7 +18071,9 @@
     "name-min-column-width": "Minimální šířka sloupce",
     "name-page-size": "Velikost stránky",
     "name-show-columns-sidebar": "Zobrazit postranní panel sloupců",
+    "name-show-row-numbers": "",
     "name-show-table-header": "Zobrazit záhlaví tabulky",
+    "name-sparkline-select-time-range": "",
     "name-sparkline-show-tooltip": "Zobrazit popisek při najetí kurzorem",
     "name-styling-from-field": "Styling z pole",
     "name-tooltip-from-field": "",
@@ -17467,6 +18086,13 @@
     "placeholder-frozen-columns": "žádná",
     "placeholder-max-height": "",
     "placeholder-page-size": "auto.",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",
@@ -17615,6 +18241,23 @@
     "code-view": {
       "aria-label-code-content": "Obsah kódu"
     },
+    "consent-notice": {
+      "review": "",
+      "text_one": "",
+      "text_few": "",
+      "text_many": "",
+      "text_other": ""
+    },
+    "display-completion": {
+      "color": "",
+      "helper": "",
+      "icon": "",
+      "numeric": "",
+      "percent": "",
+      "prefix": "",
+      "suffix": "",
+      "text": ""
+    },
     "editor": {
       "aria-label-content": "Obsah textu",
       "aria-label-mode": "Textový režim: {{mode}}",
@@ -17664,6 +18307,17 @@
     "sandbox": {
       "diagram-error": "Diagram se nepodařilo vykreslit",
       "title": "Obsah textového panelu"
+    },
+    "suggestions": {
+      "list": "",
+      "no-data": "",
+      "statistic-field": "",
+      "statistic-last": "",
+      "statistic-max": "",
+      "statistic-mean": "",
+      "statistic-min": "",
+      "statistics": "",
+      "summary": ""
     },
     "truncation": {
       "label": "Obsah byl zkrácen",
@@ -17727,6 +18381,10 @@
       "time-zone-option": "Časové pásmo",
       "time-zone-selection": "Volba časového pásma"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "Použít časový rozsah",
       "default-error": "Zadejte datum ({{dateExample}}) nebo relativní čas ({{relativeTimeExample1}}, {{relativeTimeExample2}})",
@@ -17745,9 +18403,14 @@
       "zoom-out-button": "Oddálit časový rozsah",
       "zoom-out-tooltip-new": "Oddálení časového rozsahu <br/> t -"
     },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
+    },
     "time-range": {
       "apply": "Použít časový rozsah",
-      "aria-role": "Výběr časového rozsahu",
       "default-title": "Časové rozsahy",
       "dialog-label": "Volič relativního časového rozsahu",
       "example-title": "Příklad časových rozsahů",
@@ -17974,6 +18637,7 @@
           "binary-operation": "Binární operace",
           "reduce-row": "Zmenšit řádek",
           "row-index": "Index řádku",
+          "template": "",
           "unary-operation": "Unární operace"
         }
       },
@@ -18677,6 +19341,18 @@
         "transform": "Transformovat"
       }
     },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
+    },
     "time-series-table": {
       "description": {
         "convert-to-table-rows": "Převést data časových řad na řádky tabulky, aby je bylo možné zobrazit ve formátu tabulky nebo minigrafu."
@@ -18789,7 +19465,7 @@
     "current-org-button": "Aktuální",
     "name-column": "Název",
     "role-column": "Role",
-    "select-org-button": "Vyberte organizaci",
+    "select-org-button": "",
     "title": "Organizace"
   },
   "user-picker": {
@@ -18989,6 +19665,7 @@
       "folder-description-folder-only": "Rozšiřte proměnnou do složky, kterou můžete upravovat",
       "folder-label": "Složka",
       "load-error-title": "Tuto proměnnou nelze upravit",
+      "missing-datasource-variable": "",
       "moved": "Proměnná byla přesunuta",
       "name-exists": "Proměnná s tímto názvem již ve vybrané složce existuje",
       "save": "Uložit",

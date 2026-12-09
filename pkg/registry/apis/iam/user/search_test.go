@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 
 	iamapis "github.com/grafana/grafana/apps/iam/pkg/apis"
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
@@ -62,9 +63,9 @@ func TestSearchFallback(t *testing.T) {
 			dual := dualwrite.ProvideServiceForTests(cfg)
 
 			searchClient := dualwrite.NewSelector[SearchBackend](dual, iamv0.UserResourceInfo.GroupResource(),
-				NewUserLegacySearchClient(legacyService, tracing.NewNoopTracerService(), cfg),
-				NewUnifiedSearchClient(mockClient, cfg))
-			searchHandler := NewSearchHandler(tracing.NewNoopTracerService(), searchClient, nil)
+				NewUserLegacySearchClient(legacyService, tracing.NewNoopTracerService(), cfg, nil),
+				NewUnifiedSearchClient(mockClient, cfg, nil))
+			searchHandler := NewSearchHandler(tracing.NewNoopTracerService(), searchClient, nil, nil)
 
 			rr := httptest.NewRecorder()
 			req := httptest.NewRequest("GET", "/searchUsers", nil)
@@ -89,6 +90,7 @@ func TestSearchFallback(t *testing.T) {
 				builders.USER_LAST_SEEN_AT,
 				builders.USER_ROLE,
 				builders.USER_DISABLED,
+				builders.USER_PROVISIONED,
 				builders.USER_EXTERNAL_AUTH_MODULES,
 				resource.SEARCH_FIELD_CREATED,
 				resource.SEARCH_FIELD_LABELS + "." + resource.SEARCH_FIELD_LEGACY_ID,
@@ -146,6 +148,7 @@ func TestUserSearchFieldsAcceptedByIndex(t *testing.T) {
 				builders.USER_LAST_SEEN_AT:          lastSeenAt,
 				builders.USER_ROLE:                  "Admin",
 				builders.USER_DISABLED:              true,
+				builders.USER_PROVISIONED:           true,
 				builders.USER_EXTERNAL_AUTH_MODULES: []string{"oauth", "saml"},
 			},
 		},
@@ -158,6 +161,7 @@ func TestUserSearchFieldsAcceptedByIndex(t *testing.T) {
 		builders.USER_LAST_SEEN_AT,
 		builders.USER_ROLE,
 		builders.USER_DISABLED,
+		builders.USER_PROVISIONED,
 		builders.USER_EXTERNAL_AUTH_MODULES,
 		resource.SEARCH_FIELD_CREATED,
 		resource.SEARCH_FIELD_LABELS + "." + resource.SEARCH_FIELD_LEGACY_ID,
@@ -173,7 +177,6 @@ func TestUserSearchFieldsAcceptedByIndex(t *testing.T) {
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 	}, nil, nil)
 	require.NoError(t, err)
-	require.Nil(t, response.GetError())
 	require.Equal(t, resourcepb.ResourceSearchRequest_FIELD_VALUES, response.GetResultFormat())
 
 	parsed, err := parseResults(response)
@@ -187,6 +190,7 @@ func TestUserSearchFieldsAcceptedByIndex(t *testing.T) {
 	require.Equal(t, lastSeenAt, hit.LastSeenAt)
 	require.Equal(t, "Admin", hit.Role)
 	require.True(t, hit.Disabled)
+	require.True(t, hit.Provisioned)
 	require.Equal(t, []string{"oauth", "saml"}, hit.ExternalAuthModules)
 	require.Equal(t, createdAt, hit.Created)
 	require.Equal(t, int64(42), hit.InternalId)
@@ -324,8 +328,9 @@ func TestSearchSort(t *testing.T) {
 			mockClient := mockClientWithHits()
 			searchHandler := NewSearchHandler(
 				tracing.NewNoopTracerService(),
-				selectorForBackend(NewUnifiedSearchClient(mockClient, &setting.Cfg{})),
+				selectorForBackend(NewUnifiedSearchClient(mockClient, &setting.Cfg{}, nil)),
 				authlib.FixedAccessClient(true),
+				nil,
 			)
 
 			rr := httptest.NewRecorder()
@@ -513,8 +518,9 @@ func TestAccessControl(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			searchHandler := NewSearchHandler(
 				tracing.NewNoopTracerService(),
-				selectorForBackend(NewUnifiedSearchClient(mockClientWithHits(), &setting.Cfg{})),
+				selectorForBackend(NewUnifiedSearchClient(mockClientWithHits(), &setting.Cfg{}, nil)),
 				tc.client,
+				nil,
 			)
 
 			rr := httptest.NewRecorder()
@@ -629,6 +635,7 @@ func TestParseResults(t *testing.T) {
 				{Name: builders.USER_EXTERNAL_AUTH_MODULES, Type: resourcepb.ResourceSearchField_STRING, IsArray: true},
 				{Name: resource.SEARCH_FIELD_CREATED, Type: resourcepb.ResourceSearchField_INT64},
 				{Name: legacyIDField, Type: resourcepb.ResourceSearchField_STRING},
+				{Name: builders.USER_PROVISIONED, Type: resourcepb.ResourceSearchField_BOOLEAN},
 			},
 			Rows: []*resourcepb.ResourceSearchRow{{
 				Key: &resourcepb.ResourceKey{Name: "uid-1"},
@@ -642,6 +649,7 @@ func TestParseResults(t *testing.T) {
 					{FieldIndex: 6, StringValues: []string{"authproxy", "ldap"}},
 					{FieldIndex: 7, Int64Values: []int64{created}},
 					{FieldIndex: 8, StringValues: []string{"42"}},
+					{FieldIndex: 9, BooleanValues: []bool{true}},
 				},
 			}},
 		}
@@ -662,6 +670,7 @@ func TestParseResults(t *testing.T) {
 		assert.Equal(t, lastSeen, hit.LastSeenAt)
 		assert.NotEmpty(t, hit.LastSeenAtAge)
 		assert.True(t, hit.Disabled)
+		assert.True(t, hit.Provisioned)
 		assert.Equal(t, []string{"authproxy", "ldap"}, hit.ExternalAuthModules)
 		assert.Equal(t, created, hit.Created)
 		assert.Equal(t, int64(42), hit.InternalId)
@@ -686,6 +695,7 @@ func TestParseResults(t *testing.T) {
 		assert.Zero(t, sr.Hits[0].LastSeenAt)
 		assert.Empty(t, sr.Hits[0].LastSeenAtAge)
 		assert.False(t, sr.Hits[0].Disabled)
+		assert.False(t, sr.Hits[0].Provisioned)
 		assert.Empty(t, sr.Hits[0].ExternalAuthModules)
 		assert.Zero(t, sr.Hits[0].Created)
 		assert.Zero(t, sr.Hits[0].InternalId)
@@ -700,4 +710,42 @@ func TestParseResults(t *testing.T) {
 		})
 		require.ErrorContains(t, err, "field index 0 is out of range")
 	})
+}
+
+func TestRequestNamespace(t *testing.T) {
+	requester := &legacyuser.SignedInUser{Namespace: "requester-ns"}
+
+	t.Run("uses the request namespace when set", func(t *testing.T) {
+		ctx := genericapirequest.WithNamespace(t.Context(), "org-1")
+		require.Equal(t, "org-1", requestNamespace(ctx, requester))
+	})
+
+	t.Run("falls back to the requester namespace", func(t *testing.T) {
+		require.Equal(t, "requester-ns", requestNamespace(t.Context(), requester))
+	})
+}
+
+func TestSearchUsesRequestNamespace(t *testing.T) {
+	var got string
+	backend := searchBackendFunc(func(_ context.Context, q SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+		got = q.Namespace
+		return iamv0.NewGetSearchUsersResponse(), nil
+	})
+	handler := NewSearchHandler(tracing.NewNoopTracerService(), selectorForBackend(backend), nil, nil)
+
+	ctx := genericapirequest.WithNamespace(t.Context(), "org-1")
+	ctx = identity.WithRequester(ctx, &legacyuser.SignedInUser{})
+	req := httptest.NewRequest("GET", "/searchUsers", nil).WithContext(ctx)
+	rr := httptest.NewRecorder()
+
+	handler.DoSearch(rr, req)
+
+	require.Equal(t, 200, rr.Code)
+	require.Equal(t, "org-1", got)
+}
+
+type searchBackendFunc func(context.Context, SearchQuery) (*iamv0.GetSearchUsersResponse, error)
+
+func (f searchBackendFunc) Search(ctx context.Context, q SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+	return f(ctx, q)
 }

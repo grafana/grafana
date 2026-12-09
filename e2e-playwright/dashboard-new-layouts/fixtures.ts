@@ -1,9 +1,9 @@
 /* eslint-disable react-hooks/rules-of-hooks -- `use` is the Playwright fixture API, not a React hook */
-import { type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
+import { type APIRequestContext, expect, type Page, type TestInfo } from '@playwright/test';
 
 import { DashboardPage, type E2ESelectorGroups, test as base } from '@grafana/plugin-e2e';
 
-import { Canvas, Controls, Panels, Rows, Sidebar, Tabs } from './page-objects';
+import { Canvas, Controls, PanelEditor, Panels, Rows, Sidebar, Tabs } from './page-objects';
 import { type GetByGrafanaSelector } from './page-objects/PageObject';
 
 interface PageObjectFixtures {
@@ -14,6 +14,7 @@ interface PageObjectFixtures {
   tabs: Tabs;
   canvas: Canvas;
   createNewDashboardPage: (url?: string) => Promise<{ page: Page; rows: Rows; controls: Controls }>;
+  panelEditor: PanelEditor;
 }
 
 interface BaseArgs {
@@ -51,6 +52,22 @@ function buildGetByGrafanaSelector(
  * ```
  */
 export const test = base.extend<PageObjectFixtures>({
+  gotoDashboardPage: async ({ gotoDashboardPage, sidebar, canvas }, use) => {
+    await use(async (args) => {
+      const dashboardPage = await gotoDashboardPage(args);
+      if (!args.uid) {
+        const newPanel = sidebar.addOptions.getNewPanelButton();
+        const assistantLanding = canvas
+          .getContainer()
+          .getByRole('heading', { name: 'Build your dashboard with Assistant', exact: true });
+        await expect(newPanel.or(assistantLanding).first()).toBeVisible();
+        if (!(await newPanel.isVisible())) {
+          await sidebar.toolbar.clickButton('Add');
+        }
+      }
+      return dashboardPage;
+    });
+  },
   createNewDashboardPage: async ({ context, request, selectors, components, grafanaVersion }, use, testInfo) => {
     const pages: Page[] = [];
     await use((url) =>
@@ -68,6 +85,10 @@ export const test = base.extend<PageObjectFixtures>({
     for (const page of pages) {
       await page.close();
     }
+  },
+  panelEditor: async ({ page, request, selectors, components, grafanaVersion }, use, testInfo) => {
+    const getByGrafanaSelector = buildGetByGrafanaSelector({ page, request, selectors, grafanaVersion }, testInfo);
+    await use(new PanelEditor({ page, selectors, components, getByGrafanaSelector }));
   },
   controls: async ({ page, request, selectors, components, grafanaVersion }, use, testInfo) => {
     const getByGrafanaSelector = buildGetByGrafanaSelector({ page, request, selectors, grafanaVersion }, testInfo);

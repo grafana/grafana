@@ -68,7 +68,7 @@ func TestSQLService(t *testing.T) {
 		pl, err := s.BuildPipeline(t.Context(), req)
 		require.NoError(t, err)
 
-		res, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		res, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 		require.NoError(t, err)
 
 		inputFrame.RefID = "B"
@@ -88,7 +88,7 @@ func TestSQLService(t *testing.T) {
 		pl, err := s.BuildPipeline(t.Context(), req)
 		require.NoError(t, err)
 
-		rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 		require.NoError(t, err)
 
 		require.Error(t, rsp.Responses["B"].Error, "should return invalid sql error")
@@ -108,7 +108,7 @@ func TestSQLService(t *testing.T) {
 		pl, err := s.BuildPipeline(t.Context(), req)
 		require.NoError(t, err)
 
-		rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 		require.NoError(t, err)
 
 		require.Error(t, rsp.Responses["B"].Error, "should return sql error on parsing")
@@ -190,7 +190,7 @@ func TestSQLServiceErrors(t *testing.T) {
 		pl, err := s.BuildPipeline(t.Context(), req)
 		require.NoError(t, err)
 
-		rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+		rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 		require.NoError(t, err)
 
 		require.Error(t, rsp.Responses["tsMultiNoType"].Error, "should return conversion error on DS response")
@@ -476,6 +476,50 @@ func TestSQLServiceGroupByDatasource(t *testing.T) {
 	}
 }
 
+func TestSQLServiceNumericMultiRowFrameErrors(t *testing.T) {
+	resp := map[string]backend.DataResponse{
+		"A": {Frames: data.Frames{
+			data.NewFrame("",
+				data.NewField("up", data.Labels{"job": "a"}, []float64{1.0}),
+			).SetMeta(&data.FrameMeta{Type: data.FrameTypeNumericMulti}),
+			data.NewFrame("",
+				data.NewField("up", data.Labels{"job": "b"}, []float64{2.0, 3.0}),
+			).SetMeta(&data.FrameMeta{Type: data.FrameTypeNumericMulti}),
+		}},
+	}
+	queries := []Query{
+		{
+			RefID:      "A",
+			DataSource: &datasources.DataSource{OrgID: 1, UID: "test", Type: "test"},
+			JSON:       json.RawMessage(`{ "datasource": { "uid": "1" }, "intervalMs": 1000, "maxDataPoints": 1000 }`),
+			TimeRange:  AbsoluteTimeRange{},
+		},
+		{
+			RefID:      "B",
+			DataSource: dataSourceModel(),
+			JSON:       json.RawMessage(`{ "datasource": { "uid": "__expr__", "type": "__expr__"}, "type": "sql", "expression": "SELECT * FROM A" }`),
+			TimeRange:  AbsoluteTimeRange{},
+		},
+	}
+
+	s, req := newMockQueryService(resp, queries)
+	s.features = featuremgmt.WithFeatures(featuremgmt.FlagSqlExpressions)
+	pl, err := s.BuildPipeline(t.Context(), req)
+	require.NoError(t, err)
+
+	rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
+	require.NoError(t, err)
+
+	require.ErrorContains(t, rsp.Responses["A"].Error, `field "up" has 2 rows`)
+	var sqlErr *sql.ErrorWithCategory
+	require.ErrorAs(t, rsp.Responses["A"].Error, &sqlErr)
+	require.Equal(t, sql.ErrCategoryInputConversion, sqlErr.Category())
+
+	require.ErrorAs(t, rsp.Responses["B"].Error, &sqlErr)
+	require.Equal(t, sql.ErrCategoryDependency, sqlErr.Category())
+	require.Empty(t, rsp.Responses["B"].Frames)
+}
+
 func TestSQLServiceNullFromJSONFunction(t *testing.T) {
 	// labels is non-nullable, as from Loki, and one row lacks the key.
 	inputFrame := data.NewFrame("",
@@ -522,7 +566,7 @@ func TestSQLServiceNullFromJSONFunction(t *testing.T) {
 	pl, err := s.BuildPipeline(t.Context(), req)
 	require.NoError(t, err)
 
-	res, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+	res, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 	require.NoError(t, err)
 
 	require.NoError(t, res.Responses["B"].Error)
@@ -602,7 +646,7 @@ func TestSQLServiceDataSourcePanic(t *testing.T) {
 			pl, err := s.BuildPipeline(t.Context(), req)
 			require.NoError(t, err)
 
-			res, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+			res, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 			require.NoError(t, err)
 
 			require.ErrorIs(t, res.Responses["A"].Error, PanicError)

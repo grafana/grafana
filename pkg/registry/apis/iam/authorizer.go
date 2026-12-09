@@ -185,12 +185,39 @@ func allowListAuthorizer(base authorizer.Authorizer) authorizer.Authorizer {
 	})
 }
 
+// newSearchUsersAuthorizer gates the searchUsers route on the caller's users
+// read permission.
+func newSearchUsersAuthorizer(accessClient authlib.AccessClient) authorizer.Authorizer {
+	return authorizer.AuthorizerFunc(func(ctx context.Context, attr authorizer.Attributes) (authorizer.Decision, string, error) {
+		if attr.GetVerb() != utils.VerbGet && attr.GetVerb() != utils.VerbList {
+			return authorizer.DecisionDeny, "searchUsers is read-only", nil
+		}
+		ident, ok := authlib.AuthInfoFrom(ctx)
+		if !ok {
+			return authorizer.DecisionDeny, "", fmt.Errorf("no identity found for request")
+		}
+		res, err := accessClient.Check(ctx, ident, authlib.CheckRequest{
+			Verb:      utils.VerbGet,
+			Group:     iamv0.UserResourceInfo.GroupResource().Group,
+			Resource:  iamv0.UserResourceInfo.GroupResource().Resource,
+			Namespace: attr.GetNamespace(),
+		}, "")
+		if err != nil {
+			return authorizer.DecisionDeny, "", err
+		}
+		if !res.Allowed {
+			return authorizer.DecisionDeny, "requires users read", nil
+		}
+		return authorizer.DecisionAllow, "", nil
+	})
+}
+
 // newTeamAuthorizer authorizes the "members", "groups", "addmember" and
 // "removemember" subresources:
 //   - members / groups: read paths, gated on `get_permissions` on the
 //     parent team.
-//   - addmember / removemember: single-member writes, gated on `update`
-//     on the parent team — same bar as a full PUT.
+//   - addmember / removemember: single-member writes, gated on `set_permissions`
+//     on the parent team.
 func newTeamAuthorizer(accessClient authlib.AccessClient) authorizer.Authorizer {
 	check := func(verb string, denyReason string) gfauthorizer.SubresourceCheck {
 		return func(ctx context.Context, ident authlib.AuthInfo, attr authorizer.Attributes) (authorizer.Decision, string, error) {
@@ -211,12 +238,12 @@ func newTeamAuthorizer(accessClient authlib.AccessClient) authorizer.Authorizer 
 		}
 	}
 	getPermissions := check(utils.VerbGetPermissions, "requires team getpermissions")
-	update := check(utils.VerbUpdate, "requires team update")
+	setPermissions := check(utils.VerbSetPermissions, "requires team setpermissions")
 	base := gfauthorizer.NewResourceAuthorizerWithSubresourceHandlers(accessClient, map[string]gfauthorizer.SubresourceCheck{
 		"members":      getPermissions,
 		"groups":       getPermissions,
-		"addmember":    update,
-		"removemember": update,
+		"addmember":    setPermissions,
+		"removemember": setPermissions,
 	})
 
 	return allowListAuthorizer(base)

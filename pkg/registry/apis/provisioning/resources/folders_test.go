@@ -300,7 +300,7 @@ func TestFolderManager_FindExistingAncestor(t *testing.T) {
 				cfg.Spec.Sync.Target = tt.target
 			}
 			caller := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 42, Namespace: cfg.Namespace}
-			ctx := identity.WithRequester(context.Background(), caller)
+			ctx := identity.WithRequester(t.Context(), caller)
 			callerContext := mock.MatchedBy(func(readCtx context.Context) bool {
 				id, err := identity.GetRequester(readCtx)
 				return err == nil && id == caller
@@ -341,7 +341,7 @@ func TestFolderManager_FindExistingAncestor(t *testing.T) {
 				dir = safepath.Dir(dir)
 			}
 			expectMissingFolderMetadata(&repo.Mock)
-			manager := NewFolderManager(repo, client, tree, FolderKind, WithFolderMetadataEnabled(false))
+			manager := NewFolderManager(repo, client, tree, FolderKind)
 			ancestor, found, err := manager.FindExistingAncestor(ctx, tt.dir, tt.ref)
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
@@ -435,7 +435,7 @@ func TestFolderManager_FindExistingAncestorValidatesOwnership(t *testing.T) {
 				}
 			}
 			expectMissingFolderMetadata(&repo.Mock)
-			manager := NewFolderManager(repo, client, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(false))
+			manager := NewFolderManager(repo, client, NewEmptyFolderTree(), FolderKind)
 
 			ancestor, found, err := manager.FindExistingAncestor(t.Context(), tt.dir, "")
 			require.NoError(t, err)
@@ -452,7 +452,7 @@ func TestFolderManager_FindExistingAncestorValidatesOwnership(t *testing.T) {
 }
 
 func TestEnsureFolderPathExistWithBeforeCreate(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	newRepo := func(t *testing.T) (*repository.MockReaderWriter, *provisioning.Repository) {
 		cfg := &provisioning.Repository{
@@ -613,7 +613,7 @@ func TestEnsureFolderPathExistWithBeforeCreate(t *testing.T) {
 }
 
 func TestEnsureFolderExists_TitleUpdate(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	newRepo := func(t *testing.T) (*repository.MockReaderWriter, *provisioning.Repository) {
 		cfg := &provisioning.Repository{
@@ -1086,7 +1086,7 @@ func TestEnsureFolderExists_DuplicateErrorCompatibility(t *testing.T) {
 						},
 					}
 					fm := NewFolderManager(repo, client, NewEmptyFolderTree(), FolderKind)
-					err := fm.EnsureFolderExists(context.Background(), Folder{ID: folderID, Title: "Folder"}, "")
+					err := fm.EnsureFolderExists(t.Context(), Folder{ID: folderID, Title: "Folder"}, "")
 
 					require.Equal(t, owner.wantErr, err)
 					require.Equal(t, []string{folderID, folderID}, client.getCalls)
@@ -1144,7 +1144,7 @@ func TestEnsureFolderExists_TakeoverAllowlist(t *testing.T) {
 		for _, id := range ids {
 			set[id] = struct{}{}
 		}
-		return WithTakeoverAllowlist(context.Background(), NewTakeoverAllowlist(set))
+		return WithTakeoverAllowlist(t.Context(), NewTakeoverAllowlist(set))
 	}
 
 	folderIdentifier := func(name string) ResourceIdentifier {
@@ -1191,7 +1191,7 @@ func TestEnsureFolderExists_TakeoverAllowlist(t *testing.T) {
 		}
 
 		fm := NewFolderManager(repo, client, NewEmptyFolderTree(), FolderKind)
-		err := fm.EnsureFolderExists(context.Background(), Folder{ID: folderID, Title: "New Title"}, "")
+		err := fm.EnsureFolderExists(t.Context(), Folder{ID: folderID, Title: "New Title"}, "")
 
 		var unmanagedErr *ResourceUnmanagedConflictError
 		require.True(t, errors.As(err, &unmanagedErr), "should return ResourceUnmanagedConflictError")
@@ -1267,7 +1267,7 @@ func TestEnsureFolderExists_TakeoverAllowlist(t *testing.T) {
 		}
 
 		fm := NewFolderManager(repo, client, NewEmptyFolderTree(), FolderKind)
-		err := fm.EnsureFolderExists(context.Background(), Folder{ID: folderID, Title: "New Title"}, "")
+		err := fm.EnsureFolderExists(t.Context(), Folder{ID: folderID, Title: "New Title"}, "")
 
 		var unmanagedErr *ResourceUnmanagedConflictError
 		require.True(t, errors.As(err, &unmanagedErr), "should return ResourceUnmanagedConflictError")
@@ -1380,7 +1380,7 @@ var _ dynamic.ResourceInterface = (*fakeDynamicResourceClient)(nil)
 
 func TestCreateFolderWithUID(t *testing.T) {
 	t.Run("top-level folder (no parent)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		const stableUID = "my-top-level-uid"
 
 		config := newTestRepoConfig("test-repo")
@@ -1402,7 +1402,7 @@ func TestCreateFolderWithUID(t *testing.T) {
 	})
 
 	t.Run("nested folder with parent already in tree", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		const stableUID = "child-stable-uid"
 
 		config := newTestRepoConfig("test-repo")
@@ -1431,7 +1431,7 @@ func TestCreateFolderWithUID(t *testing.T) {
 	})
 
 	t.Run("nested folder where parent needs to be created", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		const stableUID = "child-stable-uid"
 
 		config := newTestRepoConfig("test-repo")
@@ -1461,7 +1461,7 @@ func TestCreateFolderWithUID(t *testing.T) {
 	})
 
 	t.Run("nested folder with metadata reads stable parent UID from _folder.json", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		const stableUID = "child-stable-uid"
 		const stableParentUID = "stable-parent-uid"
 
@@ -1483,7 +1483,7 @@ func TestCreateFolderWithUID(t *testing.T) {
 		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}, []string(nil)).
 			Return(nil, nil).Once()
 
-		fm := NewFolderManager(rw, mockClient, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, mockClient, NewEmptyFolderTree(), FolderKind)
 		err := fm.CreateFolderWithUID(ctx, "parent/child/", stableUID, "test-ref")
 
 		require.NoError(t, err)
@@ -1491,7 +1491,7 @@ func TestCreateFolderWithUID(t *testing.T) {
 	})
 
 	t.Run("nested folder with metadata falls back to hash UID when _folder.json absent", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		const stableUID = "child-stable-uid"
 
 		config := newTestRepoConfig("test-repo")
@@ -1514,7 +1514,7 @@ func TestCreateFolderWithUID(t *testing.T) {
 		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}, []string(nil)).
 			Return(nil, nil).Once()
 
-		fm := NewFolderManager(rw, mockClient, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, mockClient, NewEmptyFolderTree(), FolderKind)
 		err := fm.CreateFolderWithUID(ctx, "parent/child/", stableUID, "test-ref")
 
 		require.NoError(t, err)
@@ -1523,7 +1523,7 @@ func TestCreateFolderWithUID(t *testing.T) {
 }
 
 func TestEnsureFolderPathExist_MetadataTitle(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("uses spec.title from _folder.json instead of directory name", func(t *testing.T) {
 		config := newTestRepoConfig("test-repo")
@@ -1545,7 +1545,7 @@ func TestEnsureFolderPathExist_MetadataTitle(t *testing.T) {
 		fm := NewFolderManager(rw, client, NewEmptyFolderTree(), FolderKind, WithBeforeCreate(func(_ context.Context, folder Folder) error {
 			createdFolder = folder
 			return nil
-		}), WithFolderMetadataEnabled(true))
+		}))
 
 		parent, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 		require.NoError(t, err)
@@ -1574,7 +1574,7 @@ func TestEnsureFolderPathExist_MetadataTitle(t *testing.T) {
 		fm := NewFolderManager(rw, client, NewEmptyFolderTree(), FolderKind, WithBeforeCreate(func(_ context.Context, folder Folder) error {
 			createdFolder = folder
 			return nil
-		}), WithFolderMetadataEnabled(true))
+		}))
 
 		parent, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 		require.NoError(t, err)
@@ -1602,7 +1602,7 @@ func TestEnsureFolderPathExist_MetadataTitle(t *testing.T) {
 		fm := NewFolderManager(rw, client, NewEmptyFolderTree(), FolderKind, WithBeforeCreate(func(_ context.Context, folder Folder) error {
 			createdFolder = folder
 			return nil
-		}), WithFolderMetadataEnabled(true))
+		}))
 
 		parent, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 		require.NoError(t, err)
@@ -1634,7 +1634,7 @@ func TestEnsureFolderPathExist_MetadataTitle(t *testing.T) {
 		fm := NewFolderManager(rw, client, NewEmptyFolderTree(), FolderKind, WithBeforeCreate(func(_ context.Context, folder Folder) error {
 			createdFolders = append(createdFolders, folder)
 			return nil
-		}), WithFolderMetadataEnabled(true))
+		}))
 
 		_, err := fm.EnsureFolderPathExist(ctx, "parent/child/dashboard.json", "test-ref")
 		require.NoError(t, err)
@@ -1648,7 +1648,7 @@ func TestEnsureFolderPathExist_MetadataTitle(t *testing.T) {
 }
 
 func TestEnsureFolderPathExist_ReconcileTitle(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	managedFolder := func(name, title, managerIdentity, sourcePath string) *unstructured.Unstructured {
 		annotations := map[string]interface{}{
@@ -1694,7 +1694,7 @@ func TestEnsureFolderPathExist_ReconcileTitle(t *testing.T) {
 			},
 		}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		parent, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 		require.NoError(t, err)
 		require.Equal(t, "stable-uid", parent)
@@ -1721,7 +1721,7 @@ func TestEnsureFolderPathExist_ReconcileTitle(t *testing.T) {
 			},
 		}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		parent, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 		require.NoError(t, err)
 		require.Equal(t, "stable-uid", parent)
@@ -1742,7 +1742,7 @@ func TestEnsureFolderPathExist_ReconcileTitle(t *testing.T) {
 
 		client := &fakeDynamicResourceClient{}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		parent, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 		require.NoError(t, err)
 		require.Equal(t, f.ID, parent)
@@ -1781,7 +1781,7 @@ func TestEnsureFolderPathExist_ReconcileTitle(t *testing.T) {
 			},
 		}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		_, err := fm.EnsureFolderPathExist(ctx, "parent/child/dashboard.json", "test-ref")
 		require.NoError(t, err)
 
@@ -1811,7 +1811,7 @@ func TestEnsureFolderPathExist_ReconcileTitle(t *testing.T) {
 
 		client := &fakeDynamicResourceClient{}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		parent, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 		require.NoError(t, err)
 		require.Equal(t, "stable-uid", parent)
@@ -1839,7 +1839,7 @@ func TestEnsureFolderPathExist_ReconcileTitle(t *testing.T) {
 
 		client := &fakeDynamicResourceClient{}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		parent, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 		require.NoError(t, err)
 		require.Equal(t, "stable-uid", parent)
@@ -1875,7 +1875,7 @@ func TestEnsureFolderPathExist_ReconcileTitle(t *testing.T) {
 			},
 		}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		parent, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 		require.NoError(t, err)
 		require.Equal(t, "stable-uid", parent)
@@ -1911,7 +1911,7 @@ func TestEnsureFolderPathExist_ReconcileTitle(t *testing.T) {
 			},
 		}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		parent, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 		require.NoError(t, err)
 		require.Equal(t, "stable-uid", parent)
@@ -1938,7 +1938,7 @@ func TestEnsureFolderPathExist_ReconcileTitle(t *testing.T) {
 			},
 		}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		_, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 		require.Error(t, err)
 		require.ErrorContains(t, err, "update folder")
@@ -1968,7 +1968,7 @@ func TestEnsureFolderPathExist_ReconcileTitle(t *testing.T) {
 			},
 		}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		_, err := fm.EnsureFolderPathExist(ctx, "parent/child/dashboard.json", "test-ref")
 		require.Error(t, err)
 
@@ -1981,7 +1981,7 @@ func TestEnsureFolderPathExist_ReconcileTitle(t *testing.T) {
 }
 
 func TestEnsureFolderExists_MetadataHashUpdate(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	newTestRepoConfig := func(name string) *provisioning.Repository {
 		return &provisioning.Repository{
@@ -2154,7 +2154,7 @@ func TestEnsureFolderExists_MetadataHashUpdate(t *testing.T) {
 }
 
 func TestEnsureFolderExists_ParentUpdate(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	newTestRepoConfig := func(name string) *provisioning.Repository {
 		return &provisioning.Repository{
@@ -2312,7 +2312,7 @@ func TestEnsureFolderExists_ParentUpdate(t *testing.T) {
 }
 
 func TestEnsureFolderPathExist_MetadataErrors(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("flag ON + non-NotFound error at pre-walk site returns error", func(t *testing.T) {
 		config := newTestRepoConfig("test-repo")
@@ -2322,7 +2322,7 @@ func TestEnsureFolderPathExist_MetadataErrors(t *testing.T) {
 			Return(nil, errors.New("connection refused"))
 
 		client := &fakeDynamicResourceClient{}
-		fm := NewFolderManager(rw, client, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, NewEmptyFolderTree(), FolderKind)
 
 		_, err := fm.EnsureFolderPathExist(ctx, "parent/child.json", "test-ref")
 		require.Error(t, err)
@@ -2342,7 +2342,7 @@ func TestEnsureFolderPathExist_MetadataErrors(t *testing.T) {
 			Return(nil, errors.New("connection refused"))
 
 		client := &fakeDynamicResourceClient{}
-		fm := NewFolderManager(rw, client, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, NewEmptyFolderTree(), FolderKind)
 
 		_, err := fm.EnsureFolderPathExist(ctx, "parent/child/file.json", "test-ref")
 		require.Error(t, err)
@@ -2363,7 +2363,7 @@ func TestEnsureFolderPathExist_MetadataErrors(t *testing.T) {
 		tree.Add(parentFolder, "")
 
 		client := &fakeDynamicResourceClient{}
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 
 		parent, err := fm.EnsureFolderPathExist(ctx, "parent/file.json", "test-ref")
 		require.NoError(t, err)
@@ -2375,7 +2375,7 @@ func TestEnsureFolderPathExist_MetadataErrors(t *testing.T) {
 // TestEnsureFolderPathExist_UIDConflict covers the UID conflict guard inside the
 // safepath.Walk callback. Three distinct branches are exercised
 func TestEnsureFolderPathExist_UIDConflict(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	managedFolder := func(name, title, managerIdentity string) *unstructured.Unstructured {
 		return &unstructured.Unstructured{
@@ -2422,7 +2422,7 @@ func TestEnsureFolderPathExist_UIDConflict(t *testing.T) {
 		}, "")
 
 		client := &fakeDynamicResourceClient{}
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 
 		_, err := fm.EnsureFolderPathExist(ctx, "my-folder/file.json", "test-ref")
 
@@ -2470,7 +2470,7 @@ func TestEnsureFolderPathExist_UIDConflict(t *testing.T) {
 			},
 		}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		parent, err := fm.EnsureFolderPathExist(ctx, "parent/child/file.json", "test-ref")
 
 		require.NoError(t, err)
@@ -2522,7 +2522,7 @@ func TestEnsureFolderPathExist_UIDConflict(t *testing.T) {
 			},
 		}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		_, err := fm.EnsureFolderPathExist(ctx, "parent/child/file.json", "test-ref")
 
 		require.NoError(t, err)
@@ -2551,7 +2551,7 @@ func TestEnsureFolderPathExist_UIDConflict(t *testing.T) {
 			MetadataHash: "hash-b",
 		}, "")
 
-		fm := NewFolderManager(rw, &fakeDynamicResourceClient{}, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, &fakeDynamicResourceClient{}, tree, FolderKind)
 		_, err := fm.EnsureFolderPathExist(ctx, "team-a/dashboard.json", "test-ref")
 
 		require.Error(t, err)
@@ -2592,7 +2592,7 @@ func TestEnsureFolderPathExist_UIDConflict(t *testing.T) {
 				updateFn: func(obj *unstructured.Unstructured) (*unstructured.Unstructured, error) { return obj, nil },
 				createFn: func(obj *unstructured.Unstructured) (*unstructured.Unstructured, error) { return obj, nil },
 			}
-			return NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true)), client
+			return NewFolderManager(rw, client, tree, FolderKind), client
 		}
 
 		t.Run("an incomplete relocating set still conflicts on the parent ancestor", func(t *testing.T) {
@@ -2645,7 +2645,7 @@ func TestEnsureFolderPathExist_UIDConflict(t *testing.T) {
 			updateFn: func(obj *unstructured.Unstructured) (*unstructured.Unstructured, error) { return obj, nil },
 			createFn: func(obj *unstructured.Unstructured) (*unstructured.Unstructured, error) { return obj, nil },
 		}
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 
 		_, err := fm.EnsureFolderPathExist(ctx, "newparent/newchild/dashboard.json", "test-ref",
 			WithForceWalk(), WithRelocatingUIDs("newparent/", "parent-uid"))
@@ -2724,7 +2724,7 @@ func TestEnsureFolderPathExist_NestedRelocations(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			config := newTestRepoConfig("test-repo")
 			rw := repository.NewMockReaderWriter(t)
 			rw.On("Config").Return(config)
@@ -2774,7 +2774,7 @@ func TestEnsureFolderPathExist_NestedRelocations(t *testing.T) {
 					return obj, nil
 				},
 			}
-			fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+			fm := NewFolderManager(rw, client, tree, FolderKind)
 
 			for _, path := range paths {
 				parent, err := fm.EnsureFolderPathExist(ctx, path.path, "test-ref", opts...)
@@ -2825,7 +2825,7 @@ func TestEnsureFolderPathExist_NestedRelocations(t *testing.T) {
 }
 
 func TestEnsureFolderTreeExists(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	const ref = "main"
 
 	makeRepo := func(t *testing.T) *repository.MockReaderWriter {
@@ -2853,41 +2853,6 @@ func TestEnsureFolderTreeExists(t *testing.T) {
 		return tree, folder
 	}
 
-	t.Run("without metadata - existing folder does not create or write", func(t *testing.T) {
-		repo := makeRepo(t)
-		inputTree, _ := makeInputTree("my-folder")
-
-		repo.On("Read", mock.Anything, "my-folder/", ref).Return(&repository.FileInfo{}, nil)
-
-		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind)
-
-		var calls []fnCall
-		err := fm.EnsureFolderTreeExists(ctx, inputTree, EnsureFolderTreeExistsOptions{Ref: ref, OnFolder: recordingFn(&calls)})
-
-		require.NoError(t, err)
-		require.Len(t, calls, 1)
-		require.False(t, calls[0].created)
-		require.NoError(t, calls[0].err)
-	})
-
-	t.Run("without metadata - new folder is created in repo", func(t *testing.T) {
-		repo := makeRepo(t)
-		inputTree, _ := makeInputTree("my-folder")
-
-		repo.On("Read", mock.Anything, "my-folder/", ref).Return(nil, repository.ErrFileNotFound)
-		repo.On("Create", mock.Anything, "my-folder/", ref, mock.Anything, "Add folder my-folder/").Return(nil)
-
-		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind)
-
-		var calls []fnCall
-		err := fm.EnsureFolderTreeExists(ctx, inputTree, EnsureFolderTreeExistsOptions{Ref: ref, OnFolder: recordingFn(&calls)})
-
-		require.NoError(t, err)
-		require.Len(t, calls, 1)
-		require.True(t, calls[0].created)
-		require.NoError(t, calls[0].err)
-	})
-
 	t.Run("with metadata - existing folder does not write metadata file by default", func(t *testing.T) {
 		repo := makeRepo(t)
 		inputTree, _ := makeInputTree("my-folder")
@@ -2895,8 +2860,7 @@ func TestEnsureFolderTreeExists(t *testing.T) {
 		repo.On("Read", mock.Anything, "my-folder/", ref).Return(&repository.FileInfo{}, nil)
 		// Write must NOT be called; the mock will fail the test if it is.
 
-		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind,
-			WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind)
 
 		var calls []fnCall
 		err := fm.EnsureFolderTreeExists(ctx, inputTree, EnsureFolderTreeExistsOptions{Ref: ref, OnFolder: recordingFn(&calls)})
@@ -2914,8 +2878,7 @@ func TestEnsureFolderTreeExists(t *testing.T) {
 		repo.On("Read", mock.Anything, "my-folder/", ref).Return(&repository.FileInfo{}, nil)
 		// Create must NOT be called; the mock will fail the test if it is.
 
-		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind,
-			WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind)
 
 		var calls []fnCall
 		err := fm.EnsureFolderTreeExists(ctx, inputTree, EnsureFolderTreeExistsOptions{Ref: ref, OnFolder: recordingFn(&calls)})
@@ -2933,8 +2896,7 @@ func TestEnsureFolderTreeExists(t *testing.T) {
 		repo.On("Read", mock.Anything, "my-folder/", ref).Return(nil, repository.ErrFileNotFound)
 		repo.On("Create", mock.Anything, "my-folder/_folder.json", ref, mock.Anything, "Add folder and folder metadata my-folder/").Return(nil)
 
-		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind,
-			WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind)
 
 		var calls []fnCall
 		err := fm.EnsureFolderTreeExists(ctx, inputTree, EnsureFolderTreeExistsOptions{Ref: ref, OnFolder: recordingFn(&calls)})
@@ -2953,8 +2915,7 @@ func TestEnsureFolderTreeExists(t *testing.T) {
 		repo.On("Read", mock.Anything, "my-folder/", ref).Return(nil, repository.ErrFileNotFound)
 		repo.On("Create", mock.Anything, "my-folder/_folder.json", ref, mock.Anything, "Add folder and folder metadata my-folder/").Return(createErr)
 
-		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind,
-			WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind)
 
 		var calls []fnCall
 		err := fm.EnsureFolderTreeExists(ctx, inputTree, EnsureFolderTreeExistsOptions{Ref: ref, OnFolder: recordingFn(&calls)})
@@ -2974,8 +2935,7 @@ func TestEnsureFolderTreeExists(t *testing.T) {
 		repo.On("Read", mock.Anything, "my-folder/", ref).Return(nil, repository.ErrFileNotFound)
 		repo.On("Create", mock.Anything, "my-folder/_folder.json", ref, mock.Anything, "Add folder and folder metadata my-folder/").Return(createErr)
 
-		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind,
-			WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind)
 
 		var calls []fnCall
 		err := fm.EnsureFolderTreeExists(ctx, inputTree, EnsureFolderTreeExistsOptions{Ref: ref, OnFolder: recordingFn(&calls)})
@@ -2994,8 +2954,7 @@ func TestEnsureFolderTreeExists(t *testing.T) {
 		repo.On("Read", mock.Anything, "grafana/my-folder/", ref).Return(nil, repository.ErrFileNotFound)
 		repo.On("Create", mock.Anything, "grafana/my-folder/_folder.json", ref, mock.Anything, "Add folder and folder metadata grafana/my-folder/").Return(nil)
 
-		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind,
-			WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind)
 
 		var calls []fnCall
 		err := fm.EnsureFolderTreeExists(ctx, inputTree, EnsureFolderTreeExistsOptions{Ref: ref, Path: "grafana", OnFolder: recordingFn(&calls)})
@@ -3020,8 +2979,7 @@ func TestEnsureFolderTreeExists(t *testing.T) {
 		// alpha already exists — Create must NOT be called for alpha/_folder.json
 		repo.On("Create", mock.Anything, "beta/_folder.json", ref, mock.Anything, "Add folder and folder metadata beta/").Return(nil)
 
-		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind,
-			WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind)
 
 		var calls []fnCall
 		err := fm.EnsureFolderTreeExists(ctx, inputTree, EnsureFolderTreeExistsOptions{Ref: ref, OnFolder: recordingFn(&calls)})
@@ -3052,8 +3010,7 @@ func TestEnsureFolderTreeExists(t *testing.T) {
 			return !bytes.Contains(data, []byte(folder.ID))
 		}), "Add folder and folder metadata my-folder/").Return(nil)
 
-		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind,
-			WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind)
 
 		var calls []fnCall
 		err := fm.EnsureFolderTreeExists(ctx, inputTree, EnsureFolderTreeExistsOptions{Ref: ref, GenerateNewFolderIDs: true, OnFolder: recordingFn(&calls)})
@@ -3065,29 +3022,10 @@ func TestEnsureFolderTreeExists(t *testing.T) {
 		// to their folder path; only the manifest gets the new UID.
 		require.Equal(t, folder.ID, calls[0].folder.ID)
 	})
-
-	t.Run("without metadata and generateNewFolderIDs - no UID is materialized", func(t *testing.T) {
-		repo := makeRepo(t)
-		inputTree, _ := makeInputTree("my-folder")
-
-		repo.On("Read", mock.Anything, "my-folder/", ref).Return(nil, repository.ErrFileNotFound)
-		// Without folder metadata, the folder is written as an empty directory and
-		// generateNewFolderIDs has no effect (no _folder.json, no UID).
-		repo.On("Create", mock.Anything, "my-folder/", ref, mock.Anything, "Add folder my-folder/").Return(nil)
-
-		fm := NewFolderManager(repo, &fakeDynamicResourceClient{}, NewEmptyFolderTree(), FolderKind)
-
-		var calls []fnCall
-		err := fm.EnsureFolderTreeExists(ctx, inputTree, EnsureFolderTreeExistsOptions{Ref: ref, GenerateNewFolderIDs: true, OnFolder: recordingFn(&calls)})
-
-		require.NoError(t, err)
-		require.Len(t, calls, 1)
-		require.True(t, calls[0].created)
-	})
 }
 
 func TestRenameFolderPath(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	managedFolder := func(name, title, managerIdentity string) *unstructured.Unstructured {
 		return &unstructured.Unstructured{
@@ -3133,7 +3071,7 @@ func TestRenameFolderPath(t *testing.T) {
 			},
 		}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		oldID, err := fm.RenameFolderPath(ctx, "old-team/", "ref-old", "new-team/", "ref-new")
 		require.NoError(t, err)
 		require.Empty(t, oldID, "same UID means in-place update, no cleanup needed")
@@ -3163,7 +3101,7 @@ func TestRenameFolderPath(t *testing.T) {
 			},
 		}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		oldID, err := fm.RenameFolderPath(ctx, "old-team/", "ref-old", "new-team/", "ref-new")
 		require.NoError(t, err)
 		require.Empty(t, oldID)
@@ -3198,7 +3136,7 @@ func TestRenameFolderPath(t *testing.T) {
 			},
 		}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		oldID, err := fm.RenameFolderPath(ctx, "old-team/", "ref-old", "new-team/", "ref-new")
 		require.NoError(t, err)
 		require.Equal(t, "old-uid", oldID, "different UIDs means old folder needs cleanup")
@@ -3237,7 +3175,7 @@ func TestRenameFolderPath(t *testing.T) {
 		rw.On("Read", mock.Anything, "bad-folder/_folder.json", "ref").
 			Return(nil, fmt.Errorf("disk error"))
 
-		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
 		_, err := fm.RenameFolderPath(ctx, "bad-folder/", "ref", "new-folder/", "ref")
 		require.Error(t, err)
 		require.ErrorContains(t, err, "parse old folder")
@@ -3259,7 +3197,7 @@ func TestRenameFolderPath(t *testing.T) {
 		}
 
 		tree := NewEmptyFolderTree()
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 		_, err := fm.RenameFolderPath(ctx, "old-team/", "ref-old", "new-team/", "ref-new")
 		require.Error(t, err)
 		require.ErrorContains(t, err, "ensure new folder path")
@@ -3293,7 +3231,7 @@ func TestRenameFolderPath(t *testing.T) {
 			},
 		}
 
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 
 		// Without the parent-uid relocation bound to new-parent/, this would fail
 		// because parent-uid is still registered at old-parent/ in the tree.
@@ -3322,7 +3260,7 @@ func TestRenameFolderPath(t *testing.T) {
 		tree.Add(Folder{ID: "parent-uid", Title: "Parent", Path: "old-parent/"}, "")
 		tree.Add(Folder{ID: "child-uid", Title: "Child", Path: "old-parent/child/"}, "parent-uid")
 
-		fm := NewFolderManager(rw, &fakeDynamicResourceClient{}, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, &fakeDynamicResourceClient{}, tree, FolderKind)
 
 		// Without ancestor relocation opts, EnsureFolderPathExist rejects the
 		// parent UID appearing at a new path.
@@ -3335,7 +3273,7 @@ func TestRenameFolderPath(t *testing.T) {
 // TestEnsureFolderPathExist_EarlyReturnCheckIDConflict covers the conflict check
 // at root folder check..
 func TestEnsureFolderPathExist_EarlyReturnCheckIDConflict(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	folderJSON := func(uid, title string) []byte {
 		return []byte(`{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{"name":"` + uid + `"},"spec":{"title":"` + title + `"}}`)
@@ -3362,7 +3300,7 @@ func TestEnsureFolderPathExist_EarlyReturnCheckIDConflict(t *testing.T) {
 		}, "")
 
 		client := &fakeDynamicResourceClient{}
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 
 		_, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 
@@ -3396,7 +3334,7 @@ func TestEnsureFolderPathExist_EarlyReturnCheckIDConflict(t *testing.T) {
 		}, "")
 
 		client := &fakeDynamicResourceClient{}
-		fm := NewFolderManager(rw, client, tree, FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, client, tree, FolderKind)
 
 		parent, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 
