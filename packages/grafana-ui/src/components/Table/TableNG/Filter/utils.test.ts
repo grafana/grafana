@@ -1,10 +1,10 @@
 import { type Field, FieldType, MappingType, SpecialValueMatch, type ValueMapping } from '@grafana/data';
-import { getValueSetCandidates } from '@grafana/data/internal';
+import { getValueSetCandidates } from '@grafana/data/unstable';
 
 import { type TableRow } from '../types';
 
-jest.mock('@grafana/data/internal', () => {
-  const actual = jest.requireActual('@grafana/data/internal');
+jest.mock('@grafana/data/unstable', () => {
+  const actual = jest.requireActual('@grafana/data/unstable');
   return {
     ...actual,
     getValueSetCandidates: jest.fn(actual.getValueSetCandidates),
