@@ -81,6 +81,8 @@ func (w *externalIndexWriter) publish(ctx context.Context) error {
 	return w.advance(ctx, active)
 }
 
+// Expiry makes another writer eligible to claim ownership. A transition that
+// checked the lease before expiry can still win if takeover hasn't committed.
 func (w *externalIndexWriter) advance(ctx context.Context, active *publishedExternalIndex) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()

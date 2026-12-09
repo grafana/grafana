@@ -5,12 +5,16 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resource/kv"
@@ -143,13 +147,16 @@ func TestExternalIndexWriterHandoff(t *testing.T) {
 			key := runner.key
 			store := &externalIndexTestClock{KV: newKV(t)}
 			store.now.Store(1_000)
-			first, firstEngine := newExternalIndexTestReplica(t)
-			second, secondEngine := newExternalIndexTestReplica(t)
+			engine := &externalIndexTestEngine{}
+			first := newExternalIndexTestReplica(t, engine)
+			second := newExternalIndexTestReplica(t, engine)
+			query.Options = &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource}}
+			query.Query, query.Fields = "Shared", []string{"title", "rv"}
 
 			writer, err := first.acquireExternalIndexWriter(ctx, store, key)
 			require.NoError(t, err)
 			require.ErrorContains(t, writer.publish(ctx), "has not finished building")
-			buildExternalIndexTestGeneration(t, ctx, writer, firstEngine, 30)
+			buildExternalIndexTestGeneration(t, ctx, writer, 30)
 			require.NoError(t, writer.publish(ctx))
 
 			store.now.Add(externalIndexWriterTTL.Milliseconds() - 1)
@@ -165,48 +172,61 @@ func TestExternalIndexWriterHandoff(t *testing.T) {
 			require.NoError(t, err)
 			oldRef, newRef := writer.backend.index.scope.Indexes[0], replacement.backend.index.scope.Indexes[0]
 			require.NotEqual(t, oldRef.Generation, newRef.Generation)
-			read := func(replica *routedSearchBackend, wantGeneration string, wantRV int64) {
+			searchBoth := func(wantRV int64) {
 				t.Helper()
-				selected, err := replica.RemoteBackendForSearch(ctx, store, key, query)
-				require.NoError(t, err)
-				require.NotNil(t, selected)
-				index := selected.GetIndex(key)
-				require.IsType(t, &grpcSearchIndex{}, index)
-				idx := index.(*grpcSearchIndex)
-				require.Equal(t, wantGeneration, idx.scope.Indexes[0].Generation)
-				require.Equal(t, wantRV, idx.rv.Load())
+				for _, replica := range []*routedSearchBackend{first, second} {
+					selected, err := replica.RemoteBackendForSearch(ctx, store, key, query)
+					require.NoError(t, err)
+					require.NotNil(t, selected)
+					index := selected.GetIndex(key)
+					require.NotNil(t, index)
+					resp, err := index.Search(ctx, verbAccessClient{}, query, nil, nil)
+					require.NoError(t, err)
+					require.Equal(t, wantRV, resp.ResourceVersion)
+					require.Len(t, resp.Rows, 1)
+					require.Equal(t, fmt.Sprintf("dashboard-%d", wantRV), resp.Rows[0].Key.Name)
+				}
 			}
-			read(first, oldRef.Generation, 30)
-			read(second, oldRef.Generation, 30)
-
-			buildExternalIndexTestGeneration(t, ctx, replacement, secondEngine, 45)
+			searchBoth(30)
+			buildExternalIndexTestGeneration(t, ctx, replacement, 45)
+			searchBoth(30)
 			require.NoError(t, replacement.publish(ctx))
-			read(first, newRef.Generation, 45)
-			read(second, newRef.Generation, 45)
+			searchBoth(45)
 			require.ErrorIs(t, writer.publish(ctx), errExternalIndexWriterLost)
 		})
 	}
 }
 
-func TestExternalIndexWriterDelayedTransitionLosesToTakeover(t *testing.T) {
-	for _, name := range []string{"renew", "publish"} {
-		t.Run(name, func(t *testing.T) {
+func TestExternalIndexWriterDelayedTransition(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		publish       bool
+		takeoverFirst bool
+	}{
+		{name: "renew-before-takeover"},
+		{name: "publish-before-takeover", publish: true},
+		{name: "renew-after-takeover", takeoverFirst: true},
+		{name: "publish-after-takeover", publish: true, takeoverFirst: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			key := resource.NamespacedResource{Namespace: "stacks-123", Group: dashboardGroup, Resource: dashboardResource}
 			store := &externalIndexTestClock{KV: newTestBadgerKV(t)}
 			store.now.Store(1_000)
-			first, engine := newExternalIndexTestReplica(t)
-			second, secondEngine := newExternalIndexTestReplica(t)
+			engine := &externalIndexTestEngine{}
+			first := newExternalIndexTestReplica(t, engine)
+			second := newExternalIndexTestReplica(t, engine)
 			writer, err := first.acquireExternalIndexWriter(ctx, store, key)
 			require.NoError(t, err)
-			buildExternalIndexTestGeneration(t, ctx, writer, engine, 30)
+			buildExternalIndexTestGeneration(t, ctx, writer, 30)
 
 			blocked := &externalIndexDelayedBatch{KV: store, started: make(chan struct{}), resume: make(chan struct{})}
 			writer.store = blocked
 			advance := writer.renew
-			if name == "publish" {
+			if tc.publish {
 				advance = writer.publish
 			}
+			store.now.Add(externalIndexWriterTTL.Milliseconds() / 2)
 			result := make(chan error, 1)
 			go func() { result <- advance(ctx) }()
 			select {
@@ -217,56 +237,114 @@ func TestExternalIndexWriterDelayedTransitionLosesToTakeover(t *testing.T) {
 				t.Fatal(ctx.Err())
 			}
 
-			store.now.Add(externalIndexWriterTTL.Milliseconds())
-			replacement, err := second.acquireExternalIndexWriter(ctx, store, key)
-			require.NoError(t, err)
-			if name == "publish" {
-				buildExternalIndexTestGeneration(t, ctx, replacement, secondEngine, 45)
-				require.NoError(t, replacement.publish(ctx))
+			// The first writer checked its lease before expiry, but its Batch runs after it.
+			store.now.Add(externalIndexWriterTTL.Milliseconds()/2 + 1)
+			wantWriter, wantActiveRV := writer, int64(30)
+			if tc.takeoverFirst {
+				wantWriter, err = second.acquireExternalIndexWriter(ctx, store, key)
+				require.NoError(t, err)
+				if tc.publish {
+					wantActiveRV = 45
+					buildExternalIndexTestGeneration(t, ctx, wantWriter, wantActiveRV)
+					require.NoError(t, wantWriter.publish(ctx))
+				}
 			}
 			close(blocked.resume)
-			require.ErrorIs(t, <-result, errExternalIndexWriterLost)
+			if tc.takeoverFirst {
+				require.ErrorIs(t, <-result, errExternalIndexWriterLost)
+			} else {
+				require.NoError(t, <-result, "expiry alone does not reserve the next record")
+			}
 			state, err := readExternalIndexState(ctx, store, key)
 			require.NoError(t, err)
-			generation := replacement.backend.index.scope.Indexes[0].Generation
+			generation := wantWriter.backend.index.scope.Indexes[0].Generation
 			require.Equal(t, generation, state.Writer.Generation)
-			if name == "publish" {
+			if tc.publish {
 				require.NotNil(t, state.Active)
 				require.Equal(t, generation, state.Active.Generation)
-				require.EqualValues(t, 45, state.Active.BuildResourceVersion)
+				require.Equal(t, wantActiveRV, state.Active.BuildResourceVersion)
 			} else {
 				require.Nil(t, state.Active)
+				if !tc.takeoverFirst {
+					_, err := second.acquireExternalIndexWriter(ctx, store, key)
+					require.ErrorIs(t, err, errExternalIndexWriterHeld, "the late renewal extended the lease")
+				}
 			}
 		})
 	}
 }
 
-func newExternalIndexTestReplica(t *testing.T) (*routedSearchBackend, *grpcTestEngine) {
+func newExternalIndexTestReplica(t *testing.T, engine enginepb.SearchEngineServer) *routedSearchBackend {
 	t.Helper()
-	engine := &grpcTestEngine{}
 	return &routedSearchBackend{
 		engine:   newQueryTestClient(t, engine),
 		registry: resource.NewSearchFieldsRegistry(nil, nil, nil),
 		enabled:  func(string) bool { return true },
-	}, engine
+	}
 }
 
-func buildExternalIndexTestGeneration(t *testing.T, ctx context.Context, writer *externalIndexWriter, engine *grpcTestEngine, rv int64) {
+func buildExternalIndexTestGeneration(t *testing.T, ctx context.Context, writer *externalIndexWriter, rv int64) {
 	t.Helper()
 	backend := writer.backend
 	key := backend.index.key
 	require.Equal(t, []string{enginepb.FeatureIndexGenerations}, backend.index.scope.RequiredFeatures)
-	engine.mu.Lock()
-	engine.scope = proto.CloneOf(backend.index.scope)
-	engine.mu.Unlock()
 	_, err := backend.BuildIndex(ctx, key, 1, "test", func(index resource.ResourceIndex) (int64, error) {
 		doc := &resource.IndexableDocument{
-			Key:   &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: "allowed"},
+			Key:   &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: fmt.Sprintf("dashboard-%d", rv)},
 			Title: "Shared dashboard", Folder: "team", RV: rv - 1,
 		}
 		return rv, index.BulkIndex(&resource.BulkIndexRequest{Items: []*resource.BulkIndexItem{{Action: resource.ActionIndex, Doc: doc}}})
 	}, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.NoError(t, err)
+}
+
+type externalIndexTestEngine struct {
+	enginepb.UnimplementedSearchEngineServer
+	generations sync.Map // generation → *grpcTestEngine
+}
+
+func (e *externalIndexTestEngine) EnsureIndex(ctx context.Context, req *enginepb.EnsureIndexRequest) (*emptypb.Empty, error) {
+	scope := req.GetIndexScope()
+	if len(scope.GetIndexes()) != 1 || scope.Indexes[0].GetGeneration() == "" {
+		return nil, status.Error(codes.InvalidArgument, "expected one generation")
+	}
+	index, _ := e.generations.LoadOrStore(scope.Indexes[0].Generation, &grpcTestEngine{scope: proto.CloneOf(scope)})
+	return index.(*grpcTestEngine).EnsureIndex(ctx, req)
+}
+
+func (e *externalIndexTestEngine) index(scope *enginepb.IndexScope) (*grpcTestEngine, error) {
+	if len(scope.GetIndexes()) != 1 {
+		return nil, status.Error(codes.InvalidArgument, "expected one generation")
+	}
+	index, ok := e.generations.Load(scope.Indexes[0].GetGeneration())
+	if !ok {
+		return nil, status.Error(codes.NotFound, "generation not found")
+	}
+	return index.(*grpcTestEngine), nil
+}
+
+func (e *externalIndexTestEngine) WriteDocuments(ctx context.Context, req *enginepb.WriteDocumentsRequest) (*emptypb.Empty, error) {
+	index, err := e.index(req.GetIndexScope())
+	if err != nil {
+		return nil, err
+	}
+	return index.WriteDocuments(ctx, req)
+}
+
+func (e *externalIndexTestEngine) SearchCandidates(ctx context.Context, req *enginepb.SearchCandidatesRequest) (*enginepb.SearchCandidatesResponse, error) {
+	index, err := e.index(req.GetIndexScope())
+	if err != nil {
+		return nil, err
+	}
+	return index.SearchCandidates(ctx, req)
+}
+
+func (e *externalIndexTestEngine) ReadDocuments(ctx context.Context, req *enginepb.ReadDocumentsRequest) (*enginepb.ReadDocumentsResponse, error) {
+	index, err := e.index(req.GetIndexScope())
+	if err != nil {
+		return nil, err
+	}
+	return index.ReadDocuments(ctx, req)
 }
 
 func newExternalIndexSQLiteKV(t *testing.T) kv.KV {
