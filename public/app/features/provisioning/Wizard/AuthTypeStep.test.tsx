@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { FormProvider, useForm, useFormContext } from 'react-hook-form';
+import { type DefaultValues, FormProvider, useForm, useFormContext } from 'react-hook-form';
 import { render, screen, waitFor } from 'test/test-utils';
 
 import { useConnectionStatus } from '../hooks/useConnectionStatus';
@@ -42,7 +42,13 @@ jest.mock('./components/RepositoryTokenInput', () => {
   };
 });
 
-function FormWrapper({ children, defaultValues }: { children: ReactNode; defaultValues?: Partial<WizardFormData> }) {
+function FormWrapper({
+  children,
+  defaultValues,
+}: {
+  children: ReactNode;
+  defaultValues?: DefaultValues<WizardFormData>;
+}) {
   const methods = useForm<WizardFormData>({
     defaultValues: {
       repository: { type: 'github' },
@@ -144,6 +150,53 @@ describe('AuthTypeStep', () => {
 
       await screen.findByText('GitHub App configuration');
       expect(screen.getByTestId('webhook-disabled')).toHaveTextContent('false');
+    });
+
+    it.each([
+      ['a connection with webhooks enabled', () => mockSelectedConnection(false)],
+      [
+        'no connection (PAT)',
+        () => mockUseConnectionStatus.mockReturnValue({ isConnected: false } as ReturnType<typeof useConnectionStatus>),
+      ],
+    ])('re-enables repository webhooks after switching to %s', async (_name, selectNext) => {
+      mockSelectedConnection(true);
+
+      const { rerender } = render(
+        <FormWrapper>
+          <AuthTypeStep onGitHubAppSubmit={jest.fn()} />
+          <WebhookDisabledValue />
+        </FormWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('webhook-disabled')).toHaveTextContent('true');
+      });
+
+      selectNext();
+      rerender(
+        <FormWrapper>
+          <AuthTypeStep onGitHubAppSubmit={jest.fn()} />
+          <WebhookDisabledValue />
+        </FormWrapper>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('webhook-disabled')).toHaveTextContent('false');
+      });
+    });
+
+    it('keeps webhooks disabled that the user turned off when no connection forced them', async () => {
+      mockSelectedConnection(false);
+
+      render(
+        <FormWrapper defaultValues={{ repository: { type: 'github', webhook: { disabled: true } } }}>
+          <AuthTypeStep onGitHubAppSubmit={jest.fn()} />
+          <WebhookDisabledValue />
+        </FormWrapper>
+      );
+
+      await screen.findByText('GitHub App configuration');
+      expect(screen.getByTestId('webhook-disabled')).toHaveTextContent('true');
     });
   });
 });
