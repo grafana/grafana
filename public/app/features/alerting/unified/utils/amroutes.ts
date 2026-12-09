@@ -46,7 +46,7 @@ export const emptyArrayFieldMatcher: MatcherFieldValue = {
 export const defaultGroupBy = ['grafana_folder', 'alertname'];
 
 // Common route group_by options for multiselect drop-down
-export const commonGroupByOptions = [
+const commonGroupByOptions = [
   { label: 'grafana_folder', value: 'grafana_folder', isFixed: true },
   { label: 'alertname', value: 'alertname', isFixed: true },
   { label: 'Disable (...)', value: '...' },
