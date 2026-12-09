@@ -3,7 +3,8 @@ import { chain, compact, isEmpty } from 'lodash';
 import { useCallback, useDeferredValue, useEffect, useMemo } from 'react';
 
 import { isDefaultRoutingTreeName } from '@grafana/alerting';
-import { useDataSourceInstanceList } from '@grafana/runtime';
+import { isExpressionReference, useDataSourceInstanceList } from '@grafana/runtime';
+import { ExpressionDatasourceRef } from '@grafana/runtime/internal';
 import { type CombinedRuleGroup, type CombinedRuleNamespace, type Rule } from 'app/types/unified-alerting';
 import { PromRuleType, type RulerGrafanaRuleDTO, isPromAlertingRuleState } from 'app/types/unified-alerting-dto';
 
@@ -105,10 +106,22 @@ export const useFilteredRules = (namespaces: CombinedRuleNamespace[], filterStat
   const { dataSourceNames } = deferredFilterState;
 
   const { items, isLoading, error } = useDataSourceInstanceList({ all: true });
-  const dataSourceUids = useMemo(
-    () => new Set(items.filter((ds) => dataSourceNames.includes(ds.name)).map((ds) => ds.uid)),
-    [items, dataSourceNames]
-  );
+  const dataSourceUids = useMemo(() => {
+    const selectedNames = new Set(dataSourceNames);
+    const uids = new Set<string>();
+
+    for (const { name, uid } of items) {
+      if (selectedNames.has(name)) {
+        uids.add(uid);
+      }
+    }
+
+    if (selectedNames.has(ExpressionDatasourceRef.name)) {
+      uids.add(ExpressionDatasourceRef.uid);
+    }
+
+    return uids;
+  }, [items, dataSourceNames]);
 
   const filteredRules = useMemo(() => {
     const filtered = filterRules(deferredNamespaces, deferredFilterState, dataSourceUids);
@@ -141,7 +154,7 @@ export const useFilteredRules = (namespaces: CombinedRuleNamespace[], filterStat
 export const filterRules = (
   namespaces: CombinedRuleNamespace[],
   filterState: RulesFilter = { dataSourceNames: [], labels: [], freeFormWords: [] },
-  dataSourceUids: Set<string>
+  dataSourceUids: Set<string> = new Set()
 ): CombinedRuleNamespace[] => {
   let filteredNamespaces = namespaces;
 
@@ -343,8 +356,14 @@ const reduceGroups = (filterState: RulesFilter, dataSourceUids: Set<string>) => 
   };
 };
 
-const queriesAnyDataSource = (rulerRule: RulerGrafanaRuleDTO, dataSourceUids: Set<string>): boolean =>
-  rulerRule.grafana_alert.data.some((query) => dataSourceUids.has(query.datasourceUid));
+const queriesAnyDataSource = (rulerRule: RulerGrafanaRuleDTO, dataSourceUids: Set<string>): boolean => {
+  const matchesExpression = dataSourceUids.has(ExpressionDatasourceRef.uid);
+
+  return rulerRule.grafana_alert.data.some(
+    ({ datasourceUid }) =>
+      dataSourceUids.has(datasourceUid) || (matchesExpression && isExpressionReference(datasourceUid))
+  );
+};
 
 const RULES_FILTER_KEYS = new Set<string>([
   'freeFormWords',
