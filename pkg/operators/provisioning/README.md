@@ -21,9 +21,7 @@ Git sync runs four operators. Each runs standalone (`GF_OPERATOR_NAME=<name>`) o
 
 Besides the shared `[operator]` keys in [`../README.md`](../README.md), standalone operators read:
 
-- `[operator] provisioning_server_url`: the provisioning API server, for example `https://localhost:6446`. Not read when `[provisioning] router_client` is enabled.
-- `[operator] dashboards_server_url` and `folders_server_url`: the apiservers for the resources that repositories sync. Required by `provisioning-repo` and `provisioning-jobqueue`, and not read when `[provisioning] router_client` is enabled.
-- `[operator] aggregated_server_url`: the apiserver for every other resource group. Required when `[provisioning] router_client` is enabled, and by the same operators when an active resource group has no dedicated server URL.
+- `[operator] aggregated_server_url`: the router. Every Grafana API call of the operators goes through it: the provisioning API, the synced resources, the app manifests and the settings. Each token names the API group of its request.
 - `[grpc_client_authentication] token` and `token_exchange_url`: the token exchanged for API access tokens.
 - `[secrets_manager] grpc_server_address` and its TLS keys: decrypts repository and connection secrets.
 
@@ -55,9 +53,7 @@ ensure_default_org_and_user = false
 skip_migrations = true
 
 [operator]
-provisioning_server_url = https://localhost:6446
-dashboards_server_url = https://localhost:6446
-folders_server_url = https://localhost:6446
+aggregated_server_url = https://localhost:6460
 tls_insecure = true
 
 [grpc_client_authentication]

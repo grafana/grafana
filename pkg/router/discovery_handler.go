@@ -67,7 +67,7 @@ func (r *GrafanaRouter) serveMergedAPIGroupList(w http.ResponseWriter, req *http
 			groups[name] = entry.group
 		}
 	}
-	groups[discoveryGroup] = discoveryAPIGroup
+	groups[DiscoveryGroup] = discoveryAPIGroup
 	for _, b := range r.customAPIBackends(req.Context(), v) {
 		groups[b.Group().Name] = b.Group()
 	}
@@ -150,7 +150,7 @@ func (r *GrafanaRouter) serveAggregatedDiscovery(w http.ResponseWriter, req *htt
 		groups[f.name] = f.result
 	}
 	r.customAPIDiscovery(req.Context(), v, groups)
-	groups[discoveryGroup] = discoveryAggregated
+	groups[DiscoveryGroup] = discoveryAggregated
 	if r.callerScopedRoot() {
 		w = &privateCacheWriter{ResponseWriter: w}
 	}

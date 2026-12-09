@@ -219,7 +219,7 @@ func (r *GrafanaRouter) reconcile(ctx context.Context) (err error) {
 	seen := make(map[string]struct{}, len(rawBackends))
 	for _, b := range rawBackends {
 		group := b.Group().Name
-		if group == discoveryGroup {
+		if group == DiscoveryGroup {
 			// The router serves this group itself, ahead of group dispatch, so
 			// a backend for it could never be reached. The remote sources drop
 			// it at discovery; this guards loaders that don't.

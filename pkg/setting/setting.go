@@ -202,7 +202,6 @@ type Cfg struct {
 	// ProvisioningResourceListerPageSize is how many items the operators' lister asks for per
 	// request when it reads a whole list. Non-positive (<=0) uses resources.DefaultListPageSize.
 	ProvisioningResourceListerPageSize int64
-	ProvisioningRouterClient           bool
 	// ProvisioningFolderCountsEnabled: use the folder /counts API in the migration tool.
 	// Not every environment serves that API yet.
 	ProvisioningFolderCountsEnabled bool
@@ -2699,7 +2698,6 @@ func (cfg *Cfg) readProvisioningSettings(iniFile *ini.File) error {
 		cfg.ProvisioningResources = defaultProvisioningResources()
 	}
 	cfg.ProvisioningResourceListerPageSize = iniFile.Section("provisioning").Key("resource_lister_page_size").MustInt64(0)
-	cfg.ProvisioningRouterClient = iniFile.Section("provisioning").Key("router_client").MustBool(false)
 	cfg.ProvisioningFolderCountsEnabled = iniFile.Section("provisioning").Key("folder_counts_enabled").MustBool(false)
 	cfg.ProvisioningBootstrapPath = strings.TrimSpace(valueAsString(iniFile.Section("provisioning"), "bootstrap_path", ""))
 	cfg.ProvisioningAllowImageRendering = iniFile.Section("provisioning").Key("allow_image_rendering").MustBool(true)

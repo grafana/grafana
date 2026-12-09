@@ -19,7 +19,9 @@ import (
 	"github.com/grafana/grafana/pkg/clientauth"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/runner"
+	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/apiserver"
+	settingservice "github.com/grafana/grafana/pkg/services/setting"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 
@@ -34,7 +36,6 @@ import (
 	gitrepo "github.com/grafana/grafana/apps/provisioning/pkg/repository/git"
 	githubrepo "github.com/grafana/grafana/apps/provisioning/pkg/repository/github"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository/local"
-	provisioningresources "github.com/grafana/grafana/apps/provisioning/pkg/resources"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
@@ -61,6 +62,8 @@ type RunnerOption func(ctx context.Context, r *ProvisioningRunner) error
 // provisioning operators need: their apiserver clients, factories and extras.
 type ProvisioningRunner struct {
 	*runner.Runtime
+	routerConfig         *rest.Config
+	settingService       settingservice.Service
 	provisioningClient   *client.Clientset
 	provisioningRESTCfg  *rest.Config
 	clients              resources.ClientFactory
@@ -101,10 +104,7 @@ type ProvisioningRunner struct {
 // grpc_server_tls_ca_file =
 // grpc_server_tls_skip_verify =
 // [operator]
-// provisioning_server_url =
 // provisioning_server_public_url =
-// dashboards_server_url =
-// folders_server_url =
 // aggregated_server_url =
 // tls_insecure =
 // tls_cert_file =
@@ -210,124 +210,118 @@ func (c *ProvisioningRunner) RepositoryValidator() (repository.Validator, error)
 	return c.repositoryValidator, nil
 }
 
-// Clients Clients are clients that are used to connect to the different API servers.
-func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) {
-	if c.clients != nil {
-		return c.clients, nil
+// RouterConfig is the client config for the resources that repositories manage, through
+// the router at [operator] aggregated_server_url. Each token names the API group of its
+// request, or the router's discovery group for root discovery. Copy it before a change.
+func (c *ProvisioningRunner) RouterConfig() (*rest.Config, error) {
+	if c.routerConfig != nil {
+		return c.routerConfig, nil
 	}
 
 	remote, err := runner.Remote(c.Clients)
 	if err != nil {
 		return nil, err
 	}
-	operatorSec := c.Cfg.SectionWithEnvOverrides("operator")
+	routerURL := c.Cfg.SectionWithEnvOverrides("operator").Key("aggregated_server_url").String()
+	if routerURL == "" {
+		return nil, fmt.Errorf("aggregated_server_url is required in [operator] section")
+	}
 	tlsConfig, err := remote.TLSConfig()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get TLS configuration: %w", err)
 	}
-
+	tlsConfigForTransport, err := rest.TLSConfigFor(&rest.Config{TLSClientConfig: tlsConfig})
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert TLS config for transport: %w", err)
+	}
 	tokenExchangeClient, err := remote.TokenExchangeClient()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
 	}
 
-	dashboardsServerURL := operatorSec.Key("dashboards_server_url").String()
-	if dashboardsServerURL == "" && !c.Cfg.ProvisioningRouterClient {
-		return nil, fmt.Errorf("dashboards_server_url is required in [operator] section")
+	c.routerConfig = &rest.Config{
+		APIPath: "/apis",
+		Host:    routerURL,
+		WrapTransport: clientauth.NewTokenExchangeTransportWrapper(
+			tokenExchangeClient,
+			clientauth.NewRequestGroupAudienceProvider(router.DiscoveryGroup),
+			clientauth.NewStaticNamespaceProvider(clientauth.WildcardNamespace),
+		),
+		Transport: &http.Transport{
+			MaxConnsPerHost:     100,
+			MaxIdleConns:        100,
+			MaxIdleConnsPerHost: 100,
+			TLSClientConfig:     tlsConfigForTransport,
+		},
+		RateLimiter: flowcontrol.NewFakeAlwaysRateLimiter(),
 	}
-	foldersServerURL := operatorSec.Key("folders_server_url").String()
-	if foldersServerURL == "" && !c.Cfg.ProvisioningRouterClient {
-		return nil, fmt.Errorf("folders_server_url is required in [operator] section")
+	return c.routerConfig, nil
+}
+
+// SettingService reads the setting service through the router.
+func (c *ProvisioningRunner) SettingService() (settingservice.Service, error) {
+	if c.settingService != nil {
+		return c.settingService, nil
 	}
-	provisioningServerURL := operatorSec.Key("provisioning_server_url").String()
-	// aggregated_server_url serves resource groups that do not have a dedicated server URL
-	// (e.g. newly provisionable kinds in their own API group). Dashboards and folders keep
-	// their dedicated URLs for backwards compatibility.
-	aggregatedServerURL := operatorSec.Key("aggregated_server_url").String()
-	apiServerURLs := map[string]string{
-		resources.DashboardResource.Group: dashboardsServerURL,
-		resources.FolderResource.Group:    foldersServerURL,
-		provisioning.GROUP:                provisioningServerURL,
+	routerConfig, err := c.RouterConfig()
+	if err != nil {
+		return nil, err
+	}
+	remote, err := runner.Remote(c.Clients)
+	if err != nil {
+		return nil, err
+	}
+	tlsConfig, err := remote.TLSConfig()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get TLS configuration: %w", err)
+	}
+	tokenExchangeClient, err := remote.TokenExchangeClient()
+	if err != nil {
+		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
+	}
+	settingService, err := settingservice.New(settingservice.Config{
+		URL:                 routerConfig.Host,
+		TokenExchangeClient: tokenExchangeClient,
+		TLSClientConfig:     tlsConfig,
+		ServiceName:         "provisioning",
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create setting service client: %w", err)
+	}
+	c.Registerer.MustRegister(settingService)
+	c.settingService = settingService
+	return settingService, nil
+}
+
+// ResourceClients are the clients for the resources that repositories manage.
+func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) {
+	if c.clients != nil {
+		return c.clients, nil
 	}
 
+	routerConfig, err := c.RouterConfig()
+	if err != nil {
+		return nil, err
+	}
+	remote, err := runner.Remote(c.Clients)
+	if err != nil {
+		return nil, err
+	}
+	tlsConfig, err := remote.TLSConfig()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get TLS configuration: %w", err)
+	}
+	tokenExchangeClient, err := remote.TokenExchangeClient()
+	if err != nil {
+		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
+	}
 	supportedResourceProvider, err := c.NewSupportedResourceProvider()
 	if err != nil {
 		return nil, err
 	}
-
-	// Dashboards and folders have dedicated server URLs; every other active resource must
-	// resolve to the aggregated server — failing loudly when it is unset, rather than hitting
-	// "no clients provider for group" at request time. A collection is registered under the
-	// collection group, not its members: those cannot be discovered before there is a client to
-	// discover through.
-	for _, r := range supportedResourceProvider.Configured() {
-		if !r.IsActive() {
-			continue
-		}
-		group := provisioningresources.CollectionGroup(r.Group)
-		switch group {
-		case resources.DashboardResource.Group, resources.FolderResource.Group, provisioning.GROUP:
-			continue // built-in groups with dedicated server URLs
-		}
-		if _, ok := apiServerURLs[group]; ok {
-			continue
-		}
-		if aggregatedServerURL == "" {
-			return nil, fmt.Errorf("aggregated_server_url is required in [operator] section to serve resource %s/%s", r.Group, r.Kind)
-		}
-	}
-	if aggregatedServerURL != "" {
-		apiServerURLs[resources.AnyGroup] = aggregatedServerURL
-	}
-
-	configProviders := make(map[string]apiserver.RestConfigProvider)
-
-	tlsConfigForTransport, err := rest.TLSConfigFor(&rest.Config{TLSClientConfig: tlsConfig})
-	if err != nil {
-		return nil, fmt.Errorf("failed to convert TLS config for transport: %w", err)
-	}
-
-	discoveryAudience := setting.ExtJWTAccessTokenExpectAudience
-	if c.Cfg.ProvisioningRouterClient {
-		discoveryAudience = setting.RouterDiscoveryAudience
-	}
-
-	for group, url := range apiServerURLs {
-		// Build audiences: always include the group, and add provisioning.GROUP only if different
-		audiences := []string{group}
-		if group != provisioning.GROUP {
-			audiences = append(audiences, provisioning.GROUP)
-		}
-		if group == resources.AnyGroup {
-			audiences = []string{provisioning.GROUP}
-		}
-		var audienceProvider clientauth.AudienceProvider = clientauth.NewStaticAudienceProvider(audiences...)
-		if group == resources.AnyGroup && c.Cfg.ProvisioningRouterClient {
-			audienceProvider = clientauth.NewRequestGroupAudienceProvider(discoveryAudience)
-		}
-
-		config := &rest.Config{
-			APIPath: "/apis",
-			Host:    url,
-			WrapTransport: clientauth.NewTokenExchangeTransportWrapper(
-				tokenExchangeClient,
-				audienceProvider,
-				clientauth.NewStaticNamespaceProvider(clientauth.WildcardNamespace),
-			),
-			Transport: &http.Transport{
-				MaxConnsPerHost:     100,
-				MaxIdleConns:        100,
-				MaxIdleConnsPerHost: 100,
-				TLSClientConfig:     tlsConfigForTransport,
-			},
-			RateLimiter: flowcontrol.NewFakeAlwaysRateLimiter(),
-		}
-		configProviders[group] = NewDirectConfigProvider(config)
-	}
-
 	c.manifestWatcher, err = resources.NewRemoteManifestWatcher(supportedResourceProvider, c.Registerer, resource.ManifestWatcherConfig{
-		DiscoveryURL:      aggregatedServerURL,
-		DiscoveryAudience: discoveryAudience,
+		DiscoveryURL:      routerConfig.Host,
+		DiscoveryAudience: router.DiscoveryGroup,
 		Exchanger:         tokenExchangeClient,
 		TLS:               &tlsConfig,
 		PollInterval:      time.Minute,
@@ -336,15 +330,8 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 	if err != nil {
 		return nil, fmt.Errorf("failed to create manifest watcher: %w", err)
 	}
-	clients := resources.NewClientFactoryForMultipleAPIServers(configProviders, supportedResourceProvider)
-	if c.Cfg.ProvisioningRouterClient {
-		if aggregatedServerURL == "" {
-			return nil, fmt.Errorf("aggregated_server_url is required in [operator] section when [provisioning] router_client is enabled")
-		}
-		clients = resources.NewClientFactory(configProviders[resources.AnyGroup], supportedResourceProvider)
-	}
-	c.clients = clients
-	return clients, nil
+	c.clients = resources.NewClientFactory(NewDirectConfigProvider(routerConfig), supportedResourceProvider)
+	return c.clients, nil
 }
 
 // ControllerDeps returns what every provisioning controller of the operator is
@@ -398,11 +385,7 @@ func (c *ProvisioningRunner) ProvisioningClient() (*client.Clientset, error) {
 		return c.provisioningClient, nil
 	}
 
-	serverURLKey := "provisioning_server_url"
-	if c.Cfg.ProvisioningRouterClient {
-		serverURLKey = "aggregated_server_url"
-	}
-	config, err := c.Clients.RESTConfig(serverURLKey, provisioning.GROUP)
+	config, err := c.Clients.RESTConfig("aggregated_server_url", provisioning.GROUP)
 	if err != nil {
 		return nil, err
 	}
