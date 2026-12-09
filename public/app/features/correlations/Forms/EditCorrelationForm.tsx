@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-import { useFlagKubernetesCorrelations } from '@grafana/runtime/internal';
+import { config } from '@grafana/runtime';
 import { useUpdateCorrelationMutation } from 'app/api/clients/correlations/v0alpha1';
 
 import { Wizard } from '../components/Wizard/Wizard';
@@ -22,7 +22,7 @@ interface Props {
 }
 
 export const EditCorrelationFormWrapper = ({ onUpdated, correlation, readOnly = false }: Props) => {
-  if (useFlagKubernetesCorrelations()) {
+  if (config.featureToggles.kubernetesCorrelations) {
     return <EditCorrelationFormAppPlatform onUpdated={onUpdated} correlation={correlation} readOnly={readOnly} />;
   }
 

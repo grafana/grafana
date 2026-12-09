@@ -9,9 +9,8 @@ import {
   SupportedTransformationType,
   toDataFrame,
 } from '@grafana/data';
-import { type CorrelationData, getBackendSrv, setBackendSrv } from '@grafana/runtime';
+import { config, type CorrelationData, getBackendSrv, setBackendSrv } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema/dist/esm/index';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
 import { type ExploreItemState } from 'app/types/explore';
@@ -35,7 +34,7 @@ setBackendSrv(backendSrv);
 
 describe('correlations utils', () => {
   it('attaches correlations defined in the configuration', () => {
-    setTestFlags({ lokiLogsDataplane: false });
+    config.featureToggles.lokiLogsDataplane = false;
     const { testDataFrames, correlations, refIdMap, prometheus, elastic } = setup();
     utils.attachCorrelationsToDataFrames(testDataFrames, correlations, refIdMap);
 
@@ -88,7 +87,7 @@ describe('correlations utils', () => {
   });
 
   it('attaches external correlations defined in the configuration', () => {
-    setTestFlags({ lokiLogsDataplane: false });
+    config.featureToggles.lokiLogsDataplane = false;
     const { testDataFrames, refIdMap, loki } = setup();
     attachCorrelationsToDataFrames(
       testDataFrames,
@@ -127,7 +126,8 @@ describe('correlations utils', () => {
   });
 
   it('changes the config field if loki dataplane is being used and the correlation is pointing to the legacy body field (Line)', () => {
-    setTestFlags({ lokiLogsDataplane: true });
+    const originalDataplaneState = config.featureToggles.lokiLogsDataplane;
+    config.featureToggles.lokiLogsDataplane = true;
     const { correlations, refIdMap } = setup();
     const testDataFrame = toDataFrame({
       name: 'Loki Logs',
@@ -141,7 +141,7 @@ describe('correlations utils', () => {
     });
     const dataFrameOut = utils.attachCorrelationsToDataFrames([testDataFrame], [correlations[3]], refIdMap);
     expect(dataFrameOut[0].fields[1].config.links).toHaveLength(1);
-    setTestFlags({});
+    config.featureToggles.lokiLogsDataplane = originalDataplaneState;
   });
 
   it('generates a partial spec with config and nulled target only when nothing is edited and the correlation is external', () => {
@@ -245,6 +245,8 @@ describe('correlations utils', () => {
     expect(addSpec.target).not.toBeDefined();
   });
   describe('getCorrelationsFromStorage', () => {
+    const originalFeatureToggles = config.featureToggles;
+
     const listCorrelationK8sMock = jest.spyOn(correlationsAPIv0alpha1.endpoints.listCorrelation, 'initiate');
     const getCorrelationsLegacyMock = jest.spyOn(getBackendSrv(), 'fetch').mockReturnValue(
       of({
@@ -266,7 +268,7 @@ describe('correlations utils', () => {
     });
 
     afterEach(() => {
-      setTestFlags({});
+      config.featureToggles = originalFeatureToggles;
       jest.clearAllMocks();
     });
 
@@ -274,7 +276,7 @@ describe('correlations utils', () => {
       const unsubscribe = jest.fn();
       const subscription = { unsubscribe };
       const dispatch = jest.fn(() => subscription);
-      setTestFlags({ kubernetesCorrelations: true });
+      config.featureToggles = { ...originalFeatureToggles, kubernetesCorrelations: true };
 
       await utils.getCorrelationsFromStorage(dispatch, [], 'test');
       expect(listCorrelationK8sMock).toHaveBeenCalled();
@@ -285,7 +287,7 @@ describe('correlations utils', () => {
       const unsubscribe = jest.fn();
       const subscription = { unsubscribe };
       const dispatch = jest.fn(() => subscription);
-      setTestFlags({ kubernetesCorrelations: false });
+      config.featureToggles = { ...originalFeatureToggles, kubernetesCorrelations: false };
 
       await utils.getCorrelationsFromStorage(dispatch, [], 'test');
       expect(listCorrelationK8sMock).not.toHaveBeenCalled();
@@ -296,7 +298,7 @@ describe('correlations utils', () => {
       const unsubscribe = jest.fn();
       const subscription = { unsubscribe };
       const dispatch = jest.fn(() => subscription);
-      setTestFlags({ kubernetesCorrelations: true });
+      config.featureToggles = { ...originalFeatureToggles, kubernetesCorrelations: true };
       await utils.getCorrelationsFromStorage(
         dispatch,
         [{ refId: 'test', datasource: { uid: 'testUid', type: 'testType' } }],
@@ -311,7 +313,7 @@ describe('correlations utils', () => {
       const unsubscribe = jest.fn();
       const subscription = { unsubscribe };
       const dispatch = jest.fn(() => subscription);
-      setTestFlags({ kubernetesCorrelations: true });
+      config.featureToggles = { ...originalFeatureToggles, kubernetesCorrelations: true };
       await utils.getCorrelationsFromStorage(
         dispatch,
         [{ refId: 'test', datasource: { uid: 'testUIdNoShow', type: 'testTypeNoShow' } }],
