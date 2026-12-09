@@ -133,6 +133,24 @@ describe('LogList', () => {
     expect(screen.queryByLabelText('Scroll to bottom')).not.toBeInTheDocument();
   });
 
+  describe('Available height', () => {
+    // 28px single-line rows; the default Explore height is 80% of jsdom's 768px window.
+    const manyLogs = Array.from({ length: 40 }, (_, i) => createLogRow({ uid: `${i}` }));
+
+    test('fits the list to the available height', () => {
+      render(<LogList {...defaultProps} logs={manyLogs} availableHeight={300} />);
+
+      expect(screen.getByText('log message 0')).toBeInTheDocument();
+      expect(screen.queryByText('log message 20')).not.toBeInTheDocument();
+    });
+
+    test('keeps the default height when the available height fits fewer than 5 lines', () => {
+      render(<LogList {...defaultProps} logs={manyLogs} availableHeight={130} />);
+
+      expect(screen.getByText('log message 20')).toBeInTheDocument();
+    });
+  });
+
   test('Renders a list of logs with controls', async () => {
     render(<LogList {...defaultProps} showControls={true} />);
     expect(screen.getByText('log message 1')).toBeInTheDocument();

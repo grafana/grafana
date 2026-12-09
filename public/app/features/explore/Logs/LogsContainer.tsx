@@ -51,6 +51,8 @@ interface LogsContainerProps extends PropsFromRedux {
   onStopScanning: () => void;
   eventBus: EventBus;
   splitOpenFn: SplitOpen;
+  scrollElement?: HTMLDivElement;
+  fitToScrollElement?: boolean;
   isFilterLabelActive: (key: string, value: string, refId?: string) => Promise<boolean>;
   onClickFilterString: (value: string, refId?: string) => void;
   onClickFilterOutString: (value: string, refId?: string) => void;
@@ -95,6 +97,8 @@ const LogsContainer = memo(function LogsContainer({
   clearedAtIndex,
   exploreId,
   logsVolume,
+  scrollElement,
+  fitToScrollElement,
   onPinLineCallback,
   datasourceInstance,
   panelState,
@@ -336,6 +340,8 @@ const LogsContainer = memo(function LogsContainer({
           logsFrames={logsFrames}
           isFilterLabelActive={logDetailsFilterAvailable ? isFilterLabelActive : undefined}
           range={range}
+          scrollElement={scrollElement}
+          fitToScrollElement={fitToScrollElement}
           onPinLineCallback={onPinLineCallback}
           onClickFilterString={filterValueAvailable ? onClickFilterString : undefined}
           onClickFilterOutString={filterOutValueAvailable ? onClickFilterOutString : undefined}
