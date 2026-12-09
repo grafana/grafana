@@ -8014,8 +8014,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Concept",
-      "breadcrumb-pending-changes": "Openstaande wijzigingen",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Toegevoegd",
       "change-badge-parts": "Gewijzigd: {{parts}}",
       "change-edited": "Bewerkt",
@@ -8033,25 +8033,23 @@
       "compare-json": "JSON-diff",
       "compare-latest": "Nieuwste versie",
       "compare-loading": "Wijzigingen worden geladen…",
-      "compare-title": "Je openstaande wijzigingen aan '{{title}}'",
+      "compare-title": "",
       "discard": "Negeren",
       "discard-draft-body": "Het is nooit opgeslagen, dus er verandert verder niets.",
-      "discard-draft-failed": "Kan het concept niet verwijderen. Probeer het opnieuw.",
-      "discard-draft-title": "Dit concept verwijderen?",
       "discard-pending-body": "'{{title}}' wordt niet beïnvloed.",
       "discard-pending-failed": "Kan de wijzigingen niet verwijderen. Probeer het opnieuw.",
-      "discard-pending-title": "Je openstaande wijzigingen verwijderen?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Een voorbeeld van een nieuw dashboard bekijken. Alleen jij kunt het zien totdat je het opslaat.",
-      "draft-discarded": "",
-      "draft-title": "Concept",
       "edited-dashboard": "",
-      "pending-body": "Je bekijkt een voorbeeld van openstaande wijzigingen. Alleen jij kunt ze zien.",
-      "pending-body-source": "Je bekijkt een voorbeeld van openstaande wijzigingen {{source}}. Alleen jij kunt ze zien.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Je bekijkt het opgeslagen dashboard. Het heeft openstaande wijzigingen die alleen jij kunt zien.",
+      "pending-hint": "",
       "pending-stale": "Het dashboard is bijgewerkt sinds je wijzigingen zijn aangebracht",
-      "pending-title": "Openstaande wijzigingen",
+      "pending-title": "",
       "preview-changes": "Voorbeeld van wijzigingen bekijken",
       "record-pending-change-failed": "",
       "save": "Opslaan",
@@ -8061,6 +8059,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Origineel dashboard weergeven",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8357,6 +8357,7 @@
     "save-button": {
       "save": "Opslaan",
       "save-and-overwrite": "Opslaan en overschrijven",
+      "save-as-draft": "",
       "saving": "Aan het opslaan ..."
     },
     "save-dashboard-as-form": {
@@ -8850,6 +8851,9 @@
       "description-mixed": "Gebruik meerdere gegevensbronnen"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Geen gegevensbronnen gevonden",
       "results-found_one": "{{count}} gegevensbron gevonden",
       "results-found_other": "{{count}} gegevensbronnen gevonden"
@@ -9622,6 +9626,9 @@
       "services": "Diensten: {{services}}",
       "services-span-filter-matches": "Diensten: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Gegevensbron toevoegen"
@@ -9629,7 +9636,8 @@
       "footer": {
         "learn-more": "Meer informatie",
         "pro-tip-define-sources-through-configuration-files": "ProTip: je kunt ook gegevensbronnen definiëren via configuratiebestanden. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Laden..."
@@ -11004,6 +11012,8 @@
             "name-clock-ms": "klok (ms)",
             "name-clock-s": "klok (s)",
             "name-days": "dagen (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "duur (d uu:mm:ss)",
             "name-duration-hms": "duur (uu:mm:ss)",
             "name-duration-ms": "duur (ms)",
@@ -13744,6 +13754,9 @@
       "subtitle": "PDF-rapporten aanmaken en beheren die via e-mail worden verzonden",
       "title": "Rapporteren"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Herbruikbare query's in Grafana",
       "title": "Opgeslagen query's"
@@ -13912,6 +13925,9 @@
       "open": "Hoofdmenu",
       "pin-error": "Kan vastgezette menu-items niet bijwerken",
       "pinned-list-label": "Vastgezette items",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Menu ontkoppelen"
     },

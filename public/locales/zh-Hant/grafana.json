@@ -7950,8 +7950,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "草稿",
-      "breadcrumb-pending-changes": "待定變更",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "已加入",
       "change-badge-parts": "已變更：{{parts}}",
       "change-edited": "已編輯",
@@ -7969,25 +7969,23 @@
       "compare-json": "JSON diff",
       "compare-latest": "最新版本",
       "compare-loading": "正在載入變更…",
-      "compare-title": "您對「{{title}}」的待處理變更",
+      "compare-title": "",
       "discard": "捨棄",
       "discard-draft-body": "此內容從未儲存，因此不會有其他變更。",
-      "discard-draft-failed": "無法捨棄草稿。再試一次。",
-      "discard-draft-title": "要捨棄此草稿嗎？",
       "discard-pending-body": "「{{title}}」不受影響。",
       "discard-pending-failed": "無法捨棄變更。再試一次。",
-      "discard-pending-title": "要捨棄您的待處理變更嗎？",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "正在預覽新儀表板，在您儲存之前，只有您可以看到它。",
-      "draft-discarded": "",
-      "draft-title": "草稿",
       "edited-dashboard": "",
-      "pending-body": "正在預覽待處理的變更，只有您可以看到它們。",
-      "pending-body-source": "正在預覽待處理的變更「{{source}}」，只有您可以看到它們。",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "您正在檢視已儲存的儀表板。它有待處理的變更，只有您可以看到。",
+      "pending-hint": "",
       "pending-stale": "自您進行變更以來，儀表板已更新",
-      "pending-title": "待定變更",
+      "pending-title": "",
       "preview-changes": "預覽變更",
       "record-pending-change-failed": "",
       "save": "儲存",
@@ -7997,6 +7995,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "顯示原始儀表板",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_other": ""
     },
     "link-edit-actions": {
@@ -8284,6 +8284,7 @@
     "save-button": {
       "save": "儲存",
       "save-and-overwrite": "儲存並覆寫",
+      "save-as-draft": "",
       "saving": "正在儲存…"
     },
     "save-dashboard-as-form": {
@@ -8775,6 +8776,9 @@
       "description-mixed": "使用多個資料來源"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "沒有找到資料來源",
       "results-found_other": "找到 {{count}} 個資料來源"
     },
@@ -9544,6 +9548,9 @@
       "services": "服務：{{services}}",
       "services-span-filter-matches": "服務：{{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "新增資料來源"
@@ -9551,7 +9558,8 @@
       "footer": {
         "learn-more": "了解詳情",
         "pro-tip-define-sources-through-configuration-files": "專家提示：您也可以透過設定檔案來定義資料來源。"
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "正在載入…"
@@ -10911,6 +10919,8 @@
             "name-clock-ms": "時鐘時間 (ms)",
             "name-clock-s": "時鐘時間 (s)",
             "name-days": "天 (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "持續時間 (d hh:mm:ss)",
             "name-duration-hms": "持續時間 (hh:mm:ss)",
             "name-duration-ms": "持續時間 (ms)",
@@ -13627,6 +13637,9 @@
       "subtitle": "建立及管理透過電子郵件分發的 PDF 報告",
       "title": "彙報"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "可在 Grafana 中重複使用的查詢",
       "title": "已儲存的查詢"
@@ -13795,6 +13808,9 @@
       "open": "主選單",
       "pin-error": "無法更新已釘選的選單項目",
       "pinned-list-label": "釘選項目",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "取消快速存取功能表"
     },

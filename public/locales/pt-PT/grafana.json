@@ -8014,8 +8014,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Rascunho",
-      "breadcrumb-pending-changes": "Alterações pendentes",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Adicionado",
       "change-badge-parts": "Alterado: {{parts}}",
       "change-edited": "Editado",
@@ -8033,25 +8033,23 @@
       "compare-json": "Diferenças JSON",
       "compare-latest": "Versão mais recente",
       "compare-loading": "A carregar alterações...",
-      "compare-title": "As suas alterações pendentes a \"{{title}}\"",
+      "compare-title": "",
       "discard": "Descartar",
       "discard-draft-body": "Nunca foi guardado, pelo que mais nada se altera.",
-      "discard-draft-failed": "Não foi possível rejeitar o rascunho. Tente novamente.",
-      "discard-draft-title": "Descartar este rascunho?",
       "discard-pending-body": "\"{{title}}\" não é afetado.",
       "discard-pending-failed": "Não foi possível descartar as alterações. Tente novamente.",
-      "discard-pending-title": "Descartar as suas alterações pendentes?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "A pré-visualizar um novo painel de controlo. Só o poderá ver até o guardar.",
-      "draft-discarded": "",
-      "draft-title": "Rascunho",
       "edited-dashboard": "",
-      "pending-body": "A pré-visualizar alterações pendentes, só visíveis para si.",
-      "pending-body-source": "A pré-visualizar alterações pendentes {{source}}, só visíveis para si.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Está a ver o painel de controlo guardado. Tem alterações pendentes que só são visíveis para si.",
+      "pending-hint": "",
       "pending-stale": "O painel de controlo foi atualizado desde que as suas alterações foram feitas",
-      "pending-title": "Alterações pendentes",
+      "pending-title": "",
       "preview-changes": "Pré-visualizar alterações",
       "record-pending-change-failed": "",
       "save": "Guardar",
@@ -8061,6 +8059,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Mostrar o painel de controlo original",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8357,6 +8357,7 @@
     "save-button": {
       "save": "Guardar",
       "save-and-overwrite": "Guardar e substituir",
+      "save-as-draft": "",
       "saving": "A guardar..."
     },
     "save-dashboard-as-form": {
@@ -8850,6 +8851,9 @@
       "description-mixed": "Utilizar várias origens de dados"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Nenhuma origem de dados encontrada",
       "results-found_one": "{{count}} origem de dados encontrada",
       "results-found_other": "{{count}} origens de dados encontradas"
@@ -9622,6 +9626,9 @@
       "services": "Serviços: {{services}}",
       "services-span-filter-matches": "Serviços: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Adicionar origem de dados"
@@ -9629,7 +9636,8 @@
       "footer": {
         "learn-more": "Saiba mais",
         "pro-tip-define-sources-through-configuration-files": "Dica: também pode definir origens de dados através de ficheiros de configuração. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "A carregar..."
@@ -11004,6 +11012,8 @@
             "name-clock-ms": "relógio (ms)",
             "name-clock-s": "relógio (seg)",
             "name-days": "dias (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "duração (d hh:mm:ss)",
             "name-duration-hms": "duração (hh:mm:ss)",
             "name-duration-ms": "duração (ms)",
@@ -13744,6 +13754,9 @@
       "subtitle": "Crie e faça a gestão de relatórios em PDF distribuídos por e-mail",
       "title": "Relatórios"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Consultas reutilizáveis na Grafana",
       "title": "Consultas guardadas"
@@ -13912,6 +13925,9 @@
       "open": "Menu principal",
       "pin-error": "Falha ao atualizar os elementos do menu fixados",
       "pinned-list-label": "Elementos afixados",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Desancorar menu"
     },

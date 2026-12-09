@@ -8014,8 +8014,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Utkast",
-      "breadcrumb-pending-changes": "Väntande ändringar",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Tillagd",
       "change-badge-parts": "Ändrad: {{parts}}",
       "change-edited": "Redigerad",
@@ -8033,25 +8033,23 @@
       "compare-json": "JSON-diff",
       "compare-latest": "Senaste versionen",
       "compare-loading": "Läser in ändringar …",
-      "compare-title": "Dina väntande ändringar av ”{{title}}”",
+      "compare-title": "",
       "discard": "Kassera",
       "discard-draft-body": "Det sparades aldrig, så inget annat ändras.",
-      "discard-draft-failed": "Det gick inte att kassera utkastet. Försök igen.",
-      "discard-draft-title": "Vill du kassera det här utkastet?",
       "discard-pending-body": "”{{title}}” påverkas inte.",
       "discard-pending-failed": "Det gick inte att kassera ändringarna. Försök igen.",
-      "discard-pending-title": "Vill du ignorera dina väntande ändringar?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Vid förhandsgranskning av en ny instrumentpanel kan endast du se den tills du sparar den.",
-      "draft-discarded": "",
-      "draft-title": "Utkast",
       "edited-dashboard": "",
-      "pending-body": "Vid förhandsgranskning av väntande ändringar kan endast du se dem.",
-      "pending-body-source": "Vid förhandsgranskning av väntande ändringar {{source}} kan endast du se dem.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Du tittar på den sparade instrumentpanelen. Den har väntande ändringar som endast du kan se.",
+      "pending-hint": "",
       "pending-stale": "Instrumentpanelen har uppdaterats sedan dina ändringar gjordes",
-      "pending-title": "Väntande ändringar",
+      "pending-title": "",
       "preview-changes": "Förhandsgranska ändringar",
       "record-pending-change-failed": "",
       "save": "Spara",
@@ -8061,6 +8059,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Visa ursprunglig instrumentpanel",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8357,6 +8357,7 @@
     "save-button": {
       "save": "Spara",
       "save-and-overwrite": "Spara och skriv över",
+      "save-as-draft": "",
       "saving": "Sparar ..."
     },
     "save-dashboard-as-form": {
@@ -8850,6 +8851,9 @@
       "description-mixed": "Använd flera datakällor"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Inga datakällor hittades",
       "results-found_one": "{{count}} datakälla hittades",
       "results-found_other": "{{count}} datakällor hittades"
@@ -9622,6 +9626,9 @@
       "services": "Tjänster: {{services}}",
       "services-span-filter-matches": "Tjänster: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Lägg till datakälla"
@@ -9629,7 +9636,8 @@
       "footer": {
         "learn-more": "Läs mer",
         "pro-tip-define-sources-through-configuration-files": " Tips: Du kan även definiera datakällor via konfigurationsfiler. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Laddar …"
@@ -11004,6 +11012,8 @@
             "name-clock-ms": "klocka (ms)",
             "name-clock-s": "klocka (s)",
             "name-days": "dagar (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "varaktighet (d hh:mm:ss)",
             "name-duration-hms": "varaktighet (hh:mm:ss)",
             "name-duration-ms": "varaktighet (ms)",
@@ -13744,6 +13754,9 @@
       "subtitle": "Skapa och hantera PDF-rapporter som distribueras via e-post",
       "title": "Rapportering"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Återanvändbara frågor över hela Grafana",
       "title": "Sparade frågor"
@@ -13912,6 +13925,9 @@
       "open": "Huvudmeny",
       "pin-error": "Det gick inte att uppdatera fästa menyalternativ",
       "pinned-list-label": "Fästa objekt",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Avdocka menyn"
     },

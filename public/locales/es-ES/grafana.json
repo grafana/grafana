@@ -8014,8 +8014,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Borrador",
-      "breadcrumb-pending-changes": "Cambios pendientes",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Añadido",
       "change-badge-parts": "Cambiado: {{parts}}",
       "change-edited": "Editado",
@@ -8033,25 +8033,23 @@
       "compare-json": "Diferencia de JSON",
       "compare-latest": "Versión más reciente",
       "compare-loading": "Cargando cambios...",
-      "compare-title": "Tus cambios pendientes en «{{title}}»",
+      "compare-title": "",
       "discard": "Descartar",
       "discard-draft-body": "Nunca se guardó, así que no cambia nada más.",
-      "discard-draft-failed": "No se ha podido descartar el borrador. Vuelve a intentarlo.",
-      "discard-draft-title": "¿Descartar este borrador?",
       "discard-pending-body": "No afectará a «{{title}}».",
       "discard-pending-failed": "No se han podido descartar los cambios. Vuelve a intentarlo.",
-      "discard-pending-title": "¿Descartar los cambios pendientes?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Se está previsualizando un dashboard nuevo. Solo tú puedes verlo hasta que lo guardes.",
-      "draft-discarded": "",
-      "draft-title": "Borrador",
       "edited-dashboard": "",
-      "pending-body": "Se están previsualizando los cambios pendientes. Solo tú puedes verlos.",
-      "pending-body-source": "Se están previsualizando los cambios pendientes {{source}}. Solo tú puedes verlos.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Estás viendo el dashboard guardado. Tiene cambios pendientes que solo tú puedes ver.",
+      "pending-hint": "",
       "pending-stale": "El dashboard se ha actualizado desde que se realizaron tus cambios",
-      "pending-title": "Cambios pendientes",
+      "pending-title": "",
       "preview-changes": "Previsualizar cambios",
       "record-pending-change-failed": "",
       "save": "Guardar",
@@ -8061,6 +8059,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Mostrar el dashboard original",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8357,6 +8357,7 @@
     "save-button": {
       "save": "Guardar",
       "save-and-overwrite": "Guardar y sobrescribir",
+      "save-as-draft": "",
       "saving": "Guardando…"
     },
     "save-dashboard-as-form": {
@@ -8850,6 +8851,9 @@
       "description-mixed": "Usar múltiples fuentes de datos"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "No se ha encontrado ninguna fuente de datos",
       "results-found_one": "{{count}} fuente de datos encontrada",
       "results-found_other": "{{count}} fuentes de datos encontradas"
@@ -9622,6 +9626,9 @@
       "services": "Servicios: {{services}}",
       "services-span-filter-matches": "Servicios: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Añadir fuente de datos"
@@ -9629,7 +9636,8 @@
       "footer": {
         "learn-more": "Más información",
         "pro-tip-define-sources-through-configuration-files": " Un consejo: también puedes definir fuentes de datos a través de archivos de configuración. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Cargando..."
@@ -11004,6 +11012,8 @@
             "name-clock-ms": "reloj (ms)",
             "name-clock-s": "reloj (s)",
             "name-days": "días (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "duración (d hh:mm:ss)",
             "name-duration-hms": "duración (hh:mm:ss)",
             "name-duration-ms": "duración (ms)",
@@ -13744,6 +13754,9 @@
       "subtitle": "Crea y gestiona informes en PDF distribuidos por correo electrónico",
       "title": "Creación de informes"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Consultas reutilizables en todo Grafana",
       "title": "Consultas guardadas"
@@ -13912,6 +13925,9 @@
       "open": "Menú principal",
       "pin-error": "Error al actualizar los elementos del menú anclados",
       "pinned-list-label": "Elementos anclados",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Desanclar el menú"
     },

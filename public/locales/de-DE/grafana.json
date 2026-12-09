@@ -8014,8 +8014,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Entwurf",
-      "breadcrumb-pending-changes": "Ausstehende Änderungen",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Hinzugefügt",
       "change-badge-parts": "Geändert: {{parts}}",
       "change-edited": "Bearbeitet",
@@ -8033,25 +8033,23 @@
       "compare-json": "JSON-Diff",
       "compare-latest": "Neueste Version",
       "compare-loading": "Änderungen werden geladen …",
-      "compare-title": "Ihre ausstehenden Änderungen an „{{title}}“",
+      "compare-title": "",
       "discard": "Verwerfen",
       "discard-draft-body": "Es wurde nie gespeichert, daher ändert sich sonst nichts.",
-      "discard-draft-failed": "Der Entwurf konnte nicht verworfen werden. Versuchen Sie es erneut.",
-      "discard-draft-title": "Diesen Entwurf verwerfen?",
       "discard-pending-body": "„{{title}}“ ist nicht betroffen.",
       "discard-pending-failed": "Die Änderungen konnten nicht verworfen werden. Versuchen Sie es erneut.",
-      "discard-pending-title": "Ihre ausstehenden Änderungen verwerfen?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Vorschau eines neuen Dashboards. Nur Sie können es sehen, bis Sie es speichern.",
-      "draft-discarded": "",
-      "draft-title": "Entwurf",
       "edited-dashboard": "",
-      "pending-body": "Vorschau ausstehender Änderungen. Nur Sie können sie sehen.",
-      "pending-body-source": "Vorschau ausstehender Änderungen {{source}}. Nur Sie können sie sehen.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Sie sehen gerade das gespeicherte Dashboard. Es weist ausstehende Änderungen auf, die nur Sie sehen können.",
+      "pending-hint": "",
       "pending-stale": "Das Dashboard wurde aktualisiert, seitdem Ihre Änderungen vorgenommen wurden",
-      "pending-title": "Ausstehende Änderungen",
+      "pending-title": "",
       "preview-changes": "Vorschau der Änderungen",
       "record-pending-change-failed": "",
       "save": "Speichern",
@@ -8061,6 +8059,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Original-Dashboard anzeigen",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8357,6 +8357,7 @@
     "save-button": {
       "save": "Speichern",
       "save-and-overwrite": "Speichern und überschreiben",
+      "save-as-draft": "",
       "saving": "Wird gespeichert …"
     },
     "save-dashboard-as-form": {
@@ -8850,6 +8851,9 @@
       "description-mixed": "Mehrere Datenquellen verwenden"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Keine Datenquellen gefunden",
       "results-found_one": "{{count}} Datenquelle gefunden",
       "results-found_other": "{{count}} Datenquellen gefunden"
@@ -9622,6 +9626,9 @@
       "services": "Dienste: {{services}}",
       "services-span-filter-matches": "Dienste: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Datenquelle hinzufügen"
@@ -9629,7 +9636,8 @@
       "footer": {
         "learn-more": "Mehr erfahren",
         "pro-tip-define-sources-through-configuration-files": " Profi-Tipp: Sie können Datenquellen auch über Konfigurationsdateien festlegen. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Wird geladen …"
@@ -11004,6 +11012,8 @@
             "name-clock-ms": "Uhr (ms)",
             "name-clock-s": "Uhr (s)",
             "name-days": "Tage (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "Dauer (d hh:mm:ss)",
             "name-duration-hms": "Dauer (hh:mm:ss)",
             "name-duration-ms": "Dauer (ms)",
@@ -13744,6 +13754,9 @@
       "subtitle": "Erstellen und verwalten Sie PDF-Berichte, die per E-Mail verteilt werden",
       "title": "Meldung"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Wiederverwendbare Abfragen in ganz Grafana",
       "title": "Gespeicherte Abfragen"
@@ -13912,6 +13925,9 @@
       "open": "Hauptmenü",
       "pin-error": "Die angehefteten Menüelemente konnten nicht aktualisiert werden",
       "pinned-list-label": "Fixierte Elemente",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Menü abdocken"
     },
