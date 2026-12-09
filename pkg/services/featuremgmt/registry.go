@@ -3725,7 +3725,7 @@ var (
 		},
 		{
 			Name:         "grafana.dashboardsQueryConditionalRendering",
-			Description:  "Skips panel queries whose conditional rendering rules evaluate to hidden",
+			Description:  "Hides panel queries whose conditional rendering rules evaluate to hidden",
 			Stage:        FeatureStageExperimental,
 			Owner:        grafanaDashboardsSquad,
 			Expression:   "false",

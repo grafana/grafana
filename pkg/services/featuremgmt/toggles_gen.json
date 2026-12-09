@@ -3406,11 +3406,14 @@
     {
       "metadata": {
         "name": "grafana.dashboardsQueryConditionalRendering",
-        "resourceVersion": "1796821686009",
-        "creationTimestamp": "2026-11-16T13:48:50Z"
+        "resourceVersion": "1796838302352",
+        "creationTimestamp": "2026-11-16T13:48:50Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-09 17:45:02.352653 +0000 UTC"
+        }
       },
       "spec": {
-        "description": "Skips panel queries whose conditional rendering rules evaluate to hidden",
+        "description": "Hides panel queries whose conditional rendering rules evaluate to hidden",
         "stage": "experimental",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,

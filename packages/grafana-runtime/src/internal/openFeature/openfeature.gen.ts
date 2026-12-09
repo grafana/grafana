@@ -224,7 +224,7 @@ export const FlagKeys = {
   GrafanaDashboardVariablesMigration: "grafana.dashboardVariablesMigration",
   /** Enables the auto-height feature for dashboard panels */
   GrafanaDashboardsAutoHeightPanels: "grafana.dashboardsAutoHeightPanels",
-  /** Skips panel queries whose conditional rendering rules evaluate to hidden */
+  /** Hides panel queries whose conditional rendering rules evaluate to hidden */
   GrafanaDashboardsQueryConditionalRendering: "grafana.dashboardsQueryConditionalRendering",
   /** Enables the draft dashboard lifecycle: new dashboards can be created as drafts that stay hidden from list and search until they are published */
   GrafanaDraftDashboards: "grafana.draftDashboards",
@@ -1608,7 +1608,7 @@ export const useFlagGrafanaDashboardsAutoHeightPanels = (options?: ReactFlagEval
 };
 
 /**
- * Skips panel queries whose conditional rendering rules evaluate to hidden
+ * Hides panel queries whose conditional rendering rules evaluate to hidden
  *
  * **Details:**
  * - flag key: `grafana.dashboardsQueryConditionalRendering`
