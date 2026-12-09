@@ -1,7 +1,6 @@
 package team
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -52,7 +51,7 @@ func TestIntegrationTeamSearch(t *testing.T) {
 }
 
 func doTeamSearchTests(t *testing.T, helper *apis.K8sTestHelper, mode rest.DualWriterMode) {
-	ctx := context.Background()
+	ctx := t.Context()
 	namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
 
 	// Create teams for testing
@@ -598,7 +597,7 @@ func TestIntegrationTeamSearch_MemberCount(t *testing.T) {
 }
 
 func doTeamSearchMemberCountTests(t *testing.T, helper *apis.K8sTestHelper) {
-	ctx := context.Background()
+	ctx := t.Context()
 	namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
 
 	teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
@@ -737,7 +736,7 @@ func TestIntegrationTeamSearch_AccessControl(t *testing.T) {
 				helper.Shutdown()
 			})
 
-			ctx := context.Background()
+			ctx := t.Context()
 			namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
 
 			teamClient := helper.GetResourceClient(apis.ResourceClientArgs{

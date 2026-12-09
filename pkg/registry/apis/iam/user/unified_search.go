@@ -21,6 +21,7 @@ const (
 	fieldLastSeenAt          = builders.USER_LAST_SEEN_AT
 	fieldRole                = builders.USER_ROLE
 	fieldDisabled            = builders.USER_DISABLED
+	fieldProvisioned         = builders.USER_PROVISIONED
 	fieldExternalAuthModules = builders.USER_EXTERNAL_AUTH_MODULES
 	legacyIDField            = resource.SEARCH_FIELD_LABELS + "." + resource.SEARCH_FIELD_LEGACY_ID
 )
@@ -30,10 +31,13 @@ var _ SearchBackend = (*unifiedSearchClient)(nil)
 type unifiedSearchClient struct {
 	client resourcepb.ResourceIndexClient
 	cfg    *setting.Cfg
+	hidden HiddenUsersFunc
 }
 
-func NewUnifiedSearchClient(client resourcepb.ResourceIndexClient, cfg *setting.Cfg) SearchBackend {
-	return &unifiedSearchClient{client: client, cfg: cfg}
+// NewUnifiedSearchClient builds the index-backed search. hidden resolves the hidden
+// logins per tenant; when nil, cfg.HiddenUsers is used.
+func NewUnifiedSearchClient(client resourcepb.ResourceIndexClient, cfg *setting.Cfg, hidden HiddenUsersFunc) SearchBackend {
+	return &unifiedSearchClient{client: client, cfg: cfg, hidden: hidden}
 }
 
 func (c *unifiedSearchClient) Search(ctx context.Context, query SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
@@ -46,7 +50,7 @@ func (c *unifiedSearchClient) Search(ctx context.Context, query SearchQuery) (*i
 				Namespace: query.Namespace,
 			},
 		},
-		Fields:       []string{resource.SEARCH_FIELD_TITLE, fieldEmail, fieldLogin, fieldLastSeenAt, fieldRole, fieldDisabled, fieldExternalAuthModules, resource.SEARCH_FIELD_CREATED, legacyIDField},
+		Fields:       []string{resource.SEARCH_FIELD_TITLE, fieldEmail, fieldLogin, fieldLastSeenAt, fieldRole, fieldDisabled, fieldProvisioned, fieldExternalAuthModules, resource.SEARCH_FIELD_CREATED, legacyIDField},
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 		Limit:        query.Limit,
 		Page:         query.Page,
@@ -78,8 +82,12 @@ func (c *unifiedSearchClient) Search(ctx context.Context, query SearchQuery) (*i
 			return nil, err
 		}
 		if !requester.GetIsGrafanaAdmin() {
+			hiddenLogins, err := hiddenUsersFor(ctx, c.hidden, c.cfg)
+			if err != nil {
+				return nil, err
+			}
 			hiddenUsers := []string{}
-			for login := range c.cfg.HiddenUsers {
+			for login := range hiddenLogins {
 				if login != requester.GetUsername() {
 					hiddenUsers = append(hiddenUsers, login)
 				}
@@ -103,5 +111,10 @@ func (c *unifiedSearchClient) Search(ctx context.Context, query SearchQuery) (*i
 	if err != nil {
 		return nil, resource.StatusErrorFromGRPC(err)
 	}
-	return parseResults(resp)
+	sr, err := parseResults(resp)
+	if err != nil {
+		return nil, err
+	}
+	setAvatarURLs(c.cfg, sr.Hits)
+	return sr, nil
 }

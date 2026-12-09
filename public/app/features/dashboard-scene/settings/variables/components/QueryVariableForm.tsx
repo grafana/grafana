@@ -2,7 +2,8 @@ import { type FormEvent, useCallback } from 'react';
 import { useAsync } from 'react-use';
 
 import {
-  type DataSourceInstanceSettings,
+  type DataSourceInstanceListItem,
+  type ScopedVars,
   type SelectableValue,
   type TimeRange,
   type VariableRegexApplyTo,
@@ -32,7 +33,8 @@ type VariableQueryType = QueryVariable['state']['query'];
 
 interface QueryVariableEditorFormProps {
   datasource?: DataSourceRef;
-  onDataSourceChange: (dsSettings: DataSourceInstanceSettings, preserveQuery?: boolean) => void;
+  scopedVars?: ScopedVars;
+  onDataSourceChange: (dsSettings: DataSourceInstanceListItem, preserveQuery?: boolean) => void;
   query: VariableQueryType;
   onQueryChange: (query: VariableQueryType) => void;
   onLegacyQueryChange: (query: VariableQueryType, definition: string) => void;
@@ -62,6 +64,7 @@ interface QueryVariableEditorFormProps {
 
 export function QueryVariableEditorForm({
   datasource: datasourceRef,
+  scopedVars,
   onDataSourceChange,
   query,
   onQueryChange,
@@ -90,7 +93,7 @@ export function QueryVariableEditorForm({
   options,
 }: QueryVariableEditorFormProps) {
   const { value: dsConfig } = useAsync(async () => {
-    const datasource = await getDataSourceInstance(datasourceRef ?? '');
+    const datasource = await getDataSourceInstance(datasourceRef ?? '', scopedVars);
     const VariableQueryEditor = await getVariableQueryEditor(datasource);
     const defaultQuery = datasource?.variables?.getDefaultQuery?.();
 
@@ -102,21 +105,24 @@ export function QueryVariableEditorForm({
 
     // update data source if it is not defined in variable model
     if (!datasourceRef) {
-      const instanceSettings = await getDataSourceInstanceSettings({
-        type: datasource.type,
-        uid: datasource.uid,
-      });
+      const instanceSettings = await getDataSourceInstanceSettings(
+        {
+          type: datasource.type,
+          uid: datasource.uid,
+        },
+        scopedVars
+      );
       if (instanceSettings) {
         onDataSourceChange(instanceSettings, true);
       }
     }
 
     return { datasource, VariableQueryEditor };
-  }, [datasourceRef]);
+  }, [datasourceRef, scopedVars]);
 
   // adjusting type miss match between DataSourcePicker onChange and onDataSourceChange
   const datasourceChangeHandler = useCallback(
-    (dsSettings: DataSourceInstanceSettings) => onDataSourceChange(dsSettings),
+    (dsSettings: DataSourceInstanceListItem) => onDataSourceChange(dsSettings),
     [onDataSourceChange]
   );
 
@@ -134,7 +140,14 @@ export function QueryVariableEditorForm({
           label={t('dashboard-scene.query-variable-editor-form.label-data-source', 'Data source')}
           htmlFor="data-source-picker"
         >
-          <DataSourcePicker current={datasourceRef} onChange={datasourceChangeHandler} variables={true} width={30} />
+          <DataSourcePicker
+            journeySurface="variable_editor"
+            current={datasourceRef}
+            onChange={datasourceChangeHandler}
+            variables={true}
+            width={30}
+            scopedVars={scopedVars}
+          />
         </Field>
 
         {datasource && VariableQueryEditor && (

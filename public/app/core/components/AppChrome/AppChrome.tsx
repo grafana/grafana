@@ -2,13 +2,18 @@ import { css, cx } from '@emotion/css';
 import { useBooleanFlagValue } from '@openfeature/react-sdk';
 import classNames from 'clsx';
 import { Resizable } from 're-resizable';
-import { lazy, type PropsWithChildren, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { lazy, type PropsWithChildren, Suspense, useEffect } from 'react';
+import { useWindowSize } from 'react-use';
 
 import { type GrafanaTheme2, store } from '@grafana/data';
 import { Trans } from '@grafana/i18n';
 import { locationSearchToObject, locationService, useScopes } from '@grafana/runtime';
-import { useFlagGrafanaScopesDashboardsMegaMenu, useFlagGrafanaVisualDesignRefresh } from '@grafana/runtime/internal';
+import {
+  useFlagGrafanaAssistantPageCanvas,
+  useFlagGrafanaMegaMenuPeekAndDock,
+  useFlagGrafanaScopesDashboardsMegaMenu,
+  useFlagGrafanaVisualDesignRefresh,
+} from '@grafana/runtime/internal';
 import { ErrorBoundaryAlert, floatingUtils, getDragStyles, LinkButton, useStyles2 } from '@grafana/ui';
 import { DRAWER_INSIDE_ATTRIBUTE } from '@grafana/ui/internal';
 import { SplashScreenModal } from 'app/core/components/SplashScreenModal/SplashScreenModal';
@@ -20,19 +25,28 @@ import { AppChromeMenu } from './AppChromeMenu';
 import { type AppChromeService, DOCKED_LOCAL_STORAGE_KEY } from './AppChromeService';
 import { ExtensionSidebar } from './ExtensionSidebar/ExtensionSidebar';
 import { useExtensionSidebarContext } from './ExtensionSidebar/ExtensionSidebarProvider';
-import { MAX_EXTENSION_SIDEBAR_WIDTH, MIN_EXTENSION_SIDEBAR_WIDTH } from './ExtensionSidebar/constants';
+import {
+  getMaxExtensionSidebarHeight,
+  MAX_EXTENSION_SIDEBAR_WIDTH,
+  MIN_EXTENSION_SIDEBAR_HEIGHT,
+  MIN_EXTENSION_SIDEBAR_WIDTH,
+} from './ExtensionSidebar/constants';
 import { LazyFeatureControlFloating } from './FeatureControl/LazyFeatureControl';
-import { FullscreenWorkspacePlatformBar } from './FullscreenWorkspace/FullscreenWorkspacePlatformBar';
-import { FullscreenWorkspaceShell } from './FullscreenWorkspace/FullscreenWorkspaceShell';
-import { useFullscreenWorkspace } from './FullscreenWorkspace/useFullscreenWorkspace';
-import { MegaMenu, MENU_WIDTH } from './MegaMenu/MegaMenu';
+import { MegaMenu } from './MegaMenu/MegaMenu';
+import { MENU_WIDTH, SCOPES_PANEL_WIDTH } from './MegaMenu/menuWidth';
+import { useApplyMegaMenuWidth } from './MegaMenu/useApplyMegaMenuWidth';
 import { useMegaMenuFocusHelper } from './MegaMenu/utils';
+import { PageAreaEndsAboveDockContext } from './PageAreaEnd';
+import { isPageCovered, PAGE_CANVAS_PANE_ID, PageCanvasFrame } from './PageCanvas/PageCanvasFrame';
+import { PageCanvasJoinContext } from './PageCanvas/PageCanvasJoin';
+import { usePageCanvas } from './PageCanvas/usePageCanvas';
 import { ReturnToPrevious } from './ReturnToPrevious/ReturnToPrevious';
 import { SingleTopBar } from './TopBar/SingleTopBar';
 import { getChromeHeaderLevelHeight, useChromeHeaderLevels } from './TopBar/useChromeHeaderHeight';
 import { AutoOpenMegaMenuForScopedContent } from './useAutoOpenMegaMenuForScopedContent';
 
 export const EXTENSION_SIDEBAR_FLOATING_TESTID = 'extension-sidebar-floating';
+const SIDE_PANEL_WIDTH = '240px';
 
 const CommandPalette = lazy(() =>
   import('app/features/commandPalette/CommandPalette').then((module) => ({ default: module.CommandPalette }))
@@ -44,63 +58,128 @@ export function AppChrome({ children }: Props) {
   const { chrome } = useGrafana();
   const visualRefreshEnabled = useFlagGrafanaVisualDesignRefresh();
   const scopesMegaMenuEnabled = useFlagGrafanaScopesDashboardsMegaMenu();
+  const megaMenuPeekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
+  useApplyMegaMenuWidth();
   const {
     isOpen: isExtensionSidebarOpen,
     extensionSidebarWidth,
     setExtensionSidebarWidth,
+    extensionSidebarHeight,
+    setExtensionSidebarHeight,
     floatingExtensionSidebarWidth,
     presentation: extensionSidebarPresentation,
+    dockSide: extensionSidebarDockSide,
     floatingHidden: isExtensionSidebarFloatingHidden,
   } = useExtensionSidebarContext();
   const isExtensionSidebarFloating = isExtensionSidebarOpen && extensionSidebarPresentation === 'floating';
+  const isExtensionSidebarDockedLeft =
+    isExtensionSidebarOpen && !isExtensionSidebarFloating && extensionSidebarDockSide === 'left';
+  const isExtensionSidebarDockedBottom =
+    isExtensionSidebarOpen && !isExtensionSidebarFloating && extensionSidebarDockSide === 'bottom';
   // Floating, the sidebar sits above drawers, so an open drawer must not hide it from keyboard and screen reader users.
   const floatingSidebarAttributes = isExtensionSidebarFloating ? { [DRAWER_INSIDE_ATTRIBUTE]: '' } : {};
   const state = chrome.useState();
   const scopes = useScopes();
   const isSplashScreenEnabled = useBooleanFlagValue('splashScreen', false);
-
-  const { fullscreenWorkspaceActive, fullscreenWorkspaceFeatureFlagEnabled } = useFullscreenWorkspace();
-
-  // The DOM node exposed by the fullscreen workspace Platform tab; the shell registers it.
-  const [workspaceHost, setWorkspaceHost] = useState<HTMLElement | null>(null);
-
-  // Only used when the fullscreen workspace feature is enabled: the live page (`children`) is
-  // portaled into this one stable, detached node, so it mounts once and is never unmounted.
-  // `portalHostRef` reparents that node into whichever host is active (the default <main> or the
-  // workspace host), moving DOM without a remount/refetch. When the feature is disabled the page
-  // renders directly inside <main> instead (original behavior, no portal), so we don't create it.
-  const portalTargetRef = useRef<HTMLDivElement | null>(null);
-  if (fullscreenWorkspaceFeatureFlagEnabled && !portalTargetRef.current) {
-    portalTargetRef.current = document.createElement('div');
-    // Keep the portal wrapper out of the box tree so `children` stays a direct flex child of its
-    // host (<main> / workspace Platform tab) and the page's layout is unchanged.
-    portalTargetRef.current.style.display = 'contents';
-  }
-  const portalHostRef = useCallback((host: HTMLElement | null) => {
-    if (host && portalTargetRef.current) {
-      host.appendChild(portalTargetRef.current);
-    }
-  }, []);
+  const pageCanvasEnabled = useFlagGrafanaAssistantPageCanvas();
+  const { canvas: pageCanvas, pane: pageCanvasPane } = usePageCanvas(pageCanvasEnabled && !state.chromeless, state);
+  // With a canvas, its tab strip stays above the page, so the page scrolls inside the page area as it does beside the
+  // docked sidebar.
+  const pageAreaContained = !state.chromeless && (isExtensionSidebarOpen || pageCanvas !== null);
+  // A pane tab leaves the page inert, so "Skip to main content" lands on the pane covering it.
+  const mainContentId = isPageCovered(pageCanvas) ? PAGE_CANVAS_PANE_ID : 'pageContent';
 
   const menuDockedAndOpen = !state.chromeless && state.megaMenuDocked && state.megaMenuOpen;
   const isScopesDashboardsOpen = Boolean(
     !state.chromeless && !scopesMegaMenuEnabled && scopes?.state.enabled && scopes?.state.drawerOpened
   );
 
+  // How far the page content starts from the window's left edge: past the docked nav and the scopes dashboards,
+  // matching `pageContainerMenuDocked*`. A left-docked sidebar sits there.
+  const navOffset = [
+    '0px',
+    menuDockedAndOpen ? MENU_WIDTH : `${SCOPES_PANEL_WIDTH}px`,
+    `calc(${MENU_WIDTH} + ${SCOPES_PANEL_WIDTH}px)`,
+  ][Number(menuDockedAndOpen) + Number(isScopesDashboardsOpen)];
+
   const headerLevels = useChromeHeaderLevels();
+  const fitsSidePanel = useMediaQueryMinWidth('md');
+  const showSidePanel = Boolean(state.sidePanel && fitsSidePanel && !state.chromeless && !isScopesDashboardsOpen);
+  const showCompactSidePanel = Boolean(state.sidePanel && !fitsSidePanel && !state.chromeless);
   const styles = useStyles2(getStyles, headerLevels, getChromeHeaderLevelHeight(), visualRefreshEnabled);
-  const contentSizeStyles = useStyles2(getContentSizeStyles, extensionSidebarWidth, floatingExtensionSidebarWidth);
+  const contentSizeStyles = useStyles2(
+    getContentSizeStyles,
+    extensionSidebarWidth,
+    floatingExtensionSidebarWidth,
+    navOffset,
+    extensionSidebarHeight,
+    showSidePanel ? SIDE_PANEL_WIDTH : undefined,
+    visualRefreshEnabled
+  );
   const dragStyles = useStyles2(getDragStyles, 'middle');
   const isSmallScreen = !useMediaQueryMinWidth('sm');
+  const { height: windowHeight } = useWindowSize();
 
   useResponsiveDockedMegaMenu(chrome);
-  useMegaMenuFocusHelper(state.megaMenuOpen, state.megaMenuDocked);
+  useMegaMenuFocusHelper(state.megaMenuOpen, state.megaMenuDocked, state.megaMenuPeek);
 
   const contentClass = cx({
     [styles.content]: true,
     [styles.contentChromeless]: state.chromeless,
-    [styles.contentWithSidebar]: isExtensionSidebarOpen && !state.chromeless,
+    [styles.contentWithSidebar]: pageAreaContained,
   });
+
+  // Where the page area starts and how wide it is, past the docked nav and beside the docked sidebar. With the page
+  // canvas these apply to its frame, so the tab strip, the pane and the page share them.
+  const pageAreaClass = cx({
+    [styles.pageContainerMenuDocked]: menuDockedAndOpen,
+    [styles.pageContainerScopesDocked]: isScopesDashboardsOpen && !menuDockedAndOpen,
+    [styles.pageContainerMenuDockedScopes]: menuDockedAndOpen && isScopesDashboardsOpen,
+    [styles.pageContainerSidePanel]: showSidePanel && !menuDockedAndOpen,
+    [styles.pageContainerSidePanelDocked]: showSidePanel && menuDockedAndOpen,
+    // Floating takes no width from the page, so the docked width is 0.
+    [contentSizeStyles.contentWidth]:
+      !state.chromeless &&
+      isExtensionSidebarOpen &&
+      !isSmallScreen &&
+      !isExtensionSidebarFloating &&
+      !isExtensionSidebarDockedLeft &&
+      !isExtensionSidebarDockedBottom,
+    // Docked on the left, the sidebar takes its width from the start of the page, after the nav.
+    [contentSizeStyles.contentDockedLeft]: !state.chromeless && !isSmallScreen && isExtensionSidebarDockedLeft,
+    // Docked at the bottom, it takes its height from the page's bottom instead, so the page ends above it.
+    [contentSizeStyles.contentDockedBottom]: !state.chromeless && !isSmallScreen && isExtensionSidebarDockedBottom,
+  });
+
+  // The page learns whether a canvas strip sits on it and whether the sidebar is docked below it, where the page keeps
+  // its card's bottom edge in view.
+  const pageEndsAboveDock = !state.chromeless && !isSmallScreen && isExtensionSidebarDockedBottom;
+  const pageChildren = (
+    <PageAreaEndsAboveDockContext.Provider value={pageEndsAboveDock}>
+      {pageCanvasEnabled ? (
+        <PageCanvasJoinContext.Provider value={pageCanvas !== null}>{children}</PageCanvasJoinContext.Provider>
+      ) : (
+        children
+      )}
+    </PageAreaEndsAboveDockContext.Provider>
+  );
+
+  const renderPage = (covered: boolean) => (
+    <main
+      className={cx(styles.pageContainer, !pageCanvasEnabled && pageAreaClass, {
+        [styles.pageContainerCompactSidePanel]: showCompactSidePanel,
+        [styles.pageContainerWithSidebar]: pageAreaContained,
+      })}
+      id="pageContent"
+      tabIndex={-1}
+      // A pane tab covers the page, which stays mounted and laid out underneath, out of reach.
+      inert={covered}
+      aria-hidden={covered || undefined}
+    >
+      {showCompactSidePanel && <div className={styles.sidePanelCompact}>{state.sidePanel?.compact}</div>}
+      {pageChildren}
+    </main>
+  );
 
   const handleMegaMenu = () => {
     chrome.setMegaMenuOpen(!state.megaMenuOpen);
@@ -125,28 +204,10 @@ export function AppChrome({ children }: Props) {
     chrome.setKioskModeFromUrl(queryParams.kiosk);
   }, [chrome, search]);
 
-  const fullscreenWorkspaceChrome = (
-    <div id={floatingUtils.BOUNDARY_ELEMENT_ID}>
-      <FullscreenWorkspaceShell workspaceHostRef={setWorkspaceHost} />
-      {workspaceHost &&
-        createPortal(
-          <>
-            {/* A slim bar (hamburger + breadcrumbs) sits above the live page inside the Platform tab */}
-            <FullscreenWorkspacePlatformBar />
-            {/* `display: contents` keeps this ref wrapper out of the box tree, so the portaled page
-                stays a direct flex child of the workspace host (like it is of <main> in normal mode)
-                and full-height pages (e.g. Explore) can fill the Platform tab instead of collapsing. */}
-            <div ref={portalHostRef} className={styles.portalHost} />
-          </>,
-          workspaceHost
-        )}
-    </div>
-  );
-
   // Chromeless routes are without topNav, mega menu, search & command palette
   // We check chromeless twice here instead of having a separate path so {children}
   // doesn't get re-mounted when chromeless goes from true to false.
-  const defaultChrome = (
+  return (
     <div
       id={floatingUtils.BOUNDARY_ELEMENT_ID}
       className={classNames('main-view', {
@@ -157,10 +218,10 @@ export function AppChrome({ children }: Props) {
         <>
           <LinkButton
             className={styles.skipLink}
-            href="#pageContent"
+            href={`#${mainContentId}`}
             onClick={(e) => {
               e.preventDefault();
-              document.getElementById('pageContent')?.focus();
+              document.getElementById(mainContentId)?.focus();
             }}
           >
             <Trans i18nKey="app-chrome.skip-content-button">Skip to main content</Trans>
@@ -183,7 +244,7 @@ export function AppChrome({ children }: Props) {
         </>
       )}
       <div className={contentClass}>
-        <div className={cx(styles.panes, { [styles.panesWithSidebar]: isExtensionSidebarOpen })}>
+        <div className={cx(styles.panes, { [styles.panesWithSidebar]: isExtensionSidebarOpen || pageCanvas !== null })}>
           {!state.chromeless && !scopesMegaMenuEnabled && (
             <div
               className={cx(styles.scopesDashboardsContainer, {
@@ -195,21 +256,27 @@ export function AppChrome({ children }: Props) {
               </ErrorBoundaryAlert>
             </div>
           )}
-          <main
-            className={cx(styles.pageContainer, {
-              [styles.pageContainerMenuDocked]: menuDockedAndOpen || isScopesDashboardsOpen,
-              [styles.pageContainerMenuDockedScopes]: menuDockedAndOpen && isScopesDashboardsOpen,
-              [styles.pageContainerWithSidebar]: !state.chromeless && isExtensionSidebarOpen,
-              // Floating takes no width from the page, so the docked width is 0.
-              [contentSizeStyles.contentWidth]:
-                !state.chromeless && isExtensionSidebarOpen && !isSmallScreen && !isExtensionSidebarFloating,
-            })}
-            id="pageContent"
-            tabIndex={-1}
-            ref={fullscreenWorkspaceFeatureFlagEnabled ? portalHostRef : undefined}
-          >
-            {!fullscreenWorkspaceFeatureFlagEnabled && children}
-          </main>
+          {showSidePanel && (
+            <div
+              className={cx(styles.sidePanelContainer, {
+                [styles.sidePanelContainerDocked]: menuDockedAndOpen,
+                // A sidebar docked on the left comes first, so the panel starts after it.
+                [contentSizeStyles.sidePanelAfterSidebar]: isExtensionSidebarDockedLeft,
+              })}
+            >
+              {state.sidePanel?.full}
+            </div>
+          )}
+          {pageCanvasEnabled ? (
+            <PageCanvasFrame
+              canvas={pageCanvas}
+              pane={pageCanvasPane}
+              className={pageAreaClass}
+              renderPage={renderPage}
+            />
+          ) : (
+            renderPage(false)
+          )}
           {!state.chromeless &&
             isExtensionSidebarOpen &&
             (isSmallScreen ? (
@@ -225,22 +292,60 @@ export function AppChrome({ children }: Props) {
                 <ExtensionSidebar />
               </div>
             ) : (
-              // Docked and floating share this container so the extension never remounts; floating only
-              // restyles it and turns off resizing.
+              // Docked on any edge and floating share this container so the extension never remounts: it stays
+              // after the page in the DOM, so the tab order does not change either. Floating only restyles it and
+              // turns off resizing; docking on the left moves it next to the nav, resized from its right edge, and
+              // docking at the bottom moves it below the page, past the nav, resized from its top edge.
               <Resizable
                 className={cx(styles.sidebarContainer, {
+                  [styles.sidebarContainerDockedLeft]: isExtensionSidebarDockedLeft,
+                  [styles.sidebarContainerDockedBottom]: isExtensionSidebarDockedBottom,
+                  // One key: with no side panel the two classes are the same, and a second key would overwrite the first.
+                  [isExtensionSidebarDockedBottom
+                    ? contentSizeStyles.sidebarAfterNavAndPanel
+                    : contentSizeStyles.sidebarAfterNav]:
+                    isExtensionSidebarDockedLeft || isExtensionSidebarDockedBottom,
                   [styles.sidebarContainerFloatingBar]: isExtensionSidebarFloating,
                   [contentSizeStyles.floatingWidth]: isExtensionSidebarFloating,
                   [styles.sidebarContainerHidden]: isExtensionSidebarFloatingHidden,
                 })}
-                defaultSize={{ width: extensionSidebarWidth }}
-                enable={isExtensionSidebarFloating ? false : { left: true }}
-                onResize={(_evt, _direction, ref) => setExtensionSidebarWidth(ref.getBoundingClientRect().width)}
-                handleClasses={{ left: dragStyles.dragHandleVertical }}
-                handleStyles={{ left: { left: -7 } }}
-                // Floating has its own, lower minimum; an inline min-width would override `floatingWidth`.
-                minWidth={isExtensionSidebarFloating ? undefined : MIN_EXTENSION_SIDEBAR_WIDTH}
-                maxWidth={MAX_EXTENSION_SIDEBAR_WIDTH}
+                // Docked at the bottom it spans the page; on a side, the page's full height.
+                size={
+                  isExtensionSidebarDockedBottom
+                    ? { width: 'auto', height: extensionSidebarHeight }
+                    : { width: extensionSidebarWidth, height: 'auto' }
+                }
+                enable={
+                  isExtensionSidebarFloating
+                    ? false
+                    : isExtensionSidebarDockedLeft
+                      ? { right: true }
+                      : isExtensionSidebarDockedBottom
+                        ? { top: true }
+                        : { left: true }
+                }
+                onResize={(_evt, _direction, ref) => {
+                  const { width, height } = ref.getBoundingClientRect();
+                  if (isExtensionSidebarDockedBottom) {
+                    setExtensionSidebarHeight(height);
+                  } else {
+                    setExtensionSidebarWidth(width);
+                  }
+                }}
+                handleClasses={{
+                  left: dragStyles.dragHandleVertical,
+                  right: dragStyles.dragHandleVertical,
+                  top: dragStyles.dragHandleHorizontal,
+                }}
+                handleStyles={{ left: { left: -7 }, right: { right: -7 }, top: { top: -7 } }}
+                // Floating has its own, lower minimum; an inline min-width would override `floatingWidth`. Docked at
+                // the bottom, the width follows the page and only the height is bounded.
+                minWidth={
+                  isExtensionSidebarFloating || isExtensionSidebarDockedBottom ? undefined : MIN_EXTENSION_SIDEBAR_WIDTH
+                }
+                maxWidth={isExtensionSidebarDockedBottom ? undefined : MAX_EXTENSION_SIDEBAR_WIDTH}
+                minHeight={isExtensionSidebarDockedBottom ? MIN_EXTENSION_SIDEBAR_HEIGHT : undefined}
+                maxHeight={isExtensionSidebarDockedBottom ? getMaxExtensionSidebarHeight(windowHeight) : undefined}
                 {...floatingSidebarAttributes}
               >
                 <ExtensionSidebar />
@@ -248,7 +353,9 @@ export function AppChrome({ children }: Props) {
             ))}
         </div>
       </div>
-      {!state.chromeless && !state.megaMenuDocked && <AppChromeMenu />}
+      {/* A peek opens a closed docked menu over the page. The overlay stays mounted while docked, so the menu opens in it
+          as it does from undocked, and its dialog does not take focus on mount. */}
+      {!state.chromeless && (megaMenuPeekAndDock || !state.megaMenuDocked) && <AppChromeMenu />}
       {!state.chromeless && (
         <Suspense fallback={null}>
           <CommandPalette />
@@ -258,25 +365,14 @@ export function AppChrome({ children }: Props) {
       {!state.chromeless && <LazyFeatureControlFloating />}
       {scopesMegaMenuEnabled && <AutoOpenMegaMenuForScopedContent chrome={chrome} />}
       {shouldShowReturnToPrevious && state.returnToPrevious && (
-        <ReturnToPrevious href={state.returnToPrevious.href} title={state.returnToPrevious.title} />
+        <ReturnToPrevious
+          href={state.returnToPrevious.href}
+          title={state.returnToPrevious.title}
+          // Docked at the bottom, the Assistant takes the window's bottom edge; the button stays above it.
+          bottomInset={pageEndsAboveDock ? extensionSidebarHeight : 0}
+        />
       )}
     </div>
-  );
-
-  if (!fullscreenWorkspaceFeatureFlagEnabled) {
-    return defaultChrome;
-  }
-
-  // With the fullscreen workspace feature flag enabled, we render either the fullscreen workspace
-  // chrome or the default chrome depending on whether the user entered workspace mode.
-  // `children` is rendered once into a stable detached node; `portalHostRef` reparents that node
-  // into whichever host is active (the default <main> or the workspace host / Platform tab), so
-  // toggling workspace mode moves the page's DOM without remounting it.
-  return (
-    <>
-      {fullscreenWorkspaceActive ? fullscreenWorkspaceChrome : defaultChrome}
-      {portalTargetRef.current && createPortal(children, portalTargetRef.current)}
-    </>
   );
 }
 
@@ -305,6 +401,35 @@ function useResponsiveDockedMegaMenu(chrome: AppChromeService) {
 }
 
 const getStyles = (theme: GrafanaTheme2, headerLevels: number, headerHeight: number, visualRefreshEnabled: boolean) => {
+  // The chrome draws the right half of the card, so it is there while a lazy page is still loading.
+  // The page's own card is flattened to sit inside it.
+  const pageCardJoinedToNav = {
+    background: 'transparent',
+    border: 'none',
+    borderRadius: 'unset',
+    margin: `0 calc(${theme.spacing(0.5)} + 1px) calc(${theme.spacing(0.5)} + 1px) 0`,
+  } as const;
+
+  const pageCardFrame = (left: string) => ({
+    isolation: 'isolate' as const,
+    position: 'relative' as const,
+    '&::before': {
+      content: '""',
+      position: 'absolute' as const,
+      zIndex: -1,
+      top: 0,
+      bottom: theme.spacing(0.5),
+      left,
+      right: theme.spacing(0.5),
+      background: theme.colors.background.page,
+      border: `1px solid ${theme.colors.border.weak}`,
+      borderLeft: 'none',
+      borderRadius: theme.shape.radius.lg,
+      borderBottomLeftRadius: 'unset',
+      borderTopLeftRadius: 'unset',
+    },
+  });
+
   return {
     content: css({
       label: 'page-content',
@@ -372,11 +497,89 @@ const getStyles = (theme: GrafanaTheme2, headerLevels: number, headerHeight: num
       overflow: 'hidden',
       position: 'relative',
     }),
+    sidePanelContainer: css(
+      {
+        position: 'fixed',
+        top: headerLevels * headerHeight,
+        bottom: 0,
+        left: 0,
+        width: SIDE_PANEL_WIDTH,
+        overflowY: 'auto',
+        zIndex: 1,
+        borderRight: `1px solid ${theme.colors.border.weak}`,
+      },
+      // Forms the left edge of the page card, so the card's own left border and corners are dropped (see pageContainerSidePanel)
+      visualRefreshEnabled && {
+        bottom: theme.spacing(0.5),
+        left: theme.spacing(0.5),
+        background: theme.colors.background.page,
+        border: `1px solid ${theme.colors.border.weak}`,
+        borderRadius: theme.shape.radius.lg,
+        borderBottomRightRadius: 'unset',
+        borderTopRightRadius: 'unset',
+      }
+    ),
+    sidePanelCompact: css({
+      padding: visualRefreshEnabled ? theme.spacing(1.5, 1.5, 1) : theme.spacing(1, 2, 1),
+    }),
+    pageContainerCompactSidePanel: css(
+      visualRefreshEnabled && {
+        isolation: 'isolate',
+        position: 'relative',
+        '&::before': {
+          content: '""',
+          position: 'absolute',
+          zIndex: -1,
+          top: 0,
+          bottom: theme.spacing(0.5),
+          left: theme.spacing(0.5),
+          right: theme.spacing(0.5),
+          background: theme.colors.background.page,
+          border: `1px solid ${theme.colors.border.weak}`,
+          borderRadius: theme.shape.radius.lg,
+        },
+        '& [data-page-card]': {
+          ...pageCardJoinedToNav,
+          margin: `0 calc(${theme.spacing(0.5)} + 1px) calc(${theme.spacing(0.5)} + 1px)`,
+        },
+      }
+    ),
+    sidePanelContainerDocked: css(
+      {
+        left: MENU_WIDTH,
+      },
+      visualRefreshEnabled && {
+        left: `calc(${MENU_WIDTH} + ${theme.spacing(0.5)})`,
+      }
+    ),
+    pageContainerSidePanel: css(
+      {
+        paddingLeft: SIDE_PANEL_WIDTH,
+      },
+      visualRefreshEnabled && {
+        paddingLeft: `calc(${SIDE_PANEL_WIDTH} + ${theme.spacing(0.5)})`,
+        ...pageCardFrame(`calc(${SIDE_PANEL_WIDTH} + ${theme.spacing(0.5)})`),
+        '& [data-page-card]': pageCardJoinedToNav,
+      }
+    ),
+    pageContainerSidePanelDocked: css(
+      {
+        paddingLeft: `calc(${MENU_WIDTH} + ${SIDE_PANEL_WIDTH})`,
+      },
+      visualRefreshEnabled && {
+        paddingLeft: `calc(${MENU_WIDTH} + ${SIDE_PANEL_WIDTH} + ${theme.spacing(0.5)})`,
+        ...pageCardFrame(`calc(${MENU_WIDTH} + ${SIDE_PANEL_WIDTH} + ${theme.spacing(0.5)})`),
+        '& [data-page-card]': pageCardJoinedToNav,
+      }
+    ),
     pageContainerMenuDocked: css({
       paddingLeft: MENU_WIDTH,
     }),
+    pageContainerScopesDocked: css({
+      paddingLeft: `${SCOPES_PANEL_WIDTH}px`,
+    }),
     pageContainerMenuDockedScopes: css({
-      paddingLeft: `calc(${MENU_WIDTH} * 2)`,
+      paddingLeft: `calc(${MENU_WIDTH} + ${SCOPES_PANEL_WIDTH}px)`,
     }),
     pageContainer: css({
       label: 'page-container',
@@ -406,6 +609,16 @@ const getStyles = (theme: GrafanaTheme2, headerLevels: number, headerHeight: num
       top: headerHeight,
       bottom: 0,
       zIndex: theme.zIndex.navbarFixed + 1,
+      right: 0,
+    }),
+    // Below the whole header, so the toolbar row keeps its full width; its `left` comes from `getContentSizeStyles`.
+    sidebarContainerDockedLeft: css({
+      top: headerLevels * headerHeight,
+      right: 'auto',
+    }),
+    // Below the page, up to the window's right edge; its `left` comes from `getContentSizeStyles`, its height inline.
+    sidebarContainerDockedBottom: css({
+      top: 'auto',
       right: 0,
     }),
     // A panel anchored to the bottom right: content-driven height, no chrome of its own.
@@ -438,16 +651,50 @@ const getStyles = (theme: GrafanaTheme2, headerLevels: number, headerHeight: num
       right: 0,
       zIndex: theme.zIndex.navbarFixed + 1,
     }),
-    portalHost: css({
-      display: 'contents',
-    }),
   };
 };
 
-const getContentSizeStyles = (theme: GrafanaTheme2, extensionSidebarWidth = 0, floatingExtensionSidebarWidth = 0) => {
+const getContentSizeStyles = (
+  theme: GrafanaTheme2,
+  extensionSidebarWidth = 0,
+  floatingExtensionSidebarWidth = 0,
+  navOffset = '0px',
+  extensionSidebarHeight = 0,
+  sidePanelWidth?: string,
+  visualRefreshEnabled = false
+) => {
+  // Past the nav and the side panel, where the page content starts
+  const pageOffset = sidePanelWidth
+    ? `calc(${navOffset} + ${sidePanelWidth}${visualRefreshEnabled ? ` + ${theme.spacing(0.5)}` : ''})`
+    : navOffset;
   return {
     contentWidth: css({
       maxWidth: `calc(100% - ${extensionSidebarWidth}px) !important`,
+    }),
+    // Replaces `pageContainerMenuDocked*`'s padding, which only reserves the nav.
+    contentDockedLeft: css({
+      paddingLeft: `calc(${pageOffset} + ${extensionSidebarWidth}px) !important`,
+      // The page card's left edge moves over with the side panel, so it still meets the panel.
+      ...(sidePanelWidth &&
+        visualRefreshEnabled && {
+          '&::before': { left: `calc(${pageOffset} + ${extensionSidebarWidth}px) !important` },
+        }),
+    }),
+    // Docked on the left, the sidebar starts past the nav, ahead of the side panel.
+    sidebarAfterNav: css({
+      left: navOffset,
+    }),
+    // The side panel runs the page's full height, so a sidebar docked at the bottom starts after it, as the page does.
+    sidebarAfterNavAndPanel: css({
+      left: pageOffset,
+    }),
+    // The side panel moves over for a sidebar docked on the left.
+    sidePanelAfterSidebar: css({
+      left: `calc(${navOffset} + ${extensionSidebarWidth}px${sidePanelWidth && visualRefreshEnabled ? ` + ${theme.spacing(0.5)}` : ''})`,
+    }),
+    // The page keeps its width and ends where the sidebar starts, rather than scrolling under it.
+    contentDockedBottom: css({
+      maxHeight: `calc(100% - ${extensionSidebarHeight}px) !important`,
     }),
     floatingWidth: css({
       // `Resizable` sets width inline.

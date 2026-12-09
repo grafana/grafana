@@ -29,6 +29,13 @@ export enum K8sAnnotations {
   CanUse = 'grafana.com/canUse',
 }
 
+export enum K8sLabels {
+  /** Label key that puts an alert or recording rule in a legacy evaluation group */
+  Group = 'grafana.com/group',
+  /** Label key that holds the rule's position within its legacy evaluation group */
+  GroupIndex = 'grafana.com/group-index',
+}
+
 /**
  * Name the K8S API uses for the root route in notification policies and the name the frontend SENDS.
  * Single-sourced from @grafana/alerting so the emitted value can never diverge. Read-side recognition of

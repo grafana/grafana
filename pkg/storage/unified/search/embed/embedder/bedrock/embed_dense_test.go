@@ -65,7 +65,7 @@ func TestDenseEmbedder_EmbedText_ChunksAtDefaultBatchSize(t *testing.T) {
 	for i := range texts {
 		texts[i] = "x"
 	}
-	out, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: texts})
+	out, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: texts})
 	require.NoError(t, err)
 	require.Len(t, out.Embeddings, 130)
 
@@ -87,7 +87,7 @@ func TestDenseEmbedder_EmbedText_HonorsConfiguredBatchSize(t *testing.T) {
 	for i := range texts {
 		texts[i] = "x"
 	}
-	_, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: texts})
+	_, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: texts})
 	require.NoError(t, err)
 
 	fc.mu.Lock()
@@ -103,7 +103,7 @@ func TestDenseEmbedder_EmbedText_PassesInputType(t *testing.T) {
 	fc := &fakeClient{dim: 4, failAfter: -1}
 	e := NewDenseEmbedder(fc, "cohere.embed-v4:0", 0, 50)
 
-	_, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{
+	_, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{
 		Texts: []string{"a"},
 		Task:  embedder.TaskRetrievalQuery,
 	})
@@ -114,7 +114,7 @@ func TestDenseEmbedder_EmbedText_PassesInputType(t *testing.T) {
 func TestDenseEmbedder_EmbedText_DefaultsToSearchDocument(t *testing.T) {
 	fc := &fakeClient{dim: 4, failAfter: -1}
 	e := NewDenseEmbedder(fc, "cohere.embed-v4:0", 0, 50)
-	_, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: []string{"a"}})
+	_, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: []string{"a"}})
 	require.NoError(t, err)
 	assert.Equal(t, "search_document", fc.wantInput)
 }
@@ -122,7 +122,7 @@ func TestDenseEmbedder_EmbedText_DefaultsToSearchDocument(t *testing.T) {
 func TestDenseEmbedder_EmbedText_NormalizesWhenAsked(t *testing.T) {
 	fc := &fakeClient{dim: 3, failAfter: -1}
 	e := NewDenseEmbedder(fc, "cohere.embed-v4:0", 0, 50)
-	out, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{
+	out, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{
 		Texts:     []string{"abcd"},
 		Normalize: true,
 	})
@@ -136,7 +136,7 @@ func TestDenseEmbedder_EmbedText_NormalizesWhenAsked(t *testing.T) {
 func TestDenseEmbedder_EmbedText_EmptyInput(t *testing.T) {
 	fc := &fakeClient{dim: 3, failAfter: -1}
 	e := NewDenseEmbedder(fc, "cohere.embed-v4:0", 0, 50)
-	out, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{})
+	out, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{})
 	require.NoError(t, err)
 	assert.Empty(t, out.Embeddings)
 	assert.Empty(t, fc.calls)
@@ -145,7 +145,7 @@ func TestDenseEmbedder_EmbedText_EmptyInput(t *testing.T) {
 func TestDenseEmbedder_EmbedText_PropagatesError(t *testing.T) {
 	fc := &fakeClient{dim: 3, failAfter: 1}
 	e := NewDenseEmbedder(fc, "cohere.embed-v4:0", 0, 50)
-	_, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: []string{"a", "b"}})
+	_, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: []string{"a", "b"}})
 	require.Error(t, err)
 }
 
@@ -159,7 +159,7 @@ func TestDenseEmbedder_EmbedText_SumsTokensAcrossChunks(t *testing.T) {
 	for i := range texts {
 		texts[i] = "x"
 	}
-	out, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: texts})
+	out, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: texts})
 	require.NoError(t, err)
 	assert.Equal(t, 21, out.InputTokens)
 }
@@ -194,8 +194,10 @@ func TestClientRetryableError(t *testing.T) {
 			err := &smithyhttp.ResponseError{Response: &smithyhttp.Response{Response: &http.Response{StatusCode: http.StatusTooManyRequests, Header: h}}, Err: original}
 			c := &awsClient{runtime: failingRuntime{err: fmt.Errorf("SDK: %w", err)}}
 			_, got := c.EmbedTexts(t.Context(), "model", []string{"CPU usage"}, "search_document", 4)
-			wantRetry := true
+			wantRetry, wantThrottled := true, false
 			switch original.(type) {
+			case *types.ThrottlingException, *types.ServiceQuotaExceededException:
+				wantThrottled = true
 			case *types.ValidationException, *types.AccessDeniedException:
 				wantRetry = false
 			}
@@ -204,6 +206,7 @@ func TestClientRetryableError(t *testing.T) {
 			assert.ErrorIs(t, got, original)
 			if retryErr != nil {
 				assert.Equal(t, 2*time.Minute, retryErr.RetryAfter)
+				assert.Equal(t, wantThrottled, retryErr.Throttled)
 			}
 		})
 	}

@@ -69,6 +69,8 @@ import {
   AnnoKeyManagerKind,
   AnnoKeySourcePath,
   AnnoKeyUseCrossDashboardVariables,
+  LabelKeyLifecycle,
+  LifecycleDraft,
   ManagerKind,
   type ResourceForCreate,
 } from '../../apiserver/types';
@@ -76,6 +78,7 @@ import { duplicatePanel } from '../actions/layout/duplicatePanel';
 import { edit } from '../actions/utils/edit';
 import { type ComposerSession } from '../composer/ComposerSession';
 import { clearPendingComposerEnterRequest } from '../composer/composerEntryRequests';
+import { type ComposerExitReason } from '../composer/types';
 import { getLifecycleBreadcrumbLabel } from '../lifecycle/lifecycle';
 import {
   getPendingChangePreview,
@@ -89,6 +92,7 @@ import {
   recordPendingChange,
   startRecordingPendingChanges,
 } from '../lifecycle/pendingChangesHistory';
+import { discardScenePendingChanges, getPendingChangesDiff } from '../lifecycle/pendingChangesSave';
 import { createMutationClient } from '../mutation-api/clientBridge';
 import { DashboardSceneChangeTracker } from '../saving/DashboardSceneChangeTracker';
 import { type DashboardChangeInfo, isNewDashboard } from '../saving/shared';
@@ -113,6 +117,7 @@ import { DashboardSidebar } from '../sidebar/DashboardSidebar';
 import { type DashboardActionMeta, DashboardStateChangedEvent } from '../sidebar/events';
 import { type DashboardSidebarState } from '../sidebar/types';
 import { DashboardModelCompatibilityWrapper } from '../utils/DashboardModelCompatibilityWrapper';
+import { clearDashboardsPageCache } from '../utils/cache';
 import { clearDefaultQuery } from '../utils/clearDefaultQuery';
 import { isRepeatCloneOrChildOf } from '../utils/clone';
 import {
@@ -175,6 +180,12 @@ import { DashboardGridItem } from './layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from './layout-default/DefaultGridLayoutManager';
 import { addNewRowTo } from './layouts-shared/addNew';
 import { clearClipboard } from './layouts-shared/paste';
+import { getLayoutSwitchCallbacks } from './layouts-shared/utils';
+import {
+  type AdHocTransformationsByPanelKey,
+  collectAdHocTransformations,
+  restoreAdHocTransformations,
+} from './panel-actions/adHocTransformations';
 import { promotePanelAdHocChanges } from './panel-actions/promote/promotePanelAdHocChanges';
 import { PromotePanelAdHocChangesEvent } from './panel-actions/promote/utils';
 import { getUpdatedHoverHeader } from './panel-timerange/utils';
@@ -184,13 +195,24 @@ import { clearUnsavedDashboardConsent, copyDashboardConsent } from './sandbox-co
 import { type AnyDashboardLayoutManager, type DashboardLayoutManager } from './types/DashboardLayoutManager';
 import {
   isArrangingPlan,
+  canArrangeLayout,
   isFullDashboardEditing,
   isDashboardReviewing,
   type DashboardSceneLike,
   type DashboardSceneState,
 } from './types/dashboard';
 
-export const PERSISTED_PROPS = ['title', 'description', 'tags', 'editable', 'graphTooltip', 'links', 'meta', 'preload'];
+export const PERSISTED_PROPS = [
+  'title',
+  'description',
+  'tags',
+  'editable',
+  'graphTooltip',
+  'links',
+  'meta',
+  'preload',
+  'questions',
+];
 const PANEL_SEARCH_VAR = 'systemPanelFilterVar';
 const PANELS_PER_ROW_VAR = 'systemDynamicRowSizeVar';
 
@@ -255,6 +277,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    * State before editing started
    */
   private _initialState?: DashboardSceneState;
+  private _initialAdHocTransformations?: AdHocTransformationsByPanelKey;
   /**
    * Url state before editing started
    */
@@ -278,6 +301,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     assistantChanges: boolean;
     manualEdits: Map<string, number>;
     aiEdits: Map<string, number>;
+    /** A Composer session was open at some point in the period. */
+    composerUsed: boolean;
   };
 
   public trackModePickerShown() {
@@ -310,6 +335,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       assistantChanges: false,
       manualEdits: new Map(),
       aiEdits: new Map(),
+      // A save ends a period without leaving Composer, so the next one can start with Composer already open.
+      composerUsed: this.getComposerSession() !== undefined,
     };
     DashboardInteractions.editPeriodStarted({
       dashboard_uid: this.state.uid,
@@ -345,6 +372,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       elapsed_ms: Math.round(performance.now() - this._editSession.startedAt),
       manual_edits: editCounts(this._editSession.manualEdits),
       ai_edits: editCounts(this._editSession.aiEdits),
+      composer_used: this._editSession.composerUsed,
     };
   }
 
@@ -516,6 +544,11 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    */
   private _predefinedVariablesRefreshId = 0;
 
+  /** Replaced predefined variables to load once their variable set activates. */
+  private _replacedVariablesToValidate: SceneVariable[] = [];
+  /** The variable set that has the activation handler draining `_replacedVariablesToValidate`. */
+  private _replacedVariablesHandlerSet?: SceneObject;
+
   public serializer: DashboardSceneSerializerLike<
     Dashboard | DashboardV2Spec,
     DashboardMeta | DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
@@ -617,7 +650,9 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     const presentationSubscription = this.subscribeToState((state, previousState) => {
       if (
         isDashboardReviewing(state) &&
-        (state.body !== previousState.body || state.sidebar !== previousState.sidebar)
+        (state.body !== previousState.body ||
+          state.sidebar !== previousState.sidebar ||
+          state.composerEditing !== previousState.composerEditing)
       ) {
         this.applyDashboardMode();
       }
@@ -635,7 +670,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
         return;
       }
       bindKeys();
-      this.closeComposerSession();
+      this.closeComposerSession('mode_change');
     });
 
     // Panel actions ask for their ad hoc changes to be saved with an event, so they do not import the dashboard's saving code.
@@ -652,8 +687,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       // Leaving the dashboard ends Composer, and drops a request to enter it that Assistant has not taken
       // yet; the cached scene must not come back in it.
       clearPendingComposerEnterRequest();
-      this.exitComposerMode();
-      this.closeComposerSession();
+      this.exitComposerMode('navigation');
+      this.closeComposerSession('navigation');
       composerSubscription.unsubscribe();
       promoteAdHocChangesSubscription.unsubscribe();
       window.removeEventListener('pagehide', onPageHide);
@@ -738,6 +773,31 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       });
 
     variableSet.setState({ variables: [...predefinedVarObjects, ...keptVars] });
+    // The variable set records values by name when it deactivates and then skips validating
+    // variables with a recorded name, assuming their options are already loaded. Replacements of
+    // previously injected variables are new objects with those names, so load them here.
+    this._validateReplacedVariables(
+      variableSet,
+      predefinedVarObjects.filter((v) => previousByName.has(v.state.name))
+    );
+  }
+
+  private _validateReplacedVariables(variableSet: SceneObject, variables: SceneVariable[]) {
+    if (variableSet.isActive) {
+      validateVariablesInSet(variableSet, variables);
+      return;
+    }
+    // Each call replaces every predefined variable, so earlier pending ones are already gone.
+    this._replacedVariablesToValidate = variables;
+    // Scenes never removes activation handlers, so register one per variable set rather than per call.
+    if (this._replacedVariablesHandlerSet !== variableSet) {
+      this._replacedVariablesHandlerSet = variableSet;
+      variableSet.addActivationHandler(() => {
+        const pending = this._replacedVariablesToValidate;
+        this._replacedVariablesToValidate = [];
+        validateVariablesInSet(variableSet, pending);
+      });
+    }
   }
 
   /**
@@ -745,7 +805,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    * to the live scene (e.g. after save) so a full page reload is not required.
    */
   public async refreshPredefinedVariables(): Promise<void> {
-    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false)) {
+    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, true)) {
       return;
     }
 
@@ -781,6 +841,11 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return;
     }
     this.setPredefinedVariables(resolvePredefinedVariablesForDashboard(candidates, resolutionInput));
+  }
+
+  /** Drops an in-flight refreshPredefinedVariables() so its result is not applied to the current variable set. */
+  public cancelPredefinedVariablesRefresh() {
+    this._predefinedVariablesRefreshId++;
   }
 
   /** Persist the cross-dashboard variable selection annotation and re-inject. */
@@ -819,7 +884,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     }
     let mode = this.state.mode ?? 'edit';
     if (source === 'assistant' && currentMode === 'view') {
-      mode = 'agent';
+      // With Composer, Assistant edits from Viewing open in Editing, which Composer runs over.
+      mode = dashboardComposerEnabled() ? 'edit' : 'agent';
     } else if (source === 'user' && currentMode === 'agent') {
       mode = 'edit';
     }
@@ -837,6 +903,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       // transient: the build's first write enters edit mode while it is still up, and discarding
       // must not bring it back with nothing left to end it.
       this._initialState = sceneUtils.cloneSceneObjectState(this.state, { isDirty: false, planning: undefined });
+      this._initialAdHocTransformations = collectAdHocTransformations(this);
       this._initialUrlState = locationService.getLocation();
 
       this.setState({
@@ -868,7 +935,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return false;
     }
     if (mode !== 'composer' && isComposerMode(this.state)) {
-      this.exitComposerMode();
+      this.exitComposerMode('mode_change');
       if (getDashboardMode(this.state) === mode) {
         return true;
       }
@@ -886,7 +953,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     }
     if (mode === 'view' && isNewDashboard(this.state)) {
       if (trigger === 'picker') {
-        this.openSaveDrawer({ onSaveSuccess: () => this.setDashboardMode('view', trigger) });
+        if (this.showsPendingChangesForEditing()) {
+          // A draft is saved or discarded on the way out, as Exit edit does.
+          this.exitEditMode({ skipConfirm: false });
+        } else {
+          this.openSaveDrawer({ onSaveSuccess: () => this.setDashboardMode('view', trigger) });
+        }
       }
       return false;
     }
@@ -900,6 +972,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     // A switch into any other non-view mode is blocked
     if (mode !== 'view' && isMobileEditDeprecated()) {
       notifyMobileEditNotAvailable();
+      return false;
+    }
+    // Viewing would show the pending changes as if they were saved: they are saved or discarded on
+    // the way out, as Exit edit does.
+    if (trigger === 'picker' && previous !== 'view' && mode === 'view' && this.showsPendingChangesForEditing()) {
+      this.exitEditMode({ skipConfirm: false });
       return false;
     }
     if (
@@ -965,7 +1043,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
 
   public openFullEditor() {
     // A manual-edit entry point (edit panel URL, settings) leaves Composer first.
-    this.exitComposerMode();
+    this.exitComposerMode('manual_edit');
     if (!this.state.isEditing) {
       this.onEnterEditMode();
     }
@@ -992,13 +1070,24 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return false;
     }
     this._composer = { session, modeBefore };
+    this.markComposerUsed();
     return true;
   }
 
+  /** Marks the period already running when Composer opens. One that starts while Composer is open is marked as it starts. */
+  private markComposerUsed() {
+    if (this._editSession) {
+      this._editSession.composerUsed = true;
+    }
+  }
+
   /** Leaves Composer for the mode it is over: Editing, or what it was entered from. Never saves or discards. */
-  public exitComposerMode() {
+  public exitComposerMode(reason?: ComposerExitReason) {
     if (!isComposerMode(this.state)) {
       return;
+    }
+    if (reason) {
+      this._composer?.session.noteExitReason(reason);
     }
     const modeBefore = this._composer?.modeBefore;
     const mode: DashboardMode = isComposerEditing(this.state) ? 'edit' : modeBefore === 'agent' ? 'agent' : 'view';
@@ -1108,7 +1197,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    */
   public leaveComposer() {
     if (!this.getComposerSession()?.assistantWorking) {
-      this.exitComposerMode();
+      this.exitComposerMode('toolbar_button');
       return;
     }
     appEvents.publish(
@@ -1120,7 +1209,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
         ),
         yesText: t('dashboard-scene.dashboard-scene.modal.stop-and-leave', 'Stop and leave'),
         noText: t('dashboard-scene.dashboard-scene.modal.keep-working', 'Keep working'),
-        onConfirm: () => this.exitComposerMode(),
+        onConfirm: () => this.exitComposerMode('toolbar_button'),
       })
     );
   }
@@ -1129,15 +1218,18 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     return isComposerMode(this.state) ? this._composer?.session : undefined;
   }
 
-  private closeComposerSession() {
+  private closeComposerSession(reason?: ComposerExitReason) {
     const composer = this._composer;
     this._composer = undefined;
+    if (reason) {
+      composer?.session.noteExitReason(reason);
+    }
     composer?.session.close();
   }
 
   public applyDashboardMode() {
     const fullEditing = isFullDashboardEditing(this.state);
-    this.state.body.editModeChanged?.(fullEditing);
+    this.state.body.editModeChanged?.(canArrangeLayout(this.state));
     if (this.state.isEditing) {
       this.activateSidebar();
     }
@@ -1221,6 +1313,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     // Save As / first save mint a new uid; skip the refresh await below so redirect isn't delayed.
     const isNewResource = result.uid !== this.state.uid;
 
+    // This scene now stands for the new dashboard, but the page cache still returns it under the old uid.
+    // Opening the old dashboard again would show the new dashboard's uid and title, and save over it.
+    if (isNewResource && this.state.uid) {
+      clearDashboardsPageCache([this.state.uid]);
+    }
+
     if (!this.state.uid && result.uid) {
       copyDashboardConsent('', result.uid);
     }
@@ -1241,7 +1339,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       },
     });
 
-    this.state.editPanel?.dashboardSaved();
+    const editPanel = this.state.editPanel;
+    editPanel?.dashboardSaved();
 
     // Re-apply denylist before re-baselining on in-place saves. Skip awaiting on Save As —
     // we're about to navigate away.
@@ -1249,11 +1348,17 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       await this.refreshPredefinedVariables();
     }
 
-    this._initialState = sceneUtils.cloneSceneObjectState(this.state, {
+    // The editor is tied to the live scene and must not be restored with the dashboard snapshot.
+    const savedState = editPanel?.getLibraryPanelBehavior() ? { ...this.state, editPanel: undefined } : this.state;
+    this._initialState = sceneUtils.cloneSceneObjectState(savedState, {
       ...saveAsFields?.savedFields,
       isDirty: false,
       overlay: undefined,
     });
+    if (editPanel) {
+      this.updateSavedLibraryPanel(editPanel);
+    }
+    this._initialAdHocTransformations = collectAdHocTransformations(this);
     this._initialUrlState = locationService.getLocation();
     // Detect edits made during the save before its redirect can leave the dashboard.
     this.setState({ isDirty: hasActualSaveChanges(this), overlay: undefined });
@@ -1262,6 +1367,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       this._changeTracker.startTrackingChanges();
     }
     this.publishEvent(new DashboardStateChangedEvent({ source: this }), true);
+  }
+
+  public updateSavedLibraryPanel(editor: NonNullable<DashboardSceneState['editPanel']>) {
+    if (this._initialState) {
+      editor.copyPublishedLibraryPanelTo(this._initialState.body);
+    }
   }
 
   public exitEditMode({ skipConfirm, restoreInitialState }: { skipConfirm: boolean; restoreInitialState?: boolean }) {
@@ -1273,10 +1384,14 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     // Edits that skipped the edit actions, which record each change, are recorded as one here, and
     // an edit the plugin failed to record is retried. Before exiting: that discards an open panel editor.
     const history = getPendingChangesHistory(this.state);
+    if (history && !restoreInitialState && (this.hasUnrecordedEdits() || hasUnrecordedPendingChange(this))) {
+      void recordPendingChange(this, history, t('dashboard-scene.lifecycle.edited-dashboard', 'Edit dashboard'));
+    }
+    if (!skipConfirm && !restoreInitialState && this.showsPendingChangesForEditing()) {
+      this.confirmLeavingPendingChanges();
+      return;
+    }
     if (history && !restoreInitialState) {
-      if ((this.state.isDirty && hasActualSaveChanges(this)) || hasUnrecordedPendingChange(this)) {
-        void recordPendingChange(this, history, t('dashboard-scene.lifecycle.edited-dashboard', 'Edit dashboard'));
-      }
       this.exitEditModeConfirmed(false);
       return;
     }
@@ -1309,6 +1424,26 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
         })
       );
     }
+  }
+
+  /**
+   * Pending changes on the page are unsaved changes: leaving edit mode saves or discards them, as it
+   * would edits made by hand. With nothing left to save, they are discarded without asking: not while
+   * an edit is still on its way to their plugin, which the recorded changes don't show yet.
+   */
+  private confirmLeavingPendingChanges() {
+    if (!isNewDashboard(this.state) && !hasActualSaveChanges(this) && !hasUnrecordedPendingChange(this)) {
+      void discardScenePendingChanges(this);
+      return;
+    }
+    this.showUnsavedChangesDialog(
+      () => {
+        if (this.state.isEditing) {
+          this.exitEditModeConfirmed(false);
+        }
+      },
+      () => void discardScenePendingChanges(this)
+    );
   }
 
   private showUnsavedChangesDialog(onSaveSuccess: () => void, onDiscard: () => void) {
@@ -1367,9 +1502,11 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     }
 
     if (restoreInitialState) {
+      const adHocTransformations = collectAdHocTransformations(this);
       // Restore initial state and disable editing
       const { loadingView, ...initialState } = this._initialState ?? {};
       this.setState({ ...initialState, isEditing: false, mode: undefined, composerEditing: undefined });
+      restoreAdHocTransformations(this, adHocTransformations, this._initialAdHocTransformations);
       this.restoreSerializerAnnotationsFromInitialState();
       appEvents.publish(new DashboardDiscardedEvent());
       DashboardInteractions.dashboardEditDiscarded();
@@ -1389,10 +1526,36 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     this.state.body.editModeChanged?.(false);
   }
 
-  /** Whether edits are recorded in the history of pending changes to a saved dashboard, with no Save. */
+  /**
+   * Whether edits are recorded in the history of pending changes to a saved dashboard: Save saves
+   * them through the plugin that keeps them (see pendingChangesSave.ts).
+   */
   public recordsToPendingChanges(): boolean {
     const preview = getScenePendingChangePreview(this.state);
     return Boolean(getPendingChangesHistory(this.state) && preview && !proposesNewDashboard(preview.pending));
+  }
+
+  /**
+   * Whether the scene changed since its edits to pending changes were last recorded, by an edit that
+   * skipped the edit actions, which record each change.
+   */
+  public hasUnrecordedEdits(): boolean {
+    if (!this.state.isDirty) {
+      return false;
+    }
+    const changes = this.getChangesSinceLoad();
+    return Boolean(changes.diffCount || changes.hasFolderChanges || changes.hasPredefinedVariablesChanges);
+  }
+
+  /** Whether the dashboard page shows pending changes, or a draft, as its unsaved changes. */
+  private showsPendingChangesForEditing(): boolean {
+    const preview = getScenePendingChangePreview(this.state);
+    return Boolean(
+      this.state.isEditing &&
+      !this.state.meta.isEmbedded &&
+      preview?.previewing &&
+      (preview.pending.history || proposesNewDashboard(preview.pending))
+    );
   }
 
   /**
@@ -1424,6 +1587,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return;
     }
     this._initialState = sceneUtils.cloneSceneObjectState(this.state, { isDirty: false, planning: undefined });
+    this._initialAdHocTransformations = collectAdHocTransformations(this);
     this._initialUrlState = locationService.getLocation();
   }
 
@@ -1438,6 +1602,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return;
     }
 
+    // Their plugin discards them, and the saved dashboard opens for editing in their place.
+    if (this.showsPendingChangesForEditing() && this.recordsToPendingChanges()) {
+      void discardScenePendingChanges(this, { keepEditing: true });
+      return;
+    }
+
     this.endEditPeriod('discarded');
 
     // Stop tracking while we reset state.
@@ -1448,12 +1618,13 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     this.deactivateSidebar();
 
     const { mode } = this.state;
+    const adHocTransformations = collectAdHocTransformations(this);
     const { loadingView, ...restoredState } = sceneUtils.cloneSceneObjectState(this._initialState!, {
       isDirty: false,
     });
 
     // Ensure the restored layout stays editable.
-    restoredState.body.editModeChanged?.(isFullDashboardEditing(this.state));
+    restoredState.body.editModeChanged?.(canArrangeLayout(this.state));
 
     this.setState({
       ...restoredState,
@@ -1467,6 +1638,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       editview: undefined,
       overlay: undefined,
     });
+    restoreAdHocTransformations(this, adHocTransformations, this._initialAdHocTransformations);
 
     this.applyDashboardMode();
 
@@ -1578,10 +1750,16 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       return;
     }
 
-    // Edits to pending changes are recorded as they're made; Apply saves them to the dashboard.
-    // A new dashboard's are saved as the dashboard, here.
-    if (this.recordsToPendingChanges() && !saveAsCopy && !saveAsDashboardTemplate) {
-      return;
+    // Changes to pending changes are measured from what their plugin recorded: as Exit edit does, an
+    // edit not recorded yet is recorded first, and the drawer shows it once that lands.
+    const history = getPendingChangesHistory(this.state);
+    if (
+      history &&
+      !saveAsCopy &&
+      this.recordsToPendingChanges() &&
+      (this.hasUnrecordedEdits() || hasUnrecordedPendingChange(this))
+    ) {
+      void recordPendingChange(this, history, t('dashboard-scene.lifecycle.edited-dashboard', 'Edit dashboard'));
     }
 
     const overlay = this.state.overlay;
@@ -2146,18 +2324,15 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   public switchLayout(layout: DashboardLayoutManager, skipUndo?: boolean) {
-    const currentLayout = this.state.body;
-    const perform = () => this.setState({ body: layout });
-    const undo = () => this.setState({ body: currentLayout });
+    const setLayout = (body: DashboardLayoutManager) => this.setState({ body });
     if (skipUndo) {
-      perform();
+      setLayout(layout);
     } else {
       edit({
         meta: { actionId: 'layout.switch', scope: 'dashboard' },
         description: t('dashboard.edit-actions.switch-layout', 'Switch layout'),
         source: this,
-        perform,
-        undo,
+        ...getLayoutSwitchCallbacks(this.state.body, layout, setLayout),
       });
     }
   }
@@ -2476,6 +2651,13 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   getDashboardChanges(saveTimeRange?: boolean, saveVariables?: boolean, saveRefresh?: boolean): DashboardChangeInfo {
+    // Save saves pending changes as their plugin keeps them: what it would save is measured from the
+    // saved version.
+    return getPendingChangesDiff(this) ?? this.getChangesSinceLoad(saveTimeRange, saveVariables, saveRefresh);
+  }
+
+  /** Changes from the dashboard as loaded, or as its pending changes were last recorded. */
+  private getChangesSinceLoad(saveTimeRange?: boolean, saveVariables?: boolean, saveRefresh?: boolean) {
     const rawJson = this.getRawJsonFromEditor();
     return this.serializer.getDashboardChangesFromScene(this, { saveTimeRange, saveVariables, saveRefresh, rawJson });
   }
@@ -2495,6 +2677,23 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
 
   isLibraryPanel(vizPanel: VizPanel) {
     return isLibraryPanel(vizPanel);
+  }
+
+  isDraft(meta: DashboardMeta = this.state.meta) {
+    return meta.k8s?.labels?.[LabelKeyLifecycle] === LifecycleDraft;
+  }
+
+  /** Apply labels that were changed on the stored resource outside the save flow, without a reload */
+  setK8sLabels(labels: Record<string, string>) {
+    this.serializer.setK8SLabels(labels);
+    // Also update the initial state, so discarding later edits does not restore the old labels
+    if (this._initialState) {
+      this._initialState = {
+        ...this._initialState,
+        meta: { ...this._initialState.meta, k8s: { ...this._initialState.meta.k8s, labels } },
+      };
+    }
+    this.setState({ meta: { ...this.state.meta, k8s: { ...this.state.meta.k8s, labels } } });
   }
 
   isManagedRepository() {
@@ -2590,6 +2789,15 @@ class DashboardVariableDependency implements SceneVariableDependencyConfigLike {
         const perRow = Number.parseInt(panelsPerRow, 10);
         this._dashboard.setState({ panelsPerRow: Number.isInteger(perRow) ? perRow : undefined });
       }
+    }
+  }
+}
+
+function validateVariablesInSet(variableSet: SceneObject, variables: SceneVariable[]) {
+  for (const variable of variables) {
+    // Skip variables that a later refresh already replaced.
+    if (variable.parent === variableSet) {
+      variable.validateAndUpdate?.().subscribe();
     }
   }
 }
