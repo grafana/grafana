@@ -13,12 +13,7 @@ import {
 import { type FetchResponse } from '../services';
 
 import { type BackendDataSourceResponse, toDataQueryResponse } from './queryResponse';
-
-/** How often, at most, accumulated frames are handed to the query runner. */
-export const CHUNKED_QUERY_FLUSH_INTERVAL_MS = 100;
-
-const ERRORS_PACKET_KEY = 'chunked-query-errors';
-const COMPLETE_PACKET_KEY = 'chunked-query-complete';
+import { toDataQueryError } from './toDataQueryError';
 
 interface ChunkedQueryEvent {
   refId?: string;
@@ -35,12 +30,6 @@ interface RefAccumulator {
   frames: Map<string, DataFrame>;
   schemas: Map<string, DataFrameJSON['schema']>;
   anonymousFrames: number;
-  dirty: boolean;
-}
-
-export interface ChunkedQueryOptions {
-  /** Defaults to {@link CHUNKED_QUERY_FLUSH_INTERVAL_MS}. */
-  flushIntervalMs?: number;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -134,26 +123,6 @@ function toResponseError(response: FetchResponse<Uint8Array | undefined>): DataQ
   };
 }
 
-/**
- * Copy a frame for emission. The accumulator keeps appending to its own value arrays, so each
- * emitted frame needs its own field objects and value arrays, otherwise panels that memoize on
- * identity would not see the new rows. The cached field state is dropped because calculations
- * cached on it (reducers, display names) were computed on fewer rows.
- */
-function snapshotFrame(frame: DataFrame): DataFrame {
-  return {
-    ...frame,
-    fields: frame.fields.map((field) => {
-      const { state: _state, ...rest } = field;
-      return {
-        ...rest,
-        values: field.values.slice(),
-        ...(field.nanos ? { nanos: field.nanos.slice() } : {}),
-      };
-    }),
-  };
-}
-
 /** Append the rows of `next` (a continuation decoded with the first chunk's schema) to `frame`. */
 function appendRows(frame: DataFrame, next: DataFrame) {
   frame.fields.forEach((field, index) => {
@@ -191,88 +160,63 @@ function concat(parts: Uint8Array[]): Uint8Array {
 }
 
 /**
- * Converts the query service's JSONL query response into incremental query packets.
+ * Converts the query service's JSONL query response into one query response.
+ *
+ * The frames are accumulated while the stream is read, and a single response is emitted when the
+ * stream ends, so consumers see the same complete result as for a regular query. The stream
+ * ends when the server closes it: there is no terminal record, so a stream that is cut cleanly
+ * between two lines cannot be told apart from a complete one.
  *
  * - Browser ReadableStream chunks are arbitrary byte sequences, so lines are retained until their
- *   terminating newline has arrived.
+ *   terminating newline has arrived. Only newly decoded text is searched for the newline.
  * - Later chunks of a frame (same refId and frameId) carry data only and are appended to the frame.
- * - The query runner replaces a packet that has the same key, so each packet holds the cumulative
- *   frames of one refId, and emissions are throttled to one per flush interval.
  * - An error for one query does not discard the data of the others. A Status record, which ends
- *   a stream that already started, is reported as an error as well.
+ *   a stream that already started, is reported as an error as well and keeps the frames before it.
+ * - If the request fails after frames were received, they are returned with the error.
  * - When the server did not stream (it falls back to one JSON body for requests it cannot
  *   stream, and returns JSON for failures) the body is handled like a regular query response.
  */
 export function toChunkedDataQueryResponse(
   chunks: Observable<FetchResponse<Uint8Array | undefined>>,
-  queries?: DataQuery[],
-  options: ChunkedQueryOptions = {}
+  queries?: DataQuery[]
 ): Observable<DataQueryResponse> {
-  const flushIntervalMs = options.flushIntervalMs ?? CHUNKED_QUERY_FLUSH_INTERVAL_MS;
-
   return new Observable((subscriber) => {
     const decoder = new TextDecoder();
-    let remainder = '';
+    // The text of the line that has not been terminated yet.
+    let partialLine = '';
     let mode: 'unknown' | 'stream' | 'buffered' = 'unknown';
     let lastResponse: FetchResponse<Uint8Array | undefined> | undefined;
     const bodyParts: Uint8Array[] = [];
 
     const refs = new Map<string, RefAccumulator>();
     const errors: DataQueryError[] = [];
-    let errorsDirty = false;
     let traceIds: string[] | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let lastFlush = 0;
 
-    const flush = () => {
-      if (timer !== undefined) {
-        clearTimeout(timer);
-        timer = undefined;
-      }
-      lastFlush = Date.now();
-
-      for (const [refId, acc] of refs) {
-        if (!acc.dirty) {
-          continue;
+    const toResponse = (): DataQueryResponse => {
+      const data: DataFrame[] = [];
+      for (const acc of refs.values()) {
+        for (const frame of acc.frames.values()) {
+          data.push(frame);
         }
-        acc.dirty = false;
-        subscriber.next({
-          key: `chunked-query-${refId}`,
-          data: Array.from(acc.frames.values(), snapshotFrame),
-          state: LoadingState.Streaming,
-          traceIds,
-        });
       }
-
-      if (errorsDirty) {
-        errorsDirty = false;
-        // The query runner keeps the errors of the last packet that has any, so the packet is cumulative.
-        subscriber.next({
-          key: ERRORS_PACKET_KEY,
-          data: [],
-          error: errors[0],
-          errors: [...errors],
-          state: LoadingState.Error,
-          traceIds,
-        });
+      const result: DataQueryResponse = {
+        data,
+        state: errors.length > 0 ? LoadingState.Error : LoadingState.Done,
+      };
+      if (errors.length > 0) {
+        result.error = errors[0];
+        result.errors = [...errors];
       }
-    };
-
-    const scheduleFlush = () => {
-      if (timer !== undefined) {
-        return;
+      if (traceIds) {
+        result.traceIds = traceIds;
       }
-      const wait = Math.max(0, flushIntervalMs - (Date.now() - lastFlush));
-      timer = setTimeout(() => {
-        timer = undefined;
-        flush();
-      }, wait);
+      return result;
     };
 
     const accumulatorFor = (refId: string): RefAccumulator => {
       let acc = refs.get(refId);
       if (!acc) {
-        acc = { frames: new Map(), schemas: new Map(), anonymousFrames: 0, dirty: false };
+        acc = { frames: new Map(), schemas: new Map(), anonymousFrames: 0 };
         refs.set(refId, acc);
       }
       return acc;
@@ -300,7 +244,6 @@ export function toChunkedDataQueryResponse(
         }
         appendRows(frame, dataFrameFromJSON({ schema, data: json.data }));
       }
-      acc.dirty = true;
     };
 
     const handleLine = (line: string, response: FetchResponse<Uint8Array | undefined>) => {
@@ -323,26 +266,28 @@ export function toChunkedDataQueryResponse(
 
       if (event.streamFailure) {
         errors.push(toQueryError(event, response));
-        errorsDirty = true;
-        scheduleFlush();
         return;
       }
 
       if (event.error) {
         errors.push(toQueryError(event, response));
-        errorsDirty = true;
       }
       if (event.frame) {
         handleFrame(event.refId!, event);
       }
-      if (event.error || event.frame) {
-        scheduleFlush();
-      }
     };
 
-    const failWith = (err: unknown) => {
-      flush();
-      subscriber.error(err);
+    // Splits the newly decoded text into lines. Searching only `text` keeps the cost linear in the
+    // size of the response, however long a single line is.
+    const handleText = (text: string, response: FetchResponse<Uint8Array | undefined>) => {
+      let start = 0;
+      for (let end = text.indexOf('\n'); end !== -1; end = text.indexOf('\n', start)) {
+        const line = partialLine + text.slice(start, end);
+        partialLine = '';
+        start = end + 1;
+        handleLine(line, response);
+      }
+      partialLine += text.slice(start);
     };
 
     const subscription = chunks.subscribe({
@@ -361,17 +306,22 @@ export function toChunkedDataQueryResponse(
             return;
           }
 
-          remainder += decoder.decode(response.data, { stream: true });
-          const lines = remainder.split('\n');
-          remainder = lines.pop() ?? '';
-          for (const line of lines) {
-            handleLine(line, response);
-          }
+          handleText(decoder.decode(response.data, { stream: true }), response);
         } catch (err) {
-          failWith(err);
+          subscriber.error(err);
         }
       },
-      error: (err) => failWith(err),
+      error: (err) => {
+        // The request failed while the response was being read. Keep what was received, so the
+        // user sees the data with the error rather than only the error.
+        if (mode === 'stream' && refs.size > 0) {
+          errors.push(toDataQueryError(err));
+          subscriber.next(toResponse());
+          subscriber.complete();
+          return;
+        }
+        subscriber.error(err);
+      },
       complete: () => {
         try {
           if (mode === 'buffered' && lastResponse) {
@@ -384,7 +334,7 @@ export function toChunkedDataQueryResponse(
             }
             if (body === undefined && !lastResponse.ok) {
               const error = toResponseError(lastResponse);
-              subscriber.next({ key: ERRORS_PACKET_KEY, data: [], error, errors: [error], state: LoadingState.Error });
+              subscriber.next({ data: [], error, errors: [error], state: LoadingState.Error });
             } else {
               subscriber.next(toDataQueryResponse({ ...lastResponse, data: body }, queries));
             }
@@ -392,31 +342,19 @@ export function toChunkedDataQueryResponse(
             return;
           }
 
-          remainder += decoder.decode();
-          if (remainder.trim().length > 0) {
+          partialLine += decoder.decode();
+          if (partialLine.trim().length > 0) {
             throw new Error('Chunked datasource query response ended with an incomplete JSONL event');
           }
 
-          flush();
-          subscriber.next({
-            key: COMPLETE_PACKET_KEY,
-            data: [],
-            state: errors.length > 0 ? LoadingState.Error : LoadingState.Done,
-            traceIds,
-          });
+          subscriber.next(toResponse());
           subscriber.complete();
         } catch (err) {
-          failWith(err);
+          subscriber.error(err);
         }
       },
     });
 
-    return () => {
-      if (timer !== undefined) {
-        clearTimeout(timer);
-        timer = undefined;
-      }
-      subscription.unsubscribe();
-    };
+    return () => subscription.unsubscribe();
   });
 }

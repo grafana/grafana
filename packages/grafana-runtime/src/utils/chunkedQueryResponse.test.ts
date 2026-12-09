@@ -5,7 +5,7 @@ import { type DataFrameJSON, type DataQueryResponse, FieldType, LoadingState } f
 
 import { type FetchResponse } from '../services';
 
-import { CHUNKED_QUERY_FLUSH_INTERVAL_MS, toChunkedDataQueryResponse } from './chunkedQueryResponse';
+import { toChunkedDataQueryResponse } from './chunkedQueryResponse';
 
 const encoder = new TextEncoder();
 
@@ -42,20 +42,25 @@ async function collect(lines: string[]): Promise<DataQueryResponse[]> {
   return firstValueFrom(toChunkedDataQueryResponse(from(lines.map((l) => response(l)))).pipe(toArray()));
 }
 
+/** The single response a stream produces. */
+async function collectOne(lines: string[]): Promise<DataQueryResponse> {
+  const responses = await collect(lines);
+  expect(responses).toHaveLength(1);
+  return responses[0];
+}
+
 describe('toChunkedDataQueryResponse', () => {
   describe('line buffering', () => {
-    it('emits a streaming packet once a line split across network chunks is complete', async () => {
+    it('decodes a line split across network chunks once it is complete', async () => {
       const event = frameEvent('A', [42], { frameId: '0' });
       const splitAt = 13;
 
-      const responses = await collect([event.slice(0, splitAt), event.slice(splitAt)]);
+      const result = await collectOne([event.slice(0, splitAt), event.slice(splitAt)]);
 
-      expect(responses).toHaveLength(2);
-      expect(responses[0]).toMatchObject({ key: 'chunked-query-A', state: LoadingState.Streaming });
-      expect(responses[0].data).toHaveLength(1);
-      expect(responses[0].data[0].refId).toBe('A');
-      expect(responses[0].data[0].fields[0].values).toEqual([42]);
-      expect(responses[1]).toEqual({ key: 'chunked-query-complete', data: [], state: LoadingState.Done });
+      expect(result.state).toBe(LoadingState.Done);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].refId).toBe('A');
+      expect(result.data[0].fields[0].values).toEqual([42]);
     });
 
     it('splits a multi-byte character that spans two network chunks without corrupting it', async () => {
@@ -75,11 +80,29 @@ describe('toChunkedDataQueryResponse', () => {
       expect(responses[0].data[0].fields[0].name).toBe('naïve ☃');
     });
 
-    it('emits one packet per refId when a single network chunk carries several events', async () => {
-      const responses = await collect([frameEvent('A', [1]) + frameEvent('B', [2])]);
+    it('decodes a long line that arrives in many small network chunks', async () => {
+      const values = Array.from({ length: 5000 }, (_, i) => i);
+      const event = frameEvent('A', values, { frameId: '0' }) + frameEvent('B', [1]);
+      const bytes = encoder.encode(event);
+      const parts: Array<FetchResponse<Uint8Array | undefined>> = [];
+      for (let i = 0; i < bytes.length; i += 16) {
+        parts.push(response(undefined, { data: bytes.slice(i, i + 16) }));
+      }
 
-      expect(responses.map((r) => r.key)).toEqual(['chunked-query-A', 'chunked-query-B', 'chunked-query-complete']);
-      expect(responses[1].data[0].fields[0].values).toEqual([2]);
+      const responses = await firstValueFrom(toChunkedDataQueryResponse(from(parts)).pipe(toArray()));
+
+      expect(responses).toHaveLength(1);
+      expect(responses[0].data.map((f) => f.refId)).toEqual(['A', 'B']);
+      expect(responses[0].data[0].fields[0].values).toEqual(values);
+    });
+
+    it('decodes several events carried by one network chunk', async () => {
+      const result = await collectOne([frameEvent('A', [1]) + frameEvent('B', [2])]);
+
+      expect(result.data.map((f) => [f.refId, f.fields[0].values])).toEqual([
+        ['A', [1]],
+        ['B', [2]],
+      ]);
     });
 
     it('fails when the stream ends with an incomplete JSONL event', async () => {
@@ -97,55 +120,63 @@ describe('toChunkedDataQueryResponse', () => {
 
   describe('continuation chunks', () => {
     it('appends data-only chunks of the same frame to the frame it started', async () => {
-      const responses = await collect([
+      const result = await collectOne([
         frameEvent('A', [1, 2], { frameId: '0' }),
         line({ refId: 'A', frameId: '0', frame: { data: { values: [[3, 4]] } } }),
         line({ refId: 'A', frameId: '0', frame: { data: { values: [[5]] } } }),
       ]);
 
-      const packets = responses.filter((r) => r.key === 'chunked-query-A');
-      const last = packets[packets.length - 1];
-      expect(last.data).toHaveLength(1);
-      expect(last.data[0].fields[0].values).toEqual([1, 2, 3, 4, 5]);
-      expect(last.data[0].length).toBe(5);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].fields[0].values).toEqual([1, 2, 3, 4, 5]);
+      expect(result.data[0].length).toBe(5);
     });
 
     it('decodes entities in a continuation with the schema of the first chunk', async () => {
-      const responses = await collect([
+      const result = await collectOne([
         frameEvent('A', [1], { frameId: '0' }),
         line({ refId: 'A', frameId: '0', frame: { data: { values: [[null, 7]], entities: [{ NaN: [0] }] } } }),
       ]);
 
-      const last = responses.filter((r) => r.key === 'chunked-query-A').pop()!;
-      expect(last.data[0].fields[0].values).toEqual([1, NaN, 7]);
+      expect(result.data[0].fields[0].values).toEqual([1, NaN, 7]);
     });
 
-    it('keeps frames with different frame IDs of one refId as separate frames in one packet', async () => {
-      const responses = await collect([
+    it('keeps frames with different frame IDs of one refId as separate frames', async () => {
+      const result = await collectOne([
         frameEvent('A', [1], { frameId: '0' }),
         frameEvent('A', [10], { frameId: '1' }),
         line({ refId: 'A', frameId: '0', frame: { data: { values: [[2]] } } }),
       ]);
 
-      const last = responses.filter((r) => r.key === 'chunked-query-A').pop()!;
-      expect(last.data.map((f) => f.fields[0].values)).toEqual([[1, 2], [10]]);
+      expect(result.data.map((f) => f.fields[0].values)).toEqual([[1, 2], [10]]);
+    });
+
+    it('keeps frames of interleaved refIds apart', async () => {
+      const result = await collectOne([
+        frameEvent('A', [1], { frameId: '0' }),
+        frameEvent('B', [10], { frameId: '0' }),
+        line({ refId: 'A', frameId: '0', frame: { data: { values: [[2]] } } }),
+        line({ refId: 'B', frameId: '0', frame: { data: { values: [[20]] } } }),
+      ]);
+
+      expect(result.data.map((f) => [f.refId, f.fields[0].values])).toEqual([
+        ['A', [1, 2]],
+        ['B', [10, 20]],
+      ]);
     });
 
     it('keeps frames without a frame ID as separate frames', async () => {
-      const responses = await collect([frameEvent('A', [1]), frameEvent('A', [2])]);
+      const result = await collectOne([frameEvent('A', [1]), frameEvent('A', [2])]);
 
-      const last = responses.filter((r) => r.key === 'chunked-query-A').pop()!;
-      expect(last.data.map((f) => f.fields[0].values)).toEqual([[1], [2]]);
+      expect(result.data.map((f) => f.fields[0].values)).toEqual([[1], [2]]);
     });
 
     it('replaces a frame when a chunk with a schema reuses its frame ID', async () => {
-      const responses = await collect([
+      const result = await collectOne([
         frameEvent('A', [1, 2], { frameId: '0' }),
         frameEvent('A', [9], { frameId: '0' }),
       ]);
 
-      const last = responses.filter((r) => r.key === 'chunked-query-A').pop()!;
-      expect(last.data.map((f) => f.fields[0].values)).toEqual([[9]]);
+      expect(result.data.map((f) => f.fields[0].values)).toEqual([[9]]);
     });
 
     it('fails when a data-only chunk continues a frame that has not started', async () => {
@@ -168,94 +199,43 @@ describe('toChunkedDataQueryResponse', () => {
         ])
       ).rejects.toThrow('does not match the frame schema');
     });
-
-    it('does not change a frame that was already emitted when later chunks are appended', async () => {
-      jest.useFakeTimers();
-      try {
-        const source = new Subject<FetchResponse<Uint8Array | undefined>>();
-        const emitted: DataQueryResponse[] = [];
-        toChunkedDataQueryResponse(source).subscribe((r) => emitted.push(r));
-
-        source.next(response(frameEvent('A', [1], { frameId: '0' })));
-        jest.advanceTimersByTime(0);
-        source.next(response(line({ refId: 'A', frameId: '0', frame: { data: { values: [[2]] } } })));
-        jest.advanceTimersByTime(CHUNKED_QUERY_FLUSH_INTERVAL_MS);
-
-        expect(emitted).toHaveLength(2);
-        expect(emitted[0].data[0].fields[0].values).toEqual([1]);
-        expect(emitted[1].data[0].fields[0].values).toEqual([1, 2]);
-        expect(emitted[1].data[0]).not.toBe(emitted[0].data[0]);
-      } finally {
-        jest.useRealTimers();
-      }
-    });
   });
 
-  describe('coalescing', () => {
-    beforeEach(() => {
-      jest.useFakeTimers();
-    });
-
-    afterEach(() => {
-      jest.useRealTimers();
-    });
-
-    it('emits the first rows right away and batches the rows that follow into one packet per interval', () => {
+  describe('accumulating', () => {
+    it('emits nothing until the stream ends, and then one response with every frame', () => {
       const source = new Subject<FetchResponse<Uint8Array | undefined>>();
       const emitted: DataQueryResponse[] = [];
-      toChunkedDataQueryResponse(source).subscribe((r) => emitted.push(r));
+      let completed = false;
+      toChunkedDataQueryResponse(source).subscribe({
+        next: (r) => emitted.push(r),
+        complete: () => (completed = true),
+      });
 
       source.next(response(frameEvent('A', [1], { frameId: '0' })));
-      expect(emitted).toHaveLength(0);
-      jest.advanceTimersByTime(0);
-      expect(emitted).toHaveLength(1);
-
       source.next(response(line({ refId: 'A', frameId: '0', frame: { data: { values: [[2]] } } })));
-      source.next(response(line({ refId: 'A', frameId: '0', frame: { data: { values: [[3]] } } })));
-      jest.advanceTimersByTime(CHUNKED_QUERY_FLUSH_INTERVAL_MS - 1);
-      expect(emitted).toHaveLength(1);
+      expect(emitted).toEqual([]);
 
-      jest.advanceTimersByTime(1);
-      expect(emitted).toHaveLength(2);
-      expect(emitted[1].data[0].fields[0].values).toEqual([1, 2, 3]);
-    });
-
-    it('flushes the pending rows before completing', () => {
-      const source = new Subject<FetchResponse<Uint8Array | undefined>>();
-      const emitted: DataQueryResponse[] = [];
-      toChunkedDataQueryResponse(source).subscribe((r) => emitted.push(r));
-
-      source.next(response(frameEvent('A', [1], { frameId: '0' })));
       source.complete();
 
-      expect(emitted.map((r) => [r.key, r.state])).toEqual([
-        ['chunked-query-A', LoadingState.Streaming],
-        ['chunked-query-complete', LoadingState.Done],
-      ]);
-    });
-
-    it('honours a custom flush interval', () => {
-      const source = new Subject<FetchResponse<Uint8Array | undefined>>();
-      const emitted: DataQueryResponse[] = [];
-      toChunkedDataQueryResponse(source, undefined, { flushIntervalMs: 1000 }).subscribe((r) => emitted.push(r));
-
-      source.next(response(frameEvent('A', [1], { frameId: '0' })));
-      jest.advanceTimersByTime(0);
-      source.next(response(line({ refId: 'A', frameId: '0', frame: { data: { values: [[2]] } } })));
-      jest.advanceTimersByTime(999);
       expect(emitted).toHaveLength(1);
-      jest.advanceTimersByTime(1);
-      expect(emitted).toHaveLength(2);
+      expect(emitted[0].state).toBe(LoadingState.Done);
+      expect(emitted[0].data[0].fields[0].values).toEqual([1, 2]);
+      expect(completed).toBe(true);
     });
 
-    it('stops the upstream request and drops pending rows when unsubscribed', () => {
+    it('emits an empty response when the stream has no records', async () => {
+      const result = await collectOne(['']);
+
+      expect(result).toEqual({ data: [], state: LoadingState.Done });
+    });
+
+    it('stops the upstream request when unsubscribed', () => {
       const source = new Subject<FetchResponse<Uint8Array | undefined>>();
       const emitted: DataQueryResponse[] = [];
       const subscription = toChunkedDataQueryResponse(source).subscribe((r) => emitted.push(r));
 
       source.next(response(frameEvent('A', [1], { frameId: '0' })));
       subscription.unsubscribe();
-      jest.advanceTimersByTime(CHUNKED_QUERY_FLUSH_INTERVAL_MS * 10);
 
       expect(source.observed).toBe(false);
       expect(emitted).toEqual([]);
@@ -264,48 +244,37 @@ describe('toChunkedDataQueryResponse', () => {
 
   describe('errors', () => {
     it('reports an error for one query without discarding the data of another', async () => {
-      const responses = await collect([
+      const result = await collectOne([
         frameEvent('A', [1]),
         line({ refId: 'B', error: 'query failed', errorSource: 'downstream', status: 400 }),
       ]);
 
-      const a = responses.find((r) => r.key === 'chunked-query-A')!;
-      expect(a.data[0].fields[0].values).toEqual([1]);
-
-      const errors = responses.find((r) => r.key === 'chunked-query-errors')!;
-      expect(errors.state).toBe(LoadingState.Error);
-      expect(errors.errors).toEqual([{ refId: 'B', message: 'query failed', status: 400, statusText: 'OK' }]);
-      expect(errors.error).toEqual(errors.errors![0]);
-      expect(responses[responses.length - 1]).toEqual({
-        key: 'chunked-query-complete',
-        data: [],
-        state: LoadingState.Error,
-      });
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].fields[0].values).toEqual([1]);
+      expect(result.state).toBe(LoadingState.Error);
+      expect(result.errors).toEqual([{ refId: 'B', message: 'query failed', status: 400, statusText: 'OK' }]);
+      expect(result.error).toEqual(result.errors![0]);
     });
 
     it('uses the status of the response for an error record without a status', async () => {
-      const responses = await collect([line({ refId: 'B', error: 'boom' })]);
+      const result = await collectOne([line({ refId: 'B', error: 'boom' })]);
 
-      expect(responses.find((r) => r.key === 'chunked-query-errors')!.errors).toEqual([
-        { refId: 'B', message: 'boom', status: 200, statusText: 'OK' },
-      ]);
+      expect(result.errors).toEqual([{ refId: 'B', message: 'boom', status: 200, statusText: 'OK' }]);
     });
 
-    it('keeps the errors of every query in the last errors packet, because the query runner keeps only that one', async () => {
-      const responses = await collect([
+    it('keeps the errors of every query', async () => {
+      const result = await collectOne([
         line({ refId: 'B', error: 'b failed', status: 500 }) + line({ refId: 'C', error: 'c failed', status: 403 }),
       ]);
 
-      const errorPackets = responses.filter((r) => r.key === 'chunked-query-errors');
-      const last = errorPackets[errorPackets.length - 1];
-      expect(last.errors!.map((e) => [e.refId, e.message, e.status])).toEqual([
+      expect(result.errors!.map((e) => [e.refId, e.message, e.status])).toEqual([
         ['B', 'b failed', 500],
         ['C', 'c failed', 403],
       ]);
     });
 
     it('reports a Status record that ends the stream as an error and keeps the frames received before it', async () => {
-      const responses = await collect([
+      const result = await collectOne([
         frameEvent('A', [1, 2]),
         line({
           kind: 'Status',
@@ -317,28 +286,24 @@ describe('toChunkedDataQueryResponse', () => {
         }),
       ]);
 
-      expect(responses.find((r) => r.key === 'chunked-query-A')!.data[0].fields[0].values).toEqual([1, 2]);
-      expect(responses.find((r) => r.key === 'chunked-query-errors')!.errors).toEqual([
-        { message: 'request timed out', status: 504, statusText: 'OK' },
-      ]);
-      expect(responses[responses.length - 1].state).toBe(LoadingState.Error);
+      expect(result.data[0].fields[0].values).toEqual([1, 2]);
+      expect(result.errors).toEqual([{ message: 'request timed out', status: 504, statusText: 'OK' }]);
+      expect(result.state).toBe(LoadingState.Error);
     });
 
     it('recognizes a Status record without a kind by its Failure status', async () => {
-      const responses = await collect([line({ status: 'Failure', message: 'denied', code: 403 })]);
+      const result = await collectOne([line({ status: 'Failure', message: 'denied', code: 403 })]);
 
-      expect(responses.find((r) => r.key === 'chunked-query-errors')!.errors).toEqual([
-        { message: 'denied', status: 403, statusText: 'OK' },
-      ]);
+      expect(result.errors).toEqual([{ message: 'denied', status: 403, statusText: 'OK' }]);
     });
 
-    it('passes a trace ID of the response on to the packets', async () => {
+    it('passes a trace ID of the response on to the response', async () => {
       const responses = await firstValueFrom(
         toChunkedDataQueryResponse(from([response(frameEvent('A', [1]), { traceId: 'abc123' })])).pipe(toArray())
       );
 
+      expect(responses).toHaveLength(1);
       expect(responses[0].traceIds).toEqual(['abc123']);
-      expect(responses[responses.length - 1].traceIds).toEqual(['abc123']);
     });
   });
 
@@ -392,7 +357,6 @@ describe('toChunkedDataQueryResponse', () => {
 
       expect(responses).toEqual([
         {
-          key: 'chunked-query-errors',
           data: [],
           state: LoadingState.Error,
           error: {
@@ -410,20 +374,38 @@ describe('toChunkedDataQueryResponse', () => {
         },
       ]);
     });
+  });
 
-    it('passes a failure of the request through after emitting what was received', async () => {
+  describe('a failing request', () => {
+    it('returns the frames received so far together with the error', () => {
       const source = new Subject<FetchResponse<Uint8Array | undefined>>();
       const emitted: DataQueryResponse[] = [];
-      const failure = new Error('network down');
-      const failed = new Promise<unknown>((resolve) =>
-        toChunkedDataQueryResponse(source).subscribe({ next: (r) => emitted.push(r), error: resolve })
-      );
+      let completed = false;
+      toChunkedDataQueryResponse(source).subscribe({
+        next: (r) => emitted.push(r),
+        complete: () => (completed = true),
+      });
 
       source.next(response(frameEvent('A', [1])));
+      source.error(new Error('network down'));
+
+      expect(emitted).toHaveLength(1);
+      expect(emitted[0].state).toBe(LoadingState.Error);
+      expect(emitted[0].data[0].fields[0].values).toEqual([1]);
+      expect(emitted[0].error).toMatchObject({ message: 'network down' });
+      expect(completed).toBe(true);
+    });
+
+    it('passes the failure through when nothing was received', async () => {
+      const source = new Subject<FetchResponse<Uint8Array | undefined>>();
+      const failure = new Error('network down');
+      const failed = new Promise<unknown>((resolve) =>
+        toChunkedDataQueryResponse(source).subscribe({ error: resolve })
+      );
+
       source.error(failure);
 
       await expect(failed).resolves.toBe(failure);
-      expect(emitted.map((r) => r.key)).toEqual(['chunked-query-A']);
     });
   });
 });
