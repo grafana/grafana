@@ -3,6 +3,7 @@ package sqlstore
 import (
 	"errors"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -235,6 +236,11 @@ func TestMySQLDriverOptions(t *testing.T) {
 		// Interpolation alone must not keep the 64 MiB default: escaped values could exceed a smaller server limit.
 		"interpolate defaults packet to server": {db: mysqlKeys, interpolate: "true", expInterpolate: true},
 		"interpolate keeps explicit packet":     {db: mysqlKeys, interpolate: "true", maxAllowedPacket: "16777216", expInterpolate: true, expMaxAllowedPckt: 16 << 20},
+		// A url that already enables interpolation, without the new settings, keeps its old behaviour.
+		"url-only interpolateParams keeps driver default": {
+			db:             databaseConfigTest{dbURL: "mysql://grafana:secret@1.2.3.4:5678/test_db?interpolateParams=true"},
+			expInterpolate: true, expMaxAllowedPckt: 64 << 20,
+		},
 		"url opt-out skips implicit packet default": {
 			db:          databaseConfigTest{dbURL: "mysql://grafana:secret@1.2.3.4:5678/test_db?interpolateParams=false"},
 			interpolate: "true", expMaxAllowedPckt: 64 << 20,
@@ -309,7 +315,15 @@ func TestMySQLDriverOptions(t *testing.T) {
 func TestMySQLDriverOptionsFromCommandLine(t *testing.T) {
 	home, err := filepath.Abs("../../..")
 	require.NoError(t, err)
-	cfg, err := setting.NewCfgFromArgs(setting.CommandLineArgs{HomePath: home, Args: []string{
+	// Check only the shipped defaults: no conf/custom.ini and no inherited GF_DATABASE_* overrides.
+	emptyConfig := filepath.Join(t.TempDir(), "empty.ini")
+	require.NoError(t, os.WriteFile(emptyConfig, nil, 0o600))
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GF_DATABASE_") {
+			t.Setenv(name, "")
+		}
+	}
+	cfg, err := setting.NewCfgFromArgs(setting.CommandLineArgs{HomePath: home, Config: emptyConfig, Args: []string{
 		"cfg:default.database.type=mysql",
 		"cfg:default.database.host=1.2.3.4:5678",
 		"cfg:default.database.mysql_interpolate_params=true",

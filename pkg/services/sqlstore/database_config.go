@@ -191,22 +191,21 @@ func (dbCfg *DatabaseConfig) buildConnectionString(cfg *setting.Cfg, features fe
 		cnnstr += "&sql_mode=ANSI_QUOTES"
 		// Query params of the url form take precedence, so each option is
 		// emitted once.
-		urlInterpolate, urlSetsInterpolate := dbCfg.UrlQueryParams["interpolateParams"]
+		_, urlSetsInterpolate := dbCfg.UrlQueryParams["interpolateParams"]
 		_, urlMaxAllowedPacket := dbCfg.UrlQueryParams["maxAllowedPacket"]
-		interpolate := dbCfg.MySQLInterpolateParams
-		if urlSetsInterpolate {
-			interpolate, _ = strconv.ParseBool(urlInterpolate[len(urlInterpolate)-1])
-		}
 		// interpolateParams sends each parameterized statement as one query
 		// instead of prepare, execute and close.
-		if interpolate && !urlSetsInterpolate {
+		enableInterpolate := dbCfg.MySQLInterpolateParams && !urlSetsInterpolate
+		if enableInterpolate {
 			cnnstr += "&interpolateParams=true"
 		}
 		switch {
 		case urlMaxAllowedPacket:
 		case dbCfg.MySQLMaxAllowedPacket != nil:
 			cnnstr += "&maxAllowedPacket=" + strconv.Itoa(*dbCfg.MySQLMaxAllowedPacket)
-		case interpolate:
+		case enableInterpolate:
+			// Only when this setting turns interpolation on, so existing url
+			// configs keep the driver default.
 			// The driver only falls back to prepared statements above its own
 			// packet limit (64 MiB by default), and escaping makes interpolated
 			// values larger, so without the server's limit a write that fits as
