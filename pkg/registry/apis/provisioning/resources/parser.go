@@ -276,6 +276,13 @@ func (r *parser) Parse(ctx context.Context, info *repository.FileInfo) (parsed *
 		parsed.Meta.SetFolder(r.resolveFolderID(ctx, info))
 	}
 
+	// A root dashboard has no folder to inherit access from, so without its own grants
+	// only admins can see it. Storage acts on this only on create and never persists it.
+	// Dashboards only: storage rejects it for kinds without a default permission setter.
+	if parsed.GVK.Group == dashboard.GROUP && parsed.GVK.Kind == "Dashboard" && foldermodel.IsRootFolderUID(parsed.Meta.GetFolder()) {
+		parsed.Meta.SetAnnotation(utils.AnnoKeyGrantPermissions, utils.AnnoGrantPermissionsDefault)
+	}
+
 	return parsed, nil
 }
 

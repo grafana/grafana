@@ -348,6 +348,83 @@ spec:
 	})
 }
 
+func TestParser_RootDashboardGrantPermissions(t *testing.T) {
+	libraryPanelGVK := dashboardV0.LibraryPanelResourceInfo.GroupVersionKind()
+
+	const dashboardFile = `apiVersion: dashboard.grafana.app/v0alpha1
+kind: Dashboard
+metadata:
+  name: test-dashboard
+spec:
+  title: Test dashboard
+`
+	const libraryPanelFile = `apiVersion: dashboard.grafana.app/v0alpha1
+kind: LibraryPanel
+metadata:
+  name: test-panel
+spec:
+  title: Test panel
+`
+
+	tests := []struct {
+		name string
+		// noFolderCapability configures dashboards without the folder capability, so they
+		// are never put in a folder.
+		noFolderCapability bool
+		target             provisioning.SyncTargetType
+		path               string
+		data               string
+		wantGrant          bool
+	}{
+		{name: "folderless root dashboard", target: provisioning.SyncTargetTypeFolderless, path: "dashboard.json", data: dashboardFile, wantGrant: true},
+		{name: "instance root dashboard", target: provisioning.SyncTargetTypeInstance, path: "dashboard.json", data: dashboardFile, wantGrant: true},
+		{name: "dashboard without folder capability", noFolderCapability: true, target: provisioning.SyncTargetTypeFolder, path: "team-a/dashboard.json", data: dashboardFile, wantGrant: true},
+		{name: "folderless nested dashboard", target: provisioning.SyncTargetTypeFolderless, path: "team-a/dashboard.json", data: dashboardFile},
+		{name: "folder target root dashboard lives in the repository folder", target: provisioning.SyncTargetTypeFolder, path: "dashboard.json", data: dashboardFile},
+		{name: "folderless root library panel", target: provisioning.SyncTargetTypeFolderless, path: "panel.json", data: libraryPanelFile},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dashboardCapabilities := sets.New(CapabilityFolder)
+			if tt.noFolderCapability {
+				dashboardCapabilities = sets.New[string]()
+			}
+			clients := NewMockResourceClients(t)
+			clients.On("ForKind", mock.Anything, dashboardV0.DashboardResourceInfo.GroupVersionKind()).
+				Return(nil, dashboardV0.DashboardResourceInfo.GroupVersionResource(), nil).Maybe()
+			clients.On("ForKind", mock.Anything, libraryPanelGVK).
+				Return(nil, dashboardV0.LibraryPanelResourceInfo.GroupVersionResource(), nil).Maybe()
+			clients.On("SupportedResources").Return([]SupportedResource{
+				{GroupKind: dashboardV0.DashboardResourceInfo.GroupVersionKind().GroupKind(), Capabilities: dashboardCapabilities},
+				{GroupKind: libraryPanelGVK.GroupKind(), Capabilities: sets.New(CapabilityFolder)},
+			}).Maybe()
+
+			parser := &parser{
+				repo:    provisioning.ResourceRepositoryInfo{Type: provisioning.LocalRepositoryType, Namespace: "xxx", Name: "repo"},
+				clients: clients,
+				config: &provisioning.Repository{
+					ObjectMeta: metav1.ObjectMeta{Namespace: "xxx", Name: "repo"},
+					Spec: provisioning.RepositorySpec{
+						Type: provisioning.LocalRepositoryType,
+						Sync: provisioning.SyncOptions{Target: tt.target},
+					},
+				},
+			}
+
+			parsed, err := parser.Parse(t.Context(), &repository.FileInfo{Path: tt.path, Data: []byte(tt.data)})
+			require.NoError(t, err)
+
+			grant, ok := parsed.Obj.GetAnnotations()[utils.AnnoKeyGrantPermissions]
+			if tt.wantGrant {
+				require.Equal(t, utils.AnnoGrantPermissionsDefault, grant)
+				return
+			}
+			require.False(t, ok, "unexpected %s annotation", utils.AnnoKeyGrantPermissions)
+		})
+	}
+}
+
 func TestParser_FolderMetadataRefFallback(t *testing.T) {
 	clients := NewMockResourceClients(t)
 	clients.On("ForKind", mock.Anything, mock.Anything).
