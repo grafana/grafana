@@ -21,7 +21,6 @@ function interaction(name: string, context: Record<string, string | number> = {}
 export const FlameGraphExploreContainer = (props: Props) => {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
-  const useTableNG = true;
   const tableRefreshEnabled = useFlagTableRefresh();
 
   return (
@@ -30,7 +29,6 @@ export const FlameGraphExploreContainer = (props: Props) => {
         data={props.dataFrames[0]}
         stickyHeader={true}
         getTheme={() => theme}
-        useTableNG={useTableNG}
         tableRefreshEnabled={tableRefreshEnabled}
         contentAwareWidthsEnabled={tableRefreshEnabled}
         onTableSymbolClick={() => interaction('table_item_selected')}

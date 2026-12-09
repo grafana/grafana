@@ -16,7 +16,6 @@ function interaction(name: string, context: Record<string, string | number> = {}
 
 export const FlameGraphPanel = (props: PanelProps<Options>) => {
   const theme = useTheme2();
-  const useTableNG = true;
   const tableRefreshEnabled = useFlagTableRefresh();
   const wrongFields = checkFields(props.data.series[0]);
   if (wrongFields) {
@@ -31,7 +30,6 @@ export const FlameGraphPanel = (props: PanelProps<Options>) => {
       stickyHeader={false}
       getTheme={() => theme}
       fillHeight={true}
-      useTableNG={useTableNG}
       tableRefreshEnabled={tableRefreshEnabled}
       contentAwareWidthsEnabled={tableRefreshEnabled}
       showFlameGraphOnly={props.options?.showFlameGraphOnly ?? false}

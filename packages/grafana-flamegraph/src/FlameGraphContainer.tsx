@@ -102,14 +102,6 @@ export type Props = {
   fillHeight?: boolean;
 
   /**
-   * Render the top table with TableNG instead of the legacy Table.
-   *
-   * @deprecated The legacy Table is being removed. This prop will be removed in Grafana 14.0, after which the top
-   * table always renders with TableNG.
-   */
-  useTableNG?: boolean;
-
-  /**
    * Forwarded to the top table's TableNG. This package can't read feature toggles itself, so the
    * `table.refresh` state has to come in from the host, otherwise
    * the top table renders without them while every other TableNG in Grafana has them.
@@ -134,7 +126,6 @@ const FlameGraphContainer = ({
   getExtraContextMenuButtons,
   showAnalyzeWithAssistant = true,
   fillHeight,
-  useTableNG,
   tableRefreshEnabled,
   contentAwareWidthsEnabled,
 }: Props) => {
@@ -219,7 +210,6 @@ const FlameGraphContainer = ({
     keepFocusOnDataChange,
     focusedItemIndexes,
     setFocusedItemIndexes,
-    useTableNG,
     tableRefreshEnabled,
     contentAwareWidthsEnabled,
     fillHeight,
