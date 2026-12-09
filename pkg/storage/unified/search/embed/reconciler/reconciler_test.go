@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -238,11 +239,13 @@ func TestReconciler_ObservesProcessDuration(t *testing.T) {
 }
 
 func TestReconciler_RecordEmbeddingCounts(t *testing.T) {
-	m := resource.ProvideVectorMetrics(prometheus.NewPedanticRegistry())
+	reg := prometheus.NewPedanticRegistry()
+	m := resource.ProvideVectorMetrics(reg)
 	vec := newFakeVector()
 	vec.counts = []vector.EmbeddingCount{
-		{Resource: "dashboards", Model: testModel, Count: 7},
+		{Resource: "dashboards", Model: testModel, Count: 7, APIGroup: dashGroup, APIResource: dashRes},
 		{Resource: "folders", Model: testModel, Count: 3},
+		{Resource: "opaque-generated-key", Model: testModel, Count: 3},
 	}
 	s, err := New(Options{
 		Storage:       &fakeStorage{},
@@ -254,21 +257,40 @@ func TestReconciler_RecordEmbeddingCounts(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	const metricName = "grafana_vector_storage_embeddings_stored"
+	const expositionHeader = "# HELP grafana_vector_storage_embeddings_stored Number of stored embedding rows by partition key (resource), model, api_group, and api_resource. The API labels are empty for partitions without a catalog entry. Sampled by the replica holding the reconciler lock.\n# TYPE grafana_vector_storage_embeddings_stored gauge\n"
+	expectStored := func(samples string) {
+		t.Helper()
+		require.NoError(t, testutil.GatherAndCompare(reg, strings.NewReader(expositionHeader+samples), metricName))
+	}
 	s.recordEmbeddingCounts(t.Context())
-	assert.Equal(t, 7.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel)))
-	assert.Equal(t, 3.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("folders", testModel)))
+	expectStored(`grafana_vector_storage_embeddings_stored{api_group="dashboard.grafana.app",api_resource="dashboards",model="test-model",resource="dashboards"} 7
+grafana_vector_storage_embeddings_stored{api_group="",api_resource="",model="test-model",resource="folders"} 3
+grafana_vector_storage_embeddings_stored{api_group="",api_resource="",model="test-model",resource="opaque-generated-key"} 3
+`)
+	vec.counts[2].APIGroup = "widgets.example.com"
+	vec.counts[2].APIResource = "widgets"
+	s.recordEmbeddingCounts(t.Context())
+	expectStored(`grafana_vector_storage_embeddings_stored{api_group="dashboard.grafana.app",api_resource="dashboards",model="test-model",resource="dashboards"} 7
+grafana_vector_storage_embeddings_stored{api_group="",api_resource="",model="test-model",resource="folders"} 3
+grafana_vector_storage_embeddings_stored{api_group="widgets.example.com",api_resource="widgets",model="test-model",resource="opaque-generated-key"} 3
+`)
 
 	// A label pair that disappears must stop being exported, not linger at
 	// its last value.
-	vec.counts = []vector.EmbeddingCount{{Resource: "dashboards", Model: testModel, Count: 9}}
+	vec.counts = []vector.EmbeddingCount{{Resource: "dashboards", Model: testModel, Count: 9, APIGroup: dashGroup, APIResource: dashRes}}
 	s.recordEmbeddingCounts(t.Context())
 	assert.Equal(t, 1, testutil.CollectAndCount(m.EmbeddingsStored, "grafana_vector_storage_embeddings_stored"))
-	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel)))
+	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel, dashGroup, dashRes)))
 
 	// A backend error leaves the last good sample in place.
 	vec.counts, vec.countsErr = nil, errors.New("boom")
 	s.recordEmbeddingCounts(t.Context())
-	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel)))
+	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel, dashGroup, dashRes)))
+	vec.countsErr = nil
+	vec.counts = nil
+	s.recordEmbeddingCounts(t.Context())
+	assert.Zero(t, testutil.CollectAndCount(m.EmbeddingsStored, "grafana_vector_storage_embeddings_stored"))
 }
 
 func TestReconciler_HappyPath_PerDashboardEmbed(t *testing.T) {
@@ -2190,4 +2212,236 @@ func TestReconciler_SeedPredecessorSurvivesSQLRVConversion(t *testing.T) {
 
 	predecessor := resource.SubtractDurationFromSnowflake(seed, seedLookback)
 	assert.Less(t, rvmanager.RVFromSnowflake(predecessor), sqlSeed)
+}
+
+func TestClusterCollectionBackfillsWithoutNewWrites(t *testing.T) {
+	const group, plural = "catalog.example.test", "systemschemas"
+	st := &fakeStorage{latestRvOverride: snowflakeRV(100)}
+	manifest := &app.ManifestData{
+		Group: group,
+		Embed: map[string]app.ManifestResourceEmbed{plural: {ReembedVersion: 1}},
+		Versions: []app.ManifestVersion{{
+			Name: "v1alpha1", Kinds: []app.ManifestVersionKind{{
+				Kind: "SystemSchema", Plural: plural, Resource: plural, Scope: "Cluster",
+				Embed: &app.ManifestVersionKindEmbed{Fields: []app.ManifestVersionKindEmbedField{{Name: "description", Path: "spec.description"}}},
+			}},
+		}},
+	}
+	registry, err := enrollment.New(resource.NewEmbeddingConfigRegistry([]*app.ManifestData{manifest}), []string{group + "/" + plural}, nil, nil)
+	require.NoError(t, err)
+	vec := newFakeVector()
+	s, err := New(Options{
+		Storage: st, VectorBackend: vec, BuilderProvider: registry,
+		BatchEmbedder: embedder.NewBatchEmbedder(*newFakeEmbedder(&fakeText{dim: 4})),
+	})
+	require.NoError(t, err)
+
+	s.sweep(t.Context())
+	require.Equal(t, []backfillJobCall{{Model: testModel, Resource: plural, StoppingRV: snowflakeRV(100), ContentVersion: 1}}, vec.backfillJobs)
+	require.Equal(t, snowflakeRV(100), vec.latestRV)
+
+	require.Zero(t, vec.reopenBackfillCalls, "only the backfiller can reset an in-progress job")
+
+	value := []byte(`{"apiVersion":"catalog.example.test/v1alpha1","spec":{"description":"connection pooling"}}`)
+	st.changes = []*resource.ModifiedResource{
+		change(group, plural, "", "database", snowflakeRV(110), value),
+		change(group, plural, "stacks-1", "database", snowflakeRV(120), value),
+	}
+	st.latestRvOverride = snowflakeRV(120)
+	s.sweep(t.Context())
+	require.Len(t, vec.upserts, 1)
+	require.Equal(t, "**cluster**", vec.upserts[0][0].Namespace)
+	require.Equal(t, "description: connection pooling", vec.upserts[0][0].Content)
+	require.Equal(t, snowflakeRV(120), vec.latestRV)
+}
+
+type clusterTestBuilder struct{ fakeBuilder }
+
+func (clusterTestBuilder) ClusterScoped() bool { return true }
+
+func TestReconciler_ClusterBootstrapPersistsCheckpointBeforeBackfill(t *testing.T) {
+	cluster := clusterTestBuilder{fakeBuilder{group: "catalog.example.test", resource: "systemschemas"}}
+	head := snowflakeRV(100)
+	st := &fakeStorage{latestRvOverride: resource.SubtractDurationFromSnowflake(head, 10*time.Second)}
+	vec := newFakeVector()
+	vec.setLatestRVErr = errBoom
+	s := newReconcilerWithBuilders(t, st, vec, cluster)
+
+	s.sweep(t.Context())
+	require.Zero(t, vec.latestRV)
+	require.Empty(t, vec.backfillJobs, "a restart must not retain a backfill bound without its checkpoint")
+
+	st.latestRvOverride = head
+	vec.setLatestRVErr = nil
+	s = newReconcilerWithBuilders(t, st, vec, cluster)
+	s.sweep(t.Context())
+	require.Len(t, vec.backfillJobs, 1)
+	assert.Equal(t, head, vec.backfillJobs[0].StoppingRV)
+	assert.Equal(t, head, vec.latestRV)
+}
+
+func TestReconciler_ClusterInitializationFailureKeepsIndexingTenantWrites(t *testing.T) {
+	cluster := clusterTestBuilder{fakeBuilder{group: "catalog.example.test", resource: "systemschemas"}}
+	tenant := fakeBuilder{group: "tenant.example.test", resource: "widgets"}
+	st := &fakeStorage{latestRvOverride: snowflakeRV(120), changes: []*resource.ModifiedResource{
+		change(cluster.group, cluster.resource, "", "schema", snowflakeRV(110), []byte(`{"spec":{}}`)),
+		change(tenant.group, tenant.resource, "ns", "widget", snowflakeRV(120), []byte(`{"spec":{}}`)),
+	}}
+	vec := newFakeVector()
+	vec.latestRV = snowflakeRV(100)
+	s := newReconcilerWithBuilders(t, st, vec, cluster, tenant)
+	_, err := s.ensureResourceInitialized(t.Context(), tenant, vec.latestRV)
+	require.NoError(t, err)
+	vec.ensurePartitionErr = errBoom
+
+	s.sweep(t.Context())
+	assert.True(t, vec.hasUpsertFor("ns", tenant.resource, "widget"))
+	assert.False(t, vec.hasUpsertFor(resource.ClusterNamespace, cluster.resource, "schema"))
+	assert.Equal(t, snowflakeRV(100), vec.latestRV)
+
+	vec.ensurePartitionErr = nil
+	s.sweep(t.Context())
+	assert.True(t, vec.hasUpsertFor(resource.ClusterNamespace, cluster.resource, "schema"))
+	assert.Equal(t, snowflakeRV(120), vec.latestRV)
+}
+
+func TestReconciler_ManifestScopeChangeRevalidatesCachedCollection(t *testing.T) {
+	tenant := fakeBuilder{group: "catalog.example.test", resource: "systemschemas"}
+	cluster := clusterTestBuilder{tenant}
+	partition := "tenant_systemschemas"
+	vec := newFakeVector()
+	vec.latestRV = snowflakeRV(100)
+	vec.collections = map[schema.GroupResource]vector.Collection{
+		{Group: tenant.group, Resource: tenant.resource}: {
+			Group: tenant.group, Resource: tenant.resource, PartitionKey: partition, Scope: vector.ScopeTenant,
+		},
+	}
+	st := &fakeStorage{latestRvOverride: snowflakeRV(110), changes: []*resource.ModifiedResource{
+		change(cluster.group, cluster.resource, "", "schema", snowflakeRV(110), []byte("schema")),
+	}}
+	s := newReconcilerWithBuilders(t, st, vec, cluster)
+	cached, err := s.ensureResourceInitialized(t.Context(), tenant, vec.latestRV)
+	require.NoError(t, err)
+	require.Equal(t, partition, cached)
+
+	s.sweep(t.Context())
+	assert.Empty(t, vec.upserts)
+	assert.Equal(t, snowflakeRV(100), vec.latestRV)
+}
+
+func TestReconciler_TenantManifestDoesNotCheckpointPastClusterChanges(t *testing.T) {
+	cluster := clusterTestBuilder{fakeBuilder{group: "catalog.example.test", resource: "systemschemas"}}
+	tenant := fakeBuilder{group: "tenant.example.test", resource: "widgets"}
+	gr := schema.GroupResource{Group: cluster.group, Resource: cluster.resource}
+	for _, tc := range []struct {
+		name   string
+		cached bool
+	}{
+		{name: "live reload", cached: true},
+		{name: "after restart"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deleted := change(gr.Group, gr.Resource, "", "deleted", snowflakeRV(115), nil)
+			deleted.Action = resourcepb.WatchEvent_DELETED
+			st := &fakeStorage{latestRvOverride: snowflakeRV(120), changes: []*resource.ModifiedResource{
+				change(gr.Group, gr.Resource, "", "schema", snowflakeRV(110), []byte("schema")),
+				deleted,
+				change(tenant.group, tenant.resource, "ns", "widget", snowflakeRV(120), []byte("widget")),
+			}}
+			vec := newFakeVector()
+			vec.latestRV = snowflakeRV(100)
+			vec.collections = map[schema.GroupResource]vector.Collection{
+				gr: {Group: gr.Group, Resource: gr.Resource, PartitionKey: gr.Resource, Scope: vector.ScopeCluster},
+			}
+			require.NoError(t, vec.CreateBackfillJob(t.Context(), testModel, gr.Resource, vec.latestRV, cluster.Version()))
+			s := newReconcilerWithBuilders(t, st, vec, cluster.fakeBuilder, tenant)
+			if tc.cached {
+				_, err := s.ensureResourceInitialized(t.Context(), cluster, vec.latestRV)
+				require.NoError(t, err)
+			}
+
+			s.sweep(t.Context())
+			assert.True(t, vec.hasUpsertFor("ns", tenant.resource, "widget"))
+			assert.False(t, vec.hasUpsertFor(resource.ClusterNamespace, gr.Resource, "schema"))
+			assert.Empty(t, vec.deletes)
+			assert.Equal(t, snowflakeRV(100), vec.latestRV)
+
+			s.builders = embed.NewBuilderSnapshot([]embed.Builder{cluster, tenant})
+			s.sweep(t.Context())
+			assert.True(t, vec.hasUpsertFor(resource.ClusterNamespace, gr.Resource, "schema"))
+			assert.Equal(t, []deleteCall{{resource.ClusterNamespace, testModel, gr.Resource, "deleted"}}, vec.deletes)
+			assert.Equal(t, snowflakeRV(120), vec.latestRV)
+		})
+	}
+}
+
+func TestReconciler_ClusterFailureKeepsIndexingTenantWrites(t *testing.T) {
+	const group, plural = "catalog.example.test", "systemschemas"
+	const storedRevision = 2
+	tenant := fakeBuilder{group: "tenant.example.test", resource: "widgets"}
+	for _, tc := range []struct {
+		name             string
+		manifestRevision int
+		lockErr          error
+		versionErr       error
+	}{
+		{name: "manifest rolled back", manifestRevision: storedRevision - 1},
+		{name: "backfill has not reopened", manifestRevision: storedRevision + 1},
+		{name: "cluster lock fails", manifestRevision: storedRevision, lockErr: errBoom},
+		{name: "backfill version lookup fails", manifestRevision: storedRevision, versionErr: errBoom},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manifest := &app.ManifestData{
+				Group: group,
+				Embed: map[string]app.ManifestResourceEmbed{plural: {ReembedVersion: tc.manifestRevision}},
+				Versions: []app.ManifestVersion{{
+					Name: "v1alpha1", Kinds: []app.ManifestVersionKind{{
+						Kind: "SystemSchema", Resource: plural, Scope: "Cluster",
+						Embed: &app.ManifestVersionKindEmbed{Fields: []app.ManifestVersionKindEmbedField{{Name: "description", Path: "spec.description"}}},
+					}},
+				}},
+			}
+			configs := resource.NewEmbeddingConfigRegistry([]*app.ManifestData{manifest})
+			registry, err := enrollment.New(configs, []string{group + "/" + plural, tenant.group + "/" + tenant.resource}, []embed.Builder{tenant}, nil)
+			require.NoError(t, err)
+			clusterValue := []byte(`{"apiVersion":"catalog.example.test/v1alpha1","spec":{"description":"connection pooling"}}`)
+			st := &fakeStorage{latestRvOverride: snowflakeRV(120), lookback: 10, changes: []*resource.ModifiedResource{
+				change(group, plural, "", "schema", snowflakeRV(110), clusterValue),
+				change(group, plural, "", "late-schema", snowflakeRV(95), clusterValue),
+				change(tenant.group, tenant.resource, "ns", "widget", snowflakeRV(120), []byte(`{"spec":{}}`)),
+			}}
+			vec := newFakeVector()
+			vec.latestRV = snowflakeRV(100)
+			vec.entityLockErr = tc.lockErr
+			vec.backfillVersionErr = tc.versionErr
+			require.NoError(t, vec.CreateBackfillJob(t.Context(), testModel, plural, vec.latestRV, storedRevision))
+			text := &fakeText{dim: 4}
+			s, err := New(Options{
+				Storage: st, VectorBackend: vec, BuilderProvider: registry,
+				BatchEmbedder: embedder.NewBatchEmbedder(*newFakeEmbedder(text)),
+			})
+			require.NoError(t, err)
+
+			s.sweep(t.Context())
+			assert.True(t, vec.hasUpsertFor("ns", tenant.resource, "widget"))
+			assert.False(t, vec.hasUpsertFor(resource.ClusterNamespace, plural, "schema"))
+			assert.False(t, vec.hasUpsertFor(resource.ClusterNamespace, plural, "late-schema"))
+			assert.Equal(t, snowflakeRV(100), vec.latestRV)
+			require.Equal(t, 1, text.calls)
+
+			s.sweep(t.Context())
+			assert.Equal(t, snowflakeRV(100), vec.latestRV)
+			assert.Equal(t, 1, text.calls, "replaying the tenant write should reuse its stored embedding")
+
+			vec.entityLockErr = nil
+			vec.backfillVersionErr = nil
+			manifest.Embed[plural] = app.ManifestResourceEmbed{ReembedVersion: storedRevision}
+			configs.Reload([]*app.ManifestData{manifest})
+			s.sweep(t.Context())
+			assert.True(t, vec.hasUpsertFor(resource.ClusterNamespace, plural, "schema"))
+			assert.True(t, vec.hasUpsertFor(resource.ClusterNamespace, plural, "late-schema"))
+			assert.Equal(t, snowflakeRV(120), vec.latestRV)
+			assert.Equal(t, 3, text.calls, "only the two cluster objects need embeddings after recovery")
+		})
+	}
 }

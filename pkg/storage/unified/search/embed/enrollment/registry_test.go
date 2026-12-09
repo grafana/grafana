@@ -232,11 +232,13 @@ func TestRegistryPartitionValidation(t *testing.T) {
 		groups    []string
 		wantError string
 	}{
-		{name: "same resource across groups", resources: []string{"widgets", "widgets"}, groups: []string{"a.test", "b.test"}, wantError: "same partition key"},
-		{name: "sanitized alias", resources: []string{"foo-bar", "foo_bar"}, groups: []string{"a.test", "b.test"}, wantError: "same partition key"},
-		{name: "reserved external suffix", resources: []string{"widgets-external"}, groups: []string{"a.test"}, wantError: "reserved partition key"},
-		{name: "partition too long", resources: []string{strings.Repeat("a", 40)}, groups: []string{"a.test"}, wantError: "too long"},
+		{name: "same resource across groups", resources: []string{"widgets", "widgets"}, groups: []string{"a.test", "b.test"}},
+		{name: "sanitized alias", resources: []string{"foo-bar", "foo_bar"}, groups: []string{"a.test", "b.test"}},
+		{name: "reserved external suffix", resources: []string{"widgets-external"}, groups: []string{"a.test"}},
+		{name: "partition too long", resources: []string{strings.Repeat("a", 40)}, groups: []string{"a.test"}},
 		{name: "logical resource preserved", resources: []string{"foo-bar"}, groups: []string{"a.test"}},
+		{name: "catalog resource limit", resources: []string{strings.Repeat("雪", 257)}, groups: []string{"a.test"}, wantError: "at most 256 characters"},
+		{name: "catalog group limit", resources: []string{"widgets"}, groups: []string{strings.Repeat("g", 257)}, wantError: "at most 256 characters"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			allowed := make([]string, 0, len(tt.resources))
@@ -254,8 +256,11 @@ func TestRegistryPartitionValidation(t *testing.T) {
 			}
 			require.NoError(t, err)
 			builders := registry.Snapshot().Builders()
-			require.Len(t, builders, 1)
-			assert.Equal(t, tt.resources[0], builders[0].Resource())
+			require.Len(t, builders, len(tt.resources))
+			for i, builder := range builders {
+				assert.Equal(t, tt.groups[i], builder.Group())
+				assert.Equal(t, tt.resources[i], builder.Resource())
+			}
 		})
 	}
 	registry, err := New(nil, []string{"a.test/widgets"}, []embed.Builder{
@@ -298,4 +303,77 @@ func (b *testCustomBuilder) MaxItemsPerResource() int { return 1 }
 func (b *testCustomBuilder) Version() int             { return 1 }
 func (b *testCustomBuilder) Extract(context.Context, *resourcepb.ResourceKey, []byte, string) ([]embed.Item, error) {
 	return nil, nil
+}
+
+func TestInternalEnrollmentUsesManifestScope(t *testing.T) {
+	const entry = "catalog.example.test/systemschemas"
+	manifest := testManifest("catalog.example.test", "systemschemas", 1, map[string][]app.ManifestVersionKindEmbedField{
+		"v1alpha1": {{Name: "description", Path: "spec.description"}},
+	})
+	manifest.Versions[0].Kinds[0].Scope = "Cluster"
+	configs := resource.NewEmbeddingConfigRegistry([]*app.ManifestData{manifest})
+	registry, err := New(configs, []string{entry}, nil, nil)
+	require.NoError(t, err)
+	require.NoError(t, registry.Validate())
+	builder, ok := registry.Snapshot().Get(manifest.Group, "systemschemas")
+	require.True(t, ok)
+	require.True(t, embed.IsClusterScoped(builder))
+	require.True(t, registry.Has(manifest.Group, "systemschemas"))
+
+	overlap, err := New(configs, []string{entry}, nil, nil, entry)
+	require.NoError(t, err)
+	require.ErrorContains(t, overlap.Validate(), "overlaps external enrollment")
+	require.False(t, overlap.Has(manifest.Group, "systemschemas"))
+	require.Empty(t, overlap.Snapshot().Builders())
+
+	manifest.Versions[0].Kinds[0].Scope = "Namespaced"
+	configs.Reload([]*app.ManifestData{manifest})
+	require.NoError(t, registry.Validate())
+	builder, ok = registry.Snapshot().Get(manifest.Group, "systemschemas")
+	require.True(t, ok)
+	require.False(t, embed.IsClusterScoped(builder))
+}
+
+func TestInternalEnrollmentRejectsUnsupportedClusterConfigurations(t *testing.T) {
+	const group, plural = "catalog.example.test", "systemschemas"
+	for _, tc := range []struct {
+		name        string
+		revision    int
+		secondScope string
+		custom      bool
+		wantError   string
+	}{
+		{name: "mixed version scopes", revision: 1, secondScope: "Namespaced", wantError: "incompatible manifest scope"},
+		{name: "zero revision", wantError: "incompatible manifest scope or re-embedding revision"},
+		{name: "negative revision", revision: -1, wantError: "incompatible manifest scope or re-embedding revision"},
+		{name: "custom builder", revision: 1, custom: true, wantError: "requires manifest extraction"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fields := []app.ManifestVersionKindEmbedField{{Name: "description", Path: "spec.description"}}
+			versions := map[string][]app.ManifestVersionKindEmbedField{"v1alpha1": fields}
+			if tc.secondScope != "" {
+				versions["v1beta1"] = fields
+			}
+			manifest := testManifest(group, plural, tc.revision, versions)
+			for i := range manifest.Versions {
+				version := &manifest.Versions[i]
+				version.Kinds[0].Scope = "Cluster"
+				if version.Name == "v1beta1" {
+					version.Kinds[0].Scope = tc.secondScope
+				}
+			}
+
+			var custom []embed.Builder
+			if tc.custom {
+				custom = []embed.Builder{&testCustomBuilder{group: group, resource: plural}}
+			}
+			configs := resource.NewEmbeddingConfigRegistry([]*app.ManifestData{manifest})
+			registry, err := New(configs, []string{group + "/" + plural}, custom, nil)
+			require.NoError(t, err)
+
+			require.ErrorContains(t, registry.Validate(), tc.wantError)
+			require.False(t, registry.Has(group, plural))
+			require.Empty(t, registry.Snapshot().Builders())
+		})
+	}
 }

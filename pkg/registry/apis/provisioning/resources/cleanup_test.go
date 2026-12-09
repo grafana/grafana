@@ -191,6 +191,27 @@ func TestSortResourceListForRelease(t *testing.T) {
 			},
 		},
 		{
+			name: "Repository root folder comes before top-level folders that sort before it by name",
+			input: provisioning.ResourceList{
+				Items: []provisioning.ResourceListItem{
+					{Group: "dashboard.grafana.app", Name: "a-dash", Path: "dashboard.json", Folder: "repository-1"},
+					{Group: "folder.grafana.app", Name: "b41c1881", Path: "folder1", Folder: "repository-1"},
+					{Group: "folder.grafana.app", Name: "c-nested", Path: "folder1/sub/", Folder: "b41c1881"},
+					{Group: "folder.grafana.app", Name: "d-slash", Path: "folder2/", Folder: "repository-1"},
+					{Group: "folder.grafana.app", Name: "repository-1", Path: ""},
+				},
+			},
+			expected: provisioning.ResourceList{
+				Items: []provisioning.ResourceListItem{
+					{Group: "folder.grafana.app", Name: "repository-1", Path: ""},
+					{Group: "folder.grafana.app", Name: "b41c1881", Path: "folder1", Folder: "repository-1"},
+					{Group: "folder.grafana.app", Name: "d-slash", Path: "folder2/", Folder: "repository-1"},
+					{Group: "dashboard.grafana.app", Name: "a-dash", Path: "dashboard.json", Folder: "repository-1"},
+					{Group: "folder.grafana.app", Name: "c-nested", Path: "folder1/sub/", Folder: "b41c1881"},
+				},
+			},
+		},
+		{
 			name: "Only non-folder items preserves relative order",
 			input: provisioning.ResourceList{
 				Items: []provisioning.ResourceListItem{

@@ -239,10 +239,8 @@ export type ListDashboardApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateDashboardApiResponse = /** status 200 OK */
-  | Dashboard
-  | /** status 201 Created */ Dashboard
-  | /** status 202 Accepted */ Dashboard;
+export type CreateDashboardApiResponse =
+  /** status 200 OK */ Dashboard | /** status 201 Created */ Dashboard | /** status 202 Accepted */ Dashboard;
 export type CreateDashboardApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -343,10 +341,8 @@ export type ListVariableApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateVariableApiResponse = /** status 200 OK */
-  | Variable
-  | /** status 201 Created */ Variable
-  | /** status 202 Accepted */ Variable;
+export type CreateVariableApiResponse =
+  /** status 200 OK */ Variable | /** status 201 Created */ Variable | /** status 202 Accepted */ Variable;
 export type CreateVariableApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -670,7 +666,38 @@ export type DashboardLibraryPanelKind = {
   kind: string;
   spec: DashboardLibraryPanelKindSpec;
 };
+export type DashboardConditionalRenderingTimeRangeSizeSpec = {
+  value: string;
+};
+export type DashboardConditionalRenderingTimeRangeSizeKind = {
+  kind: string;
+  spec: DashboardConditionalRenderingTimeRangeSizeSpec;
+};
+export type DashboardConditionalRenderingVariableSpec = {
+  operator: string;
+  value: string;
+  variable: string;
+};
+export type DashboardConditionalRenderingVariableKind = {
+  kind: string;
+  spec: DashboardConditionalRenderingVariableSpec;
+};
+export type DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind = {
+  ConditionalRenderingTimeRangeSizeKind?: DashboardConditionalRenderingTimeRangeSizeKind;
+  ConditionalRenderingVariableKind?: DashboardConditionalRenderingVariableKind;
+};
+export type DashboardQueryConditionalRenderingGroupSpec = {
+  condition: string;
+  items: DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind[];
+  visibility: string;
+};
+export type DashboardQueryConditionalRenderingGroupKind = {
+  kind: string;
+  spec: DashboardQueryConditionalRenderingGroupSpec;
+};
 export type DashboardPanelQuerySpec = {
+  /** When set, the query only runs while the group evaluates to visible */
+  conditionalRendering?: DashboardQueryConditionalRenderingGroupKind;
   hidden: boolean;
   query: DashboardDataQueryKind;
   refId: string;
@@ -766,12 +793,16 @@ export type DashboardAction = {
   variables?: DashboardActionVariable[];
 };
 export type DashboardFieldColor = {
+  /** How a categorical palette assigns its colors. Defaults to the palette's own assignment. */
+  assignment?: string;
   /** The fixed color value for fixed or shades color modes. */
   fixedColor?: string;
   /** The end color for the gradient color mode (smallest value). Only used when mode is gradient. */
   gradientColorTo?: string;
   /** The main color scheme mode. */
   mode: string;
+  /** Reverse the order of the colors in a by value color scheme. */
+  reverse?: boolean;
   /** Some visualizations need to know how to assign a series color from by value color schemes. */
   seriesBy?: string;
 };
@@ -946,22 +977,6 @@ export type DashboardConditionalRenderingDataSpec = {
 export type DashboardConditionalRenderingDataKind = {
   kind: string;
   spec: DashboardConditionalRenderingDataSpec;
-};
-export type DashboardConditionalRenderingTimeRangeSizeSpec = {
-  value: string;
-};
-export type DashboardConditionalRenderingTimeRangeSizeKind = {
-  kind: string;
-  spec: DashboardConditionalRenderingTimeRangeSizeSpec;
-};
-export type DashboardConditionalRenderingVariableSpec = {
-  operator: string;
-  value: string;
-  variable: string;
-};
-export type DashboardConditionalRenderingVariableKind = {
-  kind: string;
-  spec: DashboardConditionalRenderingVariableSpec;
 };
 export type DashboardConditionalRenderingVariableKindOrConditionalRenderingDataKindOrConditionalRenderingTimeRangeSizeKind =
   {

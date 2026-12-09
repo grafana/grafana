@@ -19,6 +19,7 @@ import (
 // The Knowledge Graph's version of the "Application" page.
 const assertsServicesPath = "/a/grafana-asserts-app/services"
 const appObservabilityAppID = "grafana-app-observability-app"
+const unifiedResourceViewAppID = "grafana-unifiedresourceview-app"
 const assistantAppID = "grafana-assistant-app"
 const assistantOnboardingAppID = "grafana-assistantonboarding-app"
 const assistantAppHomePath = "/a/" + assistantAppID
@@ -625,6 +626,7 @@ func (s *ServiceImpl) readNavigationSettings() {
 		"grafana-cmab-app":                 {SectionID: navtree.NavIDRoot, SortWeight: navtree.WeightCMAB, Icon: "cmab-logo"},
 		"grafana-easystart-app":            {SectionID: navtree.NavIDRoot, SortWeight: navtree.WeightApps + 1, Text: "Connections", Icon: "adjust-circle"},
 		"grafana-advisor-app":              {SectionID: navtree.NavIDCfg, Text: "Advisor", SubTitle: "Run checks and get suggestions to fix issues", Icon: "heart"},
+		unifiedResourceViewAppID:           {SectionID: navtree.NavIDRoot, SortWeight: navtree.WeightApps - 1, Text: "Resources", Icon: "layers"},
 	}
 
 	s.navigationAppPathConfig = map[string]NavigationAppConfig{

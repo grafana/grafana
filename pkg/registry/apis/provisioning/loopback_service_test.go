@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/grafana/dskit/services"
 	"github.com/stretchr/testify/require"
@@ -60,4 +61,51 @@ func TestLoopbackService_Run(t *testing.T) {
 			require.Equal(t, services.Failed, svc.State())
 		})
 	})
+}
+
+// testTimeout bounds every wait so a broken Run fails the test instead of hanging the suite.
+const testTimeout = 10 * time.Second
+
+// receive waits for a value on ch. It fails if Run returns first (when done is
+// non-nil) or the deadline passes.
+func receive[T any](t *testing.T, ch <-chan T, done <-chan error) T {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case err := <-done:
+		t.Fatalf("Run returned before the expected event: %v", err)
+	case <-time.After(testTimeout):
+		t.Fatal("timed out waiting for the expected event")
+	}
+	var zero T
+	return zero
+}
+
+func waitForRun(t *testing.T, done <-chan error) error {
+	t.Helper()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(testTimeout):
+		t.Fatal("timed out waiting for Run to return")
+		return nil
+	}
+}
+
+// requireLoopbackConfig checks that got carries the published loopback config.
+func requireLoopbackConfig(t *testing.T, want, got *clientrest.Config, msgAndArgs ...any) {
+	t.Helper()
+	require.NotNil(t, got, msgAndArgs...)
+	require.Equal(t, want.Host, got.Host, msgAndArgs...)
+	require.Equal(t, want.BearerToken, got.BearerToken, msgAndArgs...)
+}
+
+func isClosed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
 }

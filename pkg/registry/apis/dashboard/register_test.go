@@ -17,6 +17,7 @@ import (
 	authlib "github.com/grafana/authlib/types"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -87,6 +88,12 @@ func (testManagerKind) CheckAssignment(auth authlib.AuthInfo, _ utils.GrafanaMet
 		}
 	}
 	return errors.New("not the manager")
+}
+
+func (testManagerKind) CheckTransition(oldObj, newObj utils.GrafanaMetaAccessor) (bool, error) {
+	oldManager, _ := oldObj.GetManagerProperties()
+	newManager, _ := newObj.GetManagerProperties()
+	return oldManager.Kind == utils.ManagerKindClassicFP && newManager.Kind == registeredManagerKind, nil //nolint:staticcheck
 }
 
 func init() {
@@ -1251,4 +1258,30 @@ func (c *stalledPermissionClient) Delete(ctx context.Context, _ string, _ metav1
 	case <-time.After(time.Hour):
 		return nil
 	}
+}
+
+func TestDashboardsAPIBuilderCollectsConversionMetrics(t *testing.T) {
+	migration.ResetForTesting()
+	b := NewAPIService(authlib.FixedAccessClient(true), nil, testutil.NewDataSourceProvider(testutil.StandardTestConfig), testutil.NewLibraryElementProvider(), nil, nil, nil, nil, NoopDashboardLifecycleExtras{})
+
+	reg := prometheus.NewPedanticRegistry()
+	require.NoError(t, reg.Register(b))
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, b.InstallSchema(scheme))
+
+	src := &dashv0.Dashboard{
+		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
+		Spec:       common.Unstructured{Object: map[string]any{"title": "test", "schemaVersion": 41}},
+	}
+	require.NoError(t, scheme.Convert(src, &dashv1.Dashboard{}, nil))
+
+	families, err := reg.Gather()
+	require.NoError(t, err)
+
+	names := make([]string, 0, len(families))
+	for _, f := range families {
+		names = append(names, f.GetName())
+	}
+	require.Contains(t, names, "grafana_dashboard_migration_conversion_success_total")
 }

@@ -235,9 +235,11 @@ export const prepConfig = ({ series, totalSeries, color, orientation, options, t
   } else {
     const hasPerBarColor = frame.fields.some((f) => {
       const fromThresholds = f.config.color?.mode === FieldColorModeId.Thresholds;
+      const fromValueHash = f.config.color != null && getFieldColorModeForField(f).assignment === 'value';
 
       return (
         fromThresholds ||
+        fromValueHash ||
         f.config.mappings?.some((m) => {
           // ValueToText mappings have a different format, where all of them are grouped into an object keyed by value
           if (m.type === 'value') {
@@ -349,7 +351,9 @@ export const prepConfig = ({ series, totalSeries, color, orientation, options, t
 
     const customConfig: FieldConfig = { ...defaultFieldConfig, ...field.config.custom };
 
-    const scaleKey = field.config.unit || FIXED_UNIT;
+    // fields share a scale per unit, so a field placed on the right needs its own to get an axis there
+    const unitKey = field.config.unit || FIXED_UNIT;
+    const scaleKey = customConfig.axisPlacement === AxisPlacement.Right ? `${unitKey}/${AxisPlacement.Right}` : unitKey;
     const colorMode = getFieldColorModeForField(field);
     const scaleColor = getFieldSeriesColor(field, theme);
     const seriesColor = scaleColor.color;

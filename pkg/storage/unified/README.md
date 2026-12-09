@@ -456,6 +456,42 @@ An unset value or `{}` leaves both search methods unchanged; invalid values prev
 Deploy support to every serving storage and search server before setting the restriction because older versions ignore it.
 Before rolling back server support, disable the collection on every serving route.
 
+### Cluster-scoped internal vector collections
+
+Deploy cluster support to storage-api, search-api, and the distributor before
+adding cluster `group/resource` pairs to
+`[unified_storage] vector_allowed_internal_collections` on storage-api and
+search-api. Keep all processes that share the vector database on a version
+that understands cluster scope while cluster collections exist in the catalog.
+
+The live AppManifest must declare cluster scope and version-specific
+`embed.fields`, and supply a positive `reembedVersion`. The reconciler
+backfills existing objects even if the kind receives no new writes. Keep
+enrolled kinds installed so the shared reconciler checkpoint can cover
+all of their writes and deletes.
+`HybridSearch` and `VectorSearch` accept a single enrolled kind with an empty
+namespace. The caller needs a wildcard-scoped access-policy token with the
+parent resource's read grant. The served kind must opt into hybrid search.
+These RPCs support an exact `uid` filter.
+
+When rate limiting is enabled, each authenticated service identity shares
+one quota across both RPCs and all cluster kinds. Calls without a service
+identity share a fallback quota. The quota uses `[database_vector]`
+`rate_limit_per_tenant` and `rate_limit_window`, which default to 60
+requests per minute.
+
+An authorized service listed in a cluster collection's
+`vector_allowed_read_services` can set `quota_tenant_namespace` from its
+authenticated caller. When rate limiting is enabled, each tenant gets one
+quarter of the service's quota (rounded down, with a minimum of one) across
+cluster kinds. With the default service limit of 60, each tenant gets 15
+requests per window. The service limit must be at least two when enforcing
+tenant quotas. Deploy server support before the proxy starts setting the field.
+
+A failed search may already have consumed quota. The GAP route disables
+automatic client retries. Direct RPC callers that set `quota_tenant_namespace`
+must disable automatic retries to avoid charging the tenant more than once.
+
 ### Publish and search a shared external collection
 
 In `custom.ini` on every serving storage and search server, map each shared `group/resource` collection to its allowed publisher service identities.
@@ -1503,6 +1539,26 @@ Key metrics for monitoring Unified Search:
 - `unified_search_shadow_requests_total`: Shadow traffic request counts
 - `unified_search_ring_members`: Number of active search server instances
 - `grafana_vector_storage_hybrid_search_phase_duration_seconds`: HybridSearch database, embedding, and reranking call latency by phase and status.
+
+`grafana_vector_storage_embeddings_stored` counts stored embeddings by `resource` and `model`.
+The `resource` label holds the physical partition key. The collection catalog supplies the logical names in `api_group` and `api_resource`.
+Both API labels are empty when a partition has no catalog mapping.
+Samples from before this change have no API labels, so use a time range after all samplers upgrade for logical breakdowns.
+Existing queries that take `max by (resource, model)` and then `sum by (resource)` keep their grouping and replica deduplication.
+
+The `grafana_vector_storage_hybrid_search_duration_seconds` histogram counts HybridSearch server invocations, including calls that fail inside the search server. Its `source` label is `assistant`, `gcx`, `cmdk`, `pages`, or `unknown`. A recognized `x-grafana-caller-id` marker identifies the caller. The Assistant wire value `grafana-assistant-app` and legacy `assistant` both produce `source="assistant"`. Retries that reach the server each count once. Use the query matching the Prometheus scrape format:
+
+```promql
+sum by (source) (increase(grafana_vector_storage_hybrid_search_duration_seconds_count[1h]))
+```
+
+For native histograms, use:
+
+```promql
+sum by (source) (histogram_count(increase(grafana_vector_storage_hybrid_search_duration_seconds[1h])))
+```
+
+These are alternatives for different scrape formats; do not add their results. During rollout, old pods and historical samples have no `source` label. Keep that unlabeled group separate or query a window after all servers are upgraded; it does not mean `unknown`.
 
 ## Data migrations
 

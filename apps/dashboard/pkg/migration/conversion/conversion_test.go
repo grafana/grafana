@@ -42,7 +42,7 @@ func TestMultiStepConversionPreservesStoredVersion(t *testing.T) {
 	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	tests := []struct {
@@ -262,7 +262,7 @@ func TestConversionErrorPathPreservesMetadataAndStatus(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			failingFunc := normalizeConversion(tt.sourceAPIVersion, tt.targetAPIVersion,
+			failingFunc := normalizeConversion(nil, tt.sourceAPIVersion, tt.targetAPIVersion,
 				func(a, b interface{}, scope conversion.Scope) error {
 					return conversionErr
 				},
@@ -316,7 +316,7 @@ func TestConversionMatrixExist(t *testing.T) {
 	}
 
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	for idx, in := range versions {
@@ -364,7 +364,7 @@ func TestDashboardConversionToAllVersions(t *testing.T) {
 
 	// Set up conversion scheme
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	// Read all files from input directory recursively
@@ -497,7 +497,7 @@ func TestDashboardConversionToAllVersions(t *testing.T) {
 			// Ensure output directory exists
 			// ignore gosec G301 as this function is only used in the test process
 			//nolint:gosec
-			err = os.MkdirAll(outDir, 0755)
+			err = os.MkdirAll(outDir, 0o755)
 			require.NoError(t, err, "Failed to create output directory")
 
 			// Get target versions from the dashboard manifest
@@ -589,7 +589,7 @@ func TestMigratedDashboardsConversion(t *testing.T) {
 	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	inputDir := filepath.Join("..", "testdata", "input")
@@ -630,7 +630,7 @@ func TestMigratedDashboardsConversion(t *testing.T) {
 			outDir := filepath.Join("testdata", "migrated_dashboards_output")
 			// ignore gosec G301 as this function is only used in the test process
 			//nolint:gosec
-			err = os.MkdirAll(outDir, 0755)
+			err = os.MkdirAll(outDir, 0o755)
 			require.NoError(t, err, "Failed to create output directory")
 
 			// Get target versions from the dashboard manifest
@@ -704,7 +704,7 @@ func setupTestConversionScheme(t *testing.T) *runtime.Scheme {
 	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err, "Failed to register conversions")
 	return scheme
 }
@@ -720,10 +720,10 @@ func writeOrCompareOutputFile(t *testing.T, obj interface{}, outputPath string) 
 
 	outputDir := filepath.Dir(outputPath)
 	//nolint:gosec
-	err = os.MkdirAll(outputDir, 0755)
+	err = os.MkdirAll(outputDir, 0o755)
 	require.NoError(t, err, "Failed to create output directory")
 
-	err = os.WriteFile(outputPath, outputData, 0644)
+	err = os.WriteFile(outputPath, outputData, 0o644)
 	require.NoError(t, err, "Failed to write output file")
 
 	key, err := migrationtestutil.ChecksumKey("testdata", outputPath)
@@ -756,10 +756,10 @@ func testConversion(t *testing.T, convertedDash metav1.Object, filename, outputD
 	require.NoError(t, err, "failed to marshal converted dashboard")
 
 	//nolint:gosec
-	err = os.MkdirAll(outputDir, 0755)
+	err = os.MkdirAll(outputDir, 0o755)
 	require.NoError(t, err, "failed to create output directory %s", outputDir)
 
-	err = os.WriteFile(outPath, outBytes, 0644)
+	err = os.WriteFile(outPath, outBytes, 0o644)
 	require.NoError(t, err, "failed to write output file %s", outPath)
 
 	key, err := migrationtestutil.ChecksumKey("testdata", outPath)
@@ -777,12 +777,13 @@ func TestConversionMetrics(t *testing.T) {
 	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 
 	// Create a test registry for metrics
+	metrics := NewMetrics()
 	registry := prometheus.NewRegistry()
-	migration.RegisterMetrics(registry)
+	registry.MustRegister(metrics)
 
 	// Set up conversion scheme
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, metrics)
 	require.NoError(t, err)
 
 	tests := []struct {
@@ -895,8 +896,8 @@ func TestConversionMetrics(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Reset metrics before each test
-			migration.MDashboardConversionSuccessTotal.Reset()
-			migration.MDashboardConversionFailureTotal.Reset()
+			metrics.successTotal.Reset()
+			metrics.failureTotal.Reset()
 
 			// Execute conversion
 			err := scheme.Convert(tt.source, tt.target, nil)
@@ -944,8 +945,9 @@ func TestConversionMetricsWrapper(t *testing.T) {
 	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 
 	// Create a test registry for metrics
+	metrics := NewMetrics()
 	registry := prometheus.NewRegistry()
-	migration.RegisterMetrics(registry)
+	registry.MustRegister(metrics)
 
 	tests := []struct {
 		name                 string
@@ -1011,11 +1013,11 @@ func TestConversionMetricsWrapper(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Reset metrics
-			migration.MDashboardConversionSuccessTotal.Reset()
-			migration.MDashboardConversionFailureTotal.Reset()
+			metrics.successTotal.Reset()
+			metrics.failureTotal.Reset()
 
 			// Create wrapped function
-			wrappedFunc := withConversionMetrics(tt.expectedSourceAPI, tt.expectedTargetAPI, tt.conversionFunction)
+			wrappedFunc := withConversionMetrics(metrics, tt.expectedSourceAPI, tt.expectedTargetAPI, tt.conversionFunction)
 
 			// Execute wrapped function
 			err := wrappedFunc(tt.source, tt.target, nil)
@@ -1091,8 +1093,9 @@ func TestConversionDurationAndSizeMetrics(t *testing.T) {
 	leProvider := migrationtestutil.NewTestLibraryElementProvider()
 	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 
+	metrics := NewMetrics()
 	registry := prometheus.NewRegistry()
-	migration.RegisterMetrics(registry)
+	registry.MustRegister(metrics)
 
 	tests := []struct {
 		name               string
@@ -1140,11 +1143,11 @@ func TestConversionDurationAndSizeMetrics(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			migration.MDashboardConversionDuration.Reset()
-			migration.MDashboardConversionObjectSizeBytes.Reset()
+			metrics.duration.Reset()
+			metrics.objectSize.Reset()
 
 			sourceAPI, targetAPI := dashv0.APIVERSION, dashv1.APIVERSION
-			wrappedFunc := withConversionMetrics(sourceAPI, targetAPI, tt.conversionFunction)
+			wrappedFunc := withConversionMetrics(metrics, sourceAPI, targetAPI, tt.conversionFunction)
 			require.NoError(t, wrappedFunc(tt.source, &dashv1.Dashboard{}, nil))
 
 			families, err := registry.Gather()
@@ -1386,14 +1389,12 @@ func TestSchemaVersionExtraction(t *testing.T) {
 			migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 
 			// Create a test registry for metrics
+			metrics := NewMetrics()
 			registry := prometheus.NewRegistry()
-			migration.RegisterMetrics(registry)
-
-			// Reset metrics
-			migration.MDashboardConversionFailureTotal.Reset()
+			registry.MustRegister(metrics)
 
 			// Create a wrapper that always fails so we can inspect the failure metrics labels
-			wrappedFunc := withConversionMetrics("test/source", "test/target", func(a, b interface{}, scope conversion.Scope) error {
+			wrappedFunc := withConversionMetrics(metrics, "test/source", "test/target", func(a, b interface{}, scope conversion.Scope) error {
 				return fmt.Errorf("test error")
 			})
 
@@ -1431,13 +1432,9 @@ func TestConversionLogging(t *testing.T) {
 	leProvider := migrationtestutil.NewTestLibraryElementProvider()
 	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 
-	// Create a test registry for metrics
-	registry := prometheus.NewRegistry()
-	migration.RegisterMetrics(registry)
-
 	// Set up conversion scheme
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	tests := []struct {
@@ -1492,10 +1489,6 @@ func TestConversionLogging(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Reset metrics
-			migration.MDashboardConversionSuccessTotal.Reset()
-			migration.MDashboardConversionFailureTotal.Reset()
-
 			// Execute conversion
 			err := scheme.Convert(tt.source, tt.target, nil)
 
@@ -1534,6 +1527,7 @@ func TestConversionLogLevels(t *testing.T) {
 
 		// Test successful conversion wrapper
 		successWrapper := withConversionMetrics(
+			nil,
 			dashv0.APIVERSION,
 			dashv1.APIVERSION,
 			func(a, b interface{}, scope conversion.Scope) error {
@@ -1555,6 +1549,7 @@ func TestConversionLogLevels(t *testing.T) {
 
 		// Test failed conversion wrapper
 		failureWrapper := withConversionMetrics(
+			nil,
 			dashv1.APIVERSION,
 			dashv0.APIVERSION,
 			func(a, b interface{}, scope conversion.Scope) error {
@@ -1635,7 +1630,7 @@ func TestConversionLoggingFields(t *testing.T) {
 
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
-				wrapper := withConversionMetrics("test/source", "test/target", func(a, b interface{}, scope conversion.Scope) error {
+				wrapper := withConversionMetrics(nil, "test/source", "test/target", func(a, b interface{}, scope conversion.Scope) error {
 					return nil
 				})
 

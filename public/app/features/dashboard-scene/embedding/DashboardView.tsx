@@ -173,7 +173,10 @@ function DashboardViewRenderer({
   }
   if (discarded) {
     return (
-      <EmptyState variant="completed" message={t('dashboard-scene.lifecycle.draft-discarded', 'Draft discarded')} />
+      <EmptyState
+        variant="completed"
+        message={t('dashboard-scene.lifecycle.unsaved-discarded', 'Dashboard discarded')}
+      />
     );
   }
 

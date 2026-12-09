@@ -37,7 +37,13 @@ import { type Spec as DashboardV2Spec, type VariableKind } from '@grafana/schema
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { LS_PANEL_COPY_KEY, LS_STYLES_COPY_KEY } from 'app/core/constants';
-import { AnnoKeyManagerKind, AnnoKeyUseCrossDashboardVariables, ManagerKind } from 'app/features/apiserver/types';
+import {
+  AnnoKeyManagerKind,
+  AnnoKeyUseCrossDashboardVariables,
+  LabelKeyLifecycle,
+  LifecycleDraft,
+  ManagerKind,
+} from 'app/features/apiserver/types';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 import { type DecoratedRevisionModel } from 'app/features/dashboard/types/revisionModels';
@@ -57,6 +63,7 @@ import { buildGridItemForPanel, transformSaveModelToScene } from '../serializati
 import * as DashboardTemplateExtensionModule from '../settings/enterprise-components/DashboardTemplateExtension';
 import { openShareDrawer } from '../sharing/ShareDrawer/openShareDrawer';
 import { DashboardSidebar } from '../sidebar/DashboardSidebar';
+import { registerDashboardPageStateCaches } from '../utils/cache';
 import { getCloneKey } from '../utils/clone';
 import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { findVizPanelByKey } from '../utils/findVizPanel';
@@ -977,6 +984,26 @@ describe('DashboardScene', () => {
         scene.exitEditMode({ skipConfirm: true });
         expect(scene.state.title).toEqual('Updated title');
         expect(scene.state.meta.version).toEqual(2);
+      });
+
+      it('Drops the cached scene under the old uid when a save as copy gives the scene the copy uid', async () => {
+        const removeSceneCache = jest.fn();
+        registerDashboardPageStateCaches({
+          clearDashboardCache: jest.fn(),
+          clearSceneCache: jest.fn(),
+          removeSceneCache,
+        });
+        const copyModel = { ...(scene.getSaveModel() as Dashboard), title: 'Copy' };
+
+        await scene.saveCompleted(
+          copyModel,
+          { slug: 'copy', uid: 'copy-uid', url: 'sss', version: 1, status: 'aaa' },
+          undefined,
+          { title: scene.state.title, description: scene.state.description, tags: scene.state.tags }
+        );
+
+        expect(scene.state.uid).toBe('copy-uid');
+        expect(removeSceneCache).toHaveBeenCalledWith('dash-1');
       });
 
       it('Keeps "Allow" given before a new dashboard was first saved', async () => {
@@ -2589,6 +2616,45 @@ describe('DashboardScene', () => {
     });
   });
 
+  describe('Lifecycle draft labels', () => {
+    const draftLabels = { team: 'a', [LabelKeyLifecycle]: LifecycleDraft };
+
+    function buildDraftScene() {
+      const scene = buildTestScene({ meta: { k8s: { labels: draftLabels } } });
+      scene.serializer.metadata = { k8s: { labels: draftLabels } };
+      return scene;
+    }
+
+    it.each([
+      { desc: 'the lifecycle label is draft', labels: draftLabels, expected: true },
+      { desc: 'the lifecycle label has another value', labels: { [LabelKeyLifecycle]: 'published' }, expected: false },
+      { desc: 'there is no lifecycle label', labels: { team: 'a' }, expected: false },
+    ])('isDraft returns $expected when $desc', ({ labels, expected }) => {
+      const scene = buildTestScene({ meta: { k8s: { labels } } });
+
+      expect(scene.isDraft()).toBe(expected);
+    });
+
+    it('sends the new labels on the next save after setK8sLabels', () => {
+      const scene = buildDraftScene();
+
+      scene.setK8sLabels({ team: 'a' });
+
+      expect(scene.serializer.getK8SMetadata()?.labels).toEqual({ team: 'a' });
+      expect(scene.isDraft()).toBe(false);
+    });
+
+    it('keeps the labels from setK8sLabels when later edits are discarded', () => {
+      const scene = buildDraftScene();
+      scene.onEnterEditMode();
+
+      scene.setK8sLabels({ team: 'a' });
+      scene.exitEditMode({ skipConfirm: true, restoreInitialState: true });
+
+      expect(scene.state.meta.k8s?.labels).toEqual({ team: 'a' });
+    });
+  });
+
   describe('When a dashboard is restored', () => {
     let scene: DashboardScene;
 
@@ -4120,6 +4186,58 @@ describe('DashboardScene', () => {
   });
 
   describe('setPredefinedVariables', () => {
+    it('loads options for replacements after the variable set has been active before', async () => {
+      const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
+      const variableSet = sceneGraph.getVariables(scene);
+      const globalVar = (query: string) =>
+        [
+          {
+            kind: 'CustomVariable' as const,
+            spec: {
+              name: 'globalVar',
+              current: { text: 'a', value: 'a' },
+              query,
+              origin: toControlSourceRef({ type: 'global' }),
+            },
+          },
+        ] as VariableKind[];
+
+      scene.setPredefinedVariables(globalVar('a,b'));
+      // Deactivating records the variable's value by name, as leaving and revisiting the dashboard does.
+      variableSet.activate()();
+
+      scene.setPredefinedVariables(globalVar('a,b,c'));
+      const deactivate = variableSet.activate();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const variable = variableSet.getByName('globalVar') as MultiValueVariable;
+      expect(variable.state.options.map((option) => option.value)).toEqual(['a', 'b', 'c']);
+      deactivate();
+    });
+
+    it('registers one activation handler for repeated calls while the variable set is inactive', () => {
+      const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
+      const variableSet = sceneGraph.getVariables(scene);
+      const globalVar = [
+        {
+          kind: 'CustomVariable' as const,
+          spec: {
+            name: 'globalVar',
+            current: { text: 'a', value: 'a' },
+            query: 'a,b',
+            origin: toControlSourceRef({ type: 'global' }),
+          },
+        },
+      ] as VariableKind[];
+      const addActivationHandler = jest.spyOn(variableSet, 'addActivationHandler');
+
+      scene.setPredefinedVariables(globalVar);
+      scene.setPredefinedVariables(globalVar);
+      scene.setPredefinedVariables(globalVar);
+
+      expect(addActivationHandler).toHaveBeenCalledTimes(1);
+    });
+
     it('should replace previous predefined variables on subsequent calls', () => {
       const scene = buildTestScene({ $variables: new SceneVariableSet({ variables: [] }) });
       const existingVarCount = sceneGraph.getVariables(scene).state.variables.length;

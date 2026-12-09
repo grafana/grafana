@@ -2,6 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Point } from 'ol/geom';
 import { fromLonLat } from 'ol/proj';
+import { useState } from 'react';
 import * as uwrap from 'uwrap';
 
 import {
@@ -26,6 +27,7 @@ import { TableCellDisplayMode } from '../types';
 
 import { TableNG } from './TableNG';
 import { FIRST_COLUMN_CLASS, LAST_COLUMN_CLASS, NESTED_LAST_ROW_CLASS, OVERFLOW_CELL_CLASS, TABLE } from './constants';
+import { type TableSortByFieldState } from './types';
 
 jest.mock('uwrap', () => ({
   varPreLine: jest.fn(),
@@ -113,7 +115,7 @@ it.each([false, true])('adds the entire field from its header after sorting (fil
     await userEvent.click(menu);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Filter values' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'A2' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(screen.getByText('A2')).toBeInTheDocument();
     expect(screen.queryByText('A1')).not.toBeInTheDocument();
   }
@@ -147,7 +149,7 @@ it.each([false, true])('adds the original cell to Assistant after sorting (filte
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Filter values' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'A2' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   }
   const firstRow = screen.getAllByRole('row')[1];
   expect(within(firstRow).getByText(filtered ? 'A2' : 'A3')).toBeInTheDocument();
@@ -205,7 +207,13 @@ it.each([false, true])('highlights Auto JSON independently of table.refresh=%s',
     { normalizeWhitespace: false }
   );
   rerender(
-    <TableNG data={createJsonDataFrame(true)} width={800} height={400} tableRefreshEnabled={tableRefreshEnabled} />
+    <TableNG
+      data={createJsonDataFrame(true)}
+      width={800}
+      height={400}
+      tableRefreshEnabled={tableRefreshEnabled}
+      jsonSyntaxHighlightingEnabled={false}
+    />
   );
   expect(screen.getByRole('gridcell', { name: /us-east-1/ })).toHaveTextContent(
     '{\n "region": "us-east-1",\n "replicas": 3\n}',
@@ -772,6 +780,117 @@ describe('TableNG', () => {
 
       expect(screen.getByTitle('Column B')).toBeVisible();
       expect(screen.getByTestId('icon-arrow-up')).toBeVisible();
+    });
+
+    describe('legacy initialSortBy', () => {
+      const nameDesc: TableSortByFieldState[] = [{ displayName: 'Name', desc: true }];
+      const namesDesc = ['John', 'Jane', 'Charlie', 'Bob', 'Alice'];
+      const namesByCategory = ['John', 'Bob', 'Charlie', 'Jane', 'Alice'];
+
+      const renderedNames = () =>
+        screen
+          .getAllByRole('row')
+          .slice(1)
+          .map((row) => within(row).getAllByRole('gridcell')[2].textContent);
+
+      it.each([
+        { desc: true, expected: namesDesc },
+        { desc: false, expected: ['Alice', 'Bob', 'Charlie', 'Jane', 'John'] },
+      ])('sorts rows by initialSortBy on mount (desc=$desc)', ({ desc, expected }) => {
+        render(
+          <TableNG
+            data={createSortingTestDataFrame()}
+            width={800}
+            height={600}
+            initialSortBy={[{ displayName: 'Name', desc }]}
+          />
+        );
+
+        expect(renderedNames()).toEqual(expected);
+      });
+
+      it('sorts nested table parent rows by initialSortBy', () => {
+        render(
+          <TableNG
+            data={createNestedDataFrame()}
+            width={800}
+            height={600}
+            initialSortBy={[{ displayName: 'Column B', desc: true }]}
+          />
+        );
+
+        expect(screen.getAllByText(/^A[12]$/).map((cell) => cell.textContent)).toEqual(['A2', 'A1']);
+      });
+
+      it.each(['initial', 'managed'] as const)(
+        'uses sortBy instead of initialSortBy when both are set (sortByBehavior=%s)',
+        (sortByBehavior) => {
+          render(
+            <TableNG
+              data={createSortingTestDataFrame()}
+              width={800}
+              height={600}
+              initialSortBy={nameDesc}
+              sortBy={[{ displayName: 'Category' }]}
+              sortByBehavior={sortByBehavior}
+            />
+          );
+
+          expect(renderedNames()).toEqual(namesByCategory);
+        }
+      );
+
+      it.each([undefined, 'managed'] as const)(
+        'keeps the mount sort when initialSortBy changes later (sortByBehavior=%s)',
+        (sortByBehavior) => {
+          const data = createSortingTestDataFrame();
+          const { rerender } = render(
+            <TableNG data={data} width={800} height={600} initialSortBy={nameDesc} sortByBehavior={sortByBehavior} />
+          );
+
+          rerender(
+            <TableNG
+              data={data}
+              width={800}
+              height={600}
+              initialSortBy={[{ displayName: 'Category' }]}
+              sortByBehavior={sortByBehavior}
+            />
+          );
+
+          expect(renderedNames()).toEqual(namesDesc);
+        }
+      );
+
+      it('keeps a header sort that the consumer stores and passes back as initialSortBy across data refreshes', async () => {
+        const onSortByChange = jest.fn();
+        const LegacyConsumer = ({ data }: { data: DataFrame }) => {
+          const [sortBy, setSortBy] = useState(nameDesc);
+          return (
+            <TableNG
+              data={data}
+              width={800}
+              height={600}
+              initialSortBy={sortBy}
+              onSortByChange={(next) => {
+                onSortByChange(next);
+                setSortBy(next);
+              }}
+            />
+          );
+        };
+        const { rerender } = render(<LegacyConsumer data={createSortingTestDataFrame()} />);
+        expect(renderedNames()).toEqual(namesDesc);
+
+        await user.click(screen.getByTitle('Category'));
+
+        expect(onSortByChange).toHaveBeenCalledWith([{ displayName: 'Category', desc: false }]);
+        expect(renderedNames()).toEqual(namesByCategory);
+
+        rerender(<LegacyConsumer data={createSortingTestDataFrame()} />);
+
+        expect(renderedNames()).toEqual(namesByCategory);
+      });
     });
   });
 
@@ -3815,11 +3934,22 @@ describe('TableNG', () => {
         { name: 'Name', type: FieldType.string, values: ['a', 'b'], config: {} },
         valueField,
       ]);
-      const { container, rerender } = render(<TableNG data={data} width={400} height={300} tableRefreshEnabled />);
+      const { container, rerender } = render(
+        <TableNG data={data} width={400} height={300} tableRefreshEnabled contentAwareWidthsEnabled={false} />
+      );
 
       expect(columnTemplate(container)).toBe('199px 199px');
 
-      rerender(<TableNG data={data} width={400} height={300} tableRefreshEnabled noPanelPadding />);
+      rerender(
+        <TableNG
+          data={data}
+          width={400}
+          height={300}
+          tableRefreshEnabled
+          contentAwareWidthsEnabled={false}
+          noPanelPadding
+        />
+      );
 
       expect(columnTemplate(container)).toBe('200px 200px');
     });
@@ -4138,7 +4268,7 @@ describe('generated gutter regression coverage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Column options for Column A' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Filter values' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'A2' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
     expect(values()).toEqual(['1', 'A2', '2']);
     expect(frame.fields).toBe(originalFields);

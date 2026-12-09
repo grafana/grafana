@@ -80,6 +80,35 @@ type NamespaceGroups interface {
 	Allowed(ctx context.Context, namespace, group string) (bool, error)
 }
 
+// CustomAPIs supplies groups that each belong to a single namespace and are
+// found per request, rather than loaded by reconcile: there may be too many,
+// across every namespace, to hold. Such a group is served only to callers in
+// its namespace, and listed in root discovery only for them. They are not a
+// filter: NamespaceGroups decides which groups a namespace sees, these
+// included.
+type CustomAPIs interface {
+	// Namespace returns the namespace group belongs to, and false when group
+	// is not one of these groups. A source that owns a whole space of names
+	// returns true with an empty namespace for a name in that space that no
+	// group can have, so it gets the same 404 as an unknown group and never
+	// reaches another backend or fallback. It is called on every request, so
+	// it must be cheap and do no I/O.
+	Namespace(group string) (namespace string, ok bool)
+
+	// Backends returns the backends of the groups in namespace, which may be
+	// none. It is called on requests for these groups and on root discovery
+	// for callers in namespace, so an implementation caches what it needs.
+	// When it cannot refresh, it answers from its last known state, and
+	// returns an error only when it has none. A backend's Key changes
+	// whenever its group does, and a DiscoveryProvider or ManifestProvider
+	// backend is listed without being loaded.
+	Backends(ctx context.Context, namespace string) ([]Backend, error)
+
+	// MetricGroup is the group label these groups' requests are recorded
+	// under, so the label stays bounded however many groups there are.
+	MetricGroup() string
+}
+
 type RoutesLoader interface {
 	// Load all known routes
 	// NOTE: this implies that the set of ALL routes is always reasonable to hold in memory

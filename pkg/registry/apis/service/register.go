@@ -12,6 +12,7 @@ import (
 
 	service "github.com/grafana/grafana/pkg/apis/service/v0alpha1"
 	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
+	"github.com/grafana/grafana/pkg/router"
 	roleauthorizer "github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -28,8 +29,10 @@ func NewServiceAPIBuilder() *ServiceAPIBuilder {
 }
 
 func RegisterAPIService(cfg *setting.Cfg, features featuremgmt.FeatureToggles, apiregistration builder.APIRegistrar, registerer prometheus.Registerer) *ServiceAPIBuilder {
-	if !cfg.EnableKubernetesAggregator {
-		return nil // skip registration unless opting into aggregator mode
+	// ExternalNames are read only by the kubernetes aggregator, which does not
+	// run when the router middleware serves the remote services.
+	if !cfg.EnableKubernetesAggregator || router.MiddlewareEnabled(cfg, features) {
+		return nil
 	}
 
 	builder := NewServiceAPIBuilder()
