@@ -72,7 +72,7 @@ A minimal `conf/operator.ini`:
 target = operator
 
 [operator]
-aggregated_server_url = https://localhost:6460
+router_url = https://localhost:6460
 tls_insecure = true
 
 [grpc_client_authentication]

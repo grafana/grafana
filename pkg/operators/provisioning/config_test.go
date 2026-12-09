@@ -104,7 +104,7 @@ func TestProvisioningRESTClientCarriesTheExchangedToken(t *testing.T) {
 	require.NoError(t, err)
 	operatorSec, err := raw.NewSection("operator")
 	require.NoError(t, err)
-	_, err = operatorSec.NewKey("aggregated_server_url", apiserver.URL)
+	_, err = operatorSec.NewKey("router_url", apiserver.URL)
 	require.NoError(t, err)
 
 	cfg := &ProvisioningRunner{Runtime: testRuntime(&setting.Cfg{Raw: raw})}
@@ -129,9 +129,9 @@ func TestClientsServeManifestKindsFromTheRouter(t *testing.T) {
 		"/apis/" + stubRouterGroup + "/v1":                            `{"kind":"APIResourceList","apiVersion":"v1","groupVersion":"example.ext.grafana.app/v1","resources":[{"name":"widgets","namespaced":true,"kind":"Widget","verbs":["get","list"]}]}`,
 		"/apis/" + stubRouterGroup + "/v1/namespaces/default/widgets": `{"apiVersion":"example.ext.grafana.app/v1","kind":"WidgetList","items":[]}`,
 	})
-	cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{"aggregated_server_url": router.URL})
+	cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{"router_url": router.URL})
 
-	factory, err := cfg.ResourceClients()
+	factory, err := cfg.ClientFactory()
 	require.NoError(t, err)
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), cfg.manifestWatcher))
 	t.Cleanup(cfg.manifestWatcher.StopAsync)
@@ -160,9 +160,9 @@ func TestClientsUseTheRouterForDashboards(t *testing.T) {
 		"/apis/dashboard.grafana.app/v1": `{"kind":"APIResourceList","apiVersion":"v1","groupVersion":"dashboard.grafana.app/v1","resources":[{"name":"dashboards","namespaced":true,"kind":"Dashboard","verbs":["list"]}]}`,
 		dashboards:                       `{"apiVersion":"dashboard.grafana.app/v1","kind":"DashboardList","items":[]}`,
 	})
-	cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{"aggregated_server_url": router.URL})
+	cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{"router_url": router.URL})
 
-	factory, err := cfg.ResourceClients()
+	factory, err := cfg.ClientFactory()
 	require.NoError(t, err)
 	clients, err := factory.Clients(t.Context(), "default")
 	require.NoError(t, err)
@@ -181,8 +181,8 @@ func TestClientsUseTheRouterForDashboards(t *testing.T) {
 func TestClientsRequireTheRouter(t *testing.T) {
 	cfg := newClientsConfig(t, newStubSigner(t).URL, nil)
 
-	_, err := cfg.ResourceClients()
-	require.ErrorContains(t, err, "aggregated_server_url is required")
+	_, err := cfg.ClientFactory()
+	require.ErrorContains(t, err, "router_url is required")
 }
 
 // The provisioning clientset and the setting service send their requests through the router,
@@ -194,7 +194,7 @@ func TestEveryClientUsesTheRouter(t *testing.T) {
 		repositories: `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"RepositoryList","items":[]}`,
 		settings:     `{"apiVersion":"setting.grafana.app/v1","kind":"SettingList","metadata":{},"items":[]}`,
 	})
-	cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{"aggregated_server_url": router.URL})
+	cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{"router_url": router.URL})
 
 	provisioningClient, err := cfg.ProvisioningClient()
 	require.NoError(t, err)
@@ -232,7 +232,7 @@ func TestProvisioningRunnerResourceLister(t *testing.T) {
 		c := newConfig()
 		for section, keys := range map[string]map[string]string{
 			"grpc_client_authentication": {"token": "t", "token_exchange_url": "http://localhost/exchange"},
-			"operator":                   {"aggregated_server_url": "http://localhost:3000"},
+			"operator":                   {"router_url": "http://localhost:3000"},
 		} {
 			for k, v := range keys {
 				_, err := c.Cfg.Raw.Section(section).NewKey(k, v)
