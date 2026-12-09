@@ -1,6 +1,6 @@
 import { type ResourceStats } from '@grafana/api-clients/rtkq/folder/v1beta1';
 
-import { getParsedCounts } from './utils';
+import { getParsedCounts } from './counts';
 
 describe('getParsedCounts', () => {
   it('prefers non-zero non-fallback counts, otherwise uses a non-zero sql-fallback (and normalizes legacy resource names)', () => {
