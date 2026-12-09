@@ -24,7 +24,7 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
-func TestNewSearchOptionsDashboardPilot(t *testing.T) {
+func TestNewSearchOptionsExternalDashboardSearch(t *testing.T) {
 	const namespace = "stacks-12332"
 	var enabled, unavailable atomic.Bool
 	var requests atomic.Int64
@@ -64,7 +64,7 @@ func TestNewSearchOptionsDashboardPilot(t *testing.T) {
 	key := resource.NamespacedResource{Namespace: namespace, Group: dashboardGroup, Resource: dashboardResource}
 	selectBackend := func(key resource.NamespacedResource, req *resourcepb.ResourceSearchRequest) resource.SearchBackend {
 		t.Helper()
-		remote, err := backend.RemoteBackendForSearch(key, req)
+		remote, err := backend.RemoteBackendForSearch(t.Context(), nil, key, req)
 		require.NoError(t, err)
 		return remote
 	}
@@ -80,17 +80,17 @@ func TestNewSearchOptionsDashboardPilot(t *testing.T) {
 	require.Nil(t, selectBackend(key, &resourcepb.ResourceSearchRequest{Federated: []*resourcepb.ResourceKey{{Group: folder.Group, Resource: folder.Resource}}}))
 	require.Nil(t, selectBackend(key, &resourcepb.ResourceSearchRequest{IsDeleted: true}))
 	require.Nil(t, selectBackend(key, &resourcepb.ResourceSearchRequest{Options: &resourcepb.ListOptions{Fields: []*resourcepb.Requirement{{Key: resource.SEARCH_FIELD_FOLDER_TREE}}}}))
-	require.EqualValues(t, 2, requests.Load(), "do not evaluate the pilot flag for unsupported searches")
+	require.EqualValues(t, 2, requests.Load(), "do not evaluate the flag for unsupported searches")
 	require.Empty(t, backend.remotes)
 	remote := selectBackend(key, live)
 	require.IsType(t, &grpcSearchBackend{}, remote)
-	scope := remote.(*grpcSearchBackend).index.writer.Scope
+	scope := remote.(*grpcSearchBackend).index.scope
 	require.Equal(t, namespace, scope.GetNamespace())
 	require.NotEmpty(t, scope.Indexes[0].Generation)
 	require.Same(t, remote, selectBackend(key, live))
-	fresh, err := backend.newRemote(key)
+	fresh, err := backend.newUnsharedBackend(key)
 	require.NoError(t, err)
-	require.NotEqual(t, scope.Indexes[0].Generation, fresh.index.writer.Scope.Indexes[0].Generation)
+	require.NotEqual(t, scope.Indexes[0].Generation, fresh.index.scope.Indexes[0].Generation)
 	enabled.Store(false)
 	require.Nil(t, selectBackend(key, live))
 	enabled.Store(true)

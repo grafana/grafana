@@ -733,25 +733,7 @@
       "count": 2
     }
   },
-  "packages/grafana-ui/src/components/uPlot/geometries/EventsCanvas.tsx": {
-    "react-hooks/refs": {
-      "count": 6
-    }
-  },
-  "packages/grafana-ui/src/components/uPlot/plugins/TooltipPlugin2.tsx": {
-    "react-hooks/refs": {
-      "count": 6
-    }
-  },
   "packages/grafana-ui/src/components/uPlot/types.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "packages/grafana-ui/src/components/uPlot/utils.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
@@ -865,11 +847,6 @@
       "count": 2
     }
   },
-  "public/app/core/components/GraphNG/GraphNG.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "public/app/core/components/Login/LoginCtrl.tsx": {
     "@grafana/no-config-feature-toggles": {
       "count": 1
@@ -980,7 +957,7 @@
   },
   "public/app/core/time_series2.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 19
+      "count": 5
     }
   },
   "public/app/core/utils/ConfigProvider.tsx": {
@@ -1037,11 +1014,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "public/app/features/admin/ldap/LdapSettingsPage.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 5
     }
   },
   "public/app/features/alerting/state/alertDef.ts": {
@@ -3369,24 +3341,11 @@
   },
   "public/app/plugins/panel/heatmap/HeatmapPanel.tsx": {
     "react-hooks/refs": {
-      "count": 11
+      "count": 1
     }
   },
   "public/app/plugins/panel/heatmap/migrations.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "public/app/plugins/panel/heatmap/palettes.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "public/app/plugins/panel/heatmap/types.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
       "count": 1
     }
   },
@@ -3483,21 +3442,6 @@
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 5
-    }
-  },
-  "public/app/plugins/panel/timeseries/plugins/AnnotationsPlugin.tsx": {
-    "react-hooks/refs": {
-      "count": 26
-    }
-  },
-  "public/app/plugins/panel/timeseries/plugins/ExemplarMarker.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "public/app/plugins/panel/timeseries/plugins/ExemplarsPlugin.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
     }
   },
   "public/app/plugins/panel/xychart/SeriesEditor.tsx": {
