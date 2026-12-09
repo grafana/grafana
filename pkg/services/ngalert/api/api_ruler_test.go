@@ -15,6 +15,7 @@ import (
 	"uuid"
 
 	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -1138,6 +1139,7 @@ func createService(store *fakes.RuleStore, _userService *usertest.FakeUserServic
 		amRefresher:        &fakeAMRefresher{},
 		userService:        userService,
 		conditionValidator: &recordingConditionValidator{},
+		ruleValidator:      provisioning.NoopRuleMutationValidator{},
 	}
 }
 
@@ -1597,5 +1599,145 @@ func TestRoutePostNameRulesConfig(t *testing.T) {
 
 		require.Equal(t, http.StatusBadRequest, response.Status())
 		require.Contains(t, string(response.Body()), "cannot store rules in folder managed by Git Sync")
+	})
+}
+
+type recordingRuleValidator struct {
+	err      error
+	rules    []*models.AlertRule
+	managers []utils.ManagerProperties
+}
+
+func (v *recordingRuleValidator) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, manager utils.ManagerProperties) error {
+	v.rules = append(v.rules, rules...)
+	v.managers = append(v.managers, manager)
+	return v.err
+}
+
+func TestRulerWritesAreGatedByRuleValidator(t *testing.T) {
+	orgID := rand.Int63()
+	f := randFolder()
+	// Notification settings would need an Alertmanager configuration.
+	gen := models.RuleGen.With(models.RuleGen.WithOrgID(orgID), models.RuleGen.WithNamespaceUID(f.UID), func(r *models.AlertRule) { r.NotificationSettings = nil })
+	rejection := &models.RuleRejection{
+		Message: "1 of 1 alert rules do not meet an alert rule quality policy",
+		Details: []models.RuleRejectionDetail{{
+			FolderUID:     f.UID,
+			Group:         "g",
+			Title:         "t",
+			MissingFields: []models.RuleRejectionMissingField{{Field: "annotations.summary", Policies: []models.RuleRejectionPolicy{{Name: "default", UID: "default"}}}},
+		}},
+	}
+
+	setup := func(t *testing.T, existing ...*models.AlertRule) (*RulerSrv, *fakes.RuleStore, *recordingRuleValidator) {
+		ruleStore := fakes.NewRuleStore(t)
+		ruleStore.Folders[orgID] = append(ruleStore.Folders[orgID], f)
+		ruleStore.PutRule(t.Context(), existing...)
+		validator := &recordingRuleValidator{err: rejection}
+		svc := createService(ruleStore, nil)
+		svc.ruleValidator = validator
+		return svc, ruleStore, validator
+	}
+	post := func(svc *RulerSrv, group string, rules ...*models.AlertRule) response.Response {
+		submitted := make([]*models.AlertRuleWithOptionals, 0, len(rules))
+		for _, r := range rules {
+			submitted = append(submitted, &models.AlertRuleWithOptionals{AlertRule: *r, HasPause: true, HasEditorSettings: true})
+		}
+		perms := createPermissionsForRules(rules, orgID)
+		for _, a := range []string{ac.ActionAlertingRuleCreate, ac.ActionAlertingRuleDelete} {
+			perms[orgID][a] = []string{folder.ScopeFoldersProvider.GetResourceScopeUID(f.UID)}
+		}
+		key := models.AlertRuleGroupKey{OrgID: orgID, NamespaceUID: f.UID, RuleGroup: group}
+		return svc.updateAlertRulesInGroup(createRequestContextWithPerms(orgID, perms, nil), key, submitted, false)
+	}
+
+	t.Run("create, update, move and pause with another change are rejected with the structured body", func(t *testing.T) {
+		existing := gen.With(gen.WithGroupName("a"), gen.WithIsPaused(false)).GenerateRef()
+		created := gen.With(gen.WithGroupName("a")).GenerateRef()
+		created.UID = ""
+		updated := existing.Copy()
+		updated.Title = "renamed"
+		moved := existing.Copy()
+		moved.RuleGroup = "b"
+		pausedAndRenamed := existing.Copy()
+		pausedAndRenamed.IsPaused = true
+		pausedAndRenamed.Title = "renamed"
+
+		for name, tc := range map[string]struct {
+			group string
+			rules []*models.AlertRule
+		}{
+			"create":           {group: "a", rules: []*models.AlertRule{existing, created}},
+			"update":           {group: "a", rules: []*models.AlertRule{updated}},
+			"move":             {group: "b", rules: []*models.AlertRule{moved}},
+			"pause and rename": {group: "a", rules: []*models.AlertRule{pausedAndRenamed}},
+		} {
+			t.Run(name, func(t *testing.T) {
+				svc, ruleStore, validator := setup(t, existing.Copy())
+
+				resp := post(svc, tc.group, tc.rules...)
+
+				require.Equal(t, http.StatusBadRequest, resp.Status())
+				var body models.RuleRejection
+				require.NoError(t, json.Unmarshal(resp.Body(), &body))
+				require.Equal(t, rejection.Error(), body.Message)
+				require.Equal(t, rejection.Details, body.Details)
+				require.Len(t, validator.rules, 1)
+				require.Equal(t, []utils.ManagerProperties{{}}, validator.managers)
+				require.Empty(t, ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
+					_, ok := cmd.([]models.UpdateRule)
+					return cmd, ok
+				}))
+			})
+		}
+	})
+
+	t.Run("position-only, pause-only and unchanged rules are not validated", func(t *testing.T) {
+		first := gen.With(gen.WithGroupName("a"), gen.WithGroupIndex(1), gen.WithIsPaused(false)).GenerateRef()
+		second := gen.With(gen.WithGroupName("a"), gen.WithGroupIndex(2), gen.WithIsPaused(false)).GenerateRef()
+		reindexed := second.Copy()
+		reindexed.RuleGroupIndex = 1
+		paused := first.Copy()
+		paused.IsPaused = true
+
+		for name, submitted := range map[string]*models.AlertRule{
+			"position only": reindexed,
+			"pause only":    paused,
+			"no change":     first,
+		} {
+			t.Run(name, func(t *testing.T) {
+				svc, _, validator := setup(t, first.Copy(), second.Copy())
+
+				resp := post(svc, "a", submitted)
+
+				require.Equal(t, http.StatusAccepted, resp.Status())
+				require.Empty(t, validator.rules)
+			})
+		}
+	})
+
+	t.Run("a folder-wide pause is not validated", func(t *testing.T) {
+		existing := gen.With(gen.WithGroupName("a"), gen.WithIsPaused(false)).GenerateRef()
+		svc, _, validator := setup(t, existing.Copy())
+		perms := createPermissionsForRules([]*models.AlertRule{existing}, orgID)
+
+		resp := svc.RouteUpdateNamespaceRules(createRequestContextWithPerms(orgID, perms, nil), apimodels.UpdateNamespaceRulesRequest{IsPaused: new(true)}, f.UID)
+
+		require.Equal(t, http.StatusAccepted, resp.Status())
+		require.Empty(t, validator.rules)
+	})
+
+	t.Run("a folder-wide resume is rejected with the structured body", func(t *testing.T) {
+		existing := gen.With(gen.WithGroupName("a"), gen.WithIsPaused(true)).GenerateRef()
+		svc, _, _ := setup(t, existing.Copy())
+		perms := createPermissionsForRules([]*models.AlertRule{existing}, orgID)
+
+		resp := svc.RouteUpdateNamespaceRules(createRequestContextWithPerms(orgID, perms, nil), apimodels.UpdateNamespaceRulesRequest{IsPaused: new(false)}, f.UID)
+
+		require.Equal(t, http.StatusBadRequest, resp.Status())
+		var body models.RuleRejection
+		require.NoError(t, json.Unmarshal(resp.Body(), &body))
+		require.Equal(t, rejection.Error(), body.Message)
+		require.Equal(t, rejection.Details, body.Details)
 	})
 }

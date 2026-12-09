@@ -11,8 +11,6 @@ import { getDataLinksVariableSuggestions } from 'app/features/panel/panellinks/l
 
 import { RenderMode } from '../panelcfg.gen';
 
-import { isTextNewFeaturesEnabled } from './utils';
-
 /**
  * Editor suggestions, including the ${__value} macros.
  *
@@ -22,7 +20,7 @@ import { isTextNewFeaturesEnabled } from './utils';
 export function getTextVariableSuggestions(series: DataFrame[], renderMode?: RenderMode): VariableSuggestion[] {
   const suggestions = getDataLinksVariableSuggestions(series, VariableSuggestionsScope.Values);
 
-  if (!isTextNewFeaturesEnabled() || renderMode === RenderMode.PerRow) {
+  if (renderMode === RenderMode.PerRow) {
     return suggestions;
   }
 

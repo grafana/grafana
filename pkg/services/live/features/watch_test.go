@@ -2,7 +2,9 @@ package features
 
 import (
 	"context"
+	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"testing"
@@ -11,7 +13,11 @@ import (
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana/apps/live/pkg/model"
@@ -130,4 +136,46 @@ func first(vals ...string) string {
 		}
 	}
 	return ""
+}
+
+func TestMarshalWatchEvent(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		event watch.Event
+		want  string
+	}{
+		{"nil object", watch.Event{Type: watch.Deleted}, `{"type":"DELETED","object":null}`},
+		{"nil unstructured content", watch.Event{Type: watch.Deleted, Object: &unstructured.Unstructured{}}, `{"type":"DELETED","object":null}`},
+		{"typed nil object", watch.Event{Type: watch.Deleted, Object: (*unstructured.Unstructured)(nil)}, `{"type":"DELETED","object":null}`},
+		{"unstructured object", watch.Event{Type: watch.Added, Object: &unstructured.Unstructured{Object: map[string]any{
+			"kind": "Job", "apiVersion": "provisioning.grafana.app/v0alpha1",
+			"metadata": map[string]any{"name": "job-1"},
+			"spec":     map[string]any{"text": "<a>&b", "items": []any{true, nil, int64(9007199254740993)}},
+		}}}, `{"type":"ADDED","object":{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"Job","metadata":{"name":"job-1"},"spec":{"items":[true,null,9007199254740993],"text":"\u003ca\u003e\u0026b"}}}`},
+		{"bookmark", watch.Event{Type: watch.Bookmark, Object: &unstructured.Unstructured{Object: map[string]any{
+			"metadata": map[string]any{"resourceVersion": "42"},
+		}}}, `{"type":"BOOKMARK","object":{"metadata":{"resourceVersion":"42"}}}`},
+		{"status error", watch.Event{Type: watch.Error, Object: &metav1.Status{Status: "Failure", Message: "gone", Code: 410}}, `{"type":"ERROR","object":{"metadata":{},"status":"Failure","message":"gone","code":410}}`},
+		{"raw object", watch.Event{Type: watch.Modified, Object: &runtime.Unknown{Raw: []byte(`{"value":1}`)}}, `{"type":"MODIFIED","object":{"value":1}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := marshalWatchEvent(tc.event)
+			require.NoError(t, err)
+			require.True(t, json.Valid(got))
+			require.Equal(t, tc.want, string(got))
+			_, err = marshalWatchEvent(watch.Event{Type: watch.Deleted})
+			require.NoError(t, err)
+			require.Equal(t, tc.want, string(got))
+		})
+	}
+}
+
+func TestMarshalWatchEventInvalidObject(t *testing.T) {
+	for _, object := range []runtime.Object{
+		&unstructured.Unstructured{Object: map[string]any{"value": math.NaN()}},
+		&runtime.Unknown{Raw: []byte(`{"invalid":`)},
+	} {
+		_, err := marshalWatchEvent(watch.Event{Type: watch.Added, Object: object})
+		require.Error(t, err)
+	}
 }

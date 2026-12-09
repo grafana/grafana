@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -118,7 +117,16 @@ func startPods(t *testing.T, ips ...string) (port string, seen map[string]*podRe
 		srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			reqs.add(r)
 			if r.URL.Path == routerStatusPath {
-				_, _ = fmt.Fprintf(w, `{"ready":true,"groups":[{"group":"same","source":"core","key":"x"},{"group":"drifts","source":"core","key":%q}]}`, key)
+				// Pod 1 also serves a group the others don't, and it is unhealthy.
+				extra := ""
+				if i == 1 {
+					extra = `,{"group":"broken","source":"core","key":"bk","health":"unavailable"}`
+				}
+				_, _ = fmt.Fprintf(w, `{"pod":"router-%d","ready":true,"reconciler":{"phase":"serving","last":%q},`+
+					`"loadFailures":[{"group":"x"}],`+
+					`"groups":[{"group":"same","source":"core","key":"x","health":"ok"},`+
+					`{"group":"drifts","source":"core","key":%q,"health":"unknown"}%s]}`,
+					i, time.Now().UTC().Format(time.RFC3339), key, extra)
 				return
 			}
 			_, _ = w.Write([]byte("pod " + ip))
@@ -193,12 +201,24 @@ func TestRouterPods(t *testing.T) {
 			"/pods/127.0.0.3/apis/discovery/v1alpha2/status",
 			"/pods/10.9.9.9/apis/discovery/v1alpha2/status",
 			"/pods/localhost/apis/discovery/v1alpha2/status",
-			"/pods/127.0.0.1",
-			"/pods/127.0.0.1/",
+			"/pods/127.0.0.3",
+			"/pods/127.0.0.3/",
 			"/pods/%31%32%37.0.0.1/apis/discovery/v1alpha2/status",
 		} {
 			require.Equal(t, http.StatusNotFound, get(path).Code, path)
 		}
+	})
+
+	t.Run("a pod's directory is its status page", func(t *testing.T) {
+		next = nil
+		get("/pods/127.0.0.1/")
+		require.Equal(t, []string{"/"}, next)
+	})
+
+	t.Run("redirects a pod's name to its directory, relative to stay under a prefix", func(t *testing.T) {
+		rec := get("/pods/127.0.0.1")
+		require.Equal(t, http.StatusMovedPermanently, rec.Code)
+		require.Equal(t, "127.0.0.1/", rec.Header().Get("Location"))
 	})
 
 	t.Run("leaves other paths to the mux", func(t *testing.T) {
@@ -220,12 +240,32 @@ func TestRouterPodsPage(t *testing.T) {
 	body := rec.Body.String()
 	require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 
+	// Links are relative, so the page works behind a prefix.
 	for _, ip := range []string{"127.0.0.1", "127.0.0.2", "127.0.0.3"} {
-		require.Contains(t, body, "/pods/"+ip+"/swagger?router=status")
+		require.Contains(t, body, `href="pods/`+ip+`/"`)
+		require.Contains(t, body, `href="pods/`+ip+`/swagger?router=manifests"`)
 	}
-	require.Contains(t, body, "unreachable")
-	require.Contains(t, body, "<li>drifts</li>")
-	require.False(t, strings.Contains(body, "<li>same</li>"))
+	require.NotContains(t, body, `href="/`)
+
+	// Pods are named by what they report.
+	require.Contains(t, body, ">router-0</a>")
+	require.Contains(t, body, ">router-1</a>")
+	require.Contains(t, body, "unreachable", "a pod that doesn't answer")
+
+	require.Contains(t, body, "serving")
+	require.Contains(t, body, "broken (unavailable)", "an unhealthy group")
+	require.NotContains(t, body, "drifts (unknown)", "a group with no breaker is not a problem")
+
+	// The groups the pods disagree on, with what each pod serves them from, in
+	// the order of the pods above: by name, so the pod without one comes first.
+	require.Contains(t, body, "<tr><td>drifts</td><td>?</td><td>core k0</td><td>core k1</td></tr>")
+	require.Contains(t, body, "<tr><td>broken</td><td>?</td><td>not served</td><td>core bk</td></tr>")
+	require.NotContains(t, body, "<td>same</td>")
+}
+
+func TestPodStateName(t *testing.T) {
+	require.Equal(t, "router-0", podState{IP: "10.0.0.1", Pod: "router-0"}.Name())
+	require.Equal(t, "10.0.0.1", podState{IP: "10.0.0.1"}.Name(), "a router that doesn't name its pod")
 }
 
 // A pod that redirects must not be followed: the token would go to the new host.

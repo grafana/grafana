@@ -1,5 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import { type DataQuery } from '@grafana/schema';
 
@@ -12,12 +14,9 @@ import { QueryCard } from './QueryCard';
 import { SidebarCard } from './SidebarCard';
 import { TransformationCard } from './TransformationCard';
 
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  getDataSourceSrv: () => ({
-    getInstanceSettings: () => ds1SettingsMock,
-  }),
-}));
+beforeEach(() => {
+  seedDataSources([ds1SettingsMock], { legacySrv: 'none' });
+});
 
 interface RenderSidebarCardProps {
   id?: string;
@@ -143,7 +142,7 @@ describe('SidebarCard', () => {
       expect(toggleTransformationSelection).not.toHaveBeenCalled();
     });
 
-    it('selects a query when its data-query-sidebar-card container is clicked programmatically', () => {
+    it('selects a query when its data-query-sidebar-card container is clicked programmatically', async () => {
       const query: DataQuery = { refId: 'A', datasource: { type: 'test', uid: 'test' } };
       const setSelectedQuery = jest.fn();
 
@@ -152,6 +151,7 @@ describe('SidebarCard', () => {
         uiStateOverrides: { setSelectedQuery },
       });
 
+      expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
       const card = container.querySelector<HTMLElement>('[data-query-sidebar-card="A"]');
       expect(card).toBeInTheDocument();
       card?.click();
@@ -182,6 +182,40 @@ describe('SidebarCard', () => {
 
       expect(setSelectedTransformation).toHaveBeenCalledTimes(1);
       expect(setSelectedTransformation).toHaveBeenCalledWith(transformation);
+    });
+  });
+
+  describe('data source logo', () => {
+    const otherDsSettings = {
+      ...ds1SettingsMock,
+      id: 2,
+      uid: 'other',
+      name: 'Other DS',
+      type: 'other',
+      meta: { ...ds1SettingsMock.meta, id: 'other', name: 'Other' },
+    };
+
+    function SwitchableQueryCard() {
+      const [query, setQuery] = useState<DataQuery>({ refId: 'A', datasource: { type: 'test', uid: 'test' } });
+      return (
+        <>
+          <button onClick={() => setQuery({ refId: 'A', datasource: { type: 'other', uid: 'other' } })}>
+            Switch data source
+          </button>
+          <QueryCard query={query} />
+        </>
+      );
+    }
+
+    it('does not show the previous logo while the new data source loads', async () => {
+      seedDataSources([ds1SettingsMock, otherDsSettings], { legacySrv: 'none' });
+      renderWithQueryEditorProvider(<SwitchableQueryCard />);
+      expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Switch data source' }));
+
+      expect(screen.queryByAltText('Test logo')).not.toBeInTheDocument();
+      expect(await screen.findByAltText('Other logo')).toBeInTheDocument();
     });
   });
 

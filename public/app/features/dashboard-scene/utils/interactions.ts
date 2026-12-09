@@ -143,6 +143,32 @@ export const DashboardInteractions = {
     reportDashboardInteraction('add_section_filter_button_clicked', properties);
   },
 
+  // dashboards_add_question_button_clicked
+  // when a user adds a question to the dashboard, a row, or a tab
+  addQuestionButtonClicked: (properties: { source: 'edit_pane' | 'variable_controls'; scope: QuestionScope }) => {
+    reportDashboardInteraction('add_question_button_clicked', properties);
+  },
+
+  // dashboards_questions_reordered
+  // when a user drags and drops a question in the sidebar list
+  questionsReordered: (properties: { source: 'edit_pane'; scope: QuestionScope }) => {
+    reportDashboardInteraction('questions_reordered', properties);
+  },
+
+  // dashboards_questions_usage
+  // the questions a dashboard holds when it loads or is saved. Counts only: question texts and titles are typed by users.
+  questionsUsage: (properties: {
+    trigger: 'load' | 'save';
+    dashboard_uid?: string;
+    dashboard_question_count: number;
+    row_question_count: number;
+    tab_question_count: number;
+    with_title_count: number;
+    with_sources_count: number;
+  }) => {
+    reportDashboardInteraction('questions_usage', properties);
+  },
+
   // dashboards_new_variable_type_selected
   // when a user selects a variable type when creating a new variable
   variableTypeSelected: (properties: { type: string }) => {
@@ -273,6 +299,19 @@ export const DashboardInteractions = {
     source: 'edit_pane' | 'edit_popover'
   ) {
     reportDashboardInteraction('edit_action_clicked', { item: `${action}_${elementType}`, source });
+  },
+  trackQuestionAction(action: 'settings' | 'duplicate', scope: QuestionScope, source: 'edit_pane' | 'edit_popover') {
+    reportDashboardInteraction('edit_action_clicked', { item: `${action}_question`, scope, source });
+  },
+  // A question setting was changed. Never add the setting's value here: question texts and titles are typed by users.
+  questionSettingChanged(
+    properties: { scope: QuestionScope; source: 'edit_pane' } & (
+      | { item: 'change_question_text' }
+      | { item: 'change_question_title'; has_title: boolean }
+      | { item: 'change_question_sources'; sources_count: number }
+    )
+  ) {
+    reportDashboardInteraction('edit_action_clicked', properties);
   },
   // A panel setting was changed. Never add the setting's value here: titles, descriptions and links are typed by users.
   panelSettingChanged(
@@ -551,6 +590,9 @@ export const DashboardInteractions = {
 };
 
 export type AutoLayoutScope = 'dashboard' | 'row' | 'tab';
+
+/** Where a question is saved: on the dashboard, or on a row or tab. */
+export type QuestionScope = 'dashboard' | 'row' | 'tab';
 
 export type PanelSettingItem =
   | 'change_panel_title'

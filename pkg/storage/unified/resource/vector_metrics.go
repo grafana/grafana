@@ -138,8 +138,8 @@ func ProvideVectorMetrics(reg prometheus.Registerer) *VectorMetrics {
 		}, []string{"group", "resource", "status"}),
 		EmbeddingsStored: promauto.With(reg).NewGaugeVec(prometheus.GaugeOpts{
 			Name: "grafana_vector_storage_embeddings_stored",
-			Help: "Number of embedding rows in the vector store, labeled by partition key and model. Sampled on a slow timer by whichever replica holds the reconciler lock; other replicas export nothing.",
-		}, []string{"resource", "model"}),
+			Help: "Number of stored embedding rows by partition key (resource), model, api_group, and api_resource. The API labels are empty for partitions without a catalog entry. Sampled by the replica holding the reconciler lock.",
+		}, []string{"resource", "model", "api_group", "api_resource"}),
 		QueryCacheHitsTotal: promauto.With(reg).NewCounterVec(prometheus.CounterOpts{
 			Name: "grafana_vector_storage_query_cache_hits_total",
 			Help: "Total number of VectorSearch query-embedding cache hits, labeled by model.",

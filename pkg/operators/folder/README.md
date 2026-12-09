@@ -12,6 +12,17 @@ Library panels do not need to be migrated first. Before listing or deleting pane
 
 A panel referenced by a surviving dashboard blocks completion until the reference is removed. A failed storage lookup also keeps the finalizer in place; an empty unified search is not proof that a legacy folder is empty.
 
+## Running in the Grafana server
+
+Besides the standalone binary, Grafana can host the controller itself as a background service (`pkg/registry/apis/folders/foldercontroller`), through `pkg/operators/inprocess`. It starts only when `folder.asyncCascadeDeleteThroughController` is on at startup, so changing the toggle needs a restart, and `disable_controllers` turns it off. A folder deleted while it is off stays terminating until a controller runs.
+
+It differs from the standalone operator in a few ways:
+
+- It reaches the folders and dashboards APIs through the server's loopback config, so `folders_server_url`, `dashboards_server_url` and the `[operator]` token settings do not apply.
+- It uses the server's unified storage client, searching as each namespace's service identity.
+- Without a watch it re-lists folder keys every 10 seconds, so a delete can take that long to be seen. When `[nats]` is enabled, NATS deltas deliver changes and the re-list drops to the 10-minute recovery interval. Subfolders it has just deleted are queued directly, so a nested delete does not wait for a re-list per level.
+- Legacy-database kinds such as alert rules and library panels come from the same registered factory, so they are covered only where it is registered and `[legacy_databases]` is configured.
+
 ## Permissions
 
 Two identities are involved, and each needs its own permissions.
@@ -32,6 +43,8 @@ Only the folder being deleted is checked. Folder permissions are inherited and o
 ### The controller
 
 The controller authenticates with its own access token and needs access to the folders and the dashboards servers it is pointed at (`folders_server_url` and `dashboards_server_url` in the `[operator]` section): read and list folders, update folder status and remove the finalizer, delete folders, and read, list and delete dashboards. It also needs to search library panels in unified storage and get and delete them on the dashboard server.
+
+Pending-deletion recovery is on by default (`[operator] pending_deletion_recovery = false` turns it off). It needs `folder.grafana.app/pendingfolderdeletions:get`, `list`, `update` and `delete`, and a folders server that serves the resource. When the folders server does not serve the resource, the controller logs a failed scan every five minutes. When the folders server passes the controller's token on to storage, its delegated permissions must include the same verbs.
 
 The cascade integration test in `pkg/tests/apis/folder/cascade_controller_test.go` runs it with `folder.grafana.app/folders:*`, `dashboard.grafana.app/dashboards:*`, `dashboard.grafana.app/librarypanels:get`, and `dashboard.grafana.app/librarypanels:delete`.
 

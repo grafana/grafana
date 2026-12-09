@@ -21,8 +21,10 @@ import {
   ReducerID,
   type FieldSparkline,
   type DecimalCount,
+  type NumericRange,
+  NullValueMode,
 } from '@grafana/data';
-import { getPillElements } from '@grafana/data/internal';
+import { getPillElements } from '@grafana/data/unstable';
 import type { ColumnWidth, ColumnWidths, SortColumn } from '@grafana/react-data-grid';
 import {
   BarGaugeDisplayMode,
@@ -33,6 +35,7 @@ import {
 } from '@grafana/schema';
 
 import { getTextColorForAlphaBackground } from '../../../utils/colors';
+import { getTagDimensions } from '../../Tags/Tag';
 import { TableCellInspectorMode } from '../TableCellInspector';
 import { type OpenLayersContextValue, isGeometry } from '../geo';
 import { type TableCellOptions } from '../types';
@@ -308,11 +311,15 @@ export const getPillMetrics = (theme?: GrafanaTheme2) => {
   }
 
   const refreshed = theme.flags.visualDesignRefresh;
-  const fontSize = refreshed ? theme.typography.size.xs : theme.typography.size.sm;
-  const horizontalPadding = refreshed ? theme.spacing.x1 : theme.spacing(0.75);
+  const tagDimensions = getTagDimensions(theme);
+  const fontSize = refreshed ? tagDimensions.fontSize : theme.typography.size.sm;
+  const lineHeight = refreshed ? tagDimensions.lineHeight : theme.typography.bodySmall.lineHeight;
+  const horizontalPadding = refreshed ? tagDimensions.paddingInline : theme.spacing(0.75);
+  const verticalPadding = refreshed ? tagDimensions.paddingBlock : extractPixelValue(theme.spacing(0.25));
 
   return {
     fontSize: extractPixelValue(fontSize),
+    height: extractPixelValue(fontSize) * lineHeight + 2 * verticalPadding,
     spacing: 2 * extractPixelValue(horizontalPadding),
     gap: extractPixelValue(theme.spacing(0.5)),
   };
@@ -328,7 +335,8 @@ const ACTION_GAP = 6; // theme.spacing(0.75) gap between action buttons
 export function getPillCellHeightMeasurer(
   measureWidth: (value: string) => number,
   spacing: number,
-  gap: number
+  gap: number,
+  pillHeight: number
 ): MeasureCellHeight {
   // Per-pill intrinsic width, keyed by the pill string — shared across values (e.g. an actor who
   // appears in many rows) and across column widths, so a resize never re-measures pill text.
@@ -340,7 +348,7 @@ export function getPillCellHeightMeasurer(
   // the current table structure and are bounded by its distinct values.
   const pillWidthsByValue = new Map<string, number[]>();
 
-  return (value, width, _field, _rowIdx, lineHeight) => {
+  return (value, width) => {
     if (value == null) {
       return 0;
     }
@@ -377,9 +385,7 @@ export function getPillCellHeightMeasurer(
       }
     }
 
-    // default line height happens to be the height of a pill, but maybe we need a custom
-    // const here to make sure this doesn't get out of sync with the actual pill height.
-    return lines * lineHeight + (lines - 1) * gap;
+    return lines * pillHeight + (lines - 1) * gap;
   };
 }
 
@@ -1407,14 +1413,15 @@ const measureGraphicalColWidth: MeasureColWidth = () => COLUMN.DEFAULT_WIDTH;
 const measureImageColWidth: MeasureColWidth = () => COLUMN.IMAGE_WIDTH;
 
 const measurePillColWidth: MeasureColWidth = (field, sampleSize, { typographyCtx, theme }) => {
-  const { spacing, gap } = getPillMetrics(theme);
+  const { fontSize, spacing, gap } = getPillMetrics(theme);
+  const pillTypographyCtx = createTypographyContext(fontSize, typographyCtx.fontFamily, typographyCtx.letterSpacing);
   return (
     measureInlineRunWidth(
       sampleIndices(field.values.length, sampleSize),
       // PillCell renders formattedValueToString(field.display(pill)); estimate from that same text so
       // value mappings/units are reflected. formatCellValue falls back to String() with no display.
       (i) => inferPills(field.values[i]).map((pill) => formatCellValue(field, pill)),
-      typographyCtx.avgCharWidth,
+      pillTypographyCtx.avgCharWidth,
       spacing,
       gap
     ) + CELL_HORIZONTAL_CHROME
@@ -1897,6 +1904,80 @@ export function prepareSparklineValue(value: unknown, field: Field): FieldSparkl
   }
 
   return;
+}
+
+// The row's range as getMinMaxAndDelta gives it (nested min/max config wins), with non-finite values counted
+// as null. This runs for every row of the column, so the values are read in one pass without copying them,
+// and not at all when both bounds are set.
+function getSparklineRowRange(y: Field): Pick<NumericRange, 'min' | 'max'> {
+  const { min, max, nullValueMode } = y.config;
+  if (typeof min === 'number' && typeof max === 'number') {
+    return { min, max };
+  }
+
+  const nullAsZero = nullValueMode === NullValueMode.AsZero;
+  let rowMin = Infinity;
+  let rowMax = -Infinity;
+  for (let i = 0; i < y.values.length; i++) {
+    let value = y.values[i];
+    if (!Number.isFinite(value)) {
+      if (!nullAsZero) {
+        continue;
+      }
+      value = 0;
+    }
+    if (value < rowMin) {
+      rowMin = value;
+    }
+    if (value > rowMax) {
+      rowMax = value;
+    }
+  }
+
+  return {
+    min: typeof min === 'number' ? min : Number.isFinite(rowMin) ? rowMin : null,
+    max: typeof max === 'number' ? max : Number.isFinite(rowMax) ? rowMax : null,
+  };
+}
+
+const sparklineColumnRanges = new WeakMap<unknown[], NumericRange | null>();
+
+/**
+ * One y range that covers every row's sparkline in the column, so rows can be compared.
+ * It is built from each row's own range, so nested min/max config (from defaults, overrides
+ * or the data source) bounds the shared range the same way it bounds a single row.
+ */
+export function getSparklineColumnRange(field: Field): NumericRange | undefined {
+  let range = sparklineColumnRanges.get(field.values);
+  if (range === undefined) {
+    range = calculateSparklineColumnRange(field);
+    sparklineColumnRanges.set(field.values, range);
+  }
+  return range ?? undefined;
+}
+
+function calculateSparklineColumnRange(field: Field): NumericRange | null {
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (const value of field.values) {
+    const sparkline = prepareSparklineValue(value, field);
+    if (!sparkline) {
+      continue;
+    }
+    const rowRange = getSparklineRowRange(sparkline.y);
+    if (rowRange.min != null && rowRange.min < min) {
+      min = rowRange.min;
+    }
+    if (rowRange.max != null && rowRange.max > max) {
+      max = rowRange.max;
+    }
+  }
+
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    return null;
+  }
+  return { min, max, delta: max - min };
 }
 
 function isPlainObject(value: unknown): value is object {
