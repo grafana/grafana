@@ -1618,3 +1618,40 @@ func createOrgAndUserSvc(t *testing.T, store db.DB, cfg *setting.Cfg) (org.Servi
 
 	return orgService, usrSvc
 }
+
+func TestIntegration_OrgUserSearcher(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	store, cfg := db.InitTestDBWithCfg(t, sqlstore.InitTestDBOpt{}) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	orgSvc, userSvc := createOrgAndUserSvc(t, store, cfg)
+
+	o, err := orgSvc.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: "test org"})
+	require.NoError(t, err)
+	seedOrgUsers(t, &sqlStore{sql: legacysql.NewDatabaseProvider(store), log: log.NewNopLogger(), cfg: cfg}, 3, userSvc, o.ID)
+
+	// The searcher has no config, so it must work with only the query's hidden users.
+	searcher := NewOrgUserSearcher(legacysql.NewDatabaseProvider(store))
+	query := func(hidden map[string]struct{}) *org.SearchOrgUsersQuery {
+		return &org.SearchOrgUsersQuery{
+			OrgID:                    o.ID,
+			DontEnforceAccessControl: true,
+			ExcludeHiddenUsers:       true,
+			HiddenUsers:              hidden,
+		}
+	}
+
+	t.Run("excludes the hidden users given in the query", func(t *testing.T) {
+		result, err := searcher.SearchOrgUsers(t.Context(), query(map[string]struct{}{"user-1": {}}))
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), result.TotalCount)
+		for _, u := range result.OrgUsers {
+			assert.NotEqual(t, "user-1", u.Login)
+		}
+	})
+
+	t.Run("does not panic without hidden users in the query", func(t *testing.T) {
+		result, err := searcher.SearchOrgUsers(t.Context(), query(nil))
+		require.NoError(t, err)
+		assert.Equal(t, int64(3), result.TotalCount)
+	})
+}
