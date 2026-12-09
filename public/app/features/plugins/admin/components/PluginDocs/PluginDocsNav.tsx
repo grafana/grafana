@@ -3,7 +3,7 @@ import { type MouseEvent, useId, useMemo } from 'react';
 
 import { t } from '@grafana/i18n';
 import { type DocsTreeNode, toDocsTree, type Page } from '@grafana/plugin-docs-parser';
-import { Box, Link, Text, useStyles2 } from '@grafana/ui';
+import { Box, Icon, Link, Text, TextLink, useStyles2 } from '@grafana/ui';
 
 import { usePluginDocs } from './PluginDocsContext';
 import { getDocsStyles } from './styles';
@@ -49,6 +49,47 @@ function PluginDocsNav({ pages, currentSlug, pathname }: Props) {
   );
 
   return renderNodes(tree, styles.navList);
+}
+
+function findTrail(nodes: DocsTreeNode[], slug: string): DocsTreeNode[] | undefined {
+  for (const node of nodes) {
+    if (node.page.slug === slug) {
+      return [node];
+    }
+    const trail = findTrail(node.children, slug);
+    if (trail) {
+      return [node, ...trail];
+    }
+  }
+  return undefined;
+}
+
+export function PluginDocsBreadcrumb({ pages, currentSlug, pathname }: Required<Props>) {
+  const styles = useStyles2(getDocsStyles);
+  const trail = useMemo(() => findTrail(toDocsTree(pages), currentSlug) ?? [], [pages, currentSlug]);
+
+  if (trail.length < 2) {
+    return null;
+  }
+
+  return (
+    <nav aria-label={t('plugins.plugin-docs.breadcrumb-label', 'Documentation breadcrumb')}>
+      <ol className={styles.breadcrumb}>
+        {trail.map((node, index) => (
+          <li key={node.page.slug}>
+            {index > 0 && <Icon name="angle-right" size="sm" aria-hidden />}
+            {index === trail.length - 1 ? (
+              <span aria-current="page">{node.title}</span>
+            ) : (
+              <TextLink href={buildDocsUrl(pathname, node.page.slug)} color="secondary" inline={false}>
+                {node.title}
+              </TextLink>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
 }
 
 export function PluginDocsNavBox() {

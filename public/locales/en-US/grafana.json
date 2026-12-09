@@ -14982,6 +14982,7 @@
       "text-disabled": "Disabled"
     },
     "plugin-docs": {
+      "breadcrumb-label": "Documentation breadcrumb",
       "callout": {
         "caution": "Caution",
         "important": "Important",

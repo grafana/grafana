@@ -11,7 +11,7 @@ import { type DocsEventBase, type DocsState } from '../../analytics/types';
 import { type DocsVersion } from '../../hooks/useDocsVersion';
 
 import { type PluginDocsState, usePluginDocs } from './PluginDocsContext';
-import { PluginDocsNavBox } from './PluginDocsNav';
+import { PluginDocsBreadcrumb, PluginDocsNavBox } from './PluginDocsNav';
 import { logDocsError, logDocsState } from './monitoring';
 import { getDocsStyles } from './styles';
 import { getLeavingLinkHandlers, takePendingDocsSource } from './tracking';
@@ -178,6 +178,7 @@ function PluginDocsViewer({ pluginId, pluginName, showNav }: ViewerProps) {
   return (
     <div className={styles.layout}>
       {showNav && <PluginDocsNavBox />}
+      {page && <PluginDocsBreadcrumb pages={pages} currentSlug={page.slug} pathname={pathname} />}
       <div className={cx('markdown-html', styles.content)}>
         {page ? (
           <ErrorBoundary

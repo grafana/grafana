@@ -141,11 +141,14 @@ export function PluginDetailsPage({
           />
         </TabContent>
       </Page.Contents>
-      {!isNarrowScreen && (
-        <PluginDetailsPanel pluginExtentionsInfo={info} plugin={plugin} docsTab={docsTab}>
-          {docsViewerVersion && <PluginDocsNavBox />}
-        </PluginDetailsPanel>
-      )}
+      {!isNarrowScreen &&
+        (docsViewerVersion ? (
+          <div className={styles.docsNav}>
+            <PluginDocsNavBox />
+          </div>
+        ) : (
+          <PluginDetailsPanel pluginExtentionsInfo={info} plugin={plugin} docsTab={docsTab} />
+        ))}
     </Stack>
   );
 
@@ -183,6 +186,15 @@ const getStyles = (theme: GrafanaTheme2) => {
       width: '100%',
       // lets wide content such as docs tables scroll instead of pushing the details panel off screen
       minWidth: 0,
+    }),
+    docsNav: css({
+      position: 'sticky',
+      top: theme.spacing(2),
+      alignSelf: 'flex-start',
+      flexShrink: 0,
+      width: '250px',
+      maxHeight: `calc(100vh - ${theme.spacing(16)})`,
+      overflowY: 'auto',
     }),
   };
 };
