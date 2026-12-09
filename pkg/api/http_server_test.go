@@ -1,12 +1,21 @@
 package api
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -415,4 +424,54 @@ func TestHTTPServer_mapStaticBuildDir(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, "rspack", recorder.Body.String())
 	require.Equal(t, "public, max-age=31536000", recorder.Header().Get("Cache-Control"))
+}
+
+func TestUseDynamicCertificate(t *testing.T) {
+	newCert := func(t *testing.T, serial int64) *tls.Certificate {
+		t.Helper()
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		require.NoError(t, err)
+		tmpl := &x509.Certificate{
+			SerialNumber: big.NewInt(serial),
+			Subject:      pkix.Name{CommonName: "grafana.test"},
+			NotBefore:    time.Now().Add(-time.Hour),
+			NotAfter:     time.Now().Add(time.Hour),
+			IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+			DNSNames:     []string{"localhost"},
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+		require.NoError(t, err)
+		return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+	}
+
+	servedSerial := func(t *testing.T, cfg *tls.Config, serverName string) int64 {
+		t.Helper()
+		l, err := tls.Listen("tcp", "127.0.0.1:0", cfg)
+		require.NoError(t, err)
+		defer func() { _ = l.Close() }()
+		go func() {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.(*tls.Conn).Handshake()
+			_ = conn.Close()
+		}()
+		conn, err := tls.Dial("tcp", l.Addr().String(), &tls.Config{InsecureSkipVerify: true, ServerName: serverName}) // nolint:gosec
+		require.NoError(t, err)
+		defer func() { _ = conn.Close() }()
+		return conn.ConnectionState().PeerCertificates[0].SerialNumber.Int64()
+	}
+
+	startup := newCert(t, 1)
+	var current atomic.Pointer[tls.Certificate]
+	current.Store(startup)
+
+	cfg := &tls.Config{Certificates: []tls.Certificate{*startup}, MinVersion: tls.VersionTLS12}
+	useDynamicCertificate(cfg, func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return current.Load(), nil })
+
+	current.Store(newCert(t, 2)) // simulate a reload by the cert watcher
+
+	assert.Equal(t, int64(2), servedSerial(t, cfg, "localhost"), "client sending SNI")
+	assert.Equal(t, int64(2), servedSerial(t, cfg, ""), "client without SNI, e.g. connecting by IP")
 }

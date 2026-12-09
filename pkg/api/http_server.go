@@ -486,7 +486,7 @@ func (hs *HTTPServer) Run(ctx context.Context) error {
 		}
 		if hs.Cfg.CertFile != "" && hs.Cfg.KeyFile != "" {
 			if hs.Cfg.CertWatchInterval > 0 {
-				hs.httpSrv.TLSConfig.GetCertificate = hs.GetCertificate
+				useDynamicCertificate(hs.httpSrv.TLSConfig, hs.GetCertificate)
 				go hs.WatchAndUpdateCerts(ctx)
 				hs.log.Debug("HTTP Server certificates reload feature is enabled")
 			} else {
@@ -1050,6 +1050,15 @@ func (hs *HTTPServer) configureTLS() error {
 	}
 
 	return nil
+}
+
+// useDynamicCertificate makes cfg serve certificates only through getCertificate.
+// crypto/tls ignores GetCertificate for clients that do not send SNI (for example
+// when connecting by IP address) as long as Certificates is not empty, so the
+// startup certificate must be dropped or reloaded certificates are never served to them.
+func useDynamicCertificate(cfg *tls.Config, getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)) {
+	cfg.Certificates = nil
+	cfg.GetCertificate = getCertificate
 }
 
 func (hs *HTTPServer) GetCertificate(*tls.ClientHelloInfo) (*tls.Certificate, error) {
