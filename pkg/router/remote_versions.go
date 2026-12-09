@@ -168,7 +168,7 @@ func apiGroupDoc(group metav1.APIGroup, key string) (cachedDoc, error) {
 	if err != nil {
 		return cachedDoc{}, fmt.Errorf("router: group %q: %w", group.Name, err)
 	}
-	return cachedDoc{body: body, etag: quoteETag(hashHex(group.Name + "=" + key))}, nil
+	return cachedDoc{body: body, etag: QuoteETag(hashHex(group.Name + "=" + key))}, nil
 }
 
 // versionSplitHandler sends each request for a version only the embedded
@@ -181,11 +181,11 @@ type versionSplitHandler struct {
 	groupDoc cachedDoc
 }
 
-var _ requestRouter = (*versionSplitHandler)(nil)
+var _ RequestRouter = (*versionSplitHandler)(nil)
 
-// handlerFor implements [requestRouter]. The embedded server bypasses the
+// HandlerFor implements [RequestRouter]. The embedded server bypasses the
 // group breaker, so a failing remote never blocks the embedded versions.
-func (h *versionSplitHandler) handlerFor(req *http.Request) http.Handler {
+func (h *versionSplitHandler) HandlerFor(req *http.Request) http.Handler {
 	version, groupRoot := requestedVersion(req.URL.Path)
 	if groupRoot {
 		return groupDocHandler{&h.groupDoc}
@@ -196,22 +196,22 @@ func (h *versionSplitHandler) handlerFor(req *http.Request) http.Handler {
 	return h.remote
 }
 
-// groupHandler implements [requestRouter]: the group is the remote's, and its
+// GroupHandler implements [RequestRouter]: the group is the remote's, and its
 // breaker is the one the group reports.
-func (h *versionSplitHandler) groupHandler() http.Handler { return h.remote }
+func (h *versionSplitHandler) GroupHandler() http.Handler { return h.remote }
 
 func (h *versionSplitHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	h.handlerFor(req).ServeHTTP(w, req)
+	h.HandlerFor(req).ServeHTTP(w, req)
 }
 
 // requestedVersion returns the version that path addresses, in /apis or
 // /openapi/v3, or groupRoot for the group's own /apis/<group> document.
 func requestedVersion(path string) (version string, groupRoot bool) {
-	if _, version, ok := parseOpenAPIGroupVersionPath(path); ok {
+	if _, version, ok := ParseOpenAPIGroupVersionPath(path); ok {
 		return version, false
 	}
 	var buf [4]string
-	parts := pathParts(path, buf[:0])
+	parts := PathParts(path, buf[:0])
 	if len(parts) < 2 || parts[0] != "apis" || parts[1] == "" {
 		return "", false
 	}

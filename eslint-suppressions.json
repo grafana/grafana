@@ -268,7 +268,7 @@
       "count": 2
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 4
     }
   },
   "packages/grafana-data/src/utils/valueMappings.ts": {
@@ -922,13 +922,7 @@
     }
   },
   "public/app/core/components/GraphNG/GraphNG.tsx": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "react-prefer-function-component/react-prefer-function-component": {
       "count": 1
     }
   },
@@ -1099,11 +1093,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "public/app/features/admin/ldap/LdapGroupMapping.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 4
     }
   },
   "public/app/features/admin/ldap/LdapSettingsPage.tsx": {
@@ -3399,11 +3388,6 @@
   "public/app/plugins/panel/debug/StateView.tsx": {
     "@grafana/require-no-margin": {
       "count": 1
-    }
-  },
-  "public/app/plugins/panel/gauge/GaugePanel.tsx": {
-    "react-hooks/immutability": {
-      "count": 3
     }
   },
   "public/app/plugins/panel/geomap/GeomapPanel.tsx": {

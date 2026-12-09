@@ -352,6 +352,7 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
   public hasUnsavedLibraryPanelChanges(): boolean {
     const panel = this.getPanel();
     return (
+      getLibraryPanelBehavior(panel) !== undefined &&
       !this._discardSummary &&
       findVizPanelByKey(getDashboardSceneFor(this), panel.state.key) === panel &&
       (Boolean(this.state.isDirty) ||

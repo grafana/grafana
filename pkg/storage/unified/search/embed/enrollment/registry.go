@@ -115,7 +115,6 @@ func (r *Registry) Validate() error {
 	for gvr := range r.configs.Snapshot() {
 		declared[gvr.GroupResource()] = true
 	}
-	partitions := make(map[string]schema.GroupResource, len(r.allowed))
 	for _, gr := range r.allowed {
 		_, isCustom := r.custom[gr]
 		if !isCustom && !declared[gr] {
@@ -131,14 +130,9 @@ func (r *Registry) Validate() error {
 		if cluster && r.external[gr] {
 			return fmt.Errorf("cluster embedding collection %s/%s overlaps external enrollment", gr.Group, gr.Resource)
 		}
-		partition, err := vector.InternalPartitionKey(gr.Resource)
-		if err != nil {
+		if err := vector.ValidateCollectionIdentity(gr.Group, gr.Resource); err != nil {
 			return fmt.Errorf("internal embedding collection %s/%s: %w", gr.Group, gr.Resource, err)
 		}
-		if owner, exists := partitions[partition]; exists {
-			return fmt.Errorf("internal embedding collections %s/%s and %s/%s derive the same partition key %q", owner.Group, owner.Resource, gr.Group, gr.Resource, partition)
-		}
-		partitions[partition] = gr
 		if isCustom && declared[gr] {
 			r.log.Warn("Custom embedding builder overrides manifest embedding declarations", "group", gr.Group, "resource", gr.Resource)
 		}
