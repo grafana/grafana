@@ -26,12 +26,6 @@ describe('DashboardSceneRenderer browser title', () => {
     });
   });
 
-  beforeEach(() => setTestFlags({ dashboardNewLayouts: true }));
-
-  afterEach(() => {
-    act(() => setTestFlags({}));
-  });
-
   function setup(items: AutoGridItem[], variables: CustomVariable[] = []) {
     const dashboard = new DashboardScene({
       uid: 'abc',
@@ -64,6 +58,18 @@ describe('DashboardSceneRenderer browser title', () => {
 
     act(() => dashboard.urlSync?.updateFromUrl({ viewPanel: null }));
     expect(document.title).toBe('System metrics - Dashboards - Grafana');
+  });
+
+  it('preserves special characters in the viewed panel browser title', async () => {
+    const item = new AutoGridItem({
+      body: new VizPanel({ key: 'panel-1', title: 'CPU & <Memory>', pluginId: 'text' }),
+    });
+    const dashboard = setup([item]);
+
+    act(() => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
+    await waitFor(() =>
+      expect(document.title).toBe('View panel CPU & <Memory> - System metrics - Dashboards - Grafana')
+      );
   });
 
   it('uses the repeated panel name and falls back when the repeat disappears', async () => {
