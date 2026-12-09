@@ -3,11 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { KBarProvider } from 'kbar';
 import { type ReactNode, useEffect } from 'react';
 import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
-import { render, screen, waitFor, act, getWrapper, within } from 'test/test-utils';
+import { render, screen, waitFor, act, cleanup, getWrapper, within } from 'test/test-utils';
 
 import { type NavModelItem, PluginExtensionTypes } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { config, locationService, setBackendSrv, useScopes } from '@grafana/runtime';
+import { config, locationService, setBackendSrv, useScopes, usePluginComponents } from '@grafana/runtime';
+import { clearAppPluginMetas, invalidateCachedPromisesCache } from '@grafana/runtime/internal';
 import { getCustomSearchHandler } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
@@ -15,6 +16,9 @@ import { getPortalContainer, PortalContainer } from '@grafana/ui';
 import { DRAWER_INSIDE_ATTRIBUTE } from '@grafana/ui/internal';
 import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
 import { HOME_NAV_ID } from 'app/core/reducers/navModel';
+import { ExtensionRegistriesProvider } from 'app/features/plugins/extensions/ExtensionRegistriesContext';
+import { initRegistries } from 'app/features/plugins/extensions/registry/setup';
+import { useLoadAppPlugins } from 'app/features/plugins/extensions/useLoadAppPlugins';
 import { useScopesServices } from 'app/features/scopes/ScopesContextProvider';
 import { KioskMode } from 'app/types/dashboard';
 
@@ -234,13 +238,16 @@ const setup = (
     historyOptions: path ? { initialEntries: [path] } : undefined,
   });
 
+  // As AppWrapper does for a signed-out user: empty registries, without loading the app plugin metas.
   const chrome = (
-    <KBarProvider>
-      <AppChrome>
-        <SectionSidePanel />
-        <div data-testid="page-children">{children}</div>
-      </AppChrome>
-    </KBarProvider>
+    <ExtensionRegistriesProvider registries={initRegistries([])}>
+      <KBarProvider>
+        <AppChrome>
+          <SectionSidePanel />
+          <div data-testid="page-children">{children}</div>
+        </AppChrome>
+      </KBarProvider>
+    </ExtensionRegistriesProvider>
   );
   // As AppWrapper does: overlays, popovers and menus all render into Grafana's portal container.
   const tree = withPortalContainer ? (
@@ -714,6 +721,50 @@ describe('AppChrome', () => {
 
     await userEvent.click(skipLink);
     expect(mainContent).toHaveFocus();
+  });
+
+  describe('unauthenticated user', () => {
+    const stubbedUsePluginComponents = jest.mocked(usePluginComponents).getMockImplementation();
+    const stubbedUseLoadAppPlugins = jest.mocked(useLoadAppPlugins).getMockImplementation();
+
+    afterEach(() => {
+      // Unmount before the stubs come back, or the next render calls a different set of hooks.
+      cleanup();
+      jest.mocked(usePluginComponents).mockImplementation(stubbedUsePluginComponents);
+      jest.mocked(useLoadAppPlugins).mockImplementation(stubbedUseLoadAppPlugins);
+    });
+
+    beforeEach(() => {
+      // The real extension hooks, which setupTests otherwise stubs, for every extension point.
+      jest
+        .mocked(usePluginComponents)
+        .mockImplementation(
+          jest.requireActual('app/features/plugins/extensions/usePluginComponents').usePluginComponents
+        );
+      jest
+        .mocked(useLoadAppPlugins)
+        .mockImplementation(jest.requireActual('app/features/plugins/extensions/useLoadAppPlugins').useLoadAppPlugins);
+      // An earlier test may have filled the metas cache, which would hide a request from this one.
+      clearAppPluginMetas();
+      invalidateCachedPromisesCache();
+      setTestFlags({ 'plugins.useMTPlugins': true, 'grafana.assistantPageCanvas': true });
+    });
+
+    it('does not attempt to call the plugin metas api', async () => {
+      const metasRequests: string[] = [];
+      const onRequest = ({ request }: { request: Request }) => {
+        if (new URL(request.url).pathname.endsWith('/metas')) {
+          metasRequests.push(request.url);
+        }
+      };
+      server.events.on('request:start', onRequest);
+
+      setup('Login page');
+      expect(await screen.findByText('Login page')).toBeInTheDocument();
+
+      server.events.removeListener('request:start', onRequest);
+      expect(metasRequests).toEqual([]);
+    });
   });
 
   it('should not render a skip link if the page is chromeless', async () => {
