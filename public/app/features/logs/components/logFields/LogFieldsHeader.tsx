@@ -1,9 +1,9 @@
-import { css, cx } from '@emotion/css';
+import { css } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
-import { Icon, IconButton, Input, useStyles2 } from '@grafana/ui';
+import { Icon, IconButton, Input, RadioButtonGroup, useStyles2 } from '@grafana/ui';
 
 export type LogFieldsView = 'all' | 'displayed';
 
@@ -56,24 +56,19 @@ export const LogFieldsHeader = ({
           tooltip={t('logs.log-fields.collapse', 'Collapse sidebar')}
         />
       </div>
-      <div className={styles.views}>
-        <button
-          aria-pressed={view === 'all'}
-          className={cx(styles.pill, view === 'all' && styles.pillSelected)}
-          onClick={() => onViewChange('all')}
-          type="button"
-        >
-          {t('logs.log-fields.view-all', 'All')} <span className={styles.count}>{allCount}</span>
-        </button>
-        <button
-          aria-pressed={view === 'displayed'}
-          className={cx(styles.pill, view === 'displayed' && styles.pillSelected)}
-          onClick={() => onViewChange('displayed')}
-          type="button"
-        >
-          {t('logs.log-fields.view-displayed', 'Displayed')} <span className={styles.count}>{displayedCount}</span>
-        </button>
-      </div>
+      <RadioButtonGroup
+        onChange={onViewChange}
+        options={[
+          { label: t('logs.log-fields.view-all', 'All {{total}}', { total: allCount }), value: 'all' },
+          {
+            label: t('logs.log-fields.view-displayed', 'Displayed {{total}}', { total: displayedCount }),
+            value: 'displayed',
+          },
+        ]}
+        size="sm"
+        fullWidth
+        value={view}
+      />
     </div>
   );
 };
@@ -94,35 +89,6 @@ function getStyles(theme: GrafanaTheme2) {
     }),
     collapse: css({
       margin: 0,
-    }),
-    views: css({
-      display: 'flex',
-      gap: theme.spacing(1),
-    }),
-    pill: css({
-      background: 'transparent',
-      border: `1px solid ${theme.colors.border.medium}`,
-      borderRadius: theme.shape.radius.pill,
-      color: theme.colors.text.secondary,
-      cursor: 'pointer',
-      fontSize: theme.typography.bodySmall.fontSize,
-      fontWeight: theme.typography.fontWeightMedium,
-      height: theme.spacing(theme.components.height.md),
-      padding: theme.spacing(0, 1.5),
-      whiteSpace: 'nowrap',
-      '&:hover': {
-        background: theme.colors.action.hover,
-        color: theme.colors.text.primary,
-      },
-    }),
-    pillSelected: css({
-      background: theme.colors.action.selected,
-      borderColor: theme.colors.border.strong,
-      color: theme.colors.text.primary,
-    }),
-    count: css({
-      color: theme.colors.text.primary,
-      fontWeight: theme.typography.fontWeightBold,
     }),
   };
 }
