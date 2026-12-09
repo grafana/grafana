@@ -38,8 +38,8 @@ import (
 // new version rather than changing this one. The router serves the group
 // itself; "discovery" has no dot, so no plugin group can claim it.
 const (
-	discoveryGroup           = "discovery"
-	discoveryPrefix          = APIsPrefix + "/" + discoveryGroup
+	DiscoveryGroup           = "discovery"
+	discoveryPrefix          = APIsPrefix + "/" + DiscoveryGroup
 	manifestDiscoveryVersion = appmanifestv1alpha2.APIVersion
 	manifestDiscoveryPrefix  = discoveryPrefix + "/" + manifestDiscoveryVersion
 	discoveryAgentsMD        = manifestDiscoveryPrefix + "/AGENTS.md"
@@ -89,11 +89,11 @@ var (
 // version say.
 var (
 	discoveryGroupVersion = metav1.GroupVersionForDiscovery{
-		GroupVersion: discoveryGroup + "/" + manifestDiscoveryVersion,
+		GroupVersion: DiscoveryGroup + "/" + manifestDiscoveryVersion,
 		Version:      manifestDiscoveryVersion,
 	}
 	discoveryAPIGroup = metav1.APIGroup{
-		Name:             discoveryGroup,
+		Name:             DiscoveryGroup,
 		Versions:         []metav1.GroupVersionForDiscovery{discoveryGroupVersion},
 		PreferredVersion: discoveryGroupVersion,
 	}
@@ -121,7 +121,7 @@ var (
 		resources, err := endpoints.ConvertGroupVersionIntoToDiscovery(discoveryResources)
 		utilruntime.Must(err)
 		return apidiscoveryv2.APIGroupDiscovery{
-			ObjectMeta: metav1.ObjectMeta{Name: discoveryGroup},
+			ObjectMeta: metav1.ObjectMeta{Name: DiscoveryGroup},
 			Versions: []apidiscoveryv2.APIVersionDiscovery{{
 				Version:   manifestDiscoveryVersion,
 				Resources: resources,
@@ -147,7 +147,7 @@ func isDiscoveryPath(path string) bool {
 	return path == discoveryPrefix || strings.HasPrefix(path, discoveryPrefix+"/")
 }
 
-var manifestsResource = schema.GroupResource{Group: discoveryGroup, Resource: "manifests"}
+var manifestsResource = schema.GroupResource{Group: DiscoveryGroup, Resource: "manifests"}
 
 // serveManifestDiscovery serves the /apis/discovery tree from the published
 // docs. Errors are Kubernetes Status objects, as from any other group.

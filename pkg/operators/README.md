@@ -51,7 +51,7 @@ Both hosts end in `runner.Run`, which:
 
 ## Apiserver clients
 
-`rt.Clients` is a `runner.Clients` with one method, `RESTConfig(serverURLKey, audience)`. Pass the operator's `[operator]` URL key for the API group, such as `provisioning_server_url`, and the API group as the audience. For an untyped client, use `runner.RESTClient(rt.Clients, serverURLKey, audience)`.
+`rt.Clients` is a `runner.Clients` with one method, `RESTConfig(serverURLKey, audience)`. Pass the operator's `[operator]` URL key for the API group, such as `folders_server_url`, and the API group as the audience. The provisioning operators use one client for the router instead (see `provisioning/README.md`). For an untyped client, use `runner.RESTClient(rt.Clients, serverURLKey, audience)`.
 
 - Standalone (`runner.NewClients`): reads the URL from `[operator]`, applies the TLS settings and exchanges the `[grpc_client_authentication]` token for one scoped to the audience.
 - In-process (`runner.NewLoopbackClients`): returns a copy of the loopback config for every call.
@@ -72,7 +72,7 @@ A minimal `conf/operator.ini`:
 target = operator
 
 [operator]
-provisioning_server_url = https://localhost:6446
+aggregated_server_url = https://localhost:6460
 tls_insecure = true
 
 [grpc_client_authentication]

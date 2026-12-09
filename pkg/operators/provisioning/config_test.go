@@ -16,6 +16,7 @@ import (
 	"gopkg.in/ini.v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/endpoints/request"
 
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
@@ -103,7 +104,7 @@ func TestProvisioningRESTClientCarriesTheExchangedToken(t *testing.T) {
 	require.NoError(t, err)
 	operatorSec, err := raw.NewSection("operator")
 	require.NoError(t, err)
-	_, err = operatorSec.NewKey("provisioning_server_url", apiserver.URL)
+	_, err = operatorSec.NewKey("aggregated_server_url", apiserver.URL)
 	require.NoError(t, err)
 
 	cfg := &ProvisioningRunner{Runtime: testRuntime(&setting.Cfg{Raw: raw})}
@@ -120,31 +121,15 @@ func TestProvisioningRESTClientCarriesTheExchangedToken(t *testing.T) {
 	assert.Equal(t, "/apis/provisioning.grafana.app/v0alpha1/connections/list-keys", gotPath)
 }
 
-// The aggregated server is the router: it publishes the app manifests, and it serves each group
-// that has no server URL. With the router client setting, the manifests request carries a token
-// for the router's discovery audience and each resource request a token for its own group.
-func TestClientsServeManifestKindsFromTheAggregatedServer(t *testing.T) {
-	for name, tc := range map[string]struct {
-		routerClient                  bool
-		manifestsToken, resourceToken string
-	}{
-		"without the router client setting": {false, "Bearer token-for-grafana", "Bearer token-for-" + apisprovisioning.GROUP},
-		"with the router client setting":    {true, "Bearer token-for-discovery", "Bearer token-for-" + stubRouterGroup},
-	} {
-		t.Run(name, func(t *testing.T) {
-			testClientsServeManifestKinds(t, tc.routerClient, tc.manifestsToken, tc.resourceToken)
-		})
-	}
-}
-
-func testClientsServeManifestKinds(t *testing.T, routerClient bool, manifestsToken, resourceToken string) {
+// The router publishes the app manifests and serves every group. The manifests request carries a
+// token for the router's discovery group and each resource request a token for its own group.
+func TestClientsServeManifestKindsFromTheRouter(t *testing.T) {
 	router := routertest.NewServer(t, map[string]string{
 		"/apis/discovery/v1alpha2/manifests":                          `{"apiVersion":"apps.grafana.app/v1alpha2","kind":"AppManifestList","items":[{"apiVersion":"apps.grafana.app/v1alpha2","kind":"AppManifest","metadata":{"name":"example"},"spec":{"appName":"example","group":"example.ext.grafana.app","versions":[{"name":"v1","served":true,"kinds":[{"kind":"Widget","scope":"Namespaced","extensions":{"provisioning":{"enabled":true}}}]}]}}]}`,
 		"/apis/" + stubRouterGroup + "/v1":                            `{"kind":"APIResourceList","apiVersion":"v1","groupVersion":"example.ext.grafana.app/v1","resources":[{"name":"widgets","namespaced":true,"kind":"Widget","verbs":["get","list"]}]}`,
 		"/apis/" + stubRouterGroup + "/v1/namespaces/default/widgets": `{"apiVersion":"example.ext.grafana.app/v1","kind":"WidgetList","items":[]}`,
 	})
 	cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{"aggregated_server_url": router.URL})
-	cfg.Cfg.ProvisioningRouterClient = routerClient
 
 	factory, err := cfg.ResourceClients()
 	require.NoError(t, err)
@@ -163,11 +148,11 @@ func testClientsServeManifestKinds(t *testing.T, routerClient bool, manifestsTok
 	_, err = client.List(t.Context(), metav1.ListOptions{})
 	require.NoError(t, err)
 
-	require.Equal(t, manifestsToken, router.AccessToken("/apis/discovery/v1alpha2/manifests"))
-	require.Equal(t, resourceToken, router.AccessToken("/apis/"+stubRouterGroup+"/v1/namespaces/default/widgets"))
+	require.Equal(t, "Bearer token-for-discovery", router.AccessToken("/apis/discovery/v1alpha2/manifests"))
+	require.Equal(t, "Bearer token-for-"+stubRouterGroup, router.AccessToken("/apis/"+stubRouterGroup+"/v1/namespaces/default/widgets"))
 }
 
-func TestClientsUseTheRouterForDashboardsWithTheRouterClientSetting(t *testing.T) {
+func TestClientsUseTheRouterForDashboards(t *testing.T) {
 	dashboards := "/apis/dashboard.grafana.app/v1/namespaces/default/dashboards"
 	router := routertest.NewServer(t, map[string]string{
 		"/api":                           `{"kind":"APIVersions","versions":[]}`,
@@ -176,7 +161,6 @@ func TestClientsUseTheRouterForDashboardsWithTheRouterClientSetting(t *testing.T
 		dashboards:                       `{"apiVersion":"dashboard.grafana.app/v1","kind":"DashboardList","items":[]}`,
 	})
 	cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{"aggregated_server_url": router.URL})
-	cfg.Cfg.ProvisioningRouterClient = true
 
 	factory, err := cfg.ResourceClients()
 	require.NoError(t, err)
@@ -194,85 +178,35 @@ func TestClientsUseTheRouterForDashboardsWithTheRouterClientSetting(t *testing.T
 	require.Equal(t, "Bearer token-for-discovery", router.AccessToken("/apis"), "root discovery names no group, so it uses the discovery audience")
 }
 
-func TestClientsRequireTheAggregatedServerWithTheRouterClientSetting(t *testing.T) {
+func TestClientsRequireTheRouter(t *testing.T) {
 	cfg := newClientsConfig(t, newStubSigner(t).URL, nil)
-	cfg.Cfg.ProvisioningRouterClient = true
 
 	_, err := cfg.ResourceClients()
 	require.ErrorContains(t, err, "aggregated_server_url is required")
 }
 
-func TestClientsRequireTheDashboardAndFolderServersWithoutTheRouterClientSetting(t *testing.T) {
-	for _, key := range []string{"dashboards_server_url", "folders_server_url"} {
-		t.Run(key, func(t *testing.T) {
-			cfg := newClientsConfig(t, newStubSigner(t).URL, nil)
-			cfg.Cfg.Raw.Section("operator").DeleteKey(key)
-
-			_, err := cfg.ResourceClients()
-			require.ErrorContains(t, err, key+" is required")
-
-			cfg = newClientsConfig(t, newStubSigner(t).URL, map[string]string{"aggregated_server_url": "https://router.invalid"})
-			cfg.Cfg.Raw.Section("operator").DeleteKey(key)
-			cfg.Cfg.ProvisioningRouterClient = true
-
-			_, err = cfg.ResourceClients()
-			require.NoError(t, err)
-		})
-	}
-}
-
-func TestProvisioningClientServerURL(t *testing.T) {
+// The provisioning clientset and the setting service send their requests through the router,
+// with a token for the group of each request.
+func TestEveryClientUsesTheRouter(t *testing.T) {
 	repositories := "/apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories"
-	list := `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"RepositoryList","items":[]}`
-
-	for name, routerClient := range map[string]bool{"provisioning server without the router client setting": false, "router with the router client setting": true} {
-		t.Run(name, func(t *testing.T) {
-			provisioningServer := routertest.NewServer(t, map[string]string{repositories: list})
-			router := routertest.NewServer(t, map[string]string{repositories: list})
-			cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{
-				"provisioning_server_url": provisioningServer.URL,
-				"aggregated_server_url":   router.URL,
-			})
-			cfg.Cfg.ProvisioningRouterClient = routerClient
-
-			client, err := cfg.ProvisioningClient()
-			require.NoError(t, err)
-			_, err = client.ProvisioningV0alpha1().Repositories("default").List(t.Context(), metav1.ListOptions{})
-			require.NoError(t, err)
-
-			want, other := provisioningServer, router
-			if routerClient {
-				want, other = router, provisioningServer
-			}
-			require.Equal(t, "Bearer token-for-"+apisprovisioning.GROUP, want.AccessToken(repositories))
-			require.Empty(t, other.AccessToken(repositories))
-		})
-	}
-}
-
-// Production has no aggregated server yet, so the operators must run with the configured
-// resources only.
-func TestClientsWithoutAnAggregatedServer(t *testing.T) {
-	t.Run("serves the configured resources and watches no manifests", func(t *testing.T) {
-		cfg := newClientsConfig(t, newStubSigner(t).URL, nil)
-
-		factory, err := cfg.ResourceClients()
-		require.NoError(t, err)
-		require.NoError(t, services.StartAndAwaitRunning(t.Context(), cfg.manifestWatcher))
-		t.Cleanup(cfg.manifestWatcher.StopAsync)
-
-		clients, err := factory.Clients(t.Context(), "default")
-		require.NoError(t, err)
-		require.Len(t, clients.SupportedResources(), len(cfg.Cfg.ProvisioningResources))
+	settings := "/apis/setting.grafana.app/v1/namespaces/default/settings"
+	router := routertest.NewServer(t, map[string]string{
+		repositories: `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"RepositoryList","items":[]}`,
+		settings:     `{"apiVersion":"setting.grafana.app/v1","kind":"SettingList","metadata":{},"items":[]}`,
 	})
+	cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{"aggregated_server_url": router.URL})
 
-	t.Run("fails for a configured resource that has no server", func(t *testing.T) {
-		cfg := newClientsConfig(t, newStubSigner(t).URL, nil)
-		cfg.Cfg.ProvisioningResources = append(cfg.Cfg.ProvisioningResources, "playlist.grafana.app/Playlist")
+	provisioningClient, err := cfg.ProvisioningClient()
+	require.NoError(t, err)
+	_, err = provisioningClient.ProvisioningV0alpha1().Repositories("default").List(t.Context(), metav1.ListOptions{})
+	require.NoError(t, err)
+	settingService, err := cfg.SettingService()
+	require.NoError(t, err)
+	_, err = settingService.ListAsIni(request.WithNamespace(t.Context(), "default"), metav1.LabelSelector{})
+	require.NoError(t, err)
 
-		_, err := cfg.ResourceClients()
-		require.ErrorContains(t, err, "aggregated_server_url is required")
-	})
+	require.Equal(t, "Bearer token-for-"+apisprovisioning.GROUP, router.AccessToken(repositories))
+	require.Equal(t, "Bearer token-for-setting.grafana.app", router.AccessToken(settings))
 }
 
 // Building the REST client fails rather than returning a nil lister, which
@@ -298,7 +232,7 @@ func TestProvisioningRunnerResourceLister(t *testing.T) {
 		c := newConfig()
 		for section, keys := range map[string]map[string]string{
 			"grpc_client_authentication": {"token": "t", "token_exchange_url": "http://localhost/exchange"},
-			"operator":                   {"provisioning_server_url": "http://localhost:3000"},
+			"operator":                   {"aggregated_server_url": "http://localhost:3000"},
 		} {
 			for k, v := range keys {
 				_, err := c.Cfg.Raw.Section(section).NewKey(k, v)
@@ -320,14 +254,14 @@ func TestProvisioningRunnerResourceLister(t *testing.T) {
 const stubRouterGroup = "example.ext.grafana.app"
 
 // newClientsConfig returns a config with the settings that Clients needs, plus the given
-// [operator] keys. Dashboards and folders have server URLs that no test calls.
+// [operator] keys.
 func newClientsConfig(t *testing.T, signerURL string, operator map[string]string) *ProvisioningRunner {
 	t.Helper()
 	cfg := setting.NewCfg()
 	cfg.ProvisioningResources = []string{"folder.grafana.app/Folder:folder", "dashboard.grafana.app/Dashboard:folder"}
 	sections := map[string]map[string]string{
 		"grpc_client_authentication": {"token": "operator-token", "token_exchange_url": signerURL},
-		"operator":                   {"dashboards_server_url": "https://dashboards.invalid", "folders_server_url": "https://folders.invalid"},
+		"operator":                   {},
 	}
 	for k, v := range operator {
 		sections["operator"][k] = v

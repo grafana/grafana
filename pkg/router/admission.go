@@ -87,7 +87,7 @@ func (r *GrafanaRouter) serveAdmitted(w http.ResponseWriter, req *http.Request, 
 
 // admissionSource is the source Admit is given for group.
 func (r *GrafanaRouter) admissionSource(group string) string {
-	if group == "" || group == discoveryGroup {
+	if group == "" || group == DiscoveryGroup {
 		return ""
 	}
 	if _, ok := r.customAPI(group); ok {

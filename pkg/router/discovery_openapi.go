@@ -14,7 +14,7 @@ import (
 )
 
 // discoveryOpenAPIPath is the discovery group's entry in the /openapi/v3 index.
-const discoveryOpenAPIPath = "apis/" + discoveryGroup + "/" + manifestDiscoveryVersion
+const discoveryOpenAPIPath = "apis/" + DiscoveryGroup + "/" + manifestDiscoveryVersion
 
 // discoveryOpenAPIDoc is the OpenAPI v3 document of the discovery group,
 // served at /openapi/v3/apis/discovery/v1alpha2 like any group version's.
@@ -54,7 +54,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 	// apps.grafana.app.
 	gvks := func(kind string) []map[string]string {
 		return []map[string]string{
-			{"group": discoveryGroup, "version": manifestDiscoveryVersion, "kind": kind},
+			{"group": DiscoveryGroup, "version": manifestDiscoveryVersion, "kind": kind},
 			{"group": appmanifestv1alpha2.APIGroup, "version": appmanifestv1alpha2.APIVersion, "kind": kind},
 		}
 	}
@@ -112,7 +112,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 	return map[string]any{
 		"openapi": "3.0.0",
 		"info": map[string]any{
-			"title":       discoveryGroup + "/" + manifestDiscoveryVersion,
+			"title":       DiscoveryGroup + "/" + manifestDiscoveryVersion,
 			"description": "The app manifests of the API groups this server routes.",
 			"version":     manifestDiscoveryVersion,
 		},
@@ -125,7 +125,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 						{"name": "labelSelector", "in": "query", "description": "Select by label. Manifests have no labels.", "schema": map[string]any{"type": "string"}},
 						{"name": "fieldSelector", "in": "query", "description": "Select by field. Only metadata.name, the API group, is supported.", "schema": map[string]any{"type": "string"}},
 					},
-					"tags":      []string{discoveryGroup + "_" + manifestDiscoveryVersion},
+					"tags":      []string{DiscoveryGroup + "_" + manifestDiscoveryVersion},
 					"responses": jsonResponse("OK", "AppManifestList"),
 				},
 			},
@@ -133,7 +133,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 				"get": map[string]any{
 					"operationId": "readDiscoveryV1alpha2Agents",
 					"description": "Read the markdown index of every served API group, for agents: its kinds, resources, custom routes and OpenAPI documents.",
-					"tags":        []string{discoveryGroup + "_" + manifestDiscoveryVersion},
+					"tags":        []string{DiscoveryGroup + "_" + manifestDiscoveryVersion},
 					"responses":   textResponse("text/markdown", "The index, as markdown."),
 				},
 			},
@@ -141,7 +141,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 				"get": map[string]any{
 					"operationId": "readDiscoveryV1alpha2Status",
 					"description": "Read the router's live status: each served group's source, breaker, backend and caches.",
-					"tags":        []string{discoveryGroup + "_" + manifestDiscoveryVersion},
+					"tags":        []string{DiscoveryGroup + "_" + manifestDiscoveryVersion},
 					"responses":   jsonResponse("OK", "RouterStatus"),
 				},
 			},
@@ -153,7 +153,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 				"get": map[string]any{
 					"operationId": "readDiscoveryV1alpha2Manifest",
 					"description": "Read the app manifest of one API group.",
-					"tags":        []string{discoveryGroup + "_" + manifestDiscoveryVersion},
+					"tags":        []string{DiscoveryGroup + "_" + manifestDiscoveryVersion},
 					"responses":   jsonResponse("OK", "AppManifest"),
 				},
 			},
@@ -174,7 +174,7 @@ func discoveryOpenAPIEntry() (path, serverRelativeURL string) {
 func serveDiscoveryOpenAPI(w http.ResponseWriter, req *http.Request, version string) {
 	setRoute(req, routeOpenAPI)
 	if version != manifestDiscoveryVersion {
-		_ = errhttp.Write(req.Context(), apierrors.NewNotFound(schema.GroupResource{Group: discoveryGroup}, version), w)
+		_ = errhttp.Write(req.Context(), apierrors.NewNotFound(schema.GroupResource{Group: DiscoveryGroup}, version), w)
 		return
 	}
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {

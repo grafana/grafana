@@ -175,7 +175,7 @@ func apiGroupNames(t *testing.T, rec *httptest.ResponseRecorder) []string {
 
 // withDiscovery returns want with the discovery group, sorted.
 func withDiscovery(want ...string) []string {
-	return slices.Sorted(slices.Values(append(want, discoveryGroup)))
+	return slices.Sorted(slices.Values(append(want, DiscoveryGroup)))
 }
 
 func TestVisibilityFiltersTheAPIGroupList(t *testing.T) {
@@ -435,7 +435,7 @@ func TestVisibilityNeverHidesTheDiscoveryGroup(t *testing.T) {
 	}
 
 	r := NewGrafanaRouter(stubLoader{}, nil)
-	require.Error(t, r.SetGroupVisibility([]string{publicGroup, discoveryGroup}, nil))
+	require.Error(t, r.SetGroupVisibility([]string{publicGroup, DiscoveryGroup}, nil))
 }
 
 func TestVisibilityStatusPage(t *testing.T) {
@@ -503,7 +503,7 @@ func TestProvideGrafanaRouterReadsInternalGroups(t *testing.T) {
 	require.True(t, r.visibilityScoped)
 	require.False(t, r.filterNamespaces)
 
-	cfg.Raw.Section(routerSection).Key("internal_groups").SetValue(discoveryGroup)
+	cfg.Raw.Section(routerSection).Key("internal_groups").SetValue(DiscoveryGroup)
 	_, err = ProvideGrafanaRouter(cfg, nil)
 	require.Error(t, err)
 }
