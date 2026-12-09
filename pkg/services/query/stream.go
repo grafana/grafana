@@ -58,7 +58,7 @@ func (s *ServiceImpl) queryDataStream(ctx context.Context, user identity.Request
 		return false, nil
 	}
 
-	parsedReq, err := s.parseMetricRequest(ctx, user, false, reqDTO, true)
+	parsedReq, err := parseMetricRequest(ctx, s.log, s.dataSourceCache, user, false, reqDTO, true)
 	if err != nil {
 		return false, err
 	}
