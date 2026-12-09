@@ -1181,11 +1181,12 @@ describe('MegaMenu', () => {
 
     const { user } = renderMegaMenu();
 
-    await user.click(await screen.findByRole('button', { name: 'Expand section: Starred' }));
+    // Starred items are listed under Bookmarks
+    await user.click(await screen.findByRole('button', { name: 'Expand section: Bookmarks' }));
 
     // Waits on the row's text: a role query polled over the whole menu is slow
     await screen.findByText('Capacity review');
-    const starredSection = within(screen.getByRole('link', { name: 'Starred' }).closest('li')!);
+    const starredSection = within(screen.getByRole('link', { name: 'Bookmarks' }).closest('li')!);
     expect(starredSection.getByRole('link', { name: 'Capacity review' })).toHaveAttribute(
       'href',
       '/a/test-things-app/things/t1'
@@ -1198,10 +1199,11 @@ describe('MegaMenu', () => {
   it('reports a click on a starred row as a click on a starred item of its kind', async () => {
     const { user } = renderMegaMenu();
 
-    await user.click(await screen.findByRole('button', { name: 'Expand section: Starred' }));
+    // Starred items are listed under Bookmarks
+    await user.click(await screen.findByRole('button', { name: 'Expand section: Bookmarks' }));
     // Waits on the row's text: a role query polled over the whole menu is slow
     await screen.findByText(STARRED_DASHBOARD.name);
-    const starredSection = within(screen.getByRole('link', { name: 'Starred' }).closest('li')!);
+    const starredSection = within(screen.getByRole('link', { name: 'Bookmarks' }).closest('li')!);
     await user.click(starredSection.getByRole('link', { name: STARRED_DASHBOARD.name }));
 
     expect(reportInteraction).toHaveBeenCalledWith(
