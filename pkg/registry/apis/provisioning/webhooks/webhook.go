@@ -33,6 +33,8 @@ const webhookMaxBodySize = 25 * 1024 * 1024
 
 // webhookCore is the subset of the provisioning APIBuilder the webhook
 // connector depends on, so lower-level code doesn't import the builder package.
+//
+//go:generate mockery --name webhookCore --structname mockWebhookCore --inpackage --filename webhook_core_mock.go --with-expecter
 type webhookCore interface {
 	GetGroupVersion() schema.GroupVersion
 	GetHealthyRepository(ctx context.Context, name string) (repository.Repository, error)
@@ -156,6 +158,15 @@ func (s *webhookConnector) Connect(ctx context.Context, name string, opts runtim
 		if err != nil {
 			span.RecordError(err)
 			responder.Error(err)
+			return
+		}
+
+		if !repo.Config().DeletionTimestamp.IsZero() {
+			responder.Error(errors.NewConflict(
+				provisioning.RepositoryResourceInfo.GroupResource(),
+				name,
+				fmt.Errorf("cannot create jobs for a repository marked for deletion"),
+			))
 			return
 		}
 
