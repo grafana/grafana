@@ -287,7 +287,7 @@ func TestConnectionControllerSDKBusPilotListsAfterSubscriptionDenial(t *testing.
 	})
 	require.NoError(t, err)
 	api := &fakeConnectionsAPI{listed: make(chan string, 1)}
-	ready, done := runConnectionPilotTest(t, api, bus)
+	ready, done := runConnectionPilotTest(t, api, bus, 100*time.Millisecond)
 	receive(t, ready, done)
 	require.Len(t, api.listed, 1, "the initial LIST must complete before readiness")
 	<-api.listed
@@ -300,7 +300,7 @@ func TestConnectionControllerSDKBusPilotRecoversAfterReconnectDenial(t *testing.
 	conn := connectConnectionPilotBroker(t, allowed)
 	failures := make(chan error, 1)
 	bus, err := sdknats.NewSubscriber(conn, resourcewatch.Subject, func(_ string, data []byte) (resourcebus.Event, error) {
-		return resourcebus.Event{Verb: resourcebus.VerbAdded, Namespace: "default", Name: string(data), ResourceVersion: "2"}, nil
+		return resourcebus.Event{Verb: resourcebus.VerbAdded, Namespace: "default", Name: string(data), ResourceVersion: "4"}, nil
 	}, sdknats.WithSubscriptionErrorHandler(func(err error) {
 		select {
 		case failures <- err:
@@ -309,7 +309,8 @@ func TestConnectionControllerSDKBusPilotRecoversAfterReconnectDenial(t *testing.
 	}))
 	require.NoError(t, err)
 	api := &fakeConnectionsAPI{listed: make(chan string, 1), read: make(chan string, 1)}
-	ready, done := runConnectionPilotTest(t, api, bus)
+	// Scheduled LISTs must not be able to reconcile the missed Connection during the test.
+	ready, done := runConnectionPilotTest(t, api, bus, time.Hour)
 	receive(t, ready, done)
 	subject := resourcewatch.Subject(apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), "default")
 	require.NoError(t, conn.Publish(subject, []byte("before-reconnect")))
@@ -318,30 +319,18 @@ func TestConnectionControllerSDKBusPilotRecoversAfterReconnectDenial(t *testing.
 	require.NoError(t, conn.SetServerPool([]string{denied.ClientURL()}))
 	require.NoError(t, conn.ForceReconnect())
 	require.ErrorIs(t, receive(t, failures, done), natsclient.ErrPermissionViolation)
-	// Discard any LIST observed before the denial, then require another while
-	// the broker still refuses subscriptions.
-	select {
-	case <-api.listed:
-	default:
-	}
-	require.Equal(t, "loopback", receive(t, api.listed, done))
 
+	// Storage gains a Connection while the subscription is denied. Nothing is
+	// published for it, so only a catch-up LIST can send it to the worker.
+	list := `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"ConnectionList","metadata":{"resourceVersion":"3"},"items":[
+		{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"Connection","metadata":{"namespace":"default","name":"missed-during-denial","resourceVersion":"3"}}
+	]}`
+	api.listBody.Store(&list)
 	require.NoError(t, conn.SetServerPool([]string{allowed.ClientURL()}))
 	require.NoError(t, conn.ForceReconnect())
-	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		if !assert.Equal(collect, allowed.ClientURL(), conn.ConnectedUrl()) {
-			return
-		}
-		if !assert.NoError(collect, conn.Publish(subject, []byte("after-reconnect"))) {
-			return
-		}
-		select {
-		case name := <-api.read:
-			assert.Equal(collect, "after-reconnect", name)
-		default:
-			assert.Fail(collect, "waiting for live reconciliation after access was restored")
-		}
-	}, testTimeout, 25*time.Millisecond)
+	require.Equal(t, "missed-during-denial", receive(t, api.read, done), "restoring access triggers a catch-up LIST")
+	require.NoError(t, conn.Publish(subject, []byte("after-reconnect")))
+	require.Equal(t, "after-reconnect", receive(t, api.read, done))
 }
 
 func startConnectionPilotBroker(t *testing.T, permissions *natsserver.Permissions) *natsserver.Server {
@@ -364,7 +353,7 @@ func connectConnectionPilotBroker(t *testing.T, broker *natsserver.Server) *nats
 	return conn
 }
 
-func runConnectionPilotTest(t *testing.T, api *fakeConnectionsAPI, bus resourcebus.Subscriber) (<-chan struct{}, <-chan error) {
+func runConnectionPilotTest(t *testing.T, api *fakeConnectionsAPI, bus resourcebus.Subscriber, resync time.Duration) (<-chan struct{}, <-chan error) {
 	t.Helper()
 	config := &clientrest.Config{Host: "https://loopback", Transport: api}
 	client, err := versioned.NewForConfig(config)
@@ -372,7 +361,7 @@ func runConnectionPilotTest(t *testing.T, api *fakeConnectionsAPI, bus resourceb
 	reg := prometheus.NewRegistry()
 	deps := controller.ConnectionControllerDeps{
 		Deps:              controller.Deps{Client: client, Registry: reg, Tracer: tracing.NewNoopTracerService()},
-		Informer:          controller.Informer{ResyncInterval: 100 * time.Millisecond},
+		Informer:          controller.Informer{ResyncInterval: resync},
 		ConnectionFactory: connection.NewMockFactory(t),
 	}
 	r := &ProvisioningRunner{
@@ -502,11 +491,11 @@ func newTestConnectionControllerService(t *testing.T, awaitStart func(context.Co
 	return runInProcess(setting.NewCfg(), reg, provisioningapis.ConnectionControllerServiceName, op, awaitStart, inprocess.Options{Tracer: tracing.NewNoopTracerService()})
 }
 
-// fakeConnectionsAPI records the host of the first request, serves an empty
-// connection list and holds watches open until the request is cancelled.
+// fakeConnectionsAPI records LIST requests and holds watches open until cancelled.
 type fakeConnectionsAPI struct {
-	listed chan string
-	read   chan string
+	listed   chan string
+	read     chan string
+	listBody atomic.Pointer[string]
 }
 
 func (f *fakeConnectionsAPI) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -528,6 +517,9 @@ func (f *fakeConnectionsAPI) RoundTrip(req *http.Request) (*http.Response, error
 		return nil, req.Context().Err()
 	}
 	body := `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"ConnectionList","metadata":{"resourceVersion":"1"},"items":[]}`
+	if list := f.listBody.Load(); list != nil {
+		body = *list
+	}
 	return &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
