@@ -420,7 +420,7 @@ export const useNavCustomization = () => {
     }
   }
 
-  // One Bookmarks section holds bookmarked pages and starred items (the customisable menu has its own pinned box).
+  // One Bookmarks section holds bookmarked pages and starred items (the customizable menu has its own pinned box).
   // If the stars can't load, keep the Starred section, which says so.
   const savedItems = canCustomise || starredItemsError ? enrichedNavItems : mergeStarredIntoBookmarks(enrichedNavItems);
   // Starred and Bookmarks are backend-emitted containers; only show them once they have content.
