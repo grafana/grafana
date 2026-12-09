@@ -1,6 +1,7 @@
 import { debounce } from 'lodash';
 import {
   useState,
+  useSyncExternalStore,
   useMemo,
   useCallback,
   useRef,
@@ -153,7 +154,9 @@ export function useNotifyDisplayedRowIndices(
   onDisplayedRowIndicesChange?: (rowIndices: number[]) => void
 ) {
   const callbackRef = useRef(onDisplayedRowIndicesChange);
-  callbackRef.current = onDisplayedRowIndicesChange;
+  useLayoutEffect(() => {
+    callbackRef.current = onDisplayedRowIndicesChange;
+  }, [onDisplayedRowIndicesChange]);
   const prevIndicesRef = useRef<number[] | undefined>(undefined);
 
   useEffect(() => {
@@ -320,18 +323,9 @@ export function usePaginatedRows(
     transparent,
   ]);
 
-  // safeguard against page overflow on panel resize or other factors
-  useLayoutEffect(() => {
-    if (!enabled) {
-      return;
-    }
-
-    // valid page indices are 0..numPages-1, so anything at or past numPages overflows
-    if (page > numPages - 1) {
-      // resets pagination to the last valid page
-      setPage(Math.max(0, numPages - 1));
-    }
-  }, [numPages, enabled, page, setPage]);
+  if (enabled && page > Math.max(0, numPages - 1)) {
+    setPage(Math.max(0, numPages - 1));
+  }
 
   // apply pagination to the sorted rows
   const paginatedRows = useMemo(() => {
@@ -523,48 +517,50 @@ export function useHeaderHeight({
   return headerHeight;
 }
 
-function createTextWrapFallbackEpoch(data: DataFrame) {
-  return { data, disabledFields: new Set<string>(), pending: new Set<string>() };
+function createTextWrapFallbackStore(data: DataFrame) {
+  let disabledFields = new Set<string>();
+  const pending = new Set<string>();
+  const listeners = new Set<() => void>();
+  return {
+    data,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: () => disabledFields,
+    flush: () => {
+      if (pending.size === 0) {
+        return;
+      }
+      disabledFields = new Set([...disabledFields, ...pending]);
+      pending.clear();
+      listeners.forEach((listener) => listener());
+    },
+    shouldDisable: (field: Field, value: unknown) => {
+      const name = getDisplayName(field);
+      if (disabledFields.has(name) || pending.has(name)) {
+        return true;
+      }
+      if (value != null && String(value).length > TABLE.MAX_WRAP_TEXT_LENGTH) {
+        pending.add(name);
+        return true;
+      }
+      return false;
+    },
+  };
 }
 
 export function useTextWrapFallback(data: DataFrame): TextWrapFallback {
-  let [epoch, setEpoch] = useState(() => createTextWrapFallbackEpoch(data));
-  // New results can reuse the schema and value buffers while containing only short values.
-  if (epoch.data !== data) {
-    epoch = createTextWrapFallbackEpoch(data);
-    setEpoch(epoch);
-  }
-
-  // Grid height callbacks discover values during child render. Publish their batch before paint,
-  // including commits caused only by pagination or expansion, then invalidate dependent caches.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Height callbacks run during child render, so collect discoveries separately from React state
+  // and publish them before paint. New data starts a fresh set of disabled fields.
+  const store = useMemo(() => createTextWrapFallbackStore(data), [data]);
+  const disabledFields = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   useLayoutEffect(() => {
-    if (epoch.pending.size > 0) {
-      setEpoch({
-        data: epoch.data,
-        disabledFields: new Set([...epoch.disabledFields, ...epoch.pending]),
-        pending: new Set<string>(),
-      });
-    }
+    store.flush();
   });
-
-  return useMemo(
-    () => ({
-      disabledFields: epoch.disabledFields,
-      shouldDisable: (field: Field, value: unknown) => {
-        const name = getDisplayName(field);
-        if (epoch.disabledFields.has(name) || epoch.pending.has(name)) {
-          return true;
-        }
-        if (value != null && String(value).length > TABLE.MAX_WRAP_TEXT_LENGTH) {
-          epoch.pending.add(name);
-          return true;
-        }
-        return false;
-      },
-    }),
-    [epoch]
-  );
+  return useMemo(() => ({ disabledFields, shouldDisable: store.shouldDisable }), [disabledFields, store]);
 }
 
 interface UseRowHeightOptions {
@@ -627,43 +623,17 @@ export function useRowHeight({
   const totalNestedWidth = useMemo(() => nestedColWidths.reduce((acc, width) => acc + width, 0), [nestedColWidths]);
   const nestedHasOverflow = useMemo(() => totalParentWidth < totalNestedWidth, [totalParentWidth, totalNestedWidth]);
 
-  const getNestedRowHeightWithCache = useMemo(() => {
-    if (typeof defaultNestedHeight === 'string') {
-      return () => 0;
-    }
-
-    if ((nestedMeasurers?.length ?? 0) === 0) {
-      return () => defaultNestedHeight;
-    }
-
-    const nestedRowCache: Array<number[] | undefined> = visibleNestedRowCounts.map((count) =>
-      count == null ? undefined : Array(count)
-    );
-
-    return (row: TableRow) => {
-      if (row.__parentIndex == null) {
-        return 0;
-      }
-
-      const nestedRowCacheEntry = nestedRowCache[row.__parentIndex];
-      if (nestedRowCacheEntry == null) {
-        return 0;
-      }
-
-      const trueNestedColWidths = getTrueColWidths(nestedColWidths);
-      let result = nestedRowCacheEntry[row.__index];
-      if (result == null) {
-        result = nestedRowCacheEntry[row.__index] = getRowHeight(
-          nestedFields,
-          row,
-          trueNestedColWidths,
-          defaultNestedHeight,
-          nestedMeasurers
-        );
-      }
-      return result;
-    };
-  }, [nestedFields, nestedColWidths, defaultNestedHeight, nestedMeasurers, visibleNestedRowCounts]);
+  const getNestedRowHeightWithCache = useMemo(
+    () =>
+      createNestedRowHeightCalculator(
+        nestedFields,
+        nestedColWidths,
+        defaultNestedHeight,
+        nestedMeasurers,
+        visibleNestedRowCounts
+      ),
+    [nestedFields, nestedColWidths, defaultNestedHeight, nestedMeasurers, visibleNestedRowCounts]
+  );
 
   const measurers = useMemo(
     () => buildCellHeightMeasurers(fields, typographyCtx, theme, maxHeight, wrapFallback),
@@ -671,25 +641,11 @@ export function useRowHeight({
   );
   const hasWrappedCols = (measurers?.length ?? 0) > 0;
 
-  const getRowHeightWithCache = useMemo(() => {
-    if (typeof defaultHeight === 'string') {
-      return () => 0;
-    }
-
-    if (!hasWrappedCols) {
-      return () => defaultHeight;
-    }
-
-    const trueColWidths = getTrueColWidths(columnWidths, false, lastColumnExtraPadding);
-    const cache: Array<number | undefined> = Array(fields[0].values.length);
-    return (row: TableRow) => {
-      let result = cache[row.__index];
-      if (result == null) {
-        result = cache[row.__index] = getRowHeight(fields, row, trueColWidths, defaultHeight, measurers);
-      }
-      return result;
-    };
-  }, [fields, columnWidths, defaultHeight, measurers, hasWrappedCols, lastColumnExtraPadding]);
+  const getRowHeightWithCache = useMemo(
+    () =>
+      createRowHeightCalculator(fields, columnWidths, defaultHeight, measurers, hasWrappedCols, lastColumnExtraPadding),
+    [fields, columnWidths, defaultHeight, measurers, hasWrappedCols, lastColumnExtraPadding]
+  );
 
   const rowHeight = useMemo(() => {
     // row height is only complicated when there are nested frames or wrapped columns.
@@ -840,17 +796,20 @@ export function useColumnResize(
     };
   });
 
-  const dispatchEvent = useCallback(() => {
-    if (colResizeState.current.columnKey) {
-      onColumnResize(
-        colResizeState.current.columnKey,
-        Math.floor(colResizeState.current.width),
-        colResizeState.current.fieldScope
-      );
-      colResizeState.current = { ...INITIAL_COL_RESIZE_STATE };
-    }
-    window.removeEventListener('click', dispatchEvent, { capture: true });
-  }, [onColumnResize]);
+  const dispatchEvent = useCallback(
+    function dispatchResize() {
+      if (colResizeState.current.columnKey) {
+        onColumnResize(
+          colResizeState.current.columnKey,
+          Math.floor(colResizeState.current.width),
+          colResizeState.current.fieldScope
+        );
+        colResizeState.current = { ...INITIAL_COL_RESIZE_STATE };
+      }
+      window.removeEventListener('click', dispatchResize, { capture: true });
+    },
+    [onColumnResize]
+  );
 
   // this is the callback that gets passed to react-data-grid
   const dataGridResizeHandler = useCallback(
@@ -1395,15 +1354,16 @@ export function useColumnViewState({
   const [localColumnOrder, setLocalColumnOrder] = useState<string[]>();
   const [localHiddenColumns, setLocalHiddenColumns] = useState<ReadonlySet<string>>(NO_HIDDEN_COLUMNS);
 
-  useEffect(() => {
+  const [previousStructureRev, setPreviousStructureRev] = useState(structureRev);
+  if (previousStructureRev !== structureRev) {
+    setPreviousStructureRev(structureRev);
     if (!onColumnOrderChange) {
       setLocalColumnOrder(undefined);
     }
     if (!onHiddenColumnsChange) {
       setLocalHiddenColumns(NO_HIDDEN_COLUMNS);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [structureRev]);
+  }
 
   const setColumnOrder = useCallback(
     (next: string[]) => (onColumnOrderChange ? onColumnOrderChange(next) : setLocalColumnOrder(next)),
@@ -1420,5 +1380,90 @@ export function useColumnViewState({
     hiddenColumns: (onHiddenColumnsChange ? hiddenColumns : localHiddenColumns) ?? NO_HIDDEN_COLUMNS,
     setColumnOrder,
     setHiddenColumns,
+  };
+}
+
+export function useColumnWidthReset(configuredWidthCount: number) {
+  const [previousCount, setPreviousCount] = useState(configuredWidthCount);
+  const [resetKey, setResetKey] = useState<symbol>();
+  const [columnWidths, setColumnWidths] = useState<ColumnWidths>();
+  if (previousCount !== configuredWidthCount) {
+    setPreviousCount(configuredWidthCount);
+    if (configuredWidthCount < previousCount) {
+      setResetKey(Symbol());
+      setColumnWidths(new Map());
+    }
+  }
+  return { resetKey, columnWidths, setColumnWidths };
+}
+
+function createNestedRowHeightCalculator(
+  nestedFields: Field[],
+  nestedColWidths: number[],
+  defaultNestedHeight: NonNullable<CSSProperties['height']>,
+  nestedMeasurers: ReturnType<typeof buildCellHeightMeasurers>,
+  visibleNestedRowCounts: Array<number | null>
+) {
+  if (typeof defaultNestedHeight === 'string') {
+    return () => 0;
+  }
+
+  if ((nestedMeasurers?.length ?? 0) === 0) {
+    return () => defaultNestedHeight;
+  }
+
+  const nestedRowCache: Array<number[] | undefined> = visibleNestedRowCounts.map((count) =>
+    count == null ? undefined : Array(count)
+  );
+
+  return (row: TableRow) => {
+    if (row.__parentIndex == null) {
+      return 0;
+    }
+
+    const nestedRowCacheEntry = nestedRowCache[row.__parentIndex];
+    if (nestedRowCacheEntry == null) {
+      return 0;
+    }
+
+    const trueNestedColWidths = getTrueColWidths(nestedColWidths);
+    let result = nestedRowCacheEntry[row.__index];
+    if (result == null) {
+      result = nestedRowCacheEntry[row.__index] = getRowHeight(
+        nestedFields,
+        row,
+        trueNestedColWidths,
+        defaultNestedHeight,
+        nestedMeasurers
+      );
+    }
+    return result;
+  };
+}
+
+function createRowHeightCalculator(
+  fields: Field[],
+  columnWidths: number[],
+  defaultHeight: NonNullable<CSSProperties['height']>,
+  measurers: ReturnType<typeof buildCellHeightMeasurers>,
+  hasWrappedCols: boolean,
+  lastColumnExtraPadding: number
+) {
+  if (typeof defaultHeight === 'string') {
+    return () => 0;
+  }
+
+  if (!hasWrappedCols) {
+    return () => defaultHeight;
+  }
+
+  const trueColWidths = getTrueColWidths(columnWidths, false, lastColumnExtraPadding);
+  const cache: Array<number | undefined> = Array(fields[0].values.length);
+  return (row: TableRow) => {
+    let result = cache[row.__index];
+    if (result == null) {
+      result = cache[row.__index] = getRowHeight(fields, row, trueColWidths, defaultHeight, measurers);
+    }
+    return result;
   };
 }
