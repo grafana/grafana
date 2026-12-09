@@ -121,6 +121,20 @@ describe('PluginDocsTab', () => {
     expect(screen.getAllByRole('navigation', { name: 'Documentation' })).toHaveLength(1);
   });
 
+  it('hides the nav of the previous version while the next version loads', async () => {
+    const { rerender } = renderTab();
+    expect(await screen.findByRole('navigation', { name: 'Documentation' })).toBeInTheDocument();
+
+    get.mockReturnValue(new Promise(() => {}));
+    rerender(
+      <PluginDocsProvider pluginId="test-plugin" version="1.1.0" isInstalled={false}>
+        <PluginDocsNavBox />
+      </PluginDocsProvider>
+    );
+
+    expect(screen.queryByRole('navigation', { name: 'Documentation' })).not.toBeInTheDocument();
+  });
+
   it('shows the installed version under the nav heading only when the plugin is installed', async () => {
     const { unmount } = renderTab(undefined, { isInstalled: true });
 

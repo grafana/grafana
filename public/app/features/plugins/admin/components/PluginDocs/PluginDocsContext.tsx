@@ -48,7 +48,8 @@ export function PluginDocsProvider({ pluginId, version, isInstalled, children }:
   const doc = new URLSearchParams(search).get(DOC_PAGE_PARAM);
   const { value, loading, error } = useAsync(() => getDocsManifest(pluginId, version), [pluginId, version]);
 
-  const pages = value?.manifest && isSupportedManifest(value.manifest) ? value.manifest.pages : undefined;
+  // useAsync keeps the previous value while a new request loads
+  const pages = !loading && value?.manifest && isSupportedManifest(value.manifest) ? value.manifest.pages : undefined;
   const page = pages ? resolvePage(pages, doc) : null;
 
   return (
