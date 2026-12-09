@@ -51,5 +51,14 @@ for (const wasm of [true, false]) {
     await pickFile('Template');
     await template.fill('<b>{{hello}}</b>');
     await expect(body).toContainText('blue sky');
+    await pickFile('CSS');
+    const css = 'b { padding: calc(${__theme.spacing.gridSize}px * 2); --dashboard-text: ${Text}; }';
+    const cssEditor = page.getByRole('textbox', { name: 'CSS', exact: true });
+    await cssEditor.fill(css);
+    await expect(body.locator('b')).toHaveCSS('padding-top', '16px');
+    await expect
+      .poll(() => body.locator('b').evaluate((el) => getComputedStyle(el).getPropertyValue('--dashboard-text').trim()))
+      .toBe('temp');
+    await expect(cssEditor).toHaveText(css);
   });
 }

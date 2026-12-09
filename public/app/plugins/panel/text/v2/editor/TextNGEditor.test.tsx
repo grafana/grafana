@@ -425,9 +425,9 @@ describe('TextNGEditor', () => {
     const { rerender } = render(<TextNGEditor {...props} mode={TextMode.HTML} />);
     await userEvent.click(screen.getByRole('button', { name: 'Edit file' }));
     expect(screen.getByRole('menuitemradio', { name: 'Template' })).toBeChecked();
-    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Before render TS/JS' }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'CSS' }));
     rerender(<TextNGEditor {...props} mode={TextMode.Markdown} />);
-    expect(screen.getByRole('button', { name: 'Edit file' })).toHaveTextContent('Before render TS/JS');
+    expect(screen.getByRole('button', { name: 'Edit file' })).toHaveTextContent('CSS');
     rerender(<TextNGEditor {...props} mode={TextMode.Code} />);
     expect(screen.queryByRole('button', { name: 'Edit file' })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox')).toHaveValue('literal source');

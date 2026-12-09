@@ -155,7 +155,11 @@ export function TextNGPanel(props: Props) {
   }, [beforeRenderWarning, error]);
   const noticeController = usePanelNotices(notices);
   const output = beforeRenderWarning && error && noticeController ? { ...guest, error: undefined } : guest;
-  const processed = { ...output, mode: options.mode, hasData: true };
+  const customCSS =
+    options.mode !== TextMode.Code && options.customCSS
+      ? replaceVariables(options.customCSS.slice(0, 100_000), {}, 'raw')
+      : undefined;
+  const processed = { ...output, mode: options.mode, hasData: true, customCSS };
 
   const frameOptions = useMemo(
     () => frames.map((frame, index) => ({ label: getFrameDisplayName(frame), value: index })),
@@ -212,6 +216,8 @@ export function TextNGPanel(props: Props) {
       <TextNGEditor
         guestPreview={output}
         beforeRender={options.beforeRender}
+        customCSS={options.customCSS}
+        renderedCSS={customCSS}
         onFileChange={(file, value) => onOptionsChange({ ...options, [file]: value })}
         content={content}
         mode={options.mode}
@@ -293,6 +299,7 @@ export function TextNGPanel(props: Props) {
 interface ProcessedContent extends RenderedContent {
   mode: TextMode;
   hasData: boolean;
+  customCSS?: string;
 }
 
 interface TextNGViewProps extends ProcessedContent {
@@ -313,6 +320,7 @@ const TextNGView = memo(function TextNGView({
   contentRef,
   transparent,
   hasData,
+  customCSS,
   consent,
 }: TextNGViewProps) {
   const styles = useStyles2(getStyles);
@@ -346,6 +354,7 @@ const TextNGView = memo(function TextNGView({
 
   const rendered = (
     <TextNGHtmlView
+      customCSS={customCSS}
       html={content}
       hasData={hasData}
       minHeight={fitContent ? undefined : fillHeight}

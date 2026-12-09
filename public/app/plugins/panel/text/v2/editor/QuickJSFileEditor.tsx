@@ -1,3 +1,4 @@
+import { css } from '@codemirror/lang-css';
 import { lintGutter, linter } from '@codemirror/lint';
 import { useState } from 'react';
 import { useDebounce } from 'react-use';
@@ -5,7 +6,7 @@ import { useDebounce } from 'react-use';
 import { t } from '@grafana/i18n';
 import { InternalCodeMirrorEditor as CodeMirrorEditor } from '@grafana/ui/internal';
 
-export type ScriptFile = 'beforeRender';
+export type ScriptFile = 'beforeRender' | 'customCSS';
 
 const scriptExtensions = [
   lintGutter(),
@@ -19,6 +20,7 @@ const scriptExtensions = [
     { delay: 150 }
   ),
 ];
+const cssExtensions = [css()];
 
 export function QuickJSFileEditor({
   file,
@@ -51,9 +53,13 @@ export function QuickJSFileEditor({
       value={draft}
       onChange={setDraft}
       onBlur={commit}
-      aria-label={t('textng.editor.before-render-file', 'Before render TS/JS')}
-      language="typescript"
-      extensions={scriptExtensions}
+      aria-label={
+        file === 'beforeRender'
+          ? t('textng.editor.before-render-file', 'Before render TS/JS')
+          : t('textng.editor.css-file', 'CSS')
+      }
+      language={file === 'beforeRender' ? 'typescript' : undefined}
+      extensions={file === 'beforeRender' ? scriptExtensions : cssExtensions}
       lineWrapping
       height="100%"
     />
