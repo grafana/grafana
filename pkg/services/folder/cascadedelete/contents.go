@@ -102,5 +102,8 @@ func (l *contentsLogger) ObserveContents(ctx context.Context, namespace, folderU
 	}
 	slices.Sort(counts)
 	slices.Sort(unhandled)
-	logger.Info("Folder cascade delete: folder contents", "total", resp.GetTotalHits(), "kinds", counts, "notDeleted", unhandled, "notSearched", resp.GetSkippedTypes())
+	// A folder larger than the search backend's facet sample is only counted in part: the counts are then
+	// lower bounds and a kind outside the sample can be missing from kinds and notDeleted.
+	logger.Info("Folder cascade delete: folder contents", "total", resp.GetTotalHits(), "exact", resp.GetTotalHitsExact(),
+		"kinds", counts, "notDeleted", unhandled, "notSearched", resp.GetSkippedTypes())
 }

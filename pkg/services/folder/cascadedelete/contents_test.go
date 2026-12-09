@@ -136,3 +136,27 @@ func TestContentsLogger_ReportsUnhandledAndUnsearchedKinds(t *testing.T) {
 	require.Equal(t, []string{"dashboard.grafana.app/variables"}, entry.NotDeleted)
 	require.Equal(t, []string{"playlist.grafana.app/playlists"}, entry.NotSearched)
 }
+
+func TestContentsLogger_SaysWhetherTheCountsAreExact(t *testing.T) {
+	for _, exact := range []bool{true, false} {
+		s := &facetSearcher{resp: &resourcepb.ResourceSearchResponse{
+			TotalHits:      10000,
+			TotalHitsExact: exact,
+			Facet: map[string]*resourcepb.ResourceSearchResponse_Facet{
+				resource.SEARCH_FIELD_GROUP_RESOURCE: {Terms: []*resourcepb.ResourceSearchResponse_TermFacet{
+					{Term: "dashboard.grafana.app/dashboards", Count: 10000},
+				}},
+			},
+		}}
+		var logs bytes.Buffer
+		ctx := logging.Context(t.Context(), logging.NewSLogLogger(slog.NewJSONHandler(&logs, nil)))
+
+		(&contentsLogger{searcher: s}).ObserveContents(ctx, testNamespace, "a", nil)
+
+		var entry struct {
+			Exact bool `json:"exact"`
+		}
+		require.NoError(t, json.Unmarshal(logs.Bytes(), &entry))
+		require.Equal(t, exact, entry.Exact)
+	}
+}
