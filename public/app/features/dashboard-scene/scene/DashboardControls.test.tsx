@@ -6,7 +6,7 @@ import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { locationService, useScopes } from '@grafana/runtime';
-import { FlagKeys, useFlagDashboardUndoRedo, useFlagGrafanaScopesDashboardsMegaMenu } from '@grafana/runtime/internal';
+import { FlagKeys, useFlagGrafanaScopesDashboardsMegaMenu } from '@grafana/runtime/internal';
 import {
   CustomVariable,
   LocalValueVariable,
@@ -75,12 +75,10 @@ jest.mock('app/features/scopes/ScopesContextProvider', () => ({
 jest.mock('@grafana/runtime/internal', () => ({
   ...jest.requireActual('@grafana/runtime/internal'),
   useFlagGrafanaScopesDashboardsMegaMenu: jest.fn(),
-  useFlagDashboardUndoRedo: jest.fn(),
 }));
 
 const mockUseScopes = jest.mocked(useScopes);
 const mockUseFlagScopesDashboardsMegaMenu = jest.mocked(useFlagGrafanaScopesDashboardsMegaMenu);
-const mockUseFlagDashboardUndoRedo = jest.mocked(useFlagDashboardUndoRedo);
 
 function renderInGrafanaContext(child: React.ReactNode, kioskMode?: KioskMode) {
   const context = getGrafanaContextMock();
@@ -162,6 +160,26 @@ describe('DashboardControls', () => {
   });
 
   describe('Component', () => {
+    it.each([true, false])('renders compact tabs through Scenes when rollout is %s', async (enabled) => {
+      setTestFlags({ 'grafana.responsiveTimePickerTabs': enabled });
+      const previousWidth = window.innerWidth;
+      window.innerWidth = 375;
+      try {
+        const scene = buildTestScene();
+        renderInGrafanaContext(<scene.Component model={scene} />);
+        const user = userEvent.setup();
+        await user.click(screen.getByTestId(selectors.components.TimePicker.openButton));
+        if (enabled) {
+          expect(screen.getByRole('tab', { name: 'Relative' })).toHaveAttribute('aria-selected', 'true');
+        } else {
+          expect(screen.getByRole('button', { name: 'Absolute time range' })).toHaveAttribute('aria-expanded', 'false');
+        }
+      } finally {
+        cleanup();
+        window.innerWidth = previousWidth;
+      }
+    });
+
     it('should render', () => {
       const scene = buildTestScene();
       expect(() => {
@@ -692,12 +710,10 @@ describe('DashboardControls', () => {
     beforeEach(() => {
       jest.mocked(playlistSrv.useState).mockReturnValue({ isPlaying: false });
       setTestFlags({ dashboardNewLayouts: true });
-      mockUseFlagDashboardUndoRedo.mockReturnValue(true);
     });
 
     afterEach(() => {
       jest.clearAllMocks();
-      mockUseFlagDashboardUndoRedo.mockReset();
     });
 
     function editAction(description: string) {
@@ -784,15 +800,6 @@ describe('DashboardControls', () => {
 
     it('is hidden when the dashboard is not being edited', async () => {
       const controls = buildTestSceneWithEditable({ isEditing: false });
-      renderInGrafanaContext(<controls.Component model={controls} />);
-
-      expect(await screen.findByTestId(selectors.components.TimePicker.openButton)).toBeInTheDocument();
-      expect(screen.queryByTestId(undoTestId)).not.toBeInTheDocument();
-    });
-
-    it('is hidden when the dashboardUndoRedo flag is off', async () => {
-      mockUseFlagDashboardUndoRedo.mockReturnValue(false);
-      const controls = buildTestSceneWithEditable({ isEditing: true });
       renderInGrafanaContext(<controls.Component model={controls} />);
 
       expect(await screen.findByTestId(selectors.components.TimePicker.openButton)).toBeInTheDocument();

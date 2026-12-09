@@ -878,7 +878,8 @@
       "label-disabled": "データソース",
       "message": {
         "please-select-a-data-source": "データソースを選択してください"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "アラートをトリガーするために、しきい値の条件を満たす必要がある期間。「なし」を選択すると、条件が満たされた時点ですぐにアラートが発生します。",
@@ -951,6 +952,9 @@
       },
       "delivered-to": "配信先：",
       "delivery-duration": "最後の配信にかかった時間 <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "コンタクトポイントがまだありません"
       },
@@ -977,10 +981,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "名前または種類で検索",
       "placeholder-search": "検索"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "連絡先",
-      "label-notification-templates": "通知テンプレート"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "連絡先を追加",
@@ -1489,6 +1489,62 @@
         "view-instances": ""
       },
       "interval": "{{interval}}ごとに評価",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_other": "",
+        "converted_other": "",
+        "folder-group-count_other": "",
+        "recording-count_other": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "記録",
         "to": "～"
@@ -1533,6 +1589,9 @@
       "rule-count": {
         "alert-rules_other": "{{formatted}}個のアラートルール",
         "recording-rules_other": "{{formatted}}個の記録ルール"
+      },
+      "saved-searches": {
+        "applied-default": ""
       },
       "search": {
         "default-policy-unavailable": "デフォルトポリシーによるフィルタリングはまだ利用できません。",
@@ -1924,7 +1983,8 @@
           "title": "データソース"
         },
         "label": "データソース",
-        "required-message": "データソースを選択してください"
+        "required-message": "データソースを選択してください",
+        "rules-sources-error": ""
       },
       "error": "アラートルールのインポートに失敗しました：{{error}}",
       "group": {
@@ -1983,7 +2043,6 @@
         "preview-config-aria": "設定をプレビュー",
         "preview-rules-aria": "アラートルールをプレビューする",
         "routing": "通知ルーティング",
-        "routing-none": "ポリシーツリーが選択されていません",
         "routing-tree": "ポリシーツリー：{{name}}",
         "rules-error": "",
         "rules-skipped": "アラートルールはインポートされません。",
@@ -2480,6 +2539,7 @@
       "alert-rules": "アラートルール",
       "alerts": "アラート",
       "contact-points": "コンタクトポイント",
+      "legacy-groups": "",
       "notification-policies": "通知ポリシー",
       "recently-deleted": "最近削除",
       "recording-rules": "",
@@ -2600,10 +2660,6 @@
       "title-error-loading-alertmanager-config": "Alertmanager設定の読み込みエラー",
       "title-notification-policies-have-changed": "通知ポリシーが変更されました"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "通知ポリシー",
-      "label-time-intervals": "時間間隔"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "通知ポリシーツリーを表示"
     },
@@ -2649,10 +2705,6 @@
       },
       "text-loading-notification-templates": "通知テンプレート読み込み中",
       "title-failed-to-fetch-notification-templates": "通知テンプレートの取得に失敗しました"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "新しい通知テンプレート",
-      "create-notification-templates-customize-notifications": "通知テンプレートを作成して通知をカスタマイズできます。"
     },
     "notifications-list": {
       "error-fetching": "通知の取得中にエラーが発生しました",
@@ -2998,20 +3050,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "load-more": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -3162,19 +3205,15 @@
         },
         "group-name": "評価グループ名",
         "group-text": "選択したグループ内のすべてのルールは、{{evaluateEvery}}毎に評価されます。",
+        "grouped-rule-description": "",
         "interval-label": "評価間隔",
-        "mode": {
-          "legacy": "グループを使用（レガシー）",
-          "new": "間隔を設定"
-        },
         "new-group": "新しい評価グループ",
         "pause": {
           "alerting": "このアラートルールの評価を一時停止するには、オンにします。",
           "recording": "この記録ルールの評価を一時停止するには、オンにします。"
         },
         "select-folder-first-tooltip": "先にフォルダーを選択してください",
-        "ungroup-warning": "この操作は元に戻せません。保存すると、再びグループに追加できなくなります。",
-        "ungroup-warning-title": "これにより、アラートルールがグループから削除されます"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3269,6 +3308,8 @@
         "action": "Prometheus Alertingでルールを表示",
         "body": "これらのアラートルールとレコーディングルールは、ここには表示されなくなりました。",
         "inline-action": "表示",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_other": "{{count}}件のデータソースがPrometheus Alertingプラグインで管理されています",
         "title_other": "{{count}}件のデータソースがPrometheus Alertingプラグインで管理されています"
       },
@@ -3316,6 +3357,10 @@
       "return-button": {
         "title": "アラートルール"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "新しいエクスペリエンスを使用",
         "view-previous-experience-deprecated": "以前の表示に戻す（非推奨）"
@@ -3326,6 +3371,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "ルールの読み込みエラー",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "Grafanaルール設定の読み込みに失敗しました：",
       "failed-to-load-grafana-rules-state": "Grafanaルールの状態の読み込みに失敗しました：",
       "failed-to-load-rules-config": "<2>{{dataSource}}</2>からのルール設定の読み込みに失敗しました",
@@ -4304,7 +4350,8 @@
     },
     "unified-alert-list": {
       "clear": "消去",
-      "text-loading": "読み込み中..."
+      "text-loading": "読み込み中...",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "申し訳ありませんが、アラートルールの読み取りに必要な権限がありません。",
@@ -4384,6 +4431,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "メインコンテンツへスキップ",
     "st-loading": {
       "background-tooltip": "{{itemName}}を準備しています",
@@ -4651,6 +4709,13 @@
       "palette-classic-stacked": "クラシックパレット（積み上げ）",
       "viridis-hue": "Viridis色相"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "水平棒グラフ",
       "hz-stacked": "水平棒グラフ - 積み上げ",
@@ -4717,6 +4782,13 @@
       "gradient-vertical_desc": "垂直、グラデーション塗りつぶし、未塗りつぶしのトラックなし",
       "retro-lcd": "レトロLCD",
       "retro-lcd_desc": "水平、LCDスタイル、緑・黄・赤のスケール"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "バーゲージ",
@@ -4924,6 +4996,10 @@
       "create-label": "作成",
       "name-label": "フォルダ名"
     },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
+    },
     "new-provisioned-folder-form": {
       "button-create": "作成",
       "button-creating": "作成中...",
@@ -4995,6 +5071,13 @@
       "all-failed_other": "{{count}}件のダッシュボードの復元に失敗しました。",
       "failed-count_other": "{{count}}件のダッシュボードで失敗しました",
       "success-count_other": "{{count}}件のダッシュボードが正常に復元されました"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_other": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "自分に共有されたもの",
     "starred-folders": "お気に入りフォルダ",
@@ -6564,6 +6647,10 @@
       "paused": "このダッシュボードは管理者によって一時停止されています",
       "try-again-later": "後でやり直してください"
     },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "このパネルを削除してもよろしいですか？"
@@ -6690,6 +6777,10 @@
           "description": "クリックまたはドラッグしてパネルを貼り付け",
           "title": "パネルを貼り付け"
         },
+        "question": {
+          "label": "",
+          "tooltip": ""
+        },
         "row": {
           "add-label": "行を追加",
           "group-label": "行にまとめる"
@@ -6813,6 +6904,7 @@
         "objects": "オブジェクト",
         "panel": "パネル",
         "panels": "パネル",
+        "question": "",
         "row": "行",
         "rows": "行",
         "section-filters-set": "フィルター",
@@ -6862,6 +6954,34 @@
           "empty": "（空白）",
           "no-title": "<タイトルなし>"
         }
+      },
+      "questions": {
+        "add-question": "",
+        "description-dashboard": "",
+        "description-row": "",
+        "description-tab": "",
+        "new-question": "",
+        "placeholder": "",
+        "question": "",
+        "question-title": "",
+        "question-title-description": "",
+        "question-title-placeholder": "",
+        "sources": {
+          "collapse": "",
+          "description-dashboard": "",
+          "description-row": "",
+          "description-tab": "",
+          "entire-dashboard": "",
+          "expand": "",
+          "label": "",
+          "no-panels": "",
+          "unavailable-panel": "",
+          "untitled-row": "",
+          "untitled-tab": "",
+          "panel-count_other": "",
+          "picked-count_other": ""
+        },
+        "title": ""
       },
       "row": {
         "header": {
@@ -7123,6 +7243,8 @@
     },
     "transformation-operation-row": {
       "body-delete": "1つの変換を削除すると、他の変換が破損する可能性があることに注意してください。変換が1つしかない場合は、メインの選択画面に戻ります。",
+      "expander-close": "",
+      "expander-open": "",
       "render-actions": {
         "confirmText-delete": "削除",
         "title-debug": "デバッグ",
@@ -7828,8 +7950,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "下書き",
-      "breadcrumb-pending-changes": "未適用の変更",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "追加済み",
       "change-badge-parts": "変更箇所：{{parts}}",
       "change-edited": "編集済み",
@@ -7847,25 +7969,23 @@
       "compare-json": "JSONの差分",
       "compare-latest": "最新バージョン",
       "compare-loading": "変更内容を読み込んでいます…",
-      "compare-title": "「{{title}}」に対する未適用の変更",
+      "compare-title": "",
       "discard": "破棄",
       "discard-draft-body": "まだ保存されていないため、ほかに影響はありません。",
-      "discard-draft-failed": "下書きを破棄できませんでした。もう一度お試しください。",
-      "discard-draft-title": "この下書きを破棄しますか？",
       "discard-pending-body": "「{{title}}」には影響しません。",
       "discard-pending-failed": "変更を破棄できませんでした。もう一度お試しください。",
-      "discard-pending-title": "未適用の変更を破棄しますか？",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "新しいダッシュボードをプレビューしています。保存するまでは、自分だけが確認できます。",
-      "draft-discarded": "",
-      "draft-title": "下書き",
       "edited-dashboard": "",
-      "pending-body": "未適用の変更をプレビューしています。これらの変更は自分だけに表示されます。",
-      "pending-body-source": "未適用の変更{{source}}をプレビューしています。これらの変更は自分だけに表示されます。",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "現在、保存済みのダッシュボードを表示しています。自分だけに表示される未適用の変更があります。",
+      "pending-hint": "",
       "pending-stale": "変更後にダッシュボードが更新されています",
-      "pending-title": "未適用の変更",
+      "pending-title": "",
       "preview-changes": "変更をプレビュー",
       "record-pending-change-failed": "",
       "save": "保存",
@@ -7875,6 +7995,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "元のダッシュボードを表示",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_other": ""
     },
     "link-edit-actions": {
@@ -7978,6 +8100,9 @@
       "title-delete-all-transformations": "すべての変換を削除しますか？"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_other": ""
@@ -8091,6 +8216,20 @@
       "selection-options": "選択オプション",
       "static-options-legend": "スタティックオプション"
     },
+    "question-actions": {
+      "add": "",
+      "remove": "",
+      "reorder": "",
+      "update": ""
+    },
+    "question-edit": {
+      "delete-confirm": "",
+      "delete-text": "",
+      "delete-title": ""
+    },
+    "question-edit-actions": {
+      "tooltip-question-settings": ""
+    },
     "refresh-select": {
       "options": {
         "label": {
@@ -8145,6 +8284,7 @@
     "save-button": {
       "save": "保存",
       "save-and-overwrite": "保存して上書き",
+      "save-as-draft": "",
       "saving": "保存中…"
     },
     "save-dashboard-as-form": {
@@ -8636,6 +8776,9 @@
       "description-mixed": "複数のデータソースを使用する"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "データソースが見つかりません",
       "results-found_other": "{{count}}件のデータソースが見つかりました"
     },
@@ -9405,6 +9548,9 @@
       "services": "サービス：{{services}}",
       "services-span-filter-matches": "サービス：{{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "データソースを追加"
@@ -9412,7 +9558,8 @@
       "footer": {
         "learn-more": "詳細を見る",
         "pro-tip-define-sources-through-configuration-files": "豆知識：設定ファイルでもデータソースを定義できます。"
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "読み込み中..."
@@ -9847,10 +9994,6 @@
       "to": "へ",
       "when": "条件"
     },
-    "expression-query-editor": {
-      "helper-text-sql": "データソースから返されたテーブルに対してMySQL形式のSQLを実行します。データソースクエリ (つまり「A」、「B」) はテーブルとして使用でき、クエリ名で参照されます。フィールドは、データソースから返される列として使用できます。",
-      "label-operation": "操作"
-    },
     "math": {
       "available-math-functions": "利用可能な数学関数",
       "run-math-operations": "1つ以上のクエリに対して数学演算を実行します。クエリは{{refExample}}（すなわち {{ref1}}、{{ref2}}、{{ref3}}など）で参照できます。<br/>例：<12>{{example}}</12>",
@@ -10039,6 +10182,10 @@
       "segmented_desc": "破線の弧、しきい値の色、スパークライン付き",
       "standard": "標準",
       "standard_desc": "円弧ゲージ、しきい値の色、スパークライン付き"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "ゲージ",
@@ -10386,6 +10533,24 @@
         "accessibleGroup": "アクセス可能",
         "experimentalGroup": "実験的機能",
         "otherGroup": "その他"
+      }
+    },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_other": ""
       }
     },
     "valueFormats": {
@@ -10754,6 +10919,8 @@
             "name-clock-ms": "クロック時間 (ミリ秒)",
             "name-clock-s": "クロック時間",
             "name-days": "日 (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "期間 (d hh:mm:ss)",
             "name-duration-hms": "期間 (hh:mm:ss)",
             "name-duration-ms": "期間 (ms)",
@@ -10834,10 +11001,13 @@
         "label": "線形のしきい値",
         "warning": {
           "nan": "線形のしきい値は数値である必要があります",
-          "zero": "線形のしきい値をゼロにすることはできません"
+          "positive": ""
         }
       },
       "log-base": "ログベース"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -10905,6 +11075,10 @@
         "placement-options": {
           "label-bottom": "下",
           "label-right": "右"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -11000,6 +11174,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "ワンクリック"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "リンクの追加",
@@ -11534,14 +11711,12 @@
       "remove-button": "{{children}}を削除"
     },
     "viz-legend": {
-      "all-series-selected": "すべての系列が選択されています",
       "clear-filters": "すべてをクリア",
       "color-picker": "{{seriesName}}の色を編集",
       "faceted-by-labels": "ラベル別",
       "faceted-by-name": "名前別",
       "faceted-deselect-all": "すべての選択を解除",
       "faceted-select-all": "すべて選択",
-      "only-this-series-selected": "{{label}}のみ選択済み",
       "pin-filter": "サイドバーにピン留め",
       "right-axis-indicator": "（右y軸）",
       "series-visibility": "系列の表示状態",
@@ -12584,6 +12759,8 @@
       "has-error": "エラーあり",
       "has-error-fields": "エラー関連フィールドあり",
       "has-stacktrace": "スタックトレースあり",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "サンプリング済み",
       "show-less": "表示を減らす",
       "show-more": "さらに表示する",
@@ -13460,6 +13637,9 @@
       "subtitle": "メールで配布するPDFレポートを作成・管理します",
       "title": "レポート作成"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Grafana全体で再利用可能なクエリ",
       "title": "保存されたクエリ"
@@ -13551,12 +13731,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -13634,16 +13808,19 @@
       "open": "メインメニュー",
       "pin-error": "ピン留めしたメニュー項目の更新に失敗しました",
       "pinned-list-label": "ピン留めした項目",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
+      "section-resize": "",
       "undock": "メニューの固定を解除"
     },
     "megamenu-item": {
       "children-error": "項目の読み込みに失敗しました",
+      "children-partial-error": "",
       "collapse-aria-label": "セクションを折りたたむ：{{sectionName}}",
       "expand-aria-label": "セクションを展開：{{sectionName}}",
       "loading-aria-label": "{{sectionName}}を読み込み中",
-      "reorder-aria-label": "{{itemName}}の順序を変更",
-      "starred-dashboard-icon": "ダッシュボード",
-      "starred-folder-icon": "フォルダ"
+      "reorder-aria-label": "{{itemName}}の順序を変更"
     },
     "org-switcher": {
       "aria-label": "組織を変更"
@@ -13828,12 +14005,32 @@
         "undo-label": "Assistantによる編集"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "キャンセル",
       "confirm-discard": "破棄",
       "confirm-keep": "保持する",
       "confirm-text": "このノートブックの表示中に加えた変更を保持しますか？",
       "confirm-title": "未保存のパネルの変更"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -13850,6 +14047,8 @@
       "error-conflict": "追加中にこのノートブックが変更されました。パネルを最新バージョンに追加して、もう一度お試しください。",
       "error-generic": "パネルをノートブックに追加できませんでした",
       "error-open-conflict": "このノートブックは、開いてから変更されています。再読み込みして、もう一度お試しください。",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "ノートブックの読み込みに失敗しました",
       "list-error-body": "ノートブックの読み込み中に問題が発生しました。もう一度お試しいただくか、代わりに新しいノートブックを作成してください。",
       "list-label": "ノートブック",
@@ -13890,7 +14089,8 @@
       "conflict-confirm": "保存して上書き",
       "conflict-text": "それでもこのノートブックを保存しますか？",
       "conflict-title": "別のユーザーがこのノートブックを更新しました",
-      "error-conflict": "別のユーザーが先にこのノートブックを保存しました。"
+      "error-conflict": "別のユーザーが先にこのノートブックを保存しました。",
+      "error-title": ""
     },
     "delete": {
       "body": "「{{title}}」を削除してもよろしいですか？",
@@ -14042,6 +14242,13 @@
       "swatch-placeholder-aria-label": "色を選択してください。{{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "色分けの基準",
       "reverse-label": ""
     },
@@ -14093,32 +14300,6 @@
     },
     "units": {
       "clear-tooltip": "単位選択をクリア"
-    },
-    "var-mapping-checks": {
-      "data-macro": "",
-      "not-allowed": "",
-      "not-found": "",
-      "not-number": "",
-      "not-one-value": "",
-      "out-of-range": "",
-      "resolves": "",
-      "values": ""
-    },
-    "var-mapping-toggle": {
-      "aria-label-picker": "",
-      "fallback-off": "",
-      "fallback-on": "",
-      "group-matching": "",
-      "group-other": "",
-      "hint-boolean": "",
-      "hint-number": "",
-      "hint-option": "",
-      "hint-option-no-fallback": "",
-      "new-variable": "",
-      "option-current": "",
-      "placeholder": "",
-      "use-fixed-value": "",
-      "use-variable": ""
     }
   },
   "org": {
@@ -14215,7 +14396,8 @@
     },
     "get-panel-links-variable-suggestions": {
       "label": {
-        "all-variables": "すべての変数"
+        "all-variables": "すべての変数",
+        "current-dashboard-tabs": ""
       }
     },
     "header-menu": {
@@ -14355,7 +14537,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "プレイリスト項目、{{itemType}}、{{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "複数の項目が見つかりました：{{items}}",
       "no-dashboards-found": "ダッシュボードが見つかりませんでした",
       "not-found": "見つかりませんでした：{{items}}"
@@ -14391,6 +14577,7 @@
       "add-title-label": "タイトルで追加",
       "cancel": "キャンセル",
       "heading": "ダッシュボードを追加",
+      "interval-invalid": "",
       "interval-label": "間隔",
       "interval-placeholder": "5メートル",
       "interval-required": "間隔が必要です",
@@ -15123,7 +15310,6 @@
     "finish-step": {
       "description-enable-previews": "プルリクエストによるダッシュボードの変更の画像プレビューを追加します。Grafanaダッシュボードの画像はGitリポジトリで共有され、リポジトリにアクセスできる全ユーザーが閲覧できます。",
       "description-image-rendering": "画像レンダリングが必要です。<2>画像レンダリングを設定</2>",
-      "description-read-only": "Grafanaではリソースを変更できません。",
       "description-sync-interval": "リポジトリからの変更を同期する頻度",
       "error-sync-interval-required": "同期間隔が必要です",
       "label-enable-previews": "プルリクエストでダッシュボードのプレビューを有効にする",
@@ -15299,6 +15485,7 @@
       "actions": "",
       "classic-file-provisioning": "管理元：ファイルプロビジョニング",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "管理元：Kubectl",
       "manage-repository": "リポジトリを管理",
       "plugin": "管理元：プラグイン{{id}}",
@@ -15322,9 +15509,16 @@
     },
     "migrate": {
       "all-resources": "すべてのリソース",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafanaはこのブランチを作成し、プルリクエストを開きます。別のブランチを使用するには、名前を編集してください。",
       "branch-label": "対象ブランチ",
       "branch-must-differ": "設定済みブランチ（{{branch}}）以外のブランチを選択",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "キャンセル",
       "drawer-description": "Gitによってまだ管理されていないすべてのリソースは、選択したリポジトリに移行されます。これは1回限りの操作です。",
       "drawer-title": "GitOpsに移行する",
@@ -15352,6 +15546,7 @@
       "migrate-button-selected": "選択したものを移行",
       "migrate-everything": "すべてを移行する",
       "n-of-m-managed": "{{total}}件中{{managed}}件を管理",
+      "not-supported": "",
       "partial-error-body": "{{kinds}}は以下に表示されないため、このリストは不完全です。ここですべてを選択すると、リストされているリソースのみが移行されます。すべての管理されていないリソースを含めるには「すべてを移行」を使用するか、更新して完全なリストを読み込んでください。",
       "partial-error-title": "一部のリソースタイプを読み込めませんでした",
       "repo-description": "リソースが移行されるリポジトリ。",
@@ -15372,7 +15567,7 @@
       "resources-to-migrate-empty": "現在の検索に一致するフォルダまたはリソースはありません。",
       "resources-to-migrate-heading": "移行するリソース",
       "resources-to-migrate-search": "フォルダとリソースを検索",
-      "resources-to-migrate-subtitle": "フォルダ全体、またはフォルダ内の個々のリソースを選択します。フォルダーを選択すると、その配下のサブフォルダー内にあるすべてのリソースも選択されます。",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "プルリクエストが開いている間は、移行したリソースをこのインスタンスに保持し、ブランチがマージされるまで有効な状態を維持します。これらのリソースは、プルリクエストをマージする前に手動で削除する必要があります。削除しないと、リソースが競合して同期中にエラーが発生します。",
       "retain-resources-label": "レビュー中は既存のリソースを保持",
       "retain-resources-warning-body": "プルリクエストをマージする前に、移行したリソースを手動で削除する必要があります。ブランチのマージ時にこれらが残っていると、取り込まれる管理対象リソースと競合し、同期されません。",
@@ -15382,11 +15577,16 @@
       "workflow-label": "変更をどのように適用しますか？",
       "workflow-write-description": "移行したリソースをリポジトリの設定済みブランチに直接書き込みます。",
       "workflow-write-title": "設定済みブランチにコミット",
+      "counts-error-more_other": "",
       "drawer-description-selective_other": "選択した{{count}}件のリソース（およびそれらを含むフォルダ）が、選択したリポジトリに移行されます。これは1回限りの操作です。",
       "resources-folder-summary_other": "{{count}}件のリソース",
       "resources-to-migrate-footer_other": "{{count}}個のフォルダのうち、{{from}}～{{to}}を表示",
       "resources-to-migrate-migrate-all_other": "すべて（{{count}}件）を移行",
-      "resources-to-migrate-migrate-selected_other": "選択したもの（{{count}}件）を移行"
+      "resources-to-migrate-migrate-selected_other": "選択したもの（{{count}}件）を移行",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "このフォルダにメタデータファイルがあるかどうかを確認できませんでした。後でもう一度お試しください。",
@@ -15573,6 +15773,7 @@
       "webhook-last-event": "最新イベント：",
       "webhook-url": "Webhookを表示"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "このリソースをバージョン管理に保存する保管先を選択してそこから同期するか、空のままにしてGrafanaに保持します。リソースの作成後は変更できません。",
       "label": "リポジトリ",
@@ -15650,6 +15851,7 @@
       "status-filter-warning": "警告",
       "status-pending": "保留中",
       "status-synced": "同期済み",
+      "type-file": "",
       "view": "表示"
     },
     "resource-view": {
@@ -15885,6 +16087,17 @@
       "button-submitting": "送信中…",
       "error-instance-repository-exists": "インスタンスリポジトリはすでに存在します",
       "error-save-repository-setting": "リポジトリ設定の保存に失敗しました"
+    },
+    "workflow": {
+      "direct-push": "",
+      "direct-push-description": "",
+      "direct-push-description-no-branch": "",
+      "merge-request": "",
+      "merge-request-description": "",
+      "merge-request-description-no-branch": "",
+      "pull-request": "",
+      "pull-request-description": "",
+      "pull-request-description-no-branch": ""
     }
   },
   "public-dashboard": {
@@ -16531,6 +16744,7 @@
     },
     "actions": {
       "created-by-me": "自分が作成したもの",
+      "drafts-only": "",
       "include-panels": "パネルを含める",
       "remove-datasource-filter": "データソース：{{datasource}}",
       "sort-placeholder": "並べ替え",
@@ -17093,11 +17307,17 @@
         "label-none": "なし"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "カラーモード"
     },
     "name-graph-mode": "グラフモード",
+    "name-layout": "",
     "name-show-percent-change": "変化率を表示",
+    "name-size": "",
     "name-text-alignment": "テキストの配置",
     "name-text-mode": "テキストモード",
     "name-wide-layout": "ワイドレイアウト",
@@ -17124,6 +17344,18 @@
       "threshold-value-sparkline-desc": "しきい値に基づく値の色、面スパークライン",
       "wide-list": "ワイドリスト",
       "wide-list-desc": "水平、名前と値、面スパークライン、単色"
+    },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "統計",
@@ -17327,6 +17559,7 @@
     "description-page-size": "1ページあたりの行数。空の場合、ページサイズはパネルの高さに基づいています。",
     "description-show-columns-sidebar": "列メニューではなく、パネルから列管理サイドバーを開きます。",
     "description-show-row-numbers": "",
+    "description-sparkline-select-time-range": "",
     "description-styling-from-field": "CSSプロパティを持つJSONオブジェクトを含むフィールド",
     "description-tooltip-from-field": "",
     "description-zebra-striping": "1行おきに背景色を交互に切り替えます",
@@ -17371,6 +17604,7 @@
     "name-show-columns-sidebar": "列のサイドバーを表示",
     "name-show-row-numbers": "",
     "name-show-table-header": "テーブルヘッダーを表示",
+    "name-sparkline-select-time-range": "",
     "name-sparkline-show-tooltip": "ホバーツールチップを表示",
     "name-styling-from-field": "フィールドからのスタイリング",
     "name-tooltip-from-field": "",
@@ -17383,6 +17617,13 @@
     "placeholder-frozen-columns": "なし",
     "placeholder-max-height": "",
     "placeholder-page-size": "自動",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",
@@ -17668,6 +17909,10 @@
       "time-zone-option": "タイムゾーン",
       "time-zone-selection": "タイムゾーンの選択"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "時間範囲を適用",
       "default-error": "日付（{{dateExample}}）または相対時間（{{relativeTimeExample1}}、{{relativeTimeExample2}}）を入力してください",
@@ -17685,6 +17930,12 @@
       "to": "へ",
       "zoom-out-button": "時間範囲をズームアウト",
       "zoom-out-tooltip-new": "時間範囲ズームアウト <br/> t -"
+    },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
     },
     "time-range": {
       "apply": "時間範囲を適用",
@@ -17914,6 +18165,7 @@
           "binary-operation": "二項演算",
           "reduce-row": "行の削減",
           "row-index": "行インデックス",
+          "template": "",
           "unary-operation": "単項演算"
         }
       },
@@ -18616,6 +18868,18 @@
         "prepare-spatial-field": "空間フィールドを準備",
         "transform": "変換"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

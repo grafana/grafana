@@ -39,6 +39,9 @@ const EnvPrintOwners = "GRAFANA_COMPAT_PRINT_OWNERS"
 // EnvRole tells a phase which side of the round trip it runs on: "older" or "newer".
 const EnvRole = "GRAFANA_COMPAT_ROLE"
 
+// EnvSameBuild is set to 1 when both sides of a package's round trip use the same test binary.
+const EnvSameBuild = "GRAFANA_COMPAT_SAME_BUILD"
+
 // IsNewer reports whether this phase runs on the newer version. The newer version must
 // keep serving everything the older one wrote. Without EnvRole, as in a local run of a
 // single phase, nothing is held to that.
@@ -105,14 +108,20 @@ func Dir(t *testing.T) string {
 // with the same storage setup, so every compat package uses this one config.
 func NewHelper(t *testing.T) *apis.K8sTestHelper {
 	t.Helper()
+	return NewHelperWithOpts(t, testinfra.GrafanaOpts{})
+}
+
+// NewHelperWithOpts starts Grafana with additional suite-specific options on the shared database.
+func NewHelperWithOpts(t *testing.T, opts testinfra.GrafanaOpts) *apis.K8sTestHelper {
+	t.Helper()
 	Dir(t)
+	opts.DisableAnonymous = true
+	opts.EnableSQLKVBackend = true
+	opts.DisableDBCleanup = true
 	h := apis.NewK8sTestHelperWithOpts(t, apis.K8sTestHelperOpts{
-		GrafanaOpts: testinfra.GrafanaOpts{
-			DisableAnonymous:   true,
-			EnableSQLKVBackend: true,
-			DisableDBCleanup:   true,
-		},
+		GrafanaOpts:        opts,
 		ReuseExistingUsers: true,
+		CustomHTTPClient:   apis.NewIsolatedHTTPClient(t),
 	})
 	t.Cleanup(h.Shutdown)
 	return h

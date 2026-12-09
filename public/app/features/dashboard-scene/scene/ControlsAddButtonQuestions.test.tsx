@@ -8,6 +8,7 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { createComponentWithMeta } from 'app/features/plugins/extensions/usePluginComponents';
 
 import { QuestionEdit } from '../sidebar/questions/QuestionEdit';
+import { DashboardInteractions } from '../utils/interactions';
 
 import { AddControlsButton } from './ControlsAddButton';
 import { DashboardScene } from './DashboardScene';
@@ -32,21 +33,40 @@ describe('AddControlsButton', () => {
     act(() => {
       setTestFlags({});
     });
+    jest.restoreAllMocks();
   });
 
-  it('adds a question to the dashboard and opens it', async () => {
+  it('reports adding a question from the controls', async () => {
     setTestFlags({ 'grafana.dashboardQuestions': true });
-    const dashboard = renderAddButton('v2');
+    const report = jest.spyOn(DashboardInteractions, 'addQuestionButtonClicked');
+    renderAddButton('v2');
 
     await userEvent.click(screen.getByTestId(selectors.components.ControlsAddButton.triggerButton));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Question' }));
 
     await waitFor(() => {
-      expect(dashboard.state.questions).toEqual([{ text: '' }]);
+      expect(report).toHaveBeenCalledWith({ source: 'variable_controls', scope: 'dashboard' });
     });
-    const selected = dashboard.state.sidebar.getSelectedObject();
-    expect(selected instanceof QuestionEdit && selected.state.questionIndex).toBe(0);
+    expect(report).toHaveBeenCalledTimes(1);
   });
+
+  it.each([false, true])(
+    'adds a question to the dashboard and opens it, with the sidebar closed and explicit opening %s',
+    async (sidebarExplicitOpen) => {
+      setTestFlags({ 'grafana.dashboardQuestions': true, 'grafana.dashboardSidebarExplicitOpen': sidebarExplicitOpen });
+      const dashboard = renderAddButton('v2');
+
+      await userEvent.click(screen.getByTestId(selectors.components.ControlsAddButton.triggerButton));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Question' }));
+
+      await waitFor(() => {
+        expect(dashboard.state.questions).toEqual([{ text: '' }]);
+      });
+      const selected = dashboard.state.sidebar.getSelectedObject();
+      expect(selected instanceof QuestionEdit && selected.state.questionIndex).toBe(0);
+      expect(dashboard.state.sidebar.state.openPane?.getId()).toBe('element');
+    }
+  );
 
   it.each<[string, boolean, 'v1' | 'v2']>([
     ['grafana.dashboardQuestions is off', false, 'v2'],

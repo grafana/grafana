@@ -7,6 +7,7 @@ import (
 
 	"github.com/grafana/authlib/types"
 
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -85,6 +86,7 @@ type IdentityAccessManagementAPIBuilder struct {
 	reg    prometheus.Registerer
 	logger log.Logger
 
+	standalone                        bool
 	dual                              dualwrite.Service
 	unified                           resource.ResourceClient
 	userSearchClient                  *dualwrite.Selector[user.SearchBackend]
@@ -113,9 +115,9 @@ type IdentityAccessManagementAPIBuilder struct {
 
 	tracing tracing.Tracer
 
-	// Getters for existence validation during TeamBinding create
-	teamGetter rest.Getter
-	userGetter rest.Getter
+	// Internal reads need the complete roster for membership and access checks.
+	teamStorage grafanarest.Storage
+	userGetter  rest.Getter
 
 	// authInfoStorage is set when the AuthInfo API is registered; the user delete cascades to it.
 	authInfoStorage rest.Storage

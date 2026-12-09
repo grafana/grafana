@@ -883,7 +883,8 @@
       "label-disabled": "Adatforrás",
       "message": {
         "please-select-a-data-source": "Válasszon adatforrást"
-      }
+      },
+      "rules-sources-error": ""
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Az az időszak, amely alatt a küszöbfeltételnek teljesülnie kell a riasztás aktiválásához. A „Nincs” kiválasztása azonnal aktiválja a riasztást, amint a feltétel teljesül.",
@@ -956,6 +957,9 @@
       },
       "delivered-to": "Kézbesítve ide:",
       "delivery-duration": "Legutóbbi kézbesítés ideje: <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Még nincsenek kapcsolattartási pontjai"
       },
@@ -984,10 +988,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "Keresés név vagy típus alapján",
       "placeholder-search": "Keresés"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "Kapcsolattartási pontok",
-      "label-notification-templates": "Értesítés sablonok"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "kapcsolattartási pont hozzáadása",
@@ -1496,6 +1496,68 @@
         "view-instances": ""
       },
       "interval": "Értékelés gyakorisága: minden {{interval}}",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_one": "",
+        "alert-count_other": "",
+        "converted_one": "",
+        "converted_other": "",
+        "folder-group-count_one": "",
+        "folder-group-count_other": "",
+        "recording-count_one": "",
+        "recording-count_other": "",
+        "some-plugin-managed_one": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_one": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "Nyilvántartás",
         "to": "vége"
@@ -1542,6 +1604,9 @@
         "alert-rules_other": "{{formatted}} riasztási szabályok",
         "recording-rules_one": "{{formatted}} rögzítési szabály",
         "recording-rules_other": "{{formatted}} rögzítési szabályok"
+      },
+      "saved-searches": {
+        "applied-default": ""
       },
       "search": {
         "default-policy-unavailable": "Az alapértelmezett házirend szerinti szűrés még nem érhető el.",
@@ -1934,7 +1999,8 @@
           "title": "Adatforrás"
         },
         "label": "Adatforrás",
-        "required-message": "Válasszon adatforrást"
+        "required-message": "Válasszon adatforrást",
+        "rules-sources-error": ""
       },
       "error": "A riasztási szabályok importálása nem sikerült: {{error}}",
       "group": {
@@ -1993,7 +2059,6 @@
         "preview-config-aria": "Konfiguráció előnézete",
         "preview-rules-aria": "Riasztási szabályok előnézete",
         "routing": "Értesítési útválasztás",
-        "routing-none": "Nincs kijelölt házirendfa",
         "routing-tree": "Házirendfa: {{name}}",
         "rules-error": "",
         "rules-skipped": "A riasztási szabályok nem lesznek importálva.",
@@ -2496,6 +2561,7 @@
       "alert-rules": "Riasztási szabályok",
       "alerts": "Riasztások",
       "contact-points": "Kapcsolattartási pontok",
+      "legacy-groups": "",
       "notification-policies": "Értesítési házirendek",
       "recently-deleted": "Nemrég törölt",
       "recording-rules": "",
@@ -2619,10 +2685,6 @@
       "title-error-loading-alertmanager-config": "Hiba a riasztáskezelő konfigurációjának betöltésekor",
       "title-notification-policies-have-changed": "Az értesítési házirendek megváltoztak"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Értesítési házirendek",
-      "label-time-intervals": "Időintervallumok"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "Értesítésiházirend-fa megtekintése"
     },
@@ -2668,10 +2730,6 @@
       },
       "text-loading-notification-templates": "Értesítési sablonok betöltése",
       "title-failed-to-fetch-notification-templates": "Az értesítési sablonok lekérése nem sikerült"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "Új értesítési sablon",
-      "create-notification-templates-customize-notifications": "Értesítési sablonok létrehozása az értesítések testreszabásához."
     },
     "notifications-list": {
       "error-fetching": "Hiba történt az értesítések lekérése során",
@@ -3022,20 +3080,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "load-more": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -3186,19 +3235,15 @@
         },
         "group-name": "Értékelési csoport neve",
         "group-text": "A kijelölt csoport összes szabálya kiértékelésének gyakorisága: {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Értékelési intervallum",
-        "mode": {
-          "legacy": "Csoportok használata (örökölt)",
-          "new": "Intervallum beállítása"
-        },
         "new-group": "Új értékelési csoport",
         "pause": {
           "alerting": "Kapcsolja be az ehhez a riasztási szabályhoz tartozó értékelés szüneteltetéséhez.",
           "recording": "Kapcsolja be az ehhez a felvételi szabályhoz tartozó értékelés szüneteltetéséhez."
         },
         "select-folder-first-tooltip": "Először válasszon ki egy mappát",
-        "ungroup-warning": "Ezt a műveletet nem lehet visszavonni. A mentés után nem tudja újra hozzáadni egy csoporthoz.",
-        "ungroup-warning-title": "Ez eltávolítja a riasztási szabályt a csoportjából"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3293,6 +3338,8 @@
         "action": "Szabályok megtekintése a Prometheus Alertingben",
         "body": "A riasztási és felvételkészítési szabályok már nem jelennek meg itt.",
         "inline-action": "Nézet",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} adatforrást a Prometheus Alerting bővítmény felügyel",
         "inline_other": "{{count}} adatforrást a Prometheus Alerting bővítmény felügyel",
         "title_one": "{{count}} adatforrást a Prometheus Alerting bővítmény felügyel",
@@ -3342,6 +3389,10 @@
       "return-button": {
         "title": "Riasztási szabályok"
       },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
+      },
       "toggle": {
         "use-new-experience": "Új felhasználói környezet használata",
         "view-previous-experience-deprecated": "Vissza az előző felhasználói környezethez (elavult)"
@@ -3354,6 +3405,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Hiba történt a szabályok betöltésekor",
+      "failed-to-load-data-sources": "",
       "failed-to-load-grafana-rules-config": "A Grafana-szabályok konfigurációjának betöltése nem sikerült:",
       "failed-to-load-grafana-rules-state": "A Grafana-szabályok állapotának betöltése nem sikerült:",
       "failed-to-load-rules-config": "A szabályok konfigurációjának betöltése nem sikerült a(z) <2>{{dataSource}}</2> névtérből",
@@ -4343,7 +4395,8 @@
     },
     "unified-alert-list": {
       "clear": "Törlés",
-      "text-loading": "Betöltés…"
+      "text-loading": "Betöltés…",
+      "title-rules-source-list-error": ""
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Sajnos nincs megfelelő engedélye a riasztási szabályok megtekintéséhez.",
@@ -4423,6 +4476,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "Ugrás a fő tartalomra",
     "st-loading": {
       "background-tooltip": "{{itemName}} előkészítése",
@@ -4690,6 +4754,13 @@
       "palette-classic-stacked": "Klasszikus paletta, halmozott",
       "viridis-hue": "Zöld árnyalat"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Vízszintes sávdiagram",
       "hz-stacked": "Vízszintes sávdiagram – halmozott",
@@ -4756,6 +4827,13 @@
       "gradient-vertical_desc": "Függőleges, átmenetes kitöltés, nincs kitöltetlen sáv",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Vízszintes, LCD stílusú, zöld–sárga–piros skála"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Sávdiagramos mérőeszköz",
@@ -4970,6 +5048,10 @@
       "create-label": "Létrehozás",
       "name-label": "Mappa neve"
     },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
+    },
     "new-provisioned-folder-form": {
       "button-create": "Létrehozás",
       "button-creating": "Létrehozás…",
@@ -5044,6 +5126,15 @@
       "failed-count_other": "{{count}} irányítópult sikertelen",
       "success-count_one": "{{count}} irányítópult visszaállítása sikeres",
       "success-count_other": "{{count}} irányítópult visszaállítása sikeres"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_one": "",
+      "select-all_other": "",
+      "selected-count_one": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Velem megosztva",
     "starred-folders": "Csillagozott mappák",
@@ -6614,6 +6705,10 @@
       "paused": "Ezt az irányítópultot az adminisztrátor felfüggesztette",
       "try-again-later": "Próbálkozzon újra később"
     },
+    "quick-edits": {
+      "close": "",
+      "presets-unavailable": ""
+    },
     "remove-panel": {
       "text": {
         "remove-panel": "Biztosan törölni szeretné ezt a panelt?"
@@ -6740,6 +6835,10 @@
           "description": "Kattintson vagy húzza a panel beillesztéséhez",
           "title": "Panel beillesztése"
         },
+        "question": {
+          "label": "",
+          "tooltip": ""
+        },
         "row": {
           "add-label": "Sor hozzáadása",
           "group-label": "Csoportosítás sorokba"
@@ -6863,6 +6962,7 @@
         "objects": "Objektumok",
         "panel": "Panel",
         "panels": "Panelek",
+        "question": "",
         "row": "Sor",
         "rows": "Sorok",
         "section-filters-set": "Szűrők",
@@ -6913,6 +7013,36 @@
           "empty": "(üres)",
           "no-title": "<nincs cím>"
         }
+      },
+      "questions": {
+        "add-question": "",
+        "description-dashboard": "",
+        "description-row": "",
+        "description-tab": "",
+        "new-question": "",
+        "placeholder": "",
+        "question": "",
+        "question-title": "",
+        "question-title-description": "",
+        "question-title-placeholder": "",
+        "sources": {
+          "collapse": "",
+          "description-dashboard": "",
+          "description-row": "",
+          "description-tab": "",
+          "entire-dashboard": "",
+          "expand": "",
+          "label": "",
+          "no-panels": "",
+          "unavailable-panel": "",
+          "untitled-row": "",
+          "untitled-tab": "",
+          "panel-count_one": "",
+          "panel-count_other": "",
+          "picked-count_one": "",
+          "picked-count_other": ""
+        },
+        "title": ""
       },
       "row": {
         "header": {
@@ -7174,6 +7304,8 @@
     },
     "transformation-operation-row": {
       "body-delete": "Ne feledje, hogy egy transzformáció eltávolítása másokat is megszakíthat. Ha csak egy transzformáció van, visszakerül a fő kiválasztási képernyőre.",
+      "expander-close": "",
+      "expander-open": "",
       "render-actions": {
         "confirmText-delete": "Törlés",
         "title-debug": "Hibakeresés",
@@ -7882,8 +8014,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Vázlat",
-      "breadcrumb-pending-changes": "Függőben levő módosítások",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Hozzáadva",
       "change-badge-parts": "Módosítva: {{parts}}",
       "change-edited": "Szerkesztve",
@@ -7901,25 +8033,23 @@
       "compare-json": "JSON-különbség",
       "compare-latest": "Legújabb verzió",
       "compare-loading": "Módosítások betöltése…",
-      "compare-title": "Függőben lévő módosításai a következőhöz: „{{title}}”",
+      "compare-title": "",
       "discard": "Elvetés",
       "discard-draft-body": "Soha nem lett elmentve, így más sem változik.",
-      "discard-draft-failed": "A vázlat elvetése nem sikerült. Próbálkozzon újra.",
-      "discard-draft-title": "Elveti ezt a vázlatot?",
       "discard-pending-body": "A(z) „{{title}}” nem érintett.",
       "discard-pending-failed": "A módosítások elvetése nem sikerült. Próbálkozzon újra.",
-      "discard-pending-title": "Elveti a függőben lévő módosításait?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Új irányítópult előnézete – csak Ön láthatja, amíg el nem menti.",
-      "draft-discarded": "",
-      "draft-title": "Vázlat",
       "edited-dashboard": "",
-      "pending-body": "Függőben lévő módosítások előnézete – csak Ön láthatja őket.",
-      "pending-body-source": "Függőben lévő módosítások előnézete {{source}} – csak Ön láthatja őket.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Jelenleg a mentett irányítópultot tekinti meg. Függőben lévő módosítások vannak rajta, amelyeket csak Ön láthat.",
+      "pending-hint": "",
       "pending-stale": "Az irányítópult frissítve lett a módosítások elvégzése óta",
-      "pending-title": "Függőben levő módosítások",
+      "pending-title": "",
       "preview-changes": "Változások előnézete",
       "record-pending-change-failed": "",
       "save": "Mentés",
@@ -7929,6 +8059,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Eredeti irányítópult megjelenítése",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8033,6 +8165,9 @@
       "title-delete-all-transformations": "Törli az összes transzformációt?"
     },
     "panel-edit-actions": {
+      "no-quick-edits": "",
+      "show-panel-actions": "",
+      "show-quick-edits": "",
       "tooltip-edit-panel-visualization": "",
       "tooltip-panel-settings": "",
       "panels-selected_one": "",
@@ -8147,6 +8282,20 @@
       "selection-options": "Kijelölés beállításai",
       "static-options-legend": "Statikus opciók"
     },
+    "question-actions": {
+      "add": "",
+      "remove": "",
+      "reorder": "",
+      "update": ""
+    },
+    "question-edit": {
+      "delete-confirm": "",
+      "delete-text": "",
+      "delete-title": ""
+    },
+    "question-edit-actions": {
+      "tooltip-question-settings": ""
+    },
     "refresh-select": {
       "options": {
         "label": {
@@ -8208,6 +8357,7 @@
     "save-button": {
       "save": "Mentés",
       "save-and-overwrite": "Mentés és felülírás",
+      "save-as-draft": "",
       "saving": "Mentés..."
     },
     "save-dashboard-as-form": {
@@ -8701,6 +8851,9 @@
       "description-mixed": "Több adatforrás használata"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Nem található adatforrás",
       "results-found_one": "{{count}} adatforrás található",
       "results-found_other": "{{count}} adatforrás található"
@@ -9473,6 +9626,9 @@
       "services": "Szolgáltatások: {{services}}",
       "services-span-filter-matches": "Szolgáltatások: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Adatforrás hozzáadása"
@@ -9480,7 +9636,8 @@
       "footer": {
         "learn-more": "További információk",
         "pro-tip-define-sources-through-configuration-files": " Tipp: Adatforrásokat konfigurációs fájlokon keresztül is definiálhat. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Betöltés…"
@@ -9919,10 +10076,6 @@
       "to": "EDDIG",
       "when": "WHEN"
     },
-    "expression-query-editor": {
-      "helper-text-sql": "Futtasson MySQL-dialektusú SQL-lekérdezéseket az adatforrásaiból készült táblázatokon. Az adatforrás-lekérdezések (pl. „A”, „B”) táblázatként érhetők el, és a lekérdezés nevével hivatkozhat rájuk. A mezők oszlopként jelennek meg, az adatforrás által visszaadott formában.",
-      "label-operation": "Művelet"
-    },
     "math": {
       "available-math-functions": "Elérhető matematikai függvények",
       "run-math-operations": "Matematikai műveletek végrehajtása egy vagy több lekérdezésen. A lekérdezésre a(z) {{refExample}} (azaz {{ref1}}, {{ref2}}, {{ref3}} stb.) segítségével hivatkozhat.<br/>Példa: <12>{{example}}</12>",
@@ -10111,6 +10264,10 @@
       "segmented_desc": "Szaggatott ív, küszöbértékszín, értékgörbével",
       "standard": "Standard",
       "standard_desc": "Íves mérőeszköz, küszöbértékszín, értékgörbével"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "Mérőeszköz",
@@ -10468,6 +10625,25 @@
         "accessibleGroup": "Hozzáférhető",
         "experimentalGroup": "Kísérleti",
         "otherGroup": "Egyebek"
+      }
+    },
+    "quick-edits": {
+      "presets": {
+        "title": ""
+      },
+      "range": {
+        "auto": "",
+        "title": ""
+      },
+      "thresholds": {
+        "base-only": "",
+        "title": ""
+      },
+      "unit": {
+        "none": "",
+        "title": "",
+        "with-decimals_one": "",
+        "with-decimals_other": ""
       }
     },
     "valueFormats": {
@@ -10836,6 +11012,8 @@
             "name-clock-ms": "óra (ms)",
             "name-clock-s": "óra (mp)",
             "name-days": "nap (n)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "időtartam (n óó:pp:mm)",
             "name-duration-hms": "időtartam (óó:pp:mm)",
             "name-duration-ms": "időtartam (ms)",
@@ -10917,10 +11095,13 @@
         "label": "Lineáris küszöbérték",
         "warning": {
           "nan": "A lineáris küszöbértéknek számnak kell lennie",
-          "zero": "A lineáris küszöbérték nem lehet nulla"
+          "positive": ""
         }
       },
       "log-base": "Naplóbázis"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -10988,6 +11169,11 @@
         "placement-options": {
           "label-bottom": "Lent",
           "label-right": "Jobbra"
+        },
+        "quick-edit": {
+          "hidden": "",
+          "values_one": "",
+          "values_other": ""
         }
       },
       "stacking": {
@@ -11083,6 +11269,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "Egy kattintás"
+    },
+    "data-link-menu-items": {
+      "link": ""
     },
     "data-links-inline-editor": {
       "add-link": "Hivatkozás hozzáadása",
@@ -11617,14 +11806,12 @@
       "remove-button": "{{children}} eltávolítása"
     },
     "viz-legend": {
-      "all-series-selected": "Összes sorozat kiválasztva",
       "clear-filters": "Összes törlése",
       "color-picker": "Szín szerkesztése a következőhöz: {{seriesName}}",
       "faceted-by-labels": "Címkék szerint",
       "faceted-by-name": "Név szerint",
       "faceted-deselect-all": "Összes kiválasztás megszüntetése",
       "faceted-select-all": "Összes kiválasztása",
-      "only-this-series-selected": "Csak a(z) {{label}} van kiválasztva",
       "pin-filter": "Kitűzés az oldalsávra",
       "right-axis-indicator": "(jobb y tengely)",
       "series-visibility": "Sorozat láthatósága",
@@ -12689,6 +12876,8 @@
       "has-error": "Hibákat tartalmaz",
       "has-error-fields": "Hibamezőket tartalmaz",
       "has-stacktrace": "Stacknyomkövetést tartalmaz",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Mintavételezett",
       "show-less": "kevesebb megjelenítése",
       "show-more": "több megjelenítése",
@@ -13565,6 +13754,9 @@
       "subtitle": "E-mailben küldött PDF-jelentések létrehozása és kezelése",
       "title": "Jelentéskészítés"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Újrafelhasználható lekérdezések a Grafanában",
       "title": "Mentett lekérdezések"
@@ -13656,12 +13848,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -13739,16 +13925,19 @@
       "open": "Főmenü",
       "pin-error": "A kitűzött menüelemek frissítése nem sikerült",
       "pinned-list-label": "Kitűzött elemek",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
+      "section-resize": "",
       "undock": "Menü dokkolásának feloldása"
     },
     "megamenu-item": {
       "children-error": "Az elemek betöltése nem sikerült",
+      "children-partial-error": "",
       "collapse-aria-label": "Szakasz összecsukása: {{sectionName}}",
       "expand-aria-label": "Szakasz kibontása: {{sectionName}}",
       "loading-aria-label": "{{sectionName}} betöltése",
-      "reorder-aria-label": "{{itemName}} átrendezése",
-      "starred-dashboard-icon": "Irányítópult",
-      "starred-folder-icon": "Mappa"
+      "reorder-aria-label": "{{itemName}} átrendezése"
     },
     "org-switcher": {
       "aria-label": "Szervezet módosítása"
@@ -13938,12 +14127,32 @@
         "undo-label": "Asszisztens szerkesztése"
       }
     },
+    "outline": {
+      "aria-label": "",
+      "pane-header": "",
+      "search": {
+        "no-results": ""
+      },
+      "tree-item": {
+        "collapse": "",
+        "empty": "",
+        "expand": "",
+        "no-title": ""
+      },
+      "untitled-panel": ""
+    },
     "panel-changes": {
       "confirm-cancel": "Mégse",
       "confirm-discard": "Elvetés",
       "confirm-keep": "Megtartás",
       "confirm-text": "Megtartja a jegyzetfüzet megtekintése során végzett módosításokat?",
       "confirm-title": "Nem mentett panelmódosítások"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "",
+        "tooltip": ""
+      }
     }
   },
   "notebooks": {
@@ -13960,6 +14169,8 @@
       "error-conflict": "Ez a jegyzetfüzet megváltozott, miközben Ön elemeket adott hozzá. Próbálja meg újra hozzáadni a panelt a legújabb verzióhoz.",
       "error-generic": "Nem sikerült hozzáadni a panelt a jegyzetfüzethez",
       "error-open-conflict": "Ez a jegyzetfüzet megváltozott a megnyitása óta. Töltse be újra, és próbálkozzon újra.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "A jegyzetfüzetek betöltése nem sikerült",
       "list-error-body": "Valami hiba történt a jegyzetfüzetei betöltése során. Próbálja újra, vagy hozzon létre egy újat.",
       "list-label": "Jegyzetfüzetek",
@@ -14000,7 +14211,8 @@
       "conflict-confirm": "Mentés és felülírás",
       "conflict-text": "Biztosan menti ezt a jegyzetfüzetet?",
       "conflict-title": "Valaki más frissítette ezt a jegyzetfüzetet",
-      "error-conflict": "Valaki más előbb mentette el ezt a jegyzetfüzetet."
+      "error-conflict": "Valaki más előbb mentette el ezt a jegyzetfüzetet.",
+      "error-title": ""
     },
     "delete": {
       "body": "Biztosan törölni kívánja a következőt: „{{title}}”?",
@@ -14153,6 +14365,13 @@
       "swatch-placeholder-aria-label": "Válasszon színt, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Színsorozat alapja",
       "reverse-label": ""
     },
@@ -14204,32 +14423,6 @@
     },
     "units": {
       "clear-tooltip": "Egységkiválasztás törlése"
-    },
-    "var-mapping-checks": {
-      "data-macro": "",
-      "not-allowed": "",
-      "not-found": "",
-      "not-number": "",
-      "not-one-value": "",
-      "out-of-range": "",
-      "resolves": "",
-      "values": ""
-    },
-    "var-mapping-toggle": {
-      "aria-label-picker": "",
-      "fallback-off": "",
-      "fallback-on": "",
-      "group-matching": "",
-      "group-other": "",
-      "hint-boolean": "",
-      "hint-number": "",
-      "hint-option": "",
-      "hint-option-no-fallback": "",
-      "new-variable": "",
-      "option-current": "",
-      "placeholder": "",
-      "use-fixed-value": "",
-      "use-variable": ""
     }
   },
   "org": {
@@ -14326,7 +14519,8 @@
     },
     "get-panel-links-variable-suggestions": {
       "label": {
-        "all-variables": "Összes változó"
+        "all-variables": "Összes változó",
+        "current-dashboard-tabs": ""
       }
     },
     "header-menu": {
@@ -14466,7 +14660,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Lejátszásilista-elem, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Több találat: {{items}}",
       "no-dashboards-found": "Nem található irányítópult",
       "not-found": "Nincs találat: {{items}}"
@@ -14502,6 +14700,7 @@
       "add-title-label": "Hozzáadás cím szerint",
       "cancel": "Mégse",
       "heading": "Irányítópultok hozzáadása",
+      "interval-invalid": "",
       "interval-label": "Intervallum",
       "interval-placeholder": "5 perc",
       "interval-required": "Az intervallum megadása kötelező",
@@ -15237,7 +15436,6 @@
     "finish-step": {
       "description-enable-previews": "Hozzáadja az irányítópult változásainak előnézetét a lekérésekben. A Grafana-irányítópultok képei meg lesznek osztva a Git-tárban, és bárki számára láthatóak lesznek, aki hozzáféréssel rendelkezik az adattárhoz.",
       "description-image-rendering": "Képalkotást igényel. <2>Állítsa be a képalkotást</2>",
-      "description-read-only": "Az erőforrások nem módosíthatók a Grafanán keresztül.",
       "description-sync-interval": "Az adattárbeli változások szinkronizálásának gyakorisága",
       "error-sync-interval-required": "A szinkronizálási intervallum megadása kötelező",
       "label-enable-previews": "Az irányítópult előnézeteinek engedélyezése a lekérésekben",
@@ -15415,6 +15613,7 @@
       "actions": "",
       "classic-file-provisioning": "Felügyelő: fájlkiépítés",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Felügyelő: Kubectl",
       "manage-repository": "Adattár kezelése",
       "plugin": "Felügyeli: {{id}} bővítmény",
@@ -15438,9 +15637,16 @@
     },
     "migrate": {
       "all-resources": "Az összes erőforrás",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "A Grafana létrehozza ezt az ágat, és megnyitja a lehívási kérelmet az Ön számára. Szerkessze a nevet egy másik ág használatához.",
       "branch-label": "Célág",
       "branch-must-differ": "Válasszon a konfigurált ágtól eltérő ágat ({{branch}})",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "Mégse",
       "drawer-description": "Minden olyan erőforrás, amelyet még nem a Git felügyel, átkerül a kiválasztott adattárba. Ez egy egyszeri művelet.",
       "drawer-title": "Áttelepítés a GitOpsba",
@@ -15468,6 +15674,7 @@
       "migrate-button-selected": "Kijelöltek áttelepítése",
       "migrate-everything": "Az összes áttelepítése",
       "n-of-m-managed": "{{total}}/{{managed}} felügyelt",
+      "not-supported": "",
       "partial-error-body": "A lista hiányos mert a következők nem jelennek meg: {{kinds}}. Ha itt mindent kiválaszt, csak a felsorolt erőforrások kerülnek áttelepítésre; használja Az összes áttelepítése lehetőséget az összes nem kezelt erőforrás belefoglalásához, vagy frissítsen a teljes lista betöltéséhez.",
       "partial-error-title": "Néhány erőforrástípust nem sikerült betölteni",
       "repo-description": "Az adattár, amelybe az erőforrásai átkerülnek.",
@@ -15488,7 +15695,7 @@
       "resources-to-migrate-empty": "Egyetlen mappa vagy erőforrás sem felel meg az aktuális keresésnek.",
       "resources-to-migrate-heading": "Áttelepítendő erőforrások",
       "resources-to-migrate-search": "Mappák és erőforrások keresése",
-      "resources-to-migrate-subtitle": "Válasszon ki teljes mappákat vagy az azokban található egyes erőforrásokat. Egy mappa kiválasztásával az almappáiban lévő összes elem is ki lesz választva.",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "Tartsa meg az áttelepített erőforrásokat ebben a példányban, amíg a lehívási kérelem nyitva van, hogy aktívak maradjanak az ág összevonásáig. Ezeket az erőforrásokat manuálisan kell törölni a lehívási kérelem összevonása előtt, különben az ütköző erőforrások miatt hibák lépnek fel a szinkronizálás során.",
       "retain-resources-label": "Meglévő erőforrások megtartása az áttekintés során",
       "retain-resources-warning-body": "A lehívási kérelem összevonása előtt Önnek kell törölnie az áttelepített erőforrásokat. Ha az ág összevonásakor még mindig léteznek, ütközni fognak a bejövő felügyelt erőforrásokkal, és nem lesznek összehangolva.",
@@ -15498,6 +15705,8 @@
       "workflow-label": "Hogyan kell alkalmazni a módosításokat?",
       "workflow-write-description": "Írja az áttelepített erőforrásokat közvetlenül az adattár konfigurált ágába.",
       "workflow-write-title": "Változtatás a konfigurált ágban",
+      "counts-error-more_one": "",
+      "counts-error-more_other": "",
       "drawer-description-selective_one": "{{count}} kiválasztott erőforrás (és az azt tartalmazó mappa) átkerül a kiválasztott adattárba. Ez egy egyszeri művelet.",
       "drawer-description-selective_other": "{{count}} kiválasztott erőforrás (és az azokat tartalmazó mappák) átkerülnek a kiválasztott adattárba. Ez egy egyszeri művelet.",
       "resources-folder-summary_one": "{{count}} erőforrás",
@@ -15507,7 +15716,15 @@
       "resources-to-migrate-migrate-all_one": "Az összes áttelepítése ({{count}})",
       "resources-to-migrate-migrate-all_other": "Az összes áttelepítése ({{count}})",
       "resources-to-migrate-migrate-selected_one": "Kijelöltek áttelepítése ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "Kijelöltek áttelepítése ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "Kijelöltek áttelepítése ({{count}})",
+      "unsupported-alert-rules_one": "",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_one": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_one": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_one": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "Nem sikerült ellenőrizni, hogy ez a mappa rendelkezik-e metaadatfájllal. Próbálkozzon újra később.",
@@ -15702,6 +15919,7 @@
       "webhook-last-event": "Legutóbbi esemény:",
       "webhook-url": "Webkapocs megtekintése"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Válasszon egy adattárat, hogy ezt az erőforrást a verziókezelésben tárolja, és onnan szinkronizálja, vagy hagyja üresen, hogy a Grafanában maradjon. Ez nem módosítható az erőforrás létrehozása után.",
       "label": "Adattár",
@@ -15779,6 +15997,7 @@
       "status-filter-warning": "Figyelmeztetések",
       "status-pending": "Függőben",
       "status-synced": "Szinkronizálva",
+      "type-file": "",
       "view": "Nézet"
     },
     "resource-view": {
@@ -16014,6 +16233,17 @@
       "button-submitting": "Küldés…",
       "error-instance-repository-exists": "A példánytár már létezik",
       "error-save-repository-setting": "Az adattár beállításának mentése nem sikerült"
+    },
+    "workflow": {
+      "direct-push": "",
+      "direct-push-description": "",
+      "direct-push-description-no-branch": "",
+      "merge-request": "",
+      "merge-request-description": "",
+      "merge-request-description-no-branch": "",
+      "pull-request": "",
+      "pull-request-description": "",
+      "pull-request-description-no-branch": ""
     }
   },
   "public-dashboard": {
@@ -16670,6 +16900,7 @@
     },
     "actions": {
       "created-by-me": "Általam létrehozott",
+      "drafts-only": "",
       "include-panels": "Panelekkel együtt",
       "remove-datasource-filter": "Adatforrás: {{datasource}}",
       "sort-placeholder": "Rendezés",
@@ -17233,11 +17464,17 @@
         "label-none": "Nincs"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Színezett mód"
     },
     "name-graph-mode": "Grafikonos mód",
+    "name-layout": "",
     "name-show-percent-change": "Változások százalékos arányának megjelenítése",
+    "name-size": "",
     "name-text-alignment": "Szöveg igazítása",
     "name-text-mode": "Szöveges mód",
     "name-wide-layout": "Széles elrendezés",
@@ -17264,6 +17501,18 @@
       "threshold-value-sparkline-desc": "Értékszín a küszöbértékektől függően, területi értékgörbe",
       "wide-list": "Széles lista",
       "wide-list-desc": "Vízszintes, név és érték, területi értékgörbe, egyszínű"
+    },
+    "quick-edits": {
+      "calculation": "",
+      "color": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Statisztika",
@@ -17468,6 +17717,7 @@
     "description-page-size": "Sorok száma oldalanként. Ha üres, az oldalméret a panel magasságán alapul.",
     "description-show-columns-sidebar": "Nyissa meg az oszlopkezelő oldalsávot a panellel, ne pedig az oszlopmenüből",
     "description-show-row-numbers": "",
+    "description-sparkline-select-time-range": "",
     "description-styling-from-field": "JSON-objektumokat tartalmazó mező CSS-tulajdonságokkal",
     "description-tooltip-from-field": "",
     "description-zebra-striping": "Minden második sor háttérszínének váltogatása",
@@ -17512,6 +17762,7 @@
     "name-show-columns-sidebar": "Oszlopok oldalsávjának megjelenítése",
     "name-show-row-numbers": "",
     "name-show-table-header": "Táblázatfejléc megjelenítése",
+    "name-sparkline-select-time-range": "",
     "name-sparkline-show-tooltip": "Mutatóval történő ráhúzáskor megjelenő elemleírás megjelenítése",
     "name-styling-from-field": "Stílus a mezőből",
     "name-tooltip-from-field": "",
@@ -17524,6 +17775,13 @@
     "placeholder-frozen-columns": "nincs",
     "placeholder-max-height": "",
     "placeholder-page-size": "automatikus",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",
@@ -17810,6 +18068,10 @@
       "time-zone-option": "Időzóna",
       "time-zone-selection": "Az időzóna kijelölése"
     },
+    "inline-calendar": {
+      "label": "",
+      "update-inputs": ""
+    },
     "range-content": {
       "apply-button": "Időtartomány alkalmazása",
       "default-error": "Adjon meg egy dátumot ({{dateExample}}) vagy relatív időt ({{relativeTimeExample1}}, {{relativeTimeExample2}})",
@@ -17827,6 +18089,12 @@
       "to": "vége",
       "zoom-out-button": "Időtartomány kicsinyítése",
       "zoom-out-tooltip-new": "Időtartomány kicsinyítése <br/> t -"
+    },
+    "tabs": {
+      "absolute": "",
+      "relative": "",
+      "search-label": "",
+      "search-placeholder": ""
     },
     "time-range": {
       "apply": "Időtartomány alkalmazása",
@@ -18056,6 +18324,7 @@
           "binary-operation": "Bináris művelet",
           "reduce-row": "Sor csökkentése",
           "row-index": "Sorindex",
+          "template": "",
           "unary-operation": "Egyváltozós művelet"
         }
       },
@@ -18758,6 +19027,18 @@
         "prepare-spatial-field": "Térbeli mező előkészítése",
         "transform": "Átalakítás"
       }
+    },
+    "template-options-editor": {
+      "aria-label-insert-field": "",
+      "error-unknown-fields": "",
+      "label-decimals": "",
+      "label-insert-field": "",
+      "label-template": "",
+      "placeholder-decimals": "",
+      "placeholder-insert-field": "",
+      "placeholder-template": "",
+      "tooltip-decimals": "",
+      "tooltip-template": ""
     },
     "time-series-table": {
       "description": {

@@ -35,12 +35,12 @@ func BenchmarkShortURLBulkProcessBatching(b *testing.B) {
 	})
 	require.NoError(b, err)
 
-	ctx := context.Background()
+	ctx := b.Context()
 	svc, ok := backend.(services.Service)
 	require.True(b, ok)
 	require.NoError(b, services.StartAndAwaitRunning(ctx, svc))
 	b.Cleanup(func() {
-		_ = services.StopAndAwaitTerminated(context.Background(), svc)
+		_ = services.StopAndAwaitTerminated(context.WithoutCancel(b.Context()), svc)
 	})
 
 	requests := buildShortURLBulkRequests(shortURLBenchmarkRows)
@@ -67,7 +67,7 @@ func BenchmarkShortURLBulkProcessBatching(b *testing.B) {
 		})
 		require.NoError(b, err)
 		b.Cleanup(func() {
-			require.NoError(b, server.Stop(context.Background()))
+			require.NoError(b, server.Stop(context.WithoutCancel(b.Context())))
 		})
 
 		client := resource.NewLocalResourceClient(server)

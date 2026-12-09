@@ -327,7 +327,7 @@ func TestValidateOnCreate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := identity.WithRequester(
-				context.Background(),
+				t.Context(),
 				tt.requester,
 			)
 
@@ -353,7 +353,7 @@ func TestValidateEmailFieldValueResults(t *testing.T) {
 			Key: &resourcepb.ResourceKey{Name: "user-1"},
 		}},
 	}}}
-	client := NewUnifiedSearchClient(index, nil)
+	client := NewUnifiedSearchClient(index, nil, nil)
 
 	require.NoError(t, validateEmail(t.Context(), client, "stacks-1", "user-1", "user@example.com"))
 	request := index.LastSearchRequest
@@ -370,7 +370,7 @@ func TestValidateLoginFieldValueResults(t *testing.T) {
 			Key: &resourcepb.ResourceKey{Name: "another-user"},
 		}},
 	}}}
-	client := NewUnifiedSearchClient(index, nil)
+	client := NewUnifiedSearchClient(index, nil, nil)
 
 	err := validateLogin(t.Context(), client, "stacks-1", "user-1", "taken")
 	require.ErrorContains(t, err, "login 'taken' is already taken")
@@ -764,7 +764,7 @@ func TestValidateOnUpdate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := identity.WithRequester(
-				context.Background(),
+				t.Context(),
 				tt.requester,
 			)
 

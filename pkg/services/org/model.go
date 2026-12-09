@@ -183,6 +183,7 @@ type GetOrgUsersQuery struct {
 
 type SearchOrgUsersQuery struct {
 	UserID   int64 `xorm:"user_id"`
+	UserUID  string
 	OrgID    int64 `xorm:"org_id"`
 	Query    string
 	Page     int
@@ -192,6 +193,9 @@ type SearchOrgUsersQuery struct {
 	DontEnforceAccessControl bool
 	// Flag used to exclude hidden users from the result
 	ExcludeHiddenUsers bool
+	// HiddenUsers overrides the configured hidden logins when non-nil, for callers
+	// that resolve them per tenant.
+	HiddenUsers map[string]struct{}
 
 	User identity.Requester
 }

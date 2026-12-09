@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -24,6 +25,16 @@ func newDiscoveryTestSearchServer(t *testing.T, storage StorageBackend, search S
 	return server
 }
 
+type managedObjectsTestBackend struct {
+	SearchBackend
+	t *testing.T
+}
+
+func (b managedObjectsTestBackend) RemoteBackendForSearch(context.Context, KV, NamespacedResource, *resourcepb.ResourceSearchRequest) (SearchBackend, error) {
+	b.t.Error("managed objects must not select the remote search backend")
+	return nil, nil
+}
+
 func TestListManagedObjectsUsesDiscovery(t *testing.T) {
 	const ns = "ns"
 	gr := NamespacedResource{Namespace: ns, Group: "group", Resource: "dashboards"}
@@ -38,7 +49,7 @@ func TestListManagedObjectsUsesDiscovery(t *testing.T) {
 			}},
 		},
 	}
-	server := newDiscoveryTestSearchServer(t, storage, search)
+	server := newDiscoveryTestSearchServer(t, storage, managedObjectsTestBackend{SearchBackend: search, t: t})
 
 	rsp, err := server.ListManagedObjects(t.Context(), &resourcepb.ListManagedObjectsRequest{Namespace: ns})
 	require.NoError(t, err)
@@ -62,7 +73,7 @@ func TestCountManagedObjectsUsesDiscovery(t *testing.T) {
 			}},
 		},
 	}
-	server := newDiscoveryTestSearchServer(t, storage, search)
+	server := newDiscoveryTestSearchServer(t, storage, managedObjectsTestBackend{SearchBackend: search, t: t})
 
 	rsp, err := server.CountManagedObjects(t.Context(), &resourcepb.CountManagedObjectsRequest{Namespace: ns})
 	require.NoError(t, err)

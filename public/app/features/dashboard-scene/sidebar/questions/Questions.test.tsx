@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type JSX } from 'react';
 import { of } from 'rxjs';
@@ -23,12 +23,14 @@ import { DefaultGridLayoutManager } from '../../scene/layout-default/DefaultGrid
 import { RowItem } from '../../scene/layout-rows/RowItem';
 import { RowsLayoutManager } from '../../scene/layout-rows/RowsLayoutManager';
 import { transformSaveModelToScene } from '../../serialization/transformSaveModelToScene';
+import { DashboardInteractions } from '../../utils/interactions';
 import { activateFullSceneTree } from '../../utils/test-utils';
 import { DashboardEditableElement } from '../dashboard/DashboardEditableElement';
 import { SidebarCategoryType } from '../types';
 
 import {
   openAddQuestionPane,
+  openEditQuestionPane,
   QuestionTitleInput,
   QuestionEdit,
   QuestionSourcesField,
@@ -231,6 +233,39 @@ describe('editing questions', () => {
     expect(dashboard.state.questions).toEqual(questions);
   });
 
+  // The list sits in the dashboard's options, so the options must stay open for the author to keep working in them.
+  it('keeps the dashboard options open when a question is deleted from the list', async () => {
+    const dashboard = setup([{ text: 'What stands out?' }, { text: 'Why did errors rise?' }]);
+    const { sidebar } = dashboard.state;
+    act(() => sidebar.openElementSettings(dashboard));
+    const publish = jest.spyOn(appEvents, 'publish');
+    renderList(dashboard);
+
+    await userEvent.click(
+      screen.getByTestId(selectors.components.PanelEditor.ElementEditPane.List.ListItem.deleteButton('0'))
+    );
+    const confirm = publish.mock.calls.map(([event]) => event).find((event) => event instanceof ShowConfirmModalEvent);
+    act(() => confirm?.payload.onConfirm?.());
+
+    expect(dashboard.state.questions).toEqual([{ text: 'Why did errors rise?' }]);
+    expect(sidebar.state.openPane?.getId()).toBe('element');
+    expect(sidebar.getSelectedObject()).toBe(dashboard);
+  });
+
+  it('returns to the dashboard options when the question open in the sidebar is deleted', () => {
+    const dashboard = setup([{ text: 'What stands out?' }, { text: 'Why did errors rise?' }]);
+    const { sidebar } = dashboard.state;
+    act(() => openEditQuestionPane(dashboard, 'dashboard', 1));
+    const open = sidebar.getSelectedObject();
+    expect(open).toBeInstanceOf(QuestionEdit);
+
+    act(() => open instanceof QuestionEdit && open.onDelete());
+
+    expect(dashboard.state.questions).toEqual([{ text: 'What stands out?' }]);
+    expect(sidebar.state.openPane?.getId()).toBe('element');
+    expect(sidebar.getSelectedObject()).toBe(dashboard);
+  });
+
   it('duplicates a question at the end of the list', async () => {
     const dashboard = setup([{ text: 'What stands out?' }]);
     renderList(dashboard);
@@ -253,6 +288,144 @@ describe('editing questions', () => {
 
     expect(dashboard.state.questions).toEqual([original, { ...original, title: 'Errors - Copy' }]);
     expect(screen.getAllByTestId('question-text').map((item) => item.textContent)).toEqual(['Errors', 'Errors - Copy']);
+  });
+});
+
+describe('reporting question edits', () => {
+  afterEach(() => {
+    act(() => {
+      setTestFlags({});
+    });
+    jest.restoreAllMocks();
+  });
+
+  it('reports a changed question once, when the field loses focus, and not again on undo', async () => {
+    const report = jest.spyOn(DashboardInteractions, 'questionSettingChanged');
+    const dashboard = setup([{ text: 'What stands out?' }]);
+    render(
+      <TestProvider>
+        <QuestionTextInput questionEdit={editFor(dashboard, 0)} />
+      </TestProvider>
+    );
+    const input = screen.getByRole('textbox');
+
+    fireEvent.focus(input);
+    fireEvent.blur(input);
+    expect(report).not.toHaveBeenCalled();
+
+    fireEvent.focus(input);
+    await userEvent.type(input, ' Today?');
+    fireEvent.blur(input);
+    act(() => dashboard.state.sidebar.undoAction());
+
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith({ item: 'change_question_text', scope: 'dashboard', source: 'edit_pane' });
+  });
+
+  it('reports whether a question has a title once its title changes', async () => {
+    const report = jest.spyOn(DashboardInteractions, 'questionSettingChanged');
+    const dashboard = setup([{ text: 'Which services drove the rise in errors?' }]);
+    render(
+      <TestProvider>
+        <QuestionTitleInput questionEdit={editFor(dashboard, 0)} />
+      </TestProvider>
+    );
+    const input = screen.getByRole('textbox', { name: /^Title/ });
+
+    fireEvent.focus(input);
+    await userEvent.type(input, 'Errors');
+    fireEvent.blur(input);
+    fireEvent.focus(input);
+    await userEvent.clear(input);
+    fireEvent.blur(input);
+
+    expect(report.mock.calls).toEqual([
+      [{ item: 'change_question_title', has_title: true, scope: 'dashboard', source: 'edit_pane' }],
+      [{ item: 'change_question_title', has_title: false, scope: 'dashboard', source: 'edit_pane' }],
+    ]);
+  });
+
+  it('reports how many panels are picked after each pick', async () => {
+    const report = jest.spyOn(DashboardInteractions, 'questionSettingChanged');
+    const dashboard = setupWithPanels([{ text: 'Why did errors rise?' }]);
+    await act(async () => {
+      render(
+        <TestProvider>
+          <QuestionSourcesField questionEdit={editFor(dashboard, 0)} />
+        </TestProvider>
+      );
+    });
+
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Errors/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Requests' }));
+
+    expect(report.mock.calls).toEqual([
+      [{ item: 'change_question_sources', sources_count: 1, scope: 'dashboard', source: 'edit_pane' }],
+      [{ item: 'change_question_sources', sources_count: 2, scope: 'dashboard', source: 'edit_pane' }],
+    ]);
+  });
+
+  it.each([
+    { button: 'editButton', action: 'settings' },
+    { button: 'duplicateButton', action: 'duplicate' },
+  ] as const)('reports $action from the list in the sidebar', async ({ button, action }) => {
+    const report = jest.spyOn(DashboardInteractions, 'trackQuestionAction');
+    const dashboard = setup([{ text: 'What stands out?' }]);
+    renderList(dashboard);
+
+    await userEvent.hover(screen.getByText('What stands out?'));
+    await userEvent.click(
+      screen.getByTestId(selectors.components.PanelEditor.ElementEditPane.List.ListItem[button]('0'))
+    );
+
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith(action, 'dashboard', 'edit_pane');
+  });
+
+  it('reports a delete from the list in the sidebar as the sidebar header reports one', async () => {
+    const report = jest.spyOn(DashboardInteractions, 'trackDeleteDashboardElement');
+    const dashboard = setup([{ text: 'What stands out?' }]);
+    renderList(dashboard);
+
+    await userEvent.click(
+      screen.getByTestId(selectors.components.PanelEditor.ElementEditPane.List.ListItem.deleteButton('0'))
+    );
+
+    expect(report).toHaveBeenCalledWith('question', 'edit_pane');
+  });
+
+  it('reports a duplicate from the sidebar header', () => {
+    const report = jest.spyOn(DashboardInteractions, 'trackQuestionAction');
+    const dashboard = setup([{ text: 'What stands out?' }]);
+
+    act(() => editFor(dashboard, 0).onDuplicate());
+
+    expect(dashboard.state.questions).toHaveLength(2);
+    expect(report).toHaveBeenCalledWith('duplicate', 'dashboard', 'edit_pane');
+  });
+
+  it('reports a reorder in the sidebar list', async () => {
+    const report = jest.spyOn(DashboardInteractions, 'questionsReordered');
+    const dashboard = setup([{ text: 'What stands out?' }, { text: 'Why did errors rise?' }]);
+    renderList(dashboard);
+
+    // @hello-pangea/dnd announces each phase through an aria-live region, which tells when it has processed a key.
+    const selector = '[data-rfd-drag-handle-draggable-id="0"]';
+    await waitFor(() => expect(document.querySelector(selector)).toBeInTheDocument());
+    const handle = document.querySelector<HTMLElement>(selector)!;
+    handle.focus();
+    fireEvent.keyDown(handle, { keyCode: 32 });
+    await screen.findByText(/you have lifted an item/i);
+    fireEvent.keyDown(handle, { keyCode: 40 });
+    await screen.findByText(/you have moved the item/i);
+    fireEvent.keyDown(handle, { keyCode: 32 });
+    await screen.findByText(/you have dropped the item/i);
+
+    await waitFor(() =>
+      expect(dashboard.state.questions).toEqual([{ text: 'Why did errors rise?' }, { text: 'What stands out?' }])
+    );
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith({ source: 'edit_pane', scope: 'dashboard' });
   });
 });
 

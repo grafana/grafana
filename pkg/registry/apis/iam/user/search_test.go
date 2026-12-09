@@ -62,9 +62,9 @@ func TestSearchFallback(t *testing.T) {
 			dual := dualwrite.ProvideServiceForTests(cfg)
 
 			searchClient := dualwrite.NewSelector[SearchBackend](dual, iamv0.UserResourceInfo.GroupResource(),
-				NewUserLegacySearchClient(legacyService, tracing.NewNoopTracerService(), cfg),
-				NewUnifiedSearchClient(mockClient, cfg))
-			searchHandler := NewSearchHandler(tracing.NewNoopTracerService(), searchClient, nil)
+				NewUserLegacySearchClient(legacyService, tracing.NewNoopTracerService(), cfg, nil),
+				NewUnifiedSearchClient(mockClient, cfg, nil))
+			searchHandler := NewSearchHandler(tracing.NewNoopTracerService(), searchClient, nil, nil)
 
 			rr := httptest.NewRecorder()
 			req := httptest.NewRequest("GET", "/searchUsers", nil)
@@ -327,8 +327,9 @@ func TestSearchSort(t *testing.T) {
 			mockClient := mockClientWithHits()
 			searchHandler := NewSearchHandler(
 				tracing.NewNoopTracerService(),
-				selectorForBackend(NewUnifiedSearchClient(mockClient, &setting.Cfg{})),
+				selectorForBackend(NewUnifiedSearchClient(mockClient, &setting.Cfg{}, nil)),
 				authlib.FixedAccessClient(true),
+				nil,
 			)
 
 			rr := httptest.NewRecorder()
@@ -516,8 +517,9 @@ func TestAccessControl(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			searchHandler := NewSearchHandler(
 				tracing.NewNoopTracerService(),
-				selectorForBackend(NewUnifiedSearchClient(mockClientWithHits(), &setting.Cfg{})),
+				selectorForBackend(NewUnifiedSearchClient(mockClientWithHits(), &setting.Cfg{}, nil)),
 				tc.client,
+				nil,
 			)
 
 			rr := httptest.NewRecorder()

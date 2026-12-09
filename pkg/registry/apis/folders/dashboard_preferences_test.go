@@ -43,7 +43,7 @@ func newDashboardPreferencesFake() *dynamicfake.FakeDynamicClient {
 func seedDashboardPreferences(t *testing.T, dyn *dynamicfake.FakeDynamicClient, namespace string, names ...string) {
 	t.Helper()
 	for _, name := range names {
-		_, err := dyn.Resource(prefsGVR).Namespace(namespace).Create(context.Background(), unstructuredDashboardPreferences(namespace, name), metav1.CreateOptions{})
+		_, err := dyn.Resource(prefsGVR).Namespace(namespace).Create(t.Context(), unstructuredDashboardPreferences(namespace, name), metav1.CreateOptions{})
 		require.NoError(t, err)
 	}
 	dyn.ClearActions()
@@ -63,13 +63,13 @@ func deletedFolderObj(namespace, uid string) *foldersv1.Folder {
 
 func requireDashboardPreferencesStored(t *testing.T, dyn *dynamicfake.FakeDynamicClient, namespace, name string) {
 	t.Helper()
-	_, err := dyn.Resource(prefsGVR).Namespace(namespace).Get(context.Background(), name, metav1.GetOptions{})
+	_, err := dyn.Resource(prefsGVR).Namespace(namespace).Get(t.Context(), name, metav1.GetOptions{})
 	require.NoError(t, err, "%s/%s should be stored", namespace, name)
 }
 
 func requireDashboardPreferencesGone(t *testing.T, dyn *dynamicfake.FakeDynamicClient, namespace, name string) {
 	t.Helper()
-	_, err := dyn.Resource(prefsGVR).Namespace(namespace).Get(context.Background(), name, metav1.GetOptions{})
+	_, err := dyn.Resource(prefsGVR).Namespace(namespace).Get(t.Context(), name, metav1.GetOptions{})
 	require.True(t, apierrors.IsNotFound(err), "%s/%s should be gone, got %v", namespace, name, err)
 }
 
@@ -138,7 +138,7 @@ func TestFolderAfterDelete_DashboardPreferences(t *testing.T) {
 		t.Helper()
 		rpDyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{rpGVR: "ResourcePermissionList"})
 		rpName := rpclient.Name(folderGR, "f1")
-		_, err := rpDyn.Resource(rpGVR).Namespace("org-7").Create(context.Background(), &unstructured.Unstructured{Object: map[string]any{
+		_, err := rpDyn.Resource(rpGVR).Namespace("org-7").Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": iamv0.ResourcePermissionInfo.GroupVersion().String(), "kind": "ResourcePermission",
 			"metadata": map[string]any{"name": rpName, "namespace": "org-7"},
 		}}, metav1.CreateOptions{})
@@ -148,7 +148,7 @@ func TestFolderAfterDelete_DashboardPreferences(t *testing.T) {
 	}
 	requireResourcePermissionGone := func(t *testing.T, rp dynamic.NamespaceableResourceInterface, name string) {
 		t.Helper()
-		_, err := rp.Namespace("org-7").Get(context.Background(), name, metav1.GetOptions{})
+		_, err := rp.Namespace("org-7").Get(t.Context(), name, metav1.GetOptions{})
 		require.True(t, apierrors.IsNotFound(err), "resource permission should be gone, got %v", err)
 	}
 
@@ -284,6 +284,7 @@ func TestFolderAfterDelete_DashboardPreferencesTimeout(t *testing.T) {
 }
 
 func TestNewAPIService_WithDashboardPreferencesClient(t *testing.T) {
+	setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 	dyn := newDashboardPreferencesFake()
 	seedDashboardPreferences(t, dyn, "org-7", "folder-f1")
 	client := dyn.Resource(prefsGVR)

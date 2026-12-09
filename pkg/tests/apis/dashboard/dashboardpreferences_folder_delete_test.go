@@ -32,7 +32,7 @@ func TestIntegrationDashboardPreferencesFolderDelete(t *testing.T) {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	admin := dashboardPreferencesClient(helper, helper.Org1.Admin)
 	adminFolders := dashboardPreferencesFolderClient(helper, helper.Org1.Admin)
 
@@ -81,7 +81,7 @@ func TestIntegrationDashboardPreferencesFolderDeleteCollection(t *testing.T) {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	admin := dashboardPreferencesClient(helper, helper.Org1.Admin)
 	adminFolders := dashboardPreferencesFolderClient(helper, helper.Org1.Admin)
 
@@ -116,7 +116,7 @@ func TestIntegrationDashboardPreferencesFolderDeleteSubtree(t *testing.T) {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	admin := dashboardPreferencesClient(helper, helper.Org1.Admin)
 	adminFolders := dashboardPreferencesFolderClient(helper, helper.Org1.Admin)
 	zero := int64(0)
@@ -225,7 +225,7 @@ func TestIntegrationDashboardPreferencesFolderDeleteFinalizer(t *testing.T) {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	admin := dashboardPreferencesClient(helper, helper.Org1.Admin)
 	adminFolders := dashboardPreferencesFolderClient(helper, helper.Org1.Admin)
 	dropFinalizers := []byte(`{"metadata":{"finalizers":null}}`)
@@ -257,7 +257,7 @@ func TestIntegrationDashboardPreferencesFolderDeleteFlagDisabled(t *testing.T) {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("a legacy delete deletes a leftover tier", func(t *testing.T) {
 		createLegacyFolder(t, helper, helper.Org1.Admin, map[string]any{"uid": "pfd-off-l", "title": "pfd-off-l"})

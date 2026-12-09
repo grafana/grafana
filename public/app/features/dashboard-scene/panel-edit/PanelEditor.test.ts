@@ -62,6 +62,8 @@ import { TransformationEditorRenderer } from './PanelEditNext/QueryEditor/Transf
 import { PanelEditPanelWrapper } from './PanelEditPanelWrapper';
 import { buildPanelEditScene } from './PanelEditor';
 
+jest.mock('app/features/library-panels/state/api', () => makeSpyable('app/features/library-panels/state/api'));
+
 const loadingResponse = (ds: DataSourceApi, request: DataQueryRequest) => {
   return of({
     state: LoadingState.Loading,
@@ -733,7 +735,7 @@ describe('PanelEditor', () => {
         });
         const { panelEditor } = await setup({ libraryPanel });
 
-        panelEditor.onConfirmSaveLibraryPanel();
+        await panelEditor.onConfirmSaveLibraryPanel();
         closeEditor();
 
         expect(saveLibPanel).toHaveBeenCalledTimes(1);
@@ -956,8 +958,7 @@ describe('PanelEditor', () => {
         libPanelBehavior.setPanelFromLibPanel(updatedPanel);
       });
 
-      editScene.onConfirmSaveLibraryPanel();
-      await new Promise(process.nextTick);
+      await editScene.onConfirmSaveLibraryPanel();
 
       // Wait for mock api to return and update the library panel
       expect(libPanelBehavior.state._loadedPanel?.version).toBe(2);

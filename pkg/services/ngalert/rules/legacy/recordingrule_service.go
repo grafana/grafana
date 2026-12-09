@@ -19,11 +19,11 @@ import (
 // orgID is the org of the request's namespace. It is not always the user's org: Grafana server admins can call any
 // org's namespace, so it is passed in rather than taken from the user.
 type RecordingRules struct {
-	service    *LegacyRuleService
+	service    *legacyRuleService
 	namespacer request.NamespaceMapper
 }
 
-func NewRecordingRules(service *LegacyRuleService, namespacer request.NamespaceMapper) *RecordingRules {
+func newRecordingRules(service *legacyRuleService, namespacer request.NamespaceMapper) *RecordingRules {
 	return &RecordingRules{service: service, namespacer: namespacer}
 }
 
@@ -90,7 +90,7 @@ func (r *RecordingRules) Update(ctx context.Context, user identity.Requester, or
 	if err := setUpdatePreconditions(rule, model); err != nil {
 		return nil, err
 	}
-	result, err := r.service.UpdateAlertRule(ctx, user, *model, managerProps, dryRun)
+	result, err := r.service.UpdateAlertRule(ctx, user, *model, managerProps, managerReleaseRequested(rule), dryRun)
 	if err != nil {
 		return nil, err
 	}

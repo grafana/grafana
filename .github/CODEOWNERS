@@ -116,6 +116,7 @@
 /apps/sdk.mk @grafana/grafana-app-platform-squad
 /apps/correlations @grafana/dataviz-squad
 /apps/example/ @grafana/grafana-app-platform-squad
+/apps/custom/ @grafana/grafana-app-platform-squad
 /apps/logsdrilldown/ @grafana/observability-logs
 /apps/annotation/ @grafana/grafana-backend-services-squad
 /apps/dashvalidator/ @grafana/sharing-squad
@@ -238,7 +239,12 @@
 /pkg/tests/api/admin/encryption/ @grafana/grafana-operator-experience-squad
 /pkg/tests/ha/ @grafana/grafana-search-and-storage
 /pkg/tests/compat/ @grafana/grafana-search-and-storage
+/pkg/tests/compat/annotations/ @grafana/grafana-backend-services-squad
+/pkg/tests/compat/dashboards/ @grafana/grafana-search-and-storage
 /pkg/tests/compat/folders/ @grafana/grafana-search-and-storage
+/pkg/tests/compat/iam/ @grafana/identity-access-team
+/pkg/tests/compat/scopes/ @grafana/grafana-operator-experience-squad
+/pkg/tests/compat/securevalues/ @grafana/grafana-operator-experience-squad
 /pkg/tsdb/grafanads/ @grafana/grafana-backend-services-squad
 /pkg/util/ @grafana/grafana-backend-services-squad
 /pkg/web/ @grafana/grafana-backend-services-squad
@@ -256,6 +262,9 @@
 /devenv/docker/blocks/self-instrumentation* @grafana/data-sources-plugins
 
 /devenv/bulk-dashboards/ @grafana/dashboards-squad
+/devenv/provisioning-bootstrap/ @grafana/grafana-app-platform-squad
+/devenv/provisioning-bootstrap.ini @grafana/grafana-app-platform-squad
+/devenv/provisioning-bootstrap-cleanup.ini @grafana/grafana-app-platform-squad
 /devenv/bulk-folders/ @grafana/grafana-frontend-platform
 /devenv/create_docker_compose.sh @grafana/grafana-backend-services-squad
 /devenv/alert_rules.yaml @grafana/alerting-squad
@@ -538,6 +547,7 @@ i18next.config.ts @grafana/grafana-frontend-platform
 /e2e-playwright/various-suite/inspect-drawer.spec.ts @grafana/dashboards-squad
 /e2e-playwright/various-suite/keybinds.spec.ts @grafana/grafana-frontend-platform
 /e2e-playwright/various-suite/migrate-to-cloud.spec.ts @grafana/grafana-operator-experience-squad
+/e2e-playwright/various-suite/nav-landing-page-narrow.spec.ts @grafana/grafana-frontend-navigation
 /e2e-playwright/various-suite/navigation.spec.ts @grafana/grafana-frontend-navigation
 /e2e-playwright/various-suite/pie-chart.spec.ts @grafana/dataviz-squad
 /e2e-playwright/various-suite/prometheus-annotations.spec.ts @grafana/data-sources-plugins
@@ -707,6 +717,7 @@ i18next.config.ts @grafana/grafana-frontend-platform
 /packages/grafana-runtime/src/services/pluginMeta @grafana/grafana-frontend-platform
 /packages/grafana-runtime/src/utils/chromeHeaderHeight.ts @grafana/grafana-frontend-navigation
 /packages/grafana-runtime/src/utils/DataSourceWithBackend* @grafana/grafana-datasources-core-services
+/packages/grafana-runtime/src/utils/deepFreeze* @grafana/grafana-frontend-platform
 /packages/grafana-runtime/src/utils/expressionRef* @grafana/grafana-datasources-core-services
 /packages/grafana-runtime/src/utils/legacyFeatureToggles* @grafana/grafana-frontend-platform
 /packages/grafana-runtime/src/utils/licensing.ts @grafana/grafana-operator-experience-squad
@@ -721,6 +732,7 @@ i18next.config.ts @grafana/grafana-frontend-platform
 /packages/grafana-runtime/src/utils/returnToPrevious.ts @grafana/grafana-frontend-navigation
 /packages/grafana-runtime/src/utils/toDataQueryError* @grafana/grafana-datasources-core-services
 /packages/grafana-runtime/src/utils/TracedError* @grafana/grafana-frontend-platform
+/packages/grafana-runtime/src/utils/trackSettingsAccess.ts @grafana/grafana-frontend-platform
 /packages/grafana-runtime/src/utils/userStorage* @grafana/grafana-catalog @grafana/grafana-frontend-platform
 /packages/grafana-runtime/src/utils/useFavoriteDatasources* @grafana/grafana-catalog
 /packages/grafana-runtime/src/utils/getCachedPromise* @grafana/grafana-frontend-platform
@@ -870,6 +882,7 @@ playwright.config.ts @grafana/grafana-catalog
 /.claude/skills/frontend-testing-strategy/ @grafana/dataviz-squad
 /.claude/skills/panel-testing-strategy/ @grafana/dataviz-squad
 /.claude/skills/add-e2e-selectors/ @grafana/grafana-frontend-platform
+/.claude/skills/find-resolved-issues/ @grafana/dashboards-squad
 playwright.storybook.config.ts @grafana/grafana-frontend-platform
 
 # public folder
@@ -905,7 +918,6 @@ playwright.storybook.config.ts @grafana/grafana-frontend-platform
 /public/app/core/components/Indent/ @grafana/grafana-frontend-navigation
 /public/app/core/components/Layers/ @grafana/dataviz-squad
 /public/app/core/components/Login/ @grafana/grafana-frontend-navigation
-/public/app/core/components/MonacoDiffEditor/ @grafana/dashboards-squad
 /public/app/core/components/NativeScrollbar.tsx @grafana/grafana-frontend-navigation
 /public/app/core/components/NavLandingPage/ @grafana/grafana-frontend-navigation
 /public/app/core/components/NestedFolderPicker/ @grafana/grafana-frontend-navigation
@@ -940,7 +952,6 @@ playwright.storybook.config.ts @grafana/grafana-frontend-platform
 /public/app/core/constants.ts @grafana/grafana-frontend-platform
 /public/app/core/context/ @grafana/grafana-frontend-platform
 /public/app/core/copy/appNotification.ts @grafana/grafana-frontend-navigation
-/public/app/core/crash/ @grafana/grafana-frontend-platform
 /public/app/core/history/ @grafana/sharing-squad
 /public/app/core/hooks/useBusEvent.ts @grafana/grafana-frontend-platform
 /public/app/core/hooks/useCleanup.ts @grafana/grafana-frontend-platform
@@ -1013,7 +1024,6 @@ playwright.storybook.config.ts @grafana/grafana-frontend-platform
 /public/app/core/utils/colors.ts @grafana/grafana-frontend-platform
 /public/app/core/utils/debugLog.ts @grafana/dashboards-squad
 /public/app/core/utils/ConfigProvider.tsx @grafana/grafana-frontend-platform
-/public/app/core/utils/CorsSharedWorker.ts @grafana/grafana-frontend-platform
 /public/app/core/utils/CorsWorker.ts @grafana/grafana-frontend-platform
 /public/app/core/utils/dag* @grafana/grafana-frontend-platform
 /public/app/core/utils/errors* @grafana/grafana-frontend-platform
@@ -1040,6 +1050,7 @@ playwright.storybook.config.ts @grafana/grafana-frontend-platform
 /public/app/core/utils/url.test.ts @grafana/grafana-frontend-navigation
 /public/app/core/utils/urlToken.ts @grafana/identity-access-team
 /public/app/core/utils/version.ts @grafana/data-sources-plugins
+/public/app/core/utils/yaml* @grafana/grafana-frontend-platform
 /public/app/core/utils/roles.ts @grafana/identity-access-team
 /public/app/core/utils/previewAssets* @grafana/grafana-frontend-platform
 /public/app/dev-utils.ts @grafana/grafana-frontend-platform
@@ -1399,10 +1410,12 @@ embed.go @grafana/grafana-as-code
 /.github/workflows/issue-opened.yml @grafana/grafana-community-support
 /.github/workflows/lint-build-docs.yml @grafana/docs-tooling
 /.github/workflows/pr-bundle-size.yml @grafana/grafana-frontend-platform
+/.github/workflows/pr-check-conventional-commits-title.yml @grafana/grafana-frontend-platform
 /.github/workflows/pr-checks.yml @tolzhabayev
 /.github/workflows/pr-endpoint-feature-toggle.yml @grafana/alerting-squad
 /.github/workflows/pr-mt-service-compatibility.yml @evictorero
 /.github/workflows/pr-unified-storage-compatibility.yml @grafana/grafana-search-and-storage
+/.github/workflows/build-search-engine-adapter-dev.yml @grafana/grafana-search-and-storage
 /.github/workflows/pr-test-compat.yml @grafana/grafana-search-and-storage
 /.github/workflows/run-compat-tests.yml @grafana/grafana-search-and-storage
 /.github/actions/run-compat-phase/ @grafana/grafana-search-and-storage
@@ -1457,6 +1470,7 @@ embed.go @grafana/grafana-as-code
 /.github/workflows/pr-diagnostics-e2e.yml @grafana/data-sources-plugins
 /.github/workflows/frontend-perf-tests.yaml @grafana/grafana-frontend-platform
 /.github/workflows/release-npm.yml @grafana/grafana-frontend-platform
+/.github/workflows/release-npm-independent-packages.yml @grafana/grafana-frontend-platform
 /.github/workflows/scripts/determine-npm-tag.sh @grafana/grafana-frontend-platform
 /.github/workflows/scripts/validate-commit-in-head.sh @grafana/grafana-frontend-platform
 /.github/workflows/scripts/test-endpoint-migration-check.sh @grafana/alerting-squad

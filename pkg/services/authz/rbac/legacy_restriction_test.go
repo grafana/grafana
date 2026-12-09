@@ -38,7 +38,7 @@ func TestLegacyCheckActionRestrictionParity(t *testing.T) {
 					service, globalStore = newLegacyGlobalTestService(grants)
 					permissions = &globalStore.legacyPermissionStore
 				}
-				client := newEmbeddedLegacyCheckTestClient(service)
+				client := newEmbeddedLegacyCheckTestClient(t, service)
 				for _, tc := range []struct {
 					name      string
 					actions   []string
@@ -140,7 +140,7 @@ func TestLegacyCheckResolverActionRestriction(t *testing.T) {
 				if global {
 					req.RequesterOrgID = ptr.To(int64(accesscontrol.GlobalOrgID))
 				}
-				allowed, err := newEmbeddedLegacyCheckTestClient(service).LegacyCheck(t.Context(), req)
+				allowed, err := newEmbeddedLegacyCheckTestClient(t, service).LegacyCheck(t.Context(), req)
 				require.Equal(t, delegateFolders, allowed)
 				require.Equal(t, 1, calls)
 				if delegateFolders {
@@ -158,7 +158,7 @@ func TestLegacyCheckResolverActionRestriction(t *testing.T) {
 
 func TestLegacyCheckInternalRestrictionRejected(t *testing.T) {
 	service := NewTestService("checked-user", nil, nil).WithLegacyScopeResolvers(accesscontrol.NewScopeResolverRegistry(), types.OrgNamespaceFormatter)
-	allowed, err := newEmbeddedLegacyCheckTestClient(service).LegacyCheck(t.Context(), legacyclient.LegacyCheckRequest{
+	allowed, err := newEmbeddedLegacyCheckTestClient(t, service).LegacyCheck(t.Context(), legacyclient.LegacyCheckRequest{
 		Namespace: "org-12", Evaluator: accesscontrol.EvalAll(),
 		InternalIdentity: &legacyclient.LegacyInternalIdentity{Profile: legacyclient.LegacyInternalIdentityService},
 		Restriction:      &legacyclient.LegacyActionRestriction{},
