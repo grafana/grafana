@@ -892,6 +892,47 @@ func TestImportDashboardOverManagedDashboard(t *testing.T) {
 	}
 }
 
+func TestGetDashboardWithManager(t *testing.T) {
+	tests := []struct {
+		name    string
+		manager *utils.ManagerProperties
+	}{
+		{
+			name:    "when the stored dashboard has a manager, it is returned",
+			manager: &utils.ManagerProperties{Kind: registeredTestManagerKind, Identity: "manager", AllowsEdits: true},
+		},
+		{
+			name: "when the stored dashboard has no manager, nil is returned",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			service := &DashboardServiceImpl{cfg: setting.NewCfg()}
+			ctx, k8sCliMock := setupK8sDashboardTests(service)
+
+			stored := &unstructured.Unstructured{Object: map[string]any{
+				"spec": map[string]any{"title": "Stored"},
+			}}
+			obj, err := utils.MetaAccessor(stored)
+			require.NoError(t, err)
+			obj.SetName("uid")
+			if tt.manager != nil {
+				obj.SetManagerProperties(*tt.manager)
+			}
+
+			k8sCliMock.On("Get", mock.Anything, "uid", int64(1), mock.Anything, mock.Anything).Return(stored, nil).Once()
+			k8sCliMock.On("GetUsersFromMeta", mock.Anything, mock.Anything).Return(map[string]*user.User{}, nil)
+
+			dash, manager, err := service.GetDashboardWithManager(ctx, &dashboards.GetDashboardQuery{UID: "uid", OrgID: 1})
+			require.NoError(t, err)
+			require.Equal(t, "uid", dash.UID)
+			require.Equal(t, tt.manager, manager)
+			k8sCliMock.AssertExpectations(t)
+		})
+	}
+}
+
 func TestDeleteDashboard(t *testing.T) {
 	fakePublicDashboardService := publicdashboards.NewFakePublicDashboardServiceWrapper(t)
 	service := &DashboardServiceImpl{

@@ -1,11 +1,30 @@
-import { type DataSourceInstanceSettings, type DataSourceRef } from '@grafana/data';
+import { type DataSourceInstanceListItem, type DataSourceInstanceSettings, type DataSourceRef } from '@grafana/data';
 
 import {
   buildDataSourceComparator,
   buildDataSourcePickerLookups,
   buildDataSourceSearchMatcher,
+  findDataSource,
   isDataSourceMatch,
 } from './utils';
+
+describe('findDataSource', () => {
+  const byName = { uid: 'uid-1', name: 'prod' } as DataSourceInstanceListItem;
+  const byUid = { uid: 'prod', name: 'Production' } as DataSourceInstanceListItem;
+
+  it('prefers a uid match over a name match, whatever the list order', () => {
+    expect(findDataSource([byName, byUid], 'prod')).toBe(byUid);
+    expect(findDataSource([byUid, byName], { uid: 'prod' })).toBe(byUid);
+  });
+
+  it('falls back to a name match', () => {
+    expect(findDataSource([byName, byUid], 'Production')).toBe(byUid);
+  });
+
+  it('returns undefined without a uid or name', () => {
+    expect(findDataSource([byName, byUid], undefined)).toBeUndefined();
+  });
+});
 
 describe('isDataSourceMatch', () => {
   const dataSourceInstanceSettings = { uid: 'a' } as DataSourceInstanceSettings;
