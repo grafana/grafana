@@ -1620,15 +1620,18 @@ const getStyles = (theme: GrafanaTheme2) => ({
       paddingRight: theme.spacing(3),
     },
   }),
+  // The editor's lines start 6px in (CodeMirror's own line padding), so the title and tags start there too
+  // to sit on the same left edge as the text below them.
   headerSidebar: css({
     marginBottom: theme.spacing(2),
     paddingBottom: theme.spacing(1),
+    paddingLeft: theme.spacing(0.75),
     borderBottom: 'none',
   }),
-  // Lines the title and tags up with the blocks, which leave room on the left for their drag handle.
+  // Narrow blocks also leave room on the left for their drag handle.
   headerSidebarNarrow: css({
     paddingTop: theme.spacing(1),
-    paddingLeft: theme.spacing(3),
+    paddingLeft: theme.spacing(3.75),
     paddingRight: theme.spacing(1),
   }),
   emptyIcon: css({
