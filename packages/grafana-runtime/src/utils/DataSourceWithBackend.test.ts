@@ -1,4 +1,4 @@
-import { firstValueFrom, of } from 'rxjs';
+import { firstValueFrom, of, throwError } from 'rxjs';
 import { toArray } from 'rxjs/operators';
 
 import {
@@ -1147,6 +1147,32 @@ describe('DataSourceWithBackend', () => {
           error: expect.objectContaining({ status: 502, statusText: 'Bad Gateway' }),
         }),
       ]);
+    });
+
+    it('falls back to the regular query when a chunked request fails before it delivered anything', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
+      mockChunkedRequest.mockReturnValue(throwError(() => new Error('network down')));
+
+      const { ds, mock } = createMockDatasource();
+      await firstValueFrom(
+        ds.query({
+          maxDataPoints: 10,
+          intervalMs: 5000,
+          app: CoreApp.Dashboard,
+          targets: [{ refId: 'A' }],
+          range: getDefaultTimeRange(),
+        } as DataQueryRequest)
+      );
+
+      expect(mockChunkedRequest).toHaveBeenCalledTimes(1);
+      expect(mockChunkedRequest.mock.calls[0][0].headers).toMatchObject({ Accept: 'text/jsonl' });
+      expect(mock.calls).toHaveLength(1);
+      expect(mock.calls[0][0].headers).not.toHaveProperty('Accept');
+      expect(mock.calls[0][0]).toMatchObject({
+        url: '/apis/query.grafana.app/v0alpha1/namespaces/default/query?ds_type=dummy',
+        method: 'POST',
+      });
     });
 
     it.each([CoreApp.Dashboard, CoreApp.PanelEditor, CoreApp.PanelViewer, CoreApp.Explore])(

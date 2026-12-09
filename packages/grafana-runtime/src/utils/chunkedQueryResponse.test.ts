@@ -1,4 +1,4 @@
-import { firstValueFrom, from, Subject } from 'rxjs';
+import { firstValueFrom, from, of, Subject, throwError } from 'rxjs';
 import { toArray } from 'rxjs/operators';
 
 import { type DataFrameJSON, type DataQueryResponse, FieldType, LoadingState } from '@grafana/data';
@@ -445,6 +445,121 @@ describe('toChunkedDataQueryResponse', () => {
       source.error(failure);
 
       await expect(failed).resolves.toBe(failure);
+    });
+  });
+
+  describe('fallback', () => {
+    const fallbackResponse: DataQueryResponse = { data: [], state: LoadingState.Done, key: 'fallback' };
+
+    it('answers with the fallback when the request fails before any record was received', () => {
+      const source = new Subject<FetchResponse<Uint8Array | undefined>>();
+      const fallback = jest.fn(() => of(fallbackResponse));
+      const emitted: DataQueryResponse[] = [];
+      let completed = false;
+      toChunkedDataQueryResponse(source, undefined, fallback).subscribe({
+        next: (r) => emitted.push(r),
+        complete: () => (completed = true),
+      });
+
+      source.error(new Error('network down'));
+
+      expect(fallback).toHaveBeenCalledTimes(1);
+      expect(emitted).toEqual([fallbackResponse]);
+      expect(completed).toBe(true);
+    });
+
+    it('answers with the fallback when the first record is not valid, and stops reading the request', () => {
+      const source = new Subject<FetchResponse<Uint8Array | undefined>>();
+      const fallback = jest.fn(() => of(fallbackResponse));
+      const emitted: DataQueryResponse[] = [];
+      toChunkedDataQueryResponse(source, undefined, fallback).subscribe((r) => emitted.push(r));
+
+      source.next(response('{"refId" "A"}\n'));
+
+      expect(emitted).toEqual([fallbackResponse]);
+      expect(source.observed).toBe(false);
+    });
+
+    it('answers with the fallback when the stream ends in an incomplete first record', async () => {
+      const responses = await firstValueFrom(
+        toChunkedDataQueryResponse(from([response('{"refId":"A"')]), undefined, () => of(fallbackResponse)).pipe(
+          toArray()
+        )
+      );
+
+      expect(responses).toEqual([fallbackResponse]);
+    });
+
+    it('does not use the fallback once a record was received, and returns the frames with the error', () => {
+      const source = new Subject<FetchResponse<Uint8Array | undefined>>();
+      const fallback = jest.fn(() => of(fallbackResponse));
+      const emitted: DataQueryResponse[] = [];
+      toChunkedDataQueryResponse(source, undefined, fallback).subscribe((r) => emitted.push(r));
+
+      source.next(response(frameEvent('A', [1])));
+      source.error(new Error('network down'));
+
+      expect(fallback).not.toHaveBeenCalled();
+      expect(emitted).toHaveLength(1);
+      expect(emitted[0].data[0].fields[0].values).toEqual([1]);
+      expect(emitted[0].error).toMatchObject({ message: 'network down' });
+    });
+
+    it('does not use the fallback when a record after the first one is not valid', async () => {
+      const fallback = jest.fn(() => of(fallbackResponse));
+
+      await expect(
+        firstValueFrom(
+          toChunkedDataQueryResponse(from([response(frameEvent('A', [1]) + '{"refId" "A"}\n')]), undefined, fallback)
+        )
+      ).rejects.toThrow('Invalid JSONL event');
+      expect(fallback).not.toHaveBeenCalled();
+    });
+
+    it('does not use the fallback for a failing JSON response, which is the answer of the server', async () => {
+      const fallback = jest.fn(() => of(fallbackResponse));
+      const responses = await firstValueFrom(
+        toChunkedDataQueryResponse(
+          from([
+            response(JSON.stringify({ kind: 'Status', message: 'parse error', code: 400 }), {
+              contentType: 'application/json',
+              ok: false,
+              status: 400,
+              statusText: 'Bad Request',
+            }),
+          ]),
+          undefined,
+          fallback
+        ).pipe(toArray())
+      );
+
+      expect(fallback).not.toHaveBeenCalled();
+      expect(responses).toHaveLength(1);
+      expect(responses[0].error).toMatchObject({ status: 400, message: 'parse error' });
+    });
+
+    it('passes on the error of the fallback', async () => {
+      const failure = new Error('unary failed');
+      const source = new Subject<FetchResponse<Uint8Array | undefined>>();
+      const failed = new Promise<unknown>((resolve) =>
+        toChunkedDataQueryResponse(source, undefined, () => throwError(() => failure)).subscribe({ error: resolve })
+      );
+
+      source.error(new Error('network down'));
+
+      await expect(failed).resolves.toBe(failure);
+    });
+
+    it('stops the fallback request when unsubscribed', () => {
+      const source = new Subject<FetchResponse<Uint8Array | undefined>>();
+      const fallbackSource = new Subject<DataQueryResponse>();
+      const subscription = toChunkedDataQueryResponse(source, undefined, () => fallbackSource).subscribe();
+
+      source.error(new Error('network down'));
+      expect(fallbackSource.observed).toBe(true);
+
+      subscription.unsubscribe();
+      expect(fallbackSource.observed).toBe(false);
     });
   });
 });

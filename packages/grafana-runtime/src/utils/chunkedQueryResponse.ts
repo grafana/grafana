@@ -1,4 +1,4 @@
-import { Observable } from 'rxjs';
+import { Observable, type Subscription } from 'rxjs';
 
 import {
   type DataFrame,
@@ -173,13 +173,16 @@ function concat(parts: Uint8Array[]): Uint8Array {
  *   response protocol defines. They normally carry data only, and a repeated schema is ignored.
  * - An error for one query does not discard the data of the others. A Status record, which ends
  *   a stream that already started, is reported as an error as well and keeps the frames before it.
- * - If the request fails after frames were received, they are returned with the error.
+ * - If the request fails after records were received, the frames are returned with the error. If it
+ *   fails before the first record was handled, `fallback` (the regular query, when given) answers
+ *   instead, and otherwise the error is passed on.
  * - When the server did not stream (it falls back to one JSON body for requests it cannot
  *   stream, and returns JSON for failures) the body is handled like a regular query response.
  */
 export function toChunkedDataQueryResponse(
   chunks: Observable<FetchResponse<Uint8Array | undefined>>,
-  queries?: DataQuery[]
+  queries?: DataQuery[],
+  fallback?: () => Observable<DataQueryResponse>
 ): Observable<DataQueryResponse> {
   return new Observable((subscriber) => {
     const decoder = new TextDecoder();
@@ -192,6 +195,13 @@ export function toChunkedDataQueryResponse(
     const refs = new Map<string, RefAccumulator>();
     const errors: DataQueryError[] = [];
     let traceIds: string[] | undefined;
+    // Set once the first record was handled. Before that nothing was delivered, so the request can
+    // still be answered by the fallback.
+    let started = false;
+    // Set when the observable has ended, so late events of the chunked request are ignored.
+    let done = false;
+    let subscription: Subscription | undefined;
+    let fallbackSubscription: Subscription | undefined;
 
     const toResponse = (): DataQueryResponse => {
       const data: DataFrame[] = [];
@@ -281,6 +291,25 @@ export function toChunkedDataQueryResponse(
       if (event.frame) {
         handleFrame(event.refId!, event);
       }
+      started = true;
+    };
+
+    const fail = (err: unknown) => {
+      if (done) {
+        return;
+      }
+      done = true;
+      // Stop reading the chunked request.
+      subscription?.unsubscribe();
+      if (!started && fallback) {
+        fallbackSubscription = fallback().subscribe({
+          next: (response) => subscriber.next(response),
+          error: (fallbackErr) => subscriber.error(fallbackErr),
+          complete: () => subscriber.complete(),
+        });
+        return;
+      }
+      subscriber.error(err);
     };
 
     // Splits the newly decoded text into lines. Searching only `text` keeps the cost linear in the
@@ -296,8 +325,11 @@ export function toChunkedDataQueryResponse(
       partialLine += text.slice(start);
     };
 
-    const subscription = chunks.subscribe({
+    subscription = chunks.subscribe({
       next: (response) => {
+        if (done) {
+          return;
+        }
         try {
           lastResponse = response;
           if (mode === 'unknown') {
@@ -314,21 +346,28 @@ export function toChunkedDataQueryResponse(
 
           handleText(decoder.decode(response.data, { stream: true }), response);
         } catch (err) {
-          subscriber.error(err);
+          fail(err);
         }
       },
       error: (err) => {
+        if (done) {
+          return;
+        }
         // The request failed while the response was being read. Keep what was received, so the
         // user sees the data with the error rather than only the error.
-        if (mode === 'stream' && refs.size > 0) {
+        if (mode === 'stream' && started) {
+          done = true;
           errors.push(toDataQueryError(err));
           subscriber.next(toResponse());
           subscriber.complete();
           return;
         }
-        subscriber.error(err);
+        fail(err);
       },
       complete: () => {
+        if (done) {
+          return;
+        }
         try {
           if (mode === 'buffered' && lastResponse) {
             const text = new TextDecoder().decode(concat(bodyParts));
@@ -338,6 +377,7 @@ export function toChunkedDataQueryResponse(
             } catch {
               body = undefined;
             }
+            done = true;
             if (body === undefined && !lastResponse.ok) {
               const error = toResponseError(lastResponse);
               subscriber.next({ data: [], error, errors: [error], state: LoadingState.Error });
@@ -353,14 +393,18 @@ export function toChunkedDataQueryResponse(
             throw new Error('Chunked datasource query response ended with an incomplete JSONL event');
           }
 
+          done = true;
           subscriber.next(toResponse());
           subscriber.complete();
         } catch (err) {
-          subscriber.error(err);
+          fail(err);
         }
       },
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      subscription?.unsubscribe();
+      fallbackSubscription?.unsubscribe();
+    };
   });
 }

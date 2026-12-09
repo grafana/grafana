@@ -354,8 +354,34 @@ class DataSourceWithBackend<
     // datasource) on a never-subscribed observable would surface as an unhandled rejection.
     return defer(() => this.createBackendRequest(request)).pipe(
       switchMap(([req, queries, useChunkedResponse]) => {
+        const unary = (unaryRequest: BackendSrvRequest) =>
+          getBackendSrv()
+            .fetch<BackendDataSourceResponse>(unaryRequest)
+            .pipe(
+              switchMap((raw) => {
+                const rsp = toDataQueryResponse(raw, queries);
+                // Check if any response should subscribe to a live stream
+                if (rsp.data?.length && rsp.data.find((f: DataFrame) => f.meta?.channel)) {
+                  return toStreamingDataResponse(rsp, request, this.streamOptionsProvider);
+                }
+                return of(rsp);
+              }),
+              // Scoped to the fetch chain on purpose: toDataQueryResponse can only map fetch-shaped
+              // errors, and would turn a plain thrown Error (e.g. the unknown-datasource throw in
+              // createBackendRequest) into a silent empty success. Those errors are left to reach the
+              // subscriber, where runRequest turns them into a query error.
+              catchError((err) => {
+                return of(toDataQueryResponse(err));
+              })
+            );
+
         if (useChunkedResponse) {
-          return toChunkedDataQueryResponse(getBackendSrv().chunked(req), queries).pipe(
+          // If the chunked request fails before it delivered anything, the regular query answers
+          // instead. Once records were received there is no fallback: the error is shown with them.
+          const { Accept: _accept, ...headers } = req.headers ?? {};
+          return toChunkedDataQueryResponse(getBackendSrv().chunked(req), queries, () =>
+            unary({ ...req, headers })
+          ).pipe(
             catchError((err) => {
               const error = toDataQueryError(err);
               return of<DataQueryResponse>({ data: [], error, errors: [error], state: LoadingState.Error });
@@ -363,25 +389,7 @@ class DataSourceWithBackend<
           );
         }
 
-        return getBackendSrv()
-          .fetch<BackendDataSourceResponse>(req)
-          .pipe(
-            switchMap((raw) => {
-              const rsp = toDataQueryResponse(raw, queries);
-              // Check if any response should subscribe to a live stream
-              if (rsp.data?.length && rsp.data.find((f: DataFrame) => f.meta?.channel)) {
-                return toStreamingDataResponse(rsp, request, this.streamOptionsProvider);
-              }
-              return of(rsp);
-            }),
-            // Scoped to the fetch chain on purpose: toDataQueryResponse can only map fetch-shaped
-            // errors, and would turn a plain thrown Error (e.g. the unknown-datasource throw in
-            // createBackendRequest) into a silent empty success. Those errors are left to reach the
-            // subscriber, where runRequest turns them into a query error.
-            catchError((err) => {
-              return of(toDataQueryResponse(err));
-            })
-          );
+        return unary(req);
       })
     );
   }
