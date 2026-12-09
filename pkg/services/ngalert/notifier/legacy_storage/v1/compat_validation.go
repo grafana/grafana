@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/grafana/alerting/definition/compat"
 	"github.com/prometheus/alertmanager/config"
+	"github.com/prometheus/alertmanager/notify/pagerduty"
 )
 
 // findUnsupportedReceiverFields returns the YAML paths of upstream receiver fields
@@ -33,6 +35,13 @@ func findUnsupportedReceiverFields(orig config.Receiver, def compat.Receiver) (f
 	cmp.Diff(orig, roundTripped,
 		cmp.Exporter(func(reflect.Type) bool { return true }),
 		cmpopts.EquateEmpty(),
+		// Conversion clamps negative PagerDuty timeouts to zero. Neither value adds a deadline.
+		cmp.FilterPath(func(p cmp.Path) bool {
+			field, ok := p.Last().(cmp.StructField)
+			return ok && field.Name() == "Timeout" && p.Index(-2).Type() == reflect.TypeFor[pagerduty.PagerdutyConfig]()
+		}, cmp.Comparer(func(a, b time.Duration) bool {
+			return max(a, 0) == max(b, 0)
+		})),
 		cmp.Reporter(&reporter),
 	)
 	return reporter.paths, nil
