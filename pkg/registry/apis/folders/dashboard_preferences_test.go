@@ -182,7 +182,7 @@ func TestFolderAfterDelete_DashboardPreferences(t *testing.T) {
 		requireResourcePermissionGone(t, rp, rpName)
 	})
 
-	t.Run("runs before the resource permission cleanup returns", func(t *testing.T) {
+	t.Run("deletes the tier and the resource permission", func(t *testing.T) {
 		dyn := newDashboardPreferencesFake()
 		seedDashboardPreferences(t, dyn, "org-7", "folder-f1")
 		b := newBuilder(dyn)
