@@ -90,6 +90,27 @@ describe('toChunkedDataQueryResponse', () => {
       await expect(collect(['{"refId" "A"}\n'])).rejects.toThrow('Invalid JSONL event in chunked datasource query');
     });
 
+    it('keeps query order when a later query streams first', async () => {
+      const queries = [{ refId: 'A' }, { refId: 'B' }];
+      const responses = await firstValueFrom(
+        toChunkedDataQueryResponse(from([response(frameEvent('B', [2]) + frameEvent('A', [1]))]), queries).pipe(
+          toArray()
+        )
+      );
+
+      expect(responses.map((r) => r.key)).toEqual(['chunked-query-A', 'chunked-query-B', 'chunked-query-complete']);
+    });
+
+    it('announces earlier queries before the data of a later query', async () => {
+      const queries = [{ refId: 'A' }, { refId: 'B' }];
+      const responses = await firstValueFrom(
+        toChunkedDataQueryResponse(from([response(frameEvent('B', [2]))]), queries).pipe(toArray())
+      );
+
+      expect(responses.map((r) => r.key)).toEqual(['chunked-query-A', 'chunked-query-B', 'chunked-query-complete']);
+      expect(responses[0].data).toEqual([]);
+    });
+
     it('fails when an event has no refId and is not a Status', async () => {
       await expect(collect(['{"frame":{}}\n'])).rejects.toThrow('event is missing refId');
     });

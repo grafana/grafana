@@ -32,6 +32,8 @@ interface ChunkedQueryEvent {
 }
 
 interface RefAccumulator {
+  /** Whether a packet for this ref has been emitted. The query runner orders series by first packet. */
+  emitted: boolean;
   frames: Map<string, DataFrame>;
   schemas: Map<string, DataFrameJSON['schema']>;
   anonymousFrames: number;
@@ -176,6 +178,10 @@ function appendRows(frame: DataFrame, next: DataFrame) {
   frame.length += next.length;
 }
 
+function newAccumulator(): RefAccumulator {
+  return { emitted: false, frames: new Map(), schemas: new Map(), anonymousFrames: 0, dirty: false };
+}
+
 function isJSONLResponse(response: FetchResponse<Uint8Array | undefined>): boolean {
   return response.ok && (response.headers?.get?.('content-type') ?? '').toLowerCase().includes('jsonl');
 }
@@ -217,7 +223,14 @@ export function toChunkedDataQueryResponse(
     let lastResponse: FetchResponse<Uint8Array | undefined> | undefined;
     const bodyParts: Uint8Array[] = [];
 
+    // Seeded in query order: the query runner lists series in the order their packets first arrived,
+    // and a regular response lists them in query order.
     const refs = new Map<string, RefAccumulator>();
+    for (const query of queries ?? []) {
+      if (!refs.has(query.refId)) {
+        refs.set(query.refId, newAccumulator());
+      }
+    }
     const errors: DataQueryError[] = [];
     let errorsDirty = false;
     let traceIds: string[] | undefined;
@@ -231,11 +244,21 @@ export function toChunkedDataQueryResponse(
       }
       lastFlush = Date.now();
 
-      for (const [refId, acc] of refs) {
-        if (!acc.dirty) {
+      // A ref that comes first in query order is announced (empty) before a later ref's data, so
+      // that a later ref that finishes earlier does not take its place.
+      const entries = Array.from(refs);
+      let last = -1;
+      entries.forEach(([, acc], index) => {
+        if (acc.dirty) {
+          last = index;
+        }
+      });
+      for (const [refId, acc] of entries.slice(0, last + 1)) {
+        if (!acc.dirty && acc.emitted) {
           continue;
         }
         acc.dirty = false;
+        acc.emitted = true;
         subscriber.next({
           key: `chunked-query-${refId}`,
           data: Array.from(acc.frames.values(), snapshotFrame),
@@ -272,7 +295,7 @@ export function toChunkedDataQueryResponse(
     const accumulatorFor = (refId: string): RefAccumulator => {
       let acc = refs.get(refId);
       if (!acc) {
-        acc = { frames: new Map(), schemas: new Map(), anonymousFrames: 0, dirty: false };
+        acc = newAccumulator();
         refs.set(refId, acc);
       }
       return acc;
