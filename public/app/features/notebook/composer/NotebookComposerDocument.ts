@@ -52,7 +52,7 @@ export function enterNotebookComposer(scene: NotebookScene): NotebookSession {
  * The revision is the edit history's: applies, undo and redo move it, while the state changes a query
  * refresh or a reader's time range publish do not.
  */
-export class NotebookComposerDocument implements ComposerDocument<ComposerNotebookSpec, NotebookSession> {
+class NotebookComposerDocument implements ComposerDocument<ComposerNotebookSpec, NotebookSession> {
   public readonly target: ComposerTarget;
   public readonly elementSelector = CELL_SELECTOR;
   public readonly elementKeyAttribute = NOTEBOOK_CELL_KEY_ATTRIBUTE;
@@ -249,7 +249,7 @@ export class NotebookComposerDocument implements ComposerDocument<ComposerNotebo
 }
 
 /** What a person would call the cell: its panel title, else its first line of text, else its kind. */
-export function getCellLabel(cell: NotebookCellItem): string {
+function getCellLabel(cell: NotebookCellItem): string {
   const { body, content } = cell.state;
   if (body) {
     return body.state.title || t('notebook.composer.cell-visualization', 'Visualization');
