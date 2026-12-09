@@ -7,6 +7,7 @@ import (
 	"iter"
 	"strconv"
 
+	natsclient "github.com/nats-io/nats.go"
 	"github.com/open-feature/go-sdk/openfeature"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -92,13 +93,39 @@ func runSDKConnectionController(ctx context.Context, r *ProvisioningRunner, deps
 		Name:     informer.QueueGroup,
 		Delivery: resourcebus.GroupDeliveryRoundRobin,
 	}
-	recovery := operator.NewBusRecovery(bus, group, operator.BusRecoveryDefaults{
+	recovery := operator.NewBusRecovery(connectionRecoverySubscriber{bus}, group, operator.BusRecoveryDefaults{
 		AllowDegradedStart: true,
 		KeyListerFactory:   connectionKeysFactory(deps.Keys),
 	})
 	config := runner.NewSDKAppConfig(*r.provisioningRESTCfg, recovery)
 
 	return controller.RunConnectionApp(ctx, deps, config, r.Options.Workers, ready)
+}
+
+type connectionRecoverySubscriber struct{ resourcebus.Subscriber }
+
+func (s connectionRecoverySubscriber) Subscribe(ctx context.Context, gvr schema.GroupVersionResource, namespace string,
+	handler func(context.Context, resourcebus.Event), opts ...resourcebus.SubscribeOption) (resourcebus.Subscription, error) {
+	sub, err := s.Subscriber.Subscribe(ctx, gvr, namespace, handler, opts...)
+	if err != nil || sub == nil {
+		return sub, connectionSubscriptionStartupError(err)
+	}
+	return connectionRecoverySubscription{sub}, nil
+}
+
+type connectionRecoverySubscription struct{ resourcebus.Subscription }
+
+func (s connectionRecoverySubscription) WaitReady(ctx context.Context) error {
+	return connectionSubscriptionStartupError(s.Subscription.WaitReady(ctx))
+}
+
+func connectionSubscriptionStartupError(err error) error {
+	// Retry an explicit broker denial while Connection health and token
+	// refreshes continue through LIST. Keep other rejection causes visible.
+	if errors.Is(err, resourcebus.ErrSubscriptionRejected) && errors.Is(err, natsclient.ErrPermissionViolation) {
+		return fmt.Errorf("NATS denied the Connection subscription: %w", natsclient.ErrPermissionViolation)
+	}
+	return err
 }
 
 // connectionKeysFactory adapts the host's cluster-wide, unfiltered keys lister.

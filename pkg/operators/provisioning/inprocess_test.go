@@ -17,6 +17,9 @@ import (
 
 	"github.com/grafana/dskit/services"
 	"github.com/grafana/grafana-app-sdk/resourcebus"
+	sdknats "github.com/grafana/grafana-app-sdk/resourcebus/nats"
+	natsserver "github.com/nats-io/nats-server/v2/server"
+	natsclient "github.com/nats-io/nats.go"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,6 +40,7 @@ import (
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcewatch"
 )
 
 const testTimeout = 10 * time.Second
@@ -270,6 +274,65 @@ func TestConnectionControllerSDKBusPilot(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+func TestConnectionControllerSDKBusPilotListsAfterSubscriptionDenial(t *testing.T) {
+	broker, err := natsserver.NewServer(&natsserver.Options{Host: "127.0.0.1", Port: -1, NoLog: true, NoSigs: true,
+		Users: []*natsserver.User{{Username: "grafana", Password: "test", Permissions: &natsserver.Permissions{
+			Subscribe: &natsserver.SubjectPermission{Deny: []string{">"}},
+		}}},
+	})
+	require.NoError(t, err)
+	go broker.Start()
+	t.Cleanup(broker.Shutdown)
+	require.True(t, broker.ReadyForConnections(testTimeout))
+	conn, err := natsclient.Connect(broker.ClientURL(), natsclient.UserInfo("grafana", "test"), natsclient.PermissionErrOnSubscribe(true))
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+	bus, err := sdknats.NewSubscriber(conn, resourcewatch.Subject, func(string, []byte) (resourcebus.Event, error) {
+		return resourcebus.Event{}, nil
+	})
+	require.NoError(t, err)
+
+	api := &fakeConnectionsAPI{listed: make(chan string, 1)}
+	config := &clientrest.Config{Host: "https://loopback", Transport: api}
+	client, err := versioned.NewForConfig(config)
+	require.NoError(t, err)
+	reg := prometheus.NewRegistry()
+	deps := controller.ConnectionControllerDeps{
+		Deps:              controller.Deps{Client: client, Registry: reg, Tracer: tracing.NewNoopTracerService()},
+		Informer:          controller.Informer{ResyncInterval: 100 * time.Millisecond},
+		ConnectionFactory: connection.NewMockFactory(t),
+	}
+	r := &ProvisioningRunner{
+		Runtime:             &runner.Runtime{Registerer: reg, Options: runner.Options{Workers: 1}},
+		provisioningRESTCfg: config,
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
+	ready, done := make(chan struct{}), make(chan struct{})
+	var runErr error
+	go func() {
+		defer close(done)
+		runErr = runSDKConnectionController(ctx, r, deps, bus, func() { close(ready) })
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+
+	select {
+	case <-ready:
+	case <-done:
+		t.Fatalf("controller stopped before initial LIST: %v", runErr)
+	case <-ctx.Done():
+		t.Fatal("controller did not start after broker denied its subscription")
+	}
+	require.Len(t, api.listed, 1, "the initial LIST must complete before readiness")
+	<-api.listed
+	select {
+	case <-api.listed:
+	case <-done:
+		t.Fatalf("controller stopped before periodic LIST: %v", runErr)
+	case <-ctx.Done():
+		t.Fatal("controller did not continue periodic LISTs")
 	}
 }
 
