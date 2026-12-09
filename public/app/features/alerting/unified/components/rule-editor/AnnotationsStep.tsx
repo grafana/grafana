@@ -43,7 +43,8 @@ const AnnotationsStep = () => {
   const { dashboard, isFetching: isDashboardFetching } = useDashboardQuery(selectedDashboardUid);
 
   useEffect(() => {
-    if (isDashboardFetching || !dashboard) {
+    // useDashboardQuery keeps the last fetched dashboard after the link is removed
+    if (!selectedDashboardUid || isDashboardFetching || !dashboard) {
       return;
     }
 
@@ -52,7 +53,7 @@ const AnnotationsStep = () => {
     const allPanels = getVisualPanels(dashboard);
     const currentPanel = allPanels.find((panel) => panel.id === selectedPanelId);
     setSelectedPanel(currentPanel);
-  }, [selectedPanelId, dashboard, isDashboardFetching]);
+  }, [selectedDashboardUid, selectedPanelId, dashboard, isDashboardFetching]);
 
   const setSelectedDashboardAndPanelId = (dashboardUid: string, panelId: number) => {
     const updatedAnnotations = produce(annotations, (draft) => {

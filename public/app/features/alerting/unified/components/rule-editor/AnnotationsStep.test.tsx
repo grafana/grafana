@@ -27,6 +27,7 @@ const ui = {
   annotationValues: byTestId('annotation-value-', { exact: false }),
   dashboardAnnotation: byTestId('dashboard-annotation'),
   panelAnnotation: byTestId('panel-annotation'),
+  removeDashboardLinkIcon: byTestId('icon-trash-alt'),
   dashboardPicker: {
     dialog: byRole('dialog'),
     heading: byRole('heading', { name: 'Select dashboard and panel' }),
@@ -152,6 +153,36 @@ describe('AnnotationsField', function () {
       await user.click(ui.dashboardPicker.confirmButton.get());
 
       expect(await ui.panelAnnotation.find()).toHaveTextContent('Second panel');
+    });
+
+    it('should offer to link a dashboard and panel again after the link is removed', async function () {
+      mockDashboardApi(server).dashboard(
+        mockDashboardV2Dto({
+          title: 'My dashboard',
+          uid: 'dash-test-uid',
+          panels: [{ id: 2, title: 'Second panel', type: 'graph' }],
+        })
+      );
+
+      const { user } = render(
+        <FormWrapper
+          formValues={{
+            annotations: [
+              { key: Annotation.dashboardUID, value: 'dash-test-uid' },
+              { key: Annotation.panelID, value: '2' },
+            ],
+          }}
+        />
+      );
+
+      expect(await ui.dashboardAnnotation.find()).toHaveTextContent('My dashboard');
+      expect(ui.setDashboardButton.query()).not.toBeInTheDocument();
+
+      await user.click(ui.removeDashboardLinkIcon.get());
+
+      expect(await ui.setDashboardButton.find()).toBeInTheDocument();
+      expect(ui.dashboardAnnotation.query()).not.toBeInTheDocument();
+      expect(ui.panelAnnotation.query()).not.toBeInTheDocument();
     });
 
     // this test _should_ work in theory but something is stopping the 'onClick' function on the dashboard item
