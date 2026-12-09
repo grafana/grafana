@@ -1,6 +1,5 @@
 import { LoadingState } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { useFlagTableInspectDataTableNG } from '@grafana/runtime/internal';
 import {
   type SceneComponentProps,
   type SceneDataProvider,
@@ -56,7 +55,7 @@ function InspectDataTabComponent({ model }: SceneComponentProps<InspectDataTab>)
   const { data: sourceData } = getQuerySourceOf(dataProvider).useState();
   const data = options.withTransforms ? transformedData : sourceData;
   const timeRange = sceneGraph.getTimeRange(panel);
-  const useTableNG = useFlagTableInspectDataTableNG();
+  const useTableNG = true;
 
   if (!data) {
     <div>
