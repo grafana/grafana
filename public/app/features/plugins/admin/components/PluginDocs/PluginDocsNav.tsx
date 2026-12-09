@@ -16,6 +16,12 @@ function markNavClick(event: MouseEvent) {
   }
 }
 
+function markBreadcrumbClick(event: MouseEvent) {
+  if (isPlainLeftClick(event)) {
+    setPendingDocsSource('breadcrumb');
+  }
+}
+
 interface Props {
   pages: Page[];
   currentSlug?: string;
@@ -81,7 +87,12 @@ export function PluginDocsBreadcrumb({ pages, currentSlug, pathname }: Required<
             {index === trail.length - 1 ? (
               <span aria-current="page">{node.title}</span>
             ) : (
-              <TextLink href={buildDocsUrl(pathname, node.page.slug)} color="secondary" inline={false}>
+              <TextLink
+                href={buildDocsUrl(pathname, node.page.slug)}
+                onClick={markBreadcrumbClick}
+                color="secondary"
+                inline={false}
+              >
                 {node.title}
               </TextLink>
             )}

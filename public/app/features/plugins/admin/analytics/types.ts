@@ -1,7 +1,7 @@
 import { type EventProperty } from '@grafana/runtime/unstable';
 
 /** How the reader got to a docs page. */
-export type DocsSource = 'tab' | 'nav' | 'content_link' | 'url';
+export type DocsSource = 'tab' | 'nav' | 'breadcrumb' | 'content_link' | 'url';
 
 /** What the Documentation tab shows instead of a docs page. */
 export type DocsState = 'page_not_found' | 'newer_only' | 'unsupported_schema' | 'manifest_missing' | 'load_error';
@@ -30,7 +30,7 @@ export interface DocsPageViewed extends EventProperty, DocsEventBase {
   doc: string;
   /**
    * How the reader got to the page: 'tab' (clicked the Documentation tab), 'nav' (the docs page nav),
-   * 'content_link' (a link inside a doc page) or 'url' (anything else, such as a full load, a refresh,
+   * 'breadcrumb' (the breadcrumb above a nested page), 'content_link' (a link inside a doc page) or 'url' (anything else, such as a full load, a refresh,
    * back or forward or a link from outside the tab).
    */
   source: DocsSource;

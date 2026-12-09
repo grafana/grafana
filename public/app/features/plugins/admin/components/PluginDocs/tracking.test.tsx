@@ -150,6 +150,27 @@ describe('docs tracking', () => {
       ]);
     });
 
+    it('reports source breadcrumb for a breadcrumb link', async () => {
+      const guide = {
+        title: 'Guide',
+        slug: 'guide',
+        file: 'guide/index.md',
+        content: 'Guide body.',
+        children: [{ title: 'Intro', slug: 'guide/intro', file: 'guide/intro.md', content: 'Intro body.' }],
+      };
+      get.mockResolvedValue({ ...manifestResponse, manifest: { ...manifest, pages: [...manifest.pages, guide] } });
+      const { user } = renderTab('guide/intro');
+
+      const breadcrumb = await screen.findByRole('navigation', { name: 'Documentation breadcrumb' });
+      await user.click(within(breadcrumb).getByRole('link', { name: 'Guide' }));
+      await screen.findByText('Guide body.');
+
+      expect(reported().map((event) => [event.properties.doc, event.properties.source])).toEqual([
+        ['guide/intro', 'url'],
+        ['guide', 'breadcrumb'],
+      ]);
+    });
+
     it('does not leave a stale source behind for a link to the page that is already shown', async () => {
       const { user } = renderTab();
       await user.click(await screen.findByRole('link', { name: 'Same page' }));
