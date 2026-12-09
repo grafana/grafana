@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
@@ -34,13 +34,12 @@ type Props = {
   pluginExtentionsInfo: PageInfoItem[];
   plugin: CatalogPlugin;
   width?: string;
-  children?: ReactNode;
   /** The plugin's Documentation tab, when it has one */
   docsTab?: DocsTabLink;
 };
 
 export function PluginDetailsPanel(props: Props): React.ReactElement | null {
-  const { pluginExtentionsInfo, plugin, width = '250px', children, docsTab } = props;
+  const { pluginExtentionsInfo, plugin, width = '250px', docsTab } = props;
   const docsTabUrl = docsTab && !docsTab.active ? docsTab.url : undefined;
   // the in-app docs replace the developer's external documentation link
   const documentationUrl = docsTab?.hasInAppDocs ? undefined : plugin.details?.documentationUrl;
@@ -88,7 +87,6 @@ export function PluginDetailsPanel(props: Props): React.ReactElement | null {
   return (
     <>
       <Stack direction="column" gap={3} shrink={0} grow={0} width={width} data-testid="plugin-details-panel">
-        {children}
         {isPluginInsightsEnabled && plugin.insights && plugin.insights?.insights?.length > 0 && (
           <Box borderRadius="lg" padding={2} borderColor="medium" borderStyle="solid">
             <PluginInsights pluginInsights={plugin.insights} />
