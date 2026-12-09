@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { Stack } from '@grafana/ui';
+
 import { DisplayedFields } from './DisplayedFields';
 import { LogFieldsHeader, type LogFieldsView } from './LogFieldsHeader';
 
@@ -16,7 +18,7 @@ export const LogFields = ({ activeFields, allFieldsCount, collapse, onRemoveFiel
   const [view, setView] = useState<LogFieldsView>('all');
 
   return (
-    <>
+    <Stack direction="column" gap={1}>
       <LogFieldsHeader
         allCount={allFieldsCount}
         displayedCount={activeFields.length}
@@ -29,6 +31,6 @@ export const LogFields = ({ activeFields, allFieldsCount, collapse, onRemoveFiel
       {activeFields.length > 0 && (
         <DisplayedFields fields={activeFields} onRemove={onRemoveField} onReset={onResetFields} />
       )}
-    </>
+    </Stack>
   );
 };
