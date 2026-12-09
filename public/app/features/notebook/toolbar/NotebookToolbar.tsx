@@ -43,13 +43,19 @@ interface NotebookToolbarProps {
    * its chooser instead, so deleting does not take you off the page you were on.
    */
   onDeleted?: () => void;
+  /** Small ghost (text) buttons, for the notebook sidebar's header. */
+  compact?: boolean;
 }
 
-export function NotebookToolbar({ uid, scene, onDeleted }: NotebookToolbarProps) {
-  return uid ? <NotebookActions uid={uid} scene={scene} onDeleted={onDeleted} /> : <UnavailableActions scene={scene} />;
+export function NotebookToolbar({ uid, scene, onDeleted, compact }: NotebookToolbarProps) {
+  return uid ? (
+    <NotebookActions uid={uid} scene={scene} onDeleted={onDeleted} compact={compact} />
+  ) : (
+    <UnavailableActions scene={scene} compact={compact} />
+  );
 }
 
-function NotebookActions({ uid, scene, onDeleted }: NotebookToolbarProps & { uid: string }) {
+function NotebookActions({ uid, scene, onDeleted, compact }: NotebookToolbarProps & { uid: string }) {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const { remove, isDeleting } = useDeleteNotebook(NOTEBOOK_DELETE_SOURCE.NOTEBOOK_TOOLBAR);
   // Owned here, not by the menu items: those are inside the Dropdown overlay, which unmounts as the
@@ -133,16 +139,41 @@ function NotebookActions({ uid, scene, onDeleted }: NotebookToolbarProps & { uid
 
   return (
     <>
-      {!isEmbedded && (
-        <ToolbarButton
-          variant="canvas"
-          icon="share-alt"
-          tooltip={t('notebooks.view.copy-link', 'Copy link')}
-          onClick={onCopyLink}
-        />
+      {!isEmbedded &&
+        (compact ? (
+          <Button
+            variant="secondary"
+            fill="text"
+            size="sm"
+            icon="share-alt"
+            tooltip={t('notebooks.view.copy-link', 'Copy link')}
+            aria-label={t('notebooks.view.copy-link', 'Copy link')}
+            onClick={onCopyLink}
+          />
+        ) : (
+          <ToolbarButton
+            variant="canvas"
+            icon="share-alt"
+            tooltip={t('notebooks.view.copy-link', 'Copy link')}
+            onClick={onCopyLink}
+          />
+        ))}
+      <NotebookEditToggle notebook={scene} compact={compact} />
+      {!isEmbedded && compact && (
+        <Dropdown overlay={moreMenu} placement="bottom-end">
+          <Button
+            variant="secondary"
+            fill="text"
+            size="sm"
+            icon="ellipsis-v"
+            aria-haspopup="menu"
+            aria-label={t('notebooks.view.more-actions', 'More actions')}
+            tooltip={t('notebooks.view.more-actions', 'More actions')}
+            data-testid={selectors.pages.Notebooks.Item.toolbarKebabButton}
+          />
+        </Dropdown>
       )}
-      <NotebookEditToggle notebook={scene} />
-      {!isEmbedded && (
+      {!isEmbedded && !compact && (
         <Dropdown overlay={moreMenu} placement="bottom-end">
           <ToolbarButton
             variant="canvas"
@@ -184,7 +215,7 @@ function NotebookActions({ uid, scene, onDeleted }: NotebookToolbarProps & { uid
  * for aria-disabled when it has a tooltip, so the reason stays reachable instead of being on an
  * element that ignores the pointer — IconButton has no such fallback.
  */
-function UnavailableActions({ scene }: { scene: NotebookScene }) {
+function UnavailableActions({ scene, compact }: { scene: NotebookScene; compact?: boolean }) {
   const reason = t('notebooks.view.available-once-created', 'Available once you write something');
   // A draft embed never gets a uid, so this branch renders for its whole session — same rule.
   const isEmbedded = useIsNotebookEmbedded();
@@ -194,18 +225,20 @@ function UnavailableActions({ scene }: { scene: NotebookScene }) {
       {!isEmbedded && (
         <Button
           variant="secondary"
-          size="md"
+          fill={compact ? 'text' : 'solid'}
+          size={compact ? 'sm' : 'md'}
           icon="share-alt"
           disabled
           tooltip={reason}
           aria-label={t('notebooks.view.copy-link', 'Copy link')}
         />
       )}
-      <NotebookEditToggle notebook={scene} />
+      <NotebookEditToggle notebook={scene} compact={compact} />
       {!isEmbedded && (
         <Button
           variant="secondary"
-          size="md"
+          fill={compact ? 'text' : 'solid'}
+          size={compact ? 'sm' : 'md'}
           icon="ellipsis-v"
           disabled
           tooltip={reason}

@@ -167,7 +167,7 @@ function SidebarNotebook({ uid, foldable, onTitleChange, onOpen, onClose }: Side
           <Trans i18nKey="notebooks.side-panel.expand">Expand</Trans>
         </LinkButton>
         <Stack direction="row" gap={0.5} alignItems="center">
-          {foldable && folding.hasCaptures && (
+          {foldable && folding.canFold && (
             <Button
               variant="secondary"
               fill="text"
@@ -176,14 +176,14 @@ function SidebarNotebook({ uid, foldable, onTitleChange, onOpen, onClose }: Side
               onClick={folding.allOpen ? folding.hideAll : folding.showAll}
             >
               {folding.allOpen ? (
-                <Trans i18nKey="notebooks.side-panel.hide-all">Hide all</Trans>
+                <Trans i18nKey="notebooks.side-panel.collapse-all">Collapse all</Trans>
               ) : (
                 <Trans i18nKey="notebooks.side-panel.show-all">Show all</Trans>
               )}
             </Button>
           )}
           {/* The page's own share, edit mode and More actions, moved up from the controls row. */}
-          {scene && <NotebookToolbar uid={uid} scene={scene} onDeleted={() => onOpen(undefined)} />}
+          {scene && <NotebookToolbar uid={uid} scene={scene} onDeleted={() => onOpen(undefined)} compact />}
           <IconButton name="times" aria-label={t('notebooks.side-panel.close', 'Close notebooks')} onClick={onClose} />
         </Stack>
       </div>
@@ -207,7 +207,7 @@ function useSidebarFolding(uid: string) {
   const [openCaptures, setOpenCaptures] = useState<Set<string>>(new Set());
   const [foldedText, setFoldedText] = useState<Set<string>>(new Set());
   const [highlightedKey, setHighlightedKey] = useState<string | undefined>();
-  // Set by Hide all, cleared by Show all: the notebook is being read folded, so new adds join folded.
+  // Set by Collapse all, cleared by Show all: the notebook is being read folded, so new adds join folded.
   const [collapsedAll, setCollapsedAll] = useState(false);
 
   const cells = useCallback(() => findActiveNotebookScene(uid)?.state.body.state.cells ?? [], [uid]);
@@ -264,9 +264,9 @@ function useSidebarFolding(uid: string) {
     setCollapsedAll(true);
   }, [cells]);
 
-  const captures = cells().filter(isCaptureCell);
-  const allOpen =
-    !collapsedAll && captures.length > 0 && captures.every((cell) => openCaptures.has(cell.state.key ?? ''));
+  // Everything that can fold: panels, code and notes. The trailing empty block never does.
+  const foldables = cells().filter((cell) => !isEmptyMarkdownCell(cell));
+  const allOpen = !collapsedAll && foldables.every(isOpen);
 
   // What lands from Add to notebook opens (unless everything is folded), shows, and highlights.
   useEffect(() => {
@@ -305,7 +305,7 @@ function useSidebarFolding(uid: string) {
     };
   }, [uid, cells, collapsedAll]);
 
-  return { isOpen, toggle, showAll, hideAll, allOpen, highlightedKey, hasCaptures: captures.length > 0 };
+  return { isOpen, toggle, showAll, hideAll, allOpen, highlightedKey, canFold: foldables.length > 0 };
 }
 
 /**

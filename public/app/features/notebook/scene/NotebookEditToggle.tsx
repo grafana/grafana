@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
-import { Dropdown, Icon, Menu, ToolbarButton, useStyles2, type IconName } from '@grafana/ui';
+import { Button, Dropdown, Icon, Menu, ToolbarButton, useStyles2, type IconName } from '@grafana/ui';
 
 import { canEditNotebooks } from '../permissions';
 
@@ -14,7 +14,7 @@ import { type NotebookScene } from './NotebookScene';
  * Switches the notebook between viewing and editing. A single dropdown that names the current mode,
  * matching the dashboard mode picker. The mode itself lives on the scene — this only flips it.
  */
-export function NotebookEditToggle({ notebook }: { notebook: NotebookScene }) {
+export function NotebookEditToggle({ notebook, compact }: { notebook: NotebookScene; compact?: boolean }) {
   const { isEditing } = notebook.useState();
   const styles = useStyles2(getStyles);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -72,13 +72,35 @@ export function NotebookEditToggle({ notebook }: { notebook: NotebookScene }) {
     </div>
   );
 
+  const triggerLabel = t('notebooks.view.mode-current', 'Notebook mode: {{mode}}', { mode: current.label });
+
+  // Compact: a small ghost button, for the notebook sidebar's header.
+  if (compact) {
+    return (
+      <Dropdown placement="bottom-end" onVisibleChange={setIsMenuOpen} overlay={menu}>
+        <Button
+          variant="secondary"
+          fill="text"
+          size="sm"
+          icon={current.icon}
+          aria-label={triggerLabel}
+          aria-haspopup="menu"
+          data-testid={selectors.pages.Notebooks.Item.editModeToggle}
+        >
+          {current.label}
+          <Icon name={isMenuOpen ? 'angle-up' : 'angle-down'} className={styles.caret} aria-hidden />
+        </Button>
+      </Dropdown>
+    );
+  }
+
   return (
     <Dropdown placement="bottom-end" onVisibleChange={setIsMenuOpen} overlay={menu}>
       <ToolbarButton
         variant="canvas"
         icon={current.icon}
         isOpen={isMenuOpen}
-        aria-label={t('notebooks.view.mode-current', 'Notebook mode: {{mode}}', { mode: current.label })}
+        aria-label={triggerLabel}
         aria-haspopup="menu"
         data-testid={selectors.pages.Notebooks.Item.editModeToggle}
       >
@@ -98,5 +120,6 @@ function getStyles(theme: GrafanaTheme2) {
     menu: css({ width: 360, maxWidth: 'calc(100vw - 32px)', '> [role="menu"]': { width: '100%' } }),
     item: css({ padding: theme.spacing(1.5, 5, 1.5, 1.5) }),
     check: css({ position: 'absolute', right: theme.spacing(1.5), top: theme.spacing(1.5) }),
+    caret: css({ marginLeft: theme.spacing(0.5) }),
   };
 }

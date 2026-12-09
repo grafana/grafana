@@ -245,6 +245,7 @@ export function NotebookCellFrame({
             styles.frame,
             isEditing && styles.frameEditing,
             isEditing && compact && styles.frameCompact,
+            isEditing && folded && styles.frameFolded,
             !isEditorCell && styles.frameFocusable,
             highlighted && styles.highlighted,
             hidden && styles.hidden,
@@ -279,7 +280,7 @@ export function NotebookCellFrame({
             <NotebookCellActions
               onDuplicate={onDuplicate}
               onDelete={onDelete}
-              className={NOTEBOOK_CELL_CONTROLS_CLASS}
+              className={cx(NOTEBOOK_CELL_CONTROLS_CLASS, compact && styles.actionsCompact)}
             />
           )}
 
@@ -387,6 +388,12 @@ const getStyles = (theme: GrafanaTheme2) => ({
   contentWithActions: css({
     paddingRight: theme.spacing(4),
   }),
+  // A folded row is 32px tall, so the handle, add button and block actions move up to its centre line.
+  frameFolded: css({
+    [`& > .${NOTEBOOK_CELL_CONTROLS_CLASS}`]: {
+      top: theme.spacing(1.5),
+    },
+  }),
   frameCompact: css({
     paddingLeft: theme.spacing(3),
     marginLeft: 0,
@@ -402,6 +409,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
   addCompact: css({
     left: 'auto',
     right: theme.spacing(3.5),
+  }),
+  // The same 24px box as the add button and the fold chevron beside it, so all three share a centre line.
+  actionsCompact: css({
+    height: theme.spacing(3),
   }),
   highlighted: css({
     [`& > .${NOTEBOOK_CELL_CONTENT_CLASS}`]: {

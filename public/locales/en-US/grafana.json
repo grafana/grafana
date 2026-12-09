@@ -14345,12 +14345,12 @@
     "side-panel": {
       "browse-all": "Browse all notebooks",
       "close": "Close notebooks",
+      "collapse-all": "Collapse all",
       "create": "Create",
       "create-heading": "Create a new notebook",
       "created-by-me": "Created by me",
       "expand": "Expand",
       "expand-tooltip": "Open as a full page",
-      "hide-all": "Hide all",
       "new-notebook": "New notebook",
       "open-heading": "Open an existing notebook",
       "search-placeholder": "Search notebooks",

@@ -110,7 +110,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
     gap: theme.spacing(1),
     width: '100%',
     minHeight: theme.spacing(4),
-    padding: theme.spacing(0.5, 1),
+    // Less on the right, so the chevron's centre lines up with an open item's 24px fold toggle.
+    padding: theme.spacing(0.5, 0.5, 0.5, 1),
     background: 'none',
     border: 'none',
     borderRadius: theme.shape.radius.default,
