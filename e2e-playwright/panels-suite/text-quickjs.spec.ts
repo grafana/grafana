@@ -87,3 +87,25 @@ for (const wasm of [true, false]) {
     await expect(button).toBeVisible();
   });
 }
+
+test('Account search filters the selected rows before paging and keeps keyboard focus', async ({
+  gotoDashboardPage,
+}) => {
+  const dashboard = await gotoDashboardPage({ uid: 'adssfc8', queryParams: new URLSearchParams({ viewPanel: '16' }) });
+  const panel = dashboard.getPanelByTitle('Account search');
+  const frame = panel.locator.frameLocator('iframe');
+  const search = frame.getByRole('textbox', { name: 'Find an account' });
+  const pageInput = frame.getByRole('textbox', { name: 'Page', exact: true });
+  const results = frame.locator('[data-ref="results"]');
+  await expect(results).toContainText('5 matches · Page 1 of 3');
+  await pageInput.fill('2');
+  await expect(results).toContainText('Wei Zhang');
+  await search.fill('johnson');
+  await expect(results).toContainText('Jessica Johnson');
+  await expect(pageInput).toHaveValue('1');
+  await expect(search).toBeFocused();
+  await search.fill('no-such-account');
+  await expect(results).toHaveText('No matching accounts');
+  await search.fill('');
+  await expect(results).toContainText('5 matches · Page 1 of 3');
+});
