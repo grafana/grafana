@@ -15,6 +15,7 @@ import {
   type EditableDashboardElement,
   type EditableDashboardElementInfo,
 } from '../../scene/types/EditableDashboardElement';
+import { DashboardInteractions } from '../../utils/interactions';
 import { getDashboardSceneFor } from '../../utils/utils';
 
 import { QuestionPanelsPicker } from './QuestionPanelsPicker';
@@ -46,8 +47,10 @@ export class QuestionEdit extends SceneObjectBase<QuestionEditState> implements 
     return useQuestionOptions.call(this, isNewElement);
   }
 
+  /** Called from the sidebar header. */
   public onDuplicate() {
     duplicateQuestion(this.getOwner(), this.state.ownerKind, this.state.questionIndex);
+    DashboardInteractions.trackQuestionAction('duplicate', this.state.ownerKind, 'edit_pane');
   }
 
   public onConfirmDelete() {
@@ -224,6 +227,12 @@ export function QuestionSourcesField({ questionEdit }: { questionEdit: QuestionE
       previous: question,
       next: panelIds.length ? { ...rest, sources: panelIds.map((panelId) => ({ panelId })) } : rest,
     });
+    DashboardInteractions.questionSettingChanged({
+      item: 'change_question_sources',
+      sources_count: panelIds.length,
+      scope: ownerKind,
+      source: 'edit_pane',
+    });
   };
 
   return (
@@ -292,6 +301,16 @@ function useQuestionStringProp(questionEdit: QuestionEdit, prop: QuestionStringP
           previous: withQuestionProp(question, prop, valueOnFocus.current),
           next: question,
         });
+        DashboardInteractions.questionSettingChanged(
+          prop === 'text'
+            ? { item: 'change_question_text', scope: ownerKind, source: 'edit_pane' }
+            : {
+                item: 'change_question_title',
+                has_title: Boolean(question.title?.trim()),
+                scope: ownerKind,
+                source: 'edit_pane',
+              }
+        );
       }
     },
   };

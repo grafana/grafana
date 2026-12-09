@@ -90,6 +90,7 @@ export function AddControlsButton({ dashboard }: { dashboard: DashboardScene }) 
         return;
       }
       openAddQuestionPane(dashboard, 'dashboard');
+      DashboardInteractions.addQuestionButtonClicked({ source: 'variable_controls', scope: 'dashboard' });
     });
   }, [dashboard]);
 

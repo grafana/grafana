@@ -15,9 +15,9 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/plugin"
 )
 
 // LocalAccessPolicy is what a plugin started by this Grafana process may sign
@@ -100,7 +100,7 @@ func RevokeLocalAccessPolicyToken(token string) {
 // process environment, if Grafana set one.
 func LocalAccessPolicyTokenFromEnv(env []string) string {
 	for _, v := range env {
-		if token, ok := strings.CutPrefix(v, plugin.EnvVarAPIAccessCAPToken+"="); ok {
+		if token, ok := strings.CutPrefix(v, sdkauth.EnvVarAPIAccessCAPToken+"="); ok {
 			return token
 		}
 	}
@@ -160,24 +160,29 @@ func (e *localExchanger) signForPolicy(ctx context.Context, policy LocalAccessPo
 		Namespace:       req.Namespace,
 		ServiceIdentity: LocalServiceIdentity(policy.PluginID),
 	}
+	// Like a token exchange, the restriction narrows only what is delegated.
+	delegated := policy.DelegatedPermissions
+	if len(req.RestrictedDelegatedPermissions) > 0 {
+		delegated = slices.DeleteFunc(slices.Clone(delegated), func(p string) bool {
+			return !slices.Contains(req.RestrictedDelegatedPermissions, p)
+		})
+	}
 	lifetime := localTokenTTL
 	if req.Subject == nil && req.SubjectToken == "" {
 		claims.Permissions = policy.Permissions
+		// As a cloud access policy's tokens do, the plugin's own tokens also carry
+		// what the policy delegates, so the plugin can check that it may act on
+		// behalf of callers as its manifest needs. Grafana grants the plugin's own
+		// identity only its permissions.
+		claims.DelegatedPermissions = delegated
 	} else {
-		// Like a token exchange, the restriction narrows only what is delegated.
-		permissions := policy.DelegatedPermissions
-		if len(req.RestrictedDelegatedPermissions) > 0 {
-			permissions = slices.DeleteFunc(slices.Clone(permissions), func(p string) bool {
-				return !slices.Contains(req.RestrictedDelegatedPermissions, p)
-			})
-		}
 		// Empty delegated permissions remove the caller's RBAC permissions, but
 		// the identity would still carry the caller's org role, which some APIs
 		// check instead. Delegating nothing must not produce a usable token.
-		if len(permissions) == 0 {
+		if len(delegated) == 0 {
 			return "", fmt.Errorf("%w: no permissions to delegate", ErrLocalAccessDenied)
 		}
-		claims.DelegatedPermissions = permissions
+		claims.DelegatedPermissions = delegated
 	}
 	if req.Subject != nil {
 		actor, err := actorFromSubject(req.Subject, req.Namespace)

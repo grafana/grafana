@@ -957,6 +957,9 @@
       },
       "delivered-to": "Afgeleverd bij",
       "delivery-duration": "Laatste levering duurde <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Je hebt nog geen contactpunten"
       },
@@ -985,10 +988,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "Zoeken op naam of type",
       "placeholder-search": "Zoeken"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "Contactpunten",
-      "label-notification-templates": "Meldingsjablonen"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "contactpunt toevoegen",
@@ -1497,6 +1496,68 @@
         "view-instances": ""
       },
       "interval": "Elke {{interval}} geëvalueerd",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_one": "",
+        "alert-count_other": "",
+        "converted_one": "",
+        "converted_other": "",
+        "folder-group-count_one": "",
+        "folder-group-count_other": "",
+        "recording-count_one": "",
+        "recording-count_other": "",
+        "some-plugin-managed_one": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_one": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "Records",
         "to": "tot"
@@ -2500,6 +2561,7 @@
       "alert-rules": "Waarschuwingsregels",
       "alerts": "Waarschuwingen",
       "contact-points": "Contactpunten",
+      "legacy-groups": "",
       "notification-policies": "Meldingsbeleid",
       "recently-deleted": "Onlangs verwijderd",
       "recording-rules": "",
@@ -2623,10 +2685,6 @@
       "title-error-loading-alertmanager-config": "Er is een fout opgetreden bij het laden van de configuratie van Alertmanager",
       "title-notification-policies-have-changed": "Meldingsbeleid is gewijzigd"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Meldingsbeleid",
-      "label-time-intervals": "Tijdsintervallen"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "Meldingsbeleidstructuur bekijken"
     },
@@ -2672,10 +2730,6 @@
       },
       "text-loading-notification-templates": "Meldingssjablonen laden",
       "title-failed-to-fetch-notification-templates": "Kan meldingssjablonen niet ophalen"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "Nieuw meldingssjabloon",
-      "create-notification-templates-customize-notifications": "Maak meldingsjablonen om je meldingen aan te passen."
     },
     "notifications-list": {
       "error-fetching": "Fout bij ophalen van meldingen",
@@ -3026,20 +3080,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -3190,6 +3235,7 @@
         },
         "group-name": "Naam evaluatiegroep",
         "group-text": "Alle regels in de geselecteerde groep worden elke {{evaluateEvery}} geëvalueerd.",
+        "grouped-rule-description": "",
         "interval-label": "Evaluatie-interval",
         "new-group": "Nieuwe evaluatiegroep",
         "pause": {
@@ -3197,8 +3243,7 @@
           "recording": "Schakel in om de evaluatie voor deze opnameregel te pauzeren."
         },
         "select-folder-first-tooltip": "Selecteer eerst een map",
-        "ungroup-warning": "Deze actie is onomkeerbaar. Nadat je het hebt opgeslagen, kun je het niet meer aan een groep toevoegen.",
-        "ungroup-warning-title": "Hiermee wordt de waarschuwingsregel uit de groep verwijderd"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -4255,11 +4300,6 @@
     "viz-wrapper": {
       "table": "Tabel"
     },
-    "watchers-banner": {
-      "description": "Maak een gekalibreerde proactieve agent die telemetrie volgens een schema inspecteert en potentiële problemen aan jou meldt.",
-      "open-button": "Een Watcher aanmaken",
-      "title": "Assistant Watchers zijn nu algemeen beschikbaar"
-    },
     "welcome-header": {
       "description-alert-activity": "Bekijk welke waarschuwingen momenteel actief zijn en verken historische gegevens om huidige of eerdere problemen te onderzoeken.",
       "description-alert-rules": "Definieer de voorwaarde waaraan moet worden voldaan voordat een waarschuwingsregel geactiveerd wordt",
@@ -4431,6 +4471,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "Doorgaan naar hoofdinhoud",
     "st-loading": {
       "background-tooltip": "{{itemName}} voorbereiden",
@@ -4698,6 +4749,13 @@
       "palette-classic-stacked": "Klassiek palet, gestapeld",
       "viridis-hue": "Viridis-kleurtoon"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Horizontaal staafdiagram",
       "hz-stacked": "Horizontaal staafdiagram - gestapeld",
@@ -4764,6 +4822,13 @@
       "gradient-vertical_desc": "Verticaal, opvulverloop, geen onopgevulde balk",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horizontaal, LCD-stijl, groen-geel-rode schaal"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Balkmeter",
@@ -4978,6 +5043,10 @@
       "create-label": "Aanmaken",
       "name-label": "Mapnaam"
     },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
+    },
     "new-provisioned-folder-form": {
       "button-create": "Aanmaken",
       "button-creating": "Aanmaken...",
@@ -5052,6 +5121,15 @@
       "failed-count_other": "{{count}} dashboard mislukt",
       "success-count_one": "{{count}} dashboard is hersteld",
       "success-count_other": "{{count}} dashboard is hersteld"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_one": "",
+      "select-all_other": "",
+      "selected-count_one": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Gedeeld met mij",
     "starred-folders": "Favoriete mappen",
@@ -7931,8 +8009,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Concept",
-      "breadcrumb-pending-changes": "Openstaande wijzigingen",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Toegevoegd",
       "change-badge-parts": "Gewijzigd: {{parts}}",
       "change-edited": "Bewerkt",
@@ -7950,25 +8028,23 @@
       "compare-json": "JSON-diff",
       "compare-latest": "Nieuwste versie",
       "compare-loading": "Wijzigingen worden geladen…",
-      "compare-title": "Je openstaande wijzigingen aan '{{title}}'",
+      "compare-title": "",
       "discard": "Negeren",
       "discard-draft-body": "Het is nooit opgeslagen, dus er verandert verder niets.",
-      "discard-draft-failed": "Kan het concept niet verwijderen. Probeer het opnieuw.",
-      "discard-draft-title": "Dit concept verwijderen?",
       "discard-pending-body": "'{{title}}' wordt niet beïnvloed.",
       "discard-pending-failed": "Kan de wijzigingen niet verwijderen. Probeer het opnieuw.",
-      "discard-pending-title": "Je openstaande wijzigingen verwijderen?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Een voorbeeld van een nieuw dashboard bekijken. Alleen jij kunt het zien totdat je het opslaat.",
-      "draft-discarded": "",
-      "draft-title": "Concept",
       "edited-dashboard": "",
-      "pending-body": "Je bekijkt een voorbeeld van openstaande wijzigingen. Alleen jij kunt ze zien.",
-      "pending-body-source": "Je bekijkt een voorbeeld van openstaande wijzigingen {{source}}. Alleen jij kunt ze zien.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Je bekijkt het opgeslagen dashboard. Het heeft openstaande wijzigingen die alleen jij kunt zien.",
+      "pending-hint": "",
       "pending-stale": "Het dashboard is bijgewerkt sinds je wijzigingen zijn aangebracht",
-      "pending-title": "Openstaande wijzigingen",
+      "pending-title": "",
       "preview-changes": "Voorbeeld van wijzigingen bekijken",
       "record-pending-change-failed": "",
       "save": "Opslaan",
@@ -7978,6 +8054,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Origineel dashboard weergeven",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8274,6 +8352,7 @@
     "save-button": {
       "save": "Opslaan",
       "save-and-overwrite": "Opslaan en overschrijven",
+      "save-as-draft": "",
       "saving": "Aan het opslaan ..."
     },
     "save-dashboard-as-form": {
@@ -8767,6 +8846,9 @@
       "description-mixed": "Gebruik meerdere gegevensbronnen"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Geen gegevensbronnen gevonden",
       "results-found_one": "{{count}} gegevensbron gevonden",
       "results-found_other": "{{count}} gegevensbronnen gevonden"
@@ -9539,6 +9621,9 @@
       "services": "Diensten: {{services}}",
       "services-span-filter-matches": "Diensten: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Gegevensbron toevoegen"
@@ -9546,7 +9631,8 @@
       "footer": {
         "learn-more": "Meer informatie",
         "pro-tip-define-sources-through-configuration-files": "ProTip: je kunt ook gegevensbronnen definiëren via configuratiebestanden. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Laden..."
@@ -10173,6 +10259,10 @@
       "segmented_desc": "Stippellijnboog, drempelkleur, met sparkline",
       "standard": "Standaard",
       "standard_desc": "Boogmeter, drempelkleur, met sparkline"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "Meter",
@@ -10917,6 +11007,8 @@
             "name-clock-ms": "klok (ms)",
             "name-clock-s": "klok (s)",
             "name-days": "dagen (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "duur (d uu:mm:ss)",
             "name-duration-hms": "duur (uu:mm:ss)",
             "name-duration-ms": "duur (ms)",
@@ -10998,10 +11090,13 @@
         "label": "Lineaire drempelwaarde",
         "warning": {
           "nan": "Lineaire drempelwaarde moet een getal zijn",
-          "zero": "Lineaire drempelwaarde kan niet nul zijn"
+          "positive": ""
         }
       },
       "log-base": "Logboekbase"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -11706,14 +11801,12 @@
       "remove-button": "{{children}} verwijderen"
     },
     "viz-legend": {
-      "all-series-selected": "Alle reeksen geselecteerd",
       "clear-filters": "Alles wissen",
       "color-picker": "Kleur bewerken voor {{seriesName}}",
       "faceted-by-labels": "Op labels",
       "faceted-by-name": "Op naam",
       "faceted-deselect-all": "Alles deselecteren",
       "faceted-select-all": "Alles selecteren",
-      "only-this-series-selected": "Slechts {{label}} geselecteerd",
       "pin-filter": "Vastzetten op zijbalk",
       "right-axis-indicator": "(rechter y-as)",
       "series-visibility": "Zichtbaarheid van reeksen",
@@ -12778,6 +12871,8 @@
       "has-error": "Bevat fouten",
       "has-error-fields": "Bevat foutvelden",
       "has-stacktrace": "Heeft een stacktrace",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Is bemonsterd",
       "show-less": "minder weergeven",
       "show-more": "meer weergeven",
@@ -13654,6 +13749,9 @@
       "subtitle": "PDF-rapporten aanmaken en beheren die via e-mail worden verzonden",
       "title": "Rapporteren"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Herbruikbare query's in Grafana",
       "title": "Opgeslagen query's"
@@ -13745,12 +13843,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -13828,6 +13920,9 @@
       "open": "Hoofdmenu",
       "pin-error": "Kan vastgezette menu-items niet bijwerken",
       "pinned-list-label": "Vastgezette items",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Menu ontkoppelen"
     },
@@ -14069,6 +14164,8 @@
       "error-conflict": "Dit notitieboek is gewijzigd terwijl je er iets aan toevoegde. Probeer het paneel opnieuw toe te voegen aan de nieuwste versie.",
       "error-generic": "Kan het paneel niet toevoegen aan het notitieboek",
       "error-open-conflict": "Dit notitieboek is gewijzigd sinds het werd geopend. Laad het opnieuw en probeer het opnieuw.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Kan notitieboeken niet laden",
       "list-error-body": "Er ging iets mis bij het laden van je notitieboeken. Probeer het opnieuw of maak in plaats daarvan een nieuw notitieboek.",
       "list-label": "Notitieboeken",
@@ -14109,7 +14206,8 @@
       "conflict-confirm": "Opslaan en overschrijven",
       "conflict-text": "Wil je dit notitieblok nog steeds opslaan?",
       "conflict-title": "Iemand anders heeft dit notitieblok bijgewerkt",
-      "error-conflict": "Iemand anders heeft dit notitieblok eerder opgeslagen."
+      "error-conflict": "Iemand anders heeft dit notitieblok eerder opgeslagen.",
+      "error-title": ""
     },
     "delete": {
       "body": "Weet je zeker dat je \"{{title}}\" wilt verwijderen?",
@@ -14262,6 +14360,13 @@
       "swatch-placeholder-aria-label": "Kies een kleur, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Kleurenseries op",
       "reverse-label": ""
     },
@@ -14550,7 +14655,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Afspeellijstitem, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Meerdere items gevonden: {{items}}",
       "no-dashboards-found": "Geen dashboards gevonden",
       "not-found": "Niet gevonden: {{items}}"
@@ -14586,6 +14695,7 @@
       "add-title-label": "Op titel toevoegen",
       "cancel": "Annuleren",
       "heading": "Dashboards toevoegen",
+      "interval-invalid": "",
       "interval-label": "Interval",
       "interval-placeholder": "5 min",
       "interval-required": "Interval is vereist",
@@ -15522,9 +15632,16 @@
     },
     "migrate": {
       "all-resources": "Alle bronnen",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana maakt deze branch aan en opent het pull-verzoek voor je. Bewerk de naam om een andere branch te gebruiken.",
       "branch-label": "Doelbranch",
       "branch-must-differ": "Kies een andere branch dan de geconfigureerde ({{branch}}) branch",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "Annuleren",
       "drawer-description": "Alle bronnen die nog niet door Git worden beheerd, worden gemigreerd naar de geselecteerde repository. Dit is een eenmalige bewerking.",
       "drawer-title": "Migreren naar GitOps",
@@ -15552,6 +15669,7 @@
       "migrate-button-selected": "Geselecteerde migreren",
       "migrate-everything": "Alles migreren",
       "n-of-m-managed": "{{managed}} van {{total}} beheerd",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} worden hieronder niet weergegeven, dus deze lijst is onvolledig. Als je hier alles selecteert, worden alleen de vermelde bronnen gemigreerd; gebruik Alles migreren om alle niet-beheerde bronnen op te nemen of vernieuw om de volledige lijst te laden.",
       "partial-error-title": "Sommige brontypes konden niet worden geladen",
       "repo-description": "De repository waarnaar je bronnen worden gemigreerd.",
@@ -15572,7 +15690,7 @@
       "resources-to-migrate-empty": "Er komen geen mappen of bronnen overeen met de huidige zoekopdracht.",
       "resources-to-migrate-heading": "Bronnen om te migreren",
       "resources-to-migrate-search": "Mappen en bronnen doorzoeken",
-      "resources-to-migrate-subtitle": "Kies hele mappen of individuele bronnen daarin. Als je een map selecteert, wordt ook alles in de submappen ervan geselecteerd.",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "Bewaar de gemigreerde bronnen in dit geval terwijl het pull-verzoek open is, zodat ze live blijven totdat de branch is samengevoegd. Deze bronnen moeten handmatig worden verwijderd voordat het pull-verzoek wordt samengevoegd, anders treden er fouten op tijdens het synchroniseren vanwege conflicterende bronnen.",
       "retain-resources-label": "Bestaande bronnen behouden tijdens beoordeling",
       "retain-resources-warning-body": "Je moet de gemigreerde bronnen zelf verwijderen voordat je het pull-verzoek samenvoegt. Als ze nog steeds bestaan wanneer de branch wordt samengevoegd, zullen ze in conflict komen met de inkomende beheerde bronnen en zullen ze niet worden afgestemd.",
@@ -15582,6 +15700,8 @@
       "workflow-label": "Hoe moeten wijzigingen worden toegepast?",
       "workflow-write-description": "Schrijf de gemigreerde bronnen rechtstreeks naar de geconfigureerde branch van de repository.",
       "workflow-write-title": "Committen op de geconfigureerde branch",
+      "counts-error-more_one": "",
+      "counts-error-more_other": "",
       "drawer-description-selective_one": "{{count}} geselecteerde bron (en de map die deze bevat) wordt gemigreerd naar de geselecteerde repository. Dit is een eenmalige bewerking.",
       "drawer-description-selective_other": "{{count}} geselecteerde bronnen (en de mappen die ze bevatten) worden gemigreerd naar de geselecteerde repository. Dit is een eenmalige bewerking.",
       "resources-folder-summary_one": "{{count}} bron",
@@ -15591,7 +15711,15 @@
       "resources-to-migrate-migrate-all_one": "Alle ({{count}}) migreren",
       "resources-to-migrate-migrate-all_other": "Alle ({{count}}) migreren",
       "resources-to-migrate-migrate-selected_one": "Geselecteerde ({{count}}) migreren",
-      "resources-to-migrate-migrate-selected_other": "Geselecteerde ({{count}}) migreren"
+      "resources-to-migrate-migrate-selected_other": "Geselecteerde ({{count}}) migreren",
+      "unsupported-alert-rules_one": "",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_one": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_one": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_one": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "Kan niet verifiëren of deze map een metadatabestand heeft. Probeer het later opnieuw.",
@@ -15786,6 +15914,7 @@
       "webhook-last-event": "Laatste gebeurtenis:",
       "webhook-url": "Webhook bekijken"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Kies een repository om deze bron in versiebeheer op te slaan en vanaf daar te synchroniseren, of laat het leeg om het in Grafana te houden. Dit kan niet worden gewijzigd nadat de bron is gemaakt.",
       "label": "Repository",
@@ -15863,6 +15992,7 @@
       "status-filter-warning": "Waarschuwingen",
       "status-pending": "In afwachting",
       "status-synced": "Gesynchroniseerd",
+      "type-file": "",
       "view": "Bekijken"
     },
     "resource-view": {
@@ -16765,6 +16895,7 @@
     },
     "actions": {
       "created-by-me": "Aangemaakt door mij",
+      "drafts-only": "",
       "include-panels": "Panelen opnemen",
       "remove-datasource-filter": "Gegevensbron: {{datasource}}",
       "sort-placeholder": "Sorteren",
@@ -17328,11 +17459,17 @@
         "label-none": "Geen"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Kleurenmodus"
     },
     "name-graph-mode": "Grafiekmodus",
+    "name-layout": "",
     "name-show-percent-change": "Procentuele verandering",
+    "name-size": "",
     "name-text-alignment": "Tekstuitlijning",
     "name-text-mode": "Tekstmodus",
     "name-wide-layout": "Brede layout",
@@ -17366,6 +17503,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat",
@@ -17628,6 +17770,13 @@
     "placeholder-frozen-columns": "geen",
     "placeholder-max-height": "",
     "placeholder-page-size": "automatisch",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "Onder",

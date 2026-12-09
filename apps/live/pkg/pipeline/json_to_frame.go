@@ -1,60 +1,74 @@
 package pipeline
 
 import (
+	"bytes"
+	"encoding/json/jsontext"
+	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
 	"github.com/grafana/grafana-plugin-sdk-go/data"
-	jsoniter "github.com/json-iterator/go"
 )
 
 type doc struct {
 	path       []string
-	iterator   *jsoniter.Iterator
+	decoder    *jsontext.Decoder
 	fields     []*data.Field
 	fieldNames map[string]struct{}
 	fieldTips  map[string]Field
 }
 
 func (d *doc) next() error {
-	switch d.iterator.WhatIsNext() {
-	case jsoniter.StringValue:
-		d.addString(d.iterator.ReadString())
-	case jsoniter.NumberValue:
-		d.addNumber(d.iterator.ReadFloat64())
-	case jsoniter.BoolValue:
-		d.addBool(d.iterator.ReadBool())
-	case jsoniter.NilValue:
+	token, err := d.decoder.ReadToken()
+	if err != nil {
+		return err
+	}
+	switch token.Kind() {
+	case '"':
+		d.addString(token.String())
+	case '0':
+		value, err := token.Float()
+		if err != nil {
+			return err
+		}
+		d.addNumber(value)
+	case 't', 'f':
+		d.addBool(token.Kind() == 't')
+	case 'n':
 		d.addNil()
-		d.iterator.ReadNil()
-	case jsoniter.ArrayValue:
-		index := 0
+	case '[':
 		size := len(d.path)
-		for d.iterator.ReadArray() {
+		for index := 0; d.decoder.PeekKind() != ']'; index++ {
 			d.path = append(d.path, fmt.Sprintf("[%d]", index))
-			err := d.next()
-			if err != nil {
+			if err := d.next(); err != nil {
 				return err
 			}
 			d.path = d.path[:size]
-			index++
 		}
-	case jsoniter.ObjectValue:
+		_, err := d.decoder.ReadToken()
+		return err
+	case '{':
 		size := len(d.path)
-		for fname := d.iterator.ReadObject(); fname != ""; fname = d.iterator.ReadObject() {
+		for d.decoder.PeekKind() != '}' {
+			name, err := d.decoder.ReadToken()
+			if err != nil {
+				return err
+			}
 			if size > 0 {
 				d.path = append(d.path, ".")
 			}
-			d.path = append(d.path, fname)
-			err := d.next()
-			if err != nil {
+			d.path = append(d.path, name.String())
+			if err := d.next(); err != nil {
 				return err
 			}
 			d.path = d.path[:size]
 		}
-	case jsoniter.InvalidValue:
-		return fmt.Errorf("invalid value")
+		_, err := d.decoder.ReadToken()
+		return err
+	default:
+		return fmt.Errorf("unexpected JSON token %s", token.Kind())
 	}
 	return nil
 }
@@ -101,7 +115,7 @@ func (d *doc) addNil() {
 
 func jsonDocToFrame(name string, body []byte, fields map[string]Field, nowTimeFunc func() time.Time) (*data.Frame, error) {
 	d := doc{
-		iterator:   jsoniter.ParseBytes(jsoniter.ConfigDefault, body),
+		decoder:    jsontext.NewDecoder(bytes.NewReader(body), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)),
 		path:       make([]string, 0),
 		fieldTips:  fields,
 		fieldNames: map[string]struct{}{},
@@ -115,6 +129,13 @@ func jsonDocToFrame(name string, body []byte, fields map[string]Field, nowTimeFu
 	err := d.next()
 	if err != nil {
 		return nil, err
+	}
+
+	if _, err := d.decoder.ReadToken(); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("unexpected trailing JSON value")
 	}
 
 	if len(d.fields) < 2 {

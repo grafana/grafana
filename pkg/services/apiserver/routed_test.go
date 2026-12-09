@@ -26,6 +26,8 @@ func (r *recordingRouter) HandleFunc(w http.ResponseWriter, _ *http.Request, _ h
 
 func (r *recordingRouter) SetUpstream(handler http.Handler) { r.upstream = handler }
 
+func (r *recordingRouter) MiddlewareEnabled() bool { return true }
+
 func newRoutedTestService(t *testing.T, router RequestRouter) *service {
 	t.Helper()
 	s := &service{
