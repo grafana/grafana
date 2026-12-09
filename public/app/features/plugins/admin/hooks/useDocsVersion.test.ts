@@ -76,6 +76,14 @@ describe('getDocsVersion', () => {
       expect(getDocsVersion(plugin)).toEqual({ version: '1.1.0', kind: 'newer-only' });
     });
 
+    it('uses the latest compatible version when the installed version is not known yet', () => {
+      const plugin = makePlugin([version('1.1.0', { hasDocumentation: true }), version('1.0.0')], {
+        isInstalled: true,
+        installedVersion: undefined,
+      });
+      expect(getDocsVersion(plugin)).toEqual({ version: '1.1.0', kind: 'docs' });
+    });
+
     it('returns null when the installed version is not in the version list', () => {
       const plugin = makePlugin([version('1.1.0', { hasDocumentation: true })], installed);
       expect(getDocsVersion(plugin)).toBeNull();

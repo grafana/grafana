@@ -23,7 +23,8 @@ export function getDocsVersion(plugin?: CatalogPlugin): DocsVersion | null {
 
   const latestCompatible = getLatestCompatible(versions);
 
-  if (!plugin.isInstalled) {
+  // on Cloud a plugin counts as installed before this Grafana has loaded it, so there is no installed version yet
+  if (!plugin.isInstalled || !plugin.installedVersion) {
     return latestCompatible?.hasDocumentation ? { version: latestCompatible.version, kind: 'docs' } : null;
   }
 
