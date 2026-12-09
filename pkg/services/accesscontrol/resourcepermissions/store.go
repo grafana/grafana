@@ -365,7 +365,12 @@ func (s *store) setResourcePermission(
 	scope := accesscontrol.Scope(cmd.Resource, cmd.ResourceAttribute, cmd.ResourceID)
 	// A role created by this call has no permissions yet.
 	if !created {
-		rawSQL := `SELECT p.* FROM permission as p INNER JOIN role r on r.id = p.role_id WHERE r.id = ? AND p.scope = ?`
+		// Filter on p.role_id instead of joining role: after a
+		// unique-constraint race recovery in getOrCreateManagedRole the role
+		// was committed by another transaction and can be invisible to this
+		// transaction's snapshot (REPEATABLE READ on MySQL, snapshot
+		// isolation on SQLite), and an inner join on role would miss.
+		rawSQL := `SELECT p.* FROM permission as p WHERE p.role_id = ? AND p.scope = ?`
 		if err := sess.SQL(rawSQL, role.ID, scope).Find(&current); err != nil {
 			return nil, err
 		}
@@ -751,7 +756,47 @@ func (s *store) getOrCreateManagedRole(sess *db.Session, orgID int64, name strin
 			Updated: time.Now(),
 		}
 
+		// Savepoint-scoped: a concurrent request can create the same managed
+		// role between the check above and this insert, and the failed insert
+		// would otherwise abort the whole transaction on Postgres.
+		const roleInsertSavepoint = "get_or_create_managed_role"
+		if _, err := sess.Exec("SAVEPOINT " + roleInsertSavepoint); err != nil {
+			return nil, false, err
+		}
+
 		if _, err := sess.Insert(&role); err != nil {
+			if _, rbErr := sess.Exec("ROLLBACK TO SAVEPOINT " + roleInsertSavepoint); rbErr != nil {
+				return nil, false, rbErr
+			}
+			// A concurrent request can create the same managed role after the
+			// existence check above (e.g. concurrent service account creation
+			// by the same user), or the role can be left over from a partially
+			// created service account. Treat the unique constraint violation
+			// as "already exists" and reuse the existing role so the operation
+			// stays idempotent instead of failing with a 500.
+			if s.sql.GetDialect().IsUniqueConstraintViolation(err) {
+				// Re-read on a fresh, non-transactional session: this
+				// transaction's snapshot (REPEATABLE READ on MySQL, snapshot
+				// isolation on SQLite) can predate the concurrent creator's
+				// commit, so the role would stay invisible on sess. The unique
+				// violation means the winner has committed, so a fresh session
+				// sees it.
+				readSess := s.sql.GetEngine().NewSession()
+				existing := accesscontrol.Role{OrgID: orgID, Name: name}
+				has, getErr := readSess.Where("org_id = ? AND name = ?", orgID, name).Get(&existing)
+				readSess.Close()
+				if getErr != nil {
+					return nil, false, getErr
+				}
+				if !has {
+					return nil, false, err
+				}
+				return &existing, false, nil
+			}
+			return nil, false, err
+		}
+
+		if _, err := sess.Exec("RELEASE SAVEPOINT " + roleInsertSavepoint); err != nil {
 			return nil, false, err
 		}
 
@@ -795,14 +840,19 @@ func (s *store) getPermissions(sess *db.Session, resource, resourceID, resourceA
 		t.email AS team_email,
 		r.name as role_name,
 		br.role AS built_in_role
+	// LEFT JOIN role and filter on p.role_id: after a unique-constraint race
+	// recovery in getOrCreateManagedRole the role was committed by another
+	// transaction and can be invisible to this transaction's snapshot
+	// (REPEATABLE READ on MySQL, snapshot isolation on SQLite), and an inner
+	// join on role would return no rows.
 	FROM permission p
-		INNER JOIN role r ON p.role_id = r.id
+		LEFT JOIN role r ON p.role_id = r.id
 		LEFT JOIN team_role tr ON r.id = tr.role_id
 		LEFT JOIN team t ON tr.team_id = t.id
 		LEFT JOIN user_role ur ON r.id = ur.role_id
 		LEFT JOIN ` + s.sql.GetDialect().Quote("user") + ` u ON ur.user_id = u.id
 		LEFT JOIN builtin_role br ON r.id = br.role_id
-	WHERE r.id = ? AND p.scope = ?
+	WHERE p.role_id = ? AND p.scope = ?
 	`
 	if err := sess.SQL(rawSql, roleID, accesscontrol.Scope(resource, resourceAttribute, resourceID)).Find(&result); err != nil {
 		return nil, err

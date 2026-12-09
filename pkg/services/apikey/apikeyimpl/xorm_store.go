@@ -74,6 +74,12 @@ func (ss *sqlStore) AddAPIKey(ctx context.Context, cmd *apikey.AddCommand) (res 
 		}
 
 		if _, err := sess.Table(dbHelper.Table("api_key")).Insert(&t); err != nil {
+			// A concurrent create can pass the existence check above and then
+			// lose the insert race on UNIQUE(org_id, name). Surface that as a
+			// duplicate so callers get the typed conflict instead of a 500.
+			if dbHelper.DB.GetDialect().IsUniqueConstraintViolation(err) {
+				return apikey.ErrDuplicate
+			}
 			return fmt.Errorf("%s: %w", "failed to insert token", err)
 		}
 		res = &t

@@ -24,6 +24,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgtest"
+	"github.com/grafana/grafana/pkg/services/serviceaccounts"
 	"github.com/grafana/grafana/pkg/services/team/teamtest"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/services/user/usertest"
@@ -191,6 +192,19 @@ func TestCreateServiceAccountPropagatesLoginConflictErrors(t *testing.T) {
 
 	_, err := service.CreateServiceAccount(t.Context(), &user.CreateUserCommand{Login: "service-account"})
 	require.ErrorIs(t, err, expectedErr)
+}
+
+func TestCreateServiceAccountReturnsAlreadyExistsOnInsertConflict(t *testing.T) {
+	// The login conflict pre-check passes but the insert loses a race against
+	// a concurrent create; the user store surfaces the unique constraint
+	// violation as user.ErrUserAlreadyExists.
+	service := LegacyService{
+		store:  &FakeUserStore{ExpectedInsertError: user.ErrUserAlreadyExists},
+		tracer: tracing.InitializeTracerForTest(),
+	}
+
+	_, err := service.CreateServiceAccount(t.Context(), &user.CreateUserCommand{Login: "service-account"})
+	require.ErrorIs(t, err, serviceaccounts.ErrServiceAccountAlreadyExists)
 }
 
 func TestService_Update(t *testing.T) {
@@ -980,6 +994,7 @@ type FakeUserStore struct {
 	ExpectedUserProfile                     *user.UserProfileDTO
 	ExpectedSearchUserQueryResult           *user.SearchUserQueryResult
 	ExpectedError                           error
+	ExpectedInsertError                     error
 	ExpectedDeleteUserError                 error
 	ExpectedCountUserAccountsWithEmptyRoles int64
 	ExpectedListUsersByIdOrUid              []*user.User
@@ -990,6 +1005,9 @@ func newUserStoreFake() *FakeUserStore {
 }
 
 func (f *FakeUserStore) Insert(ctx context.Context, query *user.User) (int64, error) {
+	if f.ExpectedInsertError != nil {
+		return 0, f.ExpectedInsertError
+	}
 	return 0, f.ExpectedError
 }
 
