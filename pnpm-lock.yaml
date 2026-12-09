@@ -764,10 +764,10 @@ importers:
         specifier: ^1.6.3
         version: 1.6.3(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(@rsbuild/core@2.2.5(core-js@3.51.0))(@rspack/core@2.2.4(@swc/helpers@0.5.17))(supports-color@7.2.0)(webpack@5.105.0)
       '@rspack/cli':
-        specifier: ^2
-        version: 2.1.8(@rspack/core@2.2.4(@swc/helpers@0.5.17))(@rspack/dev-server@2.2.3(@rspack/core@2.2.4(@swc/helpers@0.5.17)))
+        specifier: ^2.3.6
+        version: 2.3.6(@rspack/core@2.2.4(@swc/helpers@0.5.17))(@rspack/dev-server@2.2.3(@rspack/core@2.2.4(@swc/helpers@0.5.17)))
       '@rspack/core':
-        specifier: ^2.1.7
+        specifier: ^2.2.4
         version: 2.2.4(@swc/helpers@0.5.17)
       '@rspack/dev-server':
         specifier: 2.2.3
@@ -1980,7 +1980,7 @@ importers:
         specifier: ^2.0.0
         version: 2.0.0
       '@rspack/core':
-        specifier: ^2.1.7
+        specifier: ^2.2.4
         version: 2.2.4(@swc/helpers@0.5.17)
       '@swc/core':
         specifier: 1.13.3
@@ -2746,10 +2746,10 @@ importers:
         specifier: workspace:*
         version: link:../../../../../packages/grafana-plugin-configs
       '@rspack/cli':
-        specifier: ^2
-        version: 2.1.8(@rspack/core@2.2.4(@swc/helpers@0.5.23))(@rspack/dev-server@2.2.3(@rspack/core@2.2.4(@swc/helpers@0.5.23)))
+        specifier: ^2.3.6
+        version: 2.3.6(@rspack/core@2.2.4(@swc/helpers@0.5.23))(@rspack/dev-server@2.2.3(@rspack/core@2.2.4(@swc/helpers@0.5.23)))
       '@rspack/core':
-        specifier: ^2.1.7
+        specifier: ^2.2.4
         version: 2.2.4(@swc/helpers@0.5.23)
       '@testing-library/dom':
         specifier: 10.4.1
@@ -6276,11 +6276,11 @@ packages:
   '@rspack/binding@2.2.4':
     resolution: {integrity: sha512-KoH5Wofyt1+egnqWF3pr8ItiYQiLgrHYLHOAn4YpzIMsGc8zDur3dCIhrhJ1uhbD3O7zkKqav4he3bo1kAmX9Q==}
 
-  '@rspack/cli@2.1.8':
-    resolution: {integrity: sha512-ewcLmPtmjudUVsPsz7LtuJFJObyFf6ShIC4aAvXra1RAnmzsEigSW+xCNSjXP6gXBZVr2Hsg3vWJJlacdDFacg==}
+  '@rspack/cli@2.3.6':
+    resolution: {integrity: sha512-3HkWXbXN+URwtCQhuI9PytOPk6R/jqIk6VABVkCRbjJ/5MzRt+vDRuB4giSV89ydyVENfC07l3ioszYLVHQkLA==}
     hasBin: true
     peerDependencies:
-      '@rspack/core': ^2.0.0-0
+      '@rspack/core': ^2.3.0-0
       '@rspack/dev-server': ^2.0.0-0
     peerDependenciesMeta:
       '@rspack/dev-server':
@@ -19210,13 +19210,13 @@ snapshots:
       '@rspack/binding-win32-ia32-msvc': 2.2.4
       '@rspack/binding-win32-x64-msvc': 2.2.4
 
-  '@rspack/cli@2.1.8(@rspack/core@2.2.4(@swc/helpers@0.5.17))(@rspack/dev-server@2.2.3(@rspack/core@2.2.4(@swc/helpers@0.5.17)))':
+  '@rspack/cli@2.3.6(@rspack/core@2.2.4(@swc/helpers@0.5.17))(@rspack/dev-server@2.2.3(@rspack/core@2.2.4(@swc/helpers@0.5.17)))':
     dependencies:
       '@rspack/core': 2.2.4(@swc/helpers@0.5.17)
     optionalDependencies:
       '@rspack/dev-server': 2.2.3(@rspack/core@2.2.4(@swc/helpers@0.5.17))
 
-  '@rspack/cli@2.1.8(@rspack/core@2.2.4(@swc/helpers@0.5.23))(@rspack/dev-server@2.2.3(@rspack/core@2.2.4(@swc/helpers@0.5.23)))':
+  '@rspack/cli@2.3.6(@rspack/core@2.2.4(@swc/helpers@0.5.23))(@rspack/dev-server@2.2.3(@rspack/core@2.2.4(@swc/helpers@0.5.23)))':
     dependencies:
       '@rspack/core': 2.2.4(@swc/helpers@0.5.23)
     optionalDependencies:
