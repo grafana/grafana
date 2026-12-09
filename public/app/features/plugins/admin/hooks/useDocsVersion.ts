@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
-
-import { isVersionGtOrEq } from 'app/core/utils/version';
+import { gt, valid } from 'semver';
 
 import { type CatalogPlugin, type Version } from '../types';
 
@@ -8,11 +7,8 @@ export type DocsVersion = { version: string; kind: 'docs' | 'newer-only' };
 
 function getLatestCompatible(versions: Version[]): Version | undefined {
   return versions
-    .filter((v) => v.isCompatible === true)
-    .reduce<Version | undefined>(
-      (latest, v) => (!latest || isVersionGtOrEq(v.version, latest.version) ? v : latest),
-      undefined
-    );
+    .filter((v) => v.isCompatible === true && valid(v.version))
+    .reduce<Version | undefined>((latest, v) => (!latest || gt(v.version, latest.version) ? v : latest), undefined);
 }
 
 export function getDocsVersion(plugin?: CatalogPlugin): DocsVersion | null {
@@ -36,8 +32,8 @@ export function getDocsVersion(plugin?: CatalogPlugin): DocsVersion | null {
   }
   if (
     latestCompatible?.hasDocumentation &&
-    latestCompatible.version !== installed.version &&
-    isVersionGtOrEq(latestCompatible.version, installed.version)
+    valid(installed.version) &&
+    gt(latestCompatible.version, installed.version)
   ) {
     return { version: latestCompatible.version, kind: 'newer-only' };
   }

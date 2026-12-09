@@ -40,6 +40,21 @@ describe('getDocsVersion', () => {
       expect(getDocsVersion(plugin)).toEqual({ version: '1.2.0', kind: 'docs' });
     });
 
+    it('ranks a release above its prerelease in either list order', () => {
+      const release = version('1.2.0', { hasDocumentation: true });
+      const prerelease = version('1.2.0-preview', { hasDocumentation: true });
+      expect(getDocsVersion(makePlugin([release, prerelease]))).toEqual({ version: '1.2.0', kind: 'docs' });
+      expect(getDocsVersion(makePlugin([prerelease, release]))).toEqual({ version: '1.2.0', kind: 'docs' });
+    });
+
+    it('skips a version that is not valid semver', () => {
+      const plugin = makePlugin([
+        version('latest', { hasDocumentation: true }),
+        version('1.0.0', { hasDocumentation: true }),
+      ]);
+      expect(getDocsVersion(plugin)).toEqual({ version: '1.0.0', kind: 'docs' });
+    });
+
     it('returns null when the latest compatible version has no docs but an older one does', () => {
       const plugin = makePlugin([version('1.1.0'), version('1.0.0', { hasDocumentation: true })]);
       expect(getDocsVersion(plugin)).toBeNull();
@@ -69,6 +84,11 @@ describe('getDocsVersion', () => {
         installed
       );
       expect(getDocsVersion(plugin)).toEqual({ version: '1.0.0', kind: 'docs' });
+    });
+
+    it('does not treat a prerelease of the installed version as newer', () => {
+      const plugin = makePlugin([version('1.0.0'), version('1.0.0-preview', { hasDocumentation: true })], installed);
+      expect(getDocsVersion(plugin)).toBeNull();
     });
 
     it('returns newer-only when only the latest compatible version has docs', () => {
