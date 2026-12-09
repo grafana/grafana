@@ -29,7 +29,7 @@ export function logDocsState(
     logDocsError(error, 'Failed to load the docs manifest', tracking);
   } else if (state === 'manifest_missing') {
     getLogger('features.plugins').logWarning(
-      'No docs manifest for a version with documentation',
+      value ? 'Docs manifest has no landing page' : 'No docs manifest for a version with documentation',
       getLogContext(tracking)
     );
   } else if (state === 'unsupported_schema') {

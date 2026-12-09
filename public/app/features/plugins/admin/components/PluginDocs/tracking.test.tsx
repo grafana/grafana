@@ -261,6 +261,14 @@ describe('docs tracking', () => {
       expect(reported()).toEqual([{ name: STATE_SHOWN, properties: { ...baseProperties, state: 'manifest_missing' } }]);
     });
 
+    it('reports manifest_missing when the manifest has no landing page', async () => {
+      get.mockResolvedValue({ ...manifestResponse, manifest: { ...manifest, pages: manifest.pages.slice(1) } });
+      renderTab('setup');
+
+      await screen.findByText('No documentation is available for this version');
+      expect(reported()).toEqual([{ name: STATE_SHOWN, properties: { ...baseProperties, state: 'manifest_missing' } }]);
+    });
+
     it('reports unsupported_schema when the manifest schema is newer', async () => {
       get.mockResolvedValue({ ...manifestResponse, manifest: { ...manifest, version: '2' } });
       renderTab();

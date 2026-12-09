@@ -94,6 +94,14 @@ describe('docs monitoring', () => {
     expect(mockLogger.logWarning).toHaveBeenCalledWith('No docs manifest for a version with documentation', context);
   });
 
+  it('logs a warning when the manifest has no landing page', async () => {
+    get.mockResolvedValue({ ...manifestResponse, manifest: { ...manifest, pages: manifest.pages.slice(1) } });
+    renderTab();
+
+    await screen.findByText('No documentation is available for this version');
+    expect(mockLogger.logWarning).toHaveBeenCalledWith('Docs manifest has no landing page', context);
+  });
+
   it('logs a warning with the schema version when the manifest schema is unsupported', async () => {
     get.mockResolvedValue({ ...manifestResponse, manifest: { ...manifest, version: '2' } });
     renderTab();

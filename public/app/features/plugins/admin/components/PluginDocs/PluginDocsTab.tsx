@@ -67,7 +67,7 @@ function getShownState({ loading, error, value, pages, page }: PluginDocsState):
   if (error) {
     return 'load_error';
   }
-  if (!value) {
+  if (!value || (!pages && isSupportedManifest(value.manifest))) {
     return 'manifest_missing';
   }
   if (!pages) {
