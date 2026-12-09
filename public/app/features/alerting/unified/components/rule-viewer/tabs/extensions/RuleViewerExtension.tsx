@@ -14,7 +14,6 @@ const slot = createExtensionSlot<RuleViewerExtensionProps>({
       'alerting.enrichment.error-boundary.rule-viewer-section-extension',
       'Rule Viewer Enrichment Section failed to load'
     ),
-  getResetDeps: ({ ruleUid }) => [ruleUid],
 });
 
 export const RulePageEnrichmentSectionExtension: ComponentType<RuleViewerExtensionProps> = slot.Slot;

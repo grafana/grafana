@@ -13,8 +13,6 @@ export interface GenAITriageButtonProps {
 
 const slot = createExtensionSlot<GenAITriageButtonProps>({
   getTitle: () => t('alerting.ai.error-boundary.triage-button', 'AI Triage Button failed to load'),
-  // time range bounds and number of records, not the array/object identities
-  getResetDeps: ({ logRecords, timeRange }) => [timeRange.from.valueOf(), timeRange.to.valueOf(), logRecords.length],
 });
 
 export const AITriageButtonComponent: ComponentType<GenAITriageButtonProps> = slot.Slot;

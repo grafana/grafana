@@ -13,7 +13,6 @@ export interface EnrichmentDrawerExtensionProps {
 const slot = createExtensionSlot<EnrichmentDrawerExtensionProps>({
   getTitle: () =>
     t('alerting.enrichment.error-boundary.enrichment-drawer-extension', 'Enrichment Drawer Extension failed to load'),
-  getResetDeps: ({ ruleUid }) => [ruleUid],
 });
 
 export const EnrichmentDrawerExtension = memo(slot.Slot, (prevProps, nextProps) => {
