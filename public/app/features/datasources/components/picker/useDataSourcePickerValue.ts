@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { type DataSourceInstanceListItem, type DataSourceRef, type ScopedVars } from '@grafana/data';
 import { getTemplateSrv, useDataSourceInstanceListItem } from '@grafana/runtime';
 
-import { dataSourceLabel } from './utils';
+import { dataSourceLabel, findDataSource } from './utils';
 
 type CurrentRef = DataSourceInstanceListItem | string | DataSourceRef | null | undefined;
 
@@ -11,6 +11,8 @@ interface UseDataSourcePickerValueOptions {
   current: CurrentRef;
   scopedVars?: ScopedVars;
   noDefault: boolean;
+  /** The picker list, to show a new ref at once while its lookup runs */
+  dataSources: DataSourceInstanceListItem[];
 }
 
 export interface DataSourcePickerValue {
@@ -34,6 +36,7 @@ export function useDataSourcePickerValue({
   current,
   scopedVars,
   noDefault,
+  dataSources,
 }: UseDataSourcePickerValueOptions): DataSourcePickerValue {
   const { item: resolvedItem, isLoading, error } = useDataSourceInstanceListItem(current, scopedVars);
   const item = useMemo(
@@ -42,9 +45,10 @@ export function useDataSourcePickerValue({
   );
 
   const showsNoValue = !current && noDefault;
-  const value = showsNoValue ? undefined : item;
   const isUnresolved = !showsNoValue && !item && (isLoading || Boolean(error));
   const isStale = !showsNoValue && isLoading && item !== undefined && !matchesRef(item, current);
+  // The lookup still holds the previous ref's item. Show the new ref's list entry instead, like the sync lookup did.
+  const value = showsNoValue ? undefined : isStale ? (findDataSource(dataSources, current) ?? item) : item;
 
   // A failed lookup still shows which data source the ref points to
   const label = dataSourceLabel(value) || (isUnresolved && error ? getNameOrUid(current) : undefined);

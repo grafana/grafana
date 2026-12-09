@@ -239,6 +239,8 @@ describe('DataSourcePicker', () => {
       // The hook keeps the item of the previous ref while it fetches the new one
       mockCurrentLookup = { isLoading: true, item: toListItem(mockDS1) };
       rerender(<DataSourcePicker onChange={onChange} current={mockDS2.uid} />);
+      expect(input).toHaveAttribute('placeholder', mockDS2.name);
+      expect(screen.getByAltText(`${mockDS2.meta.name} logo`)).toBeVisible();
 
       await user.click(input);
       const cards = await screen.findAllByTestId(/^data-testid data source card/);
@@ -249,6 +251,18 @@ describe('DataSourcePicker', () => {
       await user.click(input);
       await user.click(await screen.findByText(mockDS1.name, { selector: 'span' }));
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ uid: mockDS1.uid }));
+    });
+
+    it('should keep the previous DS while the lookup runs when the list does not have the new ref', async () => {
+      const { rerender } = render(<DataSourcePicker onChange={jest.fn()} current={mockDS1.uid} />);
+      const input = screen.getByTestId(selectors.components.DataSourcePicker.inputV2);
+      await waitFor(() => expect(input).toHaveAttribute('placeholder', mockDS1.name));
+
+      mockCurrentLookup = { isLoading: true, item: toListItem(mockDS1) };
+      rerender(<DataSourcePicker onChange={jest.fn()} current="not-in-the-list" />);
+
+      expect(input).toHaveAttribute('placeholder', mockDS1.name);
+      await flushListLoad();
     });
 
     it('should compare a pick in the advanced modal with the current DS at the time of the click', async () => {

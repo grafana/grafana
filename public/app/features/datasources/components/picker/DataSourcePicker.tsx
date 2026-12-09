@@ -116,14 +116,6 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
   const [markerElement, setMarkerElement] = useState<HTMLInputElement | null>();
   // Used to move the focus to the footer when tabbing from the input
   const [footerRef, setFooterRef] = useState<HTMLElement | null>();
-  const {
-    value: currentValue,
-    label: currentLabel,
-    isLoading: isCurrentLoading,
-    isPending: isCurrentPending,
-  } = useDataSourcePickerValue({ current, scopedVars: props.scopedVars, noDefault });
-  const prefixIcon =
-    filterTerm && isOpen ? <DataSourceLogoPlaceHolder /> : <DataSourceLogo dataSource={currentValue} />;
 
   // Only the static flags: a `filter` callback is a new function on most renders, and each new reference would make
   // the hook fetch again. The list components apply `filter` themselves.
@@ -132,6 +124,14 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
     isLoading: isListLoading,
     error: listError,
   } = useDataSourceInstanceList(getListFilters(props));
+  const {
+    value: currentValue,
+    label: currentLabel,
+    isLoading: isCurrentLoading,
+    isPending: isCurrentPending,
+  } = useDataSourcePickerValue({ current, scopedVars: props.scopedVars, noDefault, dataSources });
+  const prefixIcon =
+    filterTerm && isOpen ? <DataSourceLogoPlaceHolder /> : <DataSourceLogo dataSource={currentValue} />;
 
   // Until the lookup resolves for the latest ref, the list and the reselect check use the list entry that the ref
   // names, so picking it again does not call onChange
