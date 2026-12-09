@@ -17,6 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/login"
 )
 
 var tracer = otel.Tracer("github.com/grafana/grafana/pkg/services/accesscontrol/acimpl")
@@ -86,7 +87,9 @@ func (a *AccessControl) evaluate(ctx context.Context, user identity.Requester, e
 		defaultLegacyCheckShadow = false
 	)
 	flagContext := openfeature.TransactionContext(ctx)
-	legacyEnabled := !shadow.IsShadow(ctx) &&
+	// The legacy check resolves the owner's stored permissions and would ignore the
+	// token-narrowed ones, so personal access tokens always use the in-memory path.
+	legacyEnabled := !isPersonalToken(user) && !shadow.IsShadow(ctx) &&
 		a.openFeatureClient.Boolean(ctx, featuremgmt.FlagAuthzUseLegacyCheck, defaultLegacyCheck, flagContext)
 	shadowEnabled := legacyEnabled &&
 		a.openFeatureClient.Boolean(ctx, featuremgmt.FlagAuthzUseLegacyCheckShadow, defaultLegacyCheckShadow, flagContext)
@@ -156,4 +159,9 @@ func (a *AccessControl) debug(ctx context.Context, ident identity.Requester, msg
 	defer span.End()
 
 	a.log.FromContext(ctx).Debug(msg, "id", ident.GetID(), "orgID", ident.GetOrgID(), "permissions", eval.GoString())
+}
+
+func isPersonalToken(user identity.Requester) bool {
+	by, ok := user.(interface{ GetAuthenticatedBy() string })
+	return ok && by.GetAuthenticatedBy() == login.PersonalTokenAuthModule
 }
