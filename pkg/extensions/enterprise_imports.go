@@ -203,7 +203,6 @@ import (
 	_ "github.com/grafana/grafana/pkg/infra/db"
 	_ "github.com/grafana/grafana/pkg/infra/features"
 	_ "github.com/grafana/grafana/pkg/infra/filestorage"
-	_ "github.com/grafana/grafana/pkg/infra/fs"
 	_ "github.com/grafana/grafana/pkg/infra/httpclient"
 	_ "github.com/grafana/grafana/pkg/infra/httpclient/httpclientprovider"
 	_ "github.com/grafana/grafana/pkg/infra/kvstore"
