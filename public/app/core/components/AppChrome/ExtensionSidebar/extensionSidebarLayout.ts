@@ -2,6 +2,8 @@ import { store } from '@grafana/data';
 import { reportInteraction } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 
+import { MIN_EXTENSION_SIDEBAR_WIDTH } from './constants';
+
 /**
  * How the open extension sidebar is laid out: `docked` as a column next to the page, or `floating` over the
  * page at its bottom centre. The same container and extension instance render in both, so switching
@@ -749,4 +751,28 @@ export function resetExtensionSidebarPresentationForTests({ keepStorage = false 
   popOutListeners.clear();
   popIn = undefined;
   closeListeners.clear();
+}
+
+/**
+ * The widths two side docks take so together they stay within `budget`. The infringing side, the one that just opened
+ * or moved, takes the minimum; the other gives up only what is still missing, down to the minimum. Past that the docks
+ * stay at the minimum.
+ */
+export function fitDockedWidths({
+  left,
+  right,
+  budget,
+  infringing,
+}: {
+  left: number;
+  right: number;
+  budget: number;
+  infringing: 'left' | 'right';
+}): { left: number; right: number } {
+  if (left + right <= budget) {
+    return { left, right };
+  }
+  const own = Math.min(infringing === 'left' ? left : right, MIN_EXTENSION_SIDEBAR_WIDTH);
+  const other = Math.max(Math.min(infringing === 'left' ? right : left, budget - own), MIN_EXTENSION_SIDEBAR_WIDTH);
+  return infringing === 'left' ? { left: own, right: other } : { left: other, right: own };
 }

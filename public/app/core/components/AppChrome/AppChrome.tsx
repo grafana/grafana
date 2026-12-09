@@ -34,7 +34,7 @@ import {
   MIN_EXTENSION_SIDEBAR_HEIGHT,
   MIN_EXTENSION_SIDEBAR_WIDTH,
 } from './ExtensionSidebar/constants';
-import { type ExtensionSidebarDockSide } from './ExtensionSidebar/extensionSidebarLayout';
+import { type ExtensionSidebarDockSide, fitDockedWidths } from './ExtensionSidebar/extensionSidebarLayout';
 import { DOCKED_SIDEBAR_ATTRIBUTE } from './ExtensionSidebar/useFloatingDrag';
 import { LazyFeatureControlFloating } from './FeatureControl/LazyFeatureControl';
 import { MegaMenu } from './MegaMenu/MegaMenu';
@@ -88,6 +88,38 @@ export function AppChrome({ children }: Props) {
   const isExtensionSidebarDockedRight = dockedOn('right');
   const isExtensionSidebarDockedLeft = dockedOn('left');
   const isExtensionSidebarDockedBottom = dockedOn('bottom');
+  // Two side docks share main's bound for one. When a sidebar opens or moves onto a side without room it takes the
+  // minimum width, written; the other gives up only what is still missing. Nothing grows back.
+  const dockedOnBothSides = isExtensionSidebarDockedLeft && isExtensionSidebarDockedRight;
+  const newestDockedSide = extensionSidebarSlots
+    .filter((slot) => slot.presentation === 'docked' && slot.dockSide !== 'bottom')
+    .pop()?.dockSide;
+  useEffect(() => {
+    if (!dockedOnBothSides) {
+      return;
+    }
+    const left = extensionSidebarLeftWidth;
+    const right = extensionSidebarWidth;
+    const fitted = fitDockedWidths({
+      left,
+      right,
+      budget: MAX_EXTENSION_SIDEBAR_WIDTH,
+      infringing: newestDockedSide === 'left' ? 'left' : 'right',
+    });
+    if (fitted.left !== left) {
+      setExtensionSidebarLeftWidth(fitted.left);
+    }
+    if (fitted.right !== right) {
+      setExtensionSidebarWidth(fitted.right);
+    }
+  }, [
+    dockedOnBothSides,
+    newestDockedSide,
+    extensionSidebarLeftWidth,
+    extensionSidebarWidth,
+    setExtensionSidebarLeftWidth,
+    setExtensionSidebarWidth,
+  ]);
   // Floating, a sidebar sits above drawers, so an open drawer must not hide it from keyboard and screen reader users.
   const floatingSidebarAttributes = (slot: ExtensionSidebarSlot) =>
     slot.presentation === 'floating' ? { [DRAWER_INSIDE_ATTRIBUTE]: '' } : {};
@@ -293,6 +325,14 @@ export function AppChrome({ children }: Props) {
               const dockedLeft = !floating && slot.dockSide === 'left';
               const dockedBottom = !floating && slot.dockSide === 'bottom';
               const width = dockedLeft ? extensionSidebarLeftWidth : extensionSidebarWidth;
+              // Beside another side dock, a handle stops where that dock leaves no more of the shared bound.
+              const maxWidth =
+                dockedOnBothSides && !dockedBottom && !floating
+                  ? Math.max(
+                      MIN_EXTENSION_SIDEBAR_WIDTH,
+                      MAX_EXTENSION_SIDEBAR_WIDTH - (dockedLeft ? extensionSidebarWidth : extensionSidebarLeftWidth)
+                    )
+                  : MAX_EXTENSION_SIDEBAR_WIDTH;
               // Keyed by component, so a sidebar moving to another edge, or floating, never remounts. While only one
               // sidebar may be open, the one container stays mounted as one component replaces another, as it always did.
               const key = multipleExtensionSidebars ? slot.componentId : index;
@@ -353,7 +393,7 @@ export function AppChrome({ children }: Props) {
                   // Floating has its own, lower minimum; an inline min-width would override `floatingWidth`. Docked at
                   // the bottom, the width follows the page and only the height is bounded.
                   minWidth={floating || dockedBottom ? undefined : MIN_EXTENSION_SIDEBAR_WIDTH}
-                  maxWidth={dockedBottom ? undefined : MAX_EXTENSION_SIDEBAR_WIDTH}
+                  maxWidth={dockedBottom ? undefined : maxWidth}
                   minHeight={dockedBottom ? MIN_EXTENSION_SIDEBAR_HEIGHT : undefined}
                   maxHeight={dockedBottom ? getMaxExtensionSidebarHeight(windowHeight) : undefined}
                   {...floatingSidebarAttributes(slot)}

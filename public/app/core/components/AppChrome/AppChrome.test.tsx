@@ -110,6 +110,11 @@ jest.mock('app/features/scopes/ScopesContextProvider', () => ({
 }));
 
 jest.mock('app/core/hooks/useMediaQueryMinWidth');
+// The bound main puts on a side dock is read from the window at load, which jsdom makes too small for two.
+jest.mock('./ExtensionSidebar/constants', () => ({
+  ...jest.requireActual('./ExtensionSidebar/constants'),
+  MAX_EXTENSION_SIDEBAR_WIDTH: 900,
+}));
 
 const mockSidebarLifecycle = { mounts: 0, unmounts: 0 };
 
@@ -1491,6 +1496,94 @@ describe('AppChrome', () => {
         expect(replacement).not.toBe(container);
         expect(mockSidebarLifecycle.mounts).toBe(2);
         expect(mockSidebarLifecycle.unmounts).toBe(1);
+      });
+    });
+
+    describe('while two docked sidebars share the bound of one', () => {
+      const FLAGS = {
+        'grafana.extensionSidebarFloating': true,
+        'grafana.extensionSidebarPlacements': true,
+        'grafana.extensionSidebarMultiple': true,
+      };
+      const docked = (...sides: Array<'left' | 'right'>) =>
+        sides.map((dockSide, index) =>
+          createExtensionSidebarSlot({ componentId: `p${index}`, pluginId: `plugin-${index}`, dockSide })
+        );
+      const containerOf = async (pluginId: string) =>
+        (await screen.findAllByTestId('ext-sidebar-stub')).find((stub) => stub.dataset.plugin === pluginId)!
+          .parentElement!;
+
+      beforeEach(async () => {
+        mockUseMediaQueryMinWidth.mockReturnValue(true);
+        await act(async () => {
+          setTestFlags(FLAGS);
+        });
+      });
+
+      it('writes the sidebar that opened at the minimum width when the docks do not fit, and leaves the other', async () => {
+        const context = createExtensionSidebarContext({
+          extensionSidebarLeftWidth: 460,
+          extensionSidebarWidth: 460,
+          slots: docked('left', 'right'),
+        });
+        mockUseExtensionSidebarContext.mockReturnValue(context);
+        setup(<Page navId="child1">Children</Page>);
+
+        await waitFor(() => expect(context.setExtensionSidebarWidth).toHaveBeenCalledWith(360));
+        expect(context.setExtensionSidebarLeftWidth).not.toHaveBeenCalled();
+      });
+
+      it('writes the other dock down only as far as the bound needs, when the minimum is not enough', async () => {
+        const context = createExtensionSidebarContext({
+          extensionSidebarLeftWidth: 700,
+          extensionSidebarWidth: 700,
+          slots: docked('left', 'right'),
+        });
+        mockUseExtensionSidebarContext.mockReturnValue(context);
+        setup(<Page navId="child1">Children</Page>);
+
+        await waitFor(() => expect(context.setExtensionSidebarWidth).toHaveBeenCalledWith(360));
+        expect(context.setExtensionSidebarLeftWidth).toHaveBeenCalledWith(540);
+      });
+
+      it('writes nothing when the docks fit', async () => {
+        const context = createExtensionSidebarContext({
+          extensionSidebarLeftWidth: 460,
+          extensionSidebarWidth: 360,
+          slots: docked('left', 'right'),
+        });
+        mockUseExtensionSidebarContext.mockReturnValue(context);
+        setup(<Page navId="child1">Children</Page>);
+
+        await containerOf('plugin-1');
+        expect(context.setExtensionSidebarWidth).not.toHaveBeenCalled();
+        expect(context.setExtensionSidebarLeftWidth).not.toHaveBeenCalled();
+      });
+
+      it('leaves one docked sidebar to the bound main puts on it', async () => {
+        const context = createExtensionSidebarContext({ extensionSidebarWidth: 800, slots: docked('right') });
+        mockUseExtensionSidebarContext.mockReturnValue(context);
+        setup(<Page navId="child1">Children</Page>);
+
+        const right = await containerOf('plugin-0');
+        expect(right.style.maxWidth).toBe('900px');
+        expect(context.setExtensionSidebarWidth).not.toHaveBeenCalled();
+      });
+
+      it('stops a handle where the other dock leaves no more of the bound', async () => {
+        mockUseExtensionSidebarContext.mockReturnValue(
+          createExtensionSidebarContext({
+            extensionSidebarLeftWidth: 460,
+            extensionSidebarWidth: 360,
+            slots: docked('left', 'right'),
+          })
+        );
+        setup(<Page navId="child1">Children</Page>);
+
+        const left = await containerOf('plugin-0');
+        const right = await containerOf('plugin-1');
+        expect(left.style.maxWidth).toBe('540px');
+        expect(right.style.maxWidth).toBe('440px');
       });
     });
 

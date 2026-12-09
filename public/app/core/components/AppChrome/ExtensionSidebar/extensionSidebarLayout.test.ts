@@ -8,6 +8,7 @@ import {
   canPlaceExtensionSidebar,
   canPopOutExtensionSidebar,
   collapseFloatingExtensionSidebar,
+  fitDockedWidths,
   getEffectiveExtensionSidebarPresentation,
   getFloatingStorageKey,
   getLastMovedExtensionSidebarPlugin,
@@ -578,6 +579,36 @@ describe('extensionSidebarLayout', () => {
       notifyExtensionSidebarClosed(PATHFINDER);
 
       expect(listener).toHaveBeenCalledWith(PATHFINDER);
+    });
+  });
+
+  describe('fitDockedWidths', () => {
+    const MIN = 360;
+
+    it.each([
+      ['both fit', { left: 460, right: 460, budget: 920, infringing: 'right' }, { left: 460, right: 460 }],
+      [
+        'the infringing right side goes to the minimum, not just by the excess',
+        { left: 460, right: 500, budget: 900, infringing: 'right' },
+        { left: 460, right: MIN },
+      ],
+      [
+        'the infringing left side goes to the minimum',
+        { left: 500, right: 460, budget: 900, infringing: 'left' },
+        { left: MIN, right: 460 },
+      ],
+      [
+        'the other side gives up only what is still missing',
+        { left: 700, right: 700, budget: 820, infringing: 'right' },
+        { left: 460, right: MIN },
+      ],
+      [
+        'both stop at their minimum when the bound is too small for both',
+        { left: 460, right: 460, budget: 600, infringing: 'right' },
+        { left: MIN, right: MIN },
+      ],
+    ] as const)('%s', (_name, input, expected) => {
+      expect(fitDockedWidths(input)).toEqual(expected);
     });
   });
 });
