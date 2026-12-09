@@ -4749,6 +4749,13 @@
       "palette-classic-stacked": "Klasik yığılmış palet",
       "viridis-hue": "Viridis tonu"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Yatay çubuk grafiği",
       "hz-stacked": "Yatay çubuk grafiği - yığılmış",
@@ -4815,6 +4822,13 @@
       "gradient-vertical_desc": "Dikey, gradyan dolgulu, boş iz yok",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Yatay, LCD stili, yeşil-sarı-kırmızı ölçek"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Çubuk gösterge",
@@ -7995,8 +8009,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Taslak",
-      "breadcrumb-pending-changes": "Bekleyen değişiklikler",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Eklendi",
       "change-badge-parts": "Değiştirildi: {{parts}}",
       "change-edited": "Düzenlendi",
@@ -8014,25 +8028,23 @@
       "compare-json": "JSON farkı",
       "compare-latest": "En son sürüm",
       "compare-loading": "Değişiklikler yükleniyor…",
-      "compare-title": "\"{{title}}\" için bekleyen değişiklikleriniz",
+      "compare-title": "",
       "discard": "Vazgeç",
       "discard-draft-body": "Hiç kaydedilmedi, bu yüzden başka bir şey değişmez.",
-      "discard-draft-failed": "Taslak silinemedi. Tekrar deneyin.",
-      "discard-draft-title": "Bu taslak silinsin mi?",
       "discard-pending-body": "\"{{title}}\" etkilenmez.",
       "discard-pending-failed": "Değişiklikler silinemedi. Tekrar deneyin.",
-      "discard-pending-title": "Bekleyen değişiklikleriniz silinsin mi?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Yeni bir pano ön izleniyor. Kaydedene kadar yalnızca siz görebilirsiniz.",
-      "draft-discarded": "",
-      "draft-title": "Taslak",
       "edited-dashboard": "",
-      "pending-body": "Bekleyen değişiklikler ön izleniyor. Yalnızca siz görebilirsiniz.",
-      "pending-body-source": "Bekleyen değişiklikler {{source}} ön izleniyor. Yalnızca siz görebilirsiniz.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Kayıtlı panoyu görüntülüyorsunuz. Yalnızca sizin görebildiğiniz bekleyen değişiklikler var.",
+      "pending-hint": "",
       "pending-stale": "Değişiklikleriniz yapıldıktan sonra pano güncellendi",
-      "pending-title": "Bekleyen değişiklikler",
+      "pending-title": "",
       "preview-changes": "Değişiklikleri ön izle",
       "record-pending-change-failed": "",
       "save": "Kaydet",
@@ -8042,6 +8054,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Orijinal panoyu göster",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8338,6 +8352,7 @@
     "save-button": {
       "save": "Kaydet",
       "save-and-overwrite": "Kaydet ve üzerine yaz",
+      "save-as-draft": "",
       "saving": "Kaydediliyor…"
     },
     "save-dashboard-as-form": {
@@ -8831,6 +8846,9 @@
       "description-mixed": "Birden fazla veri kaynağı kullanın"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Veri kaynağı bulunamadı",
       "results-found_one": "{{count}} veri kaynağı bulundu",
       "results-found_other": "{{count}} veri kaynağı bulundu"
@@ -9603,6 +9621,9 @@
       "services": "Hizmetler: {{services}}",
       "services-span-filter-matches": "Hizmetler: {{services}}/{{total}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Veri kaynağı ekle"
@@ -9610,7 +9631,8 @@
       "footer": {
         "learn-more": "Daha fazla bilgi edinin",
         "pro-tip-define-sources-through-configuration-files": "İpucu: Veri kaynaklarını yapılandırma dosyaları aracılığıyla da tanımlayabilirsiniz. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Yükleniyor..."
@@ -10237,6 +10259,10 @@
       "segmented_desc": "Kesikli yay, eşik rengi, mini grafik ile",
       "standard": "Standart",
       "standard_desc": "Yaylı gösterge, eşik rengi, mini grafik ile"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "Gösterge",
@@ -10981,6 +11007,8 @@
             "name-clock-ms": "saat (ms)",
             "name-clock-s": "saat (s)",
             "name-days": "gün (g)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "süre (g ss:dd:ss)",
             "name-duration-hms": "süre (ss:dd:ss)",
             "name-duration-ms": "süre (ms)",
@@ -11062,10 +11090,13 @@
         "label": "Doğrusal eşik",
         "warning": {
           "nan": "Doğrusal eşik bir sayı olmalıdır",
-          "zero": "Doğrusal eşik sıfır olamaz"
+          "positive": ""
         }
       },
       "log-base": "Günlük tabanı"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -13718,6 +13749,9 @@
       "subtitle": "E-posta aracılığıyla dağıtılan PDF raporları oluşturun ve yönetin",
       "title": "Raporlama"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Grafana genelinde yeniden kullanılabilir sorgular",
       "title": "Kaydedilen sorgular"
@@ -13886,6 +13920,9 @@
       "open": "Ana menü",
       "pin-error": "Sabitlenmiş menü ögeleri güncellenemedi",
       "pinned-list-label": "Sabitlenmiş ögeler",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Menünün sabitlemesini kaldır"
     },
@@ -15877,6 +15914,7 @@
       "webhook-last-event": "Son Olay:",
       "webhook-url": "Web Kancasını Görüntüle"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Bu kaynağı sürüm denetiminde depolamak ve buradan eşitlemek için bir depo seçin veya kaynağı Grafana'da tutmak için boş bırakın. Bu depo, kaynak oluşturulduktan sonra değiştirilemez.",
       "label": "Depo",
@@ -17732,6 +17770,13 @@
     "placeholder-frozen-columns": "yok",
     "placeholder-max-height": "yok",
     "placeholder-page-size": "otomatik",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "Otomatik",
       "label-bottom": "Alt",

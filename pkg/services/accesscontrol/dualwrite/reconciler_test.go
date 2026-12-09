@@ -7,8 +7,26 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/infra/db"
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/setting"
 )
+
+func TestZanzanaReconciler_RunClientMode(t *testing.T) {
+	cfg := setting.NewCfg()
+	cfg.ZanzanaClient.Mode = setting.ZanzanaModeClient
+	cfg.ZanzanaReconciler.Mode = setting.ZanzanaReconcilerModeLegacy
+
+	// No store: Run fails if it starts to reconcile.
+	r := &ZanzanaReconciler{
+		cfg:      cfg,
+		log:      log.NewNopLogger(),
+		features: featuremgmt.WithFeatures(featuremgmt.FlagZanzana),
+	}
+
+	require.NoError(t, r.Run(t.Context()))
+}
 
 func TestZanzanaReconciler_hasBasicRolePermissions(t *testing.T) {
 	env := setupTestEnv(t)

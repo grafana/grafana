@@ -4839,6 +4839,13 @@
       "palette-classic-stacked": "Klasická kumulovaná paleta",
       "viridis-hue": "Odstín Viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Horizontální sloupcový graf",
       "hz-stacked": "Horizontální sloupcový graf – kumulovaný",
@@ -4905,6 +4912,13 @@
       "gradient-vertical_desc": "Vertikální, výplň s přechodem, žádná nevyplněná stopa",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horizontální, styl LCD, zeleno-žluto-červená škála"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Sloupcové metriky",
@@ -8123,8 +8137,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Návrh",
-      "breadcrumb-pending-changes": "Nevyřízené změny",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Přidáno",
       "change-badge-parts": "Změněno: {{parts}}",
       "change-edited": "Upraveno",
@@ -8142,25 +8156,23 @@
       "compare-json": "Rozdíl JSON",
       "compare-latest": "Poslední verze",
       "compare-loading": "Načítání změn…",
-      "compare-title": "Vaše nevyřízené změny: „{{title}}“",
+      "compare-title": "",
       "discard": "Zahodit",
       "discard-draft-body": "Nikdy nebyl uložen, takže se nic jiného nemění.",
-      "discard-draft-failed": "Koncept se nepodařilo zahodit. Zkuste to znovu.",
-      "discard-draft-title": "Zahodit tento koncept?",
       "discard-pending-body": "„{{title}}“ není ovlivněno.",
       "discard-pending-failed": "Změny se nepodařilo zahodit. Zkuste to znovu.",
-      "discard-pending-title": "Zahodit nevyřízené změny?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Prohlížíte si nový dashboard. Dokud jej neuložíte, bude viditelný pouze pro vás.",
-      "draft-discarded": "",
-      "draft-title": "Návrh",
       "edited-dashboard": "",
-      "pending-body": "Prohlížíte si nevyřízené změny. Jsou viditelné pouze pro vás.",
-      "pending-body-source": "Prohlížíte si nevyřízené změny pro {{source}}. Jsou viditelné pouze pro vás.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Prohlížíte si uložený dashboard. Obsahuje nevyřízené změny, které viditelné pouze vy.",
+      "pending-hint": "",
       "pending-stale": "Dashboard byl od provedení vašich změn aktualizován",
-      "pending-title": "Nevyřízené změny",
+      "pending-title": "",
       "preview-changes": "Náhled změn",
       "record-pending-change-failed": "",
       "save": "Uložit",
@@ -8170,6 +8182,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Zobrazit původní dashboard",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_few": "",
       "save-pending-title_many": "",
@@ -8484,6 +8498,7 @@
     "save-button": {
       "save": "Uložit",
       "save-and-overwrite": "Uložit a přepsat",
+      "save-as-draft": "",
       "saving": "Ukládání…"
     },
     "save-dashboard-as-form": {
@@ -8981,6 +8996,9 @@
       "description-mixed": "Použijte více zdrojů dat"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Nebyly nalezeny žádné zdroje dat",
       "results-found_one": "{{count}} zdroj dat nalezen",
       "results-found_few": "Zdroje dat ({{count}}) nalezeny",
@@ -9759,6 +9777,9 @@
       "services": "Služby: {{services}}",
       "services-span-filter-matches": "Služby: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Přidat zdroj dat"
@@ -9766,7 +9787,8 @@
       "footer": {
         "learn-more": "Zjistěte víc",
         "pro-tip-define-sources-through-configuration-files": " Pro tip: Zdroje dat můžete definovat také prostřednictvím konfiguračních souborů. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Načítání…"
@@ -10401,6 +10423,10 @@
       "segmented_desc": "Přerušovaný oblouk, barva prahové hodnoty, s minigrafem",
       "standard": "Standardní",
       "standard_desc": "Obloukový ukazatel, barva prahové hodnoty, s minigrafem"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "Metrika",
@@ -11167,6 +11193,8 @@
             "name-clock-ms": "hodiny (ms)",
             "name-clock-s": "hodiny (s)",
             "name-days": "dny (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "doba trvání (d hh:mm:ss)",
             "name-duration-hms": "doba trvání (hh:mm:ss)",
             "name-duration-ms": "doba trvání (ms)",
@@ -11250,10 +11278,13 @@
         "label": "Lineární prahová hodnota",
         "warning": {
           "nan": "Lineární prahová hodnota musí být číslo",
-          "zero": "Lineární prahová hodnota nemůže být nula"
+          "positive": ""
         }
       },
       "log-base": "Základ protokolu"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -13952,6 +13983,9 @@
       "subtitle": "Vytvářejte a spravujte PDF zprávy distribuované e-mailem",
       "title": "Vykazování"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Opakovaně použitelné dotazy napříč Grafanou",
       "title": "Uložené dotazy"
@@ -14120,6 +14154,9 @@
       "open": "Hlavní nabídka",
       "pin-error": "Aktualizace připnutých položek nabídky se nezdařila",
       "pinned-list-label": "Připnuté položky",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Odpojit nabídku"
     },
@@ -16169,6 +16206,7 @@
       "webhook-last-event": "Poslední událost:",
       "webhook-url": "Zobrazit webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Vyberte úložiště pro uložení tohoto zdroje ve správci verzí a synchronizujte jej odtud, nebo ponechte prázdné, aby zůstal v Grafaně. Po vytvoření zdroje nelze uložení změnit.",
       "label": "Úložiště",
@@ -18048,6 +18086,13 @@
     "placeholder-frozen-columns": "žádná",
     "placeholder-max-height": "",
     "placeholder-page-size": "auto.",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",

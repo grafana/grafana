@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react';
 import {
   CoreApp,
   type DataSourceApi,
+  type DataSourceInstanceListItem,
   type DataSourceInstanceSettings,
   getDataSourceRef,
   getDefaultTimeRange,
@@ -219,7 +220,7 @@ export class PanelDataQueriesTab extends SceneObjectBase<PanelDataQueriesTabStat
     dashboard.showModal(new PanelInspectDrawer({ panelRef: this.state.panelRef, currentTab: InspectTab.Query }));
   };
 
-  public onChangeDataSource = async (newSettings: DataSourceInstanceSettings) => {
+  public onChangeDataSource = async (newSettings: DataSourceInstanceListItem) => {
     const { dsSettings } = this.state;
     const queryRunner = this.queryRunner;
     const panelContext = this.getPanelContext();

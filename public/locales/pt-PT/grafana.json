@@ -4749,6 +4749,13 @@
       "palette-classic-stacked": "Paleta clássica empilhada",
       "viridis-hue": "Tonalidade Viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Gráfico de barras horizontal",
       "hz-stacked": "Gráfico de barras horizontal - empilhado",
@@ -4815,6 +4822,13 @@
       "gradient-vertical_desc": "Vertical, preenchimento com gradiente, sem faixa não preenchida",
       "retro-lcd": "LCD retro",
       "retro-lcd_desc": "Horizontal, estilo LCD, escala verde-amarelo-vermelho"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Medidor da barra",
@@ -7995,8 +8009,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Rascunho",
-      "breadcrumb-pending-changes": "Alterações pendentes",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Adicionado",
       "change-badge-parts": "Alterado: {{parts}}",
       "change-edited": "Editado",
@@ -8014,25 +8028,23 @@
       "compare-json": "Diferenças JSON",
       "compare-latest": "Versão mais recente",
       "compare-loading": "A carregar alterações...",
-      "compare-title": "As suas alterações pendentes a \"{{title}}\"",
+      "compare-title": "",
       "discard": "Descartar",
       "discard-draft-body": "Nunca foi guardado, pelo que mais nada se altera.",
-      "discard-draft-failed": "Não foi possível rejeitar o rascunho. Tente novamente.",
-      "discard-draft-title": "Descartar este rascunho?",
       "discard-pending-body": "\"{{title}}\" não é afetado.",
       "discard-pending-failed": "Não foi possível descartar as alterações. Tente novamente.",
-      "discard-pending-title": "Descartar as suas alterações pendentes?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "A pré-visualizar um novo painel de controlo. Só o poderá ver até o guardar.",
-      "draft-discarded": "",
-      "draft-title": "Rascunho",
       "edited-dashboard": "",
-      "pending-body": "A pré-visualizar alterações pendentes, só visíveis para si.",
-      "pending-body-source": "A pré-visualizar alterações pendentes {{source}}, só visíveis para si.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Está a ver o painel de controlo guardado. Tem alterações pendentes que só são visíveis para si.",
+      "pending-hint": "",
       "pending-stale": "O painel de controlo foi atualizado desde que as suas alterações foram feitas",
-      "pending-title": "Alterações pendentes",
+      "pending-title": "",
       "preview-changes": "Pré-visualizar alterações",
       "record-pending-change-failed": "",
       "save": "Guardar",
@@ -8042,6 +8054,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Mostrar o painel de controlo original",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8338,6 +8352,7 @@
     "save-button": {
       "save": "Guardar",
       "save-and-overwrite": "Guardar e substituir",
+      "save-as-draft": "",
       "saving": "A guardar..."
     },
     "save-dashboard-as-form": {
@@ -8831,6 +8846,9 @@
       "description-mixed": "Utilizar várias origens de dados"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Nenhuma origem de dados encontrada",
       "results-found_one": "{{count}} origem de dados encontrada",
       "results-found_other": "{{count}} origens de dados encontradas"
@@ -9603,6 +9621,9 @@
       "services": "Serviços: {{services}}",
       "services-span-filter-matches": "Serviços: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Adicionar origem de dados"
@@ -9610,7 +9631,8 @@
       "footer": {
         "learn-more": "Saiba mais",
         "pro-tip-define-sources-through-configuration-files": "Dica: também pode definir origens de dados através de ficheiros de configuração. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "A carregar..."
@@ -10237,6 +10259,10 @@
       "segmented_desc": "Arco tracejado, cor de limite, com minigráfico",
       "standard": "Predefinição",
       "standard_desc": "Medidor de arco, cor de limite, com minigráfico"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "Medidor",
@@ -10981,6 +11007,8 @@
             "name-clock-ms": "relógio (ms)",
             "name-clock-s": "relógio (seg)",
             "name-days": "dias (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "duração (d hh:mm:ss)",
             "name-duration-hms": "duração (hh:mm:ss)",
             "name-duration-ms": "duração (ms)",
@@ -11062,10 +11090,13 @@
         "label": "Limite linear",
         "warning": {
           "nan": "O limite linear deve ser um número",
-          "zero": "O limite linear não pode ser zero"
+          "positive": ""
         }
       },
       "log-base": "Base de registo"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -13718,6 +13749,9 @@
       "subtitle": "Crie e faça a gestão de relatórios em PDF distribuídos por e-mail",
       "title": "Relatórios"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Consultas reutilizáveis na Grafana",
       "title": "Consultas guardadas"
@@ -13886,6 +13920,9 @@
       "open": "Menu principal",
       "pin-error": "Falha ao atualizar os elementos do menu fixados",
       "pinned-list-label": "Elementos afixados",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Desancorar menu"
     },
@@ -15877,6 +15914,7 @@
       "webhook-last-event": "Último evento:",
       "webhook-url": "Visualizar Webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Escolha um repositório para armazenar este recurso no controlo de versão e sincronize-o a partir daí, ou deixe-o em branco para o manter na Grafana. Isto não pode ser alterado após a criação do recurso.",
       "label": "Repositório",
@@ -17732,6 +17770,13 @@
     "placeholder-frozen-columns": "nenhuma",
     "placeholder-max-height": "",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "Fundo",

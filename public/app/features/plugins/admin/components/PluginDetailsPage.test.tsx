@@ -153,6 +153,80 @@ describe('PluginDetailsPage', () => {
     expect(screen.getByTestId('plugin-details-panel')).toBeInTheDocument();
   });
 
+  describe('documentation page', () => {
+    beforeEach(() => {
+      window.matchMedia = jest.fn().mockImplementation((query) => ({
+        matches: query !== '(max-width: 600px)',
+        media: query,
+        onchange: null,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        dispatchEvent: jest.fn(),
+      }));
+    });
+
+    it('should render the right panel on the documentation page', async () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+      mockUseGetSingle.mockReturnValue({
+        ...plugin,
+        details: { ...plugin.details!, versions: [{ ...plugin.details!.versions![0], hasDocumentation: true }] },
+      });
+
+      render(<PluginDetailsPage pluginId="test-plugin" />, {
+        historyOptions: { initialEntries: ['/?page=documentation'] },
+      });
+
+      expect(await screen.findByRole('tab', { name: 'Documentation', selected: true })).toBeInTheDocument();
+      expect(screen.getByTestId('plugin-details-panel')).toBeInTheDocument();
+    });
+
+    it('should render the documentation body instead of the not found fallback', async () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+      mockUseGetSingle.mockReturnValue({
+        ...plugin,
+        details: { ...plugin.details!, versions: [{ ...plugin.details!.versions![0], hasDocumentation: true }] },
+      });
+
+      render(<PluginDetailsPage pluginId="test-plugin" />, {
+        historyOptions: { initialEntries: ['/?page=documentation'] },
+      });
+
+      expect(await screen.findByRole('tab', { name: 'Documentation', selected: true })).toBeInTheDocument();
+      expect(screen.queryByText('Page not found.')).not.toBeInTheDocument();
+    });
+
+    it('should render the newer version alert when only a newer version has documentation', async () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+      mockUseGetSingle.mockReturnValue({
+        ...plugin,
+        details: {
+          ...plugin.details!,
+          versions: [
+            { ...plugin.details!.versions![0], version: '1.1.0', hasDocumentation: true },
+            plugin.details!.versions![0],
+          ],
+        },
+      });
+
+      render(<PluginDetailsPage pluginId="test-plugin" />, {
+        historyOptions: { initialEntries: ['/?page=documentation'] },
+      });
+
+      expect(await screen.findByText('Documentation is available for a newer version of this plugin')).toBeVisible();
+      expect(screen.getByRole('link', { name: /View the documentation on grafana.com/ })).toHaveAttribute(
+        'href',
+        'https://grafana.com/grafana/plugins/test-plugin/'
+      );
+      expect(screen.queryByText('Page not found.')).not.toBeInTheDocument();
+    });
+
+    it('should render the right panel on the overview page', () => {
+      render(<PluginDetailsPage pluginId="test-plugin" />);
+
+      expect(screen.getByTestId('plugin-details-panel')).toBeInTheDocument();
+    });
+  });
+
   it('should show "Plugin details" tab when screen is narrow', () => {
     window.matchMedia = jest.fn().mockImplementation((query) => ({
       matches: query === '(max-width: 600px)',

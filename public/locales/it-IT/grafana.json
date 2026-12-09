@@ -4749,6 +4749,13 @@
       "palette-classic-stacked": "Tavolozza classica a più livelli",
       "viridis-hue": "Tonalità verde viridiano"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Grafico a barre orizzontali",
       "hz-stacked": "Grafico a barre orizzontali – in pila",
@@ -4815,6 +4822,13 @@
       "gradient-vertical_desc": "Verticale, riempimento con sfumatura, non mostrare l'area non riempita",
       "retro-lcd": "LCD retro",
       "retro-lcd_desc": "Orizzontale, stile LCD, scala verde-giallo-rosso"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Indicatore a barre",
@@ -7995,8 +8009,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "",
       "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "",
       "change-badge-parts": "",
       "change-edited": "",
@@ -8017,14 +8031,12 @@
       "compare-title": "",
       "discard": "",
       "discard-draft-body": "",
-      "discard-draft-failed": "",
-      "discard-draft-title": "",
       "discard-pending-body": "",
       "discard-pending-failed": "",
       "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "",
-      "draft-discarded": "",
-      "draft-title": "",
       "edited-dashboard": "",
       "pending-body": "",
       "pending-body-source": "",
@@ -8042,6 +8054,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8338,6 +8352,7 @@
     "save-button": {
       "save": "Salva",
       "save-and-overwrite": "Salva e sovrascrivi",
+      "save-as-draft": "",
       "saving": "Salvataggio in corso..."
     },
     "save-dashboard-as-form": {
@@ -8831,6 +8846,9 @@
       "description-mixed": "Utilizza più origini dati"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Nessuna origine dati trovata",
       "results-found_one": "{{count}} origine dati trovata",
       "results-found_other": "{{count}} origini dati trovate"
@@ -9603,6 +9621,9 @@
       "services": "Servizi: {{services}}",
       "services-span-filter-matches": "Servizi: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Aggiungi origine dei dati"
@@ -9610,7 +9631,8 @@
       "footer": {
         "learn-more": "Scopri di più",
         "pro-tip-define-sources-through-configuration-files": " Suggerimento: è inoltre possibile definire le origini dei dati tramite i file di configurazione. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Caricamento in corso..."
@@ -10237,6 +10259,10 @@
       "segmented_desc": "Arco tratteggiato, colore soglia, con grafico sparkline",
       "standard": "Standard",
       "standard_desc": "Indicatore ad arco, colore soglia, con grafico sparkline"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "Misuratore",
@@ -10981,6 +11007,8 @@
             "name-clock-ms": "clock (ms)",
             "name-clock-s": "clock (s)",
             "name-days": "giorni (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "durata (d hh:mm:ss)",
             "name-duration-hms": "durata (hh:mm:ss)",
             "name-duration-ms": "durata (ms)",
@@ -11062,10 +11090,13 @@
         "label": "Soglia lineare",
         "warning": {
           "nan": "La soglia lineare deve essere un numero",
-          "zero": "La soglia lineare non può essere zero"
+          "positive": ""
         }
       },
       "log-base": "Base logaritmica"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -13718,6 +13749,9 @@
       "subtitle": "Crea e gestisci report PDF distribuiti via e-mail",
       "title": "Segnalazione"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Query riutilizzabili in Grafana",
       "title": "Query salvate"
@@ -13886,6 +13920,9 @@
       "open": "Menu principale",
       "pin-error": "Impossibile aggiornare le voci di menu fissate",
       "pinned-list-label": "Elementi fissati",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Disancora menu"
     },
@@ -15877,6 +15914,7 @@
       "webhook-last-event": "Ultimo evento:",
       "webhook-url": "Visualizza webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Scegli un repository in cui archiviare questa risorsa nel sistema di controllo delle versioni e sincronizzala da lì, oppure lascia il campo vuoto per mantenerla in Grafana. Una volta creata la risorsa, non è più possibile modificarla.",
       "label": "Repository",
@@ -17732,6 +17770,13 @@
     "placeholder-frozen-columns": "nessuno",
     "placeholder-max-height": "",
     "placeholder-page-size": "automatica",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "Automatico",
       "label-bottom": "",

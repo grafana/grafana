@@ -4839,6 +4839,13 @@
       "palette-classic-stacked": "Классическая палитра, с накоплением",
       "viridis-hue": "Оттенок Viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Горизонтальная гистограмма",
       "hz-stacked": "Горизонтальная гистограмма: с накоплением",
@@ -4905,6 +4912,13 @@
       "gradient-vertical_desc": "Вертикальная ориентация, градиентная заливка, нет незаполненной области",
       "retro-lcd": "Ретро ЖК",
       "retro-lcd_desc": "Горизонтальная ориентация, стиль ЖК, шкала «зеленый–желтый–красный»"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Столбчатый индикатор",
@@ -8123,8 +8137,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Черновик",
-      "breadcrumb-pending-changes": "Ожидающие изменения",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Добавлено",
       "change-badge-parts": "Изменено: {{parts}}",
       "change-edited": "Отредактировано",
@@ -8142,25 +8156,23 @@
       "compare-json": "Сравнение JSON",
       "compare-latest": "Последняя версия",
       "compare-loading": "Загрузка изменений…",
-      "compare-title": "Ожидающие изменения в «{{title}}»",
+      "compare-title": "",
       "discard": "Отменить",
       "discard-draft-body": "Изменения не были сохранены, поэтому больше ничего не изменится.",
-      "discard-draft-failed": "Не удалось сбросить черновик. Повторите попытку.",
-      "discard-draft-title": "Сбросить черновик?",
       "discard-pending-body": "«{{title}}» не изменится.",
       "discard-pending-failed": "Не удалось отменить изменения. Повторите попытку.",
-      "discard-pending-title": "Отменить ожидающие изменения?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Предпросмотр нового дашборда. Пока вы его не сохраните, его можете видеть только вы.",
-      "draft-discarded": "",
-      "draft-title": "Черновик",
       "edited-dashboard": "",
-      "pending-body": "Предпросмотр ожидающих изменений. Их можете видеть только вы.",
-      "pending-body-source": "Предпросмотр ожидающих изменений в {{source}}. Их можете видеть только вы.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Вы просматриваете сохраненный дашборд. В нём есть ожидающие изменения, которые можете видеть только вы.",
+      "pending-hint": "",
       "pending-stale": "Дашборд был обновлен после внесения вами изменений",
-      "pending-title": "Ожидающие изменения",
+      "pending-title": "",
       "preview-changes": "Предпросмотр изменений",
       "record-pending-change-failed": "",
       "save": "Сохранить",
@@ -8170,6 +8182,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Показать исходный дашборд",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_few": "",
       "save-pending-title_many": "",
@@ -8484,6 +8498,7 @@
     "save-button": {
       "save": "Сохранить",
       "save-and-overwrite": "Сохранить и перезаписать",
+      "save-as-draft": "",
       "saving": "Сохранение..."
     },
     "save-dashboard-as-form": {
@@ -8981,6 +8996,9 @@
       "description-mixed": "Используйте несколько источников данных."
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Источники данных не найдены",
       "results-found_one": "Найден {{count}} источник данных",
       "results-found_few": "Найдено {{count}} источника данных",
@@ -9759,6 +9777,9 @@
       "services": "Службы: {{services}}",
       "services-span-filter-matches": "Службы: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Добавить источник данных"
@@ -9766,7 +9787,8 @@
       "footer": {
         "learn-more": "Подробнее",
         "pro-tip-define-sources-through-configuration-files": "Совет. Источники данных можно также задавать в файлах конфигурации. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Загрузка…"
@@ -10401,6 +10423,10 @@
       "segmented_desc": "Пунктирная дуга, цвет в зависимости от пороговых значений, со спарклайном",
       "standard": "Стандартный",
       "standard_desc": "Дуговой индикатор, цвет в зависимости от пороговых значений, со спарклайном"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "Индикатор",
@@ -11167,6 +11193,8 @@
             "name-clock-ms": "время (мс)",
             "name-clock-s": "время (с)",
             "name-days": "дни (д)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "продолжительность (д чч:мм:сс)",
             "name-duration-hms": "продолжительность (чч:мм:сс)",
             "name-duration-ms": "продолжительность (мс)",
@@ -11250,10 +11278,13 @@
         "label": "Линейный порог",
         "warning": {
           "nan": "Линейный порог должен быть числом",
-          "zero": "Линейный порог не может быть равен нулю"
+          "positive": ""
         }
       },
       "log-base": "База журналов"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -13952,6 +13983,9 @@
       "subtitle": "Создавайте PDF-отчеты для рассылки по электронной почте и управляйте ими",
       "title": "Создание отчетов"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Запросы, которые можно повторно использовать в Grafana",
       "title": "Сохраненные запросы"
@@ -14120,6 +14154,9 @@
       "open": "Главное меню",
       "pin-error": "Не удалось обновить закрепленные элементы меню",
       "pinned-list-label": "Закрепленные элементы",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Открепить меню"
     },
@@ -16169,6 +16206,7 @@
       "webhook-last-event": "Последнее событие:",
       "webhook-url": "Просмотр веб-перехватчика"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Выберите репозиторий, в котором ресурс будет храниться с контролем версий, чтобы синхронизировать его оттуда, или оставьте поле пустым, чтобы сохранить его в Grafana. Это невозможно изменить после создания ресурса.",
       "label": "Репозиторий",
@@ -18048,6 +18086,13 @@
     "placeholder-frozen-columns": "нет",
     "placeholder-max-height": "нет",
     "placeholder-page-size": "автоматически",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "Автоматически",
       "label-bottom": "Снизу",
