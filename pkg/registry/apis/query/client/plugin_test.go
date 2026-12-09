@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"testing"
@@ -11,6 +12,8 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/handlertest"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
+	sdkds "github.com/grafana/grafana-plugin-sdk-go/experimental/apis/datasource/v0alpha1"
+	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -19,6 +22,8 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
+	"github.com/grafana/grafana/pkg/registry/apis/query/clientapi"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	fakeDatasources "github.com/grafana/grafana/pkg/services/datasources/fakes"
@@ -166,4 +171,136 @@ func newExpressionService(t *testing.T, ctx context.Context, ds *datasources.Dat
 	builder := dsquerierclient.NewQsDatasourceClientBuilderWithInstance(instance, ctx, log.NewNopLogger())
 
 	return expr.ProvideService(&setting.Cfg{ExpressionsEnabled: true}, nil, nil, features, nil, tracing.InitializeTracerForTest(), builder)
+}
+
+// newChunkedTestClient returns the single-tenant query service client, as the query API gets it, for a plugin client.
+func newChunkedTestClient(t *testing.T, ds *datasources.DataSource, pluginsClient plugins.Client, allowed bool, chunkedStreaming bool) (context.Context, clientapi.ChunkedQueryDataClient) {
+	t.Helper()
+	signedInUser := &user.SignedInUser{OrgID: 1, Login: "admin", OrgRole: org.RoleAdmin, Namespace: "default"}
+	ctx := identity.WithRequester(t.Context(), signedInUser)
+
+	cfg := setting.NewCfg()
+	pCtxProvider := plugincontext.ProvideService(
+		cfg,
+		localcache.ProvideService(),
+		&pluginstore.FakePluginStore{PluginList: []pluginstore.Plugin{{JSONData: plugins.JSONData{ID: ds.Type}}}},
+		&fakeDatasources.FakeCacheService{DataSources: []*datasources.DataSource{ds}},
+		&fakeDatasources.FakeDataSourceService{DataSources: []*datasources.DataSource{ds}},
+		&pluginsettings.FakePluginSettings{},
+		pluginconfig.NewFakePluginRequestConfigProvider(),
+	)
+
+	flags := []any{}
+	if chunkedStreaming {
+		flags = append(flags, featuremgmt.FlagDatasourcesChunkedQueryStreaming)
+	}
+	provider := NewSingleTenantInstanceProvider(cfg, featuremgmt.WithFeatures(flags...), pluginsClient, pCtxProvider, actest.FakeAccessControl{ExpectedEvaluate: allowed})
+	instance, err := provider.GetInstance(ctx, log.NewNopLogger(), nil)
+	require.NoError(t, err)
+	client, err := instance.GetDataSourceClient(ctx, sdkds.DataSourceRef{Type: ds.Type, UID: ds.UID})
+	require.NoError(t, err)
+	chunkedClient, ok := client.(clientapi.ChunkedQueryDataClient)
+	require.True(t, ok, "the single-tenant client must implement ChunkedQueryDataClient")
+	return ctx, chunkedClient
+}
+
+func chunkedTestRequest(t *testing.T) sdkds.QueryDataRequest {
+	t.Helper()
+	req, err := expr.ConvertBackendRequestToDataRequest(&backend.QueryDataRequest{Queries: []backend.DataQuery{{
+		RefID: "A",
+		JSON:  json.RawMessage(`{ "datasource": { "uid": "ds1", "type": "test" } }`),
+		TimeRange: backend.TimeRange{
+			From: time.Unix(0, 0), To: time.Unix(60, 0),
+		},
+	}}})
+	require.NoError(t, err)
+	return *req
+}
+
+type sinkRecorder struct {
+	chunks []*pluginv2.QueryChunkedDataResponse
+}
+
+func (s *sinkRecorder) OnChunk(c *pluginv2.QueryChunkedDataResponse) error {
+	s.chunks = append(s.chunks, c)
+	return nil
+}
+
+func TestPluginClientQueryChunkedData(t *testing.T) {
+	ds := &datasources.DataSource{ID: 1, OrgID: 1, UID: "ds1", Type: "test"}
+
+	t.Run("hands the records of the plugin to the sink as they arrive", func(t *testing.T) {
+		var got *backend.QueryChunkedDataRequest
+		var writerIsReceiver bool
+		pluginsClient, err := backend.HandlerFromMiddlewares(handlertest.Handler{
+			QueryChunkedDataFunc: func(_ context.Context, req *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
+				got = req
+				// The plugin client passes the records of the plugin on without decoding them when the writer is a receiver.
+				raw, ok := w.(chunked.RawChunkReceiver)
+				writerIsReceiver = ok
+				if !ok {
+					return errors.New("the writer is not a receiver")
+				}
+				if err := raw.OnChunk(&pluginv2.QueryChunkedDataResponse{RefId: "A", FrameId: "0", Format: pluginv2.DataFrameFormat_JSON, Frame: []byte(`{"schema":{"fields":[]},"data":{"values":[]}}`)}); err != nil {
+					return err
+				}
+				// A middleware can reject a query with an error.
+				return w.WriteError(t.Context(), "B", backend.StatusBadRequest, errors.New("bad query"))
+			},
+		})
+		require.NoError(t, err)
+		ctx, client := newChunkedTestClient(t, ds, pluginsClient, true, true)
+		sink := &sinkRecorder{}
+
+		require.True(t, client.CanQueryChunked(ctx))
+		require.NoError(t, client.QueryChunkedData(ctx, chunkedTestRequest(t), sink))
+
+		require.True(t, writerIsReceiver)
+		require.NotNil(t, got)
+		require.Equal(t, backend.DataFrameFormat_JSON, got.Format, "the plugin encodes JSON, as for the data source API server")
+		require.Len(t, got.Queries, 1)
+		require.Equal(t, "A", got.Queries[0].RefID)
+		require.Equal(t, "ds1", got.PluginContext.DataSourceInstanceSettings.UID)
+		require.Len(t, sink.chunks, 2)
+		require.Equal(t, "A", sink.chunks[0].RefId)
+		require.Equal(t, "B", sink.chunks[1].RefId)
+		require.Equal(t, "bad query", sink.chunks[1].Error)
+		require.EqualValues(t, backend.StatusBadRequest, sink.chunks[1].Status)
+	})
+
+	t.Run("the error of the plugin is returned", func(t *testing.T) {
+		boom := errors.New("plugin failed")
+		pluginsClient, err := backend.HandlerFromMiddlewares(handlertest.Handler{
+			QueryChunkedDataFunc: func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error { return boom },
+		})
+		require.NoError(t, err)
+		ctx, client := newChunkedTestClient(t, ds, pluginsClient, true, true)
+
+		require.ErrorIs(t, client.QueryChunkedData(ctx, chunkedTestRequest(t), &sinkRecorder{}), boom)
+	})
+
+	t.Run("a user that cannot query the data source gets no query", func(t *testing.T) {
+		called := false
+		pluginsClient, err := backend.HandlerFromMiddlewares(handlertest.Handler{
+			QueryChunkedDataFunc: func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error {
+				called = true
+				return nil
+			},
+		})
+		require.NoError(t, err)
+		ctx, client := newChunkedTestClient(t, ds, pluginsClient, false, true)
+
+		err = client.QueryChunkedData(ctx, chunkedTestRequest(t), &sinkRecorder{})
+
+		require.ErrorIs(t, err, k8sForbiddenError)
+		require.False(t, called, "the plugin must not be queried")
+	})
+
+	t.Run("is only used when chunked query streaming is enabled", func(t *testing.T) {
+		pluginsClient, err := backend.HandlerFromMiddlewares(handlertest.Handler{})
+		require.NoError(t, err)
+		ctx, client := newChunkedTestClient(t, ds, pluginsClient, true, false)
+
+		require.False(t, client.CanQueryChunked(ctx))
+	})
 }

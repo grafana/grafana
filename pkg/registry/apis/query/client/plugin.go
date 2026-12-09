@@ -13,10 +13,13 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	sdkdata "github.com/grafana/grafana-plugin-sdk-go/data"
 	data "github.com/grafana/grafana-plugin-sdk-go/experimental/apis/datasource/v0alpha1"
+	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	dsV0 "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/registry/apis/query/clientapi"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/datasources"
@@ -31,6 +34,9 @@ type pluginClient struct {
 	pluginClient plugins.Client
 	pCtxProvider *plugincontext.Provider
 	ac           accesscontrol.AccessControl
+
+	// chunkedStreaming allows QueryChunkedData, as the datasource API server does for its own chunked responses.
+	chunkedStreaming bool
 }
 
 type pluginRegistry struct {
@@ -45,6 +51,7 @@ type pluginRegistry struct {
 }
 
 var _ clientapi.QueryDataClient = (*pluginClient)(nil)
+var _ clientapi.ChunkedQueryDataClient = (*pluginClient)(nil)
 var _ dsV0.DataSourceApiServerRegistry = (*pluginRegistry)(nil)
 
 var k8sForbiddenError error = &apierrors.StatusError{
@@ -64,11 +71,12 @@ var k8sNotFoundError error = &apierrors.StatusError{
 }
 
 // NewQueryClientForPluginClient creates a client that delegates to the internal plugins.Client stack
-func newQueryClientForPluginClient(p plugins.Client, ctx *plugincontext.Provider, accessControl accesscontrol.AccessControl) clientapi.QueryDataClient {
+func newQueryClientForPluginClient(p plugins.Client, ctx *plugincontext.Provider, accessControl accesscontrol.AccessControl, chunkedStreaming bool) clientapi.QueryDataClient {
 	return &pluginClient{
-		pluginClient: p,
-		pCtxProvider: ctx,
-		ac:           accessControl,
+		pluginClient:     p,
+		pCtxProvider:     ctx,
+		ac:               accessControl,
+		chunkedStreaming: chunkedStreaming,
 	}
 }
 
@@ -109,22 +117,23 @@ func getGrafanaDataSourceSettings(ctx context.Context) (*backend.DataSourceInsta
 	return adapters.ModelToInstanceSettings(ds, decryptFunc)
 }
 
-func (d *pluginClient) QueryData(ctx context.Context, req data.QueryDataRequest) (*backend.QueryDataResponse, error) {
+// pluginRequest checks that the user can query the data source, and builds the plugin request for the queries.
+func (d *pluginClient) pluginRequest(ctx context.Context, req data.QueryDataRequest) (backend.PluginContext, []backend.DataQuery, error) {
 	queries, dsRef, err := data.ToDataSourceQueries(req)
 	if err != nil {
-		return nil, err
+		return backend.PluginContext{}, nil, err
 	}
 	if dsRef == nil {
-		return nil, fmt.Errorf("expected single datasource request")
+		return backend.PluginContext{}, nil, fmt.Errorf("expected single datasource request")
 	}
 
 	canQuery, err := d.CanQueryDataSource(ctx, dsRef.UID)
 	if err != nil {
-		return nil, err
+		return backend.PluginContext{}, nil, err
 	}
 
 	if !canQuery {
-		return nil, k8sForbiddenError
+		return backend.PluginContext{}, nil, k8sForbiddenError
 	}
 
 	var settings *backend.DataSourceInstanceSettings
@@ -140,27 +149,80 @@ func (d *pluginClient) QueryData(ctx context.Context, req data.QueryDataRequest)
 	if err != nil {
 		// there is no better way to differentiate between plugin-not-found and other-error
 		if errors.Is(err, datasources.ErrDataSourceNotFound) {
-			return nil, k8sNotFoundError
-		} else {
-			return nil, err
+			return backend.PluginContext{}, nil, k8sNotFoundError
 		}
+		return backend.PluginContext{}, nil, err
 	}
 
-	qdr := &backend.QueryDataRequest{
-		Queries: queries,
-		// Incoming HTTP headers, copied by the plugin middlewares, win over these.
-		Headers: clientapi.RequestHeaders(ctx),
+	pCtx, err := d.pCtxProvider.PluginContextForDataSource(ctx, settings)
+	if err != nil {
+		return backend.PluginContext{}, nil, err
 	}
-	qdr.PluginContext, err = d.pCtxProvider.PluginContextForDataSource(ctx, settings)
+	return pCtx, queries, nil
+}
+
+func (d *pluginClient) QueryData(ctx context.Context, req data.QueryDataRequest) (*backend.QueryDataResponse, error) {
+	pCtx, queries, err := d.pluginRequest(ctx, req)
 	if err != nil {
 		return nil, err
 	}
 
-	rsp, err := d.pluginClient.QueryData(ctx, qdr)
+	return d.pluginClient.QueryData(ctx, &backend.QueryDataRequest{
+		PluginContext: pCtx,
+		Queries:       queries,
+		// Incoming HTTP headers, copied by the plugin middlewares, win over these.
+		Headers: clientapi.RequestHeaders(ctx),
+	})
+}
+
+// CanQueryChunked implements [clientapi.ChunkedQueryDataClient].
+// A plugin that does not implement chunked queries is still answered: the plugin client runs the regular query and
+// converts its response into records, so the caller only gets nothing streamed in that case.
+func (d *pluginClient) CanQueryChunked(context.Context) bool {
+	return d.chunkedStreaming
+}
+
+// QueryChunkedData implements [clientapi.ChunkedQueryDataClient]. The plugin client hands the records of the plugin
+// to the sink as it receives them.
+func (d *pluginClient) QueryChunkedData(ctx context.Context, req data.QueryDataRequest, sink chunked.RawChunkReceiver) error {
+	pCtx, queries, err := d.pluginRequest(ctx, req)
 	if err != nil {
-		return rsp, err
+		return err
 	}
-	return rsp, err
+
+	return d.pluginClient.QueryChunkedData(ctx, &backend.QueryChunkedDataRequest{
+		PluginContext: pCtx,
+		Queries:       queries,
+		Headers:       clientapi.RequestHeaders(ctx),
+		Format:        backend.DataFrameFormat_JSON, // encode directly in the plugin, as the data source API server does
+	}, receiverWriter{sink})
+}
+
+// receiverWriter lets a [chunked.RawChunkReceiver] be the writer of a chunked plugin query. The plugin client passes
+// the records of the plugin on without decoding them when its writer is a receiver. The typed methods are for
+// middlewares, which can reject one query with an error.
+type receiverWriter struct {
+	chunked.RawChunkReceiver
+}
+
+var _ backend.ChunkedDataWriter = receiverWriter{}
+
+// WriteError implements [backend.ChunkedDataWriter].
+func (w receiverWriter) WriteError(_ context.Context, refID string, status backend.Status, err error) error {
+	chunk := &pluginv2.QueryChunkedDataResponse{
+		RefId:  refID,
+		Status: int32(status), //nolint:gosec // HTTP status codes fit in int32
+	}
+	if err != nil {
+		chunk.Error = err.Error()
+		chunk.ErrorSource = string(backend.ErrorSourceFromError(err))
+	}
+	return w.OnChunk(chunk)
+}
+
+// WriteFrame implements [backend.ChunkedDataWriter]. Frames reach the receiver as records, never as typed frames.
+func (w receiverWriter) WriteFrame(context.Context, string, string, *sdkdata.Frame) error {
+	return errors.New("receiverWriter does not support WriteFrame")
 }
 
 // GetDatasourceAPI implements DataSourceRegistry.
