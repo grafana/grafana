@@ -63,6 +63,10 @@ type UseCommentsAnchor = (anchorId: string) => CommentsAnchor | undefined;
 interface CommentsImplementation {
   Provider: ComponentType<CommentsProviderProps>;
   useAnchor: UseCommentsAnchor;
+  /** Where the comments panel shows, in the page's sidebar. */
+  PanelSlot?: ComponentType;
+  /** Whether a provider with comments is mounted, so the page may offer the panel. */
+  usePanelAvailable?: () => boolean;
 }
 
 let internal: CommentsImplementation | undefined;
@@ -102,4 +106,24 @@ export function useCommentsAnchor(anchorId: string): CommentsAnchor | undefined 
 // comments, so it should not even ask for them.
 function isRenderRoute(): boolean {
   return locationService.getLocation().pathname.endsWith('/render');
+}
+
+const useNoPanel = () => false;
+
+/**
+ * Whether the page should offer to open the comments panel: only when comments are on for what is shown
+ * and the user can read them. False in OSS, on the PDF render route, and when comments are off for the kind.
+ */
+export function useCommentsPanelAvailable(): boolean {
+  const usePanelAvailable = internal?.usePanelAvailable ?? useNoPanel;
+  return usePanelAvailable() && !isRenderRoute();
+}
+
+/**
+ * The comments panel, for the pane of a sidebar the page opens. It shows the comments of the nearest
+ * `CommentsProvider` on the page, wherever that is relative to the sidebar.
+ */
+export function CommentsPanelSlot() {
+  const Slot = internal?.PanelSlot;
+  return Slot ? <Slot /> : null;
 }

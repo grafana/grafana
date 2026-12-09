@@ -1359,6 +1359,9 @@ export const versionedPages = {
       outlineSearchInput: {
         '13.4.0': 'data-testid notebooks item outline search input',
       },
+      commentsButton: {
+        '13.4.0': 'data-testid notebooks item comments button',
+      },
     },
   },
   Provisioning: {

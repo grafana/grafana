@@ -7,6 +7,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { Sidebar, useSidebar, useStyles2, useTheme2 } from '@grafana/ui';
 
+import { CommentsPanelSlot, useCommentsPanelAvailable } from '../../../comments/CommentsExtension';
 import { type NotebookScene } from '../NotebookScene';
 
 import { NotebookOutline } from './NotebookOutline';
@@ -33,16 +34,20 @@ export function NotebookSidebar({ scene, stickyTop, scrollingChromeHeight = 0 }:
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
   const isMobile = useMedia(`(max-width: ${theme.breakpoints.values.sm}px)`);
-  const [isOutlineOpen, setIsOutlineOpen] = useState(false);
+  // One pane at a time, as in the dashboard's sidebar.
+  const [openPane, setOpenPane] = useState<'outline' | 'comments' | undefined>();
+  const isOutlineOpen = openPane === 'outline';
+  const isCommentsOpen = openPane === 'comments';
+  const commentsAvailable = useCommentsPanelAvailable();
   // Held here rather than in the pane, which unmounts whenever it closes.
   const [collapsedState, setCollapsedState] = useState<Record<string, boolean>>({});
 
   const sidebarContext = useSidebar({
-    hasOpenPane: isOutlineOpen,
+    hasOpenPane: openPane !== undefined,
     contentMargin: 1,
     position: 'right',
     persistenceKey: 'notebook',
-    onClosePane: () => setIsOutlineOpen(false),
+    onClosePane: () => setOpenPane(undefined),
     defaultIsHidden: isMobile,
   });
 
@@ -56,6 +61,11 @@ export function NotebookSidebar({ scene, stickyTop, scrollingChromeHeight = 0 }:
       }}
     >
       <Sidebar contextValue={sidebarContext}>
+        {isCommentsOpen && commentsAvailable && (
+          <Sidebar.OpenPane>
+            <CommentsPanelSlot />
+          </Sidebar.OpenPane>
+        )}
         {isOutlineOpen && (
           <Sidebar.OpenPane>
             <NotebookOutline
@@ -70,17 +80,27 @@ export function NotebookSidebar({ scene, stickyTop, scrollingChromeHeight = 0 }:
           <div className={styles.viewGroup}>
             <Sidebar.Button
               icon="list-ui-alt"
-              onClick={() => setIsOutlineOpen(!isOutlineOpen)}
+              onClick={() => setOpenPane(isOutlineOpen ? undefined : 'outline')}
               title={t('notebook.sidebar.outline.title', 'Outline')}
               tooltip={t('notebook.sidebar.outline.tooltip', 'Content outline')}
               data-testid={selectors.pages.Notebooks.Item.outlineButton}
               active={isOutlineOpen}
             />
+            {commentsAvailable && (
+              <Sidebar.Button
+                icon="comment-alt"
+                onClick={() => setOpenPane(isCommentsOpen ? undefined : 'comments')}
+                title={t('notebook.sidebar.comments.title', 'Comments')}
+                tooltip={t('notebook.sidebar.comments.tooltip', 'Comments')}
+                data-testid={selectors.pages.Notebooks.Item.commentsButton}
+                active={isCommentsOpen}
+              />
+            )}
             <Sidebar.Divider />
             <Sidebar.Button
               icon="arrow-to-right"
               onClick={(event) => {
-                setIsOutlineOpen(false);
+                setOpenPane(undefined);
                 sidebarContext.setIsHidden(true);
                 event.currentTarget.blur();
               }}
