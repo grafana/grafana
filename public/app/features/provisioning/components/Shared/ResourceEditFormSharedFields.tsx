@@ -90,6 +90,7 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
 
     const canPushToNonConfiguredBranch = repository?.workflows?.includes('branch');
     const canOnlyPushToConfiguredBranch = canPushToConfiguredBranch && !canPushToNonConfiguredBranch;
+    const isBranchReadOnly = canOnlyPushToConfiguredBranch || lockBranch;
 
     const {
       data: branchData,
@@ -166,11 +167,12 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
                         'Select an existing branch or enter a new branch name to create a branch'
                       )
               }
-              invalid={Boolean(errors.ref || branchError)}
+              // A refs failure (e.g. 403 for folder-scoped users) is irrelevant when the branch can't be picked.
+              invalid={Boolean(errors.ref || (!isBranchReadOnly && branchError))}
               error={
                 errors.ref
                   ? errors.ref.message || <BranchValidationError />
-                  : branchError
+                  : !isBranchReadOnly && branchError
                     ? t('provisioning.config-form.error-fetch-branches', 'Failed to fetch branches')
                     : undefined
               }
@@ -197,7 +199,7 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
                 }}
                 render={({ field: { ref, onChange, ...field } }) => (
                   <>
-                    {canOnlyPushToConfiguredBranch || lockBranch ? (
+                    {isBranchReadOnly ? (
                       // If only allow to push to configured branch, show a read-only input with that branch
                       <Input {...field} id="provisioned-ref" readOnly />
                     ) : (

@@ -7,7 +7,7 @@ import { type KindInfo } from '@grafana/runtime/unstable';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
-import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import { type RepositoryView, useGetRepositoryRefsQuery } from 'app/api/clients/provisioning/v0alpha1';
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 
 import { useBranchDropdownOptions } from '../../hooks/useBranchDropdownOptions';
@@ -62,7 +62,10 @@ interface SetupOptions {
   allowPathEdit?: boolean;
   lockComment?: boolean;
   commitMessage?: string;
+  lockBranch?: boolean;
   kind?: KindInfo;
+  /** Rendered next to the component, inside the same form and store. */
+  extra?: ReactNode;
 }
 
 function setup(options: SetupOptions = {}) {
@@ -75,7 +78,9 @@ function setup(options: SetupOptions = {}) {
     allowPathEdit,
     lockComment,
     commitMessage,
+    lockBranch,
     kind = CORE_KINDS.dashboard,
+    extra,
   } = options;
 
   const defaultFormValues: Partial<ProvisionedDashboardFormData> = {
@@ -101,11 +106,13 @@ function setup(options: SetupOptions = {}) {
     allowPathEdit,
     lockComment,
     commitMessage,
+    lockBranch,
   };
 
   return render(
     <FormWrapper>
       <ResourceEditFormSharedFields {...componentProps} kind={kind} />
+      {extra}
     </FormWrapper>
   );
 }
@@ -251,6 +258,53 @@ describe('ResourceEditFormSharedFields', () => {
           value: existingBranch,
         })
       );
+    });
+  });
+
+  describe('Branch list fetch failure', () => {
+    const fetchError = 'Failed to fetch branches';
+
+    // Shares the form's refs cache entry, so once it reports the error the form has seen it too.
+    const RefsErrorProbe = () => {
+      const { isError } = useGetRepositoryRefsQuery({ name: 'test-repo' });
+      return isError ? <span>refs failed</span> : null;
+    };
+
+    beforeEach(() => {
+      server.use(
+        http.get(`${BASE}/repositories/:name/refs`, () => HttpResponse.json({ message: 'forbidden' }, { status: 403 }))
+      );
+    });
+
+    it('hides the error when only the configured branch is allowed', async () => {
+      setup({
+        formDefaultValues: { ref: 'main' },
+        repository: { ...mockRepo.github, workflows: ['write'] },
+        extra: <RefsErrorProbe />,
+      });
+
+      expect(await screen.findByText('refs failed')).toBeInTheDocument();
+      expect(screen.getByLabelText(/branch/i)).toHaveAttribute('readonly');
+      expect(screen.queryByText(fetchError)).not.toBeInTheDocument();
+    });
+
+    it('hides the error when the branch is locked by the template', async () => {
+      setup({
+        formDefaultValues: { ref: 'grafana/edit' },
+        repository: mockRepo.github,
+        lockBranch: true,
+        extra: <RefsErrorProbe />,
+      });
+
+      expect(await screen.findByText('refs failed')).toBeInTheDocument();
+      expect(screen.getByLabelText(/branch/i)).toHaveAttribute('readonly');
+      expect(screen.queryByText(fetchError)).not.toBeInTheDocument();
+    });
+
+    it('shows the error when the branch can be picked', async () => {
+      setup({ repository: mockRepo.github });
+
+      expect(await screen.findByText(fetchError)).toBeInTheDocument();
     });
   });
 
