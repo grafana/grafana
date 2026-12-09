@@ -1188,6 +1188,29 @@ describe('sceneVariablesSetToVariables', () => {
       `);
     });
 
+    it('should convert QueryVariable option property values to strings', () => {
+      const properties = { name: 'A', pk: 1, ratio: 1.5, enabled: false, empty: null, tags: ['x', 2] };
+      const variable = new QueryVariable({
+        name: 'test',
+        value: '1',
+        text: 'A',
+        query: 'query',
+        options: [{ label: 'A', value: '1', properties }],
+        staticOptions: [{ label: 'B', value: '2', properties }],
+      });
+      const set = new SceneVariableSet({ variables: [variable] });
+
+      const [result] = sceneVariablesSetToSchemaV2Variables(set, true);
+
+      const expected = { name: 'A', pk: '1', ratio: '1.5', enabled: 'false', tags: '["x",2]' };
+      if (result.kind !== 'QueryVariable') {
+        throw new Error(`expected a QueryVariable, got ${result.kind}`);
+      }
+      expect(result.spec.options).toEqual([{ text: 'A', value: '1', selected: true, properties: expected }]);
+      expect(result.spec.staticOptions).toEqual([{ text: 'B', value: '2', properties: expected }]);
+      expect(variable.state.options[0].properties).toEqual(properties);
+    });
+
     it('should handle CustomVariable', () => {
       const variable = new CustomVariable({
         name: 'test',

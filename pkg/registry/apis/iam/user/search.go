@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 	k8scommon "k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
@@ -286,7 +287,7 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	query := SearchQuery{
-		Namespace: requester.GetNamespace(),
+		Namespace: requestNamespace(ctx, requester),
 		Query:     queryParams.Get("query"),
 		Limit:     int64(limit),
 		Page:      int64(page),
@@ -329,8 +330,17 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 	s.write(w, result)
 }
 
+// requestNamespace is the namespace the route is authorized against. Callers whose
+// identity namespace is a wildcard do not carry the tenant's namespace themselves.
+func requestNamespace(ctx context.Context, requester identity.Requester) string {
+	if ns := genericapirequest.NamespaceValue(ctx); ns != "" {
+		return ns
+	}
+	return requester.GetNamespace()
+}
+
 func (s *SearchHandler) stampAccessControl(ctx context.Context, requester identity.Requester, hits []iamv0.GetSearchUsersUserHit) error {
-	namespace := requester.GetNamespace()
+	namespace := requestNamespace(ctx, requester)
 
 	items := func(yield func(accessControlCheck) bool) {
 		for _, hit := range hits {

@@ -4255,11 +4255,6 @@
     "viz-wrapper": {
       "table": "표"
     },
-    "watchers-banner": {
-      "description": "정해진 일정에 따라 텔레메트리 데이터를 점검하고 잠재적인 문제를 알려주는 사전 조정된 선제적 에이전트를 생성하세요.",
-      "open-button": "Watcher 생성",
-      "title": "Assistant Watcher가 정식 출시되었습니다"
-    },
     "welcome-header": {
       "description-alert-activity": "현재 알림 내용을 확인하고 과거 데이터를 탐색하여 현재 또는 과거 문제를 조사합니다.",
       "description-alert-rules": "경고 규칙이 발동되기 전에 충족되어야 하는 조건을 정의합니다",

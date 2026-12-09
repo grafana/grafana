@@ -6,8 +6,8 @@ import { Trans, t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
 import { Box, Button, Dropdown, Icon, LinkButton, Menu, Stack } from '@grafana/ui';
 
+import { AlertQualityBanner } from '../components/AlertQualityBanner';
 import { AlertingPageWrapper } from '../components/AlertingPageWrapper';
-import { WatchersBanner } from '../components/WatchersBanner';
 import { GrafanaRulesExporter } from '../components/export/GrafanaRulesExporter';
 import { canImportRulesToGMA } from '../components/import-to-gma/useCanImportToGMA';
 import { useListViewMode } from '../components/rules/Filter/RulesViewModeSelector';
@@ -35,8 +35,7 @@ function RuleList() {
 
   return (
     <Stack direction="column">
-      {/* The Import to GMA banner is intentionally not rendered here while the Watchers promo runs */}
-      <WatchersBanner />
+      <AlertQualityBanner />
       <Stack direction="column" gap={2}>
         <RulesFilter viewMode={viewMode} onViewModeChange={handleViewChange} />
         <Stack direction="row" grow={1} minHeight={0}>

@@ -4300,11 +4300,6 @@
     "viz-wrapper": {
       "table": "Tableau"
     },
-    "watchers-banner": {
-      "description": "Créez un agent proactif étalonné qui inspecte la télémétrie selon un planning défini et vous remonte les problèmes potentiels.",
-      "open-button": "Créer un Watcher",
-      "title": "Les Assistant Watchers sont désormais disponibles pour tous"
-    },
     "welcome-header": {
       "description-alert-activity": "Visualisez les alertes en cours et explorez les données historiques pour analyser des incidents actuels ou passés.",
       "description-alert-rules": "Définir la condition qui doit être remplie avant qu’une règle d’alerte ne se déclenche",

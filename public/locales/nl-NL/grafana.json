@@ -4300,11 +4300,6 @@
     "viz-wrapper": {
       "table": "Tabel"
     },
-    "watchers-banner": {
-      "description": "Maak een gekalibreerde proactieve agent die telemetrie volgens een schema inspecteert en potentiële problemen aan jou meldt.",
-      "open-button": "Een Watcher aanmaken",
-      "title": "Assistant Watchers zijn nu algemeen beschikbaar"
-    },
     "welcome-header": {
       "description-alert-activity": "Bekijk welke waarschuwingen momenteel actief zijn en verken historische gegevens om huidige of eerdere problemen te onderzoeken.",
       "description-alert-rules": "Definieer de voorwaarde waaraan moet worden voldaan voordat een waarschuwingsregel geactiveerd wordt",
