@@ -10,6 +10,7 @@ import {
   type ScopedVars,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { variableRegex } from 'app/features/variables/utils';
 
 import { RenderMode, TextMode } from '../panelcfg.gen';
 
@@ -41,12 +42,14 @@ export interface TextTemplate {
   format?: string;
   /** Per-row renders only. */
   rowWindow?: RowWindow;
+  guest?: CompiledTemplate;
 }
 
 /** A finished render pass, or the error that stopped it. */
 export interface RenderedContent {
   content: string;
   error?: string;
+  beforeRenderWarning?: string;
   /** The character ceiling cut the output short, so what renders is incomplete. */
   truncated?: boolean;
 }
@@ -80,16 +83,44 @@ export function countRows(series: DataFrame[]): number {
   return series.reduce((total, frame) => total + (frame.fields.length > 0 ? frame.length : 0), 0);
 }
 
+// Only the template author can request a host lookup. Row values and helpers can emit
+// arbitrary text, so never hand an entire guest result to the dashboard interpolator.
+function interpolateGuestTokens(source: string, resolve: InterpolateFunction): InterpolateFunction {
+  const pattern = new RegExp(variableRegex.source, 'g');
+  const tokens = new Set(source.match(pattern));
+  return (output, scope, format) => {
+    if (!tokens.size) {
+      return output;
+    }
+    const values = new Map<string, string>();
+    return output.replace(pattern, (token) => {
+      if (!tokens.has(token)) {
+        return token;
+      }
+      const cached = values.get(token);
+      if (cached !== undefined) {
+        return cached;
+      }
+      const value = resolve(token, scope, format);
+      values.set(token, value);
+      return value;
+    });
+  };
+}
+
 export function interpolateTemplate(
   template: TextTemplate,
   replaceVariables: InterpolateFunction
 ): InterpolatedContent {
   const { content, mode, series = [], renderMode, format } = template;
-  const interpolate = withReducerMacros(replaceVariables);
+  const resolve = withReducerMacros(replaceVariables);
+  const interpolate = template.guest ? interpolateGuestTokens(content, resolve) : resolve;
 
   // Code mode shows the source verbatim, and Handlebars' HTML escaping would mangle it.
   const compiled =
-    mode !== TextMode.Code ? compileTemplate(escapeCommentedTemplates(content), replaceVariables) : undefined;
+    mode !== TextMode.Code
+      ? (template.guest ?? compileTemplate(escapeCommentedTemplates(content), replaceVariables))
+      : undefined;
 
   if (renderMode === RenderMode.PerRow && hasRenderableData(series)) {
     return interpolateEveryRow(template, series, interpolate, compiled);
@@ -105,7 +136,8 @@ export function interpolateTemplate(
   const context = buildAllRowsContext(series, MAX_RENDERED_ROWS, () => {
     readRows = true;
   });
-  const rendered = interpolate(compiled(context), scopedVars, format);
+  const output = compiled(context);
+  const rendered = interpolate(output, scopedVars, format);
 
   // A Once template emits one string, so the row ceiling cannot bound its size.
   const cut = cutToMaxChars(rendered);
@@ -138,7 +170,7 @@ const UNESCAPED_MUSTACHE = /(?<!\\)\{\{/g;
 // A comment the template itself builds, as in `{{#if hide}}<!--{{/if}}`, is not rescued by this.
 // Its delimiters sit inside the comment span either way, so the `{{#if}}` outside pairs with a
 // different `{{/if}}` than the author wrote, whatever is done to the contents.
-function escapeCommentedTemplates(content: string): string {
+export function escapeCommentedTemplates(content: string): string {
   return content.replace(HTML_COMMENT, (comment) => comment.replace(UNESCAPED_MUSTACHE, '\\{{'));
 }
 
@@ -230,7 +262,8 @@ function interpolateEveryRow(
         __dataContext: { value: { data: series, frame, field, rowIndex, frameIndex } },
       };
 
-      const block = replaceVariables(compiled ? compiled(rows[offset]) : content, scopedVars, format);
+      const output = compiled ? compiled(rows[offset]) : content;
+      const block = replaceVariables(output, scopedVars, format);
 
       blocks.push(block);
       renderedChars += block.length;

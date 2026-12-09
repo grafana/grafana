@@ -967,3 +967,35 @@ describe('catchTemplateError', () => {
     ).toEqual({ content: '', error: 'Handlebars error: boom' });
   });
 });
+
+describe('QuickJS output interpolation', () => {
+  it('resolves authored macros against each visible row and leaves guest-only references literal', () => {
+    const content = '${__data.fields.n}: {{helper}}';
+    const resolve = jest.fn(createReplaceVariables());
+    const result = interpolateTemplate(
+      {
+        mode: TextMode.HTML,
+        format: 'html',
+        renderMode: RenderMode.PerRow,
+        series: [numberedFrame(4)],
+        rowWindow: { start: 2, count: 2 },
+        content,
+        guest: () => '${__data.fields.n}: ${__series.name}',
+      },
+      resolve
+    );
+    expect(result.content).toBe('2: ${__series.name}\n3: ${__series.name}');
+    expect(resolve.mock.calls.map(([token, , format]) => [token, format])).toEqual([
+      ['${__data.fields.n}', 'html'],
+      ['${__data.fields.n}', 'html'],
+    ]);
+  });
+
+  it('interpolates dashboard tokens in Once without expanding the result again', () => {
+    const content = '$region / ${hosts:csv}';
+    const result = interpolateTemplate({ mode: TextMode.Markdown, content, guest: () => content }, (token) =>
+      token === '$region' ? '$other' : 'web-1,web-2'
+    );
+    expect(result.content).toBe('$other / web-1,web-2');
+  });
+});

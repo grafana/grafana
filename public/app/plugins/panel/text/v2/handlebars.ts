@@ -146,6 +146,14 @@ function getDisplayValue(row: unknown, name: string): FieldDisplayValue | undefi
   ));
 }
 
+export function snapshotDisplay(row: unknown) {
+  const source = isObject(row) ? rowSources.get(row) : undefined;
+  if (!source) {
+    return {};
+  }
+  return Object.fromEntries(Array.from(source.fieldIndexes.keys(), (name) => [name, getDisplayValue(row, name)]));
+}
+
 const FORMATTED_KEY = 'fmt';
 
 interface FormattedRow {
