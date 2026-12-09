@@ -38,4 +38,14 @@ export const allGrafanaExportProviders = {
   [HclExportProvider.exportFormat]: HclExportProvider,
 } as const;
 
+/**
+ * Providers for a Kubernetes-manifest export (YAML + JSON only). HCL/Terraform doesn't apply here —
+ * the GMA rule pages export `rules.alerting.grafana.app` resources, which are consumed by `kubectl` /
+ * server-side pipelines, not by the Terraform provider.
+ */
+export const k8sManifestExportProviders = {
+  [YamlExportProvider.exportFormat]: YamlExportProvider,
+  [JsonExportProvider.exportFormat]: JsonExportProvider,
+} as const;
+
 export type ExportFormats = keyof typeof allGrafanaExportProviders;

@@ -1,9 +1,22 @@
 import { HttpResponse, http } from 'msw';
+import { type Props as AutoSizerProps } from 'react-virtualized-auto-sizer';
 import { render, screen, userEvent } from 'test/test-utils';
 
 import { API_GROUP, API_VERSION, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { AccessControlAction } from 'app/types/accessControl';
+
+// Monaco is painful in jsdom; the export drawer uses AutoSizer which needs a measured container.
+jest.mock('@grafana/ui', () => ({
+  ...jest.requireActual('@grafana/ui'),
+  CodeEditor: ({ value }: { value: string }) => <textarea data-testid="code-editor" value={value} readOnly />,
+}));
+jest.mock(
+  'react-virtualized-auto-sizer',
+  () =>
+    ({ children }: AutoSizerProps) =>
+      children({ height: 600, width: 800, scaledHeight: 600, scaledWidth: 800 })
+);
 
 import { setupMswServer } from '../../mockApi';
 import { setFolderResponse } from '../../mocks/server/configure';
@@ -126,6 +139,18 @@ describe('RecordingRuleActions', () => {
       'href',
       '/alerting/grafana/rule-1/view?returnTo=%2Falerting%2Frules%2Frecording%3Fsearch%3Dcpu'
     );
+  });
+
+  it('opens the Export drawer with a sanitized YAML manifest when the Export menu item is clicked', async () => {
+    renderActions(ruleWithPerms());
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
+
+    expect(await screen.findByRole('dialog', { name: /Export/i })).toBeInTheDocument();
+    const editor = (await screen.findByTestId('code-editor')) as HTMLTextAreaElement;
+    expect(editor.value).toContain('kind: RecordingRule');
+    expect(editor.value).toContain('name: rule-1');
+    expect(editor.value).not.toContain('resourceVersion');
   });
 
   it('calls DELETE after confirmation', async () => {

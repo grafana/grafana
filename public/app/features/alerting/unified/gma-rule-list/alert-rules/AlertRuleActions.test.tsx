@@ -1,4 +1,5 @@
 import { HttpResponse, http } from 'msw';
+import { type Props as AutoSizerProps } from 'react-virtualized-auto-sizer';
 import { render, screen, userEvent } from 'test/test-utils';
 
 import { API_GROUP, API_VERSION, type AlertRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
@@ -15,6 +16,18 @@ jest.mock('@grafana/assistant', () => ({
   ...jest.requireActual('@grafana/assistant'),
   useAssistant: jest.fn(),
 }));
+
+// Monaco is painful in jsdom; the export drawer uses AutoSizer which needs a measured container.
+jest.mock('@grafana/ui', () => ({
+  ...jest.requireActual('@grafana/ui'),
+  CodeEditor: ({ value }: { value: string }) => <textarea data-testid="code-editor" value={value} readOnly />,
+}));
+jest.mock(
+  'react-virtualized-auto-sizer',
+  () =>
+    ({ children }: AutoSizerProps) =>
+      children({ height: 600, width: 800, scaledHeight: 600, scaledWidth: 800 })
+);
 const mockUseAssistant = jest.mocked(useAssistant);
 
 function setAssistantAvailable(isAvailable: boolean) {
@@ -159,6 +172,21 @@ describe('AlertRuleActions', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Delete/i }));
 
     expect(deleteCalled).toBe(true);
+  });
+
+  it('opens the Export drawer with a sanitized YAML manifest when the Export menu item is clicked', async () => {
+    renderActions(ruleWithPerms());
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
+
+    expect(await screen.findByRole('dialog', { name: /Export/i })).toBeInTheDocument();
+    const editor = (await screen.findByTestId('code-editor')) as HTMLTextAreaElement;
+    // Shows the sanitized manifest: keeps apiVersion, kind, metadata.name, spec; drops server-populated fields.
+    expect(editor.value).toContain('apiVersion: rules.alerting.grafana.app/v0alpha1');
+    expect(editor.value).toContain('kind: AlertRule');
+    expect(editor.value).toContain('name: rule-1');
+    expect(editor.value).not.toContain('resourceVersion');
+    expect(editor.value).not.toContain('namespace:');
   });
 
   it('shows and opens the Silence drawer when user has AlertingInstanceCreate permission', async () => {

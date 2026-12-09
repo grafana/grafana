@@ -1,0 +1,194 @@
+import { type AlertRule, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
+
+import { sanitizeRuleForExport } from './sanitizeRuleForExport';
+
+// Shape captured from a GET on /apis/rules.alerting.grafana.app/v0alpha1/namespaces/default/alertrules/<name>.
+// Every server-populated field is present so the sanitizer has something to strip.
+function fullAlertRule(overrides: Partial<AlertRule> = {}): AlertRule {
+  return {
+    apiVersion: 'rules.alerting.grafana.app/v0alpha1',
+    kind: 'AlertRule',
+    metadata: {
+      name: 'rule-abc',
+      namespace: 'default',
+      uid: 'server-generated-uid',
+      resourceVersion: '12345',
+      generation: 3,
+      creationTimestamp: '2026-01-01T00:00:00Z',
+      managedFields: [{ manager: 'grafana', operation: 'Update' }],
+      finalizers: ['some.finalizer/x'],
+      labels: {
+        'grafana.app/folder': 'folder-uid-1',
+        'grafana.com/group': 'my-group',
+        'grafana.com/group-index': '2',
+        team: 'api',
+      },
+      annotations: {
+        'grafana.app/folder': 'folder-uid-1',
+        'grafana.app/provenance': 'file',
+        'grafana.app/managedBy': 'grafana',
+        'grafana.app/managerId': 'manager-123',
+        'grafana.app/managerAllowsEdits': 'false',
+        'grafana.app/managerSuspended': 'false',
+        'grafana.app/sourceHash': 'abc123',
+        'grafana.app/sourcePath': '/etc/grafana/rules.yaml',
+        'grafana.app/updatedBy': 'alice',
+        'grafana.app/updatedTimestamp': '2026-11-01T12:00:00Z',
+        'alerting.grafana.app/prometheus-rule-definition': 'raw-prometheus-yaml',
+        summary: 'CPU is high',
+        description: 'The CPU usage went above the threshold',
+      },
+    },
+    spec: {
+      title: 'High CPU',
+      paused: false,
+      trigger: { interval: '1m' },
+      expressions: {},
+      execErrState: 'Error',
+      noDataState: 'NoData',
+    },
+    status: { operatorStates: {} } as unknown as AlertRule['status'],
+    ...overrides,
+  };
+}
+
+function fullRecordingRule(): RecordingRule {
+  const { status: _status, ...alert } = fullAlertRule();
+  return {
+    ...alert,
+    kind: 'RecordingRule',
+    spec: {
+      title: 'Recorded metric',
+      paused: false,
+      metric: 'my_metric',
+      trigger: { interval: '1m' },
+      expressions: {},
+      targetDatasourceUID: 'gdev-prometheus',
+    },
+  };
+}
+
+describe('sanitizeRuleForExport — top-level fields', () => {
+  it('keeps apiVersion, kind and spec unchanged', () => {
+    const rule = fullAlertRule();
+    const out = sanitizeRuleForExport(rule);
+
+    expect(out.apiVersion).toBe('rules.alerting.grafana.app/v0alpha1');
+    expect(out.kind).toBe('AlertRule');
+    expect(out.spec).toEqual(rule.spec);
+  });
+
+  it('drops the status field', () => {
+    const out = sanitizeRuleForExport(fullAlertRule());
+    expect(out).not.toHaveProperty('status');
+  });
+});
+
+describe('sanitizeRuleForExport — metadata', () => {
+  it('keeps metadata.name by default', () => {
+    expect(sanitizeRuleForExport(fullAlertRule()).metadata.name).toBe('rule-abc');
+  });
+
+  it('strips server-populated metadata fields', () => {
+    const { metadata } = sanitizeRuleForExport(fullAlertRule());
+    expect(metadata).not.toHaveProperty('uid');
+    expect(metadata).not.toHaveProperty('namespace');
+    expect(metadata).not.toHaveProperty('resourceVersion');
+    expect(metadata).not.toHaveProperty('generation');
+    expect(metadata).not.toHaveProperty('creationTimestamp');
+    expect(metadata).not.toHaveProperty('managedFields');
+    expect(metadata).not.toHaveProperty('finalizers');
+    expect(metadata).not.toHaveProperty('deletionTimestamp');
+  });
+});
+
+describe('sanitizeRuleForExport — labels', () => {
+  it('keeps the grafana.app/folder label', () => {
+    const { metadata } = sanitizeRuleForExport(fullAlertRule());
+    expect(metadata.labels?.['grafana.app/folder']).toBe('folder-uid-1');
+  });
+
+  it('strips grafana.com/group and grafana.com/group-index', () => {
+    const { metadata } = sanitizeRuleForExport(fullAlertRule());
+    expect(metadata.labels).not.toHaveProperty('grafana.com/group');
+    expect(metadata.labels).not.toHaveProperty('grafana.com/group-index');
+  });
+
+  it('preserves user-defined labels', () => {
+    const { metadata } = sanitizeRuleForExport(fullAlertRule());
+    expect(metadata.labels?.team).toBe('api');
+  });
+});
+
+describe('sanitizeRuleForExport — annotations', () => {
+  it('keeps the grafana.app/folder annotation', () => {
+    const { metadata } = sanitizeRuleForExport(fullAlertRule());
+    expect(metadata.annotations?.['grafana.app/folder']).toBe('folder-uid-1');
+  });
+
+  it.each([
+    ['provenance', 'grafana.app/provenance'],
+    ['managedBy', 'grafana.app/managedBy'],
+    ['managerId', 'grafana.app/managerId'],
+    ['managerAllowsEdits', 'grafana.app/managerAllowsEdits'],
+    ['managerSuspended', 'grafana.app/managerSuspended'],
+    ['sourceHash', 'grafana.app/sourceHash'],
+    ['sourcePath', 'grafana.app/sourcePath'],
+    ['updatedBy', 'grafana.app/updatedBy'],
+    ['updatedTimestamp', 'grafana.app/updatedTimestamp'],
+    ['prometheus-rule-definition', 'alerting.grafana.app/prometheus-rule-definition'],
+  ])('strips the %s annotation', (_, key) => {
+    const { metadata } = sanitizeRuleForExport(fullAlertRule());
+    expect(metadata.annotations).not.toHaveProperty(key);
+  });
+
+  it.each([
+    'grafana.com/provenance',
+    'grafana.com/managedBy',
+    'grafana.com/managerId',
+    'grafana.com/managerAllowsEdits',
+    'grafana.com/managerSuspended',
+    'grafana.com/sourceHash',
+    'grafana.com/updatedBy',
+    'grafana.com/updatedTimestamp',
+  ])('strips the %s annotation (grafana.com/ form)', (key) => {
+    const rule = fullAlertRule();
+    rule.metadata.annotations = { ...rule.metadata.annotations, [key]: 'legacy-value' };
+    const { metadata } = sanitizeRuleForExport(rule);
+    expect(metadata.annotations).not.toHaveProperty(key);
+  });
+
+  it('preserves user-defined annotations like summary and description', () => {
+    const { metadata } = sanitizeRuleForExport(fullAlertRule());
+    expect(metadata.annotations?.summary).toBe('CPU is high');
+    expect(metadata.annotations?.description).toBe('The CPU usage went above the threshold');
+  });
+});
+
+describe('sanitizeRuleForExport — recording rules', () => {
+  it('sanitizes a RecordingRule the same way', () => {
+    const out = sanitizeRuleForExport(fullRecordingRule());
+    expect(out.kind).toBe('RecordingRule');
+    expect(out.metadata).not.toHaveProperty('uid');
+    expect(out.metadata).not.toHaveProperty('namespace');
+    expect(out.metadata.annotations).not.toHaveProperty('grafana.app/provenance');
+    expect(out.metadata.labels).not.toHaveProperty('grafana.com/group');
+  });
+});
+
+describe('sanitizeRuleForExport — missing optional pieces', () => {
+  it('handles a rule with no annotations', () => {
+    const rule = fullAlertRule();
+    delete rule.metadata.annotations;
+    const { metadata } = sanitizeRuleForExport(rule);
+    // No crash; annotations field is absent or empty.
+    expect(metadata.annotations ?? {}).toEqual({});
+  });
+
+  it('handles a rule with no labels', () => {
+    const rule = fullAlertRule();
+    delete rule.metadata.labels;
+    const { metadata } = sanitizeRuleForExport(rule);
+    expect(metadata.labels ?? {}).toEqual({});
+  });
+});
