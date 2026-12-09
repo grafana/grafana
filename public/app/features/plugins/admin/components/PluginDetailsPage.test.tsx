@@ -2,6 +2,7 @@ import { act } from '@testing-library/react';
 import { render, screen } from 'test/test-utils';
 
 import { PluginSignatureStatus, PluginSignatureType, PluginType } from '@grafana/data';
+import { type BackendSrv, getBackendSrv, setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
@@ -242,6 +243,26 @@ describe('PluginDetailsPage', () => {
         'https://grafana.com/grafana/plugins/test-plugin/'
       );
       expect(screen.queryByText('Page not found.')).not.toBeInTheDocument();
+    });
+
+    it('should not label the docs version as installed when the installed version is unknown', async () => {
+      const originalBackendSrv = getBackendSrv();
+      const manifest = { title: 'Docs', version: '1', pages: [{ title: 'Overview', slug: 'index', file: 'index.md' }] };
+      setBackendSrv({ get: jest.fn().mockResolvedValue({ manifest }) } as unknown as BackendSrv);
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+      mockUseGetSingle.mockReturnValue({
+        ...plugin,
+        installedVersion: undefined,
+        details: { ...plugin.details!, versions: [{ ...plugin.details!.versions![0], hasDocumentation: true }] },
+      });
+
+      render(<PluginDetailsPage pluginId="test-plugin" />, {
+        historyOptions: { initialEntries: ['/?page=documentation'] },
+      });
+
+      expect(await screen.findByRole('navigation', { name: 'Documentation' })).toBeInTheDocument();
+      expect(screen.queryByText('Version 1.0.0')).not.toBeInTheDocument();
+      setBackendSrv(originalBackendSrv);
     });
 
     it('should render the right panel on the overview page', () => {

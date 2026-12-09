@@ -126,7 +126,11 @@ export function PluginDetailsPage({
   return (
     <Page navId={navId} pageNav={navModel} actions={actions} subTitle={subtitle}>
       {docsViewerVersion ? (
-        <PluginDocsProvider pluginId={plugin.id} version={docsViewerVersion} isInstalled={plugin.isInstalled}>
+        <PluginDocsProvider
+          pluginId={plugin.id}
+          version={docsViewerVersion}
+          isInstalled={plugin.isInstalled && Boolean(plugin.installedVersion)}
+        >
           {body}
         </PluginDocsProvider>
       ) : (
