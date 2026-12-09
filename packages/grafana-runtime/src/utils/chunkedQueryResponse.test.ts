@@ -113,6 +113,15 @@ describe('toChunkedDataQueryResponse', () => {
       await expect(collect(['{"refId" "A"}\n'])).rejects.toThrow('Invalid JSONL event in chunked datasource query');
     });
 
+    it('returns frames in query order when a later query arrives first', async () => {
+      const queries = [{ refId: 'A' }, { refId: 'B' }];
+      const result = await firstValueFrom(
+        toChunkedDataQueryResponse(from([response(frameEvent('B', [2]) + frameEvent('A', [1]))]), queries)
+      );
+
+      expect(result.data.map((f) => f.refId)).toEqual(['A', 'B']);
+    });
+
     it('fails when an event has no refId and is not a Status', async () => {
       await expect(collect(['{"frame":{}}\n'])).rejects.toThrow('event is missing refId');
     });
@@ -466,6 +475,20 @@ describe('toChunkedDataQueryResponse', () => {
       expect(fallback).toHaveBeenCalledTimes(1);
       expect(emitted).toEqual([fallbackResponse]);
       expect(completed).toBe(true);
+    });
+
+    it('does not answer with the fallback when the connection fails after a Status record', () => {
+      const source = new Subject<FetchResponse<Uint8Array | undefined>>();
+      const fallback = jest.fn(() => of(fallbackResponse));
+      const emitted: DataQueryResponse[] = [];
+      toChunkedDataQueryResponse(source, undefined, fallback).subscribe((r) => emitted.push(r));
+
+      source.next(response(line({ kind: 'Status', status: 'Failure', message: 'timeout', code: 504 })));
+      source.error(new Error('network down'));
+
+      expect(fallback).not.toHaveBeenCalled();
+      expect(emitted).toHaveLength(1);
+      expect(emitted[0].errors?.map((e) => e.message)).toEqual(['timeout', 'network down']);
     });
 
     it('answers with the fallback when the first record is not valid, and stops reading the request', () => {

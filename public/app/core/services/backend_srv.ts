@@ -170,6 +170,8 @@ export class BackendSrv implements BackendService {
       ...options,
       headers: options.headers ? { ...options.headers } : undefined,
     });
+    // internalFetch adds the URL-login JWT after parseRequestOptions, so the chunked path adds it too.
+    this.applyUrlLoginToken(requestOptions);
     const requestId = options.requestId ?? `chunked-${this.chunkRequestId++}`;
     const controller = new AbortController();
 
@@ -259,13 +261,7 @@ export class BackendSrv implements BackendService {
     };
   }
 
-  private internalFetch<T>(options: BackendSrvRequest): Observable<FetchResponse<T>> {
-    if (options.requestId) {
-      this.inFlightRequests.next(options.requestId);
-    }
-
-    options = this.parseRequestOptions(options);
-
+  private applyUrlLoginToken(options: BackendSrvRequest) {
     const token = loadUrlToken();
     if (token !== null && token !== '') {
       if (config.jwtUrlLogin && config.jwtHeaderName) {
@@ -273,6 +269,16 @@ export class BackendSrv implements BackendService {
         options.headers[config.jwtHeaderName] = `${token}`;
       }
     }
+  }
+
+  private internalFetch<T>(options: BackendSrvRequest): Observable<FetchResponse<T>> {
+    if (options.requestId) {
+      this.inFlightRequests.next(options.requestId);
+    }
+
+    options = this.parseRequestOptions(options);
+
+    this.applyUrlLoginToken(options);
 
     return parseUrlFromOptions(options).pipe(
       this.getFromFetchStream<T>(options),

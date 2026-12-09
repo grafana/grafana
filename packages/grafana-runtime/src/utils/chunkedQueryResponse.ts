@@ -192,7 +192,13 @@ export function toChunkedDataQueryResponse(
     let lastResponse: FetchResponse<Uint8Array | undefined> | undefined;
     const bodyParts: Uint8Array[] = [];
 
+    // Seeded in query order, so frames come out in the order a regular query response lists them.
     const refs = new Map<string, RefAccumulator>();
+    for (const query of queries ?? []) {
+      if (!refs.has(query.refId)) {
+        refs.set(query.refId, { frames: new Map(), schemas: new Map(), anonymousFrames: 0 });
+      }
+    }
     const errors: DataQueryError[] = [];
     let traceIds: string[] | undefined;
     // Set once the first record was handled. Before that nothing was delivered, so the request can
@@ -282,6 +288,8 @@ export function toChunkedDataQueryResponse(
 
       if (event.streamFailure) {
         errors.push(toQueryError(event, response));
+        // The stream already delivered its error, so a later failure must not be answered by the fallback.
+        started = true;
         return;
       }
 

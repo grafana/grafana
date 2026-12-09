@@ -197,6 +197,25 @@ describe('backendSrv', () => {
       expect(init.headers.get('authorization')).toBeNull();
     });
 
+    it('sends the URL-login JWT header like fetch()', async () => {
+      const { config } = jest.requireActual('@grafana/runtime');
+      const prev = { jwtUrlLogin: config.jwtUrlLogin, jwtHeaderName: config.jwtHeaderName };
+      config.jwtUrlLogin = true;
+      config.jwtHeaderName = 'X-JWT-Assertion';
+      window.history.pushState({}, '', '/?auth_token=abc123');
+      try {
+        const { srv, fromFetchMock } = createSrv(of(streamResponse()));
+        const options = { url: '/apis/query', headers: { Accept: 'text/jsonl' } };
+        await lastValueFrom(srv.chunked(options).pipe(toArray()));
+
+        expect(fromFetchMock.mock.calls[0][1].headers.get('x-jwt-assertion')).toBe('abc123');
+        expect(options.headers).toEqual({ Accept: 'text/jsonl' });
+      } finally {
+        Object.assign(config, prev);
+        window.history.pushState({}, '', '/');
+      }
+    });
+
     it('does not change the options of the caller', async () => {
       const { srv } = createSrv(of(streamResponse()));
       const options = { url: '/apis/query', method: 'POST', headers: { Authorization: 'Bearer token' } };
