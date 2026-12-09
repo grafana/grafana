@@ -151,9 +151,8 @@ describe('Alerting settings', () => {
     const provisionedCard = ui.alertmanagerCard('Provisioned Mimir-based Alertmanager').get();
     expect(ui.provisionedBadge.get(provisionedCard)).toBeInTheDocument();
 
-    // should still be editable
-    const editConfigButton = ui.editConfigurationButton.get(provisionedCard);
-    expect(editConfigButton).toBeInTheDocument();
+    // should still be editable, once the async Alertmanager list knows its type
+    expect(await ui.editConfigurationButton.find(provisionedCard)).toBeInTheDocument();
 
     // enable / disable should not be avaiable when provisioned
     const enableButton = ui.enableButton.query(provisionedCard);
