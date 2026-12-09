@@ -1,5 +1,6 @@
 import { isObject } from '@grafana/data';
 
+import { deepFreeze } from '../../utils/deepFreeze';
 import { getCachedPromise, invalidateCachedPromise, replaceCachedPromise } from '../../utils/getCachedPromise';
 
 import { entries, field, hasList } from './fields';
@@ -22,7 +23,8 @@ const groupsFromFallback = new Map<string, Promise<APIGroupInfo | undefined>>();
 
 /**
  * Returns the versions the server serves for an `/apis` group, such as `dashboard.grafana.app`.
- * Answers are cached until {@link invalidateAPIDiscovery} or a page reload.
+ * Answers are cached until {@link invalidateAPIDiscovery} or a page reload, and every call until then returns
+ * the same frozen object: copy it before changing it, e.g. `[...info.versions].sort()`.
  *
  * Resolves `undefined`, without telling the two apart, when the group is:
  * - **Not served**: the server doesn't list it. Cached like any other answer.
@@ -39,11 +41,6 @@ const groupsFromFallback = new Map<string, Promise<APIGroupInfo | undefined>>();
  * @alpha
  */
 export async function getAPIGroup(group: string): Promise<APIGroupInfo | undefined> {
-  // A copy, so a caller changing it can't change the answer for other callers, plugins included.
-  return structuredClone(await findAPIGroup(group));
-}
-
-async function findAPIGroup(group: string): Promise<APIGroupInfo | undefined> {
   if (!GROUP_NAME_PATTERN.test(group)) {
     logAPIDiscoveryWarning('API discovery: not a valid API group name, such as dashboard.grafana.app', { group });
     return undefined;
@@ -92,8 +89,9 @@ export function setAPIDiscoveryForTesting(groups: readonly APIGroupInfo[]): void
   }
 
   invalidateAPIGroups();
-  // A copy, so changing `groups` afterwards doesn't change the answers.
-  replaceCachedPromise(ROOT_CACHE_KEY, new Map(structuredClone(groups).map((info) => [info.group, info])));
+  // A copy, so the caller's objects stay unfrozen and changing them later doesn't change the answers.
+  const infos = deepFreeze(structuredClone(groups));
+  replaceCachedPromise(ROOT_CACHE_KEY, new Map(infos.map((info) => [info.group, info])));
 }
 
 function groupCacheKey(group: string): string {
@@ -117,13 +115,13 @@ async function getAPIGroupFromFallback(group: string): Promise<APIGroupInfo | un
 
 async function fetchAPIGroupList(): Promise<GroupsByName> {
   const { groups } = await getDiscoveryDocument(ROOT_URL, hasList('groups'));
-  const infos = groups.map(toAPIGroupInfo).filter((info) => info !== undefined);
+  const infos = deepFreeze(groups.map(toAPIGroupInfo).filter((info) => info !== undefined));
   return new Map(infos.map((info) => [info.group, info]));
 }
 
 async function fetchAPIGroup(group: string): Promise<APIGroupInfo | undefined> {
   const response = await getDiscoveryDocument(`${ROOT_URL}/${group}/`, isAPIGroup, { notFound: undefined });
-  return response && toAPIGroupInfo(response);
+  return response && deepFreeze(toAPIGroupInfo(response));
 }
 
 // Skips a malformed group instead of rejecting the response, so one bad entry doesn't hide the other groups.
