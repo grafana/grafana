@@ -27,14 +27,11 @@ func (s *recordingSink) OnChunk(c *pluginv2.QueryChunkedDataResponse) error {
 // chunkedTestClient is a testClient that can also forward chunked responses.
 type chunkedTestClient struct {
 	testClient
-	canChunk    bool
 	chunks      []*pluginv2.QueryChunkedDataResponse
 	chunkErr    error
 	chunkCalls  int
 	chunkedWith v0alpha1.QueryDataRequest
 }
-
-func (c *chunkedTestClient) CanQueryChunked(context.Context) bool { return c.canChunk }
 
 func (c *chunkedTestClient) QueryChunkedData(_ context.Context, req v0alpha1.QueryDataRequest, sink chunked.RawChunkReceiver) error {
 	c.chunkCalls++
@@ -64,7 +61,7 @@ func TestQueryDataStream(t *testing.T) {
 	}
 
 	t.Run("forwards every record of a single datasource query without buffering", func(t *testing.T) {
-		client := &chunkedTestClient{canChunk: true, chunks: frameChunks}
+		client := &chunkedTestClient{chunks: frameChunks}
 		tc := setup(t, true, client)
 		sink := &recordingSink{}
 
@@ -79,7 +76,7 @@ func TestQueryDataStream(t *testing.T) {
 	})
 
 	t.Run("reports an error before the first record without writing anything", func(t *testing.T) {
-		client := &chunkedTestClient{canChunk: true, chunkErr: errors.New("boom")}
+		client := &chunkedTestClient{chunkErr: errors.New("boom")}
 		tc := setup(t, true, client)
 		sink := &recordingSink{}
 
@@ -91,7 +88,7 @@ func TestQueryDataStream(t *testing.T) {
 	})
 
 	t.Run("returns the error that ends a stream after some records", func(t *testing.T) {
-		client := &chunkedTestClient{canChunk: true, chunks: frameChunks[:1], chunkErr: errors.New("interrupted")}
+		client := &chunkedTestClient{chunks: frameChunks[:1], chunkErr: errors.New("interrupted")}
 		tc := setup(t, true, client)
 		sink := &recordingSink{}
 
@@ -110,35 +107,30 @@ func TestQueryDataStream(t *testing.T) {
 	}{
 		{
 			name:    "a request with an expression",
-			client:  func() clientapi.QueryDataClient { return &chunkedTestClient{canChunk: true} },
+			client:  func() clientapi.QueryDataClient { return &chunkedTestClient{} },
 			queries: []string{streamQueryA, streamExpr},
 		},
 		{
 			// An expression on top of a query is a second datasource, so only a request with nothing but
 			// expressions reaches the expression check.
 			name:    "a request with only expressions",
-			client:  func() clientapi.QueryDataClient { return &chunkedTestClient{canChunk: true} },
+			client:  func() clientapi.QueryDataClient { return &chunkedTestClient{} },
 			queries: []string{streamExpr},
 		},
 		{
 			name:    "a request for more than one datasource",
-			client:  func() clientapi.QueryDataClient { return &chunkedTestClient{canChunk: true} },
+			client:  func() clientapi.QueryDataClient { return &chunkedTestClient{} },
 			queries: []string{streamQueryA, streamQueryC},
 		},
 		{
 			name:    "a request that comes from alerting",
-			client:  func() clientapi.QueryDataClient { return &chunkedTestClient{canChunk: true} },
+			client:  func() clientapi.QueryDataClient { return &chunkedTestClient{} },
 			queries: []string{streamQueryA},
 			headers: map[string]string{models.FromAlertHeaderName: "true"},
 		},
 		{
 			name:    "a client that cannot forward chunked responses",
 			client:  func() clientapi.QueryDataClient { return &testClient{} },
-			queries: []string{streamQueryA},
-		},
-		{
-			name:    "a client that does not use chunked responses for this request",
-			client:  func() clientapi.QueryDataClient { return &chunkedTestClient{canChunk: false} },
 			queries: []string{streamQueryA},
 		},
 	}

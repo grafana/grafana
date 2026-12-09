@@ -10,13 +10,10 @@ import (
 
 // ChunkedQueryDataClient is implemented by a QueryDataClient that can hand the
 // records of a chunked datasource response to a receiver as they arrive,
-// instead of collecting them into one QueryDataResponse.
+// instead of collecting them into one QueryDataResponse. An implementation that cannot stream a
+// particular request runs it as a regular query and hands over the response as records.
 type ChunkedQueryDataClient interface {
 	QueryDataClient
-
-	// CanQueryChunked reports whether QueryChunkedData can be used for this client and request.
-	// It must not have side effects.
-	CanQueryChunked(ctx context.Context) bool
 
 	// QueryChunkedData runs the query and calls sink.OnChunk once per record, in order.
 	// When it returns an error after sink.OnChunk was called, the receiver has already
