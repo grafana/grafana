@@ -49,7 +49,7 @@ test.describe(
       ).toBeHidden();
     });
 
-    test('Group by editor mounts in the legacy panel edit flow', async ({ selectors, gotoDashboardPage }) => {
+    test('Group by editor mounts in the legacy panel edit flow', async ({ page, selectors, gotoDashboardPage }) => {
       const dashboardPage = await gotoDashboardPage({
         uid: SMOKE_DASHBOARD_UID,
         queryParams: new URLSearchParams({ editPanel: PANEL_MULTI_FIELD_TIME_SERIES }),
@@ -57,7 +57,11 @@ test.describe(
 
       await dashboardPage.getByGrafanaSelector(selectors.components.Tab.title('Transformations')).click();
       await dashboardPage.getByGrafanaSelector(selectors.components.Transforms.addTransformationButton).click();
-      await dashboardPage.getByGrafanaSelector(selectors.components.TransformTab.newTransform('Group by')).click();
+      // The empty state also shows a Group by card, so pick from the picker list.
+      await page
+        .getByRole('list', { name: 'Transformations' })
+        .getByTestId(selectors.components.TransformTab.newTransform('Group by'))
+        .click();
 
       const editor = dashboardPage.getByGrafanaSelector(
         selectors.components.TransformTab.transformationEditor('Group by')
