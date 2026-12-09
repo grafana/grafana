@@ -241,6 +241,11 @@ func TestMySQLDriverOptions(t *testing.T) {
 			db:             databaseConfigTest{dbURL: "mysql://grafana:secret@1.2.3.4:5678/test_db?interpolateParams=true"},
 			expInterpolate: true, expMaxAllowedPckt: 64 << 20,
 		},
+		// The setting only adds the implicit packet limit when it is what turns interpolation on.
+		"url and setting both enable interpolation": {
+			db:          databaseConfigTest{dbURL: "mysql://grafana:secret@1.2.3.4:5678/test_db?interpolateParams=true"},
+			interpolate: "true", expInterpolate: true, expMaxAllowedPckt: 64 << 20,
+		},
 		"url opt-out skips implicit packet default": {
 			db:          databaseConfigTest{dbURL: "mysql://grafana:secret@1.2.3.4:5678/test_db?interpolateParams=false"},
 			interpolate: "true", expMaxAllowedPckt: 64 << 20,

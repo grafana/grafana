@@ -464,13 +464,15 @@ Only the MySQL driver supports isolation levels in Grafana. In case the value is
 Only applicable for the `mysql` database.
 Set to `true` to send each parameterized query as a single statement instead of preparing, executing, and closing a statement, which halves the round trips to the database.
 The default is `false`.
+If the database [`url`](#url) sets `interpolateParams`, the URL value takes precedence.
 
 #### `mysql_max_allowed_packet`
 
 Only applicable for the `mysql` database.
 The packet size limit, in bytes, that the MySQL driver uses.
 Set to `0` to read `max_allowed_packet` from the server on each new connection.
-If empty, the driver default of 64 MiB is used, or `0` when `mysql_interpolate_params` is enabled.
+If empty, the driver default of 64 MiB is used, except that `0` is used when `mysql_interpolate_params` is what turns on interpolation.
+If the database [`url`](#url) sets `interpolateParams` or `maxAllowedPacket`, the URL values take precedence, and the implicit `0` is not added.
 With `mysql_interpolate_params` enabled, the driver only falls back to prepared statements for queries larger than this limit, so the value must not exceed the server's `max_allowed_packet`.
 
 #### `ca_cert_path`
