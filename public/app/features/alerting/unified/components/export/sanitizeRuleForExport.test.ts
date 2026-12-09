@@ -1,3 +1,5 @@
+import { dump } from 'js-yaml';
+
 import { type AlertRule, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 
 import { sanitizeRuleForExport } from './sanitizeRuleForExport';
@@ -198,5 +200,20 @@ describe('sanitizeRuleForExport — missing optional pieces', () => {
     delete rule.metadata.labels;
     const { metadata } = sanitizeRuleForExport(rule);
     expect(metadata.labels ?? {}).toEqual({});
+  });
+
+  it('omits metadata.name when the source has none, rather than keeping an undefined own property', () => {
+    const rule = fullAlertRule();
+    delete rule.metadata.name;
+    const { metadata } = sanitizeRuleForExport(rule);
+    // An own property name: undefined breaks js-yaml's dump; absence is the cross-cutting fix.
+    expect(Object.prototype.hasOwnProperty.call(metadata, 'name')).toBe(false);
+  });
+
+  it('serializes to YAML via js-yaml dump without throwing when metadata.name is absent', () => {
+    const rule = fullAlertRule();
+    delete rule.metadata.name;
+    const sanitized = sanitizeRuleForExport(rule);
+    expect(() => dump(sanitized)).not.toThrow();
   });
 });

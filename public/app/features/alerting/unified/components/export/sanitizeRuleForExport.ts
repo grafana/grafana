@@ -63,7 +63,12 @@ export function sanitizeRuleForExport<Rule extends RuleResource>(
     Object.entries(annotations ?? {}).filter(([key]) => !isServerOwnedAnnotation(key))
   );
 
-  const cleanMetadata: ObjectMeta = { name };
+  const cleanMetadata: ObjectMeta = {};
+  // Omit absent fields rather than keeping `name: undefined` own properties — a future stricter YAML or
+  // JSON Schema check would reject them, and the shape should reflect what the rule actually has.
+  if (name !== undefined) {
+    cleanMetadata.name = name;
+  }
   if (Object.keys(cleanLabels).length > 0) {
     cleanMetadata.labels = cleanLabels;
   }
