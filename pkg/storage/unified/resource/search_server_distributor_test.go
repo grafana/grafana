@@ -36,6 +36,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/grpcserver"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"github.com/grafana/grafana/pkg/storage/unified/search/embed/embedder"
 )
 
 type distributorTestProvider struct {
@@ -409,6 +410,13 @@ func (c *failoverTestClient) Search(context.Context, *resourcepb.ResourceSearchR
 	return &resourcepb.ResourceSearchResponse{TotalHits: 1}, nil
 }
 
+func (c *failoverTestClient) VectorSearch(context.Context, *resourcepb.VectorSearchRequest, ...grpc.CallOption) (*resourcepb.VectorSearchResponse, error) {
+	if err := c.state.record(c.id); err != nil {
+		return nil, err
+	}
+	return &resourcepb.VectorSearchResponse{}, nil
+}
+
 func (c *failoverTestClient) RebuildIndexes(context.Context, *resourcepb.RebuildIndexesRequest, ...grpc.CallOption) (*resourcepb.RebuildIndexesResponse, error) {
 	if err := c.state.record(c.id); err != nil {
 		if errors.Is(err, errNilResponse) {
@@ -449,6 +457,8 @@ func TestDistributorSearchFailover(t *testing.T) {
 	detailedExhausted := GRPCStatusError(NewTooManyRequestsError("queue full"))
 	detailedNotFound := GRPCStatusError(NewNotFoundError(&resourcepb.ResourceKey{Namespace: "stacks-1", Name: "missing"}))
 	detailedInternal := GRPCStatusError(&resourcepb.ErrorResult{Code: http.StatusInternalServerError, Message: "failed"})
+	embedUnavailable := retryableEmbedError(&embedder.RetryableError{Err: errors.New("provider down")}, "embed query")
+	embedThrottled := retryableEmbedError(&embedder.RetryableError{Err: errors.New("throttled"), Throttled: true}, "embed query")
 
 	tests := []struct {
 		name              string
@@ -471,6 +481,8 @@ func TestDistributorSearchFailover(t *testing.T) {
 		{name: "not found with details, not retried", replicationFactor: 2, errs: []error{detailedNotFound}, wantCalls: 1, wantCode: http.StatusNotFound},
 		{name: "all attempts fail with details", replicationFactor: 2, errs: []error{detailedUnavailable, detailedUnavailable, detailedUnavailable}, wantCalls: 3, wantCode: http.StatusServiceUnavailable},
 		{name: "non-retryable error with details", replicationFactor: 2, errs: []error{detailedInternal}, wantCalls: 1, wantCode: http.StatusInternalServerError},
+		{name: "embedding provider unavailable, not retried", replicationFactor: 2, errs: []error{embedUnavailable}, wantCalls: 1, wantCode: http.StatusServiceUnavailable},
+		{name: "embedding provider throttled, not retried", replicationFactor: 2, errs: []error{embedThrottled}, wantCalls: 1, wantCode: http.StatusTooManyRequests},
 		{name: "single replica retried", replicationFactor: 1, errs: []error{unavailable, unavailable}, wantCalls: 3},
 		{name: "every replica tried before retrying", replicationFactor: 4, errs: []error{unavailable, unavailable, unavailable}, wantCalls: 4},
 		{name: "four replicas all fail", replicationFactor: 4, errs: []error{unavailable, unavailable, unavailable, unavailable, unavailable}, wantCalls: 5, wantCode: http.StatusServiceUnavailable},
@@ -502,6 +514,23 @@ func TestDistributorSearchFailover(t *testing.T) {
 				require.Equal(t, calls[i%tt.replicationFactor], calls[i])
 			}
 			require.Len(t, slices.Compact(slices.Sorted(slices.Values(calls))), min(len(calls), tt.replicationFactor))
+		})
+	}
+}
+
+func TestDistributorVectorSearchReturnsEmbeddingProviderFailures(t *testing.T) {
+	for _, providerErr := range []*embedder.RetryableError{
+		{Err: errors.New("throttled"), RetryAfter: 30 * time.Second, Throttled: true},
+		{Err: errors.New("provider down"), RetryAfter: time.Second},
+	} {
+		want := retryableEmbedError(providerErr, "embed query")
+		t.Run(status.Code(want).String(), func(t *testing.T) {
+			state := &failoverTestState{errFn: func(int, string) error { return want }}
+			ds := newFailoverTestDistributor(t, 2, state)
+
+			_, err := ds.VectorSearch(t.Context(), &resourcepb.VectorSearchRequest{Key: &resourcepb.ResourceKey{Namespace: "stacks-1"}, Query: "q"})
+			require.Len(t, state.calls, 1, "every replica shares the provider")
+			require.Equal(t, status.Convert(want).Proto(), status.Convert(err).Proto(), "the code and retry delay reach the caller")
 		})
 	}
 }

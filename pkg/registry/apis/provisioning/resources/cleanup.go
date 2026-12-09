@@ -61,8 +61,8 @@ func EscapePatchString(s string) string {
 //	folderA/subfolderB/dashboard.json (depth 3, resource)
 func SortResourceListForRelease(list *provisioning.ResourceList) {
 	sort.SliceStable(list.Items, func(i, j int) bool {
-		depthI := len(strings.Split(list.Items[i].Path, "/"))
-		depthJ := len(strings.Split(list.Items[j].Path, "/"))
+		depthI := releaseDepth(list.Items[i].Path)
+		depthJ := releaseDepth(list.Items[j].Path)
 		if depthI != depthJ {
 			return depthI < depthJ
 		}
@@ -75,6 +75,16 @@ func SortResourceListForRelease(list *provisioning.ResourceList) {
 
 		return false
 	})
+}
+
+// releaseDepth counts the segments of a repository path. The repository root ("") is
+// depth 0 so a sync-target root folder is released before the folders inside it.
+func releaseDepth(p string) int {
+	p = strings.Trim(p, "/")
+	if p == "" {
+		return 0
+	}
+	return strings.Count(p, "/") + 1
 }
 
 // SplitItems separates a resource list into folder items and non-folder items,

@@ -9,16 +9,19 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/types/known/durationpb"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/selection"
@@ -275,6 +278,18 @@ func TestVectorSearch(t *testing.T) {
 			rr := doRequest(newHandler(mockClient), "query=cpu")
 			assert.Equal(t, wantStatus, rr.Result().StatusCode, "grpc code %s", code)
 		}
+	})
+
+	t.Run("sets Retry-After from the RPC's retry delay", func(t *testing.T) {
+		st, err := status.New(codes.ResourceExhausted, "embed query").WithDetails(&errdetails.RetryInfo{RetryDelay: durationpb.New(1500 * time.Millisecond)})
+		require.NoError(t, err)
+		rr := doRequest(newHandler(&MockClient{VectorSearchErr: st.Err()}), "query=cpu")
+		assert.Equal(t, http.StatusTooManyRequests, rr.Code)
+		assert.Equal(t, "2", rr.Header().Get("Retry-After"))
+
+		rr = doRequest(newHandler(&MockClient{VectorSearchErr: status.Error(codes.Unavailable, "down")}), "query=cpu")
+		assert.Equal(t, http.StatusServiceUnavailable, rr.Code)
+		assert.Empty(t, rr.Header().Get("Retry-After"))
 	})
 
 	t.Run("route is registered only when the feature toggle is enabled", func(t *testing.T) {

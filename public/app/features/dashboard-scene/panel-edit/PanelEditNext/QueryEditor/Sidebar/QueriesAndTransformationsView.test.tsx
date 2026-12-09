@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import axe from 'axe-core';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import { reportInteraction } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
@@ -11,9 +12,6 @@ import { QueriesAndTransformationsView } from './QueriesAndTransformationsView';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
-  getDataSourceSrv: () => ({
-    getInstanceSettings: () => ds1SettingsMock,
-  }),
   reportInteraction: jest.fn(),
 }));
 
@@ -40,6 +38,7 @@ describe('QueryEditorSidebar', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockQueryLibrary.queryLibraryEnabled = false;
+    seedDataSources([ds1SettingsMock], { legacySrv: 'none' });
   });
 
   it('should always render transformations section even when no transformations exist', async () => {
@@ -71,7 +70,7 @@ describe('QueryEditorSidebar', () => {
     expect(screen.getByText('No transformations')).toBeInTheDocument();
   });
 
-  it('does not show section empty states when queries exist but transformations do not', () => {
+  it('does not show section empty states when queries exist but transformations do not', async () => {
     const queries: DataQuery[] = [{ refId: 'A', datasource: { type: 'test', uid: 'test' } }];
 
     renderWithQueryEditorProvider(<QueriesAndTransformationsView />, {
@@ -80,6 +79,7 @@ describe('QueryEditorSidebar', () => {
       selectedQuery: queries[0],
     });
 
+    expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
     expect(screen.queryByText('No queries or expressions')).not.toBeInTheDocument();
     expect(screen.queryByText('No transformations')).not.toBeInTheDocument();
   });
@@ -95,7 +95,7 @@ describe('QueryEditorSidebar', () => {
     expect(screen.getByText('No transformations')).toBeInTheDocument();
   });
 
-  it('should only render DataTransformerConfig cards and not CustomTransformerDefinition', () => {
+  it('should only render DataTransformerConfig cards and not CustomTransformerDefinition', async () => {
     const queries: DataQuery[] = [{ refId: 'A', datasource: { type: 'test', uid: 'test' } }];
 
     const transformations: Transformation[] = [
@@ -108,6 +108,8 @@ describe('QueryEditorSidebar', () => {
       transformations,
       selectedQuery: queries[0],
     });
+
+    expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
 
     // Should render both transformation cards
     expect(screen.getByRole('button', { name: /select card organize/i })).toBeInTheDocument();
@@ -122,7 +124,7 @@ describe('QueryEditorSidebar', () => {
     expect(transformCards).toHaveLength(2);
   });
 
-  it('should handle mix of query cards and transformation cards', () => {
+  it('should handle mix of query cards and transformation cards', async () => {
     const queries: DataQuery[] = [
       { refId: 'A', datasource: { type: 'test', uid: 'test' } },
       { refId: 'B', datasource: { type: 'test', uid: 'test' } },
@@ -134,7 +136,8 @@ describe('QueryEditorSidebar', () => {
       selectedQuery: queries[0],
     });
 
-    // Should render both query cards
+    // Should render both query cards, each with its data source logo
+    expect(await screen.findAllByAltText('Test logo')).toHaveLength(2);
     expect(screen.getByRole('button', { name: /select card A/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /select card B/i })).toBeInTheDocument();
 
@@ -291,7 +294,7 @@ describe('QueryEditorSidebar', () => {
     );
   });
 
-  it('should render "Add below" buttons for both query/expression and transformation cards', () => {
+  it('should render "Add below" buttons for both query/expression and transformation cards', async () => {
     const queries: DataQuery[] = [
       { refId: 'A', datasource: { type: 'test', uid: 'test' } },
       { refId: 'B', datasource: { type: 'test', uid: 'test' } },
@@ -302,6 +305,8 @@ describe('QueryEditorSidebar', () => {
       transformations: [organizeTransformation],
       selectedQuery: queries[0],
     });
+
+    expect(await screen.findAllByAltText('Test logo')).toHaveLength(2);
 
     // Query cards should have an "Add below" button
     expect(screen.getByRole('button', { name: /add below A/i })).toBeInTheDocument();

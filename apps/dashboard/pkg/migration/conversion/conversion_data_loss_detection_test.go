@@ -705,7 +705,7 @@ func TestWithConversionMetrics_DataLossOnlyCheckedOnSuccess(t *testing.T) {
 			return conversionError
 		}
 
-		wrappedFunc := withConversionMetrics(dashv0.APIVERSION, dashv1.APIVERSION, mockFailingConversion)
+		wrappedFunc := withConversionMetrics(nil, dashv0.APIVERSION, dashv1.APIVERSION, mockFailingConversion)
 
 		sourceV0 := &dashv0.Dashboard{
 			Spec: dashv0.DashboardSpec{
@@ -740,7 +740,7 @@ func TestWithConversionMetrics_DataLossOnlyCheckedOnSuccess(t *testing.T) {
 			return nil
 		}
 
-		wrappedFunc := withConversionMetrics(dashv0.APIVERSION, dashv1.APIVERSION, mockDataLosingConversion)
+		wrappedFunc := withConversionMetrics(nil, dashv0.APIVERSION, dashv1.APIVERSION, mockDataLosingConversion)
 
 		sourceV0 := &dashv0.Dashboard{
 			Spec: dashv0.DashboardSpec{
@@ -1392,7 +1392,7 @@ func TestDataLossDetectionOnAllInputFiles(t *testing.T) {
 
 	// Set up conversion scheme
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	// Read all files from input directory
@@ -1928,7 +1928,7 @@ func TestDataLossDetection_IntegrationWithRealConversions(t *testing.T) {
 
 	// Set up conversion scheme
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	//

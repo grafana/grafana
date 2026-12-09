@@ -131,6 +131,7 @@ type UnifiedAlertingSettings struct {
 	Enabled                                   *bool                               // determines whether unified alerting is enabled. If it is nil then user did not define it and therefore its value will be determined during migration. Services should not use it directly.
 	AllowedIntegrations                       map[schema.IntegrationType]struct{} // nil means all allowed
 	DisabledOrgs                              map[int64]struct{}
+	ValidateTemplateExternalURL               bool // reject templates that append a '/'-prefixed path to ExternalURL
 	// BaseInterval interval of time the scheduler updates the rules and evaluates rules.
 	// Only for internal use and not user configuration.
 	BaseInterval time.Duration
@@ -364,6 +365,8 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 			uaCfg.AllowedIntegrations[iType] = struct{}{}
 		}
 	}
+
+	uaCfg.ValidateTemplateExternalURL = ua.Key("validate_template_external_url").MustBool(false)
 
 	uaCfg.DisabledOrgs = make(map[int64]struct{})
 	orgsStr := valueAsString(ua, "disabled_orgs", "")

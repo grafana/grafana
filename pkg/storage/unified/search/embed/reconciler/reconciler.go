@@ -331,7 +331,7 @@ func (s *Reconciler) recordEmbeddingCounts(ctx context.Context) {
 	}
 	s.metrics.EmbeddingsStored.Reset()
 	for _, c := range counts {
-		s.metrics.EmbeddingsStored.WithLabelValues(c.Resource, c.Model).Set(float64(c.Count))
+		s.metrics.EmbeddingsStored.WithLabelValues(c.Resource, c.Model, c.APIGroup, c.APIResource).Set(float64(c.Count))
 	}
 }
 
