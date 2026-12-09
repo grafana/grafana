@@ -95,7 +95,7 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
   const headerTooltip = field.config.custom?.headerTooltip ?? field.config.description;
 
   // The menu item and active-filter icon share this popup.
-  const filterIconRef = useRef<HTMLButtonElement>(null);
+  const [filterIcon, setFilterIcon] = useState<HTMLButtonElement | null>(null);
   const [filterAnchor, setFilterAnchor] = useState<HTMLButtonElement | null>(null);
   const { isPopoverVisible, setPopoverVisible, popupProps, filterEnabled, unsupportedReason } = useFilterPopupState({
     name: column.key,
@@ -129,7 +129,7 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
       setFilterAnchor(anchor);
       setPopoverVisible(true);
     },
-    [setPopoverVisible]
+    [setPopoverVisible, setFilterAnchor]
   );
 
   useEffect(() => {
@@ -224,7 +224,7 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
           {/* The hover-only menu needs a persistent marker for active filters. */}
           {tableRefreshEnabled && hasActiveFilter && (
             <button
-              ref={filterIconRef}
+              ref={setFilterIcon}
               type="button"
               className={styles.headerCellFilterButton}
               aria-label={t('grafana-ui.table.edit-column-filter', 'Edit filter on {{name}}', {
@@ -232,11 +232,11 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
                 interpolation: { escapeValue: false },
               })}
               aria-haspopup="dialog"
-              aria-expanded={isPopoverVisible && filterAnchor === filterIconRef.current}
+              aria-expanded={isPopoverVisible && filterAnchor === filterIcon}
               data-testid={selectors.components.Panels.Visualization.TableNG.headerColumnMenu.activeFilterButton}
               onClick={(ev) => {
                 ev.stopPropagation();
-                openFilter(filterIconRef.current);
+                openFilter(filterIcon);
               }}
               onMouseDown={(ev) => ev.stopPropagation()}
             >
@@ -276,7 +276,7 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
               displayName={displayName}
               groups={columnOptions}
               hasActiveFilter={hasActiveFilter}
-              isFilterOpen={isPopoverVisible && filterAnchor !== filterIconRef.current}
+              isFilterOpen={isPopoverVisible && filterAnchor !== filterIcon}
               onOpenFilter={openFilter}
               onHideColumn={hideable ? onHideColumn : undefined}
               canHideColumn={canHideColumn}

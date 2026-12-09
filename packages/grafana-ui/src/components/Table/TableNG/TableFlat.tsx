@@ -21,6 +21,7 @@ import {
   useColumnResize,
   useColumnViewState,
   useColWidths,
+  useColumnWidthReset,
   useContentAwareWidths,
   useFlatRowHeight,
   useFilteredRows,
@@ -169,9 +170,11 @@ export function TableFlat(props: TableNGProps) {
   const [settlingColumnKeys, setSettlingColumnKeys] = useState<ReadonlySet<string>>(() => new Set());
   const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  useEffect(() => {
+  const [previousStructureRev, setPreviousStructureRev] = useState(structureRev);
+  if (previousStructureRev !== structureRev) {
+    setPreviousStructureRev(structureRev);
     setSettlingColumnKeys(new Set());
-  }, [structureRev]);
+  }
 
   useEffect(() => {
     return () => clearTimeout(settleTimeoutRef.current);
@@ -327,9 +330,9 @@ export function TableFlat(props: TableNGProps) {
     setIsColumnVisibilityPanelOpen(false);
   }, []);
   // Follow option changes without overriding local open/close actions on every render.
-  const prevShowColumnsSidebar = useRef(showColumnsSidebar);
-  if (prevShowColumnsSidebar.current !== showColumnsSidebar) {
-    prevShowColumnsSidebar.current = showColumnsSidebar;
+  const [prevShowColumnsSidebar, setPrevShowColumnsSidebar] = useState(showColumnsSidebar);
+  if (prevShowColumnsSidebar !== showColumnsSidebar) {
+    setPrevShowColumnsSidebar(showColumnsSidebar);
     setIsColumnVisibilityPanelOpen(showColumnsSidebar);
     setSidebarFocusRequest(0);
   }
@@ -447,11 +450,11 @@ export function TableFlat(props: TableNGProps) {
     (count, field) => count + (field.config.custom?.width != null ? 1 : 0),
     0
   );
-  const prevConfiguredWidthCount = useRef(configuredWidthCount);
-  const widthConfigResetKey = configuredWidthCount < prevConfiguredWidthCount.current ? Symbol() : undefined;
-  const resetColumnWidths = widthConfigResetKey != null ? new Map() : undefined;
-
-  prevConfiguredWidthCount.current = configuredWidthCount;
+  const {
+    resetKey: widthConfigResetKey,
+    columnWidths: resetColumnWidths,
+    setColumnWidths,
+  } = useColumnWidthReset(configuredWidthCount);
 
   const contentAwareWidths = useContentAwareWidths({
     hasAssistantAction: onFieldAddToAssistant != null,
@@ -590,16 +593,19 @@ export function TableFlat(props: TableNGProps) {
   });
   const styles = useStyles2(getGridStyles, showPagination, transparent, tableRefreshEnabled, noPanelPadding);
 
-  const rowHeightFn = useMemo((): ((row: TableRow) => number) => {
-    if (typeof rowHeight === 'function') {
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      return rowHeight as unknown as (row: TableRow) => number;
-    }
-    if (typeof rowHeight === 'string') {
-      return () => TABLE.MAX_CELL_HEIGHT;
-    }
-    return () => rowHeight;
-  }, [rowHeight]);
+  const rowHeightFn = useCallback(
+    (row: TableRow): number => {
+      if (typeof rowHeight === 'function') {
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        return (rowHeight as unknown as (row: TableRow) => number)(row);
+      }
+      if (typeof rowHeight === 'string') {
+        return TABLE.MAX_CELL_HEIGHT;
+      }
+      return rowHeight;
+    },
+    [rowHeight]
+  );
 
   const renderRow = useDataGridRows(
     data.fields,
@@ -752,7 +758,7 @@ export function TableFlat(props: TableNGProps) {
       noValue={noValue}
       renderers={{ renderRow, renderCell: renderCellRoot }}
       columnWidths={resetColumnWidths}
-      onColumnWidthsChange={resetColumnWidths != null ? () => {} : undefined}
+      onColumnWidthsChange={resetColumnWidths != null ? setColumnWidths : undefined}
       onColumnResize={resizeHandler}
       onColumnsReorder={reorderable ? handleColumnsReorder : undefined}
       onCellClick={onCellClick}
