@@ -118,8 +118,9 @@ func (dbCfg *DatabaseConfig) readConfig(cfg *setting.Cfg) error {
 	dbCfg.ServerCertName = sec.Key("server_cert_name").String()
 	dbCfg.Path = sec.Key("path").MustString("data/grafana.db")
 	dbCfg.IsolationLevel = sec.Key("isolation_level").String()
-	// MySQL-only, so a shared config can't break other databases.
-	if dbCfg.Type == migrator.MySQL {
+	// MySQL-only, so a shared config can't break other databases, and unused
+	// when a raw connection_string replaces the generated DSN.
+	if dbCfg.Type == migrator.MySQL && dbCfg.ConnectionString == "" {
 		if v := strings.TrimSpace(sec.Key("mysql_interpolate_params").String()); v != "" {
 			b, err := sec.Key("mysql_interpolate_params").Bool()
 			if err != nil {
@@ -190,18 +191,22 @@ func (dbCfg *DatabaseConfig) buildConnectionString(cfg *setting.Cfg, features fe
 		cnnstr += "&sql_mode=ANSI_QUOTES"
 		// Query params of the url form take precedence, so each option is
 		// emitted once.
-		_, urlInterpolate := dbCfg.UrlQueryParams["interpolateParams"]
+		urlInterpolate, urlSetsInterpolate := dbCfg.UrlQueryParams["interpolateParams"]
 		_, urlMaxAllowedPacket := dbCfg.UrlQueryParams["maxAllowedPacket"]
+		interpolate := dbCfg.MySQLInterpolateParams
+		if urlSetsInterpolate {
+			interpolate, _ = strconv.ParseBool(urlInterpolate[len(urlInterpolate)-1])
+		}
 		// interpolateParams sends each parameterized statement as one query
 		// instead of prepare, execute and close.
-		if dbCfg.MySQLInterpolateParams && !urlInterpolate {
+		if interpolate && !urlSetsInterpolate {
 			cnnstr += "&interpolateParams=true"
 		}
 		switch {
 		case urlMaxAllowedPacket:
 		case dbCfg.MySQLMaxAllowedPacket != nil:
 			cnnstr += "&maxAllowedPacket=" + strconv.Itoa(*dbCfg.MySQLMaxAllowedPacket)
-		case dbCfg.MySQLInterpolateParams:
+		case interpolate:
 			// The driver only falls back to prepared statements above its own
 			// packet limit (64 MiB by default), and escaping makes interpolated
 			// values larger, so without the server's limit a write that fits as

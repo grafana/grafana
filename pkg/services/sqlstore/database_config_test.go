@@ -235,6 +235,10 @@ func TestMySQLDriverOptions(t *testing.T) {
 		// Interpolation alone must not keep the 64 MiB default: escaped values could exceed a smaller server limit.
 		"interpolate defaults packet to server": {db: mysqlKeys, interpolate: "true", expInterpolate: true},
 		"interpolate keeps explicit packet":     {db: mysqlKeys, interpolate: "true", maxAllowedPacket: "16777216", expInterpolate: true, expMaxAllowedPckt: 16 << 20},
+		"url opt-out skips implicit packet default": {
+			db:          databaseConfigTest{dbURL: "mysql://grafana:secret@1.2.3.4:5678/test_db?interpolateParams=false"},
+			interpolate: "true", expMaxAllowedPckt: 64 << 20,
+		},
 		"url query params take precedence": {
 			db:          databaseConfigTest{dbURL: "mysql://grafana:secret@1.2.3.4:5678/test_db?interpolateParams=false&maxAllowedPacket=1048576"},
 			interpolate: "true", maxAllowedPacket: "0", expMaxAllowedPckt: 1 << 20,
@@ -270,7 +274,9 @@ func TestMySQLDriverOptions(t *testing.T) {
 		cfg := makeDatabaseTestConfig(t, mysqlKeys)
 		sec := cfg.Raw.Section("database")
 		sec.Key("connection_string").SetValue("grafana:secret@tcp(1.2.3.4:5678)/test_db")
-		sec.Key("mysql_interpolate_params").SetValue("true")
+		// Shared config values are not validated when the raw DSN is used.
+		sec.Key("mysql_interpolate_params").SetValue("ture")
+		sec.Key("mysql_max_allowed_packet").SetValue("16MB")
 		dbCfg, err := NewDatabaseConfig(cfg, nil)
 		require.NoError(t, err)
 		assert.Equal(t, "grafana:secret@tcp(1.2.3.4:5678)/test_db", dbCfg.ConnectionString)
