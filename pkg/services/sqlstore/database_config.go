@@ -118,14 +118,23 @@ func (dbCfg *DatabaseConfig) readConfig(cfg *setting.Cfg) error {
 	dbCfg.ServerCertName = sec.Key("server_cert_name").String()
 	dbCfg.Path = sec.Key("path").MustString("data/grafana.db")
 	dbCfg.IsolationLevel = sec.Key("isolation_level").String()
-	dbCfg.MySQLInterpolateParams = sec.Key("mysql_interpolate_params").MustBool(false)
-	// Unset keeps the MySQL driver's 64 MiB default; 0 reads max_allowed_packet from the server.
-	if v := strings.TrimSpace(sec.Key("mysql_max_allowed_packet").String()); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 {
-			return fmt.Errorf("invalid mysql_max_allowed_packet %q: must be a non-negative number of bytes", v)
+	// MySQL-only, so a shared config can't break other databases.
+	if dbCfg.Type == migrator.MySQL {
+		if v := strings.TrimSpace(sec.Key("mysql_interpolate_params").String()); v != "" {
+			b, err := sec.Key("mysql_interpolate_params").Bool()
+			if err != nil {
+				return fmt.Errorf("invalid mysql_interpolate_params %q: must be true or false", v)
+			}
+			dbCfg.MySQLInterpolateParams = b
 		}
-		dbCfg.MySQLMaxAllowedPacket = &n
+		// 0 reads max_allowed_packet from the server.
+		if v := strings.TrimSpace(sec.Key("mysql_max_allowed_packet").String()); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				return fmt.Errorf("invalid mysql_max_allowed_packet %q: must be a non-negative number of bytes", v)
+			}
+			dbCfg.MySQLMaxAllowedPacket = &n
+		}
 	}
 
 	dbCfg.CacheMode = sec.Key("cache_mode").MustString("private")
@@ -179,15 +188,25 @@ func (dbCfg *DatabaseConfig) buildConnectionString(cfg *setting.Cfg, features fe
 		}
 
 		cnnstr += "&sql_mode=ANSI_QUOTES"
+		// Query params of the url form take precedence, so each option is
+		// emitted once.
+		_, urlInterpolate := dbCfg.UrlQueryParams["interpolateParams"]
+		_, urlMaxAllowedPacket := dbCfg.UrlQueryParams["maxAllowedPacket"]
 		// interpolateParams sends each parameterized statement as one query
-		// instead of prepare, execute and close. The driver only falls back to
-		// prepared statements above its own packet limit, so pair it with
-		// mysql_max_allowed_packet = 0 when the server's limit is below 64 MiB.
-		if dbCfg.MySQLInterpolateParams {
+		// instead of prepare, execute and close.
+		if dbCfg.MySQLInterpolateParams && !urlInterpolate {
 			cnnstr += "&interpolateParams=true"
 		}
-		if dbCfg.MySQLMaxAllowedPacket != nil {
+		switch {
+		case urlMaxAllowedPacket:
+		case dbCfg.MySQLMaxAllowedPacket != nil:
 			cnnstr += "&maxAllowedPacket=" + strconv.Itoa(*dbCfg.MySQLMaxAllowedPacket)
+		case dbCfg.MySQLInterpolateParams:
+			// The driver only falls back to prepared statements above its own
+			// packet limit (64 MiB by default), and escaping makes interpolated
+			// values larger, so without the server's limit a write that fits as
+			// a prepared statement could fail with Error 1153.
+			cnnstr += "&maxAllowedPacket=0"
 		}
 		cnnstr += buildExtraConnectionString('&', dbCfg.UrlQueryParams)
 	case migrator.Postgres:

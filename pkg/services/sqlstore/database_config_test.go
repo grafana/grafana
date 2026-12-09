@@ -3,6 +3,8 @@ package sqlstore
 import (
 	"errors"
 	"net/url"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/go-sql-driver/mysql"
@@ -230,7 +232,13 @@ func TestMySQLDriverOptions(t *testing.T) {
 		"interpolate, packet from server": {db: mysqlKeys, interpolate: "true", maxAllowedPacket: "0", expInterpolate: true},
 		"url form":                        {db: mysqlURL, interpolate: "true", maxAllowedPacket: "0", expInterpolate: true},
 		"explicit packet size":            {db: mysqlKeys, maxAllowedPacket: "16777216", expMaxAllowedPckt: 16 << 20},
-		"interpolate with default packet": {db: mysqlKeys, interpolate: "true", expInterpolate: true, expMaxAllowedPckt: 64 << 20},
+		// Interpolation alone must not keep the 64 MiB default: escaped values could exceed a smaller server limit.
+		"interpolate defaults packet to server": {db: mysqlKeys, interpolate: "true", expInterpolate: true},
+		"interpolate keeps explicit packet":     {db: mysqlKeys, interpolate: "true", maxAllowedPacket: "16777216", expInterpolate: true, expMaxAllowedPckt: 16 << 20},
+		"url query params take precedence": {
+			db:          databaseConfigTest{dbURL: "mysql://grafana:secret@1.2.3.4:5678/test_db?interpolateParams=false&maxAllowedPacket=1048576"},
+			interpolate: "true", maxAllowedPacket: "0", expMaxAllowedPckt: 1 << 20,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := makeDatabaseTestConfig(t, tc.db)
@@ -246,8 +254,27 @@ func TestMySQLDriverOptions(t *testing.T) {
 			assert.Equal(t, "ANSI_QUOTES", parsed.Params["sql_mode"])
 			assert.Equal(t, tc.expInterpolate, parsed.InterpolateParams)
 			assert.Equal(t, tc.expMaxAllowedPckt, parsed.MaxAllowedPacket)
+			assert.LessOrEqual(t, strings.Count(dbCfg.ConnectionString, "interpolateParams="), 1)
+			assert.LessOrEqual(t, strings.Count(dbCfg.ConnectionString, "maxAllowedPacket="), 1)
 		})
 	}
+
+	t.Run("invalid interpolate value fails", func(t *testing.T) {
+		cfg := makeDatabaseTestConfig(t, mysqlKeys)
+		cfg.Raw.Section("database").Key("mysql_interpolate_params").SetValue("ture")
+		_, err := NewDatabaseConfig(cfg, nil)
+		require.ErrorContains(t, err, "mysql_interpolate_params")
+	})
+
+	t.Run("connection_string bypasses the settings", func(t *testing.T) {
+		cfg := makeDatabaseTestConfig(t, mysqlKeys)
+		sec := cfg.Raw.Section("database")
+		sec.Key("connection_string").SetValue("grafana:secret@tcp(1.2.3.4:5678)/test_db")
+		sec.Key("mysql_interpolate_params").SetValue("true")
+		dbCfg, err := NewDatabaseConfig(cfg, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "grafana:secret@tcp(1.2.3.4:5678)/test_db", dbCfg.ConnectionString)
+	})
 
 	t.Run("invalid packet size fails", func(t *testing.T) {
 		for _, v := range []string{"-1", "16MB"} {
@@ -258,14 +285,17 @@ func TestMySQLDriverOptions(t *testing.T) {
 		}
 	})
 
-	t.Run("ignored for other databases", func(t *testing.T) {
-		cfg := makeDatabaseTestConfig(t, databaseConfigTest{dbType: "postgres", dbHost: "1.2.3.4:5678"})
-		sec := cfg.Raw.Section("database")
-		sec.Key("mysql_interpolate_params").SetValue("true")
-		sec.Key("mysql_max_allowed_packet").SetValue("0")
-		dbCfg, err := NewDatabaseConfig(cfg, nil)
-		require.NoError(t, err)
-		assert.NotContains(t, dbCfg.ConnectionString, "interpolateParams")
-		assert.NotContains(t, dbCfg.ConnectionString, "maxAllowedPacket")
+	t.Run("ignored for other databases, even when invalid", func(t *testing.T) {
+		for _, dbType := range []string{"postgres", "sqlite3"} {
+			cfg := makeDatabaseTestConfig(t, databaseConfigTest{dbType: dbType, dbHost: "1.2.3.4:5678"})
+			sec := cfg.Raw.Section("database")
+			sec.Key("path").SetValue(filepath.Join(t.TempDir(), "grafana.db"))
+			sec.Key("mysql_interpolate_params").SetValue("ture")
+			sec.Key("mysql_max_allowed_packet").SetValue("16MB")
+			dbCfg, err := NewDatabaseConfig(cfg, nil)
+			require.NoError(t, err, dbType)
+			assert.NotContains(t, dbCfg.ConnectionString, "interpolateParams", dbType)
+			assert.NotContains(t, dbCfg.ConnectionString, "maxAllowedPacket", dbType)
+		}
 	})
 }
