@@ -22,7 +22,7 @@ interface LabelChange {
 
 const settings = (app: string, from = 'Configuration'): LabelChange => ({ app, from, to: APP_SETTINGS_LABEL });
 
-export const APP_NAV_LABEL_CHANGES: readonly LabelChange[] = [
+const APP_NAV_LABEL_CHANGES: readonly LabelChange[] = [
   settings('grafana-adaptive-metrics-app'),
   settings('grafana-app-observability-app'),
   settings('grafana-dbo11y-app'),
