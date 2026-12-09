@@ -1193,6 +1193,7 @@ playwright.storybook.config.ts @grafana/grafana-frontend-platform
 /public/app/legacyAPIHandling.test.ts @grafana/grafana-frontend-platform
 /public/app/initApp.ts @grafana/grafana-frontend-platform
 /public/app/AppWrapper.tsx @grafana/grafana-frontend-platform
+/public/app/AppWrapper.test.tsx @grafana/grafana-frontend-platform
 
 /scripts/benchmark-access-control.sh @grafana/access-squad
 /scripts/build-deb.sh @grafana/grafana-operator-experience-squad
