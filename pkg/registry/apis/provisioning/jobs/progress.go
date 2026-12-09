@@ -342,7 +342,7 @@ func (r *jobProgressRecorder) updateSummary(result JobResourceResult) {
 		summary.Warning++
 	}
 	// A resource written without its non-string annotations is a change too.
-	if result.Error() == nil && (result.Warning() == nil || errors.Is(result.Warning(), resources.ErrInvalidAnnotations)) {
+	if result.Error() == nil && (result.Warning() == nil || result.WarningReason() == provisioning.ReasonInvalidAnnotations) {
 		switch result.Action() {
 		case repository.FileActionDeleted:
 			summary.Delete++

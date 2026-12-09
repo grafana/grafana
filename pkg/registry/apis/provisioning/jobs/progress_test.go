@@ -483,6 +483,10 @@ func TestUpdateSummary_CountsWritesWithAnnotationWarnings(t *testing.T) {
 		WithAction(repository.FileActionCreated).
 		WithError(fmt.Errorf("writing resource from file dash.json: %w", &resources.InvalidAnnotationsError{Count: 1})).
 		Build())
+	recorder.Record(ctx, NewPathOnlyResult("renamed.json").
+		WithAction(repository.FileActionCreated).
+		WithError(fmt.Errorf("%w; %w", &resources.ResourceManagedByOtherFileError{ResourceName: "old"}, &resources.InvalidAnnotationsError{Count: 1})).
+		Build())
 	recorder.Record(ctx, NewPathOnlyResult("bad path.json").
 		WithAction(repository.FileActionCreated).
 		WithWarning(&resources.UnsupportedPathError{Path: "bad path.json", Err: errors.New("invalid characters")}).
@@ -490,8 +494,8 @@ func TestUpdateSummary_CountsWritesWithAnnotationWarnings(t *testing.T) {
 
 	summaries := recorder.summary()
 	require.Len(t, summaries, 1)
-	require.Equal(t, int64(2), summaries[0].Warning)
-	require.Equal(t, int64(1), summaries[0].Create, "only the written resource is a create")
+	require.Equal(t, int64(3), summaries[0].Warning)
+	require.Equal(t, int64(1), summaries[0].Create, "only the write warned for its annotations alone is a create, as on main for skipped deletes")
 	require.Equal(t, int64(1), summaries[0].Write)
 	require.Equal(t, int64(1), summaries[0].TotalChanges)
 }
