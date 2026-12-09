@@ -46,6 +46,24 @@ func dashboardSearchLifecycle(filters []*resourcepb.Requirement) (vector.Dashboa
 	return mode, nil
 }
 
+func applyDashboardLifecycle(targets []hybridTarget, filters []*resourcepb.Requirement) ([]*resourcepb.Requirement, error) {
+	for i := range targets {
+		target := &targets[i]
+		if isDashboardSearchTarget(target.key, target.collection.IsExternal) {
+			mode, err := dashboardSearchLifecycle(filters)
+			if err != nil {
+				return nil, err
+			}
+			target.lifecycle = mode
+			return withoutLifecycleRequirements(filters), nil
+		}
+	}
+	if len(targets) > 1 && hasLifecycleFilter(filters) {
+		return nil, status.Error(codes.InvalidArgument, "cross-resource lifecycle requires dashboards")
+	}
+	return filters, nil
+}
+
 func hasLifecycleFilter(filters []*resourcepb.Requirement) bool {
 	for _, f := range filters {
 		if f != nil && f.Key == "lifecycle" {

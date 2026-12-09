@@ -1,8 +1,6 @@
 SELECT
     "subresource",
     "content",
-    "title",
-    "metadata",
     COALESCE("folder", '') AS "folder"
     FROM embeddings
     WHERE "resource"  = 'dashboards'

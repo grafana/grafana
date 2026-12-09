@@ -375,20 +375,9 @@ func (s *searchServer) prepareHybridTargets(ctx context.Context, req *resourcepb
 		target.kind = config.kind
 		targets[i] = target
 	}
-	sharedFilters := req.Filters
-	for i := range targets {
-		if !isDashboardSearchTarget(targets[i].key, targets[i].collection.IsExternal) {
-			continue
-		}
-		mode, err := dashboardSearchLifecycle(req.Filters)
-		if err != nil {
-			return nil, nil, err
-		}
-		targets[i].lifecycle = mode
-		sharedFilters = withoutLifecycleRequirements(req.Filters)
-	}
-	if len(targets) > 1 && hasLifecycleFilter(req.Filters) && len(sharedFilters) == len(req.Filters) {
-		return nil, nil, status.Error(codes.InvalidArgument, "cross-resource lifecycle requires dashboards")
+	sharedFilters, err := applyDashboardLifecycle(targets, req.Filters)
+	if err != nil {
+		return nil, nil, err
 	}
 	for _, target := range targets {
 		if err := validateHybridSearchFilters(sharedFilters, target.key, target.collection.IsExternal); err != nil {

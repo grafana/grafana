@@ -448,11 +448,12 @@ type sqlVectorCollectionGetContentResponse struct {
 
 type sqlVectorCollectionGetContentRequest struct {
 	sqltemplate.SQLTemplate
-	Resource  string
-	Namespace string
-	Model     string
-	UID       string
-	Response  *sqlVectorCollectionGetContentResponse
+	Resource        string
+	Namespace       string
+	Model           string
+	UID             string
+	IncludeMetadata bool
+	Response        *sqlVectorCollectionGetContentResponse
 }
 
 func (r *sqlVectorCollectionGetContentRequest) Validate() error {

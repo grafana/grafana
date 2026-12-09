@@ -248,6 +248,18 @@ func TestVectorQueries(t *testing.T) {
 						Response:    &sqlVectorCollectionGetContentResponse{},
 					},
 				},
+				{
+					Name: "with_metadata",
+					Data: &sqlVectorCollectionGetContentRequest{
+						SQLTemplate:     mocks.NewTestingSQLTemplate(),
+						Resource:        "dashboards",
+						Namespace:       "stacks-123",
+						Model:           "text-embedding-005",
+						UID:             "abc-uid",
+						IncludeMetadata: true,
+						Response:        &sqlVectorCollectionGetContentResponse{},
+					},
+				},
 			},
 			sqlVectorCollectionExists: {
 				{

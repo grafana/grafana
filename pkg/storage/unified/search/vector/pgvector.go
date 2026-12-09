@@ -490,45 +490,43 @@ func (b *pgvectorBackend) DeleteNamespace(ctx context.Context, namespace string)
 }
 
 func (b *pgvectorBackend) GetSubresourceContent(ctx context.Context, namespace, model, resource, uid string) (map[string]string, string, error) {
-	states, folder, err := b.GetSubresourceState(ctx, namespace, model, resource, uid)
-	if err != nil {
+	rows, err := b.readSubresourceRows(ctx, namespace, model, resource, uid, false)
+	if err != nil || len(rows) == 0 {
 		return nil, "", err
 	}
-	if len(states) == 0 {
-		return nil, folder, nil
+	content := make(map[string]string, len(rows))
+	for _, row := range rows {
+		content[row.Subresource] = row.Content
 	}
-	content := make(map[string]string, len(states))
-	for sub, state := range states {
-		content[sub] = state.Content
-	}
-	return content, folder, nil
+	return content, rows[0].Folder, nil
 }
 
 func (b *pgvectorBackend) GetSubresourceState(ctx context.Context, namespace, model, resource, uid string) (map[string]SubresourceState, string, error) {
-	if err := b.validateResource(ctx, resource); err != nil {
+	rows, err := b.readSubresourceRows(ctx, namespace, model, resource, uid, true)
+	if err != nil || len(rows) == 0 {
 		return nil, "", err
+	}
+	state := make(map[string]SubresourceState, len(rows))
+	for _, row := range rows {
+		state[row.Subresource] = SubresourceState{Content: row.Content, Title: row.Title, Metadata: row.Metadata}
+	}
+	return state, rows[0].Folder, nil
+}
+
+func (b *pgvectorBackend) readSubresourceRows(ctx context.Context, namespace, model, resource, uid string, includeMetadata bool) ([]*sqlVectorCollectionGetContentResponse, error) {
+	if err := b.validateResource(ctx, resource); err != nil {
+		return nil, err
 	}
 	req := &sqlVectorCollectionGetContentRequest{
-		SQLTemplate: sqltemplate.New(b.dialect),
-		Resource:    resource,
-		Namespace:   namespace,
-		Model:       model,
-		UID:         uid,
-		Response:    &sqlVectorCollectionGetContentResponse{},
+		SQLTemplate:     sqltemplate.New(b.dialect),
+		Resource:        resource,
+		Namespace:       namespace,
+		Model:           model,
+		UID:             uid,
+		IncludeMetadata: includeMetadata,
+		Response:        &sqlVectorCollectionGetContentResponse{},
 	}
-	rows, err := dbutil.Query(ctx, b.db, sqlVectorCollectionGetContent, req)
-	if err != nil {
-		return nil, "", err
-	}
-	if len(rows) == 0 {
-		return nil, "", nil
-	}
-	out := make(map[string]SubresourceState, len(rows))
-	for _, r := range rows {
-		out[r.Subresource] = SubresourceState{Content: r.Content, Title: r.Title, Metadata: r.Metadata}
-	}
-	// Folder is uniform across a resource's rows, so any row works.
-	return out, rows[0].Folder, nil
+	return dbutil.Query(ctx, b.db, sqlVectorCollectionGetContent, req)
 }
 
 func (b *pgvectorBackend) Exists(ctx context.Context, namespace, model, resource, uid string) (bool, error) {
