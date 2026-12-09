@@ -206,6 +206,39 @@ describe('QueryConditionalRenderingBehaviour', () => {
       expect(behaviour.getAuthoredHide(queryRunner.state.queries[0])).toBe(false);
     });
 
+    it('moves the condition of a query renamed while its condition hides it to the new refId', () => {
+      const { variable, queryRunner, panel } = buildScene(
+        [panelQuery('P50', false, 'P50'), panelQuery('P90', false, 'P90')],
+        ['P50']
+      );
+      const [p50, p90] = queryRunner.state.queries;
+
+      queryRunner.setState({ queries: [p50, { ...p90, refId: 'Tail' }] });
+
+      expect(getVizPanelQueries(panel)[1].spec).toMatchObject({
+        refId: 'Tail',
+        hidden: false,
+        conditionalRendering: panelQuery('P90', false, 'P90').spec.conditionalRendering,
+      });
+
+      variable.changeValueTo(['P50', 'P90']);
+
+      expect(hiddenRefIds(queryRunner)).toEqual([]);
+    });
+
+    it('keeps the conditions of reordered queries on their own refIds', () => {
+      const { variable, queryRunner } = buildScene(
+        [panelQuery('P50', false, 'P50'), panelQuery('P90', false, 'P90')],
+        ['P50']
+      );
+      const [p50, p90] = queryRunner.state.queries;
+
+      queryRunner.setState({ queries: [p90, p50] });
+      variable.changeValueTo(['P90']);
+
+      expect(hiddenRefIds(queryRunner)).toEqual(['P50']);
+    });
+
     it('saves the authored hidden state and the conditions', () => {
       const { panel } = buildScene([panelQuery('P50', false, 'P50'), panelQuery('P90', false, 'P90')], ['P50']);
 

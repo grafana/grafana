@@ -94,6 +94,7 @@ export class QueryConditionalRenderingBehaviour extends SceneObjectBase<QueryCon
     this._subs.add(
       queryRunner.subscribeToState((newState, prevState) => {
         if (newState.queries !== prevState.queries) {
+          this._followRenamedQueries(prevState.queries, newState.queries);
           this._applyConditions(queryRunner);
         }
       })
@@ -104,6 +105,39 @@ export class QueryConditionalRenderingBehaviour extends SceneObjectBase<QueryCon
     if (this._applyConditions(queryRunner) && queryRunner.state.data) {
       queryRunner.runQueries();
     }
+  }
+
+  /**
+   * Moves the group and the condition hide of each gated query renamed in place (same position, new `refId`) to its
+   * new `refId`, so its condition keeps applying and the `hide` it carries is not mistaken for an authored one.
+   */
+  private _followRenamedQueries(previousQueries: SceneDataQuery[], queries: SceneDataQuery[]): void {
+    if (previousQueries.length !== queries.length) {
+      return;
+    }
+
+    const previousRefIds = new Set(previousQueries.map((query) => query.refId));
+    const currentRefIds = new Set(queries.map((query) => query.refId));
+    const renames = new Map<string, string>();
+
+    queries.forEach((query, index) => {
+      const previousRefId = previousQueries[index].refId;
+
+      // A refId still present elsewhere means the queries were reordered, not renamed.
+      if (query.refId !== previousRefId && !currentRefIds.has(previousRefId) && !previousRefIds.has(query.refId)) {
+        renames.set(previousRefId, query.refId);
+      }
+    });
+
+    if (!this.state.refIds.some((refId) => renames.has(refId))) {
+      return;
+    }
+
+    const rename = (refId: string) => renames.get(refId) ?? refId;
+    this.setState({
+      refIds: this.state.refIds.map(rename),
+      conditionallyHidden: this.state.conditionallyHidden.map(rename),
+    });
   }
 
   /**
