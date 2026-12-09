@@ -96,7 +96,8 @@ func (h *HybridHandler) hybridSearchFor(kind kindRef, clusterScoped bool, prepar
 		delete(outgoing, callerIDKey)
 		if values := r.Header.Values("X-Grafana-Caller-Id"); len(values) == 1 {
 			switch values[0] {
-			case resource.HybridSearchCallerIDAssistant, resource.HybridSearchSourceAssistant, resource.HybridSearchSourceGCX, resource.HybridSearchSourceCmdK:
+			case resource.HybridSearchCallerIDAssistant, resource.HybridSearchSourceAssistant,
+				resource.HybridSearchSourceGCX, resource.HybridSearchSourceCmdK, resource.HybridSearchSourcePages:
 				outgoing[callerIDKey] = []string{values[0]}
 			}
 		}

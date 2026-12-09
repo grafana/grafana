@@ -250,8 +250,6 @@
 /pkg/web/ @grafana/grafana-backend-services-squad
 
 /pkg/infra/kvstore/ @grafana/grafana-search-and-storage
-/pkg/infra/fs/ @grafana/grafana-backend-services-squad
-
 # devenv
 # Backend code, developers environment
 /devenv/docker/blocks/auth/ @grafana/identity-access-team
