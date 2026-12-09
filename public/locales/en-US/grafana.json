@@ -12887,6 +12887,7 @@
       "clear-search": "Clear",
       "collapse": "Collapse sidebar",
       "displayed-fields": "Displayed fields",
+      "group-fields": "Fields",
       "remove-field": "Remove {{field}}",
       "reset": "Reset",
       "search-placeholder": "Search field names and values",
