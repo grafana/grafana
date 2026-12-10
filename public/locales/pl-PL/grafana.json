@@ -507,6 +507,11 @@
         "title": "Przestarzałe instancje alertów"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -4072,8 +4077,6 @@
       "refresh": "Odśwież"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "szablony",
       "tooltip-copy-template-group": "Kopiuj grupę szablonów",
       "tooltip-delete-template-group": "Usuń grupę szablonów",
       "tooltip-edit-template-group": "Edytuj grupę szablonów",
@@ -4104,10 +4107,7 @@
         "intro": "Szablony powiadomień są tworzone w języku szablonów Go.\n\nW usłudze Grafana, korzystając z polecenia {{ define \"<NAME>\" }}, można zdefiniować wiele szablonów powiadomień w obrębie grupy szablonów.\nSzablony te można następnie wykorzystać w punktach kontaktowych oraz w innych szablonach powiadomień, wywołując polecenie {{ template \"<NAME>\" }}.\nSzczegółowe informacje na temat szablonów powiadomień znajdziesz w dokumentacji."
       },
       "legacy-badge-text": "Starszy format",
-      "legacy-badge-tooltip": "Ten szablon został zaimportowany z menedżera alertów Mimir i używa starszego formatu.",
-      "misconfigured-badge-text": "Źle skonfigurowane",
-      "misconfigured-warning": "Ten szablon jest źle skonfigurowany.",
-      "misconfigured-warning-details": "Szablony muszą być zdefiniowane zarówno w sekcji <2></2>, jak i <5></5> konfiguracji menedżera alertów."
+      "legacy-badge-tooltip": "Ten szablon został zaimportowany z menedżera alertów Mimir i używa starszego formatu."
     },
     "templates-page": {
       "add-template": "Nowy szablon powiadomienia",
@@ -4389,11 +4389,6 @@
     },
     "viz-wrapper": {
       "table": "Tabela"
-    },
-    "watchers-banner": {
-      "description": "Utwórz skalibrowanego proaktywnego agenta, który będzie sprawdzał dane telemetryczne zgodnie z harmonogramem i informował Cię o potencjalnych problemach.",
-      "open-button": "Utwórz Asystenta Watcher",
-      "title": "Asystenci Watcher są już ogólnie dostępni"
     },
     "welcome-header": {
       "description-alert-activity": "Sprawdzaj bieżące alerty i przeglądaj dane historyczne, aby zbadać obecne lub wcześniejsze problemy.",
@@ -9688,10 +9683,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Kopiuj link do wiersza logu",
-        "copy-to-clipboard": "Kopiuj do schowka",
-        "inspect-value": "Sprawdź wartość",
-        "show-details": "Pokaż szczegóły",
-        "view-log-line": "Wyświetl wiersz logu"
+        "show-details": "Pokaż szczegóły"
       },
       "error-attribute": {
         "error-fields-label": "Zawiera pola błędów",
@@ -9709,11 +9701,6 @@
       "reset": "Zresetuj",
       "selected-fields": "Wybrane pola",
       "suggested-fields": "Sugerowane"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Wybierz zapytanie według nazwy",
-      "label-select-query": "Wybierz zapytanie",
-      "tooltip-select-query-visualize-table": "Wybierz zapytanie do wizualizacji w tabeli"
     },
     "logs-volume-panel": {
       "content-streaming": "Strumieniowanie",
@@ -14353,6 +14340,11 @@
         "tooltip-default": "Zablokuj zakres czasu panelu"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Notatnik",
       "failed-to-load": "Nie udało się wczytać notatnika",
@@ -15224,6 +15216,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Wyłączona"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

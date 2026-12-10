@@ -957,7 +957,10 @@ func (ss *sqlStore) SearchOrgUsers(ctx context.Context, query *org.SearchOrgUser
 
 		var hiddenUserLogins []string
 		if query.ExcludeHiddenUsers {
-			configured := ss.cfg.HiddenUsers
+			var configured map[string]struct{}
+			if ss.cfg != nil {
+				configured = ss.cfg.HiddenUsers
+			}
 			if query.HiddenUsers != nil {
 				configured = query.HiddenUsers
 			}
