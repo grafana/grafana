@@ -17,6 +17,7 @@ import {
   type ValueLinkConfig,
 } from '@grafana/data';
 import { type BackendSrvRequest, config as grafanaConfig, getBackendSrv } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { appEvents } from 'app/core/app_events';
 
 import { HttpRequestMethod } from '../../plugins/panel/canvas/panelcfg.gen';
@@ -28,7 +29,7 @@ import { reportActionTrigger } from './analytics';
 
 /** @internal */
 export const isInfinityActionWithAuth = (action: Action): boolean => {
-  return (grafanaConfig.featureToggles.vizActionsAuth ?? false) && action.type === ActionType.Infinity;
+  return getFeatureFlagClient().getBooleanValue(FlagKeys.VizActionsAuth, false) && action.type === ActionType.Infinity;
 };
 
 /** @internal */

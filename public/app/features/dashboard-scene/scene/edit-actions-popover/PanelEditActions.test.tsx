@@ -300,7 +300,13 @@ describe('<PanelEditActionsSingle />', () => {
     event.payload.onConfirm();
 
     expect(removePanel).toHaveBeenCalledWith(panels[0]);
-    expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith('delete', 1, 'edit_popover', 'timeseries');
+    expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith(
+      'delete',
+      1,
+      'edit_popover',
+      'timeseries',
+      undefined
+    );
     expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledTimes(1);
   });
 
@@ -591,8 +597,20 @@ describe('<PanelEditActionsBulk />', () => {
     const [event] = mockPublishAppEvent.mock.calls[0];
     event.payload.onConfirm();
 
-    expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith('delete', 1, 'edit_popover', 'timeseries');
-    expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith('delete', 2, 'edit_popover', 'timeseries');
+    expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith(
+      'delete',
+      1,
+      'edit_popover',
+      'timeseries',
+      undefined
+    );
+    expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith(
+      'delete',
+      2,
+      'edit_popover',
+      'timeseries',
+      undefined
+    );
   });
 });
 
