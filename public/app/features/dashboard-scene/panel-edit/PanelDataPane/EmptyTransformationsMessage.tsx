@@ -95,7 +95,12 @@ export function EmptyTransformationsMessage(props: EmptyTransformationsProps) {
             <Text element="h3" textAlignment="start">
               <Trans i18nKey="transformations.empty.add-transformation-header">Add a Transformation</Trans>
             </Text>
-            <Text element="p" textAlignment="start" color="secondary">
+            <Text
+              element="p"
+              textAlignment="start"
+              color="secondary"
+              data-testid={selectors.components.Transforms.noTransformationsMessage}
+            >
               <Trans i18nKey="transformations.empty.add-transformation-body">
                 Transformations allow data to be changed in various ways before your visualization is shown.
                 <br />

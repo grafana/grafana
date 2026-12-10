@@ -72,7 +72,7 @@ describe('PanelDataTransformationsTab', () => {
     const modelMock = createModelMock({} as PanelData);
     render(<PanelDataTransformationsTabRendered model={modelMock}></PanelDataTransformationsTabRendered>);
 
-    expect(await screen.findByText('Add a Transformation')).toBeInTheDocument();
+    await screen.findByTestId(selectors.components.Transforms.noTransformationsMessage);
   });
 
   it('renders transformations when there are transformations', async () => {
