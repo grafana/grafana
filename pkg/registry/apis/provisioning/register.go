@@ -13,7 +13,6 @@ import (
 
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/prometheus/client_golang/prometheus"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -991,12 +990,15 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	// user at creation time and the validator enforces that the recorded author
 	// is immutable.
 	b.admissionHandler.RegisterMutator(provisioning.JobResourceInfo.GetName(), appjobs.NewAdmissionMutator())
-	jobAuthz := appjobs.NewAuthzValidator(NewJobsConnector(b, b, b, nil, b.access, b.clients, performanceEnabled))
 	b.admissionHandler.RegisterValidator(
 		provisioning.JobResourceInfo.GetName(),
-		appadmission.NewCombinedValidator(
-			appjobs.NewAdmissionValidator(b.jobSupportedResources, performanceEnabled),
-			jobAuthz,
+		newJobValidator(
+			b.jobSupportedResources,
+			performanceEnabled,
+			b,
+			func(repos RepoGetter) appjobs.CreateAuthorizer {
+				return NewJobAuthorizer(repos, b.access, b.clients, performanceEnabled)
+			},
 		))
 	b.admissionHandler.RegisterValidator(provisioning.HistoricJobResourceInfo.GetName(), appjobs.NewHistoricJobAdmissionValidator())
 
@@ -1071,7 +1073,7 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	storage[provisioning.RepositoryResourceInfo.StoragePath("resources")] = WithTimeout(NewListConnector(b, b.resourceLister), 30*time.Second)
 	storage[provisioning.RepositoryResourceInfo.StoragePath("stats")] = WithTimeout(NewStatsConnector(b.resourceLister), 30*time.Second)
 	storage[provisioning.RepositoryResourceInfo.StoragePath("history")] = WithTimeout(NewHistorySubresource(b), 30*time.Second)
-	jobsConnector := NewJobsConnector(b, b, b, jobHistory, b.access, b.clients, performanceEnabled)
+	jobsConnector := NewJobsConnector(b, b, jobHistory)
 	jobsConnector.SetMaxBodySize(b.maxJobBodySize)
 	storage[provisioning.RepositoryResourceInfo.StoragePath("jobs")] = WithTimeout(jobsConnector, 30*time.Second)
 
@@ -1737,12 +1739,8 @@ func (b *APIBuilder) GetHealthyRepository(ctx context.Context, name string) (rep
 		return nil, err
 	}
 
-	status := repo.Config().Status.Health
-	if !status.Healthy {
-		return nil, &apierrors.StatusError{ErrStatus: metav1.Status{
-			Code:    http.StatusFailedDependency,
-			Message: "The repository configuration is not healthy",
-		}}
+	if !repo.Config().Status.Health.Healthy {
+		return nil, newRepositoryNotHealthyError()
 	}
 
 	return repo, err

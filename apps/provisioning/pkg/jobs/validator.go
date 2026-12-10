@@ -98,8 +98,7 @@ func ValidateJob(job *provisioning.Job, supportedResources []provisioning.Suppor
 
 	case provisioning.JobActionReleaseResources,
 		provisioning.JobActionDeleteResources:
-		// No additional options required; validation is handled by the jobs connector
-		// via inverted repo validation (only allowed when repo is missing or Terminating).
+		// No additional options required
 
 	default:
 		list = append(list, field.Invalid(field.NewPath("spec", "action"), job.Spec.Action, "invalid action"))
