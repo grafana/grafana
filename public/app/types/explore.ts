@@ -24,6 +24,7 @@ import { type RichHistorySearchFilters, type RichHistorySettings } from 'app/cor
 
 export type ExploreQueryParams = UrlQueryMap;
 
+/** What produced the latest `logsResult`: a (re-)run query, an infinite scroll page, or logs merged in by an external component. */
 export type LogsResultChangeSource = 'query' | 'loadMore' | 'includeAdditionalLogs';
 
 export enum CORRELATION_EDITOR_POST_CONFIRM_ACTION {
@@ -177,9 +178,7 @@ export interface ExploreItemState {
 
   absoluteRange: AbsoluteTimeRange;
 
-  /**
-   * Running total of rows merged in via includeAdditionalLogs since the last query/loadMore run. Reset on each new query run.
-   */
+  /** Rows merged in via includeAdditionalLogs since the last query run. Reset by every new query run. */
   includedAdditionalLogsCount?: number;
 
   /** What caused the most recent `logsResult` update. */
