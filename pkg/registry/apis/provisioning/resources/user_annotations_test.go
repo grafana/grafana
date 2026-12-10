@@ -124,20 +124,25 @@ func TestFilterAnnotationsForGrafana(t *testing.T) {
 	})
 }
 
-func TestFilterAnnotationsForFile(t *testing.T) {
+func TestAnnotationsForFile(t *testing.T) {
 	obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
 		"example.com/owner":               "team-a",
+		"example.com/empty":               nil,
 		AnnoKeyUseCrossDashboardVariables: `{"global":"all"}`,
 		"example.com/flag":                true,
 		utils.AnnoKeyMessage:              "Save from API",
 		utils.AnnoKeyGrantPermissions:     utils.AnnoGrantPermissionsDefault,
 		utils.AnnoKeyCreatedBy:            "user:1",
 	}}}
-	filterAnnotationsForFile(obj)
-	require.Equal(t, map[string]any{"metadata": map[string]any{"annotations": map[string]any{
+	before := len(rawAnnotations(obj))
+
+	require.Equal(t, map[string]string{
 		"example.com/owner":               "team-a",
+		"example.com/empty":               "",
 		AnnoKeyUseCrossDashboardVariables: `{"global":"all"}`,
-	}}}, obj, "write inputs and Grafana metadata never reach the file")
+	}, annotationsForFile(obj), "write inputs and Grafana metadata never reach the file")
+	require.Len(t, rawAnnotations(obj), before, "the object is left unchanged")
+	require.Empty(t, annotationsForFile(map[string]any{"metadata": map[string]any{"name": "dash"}}))
 }
 
 func TestHasRemovedAnnotations(t *testing.T) {

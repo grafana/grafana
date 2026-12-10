@@ -645,8 +645,7 @@ func (f *ParsedResource) ToSaveBytes() ([]byte, error) {
 		delete(obj, "metadata")
 	} else {
 		metadata := map[string]any{"name": name}
-		filterAnnotationsForFile(obj)
-		if annotations := (&unstructured.Unstructured{Object: obj}).GetAnnotations(); len(annotations) > 0 {
+		if annotations := annotationsForFile(obj); len(annotations) > 0 {
 			metadata["annotations"] = annotations
 		}
 		obj["metadata"] = metadata

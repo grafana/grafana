@@ -3,7 +3,6 @@ package resources
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -95,7 +94,7 @@ func filterAnnotationsForGrafana(obj map[string]any) int {
 		switch {
 		case isString && (key == utils.AnnoKeyMessage || key == utils.AnnoKeyGrantPermissions):
 			// Inputs for this write, kept as before Git Sync filtered annotations;
-			// filterAnnotationsForFile leaves them out of files.
+			// annotationsForFile leaves them out of files.
 		case omitAnnotationFromFile(key):
 			delete(annotations, key)
 		case !isString && v != nil: // nulls are read as empty strings
@@ -106,14 +105,19 @@ func filterAnnotationsForGrafana(obj map[string]any) int {
 	return dropped
 }
 
-// filterAnnotationsForFile leaves only user annotations in an object written to a repository
-// file (storage to Git): it removes the keys omitAnnotationFromFile ignores, the message and the
-// permissions request included, and the values that are not strings.
-func filterAnnotationsForFile(obj map[string]any) {
-	maps.DeleteFunc(rawAnnotations(obj), func(key string, v any) bool {
-		_, isString := v.(string)
-		return omitAnnotationFromFile(key) || (!isString && v != nil)
-	})
+// annotationsForFile returns the user annotations of obj to write to a repository file (storage
+// to Git). It leaves out the keys omitAnnotationFromFile ignores, the message and the permissions
+// request included, and the values that are not strings. Nulls are written as empty strings.
+func annotationsForFile(obj map[string]any) map[string]string {
+	annotations := map[string]string{}
+	for key, v := range rawAnnotations(obj) {
+		value, isString := v.(string)
+		if omitAnnotationFromFile(key) || (!isString && v != nil) {
+			continue
+		}
+		annotations[key] = value
+	}
+	return annotations
 }
 
 // rawAnnotations returns the annotations map of obj without converting it, because a non-string
