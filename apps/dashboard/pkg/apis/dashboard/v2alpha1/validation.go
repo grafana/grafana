@@ -17,8 +17,14 @@ import (
 	"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/cuevalidator"
 )
 
-// ValidateDashboardSpec validates obj. On update, old is the stored dashboard; pass nil on create.
-func ValidateDashboardSpec(obj *Dashboard, old *Dashboard) field.ErrorList {
+// ValidateDashboardSpec validates a new dashboard.
+func ValidateDashboardSpec(obj *Dashboard) field.ErrorList {
+	return ValidateDashboardSpecUpdate(obj, nil)
+}
+
+// ValidateDashboardSpecUpdate validates obj as an update of old, the stored dashboard.
+// A nil old validates obj as a new dashboard.
+func ValidateDashboardSpecUpdate(obj *Dashboard, old *Dashboard) field.ErrorList {
 	data, err := json.Marshal(obj.Spec)
 	if err != nil {
 		return field.ErrorList{

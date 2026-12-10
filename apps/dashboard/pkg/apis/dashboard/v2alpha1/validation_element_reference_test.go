@@ -152,9 +152,9 @@ func TestValidateDashboardSpecRejectsDuplicateElementReferences(t *testing.T) {
 		return &Dashboard{Spec: *spec}
 	}
 
-	assert.Empty(t, ValidateDashboardSpec(newDashboard("panel-2"), nil))
+	assert.Empty(t, ValidateDashboardSpec(newDashboard("panel-2")))
 
-	errs := ValidateDashboardSpec(newDashboard("panel-1"), nil)
+	errs := ValidateDashboardSpec(newDashboard("panel-1"))
 	require.Len(t, errs, 1)
 	assert.Equal(t, field.ErrorTypeDuplicate, errs[0].Type)
 	assert.Equal(t, "spec.layout.spec.tabs[1].spec.layout.spec.items[0].spec.element.name", errs[0].Field)
@@ -163,7 +163,7 @@ func TestValidateDashboardSpecRejectsDuplicateElementReferences(t *testing.T) {
 	// The duplicate check must still run when every CUE error is ignored.
 	withNilLinks := newDashboard("panel-1")
 	withNilLinks.Spec.Links = nil
-	errs = ValidateDashboardSpec(withNilLinks, nil)
+	errs = ValidateDashboardSpec(withNilLinks)
 	require.Len(t, errs, 1)
 	assert.Equal(t, field.ErrorTypeDuplicate, errs[0].Type)
 }

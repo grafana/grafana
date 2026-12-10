@@ -43,13 +43,13 @@ func (b *DashboardsAPIBuilder) ValidateDashboardSpec(ctx context.Context, obj ru
 			errors, schemaVersionError = v1.ValidateDashboardSpec(v, false)
 		case *v2alpha1.Dashboard:
 			old, _ := oldObj.(*v2alpha1.Dashboard)
-			errors = v2alpha1.ValidateDashboardSpec(v, old)
+			errors = v2alpha1.ValidateDashboardSpecUpdate(v, old)
 		case *v2beta1.Dashboard:
 			old, _ := oldObj.(*v2beta1.Dashboard)
-			errors = v2beta1.ValidateDashboardSpec(v, old)
+			errors = v2beta1.ValidateDashboardSpecUpdate(v, old)
 		case *v2.Dashboard:
 			old, _ := oldObj.(*v2.Dashboard)
-			errors = v2.ValidateDashboardSpec(v, old)
+			errors = v2.ValidateDashboardSpecUpdate(v, old)
 		}
 	}
 
