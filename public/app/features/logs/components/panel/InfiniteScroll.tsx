@@ -69,6 +69,8 @@ export interface Props {
   loadingState?: LoadingState;
   loadMore?: LoadMoreLogsType;
   logs: LogListModel[];
+  /** The `logs` change merged rows into the current list instead of replacing it: don't reset paging and scroll. */
+  keepScrollOnLogsChange?: boolean;
   onClick: (e: MouseEvent<HTMLElement>, log: LogListModel) => void;
   scrollElement: HTMLDivElement | null;
   setInitialScrollPosition: (log?: LogListModel) => void;
@@ -95,6 +97,7 @@ export const InfiniteScroll = ({
   loadingState,
   loadMore,
   logs,
+  keepScrollOnLogsChange = false,
   onClick,
   scrollElement,
   setInitialScrollPosition,
@@ -125,7 +128,8 @@ export const InfiniteScroll = ({
   const requestInFlight = loadingState === LoadingState.Loading || loadingState === LoadingState.Streaming;
   const prevInFlight = usePrevious(requestInFlight);
   // Fresh logs from a new query (not infinite scrolling).
-  const isFreshQuery = Boolean(prevLogs) && prevLogs !== logs && infiniteLoaderState !== 'loading';
+  const isFreshQuery =
+    Boolean(prevLogs) && prevLogs !== logs && infiniteLoaderState !== 'loading' && !keepScrollOnLogsChange;
 
   useEffect(() => {
     // Reset paging and scroll, and clear a stale 'out-of-bounds' so re-running the query re-enables scrolling

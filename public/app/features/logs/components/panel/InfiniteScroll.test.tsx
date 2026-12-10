@@ -1057,3 +1057,55 @@ function getMockElement(scrollTop: number) {
 
   return { element, events };
 }
+
+describe('InfiniteScroll keepScrollOnLogsChange', () => {
+  function ui(logs: LogListModel[], setInitialScrollPosition: jest.Mock, keepScrollOnLogsChange?: boolean) {
+    const { element } = getMockElement(50);
+    return (
+      <InfiniteScroll
+        {...defaultProps}
+        logs={logs}
+        keepScrollOnLogsChange={keepScrollOnLogsChange}
+        scrollElement={element as unknown as HTMLDivElement}
+        setInitialScrollPosition={setInitialScrollPosition}
+      >
+        {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+          <VariableSizeList
+            height={100}
+            itemCount={itemCount}
+            itemData={itemData}
+            itemSize={() => virtualization.getLineHeight()}
+            itemKey={getItemKey}
+            layout="vertical"
+            onItemsRendered={onItemsRendered}
+            width="100%"
+          >
+            {Log}
+          </VariableSizeList>
+        )}
+      </InfiniteScroll>
+    );
+  }
+  const lines = (...entries: string[]) => entries.map((entry, i) => createLogLine({ entry, uid: entry + i }));
+
+  test('resets the scroll position when the logs change', async () => {
+    const setInitialScrollPosition = jest.fn();
+    const { rerender } = render(ui(lines('a', 'b'), setInitialScrollPosition));
+    expect(await screen.findByText('a')).toBeInTheDocument();
+
+    rerender(ui(lines('c', 'd'), setInitialScrollPosition));
+
+    await waitFor(() => expect(setInitialScrollPosition).toHaveBeenCalled());
+  });
+
+  test('keeps the scroll position when the change only merged rows in', async () => {
+    const setInitialScrollPosition = jest.fn();
+    const { rerender } = render(ui(lines('a', 'b'), setInitialScrollPosition));
+    expect(await screen.findByText('a')).toBeInTheDocument();
+
+    rerender(ui(lines('a', 'x', 'b'), setInitialScrollPosition, true));
+
+    expect(await screen.findByText('x')).toBeInTheDocument();
+    expect(setInitialScrollPosition).not.toHaveBeenCalled();
+  });
+});
