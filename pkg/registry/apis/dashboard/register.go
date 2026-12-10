@@ -1034,7 +1034,7 @@ func isV2Dashboard(obj runtime.Object) bool {
 	}
 }
 
-// validateNotV2Object validates that all dashboard tags are within the maximum length
+// validateNotV2Object rejects v0 and v1 dashboards whose spec has v2 top-level fields (elements, layout)
 func validateNotV2Object(obj runtime.Object) error {
 	var spec map[string]any
 
