@@ -19,11 +19,11 @@ export interface PluginPageProps {
   pageNav?: NavModelItem;
   children: React.ReactNode;
   layout?: PageLayoutType;
-  /** Background color of the page */
+  /** Background of the page. `subtleGradient1` adds a gradient glow in the top corners of the primary background. */
   background?: PluginPageBackground;
 }
 
-export type PluginPageBackground = 'primary' | 'gradient' | 'canvas';
+export type PluginPageBackground = 'primary' | 'gradient' | 'canvas' | 'subtleGradient1';
 export type PluginPageType = React.ComponentType<PluginPageProps>;
 
 export let PluginPage: PluginPageType = ({ children }) => {

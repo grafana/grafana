@@ -58,7 +58,7 @@ const CreateTeam = (): JSX.Element => {
   const formDisabled = !allowResubmit;
 
   return (
-    <Page navId="teams" pageNav={pageNav}>
+    <Page background="subtleGradient1" navId="teams" pageNav={pageNav}>
       <Page.Contents>
         <form onSubmit={handleSubmit(submitFunction)} style={{ maxWidth: '600px' }}>
           <FieldSet>

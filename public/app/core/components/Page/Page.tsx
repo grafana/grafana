@@ -64,6 +64,7 @@ export const Page: PageType = ({
         styles.wrapper,
         resolvedBg === 'primary' && styles.wrapperPrimary,
         resolvedBg === 'gradient' && styles.wrapperGradient,
+        resolvedBg === 'subtleGradient1' && styles.wrapperSubtleGradient1,
         className
       )}
       data-page-card=""
@@ -140,6 +141,21 @@ const getStyles = (theme: GrafanaTheme2, visualRefreshEnabled: boolean, endsAbov
     wrapperGradient: css({
       label: 'page-wrapper-gradient',
       background: `url('data:image/svg+xml;utf8,${encodeURIComponent(getGradientBackgroundForTheme(theme))}') center center / cover no-repeat`,
+    }),
+    wrapperSubtleGradient1: css({
+      label: 'page-wrapper-subtle-gradient-1',
+      background: theme.colors.background.page,
+      // Keeps the z-index: -1 gradient above the wrapper's own background
+      isolation: 'isolate',
+      '&::before': {
+        content: '""',
+        position: 'absolute',
+        zIndex: -1,
+        inset: '0 0 auto',
+        height: 480,
+        pointerEvents: 'none',
+        background: theme.components.pageGradients.subtleGradient1,
+      },
     }),
     pageContent: css({
       label: 'page-content',

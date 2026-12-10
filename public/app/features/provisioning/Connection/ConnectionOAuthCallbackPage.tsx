@@ -67,6 +67,7 @@ export default function ConnectionOAuthCallbackPage() {
 
   return (
     <Page
+      background="subtleGradient1"
       navId="provisioning"
       pageNav={{ text: t('provisioning.oauth-callback.page-title', 'Completing authorization') }}
     >

@@ -199,6 +199,13 @@ export const ThemeComponentsInputSchema = z.partial(
         })
       ),
     }),
+    pageGradients: z.object({
+      subtleGradient1: z.optional(
+        z
+          .string()
+          .check(z.describe('CSS background images layered over the page background, glowing from the top corners.'))
+      ),
+    }),
     // keyed by BadgeColor ('brand' is handled separately)
     badge: z.object({
       blue: z.optional(badgeColorTokens),
@@ -343,6 +350,10 @@ export function createComponents(colors: ThemeColors, componentsInput: ThemeComp
             ? 'hsl(from #1b416d h calc(s * 0.9) calc(l * 0.9) / 60%)'
             : 'hsl(from #a6e3df h s l / 60%)',
       },
+    },
+    pageGradients: {
+      subtleGradient1:
+        'radial-gradient(55% 100% at 0% 0%, rgba(255, 152, 48, 0.16), transparent 70%), radial-gradient(45% 85% at 100% 0%, rgba(250, 222, 42, 0.1), transparent 70%)',
     },
     badge: getBadgeColorToken(colors),
   };

@@ -31,7 +31,7 @@ export function ChangePasswordPage({ loadUser, isUpdating, user, changePassword 
   useMount(() => loadUser());
 
   return (
-    <Page navId="profile/password">
+    <Page background="subtleGradient1" navId="profile/password">
       <Page.Contents isLoading={!Boolean(user)}>
         {user ? (
           <>

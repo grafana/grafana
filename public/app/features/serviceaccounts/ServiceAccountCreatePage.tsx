@@ -122,6 +122,7 @@ export const ServiceAccountCreatePage = ({}: Props): JSX.Element => {
 
   return (
     <Page
+      background="subtleGradient1"
       navId="serviceaccounts"
       pageNav={{ text: t('service-account-create-page.page-nav.label', 'Create service account') }}
     >

@@ -44,6 +44,7 @@ export default function FileStatusPage() {
 
   return (
     <Page
+      background="subtleGradient1"
       navId="provisioning"
       pageNav={{
         text: `File: ${path} ${ref ? `(@${ref})` : ''}`,

@@ -42,7 +42,7 @@ const UserCreatePage = () => {
   );
 
   return (
-    <Page navId="global-users" pageNav={pageNav}>
+    <Page background="subtleGradient1" navId="global-users" pageNav={pageNav}>
       <Page.Contents>
         <form onSubmit={handleSubmit(onSubmit)} style={{ maxWidth: '600px' }}>
           <Field

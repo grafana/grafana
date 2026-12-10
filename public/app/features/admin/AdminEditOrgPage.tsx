@@ -92,7 +92,12 @@ const AdminEditOrgPage = () => {
   };
 
   return (
-    <Page navId="global-orgs" pageNav={pageNav} subTitle="Manage settings for this specific org.">
+    <Page
+      background="subtleGradient1"
+      navId="global-orgs"
+      pageNav={pageNav}
+      subTitle="Manage settings for this specific org."
+    >
       <Page.Contents>
         <>
           <Legend>

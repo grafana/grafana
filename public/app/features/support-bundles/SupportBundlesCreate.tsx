@@ -61,6 +61,7 @@ export const SupportBundlesCreateUnconnected = ({
 
   return (
     <Page
+      background="subtleGradient1"
       navId="support-bundles"
       pageNav={{
         text: t(

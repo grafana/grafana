@@ -64,6 +64,7 @@ export function PluginDetailsPage({
   if (isFetchLoading || (isFetchDetailsLoading && !plugin?.details)) {
     return (
       <Page
+        background="subtleGradient1"
         navId={navId}
         pageNav={{
           text: '',
@@ -77,14 +78,14 @@ export function PluginDetailsPage({
 
   if (!plugin) {
     return (
-      <Page navId={navId} pageNav={notFoundModel}>
+      <Page background="subtleGradient1" navId={navId} pageNav={notFoundModel}>
         {notFoundComponent}
       </Page>
     );
   }
 
   return (
-    <Page navId={navId} pageNav={navModel} actions={actions} subTitle={subtitle}>
+    <Page background="subtleGradient1" navId={navId} pageNav={navModel} actions={actions} subTitle={subtitle}>
       <Stack gap={4} justifyContent="space-between" direction={{ xs: 'column-reverse', sm: 'row' }}>
         <Page.Contents>
           <TabContent className={styles.tabContent}>

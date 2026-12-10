@@ -94,7 +94,13 @@ export default function Browse() {
   );
 
   return (
-    <Page navModel={navModel} actions={updateAllButton} subTitle={subTitle} className={styles.pageContainer}>
+    <Page
+      background="subtleGradient1"
+      navModel={navModel}
+      actions={updateAllButton}
+      subTitle={subTitle}
+      className={styles.pageContainer}
+    >
       <Page.Contents>
         <AdvisorRedirectNotice />
         <div className={styles.searchContainer}>

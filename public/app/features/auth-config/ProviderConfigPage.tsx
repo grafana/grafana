@@ -57,6 +57,7 @@ export const ProviderConfigPage = () => {
 
   return (
     <Page
+      background="subtleGradient1"
       navId="authentication"
       pageNav={pageNav}
       renderTitle={(title) => (

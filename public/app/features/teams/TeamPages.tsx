@@ -100,7 +100,7 @@ const TeamPages = memo(() => {
   };
 
   return (
-    <Page navId="teams" pageNav={pageNav}>
+    <Page background="subtleGradient1" navId="teams" pageNav={pageNav}>
       <Page.Contents isLoading={isLoading}>{team && Object.keys(team).length !== 0 && renderPage()}</Page.Contents>
     </Page>
   );

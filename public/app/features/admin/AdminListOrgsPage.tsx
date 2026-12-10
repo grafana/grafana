@@ -33,6 +33,7 @@ export default function AdminListOrgsPages() {
 
   return (
     <Page
+      background="subtleGradient1"
       navId="global-orgs"
       actions={
         <LinkButton icon="plus" href="org/new" disabled={!canCreateOrg}>

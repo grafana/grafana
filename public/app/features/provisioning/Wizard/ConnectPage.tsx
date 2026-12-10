@@ -20,6 +20,7 @@ export default function ConnectPage() {
 
   return (
     <Page
+      background="subtleGradient1"
       navId="provisioning"
       pageNav={{
         text: isGitProvider(type) ? 'Configure Git Sync' : 'Configure local file path',

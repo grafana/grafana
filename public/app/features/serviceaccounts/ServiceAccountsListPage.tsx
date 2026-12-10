@@ -187,6 +187,7 @@ export const ServiceAccountsListPageUnconnected = ({
 
   return (
     <Page
+      background="subtleGradient1"
       navId="serviceaccounts"
       subTitle={subTitle}
       actions={

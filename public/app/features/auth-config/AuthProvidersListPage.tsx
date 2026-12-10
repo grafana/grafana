@@ -80,6 +80,7 @@ export const AuthConfigPageUnconnected = ({
     : providers;
   return (
     <Page
+      background="subtleGradient1"
       navId="authentication"
       subTitle={
         <Trans i18nKey="auth-config-auth-config-page-unconnected.subtitle">

@@ -66,7 +66,7 @@ export function UserProfileEditPage({
   });
   const userResourceUri = user?.uid ? `user-${user.uid}` : 'user';
   return (
-    <Page navId="profile/settings">
+    <Page background="subtleGradient1" navId="profile/settings">
       <Page.Contents isLoading={!user || isLoading}>
         <UserProfileEditTabs components={components}>
           <Stack direction="column" gap={6} data-testid="user-profile-edit-page">

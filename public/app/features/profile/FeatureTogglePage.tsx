@@ -6,7 +6,7 @@ export default function FeatureTogglePage() {
   const navModel = useNavModel('profile-settings');
 
   return (
-    <Page navModel={navModel}>
+    <Page background="subtleGradient1" navModel={navModel}>
       <Page.Contents>
         <h1>
           <Trans i18nKey="profile.feature-toggle-page.profile-not-enabled">Profile is not enabled.</Trans>

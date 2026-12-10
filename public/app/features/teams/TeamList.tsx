@@ -301,6 +301,7 @@ const TeamList = () => {
 
   return (
     <Page
+      background="subtleGradient1"
       navId="teams"
       actions={
         !noTeams ? (

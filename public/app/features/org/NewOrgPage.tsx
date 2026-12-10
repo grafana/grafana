@@ -34,7 +34,7 @@ export const NewOrgPage = ({ createOrganization }: Props) => {
   };
 
   return (
-    <Page navId="global-orgs" pageNav={pageNav}>
+    <Page background="subtleGradient1" navId="global-orgs" pageNav={pageNav}>
       <Page.Contents>
         <p className="muted">
           <Trans i18nKey="org.new-org-page.description">

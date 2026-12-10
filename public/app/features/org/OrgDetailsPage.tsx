@@ -58,7 +58,7 @@ export const OrgDetailsPage = memo(function OrgDetailsPage({
   const orgResourceUri = 'namespace';
 
   return (
-    <Page navModel={navModel}>
+    <Page background="subtleGradient1" navModel={navModel}>
       <Page.Contents isLoading={isLoading}>
         {!isLoading && (
           <Stack direction="column" gap={3}>

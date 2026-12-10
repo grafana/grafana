@@ -56,6 +56,7 @@ export default function RepositoryStatusPage() {
 
   return (
     <Page
+      background="subtleGradient1"
       navId="provisioning"
       pageNav={{
         text: data?.spec?.title ?? t('provisioning.repository-status-page.title', 'Repository Status'),

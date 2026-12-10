@@ -139,7 +139,7 @@ export const ServiceAccountPageUnconnected = ({
   };
 
   return (
-    <Page navId="serviceaccounts" pageNav={pageNav}>
+    <Page background="subtleGradient1" navId="serviceaccounts" pageNav={pageNav}>
       <Page.Contents isLoading={isLoading}>
         <div>
           {serviceAccount && !serviceAccount.isExternal && (

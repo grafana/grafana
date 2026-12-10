@@ -153,7 +153,7 @@ export default function UserListPage() {
   const activeTabId = allTabs.some((tab) => tab.id === view) ? view : (allTabs[0]?.id ?? '');
 
   return (
-    <Page navId={'global-users'}>
+    <Page background="subtleGradient1" navId={'global-users'}>
       {allTabs.length > 1 && (
         <TabsBar className={styles.tabsMargin}>
           {allTabs.map((tab) => (

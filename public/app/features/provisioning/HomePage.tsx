@@ -127,6 +127,7 @@ export default function HomePage() {
 
   return (
     <Page
+      background="subtleGradient1"
       navId="provisioning"
       subTitle={t('provisioning.home-page.subtitle', 'View and manage your configured repositories')}
       actions={renderActions()}

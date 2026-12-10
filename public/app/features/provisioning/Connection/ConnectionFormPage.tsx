@@ -44,6 +44,7 @@ export default function ConnectionFormPage() {
 
   return (
     <Page
+      background="subtleGradient1"
       navId="provisioning"
       pageNav={{
         text: pageTitle,

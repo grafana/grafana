@@ -24,7 +24,7 @@ interface Props {
 
 export function UpgradePage({ navModel }: Props) {
   return (
-    <Page navModel={navModel}>
+    <Page background="subtleGradient1" navModel={navModel}>
       <Page.Contents>
         <ServerStats />
         <UpgradeInfo

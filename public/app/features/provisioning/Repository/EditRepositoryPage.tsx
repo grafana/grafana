@@ -15,6 +15,7 @@ export default function EditRepositoryPage() {
   const notFound = query.isError && query.error?.status === 404;
   return (
     <Page
+      background="subtleGradient1"
       navId="provisioning"
       pageNav={{
         text: t('provisioning.edit-repository-page.text.configure-repository', 'Configure repository'),

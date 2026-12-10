@@ -4,7 +4,7 @@ import { StoredNotifications } from './StoredNotifications';
 
 export const NotificationsPage = () => {
   return (
-    <Page navId="profile/notifications">
+    <Page background="subtleGradient1" navId="profile/notifications">
       <Page.Contents>
         <StoredNotifications />
       </Page.Contents>

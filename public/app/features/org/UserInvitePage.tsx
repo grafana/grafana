@@ -23,6 +23,7 @@ export function UserInvitePage() {
 
   return (
     <Page
+      background="subtleGradient1"
       navId="global-users"
       pageNav={{ text: t('org.user-invite-page.text.invite-user', 'Invite user') }}
       subTitle={subTitle}

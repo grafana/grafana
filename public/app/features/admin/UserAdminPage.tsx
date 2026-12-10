@@ -134,7 +134,7 @@ export const UserAdminPage = ({
   };
 
   return (
-    <Page navId="global-users" pageNav={pageNav}>
+    <Page background="subtleGradient1" navId="global-users" pageNav={pageNav}>
       <Page.Contents isLoading={isLoading}>
         <Stack gap={5} direction="column">
           {user && (

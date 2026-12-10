@@ -62,7 +62,7 @@ const SupportBundlesUnconnected = ({ supportBundles, isLoading, loadBundles, rem
   );
 
   return (
-    <Page navId="support-bundles" subTitle={subTitle} actions={actions}>
+    <Page background="subtleGradient1" navId="support-bundles" subTitle={subTitle} actions={actions}>
       <Page.Contents isLoading={isLoading}>
         <Alert
           title={t('support-bundles.support-bundles-unconnected.deprecation-warning-title', 'Deprecated feature')}

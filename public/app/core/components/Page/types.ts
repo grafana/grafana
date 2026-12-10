@@ -13,7 +13,7 @@ export interface PageProps extends HTMLAttributes<HTMLDivElement> {
   navId?: string;
   navModel?: NavModel;
   pageNav?: NavModelItem;
-  /** Determines the background color of the page. Defaults to primary. */
+  /** Determines the background of the page. Defaults to primary. `subtleGradient1` adds a gradient glow in the top corners. */
   background?: PluginPageBackground;
   /** Can be used to place info inline with the heading */
   info?: PageInfoItem[];

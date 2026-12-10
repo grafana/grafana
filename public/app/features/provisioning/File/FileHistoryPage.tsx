@@ -37,6 +37,7 @@ export default function FileHistoryPage() {
 
   return (
     <Page
+      background="subtleGradient1"
       navId="provisioning"
       pageNav={{
         text: `History: ${path}`,

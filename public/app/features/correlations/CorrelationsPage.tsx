@@ -188,6 +188,7 @@ export default function CorrelationsPage(props: CorrelationsPageProps) {
 
   return (
     <Page
+      background="subtleGradient1"
       navModel={navModel}
       subTitle={
         <>

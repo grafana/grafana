@@ -13,7 +13,7 @@ function AdminSettings() {
   const { loading, value: settings } = useAsync(() => getBackendSrv().get<Settings>('/api/admin/settings'), []);
 
   return (
-    <Page navId="server-settings">
+    <Page background="subtleGradient1" navId="server-settings">
       <Page.Contents>
         <Alert severity="info" title="">
           <Trans i18nKey="admin.settings.info-description">

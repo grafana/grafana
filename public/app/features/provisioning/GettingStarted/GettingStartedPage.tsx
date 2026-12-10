@@ -11,6 +11,7 @@ interface Props {
 export default function GettingStartedPage({ items }: Props) {
   return (
     <Page
+      background="subtleGradient1"
       navId="provisioning"
       subTitle={t(
         'provisioning.getting-started-page.subtitle-provisioning-feature',

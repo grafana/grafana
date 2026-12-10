@@ -5,5 +5,9 @@ import { Page as CloudPage } from './cloud/Page';
 import { Page as OnPremPage } from './onprem/Page';
 
 export default function MigrateToCloud() {
-  return <Page navId="migrate-to-cloud">{config.cloudMigrationIsTarget ? <CloudPage /> : <OnPremPage />}</Page>;
+  return (
+    <Page background="subtleGradient1" navId="migrate-to-cloud">
+      {config.cloudMigrationIsTarget ? <CloudPage /> : <OnPremPage />}
+    </Page>
+  );
 }

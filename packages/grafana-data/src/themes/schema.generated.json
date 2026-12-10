@@ -1742,6 +1742,16 @@
           },
           "additionalProperties": false
         },
+        "pageGradients": {
+          "type": "object",
+          "properties": {
+            "subtleGradient1": {
+              "type": "string",
+              "description": "CSS background images layered over the page background, glowing from the top corners."
+            }
+          },
+          "additionalProperties": false
+        },
         "badge": {
           "type": "object",
           "properties": {

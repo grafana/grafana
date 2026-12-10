@@ -52,6 +52,7 @@ function LogViewScene(): ReactElement | null {
 
   return (
     <Page
+      background="subtleGradient1"
       navId="extensions"
       actions={<LogViewFilters provider={data} filteredProvider={filteredData} filter={filter} onChange={setFilter} />}
     >

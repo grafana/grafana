@@ -282,7 +282,7 @@ export const LdapSettingsPage = () => {
   );
 
   return (
-    <Page navId="authentication" pageNav={pageNav} subTitle={subTitle}>
+    <Page background="subtleGradient1" navId="authentication" pageNav={pageNav} subTitle={subTitle}>
       <Page.Contents>
         {config.disableLoginForm && disabledFormAlert}
         <FormProvider {...methods}>
