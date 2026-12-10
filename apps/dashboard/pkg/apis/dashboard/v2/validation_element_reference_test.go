@@ -179,3 +179,46 @@ func TestValidateUniqueElementReferencesReportsEachExtraReference(t *testing.T) 
 		assert.Contains(t, err.Detail, "spec.layout.spec.items[0].spec.element.name")
 	}
 }
+
+func panelElement(id float64) DashboardElement {
+	panel := NewDashboardPanelKind()
+	panel.Spec.Id = id
+	return DashboardElement{PanelKind: panel}
+}
+
+func libraryPanelElement(id float64) DashboardElement {
+	panel := NewDashboardLibraryPanelKind()
+	panel.Spec.Id = id
+	return DashboardElement{LibraryPanelKind: panel}
+}
+
+func TestValidateUniquePanelIDs(t *testing.T) {
+	t.Run("distinct ids", func(t *testing.T) {
+		assert.Empty(t, validateUniquePanelIDs(map[string]DashboardElement{
+			"a": panelElement(1),
+			"b": panelElement(2),
+			"c": libraryPanelElement(3),
+		}))
+	})
+
+	t.Run("two panels share an id", func(t *testing.T) {
+		errs := validateUniquePanelIDs(map[string]DashboardElement{
+			"a": panelElement(1),
+			"b": panelElement(1),
+		})
+		require.Len(t, errs, 1)
+		assert.Equal(t, field.ErrorTypeDuplicate, errs[0].Type)
+		assert.Equal(t, "spec.elements[b].spec.id", errs[0].Field)
+		assert.Equal(t, float64(1), errs[0].BadValue)
+		assert.Contains(t, errs[0].Detail, `element "a" already uses this id`)
+	})
+
+	t.Run("a panel and a library panel share an id", func(t *testing.T) {
+		errs := validateUniquePanelIDs(map[string]DashboardElement{
+			"a": panelElement(1),
+			"b": libraryPanelElement(1),
+		})
+		require.Len(t, errs, 1)
+		assert.Equal(t, "spec.elements[b].spec.id", errs[0].Field)
+	})
+}

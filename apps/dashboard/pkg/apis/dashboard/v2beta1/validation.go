@@ -4,6 +4,8 @@ import (
 	_ "embed"
 	json "encoding/json"
 	fmt "fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -62,12 +64,43 @@ func ValidateDashboardSpec(obj *Dashboard) field.ErrorList {
 		}
 	}
 
-	return validateUniqueElementReferences(obj.Spec.Layout)
+	return validateUniqueElements(&obj.Spec)
 }
 
-// The frontend keys each layout item's panel by its element name, so two references
-// to one element produce two panels with the same key, and edits go to the wrong one.
+// The frontend keys each panel by its element's spec.id, so two references to one
+// element produce two panels with the same key, and edits go to the wrong one.
+// Two elements that share a spec.id cause the same bug.
 // Library panels are the supported way to show the same panel twice.
+func validateUniqueElements(spec *DashboardSpec) field.ErrorList {
+	return append(validateUniqueElementReferences(spec.Layout), validateUniquePanelIDs(spec.Elements)...)
+}
+
+func validateUniquePanelIDs(elements map[string]DashboardElement) field.ErrorList {
+	var errs field.ErrorList
+	seen := map[float64]string{}
+	for _, name := range slices.Sorted(maps.Keys(elements)) {
+		element := elements[name]
+		var id float64
+		switch {
+		case element.PanelKind != nil:
+			id = element.PanelKind.Spec.Id
+		case element.LibraryPanelKind != nil:
+			id = element.LibraryPanelKind.Spec.Id
+		default:
+			continue
+		}
+		first, ok := seen[id]
+		if !ok {
+			seen[id] = name
+			continue
+		}
+		err := field.Duplicate(field.NewPath("spec", "elements").Key(name).Child("spec", "id"), id)
+		err.Detail = fmt.Sprintf("element %q already uses this id; each panel and library panel element needs its own spec.id", first)
+		errs = append(errs, err)
+	}
+	return errs
+}
+
 func validateUniqueElementReferences(layout DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind) field.ErrorList {
 	seen := map[string]*field.Path{}
 	return checkLayoutElementReferences(layout.GridLayoutKind, layout.AutoGridLayoutKind, layout.RowsLayoutKind, layout.TabsLayoutKind, field.NewPath("spec", "layout"), seen)
