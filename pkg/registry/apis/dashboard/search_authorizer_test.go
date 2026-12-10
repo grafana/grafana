@@ -167,17 +167,16 @@ func TestDashboardsAPIBuilderSearchAuthorizer(t *testing.T) {
 	})
 
 	t.Run("search requests that are not the namespace search keep the service check", func(t *testing.T) {
-		// A subresource, an unknown name or a write verb must still need a
-		// grant on the search resource itself.
+		// An unknown name or a write verb must still need a grant on the
+		// search resource itself.
 		onlyDashboardsAndFolders := identity.WithRequester(t.Context(),
 			delegatedRequester("dashboard.grafana.app/dashboards:*", "folder.grafana.app/folders:*"))
 		withSearch := identity.WithRequester(t.Context(),
 			delegatedRequester("dashboard.grafana.app/search:*"))
 
-		other := make([]authorizer.Attributes, 0, 8)
+		other := make([]authorizer.Attributes, 0, 7)
 		other = append(other,
 			authorizer.AttributesRecord{ResourceRequest: true, APIGroup: dashv0.GROUP, Resource: "search", Name: "other", Verb: "get"},
-			authorizer.AttributesRecord{ResourceRequest: true, APIGroup: dashv0.GROUP, Resource: "search", Subresource: "x", Verb: "get"},
 		)
 		for _, verb := range []string{"create", "update", "patch", "delete", "deletecollection", "watch"} {
 			other = append(other, authorizer.AttributesRecord{ResourceRequest: true, APIGroup: dashv0.GROUP, Resource: "search", Verb: verb})
@@ -190,6 +189,40 @@ func TestDashboardsAPIBuilderSearchAuthorizer(t *testing.T) {
 			decision, _, err = authz.Authorize(withSearch, attr)
 			require.NoError(t, err)
 			require.Equal(t, authorizer.DecisionAllow, decision)
+		}
+	})
+
+	t.Run("search subresources require their own grant", func(t *testing.T) {
+		attr := searchAttributes("", "get").(authorizer.AttributesRecord)
+		attr.Subresource = "x"
+
+		for _, tc := range []struct {
+			name  string
+			grant string
+			want  authorizer.Decision
+		}{
+			{
+				name:  "parent grant is denied",
+				grant: "dashboard.grafana.app/search:*",
+				want:  authorizer.DecisionDeny,
+			},
+			{
+				name:  "matching subresource grant is allowed",
+				grant: "dashboard.grafana.app/search/x:get",
+				want:  authorizer.DecisionAllow,
+			},
+			{
+				name:  "different subresource grant is denied",
+				grant: "dashboard.grafana.app/search/y:get",
+				want:  authorizer.DecisionDeny,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				ctx := identity.WithRequester(t.Context(), delegatedRequester(tc.grant))
+				decision, _, err := authz.Authorize(ctx, attr)
+				require.NoError(t, err)
+				require.Equal(t, tc.want, decision)
+			})
 		}
 	})
 
