@@ -17,7 +17,8 @@ import (
 	"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/cuevalidator"
 )
 
-func ValidateDashboardSpec(obj *Dashboard) field.ErrorList {
+// ValidateDashboardSpec validates obj. On update, old is the stored dashboard; pass nil on create.
+func ValidateDashboardSpec(obj *Dashboard, old *Dashboard) field.ErrorList {
 	data, err := json.Marshal(obj.Spec)
 	if err != nil {
 		return field.ErrorList{
@@ -64,15 +65,45 @@ func ValidateDashboardSpec(obj *Dashboard) field.ErrorList {
 		}
 	}
 
-	return validateUniqueElements(&obj.Spec)
+	var oldSpec *DashboardSpec
+	if old != nil {
+		oldSpec = &old.Spec
+	}
+	return validateUniqueElements(&obj.Spec, oldSpec)
 }
 
 // The frontend keys each panel by its element's spec.id, so two references to one
 // element produce two panels with the same key, and edits go to the wrong one.
 // Two elements that share a spec.id cause the same bug.
 // Library panels are the supported way to show the same panel twice.
-func validateUniqueElements(spec *DashboardSpec) field.ErrorList {
-	return append(validateUniqueElementReferences(spec.Layout), validateUniquePanelIDs(spec.Elements)...)
+//
+// A duplicate that the stored dashboard already has is allowed on update, so that
+// moves, restores and syncs of existing dashboards keep working.
+func validateUniqueElements(spec *DashboardSpec, old *DashboardSpec) field.ErrorList {
+	refErrs := validateUniqueElementReferences(spec.Layout)
+	idErrs := validateUniquePanelIDs(spec.Elements)
+	if old != nil {
+		refErrs = withoutExistingDuplicates(refErrs, validateUniqueElementReferences(old.Layout))
+		idErrs = withoutExistingDuplicates(idErrs, validateUniquePanelIDs(old.Elements))
+	}
+	return append(refErrs, idErrs...)
+}
+
+func withoutExistingDuplicates(errs, existing field.ErrorList) field.ErrorList {
+	if len(errs) == 0 || len(existing) == 0 {
+		return errs
+	}
+	known := make(map[any]bool, len(existing))
+	for _, e := range existing {
+		known[e.BadValue] = true
+	}
+	var kept field.ErrorList
+	for _, e := range errs {
+		if !known[e.BadValue] {
+			kept = append(kept, e)
+		}
+	}
+	return kept
 }
 
 func validateUniquePanelIDs(elements map[string]DashboardElement) field.ErrorList {

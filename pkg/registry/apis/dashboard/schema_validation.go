@@ -17,7 +17,8 @@ import (
 )
 
 // ValidateDashboardSpec validates the dashboard spec and throws a detailed error if there are validation errors.
-func (b *DashboardsAPIBuilder) ValidateDashboardSpec(ctx context.Context, obj runtime.Object, fieldValidationMode string) (field.ErrorList, error) {
+// oldObj is the stored dashboard on update, and nil on create.
+func (b *DashboardsAPIBuilder) ValidateDashboardSpec(ctx context.Context, obj runtime.Object, oldObj runtime.Object, fieldValidationMode string) (field.ErrorList, error) {
 	errorOnSchemaMismatches := false
 	mode := fieldValidationMode
 	if mode != metav1.FieldValidationIgnore {
@@ -41,11 +42,14 @@ func (b *DashboardsAPIBuilder) ValidateDashboardSpec(ctx context.Context, obj ru
 		case *v1.Dashboard:
 			errors, schemaVersionError = v1.ValidateDashboardSpec(v, false)
 		case *v2alpha1.Dashboard:
-			errors = v2alpha1.ValidateDashboardSpec(v)
+			old, _ := oldObj.(*v2alpha1.Dashboard)
+			errors = v2alpha1.ValidateDashboardSpec(v, old)
 		case *v2beta1.Dashboard:
-			errors = v2beta1.ValidateDashboardSpec(v)
+			old, _ := oldObj.(*v2beta1.Dashboard)
+			errors = v2beta1.ValidateDashboardSpec(v, old)
 		case *v2.Dashboard:
-			errors = v2.ValidateDashboardSpec(v)
+			old, _ := oldObj.(*v2.Dashboard)
+			errors = v2.ValidateDashboardSpec(v, old)
 		}
 	}
 

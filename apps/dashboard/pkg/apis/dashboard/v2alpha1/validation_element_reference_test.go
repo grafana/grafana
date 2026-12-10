@@ -152,9 +152,9 @@ func TestValidateDashboardSpecRejectsDuplicateElementReferences(t *testing.T) {
 		return &Dashboard{Spec: *spec}
 	}
 
-	assert.Empty(t, ValidateDashboardSpec(newDashboard("panel-2")))
+	assert.Empty(t, ValidateDashboardSpec(newDashboard("panel-2"), nil))
 
-	errs := ValidateDashboardSpec(newDashboard("panel-1"))
+	errs := ValidateDashboardSpec(newDashboard("panel-1"), nil)
 	require.Len(t, errs, 1)
 	assert.Equal(t, field.ErrorTypeDuplicate, errs[0].Type)
 	assert.Equal(t, "spec.layout.spec.tabs[1].spec.layout.spec.items[0].spec.element.name", errs[0].Field)
@@ -163,7 +163,7 @@ func TestValidateDashboardSpecRejectsDuplicateElementReferences(t *testing.T) {
 	// The duplicate check must still run when every CUE error is ignored.
 	withNilLinks := newDashboard("panel-1")
 	withNilLinks.Spec.Links = nil
-	errs = ValidateDashboardSpec(withNilLinks)
+	errs = ValidateDashboardSpec(withNilLinks, nil)
 	require.Len(t, errs, 1)
 	assert.Equal(t, field.ErrorTypeDuplicate, errs[0].Type)
 }
@@ -220,5 +220,41 @@ func TestValidateUniquePanelIDs(t *testing.T) {
 		})
 		require.Len(t, errs, 1)
 		assert.Equal(t, "spec.elements[b].spec.id", errs[0].Field)
+	})
+}
+
+func TestValidateUniqueElementsAllowsExistingDuplicates(t *testing.T) {
+	spec := func(layout []string, ids map[string]float64) *DashboardSpec {
+		s := NewDashboardSpec()
+		s.Layout = DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{GridLayoutKind: gridLayout(layout...)}
+		for name, id := range ids {
+			s.Elements[name] = panelElement(id)
+		}
+		return s
+	}
+	clean := spec([]string{"a", "b"}, map[string]float64{"a": 1, "b": 2})
+	duplicateRef := spec([]string{"a", "a"}, map[string]float64{"a": 1, "b": 2})
+	duplicateID := spec([]string{"a", "b"}, map[string]float64{"a": 1, "b": 1})
+
+	t.Run("create rejects both kinds", func(t *testing.T) {
+		assert.Len(t, validateUniqueElements(duplicateRef, nil), 1)
+		assert.Len(t, validateUniqueElements(duplicateID, nil), 1)
+	})
+
+	t.Run("update keeps a duplicate the stored dashboard already has", func(t *testing.T) {
+		assert.Empty(t, validateUniqueElements(duplicateRef, duplicateRef))
+		assert.Empty(t, validateUniqueElements(duplicateID, duplicateID))
+	})
+
+	t.Run("update rejects a new duplicate", func(t *testing.T) {
+		assert.Len(t, validateUniqueElements(duplicateRef, clean), 1)
+		assert.Len(t, validateUniqueElements(duplicateID, clean), 1)
+	})
+
+	t.Run("update rejects a new duplicate next to an existing one", func(t *testing.T) {
+		both := spec([]string{"a", "a", "b", "b"}, map[string]float64{"a": 1, "b": 2})
+		errs := validateUniqueElements(both, duplicateRef)
+		require.Len(t, errs, 1)
+		assert.Equal(t, "b", errs[0].BadValue)
 	})
 }
