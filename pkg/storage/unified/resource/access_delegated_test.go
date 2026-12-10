@@ -105,7 +105,7 @@ func TestCheckServicePermission(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c := newLimitedClient(t)
 
-			err := c.checkServicePermission(t.Context(), tc.id, "dashboard.grafana.app", "dashboards", utils.VerbGet)
+			err := c.checkServicePermission(t.Context(), tc.id, "dashboard.grafana.app", "dashboards", "", utils.VerbGet)
 
 			if tc.wantErr {
 				require.ErrorIs(t, err, ErrServiceCannotDelegate)
@@ -1071,6 +1071,121 @@ func TestSearchServicePermissionsDoesNotDependOnClient(t *testing.T) {
 			// Local callers without tokens still use their access client's rules.
 			_, err := checkPermissions(s, authlib.WithAuthInfo(t.Context(), userWithDelegatedPermissions()), req)
 			require.NoError(t, err)
+		})
+	}
+}
+
+func TestAuthzLimitedClient_SubresourceCheckAndCompile(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		caller  authlib.AuthInfo
+		wantErr error
+	}{
+		{
+			name:    "direct parent grant cannot authorize annotations",
+			caller:  serviceWithPermissions("dashboard.grafana.app/dashboards:get"),
+			wantErr: ErrServicePermissionMissing,
+		},
+		{
+			name:   "direct annotations grant",
+			caller: serviceWithPermissions("dashboard.grafana.app/dashboards/annotations:get"),
+		},
+		{
+			name:    "delegated parent grant cannot authorize annotations",
+			caller:  userWithDelegatedPermissions("dashboard.grafana.app/dashboards:get"),
+			wantErr: ErrServiceCannotDelegate,
+		},
+		{
+			name:   "delegated annotations grant",
+			caller: userWithDelegatedPermissions("dashboard.grafana.app/dashboards/annotations:get"),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newLimitedClient(t)
+			response, err := c.Check(t.Context(), tc.caller, authlib.CheckRequest{
+				Namespace:   "stacks-1",
+				Group:       "dashboard.grafana.app",
+				Resource:    "dashboards",
+				Subresource: "annotations",
+				Verb:        utils.VerbGet,
+			}, "")
+			require.ErrorIs(t, err, tc.wantErr)
+			require.Equal(t, tc.wantErr == nil, response.Allowed)
+			if tc.wantErr != nil {
+				require.ErrorContains(t, err, "dashboard.grafana.app/dashboards/annotations:get")
+			}
+
+			checker, _, err := c.Compile(t.Context(), tc.caller, authlib.ListRequest{
+				Namespace:   "stacks-1",
+				Group:       "dashboard.grafana.app",
+				Resource:    "dashboards",
+				Subresource: "annotations",
+				Verb:        utils.VerbList,
+			})
+			require.ErrorIs(t, err, tc.wantErr)
+			if tc.wantErr == nil {
+				require.NotNil(t, checker)
+				require.True(t, checker("dashboard", "folder"))
+			} else {
+				require.Nil(t, checker)
+				require.ErrorContains(t, err, "dashboard.grafana.app/dashboards/annotations:list")
+			}
+		})
+	}
+}
+
+func TestAuthzLimitedClient_BatchChecksEachSubresource(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		permission       string
+		firstSubresource string
+		wantErr          error
+	}{
+		{
+			name:       "parent grant does not cover the next subresource",
+			permission: "dashboard.grafana.app/dashboards:get",
+			wantErr:    ErrServicePermissionMissing,
+		},
+		{
+			name:             "sibling grant does not cover the next subresource",
+			permission:       "dashboard.grafana.app/dashboards/status:get",
+			firstSubresource: "status",
+			wantErr:          ErrServicePermissionMissing,
+		},
+		{
+			name:       "group grant covers both requests",
+			permission: "dashboard.grafana.app:get",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newLimitedClient(t)
+			response, err := c.BatchCheck(t.Context(), serviceWithPermissions(tc.permission), authlib.BatchCheckRequest{
+				Namespace: "stacks-1",
+				Checks: []authlib.BatchCheckItem{
+					{
+						CorrelationID: "first",
+						Group:         "dashboard.grafana.app",
+						Resource:      "dashboards",
+						Subresource:   tc.firstSubresource,
+						Verb:          utils.VerbGet,
+					},
+					{
+						CorrelationID: "annotations",
+						Group:         "dashboard.grafana.app",
+						Resource:      "dashboards",
+						Subresource:   "annotations",
+						Verb:          utils.VerbGet,
+					},
+				},
+			})
+			require.ErrorIs(t, err, tc.wantErr)
+			if tc.wantErr == nil {
+				require.True(t, response.Results["first"].Allowed)
+				require.True(t, response.Results["annotations"].Allowed)
+			} else {
+				require.Empty(t, response.Results)
+				require.ErrorContains(t, err, "dashboard.grafana.app/dashboards/annotations:get")
+			}
 		})
 	}
 }
