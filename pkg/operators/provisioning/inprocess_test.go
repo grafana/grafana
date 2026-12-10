@@ -213,6 +213,9 @@ func TestConnectionControllerSDKBusPilot(t *testing.T) {
 				}
 				var keys sdkPilotKeysLister
 				keys.err = tc.keysError
+				if tc.projection == "keys" {
+					keys.items = []keysapi.Key{{Namespace: "listed-namespace", Name: "listed-connection", ResourceVersion: "1"}}
+				}
 				const resync = time.Minute
 				config := &clientrest.Config{Host: "https://loopback", Transport: api}
 				client, err := versioned.NewForConfig(config)
@@ -255,6 +258,8 @@ func TestConnectionControllerSDKBusPilot(t *testing.T) {
 					require.Equal(t, "loopback", <-api.listed)
 				} else {
 					require.Empty(t, api.listed, "supported projection must use the host's keys lister")
+					require.Len(t, api.read, 1, "the listed key must start reconciliation before any live event")
+					require.Equal(t, "/apis/provisioning.grafana.app/v0alpha1/namespaces/listed-namespace/connections/listed-connection", <-api.read)
 				}
 
 				handler(ctx, resourcebus.Event{
@@ -263,7 +268,7 @@ func TestConnectionControllerSDKBusPilot(t *testing.T) {
 				})
 				synctest.Wait()
 				require.Len(t, api.read, 1, "the live event must start reconciliation")
-				require.Equal(t, "connection", <-api.read)
+				require.Equal(t, "connection", path.Base(<-api.read))
 				require.Empty(t, api.listed, "the live event did not need another LIST")
 
 				if tc.projection == "keys" {
@@ -329,7 +334,7 @@ func testConnectionPilotReconnectDenial(t *testing.T, expectWhileDenied bool) {
 	receive(t, ready, done)
 	subject := resourcewatch.Subject(apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), "default")
 	require.NoError(t, conn.Publish(subject, []byte("before-reconnect")))
-	require.Equal(t, "before-reconnect", receive(t, api.read, done))
+	require.Equal(t, "before-reconnect", path.Base(receive(t, api.read, done)))
 
 	require.NoError(t, conn.SetServerPool([]string{denied.ClientURL()}))
 	require.NoError(t, conn.ForceReconnect())
@@ -342,7 +347,7 @@ func testConnectionPilotReconnectDenial(t *testing.T, expectWhileDenied bool) {
 	]}`
 	api.listBody.Store(&list)
 	if expectWhileDenied {
-		require.Equal(t, "missed-during-denial", receive(t, api.read, done), "a scheduled LIST reconciles while access is denied")
+		require.Equal(t, "missed-during-denial", path.Base(receive(t, api.read, done)), "a scheduled LIST reconciles while access is denied")
 		require.Equal(t, denied.ClientURL(), conn.ConnectedUrl())
 		return
 	}
@@ -351,9 +356,9 @@ func testConnectionPilotReconnectDenial(t *testing.T, expectWhileDenied bool) {
 	require.ErrorIs(t, receive(t, replacementErrors, done), natsclient.ErrPermissionViolation)
 	require.NoError(t, conn.SetServerPool([]string{allowed.ClientURL()}))
 	require.NoError(t, conn.ForceReconnect())
-	require.Equal(t, "missed-during-denial", receive(t, api.read, done), "restoring access triggers a catch-up LIST")
+	require.Equal(t, "missed-during-denial", path.Base(receive(t, api.read, done)), "restoring access triggers a catch-up LIST")
 	require.NoError(t, conn.Publish(subject, []byte("after-reconnect")))
-	require.Equal(t, "after-reconnect", receive(t, api.read, done))
+	require.Equal(t, "after-reconnect", path.Base(receive(t, api.read, done)))
 }
 
 type connectionPilotReadinessRecorder struct {
@@ -495,6 +500,7 @@ func (connectionSelectionSubscription) Unsubscribe() error              { return
 type sdkPilotKeysLister struct {
 	calls atomic.Int64
 	err   error
+	items []keysapi.Key
 }
 
 func (l *sdkPilotKeysLister) ListKeys(context.Context) (int64, iter.Seq2[keysapi.Key, error]) {
@@ -502,6 +508,12 @@ func (l *sdkPilotKeysLister) ListKeys(context.Context) (int64, iter.Seq2[keysapi
 	return 1, func(yield func(keysapi.Key, error) bool) {
 		if l.err != nil {
 			yield(keysapi.Key{}, l.err)
+			return
+		}
+		for _, key := range l.items {
+			if !yield(key, nil) {
+				return
+			}
 		}
 	}
 }
@@ -554,7 +566,7 @@ type fakeConnectionsAPI struct {
 func (f *fakeConnectionsAPI) RoundTrip(req *http.Request) (*http.Response, error) {
 	if f.read != nil && path.Base(req.URL.Path) != "connections" {
 		select {
-		case f.read <- path.Base(req.URL.Path):
+		case f.read <- req.URL.Path:
 		case <-req.Context().Done():
 			return nil, req.Context().Err()
 		}
