@@ -4,7 +4,8 @@ import { config, getBackendSrv } from '@grafana/runtime';
 import { getDashboardUrl } from 'app/features/dashboard-scene/utils/getDashboardUrl';
 
 import { contextSrv } from '../../../../core/services/context_srv';
-import { type DashboardScene } from '../../scene/DashboardScene';
+import { DashboardScene } from '../../scene/DashboardScene';
+import { getTabUrlState } from '../../scene/DashboardTabStateMacro';
 
 /**
  * Options for generating a dashboard image
@@ -45,6 +46,8 @@ export async function generateDashboardImage({
       currentQueryParams: window.location.search,
       render: true,
       updateQuery: {
+        // the renderer opens a fresh page, so the selected tabs have to be passed explicitly
+        ...(dashboard instanceof DashboardScene ? Object.fromEntries(getTabUrlState(dashboard)) : {}),
         height: -1, // image renderer will scroll through the dashboard and set the appropriate height
         width: window.innerWidth || config.rendererDefaultImageWidth || 1000,
         scale,

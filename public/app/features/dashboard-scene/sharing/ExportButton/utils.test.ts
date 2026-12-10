@@ -3,12 +3,15 @@ import { of } from 'rxjs';
 import { config, getBackendSrv } from '@grafana/runtime';
 import { getDashboardUrl } from 'app/features/dashboard-scene/utils/getDashboardUrl';
 
-import { type DashboardScene } from '../../scene/DashboardScene';
+import { DashboardScene } from '../../scene/DashboardScene';
+import { TabItem } from '../../scene/layout-tabs/TabItem';
+import { TabsLayoutManager } from '../../scene/layout-tabs/TabsLayoutManager';
 
 import { generateDashboardImage } from './utils';
 
 // Mock the dependencies
 jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
   config: {
     rendererAvailable: true,
     bootData: {
@@ -90,6 +93,23 @@ describe('Dashboard Export Image Utils', () => {
         expect(result.blob).toBeInstanceOf(Blob);
         expect(result.blob.size).toBe(0);
       }
+    });
+
+    it('passes the currently selected tab to the renderer', async () => {
+      config.rendererAvailable = true;
+      const fetchMock = jest.fn().mockReturnValue(of({ ok: true, data: new Blob(['test']) }));
+      (getBackendSrv as jest.Mock).mockReturnValue({ fetch: fetchMock });
+
+      const second = new TabItem({ title: 'Second' });
+      const tabs = new TabsLayoutManager({ tabs: [new TabItem({ title: 'First' }), second] });
+      const dashboard = new DashboardScene({ uid: 'test-uid', body: tabs });
+      tabs.switchToTab(second);
+
+      await generateDashboardImage({ dashboard });
+
+      expect(getDashboardUrl).toHaveBeenCalledWith(
+        expect.objectContaining({ updateQuery: expect.objectContaining({ dtab: 'Second' }) })
+      );
     });
 
     it('should generate image successfully with custom scale', async () => {

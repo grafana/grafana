@@ -23,16 +23,21 @@ export class DashboardTabStateMacro implements FormatVariable {
       return;
     }
 
-    const params = new URLSearchParams();
     DashboardTabStateMacro.resolving.add(dashboard);
     try {
-      collectTabState(dashboard.getLayout(), params);
+      const params = getTabUrlState(dashboard);
+      return { formatter: () => params.toString() };
     } finally {
       DashboardTabStateMacro.resolving.delete(dashboard);
     }
-
-    return { formatter: () => params.toString() };
   }
+}
+
+/** URL params describing which tab is currently selected at every level of the dashboard. */
+export function getTabUrlState(dashboard: DashboardScene): URLSearchParams {
+  const params = new URLSearchParams();
+  collectTabState(dashboard.getLayout(), params);
+  return params;
 }
 
 function collectTabState(layout: AnyDashboardLayoutManager, params: URLSearchParams) {
