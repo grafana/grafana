@@ -11,18 +11,12 @@ labels:
     - oss
     - cloud
 title: Git Sync folder permissions
-menuTitle: Folder permissions
+menuTitle: Resource access with folder permissions
 weight: 200
 canonical: https://grafana.com/docs/grafana/latest/as-code/git-sync/access-control/folder-permissions/
-refs:
-  rbac:
-    - pattern: /docs/grafana/
-      destination: /docs/grafana/<GRAFANA_VERSION>/administration/roles-and-permissions/access-control/
-    - pattern: /docs/grafana-cloud/
-      destination: /docs/grafana-cloud/account-management/authentication-and-permissions/access-control/
 ---
 
-# Git Sync folder permissions
+# Manage resource access with folder permissions
 
 Folder-level role permissions determine who can view, edit, or delete provisioned resources. This page describes the default folder permissions that Git Sync assigns, and how to modify them manually or with Terraform.
 
@@ -67,7 +61,7 @@ You can set folder permissions in any of the following ways:
 
 - **Grafana UI:** Navigate to the folder and select **Folder actions > Manage permissions** in the top right corner. Add or edit permissions for roles, teams, or users.
 - **HTTP API:** Use the [Folder/Dashboard permissions API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/api-legacy/dashboard_permissions/). Reference the folder by the UID stored in its `_folder.json` file.
-- **RBAC in Grafana Enterprise and Grafana Cloud:** Use [role-based access control](ref:rbac) for fine-grained permission management.
+- **RBAC in Grafana Enterprise and Grafana Cloud:** Use [role-based access control](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/roles-and-permissions/access-control/) for fine-grained permission management.
 
 ### Set permissions with Terraform
 

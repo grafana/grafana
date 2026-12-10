@@ -9,25 +9,18 @@ keywords:
 labels:
   products:
     - enterprise
-    - oss
     - cloud
 title: Git Sync RBAC reference
 menuTitle: RBAC reference
 weight: 300
 canonical: https://grafana.com/docs/grafana/latest/as-code/git-sync/access-control/rbac-reference/
-refs:
-  rbac:
-    - pattern: /docs/grafana/
-      destination: /docs/grafana/<GRAFANA_VERSION>/administration/roles-and-permissions/access-control/
-    - pattern: /docs/grafana-cloud/
-      destination: /docs/grafana-cloud/account-management/authentication-and-permissions/access-control/
 ---
 
 # Git Sync RBAC reference
 
-If you use Grafana Enterprise or Grafana Cloud with role-based access control (RBAC) enabled, Git Sync provides fine-grained permissions that give you more granular control over Git Sync operations. You can create custom roles that combine Git Sync permissions in different ways. Refer to [Role-based access control](ref:rbac) for instructions on creating and managing custom roles.
+If you use Grafana Enterprise or Grafana Cloud with role-based access control (RBAC) enabled, Git Sync provides fine-grained permissions that give you more granular control over Git Sync operations. You can create custom roles that combine Git Sync permissions in different ways. Refer to [Role-based access control](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/roles-and-permissions/access-control/) for instructions on creating and managing custom roles.
 
-For the Git Sync permissions that each basic role receives by default, refer to [Git Sync roles](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/roles/).
+For the Git Sync permissions that each basic role receives by default, refer to [Manage Git Sync access with org roles](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/roles/).
 
 ## RBAC for dashboards and folders
 
@@ -36,7 +29,7 @@ Provisioned dashboards and folders use the standard Grafana permission model. To
 The following rules apply to Git Sync:
 
 - **Resource permissions:** You need the standard `dashboards:*` and `folders:*` permissions to work with provisioned resources.
-- **Configuration permissions:** Editors and Viewers need `provisioning.settings:read` and `provisioning.repositories:read` to view the Git Sync configuration.
+- **Configuration permissions:** To view the Git Sync configuration, users need the permissions of the Viewer fixed roles. Refer to [How Git Sync permissions are assigned by default](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/roles/#how-git-sync-permissions-are-assigned-by-default).
 - **No repository permissions needed to edit:** You **don't** need repository write or delete permissions, or connection permissions, to edit dashboards.
 
 ## Job actions and required permissions
