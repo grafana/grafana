@@ -1290,12 +1290,12 @@ func TestOpenAPIDefinitionsMatchV2DashboardJSON(t *testing.T) {
 	require.NoError(t, err)
 
 	checked := map[string]int{}
-	root := "../../../../apps/dashboard/pkg/migration/conversion/testdata/input"
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	fixtures := os.DirFS("../../../../apps/dashboard/pkg/migration/conversion/testdata/input")
+	err = fs.WalkDir(fixtures, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".json" {
 			return err
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := fs.ReadFile(fixtures, path)
 		require.NoError(t, err)
 		var typeMeta metav1.TypeMeta
 		require.NoError(t, json.Unmarshal(raw, &typeMeta))
