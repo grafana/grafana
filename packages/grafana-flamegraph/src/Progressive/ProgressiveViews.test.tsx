@@ -201,6 +201,9 @@ describe('progressive loading in views', () => {
     expect(source.functionRequests).toBe(1);
     const table = screen.getByTestId('topTable');
     expect(within(table).queryByText('hidden')).not.toBeInTheDocument();
+    expect(within(table).getByText('b')).toBeInTheDocument();
+    expect(within(table).queryByText('other')).not.toBeInTheDocument();
+    expect(screen.getByTestId('topTableRefining')).toBeInTheDocument();
 
     await act(async () => {
       source.resolveFunctions({
@@ -217,6 +220,21 @@ describe('progressive loading in views', () => {
 
     expect(within(table).getByText('hidden')).toBeInTheDocument();
     expect(within(table).queryByText('other')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('topTableRefining')).not.toBeInTheDocument();
+  });
+
+  it('keeps the provisional top table when exact rows fail to load', async () => {
+    const source = new FakeSource();
+    await renderFlameGraph(truncated, source);
+    expect(screen.getByTestId('topTableRefining')).toBeInTheDocument();
+
+    await act(async () => {
+      source.failFunctions();
+      await flush();
+    });
+
+    expect(screen.queryByTestId('topTableRefining')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('topTable')).getByText('other')).toBeInTheDocument();
   });
 
   it('loads callers and callees for the sandwich view by function name', async () => {

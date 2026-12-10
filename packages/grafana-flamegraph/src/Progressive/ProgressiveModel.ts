@@ -139,6 +139,10 @@ export class ProgressiveModel {
     return this.functions.result;
   }
 
+  functionsPending(): boolean {
+    return this.functions.status === 'idle' || this.functions.status === 'loading';
+  }
+
   requestChain(name: string) {
     let chain = this.chains.get(name);
     if (chain && chain.status !== 'failed') {
@@ -183,6 +187,7 @@ export class ProgressiveModel {
         this.functionsController = undefined;
         if (!isValidFunctions(result, this.isDiff)) {
           this.functions = { status: 'failed' };
+          this.bump();
           return;
         }
         this.functions = { status: 'ready', result };
@@ -194,6 +199,7 @@ export class ProgressiveModel {
         }
         this.functionsController = undefined;
         this.functions = { status: 'failed' };
+        this.bump();
       }
     );
   }

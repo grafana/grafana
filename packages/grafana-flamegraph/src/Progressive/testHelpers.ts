@@ -74,7 +74,7 @@ export class FakeSource implements ProfileProjectionSource {
   requests: FunctionTreeRequest[] = [];
   functionRequests = 0;
   functionsResult: FunctionsResponse | undefined;
-  private functionResolvers: Array<(result: FunctionsResponse) => void> = [];
+  private functionResolvers: Array<{ resolve: (result: FunctionsResponse) => void; reject: (err: Error) => void }> = [];
 
   getFunctionTree(request: FunctionTreeRequest, signal: AbortSignal): Promise<FunctionTreeResponse> {
     this.requests.push(request);
@@ -88,12 +88,18 @@ export class FakeSource implements ProfileProjectionSource {
     if (this.functionsResult) {
       return Promise.resolve(this.functionsResult);
     }
-    return new Promise((resolve) => this.functionResolvers.push(resolve));
+    return new Promise((resolve, reject) => this.functionResolvers.push({ resolve, reject }));
   }
 
   resolveFunctions(result: FunctionsResponse) {
-    for (const resolve of this.functionResolvers.splice(0)) {
+    for (const { resolve } of this.functionResolvers.splice(0)) {
       resolve(result);
+    }
+  }
+
+  failFunctions() {
+    for (const { reject } of this.functionResolvers.splice(0)) {
+      reject(new Error('functions failed'));
     }
   }
 

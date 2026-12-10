@@ -15,6 +15,7 @@ import {
 } from '@grafana/data';
 import {
   IconButton,
+  LoadingBar,
   Table,
   TableCellDisplayMode,
   type TableCustomCellOptions,
@@ -31,6 +32,7 @@ import { type FlameGraphDataContainer } from '../FlameGraph/dataTransform';
 import { ProfileTooltipContent } from '../ProfileTooltipContent';
 import { ProfileTooltipDetails } from '../ProfileTooltipDetails';
 import { ProgressiveDataContainer } from '../Progressive/ProgressiveDataContainer';
+import { TRUNCATED_LABEL } from '../Progressive/tree';
 import { type FunctionsResponse } from '../Progressive/types';
 import { TOP_TABLE_COLUMN_WIDTH } from '../constants';
 import { type ColorScheme, ColorSchemeDiff, type TableData } from '../types';
@@ -76,10 +78,17 @@ const FlameGraphTopTableContainer = memo(
     }, [model]);
 
     const functions = data instanceof ProgressiveDataContainer ? data.getFunctionTable() : undefined;
-    const table = useMemo(
-      () => (functions ? buildFunctionsTable(functions, matchedLabels) : buildFilteredTable(data, matchedLabels)),
-      [data, functions, matchedLabels]
-    );
+    const refining = data instanceof ProgressiveDataContainer && !functions && data.functionsPending();
+    const table = useMemo(() => {
+      if (functions) {
+        return buildFunctionsTable(functions, matchedLabels);
+      }
+      const seed = buildFilteredTable(data, matchedLabels);
+      if (refining) {
+        delete seed[TRUNCATED_LABEL];
+      }
+      return seed;
+    }, [data, functions, matchedLabels, refining]);
 
     const styles = useStyles2(getStyles, Boolean(useTableNG), tableRefreshEnabled);
     const theme = useTheme2();
@@ -116,6 +125,12 @@ const FlameGraphTopTableContainer = memo(
               setSort(s);
             };
 
+            const loadingBar = refining && (
+              <div className={styles.loadingBar} data-testid="topTableRefining">
+                <LoadingBar width={width} ariaLabel="Top table loading bar" />
+              </div>
+            );
+
             if (useTableNG) {
               // TableNG sizes its root grid to its container (CSS 100%) rather than the height prop directly,
               // so it needs a definite-size ancestor here — AutoSizer's render prop doesn't provide one on its own.
@@ -136,12 +151,22 @@ const FlameGraphTopTableContainer = memo(
                     // graph, and in a narrow split pane it truncates either way.
                     preventHorizontalOverflow
                   />
+                  {loadingBar}
                 </div>
               );
             }
 
             return (
-              <Table initialSortBy={sort} onSortByChange={onSortByChange} data={frame} width={width} height={height} />
+              <>
+                <Table
+                  initialSortBy={sort}
+                  onSortByChange={onSortByChange}
+                  data={frame}
+                  width={width}
+                  height={height}
+                />
+                {loadingBar}
+              </>
             );
           }}
         </AutoSizer>
@@ -555,6 +580,7 @@ const getStyles = (theme: GrafanaTheme2, useTableNG: boolean, tableRefreshEnable
       padding: useTableNG ? 0 : theme.spacing(1),
       backgroundColor: useTableNG ? 'transparent' : theme.colors.background.secondary,
       height: '100%',
+      position: 'relative',
       // Only the legacy table paints this wrapper; TableNG is transparent and rounds its own grid.
       ...(useTableNG
         ? {}
@@ -569,6 +595,16 @@ const getStyles = (theme: GrafanaTheme2, useTableNG: boolean, tableRefreshEnable
           ? theme.components.table.headerBackground
           : theme.colors.background.secondary,
       },
+    }),
+    loadingBar: css({
+      label: 'topTableLoadingBar',
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      zIndex: 1,
+      overflow: 'hidden',
+      pointerEvents: 'none',
     }),
   };
 };

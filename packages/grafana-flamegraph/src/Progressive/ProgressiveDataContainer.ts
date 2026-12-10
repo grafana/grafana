@@ -223,6 +223,10 @@ export class ProgressiveDataContainer extends FlameGraphDataContainer {
     return this.model.getFunctions();
   }
 
+  functionsPending(): boolean {
+    return this.model.functionsPending();
+  }
+
   isUnresolvedRow(index: number) {
     return index < this.rows.nodes.length && !this.rows.nodes[index];
   }
