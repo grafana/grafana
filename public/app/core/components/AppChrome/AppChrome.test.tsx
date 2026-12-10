@@ -1383,7 +1383,68 @@ describe('AppChrome', () => {
       });
     });
 
+    describe('two sidebars at once', () => {
+      const twoSidebars = (...slots: Array<Partial<ExtensionSidebarSlot>>): ExtensionSidebarContextType =>
+        createExtensionSidebarContext({
+          extensionSidebarLeftWidth: 280,
+          slots: slots.map((slot, index) =>
+            createExtensionSidebarSlot({ componentId: `p${index}`, pluginId: `plugin-${index}`, ...slot })
+          ),
+        });
+      const containerOf = async (pluginId: string) =>
+        (await screen.findAllByTestId('ext-sidebar-stub')).find((stub) => stub.dataset.plugin === pluginId)!
+          .parentElement!;
+
+      it('docks one on the left and one on the right, and the page takes the room between them', async () => {
+        mockUseMediaQueryMinWidth.mockReturnValue(true);
+        mockUseExtensionSidebarContext.mockReturnValue(twoSidebars({ dockSide: 'left' }, { dockSide: 'right' }));
+        setup(<Page navId="child1">Children</Page>);
+
+        const left = await containerOf('plugin-0');
+        const right = await containerOf('plugin-1');
+        expect(left).not.toBe(right);
+        expect(stylesFor(left)).toContain('right: auto');
+        expect(left.style.width).toBe('280px');
+        expect(right.style.width).toBe('300px');
+        const pageStyles = stylesFor(document.getElementById('pageContent')!);
+        expect(pageStyles).toContain(`padding-left: calc(${MENU} + 280px)`);
+        expect(pageStyles).toContain('max-width: calc(100% - 300px)');
+      });
+
+      it('docks one at the bottom between the nav and a right dock, and the page ends above it', async () => {
+        mockUseMediaQueryMinWidth.mockReturnValue(true);
+        mockUseExtensionSidebarContext.mockReturnValue(twoSidebars({ dockSide: 'bottom' }, { dockSide: 'right' }));
+        setup(<Page navId="child1">Children</Page>);
+
+        const bottom = await containerOf('plugin-0');
+        const bottomStyles = stylesFor(bottom);
+        expect(bottomStyles).toContain(`left: calc(${MENU} + 0px)`);
+        expect(bottomStyles).toContain('right: 300px');
+        const pageStyles = stylesFor(document.getElementById('pageContent')!);
+        expect(pageStyles).toContain('max-width: calc(100% - 300px)');
+        expect(pageStyles).toContain('max-height: calc(100% - 320px)');
+      });
+
+      it('takes nothing from the page for a floating sidebar', async () => {
+        mockUseMediaQueryMinWidth.mockReturnValue(true);
+        mockUseExtensionSidebarContext.mockReturnValue(
+          twoSidebars({ dockSide: 'right' }, { presentation: 'floating' })
+        );
+        setup(<Page navId="child1">Children</Page>);
+
+        const floating = await containerOf('plugin-1');
+        // Only the right dock takes room from the page; the floating sidebar's place is its own.
+        expect(stylesFor(floating)).toContain('right: 16px');
+        expect(stylesFor(document.getElementById('pageContent')!)).toContain('max-width: calc(100% - 300px)');
+      });
+    });
+
     describe('while only one sidebar may be open', () => {
+      const FLAGS = {
+        'grafana.extensionSidebarFloating': true,
+        'grafana.extensionSidebarPlacements': true,
+        'grafana.extensionSidebarMultiple': true,
+      };
       const slotOf = (pluginId: string) =>
         createExtensionSidebarContext({
           slots: [createExtensionSidebarSlot({ componentId: `${pluginId}/c`, pluginId })],
@@ -1417,6 +1478,18 @@ describe('AppChrome', () => {
         expect(replacement).toBe(container);
         expect(mockSidebarLifecycle.mounts).toBe(1);
         expect(mockSidebarLifecycle.unmounts).toBe(0);
+      });
+
+      it('gives each panel its own container once more than one may be open', async () => {
+        await act(async () => {
+          setTestFlags(FLAGS);
+        });
+
+        const { container, replacement } = await replaceOnePanelWithAnother();
+
+        expect(replacement).not.toBe(container);
+        expect(mockSidebarLifecycle.mounts).toBe(2);
+        expect(mockSidebarLifecycle.unmounts).toBe(1);
       });
     });
 

@@ -10,6 +10,9 @@ import { Trans } from '@grafana/i18n';
 import { locationSearchToObject, locationService, useScopes } from '@grafana/runtime';
 import {
   useFlagGrafanaAssistantPageCanvas,
+  useFlagGrafanaExtensionSidebarFloating,
+  useFlagGrafanaExtensionSidebarMultiple,
+  useFlagGrafanaExtensionSidebarPlacements,
   useFlagGrafanaMegaMenuPeekAndDock,
   useFlagGrafanaScopesDashboardsMegaMenu,
   useFlagGrafanaVisualDesignRefresh,
@@ -62,10 +65,17 @@ export function AppChrome({ children }: Props) {
   const scopesMegaMenuEnabled = useFlagGrafanaScopesDashboardsMegaMenu();
   const megaMenuPeekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
   useApplyMegaMenuWidth();
+  // The provider's limit: more than one sidebar may be open only with all three flags on.
+  const extensionSidebarFloating = useFlagGrafanaExtensionSidebarFloating();
+  const extensionSidebarPlacements = useFlagGrafanaExtensionSidebarPlacements();
+  const extensionSidebarMultiple = useFlagGrafanaExtensionSidebarMultiple();
+  const multipleExtensionSidebars = extensionSidebarFloating && extensionSidebarPlacements && extensionSidebarMultiple;
   const {
     slots: extensionSidebarSlots,
     extensionSidebarWidth,
     setExtensionSidebarWidth,
+    extensionSidebarLeftWidth,
+    setExtensionSidebarLeftWidth,
     extensionSidebarHeight,
     setExtensionSidebarHeight,
     floatingWidthOf,
@@ -118,6 +128,7 @@ export function AppChrome({ children }: Props) {
     extensionSidebarHeight,
     showSidePanel ? SIDE_PANEL_WIDTH : undefined,
     visualRefreshEnabled,
+    extensionSidebarLeftWidth,
     isExtensionSidebarDockedLeft,
     isExtensionSidebarDockedRight
   );
@@ -282,8 +293,10 @@ export function AppChrome({ children }: Props) {
               const floating = slot.presentation === 'floating';
               const dockedLeft = !floating && slot.dockSide === 'left';
               const dockedBottom = !floating && slot.dockSide === 'bottom';
-              // One container stays mounted as one component replaces another, as it always did.
-              const key = index;
+              const width = dockedLeft ? extensionSidebarLeftWidth : extensionSidebarWidth;
+              // Keyed by component, so a sidebar moving to another edge, or floating, never remounts. While only one
+              // sidebar may be open, the one container stays mounted as one component replaces another, as it always did.
+              const key = multipleExtensionSidebars ? slot.componentId : index;
               return isSmallScreen ? (
                 <div
                   key={key}
@@ -318,11 +331,7 @@ export function AppChrome({ children }: Props) {
                     [styles.sidebarContainerHidden]: hidden,
                   })}
                   // Docked at the bottom it spans the page; on a side, the page's full height.
-                  size={
-                    dockedBottom
-                      ? { width: 'auto', height: extensionSidebarHeight }
-                      : { width: extensionSidebarWidth, height: 'auto' }
-                  }
+                  size={dockedBottom ? { width: 'auto', height: extensionSidebarHeight } : { width, height: 'auto' }}
                   enable={
                     floating ? false : dockedLeft ? { right: true } : dockedBottom ? { top: true } : { left: true }
                   }
@@ -330,6 +339,8 @@ export function AppChrome({ children }: Props) {
                     const { width: newWidth, height } = ref.getBoundingClientRect();
                     if (dockedBottom) {
                       setExtensionSidebarHeight(height);
+                    } else if (dockedLeft) {
+                      setExtensionSidebarLeftWidth(newWidth);
                     } else {
                       setExtensionSidebarWidth(newWidth);
                     }
@@ -667,6 +678,7 @@ const getContentSizeStyles = (
   extensionSidebarHeight = 0,
   sidePanelWidth?: string,
   visualRefreshEnabled = false,
+  extensionSidebarLeftWidth = 0,
   dockedLeft = false,
   dockedRight = false
 ) => {
@@ -680,11 +692,11 @@ const getContentSizeStyles = (
     }),
     // Replaces `pageContainerMenuDocked*`'s padding, which only reserves the nav.
     contentDockedLeft: css({
-      paddingLeft: `calc(${pageOffset} + ${extensionSidebarWidth}px) !important`,
+      paddingLeft: `calc(${pageOffset} + ${extensionSidebarLeftWidth}px) !important`,
       // The page card's left edge moves over with the side panel, so it still meets the panel.
       ...(sidePanelWidth &&
         visualRefreshEnabled && {
-          '&::before': { left: `calc(${pageOffset} + ${extensionSidebarWidth}px) !important` },
+          '&::before': { left: `calc(${pageOffset} + ${extensionSidebarLeftWidth}px) !important` },
         }),
     }),
     // Docked on the left, the sidebar starts past the nav, ahead of the side panel.
@@ -694,12 +706,12 @@ const getContentSizeStyles = (
     // Docked at the bottom, the sidebar spans the page: past the nav, a left dock and the side panel, which runs the
     // page's full height, up to a right dock.
     sidebarBetweenDocks: css({
-      left: `calc(${pageOffset} + ${dockedLeft ? extensionSidebarWidth : 0}px)`,
+      left: `calc(${pageOffset} + ${dockedLeft ? extensionSidebarLeftWidth : 0}px)`,
       right: `${dockedRight ? extensionSidebarWidth : 0}px`,
     }),
     // The side panel moves over for a sidebar docked on the left.
     sidePanelAfterSidebar: css({
-      left: `calc(${navOffset} + ${extensionSidebarWidth}px${sidePanelWidth && visualRefreshEnabled ? ` + ${theme.spacing(0.5)}` : ''})`,
+      left: `calc(${navOffset} + ${extensionSidebarLeftWidth}px${sidePanelWidth && visualRefreshEnabled ? ` + ${theme.spacing(0.5)}` : ''})`,
     }),
     // The page keeps its width and ends where the sidebar starts, rather than scrolling under it.
     contentDockedBottom: css({

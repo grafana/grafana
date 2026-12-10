@@ -15,6 +15,7 @@ import {
   isFloatingExtensionSidebarHeld,
   onExtensionSidebarClosed,
   resetExtensionSidebarPresentationForTests,
+  setAutomaticExtensionSidebarDockSide,
   setExtensionSidebarFloatingOverride,
   setExtensionSidebarDockSide,
   setExtensionSidebarPlacement,
@@ -1059,6 +1060,119 @@ describe('ExtensionSidebarProvider', () => {
       });
     });
 
+    it('keeps two plugins open on different edges', () => {
+      setExtensionSidebarDockSide('left');
+      renderSlots();
+
+      open(ASSISTANT);
+      open(PATHFINDER);
+
+      expect(slots()).toBe('assistant:docked-left,pathfinder:docked-right');
+    });
+
+    it('opens a plugin whose edge is held on the opposite one, rather than closing the other', () => {
+      renderSlots();
+
+      open(PATHFINDER);
+      open(ASSISTANT);
+
+      expect(slots()).toBe('pathfinder:docked-right,assistant:docked-left');
+    });
+
+    it('opens opposite even when the user picked the held edge for it before', () => {
+      // A pick of the right, recorded as such by moving there from another side.
+      setExtensionSidebarDockSide('left');
+      setExtensionSidebarDockSide('right');
+      renderSlots();
+
+      open(PATHFINDER);
+      open(ASSISTANT);
+
+      expect(slots()).toBe('pathfinder:docked-right,assistant:docked-left');
+    });
+
+    it('docks a restored sidebar on its own edge when the one it opened beside is not restored', () => {
+      const first = renderSlots();
+      open(PATHFINDER);
+      open(ASSISTANT);
+      expect(slots()).toBe('pathfinder:docked-right,assistant:docked-left');
+      first.unmount();
+      // A reload that brings back the newest sidebar only.
+      store.delete(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY);
+      store.set(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, idOf(ASSISTANT));
+
+      renderSlots();
+
+      expect(slots()).toBe('assistant:docked-right');
+    });
+
+    it('closes a sidebar once its plugin stops offering it, and saves the one that stays', () => {
+      const tree = (
+        <ExtensionSidebarContextProvider>
+          <SlotsComponent />
+        </ExtensionSidebarContextProvider>
+      );
+      const { rerender } = render(tree);
+      open(ASSISTANT);
+      open(PATHFINDER);
+      expect(slots()).toBe('assistant:docked-right,pathfinder:docked-left');
+      expect(store.get(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY)).toBe(idOf(PATHFINDER));
+
+      useAsyncMock.mockReturnValue({
+        loading: false,
+        value: new Map([[mockPluginMeta.pluginId, mockPluginMeta]]),
+      });
+      jest.requireMock('@grafana/runtime').usePluginLinks = jest.fn(() => ({
+        links: [{ pluginId: ASSISTANT, title: mockComponent.title }],
+        isLoading: false,
+      }));
+      rerender(tree);
+
+      expect(slots()).toBe('assistant:docked-right');
+      expect(store.get(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY)).toBe(idOf(ASSISTANT));
+    });
+
+    it('does not bring a sidebar back that closed because its plugin stopped offering it', () => {
+      const tree = (
+        <ExtensionSidebarContextProvider>
+          <SlotsComponent />
+        </ExtensionSidebarContextProvider>
+      );
+      const { rerender } = render(tree);
+      open(PATHFINDER);
+      const offerOnlyAssistant = () => {
+        useAsyncMock.mockReturnValue({
+          loading: false,
+          value: new Map([[mockPluginMeta.pluginId, mockPluginMeta]]),
+        });
+        jest.requireMock('@grafana/runtime').usePluginLinks = jest.fn(() => ({
+          links: [{ pluginId: ASSISTANT, title: mockComponent.title }],
+          isLoading: false,
+        }));
+      };
+      offerOnlyAssistant();
+      rerender(tree);
+      expect(slots()).toBe('');
+
+      useAsyncMock.mockReturnValue({
+        loading: false,
+        value: new Map([
+          [mockPluginMeta.pluginId, mockPluginMeta],
+          [mockPathfinderMeta.pluginId, mockPathfinderMeta],
+        ]),
+      });
+      jest.requireMock('@grafana/runtime').usePluginLinks = jest.fn(() => ({
+        links: [
+          { pluginId: ASSISTANT, title: mockComponent.title },
+          { pluginId: PATHFINDER, title: mockComponent.title },
+        ],
+        isLoading: false,
+      }));
+      rerender(tree);
+
+      expect(slots()).toBe('');
+    });
+
     it('goes back to its own edge when it opens again with that edge free', () => {
       renderSlots();
       open(PATHFINDER);
@@ -1069,6 +1183,107 @@ describe('ExtensionSidebarProvider', () => {
       open(ASSISTANT);
 
       expect(slots()).toBe('assistant:docked-right');
+    });
+
+    it('closes the other sidebar when one is moved onto its edge, never the one that moved', () => {
+      setExtensionSidebarDockSide('left');
+      renderSlots();
+      open(ASSISTANT);
+      open(PATHFINDER);
+
+      act(() => setExtensionSidebarPlacement('right', 'chat_menu', ASSISTANT));
+
+      expect(slots()).toBe('assistant:docked-right');
+    });
+
+    it('counts a sidebar moved onto a free edge as the newest', () => {
+      setExtensionSidebarDockSide('left');
+      renderSlots();
+      open(ASSISTANT);
+      open(PATHFINDER);
+      expect(slots()).toBe('assistant:docked-left,pathfinder:docked-right');
+
+      act(() => setExtensionSidebarPlacement('bottom', 'chat_menu', ASSISTANT));
+
+      expect(slots()).toBe('pathfinder:docked-right,assistant:docked-bottom');
+    });
+
+    it('counts a sidebar moved as the newest when the layout changes again in the same turn', () => {
+      setExtensionSidebarDockSide('left');
+      renderSlots();
+      open(ASSISTANT);
+      open(PATHFINDER);
+      expect(slots()).toBe('assistant:docked-left,pathfinder:docked-right');
+
+      act(() => {
+        setExtensionSidebarPlacement('bottom', 'chat_menu', ASSISTANT);
+        setAutomaticExtensionSidebarDockSide(PATHFINDER, 'right');
+      });
+
+      expect(slots()).toBe('pathfinder:docked-right,assistant:docked-bottom');
+    });
+
+    it('docks the Assistant onto a held edge as it ends the floating override, and closes the other', () => {
+      setExtensionSidebarDockSide('left');
+      renderSlots();
+      act(() => setExtensionSidebarFloatingOverride(true));
+      open(ASSISTANT);
+      open(PATHFINDER);
+      expect(slots()).toBe('assistant:floating,pathfinder:docked-right');
+
+      // A new side, then the end of the override: two layout changes for one move.
+      act(() => setExtensionSidebarPlacement('right', 'chat_menu', ASSISTANT));
+
+      expect(slots()).toBe('assistant:docked-right');
+    });
+
+    it('docks the Assistant onto a held edge it already prefers as the override ends, and closes the other', () => {
+      renderSlots();
+      act(() => setExtensionSidebarFloatingOverride(true));
+      open(ASSISTANT);
+      open(PATHFINDER);
+      expect(slots()).toBe('assistant:floating,pathfinder:docked-right');
+
+      act(() => setExtensionSidebarPlacement('right', 'chat_menu', ASSISTANT));
+
+      expect(slots()).toBe('assistant:docked-right');
+    });
+
+    it('never shows a sidebar that was just moved as older than the other one', () => {
+      setExtensionSidebarDockSide('left');
+      const seen: string[] = [];
+      const Recorder = () => {
+        const { slots } = useExtensionSidebarContext();
+        seen.push(slots.map((slot) => `${SHORT_NAMES[slot.pluginId]}:${slot.dockSide}`).join(','));
+        return null;
+      };
+      render(
+        <ExtensionSidebarContextProvider>
+          <Recorder />
+        </ExtensionSidebarContextProvider>
+      );
+      open(ASSISTANT);
+      open(PATHFINDER);
+      seen.length = 0;
+
+      act(() => setExtensionSidebarPlacement('bottom', 'chat_menu', ASSISTANT));
+
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen).not.toContain('assistant:bottom,pathfinder:right');
+      expect(seen[seen.length - 1]).toBe('pathfinder:right,assistant:bottom');
+    });
+
+    it('floats beside a docked sidebar without taking its edge, and lets two float at once', () => {
+      renderSlots();
+      open(PATHFINDER);
+      act(() => setExtensionSidebarPresentation('floating'));
+      open(ASSISTANT);
+      expect(slots()).toBe('pathfinder:docked-right,assistant:floating');
+
+      act(() => setExtensionSidebarPlacement('floating', 'plugin', PATHFINDER));
+
+      // The one that moved is the newest.
+      expect(slots()).toBe('assistant:floating,pathfinder:floating');
     });
 
     it('leaves the Assistant held hidden by a page when another plugin opens', () => {
@@ -1109,6 +1324,139 @@ describe('ExtensionSidebarProvider', () => {
       open(PATHFINDER);
 
       expect(slots()).toBe('pathfinder:docked-right');
+    });
+
+    it('closes only the plugin a close names, and every sidebar for a close that names none', () => {
+      setExtensionSidebarDockSide('left');
+      renderSlots();
+      open(ASSISTANT);
+      open(PATHFINDER);
+
+      act(() => getAppEvents().publish(new CloseExtensionSidebarEvent({ pluginId: PATHFINDER })));
+      expect(slots()).toBe('assistant:docked-left');
+
+      open(PATHFINDER);
+      act(() => getAppEvents().publish(new CloseExtensionSidebarEvent()));
+      expect(slots()).toBe('');
+    });
+
+    it('toggles one component without touching the other', () => {
+      setExtensionSidebarDockSide('left');
+      renderSlots();
+      open(ASSISTANT);
+      open(PATHFINDER);
+
+      act(() =>
+        getAppEvents().publish(
+          new ToggleExtensionSidebarEvent({ pluginId: PATHFINDER, componentTitle: mockComponent.title })
+        )
+      );
+
+      expect(slots()).toBe('assistant:docked-left');
+    });
+
+    it('keeps the width the user gave the left dock, and writes none before then', () => {
+      const WidthComponent = () => {
+        const { extensionSidebarLeftWidth, setExtensionSidebarLeftWidth } = useExtensionSidebarContext();
+        return (
+          <>
+            <div data-testid="left-width">{extensionSidebarLeftWidth}</div>
+            <button onClick={() => setExtensionSidebarLeftWidth(420)}>Resize</button>
+          </>
+        );
+      };
+      const renderWidth = () =>
+        render(
+          <ExtensionSidebarContextProvider>
+            <WidthComponent />
+          </ExtensionSidebarContextProvider>
+        );
+
+      const first = renderWidth();
+      expect(store.exists('grafana.navigation.extensionSidebarLeftWidth')).toBe(false);
+
+      act(() => screen.getByText('Resize').click());
+      expect(screen.getByTestId('left-width')).toHaveTextContent('420');
+      first.unmount();
+
+      renderWidth();
+      expect(screen.getByTestId('left-width')).toHaveTextContent('420');
+    });
+
+    it('keeps the left and right widths independent', () => {
+      const WidthsComponent = () => {
+        const { extensionSidebarWidth, setExtensionSidebarWidth, extensionSidebarLeftWidth } =
+          useExtensionSidebarContext();
+        return (
+          <>
+            <div data-testid="right-width">{extensionSidebarWidth}</div>
+            <div data-testid="left-width">{extensionSidebarLeftWidth}</div>
+            <button onClick={() => setExtensionSidebarWidth(600)}>Resize right</button>
+          </>
+        );
+      };
+      render(
+        <ExtensionSidebarContextProvider>
+          <WidthsComponent />
+        </ExtensionSidebarContextProvider>
+      );
+      const leftBefore = screen.getByTestId('left-width').textContent;
+
+      act(() => screen.getByText('Resize right').click());
+
+      expect(screen.getByTestId('right-width')).toHaveTextContent('600');
+      expect(screen.getByTestId('left-width').textContent).toBe(leftBefore);
+      expect(store.exists('grafana.navigation.extensionSidebarLeftWidth')).toBe(false);
+    });
+
+    it('closes a sidebar that loses its edge, so closing the other does not bring it back', () => {
+      renderSlots();
+      open(PATHFINDER);
+      act(() => setExtensionSidebarFloatingOverride(true));
+      open(ASSISTANT);
+      expect(slots()).toBe('pathfinder:docked-right,assistant:floating');
+
+      act(() => setExtensionSidebarFloatingOverride(false));
+      expect(slots()).toBe('assistant:docked-right');
+
+      act(() => getAppEvents().publish(new CloseExtensionSidebarEvent({ pluginId: ASSISTANT })));
+      expect(slots()).toBe('');
+      expect(store.exists(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY)).toBe(false);
+    });
+
+    it('opens two sidebars requested in the same turn on different edges', () => {
+      renderSlots();
+
+      act(() => {
+        getAppEvents().publish(
+          new OpenExtensionSidebarEvent({ pluginId: ASSISTANT, componentTitle: mockComponent.title })
+        );
+        getAppEvents().publish(
+          new OpenExtensionSidebarEvent({ pluginId: PATHFINDER, componentTitle: mockComponent.title })
+        );
+      });
+
+      expect(slots()).toBe('assistant:docked-right,pathfinder:docked-left');
+    });
+
+    it('closes the oldest sidebar when a third plugin opens, not the one that holds the other edge', () => {
+      setExtensionSidebarDockSide('left');
+      renderSlots();
+      open(ASSISTANT);
+      open(PATHFINDER);
+
+      open(DASH);
+
+      expect(slots()).toBe('assistant:docked-left,dash:docked-right');
+    });
+
+    it('leaves a sidebar open when a close names another plugin', () => {
+      renderSlots();
+      open(ASSISTANT);
+
+      act(() => getAppEvents().publish(new CloseExtensionSidebarEvent({ pluginId: PATHFINDER })));
+
+      expect(slots()).toBe('assistant:docked-right');
     });
 
     describe('while only one sidebar may be open', () => {
@@ -1189,6 +1537,21 @@ describe('ExtensionSidebarProvider', () => {
           ]);
         });
       });
+    });
+
+    it('tells close listeners which plugin closed', () => {
+      const closed = jest.fn();
+      const stop = onExtensionSidebarClosed(closed);
+      setExtensionSidebarDockSide('left');
+      renderSlots();
+      open(ASSISTANT);
+      open(PATHFINDER);
+
+      act(() => getAppEvents().publish(new CloseExtensionSidebarEvent({ pluginId: PATHFINDER })));
+
+      expect(closed).toHaveBeenCalledTimes(1);
+      expect(closed).toHaveBeenCalledWith(PATHFINDER);
+      stop();
     });
   });
 });

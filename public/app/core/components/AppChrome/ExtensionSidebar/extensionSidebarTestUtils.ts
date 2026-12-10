@@ -37,6 +37,8 @@ export function createExtensionSidebarContext(
     availableComponents: new Map(),
     extensionSidebarWidth: 300,
     setExtensionSidebarWidth: jest.fn(),
+    extensionSidebarLeftWidth: 300,
+    setExtensionSidebarLeftWidth: jest.fn(),
     extensionSidebarHeight: 320,
     setExtensionSidebarHeight: jest.fn(),
     floatingExtensionSidebarWidth: 480,
