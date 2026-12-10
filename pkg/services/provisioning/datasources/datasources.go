@@ -2,6 +2,8 @@ package datasources
 
 import (
 	"context"
+	jsonv1 "encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 
@@ -9,7 +11,6 @@ import (
 	"github.com/grafana/grafana/pkg/services/correlations"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/org"
-	jsoniter "github.com/json-iterator/go"
 )
 
 type BaseDataSourceService interface {
@@ -204,7 +205,6 @@ func makeCreateCorrelationCommand(ctx context.Context, correlation map[string]an
 		corrType = correlations.CorrelationType("external")
 	}
 
-	var json = jsoniter.ConfigCompatibleWithStandardLibrary
 	createCommand := correlations.CreateCorrelationCommand{
 		SourceUID:   SourceUID,
 		SourceType:  SourceType,
@@ -226,13 +226,14 @@ func makeCreateCorrelationCommand(ctx context.Context, correlation map[string]an
 	}
 
 	if correlation["config"] != nil {
-		jsonbody, err := json.Marshal(correlation["config"])
+		// Preserve null collections and legacy field matching in existing provisioning files.
+		jsonbody, err := json.Marshal(correlation["config"], jsonv1.DefaultOptionsV1())
 		if err != nil {
 			return correlations.CreateCorrelationCommand{}, err
 		}
 
 		config := correlations.CorrelationConfig{}
-		if err := json.Unmarshal(jsonbody, &config); err != nil {
+		if err := json.Unmarshal(jsonbody, &config, jsonv1.DefaultOptionsV1()); err != nil {
 			return correlations.CreateCorrelationCommand{}, err
 		}
 

@@ -1,15 +1,75 @@
 package response
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
+	"github.com/grafana/grafana/pkg/infra/log/logtest"
+	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
+	"github.com/grafana/grafana/pkg/web"
 )
+
+func TestJSONStreaming(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body any
+		want string
+	}{
+		{
+			name: "sorted map keys and HTML escaping",
+			body: map[string]any{"z": "<script>&\u2028\u2029", "a": map[string]int{"z": 2, "a": 1}},
+			want: `{"a":{"a":1,"z":2},"z":"\u003cscript\u003e\u0026\u2028\u2029"}` + "\n",
+		},
+		{
+			name: "nil collections",
+			body: struct {
+				Map   map[string]string `json:"map"`
+				Slice []string          `json:"slice"`
+			}{},
+			want: "{\"map\":null,\"slice\":null}\n",
+		},
+		{
+			name: "omitted zero values",
+			body: struct {
+				Count   int  `json:"count,omitempty"`
+				Enabled bool `json:"enabled,omitempty"`
+			}{},
+			want: "{}\n",
+		},
+		{
+			name: "raw JSON",
+			body: json.RawMessage(`{"value":42}`),
+			want: "{\"value\":42}\n",
+		},
+		{
+			name: "nil body",
+			want: "null\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			logger := &logtest.Fake{}
+			ctx := &contextmodel.ReqContext{
+				Context: &web.Context{Resp: web.NewResponseWriter(http.MethodGet, recorder)},
+				Logger:  logger,
+			}
+
+			JSONStreaming(http.StatusAccepted, tc.body).WriteTo(ctx)
+
+			require.Equal(t, http.StatusAccepted, recorder.Code)
+			require.Equal(t, "application/json", recorder.Header().Get("Content-Type"))
+			require.Equal(t, tc.want, recorder.Body.String())
+			require.Zero(t, logger.ErrorLogs.Calls)
+		})
+	}
+}
 
 func TestErrors(t *testing.T) {
 	const fakeNotFoundMessage = "I looked, but did not find the thing"

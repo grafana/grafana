@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"reflect"
 
-	jsoniter "github.com/json-iterator/go"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
@@ -153,12 +154,9 @@ func (r StreamingResponse) WriteTo(ctx *contextmodel.ReqContext) {
 	maps.Copy(header, r.header)
 	ctx.Resp.WriteHeader(r.status)
 
-	// Use a configuration that's compatible with the standard library
-	// to minimize the risk of introducing bugs. This will make sure
-	// that map keys is ordered.
-	jsonCfg := jsoniter.ConfigCompatibleWithStandardLibrary
-	enc := jsonCfg.NewEncoder(ctx.Resp)
-	if err := enc.Encode(r.body); err != nil {
+	// Preserve the API's legacy JSON semantics, including sorted map keys and null collections.
+	enc := jsontext.NewEncoder(ctx.Resp)
+	if err := jsonv2.MarshalEncode(enc, r.body, json.DefaultOptionsV1()); err != nil {
 		ctx.Logger.Error("Error writing to response", "err", err)
 	}
 }
