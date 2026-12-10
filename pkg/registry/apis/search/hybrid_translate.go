@@ -29,7 +29,7 @@ func TranslateHybridSearchQuery(q *searchv0.HybridSearchQuery, gvr schema.GroupV
 func translateResourceHybridSearchQuery(q *searchv0.HybridSearchQuery, gvr schema.GroupVersionResource, namespace string, clusterScoped bool) (*resourcepb.HybridSearchRequest, field.ErrorList) {
 	errs := validateHybridSearchQuery(q)
 	target := searchv0.HybridSearchResource{Group: gvr.Group, Resource: gvr.Resource}
-	errs = append(errs, validateHybridFilters(q.Filters, target, clusterScoped)...)
+	errs = append(errs, validateHybridFilterList(q.Filters, []searchv0.HybridSearchResource{target}, clusterScoped)...)
 	if q.Resources != nil {
 		errs = append(errs, field.Forbidden(field.NewPath("resources"), "only supported by global hybrid search"))
 	}
@@ -55,16 +55,7 @@ func translateResourceHybridSearchQuery(q *searchv0.HybridSearchQuery, gvr schem
 // the merged hybrid search to the request's namespace.
 func TranslateGlobalHybridSearchQuery(q *searchv0.HybridSearchQuery, namespace string) (*resourcepb.HybridSearchRequest, field.ErrorList) {
 	errs := validateHybridSearchQuery(q)
-	if len(q.Resources) == 1 {
-		errs = append(errs, validateHybridFilters(q.Filters, q.Resources[0], false)...)
-	} else {
-		allowed := []string{"uid", "folder"}
-		includesDashboards := slices.Contains(q.Resources, dashboardHybridResource)
-		if includesDashboards {
-			allowed = append(allowed, "lifecycle")
-		}
-		errs = append(errs, validateHybridFilterList(q.Filters, allowed)...)
-	}
+	errs = append(errs, validateHybridFilterList(q.Filters, q.Resources, false)...)
 	if len(q.Resources) == 0 {
 		errs = append(errs, field.Required(field.NewPath("resources"), "must contain at least one resource type"))
 	}
@@ -151,27 +142,38 @@ func translateHybridSearchQuery(q *searchv0.HybridSearchQuery) *resourcepb.Hybri
 	return req
 }
 
-func validateHybridFilters(filters []searchv0.HybridSearchFilter, resource searchv0.HybridSearchResource, clusterScoped bool) field.ErrorList {
+func validateHybridFilterField(name string, resource searchv0.HybridSearchResource, clusterScoped bool, path *field.Path) *field.Error {
 	allowed := []string{"uid"}
 	if !clusterScoped {
 		allowed = append(allowed, "folder")
-		dashboardsOnly := resource == dashboardHybridResource
-		if dashboardsOnly {
+		if resource == dashboardHybridResource {
 			allowed = append(allowed, "datasource_uid", "language", "lifecycle")
 		}
 	}
-	return validateHybridFilterList(filters, allowed)
+	if !slices.Contains(allowed, name) {
+		err := field.NotSupported(path, name, allowed)
+		err.Detail += " for resource " + resource.Group + "/" + resource.Resource
+		return err
+	}
+	return nil
 }
 
-func validateHybridFilterList(filters []searchv0.HybridSearchFilter, allowed []string) field.ErrorList {
+func validateHybridFilterList(filters []searchv0.HybridSearchFilter, resources []searchv0.HybridSearchResource, clusterScoped bool) field.ErrorList {
+	includesDashboards := slices.Contains(resources, dashboardHybridResource)
 	seen := make(map[string]bool, len(filters))
 	totalValues := 0
 	var errs field.ErrorList
 	for i, f := range filters {
 		path := field.NewPath("filters").Index(i)
-		supported := slices.Contains(allowed, f.Field)
-		if !supported {
-			errs = append(errs, field.NotSupported(path.Child("field"), f.Field, allowed))
+		targets := resources
+		if f.Field == "lifecycle" && includesDashboards {
+			targets = []searchv0.HybridSearchResource{dashboardHybridResource}
+		}
+		for _, resource := range targets {
+			if err := validateHybridFilterField(f.Field, resource, clusterScoped, path.Child("field")); err != nil {
+				errs = append(errs, err)
+				break
+			}
 		}
 		if seen[f.Field] {
 			errs = append(errs, field.Duplicate(path.Child("field"), f.Field))
@@ -195,7 +197,7 @@ func validateHybridFilterList(filters []searchv0.HybridSearchFilter, allowed []s
 				}
 			}
 		}
-		if f.Field == "lifecycle" && supported {
+		if f.Field == "lifecycle" && includesDashboards && !clusterScoped {
 			if len(f.Values) > 1 {
 				errs = append(errs, field.Invalid(path.Child("values"), f.Values, "must contain exactly one value"))
 			}
