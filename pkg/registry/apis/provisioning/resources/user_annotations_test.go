@@ -72,7 +72,7 @@ func TestUserAnnotationsUnderGrafanaDomain(t *testing.T) {
 			require.False(t, omitAnnotationFromFile(key))
 
 			obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{key: "value"}}}
-			annotations, dropped := annotationsForGrafana(obj)
+			annotations, dropped := annotationsForGrafana("dash.json", obj)
 			require.Zero(t, dropped)
 			require.Equal(t, map[string]string{key: "value"}, annotations)
 		})
@@ -104,7 +104,7 @@ func TestAnnotationsForGrafana(t *testing.T) {
 
 	before := len(rawAnnotations(obj))
 
-	annotations, dropped := annotationsForGrafana(obj)
+	annotations, dropped := annotationsForGrafana("dash.json", obj)
 	require.Equal(t, 5, dropped, "count, flag, list, map and ratio")
 	require.Equal(t, map[string]string{
 		"example.com/owner":               "team-a",
@@ -113,9 +113,13 @@ func TestAnnotationsForGrafana(t *testing.T) {
 	}, annotations)
 	require.Len(t, rawAnnotations(obj), before, "the object is left unchanged")
 
-	annotations, dropped = annotationsForGrafana(map[string]any{"metadata": map[string]any{"name": "dash"}})
+	annotations, dropped = annotationsForGrafana("dash.json", map[string]any{"metadata": map[string]any{"name": "dash"}})
 	require.Empty(t, annotations)
 	require.Zero(t, dropped)
+
+	annotations, dropped = annotationsForGrafana("team/_folder.json", obj)
+	require.Nil(t, annotations, "folder manifests hold no annotations")
+	require.Zero(t, dropped, "so nothing is reported for them")
 
 	t.Run("keeps the write inputs for the Grafana write", func(t *testing.T) {
 		obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
@@ -123,7 +127,7 @@ func TestAnnotationsForGrafana(t *testing.T) {
 			utils.AnnoKeyGrantPermissions: true, // not a string, so not kept, and ignored like its key
 			utils.AnnoKeyCreatedBy:        "user:1",
 		}}}
-		annotations, dropped := annotationsForGrafana(obj)
+		annotations, dropped := annotationsForGrafana("dash.json", obj)
 		require.Zero(t, dropped)
 		require.Equal(t, map[string]string{utils.AnnoKeyMessage: "Save from API"}, annotations)
 	})
@@ -145,9 +149,10 @@ func TestAnnotationsForFile(t *testing.T) {
 		"example.com/owner":               "team-a",
 		"example.com/empty":               "",
 		AnnoKeyUseCrossDashboardVariables: `{"global":"all"}`,
-	}, annotationsForFile(obj), "write inputs and Grafana metadata never reach the file")
+	}, annotationsForFile("dash.json", obj), "write inputs and Grafana metadata never reach the file")
 	require.Len(t, rawAnnotations(obj), before, "the object is left unchanged")
-	require.Empty(t, annotationsForFile(map[string]any{"metadata": map[string]any{"name": "dash"}}))
+	require.Empty(t, annotationsForFile("dash.json", map[string]any{"metadata": map[string]any{"name": "dash"}}))
+	require.Nil(t, annotationsForFile("team/_folder.json", obj), "folder manifests hold no annotations")
 }
 
 func TestHasRemovedAnnotations(t *testing.T) {

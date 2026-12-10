@@ -235,7 +235,7 @@ func (r *parser) Parse(ctx context.Context, info *repository.FileInfo) (parsed *
 	}
 	obj.SetNamespace(r.repo.Namespace)
 
-	annotations, dropped := annotationsForGrafana(obj.Object)
+	annotations, dropped := annotationsForGrafana(info.Path, obj.Object)
 	obj.SetAnnotations(annotations)
 	parsed.invalidAnnotations = dropped
 	parsed.Meta.SetManagerProperties(utils.ManagerProperties{
@@ -647,7 +647,7 @@ func (f *ParsedResource) ToSaveBytes() ([]byte, error) {
 		delete(obj, "metadata")
 	} else {
 		metadata := map[string]any{"name": name}
-		if annotations := annotationsForFile(obj); len(annotations) > 0 {
+		if annotations := annotationsForFile(f.Info.Path, obj); len(annotations) > 0 {
 			metadata["annotations"] = annotations
 		}
 		obj["metadata"] = metadata

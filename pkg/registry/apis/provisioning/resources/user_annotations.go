@@ -84,10 +84,15 @@ func HasRemovedAnnotations(path string, original, parsed *unstructured.Unstructu
 	return false
 }
 
-// annotationsForGrafana returns the annotations of a repository file or request body to keep for
-// the Grafana write (Git to storage), and how many it dropped for non-string values. Nulls are
-// kept as empty strings.
-func annotationsForGrafana(obj map[string]any) (map[string]string, int) {
+// annotationsForGrafana returns the annotations of the file at path, or of a request body for it,
+// to keep for the Grafana write (Git to storage), and how many it dropped for non-string values.
+// Nulls are kept as empty strings.
+func annotationsForGrafana(path string, obj map[string]any) (map[string]string, int) {
+	// Folder manifests hold no annotations: Git Sync builds the folder from a _folder.json's name
+	// and title only, so none of its annotations is applied to Grafana, nor reported.
+	if IsFolderMetadataFile(path) {
+		return nil, 0
+	}
 	annotations := map[string]string{}
 	dropped := 0
 	for key, v := range rawAnnotations(obj) {
@@ -107,10 +112,15 @@ func annotationsForGrafana(obj map[string]any) (map[string]string, int) {
 	return annotations, dropped
 }
 
-// annotationsForFile returns the user annotations of obj to write to a repository file (storage
-// to Git). It leaves out the keys omitAnnotationFromFile ignores, the message and the permissions
+// annotationsForFile returns the user annotations of obj to write to the file at path (storage to
+// Git). It leaves out the keys omitAnnotationFromFile ignores, the message and the permissions
 // request included, and the values that are not strings. Nulls are written as empty strings.
-func annotationsForFile(obj map[string]any) map[string]string {
+func annotationsForFile(path string, obj map[string]any) map[string]string {
+	// Folder manifests hold no annotations: a _folder.json keeps only the folder's name and title,
+	// so none is written to it.
+	if IsFolderMetadataFile(path) {
+		return nil
+	}
 	annotations := map[string]string{}
 	for key, v := range rawAnnotations(obj) {
 		value, isString := v.(string)
