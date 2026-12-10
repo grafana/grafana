@@ -492,10 +492,10 @@ func hasRemovedMetadata(path string, original, updated *unstructured.Unstructure
 	return resources.HasRemovedAnnotations(path, original, updated)
 }
 
-// hasMissingKeys returns true if any key in original is absent from updated.
-func hasMissingKeys(original, updated map[string]string) bool {
+// hasMissingKeys returns true if any key in original is absent from parsed.
+func hasMissingKeys(original, parsed map[string]string) bool {
 	for k := range original {
-		if _, exists := updated[k]; !exists {
+		if _, exists := parsed[k]; !exists {
 			return true
 		}
 	}
