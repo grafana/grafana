@@ -432,6 +432,17 @@ describe('OrganizeFields Transformer', () => {
       expect(await organize(shared, rekeyed)).toEqual(['time:time', 'value:value', 'region:Region']);
     });
 
+    it('keeps a key on the name its field shows when another referenced field shows it too', () => {
+      const options = {
+        excludeByName: { name: true },
+        indexByName: {},
+        renameByName: {},
+        referenceByName: { name: { name: 'host' }, region: { name: 'region' } },
+      };
+
+      expect(renameReferencedKeys(options, () => 'name', ['time', 'name', 'value'])).toBe(options);
+    });
+
     it('keeps a key without a reference when a referenced field takes its name', async () => {
       const swapped = withDisplayNames(source(), { host: 'region', region: 'Region (old)' });
       const options = {
@@ -450,7 +461,7 @@ describe('OrganizeFields Transformer', () => {
       expect(await organize(swapped, rekeyed)).toEqual(['time:time', 'host:region', 'value:value']);
     });
 
-    it('re-keys references without changing what the transformation outputs', async () => {
+    it('re-keys references without changing the output or moving a key off the name its field shows', async () => {
       let seed = 11;
       const random = () => {
         seed = (seed * 16807) % 2147483647;
@@ -502,6 +513,12 @@ describe('OrganizeFields Transformer', () => {
         );
 
         expect(await describeOutput(frame, rekeyed)).toEqual(await describeOutput(frame, options));
+        for (const [key, reference] of Object.entries(options.referenceByName)) {
+          const index = resolve(reference);
+          if (index >= 0 && displayName(index) === key) {
+            expect(rekeyed.referenceByName?.[key]).toEqual(reference);
+          }
+        }
       }
     });
 

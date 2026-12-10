@@ -123,7 +123,7 @@ export function renameReferencedKeys(
 
   const names = new Map<string, string>();
   for (const [key, name] of resolved) {
-    if (claims.get(name)) {
+    if (claims.get(name) || key === name) {
       names.set(key, name);
     }
   }
