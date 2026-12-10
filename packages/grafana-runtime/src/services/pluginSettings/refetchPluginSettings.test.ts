@@ -199,6 +199,25 @@ describe('settings', () => {
           validatePath: true,
         });
       });
+
+      it('should not serve settings cached from new apis after a legacy refetch', async () => {
+        await getPluginSettings(legacyMyOrgTestAppSettings.id);
+        serveAppPluginAPIs('other-app');
+        backendSrv.get = jest.fn().mockResolvedValue(legacyMyOrgTestAppSettings);
+        await refetchPluginSettings(legacyMyOrgTestAppSettings.id);
+
+        serveAppPluginAPIs('myorg-test-app');
+        backendSrv.get = jest.fn().mockResolvedValue(myOrgTestAppSettings);
+        await getPluginSettings(legacyMyOrgTestAppSettings.id);
+
+        expect(backendSrv.get).toHaveBeenCalledTimes(1);
+        expect(backendSrv.get).toHaveBeenCalledWith(
+          '/apis/myorg-test-app/v0alpha1/namespaces/default/app/instance',
+          undefined,
+          undefined,
+          { showErrorAlert: false, validatePath: true }
+        );
+      });
     });
   });
 

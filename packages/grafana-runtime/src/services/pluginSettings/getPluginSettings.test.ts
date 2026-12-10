@@ -186,6 +186,44 @@ describe('settings', () => {
             { showErrorAlert: false, validatePath: true }
           );
         });
+
+        it('should not serve settings cached from new apis before a legacy fallback', async () => {
+          await getPluginSettings(legacyMyOrgTestAppSettings.id);
+          serveAppPluginAPIs('other-app');
+          backendSrv.get = jest.fn().mockResolvedValue(legacyMyOrgTestAppSettings);
+          await getPluginSettings(legacyMyOrgTestAppSettings.id);
+
+          serveAppPluginAPIs('myorg-test-app');
+          backendSrv.get = jest.fn().mockResolvedValue(myOrgTestAppSettings);
+          await getPluginSettings(legacyMyOrgTestAppSettings.id);
+
+          expect(backendSrv.get).toHaveBeenCalledTimes(1);
+          expect(backendSrv.get).toHaveBeenCalledWith(
+            '/apis/myorg-test-app/v0alpha1/namespaces/default/app/instance',
+            undefined,
+            undefined,
+            { showErrorAlert: false, validatePath: true }
+          );
+        });
+
+        it('should not serve settings cached from the legacy api before fetching from new apis', async () => {
+          serveAppPluginAPIs('other-app');
+          backendSrv.get = jest.fn().mockResolvedValue(legacyMyOrgTestAppSettings);
+          await getPluginSettings(legacyMyOrgTestAppSettings.id);
+          serveAppPluginAPIs('myorg-test-app');
+          backendSrv.get = jest.fn().mockResolvedValue(myOrgTestAppSettings);
+          await getPluginSettings(legacyMyOrgTestAppSettings.id);
+
+          serveAppPluginAPIs('other-app');
+          backendSrv.get = jest.fn().mockResolvedValue(legacyMyOrgTestAppSettings);
+          await getPluginSettings(legacyMyOrgTestAppSettings.id);
+
+          expect(backendSrv.get).toHaveBeenCalledTimes(1);
+          expect(backendSrv.get).toHaveBeenCalledWith('/api/plugins/myorg-test-app/settings', undefined, undefined, {
+            showErrorAlert: false,
+            validatePath: true,
+          });
+        });
       });
 
       it('should reject with Unknown Plugin message if error status is not 403 or 401', async () => {
