@@ -151,6 +151,8 @@ export function toInstanceSettings(
   connection: DataSourceConnection,
   apiVersion: string
 ): MappedSettings {
+  // The settings load from whichever version the plugin's group prefers. These reads and the per-type
+  // tweaks rely on every version keeping the core envelope; only jsonData is versioned by the plugin.
   const { spec, metadata } = resource;
   const uid = metadata.name;
   const access = spec.access === 'direct' ? 'direct' : 'proxy';

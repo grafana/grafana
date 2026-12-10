@@ -26,7 +26,8 @@ import {
   fetchConnections,
   fetchDataSourceResource,
   LEGACY_MT_API_VERSION,
-  resolveMTApiVersion,
+  resolveConnectionsApiVersion,
+  resolveDataSourceApiVersion,
 } from './api';
 import { getDataSourceGroupsByUid, toInstanceSettings, toListSnapshot } from './mappers';
 import { type DataSourceConnection } from './types';
@@ -139,9 +140,9 @@ export class MTDataSource implements DataSourceCacheSource {
   private async fetchList(generation: number): Promise<ListFetchResult> {
     const isCurrent = () => generation === this.listGeneration;
     try {
-      // Every server with the MT APIs serves this group, so a missing version means discovery could
+      // Every server with the MT APIs serves this group, so a missing group means discovery could
       // not answer. Only then is a missing data source group not proof that it isn't served.
-      const connectionsVersion = await resolveMTApiVersion(CONNECTIONS_GROUP);
+      const connectionsVersion = await resolveConnectionsApiVersion();
       if (!connectionsVersion && !this.loggedDiscoveryUnknown) {
         this.loggedDiscoveryUnknown = true;
         logDataSourceWarning(MT_API_DISCOVERY_UNKNOWN_WARNING, { group: CONNECTIONS_GROUP });
@@ -157,7 +158,7 @@ export class MTDataSource implements DataSourceCacheSource {
       const connections = list.items ?? [];
       const groupsByUid = getDataSourceGroupsByUid(connections, metas);
       // Discovery doesn't cache an answer it couldn't give, so asking again in this fill would only repeat its timeouts.
-      const resolveVersion = connectionsVersion ? resolveMTApiVersion : async () => LEGACY_MT_API_VERSION;
+      const resolveVersion = connectionsVersion ? resolveDataSourceApiVersion : async () => LEGACY_MT_API_VERSION;
       const versionsByUid = await resolveVersionsByUid(groupsByUid, resolveVersion);
       if (!isCurrent()) {
         return { status: 'superseded' };

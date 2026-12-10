@@ -449,7 +449,8 @@ describe('refresh after a data source change', () => {
 });
 
 describe('API versions from discovery', () => {
-  const PROM_V1BETA1_URL = '/apis/prometheus.datasource.grafana.app/v1beta1/namespaces/default/datasources/uid-prom';
+  const promUrl = (version: string) =>
+    `/apis/prometheus.datasource.grafana.app/${version}/namespaces/default/datasources/uid-prom`;
   const postgres = meta('grafana-postgresql-datasource', 'PostgreSQL', { aliasIDs: ['postgres'] });
   const pgConnection: DataSourceConnection = {
     title: 'PG',
@@ -463,20 +464,20 @@ describe('API versions from discovery', () => {
     return backendFetch.mock.calls.map(([{ url }]) => url);
   }
 
-  it('loads the settings from v0alpha1 when a group prefers a version this client does not support', async () => {
+  it('loads the settings from the version a group prefers', async () => {
     setAPIDiscoveryForTesting([
       served('datasource.grafana.app'),
-      served('prometheus.datasource.grafana.app', ['v1beta1', 'v0alpha1']),
+      served('prometheus.datasource.grafana.app', ['v1', 'v0alpha1']),
     ]);
-    routes[PROM_V1BETA1_URL] = { status: 200, body: promResource };
+    routes[promUrl('v1')] = { status: 200, body: promResource };
     initDataSourceInstanceSettings({}, '');
 
     const settings = await getDataSourceInstanceSettings('uid-prom');
     expect(settings?.name).toBe('Prom');
     // Data source refs carry this version, so it must be the one the settings came from.
-    expect(settings?.apiVersion).toBe('v0alpha1');
-    expect(callsTo(PROM_URL)).toBe(1);
-    expect(callsTo(PROM_V1BETA1_URL)).toBe(0);
+    expect(settings?.apiVersion).toBe('v1');
+    expect(callsTo(promUrl('v1'))).toBe(1);
+    expect(callsTo(PROM_URL)).toBe(0);
   });
 
   it('lists connections from v0alpha1 when datasource.grafana.app prefers a version this client does not support', async () => {
@@ -523,12 +524,27 @@ describe('API versions from discovery', () => {
     });
   });
 
-  it('drops a data source whose group is served in no version this client supports', async () => {
-    setAPIDiscoveryForTesting([served('datasource.grafana.app'), served('prometheus.datasource.grafana.app', ['v2'])]);
+  it('uses a preferred version this client has never seen', async () => {
+    setAPIDiscoveryForTesting([
+      served('datasource.grafana.app'),
+      served('prometheus.datasource.grafana.app', ['v3beta2']),
+    ]);
+    routes[promUrl('v3beta2')] = { status: 200, body: promResource };
     initDataSourceInstanceSettings({}, '');
 
-    expect((await getDataSourceInstanceList()).map((item) => item.uid)).toEqual(['grafana']);
-    expect(callsTo(PROM_URL)).toBe(0);
+    expect((await getDataSourceInstanceList()).map((item) => item.uid)).toEqual(['uid-prom', 'grafana']);
+    expect(await getDataSourceInstanceSettings('uid-prom')).toMatchObject({ name: 'Prom', apiVersion: 'v3beta2' });
+    expect(callsTo(promUrl('v3beta2'))).toBe(1);
+  });
+
+  it('fails the fill when datasource.grafana.app is served without a supported version', async () => {
+    setAPIDiscoveryForTesting([served('datasource.grafana.app', ['v1']), served('prometheus.datasource.grafana.app')]);
+    initDataSourceInstanceSettings({}, '');
+
+    await expect(getDataSourceInstanceList()).rejects.toBeInstanceOf(DataSourceListFetchError);
+    expect(logError.mock.calls.map(([error]) => error.message)).toContain(MT_FILL_FAILED);
+    expect(logWarning).not.toHaveBeenCalledWith(MT_API_DISCOVERY_UNKNOWN_WARNING, expect.anything());
+    expect(callsTo(CONNECTIONS_URL)).toBe(0);
   });
 
   it('falls back to v0alpha1 and logs once when discovery cannot answer', async () => {
