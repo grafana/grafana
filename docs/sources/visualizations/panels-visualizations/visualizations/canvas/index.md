@@ -179,9 +179,17 @@ The following options let you configure basic, unauthenticated API calls:
 ### Add custom images to elements
 
 You can add custom background images to all elements except **Button** by referencing an image URL.
-The image must be hosted at a URL that allows requests from your Grafana instance.
+The image must be hosted at a URL that the dashboard viewer's browser can access.
+Entering a URL references an existing image; it doesn't upload a file to Grafana.
 
-To upload a custom image, follow these steps:
+Choose the image source under **Background (\<ELEMENT TYPE\>)**:
+
+- **Fixed**: Use an image URL that you enter in the panel options.
+- **Field**: Use an image URL from a query result field, so the image can change when the query data changes.
+
+#### Use a fixed image
+
+To configure an image URL directly, follow these steps:
 
 1. Under **Background (\<ELEMENT TYPE\>)**, if it's not already selected, select **Fixed** as your image source.
 
@@ -194,6 +202,28 @@ To upload a custom image, follow these steps:
    {{< figure src="/media/docs/grafana/panels-visualizations/screenshot-canvas-custom-image-v11.3.png" max-width="250px" alt="Add a custom image URL" >}}
 
 1. Click **Select**.
+
+#### Use an image from a query field
+
+To use an image URL returned by a query, follow these steps:
+
+1. Configure a query that returns a string field containing image URLs, such as a field named `image_url` with the value `https://example.com/images/diagram.png`.
+1. Under **Background (\<ELEMENT TYPE\>)**, select **Field** as the image source.
+1. In the **Field** selector, select the field containing the image URLs.
+
+Canvas uses the last non-null value of the selected field for the background image.
+
+#### Image URLs and relative paths
+
+For custom images, use a full URL, such as `https://example.com/images/diagram.png`, in either **Fixed** or **Field** mode.
+If you host an image on the same server as Grafana, include the scheme and hostname in its URL.
+
+In the standalone Canvas plugin, relative paths resolve against the plugin's asset URL, typically `/public/plugins/canvas/`.
+For example, when the plugin is served from that path, `img/diagram.png` resolves to `/public/plugins/canvas/img/diagram.png`.
+The image must already exist at that URL; a relative path doesn't refer to a file on your computer.
+
+The core Canvas plugin uses Grafana's build asset URL instead, typically `/public/build/`.
+Asset URLs can include a Grafana subpath or a CDN hostname, so use full image URLs to avoid depending on these paths.
 
 ## Connections
 
