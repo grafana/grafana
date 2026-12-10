@@ -24,6 +24,7 @@ on:
       - pkg/storage/unified/resource/search.go
       - pkg/storage/unified/resource/search_field_manifest.go
       - pkg/storage/unified/resource/search_hybrid*.go
+      - pkg/storage/unified/resource/search_lifecycle.go
       - pkg/storage/unified/resource/server.go
       - pkg/storage/unified/resource/storage_backend.go
       - pkg/storage/unified/search/vector/**

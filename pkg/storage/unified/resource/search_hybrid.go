@@ -1148,7 +1148,7 @@ func validateHybridSearchQuery(req *resourcepb.HybridSearchRequest, targetCount 
 	}
 	if targetCount > 1 {
 		for _, filter := range req.Filters {
-			if filter.Key != "uid" && filter.Key != "folder" && filter.Key != "lifecycle" {
+			if filter.Key != "uid" && filter.Key != "folder" && filter.Key != lifecycleFilterKey {
 				return reqErr("cross-resource filters support only uid, folder, and dashboard lifecycle")
 			}
 		}
@@ -1192,7 +1192,7 @@ func validateHybridSearchFilters(filters []*resourcepb.Requirement, key *resourc
 func withoutLifecycleRequirements(filters []*resourcepb.Requirement) []*resourcepb.Requirement {
 	out := make([]*resourcepb.Requirement, 0, len(filters))
 	for _, f := range filters {
-		if f == nil || f.Key != "lifecycle" {
+		if f == nil || f.Key != lifecycleFilterKey {
 			out = append(out, f)
 		}
 	}

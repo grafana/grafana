@@ -3,23 +3,30 @@ package resource
 import (
 	"fmt"
 
-	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
-	"github.com/grafana/grafana/pkg/storage/unified/search/vector"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"k8s.io/apimachinery/pkg/selection"
+
+	dashboardv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"github.com/grafana/grafana/pkg/storage/unified/search/vector"
+)
+
+const (
+	lifecycleFilterKey = "lifecycle"
+	lifecycleFilterAll = "all"
 )
 
 func isDashboardSearchTarget(key *resourcepb.ResourceKey, external bool) bool {
-	return !external && key.GetGroup() == "dashboard.grafana.app" && key.GetResource() == "dashboards"
+	return !external && key.GetGroup() == dashboardv1.GROUP && key.GetResource() == dashboardv1.DASHBOARD_RESOURCE
 }
 
 func dashboardSearchLifecycle(filters []*resourcepb.Requirement) (vector.DashboardLifecycle, error) {
 	mode := vector.DashboardPublished
 	seen := false
 	for _, f := range filters {
-		if f == nil || f.Key != "lifecycle" {
+		if f == nil || f.Key != lifecycleFilterKey {
 			continue
 		}
 		if seen {
@@ -37,7 +44,7 @@ func dashboardSearchLifecycle(filters []*resourcepb.Requirement) (vector.Dashboa
 		switch f.Values[0] {
 		case utils.LifecycleDraft:
 			mode = vector.DashboardDraft
-		case "all":
+		case lifecycleFilterAll:
 			mode = ""
 		default:
 			return "", status.Error(codes.InvalidArgument, fmt.Sprintf("unsupported lifecycle %q", f.Values[0]))
@@ -66,7 +73,7 @@ func applyDashboardLifecycle(targets []hybridTarget, filters []*resourcepb.Requi
 
 func hasLifecycleFilter(filters []*resourcepb.Requirement) bool {
 	for _, f := range filters {
-		if f != nil && f.Key == "lifecycle" {
+		if f != nil && f.Key == lifecycleFilterKey {
 			return true
 		}
 	}

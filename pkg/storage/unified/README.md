@@ -446,11 +446,6 @@ unlabeled dashboard is published. In a mixed-resource hybrid request, the
 filter affects dashboards only. External collections continue to match a
 `lifecycle` key as literal metadata in single-resource searches.
 
-Deploy this server support to every serving search replica before writing
-draft dashboards or sending explicit lifecycle filters. Older servers can
-return drafts on omitted filters and misinterpret explicit modes. Lifecycle
-selection does not replace namespace or resource authorization.
-
 ### Restrict collection searches to service identities
 
 Externally supplied records may have no corresponding unified-storage resources or user-level authorization rules. When the owning service must apply its own authorization checks before returning results to a user, restrict reads to that service so callers cannot bypass those checks.
