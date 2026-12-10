@@ -33,7 +33,7 @@ func ProvideService(db db.DB,
 
 // NewService stores plugin settings through dbProvider. Decrypted values are
 // cached by request namespace and row ID, so dbProvider and secretsService may
-// resolve the tenant from the request context.
+// resolve the namespace's database and keys from the request context.
 //
 // Updates take no row locks, so they also work where SELECT FOR UPDATE is
 // unavailable. An update applies only if the row is unchanged since the same
@@ -65,8 +65,7 @@ type cachedDecryptedJSON struct {
 	json      map[string]string
 }
 
-// decryptionCacheKey includes the namespace because row IDs repeat across
-// tenants' databases.
+// decryptionCacheKey identifies a row in one namespace's database.
 type decryptionCacheKey struct {
 	namespace string
 	id        int64

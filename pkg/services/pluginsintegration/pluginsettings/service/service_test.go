@@ -63,7 +63,7 @@ func TestService_DecryptedValuesCache(t *testing.T) {
 
 		encryptedJsonData, err := secretsService.EncryptJsonData(t.Context(), map[string]string{"password": "password"}, secrets.WithoutScope())
 		require.NoError(t, err)
-		// Row IDs repeat across tenants' databases, so the same ID and ciphertext
+		// Row IDs repeat across namespaces' databases, so the same ID and ciphertext
 		// in another namespace must not share a cache entry.
 		ps := pluginsettings.DTO{ID: 1, JSONData: map[string]any{}, SecureJSONData: encryptedJsonData}
 

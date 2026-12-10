@@ -15,6 +15,6 @@ type Service interface {
 	UpdatePluginSettingPluginVersion(ctx context.Context, args *UpdatePluginVersionArgs) error
 	// DecryptedValues decrypts the encrypted secureJSONData of the provided plugin setting and
 	// returns the decrypted values. Pass the context the setting was read with: it selects
-	// the tenant whose keys decrypt it.
+	// the namespace whose keys decrypt it.
 	DecryptedValues(ctx context.Context, ps *DTO) map[string]string
 }

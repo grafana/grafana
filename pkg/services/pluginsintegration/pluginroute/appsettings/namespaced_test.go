@@ -18,60 +18,60 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
 )
 
-// tenantService is one tenant's settings, with secrets it decrypts to its own values.
-type tenantService struct {
+// namespaceService is one namespace's settings, with secrets it decrypts to its own values.
+type namespaceService struct {
 	pluginsettings.Service
 	ps        *pluginsettings.DTO
 	decrypted map[string]string
 	updates   []*pluginsettings.UpdateArgs
 }
 
-func (s *tenantService) GetPluginSettingByPluginID(context.Context, *pluginsettings.GetByPluginIDArgs) (*pluginsettings.DTO, error) {
+func (s *namespaceService) GetPluginSettingByPluginID(context.Context, *pluginsettings.GetByPluginIDArgs) (*pluginsettings.DTO, error) {
 	if s.ps == nil {
 		return nil, pluginsettings.ErrPluginSettingNotFound
 	}
 	return s.ps, nil
 }
 
-func (s *tenantService) UpdatePluginSetting(_ context.Context, args *pluginsettings.UpdateArgs) error {
+func (s *namespaceService) UpdatePluginSetting(_ context.Context, args *pluginsettings.UpdateArgs) error {
 	s.updates = append(s.updates, args)
 	s.ps = &pluginsettings.DTO{PluginID: args.PluginID, OrgID: args.OrgID, Enabled: args.Enabled, JSONData: args.JSONData}
 	return nil
 }
 
-func (s *tenantService) DecryptedValues(context.Context, *pluginsettings.DTO) map[string]string {
+func (s *namespaceService) DecryptedValues(context.Context, *pluginsettings.DTO) map[string]string {
 	return s.decrypted
 }
 
-func tenantRequest(t *testing.T, namespace, requesterNamespace string) context.Context {
+func namespacedRequest(t *testing.T, namespace, requesterNamespace string) context.Context {
 	ctx := request.WithNamespace(t.Context(), namespace)
 	ctx = identity.WithRequester(ctx, &identity.StaticRequester{Type: types.TypeUser, UserUID: "u", Namespace: requesterNamespace, OrgID: 1})
 	return pluginsettings.WithSecureContextShim(ctx)
 }
 
-func newTenants(services map[string]*tenantService) (TenantSettings, *[]string) {
+func newNamespaces(services map[string]*namespaceService) (NamespaceSettings, *[]string) {
 	var resolved []string
 	return func(ctx context.Context) (pluginsettings.Service, error) {
 		ns := request.NamespaceValue(ctx)
 		resolved = append(resolved, ns)
 		svc, ok := services[ns]
 		if !ok {
-			return nil, errors.New("unknown tenant")
+			return nil, errors.New("unknown namespace")
 		}
 		return svc, nil
 	}, &resolved
 }
 
-func TestTenantSettingsStore_ReadsAndDecryptsPerTenant(t *testing.T) {
-	services := map[string]*tenantService{
+func TestNamespacedSettingsStore_ReadsAndDecryptsPerNamespace(t *testing.T) {
+	services := map[string]*namespaceService{
 		"stacks-1": {ps: &pluginsettings.DTO{PluginID: "test-app", OrgID: 1, Enabled: true, SecureJSONData: map[string][]byte{"key": []byte("c1")}}, decrypted: map[string]string{"key": "one"}},
 		"stacks-2": {ps: &pluginsettings.DTO{PluginID: "test-app", OrgID: 1, Enabled: true, SecureJSONData: map[string][]byte{"key": []byte("c2")}}, decrypted: map[string]string{"key": "two"}},
 	}
-	tenants, _ := newTenants(services)
-	storage := NewTenantSettingsStore("test-app", tenants)
+	resolve, _ := newNamespaces(services)
+	storage := NewNamespacedSettingsStore("test-app", resolve)
 
 	for ns, want := range map[string]string{"stacks-1": "one", "stacks-2": "two"} {
-		ctx := tenantRequest(t, ns, ns)
+		ctx := namespacedRequest(t, ns, ns)
 		obj, err := storage.Get(ctx, apppluginV0.INSTANCE_NAME, nil)
 		require.NoError(t, err)
 		require.Contains(t, obj.(*apppluginV0.Settings).Secure, "key")
@@ -84,11 +84,11 @@ func TestTenantSettingsStore_ReadsAndDecryptsPerTenant(t *testing.T) {
 	}
 }
 
-func TestTenantSettingsStore_ChecksTheNamespaceBeforeResolving(t *testing.T) {
-	tenants, resolved := newTenants(map[string]*tenantService{"stacks-1": {}})
-	storage := NewTenantSettingsStore("test-app", tenants)
+func TestNamespacedSettingsStore_ChecksTheNamespaceBeforeResolving(t *testing.T) {
+	resolve, resolved := newNamespaces(map[string]*namespaceService{"stacks-1": {}})
+	storage := NewNamespacedSettingsStore("test-app", resolve)
 
-	_, err := storage.Get(tenantRequest(t, "stacks-1", "stacks-2"), apppluginV0.INSTANCE_NAME, nil)
+	_, err := storage.Get(namespacedRequest(t, "stacks-1", "stacks-2"), apppluginV0.INSTANCE_NAME, nil)
 	require.True(t, apierrors.IsForbidden(err), err)
 
 	noUser := pluginsettings.WithSecureContextShim(request.WithNamespace(t.Context(), "stacks-1"))
@@ -96,30 +96,30 @@ func TestTenantSettingsStore_ChecksTheNamespaceBeforeResolving(t *testing.T) {
 	require.True(t, apierrors.IsUnauthorized(err), err)
 
 	// Decryption checks the namespace too, and returns no values.
-	values := tenantSettings{pluginID: "test-app", tenant: tenants}.DecryptedValues(tenantRequest(t, "stacks-1", "stacks-2"), &pluginsettings.DTO{SecureJSONData: map[string][]byte{"key": []byte("c1")}})
+	values := namespacedSettings{pluginID: "test-app", resolve: resolve}.DecryptedValues(namespacedRequest(t, "stacks-1", "stacks-2"), &pluginsettings.DTO{SecureJSONData: map[string][]byte{"key": []byte("c1")}})
 	require.Empty(t, values)
 
-	require.Empty(t, *resolved, "no tenant is resolved for a requester outside the namespace")
+	require.Empty(t, *resolved, "no service is resolved for a requester outside the namespace")
 
 	// A requester with every namespace may use any of them.
-	_, err = storage.Get(tenantRequest(t, "stacks-1", "*"), apppluginV0.INSTANCE_NAME, nil)
+	_, err = storage.Get(namespacedRequest(t, "stacks-1", "*"), apppluginV0.INSTANCE_NAME, nil)
 	require.NoError(t, err)
 }
 
-func TestTenantSettingsStore_ReturnsTheResolverError(t *testing.T) {
-	tenants, _ := newTenants(map[string]*tenantService{})
-	storage := NewTenantSettingsStore("test-app", tenants)
+func TestNamespacedSettingsStore_ReturnsTheResolverError(t *testing.T) {
+	resolve, _ := newNamespaces(map[string]*namespaceService{})
+	storage := NewNamespacedSettingsStore("test-app", resolve)
 
-	_, err := storage.Get(tenantRequest(t, "stacks-9", "stacks-9"), apppluginV0.INSTANCE_NAME, nil)
-	require.ErrorContains(t, err, "unknown tenant")
+	_, err := storage.Get(namespacedRequest(t, "stacks-9", "stacks-9"), apppluginV0.INSTANCE_NAME, nil)
+	require.ErrorContains(t, err, "unknown namespace")
 }
 
-func TestTenantSettingsStore_WritesToTheTenantAndRejectsEnabledChanges(t *testing.T) {
-	stack1 := &tenantService{ps: &pluginsettings.DTO{PluginID: "test-app", OrgID: 1, Enabled: true}}
-	stack2 := &tenantService{}
-	tenants, _ := newTenants(map[string]*tenantService{"stacks-1": stack1, "stacks-2": stack2})
-	storage := NewTenantSettingsStore("test-app", tenants).(rest.Updater)
-	ctx := tenantRequest(t, "stacks-1", "stacks-1")
+func TestNamespacedSettingsStore_WritesToTheNamespaceAndRejectsEnabledChanges(t *testing.T) {
+	stack1 := &namespaceService{ps: &pluginsettings.DTO{PluginID: "test-app", OrgID: 1, Enabled: true}}
+	stack2 := &namespaceService{}
+	resolve, _ := newNamespaces(map[string]*namespaceService{"stacks-1": stack1, "stacks-2": stack2})
+	storage := NewNamespacedSettingsStore("test-app", resolve).(rest.Updater)
+	ctx := namespacedRequest(t, "stacks-1", "stacks-1")
 
 	update := func(enabled bool, dryRun bool) error {
 		obj := &apppluginV0.Settings{
