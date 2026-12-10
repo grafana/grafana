@@ -137,22 +137,16 @@ describe('getAPIGroup', () => {
       getAPIGroup('folder.grafana.app'),
     ]);
 
-    expect(results[0]).toEqual(results[1]);
+    expect(results[0]).toBe(results[1]);
     expect(mockBackendSrv.fetch).toHaveBeenCalledTimes(2);
     expect(mockBackendSrv.fetch).toHaveBeenCalledWith(expect.objectContaining({ url: '/apis/folder.grafana.app/' }));
   });
 
-  it("should give each caller its own copy, so changing one answer doesn't change another", async () => {
-    const [first, second] = await Promise.all([
-      getAPIGroup('dashboard.grafana.app'),
-      getAPIGroup('dashboard.grafana.app'),
-    ]);
+  it("should freeze the shared answer, so one caller can't change it for another", async () => {
+    const info = await getAPIGroup('dashboard.grafana.app');
 
-    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-    (first?.versions as string[]).push('v9');
-
-    expect(second?.versions).toEqual(['v1beta1', 'v0alpha1']);
-    expect(mockBackendSrv.fetch).toHaveBeenCalledTimes(1);
+    expect(Object.isFrozen(info)).toBe(true);
+    expect(Object.isFrozen(info?.versions)).toBe(true);
   });
 
   it('should not cache answers once the request settles', async () => {

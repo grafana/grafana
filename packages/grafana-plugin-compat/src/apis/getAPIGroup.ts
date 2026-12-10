@@ -22,8 +22,7 @@ export async function getAPIGroup(group: string): Promise<APIGroupInfo | undefin
     return stableGetAPIGroup(group);
   }
 
-  // A copy, so a caller changing it can't change the answer for callers sharing the request.
-  return structuredClone(await backwardsCompatibleGetAPIGroup(group));
+  return backwardsCompatibleGetAPIGroup(group);
 }
 
 // Unlike the host service, this caches nothing: without the host there is nothing to invalidate it
@@ -70,7 +69,12 @@ function toAPIGroupInfo(value: unknown): APIGroupInfo | undefined {
   }
   // Kubernetes lists versions in order of preference, so the first one stands in for a missing preferredVersion.
   const preferred = toVersion(field(value, 'preferredVersion'));
-  return { group, versions, preferredVersion: versions.find((version) => version === preferred) ?? versions[0] };
+  // Frozen like the host's answers, since callers sharing a request get the same object.
+  return Object.freeze({
+    group,
+    versions: Object.freeze(versions),
+    preferredVersion: versions.find((version) => version === preferred) ?? versions[0],
+  });
 }
 
 function toVersions(value: unknown): string[] | undefined {

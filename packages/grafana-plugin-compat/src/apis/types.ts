@@ -12,4 +12,9 @@ export interface APIGroupInfo {
 export interface ResolveAPIBaseURLOptions {
   /** Whether the URL ends in the current namespace. Set `false` for cluster-scoped resources. Defaults to `true`. */
   namespaced?: boolean;
+  /**
+   * Whether the URL starts with the sub-path Grafana runs under, for a plain `fetch` or another client that
+   * doesn't add it. Leave it off with `getBackendSrv()`, which adds it itself. Defaults to `false`.
+   */
+  includeSubPath?: boolean;
 }

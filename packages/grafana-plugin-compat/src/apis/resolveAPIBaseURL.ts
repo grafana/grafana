@@ -12,8 +12,20 @@ export async function resolveAPIBaseURL(
   supported: readonly string[],
   options?: ResolveAPIBaseURLOptions
 ): Promise<string | undefined> {
+  const { includeSubPath = false, ...urlOptions } = options ?? {};
+  const url = await resolveURLWithoutSubPath(group, supported, urlOptions);
+  // Added here, not forwarded: some hosts' runtime export predates `includeSubPath` and would ignore it.
+  // Not `locationUtil.assureBaseUrl()`: with Grafana under `/apis` it would take the URL as already prefixed.
+  return url && includeSubPath ? `${config.appSubUrl}${url}` : url;
+}
+
+async function resolveURLWithoutSubPath(
+  group: string,
+  supported: readonly string[],
+  { namespaced = true }: Omit<ResolveAPIBaseURLOptions, 'includeSubPath'>
+): Promise<string | undefined> {
   if (typeof stableResolveAPIBaseURL === 'function') {
-    return stableResolveAPIBaseURL(group, supported, options);
+    return stableResolveAPIBaseURL(group, supported, { namespaced });
   }
 
   const version = await resolveAPIVersion(group, supported);
@@ -21,5 +33,5 @@ export async function resolveAPIBaseURL(
     return undefined;
   }
   const base = `/apis/${group}/${version}`;
-  return (options?.namespaced ?? true) ? `${base}/namespaces/${config.namespace}` : base;
+  return namespaced ? `${base}/namespaces/${config.namespace}` : base;
 }

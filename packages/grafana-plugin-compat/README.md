@@ -132,8 +132,8 @@ one of them, otherwise the most stable version you both have. Use
 `resolveAPIVersion` when the response shape depends on the version, or
 `getAPIGroup` for every version the server serves. The URL ends in the current
 namespace; pass `{ namespaced: false }` for cluster-scoped resources. It doesn't
-include the sub-path Grafana runs under: `getBackendSrv()` adds it, and with a
-plain `fetch` use `locationUtil.assureBaseUrl()` from `@grafana/data`.
+include the sub-path Grafana runs under, because `getBackendSrv()` adds it. With
+a plain `fetch`, pass `{ includeSubPath: true }`.
 
 They resolve `undefined` when the group isn't served, when no listed version
 is, or when discovery can't answer (no user session, or the request failed or
