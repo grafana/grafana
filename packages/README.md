@@ -74,7 +74,7 @@ The `Release NPM independent packages` workflow runs when a change to an indepen
 
 Merging the version pull request releases the packages.
 
-To preview a release, run the workflow from the Actions tab with `dry_run` enabled. To publish again after a failed run, re-run the failed jobs: jobs that succeeded keep their results, and tags that already exist are skipped. If the run can no longer be re-run, for example because the `publish` job failed after the version pull request was relabelled `nx-release:tagged`, add the label `nx-release:pending` to the merged version pull request again and start the workflow by hand: the existing tags are skipped, and the packages are built and published again. Do this only for the most recent release: publishing an older version moves the `latest` dist-tag back to it.
+To preview a release, run the workflow from the Actions tab with `dry_run` enabled. To publish again after a failed run, re-run the failed jobs: jobs that succeeded keep their results, and tags that already exist are skipped. If the run can no longer be re-run, for example because the `publish` job failed after the version pull request was relabelled `nx-release:tagged`, add the label `nx-release:pending` to the merged version pull request again and start the workflow by hand: the existing tags are skipped, and the packages are built and published again. An older version published this way goes to the `v<major>.<minor>-latest` dist-tag and leaves `latest` where it is.
 
 If the `tag` job failed after a version pull request was merged, re-run the failed jobs or start the workflow by hand within 2 to 3 days: after that a new run no longer finds the merged version pull request. Later than that, add the label `nx-release:pending` to the merged version pull request again and start the workflow by hand.
 
@@ -85,6 +85,8 @@ Nx finds the changes since the last release from the `<name>@<version>` git tag 
 > **Even though packages are released under a stable version, they are considered ALPHA until further notice!**
 
 Stable releases are published under the `latest` tag on npm. If there was alpha/beta version released previously, the `next` tag is updated to stable version.
+
+`scripts/publish-npm-packages.sh` decides `latest` for each package: a package that is not newer than its own `latest` on npm is published under `v<major>.<minor>-latest` instead. An older Grafana release line therefore keeps `latest` on the newest version of each package, including the independently released ones that it still publishes, such as `@grafana/ui`.
 
 ### Alpha and beta releases
 
