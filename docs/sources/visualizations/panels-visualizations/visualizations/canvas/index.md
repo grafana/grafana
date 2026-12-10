@@ -222,7 +222,7 @@ In the standalone Canvas plugin, relative paths resolve against the plugin's ass
 For example, when the plugin is served from that path, `img/diagram.png` resolves to `/public/plugins/canvas/img/diagram.png`.
 The image must already exist at that URL; a relative path doesn't refer to a file on your computer.
 
-The core Canvas plugin uses Grafana's build asset URL instead, typically `/public/build/`.
+The core Canvas plugin uses the Grafana build asset URL instead, typically `/public/build/`.
 Asset URLs can include a Grafana subpath or a CDN hostname, so use full image URLs to avoid depending on these paths.
 
 ## Connections
