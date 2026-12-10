@@ -859,6 +859,28 @@ describe('<PanelActionsWrapper />', () => {
         }
       );
 
+      test.each([
+        { mode: 'view', isEditing: false },
+        { mode: 'edit', isEditing: true },
+      ])('in $mode mode, showing quick edits and opening a card report the mode', async ({ mode, isEditing }) => {
+        const shown = jest.spyOn(DashboardInteractions, 'panelQuickEditsShown').mockImplementation();
+        const opened = jest.spyOn(DashboardInteractions, 'panelQuickEditOpened').mockImplementation();
+        const { user } = await renderWithQuickEdits({ isEditing });
+
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
+
+        expect(shown).toHaveBeenCalledWith({ panel_type: 'with-quick-edits', panel_id: 1, mode });
+        expect(opened).toHaveBeenCalledWith({
+          quick_edit: 'legend',
+          panel_type: 'with-quick-edits',
+          panel_id: 1,
+          mode,
+        });
+        shown.mockRestore();
+        opened.mockRestore();
+      });
+
       test('Quick edits swaps the panel actions for the quick edits, which change the panel', async () => {
         const { panel, user } = await renderWithQuickEdits({ isEditing: true });
 

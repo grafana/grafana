@@ -14,7 +14,12 @@ import { getVisualizationOptions2 } from 'app/features/dashboard/components/Pane
 import { changeViewPanelFieldConfig, changeViewPanelOptions } from '../actions/panel/changeViewPanelOptions';
 import { createPresetApplyHandler } from '../panel-edit/createPresetApplyHandler';
 import type { DashboardScene } from '../scene/DashboardScene';
-import { canManuallyEditDashboard, dashboardModesEnabled } from '../scene/dashboardModes';
+import {
+  canManuallyEditDashboard,
+  dashboardModesEnabled,
+  type DashboardMode,
+  getDashboardMode,
+} from '../scene/dashboardModes';
 import { isDashboardSceneLike } from '../scene/types/dashboard';
 
 export interface ResolvedQuickEdit {
@@ -103,6 +108,12 @@ function inEditMode(panel: VizPanel, write: () => void) {
     }
   }
   write();
+}
+
+/** The mode of the panel's dashboard, which quick edits report as they are used. */
+export function getQuickEditsMode(panel: VizPanel): DashboardMode {
+  const root = panel.getRoot();
+  return isDashboardScene(root) ? getDashboardMode(root.state) : 'view';
 }
 
 /** Checked without importing DashboardScene at runtime, which imports the panel renderers that hold quick edits. */

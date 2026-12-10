@@ -9,7 +9,7 @@ import { IconButton, Text, useStyles2 } from '@grafana/ui';
 
 import { QuickEditButtons } from '../../quick-edits/QuickEditButtons';
 import { usePanelQuickEditsView } from '../../quick-edits/panelQuickEditsView';
-import { useQuickEdits } from '../../quick-edits/useQuickEdits';
+import { getQuickEditsMode, useQuickEdits } from '../../quick-edits/useQuickEdits';
 import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
 import { isLibraryPanel } from '../../utils/utils';
@@ -96,6 +96,7 @@ export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', ch
     DashboardInteractions.panelQuickEditsShown({
       panel_type: panel.state.pluginId,
       panel_id: getPanelIdForVizPanel(panel),
+      mode: getQuickEditsMode(panel),
     });
   };
 
