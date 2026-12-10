@@ -550,10 +550,10 @@ func (s *ServiceImpl) addPluginToSection(c *contextmodel.ReqContext, treeRoot *n
 			})
 		case navtree.NavIDTestingAndSynthetics:
 			treeRoot.AddSection(&navtree.NavLink{
-				Text:       "Testing & synthetics",
+				Text:       "Testing and Synthetics",
 				Id:         navtree.NavIDTestingAndSynthetics,
-				SubTitle:   "Optimize performance with k6 and Synthetic Monitoring insights",
-				Icon:       "k6",
+				SubTitle:   "Test and monitor the performance and reliability of your applications",
+				Icon:       "synthetics",
 				SortWeight: navtree.WeightTestingAndSynthetics,
 				Children:   sectionChildren,
 				Url:        s.cfg.AppSubURL + "/testing-and-synthetics",
