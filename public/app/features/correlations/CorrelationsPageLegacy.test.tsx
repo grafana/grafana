@@ -43,7 +43,8 @@ afterEach(() => {
 
 const renderWithContext = async (
   datasources: Record<string, DataSourceInstanceSettings> = {},
-  correlations: Correlation[] = []
+  correlations: Correlation[] = [],
+  limit = 5
 ) => {
   const backend = {
     delete: async (url: string) => {
@@ -88,12 +89,18 @@ const renderWithContext = async (
       throw createFetchCorrelationsError();
     },
     fetch: (options: BackendSrvRequest) => {
+      const page = options.params?.page ?? 1;
       return new Observable((s) => {
         s.next(
           merge(
             createFetchCorrelationsResponse({
               url: options.url,
-              data: { correlations, page: 1, limit: 5, totalCount: 0 },
+              data: {
+                correlations: correlations.slice((page - 1) * limit, page * limit),
+                page,
+                limit,
+                totalCount: correlations.length,
+              },
             })
           )
         );
@@ -219,6 +226,33 @@ afterAll(() => {
 });
 
 describe('CorrelationsPage - Legacy', () => {
+  it('returns to the previous page after deleting the only correlation on the last page', async () => {
+    await renderWithContext(
+      { loki: mockDataSource({ uid: 'loki', name: 'loki', type: 'loki', readOnly: false, jsonData: {} }) },
+      [1, 2, 3].map((id) => ({
+        sourceUID: 'loki',
+        targetUID: 'loki',
+        uid: String(id),
+        label: `Correlation ${id}`,
+        provisioned: false,
+        type: 'query',
+        config: { field: 'line', target: {} },
+      })),
+      2
+    );
+
+    expect(await screen.findByRole('cell', { name: 'Correlation 1' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'next page' }));
+    expect(await screen.findByRole('cell', { name: 'Correlation 3' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /delete correlation/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+
+    expect(await screen.findByRole('cell', { name: 'Correlation 1' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Correlation 2' })).toBeInTheDocument();
+    expect(screen.queryByRole('cell', { name: 'Correlation 3' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '1' })).toHaveAttribute('aria-current', 'page');
+  });
+
   describe('With no correlations', () => {
     beforeEach(async () => {
       await renderWithContext({
