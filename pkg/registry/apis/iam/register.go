@@ -66,6 +66,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/login"
 	"github.com/grafana/grafana/pkg/services/login/authinfoimpl"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/org/orgimpl"
 	settingsvc "github.com/grafana/grafana/pkg/services/setting"
 	"github.com/grafana/grafana/pkg/services/ssosettings"
 	"github.com/grafana/grafana/pkg/services/ssosettings/ssosettingsimpl"
@@ -400,6 +401,8 @@ func NewAPIService(
 	if ssoCfgProvider != nil {
 		builder.ssoLoginConfig = sso.NewLoginConfigHandler(ssoCfgProvider, ssoReadService)
 	}
+	builder.standaloneUserSearchLegacy = user.NewNamespaceScopedLegacySearchClient(
+		orgimpl.NewOrgUserSearcher(dbProvider), tracingService, nil, accessClient, builder.hiddenUsers)
 	return builder
 }
 
@@ -751,10 +754,7 @@ func (b *IdentityAccessManagementAPIBuilder) UpdateTeamsAPIGroup(opts builder.AP
 		}
 	}
 	b.teamStorage = teamStorage
-	hiddenUsers := func(ctx context.Context) (map[string]struct{}, error) {
-		return user.ReadHiddenUsers(ctx, b.cfgProvider, b.settingService)
-	}
-	storage[teamResource.StoragePath()] = team.NewRosterStore(teamStorage, b.accessClient, b.store, hiddenUsers)
+	storage[teamResource.StoragePath()] = team.NewRosterStore(teamStorage, b.accessClient, b.store, b.hiddenUsers)
 	storage[teamResource.StoragePath("members")] = team.NewTeamMembersREST(b.teamStorage, b.tracing)
 
 	if b.teamSearchHandler != nil {
@@ -1566,6 +1566,11 @@ func NewLocalStore(resourceInfo utils.ResourceInfo, scheme *runtime.Scheme, defa
 
 	store, err := grafanaregistry.NewRegistryStoreWithSelectableFields(scheme, resourceInfo, optsGetter, selectableFieldsOpts)
 	return store, err
+}
+
+// hiddenUsers returns the hidden logins of the request's tenant.
+func (b *IdentityAccessManagementAPIBuilder) hiddenUsers(ctx context.Context) (map[string]struct{}, error) {
+	return user.ReadHiddenUsers(ctx, b.cfgProvider, b.settingService)
 }
 
 func (b *IdentityAccessManagementAPIBuilder) isSingleOrgSetup() bool {
