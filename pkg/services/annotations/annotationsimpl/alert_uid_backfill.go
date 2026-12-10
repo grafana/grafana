@@ -43,8 +43,8 @@ type alertIDRow struct {
 
 func backfillOrgAlertUIDs(ctx context.Context, sqlStore db.DB, ruleLister rules.RuleLister, orgID int64) (int64, error) {
 	// Pages by id, so each batch starts after the rows the previous one filled. Without the cursor,
-	// MySQL may read the batch through an index that is not on alert_uid, and every batch rescans the
-	// rows already filled.
+	// MySQL and Postgres may skip the (org_id, alert_uid) index, and every batch rescans the rows
+	// already filled.
 	query := "SELECT id, alert_id FROM annotation WHERE org_id = ? AND alert_uid = '' AND alert_id > 0 AND id > ? ORDER BY id " +
 		sqlStore.GetDialect().Limit(alertUIDBackfillBatchSize)
 
