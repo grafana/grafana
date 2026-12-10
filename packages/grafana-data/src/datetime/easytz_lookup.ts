@@ -11,12 +11,23 @@ export interface EasyTzInfo {
 const displayListCache = new WeakMap<ReturnType<typeof getEasyTzTimeZonesAt>, EasyTzInfo[]>();
 const displayInfoCache = new WeakMap<NonNullable<ReturnType<typeof getTimeZoneAt>>, EasyTzInfo>();
 
+const getDisplayAbbreviation = (tz: NonNullable<ReturnType<typeof getTimeZoneAt>>): string => {
+  // easy-tz currently groups Colombo with Kolkata as IST. Keep the +05:30
+  // offset, but use Sri Lanka's standard-time abbreviation for Colombo.
+  if (tz.name === 'Asia/Colombo' && tz.abbr === 'IST' && tz.offset === 330) {
+    return 'SLST';
+  }
+
+  return tz.abbr;
+};
+
 const withOffsetDisplay = (tz: NonNullable<ReturnType<typeof getTimeZoneAt>>): EasyTzInfo => {
   let info = displayInfoCache.get(tz);
 
   if (!info) {
     info = Object.freeze({
       ...tz,
+      abbr: getDisplayAbbreviation(tz),
       offsetDisplay: formatOffset(tz.offset),
     });
     displayInfoCache.set(tz, info);
