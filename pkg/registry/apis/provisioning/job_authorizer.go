@@ -24,8 +24,7 @@ import (
 
 // jobAuthorizer checks that the requesting user may queue a job. Admission uses it for
 // every Job create, so the same checks apply to the Job resource and to the jobs connector.
-// It checks permissions only: whether the repository is in a valid state for the job is
-// validated by repositoryStateValidator.
+// It reads the repository once and checks both its state and the user's permissions.
 type jobAuthorizer struct {
 	repoGetter         RepoGetter
 	access             auth.AccessChecker
@@ -62,21 +61,30 @@ func (a *jobAuthorizer) AuthorizeJobCreate(ctx context.Context, job *provisionin
 
 	// Orphan cleanup jobs are admin only. Their repository may no longer exist so we check this before we get the repo
 	if jobs.IsOrphanCleanupAction(spec.Action) {
-		return adminOnly()
+		if err := adminOnly(); err != nil {
+			return err
+		}
+		repo, err := a.repoGetter.GetRepository(ctx, spec.Repository)
+		return validateOrphanCleanupTarget(spec, repo, err)
 	}
 
 	repo, err := a.repoGetter.GetRepository(ctx, spec.Repository)
 	if apierrors.IsNotFound(err) {
 		// There is no repository to check permissions against, so only an admin may continue.
-		// This runs before repositoryStateValidator, so other users get 403 and do not learn
-		// whether the repository exists. An admin gets the not found error from that validator.
-		return adminOnly()
+		// Other users get 403 and do not learn whether the repository exists.
+		if aerr := adminOnly(); aerr != nil {
+			return aerr
+		}
+		return err
 	}
 	if err != nil {
 		return err
 	}
 
-	return a.authorizeJobCreate(ctx, repo, repo.Config(), spec)
+	if err := a.authorizeJobCreate(ctx, repo, repo.Config(), spec); err != nil {
+		return err
+	}
+	return validateRepositoryState(spec, repo.Config())
 }
 
 // authorizeJobCreate runs every authorization check required to queue a job for a repository.

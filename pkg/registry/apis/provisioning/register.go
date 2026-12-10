@@ -992,13 +992,9 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	b.admissionHandler.RegisterMutator(provisioning.JobResourceInfo.GetName(), appjobs.NewAdmissionMutator())
 	b.admissionHandler.RegisterValidator(
 		provisioning.JobResourceInfo.GetName(),
-		newJobValidator(
-			b.jobSupportedResources,
-			performanceEnabled,
-			b,
-			func(repos RepoGetter) appjobs.CreateAuthorizer {
-				return NewJobAuthorizer(repos, b.access, b.clients, performanceEnabled)
-			},
+		appadmission.NewCombinedValidator(
+			appjobs.NewAdmissionValidator(b.jobSupportedResources, performanceEnabled),
+			appjobs.NewAuthzValidator(NewJobAuthorizer(b, b.access, b.clients, performanceEnabled)),
 		))
 	b.admissionHandler.RegisterValidator(provisioning.HistoricJobResourceInfo.GetName(), appjobs.NewHistoricJobAdmissionValidator())
 
