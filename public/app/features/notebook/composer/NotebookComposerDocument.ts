@@ -140,7 +140,7 @@ class NotebookComposerDocument implements ComposerDocument<ComposerNotebookSpec,
         return { status: 'invalid', message: 'The notebook has unresolved view-only changes.' };
     }
     // Held back until the session ends; the save status says the notebook has unsaved changes.
-    this.scene.autosave.markDocumentChange();
+    this.scene.autosave.markDocumentChange(result.spec?.timeSettings ?? spec.timeSettings);
     this.events?.layoutChanged();
     return {
       status: 'applied',

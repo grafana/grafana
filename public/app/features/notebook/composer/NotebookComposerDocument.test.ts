@@ -411,6 +411,31 @@ describe('saving', () => {
     }
   );
 
+  it.each(['now-6h', 'now-2h'])(
+    'saves the applied %s time range when the reader changes their view before exiting Composer',
+    async (appliedRange) => {
+      const scene = onRoute();
+      const session = enterNotebookComposer(scene);
+      const { spec, revision } = await session.readSpec();
+      await expect(
+        session.applySpec(
+          { ...spec, title: 'Assistant edit', timeSettings: { ...spec.timeSettings, from: appliedRange } },
+          { signal: live(), baseRevision: revision }
+        )
+      ).resolves.toMatchObject({ status: 'applied' });
+      expect(updateNotebook).not.toHaveBeenCalled();
+
+      scene.state.$timeRange.setState({ from: 'now-1h' });
+      await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+
+      expect(updateNotebook).toHaveBeenCalledTimes(1);
+      expect(jest.mocked(updateNotebook).mock.calls[0][1]).toMatchObject({
+        title: 'Assistant edit',
+        timeSettings: { from: appliedRange },
+      });
+    }
+  );
+
   it('holds a queued save back when the earlier edit-mode write finishes during Composer', async () => {
     const scene = onRoute();
     const firstSave = createDeferred<Awaited<ReturnType<typeof updateNotebook>>>();
@@ -445,6 +470,7 @@ describe('saving', () => {
       { signal: live(), baseRevision: revision }
     );
 
+    scene.state.$timeRange.setState({ from: 'now-1h' });
     scene.onEnterEditMode();
     firstSave.resolve({ generation: 2, resourceVersion: '2' });
 
@@ -463,8 +489,10 @@ describe('saving', () => {
     });
     expect(scene.autosave.state.status).toBe('error');
 
+    scene.state.$timeRange.setState({ from: 'now-1h' });
     await expect(session.retrySave?.()).resolves.toEqual({ save: { status: 'saved' } });
     expect(updateNotebook).toHaveBeenCalledTimes(2);
+    expect(jest.mocked(updateNotebook).mock.calls[1][1].timeSettings.from).toBe('now-6h');
   });
 
   it('keeps the current session unsaved when a previous session retries', async () => {

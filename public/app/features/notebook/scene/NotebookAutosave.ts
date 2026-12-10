@@ -95,13 +95,13 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
   private baseline?: string;
   /** The time settings of `baseline`, sent again for as long as nobody has edited them. */
   private savedTimeSettings?: NotebookSpec['timeSettings'];
-  /** Whether the time settings now in the scene are the notebook's own, rather than one reader's. */
-  private timeSettingsEdited = false;
+  /** Edit mode reads the live settings. Composer keeps the settings from its last apply until save. */
+  private pendingTimeSettings?: 'live' | NotebookSpec['timeSettings'];
   /** The viz config of each panel in `baseline`, by element name, sent again in place of the scene's. */
   private savedVizConfigs?: Map<string, PanelKind['spec']['vizConfig']>;
   /** The panel each saved viz config belongs to, so a reused element name cannot inherit it. */
   private savedVizPanels?: Map<string, VizPanel>;
-  /** The panels whose viz config was edited this session, by element name. As `timeSettingsEdited`. */
+  /** The panels whose viz config was edited this session, by element name. */
   private vizConfigsEdited = new Set<string>();
   /** Each cell's own time range in `baseline`, by cell identity. As `savedVizConfigs`. */
   private savedCellTimeRanges = new Map<NotebookCellItem, CellTimeRangeSpec | undefined>();
@@ -222,7 +222,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
       }
 
       if (changesTimeSettings(payload, this.scene)) {
-        this.timeSettingsEdited = true;
+        this.pendingTimeSettings = 'live';
       }
 
       if (revizzedPanel) {
@@ -284,10 +284,10 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
    * The first half of `saveDocumentChange`: claims the scene as the notebook's own and schedules its save,
    * without waiting for it. Composer uses it on its own, because its saves are held back until it ends.
    */
-  public markDocumentChange(): void {
+  public markDocumentChange(appliedTimeSettings?: NotebookSpec['timeSettings']): void {
     // These writers hand over a whole document, so everything in the scene now is the notebook's own,
     // and whatever a reader had changed went with the scene this one replaced.
-    this.timeSettingsEdited = true;
+    this.pendingTimeSettings = appliedTimeSettings ? structuredClone(appliedTimeSettings) : 'live';
     for (const name of this.savedVizConfigs?.keys() ?? []) {
       this.vizConfigsEdited.add(name);
     }
@@ -395,13 +395,16 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
    * it, so a session starts by disowning what is there and counts only the changes made from here on.
    */
   public notifyEditingStarted(): void {
-    this.timeSettingsEdited = false;
+    // An applied Composer change can still be waiting to save, for example after a failed request.
+    if (this.pendingTimeSettings === 'live') {
+      this.pendingTimeSettings = undefined;
+    }
     this.vizConfigsEdited.clear();
     this.cellTimeRangesEdited.clear();
   }
 
   private clearPendingEditOwnership(): void {
-    this.timeSettingsEdited = false;
+    this.pendingTimeSettings = undefined;
     this.vizConfigsEdited.clear();
     this.cellTimeRangesEdited.clear();
     this.editedByWriter = false;
@@ -572,7 +575,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     // Gated apart from the cell ranges below: an unsaved notebook range is the writer's own (debounced,
     // in flight, or back on the flag after a failed save) and says nothing about what a reader did to a
     // cell.
-    if (!this.timeSettingsEdited && !this.inFlightTimeSettingsEdited) {
+    if (!this.pendingTimeSettings && !this.inFlightTimeSettingsEdited) {
       // Rebuilt, not patched, so `value` is re-evaluated with the rest.
       this.scene.setState({ $timeRange: buildSceneTimeRange(saved) });
 
@@ -829,12 +832,15 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
    * notebook, which stay as they were saved. Time settings are one, panel viz configs are the other.
    */
   private buildSpecToSave(
-    timeSettingsEdited = this.timeSettingsEdited,
+    pendingTimeSettings = this.pendingTimeSettings,
     vizConfigsEdited = this.vizConfigsEdited,
     cellTimeRangesEdited = this.cellTimeRangesEdited
   ): NotebookSpec {
     const spec = transformNotebookSceneToSaveModel(this.scene);
-    const timeSettings = timeSettingsEdited || !this.savedTimeSettings ? spec.timeSettings : this.savedTimeSettings;
+    const timeSettings =
+      pendingTimeSettings === 'live'
+        ? spec.timeSettings
+        : (pendingTimeSettings ?? this.savedTimeSettings ?? spec.timeSettings);
 
     return {
       ...spec,
@@ -975,7 +981,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
 
     this.changePending = false;
 
-    const timeSettingsEdited = this.timeSettingsEdited;
+    const pendingTimeSettings = this.pendingTimeSettings;
     const vizConfigsEdited = new Set(this.vizConfigsEdited);
     const cellTimeRangesEdited = new Set(this.cellTimeRangesEdited);
     const editedByWriter = this.editedByWriter;
@@ -985,7 +991,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     let spec: NotebookSpec;
     let serialized: string;
     try {
-      spec = this.buildSpecToSave(timeSettingsEdited, vizConfigsEdited, cellTimeRangesEdited);
+      spec = this.buildSpecToSave(pendingTimeSettings, vizConfigsEdited, cellTimeRangesEdited);
       serialized = JSON.stringify(spec);
     } catch (error) {
       // `hasSomethingToWrite` leaves this for the save to report, because this is the one place with
@@ -1016,7 +1022,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     // request fails, its snapshot is merged back below so none of those earlier edits are lost.
     this.clearPendingEditOwnership();
     this.inFlight = true;
-    this.inFlightTimeSettingsEdited = timeSettingsEdited;
+    this.inFlightTimeSettingsEdited = pendingTimeSettings !== undefined;
     this.inFlightCellTimeRangesEdited = cellTimeRangesEdited;
     this.setState({ status: 'saving', errorMessage: undefined, isConflict: false });
 
@@ -1070,7 +1076,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
       })
       .catch((error) => {
         // Leave the baseline alone, so the next comparison still sees a difference and tries again.
-        this.timeSettingsEdited ||= timeSettingsEdited;
+        this.pendingTimeSettings ??= pendingTimeSettings;
         for (const name of vizConfigsEdited) {
           this.vizConfigsEdited.add(name);
         }
