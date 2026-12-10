@@ -30,7 +30,12 @@ import {
   useHeaderTypographyCtx,
 } from './hooks';
 import { type TableRow, type TypographyCtx } from './types';
-import { createTypographyContext, compileFrameToRecords, computeContentAwareColWidths } from './utils';
+import {
+  createTypographyContext,
+  compileFrameToRecords,
+  computeContentAwareColWidths,
+  __resetTypographyContextCacheForTests,
+} from './utils';
 
 const emptyFilterResult = { filteredRows: [], crossFilterOrder: [], crossFilterRows: {}, crossFilterTailRows: [] };
 
@@ -2540,6 +2545,16 @@ describe('useTypographyCtx', () => {
 
     expect(result.current).not.toBe(first);
   });
+
+  it('recomputes when the typography cache is invalidated without a theme change', () => {
+    const theme = createTheme();
+    const { result } = renderHook(() => useTypographyCtx(theme));
+    const first = result.current;
+
+    act(() => __resetTypographyContextCacheForTests());
+
+    expect(result.current).not.toBe(first);
+  });
 });
 
 describe('useHeaderTypographyCtx', () => {
@@ -2555,5 +2570,15 @@ describe('useHeaderTypographyCtx', () => {
     expect(firstHeader.ctx.font).toBe(
       `${theme.typography.fontWeightMedium} ${theme.typography.fontSize}px ${theme.typography.fontFamily}`
     );
+  });
+
+  it('recomputes when the typography cache is invalidated without a theme change', () => {
+    const theme = createTheme();
+    const { result } = renderHook(() => useHeaderTypographyCtx(theme));
+    const first = result.current;
+
+    act(() => __resetTypographyContextCacheForTests());
+
+    expect(result.current).not.toBe(first);
   });
 });

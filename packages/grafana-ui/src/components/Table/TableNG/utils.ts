@@ -224,19 +224,72 @@ export interface TypographyContextSettings {
   fontWeight?: number;
 }
 
-const typographyContextCache = new WeakMap<GrafanaTheme2, Map<string, TypographyCtx>>();
+let typographyContextCache = new WeakMap<GrafanaTheme2, Map<string, TypographyCtx>>();
+let typographyContextGeneration = 0;
+const typographyContextListeners = new Set<() => void>();
+let fontLoadListenerTarget: FontFaceSet | undefined;
+
+function clearTypographyContextCache() {
+  typographyContextCache = new WeakMap();
+  typographyContextGeneration++;
+  for (const listener of typographyContextListeners) {
+    listener();
+  }
+}
+
+/** @internal Subscribe to typography cache invalidations. */
+export function subscribeToTypographyContextCache(listener: () => void) {
+  typographyContextListeners.add(listener);
+  return () => {
+    typographyContextListeners.delete(listener);
+  };
+}
+
+/** @internal Snapshot used by typography consumers to recompute after font loads. */
+export function getTypographyContextCacheGeneration() {
+  return typographyContextGeneration;
+}
+
+function ensureFontLoadListener() {
+  if (typeof document === 'undefined' || !document.fonts?.addEventListener) {
+    return;
+  }
+
+  const fonts = document.fonts;
+  if (fontLoadListenerTarget === fonts) {
+    return;
+  }
+
+  fontLoadListenerTarget?.removeEventListener?.('loadingdone', clearTypographyContextCache);
+  fontLoadListenerTarget = fonts;
+  fonts.addEventListener('loadingdone', clearTypographyContextCache);
+}
+
+/** @internal Test-only: drops contexts whose canvas measurements were captured under a mock. */
+export const __resetTypographyContextCacheForTests = () => {
+  clearTypographyContextCache();
+  fontLoadListenerTarget?.removeEventListener?.('loadingdone', clearTypographyContextCache);
+  fontLoadListenerTarget = undefined;
+};
 
 /**
  * @internal returns a typography context shared by every consumer that uses the same theme object
  * and equivalent font settings.
  *
  * The cache is weak in the theme so replacing a theme makes its contexts eligible for garbage
- * collection. Font settings are
- * part of the key because body, header, and pill text can have different sizes or weights.
+ * collection. Font settings are part of the key because body, header, and pill text can have
+ * different sizes or weights. Measurements taken while web fonts are loading are not cached, and
+ * the cache is dropped when font loading completes so fallback metrics are not reused.
  * Consumers must not mutate the returned `ctx`; its canvas state is shared with every panel using
  * the same theme and settings.
  */
 export function getTypographyContext(theme: GrafanaTheme2, settings: TypographyContextSettings): TypographyCtx {
+  ensureFontLoadListener();
+
+  if (typeof document !== 'undefined' && document.fonts?.status === 'loading') {
+    return createTypographyContext(settings.fontSize, settings.fontFamily, settings.letterSpacing, settings.fontWeight);
+  }
+
   let contexts = typographyContextCache.get(theme);
   if (contexts == null) {
     contexts = new Map();

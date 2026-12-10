@@ -37,6 +37,7 @@ import {
   computeContentAwareColWidths,
   createFitWidthMeasurer,
   createTypographyContext,
+  __resetTypographyContextCacheForTests,
   displayJsonValue,
   extractPixelValue,
   getAlignment,
@@ -1276,6 +1277,60 @@ describe('TableNG utils', () => {
   describe('getTypographyContext', () => {
     const settings = { fontSize: 14, fontFamily: 'sans-serif', letterSpacing: 0.15 };
 
+    function mockDocumentFonts(initialStatus: 'loaded' | 'loading') {
+      const fonts = document.fonts;
+      const originalStatus = Object.getOwnPropertyDescriptor(fonts, 'status');
+      const originalAddEventListener = Object.getOwnPropertyDescriptor(fonts, 'addEventListener');
+      const originalRemoveEventListener = Object.getOwnPropertyDescriptor(fonts, 'removeEventListener');
+      let loadingDoneListener: EventListener | undefined;
+      const setStatus = (status: 'loaded' | 'loading') => {
+        Object.defineProperty(fonts, 'status', { configurable: true, writable: true, value: status });
+      };
+      const addEventListener = jest.fn((type: string, listener: EventListener) => {
+        if (type === 'loadingdone') {
+          loadingDoneListener = listener;
+        }
+      });
+      const removeEventListener = jest.fn((type: string, listener: EventListener) => {
+        if (type === 'loadingdone' && loadingDoneListener === listener) {
+          loadingDoneListener = undefined;
+        }
+      });
+
+      setStatus(initialStatus);
+      Object.defineProperty(fonts, 'addEventListener', { configurable: true, writable: true, value: addEventListener });
+      Object.defineProperty(fonts, 'removeEventListener', {
+        configurable: true,
+        writable: true,
+        value: removeEventListener,
+      });
+
+      return {
+        finishLoading: () => {
+          setStatus('loaded');
+          loadingDoneListener?.(new Event('loadingdone'));
+        },
+        restore: () => {
+          if (originalStatus) {
+            Object.defineProperty(fonts, 'status', originalStatus);
+          } else {
+            Reflect.deleteProperty(fonts, 'status');
+          }
+          if (originalAddEventListener) {
+            Object.defineProperty(fonts, 'addEventListener', originalAddEventListener);
+          } else {
+            Reflect.deleteProperty(fonts, 'addEventListener');
+          }
+          if (originalRemoveEventListener) {
+            Object.defineProperty(fonts, 'removeEventListener', originalRemoveEventListener);
+          } else {
+            Reflect.deleteProperty(fonts, 'removeEventListener');
+          }
+          __resetTypographyContextCacheForTests();
+        },
+      };
+    }
+
     it('reuses one context for the same theme and typography settings', () => {
       const theme = createTheme();
       const first = getTypographyContext(theme, settings);
@@ -1319,6 +1374,58 @@ describe('TableNG utils', () => {
       const secondTheme = createTheme();
 
       expect(getTypographyContext(secondTheme, settings)).not.toBe(getTypographyContext(firstTheme, settings));
+    });
+
+    it('does not cache measurements while web fonts are loading', () => {
+      const theme = createTheme();
+      const fontMock = mockDocumentFonts('loading');
+
+      try {
+        const first = getTypographyContext(theme, settings);
+        fontMock.finishLoading();
+        const second = getTypographyContext(theme, settings);
+
+        expect(second).not.toBe(first);
+      } finally {
+        fontMock.restore();
+      }
+    });
+
+    it('drops cached measurements when web fonts finish loading', () => {
+      const theme = createTheme();
+      const fontMock = mockDocumentFonts('loaded');
+
+      try {
+        const first = getTypographyContext(theme, settings);
+        fontMock.finishLoading();
+        const second = getTypographyContext(theme, settings);
+
+        expect(second).not.toBe(first);
+      } finally {
+        fontMock.restore();
+      }
+    });
+
+    it('recomputes cached measurements after the test cache is reset', () => {
+      const theme = createTheme();
+      const first = getTypographyContext(theme, settings);
+      const measureText = jest.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        ((text: string) => ({
+          width: String(text).length * 8,
+        })) as typeof CanvasRenderingContext2D.prototype.measureText
+      );
+
+      try {
+        __resetTypographyContextCacheForTests();
+        const second = getTypographyContext(theme, settings);
+
+        expect(second).not.toBe(first);
+        expect(second.avgCharWidth).toBeCloseTo(8 + settings.letterSpacing);
+      } finally {
+        measureText.mockRestore();
+        __resetTypographyContextCacheForTests();
+      }
     });
 
     it('leaves the shared canvas context configured for its typography after measurement', () => {
