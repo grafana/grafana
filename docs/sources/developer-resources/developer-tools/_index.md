@@ -40,7 +40,7 @@ Refer to the [Grafana data structure documentation](https://grafana.com/develope
 
 ### List of data sources that use the data plane
 
-As of December 2026, the following open source data sources send data plane data in at least some of their responses:
+As of December 2026, the following open source data source plugins send data plane data in at least some of their responses:
 
 - Amazon Athena
 - Amazon Redshift
