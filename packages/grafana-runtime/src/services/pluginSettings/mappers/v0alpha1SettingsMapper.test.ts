@@ -272,7 +272,7 @@ describe('v0alpha1SettingsMapper', () => {
       },
     };
 
-    expect(v0alpha1SettingsMapper(updatedSpec, updatedSettings).enabled).toBe(true);
+    expect(v0alpha1SettingsMapper(updatedSpec, updatedSettings).pinned).toBe(true);
   });
 
   it('should map secureJsonFields correctly', () => {
@@ -467,6 +467,16 @@ describe('secureJsonFieldsMapper', () => {
 });
 
 describe('settingsSpecMapper', () => {
+  it.each([
+    { name: 'omitted jsonData', data: { enabled: true, pinned: true } },
+    { name: 'empty jsonData', data: { jsonData: {} } },
+    { name: 'undefined jsonData values', data: { jsonData: { optional: undefined } } },
+  ])('preserves flat settings for $name', ({ data }) => {
+    expect(settingsSpecMapper({ apiUrl: 'https://example.com' }, data)).toStrictEqual({
+      apiUrl: 'https://example.com',
+    });
+  });
+
   const stored = { enabled: true, pinned: true, jsonData: { a: 1, b: 2 } };
 
   it.each<{ desc: string; data: Partial<PluginMeta>; expected: SettingsSpec }>([

@@ -44,10 +44,18 @@ interface ObjectMeta {
   resourceVersion: string;
 }
 
-export interface SettingsSpec<T extends KeyValue = {}> {
+export interface WrappedSettingsSpec<T extends KeyValue = {}> {
   enabled: boolean;
-  pinned: boolean;
-  jsonData: T;
+  jsonData?: T;
+  pinned?: boolean;
+}
+
+export type SettingsSpec = WrappedSettingsSpec | Record<string, unknown>;
+
+// Older apiservers always return enabled but may omit jsonData for unconfigured apps.
+// A boolean enabled remains reserved for the wrapper until the migration is complete.
+export function isWrappedSettingsSpec(spec: SettingsSpec): spec is WrappedSettingsSpec {
+  return typeof spec.enabled === 'boolean';
 }
 
 export interface Settings {

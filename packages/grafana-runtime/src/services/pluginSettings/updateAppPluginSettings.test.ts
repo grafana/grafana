@@ -15,6 +15,7 @@ import { getPluginMetaFromCache, refetchPluginMeta } from '../pluginMeta/plugins
 import { clockPanelMetaOnPrem, myOrgTestAppMeta, v0alpha1Response } from '../pluginMeta/test-fixtures/v0alpha1Response';
 import { getCacheKey } from '../pluginUtils';
 
+import { getPluginSettings } from './getPluginSettings';
 import { legacyMyOrgTestAppSettings } from './test-fixtures/legacy.settings';
 import { clockPanelOnPremPluginMeta, myOrgTestAppSettings, testdataPluginMeta } from './test-fixtures/v0alpha1Response';
 import { type Settings as v0alpha1Settings } from './types';
@@ -79,6 +80,35 @@ describe('settings', () => {
     });
 
     describe('updateAppPluginSettings', () => {
+      it('patches flat settings without adding the old wrapper and caches the response', async () => {
+        backendSrv.get = jest.fn().mockResolvedValue({
+          ...myOrgTestAppSettings,
+          spec: { apiUrl: 'https://old.example.com' },
+        });
+        backendSrv.patch = jest.fn().mockResolvedValue({
+          ...myOrgTestAppSettings,
+          spec: { apiUrl: 'https://example.com' },
+        });
+
+        const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, {
+          enabled: true,
+          pinned: true,
+          jsonData: { apiUrl: 'https://example.com' },
+        });
+
+        expect(backendSrv.patch).toHaveBeenCalledWith(
+          '/apis/myorg-test-app/v0alpha1/namespaces/default/app/instance',
+          [
+            { op: 'test', path: '/metadata/resourceVersion', value: '' },
+            { op: 'replace', path: '/spec/apiUrl', value: 'https://example.com' },
+          ],
+          { validatePath: true, headers: { 'Content-Type': 'application/json-patch+json' } }
+        );
+        expect(response.enabled).toBe(true);
+        expect(response.jsonData).toStrictEqual({ apiUrl: 'https://example.com' });
+        expect(await getPluginSettings(myOrgTestAppSettings.metadata.name)).toEqual(response);
+      });
+
       it('should update settings from new apis', async () => {
         // stored value
         backendSrv.get = jest.fn().mockResolvedValue({
@@ -163,6 +193,29 @@ describe('settings', () => {
       });
 
       describe('when the caller passes a partial update', () => {
+        it('adds jsonData inside the wrapper when the current server omits it', async () => {
+          backendSrv.get = jest.fn().mockResolvedValue({ ...myOrgTestAppSettings, spec: { enabled: false } });
+          backendSrv.patch = jest.fn().mockResolvedValue({
+            ...myOrgTestAppSettings,
+            spec: { enabled: false, jsonData: { apiUrl: 'https://example.com' } },
+          });
+
+          const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, {
+            jsonData: { apiUrl: 'https://example.com' },
+          });
+
+          expect(backendSrv.patch).toHaveBeenCalledWith(
+            '/apis/myorg-test-app/v0alpha1/namespaces/default/app/instance',
+            [
+              { op: 'test', path: '/metadata/resourceVersion', value: '' },
+              { op: 'add', path: '/spec/jsonData', value: { apiUrl: 'https://example.com' } },
+            ],
+            { validatePath: true, headers: { 'Content-Type': 'application/json-patch+json' } }
+          );
+          expect(response.enabled).toBe(false);
+          expect(response.jsonData).toStrictEqual({ apiUrl: 'https://example.com' });
+        });
+
         // Shaped like the server's response: the MT spec has no pinned field.
         const stored = {
           ...myOrgTestAppSettings,

@@ -14,7 +14,7 @@ import { logPluginSettingsDebug, logPluginSettingsError } from './logging';
 import { getSettingsMapper } from './mappers/mappers';
 import { inlineSecureValuesMapper, settingsSpecMapper } from './mappers/v0alpha1SettingsMapper';
 import { refetchCachedAppSettings, refetchCachedLegacySettings } from './refetchPluginSettings';
-import { type Settings as v0alpha1Settings } from './types';
+import { isWrappedSettingsSpec, type Settings as v0alpha1Settings } from './types';
 
 // Enabling or disabling an app plugin changes which API groups the server serves.
 function invalidateAPIDiscoveryIfEnabledChanges(stored: boolean, next: boolean): void {
@@ -63,7 +63,9 @@ async function internalUpdateAppPluginSettings(pluginId: string, data: Partial<P
       logPluginSettingsError('PluginSettings: updating plugin settings failed', err, { pluginId });
       return Promise.reject(err);
     });
-  invalidateAPIDiscoveryIfEnabledChanges(stored.spec.enabled, update.spec.enabled);
+  if (isWrappedSettingsSpec(stored.spec) && isWrappedSettingsSpec(update.spec)) {
+    invalidateAPIDiscoveryIfEnabledChanges(stored.spec.enabled, update.spec.enabled);
+  }
 
   return updated;
 }
@@ -79,6 +81,7 @@ async function internalUpdateAppPluginSettings(pluginId: string, data: Partial<P
  * With `plugins.useMTPluginSettings` enabled, two rules differ from the legacy endpoint:
  * - An omitted `enabled` keeps the stored value.
  * - `secureJsonFields[key] === false` removes the key when `secureJsonData` has no new value for it.
+ * For flat settings responses, `enabled` is implied by the resource's existence and is not written.
  *
  * When the flag is disabled, or the plugin metadata is not found, the update goes to the legacy
  * endpoint. Then an omitted `enabled` disables the app and `secureJsonFields` is ignored, so pass

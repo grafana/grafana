@@ -19,6 +19,7 @@ import {
 import type { Include as v0alpha1Include, Spec as v0alpha1Spec } from '../../pluginMeta/types/meta/types.spec.gen';
 import { logPluginSettingsWarning } from '../logging';
 import {
+  isWrappedSettingsSpec,
   type Settings as v0alpha1Settings,
   type SettingsMapper,
   type SettingsSpec as v0alpha1SettingsSpec,
@@ -28,18 +29,22 @@ import {
 /**
  * Returns the spec to store when `data` is applied to `stored`, with the semantics of the legacy
  * `POST /api/plugins/:id/settings` endpoint: an empty or omitted `jsonData` keeps the stored one,
- * and `pinned` is never stored. An omitted `enabled` keeps the stored value (legacy set `false`).
+ * and `pinned` is never stored. For wrapped settings, an omitted `enabled` keeps the stored value
+ * (legacy set `false`). Flat settings store only app data; their existence implies enabled.
  */
 export function settingsSpecMapper(stored: v0alpha1SettingsSpec, data: Partial<PluginMeta>): v0alpha1SettingsSpec {
-  const result: v0alpha1SettingsSpec = { ...stored };
+  // Compare what the legacy endpoint receives: the JSON body drops undefined values, so
+  // `{ key: undefined }` is sent as `{}` and keeps the stored jsonData.
+  const jsonData: unknown = data.jsonData === undefined ? undefined : JSON.parse(JSON.stringify(data.jsonData));
+  if (!isWrappedSettingsSpec(stored)) {
+    return isNonEmptyObject(jsonData) ? jsonData : { ...stored };
+  }
 
+  const result = { ...stored };
   if (data.enabled !== undefined) {
     result.enabled = data.enabled;
   }
 
-  // Compare what the legacy endpoint receives: the JSON body drops undefined values, so
-  // `{ key: undefined }` is sent as `{}` and keeps the stored jsonData.
-  const jsonData: unknown = data.jsonData === undefined ? undefined : JSON.parse(JSON.stringify(data.jsonData));
   if (isNonEmptyObject(jsonData)) {
     result.jsonData = jsonData;
   }
@@ -242,14 +247,18 @@ export const v0alpha1SettingsMapper: SettingsMapper = (spec, settings) => {
   const specMappings = v0alpha1SpecMapper(spec);
 
   if (spec.pluginJson.type === 'app' && settings) {
-    const { enabled, jsonData, pinned } = settings.spec;
+    const settingsMappings = isWrappedSettingsSpec(settings.spec)
+      ? {
+          enabled: specMappings.autoEnabled ? true : settings.spec.enabled,
+          jsonData: settings.spec.jsonData,
+          pinned: specMappings.autoEnabled ? true : settings.spec.pinned,
+        }
+      : { enabled: true, jsonData: settings.spec };
     const secureJsonFields = secureJsonFieldsMapper(settings);
 
     return {
       ...specMappings,
-      enabled: specMappings.autoEnabled ? true : enabled,
-      jsonData,
-      pinned: specMappings.autoEnabled ? true : pinned,
+      ...settingsMappings,
       secureJsonFields,
     };
   }
