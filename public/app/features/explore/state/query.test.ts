@@ -762,19 +762,7 @@ describe('includeAdditionalLogs / queryStreamUpdatedAction reducer', () => {
         ...makeExplorePaneState(),
         includedAdditionalLogsCount: 3,
       } as unknown as ExploreItemState)
-      .whenActionIsDispatched(
-        queryStreamUpdatedAction({
-          exploreId: 'left',
-          response: {
-            request: { intervalMs: 1000 },
-            logsResult: { hasUniqueLabels: false, rows: new Array(10).fill({}), queries: [] },
-            traceFrames: [],
-            nodeGraphFrames: [],
-            rawPrometheusFrames: [],
-            flameGraphFrames: [],
-          } as unknown as QueryEndedPayload['response'],
-        })
-      )
+      .whenActionIsDispatched(logsUpdate(10))
       .thenStatePredicateShouldEqual((state) => state.includedAdditionalLogsCount === 0);
   });
 
@@ -785,18 +773,7 @@ describe('includeAdditionalLogs / queryStreamUpdatedAction reducer', () => {
         includedAdditionalLogsCount: 3,
       } as unknown as ExploreItemState)
       .whenActionIsDispatched(
-        queryStreamUpdatedAction({
-          exploreId: 'left',
-          response: {
-            request: { intervalMs: 1000 },
-            logsResult: { hasUniqueLabels: false, rows: new Array(7).fill({}), queries: [] },
-            traceFrames: [],
-            nodeGraphFrames: [],
-            rawPrometheusFrames: [],
-            flameGraphFrames: [],
-          } as unknown as QueryEndedPayload['response'],
-          includedAdditionalLogsDelta: 2,
-        })
+        logsUpdate(7, { includedAdditionalLogsDelta: 2, logsResultChangeSource: 'includeAdditionalLogs' })
       )
       .thenStatePredicateShouldEqual((state) => state.includedAdditionalLogsCount === 5);
   });

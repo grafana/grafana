@@ -1452,7 +1452,7 @@ const processQueryResponse = (state: ExploreItemState, action: PayloadAction<Que
     return { ...state };
   }
 
-  // A logsResultChangeSource of type 'query' resets the "included" count, which the other accumulate any delta.
+  // A logsResultChangeSource of type 'query' resets the "included" count, while the others accumulate any delta.
   const includedAdditionalLogsCount =
     logsResultChangeSource === 'query'
       ? 0
