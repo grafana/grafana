@@ -248,6 +248,8 @@ test.describe(
     });
 
     test('views embedded panels in repeated rows', async ({ selectors, page, panels, rows }) => {
+      // import, then three share-embed round trips to the solo panel view
+      test.slow();
       await flows.dashboards.importTestDashboard(
         page,
         selectors,

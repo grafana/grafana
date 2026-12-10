@@ -124,6 +124,8 @@ func (s *Service) registerScopeResolvers(database db.DB, store DataSourceRetriev
 	eventSource, cacheable := database.(interface{ Bus() bus.Bus })
 	if cacheable {
 		eventSource.Bus().AddEventListener(s.onScopeMappingsChanged)
+	} else {
+		s.logger.Debug("Data source scope caching disabled: database does not provide post-commit notifications", "databaseType", fmt.Sprintf("%T", database))
 	}
 
 	register := func(prefix string, resolver accesscontrol.ScopeAttributeResolver) {

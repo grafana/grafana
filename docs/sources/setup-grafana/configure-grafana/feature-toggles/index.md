@@ -45,7 +45,6 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `cloudWatchNewLabelParsing`           | Updates CloudWatch label parsing to be more accurate                                                                                | Yes                |
 | `playlistsRBAC`                       | Enables RBAC for playlists                                                                                                          |                    |
 | `alertingListViewV2`                  | Enables the new alert list view design                                                                                              | Yes                |
-| `alertingNavigationV2`                | Enables the new Alerting navigation structure with improved menu grouping                                                           | Yes                |
 | `pluginProxyPreserveTrailingSlash`    | Preserve plugin proxy trailing slash.                                                                                               |                    |
 | `azureMonitorPrometheusExemplars`     | Allows configuration of Azure Monitor as a data source that can provide Prometheus exemplars                                        | Yes                |
 | `cloudWatchRoundUpEndTime`            | Round up end time for metric queries to the next minute to avoid missing data                                                       | Yes                |
@@ -106,6 +105,7 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `dataviz.tabularNums`                 | Enables tabular numerals for visualization legend values                                                                                                 |
 | `grafana.dynamicTraceToLogs`          | Check for the existence of logs when linking from the Trace View                                                                                         |
 | `grafana.dashboardsAutoHeightPanels`  | Enables the auto-height feature for dashboard panels                                                                                                     |
+| `datasources.jsonQueryDataFormat`     | Requests the JSON data frame wire format from backend plugins for unary QueryData                                                                        |
 
 ## Development feature toggles
 

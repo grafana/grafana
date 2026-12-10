@@ -497,6 +497,11 @@
         "title": "Instâncias de alerta obsoletas"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3988,8 +3993,6 @@
       "refresh": "Atualizar"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "modelos",
       "tooltip-copy-template-group": "Copiar grupo de modelos",
       "tooltip-delete-template-group": "Eliminar grupo de modelos",
       "tooltip-edit-template-group": "Editar grupo de modelos",
@@ -4020,10 +4023,7 @@
         "intro": "Os modelos de notificação usam a linguagem de modelagem Go para criar mensagens de notificação.\n\nNa Grafana, um grupo de modelos pode definir vários modelos de notificação utilizando {{ define \"<NAME>\" }}.\nEstes modelos podem então ser utilizados em pontos de contacto e dentro de outros modelos de notificação, chamando {{ template \"<NAME>\" }}.\nPara obter informações detalhadas sobre modelos de notificação, consulte a nossa documentação."
       },
       "legacy-badge-text": "Herdado",
-      "legacy-badge-tooltip": "Este modelo foi importado de um Mimir Alertmanager e utiliza um formato herdado.",
-      "misconfigured-badge-text": "Mal configurado",
-      "misconfigured-warning": "Este modelo está mal configurado.",
-      "misconfigured-warning-details": "Os modelos devem ser definidos nas secções <2></2> e <5></5> da configuração do seu Alertmanager."
+      "legacy-badge-tooltip": "Este modelo foi importado de um Mimir Alertmanager e utiliza um formato herdado."
     },
     "templates-page": {
       "add-template": "Novo modelo de notificação",
@@ -4299,11 +4299,6 @@
     },
     "viz-wrapper": {
       "table": "Tabela"
-    },
-    "watchers-banner": {
-      "description": "Crie um agente proativo calibrado que inspecione a telemetria de acordo com um agendamento e lhe apresente possíveis problemas.",
-      "open-button": "Criar um Observador",
-      "title": "Os Observadores do Assistente estão agora disponíveis de forma geral"
     },
     "welcome-header": {
       "description-alert-activity": "Veja o que está a alertar atualmente e explore dados históricos para investigar problemas atuais ou passados.",
@@ -9536,10 +9531,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Copiar link para a linha de registo",
-        "copy-to-clipboard": "Copiar para a área de transferência",
-        "inspect-value": "Inspecionar valor",
-        "show-details": "Mostrar detalhes",
-        "view-log-line": "Ver linha de registo"
+        "show-details": "Mostrar detalhes"
       },
       "error-attribute": {
         "error-fields-label": "Contém campos de erro",
@@ -9557,11 +9549,6 @@
       "reset": "Reiniciar",
       "selected-fields": "Campos selecionados",
       "suggested-fields": "Sugerido"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Selecionar consulta por nome",
-      "label-select-query": "Selecionar consulta",
-      "tooltip-select-query-visualize-table": "Selecione uma consulta para visualizar na tabela"
     },
     "logs-volume-panel": {
       "content-streaming": "Transmissão",
@@ -14109,6 +14096,11 @@
         "tooltip-default": "Bloquear intervalo de tempo do painel"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Bloco de notas",
       "failed-to-load": "Falha ao carregar o bloco de notas",
@@ -14978,6 +14970,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Desativado"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

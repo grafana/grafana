@@ -455,11 +455,6 @@ export interface FeatureToggles {
   */
   alertingAlertListPanelEnhancements?: boolean;
   /**
-  * Enables the new Alerting navigation structure with improved menu grouping
-  * @default true
-  */
-  alertingNavigationV2?: boolean;
-  /**
   * Disables the ability to send alerts to an external Alertmanager datasource.
   * @default false
   */

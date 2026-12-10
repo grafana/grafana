@@ -77,7 +77,7 @@ func TestIntegrationDataSourceScopeInvalidation(t *testing.T) {
 
 func TestDataSourceScopeCacheRequiresCommitNotifications(t *testing.T) {
 	ac := acimpl.ProvideAccessControlTest()
-	service := &Service{ac: ac}
+	service := &Service{ac: ac, logger: log.NewNopLogger()}
 	service.registerScopeResolvers(&dbtest.FakeDB{}, &dataSourceMockRetriever{})
 	for _, prefix := range []string{"datasources:id:", "datasources:name:"} {
 		resolver, found := acimpl.ProvideScopeResolverRegistry(ac).Get(prefix)

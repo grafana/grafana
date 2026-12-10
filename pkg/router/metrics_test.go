@@ -86,11 +86,12 @@ func TestRequestMetricsRouteLabel(t *testing.T) {
 	}{
 		{"/apis/test-app/v1/namespaces/ns/things", "test-app", "list", routeBackend, "204"},
 		{"/apis/other-app/v1/namespaces/ns/things", unknownGroupLabel, "list", routeNotFound, "404"},
-		{"/apis", "", "get", routeDiscovery, "200"},
-		{"/apis//v1/things", "", "get", routeInvalid, "400"}, // rejected, so labeled by its method
+		{"/apis", noGroupLabel, "get", routeDiscovery, "200"},
+		{"/openapi/v3", noGroupLabel, "get", routeOpenAPI, "200"},
+		{"/apis//v1/things", noGroupLabel, "get", routeInvalid, "400"}, // rejected, so labeled by its method
 		{"/openapi/v3/apis/test-app/v1", "test-app", "get", routeBackend, "204"},
 		{"/openapi/v3/apis/other-app/v1", unknownGroupLabel, "get", routeNotFound, "404"},
-		{"/version", "", "get", routeNotFound, "404"},
+		{"/version", noGroupLabel, "get", routeNotFound, "404"},
 	} {
 		instrumented(svc, tc.target)
 		require.Equal(t, uint64(1), requestCount(t, svc, tc.group, tc.verb, tc.route, tc.status), tc.target)
@@ -308,7 +309,7 @@ func TestRequestMetricsVerbLabelIsBounded(t *testing.T) {
 	}
 	require.Equal(t, 2, testutil.CollectAndCount(svc.metrics.requests), "arbitrary methods must not create new series")
 	require.Equal(t, 2, testutil.CollectAndCount(svc.metrics.duration))
-	require.Equal(t, uint64(20), requestCount(t, svc, "", "other", routeDiscovery, "200"))
+	require.Equal(t, uint64(20), requestCount(t, svc, noGroupLabel, "other", routeDiscovery, "200"))
 	require.Equal(t, uint64(20), requestCount(t, svc, "test-app", "other", routeBackend, "204"))
 
 	for verb, want := range map[string]string{"list": "list", "watch": "watch", "deletecollection": "deletecollection", "head": "head", "foo": "other", "": "other"} {
@@ -327,7 +328,7 @@ func TestRequestMetricsAuthenticationFailures(t *testing.T) {
 	for _, tc := range []struct{ target, group, verb, token string }{
 		{"/apis/test-app/v1/namespaces/ns/things", "test-app", "list", ""},
 		{"/apis/test-app/v1/namespaces/ns/things", "test-app", "list", "bad-token"},
-		{"/apis", "", "get", ""},
+		{"/apis", noGroupLabel, "get", ""},
 		{"/apis/other-app/v1/things", unknownGroupLabel, "list", ""},
 	} {
 		req := httptest.NewRequest(http.MethodGet, tc.target, nil)
@@ -339,7 +340,7 @@ func TestRequestMetricsAuthenticationFailures(t *testing.T) {
 		require.Equal(t, http.StatusUnauthorized, recorder.Code, tc.target)
 	}
 	require.Equal(t, uint64(2), requestCount(t, svc, "test-app", "list", routeUnauthenticated, "401"))
-	require.Equal(t, uint64(1), requestCount(t, svc, "", "get", routeUnauthenticated, "401"))
+	require.Equal(t, uint64(1), requestCount(t, svc, noGroupLabel, "get", routeUnauthenticated, "401"))
 	require.Equal(t, uint64(1), requestCount(t, svc, unknownGroupLabel, "list", routeUnauthenticated, "401"))
 }
 

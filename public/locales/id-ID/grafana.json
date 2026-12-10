@@ -492,6 +492,11 @@
         "title": "Instance peringatan usang"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3946,8 +3951,6 @@
       "refresh": "Muat ulang"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "templat",
       "tooltip-copy-template-group": "Salin grup templat",
       "tooltip-delete-template-group": "Hapus grup templat",
       "tooltip-edit-template-group": "Edit grup templat",
@@ -3978,10 +3981,7 @@
         "intro": "Templat pemberitahuan menggunakan bahasa Templat Go untuk membuat pesan pemberitahuan.\n\nDi Grafana, grup templat dapat menentukan beberapa templat pemberitahuan menggunakan {{ define \"<NAME>\" }}.\nTemplat ini kemudian dapat digunakan di titik kontak dan dalam templat pemberitahuan lainnya dengan memanggil {{ template \"<NAME>\" }}.\nUntuk informasi terperinci tentang templat pemberitahuan, lihat dokumentasi kami."
       },
       "legacy-badge-text": "Format Lama",
-      "legacy-badge-tooltip": "Templat ini diimpor dari Mimir Alertmanager dan menggunakan format lama.",
-      "misconfigured-badge-text": "Salah konfigurasi",
-      "misconfigured-warning": "Templat ini salah dikonfigurasi.",
-      "misconfigured-warning-details": "Templat harus ditentukan di bagian <2></2> dan <5></5> dari konfigurasi alertmanager Anda."
+      "legacy-badge-tooltip": "Templat ini diimpor dari Mimir Alertmanager dan menggunakan format lama."
     },
     "templates-page": {
       "add-template": "Templat notifikasi baru",
@@ -4254,11 +4254,6 @@
     },
     "viz-wrapper": {
       "table": "Tabel"
-    },
-    "watchers-banner": {
-      "description": "Buat agen proaktif yang dikalibrasi yang memeriksa telemetri sesuai jadwal dan menampilkan potensi masalah kepada Anda.",
-      "open-button": "Buat Watcher",
-      "title": "Assistant Watcher kini tersedia secara umum"
     },
     "welcome-header": {
       "description-alert-activity": "Lihat apa yang sedang mengirimkan peringatan dan telusuri data historis untuk menyelidiki masalah saat ini atau sebelumnya.",
@@ -9460,10 +9455,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Salin tautan ke baris log",
-        "copy-to-clipboard": "Salin ke Papan Klip",
-        "inspect-value": "Periksa nilai",
-        "show-details": "Tampilkan detail",
-        "view-log-line": "Lihat baris log"
+        "show-details": "Tampilkan detail"
       },
       "error-attribute": {
         "error-fields-label": "Memiliki bidang kesalahan",
@@ -9481,11 +9473,6 @@
       "reset": "Atur ulang",
       "selected-fields": "Bidang yang dipilih",
       "suggested-fields": "Disarankan"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Pilih kueri berdasarkan nama",
-      "label-select-query": "Pilih kueri",
-      "tooltip-select-query-visualize-table": "Pilih kueri untuk divisualisasikan pada tabel"
     },
     "logs-volume-panel": {
       "content-streaming": "Streaming",
@@ -13987,6 +13974,11 @@
         "tooltip-default": "Kunci rentang waktu panel"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Notebook",
       "failed-to-load": "Gagal memuat notebook",
@@ -14855,6 +14847,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Dinonaktifkan"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",
