@@ -311,6 +311,14 @@ func TestDashboardAPIBuilder_ValidateRejectsV2SpecOnV0AndV1(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:    "rejects a v2 spec created through v0alpha1",
+			op:      admission.Create,
+			obj:     v0Dashboard(v2Spec),
+			gvk:     dashv0.DashboardResourceInfo.GroupVersionKind(),
+			gvr:     dashv0.DashboardResourceInfo.GroupVersionResource(),
+			wantErr: true,
+		},
+		{
 			name:    "rejects a v2 spec updated through v1",
 			op:      admission.Update,
 			obj:     v1Dashboard(v2Spec),
@@ -335,6 +343,15 @@ func TestDashboardAPIBuilder_ValidateRejectsV2SpecOnV0AndV1(t *testing.T) {
 			oldObj: v1Dashboard(v1Spec),
 			gvk:    dashv1.DashboardResourceInfo.GroupVersionKind(),
 			gvr:    dashv1.DashboardResourceInfo.GroupVersionResource(),
+		},
+		{
+			// Dashboards already stored with a v2 spec must stay repairable with a v1 write
+			name:   "allows a v1 spec over a stored v2 spec through v0alpha1",
+			op:     admission.Update,
+			obj:    v0Dashboard(v1Spec),
+			oldObj: v0Dashboard(v2Spec),
+			gvk:    dashv0.DashboardResourceInfo.GroupVersionKind(),
+			gvr:    dashv0.DashboardResourceInfo.GroupVersionResource(),
 		},
 	}
 
