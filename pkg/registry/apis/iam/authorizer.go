@@ -104,22 +104,22 @@ func newTeamLBACRuleAuthorizer(base authorizer.Authorizer) authorizer.Authorizer
 
 		// The caller chooses the subject evaluated by this subresource, so user
 		// requests must not reach it even when they carry delegated service
-		// permissions. Only a direct service call with TeamLBACRule read access
+		// permissions. Only a direct service call with for-subject read access
 		// may evaluate rules for another identity.
 		authInfo, ok := authlib.AuthInfoFrom(ctx)
 		if !ok {
 			return authorizer.DecisionDeny, "for-subject requires an authenticated service identity", nil
 		}
 		// for-subject lets a service select which user's rules are returned. Check
-		// the exact TeamLBACRule read permission instead of trusting attr to
+		// the exact subresource read permission instead of trusting attr to
 		// describe the permission this sensitive operation requires.
 		resource := iamv0.TeamLBACRuleInfo.GroupResource()
-		servicePermission := authzlib.CheckServicePermissions(authInfo, resource.Group, resource.Resource, "", utils.VerbGet)
+		servicePermission := authzlib.CheckServicePermissions(authInfo, resource.Group, resource.Resource, "for-subject", utils.VerbGet)
 		if !servicePermission.ServiceCall {
 			return authorizer.DecisionDeny, "for-subject only accepts direct service calls", nil
 		}
 		if !servicePermission.Allowed {
-			return authorizer.DecisionDeny, "calling service lacks TeamLBACRule read permission", nil
+			return authorizer.DecisionDeny, "calling service lacks TeamLBACRule for-subject read permission", nil
 		}
 		return authorizer.DecisionAllow, "", nil
 	})
