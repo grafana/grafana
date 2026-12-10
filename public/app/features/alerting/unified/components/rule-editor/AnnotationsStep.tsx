@@ -15,7 +15,7 @@ import { isGrafanaManagedRuleByType } from '../../utils/rules';
 
 import AnnotationHeaderField from './AnnotationHeaderField';
 import DashboardAnnotationField from './DashboardAnnotationField';
-import { DashboardPicker, type PanelDTO, getVisualPanels } from './DashboardPicker';
+import { DashboardPicker, type PanelDTO, getDashboardUid, getVisualPanels } from './DashboardPicker';
 import { NeedHelpInfo } from './NeedHelpInfo';
 import { RuleEditorSection } from './RuleEditorSection';
 import { type DashboardResponse, useDashboardQuery } from './useDashboardQuery';
@@ -43,8 +43,8 @@ const AnnotationsStep = () => {
   const { dashboard, isFetching: isDashboardFetching } = useDashboardQuery(selectedDashboardUid);
 
   useEffect(() => {
-    // useDashboardQuery keeps the last fetched dashboard after the link is removed
-    if (!selectedDashboardUid || isDashboardFetching || !dashboard) {
+    // useDashboardQuery keeps the previous dashboard until the new one has loaded
+    if (isDashboardFetching || !dashboard || getDashboardUid(dashboard) !== selectedDashboardUid) {
       return;
     }
 
