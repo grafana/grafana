@@ -26,13 +26,15 @@ export function getDirection(change: number): ComparisonDirection {
 }
 
 export interface ComparisonInput {
-  /** Percent change, 0 to 100 scale (6.4 means 6.4%). */
-  percentChange: number;
+  /** Percent change, 0 to 100 scale (6.4 means 6.4%). Undefined when it is not defined, for example from a zero start. */
+  percentChange?: number;
+  /** Signed difference between the last and the first value. It can disagree with the percent change's sign when the first value is negative. */
+  absoluteChange?: number;
   /** Formatted magnitude of the absolute change, without a sign. */
   absoluteText?: string;
-  /** Formatted value of the previous period. */
-  previousText?: string;
-  /** Duration of the compared period, for example "7d". */
+  /** Formatted first value of the range, the one the change starts from. */
+  startText?: string;
+  /** Duration of the range the change happens in, for example "7d". */
   durationText?: string;
 }
 
@@ -55,22 +57,41 @@ function formatPercent(percentChange: number): string {
 export function getComparisonContent(
   input: ComparisonInput,
   valueMode: StatComparisonValue,
-  labels: { up: string; down: string; flat: string; basis: (duration: string) => string }
+  labels: {
+    up: string;
+    down: string;
+    flat: string;
+    basis: (duration: string) => string;
+    start: (value: string) => string;
+  }
 ): ComparisonContent {
-  const direction = getDirection(input.percentChange);
-  const percent = formatPercent(input.percentChange);
-  const sign = direction === 'down' ? '-' : '+';
+  // The change itself is signed by the difference between the values. The percent sign only agrees with it for a
+  // positive start, so the difference leads whenever there is one.
+  const direction = getDirection(input.absoluteChange ?? input.percentChange ?? 0);
+  const percent = input.percentChange === undefined ? undefined : formatPercent(input.percentChange);
+  const sign = { up: '+', down: '-', flat: '' }[direction];
   const absolute = input.absoluteText ? `${sign}${input.absoluteText}` : undefined;
 
-  // Without an absolute change (no previous value to compare) fall back to percent.
-  const mode = valueMode !== 'percent' && !absolute ? 'percent' : valueMode;
-  const badgeText = mode === 'absolute' ? absolute! : mode === 'both' ? `${absolute} (${percent})` : percent;
+  // Each value stands in for the other when it is missing.
+  const mode =
+    valueMode !== 'percent' && !absolute ? 'percent' : valueMode === 'percent' && !percent ? 'absolute' : valueMode;
+  const badgeText = (() => {
+    if (mode === 'absolute') {
+      return absolute ?? percent ?? '';
+    }
+    if (mode === 'both') {
+      return percent ? `${absolute} (${percent})` : absolute!;
+    }
+    return percent ?? '';
+  })();
 
-  const change = input.absoluteText ? `${input.absoluteText} (${percent})` : percent;
+  const change = absolute && percent ? `${input.absoluteText} (${percent})` : (input.absoluteText ?? percent ?? '');
   const tooltipLines = [`${labels[direction]} ${change}`];
   if (input.durationText) {
-    const basis = labels.basis(input.durationText);
-    tooltipLines.push(input.previousText ? `${basis} (${input.previousText})` : basis);
+    tooltipLines.push(labels.basis(input.durationText));
+  }
+  if (input.startText) {
+    tooltipLines.push(labels.start(input.startText));
   }
 
   return {

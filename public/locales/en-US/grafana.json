@@ -17465,8 +17465,9 @@
       "label-value": "Value"
     },
     "comparison": {
-      "basis": "vs previous {{duration}}",
+      "basis": "over {{duration}}",
       "down": "Down",
+      "start": "Starting value: {{value}}",
       "tooltip-down": "Down",
       "tooltip-flat": "No change",
       "tooltip-up": "Up",

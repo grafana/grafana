@@ -52,13 +52,13 @@ describe('StatPanel v2 comparison', () => {
     renderPanel({ comparison: 'short' });
 
     expect(screen.getByTestId('stat-comparison-badge')).toHaveTextContent('200%');
-    expect(screen.queryByText(/vs previous/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/over /)).not.toBeInTheDocument();
   });
 
   it('shows the basis in the full form on a medium panel', () => {
     renderPanel({ comparison: 'full', size: 'medium' });
 
-    expect(screen.getByText(/vs previous/)).toBeInTheDocument();
+    expect(screen.getByText(/over /)).toBeInTheDocument();
   });
 
   it('shows the absolute change', () => {

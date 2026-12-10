@@ -7,7 +7,8 @@ export function getComparisonLabels() {
     up: t('stat.comparison.tooltip-up', 'Up'),
     down: t('stat.comparison.tooltip-down', 'Down'),
     flat: t('stat.comparison.tooltip-flat', 'No change'),
-    basis: (duration: string) => t('stat.comparison.basis', 'vs previous {{duration}}', { duration }),
+    basis: (duration: string) => t('stat.comparison.basis', 'over {{duration}}', { duration }),
+    start: (value: string) => t('stat.comparison.start', 'Starting value: {{value}}', { value }),
   };
 }
 

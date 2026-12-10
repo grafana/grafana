@@ -4,26 +4,28 @@ import {
   FieldType,
   getFieldDisplayValues,
   getDefaultTimeRange,
+  MappingType,
   toDataFrame,
   type FieldDisplay,
+  type ValueMapping,
 } from '@grafana/data';
 
 import { getComparisonInput } from './getComparisonInput';
 
 const theme = createTheme();
 
-function displayValue(values: Array<number | null>, unit?: string): FieldDisplay {
+function displayValue(values: Array<number | null>, unit?: string, mappings?: ValueMapping[]): FieldDisplay {
   const frame = toDataFrame({
     fields: [
       { name: 'time', type: FieldType.time, values: values.map((_, i) => i + 1) },
-      { name: 'value', type: FieldType.number, values, config: unit ? { unit } : {} },
+      { name: 'value', type: FieldType.number, values, config: { ...(unit ? { unit } : {}), mappings } },
     ],
   });
 
   return getFieldDisplayValues({
     data: [frame],
     reduceOptions: { calcs: ['lastNotNull'], values: false },
-    fieldConfig: { defaults: unit ? { unit } : {}, overrides: [] },
+    fieldConfig: { defaults: { ...(unit ? { unit } : {}), mappings }, overrides: [] },
     replaceVariables: (v: string) => v,
     percentChange: true,
     theme,
@@ -46,14 +48,15 @@ describe('getComparisonInput', () => {
     const diff = nonNull[nonNull.length - 1] - first;
     expect(input.percentChange).toBeCloseTo((diff / first) * 100);
     expect(input.absoluteText).toBe(String(Math.abs(diff)));
-    expect(input.previousText).toBe(String(first));
+    expect(input.startText).toBe(String(first));
+    expect(input.absoluteChange).toBe(diff);
   });
 
   it('formats the absolute change and previous value with the field unit', () => {
     const input = getComparisonInput(displayValue([1000, 1291], 'bytes'), theme, 'utc', undefined)!;
 
     expect(input.absoluteText).toBe('291 B');
-    expect(input.previousText).toBe('1000 B');
+    expect(input.startText).toBe('1000 B');
   });
 
   it('describes the time range', () => {
@@ -63,6 +66,46 @@ describe('getComparisonInput', () => {
     const input = getComparisonInput(displayValue([1, 2]), theme, 'utc', { ...range, from, to })!;
 
     expect(input.durationText).toBe('7d');
+  });
+
+  it('keeps the absolute change when the start is zero and the percent is infinite', () => {
+    const value = displayValue([0, 10]);
+    expect(value.display.percentChange).toBe(Infinity);
+
+    const input = getComparisonInput(value, theme, 'utc', undefined)!;
+
+    expect(input.percentChange).toBeUndefined();
+    expect(input.absoluteChange).toBe(10);
+    expect(input.absoluteText).toBe('10');
+  });
+
+  it('returns undefined when nothing changes from zero to zero', () => {
+    expect(getComparisonInput(displayValue([0, 0]), theme, 'utc', undefined)).toBeUndefined();
+  });
+
+  it.each([
+    ['one value', [5]],
+    ['one value between nulls', [null, 5, null]],
+  ])('returns undefined for %s, which has nothing to compare', (_, values) => {
+    expect(getComparisonInput(displayValue(values), theme, 'utc', undefined)).toBeUndefined();
+  });
+
+  it('formats the change without value mappings and the starting value with them', () => {
+    const mappings: ValueMapping[] = [
+      { type: MappingType.RangeToText, options: { from: 0, to: 10, result: { text: 'OK' } } },
+    ];
+
+    const input = getComparisonInput(displayValue([20, 25], undefined, mappings), theme, 'utc', undefined)!;
+    expect(input.absoluteText).toBe('5');
+
+    const mapped = getComparisonInput(displayValue([5, 25], undefined, mappings), theme, 'utc', undefined)!;
+    expect(mapped.startText).toBe('OK');
+    expect(mapped.absoluteText).toBe('20');
+  });
+
+  it('formats the change with the unit of the field', () => {
+    const input = getComparisonInput(displayValue([20, 25], 'percent'), theme, 'utc', undefined)!;
+    expect(input.absoluteText).toBe('5%');
   });
 
   it('returns undefined when there is no percent change', () => {

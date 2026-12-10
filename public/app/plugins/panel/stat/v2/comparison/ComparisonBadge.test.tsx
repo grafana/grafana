@@ -1,15 +1,25 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
-import { createTheme } from '@grafana/data';
+import {
+  createTheme,
+  dateTime,
+  FieldType,
+  getDefaultTimeRange,
+  getFieldDisplayValues,
+  toDataFrame,
+} from '@grafana/data';
 
 import { ComparisonBadge, getBadgeBackground } from './ComparisonBadge';
-import { type ComparisonContent } from './comparison';
+import { type ComparisonContent, getComparisonContent } from './comparison';
+import { getComparisonLabels } from './comparisonLabels';
+import { getComparisonInput } from './getComparisonInput';
 
 const content: ComparisonContent = {
   direction: 'up',
   badgeText: '6.4%',
-  basisText: 'vs previous 7d',
-  tooltipLines: ['Up 291 K (6.4%)', 'vs previous 7d (4.53 M)'],
+  basisText: 'over 7d',
+  tooltipLines: ['Up 291 K (6.4%)', 'over 7d', 'Starting value: 4.53 M'],
 };
 
 describe('ComparisonBadge', () => {
@@ -17,13 +27,13 @@ describe('ComparisonBadge', () => {
     render(<ComparisonBadge content={content} color="#73BF69" size="medium" showBasis />);
 
     expect(screen.getByText('6.4%')).toBeInTheDocument();
-    expect(screen.getByText('vs previous 7d')).toBeInTheDocument();
+    expect(screen.getByText('over 7d')).toBeInTheDocument();
   });
 
   it('hides the basis in the short form', () => {
     render(<ComparisonBadge content={content} color="#73BF69" size="small" showBasis={false} />);
 
-    expect(screen.queryByText('vs previous 7d')).not.toBeInTheDocument();
+    expect(screen.queryByText('over 7d')).not.toBeInTheDocument();
   });
 
   it('labels the triangle for screen readers', () => {
@@ -73,5 +83,44 @@ describe('getBadgeBackground', () => {
     const [r, g] = getBadgeBackground(theme, '#FF0000').match(/\d+/g)!.map(Number);
 
     expect(r).toBeGreaterThan(g);
+  });
+
+  it('describes the change over a 7 day range, not a previous period', async () => {
+    const theme = createTheme();
+    const frame = toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1, 2] },
+        { name: 'value', type: FieldType.number, values: [100, 150] },
+      ],
+    });
+    const [value] = getFieldDisplayValues({
+      data: [frame],
+      reduceOptions: { calcs: ['lastNotNull'], values: false },
+      fieldConfig: { defaults: {}, overrides: [] },
+      replaceVariables: (v: string) => v,
+      percentChange: true,
+      theme,
+    });
+    const range = getDefaultTimeRange();
+    const to = dateTime(range.to);
+    const input = getComparisonInput(value, theme, 'utc', { ...range, from: dateTime(to).subtract(7, 'days'), to })!;
+
+    render(
+      <ComparisonBadge
+        content={getComparisonContent(input, 'percent', getComparisonLabels())}
+        color="#73BF69"
+        size="medium"
+        showBasis
+      />
+    );
+
+    expect(screen.getByText('over 7d')).toBeInTheDocument();
+    expect(screen.queryByText(/previous/)).not.toBeInTheDocument();
+
+    await userEvent.hover(screen.getByTestId('stat-comparison-badge'));
+
+    expect(await screen.findByText('Up 50 (50%)')).toBeInTheDocument();
+    expect(screen.getByText('over 7d', { selector: 'div' })).toBeInTheDocument();
+    expect(screen.getByText('Starting value: 100')).toBeInTheDocument();
   });
 });
