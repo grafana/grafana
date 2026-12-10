@@ -1,7 +1,9 @@
 package schedule
 
 import (
+	"context"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/state"
 )
@@ -70,4 +73,107 @@ func TestProcessTick_WarmsStateOfStartedRoutines(t *testing.T) {
 		require.Len(t, queries, 3)
 		assert.Contains(t, queries, models.ListAlertInstancesQuery{RuleOrgID: 1, RuleUIDs: []string{added.UID}})
 	})
+}
+
+// ruleInstanceStore keeps instances per rule, like the SQL store.
+type ruleInstanceStore struct {
+	state.FakeInstanceStore
+	mtx       sync.Mutex
+	instances map[models.AlertRuleKey][]models.AlertInstance
+}
+
+func (s *ruleInstanceStore) ListAlertInstances(_ context.Context, q *models.ListAlertInstancesQuery) ([]*models.AlertInstance, error) {
+	s.mtx.Lock()
+	defer s.mtx.Unlock()
+	var result []*models.AlertInstance
+	for key, instances := range s.instances {
+		if key.OrgID != q.RuleOrgID || !slices.Contains(q.RuleUIDs, key.UID) {
+			continue
+		}
+		for i := range instances {
+			result = append(result, &instances[i])
+		}
+	}
+	return result, nil
+}
+
+func (s *ruleInstanceStore) SaveAlertInstancesForRule(_ context.Context, key models.AlertRuleKey, instances []models.AlertInstance) error {
+	s.mtx.Lock()
+	defer s.mtx.Unlock()
+	s.instances[key] = slices.Clone(instances)
+	return nil
+}
+
+func (s *ruleInstanceStore) DeleteAlertInstancesByRule(_ context.Context, key models.AlertRuleKey) error {
+	s.mtx.Lock()
+	defer s.mtx.Unlock()
+	delete(s.instances, key)
+	return nil
+}
+
+func (s *ruleInstanceStore) forRule(key models.AlertRuleKey) []models.AlertInstance {
+	s.mtx.Lock()
+	defer s.mtx.Unlock()
+	return slices.Clone(s.instances[key])
+}
+
+func TestProcessTick_TypeChangeDoesNotRestoreStaleState(t *testing.T) {
+	store := &ruleInstanceStore{instances: map[models.AlertRuleKey][]models.AlertInstance{}}
+	ruleStore := newFakeRulesStore()
+	sch := setupScheduler(t, ruleStore, nil, prometheus.NewPedanticRegistry(), nil, nil, nil, withInstanceStore(store))
+
+	evalCh := make(chan evalAppliedInfo, 10)
+	stopCh := make(chan models.AlertRuleKey, 10)
+	sch.evalAppliedFunc = func(key models.AlertRuleKey, now time.Time) { evalCh <- evalAppliedInfo{alertDefKey: key, now: now} }
+	sch.stopAppliedFunc = func(key models.AlertRuleKey) { stopCh <- key }
+
+	gen := models.RuleGen.With(
+		models.RuleGen.WithOrgID(1),
+		models.RuleGen.WithInterval(sch.baseInterval),
+		models.RuleGen.WithKeepFiringFor(0),
+		models.RuleGen.WithIsPaused(false),
+		withQueryForState(t, eval.Alerting),
+	)
+	alerting := gen.GenerateRef()
+	key := alerting.GetKey()
+	ruleStore.PutRule(t.Context(), alerting)
+
+	ctx := t.Context()
+	dispatcherGroup, ctx := errgroup.WithContext(ctx)
+	tick := time.Unix(0, 0).UTC()
+
+	tick = tick.Add(sch.baseInterval)
+	firstFiring := tick
+	sch.processTick(ctx, dispatcherGroup, tick)
+	assertEvalRun(t, evalCh, tick, key)
+	require.NotEmpty(t, store.forRule(key), "the alerting rule persists its firing instances")
+
+	recording := models.CopyRule(alerting)
+	recording.Version++
+	models.ConvertToRecordingRule(recording)
+	ruleStore.PutRule(t.Context(), recording)
+
+	tick = tick.Add(sch.baseInterval)
+	sch.processTick(ctx, dispatcherGroup, tick)
+	assertStopRun(t, stopCh, key)
+	assertEvalRun(t, evalCh, tick, key)
+	assert.Empty(t, sch.stateManager.GetStatesForRuleUID(t.Context(), key.OrgID, key.UID), "the restarted alerting routine forgets its cache")
+	require.NotEmpty(t, store.forRule(key), "a restart for a type change keeps the instances in the database")
+
+	alertingAgain := models.CopyRule(alerting)
+	alertingAgain.Version = recording.Version + 1
+	alertingAgain.Annotations = map[string]string{"changed": "definition"}
+	ruleStore.PutRule(t.Context(), alertingAgain)
+
+	tick = tick.Add(sch.baseInterval)
+	sch.processTick(ctx, dispatcherGroup, tick)
+	assertStopRun(t, stopCh, key)
+	assertEvalRun(t, evalCh, tick, key)
+
+	states := sch.stateManager.GetStatesForRuleUID(t.Context(), key.OrgID, key.UID)
+	require.NotEmpty(t, states)
+	for _, s := range states {
+		assert.NotEqual(t, firstFiring, s.StartsAt, "state from before the type change must not be restored")
+		assert.Equal(t, tick, s.StartsAt, "the new alerting definition starts firing from its own first evaluation")
+	}
 }
