@@ -106,6 +106,21 @@ func TestValidateUniqueElementReferences(t *testing.T) {
 			expectedPath: "spec.layout.spec.tabs[0].spec.layout.spec.rows[1].spec.layout.spec.items[1].spec.element.name",
 			firstPath:    "spec.layout.spec.tabs[0].spec.layout.spec.rows[0].spec.layout.spec.items[0].spec.element.name",
 		},
+		{
+			name: "duplicate in tabs nested inside rows",
+			layout: DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{
+				RowsLayoutKind: &DashboardRowsLayoutKind{Kind: "RowsLayout", Spec: DashboardRowsLayoutSpec{Rows: []DashboardRowsLayoutRowKind{
+					row(DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind{
+						TabsLayoutKind: &DashboardTabsLayoutKind{Kind: "TabsLayout", Spec: DashboardTabsLayoutSpec{Tabs: []DashboardTabsLayoutTabKind{
+							tab(DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{GridLayoutKind: gridLayout("panel-1")}),
+							tab(DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{GridLayoutKind: gridLayout("panel-2", "panel-1")}),
+						}}},
+					}),
+				}}},
+			},
+			expectedPath: "spec.layout.spec.rows[0].spec.layout.spec.tabs[1].spec.layout.spec.items[1].spec.element.name",
+			firstPath:    "spec.layout.spec.rows[0].spec.layout.spec.tabs[0].spec.layout.spec.items[0].spec.element.name",
+		},
 	}
 
 	for _, tt := range tests {
@@ -151,4 +166,16 @@ func TestValidateDashboardSpecRejectsDuplicateElementReferences(t *testing.T) {
 	errs = ValidateDashboardSpec(withNilLinks)
 	require.Len(t, errs, 1)
 	assert.Equal(t, field.ErrorTypeDuplicate, errs[0].Type)
+}
+
+func TestValidateUniqueElementReferencesReportsEachExtraReference(t *testing.T) {
+	errs := validateUniqueElementReferences(DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{
+		GridLayoutKind: gridLayout("panel-1", "panel-1", "panel-1"),
+	})
+	require.Len(t, errs, 2)
+	assert.Equal(t, "spec.layout.spec.items[1].spec.element.name", errs[0].Field)
+	assert.Equal(t, "spec.layout.spec.items[2].spec.element.name", errs[1].Field)
+	for _, err := range errs {
+		assert.Contains(t, err.Detail, "spec.layout.spec.items[0].spec.element.name")
+	}
 }
