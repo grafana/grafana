@@ -23,6 +23,16 @@ func TestAddDependency(t *testing.T) {
 	require.NotContains(t, dependencyMap, "extra")
 }
 
+func TestGRPCDrainHelpersWithLegacyInterfaces(t *testing.T) {
+	m := New(log.NewNopLogger(), nil)
+	registry := struct{ Registry }{Registry: m}
+	deps := struct{ Dependencies }{}
+
+	RegisterGRPCDrainOwner(registry, "owner")
+	require.Empty(t, m.grpcDrainOwners)
+	require.Nil(t, GRPCServerDrain(deps, "owner"))
+}
+
 func TestGRPCDrainOwner(t *testing.T) {
 	const owner, other, unrelated = "owner", "other", "unrelated"
 	for _, tt := range []struct {
@@ -64,7 +74,7 @@ func TestGRPCDrainOwner(t *testing.T) {
 				m.RegisterModule(name, nil)
 			}
 			for _, name := range tt.optIn {
-				m.RegisterGRPCDrainOwner(name)
+				RegisterGRPCDrainOwner(m, name)
 			}
 			var got string
 			m.RegisterInvisibleModule(GRPCServer, func() (services.Service, error) {

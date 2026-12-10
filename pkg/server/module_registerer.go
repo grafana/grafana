@@ -34,7 +34,7 @@ func (s *ModuleServer) GRPCServer() *grpc.Server {
 	return s.grpcService.GetServer()
 }
 
-// GRPCServerDrain implements modules.Dependencies.
+// GRPCServerDrain exposes the optional modules.GRPCServerDrain capability.
 func (s *ModuleServer) GRPCServerDrain(module string) func(context.Context) {
 	if s.grpcService == nil || s.grpcDrainOwner == "" || module != s.grpcDrainOwner {
 		return nil

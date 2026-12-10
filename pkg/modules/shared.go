@@ -24,14 +24,6 @@ type Dependencies interface {
 	// function, before it serves.
 	GRPCServer() *grpc.Server
 
-	// GRPCServerDrain returns a shutdown callback only for the registered
-	// owner of a dedicated GRPCServer. Capture it at init and call it at the
-	// start of shutdown, before closing any backends. It stops new connections
-	// and drains active RPCs across the entire listener. Cancellation requests
-	// a forced stop, which may still wait for a pending handshake to time out.
-	// The first shutdown call owns the drain; later calls wait for it to return.
-	GRPCServerDrain(module string) func(context.Context)
-
 	// NATSPublisher returns the NATS publisher created by NATS, configured by
 	// [nats]. It is nil unless the NATS module has initialized, and when [nats]
 	// is disabled it reports Enabled() == false. The NATS module owns the
@@ -42,6 +34,30 @@ type Dependencies interface {
 	// ReadyNotifier sets the readiness reported by the instrumentation
 	// server's /readyz endpoint.
 	ReadyNotifier() ReadyNotifier
+}
+
+// RegisterGRPCDrainOwner opts a module into coordinated shutdown of its gRPC
+// listener when no other active module depends on GRPCServer. Registries that
+// do not support coordinated drain ignore this opt-in.
+func RegisterGRPCDrainOwner(registry Registry, module string) {
+	if registry, ok := registry.(interface{ RegisterGRPCDrainOwner(string) }); ok {
+		registry.RegisterGRPCDrainOwner(module)
+	}
+}
+
+// GRPCServerDrain returns a shutdown callback only when deps supports
+// coordinated drain and module owns a dedicated GRPCServer. Capture it at init
+// and call it at the start of shutdown, before closing any backends. It stops
+// new connections and drains active RPCs across the entire listener.
+// Cancellation requests a forced stop, which may still wait for a pending
+// handshake to time out. The first call owns the drain; later calls join it.
+func GRPCServerDrain(deps Dependencies, module string) func(context.Context) {
+	if deps, ok := deps.(interface {
+		GRPCServerDrain(string) func(context.Context)
+	}); ok {
+		return deps.GRPCServerDrain(module)
+	}
+	return nil
 }
 
 // ReadyNotifier sets a module's readiness.

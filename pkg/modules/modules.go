@@ -24,9 +24,6 @@ type Registry interface {
 	RegisterInvisibleModule(name string, fn func() (services.Service, error))
 	// AddDependency declares that module name depends on the given modules.
 	AddDependency(name string, dependsOn ...string)
-	// RegisterGRPCDrainOwner opts a module into coordinated shutdown of its
-	// gRPC listener when no other active module depends on GRPCServer.
-	RegisterGRPCDrainOwner(name string)
 }
 
 type Manager interface {

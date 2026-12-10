@@ -58,7 +58,7 @@ keepalive_min_time = 5s
 
 ## Coordinated drain for modules
 
-A module that depends on `modules.GRPCServer` can opt in with `Registry.RegisterGRPCDrainOwner(name)`. Capture `Dependencies.GRPCServerDrain(name)` during module initialization. It returns a callback only when the registered owner is the sole active module depending on that listener. If the listener is shared, the callback is nil and the module should use its existing shutdown path.
+A module that depends on `modules.GRPCServer` can opt in with `modules.RegisterGRPCDrainOwner(registry, name)`. Capture `modules.GRPCServerDrain(deps, name)` during module initialization. It returns a callback only when the registered owner is the sole active module depending on that listener. If the listener is shared, the callback is nil and the module should use its existing shutdown path.
 
 Invoke the callback at the start of shutdown, before closing application admission or backends, with a live shutdown context. grpc-go closes the listener and sends GOAWAY to established transports so clients can move new RPCs elsewhere while accepted RPCs finish. The first callback invocation owns the drain. Cancellation starts a forced stop; it does not guarantee the callback returns at the exact deadline. Both stop paths may still wait for pending handshakes, which have a one-second limit on opted-in listeners, including during normal operation. Listeners without an owner keep the grpc-go handshake default.
 
