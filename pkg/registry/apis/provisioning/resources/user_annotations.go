@@ -18,26 +18,26 @@ var ErrInvalidAnnotations = errors.New("annotations with non-string values")
 // not strings. The resource itself is still written. It holds no keys: they come from the file,
 // and the message is copied into job and repository status.
 type InvalidAnnotationsError struct {
-	Count int
+	count int
 }
 
 func (e *InvalidAnnotationsError) Error() string {
-	if e.Count == 1 {
+	if e.count == 1 {
 		return "Git Sync ignores 1 annotation whose value is not a string. Quote its value in the file to keep it."
 	}
-	return fmt.Sprintf("Git Sync ignores %d annotations whose values are not strings. Quote their values in the file to keep them.", e.Count)
+	return fmt.Sprintf("Git Sync ignores %d annotations whose values are not strings. Quote their values in the file to keep them.", e.count)
 }
 
 func (e *InvalidAnnotationsError) Unwrap() error {
 	return ErrInvalidAnnotations
 }
 
-// invalidAnnotationsWarning returns the warning for a resource written from parsed, if any.
-func invalidAnnotationsWarning(parsed *ParsedResource) error {
-	if parsed.InvalidAnnotations == 0 {
+// InvalidAnnotationsWarning returns the warning for the annotations Parse dropped, if any.
+func (f *ParsedResource) InvalidAnnotationsWarning() error {
+	if f.InvalidAnnotations == 0 {
 		return nil
 	}
-	return &InvalidAnnotationsError{Count: parsed.InvalidAnnotations}
+	return &InvalidAnnotationsError{count: f.InvalidAnnotations}
 }
 
 // AnnoKeyUseCrossDashboardVariables holds the dashboard's selection of global and folder variables.
@@ -70,14 +70,14 @@ func omitAnnotationFromFile(key string) bool {
 	return ok && (domain == "grafana.com" || strings.HasSuffix(domain, ".grafana.com"))
 }
 
-// HasRemovedAnnotations reports whether updated lost an annotation of original
+// HasRemovedAnnotations reports whether parsed lost an annotation of original
 // that Git Sync does not keep in the file. Other user annotations can be deleted
 // intentionally, except in folder manifests, which Git Sync writes without any.
-func HasRemovedAnnotations(path string, original, updated *unstructured.Unstructured) bool {
-	originalKeys, updatedKeys := rawAnnotations(original.Object), rawAnnotations(updated.Object)
+func HasRemovedAnnotations(path string, original, parsed *unstructured.Unstructured) bool {
+	originalKeys, parsedKeys := rawAnnotations(original.Object), rawAnnotations(parsed.Object)
 	folderManifest := IsFolderMetadataFile(path)
 	for k := range originalKeys {
-		if _, exists := updatedKeys[k]; !exists && (folderManifest || omitAnnotationFromFile(k)) {
+		if _, exists := parsedKeys[k]; !exists && (folderManifest || omitAnnotationFromFile(k)) {
 			return true
 		}
 	}

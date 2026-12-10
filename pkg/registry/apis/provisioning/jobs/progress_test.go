@@ -481,11 +481,11 @@ func TestUpdateSummary_CountsWritesWithAnnotationWarnings(t *testing.T) {
 
 	recorder.Record(ctx, NewPathOnlyResult("dash.json").
 		WithAction(repository.FileActionCreated).
-		WithError(fmt.Errorf("writing resource from file dash.json: %w", &resources.InvalidAnnotationsError{Count: 1})).
+		WithError(fmt.Errorf("writing resource from file dash.json: %w", resources.ErrInvalidAnnotations)).
 		Build())
 	recorder.Record(ctx, NewPathOnlyResult("renamed.json").
 		WithAction(repository.FileActionCreated).
-		WithError(fmt.Errorf("%w; %w", &resources.ResourceManagedByOtherFileError{ResourceName: "old"}, &resources.InvalidAnnotationsError{Count: 1})).
+		WithError(fmt.Errorf("%w; %w", &resources.ResourceManagedByOtherFileError{ResourceName: "old"}, resources.ErrInvalidAnnotations)).
 		Build())
 	recorder.Record(ctx, NewPathOnlyResult("bad path.json").
 		WithAction(repository.FileActionCreated).

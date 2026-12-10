@@ -79,9 +79,9 @@ func TestUserAnnotationsUnderGrafanaDomain(t *testing.T) {
 }
 
 func TestInvalidAnnotationsError(t *testing.T) {
-	require.EqualError(t, &InvalidAnnotationsError{Count: 1},
+	require.EqualError(t, &InvalidAnnotationsError{count: 1},
 		"Git Sync ignores 1 annotation whose value is not a string. Quote its value in the file to keep it.")
-	require.EqualError(t, &InvalidAnnotationsError{Count: 2},
+	require.EqualError(t, &InvalidAnnotationsError{count: 2},
 		"Git Sync ignores 2 annotations whose values are not strings. Quote their values in the file to keep them.")
 }
 

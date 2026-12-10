@@ -299,7 +299,7 @@ func (r *ResourcesManager) WriteResourceFromFile(ctx context.Context, path strin
 	if err == nil {
 		// The resource is written: report the annotations Parse dropped as a warning. This stays out
 		// of writeResourceFromParsed, whose callers treat any error as a failed write and undo or stop.
-		err = invalidAnnotationsWarning(parsed)
+		err = parsed.InvalidAnnotationsWarning()
 	}
 	return name, gvk, size, err
 }
@@ -552,7 +552,7 @@ func (r *ResourcesManager) RenameResourceFile(ctx context.Context, previousPath,
 			// The old path is unsupported, so the parser rejected it and no resource
 			// was ever created from that file: there is nothing to clean up, and the
 			// write above succeeded whether or not the content changed.
-			return newName, "", gvk, size, invalidAnnotationsWarning(newParsed)
+			return newName, "", gvk, size, newParsed.InvalidAnnotationsWarning()
 		}
 		return "", "", schema.GroupVersionKind{}, size, fmt.Errorf("failed to parse previous file: %w", oldParseErr)
 	}
@@ -600,7 +600,7 @@ func (r *ResourcesManager) RenameResourceFile(ctx context.Context, previousPath,
 		oldFolderName = ""
 	}
 
-	return newName, oldFolderName, gvk, size, invalidAnnotationsWarning(newParsed)
+	return newName, oldFolderName, gvk, size, newParsed.InvalidAnnotationsWarning()
 }
 
 // RemoveResourceFromFile deletes the resource described by the file at path/ref.

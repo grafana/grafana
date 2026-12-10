@@ -635,8 +635,8 @@ func TestIsNonFailingWarning(t *testing.T) {
 		assert.True(t, isNonFailingWarning(wrapped))
 	})
 
-	t.Run("wrapped InvalidAnnotationsError is a non-failing warning", func(t *testing.T) {
-		err := fmt.Errorf("writing resource from file dash.json: %w", &resources.InvalidAnnotationsError{Count: 1})
+	t.Run("wrapped ErrInvalidAnnotations is a non-failing warning", func(t *testing.T) {
+		err := fmt.Errorf("writing resource from file dash.json: %w", resources.ErrInvalidAnnotations)
 		assert.True(t, isNonFailingWarning(err))
 
 		result := NewResourceResult().WithError(err).Build()

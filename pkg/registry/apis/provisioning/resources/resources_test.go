@@ -265,7 +265,7 @@ func TestReplaceResourceFromFile(t *testing.T) {
 
 		var invalid *InvalidAnnotationsError
 		require.ErrorAs(t, err, &invalid)
-		require.Equal(t, 1, invalid.Count)
+		require.Equal(t, 1, invalid.count)
 		require.Equal(t, "same-uid", name)
 		client.AssertCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})

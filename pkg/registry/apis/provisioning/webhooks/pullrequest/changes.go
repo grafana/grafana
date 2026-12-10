@@ -311,8 +311,8 @@ func (e *evaluator) evaluateFile(ctx context.Context, repo repository.Reader, ba
 	err = info.Parsed.DryRun(ctx)
 	if err != nil {
 		info.Error = err.Error()
-	} else if count := info.Parsed.InvalidAnnotations; count > 0 {
-		info.Error = (&resources.InvalidAnnotationsError{Count: count}).Error()
+	} else if warning := info.Parsed.InvalidAnnotationsWarning(); warning != nil {
+		info.Error = warning.Error()
 	}
 
 	// Link back to the resource in Grafana when it already exists there.
@@ -479,17 +479,17 @@ func renderPath(grafanaBaseURL, urlPath string) string {
 	return path
 }
 
-// hasRemovedMetadata reports whether updated lost or changed the namespace of original, lost one
+// hasRemovedMetadata reports whether parsed lost or changed the namespace of original, lost one
 // of its labels (Git Sync writes none to files), or lost an annotation Git Sync does not keep
 // (see resources.HasRemovedAnnotations).
-func hasRemovedMetadata(path string, original, updated *unstructured.Unstructured) bool {
-	if original.GetNamespace() != "" && updated.GetNamespace() != original.GetNamespace() {
+func hasRemovedMetadata(path string, original, parsed *unstructured.Unstructured) bool {
+	if original.GetNamespace() != "" && parsed.GetNamespace() != original.GetNamespace() {
 		return true
 	}
-	if len(original.GetLabels()) > 0 && hasMissingKeys(original.GetLabels(), updated.GetLabels()) {
+	if len(original.GetLabels()) > 0 && hasMissingKeys(original.GetLabels(), parsed.GetLabels()) {
 		return true
 	}
-	return resources.HasRemovedAnnotations(path, original, updated)
+	return resources.HasRemovedAnnotations(path, original, parsed)
 }
 
 // hasMissingKeys returns true if any key in original is absent from parsed.
