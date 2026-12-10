@@ -4,18 +4,25 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
+	"sync"
 
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/login/social"
 	"github.com/grafana/grafana/pkg/login/social/connectors"
 	"github.com/grafana/grafana/pkg/services/auth"
 	authJWT "github.com/grafana/grafana/pkg/services/auth/jwt"
 	"github.com/grafana/grafana/pkg/services/authn"
 	"github.com/grafana/grafana/pkg/services/login"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/ssosettings"
+	"github.com/grafana/grafana/pkg/services/ssosettings/models"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/util"
 )
@@ -33,15 +40,33 @@ var (
 		"jwt.invalid_role", errutil.WithPublicMessage("Invalid Role in claim"))
 )
 
-func ProvideJWT(jwtService auth.JWTVerifierService, orgRoleMapper *connectors.OrgRoleMapper, cfg *setting.Cfg, tracer trace.Tracer) *JWT {
-	return &JWT{
+func ProvideJWT(jwtService auth.JWTVerifierService, orgRoleMapper *connectors.OrgRoleMapper, cfg *setting.Cfg, tracer trace.Tracer, ssoSettings ssosettings.Service) *JWT {
+	s := &JWT{
 		cfg:           cfg,
 		log:           log.New(authn.ClientJWT),
 		jwtService:    jwtService,
 		orgRoleMapper: orgRoleMapper,
 		orgMappingCfg: orgRoleMapper.ParseOrgMappingSettings(context.Background(), cfg.JWTAuth.OrgMapping, cfg.JWTAuth.RoleAttributeStrict),
 		tracer:        tracer,
+		loadingMutex:  &sync.Mutex{},
 	}
+	if ssoSettings != nil {
+		ssoSettings.RegisterReloadable(social.JWTProviderName, s)
+
+		jwtSettings, err := ssoSettings.GetForProvider(context.Background(), social.JWTProviderName)
+		if err != nil {
+			s.log.Error("Failed to retrieve JWT settings from SSO settings service", "error", err)
+			return s
+		}
+
+		err = s.Reload(context.Background(), *jwtSettings)
+		if err != nil {
+			s.log.Error("Failed to load JWT settings", "error", err)
+			return s
+		}
+	}
+
+	return s
 }
 
 type JWT struct {
@@ -51,10 +76,69 @@ type JWT struct {
 	log           log.Logger
 	jwtService    auth.JWTVerifierService
 	tracer        trace.Tracer
+
+	// loadingMutex locks the reading of the config so multiple requests for reloading are sequential.
+	loadingMutex *sync.Mutex
 }
 
 func (s *JWT) Name() string {
 	return authn.ClientJWT
+}
+
+func (s *JWT) Reload(ctx context.Context, settings models.SSOSettings) error {
+	authJWTSettings, err := setting.CreateAuthJWTSettingsFromKeyValues(settings.Settings)
+	if err != nil {
+		return ssosettings.ErrInvalidSettings.Errorf("SSO settings map cannot be converted to AuthJWTSettings: %v", err)
+	}
+
+	s.loadingMutex.Lock()
+	defer s.loadingMutex.Unlock()
+
+	s.cfg.JWTAuth = *authJWTSettings
+
+	return nil
+}
+
+func (s *JWT) Validate(ctx context.Context, newSettings models.SSOSettings, oldSettings models.SSOSettings, requester identity.Requester) error {
+	newAuthJWTSettings, err := setting.CreateAuthJWTSettingsFromKeyValues(newSettings.Settings)
+	if err != nil {
+		return ssosettings.ErrInvalidSettings.Errorf("SSO settings map cannot be converted to AuthJWTSettings: %v", err)
+	}
+
+	if newAuthJWTSettings.JWKSetURL == "" {
+		return ssosettings.ErrInvalidAuthJWTSettings("JWT Set URL is required.")
+	}
+	if !isValidUrl(newAuthJWTSettings.JWKSetURL) {
+		return ssosettings.ErrInvalidAuthJWTSettings("JWT Set URL is not valid.")
+	}
+	if newAuthJWTSettings.AllowAssignGrafanaAdmin && newAuthJWTSettings.SkipOrgRoleSync {
+		return ssosettings.ErrInvalidAuthJWTSettings("Allow assign Grafana Admin and Skip org role sync are both set thus Grafana Admin role will not be synced. Consider setting one or the other.")
+	}
+	oldAuthJWTSettings, err := setting.CreateAuthJWTSettingsFromKeyValues(oldSettings.Settings)
+	if err != nil {
+		oldAuthJWTSettings = &setting.AuthJWTSettings{}
+	}
+	if !requester.GetIsGrafanaAdmin() {
+		if newAuthJWTSettings.AllowAssignGrafanaAdmin != oldAuthJWTSettings.AllowAssignGrafanaAdmin {
+			return ssosettings.ErrInvalidAuthJWTSettings("Allow assign Grafana Admin can only be updated by Grafana Server Admins.")
+		}
+		if newAuthJWTSettings.OrgAttributePath != oldAuthJWTSettings.OrgAttributePath {
+			return ssosettings.ErrInvalidAuthJWTSettings("Organization attribute path can only be updated by Grafana Server Admins.")
+		}
+		if !slices.Equal(newAuthJWTSettings.OrgMapping, oldAuthJWTSettings.OrgMapping) {
+			return ssosettings.ErrInvalidAuthJWTSettings("Organization mapping can only be updated by Grafana Server Admins.")
+		}
+	}
+
+	return nil
+}
+
+func isValidUrl(actual string) bool {
+	parsed, err := url.ParseRequestURI(actual)
+	if err != nil {
+		return false
+	}
+	return (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
 }
 
 func (s *JWT) Authenticate(ctx context.Context, r *authn.Request) (*authn.Identity, error) {

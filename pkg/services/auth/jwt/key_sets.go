@@ -171,7 +171,7 @@ func (s *AuthService) newHTTPKeySet(urlStr string) (*keySetHTTP, error) {
 			Transport: &http.Transport{
 				TLSClientConfig: &tls.Config{
 					Renegotiation:      tls.RenegotiateFreelyAsClient,
-					InsecureSkipVerify: s.Cfg.JWTAuth.TlsSkipVerify,
+					InsecureSkipVerify: s.Cfg.JWTAuth.TlsSkipVerifyInsecure,
 					RootCAs:            caCertPool,
 				},
 				Proxy: http.ProxyFromEnvironment,

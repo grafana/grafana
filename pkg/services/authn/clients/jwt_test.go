@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/login/social/connectors"
 	"github.com/grafana/grafana/pkg/services/auth/jwt"
@@ -18,9 +19,183 @@ import (
 	"github.com/grafana/grafana/pkg/services/login"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgtest"
+	"github.com/grafana/grafana/pkg/services/ssosettings"
+	"github.com/grafana/grafana/pkg/services/ssosettings/models"
+	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/util"
 )
+
+func TestJWT_Validate(t *testing.T) {
+	testCases := []struct {
+		name           string
+		oldSSOSettings models.SSOSettings
+		ssoSettings    models.SSOSettings
+		requester      identity.Requester
+		wantErr        error
+	}{
+		{
+			name: "SSOSettings is valid",
+			ssoSettings: models.SSOSettings{
+				Settings: map[string]any{
+					"enabled":                    true,
+					"jwk_set_url":                "https://auth.example.org/auth/realms/default/protocol/openid-connect/certs",
+					"allow_assign_grafana_admin": "true",
+				},
+			},
+			requester: &user.SignedInUser{IsGrafanaAdmin: true},
+		},
+		{
+			name: "fails if jwk_set_url is empty",
+			ssoSettings: models.SSOSettings{
+				Settings: map[string]any{
+					"enabled":                    true,
+					"jwk_set_url":                "",
+					"allow_assign_grafana_admin": "true",
+				},
+			},
+			requester: &user.SignedInUser{IsGrafanaAdmin: true},
+			wantErr:   ssosettings.ErrInvalidAuthJWTSettings("JWT Set URL is required."),
+		},
+		{
+			name: "fails if jwk_set_url is invalid",
+			ssoSettings: models.SSOSettings{
+				Settings: map[string]any{
+					"enabled":                    true,
+					"jwk_set_url":                "ftp://auth.example.org/auth/realms/default/protocol/openid-connect/certs",
+					"allow_assign_grafana_admin": "true",
+				},
+			},
+			requester: &user.SignedInUser{IsGrafanaAdmin: true},
+			wantErr:   ssosettings.ErrInvalidAuthJWTSettings("JWT Set URL is not valid."),
+		},
+		{
+			name: "fails if allow_assign_grafana_admin and skip_org_role_sync are set",
+			ssoSettings: models.SSOSettings{
+				Settings: map[string]any{
+					"enabled":                    true,
+					"jwk_set_url":                "https://auth.example.org/auth/realms/default/protocol/openid-connect/certs",
+					"allow_assign_grafana_admin": "true",
+					"skip_org_role_sync":         "true",
+				},
+			},
+			requester: &user.SignedInUser{IsGrafanaAdmin: true},
+			wantErr:   ssosettings.ErrInvalidAuthJWTSettings("Allow assign Grafana Admin and Skip org role sync are both set thus Grafana Admin role will not be synced. Consider setting one or the other."),
+		},
+		{
+			name: "fails to set allow_assign_grafana_admin when not Grafana Admin",
+			ssoSettings: models.SSOSettings{
+				Settings: map[string]any{
+					"enabled":                    true,
+					"jwk_set_url":                "https://auth.example.org/auth/realms/default/protocol/openid-connect/certs",
+					"allow_assign_grafana_admin": "true",
+				},
+			},
+			requester: &user.SignedInUser{},
+			wantErr:   ssosettings.ErrInvalidAuthJWTSettings("Allow assign Grafana Admin can only be updated by Grafana Server Admins."),
+		},
+		{
+			name: "fails to set org_attribute_path when not Grafana Admin",
+			ssoSettings: models.SSOSettings{
+				Settings: map[string]any{
+					"enabled":            true,
+					"jwk_set_url":        "https://auth.example.org/auth/realms/default/protocol/openid-connect/certs",
+					"org_attribute_path": "realm_access.roles",
+				},
+			},
+			requester: &user.SignedInUser{},
+			wantErr:   ssosettings.ErrInvalidAuthJWTSettings("Organization attribute path can only be updated by Grafana Server Admins."),
+		},
+		{
+			name: "fails to set org_mapping when not Grafana Admin",
+			ssoSettings: models.SSOSettings{
+				Settings: map[string]any{
+					"enabled":     true,
+					"jwk_set_url": "https://auth.example.org/auth/realms/default/protocol/openid-connect/certs",
+					"org_mapping": []string{"my-group:42:Admin"},
+				},
+			},
+			requester: &user.SignedInUser{},
+			wantErr:   ssosettings.ErrInvalidAuthJWTSettings("Organization mapping can only be updated by Grafana Server Admins."),
+		},
+		{
+			name: "fails to remove allow_assign_grafana_admin when not Grafana Admin",
+			oldSSOSettings: models.SSOSettings{
+				Settings: map[string]any{
+					"enabled":                    true,
+					"jwk_set_url":                "https://auth.example.org/auth/realms/default/protocol/openid-connect/certs",
+					"allow_assign_grafana_admin": "true",
+				},
+			},
+			ssoSettings: models.SSOSettings{
+				Settings: map[string]any{
+					"enabled":     true,
+					"jwk_set_url": "https://auth.example.org/auth/realms/default/protocol/openid-connect/certs",
+				},
+			},
+			requester: &user.SignedInUser{},
+			wantErr:   ssosettings.ErrInvalidAuthJWTSettings("Allow assign Grafana Admin can only be updated by Grafana Server Admins."),
+		},
+		{
+			name: "fails to remove org_attribute_path when not Grafana Admin",
+			oldSSOSettings: models.SSOSettings{
+				Settings: map[string]any{
+					"enabled":            true,
+					"jwk_set_url":        "https://auth.example.org/auth/realms/default/protocol/openid-connect/certs",
+					"org_attribute_path": "realm_access.roles",
+				},
+			},
+			ssoSettings: models.SSOSettings{
+				Settings: map[string]any{
+					"enabled":     true,
+					"jwk_set_url": "https://auth.example.org/auth/realms/default/protocol/openid-connect/certs",
+				},
+			},
+			requester: &user.SignedInUser{},
+			wantErr:   ssosettings.ErrInvalidAuthJWTSettings("Organization attribute path can only be updated by Grafana Server Admins."),
+		},
+		{
+			name: "fails to remove org_mapping when not Grafana Admin",
+			oldSSOSettings: models.SSOSettings{
+				Settings: map[string]any{
+					"enabled":     true,
+					"jwk_set_url": "https://auth.example.org/auth/realms/default/protocol/openid-connect/certs",
+					"org_mapping": []string{"my-group:42:Admin"},
+				},
+			},
+			ssoSettings: models.SSOSettings{
+				Settings: map[string]any{
+					"enabled":     true,
+					"jwk_set_url": "https://auth.example.org/auth/realms/default/protocol/openid-connect/certs",
+				},
+			},
+			requester: &user.SignedInUser{},
+			wantErr:   ssosettings.ErrInvalidAuthJWTSettings("Organization mapping can only be updated by Grafana Server Admins."),
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &setting.Cfg{}
+			jwtService := &jwt.FakeJWTService{}
+
+			jwtClient := ProvideJWT(jwtService,
+				connectors.ProvideOrgRoleMapper(testConfigProvider(t, cfg),
+					&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
+				cfg, tracing.InitializeTracerForTest(), nil)
+
+			if tc.requester == nil {
+				tc.requester = &user.SignedInUser{IsGrafanaAdmin: false}
+			}
+			err := jwtClient.Validate(t.Context(), tc.ssoSettings, tc.oldSSOSettings, tc.requester)
+			if tc.wantErr != nil {
+				require.Equal(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
+}
 
 func TestAuthenticateJWT(t *testing.T) {
 	t.Parallel()
@@ -254,7 +429,7 @@ func TestAuthenticateJWT(t *testing.T) {
 			jwtClient := ProvideJWT(jwtService,
 				connectors.ProvideOrgRoleMapper(testConfigProvider(t, tc.cfg),
 					&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
-				tc.cfg, tracing.InitializeTracerForTest())
+				tc.cfg, tracing.InitializeTracerForTest(), nil)
 			validHTTPReq := &http.Request{
 				Header: map[string][]string{
 					jwtHeaderName: {"sample-token"}},
@@ -371,7 +546,7 @@ func TestJWTClaimConfig(t *testing.T) {
 			}
 			jwtClient := ProvideJWT(jwtService, connectors.ProvideOrgRoleMapper(testConfigProvider(t, cfg),
 				&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
-				cfg, tracing.InitializeTracerForTest())
+				cfg, tracing.InitializeTracerForTest(), nil)
 			_, err := jwtClient.Authenticate(t.Context(), &authn.Request{
 				OrgID:       1,
 				HTTPRequest: httpReq,
@@ -483,7 +658,7 @@ func TestJWTTest(t *testing.T) {
 			jwtClient := ProvideJWT(jwtService,
 				connectors.ProvideOrgRoleMapper(testConfigProvider(t, cfg),
 					&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
-				cfg, tracing.InitializeTracerForTest())
+				cfg, tracing.InitializeTracerForTest(), nil)
 			httpReq := &http.Request{
 				URL: &url.URL{RawQuery: "auth_token=" + tc.token},
 				Header: map[string][]string{
@@ -539,7 +714,7 @@ func TestJWTStripParam(t *testing.T) {
 	jwtClient := ProvideJWT(jwtService,
 		connectors.ProvideOrgRoleMapper(testConfigProvider(t, cfg),
 			&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
-		cfg, tracing.InitializeTracerForTest())
+		cfg, tracing.InitializeTracerForTest(), nil)
 	_, err := jwtClient.Authenticate(t.Context(), &authn.Request{
 		OrgID:       1,
 		HTTPRequest: httpReq,
@@ -598,7 +773,7 @@ func TestJWTSubClaimsConfig(t *testing.T) {
 	jwtClient := ProvideJWT(jwtService,
 		connectors.ProvideOrgRoleMapper(testConfigProvider(t, cfg),
 			&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
-		cfg, tracing.InitializeTracerForTest())
+		cfg, tracing.InitializeTracerForTest(), nil)
 	identity, err := jwtClient.Authenticate(t.Context(), &authn.Request{
 		OrgID:       1,
 		HTTPRequest: httpReq,
