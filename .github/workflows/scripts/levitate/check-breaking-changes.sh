@@ -6,6 +6,47 @@ EXIT_CODE=0
 GITHUB_MESSAGE=""
 SKIP_PACKAGES=("grafana-eslint-rules" "grafana-plugin-configs" "grafana-o11y-ds-frontend" "grafana-sql" "grafana-openapi")
 
+# Compares two type entry points with Levitate and records any possible breaking change under the given label.
+compare_types() {
+  local label="$1" prev="$2" current="$3" status report
+
+  echo ""
+  echo ""
+  echo "$label"
+  echo "================================================="
+  # Levitate must not read stdin: the loops that call this function read their items from it.
+  pnpm exec levitate compare --prev "$prev" --current "$current" --json >data.json </dev/null
+  status=$?
+  report=$(node ./.github/workflows/scripts/levitate/levitate-parse-json-report.js)
+  if [ "$status" -gt 0 ]; then
+    record_breaking "$label" "$report"
+  fi
+}
+
+# Records a possible breaking change under the given label, with an HTML report.
+record_breaking() {
+  EXIT_CODE=1
+  GITHUB_MESSAGE="${GITHUB_MESSAGE}**<code>$1</code>** has possible breaking changes<br />"
+  GITHUB_LEVITATE_MARKDOWN+="<h3>$1</h3>$2<br>"
+}
+
+# Succeeds if an extracted package has the root type entry point that Levitate reads: the "types" (or "typings")
+# field of package.json, or index.d.ts.
+has_root_types() {
+  [[ -n $(jq -r '.types // .typings // empty' "$1/package.json") || -f "$1/index.d.ts" ]]
+}
+
+# Prints the type definition file of each subpath export of a package.json, as "<subpath><TAB><file>".
+# Pattern exports (with "*") map many files and Levitate compares one file, so they are left out.
+subpath_types() {
+  jq -r '.exports // {} | to_entries[]
+    | select(.key != "./package.json")
+    | [.key, ((.value | objects | (.import.types // .types // .require.types)) // empty)]
+    | select(length == 2)
+    | select(all(.[]; contains("*") | not))
+    | @tsv' "$1"
+}
+
 # Loop through the packages
 while IFS=" " read -r -a package; do
 
@@ -52,24 +93,38 @@ while IFS=" " read -r -a package; do
   mkdir "$CURRENT"
   tar -xf "$CURRENT_TARBALL" --strip-components=1 -C "$CURRENT"
 
-  # Run the comparison and record the exit code
-  echo ""
-  echo ""
-  echo "$PACKAGE_PATH"
-  echo "================================================="
-  pnpm exec levitate compare --prev "$PREV" --current "$CURRENT" --json >data.json
-
-  # Check if the comparison returned with a non-zero exit code
-  # Record the output, maybe with some additional information
-  STATUS=$?
-  CURRENT_REPORT=$(node ./.github/workflows/scripts/levitate/levitate-parse-json-report.js)
-  # Final exit code
-  # (non-zero if any of the packages failed the checks)
-  if [ "$STATUS" -gt 0 ]; then
-    EXIT_CODE=1
-    GITHUB_MESSAGE="${GITHUB_MESSAGE}**<code>${PACKAGE_PATH}</code>** has possible breaking changes<br />"
-    GITHUB_LEVITATE_MARKDOWN+="<h3>${PACKAGE_PATH}</h3>${CURRENT_REPORT}<br>"
+  # The base decides how the package is compared, so that an entry point the pull request removes is reported, and
+  # one it adds is an addition. A package with a root type entry point is compared as a whole.
+  if has_root_types "$PREV"; then
+    if has_root_types "$CURRENT"; then
+      compare_types "$PACKAGE_PATH" "$PREV" "$CURRENT"
+    else
+      echo "$PACKAGE_PATH: the root type entry point was removed" >&2
+      record_breaking "$PACKAGE_PATH" "The root type entry point (types, typings or index.d.ts) was removed."
+    fi
+    continue
   fi
+
+  # A package with only subpath exports, such as @grafana/plugin-compat, is compared one subpath at a time.
+  PREV_SUBPATHS=$(subpath_types "$PREV/package.json")
+  if [[ -z "$PREV_SUBPATHS" ]]; then
+    compare_types "$PACKAGE_PATH" "$PREV" "$CURRENT"
+    continue
+  fi
+
+  CURRENT_SUBPATHS=$(subpath_types "$CURRENT/package.json")
+  while IFS=$'\t' read -r subpath prev_types; do
+    label="${PACKAGE_PATH}${subpath#.}"
+    current_types=$(awk -F '\t' -v key="$subpath" '$1 == key { print $2 }' <<<"$CURRENT_SUBPATHS")
+
+    if [[ -z "$current_types" || ! -f "$CURRENT/$current_types" ]]; then
+      echo "$label: the subpath export or its type definition file was removed" >&2
+      record_breaking "$label" "The subpath export or its type definition file was removed."
+      continue
+    fi
+
+    compare_types "$label" "$PREV/$prev_types" "$CURRENT/$current_types"
+  done <<<"$PREV_SUBPATHS"
 
 done <<<"$PACKAGES"
 
