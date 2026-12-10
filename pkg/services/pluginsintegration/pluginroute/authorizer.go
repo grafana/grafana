@@ -187,7 +187,7 @@ func (b *manifestBuilder) authorizeKind(ctx context.Context, requester identity.
 
 // authorizeTokenPermissions checks the verb storage would check, so list and
 // watch need get, patch needs update and deletecollection needs delete. A
-// subresource checks its parent to preserve the existing route permission policy.
+// subresource uses the permission on its parent under this authorizer's policy.
 func authorizeTokenPermissions(requester authlib.AuthInfo, attr authorizer.Attributes) (authorizer.Decision, string, error) {
 	verb, ok := rbac.ActionVerb(attr.GetVerb())
 	if !ok {
