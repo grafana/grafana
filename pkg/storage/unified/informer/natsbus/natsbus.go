@@ -9,7 +9,6 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/resourcebus"
 	sdknats "github.com/grafana/grafana-app-sdk/resourcebus/nats"
-	natsclient "github.com/nats-io/nats.go"
 	"google.golang.org/protobuf/proto"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -25,23 +24,21 @@ func ProvideSubscriber(sub nats.Subscriber, opts ...sdknats.SubscriberOption) (r
 	if !nats.Enabled(sub) {
 		return nil, nil
 	}
-	host, ok := sub.(interface {
-		Connection(context.Context) (*natsclient.Conn, error)
-	})
+	host, ok := sub.(nats.ConnectionProvider)
 	if !ok {
 		return nil, errors.New("nats subscriber does not expose a connection for the SDK")
 	}
-	return &subscriber{connection: host.Connection, opts: opts}, nil
+	return &subscriber{host: host, opts: opts}, nil
 }
 
 type subscriber struct {
-	connection func(context.Context) (*natsclient.Conn, error)
-	opts       []sdknats.SubscriberOption
+	host nats.ConnectionProvider
+	opts []sdknats.SubscriberOption
 }
 
 func (s *subscriber) Subscribe(ctx context.Context, gvr schema.GroupVersionResource, namespace string,
 	handler func(context.Context, resourcebus.Event), opts ...resourcebus.SubscribeOption) (resourcebus.Subscription, error) {
-	conn, err := s.connection(ctx)
+	conn, err := s.host.Connection(ctx)
 	if err != nil {
 		return nil, err
 	}

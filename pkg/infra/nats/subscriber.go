@@ -39,6 +39,12 @@ type Subscriber interface {
 	Started() <-chan struct{}
 }
 
+// ConnectionProvider gives adapters access to a service-owned NATS connection.
+type ConnectionProvider interface {
+	// Connection returns the connection. Its lifecycle is owned by the provider.
+	Connection(ctx context.Context) (*natsclient.Conn, error)
+}
+
 // subscribeConfig holds the resolved options for a Subscribe call.
 type subscribeConfig struct {
 	queue       string
@@ -70,6 +76,8 @@ type SubscriberService struct {
 	*connection
 	metrics *subscriberMetrics
 }
+
+var _ ConnectionProvider = (*SubscriberService)(nil)
 
 func newSubscriber(logger log.Logger, m *subscriberMetrics, config *Config) *SubscriberService {
 	conn := newConnection(roleSubscriber, logger, m.connectionMetrics, config, config.SubscriberCredentials)
