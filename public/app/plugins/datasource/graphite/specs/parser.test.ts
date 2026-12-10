@@ -322,6 +322,18 @@ describe('when parsing', () => {
     expect(rootNode?.type).toBe('error');
   });
 
+  it('errors when a target starts with a pipe', () => {
+    const rootNode = new Parser('| scale(2)').getAst();
+
+    expect(rootNode?.type).toBe('error');
+  });
+
+  it('errors when an unscannable tail follows a pipe chain', () => {
+    const rootNode = new Parser('devices.air_temperature | scale(2) ^offset(1)').getAst();
+
+    expect(rootNode?.type).toBe('error');
+  });
+
   it('does not set hasPipe for plain nested functions', () => {
     const parser = new Parser('offset(scale(devices.air_temperature, 1.8), 32)');
     parser.getAst();
@@ -342,6 +354,12 @@ describe('when rendering an AST back into a query', () => {
     const rootNode = new Parser(query).getAst();
 
     expect(rootNode && renderAstNode(rootNode)).toBe(query);
+  });
+
+  it('throws for a string containing a single quote', () => {
+    const rootNode = new Parser(`devices.air_temperature | alias("it's hot")`).getAst();
+
+    expect(() => rootNode && renderAstNode(rootNode)).toThrow('Cannot render a string containing a single quote');
   });
 
   it('throws for nodes it cannot render', () => {

@@ -24,6 +24,11 @@ export class Parser {
     try {
       const node = this.functionCall() || this.metricExpression();
       if (node === null) {
+        // `|` is a punctuator, so a target starting with a pipe matches neither rule. Report it
+        // so the editor keeps the text instead of treating the target as empty.
+        if (this.match('|')) {
+          this.errorMark('Expected metric or function before pipe');
+        }
         return null;
       }
       return this.pipedFunctionCall(node);
@@ -192,7 +197,8 @@ export class Parser {
 
     // Piped queries are checked against their rendered AST rather than the original text,
     // so leftover tokens would be silently dropped instead of failing that check.
-    if (this.hasPipe && this.index < this.tokens.length) {
+    // The lexer stops at the first character it cannot scan, so an unscanned tail is checked too.
+    if (this.hasPipe && (this.index < this.tokens.length || this.lexer.input !== '')) {
       this.errorMark('Unexpected token after piped function');
     }
 
@@ -328,6 +334,11 @@ export function renderAstNode(node: AstNode): string {
     case 'template':
       return `[[${node.value}]]`;
     case 'string':
+      // The builder and this renderer both wrap strings in single quotes, and the equivalence
+      // check ignores quotes, so a value containing one would be saved as a broken query.
+      if (String(node.value).includes("'")) {
+        throw new Error('Cannot render a string containing a single quote');
+      }
       return `'${node.value}'`;
     case 'segment':
     case 'number':
