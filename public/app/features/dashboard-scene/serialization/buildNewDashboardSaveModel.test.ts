@@ -1,6 +1,10 @@
 import { type DataSourceApi, PluginType, VariableSupportType } from '@grafana/data';
-import { config } from '@grafana/runtime';
-import { setTestFlags } from '@grafana/test-utils/unstable';
+import { config, setBackendSrv } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setupMockServer } from '@grafana/test-utils/server';
+import { getFolderFixtures, setMockDashboardPreferences, setTestFlags } from '@grafana/test-utils/unstable';
+import { backendSrv } from 'app/core/services/backend_srv';
+import { configureStore } from 'app/store/configureStore';
 
 import { buildNewDashboardSaveModel, buildNewDashboardSaveModelV2 } from './buildNewDashboardSaveModel';
 
@@ -160,5 +164,66 @@ describe('buildNewDashboardSaveModelV2', () => {
       const result = await buildNewDashboardSaveModelV2();
       expect(result.spec.timeSettings.timezone).toEqual('Africa/Abidjan');
     });
+  });
+});
+
+describe('seeding new dashboards from dashboard preferences', () => {
+  const [, { folderA }] = getFolderFixtures();
+  const originalDefault = config.dashboardDefaultPreload;
+
+  setBackendSrv(backendSrv);
+  setupMockServer();
+
+  beforeAll(() => {
+    configureStore();
+  });
+
+  beforeEach(() => {
+    setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: true });
+    config.dashboardDefaultPreload = true;
+    setMockDashboardPreferences('namespace', {
+      dashboard: { preload: false, autoRefresh: '5m', timeRange: { from: 'now-24h', to: 'now' } },
+    });
+    setMockDashboardPreferences(`folder-${folderA.item.uid}`, { dashboard: { cursorSync: 'Tooltip' } });
+  });
+
+  afterEach(() => {
+    setTestFlags({});
+    config.dashboardDefaultPreload = originalDefault;
+  });
+
+  it('seeds a v1 dashboard from the folder in the URL, with tier values beating the instance preload default', async () => {
+    const { dashboard, meta } = await buildNewDashboardSaveModel(folderA.item.uid);
+
+    expect(meta.folderUid).toBe(folderA.item.uid);
+    expect(dashboard).toMatchObject({
+      preload: false,
+      refresh: '5m',
+      time: { from: 'now-24h', to: 'now' },
+      graphTooltip: 2,
+    });
+  });
+
+  it('seeds a v2 dashboard from the folder in the URL', async () => {
+    const { spec } = await buildNewDashboardSaveModelV2(folderA.item.uid);
+
+    expect(spec.preload).toBe(false);
+    expect(spec.cursorSync).toBe('Tooltip');
+    expect(spec.timeSettings).toMatchObject({ autoRefresh: '5m', from: 'now-24h', to: 'now' });
+  });
+
+  it('leaves a v2 dashboard unseeded when seeding is off', async () => {
+    const { spec } = await buildNewDashboardSaveModelV2(folderA.item.uid, { seedPreferences: false });
+
+    expect(spec.preload).toBe(true);
+    expect(spec.cursorSync).toBe('Off');
+    expect(spec.timeSettings).toMatchObject({ autoRefresh: '', from: 'now-6h', to: 'now' });
+  });
+
+  it('seeds only the org tier when the URL has no folder', async () => {
+    const { spec } = await buildNewDashboardSaveModelV2();
+
+    expect(spec.timeSettings.autoRefresh).toBe('5m');
+    expect(spec.cursorSync).toBe('Off');
   });
 });
