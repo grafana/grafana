@@ -492,6 +492,11 @@
         "title": "오래된 경고 인스턴스"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3946,8 +3951,6 @@
       "refresh": "새로 고침"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "템플릿",
       "tooltip-copy-template-group": "템플릿 그룹 복사",
       "tooltip-delete-template-group": "템플릿 그룹 삭제",
       "tooltip-edit-template-group": "템플릿 그룹 편집",
@@ -3978,10 +3981,7 @@
         "intro": "알림 템플릿은 Go 템플릿 언어를 사용하여 알림 메시지를 생성합니다.\n\nGrafana에서는 하나의 템플릿이 {{ define \"<NAME>\" }}을(를) 사용하면 여러 개의 알림 템플릿을 정의할 수 있습니다.\n{{ template \"<NAME>\" }}을(를) 호출하면 연락처 및 다른 알림 템플릿에서 이러한 템플릿을 사용할 수 있습니다.\n알림 템플릿에 대한 자세한 내용은 Grafana 문서를 참조하세요."
       },
       "legacy-badge-text": "레거시",
-      "legacy-badge-tooltip": "이 템플릿은 Mimir Alertmanager에서 가져온 것으로, 레거시 형식을 사용합니다.",
-      "misconfigured-badge-text": "잘못 구성됨",
-      "misconfigured-warning": "이 템플릿은 잘못 구성되었습니다.",
-      "misconfigured-warning-details": "템플릿은 경고 관리자 구성의 <2></2> 및 <5></5> 섹션 모두에서 정의되어야 합니다."
+      "legacy-badge-tooltip": "이 템플릿은 Mimir Alertmanager에서 가져온 것으로, 레거시 형식을 사용합니다."
     },
     "templates-page": {
       "add-template": "새 알림 템플릿",
@@ -4254,11 +4254,6 @@
     },
     "viz-wrapper": {
       "table": "표"
-    },
-    "watchers-banner": {
-      "description": "정해진 일정에 따라 텔레메트리 데이터를 점검하고 잠재적인 문제를 알려주는 사전 조정된 선제적 에이전트를 생성하세요.",
-      "open-button": "Watcher 생성",
-      "title": "Assistant Watcher가 정식 출시되었습니다"
     },
     "welcome-header": {
       "description-alert-activity": "현재 알림 내용을 확인하고 과거 데이터를 탐색하여 현재 또는 과거 문제를 조사합니다.",
@@ -9460,10 +9455,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "링크를 로그 라인에 복사",
-        "copy-to-clipboard": "클립보드로 복사",
-        "inspect-value": "값 검사",
-        "show-details": "상세 정보 표시",
-        "view-log-line": "로그 라인 보기"
+        "show-details": "상세 정보 표시"
       },
       "error-attribute": {
         "error-fields-label": "오류 필드가 있음",
@@ -9481,11 +9473,6 @@
       "reset": "재설정",
       "selected-fields": "선택된 필드",
       "suggested-fields": "추천"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "이름으로 쿼리 선택",
-      "label-select-query": "쿼리 선택",
-      "tooltip-select-query-visualize-table": "표에서 시각화할 쿼리 선택"
     },
     "logs-volume-panel": {
       "content-streaming": "스트리밍",
@@ -13987,6 +13974,11 @@
         "tooltip-default": "패널 시간 범위 잠그기"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "노트북",
       "failed-to-load": "노트북 로딩 실패",
@@ -14855,6 +14847,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "비활성화됨"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

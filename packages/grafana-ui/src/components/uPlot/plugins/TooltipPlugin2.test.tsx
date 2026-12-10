@@ -12,7 +12,7 @@ import { UPlotConfigBuilder } from '../config/UPlotConfigBuilder';
 
 import { TooltipHoverMode, TooltipPlugin2, TOOLTIP_OFFSET } from './TooltipPlugin2';
 
-type UPlotConfigHookName = 'init' | 'ready' | 'setCursor' | 'setLegend' | 'setSeries' | 'setSelect';
+type UPlotConfigHookName = 'init' | 'ready' | 'setCursor' | 'setLegend' | 'setSeries' | 'setSelect' | 'setSize';
 
 describe('TooltipPlugin2', () => {
   let config: UPlotConfigBuilder;
@@ -394,6 +394,33 @@ describe('TooltipPlugin2', () => {
       expect(normalizeCssTransform(getTooltipWrapper()?.style.transform)).toBe(
         normalizeCssTransform(expectedTooltipTransform(mockUPlot))
       );
+    });
+  });
+
+  describe('resizing', () => {
+    it.each([
+      {
+        trigger: 'the plot',
+        resize: (getHook: (name: UPlotConfigHookName) => unknown, u: uPlot) =>
+          (getHook('setSize') as (u: uPlot) => void)(u),
+      },
+      { trigger: 'the window', resize: () => window.dispatchEvent(new Event('resize')) },
+    ])('moves a pinned tooltip with its point when $trigger resizes', async ({ resize }) => {
+      const { setSeriesCallback, initCallback, mockUPlot, setLegendCallback, getHook } = setUp();
+      await act(async () => {
+        initCallback(mockUPlot);
+        setSeriesCallback(mockUPlot, 1);
+        setLegendCallback(mockUPlot);
+        mockUPlot.over.dispatchEvent(new MouseEvent('click'));
+      });
+      await screen.findByRole('button', { name: 'Close' });
+
+      Object.assign(mockUPlot.rect, { left: 100, top: 50 });
+      mockUPlot.cursor.left = 300;
+      mockUPlot.cursor.top = 180;
+      act(() => resize(getHook, mockUPlot));
+
+      expect(normalizeCssTransform(getTooltipWrapper()?.style.transform)).toBe('translateX(410px) translateY(240px)');
     });
   });
 

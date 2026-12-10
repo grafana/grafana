@@ -12,8 +12,16 @@ import {
 import { setTestFlags, testWithFlags } from '@grafana/test-utils/unstable';
 
 import { CustomDashboardTemplateInteractions } from '../analytics/dashboard-templates/main';
+import { type SceneQuestion } from '../questions/types';
+import { DashboardScene } from '../scene/DashboardScene';
+import { DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLayoutManager';
+import { RowItem } from '../scene/layout-rows/RowItem';
+import { RowsLayoutManager } from '../scene/layout-rows/RowsLayoutManager';
+import { TabItem } from '../scene/layout-tabs/TabItem';
+import { TabsLayoutManager } from '../scene/layout-tabs/TabsLayoutManager';
 import nestedDashboard from '../serialization/testfiles/nested_dashboard.json';
 
+import { getCloneKey } from './clone';
 import { DashboardInteractions } from './interactions';
 import { getTestDashboardSceneFromSaveModel } from './test-utils';
 import { trackDashboardSceneCopied, trackDashboardSceneCreatedOrSaved, trackDashboardSceneLoaded } from './tracking';
@@ -668,4 +676,129 @@ describe('dashboard tracking', () => {
       expect(reportInteraction).not.toHaveBeenCalledWith('dashboards_table_panel_usage', expect.anything());
     });
   });
+
+  describe('questions usage tracking', () => {
+    const questionsFlags = { 'grafana.dashboardQuestions': true, ...defaultFlags };
+
+    it('counts the questions on the dashboard, its rows, and its tabs on load, leaving out repeated rows', () => {
+      setTestFlags(questionsFlags);
+
+      trackDashboardSceneLoaded(
+        buildSceneWithQuestions({
+          dashboard: [{ text: 'What stands out?', title: 'Overview' }],
+          row: [{ text: 'Why did errors rise?', sources: [{ panelId: 1 }] }, { text: 'Which services failed?' }],
+          tab: [{ text: 'Is latency up?', title: '  ' }],
+        }),
+        42
+      );
+
+      expect(reportInteraction).toHaveBeenCalledWith('dashboards_questions_usage', {
+        isDynamicDashboard: true,
+        trigger: 'load',
+        dashboard_uid: 'questions-dashboard',
+        dashboard_question_count: 1,
+        row_question_count: 2,
+        tab_question_count: 1,
+        with_title_count: 1,
+        with_sources_count: 1,
+      });
+    });
+
+    it('counts the questions when the dashboard is saved', async () => {
+      setTestFlags(questionsFlags);
+
+      await trackDashboardSceneCreatedOrSaved(false, buildSceneWithQuestions({ tab: [{ text: 'Is latency up?' }] }), {
+        name: 'n',
+        url: 'u',
+        diff_count: 1,
+      });
+
+      expect(reportInteraction).toHaveBeenCalledWith('dashboards_questions_usage', {
+        isDynamicDashboard: true,
+        trigger: 'save',
+        dashboard_uid: 'questions-dashboard',
+        dashboard_question_count: 0,
+        row_question_count: 0,
+        tab_question_count: 1,
+        with_title_count: 0,
+        with_sources_count: 0,
+      });
+    });
+
+    // The copy is saved from the same scene, which then holds the copy's uid.
+    it('counts the questions when the dashboard is saved as a copy', () => {
+      setTestFlags(questionsFlags);
+
+      trackDashboardSceneCopied(buildSceneWithQuestions({ dashboard: [{ text: 'What stands out?' }] }), {
+        name: 'n',
+        url: 'u',
+        diff_count: 0,
+      });
+
+      expect(reportInteraction).toHaveBeenCalledWith('dashboards_questions_usage', {
+        isDynamicDashboard: true,
+        trigger: 'save',
+        dashboard_uid: 'questions-dashboard',
+        dashboard_question_count: 1,
+        row_question_count: 0,
+        tab_question_count: 0,
+        with_title_count: 0,
+        with_sources_count: 0,
+      });
+    });
+
+    it.each<{
+      reason: string;
+      flags: Record<string, boolean>;
+      questions: Parameters<typeof buildSceneWithQuestions>[0];
+      version: 'v1' | 'v2';
+    }>([
+      { reason: 'the dashboard holds no questions', flags: questionsFlags, questions: {}, version: 'v2' },
+      {
+        reason: 'grafana.dashboardQuestions is off',
+        flags: defaultFlags,
+        questions: { dashboard: [{ text: 'What stands out?' }] },
+        version: 'v2',
+      },
+      // A v1 save drops the questions.
+      {
+        reason: 'the dashboard saves as v1',
+        flags: questionsFlags,
+        questions: { dashboard: [{ text: 'What stands out?' }] },
+        version: 'v1',
+      },
+    ])('does not report when $reason', ({ flags, questions, version }) => {
+      setTestFlags(flags);
+
+      trackDashboardSceneLoaded(buildSceneWithQuestions(questions, version), 42);
+
+      expect(reportInteraction).toHaveBeenCalledWith('dashboards_init_dashboard_completed', expect.anything());
+      expect(reportInteraction).not.toHaveBeenCalledWith('dashboards_questions_usage', expect.anything());
+    });
+  });
 });
+
+/** A row with `row` questions, repeated once, and a row holding a tab with `tab` questions. */
+function buildSceneWithQuestions(
+  questions: { dashboard?: SceneQuestion[]; row?: SceneQuestion[]; tab?: SceneQuestion[] },
+  serializerVersion: 'v1' | 'v2' = 'v2'
+) {
+  const row = new RowItem({ key: 'row-1', layout: DefaultGridLayoutManager.createEmpty(), questions: questions.row });
+  const cloneKey = getCloneKey('row-1', 1);
+  row.setState({
+    repeatedRows: [
+      row.clone({ key: cloneKey, repeatSourceKey: 'row-1', layout: row.getLayout().cloneLayout(cloneKey, false) }),
+    ],
+  });
+  const tab = new TabItem({ layout: DefaultGridLayoutManager.createEmpty(), questions: questions.tab });
+  const tabsRow = new RowItem({ layout: new TabsLayoutManager({ tabs: [tab] }) });
+
+  return new DashboardScene(
+    {
+      uid: 'questions-dashboard',
+      questions: questions.dashboard,
+      body: new RowsLayoutManager({ rows: [row, tabsRow] }),
+    },
+    serializerVersion
+  );
+}

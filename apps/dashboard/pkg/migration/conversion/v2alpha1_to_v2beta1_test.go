@@ -24,7 +24,7 @@ func TestV2alpha1ToV2beta1(t *testing.T) {
 
 	// Set up conversion scheme
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -391,7 +391,7 @@ func TestV1ToV2_GroupByVariableWithoutDatasourceType(t *testing.T) {
 	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	templateUID := "${ds}"

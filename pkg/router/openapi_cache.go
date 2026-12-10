@@ -201,7 +201,7 @@ func (r *GrafanaRouter) handleOpenAPIv3(w http.ResponseWriter, req *http.Request
 // serveOpenAPIV3 serves the /openapi/v3 index and per-group-version documents.
 func (r *GrafanaRouter) serveOpenAPIV3(w http.ResponseWriter, req *http.Request) {
 	if req.URL.Path == OpenAPIV3Prefix || req.URL.Path == OpenAPIV3Prefix+"/" {
-		setRoute(req, routeDiscovery)
+		setRoute(req, routeOpenAPI)
 		r.serveOpenAPIIndex(w, req)
 		return
 	}

@@ -72,7 +72,7 @@
   },
   "devDependencies": {
     "@grafana/runtime": "workspace:*",
-    "@swc/core": "1.13.3",
+    "@swc/core": "1.16.30",
     "@swc/jest": "^0.2.26",
     "@types/chance": "^1.1.8",
     "@types/jest": "29.5.14",
