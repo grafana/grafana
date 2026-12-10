@@ -2,6 +2,7 @@ import { render, act, waitFor, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as React from 'react';
 import { of } from 'rxjs';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import {
   FieldType,
@@ -47,17 +48,25 @@ jest.mock('../components/DefaultGroupByValueEditor', () => ({
   },
 }));
 
-const defaultDatasource = mockDataSource({
-  name: 'Default Test Data Source',
-  uid: 'test-ds',
-  type: 'test',
-});
+const defaultDatasource = mockDataSource(
+  {
+    name: 'Default Test Data Source',
+    uid: 'test-ds',
+    type: 'test',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
-const promDatasource = mockDataSource({
-  name: 'Prometheus',
-  uid: 'prometheus',
-  type: 'prometheus',
-});
+const promDatasource = mockDataSource(
+  {
+    name: 'Prometheus',
+    uid: 'prometheus',
+    type: 'prometheus',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
 let getTagKeysMock: Function | undefined = () => [];
 let getGroupByKeysMock: Function | undefined;
@@ -89,6 +98,11 @@ jest.mock('@grafana/runtime', () => ({
     getGroupByKeys: getGroupByKeysMock,
   })),
 }));
+
+beforeEach(() => {
+  // The picker lists data sources from the async cache
+  seedDataSources([defaultDatasource, promDatasource], { legacySrv: 'none' });
+});
 const runRequestMock = jest.fn().mockReturnValue(
   of<PanelData>({
     state: LoadingState.Done,

@@ -132,8 +132,8 @@ func writeGroupVersions(b *strings.Builder, backend Backend, manifest *app.Manif
 			heading += " (preferred)"
 		}
 		// The hash only busts caches, so it goes in the link, not its text.
-		path := openapiV3Prefix + "/apis/" + group.Name + "/" + gv.Version
-		target := openapiV3Prefix + "/apis/" + url.PathEscape(group.Name) + "/" + url.PathEscape(gv.Version) + "?hash=" + url.QueryEscape(backend.Key())
+		path := OpenAPIV3Prefix + "/apis/" + group.Name + "/" + gv.Version
+		target := OpenAPIV3Prefix + "/apis/" + url.PathEscape(group.Name) + "/" + url.PathEscape(gv.Version) + "?hash=" + url.QueryEscape(backend.Key())
 		fmt.Fprintf(b, "\n### %s\n\nOpenAPI: %s\n", mdText(heading), mdLink(path, target))
 
 		switch {

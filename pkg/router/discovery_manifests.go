@@ -39,7 +39,7 @@ import (
 // itself; "discovery" has no dot, so no plugin group can claim it.
 const (
 	discoveryGroup           = "discovery"
-	discoveryPrefix          = apisPrefix + "/" + discoveryGroup
+	discoveryPrefix          = APIsPrefix + "/" + discoveryGroup
 	manifestDiscoveryVersion = appmanifestv1alpha2.APIVersion
 	manifestDiscoveryPrefix  = discoveryPrefix + "/" + manifestDiscoveryVersion
 	discoveryAgentsMD        = manifestDiscoveryPrefix + "/AGENTS.md"
@@ -139,7 +139,7 @@ func newJSONDoc(value any) cachedDoc {
 
 func newCachedDoc(contentType string, body []byte) cachedDoc {
 	sum := sha256.Sum256(body)
-	return cachedDoc{body: body, etag: quoteETag(hex.EncodeToString(sum[:])[:16]), contentType: contentType}
+	return cachedDoc{body: body, etag: QuoteETag(hex.EncodeToString(sum[:])[:16]), contentType: contentType}
 }
 
 // isDiscoveryPath reports whether path is in the /apis/discovery tree.
@@ -237,12 +237,12 @@ func (r *GrafanaRouter) serveManifestList(w http.ResponseWriter, req *http.Reque
 				_, _ = io.WriteString(listHash, "\x00"+docs.names[i])
 			}
 		}
-		etag = quoteETag(hex.EncodeToString(listHash.Sum(nil))[:16])
+		etag = QuoteETag(hex.EncodeToString(listHash.Sum(nil))[:16])
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("ETag", etag)
-	if etagMatches(req, etag) {
+	if ETagMatches(req, etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -373,7 +373,7 @@ func buildManifestDocsFrom(ctx context.Context, sorted []Backend, builtin map[st
 		docs.listLen += len(doc.body)
 		_, _ = io.WriteString(listHash, doc.etag)
 	}
-	docs.listETag = quoteETag(hex.EncodeToString(listHash.Sum(nil))[:16])
+	docs.listETag = QuoteETag(hex.EncodeToString(listHash.Sum(nil))[:16])
 	return docs, next
 }
 

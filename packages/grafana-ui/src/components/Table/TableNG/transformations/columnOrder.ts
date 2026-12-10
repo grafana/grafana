@@ -1,5 +1,5 @@
 import { type DataTransformerConfig, type MatcherConfig } from '@grafana/data';
-import { createOrderFieldsComparer } from '@grafana/data/internal';
+import { createOrderFieldsComparer } from '@grafana/data/unstable';
 
 import { toCatalogNames, toDisplayNames } from './columnContext';
 import { EMPTY_OPTIONS, findColumnsEntry, writeColumnsEntry } from './organizeFields';

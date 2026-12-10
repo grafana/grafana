@@ -1066,6 +1066,12 @@ Today the only readable key is `grafana.app/useCrossDashboardVariables` (cross-d
 
 The value is `null` when the annotation is missing or invalid (the dashboard is not opted in). Each scope is `"all"`, `"none"`, or a name array.
 
+An optional `values` map holds the values this dashboard selects for its global/folder variables instead of their defaults, keyed by variable name. Each entry records the variable it was saved for: `origin` is `"global"` or `"folder"`, and folder entries also carry `folderUid`. An entry whose origin no longer matches the injected variable (for example, a folder variable now shadows the global one, or the dashboard moved folders) is ignored.
+
+```json
+{ "global": "all", "folder": ["cluster"], "values": { "env": { "origin": "global", "text": "prod", "value": "prod" } } }
+```
+
 ### `UPDATE_METADATA_ANNOTATIONS`
 
 Write allowlisted keys on `metadata.annotations`. This is **not** the dashboard spec and is **not** a query annotation layer (`ADD_ANNOTATION` / `UPDATE_ANNOTATION` / `LIST_ANNOTATIONS`). `GET_SPEC` / `APPLY_SPEC` do not include these annotations.
@@ -1095,6 +1101,23 @@ Requires edit permissions, the `grafana.dashboardGlobalVariables` toggle, and a 
   "payload": {
     "annotations": {
       "grafana.app/useCrossDashboardVariables": { "global": "none", "folder": "none" }
+    }
+  }
+}
+```
+
+**Saved values:** omit `values` to keep the ones already saved (only for variables that stay selected). Pass `values` to replace them, and `{}` to clear them. When `values` is passed, the live variables switch to those values, or back to their defaults.
+
+```json
+{
+  "type": "UPDATE_METADATA_ANNOTATIONS",
+  "payload": {
+    "annotations": {
+      "grafana.app/useCrossDashboardVariables": {
+        "global": "all",
+        "folder": "none",
+        "values": { "env": { "origin": "global", "text": "prod", "value": "prod" } }
+      }
     }
   }
 }

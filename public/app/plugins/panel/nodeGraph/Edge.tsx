@@ -4,14 +4,9 @@ import { t } from '@grafana/i18n';
 
 import { EdgeArrowMarker } from './EdgeArrowMarker';
 import { computeNodeCircumferenceStrokeWidth } from './Node';
-import { nodeR } from './consts';
+import { defaultEdgeColor, defaultHighlightedEdgeColor, nodeR } from './consts';
 import { type EdgeDatumLayout } from './types';
 import { shortenLine } from './utils';
-
-// Edges are drawn over the graph alongside user-supplied series colours, so they hold a fixed
-// value in both themes rather than following the theme surface.
-const defaultHighlightedEdgeColor = '#a00';
-export const defaultEdgeColor = '#999';
 
 interface Props {
   edge: EdgeDatumLayout;

@@ -2,12 +2,10 @@ import { css } from '@emotion/css';
 import { once } from 'lodash';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { type DataSourceInstanceSettings, type DataSourceRef, type GrafanaTheme2 } from '@grafana/data';
+import { type DataSourceInstanceListItem, type DataSourceRef, type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { reportInteraction, useFavoriteDatasources } from '@grafana/runtime';
+import { reportInteraction, useDataSourceInstanceList, useFavoriteDatasources } from '@grafana/runtime';
 import { Modal, useStyles2, Input, Icon, ScrollContainer } from '@grafana/ui';
-
-import { useDatasources } from '../../hooks';
 
 import { AddNewDataSourceButton } from './AddNewDataSourceButton';
 import { BuiltInDataSourceList } from './BuiltInDataSourceList';
@@ -25,17 +23,17 @@ const INTERACTION_ITEM = {
 };
 
 export interface DataSourceModalProps extends DataSourceListFilterProps {
-  onChange: (ds: DataSourceInstanceSettings) => void;
+  onChange: (ds: DataSourceInstanceListItem) => void;
   current: DataSourceRef | string | null | undefined;
   onDismiss: () => void;
   recentlyUsed?: string[];
   reportedInteractionFrom?: string;
-  filter?: (ds: DataSourceInstanceSettings) => boolean;
+  filter?: (ds: DataSourceInstanceListItem) => boolean;
   /**
    * The data sources to list, when the caller already has them (the picker passes its own list).
    * Without it, the modal fetches the list with the filter flags.
    */
-  dataSources?: DataSourceInstanceSettings[];
+  dataSources?: DataSourceInstanceListItem[];
 }
 
 export function DataSourceModal(props: DataSourceModalProps) {
@@ -46,16 +44,20 @@ export function DataSourceModal(props: DataSourceModalProps) {
 }
 
 function DataSourceModalListLoader(props: DataSourceModalProps) {
-  const dataSources = useDatasources(getListFilters(props));
-  return <DataSourceModalContent {...props} dataSources={dataSources} />;
+  const { items, isLoading, error } = useDataSourceInstanceList(getListFilters(props));
+  return <DataSourceModalContent {...props} dataSources={items} isLoading={isLoading} error={error} />;
 }
 
 interface DataSourceModalContentProps extends DataSourceModalProps {
-  dataSources: DataSourceInstanceSettings[];
+  dataSources: DataSourceInstanceListItem[];
+  isLoading?: boolean;
+  error?: Error;
 }
 
 function DataSourceModalContent({
   dataSources,
+  isLoading,
+  error,
   filter,
   onChange,
   current,
@@ -72,7 +74,7 @@ function DataSourceModalContent({
     onDismiss();
     reportInteraction(INTERACTION_EVENT_NAME, { item: INTERACTION_ITEM.DISMISS, src: analyticsInteractionSrc });
   };
-  const onChangeDataSource = (ds: DataSourceInstanceSettings) => {
+  const onChangeDataSource = (ds: DataSourceInstanceListItem) => {
     onChange(ds);
     reportInteraction(INTERACTION_EVENT_NAME, {
       item: INTERACTION_ITEM.SELECT_DS,
@@ -150,6 +152,8 @@ function DataSourceModalContent({
             searchTerm={search}
             nonSearchFilter={(ds) => (filter ? filter(ds) : true) && !ds.meta.builtIn}
             dataSources={dataSources}
+            isLoading={isLoading}
+            error={error}
             favoriteDataSources={favoriteDataSources}
             scrollRef={scrollRef}
           />

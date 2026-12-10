@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/fullstorydev/grpchan/inprocgrpc"
+	authnlib "github.com/grafana/authlib/authn"
 	authzlib "github.com/grafana/authlib/authz"
 	authzv1 "github.com/grafana/authlib/authz/proto/v1"
 	"github.com/grafana/authlib/types"
@@ -16,6 +17,28 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 )
+
+// settingsAccessClient answers app-access checks with check; nothing else is called.
+type settingsAccessClient struct {
+	types.AccessClient
+	check func(types.AuthInfo, types.CheckRequest) (bool, error)
+}
+
+func newSettingsAccessClient(check func(types.AuthInfo, types.CheckRequest) (bool, error)) *settingsAccessClient {
+	return &settingsAccessClient{AccessClient: types.FixedAccessClient(false), check: check}
+}
+
+func (c *settingsAccessClient) Check(_ context.Context, info types.AuthInfo, req types.CheckRequest, _ string) (types.CheckResponse, error) {
+	allowed, err := c.check(info, req)
+	return types.CheckResponse{Allowed: allowed}, err
+}
+
+func settingsRequester(ns string) *identity.StaticRequester {
+	// No delegated permissions: users are authorized by app access alone.
+	return &identity.StaticRequester{Type: types.TypeUser, UserUID: "reader", Namespace: ns, OrgID: 1, IDToken: "id-" + ns,
+		AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{},
+	}
+}
 
 type settingsAuthzServer struct {
 	authzv1.UnimplementedAuthzServiceServer

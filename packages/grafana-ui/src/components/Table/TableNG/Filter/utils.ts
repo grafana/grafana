@@ -10,7 +10,7 @@ import {
   type ValueMapping,
   type ValueMappingResult,
 } from '@grafana/data';
-import { getValueSetCandidates, isPillCellField, type ValueSetOptions } from '@grafana/data/internal';
+import { getValueSetCandidates, isPillCellField, type ValueSetOptions } from '@grafana/data/unstable';
 import { t } from '@grafana/i18n';
 
 import { fieldFiltersByElements } from '../transformations/valueFilter';

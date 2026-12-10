@@ -110,19 +110,19 @@ func (l *embeddedLoader) embeddedBackends(ctx context.Context) ([]Backend, error
 	client := &http.Client{Transport: handlerTransport{handler}}
 	// The embedded server authenticates the requester in the context; listing
 	// its groups is the router's own request.
-	discovered, err := discoverGroupResources(identity.WithServiceIdentityContext(ctx, 1), client, embeddedBaseURL)
+	discovered, err := DiscoverGroups(identity.WithServiceIdentityContext(ctx, 1), client, embeddedBaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("router: reading the embedded API server's discovery: %w", err)
 	}
 	embedded := make([]Backend, 0, len(discovered))
 	for _, d := range discovered {
-		key, err := discoveredGroupKey(d)
+		key, err := DiscoveredGroupKey(d)
 		if err != nil {
-			return nil, fmt.Errorf("router: embedded group %q: %w", d.group.Name, err)
+			return nil, fmt.Errorf("router: embedded group %q: %w", d.Group.Name, err)
 		}
 		embedded = append(embedded, &embeddedBackend{
-			group:     d.group,
-			discovery: d.discovery,
+			group:     d.Group,
+			discovery: d.Discovery,
 			key:       embeddedSource + ":" + key,
 			handler:   embeddedHandler{handler},
 		})

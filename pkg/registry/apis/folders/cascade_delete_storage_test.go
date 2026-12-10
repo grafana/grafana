@@ -2891,3 +2891,44 @@ func TestCascadeDelete_AlignsFinalizerWithAsyncFlag(t *testing.T) {
 		require.ElementsMatch(t, []string{"child", "root"}, store.deleted)
 	})
 }
+
+// The initial delete, a repeat and a dry run are covered over HTTP by TestIntegrationFolderAsyncDeleteReturnsAccepted;
+// the fake removes a folder that is not yet terminating, so only terminating folders are modeled here.
+func TestCascadeDelete_AsyncDeleteIsAccepted(t *testing.T) {
+	// The handler answers 202 instead of 200 for an undeleted folder when this is false.
+	orphanDependents := func(o *metav1.DeleteOptions) *bool { return o.OrphanDependents } //nolint:staticcheck // SA1019: what the handler reads.
+	accepted := func(o *metav1.DeleteOptions) bool { v := orphanDependents(o); return v != nil && !*v }
+	terminating := func(finalizers ...string) *fakeFolderStorage {
+		root := newFolder("root")
+		now := metav1.Now()
+		root.DeletionTimestamp = &now
+		root.Finalizers = finalizers
+		return &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": root}}
+	}
+
+	t.Run("a repeat delete is accepted with the flag off", func(t *testing.T) {
+		setCascadeToggles(t, false, false)
+		opts := &metav1.DeleteOptions{}
+		_, _, err := (&cascadeDeleteStorage{Storage: terminating(foldersv1.CascadeDeleteFinalizer)}).Delete(ctxWithNamespace(), "root", nil, opts)
+		require.NoError(t, err)
+		require.True(t, accepted(opts), "the controller keeps the folder until it is done")
+	})
+
+	t.Run("a terminating folder held by another finalizer is accepted", func(t *testing.T) {
+		setCascadeToggles(t, false, true)
+		opts := &metav1.DeleteOptions{}
+		_, _, err := (&cascadeDeleteStorage{Storage: terminating("example.com/other")}).Delete(ctxWithNamespace(), "root", nil, opts)
+		require.NoError(t, err)
+		require.True(t, accepted(opts), "the folder is not gone yet, so the caller has to wait")
+	})
+
+	t.Run("a failed delete is not", func(t *testing.T) {
+		setCascadeToggles(t, false, true)
+		opts := &metav1.DeleteOptions{}
+		// Fails in the store, past the initial Get, so the error has to reach acceptedIfPending.
+		reject := func(context.Context, runtime.Object) error { return errors.New("rejected") }
+		_, _, err := (&cascadeDeleteStorage{Storage: terminating(foldersv1.CascadeDeleteFinalizer)}).Delete(ctxWithNamespace(), "root", reject, opts)
+		require.Error(t, err)
+		require.Nil(t, orphanDependents(opts))
+	})
+}
