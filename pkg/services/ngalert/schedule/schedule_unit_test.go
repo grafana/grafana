@@ -1285,6 +1285,14 @@ type schedulerOpts struct {
 	clock           clock.Clock
 	gateUntilWarm   bool
 	warmGateTimeout time.Duration
+	instanceStore   state.InstanceStore
+}
+
+// withInstanceStore replaces the fake instance store and uses the per-rule sync persister, the production default.
+func withInstanceStore(store state.InstanceStore) func(opts *schedulerOpts) {
+	return func(opts *schedulerOpts) {
+		opts.instanceStore = store
+	}
 }
 
 func withSchedulerClock(clock clock.Clock) func(opts *schedulerOpts) {
@@ -1411,8 +1419,14 @@ func setupScheduler(
 		RequireWarm:     opts.gateUntilWarm,
 		WarmGateTimeout: opts.warmGateTimeout,
 	}
-	syncStatePersister := state.NewSyncStatePersisiter(log.New("ngalert.state.manager.perist"), managerCfg)
-	st := state.NewManager(managerCfg, syncStatePersister)
+	var persister state.StatePersister
+	if opts.instanceStore != nil {
+		managerCfg.InstanceStore = opts.instanceStore
+		persister = state.NewSyncRuleStatePersister(log.New("ngalert.state.manager.perist"), managerCfg)
+	} else {
+		persister = state.NewSyncStatePersisiter(log.New("ngalert.state.manager.perist"), managerCfg)
+	}
+	st := state.NewManager(managerCfg, persister)
 
 	return NewScheduler(schedCfg, st)
 }

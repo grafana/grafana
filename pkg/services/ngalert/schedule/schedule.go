@@ -354,7 +354,8 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 
 		invalidInterval := item.IntervalSeconds%int64(sch.baseInterval.Seconds()) != 0
 
-		if item.Type() != ruleRoutine.Type() {
+		typeChanged := item.Type() != ruleRoutine.Type()
+		if typeChanged {
 			// Restart rules that need it. For now we just replace them, we'll shut them down at the end of the tick.
 			logger.Debug("Rule restarted because type changed", "old", ruleRoutine.Type(), "new", item.Type())
 			restartedRules = append(restartedRules, ruleRoutine)
@@ -363,7 +364,11 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		}
 
 		if newRoutine && !invalidInterval {
-			startedRules = append(startedRules, key)
+			// A restart for a type change keeps the old routine's instances in the database, and the new routine's
+			// fingerprint already matches the rule, so warming it would bring back state of a different definition.
+			if !typeChanged {
+				startedRules = append(startedRules, key)
+			}
 			dispatcherGroup.Go(func() error {
 				return ruleRoutine.Run()
 			})
