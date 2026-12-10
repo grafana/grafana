@@ -156,6 +156,10 @@ export class GeneralSettingsEditView
         captureSetting(
           () => controls.state.hideTimeControls,
           (hideTimeControls) => controls.setState({ hideTimeControls })
+        ),
+        captureSetting(
+          () => controls.state.hideControlsInKiosk,
+          (hideControlsInKiosk) => controls.setState({ hideControlsInKiosk })
         )
       );
     }
@@ -304,6 +308,12 @@ export class GeneralSettingsEditView
   public onHideTimePickerChange = (value: boolean) => {
     this.getDashboardControls()?.setState({
       hideTimeControls: value,
+    });
+  };
+
+  public onHideControlsInKioskChange = (value: boolean) => {
+    this.getDashboardControls()?.setState({
+      hideControlsInKiosk: value,
     });
   };
 

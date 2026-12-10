@@ -88,6 +88,14 @@ Use this option to control tooltip and hover highlight behavior across graph pan
 1. Click **Save**.
 1. Select **Viewing** in the dashboard mode drop-down list.
 
+## Hide dashboard controls in kiosk mode
+
+By default, kiosk mode keeps the time picker, variables, and links on screen. Use this option to hide them, along with the other dashboard controls, when this dashboard is viewed in kiosk mode. Other dashboards are not affected, and the controls are shown again when you leave kiosk mode.
+
+1. On the **General** tab of the **Settings** page, scroll down to the **Panel options** section.
+1. Turn on **Hide dashboard controls**.
+1. Click **Save**.
+
 ## Add tags
 
 You can add metadata to your dashboards using tags. Tags also give you the ability to filter the list of dashboards.

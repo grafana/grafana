@@ -4812,6 +4812,13 @@ func schema_pkg_apis_dashboard_v2beta1_DashboardSpec(ref common.ReferenceCallbac
 							Format:      "",
 						},
 					},
+					"hideControlsInKiosk": {
+						SchemaProps: spec.SchemaProps{
+							Description: "When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
 					"revision": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Plugins only. The version of the dashboard installed together with the plugin. This is used to determine if the dashboard should be updated when the plugin is updated.",

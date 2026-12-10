@@ -203,6 +203,9 @@ func convertDashboardSpec_V1_to_V2alpha1(in *dashv1.DashboardSpec, out *dashv2al
 			out.Revision = &revisionUint
 		}
 	}
+	if hideControlsInKiosk, ok := dashboard["hideControlsInKiosk"].(bool); ok && hideControlsInKiosk {
+		out.HideControlsInKiosk = &hideControlsInKiosk
+	}
 
 	// Transform time settings
 	out.TimeSettings = transformTimeSettings(dashboard, timeSettingsDefaults)

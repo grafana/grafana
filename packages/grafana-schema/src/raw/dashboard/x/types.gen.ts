@@ -1243,6 +1243,10 @@ export interface Dashboard {
    */
   graphTooltip?: DashboardCursorSync;
   /**
+   * When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.
+   */
+  hideControlsInKiosk?: boolean;
+  /**
    * Unique numeric identifier for the dashboard.
    * `id` is internal to a specific Grafana instance. `uid` should be used to identify a dashboard across Grafana instances.
    */

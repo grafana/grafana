@@ -3961,6 +3961,10 @@
               "$ref": "#/components/schemas/DashboardPanelKindOrLibraryPanelKind"
             }
           },
+          "hideControlsInKiosk": {
+            "description": "When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.",
+            "type": "boolean"
+          },
           "layout": {
             "$ref": "#/components/schemas/DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind"
           },

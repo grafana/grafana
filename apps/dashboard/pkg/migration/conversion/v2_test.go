@@ -37,6 +37,55 @@ func TestV1ToV2Editable(t *testing.T) {
 	}
 }
 
+func TestHideControlsInKioskRoundTrip(t *testing.T) {
+	scheme := newTestScheme(t)
+	for _, tc := range []struct {
+		name   string
+		setKey bool
+		value  any
+		want   *bool
+	}{
+		{name: "omitted"},
+		{name: "nil", setKey: true, value: nil},
+		{name: "false", setKey: true, value: false},
+		{name: "string true", setKey: true, value: "true"},
+		{name: "number", setKey: true, value: 1},
+		{name: "true", setKey: true, value: true, want: ptr.To(true)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := map[string]any{"title": "Kiosk", "schemaVersion": int64(41)}
+			if tc.setKey {
+				spec["hideControlsInKiosk"] = tc.value
+			}
+			v1 := &dashv1.Dashboard{Spec: dashv1.DashboardSpec{Object: spec}}
+			v2a := &dashv2alpha1.Dashboard{}
+			v2b := &dashv2beta1.Dashboard{}
+			v2 := &dashv2.Dashboard{}
+			require.NoError(t, scheme.Convert(v1, v2a, nil))
+			require.Equal(t, tc.want, v2a.Spec.HideControlsInKiosk)
+			require.NoError(t, scheme.Convert(v2a, v2b, nil))
+			require.Equal(t, tc.want, v2b.Spec.HideControlsInKiosk)
+			require.NoError(t, scheme.Convert(v2b, v2, nil))
+			require.Equal(t, tc.want, v2.Spec.HideControlsInKiosk)
+
+			backV2b := &dashv2beta1.Dashboard{}
+			backV2a := &dashv2alpha1.Dashboard{}
+			backV1 := &dashv1.Dashboard{}
+			require.NoError(t, scheme.Convert(v2, backV2b, nil))
+			require.Equal(t, tc.want, backV2b.Spec.HideControlsInKiosk)
+			require.NoError(t, scheme.Convert(backV2b, backV2a, nil))
+			require.Equal(t, tc.want, backV2a.Spec.HideControlsInKiosk)
+			require.NoError(t, scheme.Convert(backV2a, backV1, nil))
+			if tc.want == nil {
+				require.NotContains(t, backV1.Spec.Object, "hideControlsInKiosk")
+			} else {
+				require.Equal(t, *tc.want, backV1.Spec.Object["hideControlsInKiosk"])
+			}
+		})
+	}
+
+}
+
 func TestV1ToV2SeparatesQueryMetadataFromPluginOptions(t *testing.T) {
 	scheme := newTestScheme(t)
 	for _, tc := range []struct {

@@ -77,6 +77,8 @@ type Spec struct {
 	Snapshot *Snapshot `json:"snapshot,omitempty"`
 	// When set to true, the dashboard will load all panels in the dashboard when it's loaded.
 	Preload *bool `json:"preload,omitempty"`
+	// When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.
+	HideControlsInKiosk *bool `json:"hideControlsInKiosk,omitempty"`
 }
 
 // NewSpec creates a new Spec object.

@@ -132,6 +132,7 @@ export interface DashboardControlsState extends SceneObjectState {
   // Hides the dashboard-controls dropdown menu
   hideDashboardControls?: boolean;
   hidePlaylistNav?: boolean;
+  hideControlsInKiosk?: boolean;
 }
 
 export class DashboardControls extends SceneObjectBase<DashboardControlsState> {
@@ -195,14 +196,24 @@ export class DashboardControls extends SceneObjectBase<DashboardControlsState> {
     this.addActivationHandler(() => {
       let refreshPickerDeactivation: CancelActivationHandler | undefined;
 
-      if (this.state.hideTimeControls) {
-        refreshPickerDeactivation = this.state.refreshPicker.activate();
-      }
+      // The refresh picker only auto-refreshes while activated. Its component is not rendered when the time
+      // controls are hidden, or when kiosk mode hides all controls, so the model keeps it activated instead.
+      const syncRefreshPicker = () => {
+        const keepActive = Boolean(this.state.hideTimeControls || this.state.hideControlsInKiosk);
+        if (keepActive && !refreshPickerDeactivation) {
+          refreshPickerDeactivation = this.state.refreshPicker.activate();
+        } else if (!keepActive && refreshPickerDeactivation) {
+          refreshPickerDeactivation();
+          refreshPickerDeactivation = undefined;
+        }
+      };
+
+      syncRefreshPicker();
+      const stateSub = this.subscribeToState(syncRefreshPicker);
 
       return () => {
-        if (refreshPickerDeactivation) {
-          refreshPickerDeactivation();
-        }
+        stateSub.unsubscribe();
+        refreshPickerDeactivation?.();
       };
     });
   }
@@ -247,6 +258,7 @@ function DashboardControlsRenderer({ model }: SceneComponentProps<DashboardContr
     hideLinksControls,
     hideDashboardControls,
     hidePlaylistNav,
+    hideControlsInKiosk,
   } = model.useState();
 
   const tabsEnabled = useFlagGrafanaResponsiveTimePickerTabs();
@@ -262,6 +274,15 @@ function DashboardControlsRenderer({ model }: SceneComponentProps<DashboardContr
   const { chrome } = useGrafana();
   const { kioskMode } = chrome.useState();
   const dashboardNewLayoutsEnabled = isDashboardNewLayoutsEnabled();
+  const kioskHidesControls = hideControlsInKiosk === true && kioskMode === KioskMode.Full && !editPanel;
+
+  if (kioskHidesControls) {
+    return (
+      <Box padding={1}>
+        <RenderHiddenVariables dashboard={dashboard} />
+      </Box>
+    );
+  }
 
   if (!model.hasControls()) {
     // The controls row hosts the dashboard action buttons (with new layouts) and the panel edit

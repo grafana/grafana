@@ -141,6 +141,7 @@ export function transformSceneToSaveModel(scene: DashboardScene, isSnapshot = fa
     uid: state.uid,
     editable: state.editable,
     preload: state.preload,
+    ...(controlsState?.hideControlsInKiosk === true ? { hideControlsInKiosk: true } : {}),
     time: {
       from: timeRange.from,
       to: timeRange.to,

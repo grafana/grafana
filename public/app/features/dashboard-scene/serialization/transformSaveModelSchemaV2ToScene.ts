@@ -268,6 +268,7 @@ export function transformSaveModelSchemaV2ToScene(
           intervals: dashboard.timeSettings.autoRefreshIntervals,
         }),
         hideTimeControls: dashboard.timeSettings.hideTimepicker,
+        hideControlsInKiosk: dashboard.hideControlsInKiosk === true ? true : undefined,
       }),
     },
     'v2'

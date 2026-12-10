@@ -40,7 +40,7 @@ export function GeneralSettingsEditViewRenderer({ model }: SceneComponentProps<G
   const { sync: graphTooltip } = model.getCursorSync()?.useState() || {};
   const { timeZone, weekStart, UNSAFE_nowDelay: nowDelay } = model.getTimeRange().useState();
   const { intervals } = model.getRefreshPicker().useState();
-  const { hideTimeControls } = model.getDashboardControls().useState();
+  const { hideTimeControls, hideControlsInKiosk } = model.getDashboardControls().useState();
   const { enabled: liveNow } = model.getLiveNowTimer().useState();
   const EDITABLE_OPTIONS = [
     {
@@ -216,6 +216,21 @@ export function GeneralSettingsEditViewRenderer({ model }: SceneComponentProps<G
                 id="preload-panels-dashboards-toggle"
                 value={dashboard.state.preload ?? false}
                 onChange={(e) => model.onPreloadChange(e.currentTarget.checked)}
+              />
+            </Field>
+
+            <Field
+              noMargin
+              label={t('dashboard-settings.general.hide-controls-in-kiosk-label', 'Hide dashboard controls')}
+              description={t(
+                'dashboard-settings.general.hide-controls-in-kiosk-description',
+                'Hide the time picker, variables, links, and other dashboard controls when in kiosk mode.'
+              )}
+            >
+              <Switch
+                id="hide-controls-in-kiosk-toggle"
+                value={hideControlsInKiosk === true}
+                onChange={(e) => model.onHideControlsInKioskChange(e.currentTarget.checked)}
               />
             </Field>
           </Stack>
