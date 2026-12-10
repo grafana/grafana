@@ -79,6 +79,21 @@ describe('FlameGraphMetadata', () => {
     expect(mocks.onSandwichPillClick).toHaveBeenCalledTimes(1);
   });
 
+  it('does not show the search pill without a search', () => {
+    setup();
+    expect(screen.queryByText(/of total/)).toBeNull();
+  });
+
+  it('shows the share of the profile matched by the search', () => {
+    setup({ matchedTicks: 5 });
+    expect(screen.getByText(/5 \(29.41% of total\)/)).toBeInTheDocument();
+  });
+
+  it('shows 0% of total when the search matches nothing', () => {
+    setup({ matchedTicks: 0 });
+    expect(screen.getByText(/0 \(0% of total\)/)).toBeInTheDocument();
+  });
+
   it('shows 0% of total in sandwich view when the profile total is 0', () => {
     setup({
       sandwichedLabel: 'func',

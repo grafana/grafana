@@ -38,7 +38,7 @@ import {
 import FlameGraphCanvas from './FlameGraphCanvas';
 import { type GetExtraContextMenuButtonsFunction } from './FlameGraphContextMenu';
 import FlameGraphMetadata from './FlameGraphMetadata';
-import { type CollapsedMap, type FlameGraphDataContainer, type LevelItem } from './dataTransform';
+import { type CollapsedMap, type FlameGraphDataContainer, getMatchedTicks, type LevelItem } from './dataTransform';
 
 type Props = {
   data: FlameGraphDataContainer;
@@ -118,6 +118,12 @@ const FlameGraph = ({
     }
     return { levels, levelsCallers, totalProfileTicks, totalProfileTicksRight, totalViewTicks };
   }, [data, sandwichItem]);
+
+  const matchedTicks = useMemo(
+    // In diff mode a value is baseline + comparison, which would hide the change the user is looking for.
+    () => (matchedLabels && !isDiffMode ? getMatchedTicks(data.getLevels()[0]?.[0], data, matchedLabels) : undefined),
+    [data, matchedLabels, isDiffMode]
+  );
 
   if (!levels) {
     return null;
@@ -199,6 +205,7 @@ const FlameGraph = ({
           sandwichedLabel={sandwichItem}
           totalTicks={totalViewTicks}
           totalProfileTicks={totalProfileTicks}
+          matchedTicks={matchedTicks}
           onFocusPillClick={onFocusPillClick}
           onSandwichPillClick={onSandwichPillClick}
         />
