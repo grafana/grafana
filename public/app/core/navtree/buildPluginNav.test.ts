@@ -415,6 +415,36 @@ describe('applyPluginNav', () => {
       const cfg = findById(merged, NavID.cfg);
       expect(findById(cfg?.children ?? [], 'plugin-page-grafana-advisor-app')?.text).toBe('Advisor');
     });
+
+    it('places the resource view app as a childless top-level link directly above More apps', () => {
+      const merged = merge(
+        app('grafana-unifiedresourceview-app', 'Browse resources', [
+          page('Resources', '/a/grafana-unifiedresourceview-app/resources', { defaultNav: true }),
+        ]),
+        // Has no placement of its own, so it lands in More apps
+        app('some-app', 'Some app', [page('Page', '/a/some-app/page')])
+      );
+
+      expect(findById(merged, 'plugin-page-grafana-unifiedresourceview-app')).toMatchObject({
+        text: 'Resources',
+        icon: 'layers',
+        url: '/a/grafana-unifiedresourceview-app/resources',
+        children: [],
+      });
+      expect(ids(moreApps(merged)?.children ?? [])).toEqual(['plugin-page-some-app']);
+
+      const topLevel = ids(merged);
+      const moreAppsIndex = topLevel.indexOf(NavID.apps);
+      expect(moreAppsIndex).toBeGreaterThan(0);
+      expect(topLevel[moreAppsIndex - 1]).toBe('plugin-page-grafana-unifiedresourceview-app');
+    });
+
+    it('adds no Resources link when the resource view app is not installed', () => {
+      const merged = merge(app('some-app', 'Some app', [page('Page', '/a/some-app/page')]));
+
+      expect(ids(moreApps(merged)?.children ?? [])).toEqual(['plugin-page-some-app']);
+      expect(findById(merged, 'plugin-page-grafana-unifiedresourceview-app')).toBeUndefined();
+    });
   });
 
   describe('assistant deployment-mode filtering', () => {

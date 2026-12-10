@@ -3,7 +3,7 @@ import {
   type SortField,
   type TrashQuery,
   type WhereNode,
-} from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
+} from '@grafana/api-clients/rtkq/dashboard/v2';
 import { iamAPIv0alpha1, type DisplayList } from 'app/api/clients/iam/v0alpha1';
 import { dispatch } from 'app/types/store';
 
@@ -57,8 +57,7 @@ const MAX_TRASH_PAGES = 8;
  * us about from every other one.
  */
 type TrashFetchResult =
-  | { failed: false; items: ResultItem[]; truncated: boolean }
-  | { failed: true; unavailable: boolean };
+  { failed: false; items: ResultItem[]; truncated: boolean } | { failed: true; unavailable: boolean };
 
 /**
  * The UI's sort values mapped onto trash fields. `deletedby-*` sorts on the deleter's UID

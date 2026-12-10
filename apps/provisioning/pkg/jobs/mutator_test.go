@@ -1,7 +1,6 @@
 package jobs
 
 import (
-	"context"
 	"testing"
 
 	authlib "github.com/grafana/authlib/types"
@@ -137,7 +136,7 @@ func TestAdmissionMutator_Mutate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			if tt.requester != nil {
 				ctx = identity.WithRequester(ctx, tt.requester)
 			}
@@ -178,5 +177,5 @@ func TestAdmissionMutator_Mutate_RejectsNonJob(t *testing.T) {
 		"", admission.Create, nil, false, nil,
 	)
 	mutator := NewAdmissionMutator()
-	require.Error(t, mutator.Mutate(context.Background(), attrs, nil))
+	require.Error(t, mutator.Mutate(t.Context(), attrs, nil))
 }

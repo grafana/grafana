@@ -2,7 +2,6 @@ package httpclientprovider
 
 import (
 	"bytes"
-	"context"
 	"net/http"
 	"testing"
 
@@ -33,7 +32,7 @@ func TestTracingMiddleware(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, TracingMiddlewareName, middlewareName.MiddlewareName())
 
-		ctx := context.Background()
+		ctx := t.Context()
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://test.com/query", nil)
 		require.NoError(t, err)
 		res, err := rt.RoundTrip(req)
@@ -76,7 +75,7 @@ func TestTracingMiddleware(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, TracingMiddlewareName, middlewareName.MiddlewareName())
 
-		ctx, span := tracer.Start(context.Background(), "testspan")
+		ctx, span := tracer.Start(t.Context(), "testspan")
 		defer span.End()
 
 		expectedTraceID = tracing.TraceIDFromContext(ctx, false)
@@ -109,7 +108,7 @@ func TestTracingMiddleware(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, TracingMiddlewareName, middlewareName.MiddlewareName())
 
-		ctx := context.Background()
+		ctx := t.Context()
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://test.com/query", nil)
 		require.NoError(t, err)
 		res, err := rt.RoundTrip(req)
@@ -140,7 +139,7 @@ func TestTracingMiddleware(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, TracingMiddlewareName, middlewareName.MiddlewareName())
 
-		ctx := context.Background()
+		ctx := t.Context()
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://test.com/query", bytes.NewBufferString("{ \"message\": \"ok\"}"))
 		require.NoError(t, err)
 		res, err := rt.RoundTrip(req)

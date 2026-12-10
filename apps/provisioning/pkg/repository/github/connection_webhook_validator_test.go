@@ -113,7 +113,7 @@ func TestConnectionWebhookValidator(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			v := github.NewConnectionWebhookValidator(tc.getter)
-			errs := v.Validate(context.Background(), tc.repo)
+			errs := v.Validate(t.Context(), tc.repo)
 
 			if tc.wantErrPath == "" {
 				require.Empty(t, errs)

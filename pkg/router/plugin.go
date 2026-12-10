@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
@@ -25,6 +27,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/api/pluginproxy"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -93,6 +96,10 @@ type PluginDependencies struct {
 	Tracer             tracing.Tracer             // needed for proxy (legacy)
 	Features           featuremgmt.FeatureToggles // needed for proxy (legacy)
 	Cfg                *setting.Cfg
+	// CustomAPIDelegates returns the clients of the plugin a CustomAPI
+	// delegates to, by plugin ID. It is nil where the router can't reach a
+	// plugin by its ID alone, as in the standalone router.
+	CustomAPIDelegates PluginClientProvider
 }
 
 type PluginLoaderDependencies struct {
@@ -143,10 +150,10 @@ func ProvidePluginLoaderDependencies(
 			Tracer:             tracer,
 			Features:           features,
 			Cfg:                cfg,
-			TokenExchanger:     newClientV3TokenExchanger(cfg),
+			TokenExchanger:     NewClientV3TokenExchanger(cfg),
 			PluginAuth:         pluginAuth,
-			// The settings subresources call the plugin as the caller, as in
-			// the cloud loader and as v3 calls do.
+			// The settings subresources call the plugin as the caller, as
+			// remote plugins' settings and v3 calls do.
 			Settings: SettingsDependencies{
 				AuthenticateV2: true,
 				AccessChecker:  localSettingsAccessChecker(accessClient, accessControl),
@@ -161,7 +168,7 @@ func ProvidePluginLoaderDependencies(
 	return deps
 }
 
-func newClientV3TokenExchanger(cfg *setting.Cfg) authn.TokenExchanger {
+func NewClientV3TokenExchanger(cfg *setting.Cfg) authn.TokenExchanger {
 	// A missing exchange configuration leaves requests unauthenticated: the
 	// caller's identity is not propagated, and plugins that authenticate reject
 	// them. An invalid one fails each request with the configuration error.
@@ -269,7 +276,7 @@ func loadLocalPluginDefinitions(ctx context.Context, registry sources.Registry, 
 	pluginDefs, err := definition.LoadPluginDefinition(ctx, registry, definition.Options{
 		Filter: func(jsonData plugins.JSONData) bool {
 			if jsonData.Type == plugins.TypeApp {
-				if !isAppPluginID(jsonData.ID) {
+				if !IsAppPluginID(jsonData.ID) {
 					logging.FromContext(ctx).Warn("invalid app plugin id", "pluginId", jsonData.ID)
 					return false
 				}
@@ -357,9 +364,9 @@ func pluginManifestKeyData(plugin definition.PluginDefinition, manifest *app.Man
 	}{plugin, manifest, host})
 }
 
-// errNoServedVersions is returned for a manifest that declares no served
+// ErrNoServedVersions is returned for a manifest that declares no served
 // version, which leaves nothing to route.
-var errNoServedVersions = errors.New("no served versions")
+var ErrNoServedVersions = errors.New("no served versions")
 
 // pluginManifestGroupSuffix is required on manifest groups: unified storage
 // always enforces RBAC on it, and no core Grafana group uses it.
@@ -372,9 +379,9 @@ func isPluginManifestGroup(group string) bool {
 	return ok && name != ""
 }
 
-// isAppPluginID reports whether id has the shape of an app plugin ID: it
+// IsAppPluginID reports whether id has the shape of an app plugin ID: it
 // contains a hyphen and no dots.
-func isAppPluginID(id string) bool {
+func IsAppPluginID(id string) bool {
 	return strings.Contains(id, "-") && !strings.Contains(id, ".")
 }
 
@@ -397,7 +404,8 @@ func newPluginBackend(pluginID string, manifest *app.ManifestData, client Plugin
 
 // buildPluginBackend is newPluginBackend, where trusted lets the backend serve
 // any group. Only sources the operator or Grafana itself controls are trusted:
-// the core_url source and the core apps built from Grafana's own installers.
+// trusted RemotePlugins callers, such as an operator-configured source of
+// Grafana's own apps, and the core apps built from Grafana's own installers.
 // Local plugins, dev targets and plugin deployments are not, or they could
 // claim groups such as dashboards or IAM.
 func buildPluginBackend(pluginID string, manifest *app.ManifestData, client PluginClientProvider, deps PluginDependencies, key []byte, trusted bool) (_ *PluginBackend, err error) {
@@ -420,7 +428,7 @@ func buildPluginBackend(pluginID string, manifest *app.ManifestData, client Plug
 	}
 	group := pluginroute.APIGroup(manifest)
 	if len(group.Versions) == 0 {
-		return nil, fmt.Errorf("plugin %q has %w", pluginID, errNoServedVersions)
+		return nil, fmt.Errorf("plugin %q has %w", pluginID, ErrNoServedVersions)
 	}
 	h := sha256.New()
 	_, _ = h.Write(key)
@@ -441,7 +449,7 @@ func buildPluginBackend(pluginID string, manifest *app.ManifestData, client Plug
 // claim a core group or a manifest group.
 func newPluginSettingsBackend(plugin definition.PluginDefinition, client PluginClientProvider, deps PluginDependencies) (*PluginBackend, error) {
 	id := plugin.JSONData.ID
-	if !isAppPluginID(id) || len(validation.IsDNS1123Label(id)) > 0 {
+	if !IsAppPluginID(id) || len(validation.IsDNS1123Label(id)) > 0 {
 		return nil, fmt.Errorf("plugin %q: invalid app plugin ID for a settings API group", id)
 	}
 	key, err := pluginManifestKeyData(plugin, nil, "")
@@ -473,8 +481,8 @@ type PluginBackend struct {
 
 	pluginID string
 	// metricsID, when set, is the plugin_id the backend's requests are
-	// recorded under instead of pluginID, in metrics and spans. A core_url
-	// entry without a plugin ID uses its API group, as its connection does.
+	// recorded under instead of pluginID, in metrics and spans. A remote
+	// deployment without a plugin ID uses its API group, as its connection does.
 	metricsID string
 	info      plugins.Info
 	group     metav1.APIGroup
@@ -493,13 +501,20 @@ type PluginBackend struct {
 	// status page.
 	hasBackend bool
 
+	// ownedBy, when set, is the manifest handler's pluginroute.Options.OwnedBy.
+	ownedBy func(identity.Requester) bool
+
+	// appAccess overrides local app access for a remote manifest backend.
+	// Settings backends keep their separate Settings.AccessChecker policy.
+	appAccess pluginaccesscontrol.AppAccessChecker
+
 	// acquire, when set, takes what each loaded handler holds until it is
 	// destroyed, such as a reference to a managed plugin's connection.
 	acquire func() (release func(), err error)
 }
 
-// PluginStatus implements [PluginStatusProvider]. A core_url entry without a
-// plugin ID serves no plugin, so it reports none.
+// PluginStatus implements [PluginStatusProvider]. A remote deployment without
+// a plugin ID serves no plugin, so it reports none.
 func (b *PluginBackend) PluginStatus() (PluginStatus, bool) {
 	if b.pluginID == "" {
 		return PluginStatus{}, false
@@ -572,14 +587,17 @@ func (b *PluginBackend) load(ctx context.Context) (*pluginroute.Handler, error) 
 	if b.settings != nil {
 		return b.loadSettings(ctx, cfg, opts, clientV2)
 	}
-	if b.deps.AccessControl != nil {
+	if b.appAccess != nil {
+		opts.AccessChecker = b.appAccess
+	} else if b.deps.AccessControl != nil {
 		opts.AccessChecker = pluginaccesscontrol.NewAppAccessChecker(b.deps.AccessControl)
 	}
+	opts.OwnedBy = b.ownedBy
 	return b.loadManifest(cfg, opts, clientV3)
 }
 
 // settingsPluginClient guards client with the circuit breaker and, when
-// Settings.AuthenticateV2 is set (in the cloud and local loaders), authenticates
+// Settings.AuthenticateV2 is set (for local and remote plugins), authenticates
 // calls outside it. Authentication failures say nothing about whether the plugin
 // is reachable, so the breaker must not see them.
 func (b *PluginBackend) settingsPluginClient(client plugins.Client) (plugins.Client, error) {
@@ -587,7 +605,7 @@ func (b *PluginBackend) settingsPluginClient(client plugins.Client) (plugins.Cli
 	if !b.deps.Settings.AuthenticateV2 {
 		return client, nil
 	}
-	return cloudSettingsClient(client, []backend.HandlerMiddleware{newV2AuthenticationMiddleware(b.pluginID,
+	return settingsClient(client, []backend.HandlerMiddleware{newV2AuthenticationMiddleware(b.pluginID,
 		withAuthFailureOutcome(pluginauth.ClientV3TokenExchanger(b.deps.Cfg, b.deps.PluginAuth, b.pluginID, b.deps.TokenExchanger)))})
 }
 
@@ -679,7 +697,7 @@ type authOutcomeExchanger struct{ authn.TokenExchanger }
 func (e *authOutcomeExchanger) Exchange(ctx context.Context, r authn.TokenExchangeRequest) (*authn.TokenExchangeResponse, error) {
 	res, err := e.TokenExchanger.Exchange(ctx, r)
 	if err != nil && ctx.Err() == nil {
-		setContextFailure(ctx, failureAuth)
+		setContextFailure(ctx, FailureAuth)
 	}
 	return res, err
 }
@@ -688,6 +706,23 @@ func (e *authOutcomeExchanger) Exchange(ctx context.Context, r authn.TokenExchan
 // routes it serves, once its manifests are loaded.
 func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefinition) {
 	if err := plugin.LoadSettings(pluginproxy.MatchRoute); err != nil {
-		logging.FromContext(ctx).Warn("router: parts of the plugin settings manifest are not served", "pluginId", plugin.JSONData.ID, "reason", err)
+		// Every poll loads each plugin's manifest again, and the reason does
+		// not change until the plugin does, so say it once.
+		if _, seen := settingsManifestWarned.LoadOrStore(plugin.JSONData.ID+"\x00"+stableErrorText(err), struct{}{}); !seen {
+			logging.FromContext(ctx).Warn("router: parts of the plugin settings manifest are not served", "pluginId", plugin.JSONData.ID, "reason", err)
+		}
 	}
+}
+
+// settingsManifestWarned holds the (plugin, reason) pairs loadSettingsManifest
+// has already logged. It is bounded by the plugins and the ways their
+// settings can be wrong.
+var settingsManifestWarned sync.Map
+
+// stableErrorText is err's text with its lines sorted. LoadSettings joins the
+// errors it collects from maps, so their order changes between polls.
+func stableErrorText(err error) string {
+	lines := strings.Split(err.Error(), "\n")
+	slices.Sort(lines)
+	return strings.Join(lines, "\n")
 }

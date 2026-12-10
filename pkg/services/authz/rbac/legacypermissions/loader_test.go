@@ -1,7 +1,6 @@
 package legacypermissions_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -42,7 +41,7 @@ func loaderConfig(cached bool) *setting.Cfg {
 
 func seedGrant(t *testing.T, sql db.DB, name string, orgID, userID int64, permission accesscontrol.Permission) {
 	t.Helper()
-	require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		now := time.Now()
 		role := accesscontrol.Role{Name: name, UID: name, OrgID: orgID, Created: now, Updated: now}
 		if _, err := sess.Insert(&role); err != nil {
@@ -93,7 +92,7 @@ func TestIntegrationGetUserPermissionsSources(t *testing.T) {
 				}
 				requester := &user.SignedInUser{UserID: 7, UserUID: "8", OrgID: 1, OrgRole: org.RoleViewer}
 				for _, options := range []accesscontrol.Options{{}, {}, {ReloadCache: true}} {
-					got, err := loader.GetUserPermissions(context.Background(), requester, options)
+					got, err := loader.GetUserPermissions(t.Context(), requester, options)
 					require.NoError(t, err)
 					require.ElementsMatch(t, want, got)
 				}

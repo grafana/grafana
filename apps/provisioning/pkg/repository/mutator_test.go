@@ -286,7 +286,7 @@ func TestAdmissionMutator_Mutate(t *testing.T) {
 			m := NewAdmissionMutator(factory, tt.minSyncInterval)
 			attr := newMutatorTestAttributes(tt.obj, nil, tt.operation)
 
-			err := m.Mutate(context.Background(), attr, nil)
+			err := m.Mutate(t.Context(), attr, nil)
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -343,7 +343,7 @@ func TestAdmissionMutator_Mutate_ForwardsOldObjectToFactory(t *testing.T) {
 	m := NewAdmissionMutator(factory, 60*time.Second)
 	attr := newMutatorTestAttributes(newRepo, oldRepo, admission.Update)
 
-	require.NoError(t, m.Mutate(context.Background(), attr, nil))
+	require.NoError(t, m.Mutate(t.Context(), attr, nil))
 }
 
 func TestAdmissionMutator_Mutate_SkipsSubresourcePatches(t *testing.T) {
@@ -360,7 +360,7 @@ func TestAdmissionMutator_Mutate_SkipsSubresourcePatches(t *testing.T) {
 	m := NewAdmissionMutator(factory, 60*time.Second)
 	attr := newMutatorTestAttributesWithSubresource(repo, old, admission.Update, "status")
 
-	require.NoError(t, m.Mutate(context.Background(), attr, nil))
+	require.NoError(t, m.Mutate(t.Context(), attr, nil))
 
 	// Defaulting logic (finalizers, sync interval, workflows) must not run either -
 	// spec fields shouldn't be touched by a status-only patch.
@@ -383,7 +383,7 @@ func TestAdmissionMutator_Mutate_RunsForBundledSpecChange(t *testing.T) {
 	m := NewAdmissionMutator(factory, 60*time.Second)
 	attr := newMutatorTestAttributesWithSubresource(repo, old, admission.Update, "status")
 
-	require.NoError(t, m.Mutate(context.Background(), attr, nil))
+	require.NoError(t, m.Mutate(t.Context(), attr, nil))
 
 	// A bundled spec change on a /status request still goes through the normal
 	// spec mutation/defaulting path, not just the raw incoming value.
@@ -634,7 +634,7 @@ func TestAdmissionMutator_Mutate_InvalidatesAfterURLNormalization(t *testing.T) 
 			m := NewAdmissionMutator(factory, 60*time.Second)
 			attr := newMutatorTestAttributes(newRepo, oldRepo, admission.Update)
 
-			require.NoError(t, m.Mutate(context.Background(), attr, nil))
+			require.NoError(t, m.Mutate(t.Context(), attr, nil))
 			// A zero token means the mutator left it alone, so storage keeps the stored one.
 			assert.Equal(t, tt.wantToken, newRepo.Secure.Token)
 		})

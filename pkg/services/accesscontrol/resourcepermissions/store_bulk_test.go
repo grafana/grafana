@@ -1,7 +1,6 @@
 package resourcepermissions
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -85,7 +84,7 @@ func TestIntegrationService_SetPermissions_BulkUserWrites(t *testing.T) {
 
 	run := func(t *testing.T, bulk bool, sc scenario) (bulkTeamState, int, int, error) {
 		service, usrSvc, teamSvc, _ := setupTestEnvironmentWithCfg(t, testOptionsForTeams, featuremgmt.WithFeatures(), false)
-		dbHelper, err := legacysql.NewDatabaseProvider(service.sqlStore)(context.Background())
+		dbHelper, err := legacysql.NewDatabaseProvider(service.sqlStore)(t.Context())
 		require.NoError(t, err)
 
 		var userHookCalls, usersHookCalls int
@@ -124,7 +123,7 @@ func TestIntegrationService_SetPermissions_BulkUserWrites(t *testing.T) {
 			}
 		}
 
-		ctx := context.Background()
+		ctx := t.Context()
 		created, err := teamSvc.CreateTeam(ctx, &team.CreateTeamCommand{Name: "team", OrgID: 1})
 		require.NoError(t, err)
 		other, err := teamSvc.CreateTeam(ctx, &team.CreateTeamCommand{Name: "other", OrgID: 1})
@@ -208,7 +207,7 @@ func readBulkTeamState(t *testing.T, sql db.DB, teamID int64, returned []accessc
 	userTable := sql.GetDialect().Quote("user")
 	scope := accesscontrol.Scope("teams", "id", strconv.FormatInt(teamID, 10))
 
-	err := sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		var members []struct {
 			Login      string
 			Permission int

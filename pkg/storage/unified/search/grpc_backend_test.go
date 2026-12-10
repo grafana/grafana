@@ -31,10 +31,7 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	ctx, runner, _, query := newMemoryPostRankSearch(t)
 	key := runner.key
 	registry := resource.NewSearchFieldsRegistry(nil, nil, nil)
-	_, revision, _ := registry.ForKey(key)
-	scope := grpcTestScope(key)
-	scope.Indexes[0].SchemaRevision = revision
-	service := &grpcTestEngine{scope: scope}
+	service := &grpcTestEngine{}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	require.NoError(t, err)
 	server := grpc.NewServer()
@@ -49,10 +46,15 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, conn.Close()) })
 	metrics := resource.ProvideIndexMetrics(nil)
-	grpcBackend, err := newGRPCSearchBackend(enginepb.NewSearchEngineClient(conn), key, scope.Indexes[0].Generation, registry, PostRankAuthzConfig{MaxWindow: 2}, metrics)
-	require.NoError(t, err)
 	var enabled atomic.Bool
-	backend := &routedSearchBackend{SearchBackend: bleve, remote: grpcBackend, key: key, enabled: func(string) bool { return enabled.Load() }}
+	backend := &routedSearchBackend{
+		SearchBackend: bleve,
+		engine:        enginepb.NewSearchEngineClient(conn),
+		registry:      registry,
+		postRank:      PostRankAuthzConfig{MaxWindow: 2},
+		metrics:       metrics,
+		enabled:       func(namespace string) bool { return namespace == key.Namespace && enabled.Load() },
+	}
 	t.Cleanup(backend.Stop)
 
 	builder := resource.StandardDocumentBuilder(registry)
@@ -76,19 +78,26 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	require.Same(t, local, backend.GetIndex(key))
 
 	enabled.Store(true)
+	selected, err := backend.RemoteBackendForSearch(ctx, nil, key, query)
+	require.NoError(t, err)
+	require.IsType(t, &grpcSearchBackend{}, selected)
+	service.mu.Lock()
+	service.scope = proto.CloneOf(selected.(*grpcSearchBackend).index.scope)
+	service.mu.Unlock()
 	var next *resource.BulkIndexItem
 	var fromRV int64
-	remote, err := backend.BuildIndex(ctx, key, 2, "test", build, func(_ context.Context, idx resource.ResourceIndex, from int64) (int64, int, error) {
+	remote, err := selected.BuildIndex(ctx, key, 2, "test", build, func(_ context.Context, idx resource.ResourceIndex, from int64) (int64, int, error) {
 		fromRV = from
 		if next == nil {
-			require.Nil(t, backend.GetIndex(key), "catch-up must finish before publication")
+			require.Nil(t, selected.GetIndex(key), "catch-up must finish before publication")
 			return from, 0, nil
 		}
 		return next.Doc.RV, 1, idx.BulkIndex(&resource.BulkIndexRequest{Items: []*resource.BulkIndexItem{next}})
 	}, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.NoError(t, err)
 	require.EqualValues(t, 10, fromRV)
-	require.Same(t, remote, backend.GetIndex(key))
+	require.Same(t, remote, selected.GetIndex(key))
+	require.Same(t, local, backend.GetIndex(key), "maintenance must keep using the local backend")
 	require.NotSame(t, local, remote)
 	other := key
 	other.Namespace = "other-namespace"
@@ -162,6 +171,9 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	service.mu.Unlock()
 	require.EqualValues(t, 13, applied, "the timed-out batch applied, but later writes did not")
 	enabled.Store(false)
+	selected, err = backend.RemoteBackendForSearch(ctx, nil, key, query)
+	require.NoError(t, err)
+	require.Nil(t, selected)
 	require.Same(t, local, backend.GetIndex(key))
 }
 

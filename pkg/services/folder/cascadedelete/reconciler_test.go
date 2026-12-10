@@ -643,3 +643,39 @@ type failingStatus struct{ *memStore }
 func (failingStatus) UpdateCascadeStatus(context.Context, string, string, foldersv1.FolderCascadeDeleteStatus) error {
 	return errors.New("status down")
 }
+
+func TestReconcile_ReportsSubfoldersLeftTerminating(t *testing.T) {
+	m := newMemStore()
+	m.addFolder("a", "", foldersv1.CascadeDeleteFinalizer)
+	// b is deleted by the pass, c is already terminating, and d gets the cascade finalizer stamped
+	// by the delete. The dashboard is not a subfolder.
+	m.addFolder("b", "a", foldersv1.CascadeDeleteFinalizer)
+	m.addFolder("c", "a", foldersv1.CascadeDeleteFinalizer)
+	m.addFolder("d", "a")
+	m.addDashboards("a", "dash")
+	m.userDelete("c")
+	m.userDelete("a")
+	r := newTestReconciler(m, 10)
+	var reported []string
+	r.OnSubfolderTerminating = func(namespace, name string) {
+		require.Equal(t, testNamespace, namespace)
+		reported = append(reported, name)
+	}
+
+	_, err := reconcileOnce(t, r, m, "a")
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"b", "c", "d"}, reported)
+}
+
+func TestReconcile_WithoutSubfolderHookStillWorks(t *testing.T) {
+	m := newMemStore()
+	m.addFolder("a", "", foldersv1.CascadeDeleteFinalizer)
+	m.addFolder("b", "a", foldersv1.CascadeDeleteFinalizer)
+	m.userDelete("a")
+	r := newTestReconciler(m, 10)
+	require.Nil(t, r.OnSubfolderTerminating)
+
+	res, err := reconcileOnce(t, r, m, "a")
+	require.NoError(t, err)
+	require.Equal(t, Result{Requeue: true}, res)
+}

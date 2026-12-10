@@ -38,7 +38,7 @@ func TestIntegrationUserCallerSpecifiedUID(t *testing.T) {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
 	userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 		User:      helper.Org1.Admin,
@@ -53,7 +53,7 @@ func TestIntegrationUserCallerSpecifiedUID(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, name, created.GetName())
 		t.Cleanup(func() {
-			_ = userClient.Resource.Delete(context.Background(), name, metav1.DeleteOptions{})
+			_ = userClient.Resource.Delete(context.WithoutCancel(t.Context()), name, metav1.DeleteOptions{})
 		})
 
 		fetched, err := userClient.Resource.Get(ctx, name, metav1.GetOptions{})
@@ -107,7 +107,7 @@ func userUIDRow(t *testing.T, helper *apis.K8sTestHelper, uid string) storedUser
 	t.Helper()
 	var row storedUserUID
 	var found bool
-	err := helper.GetEnv().SQLStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		var err error
 		found, err = sess.Table("user").Where("uid = ?", uid).Get(&row)
 		return err
@@ -120,7 +120,7 @@ func userUIDRow(t *testing.T, helper *apis.K8sTestHelper, uid string) storedUser
 func userUIDExists(t *testing.T, helper *apis.K8sTestHelper, uid string) bool {
 	t.Helper()
 	var found bool
-	err := helper.GetEnv().SQLStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		var err error
 		found, err = sess.Table("user").Where("uid = ?", uid).Exist()
 		return err

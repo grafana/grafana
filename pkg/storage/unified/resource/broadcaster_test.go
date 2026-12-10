@@ -63,7 +63,7 @@ func TestRingBuffer(t *testing.T) {
 
 func TestBroadcaster(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		ch := make(chan int)
 		reg := prometheus.NewPedanticRegistry()
 		metrics := newBroadcasterMetrics(reg)
@@ -428,7 +428,7 @@ func TestBroadcasterMetricsSubscribeFailures(t *testing.T) {
 		reg := prometheus.NewPedanticRegistry()
 		metrics := newBroadcasterMetrics(reg)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		subCtx, subCancel := context.WithCancel(ctx)
 		subCancel()
 
@@ -452,7 +452,7 @@ func TestBroadcasterMetricsSubscribeFailures(t *testing.T) {
 		reg := prometheus.NewPedanticRegistry()
 		metrics := newBroadcasterMetrics(reg)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		input := make(chan int)
 		b := newBroadcasterWithSizes(ctx, input, watchChanSize, defaultOverflowCap, metrics, intIdentity, nil)
 		close(input)

@@ -1,7 +1,6 @@
 package folder
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -373,7 +372,7 @@ func assertGetFolderParity(t *testing.T, f *parityFixture, user apis.User, uid s
 		"legacy GET %s as %s: %s", uid, user.Identity.GetLogin(), body)
 
 	client := f.helper.GetResourceClient(apis.ResourceClientArgs{User: user, GVR: gvr})
-	k8s, err := client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+	k8s, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 	require.NoError(t, err, "k8s GET %s as %s", uid, user.Identity.GetLogin())
 
 	want := projectLegacyFolder(legacy)
@@ -418,7 +417,7 @@ func assertNumericIDLabelParity(t *testing.T, f *parityFixture, uid string) {
 	require.Equal(t, http.StatusOK, statuscode, body)
 	require.Equal(t, uid, byID.UID, "legacy /folders/id/{id} should round-trip to the same uid")
 
-	k8s, err := f.adminK8s.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+	k8s, err := f.adminK8s.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 	require.NoError(t, err)
 	require.Equal(t,
 		fmt.Sprintf("%d", legacy.ID), //nolint:staticcheck
@@ -482,7 +481,7 @@ func assertK6SourceMoveParity(t *testing.T, f *parityFixture, newParent string, 
 		Namespace:           f.namespace(),
 		GVR:                 gvr,
 	})
-	got, err := client.Resource.Get(context.Background(), accesscontrol.K6FolderUID, metav1.GetOptions{})
+	got, err := client.Resource.Get(t.Context(), accesscontrol.K6FolderUID, metav1.GetOptions{})
 	require.NoError(t, err)
 
 	anns := got.GetAnnotations()
@@ -492,7 +491,7 @@ func assertK6SourceMoveParity(t *testing.T, f *parityFixture, newParent string, 
 	anns[utils.AnnoKeyFolder] = newParent
 	got.SetAnnotations(anns)
 
-	_, err = client.Resource.Update(context.Background(), got, metav1.UpdateOptions{})
+	_, err = client.Resource.Update(t.Context(), got, metav1.UpdateOptions{})
 	require.Error(t, err)
 	require.Equal(t, expectStatus, statusCodeFromK8sError(err))
 }
@@ -538,7 +537,7 @@ func legacyMove(t *testing.T, f *parityFixture, user apis.User, uid, newParent s
 func k8sMove(t *testing.T, f *parityFixture, user apis.User, uid, newParent string) int {
 	t.Helper()
 	client := f.helper.GetResourceClient(apis.ResourceClientArgs{User: user, GVR: gvr})
-	got, err := client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+	got, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 	if err != nil {
 		return statusCodeFromK8sError(err)
 	}
@@ -550,7 +549,7 @@ func k8sMove(t *testing.T, f *parityFixture, user apis.User, uid, newParent stri
 	anns[utils.AnnoKeyFolder] = newParent
 	got.SetAnnotations(anns)
 
-	if _, err := client.Resource.Update(context.Background(), got, metav1.UpdateOptions{}); err != nil {
+	if _, err := client.Resource.Update(t.Context(), got, metav1.UpdateOptions{}); err != nil {
 		return statusCodeFromK8sError(err)
 	}
 	return http.StatusOK
@@ -573,12 +572,12 @@ func restoreParent(t *testing.T, f *parityFixture, user apis.User, uid, parentUI
 
 func updateK8sTitle(t *testing.T, f *parityFixture, uid, title string) {
 	t.Helper()
-	got, err := f.adminK8s.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+	got, err := f.adminK8s.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 	require.NoError(t, err)
 	spec, _ := got.Object["spec"].(map[string]any)
 	spec["title"] = title
 	got.Object["spec"] = spec
-	_, err = f.adminK8s.Resource.Update(context.Background(), got, metav1.UpdateOptions{})
+	_, err = f.adminK8s.Resource.Update(t.Context(), got, metav1.UpdateOptions{})
 	require.NoError(t, err)
 }
 

@@ -1,7 +1,6 @@
 package pluginroute
 
 import (
-	"context"
 	"testing"
 
 	authlib "github.com/grafana/authlib/types"
@@ -64,7 +63,7 @@ func TestHardcodedOwnerFromName(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			attr := authorizer.AttributesRecord{Verb: tt.verb, Name: tt.obj, ResourceRequest: true}
-			got, reason, err := owned.authorize(context.Background(), tt.user, attr, nil)
+			got, reason, err := owned.authorize(t.Context(), tt.user, attr, nil)
 			require.NoError(t, err)
 			require.Equal(t, tt.want, got, reason)
 		})

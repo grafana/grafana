@@ -1,6 +1,9 @@
-// Package runner owns the plumbing every standalone operator shares: logging,
-// the NATS subscriber, client configuration, service supervision, readiness
-// and shutdown. An operator only declares its controllers and services.
+// Package runner defines a Grafana operator — its controllers, the services
+// they need and the runtime they are built from — and runs it.
+// pkg/operators/standalone hosts an operator as its own process, and
+// pkg/operators/inprocess hosts it inside the Grafana server. This package
+// does not import pkg/server, so code the Grafana server depends on can
+// declare and host operators.
 package runner
 
 import (
@@ -8,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"strings"
 	"sync"
@@ -16,15 +20,16 @@ import (
 	"github.com/grafana/dskit/services"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/supervision"
-	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
-// Operator declares a standalone operator.
+// Operator declares an operator.
 type Operator struct {
 	Name        string
 	Description string
@@ -33,8 +38,9 @@ type Operator struct {
 	// NoNATS leaves Runtime.Subscriber nil for operators that consume no NATS
 	// deltas, so they neither register its metrics nor dial NATS.
 	NoNATS bool
-	// RequireExternalNATS fails the operator at startup when [nats] is enabled
-	// without an external server to reach, instead of running on re-lists alone.
+	// RequireExternalNATS fails a standalone operator at startup when [nats] is
+	// enabled without an external server to reach, instead of running on
+	// re-lists alone.
 	RequireExternalNATS bool
 	// Defaults are the operator's values for the shared [operator] keys.
 	Defaults Options
@@ -43,105 +49,86 @@ type Operator struct {
 	Build func(rt *Runtime) (*Parts, error)
 }
 
+// LoggerName is the name the operator's log lines carry.
+func (op Operator) LoggerName() string {
+	if op.Logger != "" {
+		return op.Logger
+	}
+	return op.Name
+}
+
 // Parts is what an operator runs.
 type Parts struct {
-	// Services start in order after the NATS subscriber and stop in reverse
-	// order; any of them failing stops the operator.
+	// Services start in order after the host's own services and stop in
+	// reverse order; any of them failing stops the operator.
 	Services []services.Service
 	// Run runs the controllers until ctx is done and calls ready once they
 	// serve. ctx is also cancelled when a supervised service fails.
 	Run func(ctx context.Context, ready func()) error
 	// ShutdownTimeout bounds how long Run may take to return once ctx is
 	// done, so a stuck controller cannot block the process from exiting.
-	// Zero waits for Run.
+	// Zero waits for Run. In-process hosts always wait for Run.
 	ShutdownTimeout time.Duration
 }
 
-// Runtime carries what every operator gets from the runner.
+// Runtime carries what every operator gets from its host. [Run] fills a nil
+// Logger, Registerer or Tracer with [Runtime.SetDefaults], so operators never
+// read nil whatever hosts them.
 type Runtime struct {
 	Cfg        *setting.Cfg
 	Logger     logging.Logger
 	Registerer prometheus.Registerer
 	Tracer     tracing.Tracer
-	// Clients builds apiserver clients that share one TLS config and token
-	// exchange client.
-	Clients *Clients
-	// Subscriber is the operator's NATS subscriber. The runner supervises it
-	// when [nats] is enabled; use nats.Enabled to choose a delta source.
-	Subscriber *nats.SubscriberService
-	// Options are the shared [operator] keys, resolved against Defaults.
+	// Clients builds the operator's apiserver clients for its host.
+	Clients Clients
+	// Subscriber delivers NATS deltas. It is nil when NATS is disabled or
+	// unusable, so controllers fall back to their apiserver watch.
+	Subscriber nats.Subscriber
+	// Options are the shared [operator] keys resolved against Defaults.
 	Options Options
 }
 
-// Register adds op to the operators the Grafana binary can run.
-func Register(op Operator) {
-	server.RegisterOperator(op.ServerOperator())
-}
-
-// ServerOperator adapts op to the server's operator registry.
-func (op Operator) ServerOperator() server.Operator {
-	return server.Operator{Name: op.Name, Description: op.Description, RunFunc: op.Run}
-}
-
-// newRuntime builds the Runtime from deps, filling a registerer and tracer the
-// server did not pass so nothing reading them gets nil.
-func newRuntime(deps server.OperatorDependencies, loggerName string) *Runtime {
-	rt := &Runtime{
-		Cfg:        deps.Config,
-		Logger:     NewLogger(deps.Config, loggerName),
-		Registerer: deps.Registerer,
-		Tracer:     deps.Tracer,
-		Clients:    NewClients(deps.Config),
+// SetDefaults fills a nil Logger, Registerer or Tracer, for a host that uses
+// them before [Run] does.
+func (rt *Runtime) SetDefaults(loggerName string) {
+	if rt.Logger == nil {
+		rt.Logger = logging.DefaultLogger.With("logger", loggerName)
 	}
 	if rt.Registerer == nil {
 		rt.Registerer = prometheus.NewPedanticRegistry()
 	}
-	// The no-op tracing service replaces the global OpenTelemetry provider, so
-	// build it only when the server passed no tracer.
 	if rt.Tracer == nil {
-		rt.Tracer = tracing.NewNoopTracerService()
+		rt.Tracer = noopTracer{Tracer: noop.NewTracerProvider().Tracer(loggerName)}
 	}
-	return rt
 }
 
-// Run runs op until ctx is done or one of its services fails.
-func (op Operator) Run(ctx context.Context, deps server.OperatorDependencies) (runErr error) {
-	name := op.Logger
-	if name == "" {
-		name = op.Name
-	}
-	rt := newRuntime(deps, name)
-	natsUsable := !op.NoNATS
-	if deps.Config != nil {
-		if err := validateExternalNATS(deps.Config); err != nil && !op.NoNATS {
-			if op.RequireExternalNATS {
-				return fmt.Errorf("setup %s: %w", op.Name, err)
-			}
-			// A subscriber that cannot connect would fail startup, so run without
-			// one and rely on periodic re-lists instead.
-			natsUsable = false
-			rt.Logger.Warn("NATS deltas unavailable; falling back to periodic re-lists", "operator", op.Name, "error", err)
-		}
-		rt.Options = parseOptions(deps.Config, op.Defaults, natsUsable)
-	}
-	if natsUsable {
-		rt.Subscriber = NewSubscriber(deps.Config, rt.Registerer)
-	}
-	rt.Logger.Info("starting operator", "operator", op.Name)
+// noopTracer drops spans without replacing the global OpenTelemetry
+// provider, which an in-process host shares with the Grafana server.
+type noopTracer struct{ trace.Tracer }
 
+func (noopTracer) Inject(context.Context, http.Header, trace.Span) {}
+
+// Health receives an operator's readiness.
+type Health interface {
+	SetReady()
+	SetNotReady()
+}
+
+// Run builds op from rt and runs it until ctx is done or one of its services
+// fails. hostServices, such as a NATS subscriber the host owns, start before
+// the operator's own services. health may be nil.
+func Run(ctx context.Context, op Operator, rt *Runtime, health Health, hostServices ...services.Service) (runErr error) {
+	rt.SetDefaults(op.LoggerName())
 	parts, err := op.Build(rt)
 	if err != nil {
 		return fmt.Errorf("setup %s: %w", op.Name, err)
 	}
 
-	supervised := parts.Services
-	if nats.Enabled(rt.Subscriber) {
-		supervised = append([]services.Service{rt.Subscriber}, supervised...)
-	}
+	supervised := append(hostServices[:len(hostServices):len(hostServices)], parts.Services...)
 	ctx, stop, err := supervision.Start(ctx, supervised...)
-	health := &readiness{ctx: ctx, notifier: deps.HealthNotifier}
+	r := &readiness{ctx: ctx, health: health}
 	defer func() {
-		health.stop()
+		r.stop()
 		runErr = joinStopError(runErr, stop())
 	}()
 	if err != nil {
@@ -151,22 +138,22 @@ func (op Operator) Run(ctx context.Context, deps server.OperatorDependencies) (r
 	done := make(chan error, 1)
 	go func() {
 		done <- parts.Run(ctx, func() {
-			if health.ready() {
+			if r.ready() {
 				rt.Logger.Info("operator is ready", "operator", op.Name)
 			}
 		})
 	}()
 
-	return dependencyCause(ctx, op.await(ctx, rt.Logger, health, parts, done))
+	return dependencyCause(ctx, op.await(ctx, rt.Logger, r, parts, done))
 }
 
-func (op Operator) await(ctx context.Context, logger logging.Logger, health *readiness, parts *Parts, done <-chan error) error {
+func (op Operator) await(ctx context.Context, logger logging.Logger, r *readiness, parts *Parts, done <-chan error) error {
 	select {
 	case err := <-done:
 		return err
 	case <-ctx.Done():
 	}
-	health.stop()
+	r.stop()
 	logger.Info("operator shutting down", "operator", op.Name)
 	if parts.ShutdownTimeout <= 0 {
 		return <-done
@@ -251,10 +238,10 @@ func dependencyCause(ctx context.Context, err error) error {
 // supervised context is done, so a controller finishing its setup late cannot
 // mark a stopping operator ready.
 type readiness struct {
-	ctx      context.Context
-	mu       sync.Mutex
-	stopped  bool
-	notifier *server.HealthNotifier
+	ctx     context.Context
+	mu      sync.Mutex
+	stopped bool
+	health  Health
 }
 
 func (r *readiness) ready() bool {
@@ -263,7 +250,9 @@ func (r *readiness) ready() bool {
 	if r.stopped || r.ctx.Err() != nil {
 		return false
 	}
-	r.notifier.SetReady()
+	if r.health != nil {
+		r.health.SetReady()
+	}
 	return true
 }
 
@@ -271,7 +260,9 @@ func (r *readiness) stop() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.stopped = true
-	r.notifier.SetNotReady()
+	if r.health != nil {
+		r.health.SetNotReady()
+	}
 }
 
 // NewLogger returns the JSON logger the operators write to stdout, at the
@@ -285,28 +276,4 @@ func NewLogger(cfg *setting.Cfg, name string) logging.Logger {
 		}
 	}
 	return logging.NewSLogLogger(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level})).With("logger", name)
-}
-
-// NewSubscriber returns the operator's NATS subscriber. Operators run against an
-// external NATS, so a nil server yields a config that dials the configured
-// client URLs. Create it once per process: it registers metrics on reg.
-func NewSubscriber(cfg *setting.Cfg, reg prometheus.Registerer) *nats.SubscriberService {
-	return nats.ProvideSubscriber(nats.ProvideNATSConfig(cfg, nil), reg)
-}
-
-// AwaitShutdown waits for the operator's goroutines to finish, giving up after
-// timeout so a stuck goroutine cannot block the process from exiting.
-func AwaitShutdown(logger logging.Logger, wg *sync.WaitGroup, timeout time.Duration) {
-	done := make(chan struct{})
-	go func() {
-		wg.Wait()
-		close(done)
-	}()
-
-	select {
-	case <-done:
-		logger.Info("operator shutdown complete")
-	case <-time.After(timeout):
-		logger.Warn("shutdown timeout exceeded, forcing exit", "timeout", timeout)
-	}
 }

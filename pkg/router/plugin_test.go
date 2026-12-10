@@ -75,7 +75,7 @@ func TestPluginLoaderDiscoversManifestAlongsideLegacyApps(t *testing.T) {
 					AccessControl: &actest.FakeAccessControl{ExpectedEvaluate: true},
 					Features:      featuremgmt.WithFeatures(featuremgmt.FlagGrafanaUseRouterMiddleware),
 				},
-			}, nil)
+			}, nil, nil)
 			require.NoError(t, err)
 			require.Equal(t, 1, roles.calls, "roles must be declared before startup registers fixed roles")
 			require.Equal(t, 1, discoveries, "construction needs only one role discovery pass")
@@ -349,7 +349,7 @@ func TestPluginLoaderSkipsInvalidManifest(t *testing.T) {
 				appsettings.PluginContextWrapper
 			}{},
 		},
-	}, nil)
+	}, nil, nil)
 	require.NoError(t, err)
 	backends, err := loader.Load(t.Context())
 	require.NoError(t, err)
@@ -464,7 +464,7 @@ func TestPluginLoaderStartupDiscoveryRequiresMiddleware(t *testing.T) {
 			loader, err := ProvideRoutesLoader(cfg, PluginLoaderDependencies{
 				PluginSources:      source,
 				PluginDependencies: PluginDependencies{Features: featuremgmt.WithFeatures(tc.features...)},
-			}, nil)
+			}, nil, nil)
 			if tc.initializeRoles {
 				require.ErrorIs(t, err, failure)
 				require.Nil(t, loader)
@@ -779,11 +779,17 @@ func TestProvideRoutesLoaderServesSettingsOnlyInGrafana(t *testing.T) {
 				PluginDependencies: PluginDependencies{
 					Features: featuremgmt.WithFeatures(),
 				},
-			}, nil)
+			}, nil, nil)
 			require.NoError(t, err)
 			pl, ok := loader.(*PluginLoader)
 			require.True(t, ok, "expected the local plugin loader, got %T", loader)
 			require.Equal(t, tc.settings, pl.settings)
 		})
 	}
+}
+
+func TestStableErrorTextIgnoresTheOrderOfJoinedErrors(t *testing.T) {
+	a, b := errors.New("route a: bad"), errors.New("route b: bad")
+	require.Equal(t, stableErrorText(errors.Join(a, b)), stableErrorText(errors.Join(b, a)))
+	require.NotEqual(t, stableErrorText(errors.Join(a, b)), stableErrorText(a))
 }

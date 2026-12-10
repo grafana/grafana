@@ -257,6 +257,7 @@ export const availableIconsIndex = {
   'share-alt': true,
   shield: true,
   'shield-exclamation': true,
+  sidebar: true,
   sigil: true,
   signal: true,
   signin: true,

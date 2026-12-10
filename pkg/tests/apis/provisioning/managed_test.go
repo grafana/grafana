@@ -889,7 +889,7 @@ func TestIntegrationProvisioning_AdminCanReleaseManagedResourceViaPatch(t *testi
 	// resources and shrinks the leak window for the next test. Failures are
 	// only logged; the next test's CleanupAllResources is the safety net.
 	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), common.WaitTimeoutDefault)
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), common.WaitTimeoutDefault)
 		defer cancel()
 		if err := helper.DashboardsV1.Resource.Delete(cleanupCtx, dashboardUID, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
 			t.Logf("cleanup: deleting dashboard %q failed (will be retried by next test): %v", dashboardUID, err)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/api/response"
@@ -95,6 +96,9 @@ func (hs *HTTPServer) SignUpStep2(c *contextmodel.ReqContext) response.Response 
 		return response.Error(http.StatusUnauthorized, "User signup is disabled", nil)
 	}
 
+	form.Email = strings.TrimSpace(form.Email)
+	form.Username = strings.TrimSpace(form.Username)
+
 	createUserCmd := user.CreateUserCommand{
 		Email:    form.Email,
 		Login:    form.Username,
@@ -128,24 +132,27 @@ func (hs *HTTPServer) SignUpStep2(c *contextmodel.ReqContext) response.Response 
 		return response.Error(http.StatusInternalServerError, "Failed to publish event", err)
 	}
 
-	// mark temp user as completed
-	if ok, rsp := hs.updateTempUserStatus(c.Req.Context(), form.Code, tempuser.TmpUserCompleted); !ok {
-		return rsp
-	}
-
-	// check for pending invites
-	invitesQuery := tempuser.GetTempUsersQuery{Email: form.Email, Status: tempuser.TmpUserInvitePending}
-	invitesQueryResult, err := hs.tempUserService.GetTempUsersQuery(c.Req.Context(), &invitesQuery)
-	if err != nil {
-		return response.Error(http.StatusInternalServerError, "Failed to query database for invites", err)
-	}
-
 	apiResponse := util.DynMap{"message": "User sign up completed successfully", "code": "redirect-to-landing-page"}
-	for _, invite := range invitesQueryResult {
-		if ok, rsp := hs.applyUserInvite(c.Req.Context(), usr, invite, false); !ok {
+	// An unverified signup must not consume codes or inherit invitations by email.
+	if createUserCmd.EmailVerified {
+		// mark temp user as completed
+		if ok, rsp := hs.updateTempUserStatus(c.Req.Context(), form.Code, tempuser.TmpUserCompleted); !ok {
 			return rsp
 		}
-		apiResponse["code"] = "redirect-to-select-org"
+
+		// check for pending invites
+		invitesQuery := tempuser.GetTempUsersQuery{Email: form.Email, Status: tempuser.TmpUserInvitePending}
+		invitesQueryResult, err := hs.tempUserService.GetTempUsersQuery(c.Req.Context(), &invitesQuery)
+		if err != nil {
+			return response.Error(http.StatusInternalServerError, "Failed to query database for invites", err)
+		}
+
+		for _, invite := range invitesQueryResult {
+			if ok, rsp := hs.applyUserInvite(c.Req.Context(), usr, invite, false); !ok {
+				return rsp
+			}
+			apiResponse["code"] = "redirect-to-select-org"
+		}
 	}
 
 	err = hs.loginUserWithUser(usr, c)
@@ -170,6 +177,9 @@ func (hs *HTTPServer) verifyUserSignUpEmail(ctx context.Context, email string, c
 	}
 
 	tempUser := queryResult
+	if tempUser.Status != tempuser.TmpUserSignUpStarted {
+		return false, response.Error(http.StatusNotFound, "Invalid email verification code", nil)
+	}
 	if tempUser.Email != email {
 		return false, response.Error(http.StatusNotFound, "Email verification code does not match email", nil)
 	}

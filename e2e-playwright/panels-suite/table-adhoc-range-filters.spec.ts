@@ -3,7 +3,7 @@ import { test, expect } from '@grafana/plugin-e2e';
 import { waitForTableLoad } from './table-utils';
 
 test.use({
-  openFeature: { flags: { 'table.refresh': true, 'table.refreshNewFeatures': true } },
+  openFeature: { flags: { 'table.refresh': true } },
   viewport: { width: 1600, height: 1200 },
 });
 

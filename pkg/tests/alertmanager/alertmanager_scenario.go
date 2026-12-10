@@ -61,7 +61,7 @@ func NewAlertmanagerScenario() (*AlertmanagerScenario, error) {
 }
 
 // Setup starts a Grafana AM cluster of size n and all required dependencies
-func (s *AlertmanagerScenario) Start(t *testing.T, n int, peerTimeout string, stopOnExtraDedup bool) {
+func (s *AlertmanagerScenario) Start(t *testing.T, n int, peerTimeout string) {
 	is := getInstances(n)
 	ips := mapInstancePeers(is)
 
@@ -76,7 +76,7 @@ func (s *AlertmanagerScenario) Start(t *testing.T, n int, peerTimeout string, st
 	)
 
 	for i, ps := range ips {
-		require.NoError(t, s.StartAndWaitReady(s.NewGrafanaService(i, ps, peerTimeout, stopOnExtraDedup)))
+		require.NoError(t, s.StartAndWaitReady(s.NewGrafanaService(i, ps, peerTimeout)))
 	}
 
 	// wait for instances to come online and cluster to be properly configured
@@ -268,7 +268,7 @@ func (s *AlertmanagerScenario) Provision(t *testing.T, cfg ProvisionCfg) { //}*G
 }
 
 // NewGrafanaService creates a new Grafana instance.
-func (s *AlertmanagerScenario) NewGrafanaService(name string, peers []string, peerTimeout string, stopOnExtraDedup bool) *GrafanaService {
+func (s *AlertmanagerScenario) NewGrafanaService(name string, peers []string, peerTimeout string) *GrafanaService {
 	flags := map[string]string{}
 
 	envVars := map[string]string{
@@ -289,11 +289,6 @@ func (s *AlertmanagerScenario) NewGrafanaService(name string, peers []string, pe
 		"GF_DATABASE_USER":                                  "postgres",
 		"GF_DATABASE_PASSWORD":                              "password",
 		"GF_DATABASE_SSL_MODE":                              "disable",
-
-		"GF_FEATURE_TOGGLES_alertingAlertmanagerExtraDedupStage": "true",
-	}
-	if stopOnExtraDedup {
-		envVars["GF_FEATURE_TOGGLES_alertingAlertmanagerExtraDedupStageStopPipeline"] = "true"
 	}
 
 	g := NewGrafanaService(name, flags, envVars)

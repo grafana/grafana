@@ -36,6 +36,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/grpcserver"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"github.com/grafana/grafana/pkg/storage/unified/search/embed/embedder"
 )
 
 type distributorTestProvider struct {
@@ -217,7 +218,7 @@ func TestDistributorVectorSearchForwardsIncomingMetadata(t *testing.T) {
 			return &resourcepb.VectorSearchResponse{}, nil
 		})
 	ds := newDistributorForwardingTestServer(t, mockClient)
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("x-access-token", "the-token"))
+	ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs("x-access-token", "the-token"))
 	_, err := ds.VectorSearch(ctx, &resourcepb.VectorSearchRequest{
 		Key:   &resourcepb.ResourceKey{Namespace: "stacks-11794"},
 		Query: "helloWorld",
@@ -276,6 +277,104 @@ func TestDistributorHybridSearchForwardsNamespaceAndCredentials(t *testing.T) {
 	}
 }
 
+func TestDistributorClusterHybridSearchFailover(t *testing.T) {
+	const group, resource = "catalog.example.test", "systemschemas"
+	_, preQuotaErr := (&searchServer{}).prepareHybridTargets(t.Context(), &resourcepb.HybridSearchRequest{},
+		[]*resourcepb.ResourceKey{{Group: group, Resource: resource}})
+	require.Equal(t, codes.Unavailable, status.Code(preQuotaErr))
+	ambiguousErr := status.Error(codes.Unavailable, status.Convert(preQuotaErr).Message())
+	for _, tc := range []struct {
+		name         string
+		request      *resourcepb.HybridSearchRequest
+		preQuota     bool
+		wantAttempts int
+	}{
+		{
+			name: "key selector with ambiguous failure", wantAttempts: 1,
+			request: &resourcepb.HybridSearchRequest{
+				Key: &resourcepb.ResourceKey{Group: group, Resource: resource}, Query: "database",
+			},
+		},
+		{
+			name: "resources selector with ambiguous failure", wantAttempts: 1,
+			request: &resourcepb.HybridSearchRequest{
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}}, Query: "database",
+			},
+		},
+		{
+			name: "resources selector with pre-quota failure", preQuota: true, wantAttempts: 2,
+			request: &resourcepb.HybridSearchRequest{
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}}, Query: "database",
+			},
+		},
+		{
+			name: "tenant attribution with ambiguous failure", wantAttempts: 1,
+			request: &resourcepb.HybridSearchRequest{
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}},
+				Query:     "database", QuotaTenantNamespace: "stacks-11794",
+			},
+		},
+		{
+			name: "tenant attribution with pre-quota failure", preQuota: true, wantAttempts: 2,
+			request: &resourcepb.HybridSearchRequest{
+				Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: group, Resource: resource}},
+				Query:     "database", QuotaTenantNamespace: "stacks-11794",
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := &resourcepb.HybridSearchResponse{Results: []*resourcepb.HybridSearchResult{{Title: "Database"}}}
+			mockClient := NewMockResourceClient(t)
+			attempts := 0
+			mockClient.EXPECT().HybridSearch(mock.Anything, tc.request).RunAndReturn(
+				func(ctx context.Context, _ *resourcepb.HybridSearchRequest, _ ...grpc.CallOption) (*resourcepb.HybridSearchResponse, error) {
+					namespace, err := userutils.ExtractOrgID(ctx)
+					require.NoError(t, err)
+					require.Empty(t, namespace)
+					md, _ := metadata.FromOutgoingContext(ctx)
+					require.Equal(t, []string{"the-token"}, md.Get("x-access-token"))
+					attempts++
+					if attempts == 1 {
+						if tc.preQuota {
+							return nil, preQuotaErr
+						}
+						return nil, ambiguousErr
+					}
+					return want, nil
+				}).Times(tc.wantAttempts)
+
+			// Tenant routing uses one owner at this replication factor. A
+			// cluster retry can reach both ACTIVE instances and skips JOINING.
+			testRing, _ := newSearchRingForTest(t, 1, ring.JOINING)
+			var instances []string
+			pool := ringclient.NewPool(RingName, ringclient.PoolConfig{}, nil,
+				ringclient.PoolInstFunc(func(inst ring.InstanceDesc) (ringclient.PoolClient, error) {
+					instances = append(instances, inst.Id)
+					return &RingClient{Client: mockClient}, nil
+				}), nil, gokitlog.NewNopLogger())
+			ds := &distributorServer{
+				ring:           testRing,
+				searchRingRead: newSearchRingReadOp(false),
+				clientPool:     pool,
+				tracing:        noop.NewTracerProvider().Tracer("test"),
+				log:            log.NewNopLogger(),
+			}
+			ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs("x-access-token", "the-token"))
+			ctx = userutils.InjectOrgID(ctx, "stacks-11794")
+			response, err := ds.HybridSearch(ctx, tc.request)
+			if tc.wantAttempts == 1 {
+				require.Equal(t, codes.Unavailable, status.Code(err))
+				require.Nil(t, response)
+				require.Len(t, instances, 1)
+				return
+			}
+			require.NoError(t, err)
+			require.Same(t, want, response)
+			require.ElementsMatch(t, []string{"instance-b", "instance-c"}, instances)
+		})
+	}
+}
+
 // failoverTestClient records which instances were called and returns the
 // error chosen by errFn for each call.
 type failoverTestClient struct {
@@ -309,6 +408,13 @@ func (c *failoverTestClient) Search(context.Context, *resourcepb.ResourceSearchR
 		return nil, err
 	}
 	return &resourcepb.ResourceSearchResponse{TotalHits: 1}, nil
+}
+
+func (c *failoverTestClient) VectorSearch(context.Context, *resourcepb.VectorSearchRequest, ...grpc.CallOption) (*resourcepb.VectorSearchResponse, error) {
+	if err := c.state.record(c.id); err != nil {
+		return nil, err
+	}
+	return &resourcepb.VectorSearchResponse{}, nil
 }
 
 func (c *failoverTestClient) RebuildIndexes(context.Context, *resourcepb.RebuildIndexesRequest, ...grpc.CallOption) (*resourcepb.RebuildIndexesResponse, error) {
@@ -351,6 +457,8 @@ func TestDistributorSearchFailover(t *testing.T) {
 	detailedExhausted := GRPCStatusError(NewTooManyRequestsError("queue full"))
 	detailedNotFound := GRPCStatusError(NewNotFoundError(&resourcepb.ResourceKey{Namespace: "stacks-1", Name: "missing"}))
 	detailedInternal := GRPCStatusError(&resourcepb.ErrorResult{Code: http.StatusInternalServerError, Message: "failed"})
+	embedUnavailable := retryableEmbedError(&embedder.RetryableError{Err: errors.New("provider down")}, "embed query")
+	embedThrottled := retryableEmbedError(&embedder.RetryableError{Err: errors.New("throttled"), Throttled: true}, "embed query")
 
 	tests := []struct {
 		name              string
@@ -373,6 +481,8 @@ func TestDistributorSearchFailover(t *testing.T) {
 		{name: "not found with details, not retried", replicationFactor: 2, errs: []error{detailedNotFound}, wantCalls: 1, wantCode: http.StatusNotFound},
 		{name: "all attempts fail with details", replicationFactor: 2, errs: []error{detailedUnavailable, detailedUnavailable, detailedUnavailable}, wantCalls: 3, wantCode: http.StatusServiceUnavailable},
 		{name: "non-retryable error with details", replicationFactor: 2, errs: []error{detailedInternal}, wantCalls: 1, wantCode: http.StatusInternalServerError},
+		{name: "embedding provider unavailable, not retried", replicationFactor: 2, errs: []error{embedUnavailable}, wantCalls: 1, wantCode: http.StatusServiceUnavailable},
+		{name: "embedding provider throttled, not retried", replicationFactor: 2, errs: []error{embedThrottled}, wantCalls: 1, wantCode: http.StatusTooManyRequests},
 		{name: "single replica retried", replicationFactor: 1, errs: []error{unavailable, unavailable}, wantCalls: 3},
 		{name: "every replica tried before retrying", replicationFactor: 4, errs: []error{unavailable, unavailable, unavailable}, wantCalls: 4},
 		{name: "four replicas all fail", replicationFactor: 4, errs: []error{unavailable, unavailable, unavailable, unavailable, unavailable}, wantCalls: 5, wantCode: http.StatusServiceUnavailable},
@@ -404,6 +514,23 @@ func TestDistributorSearchFailover(t *testing.T) {
 				require.Equal(t, calls[i%tt.replicationFactor], calls[i])
 			}
 			require.Len(t, slices.Compact(slices.Sorted(slices.Values(calls))), min(len(calls), tt.replicationFactor))
+		})
+	}
+}
+
+func TestDistributorVectorSearchReturnsEmbeddingProviderFailures(t *testing.T) {
+	for _, providerErr := range []*embedder.RetryableError{
+		{Err: errors.New("throttled"), RetryAfter: 30 * time.Second, Throttled: true},
+		{Err: errors.New("provider down"), RetryAfter: time.Second},
+	} {
+		want := retryableEmbedError(providerErr, "embed query")
+		t.Run(status.Code(want).String(), func(t *testing.T) {
+			state := &failoverTestState{errFn: func(int, string) error { return want }}
+			ds := newFailoverTestDistributor(t, 2, state)
+
+			_, err := ds.VectorSearch(t.Context(), &resourcepb.VectorSearchRequest{Key: &resourcepb.ResourceKey{Namespace: "stacks-1"}, Query: "q"})
+			require.Len(t, state.calls, 1, "every replica shares the provider")
+			require.Equal(t, status.Convert(want).Proto(), status.Convert(err).Proto(), "the code and retry delay reach the caller")
 		})
 	}
 }

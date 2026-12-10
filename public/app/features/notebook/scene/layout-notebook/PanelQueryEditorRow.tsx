@@ -5,7 +5,7 @@ import {
   CoreApp,
   getDataSourceRef,
   getNextRefId,
-  type DataSourceInstanceSettings,
+  type DataSourceInstanceListItem,
   type PanelData,
   type TimeRange,
 } from '@grafana/data';
@@ -65,7 +65,7 @@ export function PanelQueryEditorRow({
     );
   };
 
-  const onChangeDataSource = async (settings: DataSourceInstanceSettings) => {
+  const onChangeDataSource = async (settings: DataSourceInstanceListItem) => {
     setIsOpen(true);
 
     const dataSourceRef = getDataSourceRef(settings);

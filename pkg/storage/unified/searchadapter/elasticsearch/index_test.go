@@ -2,6 +2,7 @@ package elasticsearch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -34,12 +35,10 @@ func TestElasticsearchIndexThroughAdapter(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	index := fmt.Sprintf("grafana-search-query-test-%d", time.Now().UnixNano())
-	native := &NativeBackend{Client: &http.Client{Timeout: 15 * time.Second}, Endpoint: endpoint, Index: index}
-	t.Cleanup(native.Client.CloseIdleConnections)
 	key := &resourcepb.ResourceKey{Namespace: "default", Group: "dashboard.grafana.app", Resource: "dashboards", Name: "built"}
 	indexKey := resource.NamespacedResource{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource}
-	const generation, revision = "test-generation", "test-schema"
+	const revision = "test-schema"
+	generation := fmt.Sprintf("QUERY-TEST-%d", time.Now().UnixNano())
 	scope := &enginepb.IndexScope{Namespace: key.Namespace, Indexes: []*enginepb.IndexReference{{Group: key.Group, Resource: key.Resource, Generation: generation, SchemaRevision: revision}}}
 	provider := resource.NewMapProvider(map[schema.GroupVersionResource][]resource.SearchFieldDefinition{
 		{Group: key.Group, Version: "v1", Resource: key.Resource}: {
@@ -47,7 +46,7 @@ func TestElasticsearchIndexThroughAdapter(t *testing.T) {
 			{Name: "summary", Path: "spec.summary", Type: resource.SearchFieldTypeString, Capabilities: []resource.SearchCapability{resource.SearchCapabilityText, resource.SearchCapabilityPartial}},
 		},
 	}, nil)
-	opts := ElasticsearchAdapterOptions{Endpoint: endpoint, Index: index, Key: indexKey, Generation: generation, SchemaRevision: revision, Fields: provider}
+	opts := ElasticsearchAdapterOptions{Endpoint: endpoint, Key: indexKey, SchemaRevision: revision, Fields: provider}
 	client := startTestAdapter(t, opts)
 	gr := resource.NewLowerGroupResource(key.Group, key.Resource)
 	builder := resource.StandardDocumentBuilder(resource.NewSearchFieldsRegistry(nil, nil, map[resource.LowerGroupResource]resource.SearchFieldsProvider{gr: provider}))
@@ -88,11 +87,7 @@ func TestElasticsearchIndexThroughAdapter(t *testing.T) {
 	require.Equal(t, codes.FailedPrecondition, status.Code(write(initial)))
 	_, err = client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: scope, RequireNew: true})
 	require.NoError(t, err)
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 15*time.Second)
-		defer cancel()
-		require.NoError(t, native.JSON(ctx, http.MethodDelete, "/"+index, nil, nil))
-	})
+	cleanTestGeneration(t, opts, scope)
 	_, err = client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: scope})
 	require.NoError(t, err)
 	_, err = client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: scope, RequireNew: true})
@@ -158,18 +153,28 @@ func TestElasticsearchIndexThroughAdapter(t *testing.T) {
 	_, err = query("Renamed").Search(ctx, enginequery.Request{Size: 1, SearchAfter: hits[0].Cursor})
 	require.Equal(t, codes.InvalidArgument, status.Code(err), "cursor must not be reused with a different query")
 
-	// The request matches the second adapter's scope, but the physical index is older.
 	wrongGeneration := query("Initial")
-	opts.Generation = "new-generation"
 	wrongGeneration.Scope = proto.CloneOf(scope)
-	wrongGeneration.Scope.Indexes[0].Generation = opts.Generation
-	wrongGeneration.Client = startTestAdapter(t, opts)
+	wrongGeneration.Scope.Indexes[0].Generation += "-not-created"
+	_, err = wrongGeneration.Search(ctx, enginequery.Request{Size: 1, SearchAfter: hits[0].Cursor})
+	require.Equal(t, codes.InvalidArgument, status.Code(err), "cursor must not cross generations")
 	_, err = wrongGeneration.Search(ctx, enginequery.Request{Size: 1})
 	require.Equal(t, codes.FailedPrecondition, status.Code(err))
 	_, err = wrongGeneration.ReadAuthzMetadata(ctx, []string{id})
 	require.Equal(t, codes.FailedPrecondition, status.Code(err))
 	_, err = wrongGeneration.Lookup(ctx, lookup)
 	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	deletion := &enginepb.DocumentWrite{Key: key, Action: &enginepb.DocumentWrite_Delete{Delete: &emptypb.Empty{}}}
+	_, err = client.WriteDocuments(ctx, &enginepb.WriteDocumentsRequest{IndexScope: wrongGeneration.Scope, Writes: []*enginepb.DocumentWrite{deletion}})
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	_, err = client.WriteDocuments(ctx, &enginepb.WriteDocumentsRequest{IndexScope: wrongGeneration.Scope})
+	require.Equal(t, codes.FailedPrecondition, status.Code(err), "empty writes must still verify the generation")
+	_, err = client.WriteDocuments(ctx, &enginepb.WriteDocumentsRequest{IndexScope: scope})
+	require.NoError(t, err)
+	wrongTenant := proto.CloneOf(scope)
+	wrongTenant.Namespace = "another-tenant"
+	_, err = client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: wrongTenant, RequireNew: true})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
 
 	wrong := proto.CloneOf(key)
 	wrong.Namespace = "another-tenant"
@@ -243,6 +248,171 @@ func TestElasticsearchIndexThroughAdapter(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestElasticsearchIndexGenerationScope(t *testing.T) {
+	opts := ElasticsearchAdapterOptions{
+		Endpoint:       "http://127.0.0.1:9200",
+		Key:            resource.NamespacedResource{Namespace: "default", Group: "dashboard.grafana.app", Resource: "dashboards"},
+		SchemaRevision: "test-schema", Fields: resource.NewMapProvider(nil, nil),
+	}
+	adapter, err := newElasticsearchAdapter(opts)
+	require.NoError(t, err)
+	scope := generationScope(opts, "generation-a")
+	target, err := adapter.indexForScope(scope)
+	require.NoError(t, err)
+	require.Equal(t, "grafana-default_dashboard.grafana.app_dashboards_generation-a", target.name)
+	require.Equal(t, "generation-a", target.generation)
+
+	legacy := proto.CloneOf(scope)
+	legacy.RequiredFeatures = nil
+	legacyTarget, err := adapter.indexForScope(legacy)
+	require.NoError(t, err)
+	require.Equal(t, target, legacyTarget)
+	other := proto.CloneOf(scope)
+	other.RequiredFeatures = append(other.RequiredFeatures, "unknown")
+	_, err = adapter.indexForScope(other)
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	other = proto.CloneOf(scope)
+	other.Indexes[0].Generation = ""
+	_, err = adapter.indexForScope(other)
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	other = proto.CloneOf(scope)
+	other.Namespace = "another-tenant"
+	_, err = adapter.indexForScope(other)
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	otherOpts := opts
+	otherOpts.Key.Namespace = other.Namespace
+	otherAdapter, err := newElasticsearchAdapter(otherOpts)
+	require.NoError(t, err)
+	otherTarget, err := otherAdapter.indexForScope(other)
+	require.NoError(t, err)
+	require.Equal(t, "grafana-another-tenant_dashboard.grafana.app_dashboards_generation-a", otherTarget.name)
+}
+
+func TestElasticsearchGenerationIndexName(t *testing.T) {
+	const prefix = "grafana-default_dashboard.grafana.app_dashboards_"
+	ref := &enginepb.IndexReference{Group: "dashboard.grafana.app", Resource: "dashboards", Generation: "build"}
+	literal, err := generationIndexName("default", ref)
+	require.NoError(t, err)
+	require.Equal(t, prefix+"build", literal)
+	ref.Generation = "BUILD"
+	encoded, err := generationIndexName("default", ref)
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(encoded, prefix+"."))
+	require.NotEqual(t, literal, encoded)
+	ref.Generation = strings.Repeat("a", 255-len(prefix))
+	name, err := generationIndexName("default", ref)
+	require.NoError(t, err)
+	require.Len(t, name, 255)
+	ref.Generation += "a"
+	_, err = generationIndexName("default", ref)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	ref.Generation = strings.Repeat("A", (255-len(prefix)-1)*5/8)
+	name, err = generationIndexName("default", ref)
+	require.NoError(t, err)
+	require.LessOrEqual(t, len(name), 255)
+	ref.Generation += "A"
+	_, err = generationIndexName("default", ref)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+}
+
+func TestElasticsearchSeparateGenerationsAcrossAdapters(t *testing.T) {
+	endpoint := strings.TrimRight(os.Getenv("ELASTICSEARCH_TEST_URL"), "/")
+	if endpoint == "" {
+		t.Skip("ELASTICSEARCH_TEST_URL must point to a disposable Elasticsearch instance")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	opts := ElasticsearchAdapterOptions{
+		Endpoint:       endpoint,
+		Key:            resource.NamespacedResource{Namespace: "default", Group: "dashboard.grafana.app", Resource: "dashboards"},
+		SchemaRevision: "test-schema", Fields: resource.NewMapProvider(nil, nil),
+	}
+	writer, reader := startTestAdapter(t, opts), startTestAdapter(t, opts)
+	generation := fmt.Sprintf("shared-test-%d", time.Now().UnixNano())
+	old, replacement := generationScope(opts, generation+"-old"), generationScope(opts, generation+"-replacement")
+	key := &resourcepb.ResourceKey{Namespace: opts.Key.Namespace, Group: opts.Key.Group, Resource: opts.Key.Resource, Name: "shared-name"}
+	query := &enginepb.QuerySpec{DocumentScope: &enginepb.DocumentScope{State: enginepb.DocumentState_DOCUMENT_STATE_LIVE}}
+	fields := []*enginepb.RequestedField{{Name: "title", ResponseKey: "title"}}
+
+	ensure := func(scope *enginepb.IndexScope, title string, rv int64) {
+		t.Helper()
+		_, err := writer.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: scope, RequireNew: true})
+		require.NoError(t, err)
+		cleanTestGeneration(t, opts, scope)
+		_, err = writer.WriteDocuments(ctx, &enginepb.WriteDocumentsRequest{IndexScope: scope, Writes: []*enginepb.DocumentWrite{{
+			Key: key, Action: &enginepb.DocumentWrite_Upsert{Upsert: &enginepb.SearchDocument{Title: title, ResourceVersion: rv}},
+		}}})
+		require.NoError(t, err)
+	}
+	find := func(scope *enginepb.IndexScope) *enginepb.SearchCandidatesResponse {
+		t.Helper()
+		resp, err := reader.SearchCandidates(ctx, &enginepb.SearchCandidatesRequest{IndexScope: scope, Query: query, WindowSize: 1, Fields: fields})
+		require.NoError(t, err)
+		return resp
+	}
+	checkReads := func(scope *enginepb.IndexScope, title string, rv int64) *enginepb.Cursor {
+		t.Helper()
+		result := find(scope)
+		require.Len(t, result.Hits, 1)
+		require.Equal(t, rv, result.Hits[0].GetResourceVersion())
+		require.Len(t, result.Hits[0].Values, 1)
+		require.Equal(t, []string{title}, result.Hits[0].Values[0].GetStringValues())
+		for _, spec := range []*enginepb.QuerySpec{nil, query} {
+			read, err := reader.ReadDocuments(ctx, &enginepb.ReadDocumentsRequest{IndexScope: scope, Keys: []*resourcepb.ResourceKey{key}, Fields: fields, Query: spec})
+			require.NoError(t, err)
+			require.Len(t, read.Hits, 1)
+			require.Len(t, read.Hits[0].Values, 1)
+			require.Equal(t, []string{title}, read.Hits[0].Values[0].GetStringValues())
+		}
+		return result.Hits[0].Cursor
+	}
+
+	ensure(old, "Old dashboard", 1)
+	cursor := checkReads(old, "Old dashboard", 1)
+	ensure(replacement, "Replacement dashboard", 2)
+	checkReads(old, "Old dashboard", 1)
+	checkReads(replacement, "Replacement dashboard", 2)
+	_, err := reader.SearchCandidates(ctx, &enginepb.SearchCandidatesRequest{
+		IndexScope: replacement, Query: query, WindowSize: 1,
+		StartPosition: &enginepb.SearchCandidatesRequest_SearchAfter{SearchAfter: cursor},
+	})
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	_, err = writer.WriteDocuments(ctx, &enginepb.WriteDocumentsRequest{IndexScope: old, Writes: []*enginepb.DocumentWrite{{
+		Key: key, Action: &enginepb.DocumentWrite_Delete{Delete: &emptypb.Empty{}},
+	}}})
+	require.NoError(t, err)
+	require.Empty(t, find(old).Hits)
+	checkReads(replacement, "Replacement dashboard", 2)
+}
+
+func cleanTestGeneration(t *testing.T, opts ElasticsearchAdapterOptions, scope *enginepb.IndexScope) {
+	t.Helper()
+	adapter, err := newElasticsearchAdapter(opts)
+	require.NoError(t, err)
+	t.Cleanup(adapter.backend.Client.CloseIdleConnections)
+	target, err := adapter.indexForScope(scope)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 15*time.Second)
+		defer cancel()
+		err := adapter.backend.JSON(ctx, http.MethodDelete, "/"+target.name, nil, nil)
+		var httpErr *HTTPError
+		if !errors.As(err, &httpErr) || httpErr.Status != http.StatusNotFound {
+			require.NoError(t, err)
+		}
+	})
+}
+
+func generationScope(opts ElasticsearchAdapterOptions, generation string) *enginepb.IndexScope {
+	return &enginepb.IndexScope{
+		Namespace: opts.Key.Namespace, RequiredFeatures: []string{enginepb.FeatureIndexGenerations},
+		Indexes: []*enginepb.IndexReference{{
+			Group: opts.Key.Group, Resource: opts.Key.Resource, Generation: generation, SchemaRevision: opts.SchemaRevision,
+		}},
+	}
 }
 
 func startTestAdapter(t *testing.T, opts ElasticsearchAdapterOptions) enginepb.SearchEngineClient {

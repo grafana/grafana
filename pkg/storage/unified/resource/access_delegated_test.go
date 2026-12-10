@@ -126,7 +126,7 @@ func TestAuthzLimitedClient_RefusesWhenServiceCannotDelegate(t *testing.T) {
 
 	t.Run("Check", func(t *testing.T) {
 		c := newLimitedClient(t)
-		resp, err := c.Check(context.Background(), id, authlib.CheckRequest{
+		resp, err := c.Check(t.Context(), id, authlib.CheckRequest{
 			Namespace: "stacks-1", Group: group, Resource: res, Verb: utils.VerbGet, Name: "dash1",
 		}, "folder1")
 		require.ErrorIs(t, err, ErrServiceCannotDelegate)
@@ -136,7 +136,7 @@ func TestAuthzLimitedClient_RefusesWhenServiceCannotDelegate(t *testing.T) {
 
 	t.Run("Compile", func(t *testing.T) {
 		c := newLimitedClient(t)
-		checker, _, err := c.Compile(context.Background(), id, authlib.ListRequest{
+		checker, _, err := c.Compile(t.Context(), id, authlib.ListRequest{
 			Namespace: "stacks-1", Group: group, Resource: res, Verb: utils.VerbList,
 		})
 		require.ErrorIs(t, err, ErrServiceCannotDelegate)
@@ -146,7 +146,7 @@ func TestAuthzLimitedClient_RefusesWhenServiceCannotDelegate(t *testing.T) {
 
 	t.Run("BatchCheck", func(t *testing.T) {
 		c := newLimitedClient(t)
-		_, err := c.BatchCheck(context.Background(), id, authlib.BatchCheckRequest{
+		_, err := c.BatchCheck(t.Context(), id, authlib.BatchCheckRequest{
 			Namespace: "stacks-1",
 			Checks: []authlib.BatchCheckItem{
 				{CorrelationID: "1", Group: group, Resource: res, Verb: utils.VerbGet, Name: "dash1"},
@@ -160,7 +160,7 @@ func TestAuthzLimitedClient_RefusesWhenServiceCannotDelegate(t *testing.T) {
 
 	t.Run("resources that are not RBAC enforced are unaffected", func(t *testing.T) {
 		c := newLimitedClient(t)
-		resp, err := c.Check(context.Background(), id, authlib.CheckRequest{
+		resp, err := c.Check(t.Context(), id, authlib.CheckRequest{
 			Namespace: "stacks-1", Group: "playlist.grafana.app", Resource: "playlists", Verb: utils.VerbGet, Name: "p1",
 		}, "")
 		require.NoError(t, err)
@@ -170,7 +170,7 @@ func TestAuthzLimitedClient_RefusesWhenServiceCannotDelegate(t *testing.T) {
 
 	t.Run("a token that can delegate reaches the underlying client", func(t *testing.T) {
 		c := newLimitedClient(t)
-		resp, err := c.Check(context.Background(), userWithDelegatedPermissions("dashboard.grafana.app/dashboards:get"),
+		resp, err := c.Check(t.Context(), userWithDelegatedPermissions("dashboard.grafana.app/dashboards:get"),
 			authlib.CheckRequest{Namespace: "stacks-1", Group: group, Resource: res, Verb: utils.VerbGet, Name: "dash1"}, "folder1")
 		require.NoError(t, err)
 		assert.True(t, resp.Allowed)

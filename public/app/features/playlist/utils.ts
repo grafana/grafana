@@ -1,8 +1,8 @@
+import { rangeUtil } from '@grafana/data';
 import { useFlagPlaylistsRBAC } from '@grafana/runtime/internal';
-import { AccessControlAction } from 'app/types/accessControl';
+import { playlistsWriteAccess } from 'app/core/navtree/pageAccess';
 
 import { type Playlist } from '../../api/clients/playlist/v1';
-import { contextSrv } from '../../core/services/context_srv';
 import { getGrafanaSearcher } from '../search/service/searcher';
 import { type SearchQuery } from '../search/service/types';
 
@@ -10,9 +10,26 @@ import { type PlaylistItemUI } from './types';
 
 export const PLAYLISTS_URL = '/playlists';
 
+// `rangeUtil.intervalToMs` only anchors the start, so alone it accepts "30ssdd" and truncates "1.5m".
+const INTERVAL_PATTERN = /^\d+(ms|[smh])?$/;
+
+/** Lenient parse: the duration in ms when `intervalToMs` can read a positive value, otherwise undefined. */
+export function parseIntervalMs(interval: string | undefined): number | undefined {
+  try {
+    const ms = rangeUtil.intervalToMs(interval ?? '');
+    return ms > 0 ? ms : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether an interval string (e.g. "5m", "30s") is well formed and a positive duration. */
+export function isValidInterval(interval: string): boolean {
+  return INTERVAL_PATTERN.test(interval) && parseIntervalMs(interval) !== undefined;
+}
+
 export function useCanWritePlaylists(): boolean {
-  const enabled = useFlagPlaylistsRBAC();
-  return enabled ? contextSrv.hasPermission(AccessControlAction.PlaylistsWrite) : contextSrv.isEditor;
+  return playlistsWriteAccess(useFlagPlaylistsRBAC());
 }
 
 /** Returns a copy with the dashboards loaded */

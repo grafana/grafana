@@ -37,7 +37,7 @@ func TestIntegrationDashboardPreferencesV2Beta1(t *testing.T) {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	admin := dashboardPreferencesClient(helper, helper.Org1.Admin)
 	editor := dashboardPreferencesClient(helper, helper.Org1.Editor)
 	viewer := dashboardPreferencesClient(helper, helper.Org1.Viewer)
@@ -295,7 +295,7 @@ func TestIntegrationDashboardPreferencesV2Beta1Authz(t *testing.T) {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	admin := dashboardPreferencesClient(helper, helper.Org1.Admin)
 	editor := dashboardPreferencesClient(helper, helper.Org1.Editor)
 	viewer := dashboardPreferencesClient(helper, helper.Org1.Viewer)
@@ -445,7 +445,7 @@ func TestIntegrationDashboardPreferencesV2Beta1FlagDisabled(t *testing.T) {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	admin := dashboardPreferencesClient(helper, helper.Org1.Admin)
 
 	const denyReason = "dashboard preferences feature is not enabled"

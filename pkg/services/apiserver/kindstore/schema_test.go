@@ -5,9 +5,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/validation/spec"
+
+	"github.com/grafana/grafana-app-sdk/app"
 )
 
 func buildTestKindValidator(t *testing.T, version string) validation.SchemaValidator {
@@ -93,6 +96,59 @@ func TestSchemaValidatorNestedRefs(t *testing.T) {
 		},
 	}
 	require.NotEmpty(t, validation.ValidateCustomResource(nil, deepBad, validator))
+}
+
+func TestStoreValidatesOpenMapWrites(t *testing.T) {
+	store := testStore(false, false)
+	manifest := testManifest(t)
+	gvk := store.gvk
+	manifest.Group = gvk.Group
+	manifest.Versions = []app.ManifestVersion{{
+		Name: gvk.Version, Served: true,
+		Kinds: []app.ManifestVersionKind{{
+			Kind: gvk.Kind, Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
+			Schema: testVersionSchema(t, `{
+				"TestKind":{"type":"object","properties":{"spec":{"type":"object","properties":{
+					"open":{"type":"object","additionalProperties":{"type":"object"}},
+					"typed":{"type":"object","x-kubernetes-preserve-unknown-fields":true,
+						"additionalProperties":{"type":"object","required":["label"],"properties":{"label":{"type":"string"}}}}
+				}}}}
+			}`),
+		}},
+	}}
+	defs := LoadOpenAPIDefinitions(spec.MustCreateRef, manifest.Group, manifest)
+	def := defs[OpenAPIName(gvk)]
+	store.validator = newSchemaValidator(def.Schema, defs)
+	var err error
+	store.structural, err = newStructuralSchema(def.Schema, defs)
+	require.NoError(t, err)
+
+	obj := &unstructured.Unstructured{Object: map[string]any{
+		"spec": map[string]any{
+			"open":  map[string]any{"scalar": "value", "array": []any{"item"}},
+			"typed": map[string]any{"a": map[string]any{"label": "value"}},
+		},
+	}}
+	obj.SetName("existing")
+	obj.SetNamespace("default")
+	store.PrepareForCreate(t.Context(), obj)
+	require.Empty(t, store.Validate(t.Context(), obj))
+	values, _, err := unstructured.NestedMap(obj.Object, "spec", "open")
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"scalar": "value", "array": []any{"item"}}, values)
+
+	updated := obj.DeepCopy()
+	updated.SetLabels(map[string]string{"changed": "true"})
+	store.PrepareForUpdate(t.Context(), updated, obj)
+	require.Empty(t, store.ValidateUpdate(t.Context(), updated, obj))
+
+	require.NoError(t, unstructured.SetNestedField(updated.Object, "invalid", "spec", "typed", "a"))
+	require.ErrorContains(t, store.ValidateUpdate(t.Context(), updated, obj).ToAggregate(), "spec.typed.a")
+	open := defs[OpenAPIName(gvk)].Schema.Properties["spec"].Properties["open"]
+	require.Equal(t, true, open.Extensions[preserveUnknownFields], "the SDK marks the inline map as open")
+	require.NotNil(t, open.AdditionalProperties)
+	require.NotNil(t, open.AdditionalProperties.Schema)
+	require.Equal(t, spec.StringOrArray{"object"}, open.AdditionalProperties.Schema.Type)
 }
 
 // Cyclic references must expand to a permissive schema instead of recursing

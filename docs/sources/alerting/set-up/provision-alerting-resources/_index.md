@@ -46,6 +46,8 @@ Choose from the options below to import (or provision) your Grafana Alerting res
 
 1. Use the [new HTTP APIs](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/http-apis-provisioning/) (`/apis`) or the legacy [Alerting provisioning HTTP API](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/http-api-provisioning/) to manage alerting resources.
 
+If you manage a large number of alerting resources, refer to [Avoid API rate limits when provisioning alerting resources](/docs/grafana/<GRAFANA_VERSION>/alerting/guides/provisioning-rate-limits/) to keep your tooling under the API rate limits.
+
 ## Export alerting resources
 
 You can export both manually created and provisioned alerting resources. You can also edit and export an alert rule without applying the changes.

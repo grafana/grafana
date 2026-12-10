@@ -128,7 +128,7 @@ func TestWorker_Process(t *testing.T) {
 
 	err := w.Process(ctx, nil, job, progress)
 	require.NoError(t, err)
-	require.Equal(t, []string{"dash-1", "dash-2"}, fakeClient.patchCalls)
+	require.ElementsMatch(t, []string{"dash-1", "dash-2"}, fakeClient.patchCalls)
 }
 
 func TestWorker_Process_EmptyResourceList(t *testing.T) {

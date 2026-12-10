@@ -1,7 +1,6 @@
 package acimpl
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -59,12 +58,12 @@ func TestIntegrationLegacyLoaderParity(t *testing.T) {
 				{UserID: 7, OrgID: 0, OrgRole: org.RoleNone, IsGrafanaAdmin: true},
 			} {
 				for _, options := range []ac.Options{{}, {}, {SkipZanzanaCache: true}, {ReloadCache: true}, {ReloadCache: true, SkipZanzanaCache: true}} {
-					want, err := s.GetUserPermissions(context.Background(), &requester, options)
+					want, err := s.GetUserPermissions(t.Context(), &requester, options)
 					require.NoError(t, err)
 					// A call back into any Access Control store method would now panic.
 					old := s.store
 					s.store = nil
-					got, err := loader.GetUserPermissions(context.Background(), &requester, options)
+					got, err := loader.GetUserPermissions(t.Context(), &requester, options)
 					s.store = old
 					require.NoError(t, err)
 					require.ElementsMatch(t, rawPermissions(want), rawPermissions(got))
@@ -82,7 +81,7 @@ func TestIntegrationLegacyLoaderRegistrationAndInvalidation(t *testing.T) {
 	// Mutation/registration and loader share the same cache, but the loader
 	// never reads through the Access Control service.
 	loader := newContractLoader(s, s.cache)
-	ctx := context.Background()
+	ctx := t.Context()
 	requester := &user.SignedInUser{UserID: 7, OrgID: 1, OrgRole: org.RoleViewer, TeamIDs: []int64{10}} //nolint:staticcheck // Legacy RBAC memberships require numeric IDs, not contextual team UIDs.
 	baseline := SharedWithMeFolderPermission
 	a := ac.Permission{Action: "dashboards:read", Scope: "dashboards:uid:shared"}

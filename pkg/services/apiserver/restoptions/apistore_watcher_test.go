@@ -172,7 +172,7 @@ func testSetup(t testing.TB, opts ...setupOption) (context.Context, storage.Inte
 		require.True(t, ok)
 		require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 			defer cancel()
 			require.NoError(t, services.StopAndAwaitTerminated(ctx, svc))
 		})
@@ -186,7 +186,7 @@ func testSetup(t testing.TB, opts ...setupOption) (context.Context, storage.Inte
 		t.Fatalf("unsupported storage type: %s", setupOpts.storageType)
 	}
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 		defer cancel()
 		require.NoError(t, server.(resource.ResourceServerStopper).Stop(ctx))
 	})

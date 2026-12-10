@@ -29,7 +29,7 @@ func TestResolver_Title(t *testing.T) {
 		storage := &fakeStorage{}
 		resolver := NewResolver(storage)
 
-		title, err := resolver.Title(context.Background(), "ns-1", "")
+		title, err := resolver.Title(t.Context(), "ns-1", "")
 		require.NoError(t, err)
 		assert.Empty(t, title)
 		assert.Nil(t, storage.reqSeen)
@@ -41,7 +41,7 @@ func TestResolver_Title(t *testing.T) {
 		}}
 		resolver := NewResolver(storage)
 
-		title, err := resolver.Title(context.Background(), "ns-1", "folder-uid")
+		title, err := resolver.Title(t.Context(), "ns-1", "folder-uid")
 		require.NoError(t, err)
 		assert.Empty(t, title)
 	})
@@ -52,7 +52,7 @@ func TestResolver_Title(t *testing.T) {
 		}}
 		resolver := NewResolver(storage)
 
-		title, err := resolver.Title(context.Background(), "ns-1", "folder-uid")
+		title, err := resolver.Title(t.Context(), "ns-1", "folder-uid")
 		require.Error(t, err)
 		assert.Empty(t, title)
 	})
@@ -63,7 +63,7 @@ func TestResolver_Title(t *testing.T) {
 		}}
 		resolver := NewResolver(storage)
 
-		title, err := resolver.Title(context.Background(), "ns-1", "folder-uid")
+		title, err := resolver.Title(t.Context(), "ns-1", "folder-uid")
 		require.NoError(t, err)
 		assert.Equal(t, "Production", title)
 	})
@@ -74,7 +74,7 @@ func TestResolver_Title(t *testing.T) {
 		}}
 		resolver := NewResolver(storage)
 
-		_, err := resolver.Title(context.Background(), "ns-1", "folder-uid")
+		_, err := resolver.Title(t.Context(), "ns-1", "folder-uid")
 		require.NoError(t, err)
 		require.NotNil(t, storage.reqSeen)
 		assert.Equal(t, "folder.grafana.app", storage.reqSeen.Key.Group)
@@ -89,7 +89,7 @@ func TestResolver_Title(t *testing.T) {
 		}}
 		resolver := NewResolver(storage)
 
-		title, err := resolver.Title(context.Background(), "ns-1", "folder-uid")
+		title, err := resolver.Title(t.Context(), "ns-1", "folder-uid")
 		require.Error(t, err)
 		assert.Empty(t, title)
 	})

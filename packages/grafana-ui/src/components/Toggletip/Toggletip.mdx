@@ -29,7 +29,7 @@ No component-specific guidance documented yet.
 
 ## Usage
 
-Toggletips, unlike tooltips, are persistent until a user takes action to dismiss them by clicking on the required "X" (close) trigger.
+A Toggletip is a persistent overlay that opens when users activate its trigger and stays visible until they dismiss it. Users can dismiss it, for example by clicking outside it, pressing Escape, or using the close button when it is shown. If you control its visibility with the `show` prop, the Toggletip does not open or close by itself. Set `show` to `true` in your `onOpen` handler and to `false` in your `onClose` handler.
 Toggletips are capable of containing varying types of complex content including interactive components, buttons, and dropdowns.
 
 ### Content

@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { appEvents } from 'app/core/app_events';
 import { useExtensionSidebarContext } from 'app/core/components/AppChrome/ExtensionSidebar/ExtensionSidebarProvider';
 import { getComponentIdFromComponentMeta } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarUtils';
-import { ASSISTANT_PLUGIN_ID } from 'app/core/constants';
 import { OpenExtensionSidebarEvent } from 'app/types/events';
 
 import {
@@ -25,19 +25,19 @@ export function useAssistantComposerEntry(
 ): { request: (target: ComposerTarget, options?: { assistantEdit?: boolean }) => void } | undefined {
   const { availableComponents, dockedComponentId } = useExtensionSidebarContext();
   const supported = useSyncExternalStore(subscribeToComposerEnterRequests, getSupportedComposerResources);
-  const componentTitle = availableComponents.get(ASSISTANT_PLUGIN_ID)?.addedComponents[0]?.title;
+  const componentTitle = availableComponents.get(ASSISTANT_APP_ID)?.addedComponents[0]?.title;
   if (!componentTitle || !supported.includes(resource)) {
     return undefined;
   }
   return {
     request: (target, { assistantEdit = false } = {}) => {
-      if (dockedComponentId === getComponentIdFromComponentMeta(ASSISTANT_PLUGIN_ID, componentTitle)) {
+      if (dockedComponentId === getComponentIdFromComponentMeta(ASSISTANT_APP_ID, componentTitle)) {
         requestComposerEnter(target, { assistantEdit });
         return;
       }
       // The request floats the closed sidebar before it opens, so its first paint is never the docked column.
       if (requestComposerEnter(target, { float: true, assistantEdit })) {
-        appEvents.publish(new OpenExtensionSidebarEvent({ pluginId: ASSISTANT_PLUGIN_ID, componentTitle }));
+        appEvents.publish(new OpenExtensionSidebarEvent({ pluginId: ASSISTANT_APP_ID, componentTitle }));
       }
     },
   };

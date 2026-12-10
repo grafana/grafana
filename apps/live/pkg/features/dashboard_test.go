@@ -35,23 +35,25 @@ func TestDashboardHandler(t *testing.T) {
 	t.Run("subscribe checks access in the requester's namespace", func(t *testing.T) {
 		access := &fakeAccess{allow: true}
 		h := &DashboardHandler{AccessControl: access}
-		reply, status, err := h.OnSubscribe(context.Background(), user, model.SubscribeEvent{Path: "uid/abc"})
+		reply, status, err := h.OnSubscribe(t.Context(), user, model.SubscribeEvent{Path: "uid/abc"})
 		require.NoError(t, err)
 		require.Equal(t, backend.SubscribeStreamStatusOK, status)
 		require.True(t, reply.Presence)
+		require.True(t, reply.JoinLeave)
+		require.Nil(t, reply.OnSubscriptionReady)
 		require.Equal(t, []accessCall{{utils.VerbGet, "stacks-12", "abc"}}, access.calls)
 	})
 
 	t.Run("subscribe without access is denied", func(t *testing.T) {
 		h := &DashboardHandler{AccessControl: &fakeAccess{}}
-		_, status, err := h.OnSubscribe(context.Background(), user, model.SubscribeEvent{Path: "uid/abc"})
+		_, status, err := h.OnSubscribe(t.Context(), user, model.SubscribeEvent{Path: "uid/abc"})
 		require.NoError(t, err)
 		require.Equal(t, backend.SubscribeStreamStatusPermissionDenied, status)
 	})
 
 	t.Run("unknown path", func(t *testing.T) {
 		h := &DashboardHandler{AccessControl: &fakeAccess{allow: true}}
-		_, status, _ := h.OnSubscribe(context.Background(), user, model.SubscribeEvent{Path: "nope"})
+		_, status, _ := h.OnSubscribe(t.Context(), user, model.SubscribeEvent{Path: "nope"})
 		require.Equal(t, backend.SubscribeStreamStatusNotFound, status)
 	})
 
@@ -60,7 +62,7 @@ func TestDashboardHandler(t *testing.T) {
 		h := &DashboardHandler{AccessControl: access}
 		data, err := json.Marshal(dashboardEvent{UID: "abc", Action: EditingStarted})
 		require.NoError(t, err)
-		reply, status, err := h.OnPublish(context.Background(), user, model.PublishEvent{Path: "uid/abc", Data: data})
+		reply, status, err := h.OnPublish(t.Context(), user, model.PublishEvent{Path: "uid/abc", Data: data})
 		require.NoError(t, err)
 		require.Equal(t, backend.PublishStreamStatusOK, status)
 		require.NotEmpty(t, reply.Data)

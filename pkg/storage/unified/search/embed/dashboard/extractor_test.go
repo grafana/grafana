@@ -1,7 +1,6 @@
 package dashboard
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"strings"
@@ -67,7 +66,7 @@ func TestExtractor_Classic(t *testing.T) {
 	}
 	value, _ := json.Marshal(body)
 
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Resource: "dashboards", Name: "dash-uid-1"}, value, "Production")
 	require.NoError(t, err)
 	require.Len(t, items, 2)
@@ -115,7 +114,7 @@ func TestExtractor_CollapsedRow(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "dash-collapsed"}, value, "")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -176,7 +175,7 @@ func TestExtractor_V2_Structural(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "v2-dash"}, value, "Engineering")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -242,7 +241,7 @@ func TestExtractor_V2_RowLayout(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "v2-rows"}, value, "")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -259,7 +258,7 @@ func TestExtractor_DashboardWithoutPanels(t *testing.T) {
 		"title": "Empty",
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "empty"}, value, "")
 	require.NoError(t, err)
 	assert.Empty(t, items)
@@ -277,7 +276,7 @@ func TestExtractor_MissingUIDFallsBackToKeyName(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "from-key"}, value, "")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -303,7 +302,7 @@ func TestExtractor_SQLQueries(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "sql-dash"}, value, "")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -329,7 +328,7 @@ func TestExtractor_CapsHugePanelContent(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "huge-dash"}, value, "")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -355,7 +354,7 @@ func TestExtractor_LongDescriptionKeepsQuery(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "desc-dash"}, value, "")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -374,7 +373,7 @@ func TestTruncateUTF8_RuneBoundary(t *testing.T) {
 }
 
 func TestExtractor_InvalidJSON(t *testing.T) {
-	_, err := New().Extract(context.Background(),
+	_, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "bad"}, []byte(`{not json`), "")
 	require.Error(t, err)
 }
@@ -383,7 +382,7 @@ func TestExtractorV2Dash(t *testing.T) {
 	value, err := os.ReadFile("testdata/v2dash.json")
 	require.NoError(t, err)
 
-	items, extractErr := New().Extract(context.Background(),
+	items, extractErr := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Resource: "dashboards", Name: "ow8csz6"}, value, "")
 	require.NoError(t, extractErr)
 	require.Len(t, items, 2)
@@ -429,7 +428,7 @@ func TestExtractorV1Dash(t *testing.T) {
 	value, err := os.ReadFile("testdata/v1dash.json")
 	require.NoError(t, err)
 
-	items, extractErr := New().Extract(context.Background(),
+	items, extractErr := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Resource: "dashboards", Name: "p_YnyR34k"},
 		value, "")
 	require.NoError(t, extractErr)

@@ -28,7 +28,7 @@ func TestGetAuthorizer(t *testing.T) {
 	}{
 		{
 			name:             "denies when access control evaluation fails",
-			ctx:              identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1}),
+			ctx:              identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1}),
 			fakeAC:           actest.FakeAccessControl{ExpectedEvaluate: false, ExpectedErr: fmt.Errorf("eval error")},
 			expectedDecision: authorizer.DecisionDeny,
 			expectedReason:   "authorization check failed",
@@ -36,7 +36,7 @@ func TestGetAuthorizer(t *testing.T) {
 		},
 		{
 			name:             "denies when user lacks permission",
-			ctx:              identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1}),
+			ctx:              identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1}),
 			fakeAC:           actest.FakeAccessControl{ExpectedEvaluate: false},
 			expectedDecision: authorizer.DecisionDeny,
 			expectedReason:   "access denied",
@@ -44,7 +44,7 @@ func TestGetAuthorizer(t *testing.T) {
 		},
 		{
 			name:             "allows when user has permission",
-			ctx:              identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1}),
+			ctx:              identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1}),
 			fakeAC:           actest.FakeAccessControl{ExpectedEvaluate: true},
 			expectedDecision: authorizer.DecisionAllow,
 			expectedReason:   "",
@@ -130,7 +130,7 @@ func TestGetAuthorizerPermissions(t *testing.T) {
 
 func TestNewBuilderChecksSettingsWritesWithAccessControl(t *testing.T) {
 	plugin := definition.PluginDefinition{JSONData: plugins.JSONData{ID: "test-app"}}
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1})
 	ac := &actest.FakeAccessControl{ExpectedEvaluate: false}
 	b, err := NewBuilder(plugin, struct{ PluginClient }{}, struct{ PluginContextWrapper }{}, nil,
 		func(context.Context, identity.Requester, string) (authorizer.Decision, string, error) {

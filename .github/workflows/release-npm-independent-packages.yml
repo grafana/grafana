@@ -67,7 +67,7 @@ jobs:
           set -euo pipefail
           node scripts/release/plan-release-tags.mts "$RUNNER_TEMP/plan.json"
           echo "::group::Plan"
-          cat "$RUNNER_TEMP/plan.json"
+          cat "$RUNNER_TEMP/plan.json"; echo
           echo "::endgroup::"
           jq -r 'to_entries[] | "\(.key)=\(.value)"' "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
 
@@ -136,9 +136,9 @@ jobs:
         id: prepare
         run: |
           set -euo pipefail
-          node scripts/release/prepare-release-pr.mts "$RUNNER_TEMP/prepare.json"
+          node scripts/release/prepare-release-pr.mts "$RUNNER_TEMP/prepare.json" "$RUNNER_TEMP/versions.md"
           echo "::group::Prepare"
-          cat "$RUNNER_TEMP/prepare.json"
+          cat "$RUNNER_TEMP/prepare.json"; echo
           echo "::endgroup::"
           jq -r 'to_entries[] | "\(.key)=\(.value)"' "$RUNNER_TEMP/prepare.json" >> "$GITHUB_OUTPUT"
 
@@ -148,6 +148,23 @@ jobs:
           echo "Dry run: the version pull request would be created or updated with these changes."
           git status --short
           git diff --stat
+
+      - name: Write the pull request body
+        if: env.DRY_RUN != 'true' && steps.prepare.outputs.changed == 'true'
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "This pull request releases the independently versioned packages, with the versions and changelog entries that Nx derived from the conventional commit titles merged since their last release. Merging it publishes them to npm."
+            echo
+            echo "New versions:"
+            echo
+            cat "$RUNNER_TEMP/versions.md"
+            echo
+            echo "It is generated and is rebuilt from main whenever a change to these packages is merged to main. Do not edit it."
+            echo
+            echo "Created by: [GitHub Action job]($RUN_URL)"
+          } > "$RUNNER_TEMP/pr-body.md"
 
       # grafana-writer is the only app allowed to create refs and push here: it carries workflows:write, which
       # skips the pre-receive workflow-file scan that times out on this repository.
@@ -177,12 +194,7 @@ jobs:
             no-changelog
             area/frontend
             nx-release:pending
-          body: |
-            This pull request releases the independently versioned packages, with the versions and changelog entries that Nx derived from the conventional commit titles merged since their last release. Merging it publishes them to npm.
-
-            It is generated and is rebuilt from main whenever a change to these packages lands. Do not edit it.
-
-            Created by: [GitHub Action job](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          body-path: ${{ runner.temp }}/pr-body.md
 
   publish:
     name: Publish the tagged packages
@@ -209,10 +221,6 @@ jobs:
 
       - name: Setup Node
         uses: ./.github/actions/setup-node
-
-      # Trusted Publishing is only available in npm v11.5.1 and later
-      - name: Update npm
-        run: npm install -g npm@^11.5.1
 
       - name: Install dependencies
         uses: ./.github/actions/install-frontend-deps

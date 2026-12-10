@@ -65,7 +65,7 @@ func TestRBACSync_SyncPermission(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := setupTestEnv(t)
 
-			err := s.SyncPermissionsHook(context.Background(), tt.identity, &authn.Request{})
+			err := s.SyncPermissionsHook(t.Context(), tt.identity, &authn.Request{})
 			require.NoError(t, err)
 
 			require.Equal(t, len(tt.expectedPermissions), len(tt.identity.Permissions[tt.identity.OrgID]))
@@ -263,7 +263,7 @@ func TestRBACSync_FetchPermissions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := setupTestEnv(t)
 
-			err := s.SyncPermissionsHook(context.Background(), tt.identity, &authn.Request{})
+			err := s.SyncPermissionsHook(t.Context(), tt.identity, &authn.Request{})
 			require.NoError(t, err)
 
 			require.Equal(t, len(tt.expectedPermissions), len(tt.identity.Permissions[tt.identity.OrgID]))
@@ -305,7 +305,7 @@ func TestRBACSync_FetchPermissions_PluginAppPlatformRestriction(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, s.SyncPermissionsHook(context.Background(), ident, &authn.Request{}))
+	require.NoError(t, s.SyncPermissionsHook(t.Context(), ident, &authn.Request{}))
 	require.Equal(t, map[string][]string{pagesCreate: {""}}, ident.Permissions[ident.OrgID])
 }
 
@@ -332,7 +332,7 @@ func TestRBACSync_FetchPermissions_AccessPolicyNoTokenPermissions(t *testing.T) 
 		},
 	}
 
-	err := s.SyncPermissionsHook(context.Background(), ident, &authn.Request{})
+	err := s.SyncPermissionsHook(t.Context(), ident, &authn.Request{})
 	require.NoError(t, err)
 	require.Empty(t, ident.Permissions[ident.OrgID])
 }
@@ -475,7 +475,7 @@ func TestRBACSync_SyncCloudRoles(t *testing.T) {
 			req := &authn.Request{}
 			req.SetMeta(authn.MetaKeyAuthModule, tt.module)
 
-			err := s.SyncCloudRoles(context.Background(), tt.identity, req)
+			err := s.SyncCloudRoles(t.Context(), tt.identity, req)
 			assert.ErrorIs(t, tt.expectedErr, err)
 			assert.Equal(t, tt.expectedCalled, called)
 		})
@@ -647,7 +647,7 @@ func TestRBACSync_cloudRolesToAddAndRemove(t *testing.T) {
 			setCloudRBACRolesFlag(t, tt.includeSupportTicketRoles)
 			s := &RBACSync{}
 
-			rolesToAdd, rolesToRemove, err := s.cloudRolesToAddAndRemove(context.Background(), tt.identity)
+			rolesToAdd, rolesToRemove, err := s.cloudRolesToAddAndRemove(t.Context(), tt.identity)
 			assert.ErrorIs(t, tt.expectedErr, err)
 			assert.ElementsMatch(t, tt.expectedRolesToAdd, rolesToAdd)
 			assert.ElementsMatch(t, tt.expectedRolesToRemove, rolesToRemove)
@@ -704,7 +704,7 @@ func TestRBACSync_ClearUserPermissionCacheHook(t *testing.T) {
 			}
 			req := &authn.Request{}
 
-			s.ClearUserPermissionCacheHook(context.Background(), identity, req, tt.loginErr)
+			s.ClearUserPermissionCacheHook(t.Context(), identity, req, tt.loginErr)
 			assert.Equal(t, tt.expectedCalled, called)
 		})
 	}
@@ -723,7 +723,7 @@ func TestRBACSync_ClearUserPermissionCacheHook_NilIdentity(t *testing.T) {
 	}
 
 	require.NotPanics(t, func() {
-		s.ClearUserPermissionCacheHook(context.Background(), nil, &authn.Request{}, nil)
+		s.ClearUserPermissionCacheHook(t.Context(), nil, &authn.Request{}, nil)
 	})
 	assert.False(t, called)
 }
@@ -875,7 +875,7 @@ func TestRBACSync_translateK8sPermissions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := setupTestEnv(t)
-			perms := s.translateK8sPermissions(context.Background(), tt.k8sPerms)
+			perms := s.translateK8sPermissions(t.Context(), tt.k8sPerms)
 			assert.ElementsMatch(t, tt.expectedPerms, perms)
 		})
 	}
@@ -990,7 +990,7 @@ func TestRBACSync_DatasourceTokenPermissions(t *testing.T) {
 					ID: "datasource-token", Type: claims.TypeAccessPolicy, OrgID: 1,
 					ClientParams: authn.ClientParams{SyncPermissions: true, FetchPermissionsParams: params},
 				}
-				require.NoError(t, s.SyncPermissionsHook(context.Background(), ident, &authn.Request{}))
+				require.NoError(t, s.SyncPermissionsHook(t.Context(), ident, &authn.Request{}))
 				expected := map[string][]string{}
 				for _, action := range tc.actions {
 					scope := "datasources:uid:*"
@@ -1065,7 +1065,7 @@ func TestRBACSync_DatasourceGroupWithCustomResource(t *testing.T) {
 					FetchPermissionsParams: authn.FetchPermissionsParams{K8s: []string{tc.grant}},
 				},
 			}
-			require.NoError(t, s.SyncPermissionsHook(context.Background(), ident, &authn.Request{}))
+			require.NoError(t, s.SyncPermissionsHook(t.Context(), ident, &authn.Request{}))
 			assert.Equal(t, tc.expected, ident.Permissions[1])
 		})
 	}

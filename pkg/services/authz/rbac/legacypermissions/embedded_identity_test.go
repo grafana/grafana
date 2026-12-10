@@ -101,7 +101,7 @@ func TestIntegrationEmbeddedLegacyRequesterAssertions(t *testing.T) {
 	client := legacypermissions.NewEmbeddedClient(legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, &licensing.OSSLicensingService{}, migrated), cfg)
 	empty, namespace, cacheKey, id := "", "stacks-12", "caller-cache-key", int64(7)
 	for _, original := range []*string{nil, &empty, &namespace} {
-		_, err := client.LegacyGetUserPermissions(context.Background(), legacypermissions.LegacyPermissionCaller("stacks-12"), legacyclient.LegacyGetUserPermissionsRequest{
+		_, err := client.LegacyGetUserPermissions(t.Context(), legacypermissions.LegacyPermissionCaller("stacks-12"), legacyclient.LegacyGetUserPermissionsRequest{
 			Namespace: "stacks-12", GlobalOrg: true,
 			Identity: legacyclient.LegacyPermissionIdentity{
 				Type: types.TypeUser, UID: "8", InternalID: &id, HasUniqueID: true,
@@ -124,7 +124,7 @@ func TestIntegrationEmbeddedLegacyRequesterAssertions(t *testing.T) {
 		require.True(t, migrated.requester.GetIsGrafanaAdmin())
 	}
 	wrongNamespace := "stacks-13"
-	_, err := client.LegacyGetUserPermissions(context.Background(), legacypermissions.LegacyPermissionCaller("stacks-12"), legacyclient.LegacyGetUserPermissionsRequest{
+	_, err := client.LegacyGetUserPermissions(t.Context(), legacypermissions.LegacyPermissionCaller("stacks-12"), legacyclient.LegacyGetUserPermissionsRequest{
 		Namespace: "stacks-12", Identity: legacyclient.LegacyPermissionIdentity{RequesterNamespace: &wrongNamespace},
 	})
 	require.ErrorContains(t, err, "requester namespace does not match tenant scope")

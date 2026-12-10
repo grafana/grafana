@@ -20,7 +20,7 @@ func TestExchangedAccessToken(t *testing.T) {
 	signedIn := func() context.Context {
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
-		return context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+		return context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 			Context:      &web.Context{Req: req},
 			SignedInUser: &user.SignedInUser{IDToken: "id-token"},
 		})

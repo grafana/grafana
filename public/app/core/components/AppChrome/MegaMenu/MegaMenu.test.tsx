@@ -136,6 +136,17 @@ describe('MegaMenu', () => {
     expect(await screen.findByRole('link', { name: 'Section name' })).toBeInTheDocument();
   });
 
+  it('puts the resize handle after the navigation it resizes', async () => {
+    setTestFlags({ 'grafana.megaMenuResizable': true });
+    renderMegaMenu({ navBarTree: nestedNavTree });
+
+    const nav = await screen.findByRole('navigation', { name: 'Navigation' });
+    const handle = await screen.findByRole('separator', { name: 'Resize menu' });
+
+    expect(handle).toHaveAttribute('aria-controls', nav.id);
+    expect(nav.compareDocumentPosition(handle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('should render children', async () => {
     renderMegaMenu({ navBarTree: nestedNavTree });
     await userEvent.click(await screen.findByRole('button', { name: 'Expand section: Section name' }));

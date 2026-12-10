@@ -31,7 +31,7 @@ func TestIntegrationEnforcedLoaderStoredBasicRoles(t *testing.T) {
 			sql := db.NewTestStore(t)
 			now := time.Now()
 			role := ac.Role{Name: "basic:viewer", UID: "basic-viewer", OrgID: 1, Created: now, Updated: now}
-			require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+			require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 				if _, err := sess.Insert(&role); err != nil {
 					return err
 				}
@@ -49,7 +49,7 @@ func TestIntegrationEnforcedLoaderStoredBasicRoles(t *testing.T) {
 			requester := &user.SignedInUser{UserID: 7, OrgID: 1, OrgRole: org.RoleViewer}
 			check := func(options ac.Options, action string) {
 				t.Helper()
-				got, err := loader.GetUserPermissions(context.Background(), requester, options)
+				got, err := loader.GetUserPermissions(t.Context(), requester, options)
 				require.NoError(t, err)
 				require.ElementsMatch(t, []ac.Permission{
 					{Action: action, Scope: "dashboards:*"},
@@ -57,7 +57,7 @@ func TestIntegrationEnforcedLoaderStoredBasicRoles(t *testing.T) {
 				}, got)
 			}
 			check(ac.Options{}, "dashboards:read")
-			require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+			require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 				_, err := sess.Where("role_id = ?", role.ID).Cols("action").Update(&ac.Permission{Action: "dashboards:write"})
 				return err
 			}))
@@ -83,7 +83,7 @@ func TestIntegrationEnforcedLoaderGlobalPermissions(t *testing.T) {
 	seedGrant(t, sql, "custom:local", 1, 7, ac.Permission{Action: "dashboards:read", Scope: "dashboards:uid:local"})
 	loader := legacypermissions.NewEnforcedLoader(legacysql.NewDatabaseProvider(sql), actions,
 		authcache.NewLocalCache(authcache.Config{}), loaderConfig(true), nil, nil)
-	got, err := loader.GetGlobalUserPermissions(context.Background(),
+	got, err := loader.GetGlobalUserPermissions(t.Context(),
 		&user.SignedInUser{UserID: 7, OrgID: 0, OrgRole: org.RoleNone}, []string{"dashboards:read"})
 	require.NoError(t, err)
 	require.Equal(t, map[string][]string{"dashboards:read": {"dashboards:*"}}, got)
@@ -109,14 +109,14 @@ func TestIntegrationEnforcedLoaderResolvesProviderPerRequest(t *testing.T) {
 	}, resourcepermissions.NewActionSetService(), authcache.NewLocalCache(authcache.Config{}), loaderConfig(false), nil, nil)
 	requester := &user.SignedInUser{UserID: 7, OrgID: 1, OrgRole: org.RoleNone}
 	for _, namespace := range []string{"stacks-1", "stacks-2", "stacks-1"} {
-		got, err := loader.GetUserPermissions(request.WithNamespace(context.Background(), namespace), requester, ac.Options{})
+		got, err := loader.GetUserPermissions(request.WithNamespace(t.Context(), namespace), requester, ac.Options{})
 		require.NoError(t, err)
 		require.ElementsMatch(t, []ac.Permission{
 			{Action: "dashboards:read", Scope: "dashboards:uid:" + namespace},
 			{Action: "folders:read", Scope: "folders:uid:sharedwithme"},
 		}, got)
 	}
-	got, err := loader.GetUserPermissions(context.Background(), requester, ac.Options{})
+	got, err := loader.GetUserPermissions(t.Context(), requester, ac.Options{})
 	require.ErrorIs(t, err, unavailable)
 	require.Nil(t, got)
 	require.Equal(t, 4, calls)
@@ -153,7 +153,7 @@ func TestIntegrationEnforcedLoaderTeamsAndDuplicates(t *testing.T) {
 	seedGrant(t, sql, "custom:direct", 1, 7, grant)
 	now := time.Now()
 	role := ac.Role{Name: "custom:team", UID: "custom-team", OrgID: 1, Created: now, Updated: now}
-	require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		if _, err := sess.Insert(&role); err != nil {
 			return err
 		}
@@ -170,7 +170,7 @@ func TestIntegrationEnforcedLoaderTeamsAndDuplicates(t *testing.T) {
 			requester := &user.SignedInUser{UserID: 7, OrgID: 1, OrgRole: org.RoleNone}
 			requester.TeamIDs = []int64{42} //nolint:staticcheck // The legacy team permission cache uses numeric team IDs.
 			for _, options := range []ac.Options{{}, {}, {ReloadCache: true}} {
-				got, err := loader.GetUserPermissions(context.Background(), requester, options)
+				got, err := loader.GetUserPermissions(t.Context(), requester, options)
 				require.NoError(t, err)
 				require.ElementsMatch(t, []ac.Permission{grant, grant, {Action: "folders:read", Scope: "folders:uid:sharedwithme"}}, got)
 			}
@@ -192,7 +192,7 @@ func TestIntegrationEnforcedLoaderScopeResolver(t *testing.T) {
 	scopes := &enforcedScopeResolver{}
 	loader := legacypermissions.NewEnforcedLoader(legacysql.NewDatabaseProvider(sql), resourcepermissions.NewActionSetService(),
 		authcache.NewLocalCache(authcache.Config{}), loaderConfig(false), nil, scopes)
-	got, err := loader.GetUserPermissions(request.WithNamespace(context.Background(), "stacks-1"),
+	got, err := loader.GetUserPermissions(request.WithNamespace(t.Context(), "stacks-1"),
 		&user.SignedInUser{UserID: 7, OrgID: 1, OrgRole: org.RoleNone}, ac.Options{})
 	require.NoError(t, err)
 	require.Equal(t, 1, scopes.calls)

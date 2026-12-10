@@ -63,7 +63,7 @@ func (m *mockDataSourcesService) GetDataSourcesByType(ctx context.Context, query
 
 func TestApplyMigration_NoDataSources(t *testing.T) {
 	svc := &promMigrationService{}
-	err := svc.applyMigration(context.Background(), "prometheus", []*datasources.DataSource{})
+	err := svc.applyMigration(t.Context(), "prometheus", []*datasources.DataSource{})
 	assert.NoError(t, err)
 }
 
@@ -75,7 +75,7 @@ func TestApplyMigration_PluginAlreadyInstalled(t *testing.T) {
 		pluginRegistry:     &mockPluginRegistry{installed: true},
 		pluginInstaller:    &mockPluginInstaller{},
 	}
-	err := svc.applyMigration(context.Background(), "prometheus", []*datasources.DataSource{ds})
+	err := svc.applyMigration(t.Context(), "prometheus", []*datasources.DataSource{ds})
 	assert.NoError(t, err)
 }
 
@@ -88,7 +88,7 @@ func TestApplyMigration_PluginNotInstalled_InstallSucceeds(t *testing.T) {
 		pluginRegistry:     &mockPluginRegistry{installed: false},
 		pluginInstaller:    installer,
 	}
-	err := svc.applyMigration(context.Background(), "prometheus", []*datasources.DataSource{ds})
+	err := svc.applyMigration(t.Context(), "prometheus", []*datasources.DataSource{ds})
 	assert.NoError(t, err)
 	assert.True(t, installer.addCalled)
 }
@@ -102,7 +102,7 @@ func TestApplyMigration_PluginNotInstalled_InstallFails(t *testing.T) {
 		pluginRegistry:     &mockPluginRegistry{installed: false},
 		pluginInstaller:    installer,
 	}
-	err := svc.applyMigration(context.Background(), "prometheus", []*datasources.DataSource{ds})
+	err := svc.applyMigration(t.Context(), "prometheus", []*datasources.DataSource{ds})
 	assert.EqualError(t, err, "install failed")
 }
 
@@ -115,6 +115,6 @@ func TestApplyMigration_UpdateDataSourceFails(t *testing.T) {
 		pluginRegistry:     &mockPluginRegistry{installed: true},
 		pluginInstaller:    &mockPluginInstaller{},
 	}
-	err := svc.applyMigration(context.Background(), "prometheus", []*datasources.DataSource{ds})
+	err := svc.applyMigration(t.Context(), "prometheus", []*datasources.DataSource{ds})
 	assert.EqualError(t, err, "update failed")
 }

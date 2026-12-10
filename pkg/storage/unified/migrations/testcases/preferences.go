@@ -1,7 +1,6 @@
 package testcases
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -60,7 +59,7 @@ func (tc *preferencesTestCase) Setup(t *testing.T, helper *apis.K8sTestHelper) b
 
 	env := helper.GetEnv()
 
-	ctx := context.Background()
+	ctx := t.Context()
 	service := prefimpl.ProvideService(env.SQLStore, setting.NewCfg())
 
 	// Track unique orgs so we can save a namespace preference for each.

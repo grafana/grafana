@@ -41,12 +41,12 @@ func TestQueue(t *testing.T) {
 	t.Run("SimpleEnqueueAndDequeue", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 		q := NewQueue(QueueOptionsWithDefaults(nil))
 		require.NoError(t, services.StartAndAwaitRunning(ctx, q))
 
 		defer func() {
-			require.NoError(t, services.StopAndAwaitTerminated(context.Background(), q))
+			require.NoError(t, services.StopAndAwaitTerminated(t.Context(), q))
 		}()
 
 		var wg sync.WaitGroup
@@ -110,13 +110,13 @@ func TestQueue(t *testing.T) {
 		require.ErrorIs(t, err, context.DeadlineExceeded, "Dequeue on empty queue should time out")
 
 		// Stop the queue
-		require.NoError(t, services.StopAndAwaitTerminated(context.Background(), qSimple))
+		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), qSimple))
 	})
 
 	t.Run("RoundRobinBetweenTenants", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 		q := NewQueue(QueueOptionsWithDefaults(nil))
 		require.NoError(t, services.StartAndAwaitRunning(ctx, q))
 
@@ -179,10 +179,10 @@ func TestQueue(t *testing.T) {
 	t.Run("TenantQueueFullError", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 		q := NewQueue(QueueOptionsWithDefaults(&QueueOptions{MaxSizePerTenant: 2}))
-		require.NoError(t, q.StartAsync(context.Background()), "Queue should start")
-		require.NoError(t, q.AwaitRunning(context.Background()), "Queue should be running")
+		require.NoError(t, q.StartAsync(t.Context()), "Queue should start")
+		require.NoError(t, q.AwaitRunning(t.Context()), "Queue should be running")
 
 		tenantID := "tenant-limited"
 
@@ -218,13 +218,13 @@ func TestQueue(t *testing.T) {
 	t.Run("DequeueContextCancellation", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 		q := NewQueue(QueueOptionsWithDefaults(nil))
 		require.NoError(t, services.StartAndAwaitRunning(ctx, q))
 		require.NoError(t, q.AwaitRunning(ctx), "Queue should be running")
 
 		// Create an already canceled context instead of using timeout
-		cancelCtx, cancel := context.WithCancel(context.Background())
+		cancelCtx, cancel := context.WithCancel(t.Context())
 		cancel() // Cancel immediately
 
 		// This should return with context.Canceled error immediately
@@ -258,22 +258,22 @@ func TestQueue(t *testing.T) {
 	t.Run("EnqueueAfterStopped", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 		q := NewQueue(QueueOptionsWithDefaults(nil))
 		require.NoError(t, services.StartAndAwaitRunning(ctx, q))
 		require.NoError(t, q.AwaitRunning(ctx), "Queue should be running")
 
 		// Stop the queue first
-		require.NoError(t, services.StopAndAwaitTerminated(context.Background(), q))
+		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), q))
 
 		// Now try to enqueue - should return ErrQueueClosed
-		err := q.Enqueue(context.Background(), "tenant-id", func() {})
+		err := q.Enqueue(t.Context(), "tenant-id", func() {})
 		require.ErrorIs(t, err, ErrQueueClosed, "Enqueue after Stop should return ErrQueueClosed")
 	})
 
 	t.Run("EnqueueBeforeStarted", func(t *testing.T) {
 		t.Parallel()
-		ctx := context.Background()
+		ctx := t.Context()
 		q := NewQueue(QueueOptionsWithDefaults(nil))
 		err := q.Enqueue(ctx, "tenant-id", func() {})
 		require.ErrorIs(t, err, ErrQueueClosed, "Enqueue before Start should return ErrQueueClosed")
@@ -282,23 +282,23 @@ func TestQueue(t *testing.T) {
 	t.Run("DequeueAfterStopped", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 		q := NewQueue(QueueOptionsWithDefaults(nil))
 		require.NoError(t, services.StartAndAwaitRunning(ctx, q))
 		require.NoError(t, q.AwaitRunning(ctx), "Queue should be running")
 
 		// Stop the queue first
-		require.NoError(t, services.StopAndAwaitTerminated(context.Background(), q))
+		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), q))
 
 		// Now try to dequeue - should return ErrQueueClosed
-		runnable, err := q.Dequeue(context.Background())
+		runnable, err := q.Dequeue(t.Context())
 		require.Nil(t, runnable, "Runnable should be nil after Stop")
 		require.ErrorIs(t, err, ErrQueueClosed, "Dequeue after Stop should return ErrQueueClosed")
 	})
 
 	t.Run("DequeueBeforeStarted", func(t *testing.T) {
 		t.Parallel()
-		ctx := context.Background()
+		ctx := t.Context()
 		q := NewQueue(QueueOptionsWithDefaults(nil))
 		_, err := q.Dequeue(ctx)
 		require.ErrorIs(t, err, ErrQueueClosed, "Dequeue before Start should return ErrQueueClosed")
@@ -526,13 +526,13 @@ func TestQueue(t *testing.T) {
 		t.Parallel()
 
 		q := NewQueue(QueueOptionsWithDefaults(nil))
-		require.NoError(t, q.StartAsync(context.Background()), "Queue should start")
-		require.NoError(t, q.AwaitRunning(context.Background()), "Queue should be running")
+		require.NoError(t, q.StartAsync(t.Context()), "Queue should start")
+		require.NoError(t, q.AwaitRunning(t.Context()), "Queue should be running")
 
 		// Enqueue items for different tenants
-		err := q.Enqueue(context.Background(), "tenant1", func() {})
+		err := q.Enqueue(t.Context(), "tenant1", func() {})
 		require.NoError(t, err)
-		err = q.Enqueue(context.Background(), "tenant2", func() {})
+		err = q.Enqueue(t.Context(), "tenant2", func() {})
 		require.NoError(t, err)
 
 		// Check active tenants
@@ -540,20 +540,20 @@ func TestQueue(t *testing.T) {
 		require.Equal(t, activeTenants, 2)
 
 		// Stop the queue
-		require.NoError(t, services.StopAndAwaitTerminated(context.Background(), q))
+		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), q))
 	})
 
 	t.Run("QueueLength", func(t *testing.T) {
 		t.Parallel()
 
 		q := NewQueue(QueueOptionsWithDefaults(nil))
-		require.NoError(t, q.StartAsync(context.Background()), "Queue should start")
-		require.NoError(t, q.AwaitRunning(context.Background()), "Queue should be running")
+		require.NoError(t, q.StartAsync(t.Context()), "Queue should start")
+		require.NoError(t, q.AwaitRunning(t.Context()), "Queue should be running")
 
 		// Enqueue items
-		err := q.Enqueue(context.Background(), "tenant1", func() {})
+		err := q.Enqueue(t.Context(), "tenant1", func() {})
 		require.NoError(t, err)
-		err = q.Enqueue(context.Background(), "tenant1", func() {})
+		err = q.Enqueue(t.Context(), "tenant1", func() {})
 		require.NoError(t, err)
 
 		// Check queue length
@@ -561,20 +561,20 @@ func TestQueue(t *testing.T) {
 		require.Equal(t, queueLen, 2)
 
 		// Stop the queue
-		require.NoError(t, services.StopAndAwaitTerminated(context.Background(), q))
+		require.NoError(t, services.StopAndAwaitTerminated(t.Context(), q))
 	})
 
 	t.Run("GracefulShutdown", func(t *testing.T) {
 		t.Parallel()
 
 		q := NewQueue(QueueOptionsWithDefaults(nil))
-		require.NoError(t, q.StartAsync(context.Background()), "Queue should start")
-		require.NoError(t, q.AwaitRunning(context.Background()), "Queue should be running")
+		require.NoError(t, q.StartAsync(t.Context()), "Queue should start")
+		require.NoError(t, q.AwaitRunning(t.Context()), "Queue should be running")
 
 		processed := make(chan struct{})
 
 		// Enqueue an item that signals when processed
-		err := q.Enqueue(context.Background(), "tenant1", func() {
+		err := q.Enqueue(t.Context(), "tenant1", func() {
 			close(processed)
 		})
 		require.NoError(t, err)
@@ -582,7 +582,7 @@ func TestQueue(t *testing.T) {
 		// Start a goroutine to dequeue and run the item
 		var wg sync.WaitGroup
 		wg.Go(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
 			runnable, err := q.Dequeue(ctx)
 			require.NoError(t, err)
@@ -598,13 +598,13 @@ func TestQueue(t *testing.T) {
 		}
 
 		// Now gracefully stop the queue
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 		defer cancel()
 		require.NoError(t, services.StopAndAwaitTerminated(ctx, q))
 		wg.Wait()
 
 		// Check that the queue is closed
-		err = q.Enqueue(context.Background(), "tenant1", func() {})
+		err = q.Enqueue(t.Context(), "tenant1", func() {})
 		require.ErrorIs(t, err, ErrQueueClosed)
 	})
 
@@ -917,7 +917,7 @@ grafana_resource_server_qos_in_flight 32
 					require.NoError(t, q.Enqueue(t.Context(), "a", func() {}))
 					result := make(chan error, waitingWorkers)
 					for range waitingWorkers {
-						go func() { _, err := q.Dequeue(context.Background()); result <- err }()
+						go func() { _, err := q.Dequeue(t.Context()); result <- err }()
 					}
 
 					// Let all workers block in Dequeue before shutting down the queue.
@@ -1039,7 +1039,7 @@ func newExecutionTestQueue(t *testing.T, cap int) *Queue {
 	t.Helper()
 	q := NewQueue(&QueueOptions{MaxConcurrentPerTenant: cap, MaxSizePerTenant: 1000, Registerer: prometheus.NewRegistry()})
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), q))
-	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), q)) })
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), q)) })
 	return q
 }
 
@@ -1048,7 +1048,9 @@ func startExecutionTestScheduler(t *testing.T, q *Queue, workers int) {
 	worker, err := NewScheduler(q, &Config{NumWorkers: workers})
 	require.NoError(t, err)
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), worker))
-	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), worker)) })
+	t.Cleanup(func() {
+		require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), worker))
+	})
 }
 
 func dequeueExecution(t *testing.T, q *Queue) func() {

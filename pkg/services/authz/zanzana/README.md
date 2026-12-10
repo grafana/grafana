@@ -276,6 +276,8 @@ token_namespace = *
   - In embedded Grafana: uses local apiserver automatically
 - `mode = disabled` - No reconciler runs
 
+A Grafana server with `[zanzana.client] mode = client` runs no reconciler, whatever `mode` is set to. The remote Zanzana server owns reconciliation for it.
+
 Now you can run zanzana server:
 
 ```sh

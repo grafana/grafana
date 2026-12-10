@@ -314,6 +314,9 @@ func (s *settingsStorage) save(ctx context.Context, obj runtime.Object, isDryRun
 		if errors.Is(err, pluginsettings.ErrPluginSettingDataTooLarge) {
 			return nil, apierrors.NewBadRequest(err.Error())
 		}
+		if errors.Is(err, pluginsettings.ErrPluginSettingConflict) {
+			return nil, apierrors.NewConflict(s.resourceInfo.GroupResource(), apppluginV0.INSTANCE_NAME, err)
+		}
 		return nil, fmt.Errorf("failed to save plugin settings: %w", err)
 	}
 	return s.get(ctx)

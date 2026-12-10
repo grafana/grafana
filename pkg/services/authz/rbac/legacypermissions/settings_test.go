@@ -37,7 +37,7 @@ func TestIntegrationLoaderReadsCurrentConfigAndLicense(t *testing.T) {
 	seedGrant(t, sql, "custom:one", 1, 7, b)
 	check := func(options ac.Options, want ...ac.Permission) {
 		t.Helper()
-		got, err := loader.GetUserPermissions(context.Background(), requester, options)
+		got, err := loader.GetUserPermissions(t.Context(), requester, options)
 		require.NoError(t, err)
 		require.ElementsMatch(t, append(want, ac.Permission{Action: "folders:read", Scope: "folders:uid:sharedwithme"}), got)
 	}

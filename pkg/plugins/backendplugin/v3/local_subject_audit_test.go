@@ -1,7 +1,6 @@
 package v3
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
@@ -56,7 +55,7 @@ func TestLocalUnattendedDelegationTokenLifetime(t *testing.T) {
 				policy.MaxUnattendedDelegationTokenLifetime = tc.maximum
 				req := auditSubjectRequest()
 				req.ExpiresIn = tc.requested
-				token, err := e.signForPolicy(context.Background(), policy, req)
+				token, err := e.signForPolicy(t.Context(), policy, req)
 				if tc.want == 0 {
 					require.ErrorIs(t, err, ErrLocalAccessDenied)
 					require.ErrorContains(t, err, "expiresIn")
@@ -65,15 +64,15 @@ func TestLocalUnattendedDelegationTokenLifetime(t *testing.T) {
 				}
 				require.NoError(t, err)
 				v := authnlib.NewAccessTokenVerifier(authnlib.VerifierConfig{AllowedAudiences: []string{"grafana"}}, e.keys)
-				claims, err := v.Verify(context.Background(), token)
+				claims, err := v.Verify(t.Context(), token)
 				require.NoError(t, err)
 				require.Equal(t, tc.want, claims.Expiry.Time().Sub(claims.IssuedAt.Time()))
 				time.Sleep(tc.want - time.Second)
-				_, err = v.Verify(context.Background(), token)
+				_, err = v.Verify(t.Context(), token)
 				require.NoError(t, err)
 				// authlib uses go-jose's default clock-skew allowance.
 				time.Sleep(jwt.DefaultLeeway + 2*time.Second)
-				_, err = v.Verify(context.Background(), token)
+				_, err = v.Verify(t.Context(), token)
 				require.ErrorIs(t, err, authnlib.ErrExpiredToken)
 			})
 		})
@@ -93,10 +92,10 @@ func TestLocalSubjectMetadataAndPolicyIsolation(t *testing.T) {
 	req.Subject.Role = "Admin"
 	req.Subject.Groups = []string{"asserted"}
 	req.RestrictedDelegatedPermissions = []string{"datasources:read", "users:create"}
-	token, err := e.signForPolicy(context.Background(), policy, req)
+	token, err := e.signForPolicy(t.Context(), policy, req)
 	require.NoError(t, err)
 	v := authnlib.NewAccessTokenVerifier(authnlib.VerifierConfig{AllowedAudiences: []string{"grafana"}}, e.keys)
-	claims, err := v.Verify(context.Background(), token)
+	claims, err := v.Verify(t.Context(), token)
 	require.NoError(t, err)
 	require.Empty(t, claims.Rest.Permissions)
 	require.Empty(t, claims.Rest.Scopes)
@@ -122,12 +121,12 @@ func TestLocalSubjectConcurrentNarrowing(t *testing.T) {
 				want = "datasources:write"
 			}
 			req.RestrictedDelegatedPermissions = []string{want}
-			token, err := e.signForPolicy(context.Background(), policy, req)
+			token, err := e.signForPolicy(t.Context(), policy, req)
 			if err != nil {
 				t.Errorf("sign: %v", err)
 				return
 			}
-			claims, err := v.Verify(context.Background(), token)
+			claims, err := v.Verify(t.Context(), token)
 			if err != nil {
 				t.Errorf("verify: %v", err)
 				return
@@ -161,10 +160,10 @@ func TestLocalSubjectRejectsNoncanonicalIdentity(t *testing.T) {
 func TestLocalSubjectVerificationBoundaries(t *testing.T) {
 	e, err := newLocalExchanger()
 	require.NoError(t, err)
-	token, err := e.signForPolicy(context.Background(), auditSubjectPolicy(), auditSubjectRequest())
+	token, err := e.signForPolicy(t.Context(), auditSubjectPolicy(), auditSubjectRequest())
 	require.NoError(t, err)
 	v := authnlib.NewAccessTokenVerifier(authnlib.VerifierConfig{AllowedAudiences: []string{"grafana"}}, e.keys)
-	_, err = v.Verify(context.Background(), token)
+	_, err = v.Verify(t.Context(), token)
 	require.NoError(t, err)
 	for _, part := range []int{0, 1, 2} {
 		parts := strings.Split(token, ".")
@@ -184,15 +183,15 @@ func TestLocalSubjectVerificationBoundaries(t *testing.T) {
 			require.NoError(t, err)
 		}
 		parts[part] = base64.RawURLEncoding.EncodeToString(decoded)
-		_, err = v.Verify(context.Background(), strings.Join(parts, "."))
+		_, err = v.Verify(t.Context(), strings.Join(parts, "."))
 		require.Error(t, err, "modified JWT part %d must fail verification", part)
 	}
 	wrongAudience := authnlib.NewAccessTokenVerifier(authnlib.VerifierConfig{AllowedAudiences: []string{"another-service"}}, e.keys)
-	_, err = wrongAudience.Verify(context.Background(), token)
+	_, err = wrongAudience.Verify(t.Context(), token)
 	require.ErrorIs(t, err, authnlib.ErrInvalidAudience)
 	otherProcess, err := newLocalExchanger()
 	require.NoError(t, err)
 	otherVerifier := authnlib.NewAccessTokenVerifier(authnlib.VerifierConfig{AllowedAudiences: []string{"grafana"}}, otherProcess.keys)
-	_, err = otherVerifier.Verify(context.Background(), token)
+	_, err = otherVerifier.Verify(t.Context(), token)
 	require.Error(t, err, "a separate process has a different signing key even though its key ID is the same")
 }

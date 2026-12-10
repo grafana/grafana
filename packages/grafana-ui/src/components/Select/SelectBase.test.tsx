@@ -9,6 +9,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { Drawer } from '../Drawer/Drawer';
 import { Modal } from '../Modal/Modal';
 
+import { MultiSelect } from './Select';
 import { SelectBase } from './SelectBase';
 
 // Used to select an option or options from a Select in unit tests
@@ -27,6 +28,102 @@ describe('SelectBase', () => {
       value: 2,
     },
   ];
+
+  it.each([false, true])('reopens a virtualized instance list at the current host (multi=%s)', async (isMulti) => {
+    const hosts = Array.from({ length: 100 }, (_, i) => ({ label: `host-${i}`, value: i }));
+    render(
+      <SelectBase
+        virtualized
+        isMulti={isMulti}
+        options={hosts}
+        value={isMulti ? [80] : hosts[80]}
+        hideSelectedOptions={false}
+        onChange={onChangeHandler}
+      />
+    );
+    const input = screen.getByRole('combobox');
+    await userEvent.click(input);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(input);
+    expect(screen.getByText('host-79')).toBeVisible();
+    expect(screen.queryByText('host-0')).not.toBeInTheDocument();
+    expect(document.getElementById(input.getAttribute('aria-activedescendant')!)).toHaveTextContent('host-80');
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(onChangeHandler).toHaveBeenLastCalledWith(
+      isMulti ? [hosts[80], hosts[81]] : hosts[81],
+      expect.objectContaining({ action: 'select-option' })
+    );
+  });
+
+  it.each([false, true])(
+    'selects the first search match when typing opens a virtualized menu (multi=%s)',
+    async (isMulti) => {
+      const hosts = Array.from({ length: 100 }, (_, i) => ({ label: `host-${i}`, value: i }));
+      render(
+        <SelectBase
+          virtualized
+          isMulti={isMulti}
+          options={hosts}
+          value={isMulti ? [80] : hosts[80]}
+          hideSelectedOptions={false}
+          onChange={onChangeHandler}
+        />
+      );
+      await userEvent.click(screen.getByRole('combobox'));
+      await userEvent.keyboard('{Escape}host-8{Enter}');
+      expect(onChangeHandler).toHaveBeenLastCalledWith(
+        isMulti ? [hosts[80], hosts[8]] : hosts[8],
+        expect.objectContaining({ action: 'select-option' })
+      );
+    }
+  );
+
+  it('preserves search focus when a controlled query and menu open together', async () => {
+    const matches = [
+      { label: 'host-8', value: 8 },
+      { label: 'host-80', value: 80 },
+    ];
+    const props = { virtualized: true, options: matches, value: matches[1], onChange: onChangeHandler };
+    const { rerender } = render(<SelectBase {...props} inputValue="" isOpen={false} />);
+    await userEvent.tab();
+    rerender(<SelectBase {...props} inputValue="host-8" isOpen />);
+    await userEvent.keyboard('{Enter}');
+    expect(onChangeHandler).toHaveBeenLastCalledWith(matches[0], expect.objectContaining({ action: 'select-option' }));
+  });
+
+  it('keeps focus on the toggled row until the multi-select is reopened', async () => {
+    const hosts = Array.from({ length: 100 }, (_, i) => ({ label: `host-${i}`, value: i }));
+    function Picker() {
+      const [value, setValue] = useState<Array<SelectableValue<number>>>([hosts[80], hosts[40]]);
+      return (
+        <MultiSelect
+          virtualized
+          options={hosts}
+          value={value}
+          onChange={setValue}
+          hideSelectedOptions={false}
+          closeMenuOnSelect={false}
+          blurInputOnSelect={false}
+        />
+      );
+    }
+    render(<Picker />);
+    const input = screen.getByRole('combobox');
+    await userEvent.click(input);
+    const activeOption = () => document.getElementById(input.getAttribute('aria-activedescendant')!);
+    expect(activeOption()).toHaveTextContent('host-40');
+    await userEvent.keyboard('{ArrowUp}{Enter}');
+    expect(activeOption()).toHaveTextContent('host-39');
+    await userEvent.keyboard('{Enter}');
+    expect(activeOption()).toHaveTextContent('host-39');
+    await userEvent.keyboard('host-85{Enter}');
+    expect(input).toHaveValue('');
+    expect(activeOption()).toHaveTextContent('host-85');
+    await userEvent.keyboard('{Enter}');
+    expect(activeOption()).toHaveAttribute('aria-selected', 'false');
+    await userEvent.keyboard('{Escape}{ArrowDown}');
+    expect(activeOption()).toHaveTextContent('host-40');
+  });
 
   it('renders without error', () => {
     expect(() => render(<SelectBase onChange={onChangeHandler} />)).not.toThrow();

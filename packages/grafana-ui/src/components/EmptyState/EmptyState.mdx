@@ -94,21 +94,25 @@ For all variants you can:
 - provide a button (e.g. to provide a call to action or clear the search query)
 - provide additional information via React children
 
-```jsx
-import { Button, EmptyState, TextLink } from '@grafana/ui';
+```tsx
+import { Button, EmptyState, Icon } from '@grafana/ui';
 
-<EmptyState
-  variant="not-found"
-  button={<Button variant="secondary" onClick={clearSearchQuery} />}
-  image={<AnyReactNode />}
-  message="No playlists found"
-  variant="not-found"
->
-  Optionally provide some additional information here. Maybe even a link to{' '}
-  <TextLink href="<externalDocsLink>" external>
-    documentation.
-  </TextLink>
-</EmptyState>;
+export function PlaylistSearchEmptyState({ onClearSearch }: { onClearSearch: () => void }) {
+  return (
+    <EmptyState
+      variant="not-found"
+      button={
+        <Button variant="secondary" onClick={onClearSearch}>
+          Clear search
+        </Button>
+      }
+      image={<Icon name="search" size="xxl" />}
+      message="No playlists found"
+    >
+      Try a different search term.
+    </EmptyState>
+  );
+}
 ```
 
 ## Accessibility

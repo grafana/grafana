@@ -18,7 +18,7 @@ import (
 )
 
 func RunTestSearchAndStorage(t *testing.T, ctx context.Context, backend resource.StorageBackend, searchBackend resource.SearchBackend) {
-	const nsPrefix = "test-ns"
+	const nsPrefix = "stacks-1"
 
 	// Create a test user with admin permissions
 	testUser := &identity.StaticRequester{

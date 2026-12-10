@@ -136,8 +136,8 @@ func TestKvStorageBackend_WriteEvent_PreviousImportedRevision(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			backend := tc.setup(t)
 			ctx := t.Context()
-			created := newBulkImportRequest("test-namespace", "item-1", resourcepb.BulkRequest_ADDED)
-			updated := newBulkImportRequest("test-namespace", "item-1", resourcepb.BulkRequest_MODIFIED)
+			created := newBulkImportRequest("stacks-1", "item-1", resourcepb.BulkRequest_ADDED)
+			updated := newBulkImportRequest("stacks-1", "item-1", resourcepb.BulkRequest_MODIFIED)
 			updated.Folder = "imported-folder"
 			resp, err := backend.ProcessBulk(ctx, BulkSettings{
 				Collection: []*resourcepb.ResourceKey{{

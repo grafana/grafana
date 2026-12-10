@@ -138,7 +138,7 @@ func TestStore_ClientsWithoutReqContext(t *testing.T) {
 			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
 		})
 
-		_, err := store.GetUserAuthModules(context.Background(), 42)
+		_, err := store.GetUserAuthModules(t.Context(), 42)
 		require.Error(t, err)
 	})
 }

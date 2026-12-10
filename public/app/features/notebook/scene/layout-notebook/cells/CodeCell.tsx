@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -14,7 +14,7 @@ import {
   normalizeLanguage,
   toCodeMirrorLanguage,
 } from './codeLanguages';
-import { navigationKeymap, scrollMarginExtension, useFocusExtension } from './focusExtension';
+import { backspaceKeymap, navigationKeymap, scrollMarginExtension, useFocusExtension } from './focusExtension';
 
 // Reading a notebook should look like reading a document, so everything that makes CodeMirror feel
 // like an IDE is off. The gutter goes in both modes: the design has no line numbers.
@@ -59,6 +59,8 @@ interface Props {
   onChange: (content: CellContentKind) => void;
   /** ArrowUp/ArrowDown once the caret has nowhere further to go inside this cell. See navigationKeymap. */
   onNavigate?: (direction: 'up' | 'down') => void;
+  /** Backspace on an empty document asks the layout to delete this cell and move the caret. */
+  onBackspace?: () => void;
 }
 
 export function CodeCell({
@@ -70,6 +72,7 @@ export function CodeCell({
   scrollAlign,
   onChange,
   onNavigate,
+  onBackspace,
 }: Props) {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
@@ -85,17 +88,11 @@ export function CodeCell({
     []
   );
 
-  // Bridges a fresh external `focusRequestId` into that same local nonce — the same "compare against
-  // what was last seen" pattern MarkdownCell's own `lastEmittedText` uses during render, rather than
-  // an effect (and the extra render an effect would cost).
-  const pendingExternalRequest = useRef(focusRequestId !== undefined);
-  const previousExternalId = useRef(focusRequestId);
-  if (
-    pendingExternalRequest.current ||
-    (focusRequestId !== undefined && focusRequestId !== previousExternalId.current)
-  ) {
-    pendingExternalRequest.current = false;
-    previousExternalId.current = focusRequestId;
+  // Bridges a fresh external `focusRequestId` into that same local nonce — using state during
+  // render rather than an effect (and the extra render an effect would cost).
+  const [prevExternalId, setPrevExternalId] = useState<number | undefined>(undefined);
+  if (focusRequestId !== undefined && focusRequestId !== prevExternalId) {
+    setPrevExternalId(focusRequestId);
     setLocalRequest((prev) => ({ id: (prev?.id ?? 0) + 1, caret: caretOffset, scrollAlign }));
   }
 
@@ -110,7 +107,12 @@ export function CodeCell({
   // Same ref-backed pattern MarkdownCell's own onSubmitRef uses: onNavigate's identity changes every
   // render, but whether this cell has the behavior at all doesn't.
   const onNavigateRef = useRef(onNavigate);
-  onNavigateRef.current = onNavigate;
+  const onBackspaceRef = useRef(onBackspace);
+  useEffect(() => {
+    onNavigateRef.current = onNavigate;
+    onBackspaceRef.current = onBackspace;
+  });
+
   const hasOnNavigate = Boolean(onNavigate);
   const navigateExt = useMemo(() => {
     if (!hasOnNavigate) {
@@ -118,6 +120,14 @@ export function CodeCell({
     }
     return navigationKeymap((direction) => onNavigateRef.current?.(direction));
   }, [hasOnNavigate]);
+
+  const hasOnBackspace = isEditing && Boolean(onBackspace);
+  const backspaceExt = useMemo(() => {
+    if (!hasOnBackspace) {
+      return [];
+    }
+    return backspaceKeymap(() => onBackspaceRef.current?.());
+  }, [hasOnBackspace]);
 
   if (content.kind !== 'Code') {
     return null;
@@ -177,7 +187,7 @@ export function CodeCell({
           // of the document stay reachable from the keyboard.
           indentWithTab={false}
           basicSetup={isEditing ? EDIT_SETUP : VIEW_SETUP}
-          extensions={[scrollMargin, ...navigateExt, ...(focusExtension ?? [])]}
+          extensions={[scrollMargin, ...navigateExt, ...backspaceExt, ...(focusExtension ?? [])]}
           aria-label={t('notebook.cell.code.aria-label-editor', 'Code')}
           // The editor is a lazily loaded chunk; without this the cell is a blank gap mid-document
           // until it arrives.

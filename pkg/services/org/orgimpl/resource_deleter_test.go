@@ -33,7 +33,7 @@ func TestResourceDeleter_deletesOnlyTargetNamespaceInDependencyOrder(t *testing.
 		return clientConfig, nil
 	}), log.NewNopLogger())
 
-	require.NoError(t, deleter.deleteCollections(context.Background(), 42))
+	require.NoError(t, deleter.deleteCollections(t.Context(), 42))
 	require.Equal(t, []string{
 		"/apis/playlist.grafana.app/v1/namespaces/org-42/playlists",
 		"/apis/rules.alerting.grafana.app/v0alpha1/namespaces/org-42/rulesequences",
@@ -60,7 +60,7 @@ func TestResourceDeleter_cloudNeverDeletesStackResources(t *testing.T) {
 				t.Fatal("Cloud org cleanup must not initialize an API client")
 				return nil, nil
 			}), log.NewNopLogger())
-			require.NoError(t, deleter.deleteCollections(context.Background(), tc.orgID))
+			require.NoError(t, deleter.deleteCollections(t.Context(), tc.orgID))
 		})
 	}
 }
@@ -68,7 +68,7 @@ func TestResourceDeleter_cloudNeverDeletesStackResources(t *testing.T) {
 func TestResourceDeleter_rejectsInvalidOrgBeforeCallingAPI(t *testing.T) {
 	deleter := newK8sResourceDeleter(setting.NewCfg(), apiserver.WithoutRestConfig, log.NewNopLogger())
 	for _, orgID := range []int64{0, -1} {
-		require.ErrorContains(t, deleter.deleteCollections(context.Background(), orgID), "invalid org ID")
+		require.ErrorContains(t, deleter.deleteCollections(t.Context(), orgID), "invalid org ID")
 	}
 }
 
@@ -77,7 +77,7 @@ func TestResourceDeleter_restConfigFailure(t *testing.T) {
 	deleter := newK8sResourceDeleter(setting.NewCfg(), apiserver.RestConfigProviderFunc(func(context.Context) (*rest.Config, error) {
 		return nil, wantErr
 	}), log.NewNopLogger())
-	err := deleter.deleteCollections(context.Background(), 2)
+	err := deleter.deleteCollections(t.Context(), 2)
 	require.ErrorIs(t, err, wantErr)
 	require.ErrorContains(t, err, "get rest config")
 }
@@ -91,7 +91,7 @@ func TestResourceDeleter_cancelledContext(t *testing.T) {
 	deleter := newK8sResourceDeleter(setting.NewCfg(), apiserver.RestConfigProviderFunc(func(context.Context) (*rest.Config, error) {
 		return &rest.Config{Host: server.URL}, nil
 	}), log.NewNopLogger())
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	require.ErrorIs(t, deleter.deleteCollections(ctx, 2), context.Canceled)
 }
@@ -100,7 +100,7 @@ func TestResourceDeleter_invalidRestConfig(t *testing.T) {
 	deleter := newK8sResourceDeleter(setting.NewCfg(), apiserver.RestConfigProviderFunc(func(context.Context) (*rest.Config, error) {
 		return &rest.Config{Host: "://invalid"}, nil
 	}), log.NewNopLogger())
-	require.ErrorContains(t, deleter.deleteCollections(context.Background(), 2), "create dynamic client")
+	require.ErrorContains(t, deleter.deleteCollections(t.Context(), 2), "create dynamic client")
 }
 
 func TestResourceDeleter_collectionFailure(t *testing.T) {
@@ -133,7 +133,7 @@ func TestResourceDeleter_collectionFailure(t *testing.T) {
 			deleter := newK8sResourceDeleter(setting.NewCfg(), apiserver.RestConfigProviderFunc(func(context.Context) (*rest.Config, error) {
 				return &rest.Config{Host: server.URL}, nil
 			}), log.NewNopLogger())
-			err := deleter.deleteCollections(context.Background(), 2)
+			err := deleter.deleteCollections(t.Context(), 2)
 			if tc.wantCalls == 5 {
 				require.NoError(t, err)
 			} else {

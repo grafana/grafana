@@ -1,7 +1,6 @@
 package dashboards
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -46,7 +45,7 @@ func testIntegrationGlobalHybridSearch(t *testing.T) {
 	})
 	defer helper.Shutdown()
 
-	ctx := context.Background()
+	ctx := t.Context()
 	gvr := schema.GroupVersionResource{Group: dashboardV1.GROUP, Version: dashboardV1.VERSION, Resource: "dashboards"}
 	client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 	viewerID, err := identity.UserIdentifier(helper.Org1.Viewer.Identity.GetID())

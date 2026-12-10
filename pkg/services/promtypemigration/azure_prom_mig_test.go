@@ -1,7 +1,6 @@
 package promtypemigration
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -36,7 +35,7 @@ func TestGetPrometheusDataSources_Azure_ReturnsOnlyAzurePrometheus(t *testing.T)
 		},
 	}
 
-	got, err := svc.getPrometheusDataSources(context.Background())
+	got, err := svc.getPrometheusDataSources(t.Context())
 	assert.NoError(t, err)
 	assert.Len(t, got, 2)
 	assert.Contains(t, got, ds1)
@@ -53,7 +52,7 @@ func TestGetPrometheusDataSources_Azure_ErrorFromService(t *testing.T) {
 		},
 	}
 
-	got, err := svc.getPrometheusDataSources(context.Background())
+	got, err := svc.getPrometheusDataSources(t.Context())
 	assert.Error(t, err)
 	assert.Nil(t, got)
 }
@@ -71,7 +70,7 @@ func TestGetPrometheusDataSources_Azure_NoAzureAuth(t *testing.T) {
 		},
 	}
 
-	got, err := svc.getPrometheusDataSources(context.Background())
+	got, err := svc.getPrometheusDataSources(t.Context())
 	assert.NoError(t, err)
 	assert.Empty(t, got)
 }

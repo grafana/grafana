@@ -76,7 +76,7 @@ func TestDiscoveryEmbeddedCluster(t *testing.T) {
 // standalone: no discovery loop is wired even with a KV present, so it never
 // solicits peer routes.
 func TestDiscoveryDisabled(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	// Two nodes share a registry, but discovery is off, so neither should register
@@ -302,7 +302,7 @@ func deleteRouteCredential(t *testing.T, sqlStore db.DB) {
 	require.NoError(t, err)
 	key := kvEncryptedValueKey
 	require.NoError(t, store.Delete(t.Context(), kv.NATSPeersSection, key))
-	t.Cleanup(func() { _ = store.Delete(context.Background(), kv.NATSPeersSection, key) })
+	t.Cleanup(func() { _ = store.Delete(context.WithoutCancel(t.Context()), kv.NATSPeersSection, key) })
 }
 
 // nodeCfg bundles a node's full Cfg with the Server it drives, so callers can
@@ -317,7 +317,7 @@ type nodeCfg struct {
 // returned context is cancelled at test end.
 func startTwoNodeCluster(t *testing.T) (context.Context, *Server, *Server, nodeCfg, nodeCfg) {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	store := newSharedTestKV(t)

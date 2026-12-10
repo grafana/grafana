@@ -1,7 +1,6 @@
 package sandbox
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/grafana/pkg/setting"
@@ -14,7 +13,7 @@ func TestService_Plugins(t *testing.T) {
 	}
 	service := ProvideService(cfg)
 
-	plugins, err := service.Plugins(context.Background())
+	plugins, err := service.Plugins(t.Context())
 	assert.NoError(t, err)
 	assert.Equal(t, []string{"plugin1", "plugin2"}, plugins)
 }

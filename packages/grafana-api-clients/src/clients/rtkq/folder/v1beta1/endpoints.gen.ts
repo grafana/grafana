@@ -182,10 +182,8 @@ export type ListFolderApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateFolderApiResponse = /** status 200 OK */
-  | Folder
-  | /** status 201 Created */ Folder
-  | /** status 202 Accepted */ Folder;
+export type CreateFolderApiResponse =
+  /** status 200 OK */ Folder | /** status 201 Created */ Folder | /** status 202 Accepted */ Folder;
 export type CreateFolderApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -431,6 +429,14 @@ export type FolderSpec = {
   description?: string;
   title: string;
 };
+export type FolderCascadeDeleteRequester = {
+  /** The identity's unique identifier. */
+  identifier: string;
+  /** The identity's subject, e.g. "user:1". */
+  sub: string;
+  /** The identity type. */
+  type: string;
+};
 export type FolderCascadeDeleteStatus = {
   /** Errors encountered while deleting direct children. */
   errors?: string[];
@@ -438,6 +444,8 @@ export type FolderCascadeDeleteStatus = {
   finished?: number;
   /** Direct children not yet deleted, recomputed on each reconcile. */
   remaining?: number;
+  /** Who requested the delete; set by the server, not by clients. */
+  requester?: FolderCascadeDeleteRequester;
   /** When the cascade started, in Unix milliseconds. */
   started?: number;
   /** Current phase of the cascade delete. */

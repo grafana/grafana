@@ -124,11 +124,12 @@ describe('datasource plugin proxy', () => {
         const response = await callDataSourcePluginProxy<Blob>({
           pluginId: 'grafana-testdata-datasource',
           uid: 'tempo-dev',
-          routePath: 'render?format=pprof',
+          routePath: 'render',
           request: {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             data: { query: 'cpu' },
+            params: { query: 'cpu{pod=~"a..b%"}' },
             abortSignal,
             credentials: 'same-origin',
             responseType: 'blob',
@@ -140,10 +141,11 @@ describe('datasource plugin proxy', () => {
         expect(backendSrv.fetch).toHaveBeenCalledTimes(1);
         expect(backendSrv.fetch).toHaveBeenCalledWith(
           expect.objectContaining({
-            url: '/api/datasources/proxy/uid/tempo-dev/render?format=pprof',
+            url: '/api/datasources/proxy/uid/tempo-dev/render',
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             data: { query: 'cpu' },
+            params: { query: 'cpu{pod=~"a..b%"}' },
             credentials: 'same-origin',
             responseType: 'blob',
             showErrorAlert: false,

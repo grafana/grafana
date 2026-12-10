@@ -1,3 +1,15 @@
+## 0.13.2 (2026-12-07)
+
+### 🚀 Features
+
+- **plugin-compat:** Add proxy query params ([#139725](https://github.com/grafana/grafana/pull/139725))
+
+## 0.13.1 (2026-11-30)
+
+### 🩹 Fixes
+
+- **plugin-compat:** add install instructions to the README ([#139220](https://github.com/grafana/grafana/pull/139220))
+
 ## 0.13.0 (2026-11-25)
 
 Add optional request options to `callDataSourcePluginProxy` for HTTP methods, headers, bodies, cancellation, credentials, and response decoding. Use `BackendSrv.fetch` for all datasource proxy requests.

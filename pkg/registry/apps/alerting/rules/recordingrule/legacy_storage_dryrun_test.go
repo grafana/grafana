@@ -80,7 +80,7 @@ func TestLegacyStorage_DryRun(t *testing.T) {
 		request.GetNamespaceMapper(&setting.Cfg{}),
 	)
 	s := &legacyStorage{rules: svc.RecordingRules()}
-	ctx := genericapirequest.WithNamespace(context.Background(), "default")
+	ctx := genericapirequest.WithNamespace(t.Context(), "default")
 	ctx = identity.WithRequester(ctx, &user.SignedInUser{OrgID: 1, UserUID: "test-user"})
 	dryRun := []string{metav1.DryRunAll}
 
