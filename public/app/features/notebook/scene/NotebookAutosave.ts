@@ -57,7 +57,7 @@ const MAX_WAIT_MS = 15000;
 
 export type NotebookSaveStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
 
-/** How a held-back save ended: see `NotebookAutosave.resume`. 'unchanged' when nothing was waiting. */
+/** How a held-back save ended: see `NotebookAutosave.resume`. 'unchanged' when nothing needed writing. */
 export interface NotebookSaveOutcome {
   status: 'saved' | 'save_failed' | 'conflict' | 'unchanged';
   message?: string;
@@ -298,7 +298,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     this.vizConfigsBeforeReadingChange.clear();
     if (!this.hasSomethingToWrite({ ignoreKeyOrder: true })) {
       // A no-op never reaches saveNow to release ownership of later reader changes.
-      this.clearPendingEditOwnership();
+      this.discardNoopSave();
       return;
     }
     this.editedByWriter = true;
@@ -352,13 +352,14 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     if (!this.changePending && !this.inFlightSave && this.state.status !== 'error') {
       return { status: 'unchanged' };
     }
+    const savesBefore = this.savesLanded;
     if (this.changePending) {
       // Armed so the flush below has a save to run: a suspended schedule never armed one.
       this.scheduleSave();
     }
     try {
       await this.awaitPendingSave();
-      return { status: 'saved' };
+      return { status: this.savesLanded > savesBefore ? 'saved' : 'unchanged' };
     } catch {
       return this.failureOutcome();
     }
@@ -814,17 +815,18 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     // Throwing here would report it in whatever changed the scene, which has nowhere to say so, and the
     // notebook would look fine while nothing saved. Assume there is work and let the save report it.
     try {
-      const serialized = JSON.stringify(this.buildSpecToSave());
-      if (serialized === this.baseline) {
-        return false;
-      }
-      // Whole-document applies can serialize the same content with a different object key order.
-      return (
-        !ignoreKeyOrder || this.baseline === undefined || !isEqual(JSON.parse(serialized), JSON.parse(this.baseline))
-      );
+      return !this.matchesBaseline(JSON.stringify(this.buildSpecToSave()), ignoreKeyOrder);
     } catch {
       return true;
     }
+  }
+
+  private matchesBaseline(serialized: string, ignoreKeyOrder: boolean): boolean {
+    // Whole-document applies can serialize the same content with a different object key order.
+    return (
+      serialized === this.baseline ||
+      (ignoreKeyOrder && this.baseline !== undefined && isEqual(JSON.parse(serialized), JSON.parse(this.baseline)))
+    );
   }
 
   /**
@@ -968,6 +970,17 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     return this.hasSavedOnce ? 'saved' : 'idle';
   }
 
+  private discardNoopSave(): void {
+    this.scheduleSave.cancel();
+    this.changePending = false;
+    this.clearPendingEditOwnership();
+    this.failedAttempts = 0;
+    const status = this.restingStatus();
+    if (this.state.status !== status || this.state.errorMessage !== undefined || this.state.isConflict) {
+      this.setState({ status, errorMessage: undefined, isConflict: false });
+    }
+  }
+
   private saveNow(): void {
     if (this.abandoned) {
       return;
@@ -1008,13 +1021,12 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
       return;
     }
 
-    if (serialized === this.baseline) {
+    if (this.matchesBaseline(serialized, pendingTimeSettings !== undefined)) {
       // Lots of things change the scene without changing what gets saved. Left on `pending`, the
       // notebook would go on saying it has unsaved changes when it has none. Clear the ownership flags
       // too: this can be a no-op queued behind an in-flight save, and leaving its flag set would let a
       // later view-only mutation ride in on reactivation as though a writer had made it.
-      this.clearPendingEditOwnership();
-      this.setState({ status: this.restingStatus(), isConflict: false });
+      this.discardNoopSave();
       return;
     }
 

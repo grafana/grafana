@@ -21,6 +21,7 @@ import { NOTEBOOK_EDIT_SESSION_SOURCE } from '../analytics/types';
 import { NotebookConflictError, notebookResourceFor, updateNotebook } from '../api/notebookResource';
 import { NotebookMutationClient } from '../mutation-api/NotebookMutationClient';
 import { NOTEBOOKS_FLAG, notebookSpec } from '../mutation-api/test-utils';
+import { needsConfirmBeforeLeaving } from '../scene/NotebookPrompt';
 import { type NotebookScene } from '../scene/NotebookScene';
 import { transformNotebookSceneToSaveModel } from '../serialization/transformNotebookSceneToSaveModel';
 import { transformNotebookToScene } from '../serialization/transformNotebookToScene';
@@ -380,6 +381,17 @@ describe('saving', () => {
     expect(updateNotebook).not.toHaveBeenCalled();
   });
 
+  it('reports no save when the user undoes the only Composer edit before leaving', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+
+    await retitle(session, 'Temporary title');
+    scene.editHistory.undo();
+
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'unchanged' } });
+    expect(updateNotebook).not.toHaveBeenCalled();
+  });
+
   it.each(['freshly loaded', 'previously saved'])(
     'keeps a view-only time range out of an edit after a no-op Composer apply on a %s notebook',
     async (state) => {
@@ -493,6 +505,25 @@ describe('saving', () => {
     await expect(session.retrySave?.()).resolves.toEqual({ save: { status: 'saved' } });
     expect(updateNotebook).toHaveBeenCalledTimes(2);
     expect(jest.mocked(updateNotebook).mock.calls[1][1].timeSettings.from).toBe('now-6h');
+  });
+
+  it('clears a failed save when a later Composer edit restores the saved notebook', async () => {
+    const scene = onRoute();
+    const originalTitle = scene.state.title;
+    const firstSession = enterNotebookComposer(scene);
+    await retitle(firstSession, 'Unsaved title');
+    jest.mocked(updateNotebook).mockRejectedValueOnce(new Error('The server is down'));
+    await expect(firstSession.exit()).resolves.toMatchObject({ save: { status: 'save_failed' } });
+    expect(needsConfirmBeforeLeaving(scene)).toBe(true);
+
+    const currentSession = enterNotebookComposer(scene);
+    await retitle(currentSession, originalTitle);
+
+    expect(needsConfirmBeforeLeaving(scene)).toBe(false);
+    expect(scene.autosave.state.errorMessage).toBeUndefined();
+    await expect(currentSession.exit()).resolves.toEqual({ save: { status: 'unchanged' } });
+    await expect(firstSession.retrySave?.()).resolves.toEqual({ save: { status: 'unchanged' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the current session unsaved when a previous session retries', async () => {
