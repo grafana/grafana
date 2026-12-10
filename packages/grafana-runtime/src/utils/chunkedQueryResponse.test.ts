@@ -1,7 +1,7 @@
 import { firstValueFrom, from, of, Subject, throwError } from 'rxjs';
-import { catchError, toArray } from 'rxjs/operators';
+import { toArray } from 'rxjs/operators';
 
-import { type DataFrameJSON, type DataQueryResponse, FieldType, LoadingState } from '@grafana/data';
+import { type DataFrame, type DataFrameJSON, type DataQueryResponse, FieldType, LoadingState } from '@grafana/data';
 
 import { type FetchResponse } from '../services';
 
@@ -47,6 +47,14 @@ async function collectOne(lines: string[]): Promise<DataQueryResponse> {
   const responses = await collect(lines);
   expect(responses).toHaveLength(1);
   return responses[0];
+}
+
+/** Expects the stream to fail with message after a first record, and returns the response, which keeps the frames. */
+async function expectFailure(lines: string[], message: string): Promise<DataQueryResponse> {
+  const result = await collectOne(lines);
+  expect(result.state).toBe(LoadingState.Error);
+  expect(result.errors?.at(-1)?.message).toContain(message);
+  return result;
 }
 
 describe('toChunkedDataQueryResponse', () => {
@@ -219,12 +227,13 @@ describe('toChunkedDataQueryResponse', () => {
         ],
       };
 
-      await expect(
-        collect([
+      await expectFailure(
+        [
           frameEvent('A', [1], { frameId: '0' }),
           line({ refId: 'A', frameId: '0', frame: { schema: twoFields, data: { values: [[2], [3]] } } }),
-        ])
-      ).rejects.toThrow('does not match the frame schema');
+        ],
+        'does not match the frame schema'
+      );
     });
 
     it('fails when a data-only chunk continues a frame that has not started', async () => {
@@ -240,12 +249,13 @@ describe('toChunkedDataQueryResponse', () => {
     });
 
     it('fails when a continuation has a different number of fields than the schema', async () => {
-      await expect(
-        collect([
+      await expectFailure(
+        [
           frameEvent('A', [1], { frameId: '0' }),
           line({ refId: 'A', frameId: '0', frame: { data: { values: [[2], [3]] } } }),
-        ])
-      ).rejects.toThrow('does not match the frame schema');
+        ],
+        'does not match the frame schema'
+      );
     });
   });
 
@@ -466,20 +476,21 @@ describe('toChunkedDataQueryResponse', () => {
     });
 
     it('fails when a later chunk uses the frame ID of the frame that was continued', async () => {
-      await expect(
-        collect([
+      await expectFailure(
+        [
           frameChunk('1', [time('time', [0]), number('a', [1])]),
           frameChunk('2', [time('time', [1]), number('a', [2]), number('b', [3])], {
             continues: { frameId: '1', fields: [0, 1, -1] },
           }),
           line({ refId: 'A', frameId: '1', frame: { data: { values: [[2], [3]] } } }),
-        ])
-      ).rejects.toThrow('takes no more chunks');
+        ],
+        'takes no more chunks'
+      );
     });
 
     it('fails when a frame continues a frame that has already been continued', async () => {
-      await expect(
-        collect([
+      await expectFailure(
+        [
           frameChunk('1', [time('time', [0]), number('a', [1])]),
           frameChunk('2', [time('time', [1]), number('a', [2]), number('b', [3])], {
             continues: { frameId: '1', fields: [0, 1, -1] },
@@ -487,8 +498,9 @@ describe('toChunkedDataQueryResponse', () => {
           frameChunk('3', [time('time', [2]), number('a', [3]), number('c', [4])], {
             continues: { frameId: '1', fields: [0, 1, -1] },
           }),
-        ])
-      ).rejects.toThrow('already continued');
+        ],
+        'already continued'
+      );
     });
 
     it('fails when a frame continues a frame that has not started', async () => {
@@ -510,54 +522,54 @@ describe('toChunkedDataQueryResponse', () => {
         'has no field in the continuing frame',
       ],
     ])('fails for %s', async (_name, fields, message) => {
-      await expect(
-        collect([
+      await expectFailure(
+        [
           frameChunk('1', [time('time', [0]), number('a', [1])]),
           frameChunk('2', [time('time', [1]), number('a', [2]), number('b', [3])], {
             continues: { frameId: '1', fields },
           }),
-        ])
-      ).rejects.toThrow(message);
+        ],
+        message
+      );
     });
 
     it('fails when a mapped field has another type', async () => {
-      await expect(
-        collect([
+      await expectFailure(
+        [
           frameChunk('1', [time('time', [0]), number('a', [1])]),
           frameChunk('2', [time('time', [1]), { name: 'a', type: FieldType.string, values: ['x'], frame: 'string' }], {
             continues: { frameId: '1', fields: [0, 1] },
           }),
-        ])
-      ).rejects.toThrow('different type');
+        ],
+        'different type'
+      );
     });
 
     it('fails when meta.uniqueRowIdFields of the earlier frame is past its fields', async () => {
-      await expect(
-        collect([
+      await expectFailure(
+        [
           frameChunk('1', [number('a', [1])], { meta: { uniqueRowIdFields: [3] } }),
           frameChunk('2', [number('a', [2]), number('b', [3])], { continues: { frameId: '1', fields: [0, -1] } }),
-        ])
-      ).rejects.toThrow('uniqueRowIdFields');
+        ],
+        'uniqueRowIdFields'
+      );
     });
 
-    it('fails and leaves the earlier frame unchanged when the mapping is invalid', async () => {
-      const result = await firstValueFrom(
-        toChunkedDataQueryResponse(
-          from([
-            response(frameChunk('1', [time('time', [0]), number('a', [1])])),
-            response(
-              frameChunk('2', [time('time', [1]), number('a', [2]), number('b', [3])], {
-                continues: { frameId: '1', fields: [0, 0, -1] },
-              })
-            ),
-          ])
-        ).pipe(
-          toArray(),
-          catchError(() => of([]))
-        )
+    it('fails and returns the earlier frame unchanged when the mapping is invalid', async () => {
+      const result = await expectFailure(
+        [
+          frameChunk('1', [time('time', [0]), number('a', [1])]),
+          frameChunk('2', [time('time', [1]), number('a', [2]), number('b', [3])], {
+            continues: { frameId: '1', fields: [0, 0, -1] },
+          }),
+        ],
+        'invalid or repeated index'
       );
-      // The stream failed, so no response was emitted. A join that fails must not have changed a frame.
-      expect(result).toEqual([]);
+
+      // A join that fails must not have changed a frame.
+      const frames: DataFrame[] = result.data;
+      expect(frames).toHaveLength(1);
+      expect(frames[0].fields.map((f) => f.values)).toEqual([[0], [1]]);
     });
   });
 
@@ -819,26 +831,39 @@ describe('toChunkedDataQueryResponse', () => {
       expect(emitted[0].errors?.map((e) => e.message)).toEqual(['timeout', 'network down']);
     });
 
-    it('answers with the fallback when the first record is not valid, and stops reading the request', () => {
+    it('does not use the fallback when the connection fails during the first record, so the query does not run twice', () => {
       const source = new Subject<FetchResponse<Uint8Array | undefined>>();
       const fallback = jest.fn(() => of(fallbackResponse));
-      const emitted: DataQueryResponse[] = [];
-      toChunkedDataQueryResponse(source, undefined, fallback).subscribe((r) => emitted.push(r));
+      let failure: unknown;
+      toChunkedDataQueryResponse(source, undefined, fallback).subscribe({ error: (err) => (failure = err) });
+
+      source.next(response('{"refId":"A","frame":{"schema":'));
+      source.error(new Error('network down'));
+
+      expect(fallback).not.toHaveBeenCalled();
+      expect(failure).toMatchObject({ message: 'network down' });
+    });
+
+    it('does not use the fallback when the first record is not valid, and stops reading the request', () => {
+      const source = new Subject<FetchResponse<Uint8Array | undefined>>();
+      const fallback = jest.fn(() => of(fallbackResponse));
+      let failure: unknown;
+      toChunkedDataQueryResponse(source, undefined, fallback).subscribe({ error: (err) => (failure = err) });
 
       source.next(response('{"refId" "A"}\n'));
 
-      expect(emitted).toEqual([fallbackResponse]);
+      expect(fallback).not.toHaveBeenCalled();
+      expect(failure).toMatchObject({ message: expect.stringContaining('Invalid JSONL event') });
       expect(source.observed).toBe(false);
     });
 
-    it('answers with the fallback when the stream ends in an incomplete first record', async () => {
-      const responses = await firstValueFrom(
-        toChunkedDataQueryResponse(from([response('{"refId":"A"')]), undefined, () => of(fallbackResponse)).pipe(
-          toArray()
-        )
-      );
+    it('does not use the fallback when the stream ends in an incomplete first record', async () => {
+      const fallback = jest.fn(() => of(fallbackResponse));
 
-      expect(responses).toEqual([fallbackResponse]);
+      await expect(
+        firstValueFrom(toChunkedDataQueryResponse(from([response('{"refId":"A"')]), undefined, fallback))
+      ).rejects.toThrow('incomplete JSONL event');
+      expect(fallback).not.toHaveBeenCalled();
     });
 
     it('does not use the fallback once a record was received, and returns the frames with the error', () => {
@@ -856,15 +881,25 @@ describe('toChunkedDataQueryResponse', () => {
       expect(emitted[0].error).toMatchObject({ message: 'network down' });
     });
 
-    it('does not use the fallback when a record after the first one is not valid', async () => {
+    it('does not use the fallback when a record after the first one is not valid, and returns the frames with the error', async () => {
       const fallback = jest.fn(() => of(fallbackResponse));
 
-      await expect(
-        firstValueFrom(
-          toChunkedDataQueryResponse(from([response(frameEvent('A', [1]) + '{"refId" "A"}\n')]), undefined, fallback)
+      const result = await firstValueFrom(
+        toChunkedDataQueryResponse(
+          from([response(frameEvent('A', [1]) + frameEvent('B', [2]) + '{"refId" "B"}\n')]),
+          undefined,
+          fallback
         )
-      ).rejects.toThrow('Invalid JSONL event');
+      );
+
       expect(fallback).not.toHaveBeenCalled();
+      // One bad record for query B does not remove the data of query A.
+      expect(result.data.map((f) => [f.refId, f.fields[0].values])).toEqual([
+        ['A', [1]],
+        ['B', [2]],
+      ]);
+      expect(result.state).toBe(LoadingState.Error);
+      expect(result.error?.message).toContain('Invalid JSONL event');
     });
 
     it('does not use the fallback for a failing JSON response, which is the answer of the server', async () => {

@@ -318,10 +318,12 @@ function concat(parts: Uint8Array[]): Uint8Array {
  * - The frames of a query come out in the order of `queries`, as in a regular query response.
  * - An error for one query does not discard the data of the others. A Status record, which ends
  *   a stream that already started, is reported as an error as well and keeps the frames before it.
- * - If the request fails after records were received, the frames are returned with the error. If it
- *   fails before the first record was handled, `fallback` (the regular query, when given) answers
- *   instead, and otherwise the error is passed on. A 401 as the first response also goes to the
- *   fallback, because the regular query refreshes the session and sends the request again.
+ * - If the request fails after records were received, the frames are returned with the error, whether the
+ *   connection failed or a later record could not be decoded. If it
+ *   fails before any response arrived, `fallback` (the regular query, when given) answers instead,
+ *   and otherwise the error is passed on. Once a response arrived, the server ran the query, so it
+ *   is not sent again. A 401 as the first response also goes to the fallback, because the regular
+ *   query refreshes the session and sends the request again.
  * - When the server did not stream (it falls back to one JSON body for requests it cannot
  *   stream, and returns JSON for failures) the body is handled like a regular query response.
  */
@@ -347,8 +349,7 @@ export function toChunkedDataQueryResponse(
     }
     const errors: DataQueryError[] = [];
     let traceIds: string[] | undefined;
-    // Set once the first record was handled. Before that nothing was delivered, so the request can
-    // still be answered by the fallback.
+    // Set once the first record was handled. From then on, a failure keeps the frames received so far.
     let started = false;
     // Set when the observable has ended, so late events of the chunked request are ignored.
     let done = false;
@@ -480,12 +481,22 @@ export function toChunkedDataQueryResponse(
       done = true;
       // Stop reading the chunked request.
       subscription?.unsubscribe();
-      if (!started && fallback) {
+      // Only a request that got no response yet, or a 401 as its first response, runs as a regular query.
+      // Once the server answered, it ran the query: running it again would query the datasource twice.
+      if (mode === 'unknown' && fallback) {
         fallbackSubscription = fallback().subscribe({
           next: (response) => subscriber.next(response),
           error: (fallbackErr) => subscriber.error(fallbackErr),
           complete: () => subscriber.complete(),
         });
+        return;
+      }
+      // The frames received so far are consistent, also when a record could not be decoded: a record changes them
+      // only once it was checked. Keep them, so the user sees the data with the error rather than only the error.
+      if (started) {
+        errors.push(toDataQueryError(err));
+        subscriber.next(toResponse());
+        subscriber.complete();
         return;
       }
       subscriber.error(err);
@@ -534,21 +545,7 @@ export function toChunkedDataQueryResponse(
           fail(err);
         }
       },
-      error: (err) => {
-        if (done) {
-          return;
-        }
-        // The request failed while the response was being read. Keep what was received, so the
-        // user sees the data with the error rather than only the error.
-        if (mode === 'stream' && started) {
-          done = true;
-          errors.push(toDataQueryError(err));
-          subscriber.next(toResponse());
-          subscriber.complete();
-          return;
-        }
-        fail(err);
-      },
+      error: (err) => fail(err),
       complete: () => {
         if (done) {
           return;
