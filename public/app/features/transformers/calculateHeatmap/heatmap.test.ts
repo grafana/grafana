@@ -122,13 +122,14 @@ describe('Heatmap transformer', () => {
         { name: 'service-b', type: FieldType.number, config: { displayName: 'service-b' }, values: [20] },
       ],
     });
+    const originalConfig = { ...frame.fields[1].config };
 
     const heatmap = rowsToCellsHeatmap({ frame });
     const valueField = heatmap.fields.find((field) => field.name === 'Value')!;
 
     expect(getFieldDisplayName(valueField, heatmap)).toBe('Value');
     expect(valueField.config).toEqual({ unit: 'm/s' });
-    expect(frame.fields[1].config).toEqual(firstSeriesConfig);
+    expect(frame.fields[1].config).toEqual(originalConfig);
   });
 
   it('throws error if no numeric fields are present', async () => {
