@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,10 +18,17 @@ import (
 	iam "github.com/grafana/grafana/apps/iam/pkg/apis"
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/infra/db"
+	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/store/kind/dashboard"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"github.com/grafana/grafana/pkg/tests/testsuite"
 )
+
+func TestMain(m *testing.M) {
+	testsuite.Run(m)
+}
 
 func doSnapshotTests(t *testing.T, builder resource.DocumentBuilder, kind string, key *resourcepb.ResourceKey, names []string) {
 	t.Helper()
@@ -167,6 +175,42 @@ func TestDashboardDocumentBuilder(t *testing.T) {
 	}, []string{
 		"aaa",
 	})
+}
+
+func TestDashboardDocumentBuilderResolvesDatasourceName(t *testing.T) {
+	t.Setenv("GRAFANA_TEST_DB", "sqlite3")
+	store := db.NewTestStore(t)
+	now := time.Now()
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
+		_, err := sess.Insert([]datasources.DataSource{
+			{OrgID: 1, Name: "Metrics", UID: "other-org", Type: "prometheus", Created: now, Updated: now},
+			{OrgID: 2, Name: "Metrics", UID: "org-2-metrics", Type: "prometheus", Created: now, Updated: now},
+		})
+		return err
+	})
+	require.NoError(t, err)
+
+	key := &resourcepb.ResourceKey{Namespace: "org-2", Group: "dashboard.grafana.app", Resource: "dashboards", Name: "example"}
+	infos, err := All(iamTestRegistry(t), store, nil)
+	require.NoError(t, err)
+	idx := slices.IndexFunc(infos, func(info resource.DocumentBuilderInfo) bool {
+		return info.GroupResource.Group == key.Group && info.GroupResource.Resource == key.Resource
+	})
+	require.NotEqual(t, -1, idx)
+	builder, err := infos[idx].Namespaced(t.Context(), key.Namespace, nil)
+	require.NoError(t, err)
+
+	value := []byte(`{
+		"metadata":{"name":"example","namespace":"org-2"},
+		"spec":{"elements":{"p":{"kind":"Panel","spec":{"data":{"spec":{"queries":[
+			{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","datasource":{"name":"Metrics"}}}}
+		]}}}}}}
+	}`)
+	doc, err := builder.BuildDocument(t.Context(), key, 1, value)
+	require.NoError(t, err)
+	require.Equal(t, resource.ResourceReferences{
+		{Group: "prometheus", Kind: "DataSource", Name: "org-2-metrics", Relation: "depends-on"},
+	}, doc.References)
 }
 
 func TestDashboardDocumentBuilderStoredSurrogateEscapes(t *testing.T) {

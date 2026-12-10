@@ -148,6 +148,7 @@ func TestReadV2PanelDatasources(t *testing.T) {
 	const named = `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","datasource":{"name":"custom-uid"},"group":"prometheus","spec":{}}}}`
 	const defaultQuery = `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"","spec":{}}}}`
 	const typeOnly = `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","spec":{}}}}`
+	const grafana = `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"grafana","datasource":{"name":"-- Grafana --"},"spec":{}}}}`
 	const v2Dashboard = `{"spec":{"elements":{"p":{"kind":"Panel","spec":{"data":{"kind":"QueryGroup","spec":{"queries":[%s]}}}}}}}`
 	promB := &DatasourceQueryResult{UID: "prom-b", Type: "prometheus", Name: "B Prometheus"}
 	promA := &DatasourceQueryResult{UID: "prom-a", Type: "prometheus", Name: "a Prometheus"}
@@ -201,7 +202,12 @@ func TestReadV2PanelDatasources(t *testing.T) {
 		},
 		{
 			name:    "Grafana datasource does not fall back to default",
-			queries: `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"grafana","datasource":{"name":"-- Grafana --"},"spec":{}}}}`,
+			queries: grafana,
+		},
+		{
+			name:    "Grafana datasource is excluded without lookup data",
+			queries: grafana,
+			lookup:  &directLookup{},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -225,6 +231,44 @@ func TestReadV2PanelDatasources(t *testing.T) {
 		require.Len(t, dash.Panels, 1)
 		assert.ElementsMatch(t, []DataSourceRef{{UID: "custom-uid", Type: "prometheus"}, {}, {Type: "prometheus"}}, dash.Panels[0].Datasource)
 	})
+}
+
+func TestReadV2DatasourceVariables(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		kind  string
+		value string
+		want  []DataSourceRef
+	}{
+		{
+			name: "single", kind: "DatasourceVariable", value: `"sqlite-1"`,
+			want: []DataSourceRef{{UID: "sqlite-1", Type: "sqlite-datasource"}},
+		},
+		{
+			name: "multiple", kind: "DatasourceVariable", value: `["sqlite-1","SQLite Grafana2"]`,
+			want: []DataSourceRef{{UID: "sqlite-1", Type: "sqlite-datasource"}, {UID: "sqlite-2", Type: "sqlite-datasource"}},
+		},
+		{
+			name: "all uses the variable plugin ID", kind: "DatasourceVariable", value: `"$__all"`,
+			want: []DataSourceRef{{UID: "sqlite-1", Type: "sqlite-datasource"}, {UID: "sqlite-2", Type: "sqlite-datasource"}},
+		},
+		{
+			name: "other variable kinds are ignored", kind: "CustomVariable", value: `"sqlite-1"`,
+			want: []DataSourceRef{{UID: "default.uid", Type: "default.type"}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := fmt.Sprintf(`{"spec":{
+				"elements":{"p":{"kind":"Panel","spec":{"data":{"spec":{"queries":[
+					{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"sqlite-datasource","datasource":{"name":"${ds}"}}}}
+				]}}}}},
+				"variables":[{"spec":{"name":"ds","pluginId":"sqlite-datasource","current":{"value":%s}},"kind":%q}]
+			}}`, tc.value, tc.kind)
+			dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+			require.NoError(t, err)
+			assert.ElementsMatch(t, tc.want, dash.Datasource)
+		})
+	}
 }
 
 func TestReadV1PanelDatasourceWithoutUID(t *testing.T) {

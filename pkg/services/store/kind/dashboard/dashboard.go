@@ -309,6 +309,11 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 				}
 			}
 
+		case "variables":
+			if checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
+				readV2DatasourceVariables(iter, datasourceVariablesLookup)
+			}
+
 		case "templating":
 			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 				continue
@@ -371,13 +376,7 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 									continue
 								}
 
-								for c := range iter.object() {
-									if c == "value" {
-										tv.current.value = readDatasourceVariableValue(iter)
-									} else {
-										iter.skip()
-									}
-								}
+								tv.current.value = readDatasourceVariableCurrent(iter)
 							default:
 								iter.skip()
 							}
@@ -427,6 +426,59 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 }
 
 var logger log.Logger = log.New("services.store.kind.dashboard")
+
+func readV2DatasourceVariables(iter *dashboardJSONReader, lookup *datasourceVariableLookup) {
+	for range iter.array() {
+		if iter.kind() != jsontext.KindBeginObject {
+			iter.skip()
+			continue
+		}
+		var kind string
+		var variable templateVariable
+		for field := range iter.object() {
+			switch {
+			case field == "kind" && iter.kind() == jsontext.KindString:
+				kind = iter.string()
+			case field == "spec" && iter.kind() == jsontext.KindBeginObject:
+				variable = readV2DatasourceVariableSpec(iter)
+			default:
+				iter.skip()
+			}
+		}
+		if kind == "DatasourceVariable" && variable.name != "" {
+			lookup.add(variable)
+		}
+	}
+}
+
+func readV2DatasourceVariableSpec(iter *dashboardJSONReader) templateVariable {
+	var variable templateVariable
+	for field := range iter.object() {
+		switch {
+		case field == "name" && iter.kind() == jsontext.KindString:
+			variable.name = iter.string()
+		case field == "pluginId" && iter.kind() == jsontext.KindString:
+			variable.query = iter.string()
+		case field == "current" && iter.kind() == jsontext.KindBeginObject:
+			variable.current.value = readDatasourceVariableCurrent(iter)
+		default:
+			iter.skip()
+		}
+	}
+	return variable
+}
+
+func readDatasourceVariableCurrent(iter *dashboardJSONReader) []string {
+	var value []string
+	for field := range iter.object() {
+		if field == "value" {
+			value = readDatasourceVariableValue(iter)
+		} else {
+			iter.skip()
+		}
+	}
+	return value
+}
 
 func readDatasourceVariableValue(iter *dashboardJSONReader) []string {
 	switch iter.kind() {
@@ -571,9 +623,10 @@ func replaceDatasourceVariables(dash *DashboardSummaryInfo, datasourceVariablesL
 
 // special datasource UIDs that should be excluded from indexed panel datasource refs
 const (
-	specialDSMixed     = "-- Mixed --"
-	specialDSDashboard = "-- Dashboard --"
-	specialDSGrafana   = "grafana"
+	specialDSMixed        = "-- Mixed --"
+	specialDSDashboard    = "-- Dashboard --"
+	specialDSGrafana      = "grafana"
+	specialDSGrafanaAlias = "-- Grafana --"
 )
 
 func isSpecialDatasource(uid string) bool {
@@ -922,8 +975,12 @@ func readV2QueryDatasources(iter *dashboardJSONReader, lookup DatasourceLookup) 
 			iter.skip()
 			continue
 		}
-		if ref := targets.resolveRef(readV2QueryDatasource(iter)); ref != nil {
-			targets.storeRef(*ref)
+		ref := readV2QueryDatasource(iter)
+		if ref != nil && ref.UID == specialDSGrafanaAlias {
+			ref.UID = specialDSGrafana
+		}
+		if resolved := targets.resolveRef(ref); resolved != nil {
+			targets.storeRef(*resolved)
 		}
 	}
 	return targets.GetDatasourceInfo()

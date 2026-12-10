@@ -70,7 +70,7 @@ func CreateDatasourceLookup(rows []*DatasourceQueryResult) DatasourceLookup {
 	}
 
 	grafanaDs := &DataSourceRef{
-		UID:  "grafana",
+		UID:  specialDSGrafana,
 		Type: "datasource",
 	}
 	if defaultDS == nil {
@@ -83,9 +83,8 @@ func CreateDatasourceLookup(rows []*DatasourceQueryResult) DatasourceLookup {
 		byUID[grafanaDs.UID] = grafanaDs
 	}
 
-	grafanaDsName := "-- Grafana --"
-	if _, ok := byName[grafanaDsName]; !ok {
-		byName[grafanaDsName] = grafanaDs
+	if _, ok := byName[specialDSGrafanaAlias]; !ok {
+		byName[specialDSGrafanaAlias] = grafanaDs
 	}
 
 	return &DsLookup{
