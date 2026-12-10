@@ -1106,6 +1106,35 @@ describe('ExtensionSidebarProvider', () => {
       expect(slots()).toBe('assistant:docked-right');
     });
 
+    it('docks a restored sidebar on its own edge when the one it opened beside closes as unavailable', () => {
+      const first = renderSlots();
+      open(PATHFINDER);
+      open(ASSISTANT);
+      expect(slots()).toBe('pathfinder:docked-right,assistant:docked-left');
+      first.unmount();
+
+      // A reload brings back both while the plugin links load; then only the Assistant is offered.
+      jest.requireMock('@grafana/runtime').usePluginLinks = jest.fn(() => ({ links: [], isLoading: true }));
+      const tree = (
+        <ExtensionSidebarContextProvider>
+          <SlotsComponent />
+        </ExtensionSidebarContextProvider>
+      );
+      const { rerender } = render(tree);
+      expect(slots()).toBe('pathfinder:docked-right,assistant:docked-left');
+      useAsyncMock.mockReturnValue({
+        loading: false,
+        value: new Map([[mockPluginMeta.pluginId, mockPluginMeta]]),
+      });
+      jest.requireMock('@grafana/runtime').usePluginLinks = jest.fn(() => ({
+        links: [{ pluginId: ASSISTANT, title: mockComponent.title }],
+        isLoading: false,
+      }));
+      rerender(tree);
+
+      expect(slots()).toBe('assistant:docked-right');
+    });
+
     it('closes a sidebar once its plugin stops offering it, and saves the one that stays', () => {
       const tree = (
         <ExtensionSidebarContextProvider>
@@ -1355,6 +1384,25 @@ describe('ExtensionSidebarProvider', () => {
       expect(slots()).toBe('assistant:docked-left');
     });
 
+    it('saves what is open, oldest first, and the newest one under the older key', () => {
+      setExtensionSidebarDockSide('left');
+      renderSlots();
+      open(ASSISTANT);
+      open(PATHFINDER);
+
+      expect(store.getObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY)).toEqual([idOf(ASSISTANT), idOf(PATHFINDER)]);
+      expect(store.get(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY)).toBe(idOf(PATHFINDER));
+    });
+
+    it('restores what was open from the open list', () => {
+      setExtensionSidebarDockSide('left');
+      store.setObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY, [idOf(ASSISTANT), idOf(PATHFINDER)]);
+
+      renderSlots();
+
+      expect(slots()).toBe('assistant:docked-left,pathfinder:docked-right');
+    });
+
     it('keeps the width the user gave the left dock, and writes none before then', () => {
       const WidthComponent = () => {
         const { extensionSidebarLeftWidth, setExtensionSidebarLeftWidth } = useExtensionSidebarContext();
@@ -1439,6 +1487,18 @@ describe('ExtensionSidebarProvider', () => {
       expect(slots()).toBe('assistant:docked-right,pathfinder:docked-left');
     });
 
+    it('opens the same sidebars again after a reload', () => {
+      setExtensionSidebarDockSide('left');
+      const first = renderSlots();
+      open(ASSISTANT);
+      open(PATHFINDER);
+      first.unmount();
+
+      renderSlots();
+
+      expect(slots()).toBe('assistant:docked-left,pathfinder:docked-right');
+    });
+
     it('closes the oldest sidebar when a third plugin opens, not the one that holds the other edge', () => {
       setExtensionSidebarDockSide('left');
       renderSlots();
@@ -1448,6 +1508,30 @@ describe('ExtensionSidebarProvider', () => {
       open(DASH);
 
       expect(slots()).toBe('assistant:docked-left,dash:docked-right');
+      expect(store.getObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY)).toEqual([idOf(ASSISTANT), idOf(DASH)]);
+    });
+
+    it('keeps the two newest when a restored list holds more than two', () => {
+      setExtensionSidebarDockSide('left');
+      act(() => setExtensionSidebarPlacement('floating', 'plugin', PATHFINDER));
+      store.setObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY, [idOf(ASSISTANT), idOf(PATHFINDER), idOf(DASH)]);
+
+      renderSlots();
+
+      expect(slots()).toBe('pathfinder:floating,dash:docked-right');
+      expect(store.getObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY)).toEqual([idOf(PATHFINDER), idOf(DASH)]);
+    });
+
+    it('closes the older of two restored sidebars that share an edge, so closing the newer does not bring it back', () => {
+      store.setObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY, [idOf(ASSISTANT), idOf(PATHFINDER)]);
+
+      renderSlots();
+      expect(slots()).toBe('pathfinder:docked-right');
+      expect(store.getObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY)).toEqual([idOf(PATHFINDER)]);
+
+      act(() => getAppEvents().publish(new CloseExtensionSidebarEvent({ pluginId: PATHFINDER })));
+
+      expect(slots()).toBe('');
     });
 
     it('leaves a sidebar open when a close names another plugin', () => {
@@ -1493,6 +1577,16 @@ describe('ExtensionSidebarProvider', () => {
           open(PATHFINDER);
           act(() => getAppEvents().publish(new CloseExtensionSidebarEvent()));
           expect(slots()).toBe('');
+        });
+
+        it('saves only the older key, as the one open sidebar, and clears a list an earlier page saved', () => {
+          seedStaleOpenList([idOf(ASSISTANT), idOf(PATHFINDER)]);
+          renderSlots();
+          open(ASSISTANT);
+          open(PATHFINDER);
+
+          expect(store.get(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY)).toBe(idOf(PATHFINDER));
+          expect(store.exists(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY)).toBe(false);
         });
 
         it('forgets the older key when the sidebar closes', () => {

@@ -64,9 +64,9 @@ import {
   subscribeToExtensionSidebarPresentation,
 } from './extensionSidebarLayout';
 import {
-  EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY,
   getComponentMetaFromComponentId,
   getStoredOpenExtensionSidebarComponentIds,
+  storeOpenExtensionSidebarComponentIds,
 } from './extensionSidebarUtils';
 
 const EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarWidth';
@@ -494,7 +494,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
   // from it below.
   const [openComponents, setOpenState] = useState<OpenComponent[]>(() =>
     keepOpenComponents(
-      getStoredOpenExtensionSidebarComponentIds(false).map((componentId) => ({ componentId })),
+      getStoredOpenExtensionSidebarComponentIds(canHaveMultiple).map((componentId) => ({ componentId })),
       placementOf,
       { multiple: canHaveMultiple }
     )
@@ -515,23 +515,42 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     [openComponents, placementOf, limits]
   );
 
-  // Once the plugin links have loaded, an open component its plugin no longer offers closes.
+  // Docks each in order as it would opening now: opposite another docked one only while that one is open too, so one
+  // whose neighbour is not open does not keep the edge it took beside it.
+  const dockAsOpened = useCallback(
+    (components: OpenComponent[]) => {
+      const placed: OpenComponent[] = [];
+      components.forEach((component) => {
+        assignAutomaticDockSide(component.componentId, placed, presentationOf, limits);
+        placed.push(component);
+      });
+    },
+    [presentationOf, limits]
+  );
+
+  // Once the plugin links have loaded, an open component its plugin no longer offers closes. A restored list may hold
+  // some that are gone; what stays is docked as it would be opening now, once.
+  const restoredDocked = useRef(false);
   useEffect(() => {
     if (isLoading) {
       return;
     }
-    setOpenComponents((open) => {
-      const offered = open.filter(({ componentId }) => {
-        const meta = getComponentMetaFromComponentId(componentId);
-        return (
-          meta !== undefined &&
-          (availableComponents.get(meta.pluginId)?.addedComponents.some((c) => c.title === meta.componentTitle) ??
-            false)
-        );
-      });
-      return offered.length === open.length ? open : offered;
+    const open = latestOpen.current;
+    const offered = open.filter(({ componentId }) => {
+      const meta = getComponentMetaFromComponentId(componentId);
+      return (
+        meta !== undefined &&
+        (availableComponents.get(meta.pluginId)?.addedComponents.some((c) => c.title === meta.componentTitle) ?? false)
+      );
     });
-  }, [isLoading, availableComponents, setOpenComponents]);
+    if (offered.length !== open.length) {
+      if (!restoredDocked.current) {
+        dockAsOpened(offered);
+      }
+      setOpenComponents(() => offered);
+    }
+    restoredDocked.current = true;
+  }, [isLoading, availableComponents, setOpenComponents, dockAsOpened]);
 
   // What is open is what the layout allows: a sidebar that loses its edge, by a move, the floating override ending or a
   // flag, closes as one opened onto a held edge does. The newest wins, and one just moved counts as the newest, in
@@ -563,14 +582,9 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
   useLayoutEffect(() => {
     latestOpen.current = openComponents;
   }, [openComponents]);
-  // A restored sidebar docks as it would opening now: opposite another docked one only while that one is open too, so
-  // one whose neighbour was not restored does not keep the edge it took beside it.
+  // The restored sidebars dock as they would opening now.
   useLayoutEffect(() => {
-    const restored: OpenComponent[] = [];
-    latestOpen.current.forEach((component) => {
-      assignAutomaticDockSide(component.componentId, restored, presentationOf, limits);
-      restored.push(component);
-    });
+    dockAsOpened(latestOpen.current);
     // Once, with the list as it was restored.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -735,7 +749,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     }
     const current = openComponents.map((component) => component.componentId);
     const restored = reportedComponentIds.current === undefined;
-    const previous = reportedComponentIds.current ?? getStoredOpenExtensionSidebarComponentIds(false);
+    const previous = reportedComponentIds.current ?? getStoredOpenExtensionSidebarComponentIds(canHaveMultiple);
     reportedComponentIds.current = current;
     const report = (componentId: string, opened: boolean) => {
       const componentMeta = getComponentMetaFromComponentId(componentId);
@@ -753,14 +767,9 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     };
     current.filter((id) => restored || !previous.includes(id)).forEach((id) => report(id, true));
     previous.filter((id) => !current.includes(id)).forEach((id) => report(id, false));
-    // The newest sidebar is saved, which is what a reload restores.
-    const newest = current[current.length - 1];
-    if (newest) {
-      store.set(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, newest);
-    } else {
-      store.delete(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY);
-    }
-  }, [openComponents, isLoading]);
+    // What the user has open is saved.
+    storeOpenExtensionSidebarComponentIds(current, canHaveMultiple);
+  }, [openComponents, isLoading, canHaveMultiple]);
 
   return (
     <ExtensionSidebarContext.Provider
