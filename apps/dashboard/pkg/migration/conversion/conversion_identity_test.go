@@ -80,7 +80,7 @@ func newIdentityRequiredScheme(t *testing.T) *runtime.Scheme {
 
 	dsProvider, leProvider := initIdentityRequiredMigrator(t)
 	scheme := runtime.NewScheme()
-	require.NoError(t, RegisterConversions(scheme, dsProvider, leProvider))
+	require.NoError(t, RegisterConversions(scheme, dsProvider, leProvider, nil))
 	return scheme
 }
 
@@ -167,7 +167,7 @@ func TestConvertDashboard_V0_to_V1_DatasourceProviderGetsDashboardNamespaceAndSe
 			migration.ResetForTesting()
 			migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
 			scheme := runtime.NewScheme()
-			require.NoError(t, RegisterConversions(scheme, dsProvider, leProvider))
+			require.NoError(t, RegisterConversions(scheme, dsProvider, leProvider, nil))
 
 			var v1Dash dashv1.Dashboard
 			require.NoError(t, scheme.Convert(newDatasourceByNameV0Dashboard(tt.namespace), &v1Dash, nil))

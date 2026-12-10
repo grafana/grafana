@@ -19,6 +19,7 @@ import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { type SceneQuestion } from '../questions/types';
 import { QuestionEdit } from '../sidebar/questions/QuestionEdit';
+import { DashboardInteractions } from '../utils/interactions';
 
 import { DashboardControlsExtensionPoint } from './DashboardControlsExtensionPoint';
 import { DashboardScene } from './DashboardScene';
@@ -256,6 +257,43 @@ describe('DashboardControlsExtensionPoint', () => {
 
       expect(dashboard.state.questions).toEqual([{ text: 'Why did errors rise?' }]);
       publish.mockRestore();
+    });
+
+    it.each([
+      { button: 'Question settings', action: 'settings' },
+      { button: 'Duplicate', action: 'duplicate' },
+    ] as const)('reports $action from a question control', async ({ button, action }) => {
+      setTestFlags({ 'grafana.dashboardQuestions': true });
+      const report = jest.spyOn(DashboardInteractions, 'trackQuestionAction');
+      renderEditableControls(questions);
+
+      await hoverAndRest(screen.getByRole('button', { name: 'What stands out?' }));
+      await userEvent.click(screen.getByRole('button', { name: button }));
+
+      await waitFor(() => {
+        expect(report).toHaveBeenCalledWith(action, 'dashboard', 'edit_popover');
+      });
+      expect(report).toHaveBeenCalledTimes(1);
+      report.mockRestore();
+    });
+
+    it('reports a delete from a question control once the editor confirms', async () => {
+      setTestFlags({ 'grafana.dashboardQuestions': true });
+      const publish = jest.spyOn(appEvents, 'publish');
+      const report = jest.spyOn(DashboardInteractions, 'trackDeleteDashboardElement');
+      renderEditableControls(questions);
+
+      await hoverAndRest(screen.getByRole('button', { name: 'What stands out?' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      expect(report).not.toHaveBeenCalled();
+      const confirm = publish.mock.calls
+        .map(([event]) => event)
+        .find((event) => event instanceof ShowConfirmModalEvent);
+      act(() => confirm?.payload.onConfirm?.());
+
+      expect(report).toHaveBeenCalledWith('question', 'edit_popover');
+      publish.mockRestore();
+      report.mockRestore();
     });
 
     // Running a question while it is edited leaves it open in the sidebar, so the editor can change it and run it again.
