@@ -497,6 +497,11 @@
         "title": "Inaktuella larminstanser"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -957,6 +962,9 @@
       },
       "delivered-to": "Levereras till",
       "delivery-duration": "Senaste leveransen tog <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Du har inga kontaktpunkter ännu"
       },
@@ -3985,8 +3993,6 @@
       "refresh": "Uppdatera"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "mallar",
       "tooltip-copy-template-group": "Kopiera mallgrupp",
       "tooltip-delete-template-group": "Radera mallgrupp",
       "tooltip-edit-template-group": "Redigera mallgrupp",
@@ -4017,10 +4023,7 @@
         "intro": "Aviseringsmallar använder Go-mallspråk för att skapa aviseringsmeddelanden.\n\nI Grafana kan en mallgrupp definiera flera aviseringsmallar med {{ define \"<NAME>\" }}.\nDessa mallar kan sedan användas i kontaktpunkter och i andra aviseringsmallar genom att anropa {{ template \"<NAME>\" }}.\nFör detaljerad information om aviseringsmallar, se vår dokumentation."
       },
       "legacy-badge-text": "Föråldrat",
-      "legacy-badge-tooltip": "Den här mallen importerades från en Mimir Alertmanager och använder ett föråldrat format.",
-      "misconfigured-badge-text": "Felkonfigurerad",
-      "misconfigured-warning": "Den här mallen är felkonfigurerad.",
-      "misconfigured-warning-details": "Mallar måste definieras i både avsnitten <2></2> och <5></5> i Alertmanager-konfigurationen."
+      "legacy-badge-tooltip": "Den här mallen importerades från en Mimir Alertmanager och använder ett föråldrat format."
     },
     "templates-page": {
       "add-template": "Ny aviseringsmall",
@@ -4296,11 +4299,6 @@
     },
     "viz-wrapper": {
       "table": "Tabell"
-    },
-    "watchers-banner": {
-      "description": "Skapa en kalibrerad proaktiv agent som inspekterar telemetri enligt ett schema och visar potentiella problem för dig.",
-      "open-button": "Skapa en Watcher",
-      "title": "Assistant Watchers är nu allmänt tillgängliga"
     },
     "welcome-header": {
       "description-alert-activity": "Se vilka larm som är aktiva just nu och utforska historiska data för att undersöka nuvarande eller tidigare problem.",
@@ -4751,6 +4749,13 @@
       "palette-classic-stacked": "Klassisk staplad palett",
       "viridis-hue": "Viridis-färgton"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Horisontellt stapeldiagram",
       "hz-stacked": "Horisontellt stapeldiagram – staplat",
@@ -4817,6 +4822,13 @@
       "gradient-vertical_desc": "Vertikalt, tonad fyllning, inget ofyllt spår",
       "retro-lcd": "Retro LCD",
       "retro-lcd_desc": "Horisontellt, LCD-stil, grön-gul-röd skala"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Stapelmätare",
@@ -7997,8 +8009,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Utkast",
-      "breadcrumb-pending-changes": "Väntande ändringar",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Tillagd",
       "change-badge-parts": "Ändrad: {{parts}}",
       "change-edited": "Redigerad",
@@ -8016,25 +8028,23 @@
       "compare-json": "JSON-diff",
       "compare-latest": "Senaste versionen",
       "compare-loading": "Läser in ändringar …",
-      "compare-title": "Dina väntande ändringar av ”{{title}}”",
+      "compare-title": "",
       "discard": "Kassera",
       "discard-draft-body": "Det sparades aldrig, så inget annat ändras.",
-      "discard-draft-failed": "Det gick inte att kassera utkastet. Försök igen.",
-      "discard-draft-title": "Vill du kassera det här utkastet?",
       "discard-pending-body": "”{{title}}” påverkas inte.",
       "discard-pending-failed": "Det gick inte att kassera ändringarna. Försök igen.",
-      "discard-pending-title": "Vill du ignorera dina väntande ändringar?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Vid förhandsgranskning av en ny instrumentpanel kan endast du se den tills du sparar den.",
-      "draft-discarded": "",
-      "draft-title": "Utkast",
       "edited-dashboard": "",
-      "pending-body": "Vid förhandsgranskning av väntande ändringar kan endast du se dem.",
-      "pending-body-source": "Vid förhandsgranskning av väntande ändringar {{source}} kan endast du se dem.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Du tittar på den sparade instrumentpanelen. Den har väntande ändringar som endast du kan se.",
+      "pending-hint": "",
       "pending-stale": "Instrumentpanelen har uppdaterats sedan dina ändringar gjordes",
-      "pending-title": "Väntande ändringar",
+      "pending-title": "",
       "preview-changes": "Förhandsgranska ändringar",
       "record-pending-change-failed": "",
       "save": "Spara",
@@ -8044,6 +8054,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Visa ursprunglig instrumentpanel",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8340,6 +8352,7 @@
     "save-button": {
       "save": "Spara",
       "save-and-overwrite": "Spara och skriv över",
+      "save-as-draft": "",
       "saving": "Sparar ..."
     },
     "save-dashboard-as-form": {
@@ -8833,6 +8846,9 @@
       "description-mixed": "Använd flera datakällor"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Inga datakällor hittades",
       "results-found_one": "{{count}} datakälla hittades",
       "results-found_other": "{{count}} datakällor hittades"
@@ -9515,10 +9531,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Kopiera länk till loggrad",
-        "copy-to-clipboard": "Kopiera till klippbordet",
-        "inspect-value": "Inspektera värde",
-        "show-details": "Visa information",
-        "view-log-line": "Visa loggrad"
+        "show-details": "Visa information"
       },
       "error-attribute": {
         "error-fields-label": "Innehåller felfält",
@@ -9536,11 +9549,6 @@
       "reset": "Återställ",
       "selected-fields": "Markerade fält",
       "suggested-fields": "Föreslaget"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Välj fråga efter namn",
-      "label-select-query": "Välj fråga",
-      "tooltip-select-query-visualize-table": "Välj en fråga att visualisera i tabellen"
     },
     "logs-volume-panel": {
       "content-streaming": "Streaming",
@@ -9605,6 +9613,9 @@
       "services": "Tjänster: {{services}}",
       "services-span-filter-matches": "Tjänster: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Lägg till datakälla"
@@ -9612,7 +9623,8 @@
       "footer": {
         "learn-more": "Läs mer",
         "pro-tip-define-sources-through-configuration-files": " Tips: Du kan även definiera datakällor via konfigurationsfiler. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Laddar …"
@@ -10239,6 +10251,10 @@
       "segmented_desc": "Streckad båge, tröskelfärg, med minidiagram",
       "standard": "Standard",
       "standard_desc": "Bågmätare, tröskelfärg, med minidiagram"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "Mätare",
@@ -10983,6 +10999,8 @@
             "name-clock-ms": "klocka (ms)",
             "name-clock-s": "klocka (s)",
             "name-days": "dagar (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "varaktighet (d hh:mm:ss)",
             "name-duration-hms": "varaktighet (hh:mm:ss)",
             "name-duration-ms": "varaktighet (ms)",
@@ -11064,10 +11082,13 @@
         "label": "Linjär tröskel",
         "warning": {
           "nan": "Linjär tröskel måste vara ett tal",
-          "zero": "Linjär tröskel kan inte vara noll"
+          "positive": ""
         }
       },
       "log-base": "Loggbas"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -13720,6 +13741,9 @@
       "subtitle": "Skapa och hantera PDF-rapporter som distribueras via e-post",
       "title": "Rapportering"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Återanvändbara frågor över hela Grafana",
       "title": "Sparade frågor"
@@ -13888,6 +13912,9 @@
       "open": "Huvudmeny",
       "pin-error": "Det gick inte att uppdatera fästa menyalternativ",
       "pinned-list-label": "Fästa objekt",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Avdocka menyn"
     },
@@ -14068,6 +14095,11 @@
         "remove-lock": "Ta bort tidslås",
         "tooltip-default": "Låspanelens tidsintervall"
       }
+    },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
     },
     "errors": {
       "entity": "Anteckningsbok",
@@ -14938,6 +14970,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Inaktiverad"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",
@@ -15879,6 +15917,7 @@
       "webhook-last-event": "Senaste händelsen:",
       "webhook-url": "Visa webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Välj en lagringsplats för resursen i versionshanteringen och synkronisera den därifrån, eller lämna fältet tomt om du vill behålla den i Grafana. Detta kan inte ändras efter att resursen har skapats.",
       "label": "Lagringsplats",
@@ -17423,11 +17462,17 @@
         "label-none": "Inget"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Färgläge"
     },
     "name-graph-mode": "Diagramläge",
+    "name-layout": "",
     "name-show-percent-change": "Visa procentuell förändring",
+    "name-size": "",
     "name-text-alignment": "Text justering",
     "name-text-mode": "Textläge",
     "name-wide-layout": "Bred layout",
@@ -17461,6 +17506,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat",
@@ -17723,6 +17773,13 @@
     "placeholder-frozen-columns": "inget",
     "placeholder-max-height": "",
     "placeholder-page-size": "auto",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "",

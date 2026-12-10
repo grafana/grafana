@@ -75,11 +75,29 @@ describe('getAppManifests', () => {
       await expect(getAppManifests()).resolves.toEqual([dashboardManifest, pluginManifest]);
     });
 
-    it('returns a copy, so a caller changing it does not change the next answer', async () => {
-      const [first] = await getAppManifests();
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      (first.spec as { group: string }).group = 'changed.grafana.app';
+    it('returns the same answer on every call until invalidateAPIDiscovery()', async () => {
+      const first = await getAppManifests();
 
+      await expect(getAppManifests()).resolves.toBe(first);
+
+      invalidateAPIDiscovery();
+      const afterInvalidation = await getAppManifests();
+
+      expect(afterInvalidation).not.toBe(first);
+      expect(afterInvalidation).toEqual([dashboardManifest, pluginManifest]);
+    });
+
+    it('returns a frozen answer, so a caller changing it throws instead of changing the next answer', async () => {
+      // Untyped plugin code can change the result, whatever `readonly` says.
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+      const manifests = (await getAppManifests()) as AppManifest[];
+
+      expect(() => manifests.reverse()).toThrow(TypeError);
+      expect(() => {
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        (manifests[0].spec as { group: string }).group = 'changed.grafana.app';
+      }).toThrow(TypeError);
+      expect(Object.isFrozen(manifests[0].spec.versions[0].kinds[0])).toBe(true);
       await expect(getAppManifests()).resolves.toEqual([dashboardManifest, pluginManifest]);
     });
 
@@ -119,6 +137,34 @@ describe('getAppManifests', () => {
     ]);
   });
 
+  it('keeps the declared UI fields of a kind', async () => {
+    const ui = {
+      icon: 'apps',
+      route: '/a/my-app/widgets/{name}',
+      createRoute: '/a/my-app/widgets/new',
+      label: 'widget',
+      labelPlural: 'widgets',
+    };
+    const kind = { kind: 'Widget', resource: 'widgets', scope: 'Namespaced', folderScoped: false };
+    respondWith([
+      {
+        spec: {
+          ...pluginManifest.spec,
+          versions: [
+            {
+              name: 'v1',
+              kinds: [{ ...kind, extensions: { provisioning: { enabled: true }, ui: { ...ui, color: 'red' } } }],
+            },
+          ],
+        },
+      },
+    ]);
+
+    await expect(getAppManifests()).resolves.toEqual([
+      { spec: { ...pluginManifest.spec, versions: [{ name: 'v1', kinds: [{ ...kind, extensions: { ui } }] }] } },
+    ]);
+  });
+
   it('skips a malformed manifest, keeping the rest, and warns about it', async () => {
     respondWith([{ spec: { group: 'broken.grafana.app' } }, dashboardManifest]);
 
@@ -136,6 +182,18 @@ describe('getAppManifests', () => {
     [
       'a plural that is not a string',
       { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', plural: 1 }] },
+    ],
+    [
+      'a resource that is not a string',
+      { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', resource: 1 }] },
+    ],
+    [
+      'a folderScoped that is not a boolean',
+      { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', folderScoped: 'yes' }] },
+    ],
+    [
+      'a UI route that is not a string',
+      { name: 'v1alpha1', kinds: [{ kind: 'Widget', scope: 'Namespaced', extensions: { ui: { route: 1 } } }] },
     ],
   ])('skips a manifest with %s', async (_, version) => {
     respondWith([{ spec: { ...pluginManifest.spec, versions: [version] } }, dashboardManifest]);
@@ -183,6 +241,17 @@ describe('setAppManifestsForTesting', () => {
     (manifests[0].spec as { group: string }).group = 'changed.grafana.app';
 
     await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
+  });
+
+  it('answers with the same frozen object on every call, leaving the given manifests unfrozen', async () => {
+    const manifests = [structuredClone(dashboardManifest)];
+    setAppManifestsForTesting(manifests);
+
+    const first = await getAppManifests();
+
+    await expect(getAppManifests()).resolves.toBe(first);
+    expect(Object.isFrozen(first[0].spec)).toBe(true);
+    expect(Object.isFrozen(manifests[0].spec)).toBe(false);
   });
 
   it('is kept by setAPIDiscoveryForTesting()', async () => {

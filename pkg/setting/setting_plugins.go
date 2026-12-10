@@ -51,6 +51,7 @@ var (
 		"influxdb":                         {ID: "influxdb"},
 		"cloudwatch":                       {ID: "cloudwatch"},
 		"grafana-advisor-app":              {ID: "grafana-advisor-app"},
+		"grafana-assistantonboarding-app":  {ID: "grafana-assistantonboarding-app"},
 		"grafana-postgresql-datasource":    {ID: "grafana-postgresql-datasource"},
 		"grafana-pyroscope-datasource":     {ID: "grafana-pyroscope-datasource"},
 		"grafana-azure-monitor-datasource": {ID: "grafana-azure-monitor-datasource"},

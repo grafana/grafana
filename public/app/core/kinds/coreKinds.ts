@@ -32,7 +32,7 @@ function page(base: string, suffix = '') {
 // Every create path is built here, so only a user who can create gets one and the folder is encoded in one
 // place. `folderParam` names the query parameter the page reads its folder from; without it the page takes none.
 // `canCreate` gets the access info of the caller's folder, for a kind that is created in it.
-function createPage(
+export function createPage(
   path: string,
   canCreate: (folderAccess?: WithAccessControlMetadata) => boolean,
   folderParam?: string
@@ -183,6 +183,7 @@ export const CORE_KINDS = {
 
 const kinds: CoreKindInfo[] = Object.values(CORE_KINDS);
 const appKinds = new Map<string, KindInfo>();
+const manifestKindKeys = new Set<string>();
 const appKindListeners = new Set<() => void>();
 let allKinds: readonly KindInfo[] = kinds;
 
@@ -195,8 +196,8 @@ export function coversGroup(kind: KindInfo, group: string): boolean {
 }
 
 /**
- * Every kind: the ones Grafana serves itself, then the ones app plugins add. The same list until a plugin adds
- * kinds, so a view can memoize on it.
+ * Every kind: the ones Grafana serves itself, then the app kinds. The same list until app kinds are added, so a
+ * view can memoize on it.
  */
 export function getKinds(): readonly KindInfo[] {
   return allKinds;
@@ -232,17 +233,34 @@ export function isSameKind(a: Pick<KindInfo, 'group' | 'kind'>, b: Pick<KindInfo
   return a.group === b.group && a.kind === b.kind;
 }
 
-/** The kinds that app plugins add. */
+/** The kinds of app plugins, from their manifests and their modules. */
 export function getAppKinds(): KindInfo[] {
   return [...appKinds.values()];
 }
 
-/** Adds the kinds an app plugin serves. A kind that Grafana serves itself keeps its core row. */
+/**
+ * Adds the kinds an app plugin serves. A kind that Grafana serves itself keeps its core row, and a kind from an app
+ * manifest keeps its manifest row.
+ */
 export function addKinds(added: KindInfo[]) {
+  setAppKinds(added.filter((kind) => !manifestKindKeys.has(appKindKey(kind))));
+}
+
+/** Adds the kinds of the app manifests. Each replaces the row a plugin added for the same group and kind. */
+export function addManifestKinds(added: KindInfo[]) {
+  added.forEach((kind) => manifestKindKeys.add(appKindKey(kind)));
+  setAppKinds(added);
+}
+
+export function appKindKey({ group, kind }: Pick<KindInfo, 'group' | 'kind'>): string {
+  return `${group}/${kind}`;
+}
+
+function setAppKinds(added: KindInfo[]) {
   let changed = false;
   for (const kind of added) {
     if (!kinds.some((row) => row.kind === kind.kind && coversGroup(row, kind.group))) {
-      appKinds.set(`${kind.group}/${kind.kind}`, kind);
+      appKinds.set(appKindKey(kind), kind);
       changed = true;
     }
   }
@@ -253,8 +271,9 @@ export function addKinds(added: KindInfo[]) {
 }
 
 /**
- * Calls `listener` each time a plugin adds kinds, and returns the function that stops it. A plugin adds its kinds
- * when its module loads, which may be after a view that lists kinds first rendered.
+ * Calls `listener` each time app kinds are added, and returns the function that stops it. They come from the app
+ * manifests, loaded at startup, and from a plugin's module when it loads. Both can be after a view that lists kinds
+ * first rendered.
  */
 export function subscribeToAppKinds(listener: () => void): () => void {
   appKindListeners.add(listener);
@@ -264,8 +283,8 @@ export function subscribeToAppKinds(listener: () => void): () => void {
 }
 
 /**
- * Every kind, for a view to render from: the same list as `getKinds`, and the view renders again when a plugin
- * adds kinds.
+ * Every kind, for a view to render from: the same list as `getKinds`, and the view renders again when app kinds
+ * are added.
  */
 export function useKinds(): readonly KindInfo[] {
   return useSyncExternalStore(subscribeToAppKinds, getKinds);

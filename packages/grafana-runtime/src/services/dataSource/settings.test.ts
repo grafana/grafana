@@ -379,6 +379,21 @@ describe('instanceSettings', () => {
         setTemplateSrv(templateSrv);
       });
 
+      it('returns the genuine settings for a name with embedded variable syntax that matches exactly', async () => {
+        const literal = ds({ id: 9, uid: 'uid-literal', name: 'logs-${stage}-loki' });
+        setTemplateSrv({
+          ...templateSrv,
+          replace: (value?: string) => value?.replace('${stage}', 'prod') ?? '',
+        } as unknown as TemplateSrv);
+        initDataSourceInstanceSettings({ ...fixtures, [literal.name]: literal }, 'Bravo');
+
+        const result = await getDataSourceInstanceSettings('logs-${stage}-loki');
+        expect(result?.uid).toBe('uid-literal');
+        expect(result?.rawRef).toBeUndefined();
+
+        setTemplateSrv(templateSrv);
+      });
+
       it('forwards scopedVars to the template service', async () => {
         const replace = jest.fn().mockReturnValue('Alpha');
         setTemplateSrv({ ...templateSrv, replace } as unknown as TemplateSrv);

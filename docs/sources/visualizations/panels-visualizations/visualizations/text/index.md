@@ -182,6 +182,19 @@ For example, the following HTML shows a card with the theme's background, border
 The variable works in Markdown and HTML modes, and in the output of Handlebars templates.
 For example, use `{{#if}}` to choose a success or error color for each row.
 
+## Content size limits
+
+To keep dashboards responsive, a text visualization renders at most 100,000 characters and 1,000 rows of query data.
+The character limit applies to Markdown and HTML modes, after Grafana replaces variables and runs Handlebars templates.
+When content goes over a limit, Grafana cuts off the rest and shows a **Content truncated** notice in the panel footer.
+To show more rows, set **Render mode** to **Per row** and use [pagination](#page-size).
+
+The character limit includes base64-encoded `data:` images, so a large embedded image can push the content over the limit and fail to display.
+To show a larger image, either:
+
+- **Compress it**: Convert it to JPEG or WebP, or reduce its dimensions.
+- **Host it**: Reference the image by URL. When the visualization has query data, you must [allow the image source](#review-blocked-resources) before it loads.
+
 ## Security and external content
 
 When a text visualization has query data, Grafana renders its content in an isolated frame.

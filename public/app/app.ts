@@ -85,10 +85,10 @@ import {
   useReturnToPreviousInternal,
 } from './core/context/GrafanaContext';
 import { createErrorNotification } from './core/copy/appNotification';
-import { initializeCrashDetection } from './core/crash';
 import { NAMESPACES, GRAFANA_NAMESPACE } from './core/internationalization/constants';
 import { loadTranslations } from './core/internationalization/loadTranslations';
 import { kindRegistry } from './core/kinds/coreKinds';
+import { loadManifestKinds } from './core/kinds/manifestKinds';
 import { postInitTasks, preInitTasks } from './core/lifecycle-hooks';
 import { setMonacoEnv } from './core/monacoEnv';
 import { handleRedirectTo } from './core/navigation/handleRedirectTo';
@@ -114,6 +114,7 @@ import { initAlerting } from './features/alerting/unified/initAlerting';
 import { getTimeSrv } from './features/dashboard/services/TimeSrv';
 import { EmbeddedDashboardLazy } from './features/dashboard-scene/embedding/EmbeddedDashboardLazy';
 import { DashboardLevelTimeMacro } from './features/dashboard-scene/scene/DashboardLevelTimeMacro';
+import { isActiveDashboardV2 } from './features/dashboard-scene/scene/types/dashboard';
 import { RuntimeDataSourcePickerShim } from './features/datasources/components/picker/RuntimeDataSourcePickerShim';
 import { dataSource as expressionDatasource } from './features/expressions/ExpressionDatasource';
 import { initGrafanaLive } from './features/live';
@@ -259,8 +260,10 @@ export class GrafanaApp {
       setPanelScreenshotService(new PanelScreenshotServiceImpl());
       setEmbeddedDashboard(EmbeddedDashboardLazy);
       setTimeZoneResolver(() => contextSrv.user.timezone);
-      setVarMappingsEnabledResolver(() =>
-        getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelOptionInterpolation, false)
+      setVarMappingsEnabledResolver(
+        () =>
+          getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelOptionInterpolation, false) &&
+          isActiveDashboardV2()
       );
       initGrafanaLive();
       setCurrentUser(contextSrv.user);
@@ -292,6 +295,9 @@ export class GrafanaApp {
         bootTasks.push(contextSrv.fetchUserPermissions());
       }
       await Promise.all(bootTasks);
+      loadManifestKinds().catch((error) =>
+        logError(new Error('Failed to load the kinds of app manifests', { cause: error }))
+      );
 
       // Important that extension reducers are initialized before store
       addExtensionReducers();
@@ -425,10 +431,6 @@ export class GrafanaApp {
       setReturnToPreviousHook(useReturnToPreviousInternal);
       setMegaMenuOpenHook(useMegaMenuOpenInternal);
       setChromeHeaderHeightHook(useChromeHeaderHeight);
-
-      if (config.featureToggles.crashDetection) {
-        initializeCrashDetection();
-      }
 
       if (getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardLevelTimeMacros, false)) {
         sceneUtils.registerVariableMacro('__from', DashboardLevelTimeMacro, true);

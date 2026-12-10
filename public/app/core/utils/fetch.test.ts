@@ -35,6 +35,21 @@ describe('parseUrlFromOptions', () => {
     }
   );
 
+  it('should preserve raw query values when validating the path', async () => {
+    await expect(
+      parseUrlFromOptions({
+        url: '/api/datasources/proxy/uid/pyroscope/render',
+        params: { query: 'cpu{pod=~"a..b%"}' },
+        validatePath: true,
+      })
+    ).toEmitValuesWith<string>((received) => {
+      expect(received).toHaveLength(1);
+      const url = new URL(received[0], 'http://localhost');
+      expect(url.pathname).toBe('/api/datasources/proxy/uid/pyroscope/render');
+      expect(url.searchParams.get('query')).toBe('cpu{pod=~"a..b%"}');
+    });
+  });
+
   it('should validate the path if validatePath is true', async () => {
     await expect(parseUrlFromOptions({ url: '/api/users/%2e%2e/admin', validatePath: true })).toEmitValuesWith(
       (received) => {

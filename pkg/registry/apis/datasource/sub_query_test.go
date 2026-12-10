@@ -3,19 +3,31 @@ package datasource
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	grpccodes "google.golang.org/grpc/codes"
+	grpcstatus "google.golang.org/grpc/status"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apiserver/pkg/endpoints/handlers/responsewriters"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	"github.com/grafana/grafana-plugin-sdk-go/data"
+	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
+	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
+	pluginclient "github.com/grafana/grafana/pkg/plugins/manager/client"
 	"github.com/grafana/grafana/pkg/services/datasources"
 )
 
@@ -186,6 +198,7 @@ func executeSubQuery(t *testing.T, queryErr error) *recordingResponder {
 type mockClient struct {
 	lastCalledWithHeaders *map[string]string
 	queryDataError        error
+	queryChunkedFunc      func(ctx context.Context, req *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error
 }
 
 func (m mockClient) QueryData(ctx context.Context, req *backend.QueryDataRequest) (*backend.QueryDataResponse, error) {
@@ -198,7 +211,328 @@ func (m mockClient) QueryData(ctx context.Context, req *backend.QueryDataRequest
 
 func (m mockClient) QueryChunkedData(ctx context.Context, req *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
 	*m.lastCalledWithHeaders = req.Headers
+	if m.queryChunkedFunc != nil {
+		return m.queryChunkedFunc(ctx, req, w)
+	}
 	return fmt.Errorf("mock error")
+}
+
+func handleChunkedClientError(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	return pluginclient.HandleQueryError(ctx, err, "client: query chunked data request canceled", "client: failed to query chunked data")
+}
+
+func executeChunkedSubQueryWithContext(t *testing.T, ctx context.Context, enabled bool, fn func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error) (*httptest.ResponseRecorder, *recordingResponder) {
+	t.Helper()
+
+	headers := map[string]string{}
+	sqr := subQueryREST{
+		builder: &DataSourceAPIBuilder{
+			cfg: DataSourceAPIBuilderConfig{
+				EnableChunkedQueryStreaming: enabled,
+			},
+			client: mockClient{
+				lastCalledWithHeaders: &headers,
+				queryChunkedFunc:      fn,
+			},
+			datasources:     mockDatasources{},
+			contextProvider: mockContextProvider{},
+		},
+	}
+
+	responder := &recordingResponder{}
+	handler, err := sqr.Connect(ctx, "dsname", nil, responder)
+	require.NoError(t, err)
+
+	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(`{
+		"queries": [
+			{
+				"refId": "A",
+				"datasource": {"type": "cloudwatch", "uid": "dsname"}
+			},
+			{
+				"refId": "B",
+				"datasource": {"type": "cloudwatch", "uid": "dsname"}
+			}
+		]
+	}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", chunked.CONTENT_TYPE)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, req)
+	return recorder, responder
+}
+
+func executeChunkedSubQuery(t *testing.T, enabled bool, fn func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error) (*httptest.ResponseRecorder, *recordingResponder) {
+	t.Helper()
+	return executeChunkedSubQueryWithContext(t, t.Context(), enabled, fn)
+}
+
+func TestSubQueryConnectChunkedPreStreamErrors(t *testing.T) {
+	t.Run("streaming disabled calls responder.Error", func(t *testing.T) {
+		recorder, responder := executeChunkedSubQuery(t, false, nil)
+		require.EqualError(t, responder.err, "chunked query streaming is not enabled")
+		require.Empty(t, recorder.Body.String())
+	})
+
+	t.Run("plugin errutil error preserves public status and clears text/jsonl header", func(t *testing.T) {
+		pluginErr := plugins.ErrPluginGrpcConnectionUnavailableBaseFn(t.Context()).Errorf("secret internal dial error")
+		recorder, responder := executeChunkedSubQuery(t, true, func(ctx context.Context, _ *backend.QueryChunkedDataRequest, _ backend.ChunkedDataWriter) error {
+			return handleChunkedClientError(ctx, pluginErr)
+		})
+
+		require.Empty(t, recorder.Body.String())
+		require.Empty(t, recorder.Header().Get("Content-Type"))
+
+		apiStatus := responsewriters.ErrorToAPIStatus(responder.err)
+		require.Equal(t, int32(http.StatusInternalServerError), apiStatus.Code)
+		require.Equal(t, metav1.StatusReasonInternalError, apiStatus.Reason)
+		require.NotContains(t, apiStatus.Message, "secret internal dial error")
+		require.Contains(t, apiStatus.Message, "Data source became unavailable")
+	})
+
+	t.Run("wrapped deadline exceeded before first chunk returns 504 Timeout status", func(t *testing.T) {
+		recorder, responder := executeChunkedSubQuery(t, true, func(ctx context.Context, _ *backend.QueryChunkedDataRequest, _ backend.ChunkedDataWriter) error {
+			return handleChunkedClientError(ctx, context.DeadlineExceeded)
+		})
+
+		require.Empty(t, recorder.Body.String())
+		require.Empty(t, recorder.Header().Get("Content-Type"))
+		apiStatus := responsewriters.ErrorToAPIStatus(responder.err)
+		require.Equal(t, int32(http.StatusGatewayTimeout), apiStatus.Code)
+		require.Equal(t, metav1.StatusReasonTimeout, apiStatus.Reason)
+		require.Equal(t, "request timed out", apiStatus.Message)
+	})
+
+	t.Run("wrapped gRPC deadline exceeded before first chunk on live context returns 504 Timeout status", func(t *testing.T) {
+		recorder, responder := executeChunkedSubQuery(t, true, func(ctx context.Context, _ *backend.QueryChunkedDataRequest, _ backend.ChunkedDataWriter) error {
+			return handleChunkedClientError(ctx, grpcstatus.Error(grpccodes.DeadlineExceeded, "secret deadline detail"))
+		})
+
+		require.Empty(t, recorder.Body.String())
+		require.Empty(t, recorder.Header().Get("Content-Type"))
+		apiStatus := responsewriters.ErrorToAPIStatus(responder.err)
+		require.Equal(t, int32(http.StatusGatewayTimeout), apiStatus.Code)
+		require.Equal(t, metav1.StatusReasonTimeout, apiStatus.Reason)
+		require.Equal(t, "request timed out", apiStatus.Message)
+		require.NotContains(t, apiStatus.Message, "secret deadline detail")
+	})
+
+	t.Run("context canceled before first chunk emits per-query 499 JSONL lines", func(t *testing.T) {
+		recorder, responder := executeChunkedSubQuery(t, true, func(ctx context.Context, _ *backend.QueryChunkedDataRequest, _ backend.ChunkedDataWriter) error {
+			return handleChunkedClientError(ctx, context.Canceled)
+		})
+
+		require.NoError(t, responder.err)
+		require.Equal(t, chunked.CONTENT_TYPE, recorder.Header().Get("Content-Type"))
+		rsp, err := chunked.AccumulateJSONLines(recorder.Body)
+		require.NoError(t, err)
+		for _, refID := range []string{"A", "B"} {
+			require.Equal(t, backend.Status(499), rsp.Responses[refID].Status)
+			require.Equal(t, backend.ErrorSourceDownstream, rsp.Responses[refID].ErrorSource)
+		}
+	})
+
+	t.Run("gRPC canceled before first chunk returns 499 Status with public message", func(t *testing.T) {
+		recorder, responder := executeChunkedSubQuery(t, true, func(ctx context.Context, _ *backend.QueryChunkedDataRequest, _ backend.ChunkedDataWriter) error {
+			return handleChunkedClientError(ctx, grpcstatus.Error(grpccodes.Canceled, "secret grpc detail"))
+		})
+
+		require.Empty(t, recorder.Body.String())
+		require.Empty(t, recorder.Header().Get("Content-Type"))
+		apiStatus := responsewriters.ErrorToAPIStatus(responder.err)
+		require.Equal(t, int32(499), apiStatus.Code)
+		require.NotContains(t, apiStatus.Message, "secret grpc detail")
+		require.Contains(t, apiStatus.Message, "Plugin request canceled")
+	})
+
+	t.Run("downstream error before first chunk emits per-query JSONL error lines", func(t *testing.T) {
+		recorder, responder := executeChunkedSubQuery(t, true, func(_ context.Context, _ *backend.QueryChunkedDataRequest, _ backend.ChunkedDataWriter) error {
+			return backend.DownstreamError(errors.New("failed to retrieve credentials"))
+		})
+
+		require.NoError(t, responder.err)
+		require.Equal(t, chunked.CONTENT_TYPE, recorder.Header().Get("Content-Type"))
+		rsp, err := chunked.AccumulateJSONLines(recorder.Body)
+		require.NoError(t, err)
+		for _, refID := range []string{"A", "B"} {
+			require.Equal(t, backend.StatusBadRequest, rsp.Responses[refID].Status)
+			require.Equal(t, backend.ErrorSourceDownstream, rsp.Responses[refID].ErrorSource)
+			require.EqualError(t, rsp.Responses[refID].Error, "failed to retrieve credentials")
+		}
+	})
+
+	t.Run("corrupt arrow on first chunk passes through manager client to responder.Error with public message", func(t *testing.T) {
+		recorder, responder := executeChunkedSubQuery(t, true, func(ctx context.Context, _ *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
+			raw, ok := w.(chunked.RawChunkReceiver)
+			require.True(t, ok)
+			err := raw.OnChunk(&pluginv2.QueryChunkedDataResponse{
+				RefId:   "A",
+				FrameId: "1",
+				Frame:   []byte("corrupt arrow"),
+				Format:  pluginv2.DataFrameFormat_ARROW,
+				Status:  http.StatusOK,
+			})
+			return handleChunkedClientError(ctx, err)
+		})
+
+		require.Empty(t, recorder.Body.String())
+		require.Empty(t, recorder.Header().Get("Content-Type"))
+		apiStatus := responsewriters.ErrorToAPIStatus(responder.err)
+		require.Equal(t, int32(http.StatusInternalServerError), apiStatus.Code)
+		require.Equal(t, metav1.StatusReasonInternalError, apiStatus.Reason)
+		require.Equal(t, "Failed to encode query response", apiStatus.Message)
+		require.NotContains(t, apiStatus.Message, "corrupt arrow")
+	})
+}
+
+func TestSubQueryConnectChunkedMidStreamStatusLine(t *testing.T) {
+	writeOneFrame := func(t *testing.T, ctx context.Context, w backend.ChunkedDataWriter) {
+		t.Helper()
+		raw, ok := w.(chunked.RawChunkReceiver)
+		require.True(t, ok)
+		sdkWriter := backend.NewChunkedDataWriter(backend.DataFrameFormat_JSON, raw.OnChunk)
+		require.NoError(t, sdkWriter.WriteFrame(ctx, "A", "1", data.NewFrame("result", data.NewField("v", nil, []int64{1}))))
+	}
+
+	for _, tc := range []struct {
+		name           string
+		makeCtx        func(t *testing.T) (context.Context, context.CancelFunc)
+		errFn          func(ctx context.Context, w backend.ChunkedDataWriter) error
+		wantCode       int32
+		wantReason     metav1.StatusReason
+		wantMsgContain string
+		wantMsgExclude string
+	}{
+		{
+			name: "errutil plugin unavailable keeps code reason and public message",
+			errFn: func(ctx context.Context, _ backend.ChunkedDataWriter) error {
+				return handleChunkedClientError(ctx, plugins.ErrPluginGrpcConnectionUnavailableBaseFn(ctx).Errorf("internal transport detail"))
+			},
+			wantCode:       http.StatusInternalServerError,
+			wantReason:     metav1.StatusReasonInternalError,
+			wantMsgContain: "Data source became unavailable",
+			wantMsgExclude: "internal transport detail",
+		},
+		{
+			name: "manager-wrapped generic failure emits 500 Status line with public message",
+			errFn: func(ctx context.Context, _ backend.ChunkedDataWriter) error {
+				return handleChunkedClientError(ctx, errors.New("secret upstream socket detail"))
+			},
+			wantCode:       http.StatusInternalServerError,
+			wantReason:     metav1.StatusReasonInternalError,
+			wantMsgContain: "An error occurred within the plugin",
+			wantMsgExclude: "secret upstream socket detail",
+		},
+		{
+			name: "corrupt arrow after first chunk emits 500 Status line with safe public message",
+			errFn: func(ctx context.Context, w backend.ChunkedDataWriter) error {
+				raw := w.(chunked.RawChunkReceiver)
+				err := raw.OnChunk(&pluginv2.QueryChunkedDataResponse{
+					RefId:   "A",
+					FrameId: "1",
+					Frame:   []byte("corrupt arrow payload"),
+					Format:  pluginv2.DataFrameFormat_ARROW,
+					Status:  http.StatusOK,
+				})
+				return handleChunkedClientError(ctx, err)
+			},
+			wantCode:       http.StatusInternalServerError,
+			wantReason:     metav1.StatusReasonInternalError,
+			wantMsgContain: "Failed to encode query response",
+			wantMsgExclude: "failed to unmarshal frame",
+		},
+		{
+			name: "manager-wrapped context canceled produces 499 status line with fixed message",
+			errFn: func(ctx context.Context, _ backend.ChunkedDataWriter) error {
+				return handleChunkedClientError(ctx, context.Canceled)
+			},
+			wantCode:       499,
+			wantMsgContain: "request canceled",
+			wantMsgExclude: "client: query chunked data",
+		},
+		{
+			name: "manager-wrapped context deadline exceeded produces 504 Timeout status line",
+			errFn: func(ctx context.Context, _ backend.ChunkedDataWriter) error {
+				return handleChunkedClientError(ctx, context.DeadlineExceeded)
+			},
+			wantCode:       http.StatusGatewayTimeout,
+			wantReason:     metav1.StatusReasonTimeout,
+			wantMsgContain: "request timed out",
+			wantMsgExclude: "client: failed to query chunked data",
+		},
+		{
+			name: "expired request context with unwrapped gRPC deadline error produces 504 Timeout",
+			makeCtx: func(t *testing.T) (context.Context, context.CancelFunc) {
+				return context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+			},
+			errFn: func(ctx context.Context, _ backend.ChunkedDataWriter) error {
+				return handleChunkedClientError(ctx, grpcstatus.Error(grpccodes.DeadlineExceeded, "deadline exceeded"))
+			},
+			wantCode:       http.StatusGatewayTimeout,
+			wantReason:     metav1.StatusReasonTimeout,
+			wantMsgContain: "request timed out",
+			wantMsgExclude: "rpc error",
+		},
+		{
+			name: "live request context with manager-wrapped gRPC deadline error produces 504 Timeout",
+			errFn: func(ctx context.Context, _ backend.ChunkedDataWriter) error {
+				return handleChunkedClientError(ctx, grpcstatus.Error(grpccodes.DeadlineExceeded, "stream terminated by RST_STREAM"))
+			},
+			wantCode:       http.StatusGatewayTimeout,
+			wantReason:     metav1.StatusReasonTimeout,
+			wantMsgContain: "request timed out",
+			wantMsgExclude: "RST_STREAM",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			var cancel context.CancelFunc
+			if tc.makeCtx != nil {
+				ctx, cancel = tc.makeCtx(t)
+				defer cancel()
+			}
+			recorder, responder := executeChunkedSubQueryWithContext(t, ctx, true, func(callCtx context.Context, _ *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
+				writeOneFrame(t, callCtx, w)
+				return tc.errFn(callCtx, w)
+			})
+
+			require.NoError(t, responder.err)
+			require.Equal(t, http.StatusOK, recorder.Code)
+			require.Equal(t, chunked.CONTENT_TYPE, recorder.Header().Get("Content-Type"))
+
+			body := recorder.Body.String()
+			require.True(t, strings.HasSuffix(body, "\n"))
+			lines := strings.Split(strings.TrimSuffix(body, "\n"), "\n")
+			require.Len(t, lines, 2, "expected one frame line and one compact Status line")
+
+			// Line 1 is a valid query frame record.
+			var frameRec map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(lines[0]), &frameRec))
+			require.JSONEq(t, `"A"`, string(frameRec["refId"]))
+			require.Contains(t, frameRec, "frame")
+
+			// Line 2 is a single compact Kubernetes Status line.
+			var statusRec metav1.Status
+			require.NoError(t, json.Unmarshal([]byte(lines[1]), &statusRec))
+			require.Equal(t, "Status", statusRec.Kind)
+			require.Equal(t, "v1", statusRec.APIVersion)
+			require.Equal(t, metav1.StatusFailure, statusRec.Status)
+			require.Equal(t, tc.wantCode, statusRec.Code)
+			require.Equal(t, tc.wantReason, statusRec.Reason)
+			require.Contains(t, statusRec.Message, tc.wantMsgContain)
+			if tc.wantMsgExclude != "" {
+				require.NotContains(t, statusRec.Message, tc.wantMsgExclude)
+			}
+
+			// AccumulateJSONLines also treats the trailing Status line as a fatal error.
+			rsp, accErr := chunked.AccumulateJSONLines(strings.NewReader(body))
+			require.Nil(t, rsp)
+			require.ErrorContains(t, accErr, tc.wantMsgContain)
+		})
+	}
 }
 
 func (m mockClient) CallResource(ctx context.Context, req *backend.CallResourceRequest, sender backend.CallResourceResponseSender) error {

@@ -1,11 +1,14 @@
 import { type Operation } from 'fast-json-patch';
+import { of } from 'rxjs';
 
-import { type PluginMeta } from '@grafana/data';
+import { type CurrentUserDTO, OrgRole, type PluginMeta } from '@grafana/data';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
+import { config } from '../../config';
 import { FlagKeys } from '../../internal/openFeature/openfeature.gen';
 import { invalidateCachedPromisesCache, getCachedPromise } from '../../utils/getCachedPromise';
 import { type MonitoringLogger } from '../../utils/logging';
+import { getAPIGroup, invalidateAPIDiscovery, setAPIDiscoveryForTesting } from '../apiDiscovery/discovery';
 import { type BackendSrv, setBackendSrv } from '../backendSrv';
 import { setLogger, initializeLoggersRegistry } from '../logging/registry';
 import { getPluginMetaFromCache, refetchPluginMeta } from '../pluginMeta/plugins';
@@ -390,6 +393,139 @@ describe('settings', () => {
 
         expect(backendSrv.get).not.toHaveBeenCalled();
         expect(getPluginMetaFromCacheMock).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('API discovery', () => {
+    const originalUser = config.bootData.user;
+    const cachedGroup = { group: 'myorg-test-app', versions: ['v0alpha1'], preferredVersion: 'v0alpha1' };
+    const serverGroupList = {
+      groups: [
+        {
+          name: 'myorg-test-app',
+          versions: [{ groupVersion: 'myorg-test-app/v1', version: 'v1' }],
+          preferredVersion: { groupVersion: 'myorg-test-app/v1', version: 'v1' },
+        },
+      ],
+    };
+
+    // The cache and the server disagree on the preferred version, so the answer shows which one discovery used.
+    async function discoveredPreferredVersion(): Promise<string | undefined> {
+      backendSrv.fetch = jest.fn().mockReturnValue(of({ data: serverGroupList }));
+      return (await getAPIGroup(cachedGroup.group))?.preferredVersion;
+    }
+
+    beforeEach(() => {
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+      config.bootData.user = { isSignedIn: true, orgRole: OrgRole.Admin } as CurrentUserDTO;
+      setAPIDiscoveryForTesting([cachedGroup]);
+    });
+
+    afterEach(() => {
+      config.bootData.user = originalUser;
+      invalidateAPIDiscovery();
+    });
+
+    describe('when plugins.useMTPluginSettings flag is enabled', () => {
+      const storedSettings = { ...myOrgTestAppSettings, spec: { ...myOrgTestAppSettings.spec, enabled: true } };
+
+      beforeAll(() => {
+        setTestFlags({ [FlagKeys.PluginsUseMTPluginSettings]: true });
+      });
+
+      afterAll(() => {
+        setTestFlags({});
+      });
+
+      beforeEach(() => {
+        refetchPluginMetaMock.mockResolvedValue(myOrgTestAppMeta);
+        backendSrv.get = jest.fn().mockResolvedValue(storedSettings);
+        backendSrv.patch = jest.fn().mockResolvedValue(storedSettings);
+      });
+
+      it('asks the server again after the update disables the app', async () => {
+        await updateAppPluginSettings(cachedGroup.group, { enabled: false });
+
+        await expect(discoveredPreferredVersion()).resolves.toBe('v1');
+      });
+
+      it('keeps the cached answer when the update sets the stored enabled value', async () => {
+        await updateAppPluginSettings(cachedGroup.group, { enabled: true });
+
+        await expect(discoveredPreferredVersion()).resolves.toBe('v0alpha1');
+      });
+
+      it('keeps the cached answer when the update omits enabled', async () => {
+        await updateAppPluginSettings(cachedGroup.group, { jsonData: { apiUrl: 'https://grafana.com/' } });
+
+        await expect(discoveredPreferredVersion()).resolves.toBe('v0alpha1');
+      });
+
+      it('keeps the cached answer when the update fails', async () => {
+        const failure = new Error('update failed');
+        backendSrv.patch = jest.fn().mockRejectedValue(failure);
+
+        await expect(updateAppPluginSettings(cachedGroup.group, { enabled: false })).rejects.toBe(failure);
+
+        await expect(discoveredPreferredVersion()).resolves.toBe('v0alpha1');
+      });
+    });
+
+    describe('when the update goes to the legacy API', () => {
+      beforeEach(() => {
+        backendSrv.get = jest.fn().mockResolvedValue(legacyMyOrgTestAppSettings);
+        backendSrv.post = jest.fn().mockResolvedValue(undefined);
+      });
+
+      describe('because plugins.useMTPluginSettings flag is disabled', () => {
+        beforeAll(() => {
+          setTestFlags({ [FlagKeys.PluginsUseMTPluginSettings]: false });
+        });
+
+        afterAll(() => {
+          setTestFlags({});
+        });
+
+        it.each([true, false])('asks the server again after setting enabled to %s', async (enabled) => {
+          await updateAppPluginSettings(cachedGroup.group, { enabled });
+
+          await expect(discoveredPreferredVersion()).resolves.toBe('v1');
+        });
+
+        // The legacy endpoint stores an omitted `enabled` as false, so this update disables the app.
+        it('asks the server again after the update omits enabled', async () => {
+          await updateAppPluginSettings(cachedGroup.group, { jsonData: { apiUrl: 'https://grafana.com/' } });
+
+          await expect(discoveredPreferredVersion()).resolves.toBe('v1');
+        });
+
+        it('keeps the cached answer when the update fails', async () => {
+          const failure = new Error('update failed');
+          backendSrv.post = jest.fn().mockRejectedValue(failure);
+
+          await expect(updateAppPluginSettings(cachedGroup.group, { enabled: true })).rejects.toBe(failure);
+
+          await expect(discoveredPreferredVersion()).resolves.toBe('v0alpha1');
+        });
+      });
+
+      describe('because the plugin meta is missing', () => {
+        beforeAll(() => {
+          setTestFlags({ [FlagKeys.PluginsUseMTPluginSettings]: true });
+        });
+
+        afterAll(() => {
+          setTestFlags({});
+        });
+
+        it('asks the server again after the update omits enabled', async () => {
+          refetchPluginMetaMock.mockResolvedValue(null);
+
+          await updateAppPluginSettings(cachedGroup.group, { jsonData: { apiUrl: 'https://grafana.com/' } });
+
+          await expect(discoveredPreferredVersion()).resolves.toBe('v1');
+        });
       });
     });
   });

@@ -46,7 +46,7 @@ func TestBackendTracing(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/apis/test.grafana.app/v1/resources", nil)
 			otel.GetTextMapPropagator().Inject(parentCtx, propagation.HeaderCarrier(req.Header))
 			var backendContext trace.SpanContext
-			serveThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ServeThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				backendContext = trace.SpanContextFromContext(r.Context())
 				w.WriteHeader(status)
 			}), httptest.NewRecorder(), req)
@@ -68,7 +68,7 @@ func TestBackendTracing(t *testing.T) {
 }
 
 func TestProxyTracing(t *testing.T) {
-	for _, mode := range []string{"aggregate", "single-tenant"} {
+	for _, mode := range []string{"aggregate", "per-destination"} {
 		t.Run(mode, func(t *testing.T) {
 			recorder := setupRouterTracing(t)
 			upstreamContext := make(chan trace.SpanContext, 1)
@@ -89,12 +89,9 @@ func TestProxyTracing(t *testing.T) {
 				require.NoError(t, parseErr)
 				backend, err = newAggregateBackend("test", group, base, transport)
 			default:
-				handler, err = newSingleTenantFallback(singleTenantFallbackOptions{
-					cacheSize: 10, transport: transport,
-					resolveHost: func(context.Context, int64) (singleTenantStack, error) {
-						return singleTenantStack{URL: upstream.URL}, nil
-					},
-				})
+				target, parseErr := url.Parse(upstream.URL)
+				require.NoError(t, parseErr)
+				handler = newPerDestinationProxy(target, transport)
 			}
 			require.NoError(t, err)
 			if backend != nil {
@@ -107,7 +104,7 @@ func TestProxyTracing(t *testing.T) {
 			// A context parent must take precedence over an older forwarded header.
 			req.Header.Set("traceparent", "00-11111111111111111111111111111111-1111111111111111-01")
 			response := httptest.NewRecorder()
-			serveThroughBreaker(newGroupBreaker(group.Name), group.Name, handler, response, req)
+			ServeThroughBreaker(newGroupBreaker(group.Name), group.Name, handler, response, req)
 			require.Equal(t, http.StatusNoContent, response.Code)
 			propagated := <-upstreamContext
 			require.Equal(t, parent.SpanContext().TraceID(), propagated.TraceID())
@@ -131,7 +128,7 @@ func TestBackendTracingOpenCircuit(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	})
 	for range 7 {
-		serveThroughBreaker(breaker, "test.grafana.app", handler, httptest.NewRecorder(),
+		ServeThroughBreaker(breaker, "test.grafana.app", handler, httptest.NewRecorder(),
 			httptest.NewRequest(http.MethodGet, "/apis/test.grafana.app/v1", nil))
 	}
 	require.Equal(t, 6, calls)
@@ -145,7 +142,7 @@ func TestBackendTracingCancellation(t *testing.T) {
 	recorder := setupRouterTracing(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	serveThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ServeThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cancel()
 	}), httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/apis/test.grafana.app/v1", nil).WithContext(ctx))
 	spans := recorder.Ended()
@@ -162,7 +159,7 @@ func TestBackendTracingDeadline(t *testing.T) {
 	recorder := setupRouterTracing(t)
 	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer cancel()
-	serveThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ServeThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusGatewayTimeout)
 	}), httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/apis/test.grafana.app/v1", nil).WithContext(ctx))
 	spans := recorder.Ended()
@@ -174,7 +171,7 @@ func TestBackendTracingDeadline(t *testing.T) {
 
 func TestBackendTracingUnknownMethod(t *testing.T) {
 	recorder := setupRouterTracing(t)
-	serveThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ServeThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "CUSTOM", r.Method, "normalization must only affect telemetry")
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}), httptest.NewRecorder(), httptest.NewRequest("CUSTOM", "/apis/test.grafana.app/v1", nil))
@@ -302,7 +299,7 @@ func TestBackendTracingResponseStatus(t *testing.T) {
 			done := make(chan struct{})
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				defer close(done)
-				serveThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) { tc.handle(w) }), w, req)
+				ServeThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) { tc.handle(w) }), w, req)
 			}))
 			defer server.Close()
 			res, err := server.Client().Get(server.URL)
@@ -330,7 +327,7 @@ func TestBackendTracingPanic(t *testing.T) {
 			recorder := setupRouterTracing(t)
 			sentinel := "private panic detail"
 			require.PanicsWithValue(t, sentinel, func() {
-				serveThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				ServeThroughBreaker(newGroupBreaker("test.grafana.app"), "test.grafana.app", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 					if status != 0 {
 						w.WriteHeader(status)
 					}
@@ -352,76 +349,6 @@ func TestBackendTracingPanic(t *testing.T) {
 			}
 		})
 	}
-}
-
-// The single-tenant fallback builds its traced transport once, and must
-// still follow a replaced tracer provider or propagator.
-func TestSingleTenantForwardFollowsTracingGlobals(t *testing.T) {
-	first := setupRouterTracing(t)
-	st, err := newSingleTenantFallback(singleTenantFallbackOptions{cacheSize: 10, resolveHost: func(context.Context, int64) (singleTenantStack, error) {
-		return singleTenantStack{URL: "https://stack.example.com"}, nil
-	}})
-	require.NoError(t, err)
-	var sent http.Header
-	st.transport = testFallbackTransport(func(req *http.Request) (*http.Response, error) {
-		sent = req.Header.Clone()
-		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody, Request: req}, nil
-	})
-	forward := func() {
-		rec := httptest.NewRecorder()
-		st.ServeHTTP(rec, newAuthenticatedRequest(http.MethodGet, "/apis/fallback.grafana.app/v1/namespaces/stacks-1/things", nil))
-		require.Equal(t, http.StatusOK, rec.Code)
-	}
-	clientSpans := func(recorder *tracetest.SpanRecorder) int {
-		n := 0
-		for _, span := range recorder.Ended() {
-			if span.SpanKind() == trace.SpanKindClient {
-				n++
-			}
-		}
-		return n
-	}
-
-	forward()
-	require.Equal(t, 1, clientSpans(first))
-
-	second := setupRouterTracing(t)
-	forward()
-	require.Equal(t, 1, clientSpans(second), "the span goes to the new provider")
-	require.Equal(t, 1, clientSpans(first))
-
-	otel.SetTextMapPropagator(headerPropagator{})
-	forward()
-	require.Equal(t, "1", sent.Get(headerPropagatorField), "the new propagator injects the headers")
-}
-
-const headerPropagatorField = "X-Test-Propagator"
-
-// headerPropagator marks every request it injects into.
-type headerPropagator struct{}
-
-func (headerPropagator) Inject(_ context.Context, carrier propagation.TextMapCarrier) {
-	carrier.Set(headerPropagatorField, "1")
-}
-
-func (headerPropagator) Extract(ctx context.Context, _ propagation.TextMapCarrier) context.Context {
-	return ctx
-}
-
-func (headerPropagator) Fields() []string { return []string{headerPropagatorField} }
-
-// The ST transport cache compares meter providers; one of a type that can't be
-// compared counts as changed rather than panicking.
-func TestSameProvider(t *testing.T) {
-	type pointerProvider struct{ name string }
-	type sliceProvider []string
-	a, b := &pointerProvider{"a"}, &pointerProvider{"b"}
-	require.True(t, sameProvider(a, a))
-	require.False(t, sameProvider(a, b))
-	require.False(t, sameProvider(a, sliceProvider{"a"}))
-	require.False(t, sameProvider(sliceProvider{"a"}, sliceProvider{"a"}))
-	require.True(t, sameProvider(nil, nil))
-	require.False(t, sameProvider(a, nil))
 }
 
 // A call nested in another, such as a plugin's own span inside the router's

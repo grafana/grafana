@@ -100,9 +100,7 @@ describe('CheckboxCell', () => {
     mockSelectedItems();
     mockUseIsProvisionedInstance.mockReturnValue(false);
     mockUseSelectionRepoValidation.mockReturnValue({
-      selectedItemsRepoUID: undefined,
       isInLockedRepo: () => true,
-      isCrossRepo: false,
       isItemInReadOnlyRepo: () => false,
     });
   });
@@ -285,9 +283,7 @@ describe('CheckboxCell', () => {
     // Read-only derived from the repository validation hook.
     const item = { ...dashboardItem, item: { ...dashboardItem.item, uid: 'dash-uid-readonly' } };
     mockUseSelectionRepoValidation.mockReturnValue({
-      selectedItemsRepoUID: undefined,
       isInLockedRepo: () => true,
-      isCrossRepo: false,
       isItemInReadOnlyRepo: () => true,
     });
 
@@ -313,9 +309,7 @@ describe('CheckboxCell', () => {
   it('renders a disabled checkbox when item is not in the same repo', () => {
     const item = { ...dashboardItem, item: { ...dashboardItem.item, uid: 'dash-other-repo' } };
     mockUseSelectionRepoValidation.mockReturnValue({
-      selectedItemsRepoUID: 'repo-a',
       isInLockedRepo: () => false,
-      isCrossRepo: false,
       isItemInReadOnlyRepo: () => false,
     });
     setup(item);
@@ -329,9 +323,7 @@ describe('CheckboxCell', () => {
   it('renders a disabled checkbox for provisioned items when only non-provisioned items are selected', () => {
     const item = { ...dashboardItem, item: { ...dashboardItem.item, uid: 'dash-provisioned' } };
     mockUseSelectionRepoValidation.mockReturnValue({
-      selectedItemsRepoUID: undefined,
       isInLockedRepo: () => false,
-      isCrossRepo: false,
       isItemInReadOnlyRepo: () => false,
     });
     setup(item);

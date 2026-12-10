@@ -52,6 +52,23 @@ describe('callDataSourcePluginProxy', () => {
     );
   });
 
+  it('should forward query params when the stable export is absent', async () => {
+    await callDataSourcePluginProxy({
+      pluginId: 'grafana-testdata-datasource',
+      uid: 'tempo-dev',
+      routePath: 'render',
+      request: { params: { query: 'cpu{pod=~"a..b%"}' } },
+    });
+
+    expect(mockBackendSrv.fetch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: '/api/datasources/proxy/uid/tempo-dev/render',
+        params: { query: 'cpu{pod=~"a..b%"}' },
+        validatePath: true,
+      })
+    );
+  });
+
   it('should pass through showErrorAlert when callDataSourcePluginProxy does not exist', async () => {
     await callDataSourcePluginProxy({
       pluginId: 'grafana-testdata-datasource',

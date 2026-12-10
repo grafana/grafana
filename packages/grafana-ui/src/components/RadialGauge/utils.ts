@@ -23,6 +23,10 @@ const DEFAULT_THRESHOLDS: ThresholdsConfig = {
 };
 
 export function getFieldDisplayProcessor(displayValue: FieldDisplay) {
+  if (displayValue.displayProcessor) {
+    return displayValue.displayProcessor;
+  }
+
   if (displayValue.view && displayValue.colIndex != null) {
     const dp = displayValue.view.getFieldDisplayProcessor(displayValue.colIndex);
     if (dp) {

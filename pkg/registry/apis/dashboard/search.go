@@ -615,6 +615,7 @@ func (s *SearchHandler) DoVectorSearch(w http.ResponseWriter, r *http.Request) {
 
 	result, err := s.client.VectorSearch(ctx, req)
 	if err != nil {
+		resource.SetRetryAfter(w.Header(), err)
 		if status.Code(err) == codes.Unimplemented {
 			errhttp.Write(ctx, errVectorSearchNotConfigured.Errorf("vector search is not configured on this instance"), w)
 			return

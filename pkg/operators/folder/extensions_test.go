@@ -184,3 +184,26 @@ func TestNewRuleStore_CarriesTheRetentionAndTheStacksDatabase(t *testing.T) {
 	require.Equal(t, 72*time.Hour, store.Cfg.DeletedRuleRetention, "the store stamps this on the rules it soft-deletes")
 	require.NotNil(t, store.LegacyDatabaseProvider, "without it the queries run against bare table names")
 }
+
+func TestInProcessDeps_UseTheServersDatabaseNotTheFactory(t *testing.T) {
+	withFactory(t, func(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
+		t.Fatal("the registered factory must not run in-process")
+		return nil, nil, nil
+	})
+	deps := &InProcessDeps{LegacyDB: legacysql.NewDatabaseProvider(nil)}
+
+	handlers, closeDB, err := buildCascadeHandlers(t.Context(), testRuntime(time.Hour), deps.openLegacyDB, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, handlers, 2)
+	closeDB()
+}
+
+func TestInProcessDeps_WithoutADatabaseStopsStartup(t *testing.T) {
+	deps := &InProcessDeps{}
+
+	handlers, closeDB, err := buildCascadeHandlers(t.Context(), testRuntime(time.Hour), deps.openLegacyDB, nil, nil)
+	require.ErrorContains(t, err, "legacy database provider")
+	require.Empty(t, handlers)
+	require.NotNil(t, closeDB, "callers defer this unconditionally")
+	closeDB()
+}

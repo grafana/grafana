@@ -13,6 +13,14 @@ export interface SearchResultsSelection {
   disabledReason?: (item: DashboardQueryResult) => string | undefined;
 }
 
+/**
+ * Whether the row can be selected. A panel has no UID, and neither has a placeholder row of a
+ * search that is still loading, so there is no item to select.
+ */
+export function canSelectRow(selection: SearchResultsSelection, item: DashboardQueryResult): boolean {
+  return item.uid != null && !selection.disabledReason?.(item);
+}
+
 export interface SearchSelection {
   // Check if an item is selected
   isSelected: SelectionChecker;

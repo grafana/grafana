@@ -13,7 +13,7 @@ on:
         required: true
         type: string
       old_ref:
-        description: Git ref of the older version; empty picks the newest release of the previous minor
+        description: Git ref of the older version; empty uses the default release selection
         required: false
         type: string
         default: ''
@@ -48,9 +48,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Get GitHub App token
+        if: inputs.edition == 'enterprise'
+        id: get-github-app-token
+        uses: grafana/shared-workflows/actions/create-github-app-token@46f48da11e78ebdba7a8747ae456b11062fac83e # create-github-app-token/v0.3.1
+        with:
+          github_app: grafana-ci-bot
+
       - name: Resolve older version
         id: old
         env:
+          EDITION: ${{ inputs.edition }}
+          ENTERPRISE_TOKEN: ${{ steps.get-github-app-token.outputs.token }}
           OLD_REF: ${{ inputs.old_ref }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
@@ -76,27 +85,49 @@ jobs:
           major=${version%%.*}
           minor=${version#*.}
           minor=${minor%%.*}
-          if [ "$minor" -gt 0 ]; then
+          floor_minor="${MIN_OLD_VERSION%.*}"
+          if [ "v$major.$minor" = "$floor_minor" ]; then
+            # Main can still report the floor's minor during the branch-off.
+            pattern="$floor_minor.*"
+          elif [ "$minor" -gt 0 ]; then
             pattern="v${major}.$((minor - 1)).*"
           else
             pattern="v$((major - 1)).*"
           fi
 
-          # Newest stable release of the previous minor.
-          tag=$(git ls-remote --tags --refs "$REPO_URL" "refs/tags/${pattern}" |
-            sed 's|.*refs/tags/||' | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -n 1)
-          if [ -z "$tag" ] || [ "$(printf '%s\n' "$MIN_OLD_VERSION" "$tag" | sort -V | head -n 1)" != "$MIN_OLD_VERSION" ]; then
-            # Still run against this commit itself, which keeps the tests working and catches
-            # new resources that the smoke test cannot create.
-            echo "::notice::No ${pattern} release at or after ${MIN_OLD_VERSION} yet, running against this commit only"
-            echo "ref=" >> "$GITHUB_OUTPUT"
-            {
-              echo "OLD_DIR=$GITHUB_WORKSPACE"
-              echo "OLDER_BIN=$RUNNER_TEMP/compat/bin/newer"
-            } >> "$GITHUB_ENV"
-            exit 0
+          stable_tags() {
+            awk '$2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ {sub("^refs/tags/", "", $2); print $2}' | LC_ALL=C sort -u
+          }
+          tags=$(git ls-remote --tags --refs "$REPO_URL" "refs/tags/$pattern" | stable_tags)
+          if [ "$EDITION" = enterprise ] && [ -n "$tags" ]; then
+            # The two repositories can publish the same release tag at different times.
+            auth="$(printf 'x-access-token:%s' "$ENTERPRISE_TOKEN" | base64 | tr -d '\n')"
+            echo "::add-mask::$auth"
+            enterprise_tags=$(
+              COMPAT_ENTERPRISE_AUTH="Authorization: Basic $auth" \
+                git --config-env=http.https://github.com/.extraheader=COMPAT_ENTERPRISE_AUTH \
+                ls-remote --tags --refs https://github.com/grafana/grafana-enterprise.git "refs/tags/$pattern" | stable_tags
+            )
+            tags=$(LC_ALL=C comm -12 <(printf '%s\n' "$tags") <(printf '%s\n' "$enterprise_tags"))
           fi
-          echo "ref=$tag" >> "$GITHUB_OUTPUT"
+          tag=$(printf '%s\n' "$tags" | sort -V | tail -n 1)
+          ref="$tag"
+          if [ -z "$tag" ] || [ "$(printf '%s\n' "$MIN_OLD_VERSION" "$tag" | sort -V | head -n 1)" != "$MIN_OLD_VERSION" ]; then
+            if [[ "$MIN_OLD_VERSION" == $pattern ]]; then
+              # The initial baseline branch is published in both OSS and Enterprise.
+              ref="release-${MIN_OLD_VERSION#v}"
+              echo "::notice::No eligible stable release yet, running against $ref"
+            else
+              echo "::notice::No eligible ${pattern} release yet, running against this commit only"
+              echo "ref=" >> "$GITHUB_OUTPUT"
+              {
+                echo "OLD_DIR=$GITHUB_WORKSPACE"
+                echo "OLDER_BIN=$RUNNER_TEMP/compat/bin/newer"
+              } >> "$GITHUB_ENV"
+              exit 0
+            fi
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
           older
 
       - name: Checkout older version
@@ -130,13 +161,6 @@ jobs:
           path: ${{ env.OLDER_BIN }}
           key: ${{ steps.older-key.outputs.key }}
 
-      - name: Get GitHub App token
-        if: inputs.edition == 'enterprise'
-        id: get-github-app-token
-        uses: grafana/shared-workflows/actions/create-github-app-token@46f48da11e78ebdba7a8747ae456b11062fac83e # create-github-app-token/v0.3.1
-        with:
-          github_app: grafana-ci-bot
-
       # Checks out the grafana-enterprise branch with this branch's name, else main.
       - name: Setup Enterprise for this commit
         if: inputs.edition == 'enterprise'
@@ -144,7 +168,7 @@ jobs:
         with:
           token: ${{ steps.get-github-app-token.outputs.token }}
 
-      # grafana-enterprise tags its releases like grafana, so the older side uses the same ref.
+      # Grafana Enterprise uses the same release branch and tag names as OSS.
       - name: Setup Enterprise for ${{ steps.old.outputs.ref }}
         if: inputs.edition == 'enterprise' && steps.old.outputs.ref != ''
         uses: ./.github/actions/setup-enterprise

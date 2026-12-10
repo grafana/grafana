@@ -13,7 +13,7 @@ import {
   getScaleCalculator,
   formattedValueToString,
 } from '@grafana/data';
-import { getFieldColorPalette, getValueMappingResult, isNumeric } from '@grafana/data/internal';
+import { getFieldColorPalette, getValueMappingResult, isNumeric } from '@grafana/data/unstable';
 import { FieldColorModeId, ThresholdsMode } from '@grafana/schema';
 
 import { getTagColor, getTagColorIndexFromName, getTransparentOutlineColor } from '../../../../utils/tags';
