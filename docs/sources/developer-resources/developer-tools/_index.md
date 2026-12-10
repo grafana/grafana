@@ -48,6 +48,7 @@ As of December 2026, the following open source data source plugins send data pla
 - Azure Data Explorer
 - Azure Monitor
 - ClickHouse
+- Elasticsearch
 - Google BigQuery
 - Google Cloud Monitoring
 - Infinity
