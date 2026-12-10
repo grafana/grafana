@@ -26,8 +26,13 @@ var _ SearchBackend = (*legacySearchClient)(nil)
 
 var wildcardsMatcher = regexp.MustCompile(`[\*\?\\]`)
 
+// OrgUserSearcher is the part of the org service the legacy search needs.
+type OrgUserSearcher interface {
+	SearchOrgUsers(ctx context.Context, query *org.SearchOrgUsersQuery) (*org.SearchOrgUsersQueryResult, error)
+}
+
 type legacySearchClient struct {
-	orgService org.Service
+	orgService OrgUserSearcher
 	tracer     trace.Tracer
 	cfg        *setting.Cfg
 	hidden     HiddenUsersFunc
@@ -35,7 +40,7 @@ type legacySearchClient struct {
 
 // NewUserLegacySearchClient builds the SQL-backed search. hidden resolves the hidden
 // logins per tenant; when nil, the org service's configured hidden users are used.
-func NewUserLegacySearchClient(orgService org.Service, tracer trace.Tracer, cfg *setting.Cfg, hidden HiddenUsersFunc) *legacySearchClient {
+func NewUserLegacySearchClient(orgService OrgUserSearcher, tracer trace.Tracer, cfg *setting.Cfg, hidden HiddenUsersFunc) *legacySearchClient {
 	return &legacySearchClient{
 		orgService: orgService,
 		tracer:     tracer,

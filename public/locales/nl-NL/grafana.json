@@ -497,6 +497,11 @@
         "title": "Verouderde waarschuwingsinstanties"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3988,8 +3993,6 @@
       "refresh": "Vernieuwen"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "sjablonen",
       "tooltip-copy-template-group": "Sjabloongroep kopiëren",
       "tooltip-delete-template-group": "Sjabloongroep verwijderen",
       "tooltip-edit-template-group": "Sjabloongroep bewerken",
@@ -4020,10 +4023,7 @@
         "intro": "Meldingsjablonen gebruiken Go-templatetaal om meldingsberichten te maken.\n\nIn Grafana kan een sjabloongroep meerdere meldingssjablonen definiëren met behulp van {{ define \"<NAME>\" }}.\nDeze sjablonen kunnen vervolgens worden gebruikt in contactpunten en binnen andere meldingssjablonen door {{ template \"<NAME>\" }} te gebruiken.\nRaadpleeg onze documentatie voor gedetailleerde informatie over meldingssjablonen."
       },
       "legacy-badge-text": "Legacy",
-      "legacy-badge-tooltip": "Dit sjabloon is geïmporteerd vanuit een Mimir Alertmanager en maakt gebruik van een verouderde indeling.",
-      "misconfigured-badge-text": "Verkeerd geconfigureerd",
-      "misconfigured-warning": "Dit sjabloon is verkeerd geconfigureerd.",
-      "misconfigured-warning-details": "Sjablonen moeten worden gedefinieerd in zowel de sectie <2></2> als <5></5> van je waarschuwingsmanager-configuratie."
+      "legacy-badge-tooltip": "Dit sjabloon is geïmporteerd vanuit een Mimir Alertmanager en maakt gebruik van een verouderde indeling."
     },
     "templates-page": {
       "add-template": "Nieuw meldingssjabloon",
@@ -4299,11 +4299,6 @@
     },
     "viz-wrapper": {
       "table": "Tabel"
-    },
-    "watchers-banner": {
-      "description": "Maak een gekalibreerde proactieve agent die telemetrie volgens een schema inspecteert en potentiële problemen aan jou meldt.",
-      "open-button": "Een Watcher aanmaken",
-      "title": "Assistant Watchers zijn nu algemeen beschikbaar"
     },
     "welcome-header": {
       "description-alert-activity": "Bekijk welke waarschuwingen momenteel actief zijn en verken historische gegevens om huidige of eerdere problemen te onderzoeken.",
@@ -9536,10 +9531,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Link naar logboekregel kopiëren",
-        "copy-to-clipboard": "Naar klembord kopiëren",
-        "inspect-value": "Waarde inspecteren",
-        "show-details": "Details weergeven",
-        "view-log-line": "Logregel bekijken"
+        "show-details": "Details weergeven"
       },
       "error-attribute": {
         "error-fields-label": "Bevat foutvelden",
@@ -9557,11 +9549,6 @@
       "reset": "Resetten",
       "selected-fields": "Geselecteerde velden",
       "suggested-fields": "Voorgesteld"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Query selecteren op naam",
-      "label-select-query": "Query selecteren",
-      "tooltip-select-query-visualize-table": "Selecteer een query om te visualiseren in de tabel"
     },
     "logs-volume-panel": {
       "content-streaming": "Streamen",
@@ -14109,6 +14096,11 @@
         "tooltip-default": "Tijdsbereik van paneel vergrendelen"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Notitieboek",
       "failed-to-load": "Kan notitieboek niet laden",
@@ -14978,6 +14970,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Uitgeschakeld"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

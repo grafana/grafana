@@ -1,11 +1,7 @@
 import { useCallback } from 'react';
 import * as React from 'react';
 
-import {
-  type FieldNamePickerConfigSettings,
-  type StandardEditorProps,
-  type StandardEditorsRegistryItem,
-} from '@grafana/data';
+import { type FieldNamePickerConfigSettings, type StandardEditorProps } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { type ResourceDimensionConfig, ResourceDimensionMode } from '@grafana/schema';
 import { InlineField, InlineFieldRow, RadioButtonGroup } from '@grafana/ui';
@@ -16,9 +12,11 @@ import { MediaType, type ResourceDimensionOptions, ResourceFolderName, ResourceP
 
 import { ResourcePicker } from './ResourcePicker';
 
-const dummyFieldSettings = {
+const dummyFieldSettings: StandardEditorProps<string, FieldNamePickerConfigSettings>['item'] = {
+  id: 'dummyFieldSettings',
+  name: 'dummyFieldSettings',
   settings: {},
-} as StandardEditorsRegistryItem<string, FieldNamePickerConfigSettings>;
+};
 
 export const ResourceDimensionEditor = (
   props: StandardEditorProps<ResourceDimensionConfig, ResourceDimensionOptions, unknown>

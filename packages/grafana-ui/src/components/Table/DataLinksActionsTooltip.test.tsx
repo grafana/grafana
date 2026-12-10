@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { createTheme, type LinkModel, type ActionModel } from '@grafana/data';
@@ -232,4 +232,44 @@ describe('DataLinksActionsTooltip', () => {
 
     expect(screen.getByTestId('custom-value')).toBeInTheDocument();
   });
+});
+
+it.each(['ancestor', 'window'])('dismisses on %s scroll but not menu scroll', (source) => {
+  const cell = document.createElement('div');
+  const scroller = document.createElement('div');
+  scroller.style.overflow = 'auto';
+  scroller.appendChild(cell);
+  document.body.appendChild(scroller);
+  const onTooltipClose = jest.fn();
+  const { unmount } = render(
+    <DataLinksActionsTooltip
+      links={[{ title: 'First', href: '#first', target: '_self', origin: {} }]}
+      coords={{ clientX: 225, clientY: 210, contextElement: cell }}
+      onTooltipClose={onTooltipClose}
+    />
+  );
+  expect(screen.getByRole('menuitem', { name: 'First' })).toBeInTheDocument();
+  fireEvent.scroll(screen.getByRole('menu'));
+  expect(onTooltipClose).not.toHaveBeenCalled();
+  fireEvent.scroll(source === 'ancestor' ? scroller : window);
+  expect(onTooltipClose).toHaveBeenCalledTimes(1);
+  unmount();
+  scroller.remove();
+});
+
+it('dismisses when the originating cell is removed', async () => {
+  const cell = document.createElement('div');
+  document.body.appendChild(cell);
+  const onTooltipClose = jest.fn();
+  const { unmount } = render(
+    <DataLinksActionsTooltip
+      links={[{ title: 'First', href: '#first', target: '_self', origin: {} }]}
+      coords={{ clientX: 225, clientY: 210, contextElement: cell }}
+      onTooltipClose={onTooltipClose}
+    />
+  );
+  expect(screen.getByRole('menuitem', { name: 'First' })).toBeInTheDocument();
+  cell.remove();
+  await waitFor(() => expect(onTooltipClose).toHaveBeenCalledTimes(1));
+  unmount();
 });

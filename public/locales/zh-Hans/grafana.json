@@ -492,6 +492,11 @@
         "title": "过时警报实例"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3946,8 +3951,6 @@
       "refresh": "刷新"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "模板",
       "tooltip-copy-template-group": "复制模板组",
       "tooltip-delete-template-group": "删除模板组",
       "tooltip-edit-template-group": "编辑模板组",
@@ -3978,10 +3981,7 @@
         "intro": "通知模板使用 Go 模板语言来创建通知消息。\n\n在 Grafana，模板组可以使用 {{ define \"<NAME>\" }} 定义多个通知模板。\n然后，可以通过调用 {{ template \"<NAME>\" }} 在联络点和其他通知模板中使用这些模板。\n有关通知模板的详细信息，请参阅我们的文档。"
       },
       "legacy-badge-text": "旧版",
-      "legacy-badge-tooltip": "此模板从 Mimir Alertmanager 导入，并使用旧版格式。",
-      "misconfigured-badge-text": "配置错误",
-      "misconfigured-warning": "此模板配置错误。",
-      "misconfigured-warning-details": "模板必须在 Alertmanager 配置的 <2></2> 和 <5></5> 部分中定义。"
+      "legacy-badge-tooltip": "此模板从 Mimir Alertmanager 导入，并使用旧版格式。"
     },
     "templates-page": {
       "add-template": "新的通知模板",
@@ -4254,11 +4254,6 @@
     },
     "viz-wrapper": {
       "table": "表格"
-    },
-    "watchers-banner": {
-      "description": "创建一个经过校准的主动式代理，按计划检查遥测数据，并向您报告潜在问题。",
-      "open-button": "创建观察器",
-      "title": "助手观察器现已正式推出"
     },
     "welcome-header": {
       "description-alert-activity": "查看当前的警报并浏览历史数据，以调查当前或过去的问题。",
@@ -9460,10 +9455,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "将链接复制到日志行",
-        "copy-to-clipboard": "复制到剪贴板",
-        "inspect-value": "检查值",
-        "show-details": "显示详情",
-        "view-log-line": "查看日志行"
+        "show-details": "显示详情"
       },
       "error-attribute": {
         "error-fields-label": "有错误字段",
@@ -9481,11 +9473,6 @@
       "reset": "重置",
       "selected-fields": "已选择的字段",
       "suggested-fields": "建议"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "按名称选择查询",
-      "label-select-query": "选择查询",
-      "tooltip-select-query-visualize-table": "选择要在表中可视化的查询"
     },
     "logs-volume-panel": {
       "content-streaming": "流媒体传输",
@@ -13987,6 +13974,11 @@
         "tooltip-default": "锁定面板时间范围"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "笔记本",
       "failed-to-load": "加载笔记本失败",
@@ -14855,6 +14847,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "已禁用"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "企业",
