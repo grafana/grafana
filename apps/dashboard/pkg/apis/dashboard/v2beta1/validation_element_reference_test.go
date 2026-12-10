@@ -251,6 +251,20 @@ func TestValidateUniqueElementsAllowsExistingDuplicates(t *testing.T) {
 		assert.Len(t, validateUniqueElements(duplicateID, clean), 1)
 	})
 
+	t.Run("update rejects another reference to an already repeated element", func(t *testing.T) {
+		tripled := spec([]string{"a", "a", "a"}, map[string]float64{"a": 1, "b": 2})
+		errs := validateUniqueElements(tripled, duplicateRef)
+		require.Len(t, errs, 1)
+		assert.Equal(t, "spec.layout.spec.items[2].spec.element.name", errs[0].Field)
+	})
+
+	t.Run("update rejects another element reusing an already shared id", func(t *testing.T) {
+		shared := spec([]string{"a", "b", "c"}, map[string]float64{"a": 1, "b": 1, "c": 1})
+		errs := validateUniqueElements(shared, duplicateID)
+		require.Len(t, errs, 1)
+		assert.Equal(t, "spec.elements[c].spec.id", errs[0].Field)
+	})
+
 	t.Run("update rejects a new duplicate next to an existing one", func(t *testing.T) {
 		both := spec([]string{"a", "a", "b", "b"}, map[string]float64{"a": 1, "b": 2})
 		errs := validateUniqueElements(both, duplicateRef)

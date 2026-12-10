@@ -99,15 +99,18 @@ func withoutExistingDuplicates(errs, existing field.ErrorList) field.ErrorList {
 	if len(errs) == 0 || len(existing) == 0 {
 		return errs
 	}
-	known := make(map[any]bool, len(existing))
+	// Count per value, so an update can keep the duplicates it had but not add more.
+	allowed := make(map[any]int, len(existing))
 	for _, e := range existing {
-		known[e.BadValue] = true
+		allowed[e.BadValue]++
 	}
 	var kept field.ErrorList
 	for _, e := range errs {
-		if !known[e.BadValue] {
-			kept = append(kept, e)
+		if allowed[e.BadValue] > 0 {
+			allowed[e.BadValue]--
+			continue
 		}
+		kept = append(kept, e)
 	}
 	return kept
 }
