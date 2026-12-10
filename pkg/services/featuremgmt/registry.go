@@ -3706,6 +3706,15 @@ var (
 			Generate:    Generate{React: true},
 			Expression:  "false",
 		},
+		{
+			Name:         "grafana.dashboardsQueryConditionalRendering",
+			Description:  "Hides panel queries whose conditional rendering rules evaluate to hidden",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaDashboardsSquad,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+			HideFromDocs: true,
+		},
 
 		// tl;dr: name your new flag `component.featureName`, specify Go and/or React generation targets, and use with OpenFeature!
 		//
