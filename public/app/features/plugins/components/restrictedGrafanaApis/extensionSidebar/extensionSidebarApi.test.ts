@@ -73,8 +73,8 @@ describe('extensionSidebarApi', () => {
       placementApi().setPlacement('left');
 
       expect(reportedPlacementChanges()).toEqual([
-        { placement: 'bottom', previous_placement: 'floating', source: 'plugin' },
-        { placement: 'left', previous_placement: 'bottom', source: 'plugin' },
+        { placement: 'bottom', previous_placement: 'floating', source: 'plugin', pluginId: 'grafana-assistant-app' },
+        { placement: 'left', previous_placement: 'bottom', source: 'plugin', pluginId: 'grafana-assistant-app' },
       ]);
     });
 

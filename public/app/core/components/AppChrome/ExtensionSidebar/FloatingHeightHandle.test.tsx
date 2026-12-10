@@ -262,6 +262,7 @@ describe('FloatingHeightHandle', () => {
       expect(collapse).toHaveBeenCalledWith({ method: 'resize', input: 'pointer' });
       expect(reportInteraction).toHaveBeenCalledWith('grafana_extension_sidebar_floating_collapsed', {
         method: 'resize',
+        pluginId: 'grafana-assistant-app',
       });
       expect(onHeightChange).not.toHaveBeenCalled();
       // Back to the committed height for the next time the extension expands.

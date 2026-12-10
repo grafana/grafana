@@ -496,6 +496,52 @@ describe('ExtensionSidebarProvider', () => {
     expect(screen.getByTestId('docked-component-id')).toHaveTextContent(expectedComponentId);
   });
 
+  describe('opening and closing a component by id', () => {
+    const idOf = (component: ExtensionInfo) =>
+      getComponentIdFromComponentMeta(mockPluginMeta.pluginId, component.title);
+    const Controls = () => {
+      const { dockedComponentId, isComponentOpen, openComponent, closeComponent } = useExtensionSidebarContext();
+      return (
+        <>
+          <div data-testid="docked">{dockedComponentId ?? 'none'}</div>
+          <div data-testid="first-open">{String(isComponentOpen(idOf(mockComponent)))}</div>
+          <button onClick={() => openComponent(idOf(mockComponent))}>open first</button>
+          <button onClick={() => openComponent(idOf(mockDifferentComponent))}>open second</button>
+          <button onClick={() => closeComponent(idOf(mockComponent))}>close first</button>
+        </>
+      );
+    };
+    const renderControls = () =>
+      render(
+        <ExtensionSidebarContextProvider>
+          <Controls />
+        </ExtensionSidebarContextProvider>
+      );
+
+    it('opens a component, which replaces the one that was open', () => {
+      renderControls();
+      expect(screen.getByTestId('first-open')).toHaveTextContent('false');
+
+      act(() => screen.getByText('open first').click());
+      expect(screen.getByTestId('first-open')).toHaveTextContent('true');
+
+      act(() => screen.getByText('open second').click());
+      expect(screen.getByTestId('docked')).toHaveTextContent(idOf(mockDifferentComponent));
+      expect(screen.getByTestId('first-open')).toHaveTextContent('false');
+    });
+
+    it('closes the component it names, and leaves another open', () => {
+      renderControls();
+      act(() => screen.getByText('open first').click());
+      act(() => screen.getByText('close first').click());
+      expect(screen.getByTestId('docked')).toHaveTextContent('none');
+
+      act(() => screen.getByText('open second').click());
+      act(() => screen.getByText('close first').click());
+      expect(screen.getByTestId('docked')).toHaveTextContent(idOf(mockDifferentComponent));
+    });
+  });
+
   it('should unsubscribe from all event subscriptions on unmount', () => {
     const unsubscribeMocks = [jest.fn(), jest.fn(), jest.fn()];
     let callIndex = 0;
