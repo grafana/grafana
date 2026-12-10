@@ -261,7 +261,7 @@ func isSnapshotView(reqCtx *contextmodel.ReqContext, cfg *setting.Cfg) bool {
 		return false
 	}
 	path := strings.TrimPrefix(reqCtx.Req.URL.Path, cfg.AppSubURL)
-	return strings.HasPrefix(path, "/dashboard/snapshot/")
+	return strings.HasPrefix(path, "/dashboard/snapshot/") || strings.HasPrefix(path, "/dashboard-solo/snapshot/")
 }
 
 func getShortCommitHash(commitHash string, maxLength int) string {

@@ -200,6 +200,7 @@ func TestGetBaseFrontendSettings(t *testing.T) {
 			{name: "anonymous viewer", reqCtx: func(c *contextmodel.ReqContext) { c.AllowAnonymous = true }, wantKey: "carto-key"},
 			{name: "public dashboard viewer", reqCtx: func(c *contextmodel.ReqContext) { c.PublicDashboardAccessToken = "token" }, wantKey: "carto-key"},
 			{name: "signed-out snapshot viewer", reqCtx: func(c *contextmodel.ReqContext) { c.Req.URL.Path = "/dashboard/snapshot/abc" }, wantKey: "carto-key"},
+			{name: "signed-out viewer of an embedded snapshot panel", reqCtx: func(c *contextmodel.ReqContext) { c.Req.URL.Path = "/dashboard-solo/snapshot/abc" }, wantKey: "carto-key"},
 			{name: "signed-out snapshot viewer under a sub path", subURL: "/grafana", reqCtx: func(c *contextmodel.ReqContext) { c.Req.URL.Path = "/grafana/dashboard/snapshot/abc" }, wantKey: "carto-key"},
 			{name: "signed-out visitor on the snapshot list", reqCtx: func(c *contextmodel.ReqContext) { c.Req.URL.Path = "/dashboard/snapshots/" }, wantKey: ""},
 			{name: "signed-out visitor, such as on the login page", reqCtx: func(c *contextmodel.ReqContext) { c.Req.URL.Path = "/login" }, wantKey: ""},
