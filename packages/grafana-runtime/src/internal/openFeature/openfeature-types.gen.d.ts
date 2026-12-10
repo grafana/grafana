@@ -54,7 +54,6 @@ declare module "@openfeature/core" {
     | "grafana.dashboardComposer"
     | "grafana.savedDashboardViews"
     | "grafana.dashboardPreviewMode"
-    | "dashboardUndoRedo"
     | "perPanelNonApplicableDrilldowns"
     | "feedbackButton"
     | "canvasPanelPanZoom"
@@ -79,7 +78,6 @@ declare module "@openfeature/core" {
     | "suggestedDashboardsAssistantButton"
     | "alertingListViewV2"
     | "alertingAlertListPanelEnhancements"
-    | "alertingNavigationV2"
     | "alertingDisableSendAlertsExternal"
     | "alertingSyncNotifiersApiMigration"
     | "preserveDashboardStateWhenNavigating"
@@ -93,7 +91,6 @@ declare module "@openfeature/core" {
     | "alertingEnrichmentPerRule"
     | "alertingEnrichmentAssistantInvestigations"
     | "alerting.dataSourceManagedRouteProxy"
-    | "alerting.watchersBanner"
     | "alerting.manualAssistantInvestigation"
     | "alerting.ruleReviews"
     | "alerting.ruleQuality"
@@ -173,10 +170,7 @@ declare module "@openfeature/core" {
     | "grafana.cmdkDashboardTags"
     | "assistant.fullscreenWorkspace"
     | "assistant.dashboard.artifacts"
-    | "table.paginationPageSize"
-    | "table.autoColumnWidths"
     | "table.refresh"
-    | "table.refreshNewFeatures"
     | "table.inspectDataTableNG"
     | "dataviz.experimentalColorSchemes"
     | "dataviz.tabularNums"
@@ -210,6 +204,7 @@ declare module "@openfeature/core" {
     | "grafana.extensionSidebarFloating"
     | "grafana.extensionSidebarPlacements"
     | "grafana.megaMenuPeekAndDock"
+    | "grafana.megaMenuResizable"
     | "grafana.assistantPageCanvas"
     | "grafana.otelLogDetails"
     | "grafana.announcementBannerDismissible"
@@ -227,7 +222,8 @@ declare module "@openfeature/core" {
     | "plugins.disableMTPluginsFallback"
     | "grafana.logsInfiniteScrollTop"
     | "grafana.dashboardQuestions"
-    | "grafana.bootdataAnalytics";
+    | "grafana.bootdataAnalytics"
+    | "grafana.pluginCatalogDocs";
   export type NumberFlagKey = never;
   export type StringFlagKey = never;
   export type ObjectFlagKey =

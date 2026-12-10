@@ -1727,6 +1727,65 @@ func TestIntegrationProvisioning_DeleteRepositoryAndCleanupClassicDashboards(t *
 	})
 }
 
+// TestIntegrationProvisioning_ReleaseRootFolderBeforeTopLevelFolders guards the release
+// order for a folder-target repository: the resources lister sorts by name, so a top-level
+// folder whose name sorts before the repository's root folder must still be released after it.
+// Otherwise unified storage rejects the child because its parent is still repo-managed.
+func TestIntegrationProvisioning_ReleaseRootFolderBeforeTopLevelFolders(t *testing.T) {
+	helper := sharedHelper(t)
+
+	// The root folder takes the repository name; "aaa-<hash>" sorts before it.
+	const repo = "zzz-release-order"
+	const dashboardUID = "release-order-dashboard"
+	repoPath := filepath.Join(helper.ProvisioningPath, repo)
+
+	dashboard := []byte(`{
+		"uid": "` + dashboardUID + `",
+		"title": "Release Order Dashboard",
+		"schemaVersion": 39,
+		"panels": [],
+		"tags": []
+	}`)
+	require.NoError(t, os.MkdirAll(filepath.Join(repoPath, "aaa"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(repoPath, "aaa", "dashboard.json"), dashboard, 0o600))
+
+	helper.CreateLocalRepo(t, common.TestRepo{
+		Name:       repo,
+		LocalPath:  repoPath,
+		SyncTarget: "folder",
+	})
+
+	helper.RequireRepoDashboardCount(t, repo, 1)
+	managedFolders := helper.RequireRepoFolderCount(t, repo, 2)
+
+	folderNames := make([]string, 0, len(managedFolders))
+	for _, f := range managedFolders {
+		folderNames = append(folderNames, f.GetName())
+	}
+	require.Contains(t, folderNames, repo, "the root folder should be named after the repository")
+	var childFolder string
+	for _, name := range folderNames {
+		if name != repo {
+			childFolder = name
+		}
+	}
+	require.Less(t, childFolder, repo, "the top-level folder must sort before the root folder for this test to be meaningful")
+
+	helper.ReleaseAndDeleteRepository(t, repo)
+
+	requireReleased := func(client *apis.K8sResourceClient, name string) {
+		t.Helper()
+		obj, err := client.Resource.Get(t.Context(), name, metav1.GetOptions{})
+		require.NoError(t, err, "%s should still exist after release", name)
+		annotations := obj.GetAnnotations()
+		require.NotContains(t, annotations, utils.AnnoKeyManagerKind, "%s should have no manager kind", name)
+		require.NotContains(t, annotations, utils.AnnoKeyManagerIdentity, "%s should have no manager identity", name)
+	}
+	requireReleased(helper.Folders, repo)
+	requireReleased(helper.Folders, childFolder)
+	requireReleased(helper.DashboardsV1, dashboardUID)
+}
+
 // TestIntegrationProvisioning_DeleteRepositoryClearsJobQueue verifies that a
 // repository carrying the remove-pending-jobs finalizer can be deleted while
 // jobs are queued against it, and that no jobs linger afterwards.

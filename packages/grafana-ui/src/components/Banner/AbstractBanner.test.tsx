@@ -1,12 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { createTheme, ThemeContext } from '@grafana/data';
-
 import { Button } from '../Button/Button';
 
 import { AbstractBanner, type AbstractBannerProps } from './AbstractBanner';
-import { getOpaqueBackgroundColor } from './AbstractBanner.styles';
 import { BannerDismissButton } from './BannerDismissButton';
 
 const defaultProps: Pick<
@@ -39,12 +36,12 @@ describe('AbstractBanner', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('uses 8px 16px padding by default and 4px 12px when compact is set', () => {
+  it('uses 8px 16px padding by default, and 4px 8px 4px 12px when compact is set', () => {
     const { rerender } = render(<AbstractBanner {...defaultProps} title="Test" dataTestId="container" />);
     expect(screen.getByTestId('container')).toHaveStyle({ padding: '8px 16px' });
 
     rerender(<AbstractBanner {...defaultProps} title="Test" dataTestId="container" compact />);
-    expect(screen.getByTestId('container')).toHaveStyle({ padding: '4px 12px' });
+    expect(screen.getByTestId('container')).toHaveStyle({ padding: '4px 8px 4px 12px' });
   });
 
   it('applies dataTestId to the inner container and keeps a passed-through data-testid on the outer element', () => {
@@ -64,7 +61,7 @@ describe('AbstractBanner', () => {
   it('keeps the dismiss X icon while loading, so the banner can still be dismissed', async () => {
     const onRemove = jest.fn();
     render(<AbstractBanner {...defaultProps} title="Loading data" loading onRemove={onRemove} />);
-    await userEvent.click(screen.getByRole('button', { name: /close alert/i }));
+    await userEvent.click(screen.getByRole('button', { name: /close banner/i }));
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 
@@ -196,7 +193,7 @@ describe('AbstractBanner', () => {
         />
       );
       expect(screen.getByRole('button', { name: 'Request increase' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /close alert/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /close banner/i })).toBeInTheDocument();
     });
 
     it('calls the action handler when clicked', async () => {
@@ -212,7 +209,7 @@ describe('AbstractBanner', () => {
     it('uses visible string buttonContent as the accessible name', () => {
       render(<AbstractBanner {...defaultProps} title="Test" buttonContent="Go back" onRemove={jest.fn()} />);
       expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /close alert/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /close banner/i })).not.toBeInTheDocument();
     });
 
     it('uses visible element buttonContent as the accessible name', () => {
@@ -220,7 +217,7 @@ describe('AbstractBanner', () => {
         <AbstractBanner {...defaultProps} title="Test" buttonContent={<span>Go back</span>} onRemove={jest.fn()} />
       );
       expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /close alert/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /close banner/i })).not.toBeInTheDocument();
     });
 
     it('wraps buttonContent that is not a Button in a button that calls onRemove', async () => {
@@ -233,71 +230,70 @@ describe('AbstractBanner', () => {
       expect(onRemove).toHaveBeenCalledTimes(1);
     });
 
-    it('colors the wrapping button with dismissButtonBackgroundColor and dismissButtonTextColor', () => {
+    it('outlines the wrapping button in iconColor by default', () => {
+      render(
+        <>
+          <AbstractBanner {...defaultProps} title="Test" onRemove={jest.fn()} buttonContent={<span>Dismiss</span>} />
+          <BannerDismissButton color={defaultProps.iconColor}>Reference</BannerDismissButton>
+        </>
+      );
+      expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveClass(
+        screen.getByRole('button', { name: 'Reference' }).className
+      );
+    });
+
+    it('outlines the wrapping button in dismissButtonColor when it is set', () => {
       render(
         <AbstractBanner
           {...defaultProps}
           title="Test"
-          dismissButtonBackgroundColor="rgb(61, 113, 217)"
-          dismissButtonTextColor="rgb(255, 255, 255)"
+          dismissButtonColor="rgb(61, 113, 217)"
           onRemove={jest.fn()}
           buttonContent={<span>Dismiss</span>}
         />
       );
       expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveStyle({
-        backgroundColor: 'rgb(61, 113, 217)',
-        color: 'rgb(255, 255, 255)',
+        border: '1px solid rgb(61, 113, 217)',
+        color: 'rgb(61, 113, 217)',
       });
     });
 
-    // With the visual refresh flag on, themes other than the refresh themes still have translucent subtle backgrounds.
-    it('uses an opaque version of a translucent backgroundColor for the wrapping button text with the visual refresh', () => {
-      const theme = createTheme();
-      theme.flags = { ...theme.flags, visualDesignRefresh: true };
+    it('gives the wrapping button the saturated hover when the background is saturated', () => {
       render(
-        <ThemeContext.Provider value={theme}>
-          <AbstractBanner {...defaultProps} title="Test" onRemove={jest.fn()} buttonContent={<span>Dismiss</span>} />
-          <BannerDismissButton
-            backgroundColor={defaultProps.iconColor}
-            textColor={getOpaqueBackgroundColor(theme, defaultProps.backgroundColor)}
-          >
+        <>
+          <AbstractBanner
+            {...defaultProps}
+            title="Test"
+            saturated
+            onRemove={jest.fn()}
+            buttonContent={<span>Dismiss</span>}
+          />
+          <BannerDismissButton color={defaultProps.iconColor} saturated>
             Reference
           </BannerDismissButton>
-        </ThemeContext.Provider>
+        </>
       );
       expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveClass(
         screen.getByRole('button', { name: 'Reference' }).className
       );
     });
 
-    it('uses an opaque version of backgroundColor for the wrapping button text by default in the other themes', () => {
-      const theme = createTheme();
-      render(
-        <ThemeContext.Provider value={theme}>
-          <AbstractBanner {...defaultProps} title="Test" onRemove={jest.fn()} buttonContent={<span>Dismiss</span>} />
-          <BannerDismissButton
-            backgroundColor={defaultProps.iconColor}
-            textColor={getOpaqueBackgroundColor(theme, defaultProps.backgroundColor)}
-          >
-            Reference
-          </BannerDismissButton>
-        </ThemeContext.Provider>
-      );
-      expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveClass(
-        screen.getByRole('button', { name: 'Reference' }).className
-      );
-    });
-
-    it('renders dismiss X icon when only onRemove is set and announces as Close alert', () => {
+    it('renders dismiss X icon when only onRemove is set and announces as Close banner', () => {
       render(<AbstractBanner {...defaultProps} title="Test" onRemove={jest.fn()} />);
-      expect(screen.getByRole('button', { name: /close alert/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close banner' })).toBeInTheDocument();
+    });
+
+    it('names the dismiss X icon with closeLabel when it is set', () => {
+      render(<AbstractBanner {...defaultProps} title="Test" onRemove={jest.fn()} closeLabel="Close alert" />);
+      expect(screen.getByRole('button', { name: 'Close alert' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Close banner' })).not.toBeInTheDocument();
     });
 
     it('calls onRemove when the dismiss X icon is clicked', async () => {
       const user = userEvent.setup();
       const onRemove = jest.fn();
       render(<AbstractBanner {...defaultProps} title="Test" onRemove={onRemove} />);
-      await user.click(screen.getByRole('button', { name: /close alert/i }));
+      await user.click(screen.getByRole('button', { name: 'Close banner' }));
       expect(onRemove).toHaveBeenCalledTimes(1);
     });
   });

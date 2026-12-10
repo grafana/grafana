@@ -11,73 +11,50 @@ import {
   type PanelProps,
 } from '@grafana/data';
 import { findNumericFieldMinMax } from '@grafana/data/internal';
-import { BigValueTextMode, BigValueGraphMode } from '@grafana/schema';
+import { BigValueGraphMode } from '@grafana/schema';
 import { DataLinksContextMenu, useTheme2 } from '@grafana/ui';
 import { type DataLinksContextMenuApi } from '@grafana/ui/internal';
 
-import { type Options } from '../panelcfg.gen';
-
-import { BigValue } from './BigValue/BigValue';
 import { VizRepeater, type VizRepeaterRenderValueProps } from './VizRepeater/VizRepeater';
+import { StatLayout } from './layout/StatLayout';
+import { resolveLayout, resolveSize } from './layout/typeSpec';
+import { type StatV2Options } from './types';
 
 export const StatPanel = memo(
   ({
-    timeRange,
     options,
     fieldConfig,
-    title,
     data,
     replaceVariables,
     timeZone,
     height,
     width,
     renderCounter,
-  }: PanelProps<Options>) => {
+  }: PanelProps<StatV2Options>) => {
     const theme = useTheme2();
-
-    const getTextMode = useCallback(() => {
-      // If we have manually set displayName or panel title switch text mode to value and name
-      if (options.textMode === BigValueTextMode.Auto && (fieldConfig.defaults.displayName || !title)) {
-        return BigValueTextMode.ValueAndName;
-      }
-
-      return options.textMode;
-    }, [options.textMode, fieldConfig.defaults.displayName, title]);
 
     const renderComponent = useCallback(
       (
         valueProps: VizRepeaterRenderValueProps<FieldDisplay, DisplayValueAlignmentFactors>,
         menuProps: DataLinksContextMenuApi
       ): JSX.Element => {
-        const { value, alignmentFactors, width, height, count } = valueProps;
+        const { value, width, height } = valueProps;
         const { openMenu, targetClassName } = menuProps;
-        let sparkline = value.sparkline;
-        if (sparkline) {
-          sparkline.timeRange = timeRange;
-        }
+        const size = resolveSize(options.size);
 
         return (
-          <BigValue
+          <StatLayout
             value={value.display}
-            count={count}
-            sparkline={sparkline}
-            colorMode={options.colorMode}
-            graphMode={options.graphMode}
-            justifyMode={options.justifyMode}
-            textMode={getTextMode()}
-            alignmentFactors={alignmentFactors}
-            text={options.text}
+            size={size}
+            format={resolveLayout(size, options.layout)}
             width={width}
             height={height}
-            theme={theme}
             onClick={openMenu}
             className={targetClassName}
-            disableWideLayout={!options.wideLayout}
-            percentChangeColorMode={options.percentChangeColorMode}
           />
         );
       },
-      [theme, timeRange, options, getTextMode]
+      [options]
     );
 
     const renderValue = useCallback(

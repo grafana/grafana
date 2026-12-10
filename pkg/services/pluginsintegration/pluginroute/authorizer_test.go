@@ -233,6 +233,28 @@ func TestGetAuthorizerAccessPolicyVerbs(t *testing.T) {
 	}
 }
 
+// The access policy that owns the group needs no token permission for it, and
+// no app access. Any other access policy is still held to its token.
+func TestGetAuthorizerOwnedBy(t *testing.T) {
+	b := &manifestBuilder{
+		pluginID:      "test-app",
+		kindPolicies:  kindPolicies(testManifest(t)),
+		accessChecker: pluginaccesscontrol.NewAppAccessChecker(&actest.FakeAccessControl{ExpectedEvaluate: false}),
+		opts: Options{OwnedBy: func(requester identity.Requester) bool {
+			return requester.GetUID() == "access-policy:owner"
+		}},
+	}
+	owner := accessPolicy()
+	owner.UserUID = "owner"
+	for _, verb := range []string{"get", "list", "create", "update", "delete", "deletecollection"} {
+		attr := authorizer.AttributesRecord{APIGroup: testGroup, Resource: "testkinds", Verb: verb}
+		decision, reason := authorize(t, b, owner, attr)
+		require.Equal(t, authorizer.DecisionAllow, decision, "%s: %s", verb, reason)
+		decision, _ = authorize(t, b, accessPolicy(), attr)
+		require.Equal(t, authorizer.DecisionDeny, decision, verb)
+	}
+}
+
 // A verb no permission is named with is refused, even under a wildcard grant.
 func TestGetAuthorizerAccessPolicyUnknownVerb(t *testing.T) {
 	decision, reason := authorize(t, builderWithClusterKind(t), accessPolicy(testGroup+"/testkinds:*"),

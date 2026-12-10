@@ -20,6 +20,13 @@ const pluginFolder: Hit = {
   managedBy: { kind: 'plugin', id: 'my-app', allowEdits: false },
 };
 const repoFolder: Hit = { kind: 'folder', uid: 'repo-folder', managedBy: ManagerKind.Repo };
+// The root folder of a folder repository shares the repository's name
+const repoRootFolder: Hit = { kind: 'folder', uid: 'repo-a', managedBy: { kind: ManagerKind.Repo, id: 'repo-a' } };
+const repoNestedFolder: Hit = {
+  kind: 'folder',
+  uid: 'nested-folder',
+  managedBy: { kind: ManagerKind.Repo, id: 'repo-a' },
+};
 
 function resultsFrame(hits: Hit[]) {
   const data = arrayToDataFrame(hits.map((hit) => ({ ...hit, name: hit.uid, tags: [] })));
@@ -89,6 +96,22 @@ describe('filtered dashboard selection', () => {
     expect(getSelectAll()).toBeChecked();
     await user.hover(screen.getByRole('checkbox', { name: 'Select' }));
     expect(await screen.findByText('This resource is managed externally and is read-only')).toBeVisible();
+  });
+
+  it("disables the row of a folder repository's root folder and leaves it out of the header selection", async () => {
+    const { user, store } = await setup([repoRootFolder, repoNestedFolder]);
+    const rootFolderCheckbox = async () =>
+      within(await screen.findByRole('row', { name: /repo-a/ })).getByRole('checkbox');
+    expect(await rootFolderCheckbox()).toBeDisabled();
+
+    await user.click(getSelectAll());
+
+    expect(store.getState().browseDashboards.selectedItems.folder).toEqual({ 'nested-folder': true });
+    // The header click re-renders the rows, so the checkbox is read again
+    await user.hover(await rootFolderCheckbox());
+    expect(
+      await screen.findByText("This folder is the root of a repository and can't be moved or deleted")
+    ).toBeVisible();
   });
 
   it('keeps select-all enabled but selects nothing when every search result is a locked folder', async () => {

@@ -3,9 +3,11 @@ import * as React from 'react';
 
 import { ContextMenu, type ContextMenuProps } from '../ContextMenu/ContextMenu';
 
+import { type MenuAnchor } from './useMenuAnchor';
+
 /**
  * Anything we can resolve into a viewport `{ x, y }` position for the context menu:
- *   - A React or native pointer event → use `pageX`/`pageY` (legacy, click-driven path);
+ *   - A React or native pointer event → use `clientX`/`clientY` (legacy, click-driven path);
  *                                       keyboard-synthesized clicks (`detail` 0) anchor
  *                                       to the event's `currentTarget` element instead
  *   - A DOM/SVG element              → use the element's bounding-rect center
@@ -37,16 +39,14 @@ function resolveTriggerPosition(trigger: OpenMenuTrigger): { x: number; y: numbe
   // narrow the WithContextMenuProps type => trigger: Element
   if (isElement(trigger)) {
     const rect = trigger.getBoundingClientRect();
-    // the trigger's own window: it can render in another one than this, such as a Document Picture-in-Picture window
-    const { scrollX } = trigger.ownerDocument.defaultView ?? window;
     return {
-      x: rect.left + rect.width / 2 + scrollX,
+      x: rect.left + rect.width / 2,
       y: rect.top + rect.height / 2,
     };
   }
 
   // trigger: MouseEvent
-  if ('pageX' in trigger && 'pageY' in trigger) {
+  if ('clientX' in trigger && 'clientY' in trigger) {
     // Keyboard or assistive-tech activation of a native control dispatches a
     // click without a pointer position (`detail` is 0 and the coordinates sit
     // at the viewport origin), so anchor to the element that fired the event
@@ -54,9 +54,7 @@ function resolveTriggerPosition(trigger: OpenMenuTrigger): { x: number; y: numbe
     if (trigger.detail === 0 && isElement(trigger.currentTarget)) {
       return resolveTriggerPosition(trigger.currentTarget);
     }
-    const { scrollY } =
-      (isElement(trigger.currentTarget) ? trigger.currentTarget.ownerDocument.defaultView : null) ?? window;
-    return { x: trigger.pageX, y: trigger.pageY - scrollY };
+    return { x: trigger.clientX, y: trigger.clientY };
   }
 
   // Manually defined coordinates
@@ -73,21 +71,28 @@ function isElement(value: unknown): value is Element {
 
 export const WithContextMenu = ({ children, renderMenuItems, focusOnOpen = true, size }: WithContextMenuProps) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [menuPosition, setMenuPosition] = useState({ x: 0, y: 0 });
+  const [anchor, setAnchor] = useState<MenuAnchor>();
   return (
     <>
       {children({
         openMenu: (trigger) => {
+          const position = resolveTriggerPosition(trigger);
+          const element = isElement(trigger) ? trigger : 'currentTarget' in trigger ? trigger.currentTarget : null;
+          setAnchor({
+            clientX: position.x,
+            clientY: position.y,
+            contextElement: isElement(element) ? element : undefined,
+          });
           setIsMenuOpen(true);
-          setMenuPosition(resolveTriggerPosition(trigger));
         },
       })}
 
       {isMenuOpen && (
         <ContextMenu
           onClose={() => setIsMenuOpen(false)}
-          x={menuPosition.x}
-          y={menuPosition.y}
+          x={anchor?.clientX ?? 0}
+          y={anchor?.clientY ?? 0}
+          contextElement={anchor?.contextElement}
           renderMenuItems={renderMenuItems}
           focusOnOpen={focusOnOpen}
           size={size}

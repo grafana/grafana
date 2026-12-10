@@ -111,6 +111,18 @@ export class Controls extends PageObject {
     });
   }
 
+  /** Returns the panel editor's Discard button in the edit toolbar */
+  getDiscardButton(): Locator {
+    return this.getByGrafanaSelector(this.selectors.components.NavToolbar.editDashboard.discardChangesButton);
+  }
+
+  /** Discards the panel editor's changes and closes the editor */
+  async discardPanelChanges() {
+    await test.step('Discard panel changes', async () => {
+      await this.getDiscardButton().click();
+    });
+  }
+
   /** Opens the dashboard controls menu */
   async openControlsMenu() {
     await test.step('Open controls menu', async () => {

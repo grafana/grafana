@@ -12,10 +12,12 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/registry/rest"
+	apistorage "k8s.io/apiserver/pkg/storage"
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/resource"
@@ -147,11 +149,43 @@ func TestOwnedListStoreList(t *testing.T) {
 		items, err := meta.ExtractList(got)
 		require.NoError(t, err)
 		require.Equal(t, []string{"team-t1"}, namesOf(t, items))
+	})
 
-		other, err := fields.ParseSelector("spec.foo=bar")
-		require.NoError(t, err)
-		_, err = store.List(ctxFor(user), &metainternalversion.ListOptions{FieldSelector: other})
-		require.True(t, apierrors.IsBadRequest(err))
+	t.Run("other field selectors filter only what the caller may read", func(t *testing.T) {
+		// The scheme refuses a field the kind doesn't declare before List
+		// runs; the Store's predicate decides how a declared one matches.
+		foo := map[string]string{"user-abc": "bar", "user-other": "bar", "team-t1": "baz", "namespace": "bar"}
+		store, _ := newTestOwnerScopedStore(t, "preferences", "user-abc", "user-other", "team-t1", "team-t2", "namespace")
+		stored := store.stored
+		store.stored = func(ctx context.Context, name string, opts *metav1.GetOptions) (runtime.Object, error) {
+			obj, err := stored(ctx, name, opts)
+			if err == nil {
+				_ = unstructured.SetNestedField(obj.(*unstructured.Unstructured).Object, foo[name], "spec", "foo")
+			}
+			return obj, err
+		}
+		store.predicate = func(label labels.Selector, field fields.Selector) apistorage.SelectionPredicate {
+			return apistorage.SelectionPredicate{Label: label, Field: field, GetAttrs: func(obj runtime.Object) (labels.Set, fields.Set, error) {
+				u := obj.(*unstructured.Unstructured)
+				value, _, _ := unstructured.NestedString(u.Object, "spec", "foo")
+				return nil, fields.Set{"metadata.name": u.GetName(), "spec.foo": value}, nil
+			}}
+		}
+		selected := func(selector string) []string {
+			t.Helper()
+			parsed, err := fields.ParseSelector(selector)
+			require.NoError(t, err)
+			got, err := store.List(ctxFor(user), &metainternalversion.ListOptions{FieldSelector: parsed})
+			require.NoError(t, err, selector)
+			items, err := meta.ExtractList(got)
+			require.NoError(t, err)
+			return namesOf(t, items)
+		}
+		require.Equal(t, []string{"user-abc", "namespace"}, selected("spec.foo=bar"), "never another user's object")
+		require.Equal(t, []string{"team-t1"}, selected("spec.foo!=bar"))
+		require.Equal(t, []string{"team-t1"}, selected("metadata.name=team-t1,spec.foo=baz"))
+		require.Empty(t, selected("metadata.name=team-t1,spec.foo=bar"))
+		require.Empty(t, selected("metadata.name=user-other,spec.foo=bar"), "another user's object, by name")
 	})
 
 	t.Run("a list without a requester fails", func(t *testing.T) {

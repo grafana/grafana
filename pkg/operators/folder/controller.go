@@ -92,6 +92,10 @@ func NewInProcess(deps InProcessDeps) runner.Operator {
 	return op
 }
 
+func pendingRecoveryEnabled(cfg *setting.Cfg) bool {
+	return cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(true)
+}
+
 // build wires the controller. in is nil for a standalone operator.
 func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 	restClient, err := runner.RESTClient(rt.Clients, "folders_server_url", folderGVR.Group)
@@ -105,7 +109,9 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 
 	folders := dynamic.New(restClient)
 	var controllerOptions []cascadedelete.ControllerOption
-	if rt.Cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(false) {
+	// Recovery is on unless explicitly disabled. Against an apiserver that does not serve the resource
+	// the scan logs an error each period and inline timestamp capture stays off until a scan succeeds.
+	if pendingRecoveryEnabled(rt.Cfg) {
 		controllerOptions = append(controllerOptions,
 			cascadedelete.WithPendingRecovery(cascadedelete.NewPendingClient(folders)),
 			cascadedelete.WithPendingMetrics(rt.Registerer),

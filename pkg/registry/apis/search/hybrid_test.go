@@ -13,9 +13,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/durationpb"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
@@ -381,6 +383,31 @@ func TestHybridSearchBackendErrors(t *testing.T) {
 				assert.Contains(t, w.Body.String(), tc.publicMessage)
 				assert.NotContains(t, w.Body.String(), "backend rejected the request")
 			}
+		})
+	}
+}
+
+func TestHybridSearchRetryAfter(t *testing.T) {
+	withDelay := func(code codes.Code, d time.Duration) error {
+		st, err := status.New(code, "embed query").WithDetails(&errdetails.RetryInfo{RetryDelay: durationpb.New(d)})
+		require.NoError(t, err)
+		return st.Err()
+	}
+	for _, tc := range []struct {
+		name     string
+		err      error
+		wantCode int
+		want     string
+	}{
+		{name: "throttled", err: withDelay(codes.ResourceExhausted, 1500*time.Millisecond), wantCode: http.StatusTooManyRequests, want: "2"},
+		{name: "unavailable", err: withDelay(codes.Unavailable, 30*time.Second), wantCode: http.StatusServiceUnavailable, want: "30"},
+		{name: "no delay", err: status.Error(codes.Unavailable, "down"), wantCode: http.StatusServiceUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := NewHybridHandler(&fakeHybridIndexClient{err: tc.err}, noop.NewTracerProvider().Tracer(""))
+			w := doHybridRequest(h.HybridSearchFor(testKind), hybridBody(t, hybridQuery()), "default", "default")
+			assert.Equal(t, tc.wantCode, w.Code, w.Body.String())
+			assert.Equal(t, tc.want, w.Header().Get("Retry-After"))
 		})
 	}
 }

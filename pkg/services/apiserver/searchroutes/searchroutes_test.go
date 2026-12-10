@@ -562,6 +562,7 @@ func TestBuild_MountedKindsAreListedHere(t *testing.T) {
 		"correlations",
 		"customapis",
 		"customkinds",
+		"customroutes",
 		"dashboardcompatibilityscores",
 		"dashboards",
 		"dummys",

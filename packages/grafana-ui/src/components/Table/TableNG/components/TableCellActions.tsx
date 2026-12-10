@@ -120,6 +120,7 @@ export const TableCellActions = memo(
         // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
         <div className={className} onClick={(ev) => ev.stopPropagation()} onMouseDown={(ev) => ev.stopPropagation()}>
           <Dropdown
+            dismissOnScroll
             placement="bottom-end"
             overlay={
               <Menu size="sm" ariaLabel={menuLabel}>

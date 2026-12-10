@@ -3,8 +3,10 @@ package folder_test
 import (
 	"context"
 	"errors"
+	"io"
 	"iter"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -44,17 +46,26 @@ func (f *fakeKeys) ListKeys(ctx context.Context) (int64, iter.Seq2[keysapi.Key, 
 	return 0, func(yield func(keysapi.Key, error) bool) { yield(keysapi.Key{}, context.Cause(ctx)) }
 }
 
-// noRequests fails the test on any call to the loopback API, which an empty folder set never makes.
-type noRequests struct{ t *testing.T }
+// loopback answers the pending-deletion scan with no entries and fails the test on any other call,
+// which an empty folder set never makes.
+type loopback struct {
+	t            *testing.T
+	pendingLists atomic.Int32
+}
 
-func (n noRequests) RoundTrip(req *http.Request) (*http.Response, error) {
-	n.t.Errorf("unexpected request: %s %s", req.Method, req.URL)
+func (l *loopback) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/pendingfolderdeletions") {
+		l.pendingLists.Add(1)
+		body := `{"apiVersion":"folder.grafana.app/v1alpha1","kind":"PendingFolderDeletionList","items":[]}`
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+	}
+	l.t.Errorf("unexpected request: %s %s", req.Method, req.URL)
 	return nil, errors.New("unexpected request")
 }
 
 type fakeSearch struct{ resourcepb.ResourceIndexClient }
 
-func newInProcessService(t *testing.T, keys keysapi.Lister) *inprocess.Service {
+func newInProcessService(t *testing.T, keys keysapi.Lister, api *loopback) *inprocess.Service {
 	t.Helper()
 	// The server's own database is injected, so the registered factory must never be asked for one.
 	foldercontroller.WithFactory(t, func(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
@@ -67,7 +78,7 @@ func newInProcessService(t *testing.T, keys keysapi.Lister) *inprocess.Service {
 		LegacyDB: legacysql.NewDatabaseProvider(nil),
 	})
 	awaitStart := func(context.Context) (*clientrest.Config, error) {
-		return &clientrest.Config{Host: "https://loopback", Transport: noRequests{t}}, nil
+		return &clientrest.Config{Host: "https://loopback", Transport: api}, nil
 	}
 	return inprocess.New(op, setting.NewCfg(), prometheus.NewRegistry(), awaitStart, inprocess.Options{Tracer: tracing.NewNoopTracerService()})
 }
@@ -76,12 +87,16 @@ func TestInProcessService_Run(t *testing.T) {
 	t.Run("syncs without NATS and stops cleanly", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			keys := &fakeKeys{}
-			svc := newInProcessService(t, keys)
+			api := &loopback{t: t}
+			svc := newInProcessService(t, keys, api)
 
 			runErr := make(chan error, 1)
 			go func() { runErr <- svc.Run(t.Context()) }()
+			// The cache-sync poll needs the clock to move before the workers and the pending scan start.
+			time.Sleep(time.Second)
 			synctest.Wait()
 			require.Equal(t, int32(1), keys.lists.Load(), "the informer lists folder keys once to sync")
+			require.Equal(t, int32(1), api.pendingLists.Load(), "pending recovery is on by default in-process, so a deletion a restart interrupted is found")
 
 			svc.StopAsync()
 			require.NoError(t, <-runErr)
@@ -92,7 +107,7 @@ func TestInProcessService_Run(t *testing.T) {
 	t.Run("stops before the first list completes and joins the informer", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			keys := &fakeKeys{block: true}
-			svc := newInProcessService(t, keys)
+			svc := newInProcessService(t, keys, &loopback{t: t})
 
 			runErr := make(chan error, 1)
 			go func() { runErr <- svc.Run(t.Context()) }()

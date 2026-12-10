@@ -21,7 +21,10 @@ import (
 type fakeStore struct {
 	apis    map[resource.Identifier]*customv0alpha1.CustomAPI
 	kinds   []customv0alpha1.CustomKind
+	routes  []customv0alpha1.CustomRoutes
 	listErr error
+	// caller is who the validator sees writing.
+	caller Caller
 }
 
 func (f *fakeStore) GetCustomAPI(_ context.Context, namespace, name string) (*customv0alpha1.CustomAPI, error) {
@@ -44,8 +47,17 @@ func (f *fakeStore) ListCustomKinds(_ context.Context, namespace string) ([]cust
 	return out, nil
 }
 
+func (f *fakeStore) GetCustomRoutes(_ context.Context, namespace, name string) (*customv0alpha1.CustomRoutes, error) {
+	for i := range f.routes {
+		if f.routes[i].Namespace == namespace && f.routes[i].Name == name {
+			return &f.routes[i], nil
+		}
+	}
+	return nil, apierrors.NewNotFound(schema.GroupResource{Group: customv0alpha1.APIGroup, Resource: "customroutes"}, name)
+}
+
 func newValidator(store *fakeStore) *validator {
-	return &validator{store: store}
+	return &validator{store: store, caller: func(context.Context) Caller { return store.caller }}
 }
 
 func storeWithAPI(namespace, name string) *fakeStore {
@@ -64,7 +76,7 @@ func customAPI(namespace, name string) *customv0alpha1.CustomAPI {
 
 func kindDef(namespace, api, kind, resource string) *customv0alpha1.CustomKind {
 	return &customv0alpha1.CustomKind{
-		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: manifests.KindName(resource, api)},
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: manifests.KindName(api, resource)},
 		Spec: customv0alpha1.CustomKindSpec{
 			Api:      api,
 			Kind:     kind,
@@ -141,7 +153,7 @@ func TestValidateCustomAPIDelete(t *testing.T) {
 		})
 	}
 
-	assert.ErrorContains(t, del("inventory"), `custom API "inventory" is used by custom kinds widgets.inventory`)
+	assert.ErrorContains(t, del("inventory"), `custom API "inventory" is used by custom kinds inventory.widgets`)
 	assert.NoError(t, del("unused"), "a CustomAPI of the same name in another namespace doesn't count")
 
 	store.listErr = errors.New("boom")
@@ -155,9 +167,23 @@ func TestValidateCustomKind(t *testing.T) {
 		storedAPI string
 		wantErr   string
 	}{
-		"valid": {},
+		"valid": {
+			mutate: func(k *customv0alpha1.CustomKind) { k.Name = "inventory.widgets" },
+		},
+		"resource-first name": {
+			mutate:  func(k *customv0alpha1.CustomKind) { k.Name = "widgets.inventory" },
+			wantErr: `name must be "inventory.widgets"`,
+		},
+		"name has a different api": {
+			mutate:  func(k *customv0alpha1.CustomKind) { k.Name = "other.widgets" },
+			wantErr: `name must be "inventory.widgets"`,
+		},
+		"name has a different resource": {
+			mutate:  func(k *customv0alpha1.CustomKind) { k.Name = "inventory.gadgets" },
+			wantErr: `name must be "inventory.widgets"`,
+		},
 		"api not a DNS label": {
-			mutate:  func(k *customv0alpha1.CustomKind) { k.Spec.Api = "In_ventory"; k.Name = "widgets.In_ventory" },
+			mutate:  func(k *customv0alpha1.CustomKind) { k.Spec.Api = "In_ventory"; k.Name = "In_ventory.widgets" },
 			wantErr: "spec.api",
 		},
 		"kind not capitalized": {
@@ -165,15 +191,15 @@ func TestValidateCustomKind(t *testing.T) {
 			wantErr: "spec.kind",
 		},
 		"resource not a DNS label": {
-			mutate:  func(k *customv0alpha1.CustomKind) { k.Spec.Resource = "Widgets"; k.Name = "Widgets.inventory" },
+			mutate:  func(k *customv0alpha1.CustomKind) { k.Spec.Resource = "Widgets"; k.Name = "inventory.Widgets" },
 			wantErr: "spec.resource",
 		},
 		"name doesn't match": {
 			mutate:  func(k *customv0alpha1.CustomKind) { k.Name = "widget" },
-			wantErr: `name must be "widgets.inventory"`,
+			wantErr: `name must be "inventory.widgets"`,
 		},
 		"missing api": {
-			mutate:  func(k *customv0alpha1.CustomKind) { k.Spec.Api = "missing"; k.Name = "widgets.missing" },
+			mutate:  func(k *customv0alpha1.CustomKind) { k.Spec.Api = "missing"; k.Name = "missing.widgets" },
 			wantErr: `custom API "missing" not found`,
 		},
 		"folder scoped": {
@@ -229,14 +255,14 @@ func TestValidateCustomKind(t *testing.T) {
 				k.Spec.Api = strings.Repeat("a", 15)
 				k.Spec.Kind = "K" + strings.Repeat("k", 30)
 				k.Spec.Resource = strings.Repeat("c", 31)
-				k.Name = manifests.KindName(k.Spec.Resource, k.Spec.Api)
+				k.Name = manifests.KindName(k.Spec.Api, k.Spec.Resource)
 			},
 			storedAPI: strings.Repeat("a", 15),
 		},
 		"api name too long": {
 			mutate: func(k *customv0alpha1.CustomKind) {
 				k.Spec.Api = strings.Repeat("a", 16)
-				k.Name = manifests.KindName(k.Spec.Resource, k.Spec.Api)
+				k.Name = manifests.KindName(k.Spec.Api, k.Spec.Resource)
 			},
 			wantErr: "spec.api \"aaaaaaaaaaaaaaaa\" must be at most 15 characters",
 		},
@@ -247,7 +273,7 @@ func TestValidateCustomKind(t *testing.T) {
 		"resource too long": {
 			mutate: func(k *customv0alpha1.CustomKind) {
 				k.Spec.Resource = strings.Repeat("c", 32)
-				k.Name = manifests.KindName(k.Spec.Resource, k.Spec.Api)
+				k.Name = manifests.KindName(k.Spec.Api, k.Spec.Resource)
 			},
 			wantErr: "must be at most 31 characters",
 		},
@@ -284,7 +310,7 @@ func TestValidateCustomKindDuplicateKind(t *testing.T) {
 		Action: resource.AdmissionActionCreate,
 		Object: kindDef("stacks-1", "inventory", "Widget", "gizmos"),
 	})
-	assert.ErrorContains(t, err, `kind "Widget" is already declared in custom API "inventory" by widgets.inventory`)
+	assert.ErrorContains(t, err, `kind "Widget" is already declared in custom API "inventory" by inventory.widgets`)
 
 	// Updating the definition that declares the kind isn't a duplicate of itself.
 	existing := kindDef("stacks-1", "inventory", "Widget", "widgets")
