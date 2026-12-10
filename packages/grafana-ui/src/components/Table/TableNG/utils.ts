@@ -36,8 +36,8 @@ import {
 import { getTextColorForAlphaBackground } from '../../../utils/colors';
 import { getTagDimensions } from '../../Tags/Tag';
 import { TableCellInspectorMode } from '../TableCellInspector';
-import { prepareSparklineValue } from '../TableCellInspectorFormatters';
-import { isGeometry } from '../geo/utils';
+import { isGeoValue, prepareSparklineValue } from '../TableCellInspectorFormatters';
+import { isJsonObjectOrArrayString, isSparklineValue } from '../cellUtils';
 import { type TableCellOptions } from '../types';
 
 import { getCellLinks } from './cellLinks';
@@ -923,9 +923,7 @@ export function getComparator(sortColumnType: FieldType): Comparator {
 }
 
 type TableCellGaugeDisplayModes =
-  | TableCellDisplayMode.BasicGauge
-  | TableCellDisplayMode.GradientGauge
-  | TableCellDisplayMode.LcdGauge;
+  TableCellDisplayMode.BasicGauge | TableCellDisplayMode.GradientGauge | TableCellDisplayMode.LcdGauge;
 const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisplayModes, BarGaugeDisplayMode> = {
   [TableCellDisplayMode.BasicGauge]: BarGaugeDisplayMode.Basic,
   [TableCellDisplayMode.GradientGauge]: BarGaugeDisplayMode.Gradient,
@@ -933,8 +931,7 @@ const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisp
 };
 
 type TableCellColorBackgroundDisplayModes =
-  | TableCellDisplayMode.ColorBackground
-  | TableCellDisplayMode.ColorBackgroundSolid;
+  TableCellDisplayMode.ColorBackground | TableCellDisplayMode.ColorBackgroundSolid;
 const TABLE_CELL_COLOR_BACKGROUND_DISPLAY_MODES_TO_DISPLAY_MODES: Record<
   TableCellColorBackgroundDisplayModes,
   TableCellBackgroundDisplayMode
@@ -1885,22 +1882,6 @@ export const displayJsonValue: (field: Field) => DisplayProcessor = (field: Fiel
   };
 };
 
-function isGeoInspectable(field: Field, value: unknown): boolean {
-  return field.type === FieldType.geo && isGeometry(value);
-}
-
-// Mirrors isSparklineValue in TableCellInspectorFormatters, kept local so the module graph stays acyclic.
-function isSparklineInspectable(field: Field, value: unknown): boolean {
-  const cellType = getCellOptions(field).type;
-  if (cellType === TableCellDisplayMode.Sparkline) {
-    return true;
-  }
-  if (cellType != null && cellType !== TableCellDisplayMode.Auto) {
-    return false;
-  }
-  return field.type === FieldType.frame && isDataFrame(value) && isTimeSeriesFrame(value);
-}
-
 // The row's range as getMinMaxAndDelta gives it (nested min/max config wins), with non-finite values counted
 // as null. This runs for every row of the column, so the values are read in one pass without copying them,
 // and not at all when both bounds are set.
@@ -1990,24 +1971,19 @@ export function buildInspectValue(
   // is JSON, so the plain text tab always shows what the data source returned.
   let mode = TableCellInspectorMode.text;
 
-  if (isGeoInspectable(field, value)) {
+  if (isGeoValue(field, value)) {
     mode = TableCellInspectorMode.code;
-  } else if (isSparklineInspectable(field, value)) {
+  } else if (isSparklineValue(field, value)) {
     mode = TableCellInspectorMode.code;
   } else if (cellOptions.type === TableCellDisplayMode.JSONView || Array.isArray(value) || isPlainObject(value)) {
     mode = TableCellInspectorMode.code;
-  } else if (autoDetectJson && field.type === FieldType.string && typeof value === 'string') {
-    const text = value.trim();
-    const startsLikeJson = text.startsWith('{') || text.startsWith('[');
-    const endsLikeJson = text.endsWith('}') || text.endsWith(']');
-    if (startsLikeJson && endsLikeJson) {
-      try {
-        JSON.parse(text);
-        mode = TableCellInspectorMode.code;
-      } catch {
-        // Keep malformed JSON as plain text.
-      }
-    }
+  } else if (
+    autoDetectJson &&
+    field.type === FieldType.string &&
+    typeof value === 'string' &&
+    isJsonObjectOrArrayString(value)
+  ) {
+    mode = TableCellInspectorMode.code;
   }
 
   return [value, mode];

@@ -1,19 +1,11 @@
 import { type Geometry } from 'ol/geom';
 
-import { type Field, type FieldSparkline, FieldType, isDataFrame, isTimeSeriesFrame } from '@grafana/data';
-import { TableCellDisplayMode } from '@grafana/schema';
+import { type Field, type FieldSparkline, FieldType, isDataFrame } from '@grafana/data';
 
+import { isJsonObjectOrArrayString, isSparklineValue } from './cellUtils';
 import { isGeometry } from './geo/utils';
 
 export type GeometryFormatter = (value: Geometry) => string;
-
-/**
- * Mirrors `getCellOptions` in `TableNG/utils`: a legacy `displayMode` wins over `cellOptions.type`.
- * Kept local so the inspector formatters do not import back into `TableNG/utils`.
- */
-const getCellType = (field: Field): string | undefined => {
-  return field.config.custom?.displayMode ?? field.config.custom?.cellOptions?.type;
-};
 
 const toString = (value: unknown): string => {
   if (typeof value === 'string') {
@@ -25,21 +17,6 @@ const toString = (value: unknown): string => {
 /** The value is a geometry and should be inspected as WKT rather than as its raw OpenLayers object. */
 export function isGeoValue(field: Field, value: unknown): value is Geometry {
   return field.type === FieldType.geo && isGeometry(value);
-}
-
-/** The value is rendered as a sparkline, so its inspector shows the coordinate tuples. */
-export function isSparklineValue(field: Field, value: unknown): boolean {
-  const cellType = getCellType(field);
-  if (cellType === TableCellDisplayMode.Sparkline) {
-    return true;
-  }
-
-  // Auto mode still renders a time-series frame as a sparkline; any other explicit type wins.
-  if (cellType != null && cellType !== TableCellDisplayMode.Auto) {
-    return false;
-  }
-
-  return field.type === FieldType.frame && isDataFrame(value) && isTimeSeriesFrame(value);
 }
 
 export function prepareSparklineValue(value: unknown, field: Field): FieldSparkline | undefined {
@@ -100,13 +77,8 @@ const formatJsonForCodeEditor = (value: unknown): string => {
     return 'null';
   }
   if (typeof value === 'string') {
-    try {
-      const parsed = JSON.parse(value);
-      if (parsed != null && typeof parsed === 'object') {
-        return JSON.stringify(parsed, null, 2);
-      }
-    } catch {
-      // Not JSON, show it as it came.
+    if (isJsonObjectOrArrayString(value)) {
+      return JSON.stringify(JSON.parse(value), null, 2);
     }
     return value.trim();
   }
