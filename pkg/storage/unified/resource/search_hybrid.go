@@ -161,6 +161,7 @@ const (
 	HybridSearchSourceAssistant   = "assistant"
 	HybridSearchSourceGCX         = "gcx"
 	HybridSearchSourceCmdK        = "cmdk"
+	HybridSearchSourcePages       = "pages"
 	HybridSearchSourceUnknown     = "unknown"
 )
 
@@ -181,7 +182,7 @@ func recognizedHybridSearchSource(values []string) string {
 		switch values[0] {
 		case HybridSearchCallerIDAssistant:
 			return HybridSearchSourceAssistant
-		case HybridSearchSourceAssistant, HybridSearchSourceGCX, HybridSearchSourceCmdK:
+		case HybridSearchSourceAssistant, HybridSearchSourceGCX, HybridSearchSourceCmdK, HybridSearchSourcePages:
 			return values[0]
 		}
 	}
