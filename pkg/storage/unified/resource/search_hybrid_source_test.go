@@ -33,6 +33,7 @@ func TestHybridSearchDurationAttributesSource(t *testing.T) {
 		{name: "assistant", incoming: "assistant", wantSource: "assistant"},
 		{name: "gcx", incoming: "gcx", wantSource: "gcx"},
 		{name: "cmdk", incoming: "cmdk", wantSource: "cmdk"},
+		{name: "pages", incoming: "pages", wantSource: "pages"},
 		{name: "absent", wantSource: "unknown"},
 		{name: "unrecognized", incoming: "other", wantSource: "unknown"},
 		{name: "duplicate", incoming: "assistant", duplicate: true, wantSource: "unknown"},
