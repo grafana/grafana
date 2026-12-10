@@ -391,7 +391,7 @@ const preProcessLog = (log: LogRowModel, options: PreProcessLogOptions, index: n
   return new LogListModel(log, options, index);
 };
 
-function logLevelToDisplayLevel(level = '') {
+export function logLevelToDisplayLevel(level = '') {
   switch (level) {
     case LogLevel.critical:
       return 'crit';

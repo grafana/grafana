@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 
 import { type TraceSearchProps } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { FilterPill, Stack, Tooltip } from '@grafana/ui';
 
+import { RelatedLogsContext } from '../../relatedLogs';
 import { type Trace } from '../types/trace';
 
 export interface TraceFilterPillsProps {
@@ -13,6 +14,7 @@ export interface TraceFilterPillsProps {
 }
 
 export function TraceFilterPills({ trace, search, setSearch }: TraceFilterPillsProps) {
+  const relatedLogs = useContext(RelatedLogsContext);
   // Calculate max duration for high latency filter
   const sortedDurations = useMemo(() => {
     return trace.spans.map((span) => span.duration).sort((a, b) => a - b);
@@ -106,6 +108,33 @@ export function TraceFilterPills({ trace, search, setSearch }: TraceFilterPillsP
           />
         </div>
       </Tooltip>
+      {relatedLogs && (
+        <>
+          <Tooltip content={t('explore.trace-page-header.has-logs-tooltip', 'Selects spans with related logs.')}>
+            <div>
+              <FilterPill
+                selected={Boolean(search.hasLogsOnly)}
+                label={t('explore.trace-page-header.has-logs', 'Has logs')}
+                onClick={() => setSearch({ ...search, hasLogsOnly: !search.hasLogsOnly })}
+              />
+            </div>
+          </Tooltip>
+          <Tooltip
+            content={t(
+              'explore.trace-page-header.has-error-logs-tooltip',
+              'Selects spans with related logs at error severity, whatever their status.'
+            )}
+          >
+            <div>
+              <FilterPill
+                selected={Boolean(search.hasErrorLogsOnly)}
+                label={t('explore.trace-page-header.has-error-logs', 'Has error logs')}
+                onClick={() => setSearch({ ...search, hasErrorLogsOnly: !search.hasErrorLogsOnly })}
+              />
+            </div>
+          </Tooltip>
+        </>
+      )}
     </Stack>
   );
 }

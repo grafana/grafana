@@ -140,6 +140,25 @@ describe('getTraceToLogsQuery loki alternatives', () => {
     });
   });
 
+  it('checks every id field name in one query per selector when id fields are combined', () => {
+    const { query } = getTraceToLogsSpanQuery(createSpan(), lokiSettings, defaultOptions, { combineIdFields: true });
+
+    const pipeline = `| logfmt | json | drop __error__ | ${TRACE_SPAN_FIELD_VARIANTS.map(
+      ({ trace }) => `${trace}="7946b05c2e2e4e5a"`
+    ).join(' or ')} | ${TRACE_SPAN_FIELD_VARIANTS.map(({ span }) => `${span}="6605c7b08e715d6c"`).join(' or ')}`;
+    expect(query).toEqual([
+      {
+        expr: `{cluster="cluster1", hostname="hostname1", service_namespace="namespace1"} ${pipeline}`,
+        refId: 't2l:default',
+      },
+      { expr: `{job=~"(.*/)?(checkout)"} ${pipeline}`, refId: 't2l:job' },
+      {
+        expr: '{cluster="cluster1", hostname="hostname1", service_namespace="namespace1"} |= "7946b05c2e2e4e5a" |= "6605c7b08e715d6c"',
+        refId: 't2l:line-contains',
+      },
+    ]);
+  });
+
   it('normalizes dotted trace label names to underscores for Loki', () => {
     const { query, tags } = getTraceToLogsQuery(
       [

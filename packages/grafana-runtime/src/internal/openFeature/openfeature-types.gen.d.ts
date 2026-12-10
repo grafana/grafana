@@ -223,7 +223,8 @@ declare module "@openfeature/core" {
     | "grafana.logsInfiniteScrollTop"
     | "grafana.dashboardQuestions"
     | "grafana.bootdataAnalytics"
-    | "grafana.pluginCatalogDocs";
+    | "grafana.pluginCatalogDocs"
+    | "grafana.traceViewRelatedLogs";
   export type NumberFlagKey = never;
   export type StringFlagKey = never;
   export type ObjectFlagKey =

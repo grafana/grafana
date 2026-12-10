@@ -22,7 +22,8 @@ import { type Trace, type TraceSpan } from './types/trace';
 export function getTraceToLogsSpanQuery(
   span: TraceSpan,
   logsDataSourceSettings: DataSourceInstanceSettings<DataSourceJsonData>,
-  traceToLogsOptions: TraceToLogsOptionsV2
+  traceToLogsOptions: TraceToLogsOptionsV2,
+  { filterBySpanId = true, combineIdFields = false } = {}
 ) {
   const allTags = getSpanTags(span);
   const serviceNames = getServiceNames(allTags, span.process.serviceName);
@@ -31,9 +32,16 @@ export function getTraceToLogsSpanQuery(
     logsDataSourceSettings,
     traceToLogsOptions,
     span.traceID,
-    span.spanID,
-    serviceNames
+    filterBySpanId ? span.spanID : undefined,
+    serviceNames,
+    combineIdFields
   );
+}
+
+export function getTraceToLogsScopeKey(span: TraceSpan, traceToLogsOptions: TraceToLogsOptionsV2) {
+  const allTags = getSpanTags(span);
+  const tagsToUse = traceToLogsOptions.tags?.length ? traceToLogsOptions.tags : getDefaultLogsTags();
+  return JSON.stringify([getFilteredTags(allTags, tagsToUse), getServiceNames(allTags, span.process.serviceName)]);
 }
 
 /**
@@ -106,7 +114,8 @@ export function getTraceToLogsQuery(
   traceToLogsOptions: TraceToLogsOptionsV2,
   traceID: string,
   spanID?: string,
-  serviceNames: string[] = []
+  serviceNames: string[] = [],
+  combineIdFields = false
 ) {
   // Treat omitted customQuery + non-empty query as custom (provisioned V2); explicit false ignores leftover query text.
   const customQuery =
@@ -129,7 +138,8 @@ export function getTraceToLogsQuery(
         tagMatchers,
         traceToLogsOptions,
         customQuery,
-        serviceNames.length > 0 ? serviceNames : getServiceNames(allTags)
+        serviceNames.length > 0 ? serviceNames : getServiceNames(allTags),
+        combineIdFields
       );
       break;
     case 'grafana-splunk-datasource':
@@ -178,7 +188,7 @@ function escapeRegExp(value: string): string {
 }
 
 /** Field-name pairs used when probing which structured id labels exist in logs. */
-const TRACE_SPAN_ID_FIELD_VARIANTS = [
+export const TRACE_SPAN_ID_FIELD_VARIANTS = [
   { trace: 'trace_id', span: 'span_id' },
   { trace: 'traceID', span: 'spanID' },
   { trace: 'traceId', span: 'spanId' },
@@ -201,7 +211,8 @@ function getQueryForLoki(
   tags: string[],
   options: TraceToLogsOptionsV2,
   customQuery?: string,
-  serviceNames: string[] = []
+  serviceNames: string[] = [],
+  combineIdFields = false
 ): LokiQuery | LokiQuery[] | undefined {
   // If the user configured a custom query, respect it
   if (customQuery) {
@@ -219,6 +230,17 @@ function getQueryForLoki(
   const tagSelector = `{${tags.join(', ')}}`;
   const jobSelector =
     serviceNames.length > 0 ? `{job=~"(.*/)?(${serviceNames.map(escapeRegExp).join('|')})"}` : undefined;
+
+  if (combineIdFields) {
+    const idFilter = (field: 'trace' | 'span', id: string) =>
+      ` | ${TRACE_SPAN_ID_FIELD_VARIANTS.map((variant) => `${variant[field]}="${id}"`).join(' or ')}`;
+    const pipeline = `| logfmt | json | drop __error__${idFilter('trace', traceID)}${spanID ? idFilter('span', spanID) : ''}`;
+    return [
+      { expr: `${tagSelector} ${pipeline}`, refId: 't2l:default' },
+      ...(jobSelector ? [{ expr: `${jobSelector} ${pipeline}`, refId: 't2l:job' }] : []),
+      { expr: `${tagSelector} |= "${traceID}"${spanID ? ` |= "${spanID}"` : ''}`, refId: 't2l:line-contains' },
+    ];
+  }
 
   const queries: LokiQuery[] = [];
 

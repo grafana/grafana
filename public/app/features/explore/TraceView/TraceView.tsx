@@ -26,6 +26,7 @@ import {
   useAppPluginInstalled,
   useDataSourceInstanceSettings,
 } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type DataQuery } from '@grafana/schema';
 import { usePanelContext, useStyles2 } from '@grafana/ui';
 import { getTimeZone } from 'app/features/profile/state/selectors';
@@ -46,6 +47,7 @@ import { type Trace } from './components/types/trace';
 import { isSummarySpan } from './components/utils/summary-span';
 import { createSpanLinkFactory } from './createSpanLink';
 import { createTraceLogsLink } from './createTraceLink';
+import { RelatedLogsContext, useRelatedLogs } from './relatedLogs';
 import { useChildrenState } from './useChildrenState';
 import { useDetailState } from './useDetailState';
 import { useHoverIndentGuide } from './useHoverIndentGuide';
@@ -126,8 +128,6 @@ export function TraceView(props: Props) {
 
     return traceProp?.spans?.some((span) => spanHasAdaptiveTraceRestoredTag(span.tags ?? []));
   }, [isAdaptiveTracesAppInstalled, traceProp]);
-  const { search, setSearch, spanFilterMatches } = useSearch(exploreId, traceProp?.spans, spanFilters, criticalPath);
-
   // Search next/prev re-applies the current match whenever the matches Set is rebuilt
   // (every filter keystroke). Reuse the object when the id is unchanged so the timeline
   // does not jump. Go to span always allocates a new object so a repeat click still scrolls.
@@ -182,7 +182,10 @@ export function TraceView(props: Props) {
   const datasourceRef = datasource?.uid ?? datasource?.name;
   const { settings: loadedInstanceSettings, isLoading } = useDataSourceInstanceSettings(datasourceRef);
   const instanceSettings = datasourceRef && !isLoading ? loadedInstanceSettings : undefined;
-  const traceToLogsOptions = getTraceToLogsOptions(instanceSettings?.jsonData);
+  const traceToLogsOptions = useMemo(
+    () => getTraceToLogsOptions(instanceSettings?.jsonData),
+    [instanceSettings?.jsonData]
+  );
   const traceToMetrics: TraceToMetricsData | undefined = instanceSettings?.jsonData;
   const traceToMetricsOptions = traceToMetrics?.tracesToMetrics;
   const traceToProfilesData: TraceToProfilesData | undefined = instanceSettings?.jsonData;
@@ -198,6 +201,15 @@ export function TraceView(props: Props) {
   const logsDataSourceSettings = logsUid ? loadedLogsSettings : undefined;
   const metricsDataSourceSettings = metricsUid ? loadedMetricsSettings : undefined;
   const profilesDataSourceSettings = profilesUid ? loadedProfilesSettings : undefined;
+  const relatedLogsEnabled = getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaTraceViewRelatedLogs, false);
+  const relatedLogs = useRelatedLogs(relatedLogsEnabled, traceProp, logsDataSourceSettings, traceToLogsOptions);
+  const { search, setSearch, spanFilterMatches } = useSearch(
+    exploreId,
+    traceProp?.spans,
+    spanFilters,
+    criticalPath,
+    relatedLogs
+  );
 
   const dataLinksContext = useDataLinksContext();
 
@@ -338,7 +350,7 @@ export function TraceView(props: Props) {
   return (
     <>
       {props.dataFrames?.length && traceProp ? (
-        <>
+        <RelatedLogsContext.Provider value={relatedLogs}>
           {/* Key by trace ID so the dismissed state resets when navigating directly between restored traces. */}
           {isRestoredByAdaptiveTraces && <AdaptiveTracesRestoredBanner key={traceProp.traceID} />}
 
@@ -411,7 +423,7 @@ export function TraceView(props: Props) {
             timeRange={props.timeRange}
             app={exploreId ? CoreApp.Explore : app}
           />
-        </>
+        </RelatedLogsContext.Provider>
       ) : (
         <div className={styles.noDataMsg}>
           <Trans i18nKey="explore.trace-view.no-data">No data</Trans>

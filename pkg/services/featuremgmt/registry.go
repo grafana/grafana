@@ -3715,6 +3715,14 @@ var (
 			Generate:    Generate{React: true},
 			Expression:  "false",
 		},
+		{
+			Name:        "grafana.traceViewRelatedLogs",
+			Description: "Shows related log counts, error logs and inline related logs in the trace view",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaObservabilityTracesAndProfilingSquad,
+			Generate:    Generate{React: true},
+			Expression:  "false",
+		},
 
 		// tl;dr: name your new flag `component.featureName`, specify Go and/or React generation targets, and use with OpenFeature!
 		//

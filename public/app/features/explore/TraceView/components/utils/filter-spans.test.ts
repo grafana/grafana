@@ -696,4 +696,29 @@ describe('filterSpans', () => {
     // When no criticalPath is provided, filtering should not be applied
     expect(filterSpans({ ...DEFAULT_SPAN_FILTERS, criticalPathOnly: true }, spans)).toEqual(undefined);
   });
+
+  it('filters by related logs and related error logs together with the other filters', () => {
+    const relatedLogs = {
+      spans: new Map([
+        [spanID0, { count: 3, errorCount: 0 }],
+        [spanID2, { count: 1, errorCount: 1 }],
+      ]),
+    };
+
+    expect(filterSpans({ ...DEFAULT_SPAN_FILTERS, hasLogsOnly: true }, spans, undefined, relatedLogs)).toEqual(
+      new Set([spanID0, spanID2])
+    );
+    expect(filterSpans({ ...DEFAULT_SPAN_FILTERS, hasErrorLogsOnly: true }, spans, undefined, relatedLogs)).toEqual(
+      new Set([spanID2])
+    );
+    expect(
+      filterSpans(
+        { ...DEFAULT_SPAN_FILTERS, serviceName: 'serviceName0', hasErrorLogsOnly: true },
+        spans,
+        [],
+        relatedLogs
+      )
+    ).toEqual(new Set());
+    expect(filterSpans({ ...DEFAULT_SPAN_FILTERS, hasErrorLogsOnly: true }, spans)).toEqual(undefined);
+  });
 });

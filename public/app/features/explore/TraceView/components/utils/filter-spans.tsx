@@ -178,7 +178,8 @@ const matchTextSearch = (query: string, span: TraceSpan): boolean => {
 export function filterSpans(
   searchProps: TraceSearchProps,
   spans: TraceSpan[] | TNil,
-  criticalPath?: CriticalPathSection[]
+  criticalPath?: CriticalPathSection[],
+  relatedLogs?: { spans: Map<string, { count: number; errorCount: number }> }
 ) {
   if (!spans) {
     return undefined;
@@ -225,6 +226,12 @@ export function filterSpans(
   // Critical path filtering
   if (searchProps.criticalPathOnly && criticalPath) {
     spans = getCriticalPathMatches(spans, criticalPath);
+    filteredSpans = true;
+  }
+
+  if (relatedLogs && (searchProps.hasLogsOnly || searchProps.hasErrorLogsOnly)) {
+    const count = searchProps.hasErrorLogsOnly ? 'errorCount' : 'count';
+    spans = spans.filter((span) => (relatedLogs.spans.get(span.spanID)?.[count] ?? 0) > 0);
     filteredSpans = true;
   }
 

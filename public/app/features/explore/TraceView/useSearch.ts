@@ -10,6 +10,7 @@ import { changePanelState } from '../state/explorePane';
 import { SPAN_NAME, SERVICE_NAME } from './components/constants/span';
 import { type TraceSpan, type CriticalPathSection } from './components/types/trace';
 import { filterSpans } from './components/utils/filter-spans';
+import { type TraceRelatedLogs } from './relatedLogs';
 
 /**
  * Migrate old span filters to new adhoc filters approach.
@@ -88,7 +89,8 @@ export function useSearch(
   exploreId?: string,
   spans?: TraceSpan[],
   initialFilters?: TraceSearchProps,
-  criticalPath?: CriticalPathSection[]
+  criticalPath?: CriticalPathSection[],
+  relatedLogs?: TraceRelatedLogs
 ) {
   const dispatch = useDispatch();
 
@@ -182,9 +184,10 @@ export function useSearch(
     [exploreId, dispatch, panelState]
   );
 
+  const logsFilter = search.hasLogsOnly || search.hasErrorLogsOnly ? relatedLogs : undefined;
   const spanFilterMatches: Set<string> | undefined = useMemo(() => {
-    return spans && filterSpans(search, spans, criticalPath);
-  }, [search, spans, criticalPath]);
+    return spans && filterSpans(search, spans, criticalPath, logsFilter);
+  }, [search, spans, criticalPath, logsFilter]);
 
   return { search, setSearch, spanFilterMatches };
 }

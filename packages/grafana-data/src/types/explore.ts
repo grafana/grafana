@@ -36,6 +36,8 @@ export interface TraceSearchProps {
   query?: string;
   matchesOnly: boolean;
   criticalPathOnly: boolean;
+  hasLogsOnly?: boolean;
+  hasErrorLogsOnly?: boolean;
 }
 
 export interface TraceSearchTag {

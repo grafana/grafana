@@ -15,13 +15,14 @@
 import { css, keyframes } from '@emotion/css';
 import cx from 'clsx';
 import * as React from 'react';
-import { memo, useMemo } from 'react';
+import { memo, useContext, useMemo } from 'react';
 
 import { colorManipulator, type GrafanaTheme2, type TraceKeyValuePair } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { DURATION, NONE, TAG } from '@grafana/o11y-ds-frontend';
 import { Icon, stylesFactory, Tooltip, useStyles2, useTheme2 } from '@grafana/ui';
 
+import { getRelatedLogsLabel, RelatedLogsContext } from '../../relatedLogs';
 import { SpanErrorIcon } from '../common/SpanErrorIcon';
 import { type SpanBarOptions } from '../settings/SpanBarSettings';
 import type TNil from '../types/TNil';
@@ -374,6 +375,8 @@ const getStyles = stylesFactory((theme: GrafanaTheme2, showSpanFilterMatchesOnly
       paddingInlineEnd: '4px',
       whiteSpace: 'nowrap',
     }),
+    relatedLogs: cx(getSummaryCountBadgeStyle(theme), css({ label: 'relatedLogs', marginInlineStart: '0.5rem' })),
+    relatedErrorLogs: css({ background: theme.colors.error.transparent, color: theme.colors.error.text }),
     labelRight: css({
       label: 'labelRight',
       left: '100%',
@@ -476,6 +479,7 @@ export const SpanBarRow = memo((props: SpanBarRowProps) => {
   const viewEnd = viewBounds.end;
   const theme = useTheme2();
   const styles = useStyles2(getStyles, showSpanFilterMatchesOnly, color);
+  const relatedLogs = useContext(RelatedLogsContext)?.spans.get(span.spanID);
 
   const labelDetail = `${serviceDisplayName}::${operationName}`;
   let longLabel;
@@ -576,6 +580,17 @@ export const SpanBarRow = memo((props: SpanBarRowProps) => {
           })}
         >
           {span.aggregation.spanCount}
+        </span>
+      )}
+      {relatedLogs && (
+        <span
+          className={cx(styles.relatedLogs, { [styles.relatedErrorLogs]: relatedLogs.errorCount > 0 })}
+          title={getRelatedLogsLabel(relatedLogs)}
+          data-testid="related-logs-badge"
+        >
+          <Icon name="gf-logs" size="xs" aria-hidden />
+          <span aria-hidden>{relatedLogs.partial ? `${relatedLogs.count}+` : relatedLogs.count}</span>
+          <span className="sr-only">{getRelatedLogsLabel(relatedLogs)}</span>
         </span>
       )}
     </>

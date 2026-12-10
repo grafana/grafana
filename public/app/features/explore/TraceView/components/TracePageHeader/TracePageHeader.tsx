@@ -13,7 +13,7 @@
 // limitations under the License.
 
 import { css, cx } from '@emotion/css';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import * as React from 'react';
 
 import {
@@ -48,6 +48,7 @@ import {
   Icon,
   Label,
   Menu,
+  Text,
   Tooltip,
   useStyles2,
   useTheme2,
@@ -55,6 +56,7 @@ import {
 import { useAppNotification } from 'app/core/copy/appNotification';
 
 import { downloadTraceAsJson } from '../../../../inspector/utils/download';
+import { getRelatedLogsSummary, RelatedLogsContext } from '../../relatedLogs';
 import { LogsLinkButton } from '../TraceTimelineViewer/SpanDetail/LogsLink';
 import {
   type ViewRangeTimeUpdate,
@@ -138,6 +140,7 @@ export const TracePageHeader = memo((props: TracePageHeaderProps) => {
   const [copyTraceIdClicked, setCopyTraceIdClicked] = useState(false);
   const [isOverviewOpen, setIsOverviewOpen] = useState(true);
   const [focusedSpanIndexForSearch, setFocusedSpanIndexForSearch] = useState(-1);
+  const relatedLogs = useContext(RelatedLogsContext);
 
   const measureHeader = useCallback(() => {
     setHeaderHeight(document.querySelector('.' + styles.header)?.scrollHeight ?? 0);
@@ -198,7 +201,7 @@ export const TracePageHeader = memo((props: TracePageHeaderProps) => {
 
   useEffect(() => {
     measureHeader();
-  }, [measureHeader, showSpanFilters, extensionComponents, extensionLinks, logsLinkModel, traceBanner]);
+  }, [measureHeader, showSpanFilters, extensionComponents, extensionLinks, logsLinkModel, traceBanner, relatedLogs]);
 
   // Memoize service count to avoid recomputing on every render
   // Uses getServiceColorKey to count namespace/serviceName pairs as distinct services
@@ -524,6 +527,13 @@ export const TracePageHeader = memo((props: TracePageHeaderProps) => {
                 datasourceType={datasourceType}
                 showSpanFilters={showSpanFilters}
               />
+            </div>
+          )}
+          {relatedLogs && (
+            <div role="status">
+              <Text variant="bodySmall">
+                <Icon name="gf-logs" aria-hidden /> {getRelatedLogsSummary(trace, relatedLogs)}
+              </Text>
             </div>
           )}
         </div>

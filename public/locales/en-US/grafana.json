@@ -9664,6 +9664,31 @@
     "references": {
       "label-attributes": "attributes"
     },
+    "related-logs": {
+      "count_one": "{{value}} related log",
+      "count_other": "{{value}} related logs",
+      "empty": "No related logs found for this span.",
+      "error": "Could not load related logs.",
+      "error-count": "{{errorCount}} with error severity",
+      "incomplete": "No related logs found for this span, but some logs could not be loaded or linked to a span.",
+      "loading": "Loading related logs...",
+      "open-in-logs-drilldown": "Open in Logs Drilldown",
+      "preview": "Showing {{shown}} of {{total}} related logs.",
+      "summary": {
+        "empty": "No related logs found for this trace.",
+        "error": "Could not load related logs: {{error}}",
+        "error-spans_one": "{{count}} span has error logs",
+        "error-spans_other": "{{count}} spans have error logs",
+        "not-marked_one": "{{count}} is not marked as an error",
+        "not-marked_other": "{{count}} are not marked as errors",
+        "partial": "Some spans may have more related logs than shown.",
+        "spans-with-logs_one": "{{count}} span has related logs, none with error severity.",
+        "spans-with-logs_other": "{{count}} spans have related logs, none with error severity.",
+        "unassigned_one": "{{count}} related log has no matching span ID.",
+        "unassigned_other": "{{count}} related logs have no matching span ID."
+      },
+      "title": "Related logs"
+    },
     "rich-history": {
       "close-tooltip": "Close query history",
       "datasource-a-z": "Data source A-Z",
@@ -9941,6 +9966,10 @@
       "feedback-group": "Feedback",
       "filters": "Filters",
       "give-feedback-item": "Give feedback",
+      "has-error-logs": "Has error logs",
+      "has-error-logs-tooltip": "Selects spans with related logs at error severity, whatever their status.",
+      "has-logs": "Has logs",
+      "has-logs-tooltip": "Selects spans with related logs.",
       "high-latency": "High latency",
       "high-latency-tooltip": "Selects the 10% longest spans in the trace (p90).",
       "link-copied": "Link copied to clipboard",

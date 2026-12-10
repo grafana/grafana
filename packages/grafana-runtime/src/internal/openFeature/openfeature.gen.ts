@@ -310,6 +310,8 @@ export const FlagKeys = {
   GrafanaSmtpSettingsPage: "grafana.smtpSettingsPage",
   /** Enables using dashboard variables in panel threshold values */
   GrafanaThresholdsInterpolation: "grafana.thresholdsInterpolation",
+  /** Shows related log counts, error logs and inline related logs in the trace view */
+  GrafanaTraceViewRelatedLogs: "grafana.traceViewRelatedLogs",
   /** Use the find default scope endpoint to seed the initial scope selection when none is set. */
   GrafanaUseDefaultScopesEndpoint: "grafana.useDefaultScopesEndpoint",
   /** Enables the sidebar pane with new toggles and options in panel view mode */
@@ -2072,6 +2074,17 @@ export const useFlagGrafanaSmtpSettingsPage = (options?: ReactFlagEvaluationOpti
  */
 export const useFlagGrafanaThresholdsInterpolation = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.thresholdsInterpolation", true, options).value;
+};
+
+/**
+ * Shows related log counts, error logs and inline related logs in the trace view
+ *
+ * **Details:**
+ * - flag key: `grafana.traceViewRelatedLogs`
+ * - default value: `false`
+ */
+export const useFlagGrafanaTraceViewRelatedLogs = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.traceViewRelatedLogs", false, options).value;
 };
 
 /**

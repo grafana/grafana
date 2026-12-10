@@ -14,7 +14,7 @@
 
 import { css, cx } from '@emotion/css';
 import { SpanStatusCode } from '@opentelemetry/api';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useContext, useMemo } from 'react';
 
 import {
   CoreApp,
@@ -36,6 +36,7 @@ import { type TimeZone } from '@grafana/schema';
 import { Icon, useStyles2, useTheme2 } from '@grafana/ui';
 
 import { pyroscopeProfileIdTagKey } from '../../../createSpanLink';
+import { RelatedLogsContext } from '../../../relatedLogs';
 import LabeledList from '../../common/LabeledList';
 import { KIND, LIBRARY_NAME, LIBRARY_VERSION, STATUS, STATUS_MESSAGE, TRACE_STATE } from '../../constants/span';
 import { type SpanLinkFunc } from '../../types/links';
@@ -50,6 +51,7 @@ import AccordionLogs from './AccordionLogs';
 import AccordionReferences from './AccordionReferences';
 import type DetailState from './DetailState';
 import { isDrilldownContext } from './LogsLink';
+import { RelatedLogs } from './RelatedLogs';
 import { SpanDetailLinkButtons } from './SpanDetailLinkButtons';
 import SpanFlameGraph from './SpanFlameGraph';
 import { useAttributePluginPromoGetter } from './pluginPromo/attributePluginPromos';
@@ -470,6 +472,7 @@ export default function SpanDetail(props: SpanDetailProps) {
     [tags, process.tags]
   );
   const promoGetter = useAttributePluginPromoGetter(promoAttributeKeys);
+  const hasRelatedLogs = Boolean(useContext(RelatedLogsContext));
   // Explore, Traces Drilldown, and embedded drilldown (Unknown). Dashboard panels stay new-tab.
   const openLinksInSameTab = app === CoreApp.Explore || isDrilldownContext(app);
 
@@ -540,6 +543,10 @@ export default function SpanDetail(props: SpanDetailProps) {
         timestamp={traceStartTime}
       />
     );
+  }
+
+  if (hasRelatedLogs) {
+    listOfContentCards.push(<RelatedLogs span={span} timeZone={timeZone} setRedrawListView={setRedrawListView} />);
   }
 
   if (warnings && warnings.length > 0) {
