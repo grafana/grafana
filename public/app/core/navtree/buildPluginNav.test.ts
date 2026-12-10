@@ -968,7 +968,7 @@ describe('applyPluginNav', () => {
 
     // Neither page is in the tree, so the deeper one has to find its parent among
     // the pages that are not either
-    it('nests a hidden app\'s pages under each other, below the relocated page', () => {
+    it("nests a hidden app's pages under each other, below the relocated page", () => {
       nesting(true);
       jest
         .spyOn(appNavConfig, 'appNavConfigFor')
