@@ -1,5 +1,5 @@
 import { snakeCase } from 'lodash';
-import { EMPTY, interval, Observable, of } from 'rxjs';
+import { EMPTY, interval, lastValueFrom, Observable, of } from 'rxjs';
 import { thunkTester } from 'test/core/thunk/thunkTester';
 import { assertIsDefined } from 'test/helpers/asserts';
 
@@ -47,6 +47,7 @@ import {
   addQueryRow,
   cleanSupplementaryQueryDataProviderAction,
   clearLogs,
+  includeAdditionalLogs,
   queryStreamUpdatedAction,
   type QueryEndedPayload,
   changeQueries,
@@ -1482,5 +1483,81 @@ describe('reducer', () => {
       expect(getState().explore.panes['left']?.logsResult?.rows.length).toBe(newLogRows.length);
       expect(getState().explore.panes['left']?.clearedAtIndex).toBe(oldLogRows.length - 1);
     });
+  });
+});
+
+describe('logs result change source', () => {
+  const response = {
+    request: true,
+    traceFrames: [],
+    nodeGraphFrames: [],
+    rawPrometheusFrames: [],
+    flameGraphFrames: [],
+    logsResult: { hasUniqueLabels: false, rows: [] },
+  } as unknown as QueryEndedPayload['response'];
+
+  const reduce = (state: ExploreItemState, payload: Partial<QueryEndedPayload>) =>
+    queryReducer(state, queryStreamUpdatedAction({ exploreId: 'left', response, ...payload }));
+
+  it('defaults to a query and resets the included count', () => {
+    const state = reduce({ ...makeExplorePaneState(), includedAdditionalLogsCount: 12 }, {});
+
+    expect(state.logsResultChangeSource).toBe('query');
+    expect(state.includedAdditionalLogsCount).toBe(0);
+  });
+
+  it('accumulates included rows across includes and load-more, until the next query', () => {
+    let state = reduce(makeExplorePaneState(), {});
+    state = reduce(state, { logsResultChangeSource: 'includeAdditionalLogs', includedAdditionalLogsDelta: 5 });
+    state = reduce(state, { logsResultChangeSource: 'loadMore' });
+    state = reduce(state, { logsResultChangeSource: 'includeAdditionalLogs', includedAdditionalLogsDelta: 3 });
+
+    expect(state.logsResultChangeSource).toBe('includeAdditionalLogs');
+    expect(state.includedAdditionalLogsCount).toBe(8);
+
+    state = reduce(state, {});
+    expect(state.logsResultChangeSource).toBe('query');
+    expect(state.includedAdditionalLogsCount).toBe(0);
+  });
+});
+
+describe('includeAdditionalLogs', () => {
+  function setup(queryResponse: Record<string, unknown>) {
+    const { dispatch, getState } = configureStore({
+      ...defaultInitialState,
+      explore: {
+        panes: {
+          left: {
+            ...defaultInitialState.explore.panes.left,
+            correlations: [],
+            queryResponse: { series: [], logsFrames: [], ...queryResponse },
+          },
+        },
+      },
+    } as unknown as Partial<StoreState>);
+    return { dispatch, getState };
+  }
+
+  const logsResult = { hasUniqueLabels: false, rows: [], queries: [{ refId: 'A' }] };
+
+  it.each([LoadingState.Loading, LoadingState.Streaming])(
+    'cancels instead of merging while a query or load-more is in flight (%s)',
+    async (state) => {
+      const { dispatch, getState } = setup({ state, logsResult });
+      const before = getState().explore.panes.left!.queryResponse;
+
+      const result = await lastValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([]) })));
+
+      expect(result).toEqual({ status: 'cancelled' });
+      expect(getState().explore.panes.left!.queryResponse).toBe(before);
+    }
+  );
+
+  it('cancels when there is no logs result to merge into', async () => {
+    const { dispatch } = setup({ state: LoadingState.Done, logsResult: null });
+
+    const result = await lastValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([]) })));
+
+    expect(result).toEqual({ status: 'cancelled' });
   });
 });

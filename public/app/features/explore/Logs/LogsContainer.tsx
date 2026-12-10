@@ -1,5 +1,6 @@
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { connect, type ConnectedProps } from 'react-redux';
+import { defaultIfEmpty, defer, EMPTY, finalize, type Observable, Subject, takeUntil } from 'rxjs';
 
 import {
   type AbsoluteTimeRange,
@@ -22,6 +23,7 @@ import {
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { getDataSourceInstance } from '@grafana/runtime';
+import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal';
 import { type DataQuery } from '@grafana/schema';
 import { PanelChrome } from '@grafana/ui';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
@@ -30,11 +32,17 @@ import { type ExploreItemState } from 'app/types/explore';
 import { type StoreState } from 'app/types/store';
 
 import { getTimeZone } from '../../profile/state/selectors';
-import { loadSupplementaryQueryData, selectIsWaitingForData, setSupplementaryQueryEnabled } from '../state/query';
+import {
+  includeAdditionalLogs,
+  loadSupplementaryQueryData,
+  selectIsWaitingForData,
+  setSupplementaryQueryEnabled,
+} from '../state/query';
 import { updateTimeRange, loadMoreLogs } from '../state/time';
 import { LiveTailControls } from '../useLiveTailControls';
 import { getFieldLinksForExplore } from '../utils/links';
 
+import { type IncludeAdditionalLogs } from './AdaptiveLogsIncludeDroppedLogs';
 import { LiveLogs } from './LiveLogs';
 import { Logs } from './Logs';
 import { LogsCrossFadeTransition } from './utils/LogsCrossFadeTransition';
@@ -99,15 +107,18 @@ const LogsContainer = memo(function LogsContainer({
   datasourceInstance,
   panelState,
   logsFrames,
+  logsResultChangeSource,
   isFilterLabelActive,
   onClickFilterString,
   onClickFilterOutString,
   eventBus,
   updateTimeRange,
   loadMoreLogs,
+  includeAdditionalLogs,
   loadSupplementaryQueryData,
   setSupplementaryQueryEnabled,
 }: LogsContainerProps) {
+  const timeMachineEnabled = useFlagAdaptivelogsEnableTimeMachine();
   const [dsInstances, setDsInstances] = useState<Record<string, DataSourceInstance>>({});
 
   const updateDataSourceInstances = useCallback(() => {
@@ -167,6 +178,72 @@ const LogsContainer = memo(function LogsContainer({
     },
     [exploreId, loadMoreLogs]
   );
+
+  const includeInFlightRef = useRef(false);
+  const unmount$ = useMemo(() => new Subject<void>(), []);
+  useEffect(() => () => unmount$.next(), [unmount$]);
+
+  const handleIncludeAdditionalLogs = useCallback(
+    (frames$: Observable<DataFrame[]>) =>
+      defer(() => {
+        // A ref so callbacks captured on earlier renders see it.
+        if (includeInFlightRef.current) {
+          // Don't allow more than one call at a time
+          return EMPTY;
+        }
+        includeInFlightRef.current = true;
+        return includeAdditionalLogs({ exploreId, frames$ }).pipe(
+          // Closing the pane cancels the include, aborting the fetch.
+          takeUntil(unmount$),
+          finalize(() => {
+            includeInFlightRef.current = false;
+          })
+        );
+      }).pipe(
+        // Refused, unmounted, or no frames: still one result.
+        defaultIfEmpty({ status: 'cancelled' } as const)
+      ),
+    [exploreId, includeAdditionalLogs, unmount$]
+  ) satisfies IncludeAdditionalLogs;
+
+  // TEMP-TRIAL (remove before committing): lets the browser console stand in for the adaptive logs plugin.
+  useEffect(() => {
+    // Mimics the plugin: it gets the rendered window and fetches extra logs only for the time span of those rows.
+    (window as any).__includeLogs = (shiftMs = 1, fromMs = -Infinity, toMs = Infinity) => {
+      const { getState } = require('app/store/store');
+      const { of } = require('rxjs');
+      const frame = getState().explore.panes[exploreId].queryResponse.logsFrames[0];
+      const timeField = frame.fields.find((f: any) => f.type === 'time');
+      const keep: number[] = [];
+      Array.from(timeField.values as ArrayLike<number>).forEach((t, i) => {
+        if (t >= fromMs && t <= toMs) {
+          keep.push(i);
+        }
+      });
+      const extra = {
+        ...frame,
+        length: keep.length,
+        fields: frame.fields.map((f: any) => {
+          const values = keep.map((i) => (f.values as ArrayLike<any>)[i]);
+          if (f.type === 'time') {
+            return { ...f, values: values.map((v: number) => v + shiftMs) };
+          }
+          if (f.name === 'Line' || f.name === 'body') {
+            return { ...f, values: values.map((v: string) => `EXTRA ${v}`) };
+          }
+          if (f.name === 'tsNs') {
+            return { ...f, values: values.map((v: string) => `${v}1`) };
+          }
+          if (f.name === 'id') {
+            return { ...f, values: values.map((v: string) => `${v}-extra`) };
+          }
+          return { ...f, values };
+        }),
+      };
+      (window as any).__includeResult = [];
+      handleIncludeAdditionalLogs(of([extra])).subscribe((r) => (window as any).__includeResult.push(r));
+    };
+  }, [exploreId, handleIncludeAdditionalLogs]);
 
   const getLogRowContext = useCallback(
     async (row: LogRowModel, origRow: LogRowModel, options: LogRowContextOptions): Promise<DataQueryResponse> => {
@@ -317,6 +394,8 @@ const LogsContainer = memo(function LogsContainer({
           loadLogsVolumeData={loadLogsVolumeData}
           onChangeTime={onChangeTime}
           loadMoreLogs={handleLoadMoreLogs}
+          includeAdditionalLogs={timeMachineEnabled ? handleIncludeAdditionalLogs : undefined}
+          logsResultChangeSource={logsResultChangeSource}
           onClickFilterLabel={logDetailsFilterAvailable ? onClickFilterLabel : undefined}
           onClickFilterOutLabel={logDetailsFilterAvailable ? onClickFilterOutLabel : undefined}
           onStartScanning={onStartScanning}
@@ -358,6 +437,7 @@ function mapStateToProps(state: StoreState, { exploreId }: { exploreId: string }
     range,
     absoluteRange,
     supplementaryQueries,
+    logsResultChangeSource,
   } = item;
   const loading = selectIsWaitingForData(exploreId)(state);
   const panelState = item.panelsState;
@@ -382,12 +462,14 @@ function mapStateToProps(state: StoreState, { exploreId }: { exploreId: string }
     logsVolume,
     panelState,
     logsFrames: item.queryResponse.logsFrames,
+    logsResultChangeSource,
   };
 }
 
 const mapDispatchToProps = {
   updateTimeRange,
   loadMoreLogs,
+  includeAdditionalLogs,
   loadSupplementaryQueryData,
   setSupplementaryQueryEnabled,
 };

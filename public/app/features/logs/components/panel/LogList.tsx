@@ -58,6 +58,8 @@ export interface Props {
   enableLogDetails: boolean;
   eventBus?: EventBus;
   filterLevels?: LogLevel[];
+  /** The `logs` change merged rows into the current list instead of replacing it: keep the scroll position. */
+  keepScrollOnLogsChange?: boolean;
   fontSize?: LogListFontSize;
   getFieldLinks?: GetFieldLinksFn;
   getRowContextQuery?: GetRowContextQueryFn;
@@ -144,6 +146,7 @@ export const LogList = ({
   enableLogDetails,
   eventBus,
   filterLevels,
+  keepScrollOnLogsChange,
   fontSize = logOptionsStorageKey ? (store.get(`${logOptionsStorageKey}.fontSize`) ?? 'default') : 'default',
   getFieldLinks,
   getRowContextQuery,
@@ -258,6 +261,7 @@ export const LogList = ({
             infiniteScrollMode={infiniteScrollMode}
             infiniteScrollTop={infiniteScrollTop}
             loadingState={loadingState}
+            keepScrollOnLogsChange={keepScrollOnLogsChange}
             loadMore={loadMore}
             logs={logs}
             showControls={showControls}
@@ -280,6 +284,7 @@ const LogListComponent = ({
   initialScrollPosition = 'top',
   infiniteScrollMode = 'interval',
   infiniteScrollTop,
+  keepScrollOnLogsChange,
   loadingState,
   loadMore,
   logs,
@@ -606,6 +611,7 @@ const LogListComponent = ({
           infiniteScrollTop={infiniteScrollTop}
           loadingState={loadingState}
           logs={filteredLogs}
+          keepScrollOnLogsChange={keepScrollOnLogsChange}
           loadMore={loadMore}
           onClick={handleLogLineClick}
           scrollElement={scrollRef.current}
