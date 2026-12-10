@@ -7,13 +7,7 @@ import { LogsSortOrder } from '@grafana/schema';
 import { ScrollDirection, SCROLLING_THRESHOLD } from '../infiniteScrollUtils';
 import { createLogLine } from '../mocks/logRow';
 
-import {
-  clampIndicesToLogs,
-  InfiniteScroll,
-  type InfiniteScrollMode,
-  type LogsUpdateReason,
-  type Props,
-} from './InfiniteScroll';
+import { clampIndicesToLogs, InfiniteScroll, type InfiniteScrollMode, type Props } from './InfiniteScroll';
 import { LogListContextProvider } from './LogListContext';
 import { defaultProps as logListContextDefaultProps } from './__mocks__/LogListContext';
 import { type LogListModel } from './processing';
@@ -1034,7 +1028,7 @@ describe('InfiniteScroll includeAdditionalLogs scroll handling', () => {
   function ui(
     currentLogs: LogListModel[],
     element: ReturnType<typeof getMockElement>['element'],
-    logsUpdateReason: LogsUpdateReason | undefined,
+    keepScrollOnLogsChange: boolean,
     setInitialScrollPosition: jest.Mock,
     loadingState: LoadingState = LoadingState.Done
   ) {
@@ -1043,7 +1037,7 @@ describe('InfiniteScroll includeAdditionalLogs scroll handling', () => {
         <InfiniteScroll
           {...defaultProps}
           logs={currentLogs}
-          logsUpdateReason={logsUpdateReason}
+          keepScrollOnLogsChange={keepScrollOnLogsChange}
           scrollElement={element as unknown as HTMLDivElement}
           loadingState={loadingState}
           setInitialScrollPosition={setInitialScrollPosition}
@@ -1073,25 +1067,25 @@ describe('InfiniteScroll includeAdditionalLogs scroll handling', () => {
     const { element } = getMockElement(0);
     const logs = createLogs(absoluteRange.from, absoluteRange.to);
 
-    const { rerender } = render(ui(logs, element, 'query', setInitialScrollPosition));
+    const { rerender } = render(ui(logs, element, false, setInitialScrollPosition));
     expect(await screen.findByText('log line 1')).toBeInTheDocument();
     setInitialScrollPosition.mockClear();
 
     const merged = [...logs, createLogLine({ entry: 'included log', uid: 'included-1' })];
     act(() => {
-      rerender(ui(merged, element, 'includeAdditionalLogs', setInitialScrollPosition));
+      rerender(ui(merged, element, true, setInitialScrollPosition));
     });
 
     // Not treated as a fresh query (no reset-to-top), and no scroll adjustment of its own either.
     expect(setInitialScrollPosition).not.toHaveBeenCalled();
   });
 
-  test('does not touch scroll position on the first render even if logsUpdateReason already starts as includeAdditionalLogs', async () => {
+  test('does not touch scroll position on the first render even if keepScrollOnLogsChange already starts true', async () => {
     const setInitialScrollPosition = jest.fn();
     const { element } = getMockElement(0);
     const logs = createLogs(absoluteRange.from, absoluteRange.to);
 
-    render(ui(logs, element, 'includeAdditionalLogs', setInitialScrollPosition));
+    render(ui(logs, element, true, setInitialScrollPosition));
     expect(await screen.findByText('log line 1')).toBeInTheDocument();
 
     expect(setInitialScrollPosition).not.toHaveBeenCalled();
@@ -1102,7 +1096,7 @@ describe('InfiniteScroll includeAdditionalLogs scroll handling', () => {
     const { element } = getMockElement(0);
     const logs = createLogs(absoluteRange.from, absoluteRange.to);
 
-    const { rerender } = render(ui(logs, element, 'query', setInitialScrollPosition));
+    const { rerender } = render(ui(logs, element, false, setInitialScrollPosition));
     expect(await screen.findByText('log line 1')).toBeInTheDocument();
     setInitialScrollPosition.mockClear();
 
@@ -1110,9 +1104,9 @@ describe('InfiniteScroll includeAdditionalLogs scroll handling', () => {
       createLogLine({ entry: 'new log line 1', uid: 'new-log-1' }),
       createLogLine({ entry: 'new log line 2', uid: 'new-log-2' }),
     ];
-    // Source stays 'query' while logs change - not an includeAdditionalLogs-driven update.
+    // keepScrollOnLogsChange stays false while logs change - not an includeAdditionalLogs-driven update.
     act(() => {
-      rerender(ui(newLogs, element, 'query', setInitialScrollPosition));
+      rerender(ui(newLogs, element, false, setInitialScrollPosition));
     });
 
     await waitFor(() => expect(setInitialScrollPosition).toHaveBeenCalledWith(undefined));
@@ -1123,18 +1117,18 @@ describe('InfiniteScroll includeAdditionalLogs scroll handling', () => {
     const { element } = getMockElement(0);
     const logs = createLogs(absoluteRange.from, absoluteRange.to);
 
-    const { rerender } = render(ui(logs, element, 'query', setInitialScrollPosition));
+    const { rerender } = render(ui(logs, element, false, setInitialScrollPosition));
     expect(await screen.findByText('log line 1')).toBeInTheDocument();
 
     const merged = [...logs, createLogLine({ entry: 'included log', uid: 'included-1' })];
     act(() => {
-      rerender(ui(merged, element, 'includeAdditionalLogs', setInitialScrollPosition));
+      rerender(ui(merged, element, true, setInitialScrollPosition));
     });
     expect(await screen.findByText('included log')).toBeInTheDocument();
     setInitialScrollPosition.mockClear();
 
     act(() => {
-      rerender(ui([...merged].reverse(), element, 'processed', setInitialScrollPosition));
+      rerender(ui([...merged].reverse(), element, false, setInitialScrollPosition));
     });
 
     await waitFor(() => expect(setInitialScrollPosition).toHaveBeenCalledWith(undefined));
@@ -1148,18 +1142,14 @@ describe('InfiniteScroll includeAdditionalLogs scroll handling', () => {
     const pageTo = absoluteRange.from + 50 * SCROLLING_THRESHOLD;
     const page1 = createLogs(pageFrom, pageTo);
 
-    function loadingUi(
-      currentLogs: LogListModel[],
-      logsUpdateReason: LogsUpdateReason | undefined,
-      loadingState: LoadingState
-    ) {
+    function loadingUi(currentLogs: LogListModel[], keepScrollOnLogsChange: boolean, loadingState: LoadingState) {
       return (
         <LogListContextProvider {...logListContextDefaultProps}>
           <InfiniteScroll
             {...defaultProps}
             sortOrder={LogsSortOrder.Ascending}
             logs={currentLogs}
-            logsUpdateReason={logsUpdateReason}
+            keepScrollOnLogsChange={keepScrollOnLogsChange}
             scrollElement={element as unknown as HTMLDivElement}
             loadMore={loadMoreMock}
             loadingState={loadingState}
@@ -1186,7 +1176,7 @@ describe('InfiniteScroll includeAdditionalLogs scroll handling', () => {
       );
     }
 
-    const { rerender } = render(loadingUi(page1, 'query', LoadingState.Done));
+    const { rerender } = render(loadingUi(page1, false, LoadingState.Done));
     expect(await screen.findByText('log line 1')).toBeInTheDocument();
 
     const scroll = (position: number, timeStamp: number) => {
@@ -1206,15 +1196,11 @@ describe('InfiniteScroll includeAdditionalLogs scroll handling', () => {
     // While that load-more is still in flight, includeAdditionalLogs also merges in frames.
     act(() => {
       rerender(
-        loadingUi(
-          [...page1, createLogLine({ entry: 'included log', uid: 'included-1' })],
-          'includeAdditionalLogs',
-          LoadingState.Loading
-        )
+        loadingUi([...page1, createLogLine({ entry: 'included log', uid: 'included-1' })], true, LoadingState.Loading)
       );
     });
 
-    // The includeAdditionalLogs branch requires infiniteLoaderState !== 'loading', so it's skipped here.
+    // A logs change while infiniteLoaderState is 'loading' is never a fresh query, so nothing resets here.
     expect(setInitialScrollPosition).not.toHaveBeenCalled();
   });
 });

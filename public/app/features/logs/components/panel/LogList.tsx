@@ -2,7 +2,17 @@ import { css } from '@emotion/css';
 import { useBooleanFlagValue } from '@openfeature/react-sdk';
 import { debounce } from 'lodash';
 import { type Grammar } from 'prismjs';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react';
+import { usePrevious } from 'react-use';
 import { type Align, VariableSizeList } from 'react-window';
 
 import {
@@ -25,16 +35,10 @@ import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal'
 import { ConfirmModal, Icon, type PopoverContent, useStyles2, useTheme2 } from '@grafana/ui';
 import { PopoverMenu } from 'app/features/explore/Logs/PopoverMenu';
 import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
-import { type LogsResultChangeSource } from 'app/types/explore';
 
 import { LogListFieldSelector } from '../fieldSelector/LogListFieldSelector';
 
-import {
-  type InfiniteScrollMode,
-  InfiniteScroll,
-  type LoadMoreLogsType,
-  type LogsUpdateReason,
-} from './InfiniteScroll';
+import { type InfiniteScrollMode, InfiniteScroll, type LoadMoreLogsType } from './InfiniteScroll';
 import { LogDetailsContextProvider, useLogDetailsContext } from './LogDetailsContext';
 import { getGridTemplateColumns, type LogLineTimestampResolution } from './LogLine';
 import { LogLineDetails, type LogLineDetailsMode } from './LogLineDetails';
@@ -63,9 +67,9 @@ export interface Props {
   displayedFields: string[];
   enableLogDetails: boolean;
   eventBus?: EventBus;
-  /** What caused the most recent `logs` update. */
-  logsResultChangeSource?: LogsResultChangeSource;
   filterLevels?: LogLevel[];
+  /** The `logs` change merged rows into the current list instead of replacing it: keep the scroll position. */
+  keepScrollOnLogsChange?: boolean;
   fontSize?: LogListFontSize;
   getFieldLinks?: GetFieldLinksFn;
   getRowContextQuery?: GetRowContextQueryFn;
@@ -151,8 +155,8 @@ export const LogList = ({
   dedupStrategy,
   enableLogDetails,
   eventBus,
-  logsResultChangeSource,
   filterLevels,
+  keepScrollOnLogsChange,
   fontSize = logOptionsStorageKey ? (store.get(`${logOptionsStorageKey}.fontSize`) ?? 'default') : 'default',
   getFieldLinks,
   getRowContextQuery,
@@ -267,9 +271,9 @@ export const LogList = ({
             infiniteScrollMode={infiniteScrollMode}
             infiniteScrollTop={infiniteScrollTop}
             loadingState={loadingState}
+            keepScrollOnLogsChange={keepScrollOnLogsChange}
             loadMore={loadMore}
             logs={logs}
-            logsResultChangeSource={logsResultChangeSource}
             showControls={showControls}
             showFieldSelector={showFieldSelector}
             timeRange={timeRange}
@@ -290,10 +294,10 @@ const LogListComponent = ({
   initialScrollPosition = 'top',
   infiniteScrollMode = 'interval',
   infiniteScrollTop,
+  keepScrollOnLogsChange,
   loadingState,
   loadMore,
   logs,
-  logsResultChangeSource,
   showControls,
   showFieldSelector,
   timeRange,
@@ -406,31 +410,36 @@ const LogListComponent = ({
     return () => subscription.unsubscribe();
   }, [eventBus, filteredLogs]);
 
-  // filteredLogs lags unprocessed `logs` by a render, so capture the reason in this same effect.
+  // filteredLogs reflects `logs` a render later, so apply the flag only on the render that swaps in the merged rows.
+  const [keepScrollForLogs, setKeepScrollForLogs] = useState<LogListModel[] | undefined>(undefined);
   const prevUnprocessedLogsRef = useRef(logs);
-  const [logsUpdateReason, setLogsUpdateReason] = useState<LogsUpdateReason | undefined>(logsResultChangeSource);
+  const prevProcessedLogs = usePrevious(processedLogs);
+  const keepScroll =
+    keepScrollForLogs !== undefined && processedLogs === keepScrollForLogs && prevProcessedLogs !== processedLogs;
+  // An event, so the flag turning off doesn't reprocess the logs.
+  const rememberKeepScroll = useEffectEvent((nextProcessedLogs: LogListModel[], unprocessedLogsChanged: boolean) => {
+    setKeepScrollForLogs(unprocessedLogsChanged && keepScrollOnLogsChange ? nextProcessedLogs : undefined);
+  });
 
   useEffect(() => {
-    setProcessedLogs(
-      preProcessLogs(
-        logs,
-        {
-          timeMachineLogsEnabled,
-          getFieldLinks,
-          escape: forceEscape ?? false,
-          otelLogsFormattingEnabled,
-          prettifyJSON,
-          order: sortOrder,
-          timeZone,
-          virtualization,
-          wrapLogMessage,
-        },
-        grammar
-      )
+    const nextProcessedLogs = preProcessLogs(
+      logs,
+      {
+        timeMachineLogsEnabled,
+        getFieldLinks,
+        escape: forceEscape ?? false,
+        otelLogsFormattingEnabled,
+        prettifyJSON,
+        order: sortOrder,
+        timeZone,
+        virtualization,
+        wrapLogMessage,
+      },
+      grammar
     );
-    const unprocessedLogsChanged = prevUnprocessedLogsRef.current !== logs;
+    setProcessedLogs(nextProcessedLogs);
+    rememberKeepScroll(nextProcessedLogs, prevUnprocessedLogsRef.current !== logs);
     prevUnprocessedLogsRef.current = logs;
-    setLogsUpdateReason(unprocessedLogsChanged ? logsResultChangeSource : 'processed');
     listRef.current?.resetAfterIndex(0);
   }, [
     timeMachineLogsEnabled,
@@ -438,7 +447,6 @@ const LogListComponent = ({
     getFieldLinks,
     grammar,
     logs,
-    logsResultChangeSource,
     otelLogsFormattingEnabled,
     prettifyJSON,
     sortOrder,
@@ -625,7 +633,7 @@ const LogListComponent = ({
           infiniteScrollTop={infiniteScrollTop}
           loadingState={loadingState}
           logs={filteredLogs}
-          logsUpdateReason={logsUpdateReason}
+          keepScrollOnLogsChange={keepScroll}
           loadMore={loadMore}
           onClick={handleLogLineClick}
           scrollElement={scrollRef.current}
