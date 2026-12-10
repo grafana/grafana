@@ -127,7 +127,7 @@ export const InfiniteScroll = ({
   // The request backing a load-more is in flight while its state is Loading or Streaming.
   const requestInFlight = loadingState === LoadingState.Loading || loadingState === LoadingState.Streaming;
   const prevInFlight = usePrevious(requestInFlight);
-  // Fresh logs from a new query (not infinite scrolling).
+  // Any logs change except infinite scroll and keepScrollOnLogsChange, e.g. a new query, dedup strategy, sort, filter.
   const isFreshQuery =
     Boolean(prevLogs) && prevLogs !== logs && infiniteLoaderState !== 'loading' && !keepScrollOnLogsChange;
 
