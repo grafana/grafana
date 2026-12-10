@@ -141,7 +141,6 @@ interface Props extends Themeable2 {
   onClickFilterString?: (value: string, refId?: string) => void;
   onClickFilterOutString?: (value: string, refId?: string) => void;
   loadMoreLogs?(range: InfiniteScrollTimeRange): void;
-  loadMoreDisabledMessage?: React.ReactNode;
   onPinLineCallback?: () => void;
   includeAdditionalLogs?: IncludeAdditionalLogs;
   logsResultChangeSource?: LogsResultChangeSource;
@@ -190,7 +189,6 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
     getLogRowContextUi,
     getRowContextQuery,
     loadMoreLogs,
-    loadMoreDisabledMessage,
     panelState,
     eventBus,
     includeAdditionalLogs,
@@ -946,7 +944,6 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
                   isLabelFilterActive={props.isFilterLabelActive}
                   loadingState={loadingState}
                   loadMore={infiniteScrollAvailable ? loadMoreLogs : undefined}
-                  loadMoreDisabledMessage={loadMoreDisabledMessage}
                   logOptionsStorageKey={SETTING_KEY_ROOT}
                   logs={dedupedRows}
                   logsMeta={logsMeta}

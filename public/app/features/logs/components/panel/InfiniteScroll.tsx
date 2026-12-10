@@ -40,7 +40,6 @@ interface LogData {
   infiniteLoaderState: InfiniteLoaderState;
   lastLogOfPage: string[];
   loadMoreBottom: () => void;
-  loadMoreDisabledMessage?: ReactNode;
   logs: LogListModel[];
   onClick: (e: MouseEvent<HTMLElement>, log: LogListModel) => void;
   showTime: boolean;
@@ -124,7 +123,6 @@ export const InfiniteScroll = ({
   const noScrollRef = useRef<undefined | boolean>(undefined);
   const loadMoreCountRef = useRef<number | null>(null);
   const settledRef = useRef(false);
-  const { loadMoreDisabledMessage, onRenderedLogsChanged } = useLogListContext();
   const topScrollEnabled = infiniteScrollTop || infiniteScrollMode === 'unlimited';
   // The request backing a load-more is in flight while its state is Loading or Streaming.
   const requestInFlight = loadingState === LoadingState.Loading || loadingState === LoadingState.Streaming;
@@ -204,9 +202,6 @@ export const InfiniteScroll = ({
 
   const onLoadMore = useCallback(
     (scrollDirection: ScrollDirection) => {
-      if (loadMoreDisabledMessage) {
-        return;
-      }
       const visibleRange = getVisibleRange(logs);
       const newRange =
         scrollDirection === ScrollDirection.Bottom
@@ -234,7 +229,7 @@ export const InfiniteScroll = ({
         sort_order: sortOrder,
       });
     },
-    [infiniteScrollMode, loadMore, loadMoreDisabledMessage, logs, sortOrder, timeRange, timeZone]
+    [infiniteScrollMode, loadMore, logs, sortOrder, timeRange, timeZone]
   );
 
   useEffect(() => {
@@ -315,7 +310,6 @@ export const InfiniteScroll = ({
       infiniteLoaderState,
       lastLogOfPage: isFreshQuery ? [] : lastLogOfPage.current,
       loadMoreBottom,
-      loadMoreDisabledMessage,
       logs,
       onClick,
       showTime,
@@ -332,7 +326,6 @@ export const InfiniteScroll = ({
       infiniteLoaderState,
       isFreshQuery,
       loadMoreBottom,
-      loadMoreDisabledMessage,
       logs,
       onClick,
       showTime,
@@ -345,6 +338,7 @@ export const InfiniteScroll = ({
     ]
   );
 
+  const { onRenderedLogsChanged } = useLogListContext();
   const cachedIndicesRef = useRef<ListOnItemsRenderedProps | undefined>(undefined);
 
   const onItemsRendered = useCallback(
@@ -423,14 +417,9 @@ export const InfiniteScroll = ({
           <LogLineMessage
             style={{}}
             styles={styles}
-            onClick={infiniteLoaderState === 'pre-scroll-top' && !loadMoreDisabledMessage ? loadMoreTop : undefined}
+            onClick={infiniteLoaderState === 'pre-scroll-top' ? loadMoreTop : undefined}
           >
-            {getMessageFromInfiniteLoaderState(
-              infiniteLoaderState,
-              sortOrder,
-              ScrollDirection.Top,
-              loadMoreDisabledMessage
-            )}
+            {getMessageFromInfiniteLoaderState(infiniteLoaderState, sortOrder, ScrollDirection.Top)}
           </LogLineMessage>
         </div>
       )}
@@ -463,8 +452,7 @@ export function clampIndicesToLogs(
 function getMessageFromInfiniteLoaderState(
   state: InfiniteLoaderState,
   order: LogsSortOrder,
-  direction: ScrollDirection = ScrollDirection.Bottom,
-  loadMoreDisabledMessage?: ReactNode
+  direction: ScrollDirection = ScrollDirection.Bottom
 ) {
   switch (state) {
     case 'out-of-bounds':
@@ -481,7 +469,7 @@ function getMessageFromInfiniteLoaderState(
       );
     case 'pre-scroll-bottom':
     case 'pre-scroll-top':
-      return loadMoreDisabledMessage ?? t('logs.infinite-scroll.load-more', 'Scroll to load more');
+      return t('logs.infinite-scroll.load-more', 'Scroll to load more');
     default:
       return null;
   }
@@ -494,7 +482,6 @@ const Log = memo(({ index, style, data }: ListChildComponentProps<LogData>) => {
     infiniteLoaderState,
     lastLogOfPage,
     loadMoreBottom,
-    loadMoreDisabledMessage,
     logs,
     onClick,
     showTime,
@@ -511,14 +498,9 @@ const Log = memo(({ index, style, data }: ListChildComponentProps<LogData>) => {
       <LogLineMessage
         style={style}
         styles={styles}
-        onClick={infiniteLoaderState === 'pre-scroll-bottom' && !loadMoreDisabledMessage ? loadMoreBottom : undefined}
+        onClick={infiniteLoaderState === 'pre-scroll-bottom' ? loadMoreBottom : undefined}
       >
-        {getMessageFromInfiniteLoaderState(
-          infiniteLoaderState,
-          sortOrder,
-          ScrollDirection.Bottom,
-          loadMoreDisabledMessage
-        )}
+        {getMessageFromInfiniteLoaderState(infiniteLoaderState, sortOrder)}
       </LogLineMessage>
     );
   }

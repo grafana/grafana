@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { EMPTY, firstValueFrom, Observable, of, Subject } from 'rxjs';
 import { TestProvider } from 'test/helpers/TestProvider';
 
@@ -17,7 +17,7 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { configureStore } from 'app/store/configureStore';
 import { type ExploreItemState, type ExplorePanelData } from 'app/types/explore';
 
-import { cancelQueriesAction, setSupplementaryQueryEnabled } from '../state/query';
+import { setSupplementaryQueryEnabled } from '../state/query';
 import { changeRangeAction } from '../state/time';
 import { createEmptyQueryResponse, makeExplorePaneState } from '../state/utils';
 
@@ -198,38 +198,23 @@ describe('LogsContainer', () => {
     expect(thirdResult).toEqual({ status: 'success', addedUniqueLogs: 0, totalUniqueLogs: 0 });
   });
 
-  it('withholds includeAdditionalLogs and disables loading more while an include is in flight, restoring both once it ends', () => {
+  it('withholds loadMoreLogs while an include is in flight, restoring it once the include ends', () => {
     setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
     setup();
     const frames$ = new Subject<DataFrame[]>();
+    expect(getLastLogsProps().loadMoreLogs).toEqual(expect.any(Function));
 
     act(() => {
       getLastLogsProps().includeAdditionalLogs!(frames$).subscribe();
     });
 
-    expect(getLastLogsProps().includeAdditionalLogs).toBeUndefined();
-    render(<>{getLastLogsProps().loadMoreDisabledMessage}</>);
-    expect(screen.getByText(/Including additional logs/)).toBeInTheDocument();
+    expect(getLastLogsProps().loadMoreLogs).toBeUndefined();
 
     act(() => {
       frames$.complete();
     });
 
-    expect(getLastLogsProps().includeAdditionalLogs).toEqual(expect.any(Function));
-    expect(getLastLogsProps().loadMoreDisabledMessage).toBeUndefined();
-  });
-
-  it('withholds includeAdditionalLogs while the pane is loading, restoring it once the pane settles', () => {
-    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
-    const { store } = setup({ queryResponse: { ...createEmptyQueryResponse(), state: LoadingState.Loading } });
-
-    expect(getLastLogsProps().includeAdditionalLogs).toBeUndefined();
-
-    act(() => {
-      store.dispatch(cancelQueriesAction({ exploreId: 'left' }));
-    });
-
-    expect(getLastLogsProps().includeAdditionalLogs).toEqual(expect.any(Function));
+    expect(getLastLogsProps().loadMoreLogs).toEqual(expect.any(Function));
   });
 
   it('cancels an in-flight include when it unmounts, unsubscribing frames$', () => {

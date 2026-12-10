@@ -25,7 +25,7 @@ import { t } from '@grafana/i18n';
 import { getDataSourceInstance } from '@grafana/runtime';
 import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal';
 import { type DataQuery } from '@grafana/schema';
-import { PanelChrome, Spinner } from '@grafana/ui';
+import { PanelChrome } from '@grafana/ui';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
 import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
 import { type ExploreItemState } from 'app/types/explore';
@@ -209,16 +209,6 @@ const LogsContainer = memo(function LogsContainer({
     [exploreId, includeAdditionalLogs, unmount$]
   ) satisfies IncludeAdditionalLogs;
 
-  const loadMoreDisabledMessage = useMemo(
-    () =>
-      includingAdditionalLogs ? (
-        <>
-          {t('explore.logs-container.including-additional-logs', 'Including additional logs...')} <Spinner inline />
-        </>
-      ) : undefined,
-    [includingAdditionalLogs]
-  );
-
   const getLogRowContext = useCallback(
     async (row: LogRowModel, origRow: LogRowModel, options: LogRowContextOptions): Promise<DataQueryResponse> => {
       if (!origRow.dataFrame.refId || !dsInstances[origRow.dataFrame.refId]) {
@@ -367,11 +357,9 @@ const LogsContainer = memo(function LogsContainer({
           loadingState={loadingState}
           loadLogsVolumeData={loadLogsVolumeData}
           onChangeTime={onChangeTime}
-          loadMoreLogs={handleLoadMoreLogs}
-          loadMoreDisabledMessage={loadMoreDisabledMessage}
-          includeAdditionalLogs={
-            timeMachineEnabled && !loading && !includingAdditionalLogs ? handleIncludeAdditionalLogs : undefined
-          }
+          // Withhold `loadMoreLogs` while `includingAdditionalLogs`
+          loadMoreLogs={includingAdditionalLogs ? undefined : handleLoadMoreLogs}
+          includeAdditionalLogs={timeMachineEnabled ? handleIncludeAdditionalLogs : undefined}
           logsResultChangeSource={logsResultChangeSource}
           onClickFilterLabel={logDetailsFilterAvailable ? onClickFilterLabel : undefined}
           onClickFilterOutLabel={logDetailsFilterAvailable ? onClickFilterOutLabel : undefined}
