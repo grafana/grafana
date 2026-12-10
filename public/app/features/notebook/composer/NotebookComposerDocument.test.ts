@@ -380,6 +380,31 @@ describe('saving', () => {
     expect(updateNotebook).not.toHaveBeenCalled();
   });
 
+  it('keeps a view-only time range out of an edit after a no-op Composer apply', async () => {
+    const scene = onRoute();
+    const firstSession = enterNotebookComposer(scene);
+    await retitle(firstSession, 'First saved edit');
+    await expect(firstSession.exit()).resolves.toEqual({ save: { status: 'saved' } });
+
+    const session = enterNotebookComposer(scene);
+    const { spec, revision } = await session.readSpec();
+    await expect(session.applySpec(spec, { signal: live(), baseRevision: revision })).resolves.toMatchObject({
+      status: 'applied',
+    });
+    scene.state.$timeRange.setState({ from: 'now-1h' });
+
+    scene.onEnterEditMode();
+    await expect(session.closed).resolves.toEqual({ save: { status: 'unchanged' } });
+    scene.onTitleChange('Edited title');
+    await scene.autosave.awaitPendingSave();
+
+    expect(updateNotebook).toHaveBeenCalledTimes(2);
+    expect(jest.mocked(updateNotebook).mock.calls[1][1]).toMatchObject({
+      title: 'Edited title',
+      timeSettings: { from: 'now-6h' },
+    });
+  });
+
   it('holds a queued save back when the earlier edit-mode write finishes during Composer', async () => {
     const scene = onRoute();
     const firstSave = createDeferred<Awaited<ReturnType<typeof updateNotebook>>>();

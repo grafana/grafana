@@ -296,8 +296,13 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     }
     this.vizConfigsChangedWhileReading.clear();
     this.vizConfigsBeforeReadingChange.clear();
+    if (!this.hasSomethingToWrite()) {
+      // A no-op never reaches saveNow to release ownership of later reader changes.
+      this.clearPendingEditOwnership();
+      return;
+    }
     this.editedByWriter = true;
-    this.schedule();
+    this.schedule(true);
   }
 
   /**
@@ -393,6 +398,13 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     this.timeSettingsEdited = false;
     this.vizConfigsEdited.clear();
     this.cellTimeRangesEdited.clear();
+  }
+
+  private clearPendingEditOwnership(): void {
+    this.timeSettingsEdited = false;
+    this.vizConfigsEdited.clear();
+    this.cellTimeRangesEdited.clear();
+    this.editedByWriter = false;
   }
 
   public markVisualizationEdited(elementName: string, wasEditing = this.scene.state.isEditing): void {
@@ -988,20 +1000,14 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
       // notebook would go on saying it has unsaved changes when it has none. Clear the ownership flags
       // too: this can be a no-op queued behind an in-flight save, and leaving its flag set would let a
       // later view-only mutation ride in on reactivation as though a writer had made it.
-      this.timeSettingsEdited = false;
-      this.vizConfigsEdited.clear();
-      this.cellTimeRangesEdited.clear();
-      this.editedByWriter = false;
+      this.clearPendingEditOwnership();
       this.setState({ status: this.restingStatus(), isConflict: false });
       return;
     }
 
     // From here these flags belong only to changes that arrive after this request starts. If the
     // request fails, its snapshot is merged back below so none of those earlier edits are lost.
-    this.timeSettingsEdited = false;
-    this.vizConfigsEdited.clear();
-    this.cellTimeRangesEdited.clear();
-    this.editedByWriter = false;
+    this.clearPendingEditOwnership();
     this.inFlight = true;
     this.inFlightTimeSettingsEdited = timeSettingsEdited;
     this.inFlightCellTimeRangesEdited = cellTimeRangesEdited;
