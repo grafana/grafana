@@ -179,7 +179,7 @@ class NotebookComposerDocument implements ComposerDocument<ComposerNotebookSpec,
   /* eslint-enable @grafana/i18n/no-untranslated-strings */
 
   public resolveElementPick(key: string, point: ElementPoint): ElementPick | null {
-    const cell = this.scene.state.body.state.cells.find((candidate) => candidate.state.key === key);
+    const cell = this.scene.state.body.contentCells().find((candidate) => candidate.state.key === key);
     if (!cell) {
       return null;
     }

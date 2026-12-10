@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event';
-import { act, fireEvent, render, screen } from 'test/test-utils';
+import { act, fireEvent, render, screen, waitFor } from 'test/test-utils';
 
 import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils } from '@grafana/runtime';
@@ -295,6 +295,57 @@ describe('notebook rendering in Composer', () => {
     expect(commentButton()).toBeInTheDocument();
     act(() => session.setPaused(true));
     expect(commentButton()).not.toBeInTheDocument();
+  });
+
+  it('does not offer the trailing editor placeholder as a cell target', () => {
+    const scene = buildNotebook();
+    const placeholder = scene.state.body.appendSystemCell(1)!;
+    const session = enterNotebookComposer(scene);
+    render(<scene.Component model={scene} />);
+    act(() => {
+      session.pickElement(live());
+    });
+
+    expect(screen.getByRole('button', { name: 'Comment on Checkout is slow' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Comment on Text' })).not.toBeInTheDocument();
+    expect(session.resolveElementPick(placeholder.state.key!, { x: 0.5, y: 0.5 })).toBeNull();
+  });
+
+  it('returns focus to the cell when Escape dismisses its comment editor', async () => {
+    const user = userEvent.setup();
+    const scene = buildNotebook();
+    const session = enterNotebookComposer(scene);
+    render(<scene.Component model={scene} />);
+    act(() => {
+      session.pickElement(live());
+    });
+    await user.tab();
+    await user.keyboard('{Enter}');
+
+    act(() => {
+      session.setAnnotations([
+        {
+          id: 'keyboard-comment',
+          ref: { kind: 'cell', name: 'summary' },
+          point: { x: 0.5, y: 0.5 },
+          label: '1',
+          state: 'active',
+        },
+      ]);
+      session.pickElement(live());
+    });
+    const editor = document.createElement('textarea');
+    session.getAnnotationAnchor('keyboard-comment')?.appendChild(editor);
+    editor.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        session.setAnnotations([]);
+      }
+    });
+    editor.focus();
+    expect(editor).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Comment on Checkout is slow' })).toHaveFocus());
   });
 
   it('marks each cell for hit-testing and mounts the overlay where its route draws it', async () => {

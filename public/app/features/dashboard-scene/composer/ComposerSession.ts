@@ -133,6 +133,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   private resolveClosed!: (result: ComposerExitResult) => void;
   private ended = false;
   private pendingPick?: (pick: PickResult) => void;
+  private focusKeyboardOrigin?: () => void;
   private readonly regions = new Map<string, StoredRegion>();
   /** Text picks made in a repeat clone: the pick's signature, and the clone's DOM key. */
   private readonly textClones: Array<{ signature: string; elementKey: string }> = [];
@@ -573,6 +574,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     }
     this.ended = true;
     this.cancelPick();
+    this.focusKeyboardOrigin = undefined;
     this.controller.abort(this.exitReason);
     this.cleanups.splice(0).forEach((cleanup) => cleanup());
     this.anchors.forEach((anchor) => anchor.remove());
@@ -603,16 +605,26 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   public getOverlayState = (): ComposerOverlayState => this.overlayState;
 
   /** @internal The overlay resolves the active pick, or cancels it with null. */
-  public completePick(pick: PickResult): void {
+  public completePick(pick: PickResult, focusKeyboardOrigin?: () => void): void {
     const resolve = this.pendingPick;
     if (!resolve) {
       return;
     }
     this.pendingPick = undefined;
+    if (pick) {
+      this.focusKeyboardOrigin = focusKeyboardOrigin;
+    }
     if (!this.ended) {
       this.setOverlayState({ picking: false, pickMode: null });
     }
     resolve(pick);
+  }
+
+  /** @internal Returns focus to the native control that opened a dismissed annotation editor. */
+  public restoreFocusAfterKeyboardPick(): void {
+    const focus = this.focusKeyboardOrigin;
+    this.focusKeyboardOrigin = undefined;
+    focus?.();
   }
 
   /**

@@ -41,6 +41,7 @@ interface Props {
    */
   index: number;
   isEditing?: boolean;
+  composerSelectable?: boolean;
   /**
    * Set on the cell the reader just inserted. The layout owns it rather than the cell: only one cell
    * takes the caret, and which one is a fact about the list, not about any cell in it.
@@ -128,6 +129,7 @@ export function NotebookCellFrame({
   cell,
   index,
   isEditing,
+  composerSelectable,
   autoFocus,
   focusRequestId,
   caretOffset,
@@ -299,7 +301,7 @@ export function NotebookCellFrame({
           )}
 
           <NotebookCellComments cell={cell} />
-          <NotebookComposerCellButton cell={cell} />
+          {composerSelectable && <NotebookComposerCellButton cell={cell} />}
 
           <div
             ref={contentRef}

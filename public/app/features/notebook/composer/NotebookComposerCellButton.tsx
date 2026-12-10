@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { createContext, useContext, useRef, useSyncExternalStore } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -27,6 +27,7 @@ function canSelectCell(session: NotebookSession): boolean {
 function CellSelectionAction({ cell, session }: { cell: NotebookCellItem; session: NotebookSession }) {
   const styles = useStyles2(getStyles);
   const selecting = useSyncExternalStore(session.subscribe, () => canSelectCell(session));
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const { key } = cell.state;
   if (!selecting || key === undefined) {
     return null;
@@ -35,6 +36,7 @@ function CellSelectionAction({ cell, session }: { cell: NotebookCellItem; sessio
   return (
     <IconButton
       {...{ [COMPOSER_SELECTION_CONTROL_ATTRIBUTE]: '' }}
+      ref={buttonRef}
       name="comment-alt"
       variant="primary"
       size="lg"
@@ -48,7 +50,10 @@ function CellSelectionAction({ cell, session }: { cell: NotebookCellItem; sessio
         }
         const pick = session.resolveElementPick(key, { x: 0.5, y: 0.5 });
         if (pick) {
-          session.completePick({ ...pick, additive: event.metaKey || event.ctrlKey });
+          session.completePick(
+            { ...pick, additive: event.metaKey || event.ctrlKey },
+            event.detail === 0 ? () => buttonRef.current?.focus() : undefined
+          );
         }
       }}
     />
