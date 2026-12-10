@@ -6,7 +6,6 @@ package foldercontroller
 import (
 	"context"
 
-	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/prometheus/client_golang/prometheus"
 	clientrest "k8s.io/client-go/rest"
 
@@ -19,7 +18,6 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/folders"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -39,7 +37,7 @@ type Service struct {
 // and by disable_controllers. The builder orders it after the folder API is registered.
 func ProvideService(
 	cfg *setting.Cfg,
-	_ *folders.FolderAPIBuilder,
+	folderAPI *folders.FolderAPIBuilder,
 	restConfigProvider apiserver.RestConfigProvider,
 	subscriber nats.Subscriber,
 	registry prometheus.Registerer,
@@ -47,10 +45,9 @@ func ProvideService(
 	unified resource.ResourceClient,
 	sqlStore db.DB,
 ) *Service {
-	// Evaluated like the delete API does, so the controller starts whenever finalizers can be stamped.
-	// Only the startup value counts; a later change needs a restart.
-	ctx := context.Background()
-	asyncCascadeDelete := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, false, openfeature.TransactionContext(ctx))
+	// The folder API's startup value, so the controller runs whenever the pending-deletion resource it
+	// recovers from was registered. A later change needs a restart.
+	asyncCascadeDelete := folderAPI.AsyncCascadeDeleteAtStartup()
 	opts := inprocess.Options{
 		Tracer:     tracer,
 		Subscriber: subscriber,

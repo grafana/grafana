@@ -68,7 +68,7 @@ func TestStoredDefinitionsGetCustomAPI(t *testing.T) {
 				require.True(t, apierrors.IsNotFound(err), "%v", err)
 				require.Nil(t, got)
 			case "invalid JSON":
-				require.ErrorContains(t, err, "decoding custom API inventory in stacks-1")
+				require.ErrorContains(t, err, "decoding CustomAPI inventory in stacks-1")
 				require.Nil(t, got)
 			default:
 				require.ErrorIs(t, err, tc.err)
@@ -159,7 +159,7 @@ func requireDefinitionRolesDeclared(t *testing.T, features featuremgmt.FeatureTo
 	cfg, err := setting.NewCfgFromBytes([]byte("[router]\ncustom_apis_enabled = true"))
 	require.NoError(t, err)
 	roles := &recordingACService{}
-	_, err = withCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, roles, noRoutesLoader{})
+	_, err = WithCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, roles, noRoutesLoader{})
 	require.NoError(t, err)
 
 	grants := map[string][]string{}
@@ -175,4 +175,9 @@ func requireDefinitionRolesDeclared(t *testing.T, features featuremgmt.FeatureTo
 	require.Contains(t, actions["fixed:custom.grafana.app:custom:reader"], "custom.grafana.app/customapis:get")
 	require.NotContains(t, actions["fixed:custom.grafana.app:custom:reader"], "custom.grafana.app/customapis:create")
 	require.Contains(t, actions["fixed:custom.grafana.app:custom:writer"], "custom.grafana.app/customkinds:create")
+	for _, resource := range []string{"customroutes"} {
+		require.Contains(t, actions["fixed:custom.grafana.app:custom:reader"], "custom.grafana.app/"+resource+":get")
+		require.NotContains(t, actions["fixed:custom.grafana.app:custom:reader"], "custom.grafana.app/"+resource+":create")
+		require.Contains(t, actions["fixed:custom.grafana.app:custom:writer"], "custom.grafana.app/"+resource+":create")
+	}
 }

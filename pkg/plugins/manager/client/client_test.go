@@ -14,6 +14,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/plugins/manager/pluginfakes"
 )
 
@@ -152,6 +153,12 @@ func TestQueryChunkedData(t *testing.T) {
 				name:              "grpc resource exhausted",
 				err:               plugins.ErrPluginGrpcResourceExhaustedBase.Errorf("exhausted"),
 				expectedError:     plugins.ErrPluginGrpcResourceExhaustedBase.Errorf("exhausted"),
+				shouldPassThrough: true,
+			},
+			{
+				name:              "chunked frame conversion error",
+				err:               chunked.ErrFrameConversion.Errorf("invalid arrow"),
+				expectedError:     chunked.ErrFrameConversion,
 				shouldPassThrough: true,
 			},
 		}

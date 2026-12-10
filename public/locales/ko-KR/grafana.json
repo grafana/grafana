@@ -492,6 +492,11 @@
         "title": "오래된 경고 인스턴스"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -952,6 +957,9 @@
       },
       "delivered-to": "수신처",
       "delivery-duration": "마지막 전송에 걸린 시간: <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "아직 연락처가 없습니다."
       },
@@ -3943,8 +3951,6 @@
       "refresh": "새로 고침"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "템플릿",
       "tooltip-copy-template-group": "템플릿 그룹 복사",
       "tooltip-delete-template-group": "템플릿 그룹 삭제",
       "tooltip-edit-template-group": "템플릿 그룹 편집",
@@ -3975,10 +3981,7 @@
         "intro": "알림 템플릿은 Go 템플릿 언어를 사용하여 알림 메시지를 생성합니다.\n\nGrafana에서는 하나의 템플릿이 {{ define \"<NAME>\" }}을(를) 사용하면 여러 개의 알림 템플릿을 정의할 수 있습니다.\n{{ template \"<NAME>\" }}을(를) 호출하면 연락처 및 다른 알림 템플릿에서 이러한 템플릿을 사용할 수 있습니다.\n알림 템플릿에 대한 자세한 내용은 Grafana 문서를 참조하세요."
       },
       "legacy-badge-text": "레거시",
-      "legacy-badge-tooltip": "이 템플릿은 Mimir Alertmanager에서 가져온 것으로, 레거시 형식을 사용합니다.",
-      "misconfigured-badge-text": "잘못 구성됨",
-      "misconfigured-warning": "이 템플릿은 잘못 구성되었습니다.",
-      "misconfigured-warning-details": "템플릿은 경고 관리자 구성의 <2></2> 및 <5></5> 섹션 모두에서 정의되어야 합니다."
+      "legacy-badge-tooltip": "이 템플릿은 Mimir Alertmanager에서 가져온 것으로, 레거시 형식을 사용합니다."
     },
     "templates-page": {
       "add-template": "새 알림 템플릿",
@@ -4251,11 +4254,6 @@
     },
     "viz-wrapper": {
       "table": "표"
-    },
-    "watchers-banner": {
-      "description": "정해진 일정에 따라 텔레메트리 데이터를 점검하고 잠재적인 문제를 알려주는 사전 조정된 선제적 에이전트를 생성하세요.",
-      "open-button": "Watcher 생성",
-      "title": "Assistant Watcher가 정식 출시되었습니다"
     },
     "welcome-header": {
       "description-alert-activity": "현재 알림 내용을 확인하고 과거 데이터를 탐색하여 현재 또는 과거 문제를 조사합니다.",
@@ -4706,6 +4704,13 @@
       "palette-classic-stacked": "클래식 팔레트 스택형",
       "viridis-hue": "비리디스 색조"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "가로 막대 차트",
       "hz-stacked": "가로 막대 차트 - 누적",
@@ -4772,6 +4777,13 @@
       "gradient-vertical_desc": "세로, 그라디언트 채우기, 채워지지 않은 트랙 없음",
       "retro-lcd": "레트로 LCD",
       "retro-lcd_desc": "가로, LCD 스타일, 녹색-노란색-빨간색 스케일"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "막대 게이지",
@@ -7933,8 +7945,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "초안",
-      "breadcrumb-pending-changes": "보류 중인 변경 사항",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "추가됨 ",
       "change-badge-parts": "변경됨: {{parts}}",
       "change-edited": "편집됨",
@@ -7952,25 +7964,23 @@
       "compare-json": "JSON 차이",
       "compare-latest": "최신 버전",
       "compare-loading": "변경 사항 로딩 중...",
-      "compare-title": "“{{title}}”에 대한 보류 중인 변경 사항",
+      "compare-title": "",
       "discard": "무시",
       "discard-draft-body": "저장된 적이 없으므로 다른 변경 사항은 없습니다.",
-      "discard-draft-failed": "초안을 취소하지 못했습니다. 다시 시도하세요.",
-      "discard-draft-title": "이 초안을 취소하시겠습니까?",
       "discard-pending-body": "“{{title}}”에는 영향을 주지 않습니다.",
       "discard-pending-failed": "변경 사항을 취소하지 못했습니다. 다시 시도하세요.",
-      "discard-pending-title": "보류 중인 변경 사항을 취소하시겠습니까?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "새 대시보드를 미리 보는 중입니다. 저장하기 전까지는 본인에게만 표시됩니다.",
-      "draft-discarded": "",
-      "draft-title": "초안",
       "edited-dashboard": "",
-      "pending-body": "보류 중인 변경 사항을 미리 보는 중입니다. 본인에게만 표시됩니다.",
-      "pending-body-source": "대기 중인 변경 사항 {{source}}을(를) 미리 보는 중입니다. 본인에게만 표시됩니다.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "저장된 대시보드를 보고 있습니다. 본인에게만 표시되는 보류 중인 변경 사항이 있습니다.",
+      "pending-hint": "",
       "pending-stale": "변경 사항이 적용된 후 대시보드가 업데이트되었습니다",
-      "pending-title": "보류 중인 변경 사항",
+      "pending-title": "",
       "preview-changes": "변경 사항 미리 보기",
       "record-pending-change-failed": "",
       "save": "저장",
@@ -7980,6 +7990,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "원래 대시보드 표시",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_other": ""
     },
     "link-edit-actions": {
@@ -8267,6 +8279,7 @@
     "save-button": {
       "save": "저장",
       "save-and-overwrite": "저장 및 덮어쓰기",
+      "save-as-draft": "",
       "saving": "저장 중..."
     },
     "save-dashboard-as-form": {
@@ -8758,6 +8771,9 @@
       "description-mixed": "여러 데이터 소스를 사용합니다."
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "데이터 소스를 찾을 수 없습니다.",
       "results-found_other": "데이터 소스 {{count}}개 발견"
     },
@@ -9439,10 +9455,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "링크를 로그 라인에 복사",
-        "copy-to-clipboard": "클립보드로 복사",
-        "inspect-value": "값 검사",
-        "show-details": "상세 정보 표시",
-        "view-log-line": "로그 라인 보기"
+        "show-details": "상세 정보 표시"
       },
       "error-attribute": {
         "error-fields-label": "오류 필드가 있음",
@@ -9460,11 +9473,6 @@
       "reset": "재설정",
       "selected-fields": "선택된 필드",
       "suggested-fields": "추천"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "이름으로 쿼리 선택",
-      "label-select-query": "쿼리 선택",
-      "tooltip-select-query-visualize-table": "표에서 시각화할 쿼리 선택"
     },
     "logs-volume-panel": {
       "content-streaming": "스트리밍",
@@ -9527,6 +9535,9 @@
       "services": "서비스: {{services}}",
       "services-span-filter-matches": "서비스: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "데이터 소스 추가"
@@ -9534,7 +9545,8 @@
       "footer": {
         "learn-more": "자세히 알아보기",
         "pro-tip-define-sources-through-configuration-files": " 전문가 팁: 구성 파일을 통해 데이터 소스를 정의할 수도 있습니다. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "로딩 중..."
@@ -10157,6 +10169,10 @@
       "segmented_desc": "점선 아크, 임계값 색상, 스파크라인 포함",
       "standard": "표준",
       "standard_desc": "아크 게이지, 임계값 색상, 스파크라인 포함"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "게이지",
@@ -10890,6 +10906,8 @@
             "name-clock-ms": "클럭(ms)",
             "name-clock-s": "클럭(s)",
             "name-days": "일(d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "지속 시간(d hh:mm:ss)",
             "name-duration-hms": "지속 시간(hh:mm:ss)",
             "name-duration-ms": "지속 시간(ms)",
@@ -10970,10 +10988,13 @@
         "label": "선형 임계값",
         "warning": {
           "nan": "선형 임계값은 숫자여야 합니다",
-          "zero": "선형 임계값은 0이 될 수 없습니다"
+          "positive": ""
         }
       },
       "log-base": "로그 베이스"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -13603,6 +13624,9 @@
       "subtitle": "이메일을 통해 배포되는 PDF 보고서 생성 및 관리",
       "title": "보고"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Grafana 전반에 걸친 재사용 가능한 쿼리",
       "title": "저장된 쿼리"
@@ -13771,6 +13795,9 @@
       "open": "메인 메뉴",
       "pin-error": "고정된 메뉴 항목을 업데이트하지 못했습니다",
       "pinned-list-label": "고정된 항목",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "메뉴 고정 해제"
     },
@@ -13946,6 +13973,11 @@
         "remove-lock": "시간 잠금 제거",
         "tooltip-default": "패널 시간 범위 잠그기"
       }
+    },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
     },
     "errors": {
       "entity": "노트북",
@@ -14815,6 +14847,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "비활성화됨"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",
@@ -15733,6 +15771,7 @@
       "webhook-last-event": "마지막 이벤트:",
       "webhook-url": "웹훅 보기"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "이 리소스를 버전 관리에 저장하고 해당 리포지토리에서 동기화하려면 리포지토리를 선택하고, Grafana에 유지하려면 비워 두세요. 리소스가 생성된 후에는 변경할 수 없습니다.",
       "label": "리포지토리",
@@ -17266,11 +17305,17 @@
         "label-none": "없음"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "색상 모드"
     },
     "name-graph-mode": "그래프 모드",
+    "name-layout": "",
     "name-show-percent-change": "비율 변화 표시",
+    "name-size": "",
     "name-text-alignment": "문자 정렬",
     "name-text-mode": "텍스트 모드",
     "name-wide-layout": "와이드 레이아웃",
@@ -17304,6 +17349,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "통계",
@@ -17565,6 +17615,13 @@
     "placeholder-frozen-columns": "없음",
     "placeholder-max-height": "",
     "placeholder-page-size": "자동",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "",
       "label-bottom": "바닥",

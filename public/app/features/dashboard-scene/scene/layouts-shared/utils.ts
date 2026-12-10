@@ -6,6 +6,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { type RowItem } from '../layout-rows/RowItem';
 import { type TabItem } from '../layout-tabs/TabItem';
+import { collectAdHocTransformations, restoreAdHocTransformations } from '../panel-actions/adHocTransformations';
 import { type DashboardLayoutManager } from '../types/DashboardLayoutManager';
 import { isLayoutParent } from '../types/LayoutParent';
 import { type LayoutRegistryItem } from '../types/LayoutRegistryItem';
@@ -84,6 +85,28 @@ function switchLayoutOnParent(current: DashboardLayoutManager, newLayout: Dashbo
   if (layoutParent && isLayoutParent(layoutParent)) {
     layoutParent.switchLayout(newLayout, skipUndo);
   }
+}
+
+export function getLayoutSwitchCallbacks(
+  previous: DashboardLayoutManager,
+  next: DashboardLayoutManager,
+  setLayout: (layout: DashboardLayoutManager) => void
+) {
+  const autoToCustom =
+    previous.descriptor.id === GridLayoutType.AutoGridLayout && next.descriptor.id === GridLayoutType.GridLayout;
+
+  const switchLayout = (outgoing: DashboardLayoutManager, incoming: DashboardLayoutManager) => {
+    if (autoToCustom) {
+      // History keeps separate panels for these layouts. Take the live changes, including an empty set.
+      restoreAdHocTransformations(incoming, collectAdHocTransformations(outgoing));
+    }
+    setLayout(incoming);
+  };
+
+  return {
+    perform: () => switchLayout(previous, next),
+    undo: () => switchLayout(next, previous),
+  };
 }
 
 export function changeLayoutTo(

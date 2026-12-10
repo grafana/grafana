@@ -52,6 +52,22 @@ func (f *fakeAlertInstanceManager) GetStatesForRuleUID(_ context.Context, orgID 
 	return f.states[orgID][alertRuleUID]
 }
 
+func (f *fakeAlertInstanceManager) QueryStates(_ context.Context, query models.AlertInstanceQuery) []*state.State {
+	f.mtx.Lock()
+	defer f.mtx.Unlock()
+	var s []*state.State
+	if len(query.RuleUIDs) == 0 {
+		for _, states := range f.states[query.OrgID] {
+			s = append(s, states...)
+		}
+		return s
+	}
+	for _, uid := range query.RuleUIDs {
+		s = append(s, f.states[query.OrgID][uid]...)
+	}
+	return s
+}
+
 // forEachState represents the callback used when generating alert instances that allows us to modify the generated result
 type forEachState func(s *state.State) *state.State
 

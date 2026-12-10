@@ -12,5 +12,5 @@ VALUES (
     {{ .Arg .IsExternal }},
     {{ .Arg .Scope }}
 )
-ON CONFLICT ({{ .Ident "group_name" }}, {{ .Ident "resource" }}) DO NOTHING
+ON CONFLICT DO NOTHING
 ;

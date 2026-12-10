@@ -3,7 +3,6 @@ import { type ReactNode, useCallback, useMemo } from 'react';
 import { DataFrameView, toDataFrame } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { Button, EmptyState } from '@grafana/ui';
-import { getManagedReadOnlyTooltip } from 'app/features/provisioning/utils/tooltip';
 import { useKeyNavigationListener } from 'app/features/search/hooks/useSearchKeyboardSelection';
 import { type SearchResultsProps, SearchResultsTable } from 'app/features/search/page/components/SearchResultsTable';
 import { type SearchResultsSelection } from 'app/features/search/page/selection';
@@ -16,7 +15,7 @@ import { canEditItemType, canSelectItems } from '../permissions';
 import { useHasSelection } from '../state/hooks';
 import { setAllSelection, setItemSelectionState } from '../state/slice';
 import { type BrowseDashboardsPermissions } from '../types';
-import { isReadOnlyPluginFolderHit } from '../utils/selectAll';
+import { getLockedHitReason } from '../utils/selectAll';
 
 interface SearchViewProps {
   height: number;
@@ -118,9 +117,7 @@ export function SearchView({
 
     // As in the tree, the reason only shows to users who could otherwise select this kind.
     const disabledReason = (item: DashboardQueryResult) =>
-      canEditItemType(item.kind, permissions) && isReadOnlyPluginFolderHit(item)
-        ? getManagedReadOnlyTooltip()
-        : undefined;
+      canEditItemType(item.kind, permissions) ? getLockedHitReason(item) : undefined;
 
     return { isSelected: selectionChecker, toggle: handleItemSelectionChange, clear: clearSelection, disabledReason };
   }, [permissions, selectionChecker, handleItemSelectionChange, clearSelection]);

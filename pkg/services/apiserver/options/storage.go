@@ -330,11 +330,11 @@ func (o *StorageOptions) ApplyTo(serverConfig *genericapiserver.RecommendedConfi
 func (o *StorageOptions) buildGrpcDialOptions() []grpc.DialOption {
 	// Retry transient failures (codes.Unavailable includes connection refused), but leave
 	// resource-version conflicts to callers that can re-read.
-	retryInterceptor := grpc_retry.UnaryClientInterceptor(
+	retryInterceptor := resource.SkipEmbeddingProviderRetries(grpc_retry.UnaryClientInterceptor(
 		grpc_retry.WithMax(3),
 		grpc_retry.WithBackoff(grpc_retry.BackoffExponentialWithJitter(time.Second, 0.5)),
 		grpc_retry.WithCodes(codes.ResourceExhausted, codes.Unavailable),
-	)
+	))
 
 	opts := []grpc.DialOption{
 		grpc.WithStatsHandler(otelgrpc.NewClientHandler()),

@@ -17,7 +17,7 @@ func TestAuthFailureOutcome(t *testing.T) {
 	req, outcome := withRequestOutcome(httptest.NewRequest("GET", "/apis/test.ext.grafana.app/v1/things", nil))
 	_, err := failing.Exchange(req.Context(), authn.TokenExchangeRequest{})
 	require.Error(t, err)
-	require.Equal(t, failureAuth, outcome.failure)
+	require.Equal(t, FailureAuth, outcome.failure)
 
 	t.Run("abandoned requests are not auth failures", func(t *testing.T) {
 		req, outcome := withRequestOutcome(httptest.NewRequest("GET", "/apis/test.ext.grafana.app/v1/things", nil))

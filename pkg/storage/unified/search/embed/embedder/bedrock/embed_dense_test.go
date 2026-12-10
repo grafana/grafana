@@ -194,8 +194,10 @@ func TestClientRetryableError(t *testing.T) {
 			err := &smithyhttp.ResponseError{Response: &smithyhttp.Response{Response: &http.Response{StatusCode: http.StatusTooManyRequests, Header: h}}, Err: original}
 			c := &awsClient{runtime: failingRuntime{err: fmt.Errorf("SDK: %w", err)}}
 			_, got := c.EmbedTexts(t.Context(), "model", []string{"CPU usage"}, "search_document", 4)
-			wantRetry := true
+			wantRetry, wantThrottled := true, false
 			switch original.(type) {
+			case *types.ThrottlingException, *types.ServiceQuotaExceededException:
+				wantThrottled = true
 			case *types.ValidationException, *types.AccessDeniedException:
 				wantRetry = false
 			}
@@ -204,6 +206,7 @@ func TestClientRetryableError(t *testing.T) {
 			assert.ErrorIs(t, got, original)
 			if retryErr != nil {
 				assert.Equal(t, 2*time.Minute, retryErr.RetryAfter)
+				assert.Equal(t, wantThrottled, retryErr.Throttled)
 			}
 		})
 	}

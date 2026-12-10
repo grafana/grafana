@@ -11,6 +11,7 @@ import { DashboardScene } from '../../scene/DashboardScene';
 import { DefaultGridLayoutManager } from '../../scene/layout-default/DefaultGridLayoutManager';
 import { RowItem } from '../../scene/layout-rows/RowItem';
 import { RowsLayoutManager } from '../../scene/layout-rows/RowsLayoutManager';
+import { DashboardInteractions } from '../../utils/interactions';
 import { QuestionEdit } from '../questions/QuestionEdit';
 
 import { AddQuestion } from './AddQuestion';
@@ -35,6 +36,7 @@ describe('AddQuestion', () => {
     act(() => {
       setTestFlags({});
     });
+    jest.restoreAllMocks();
   });
 
   it.each([false, true])(
@@ -81,6 +83,19 @@ describe('AddQuestion', () => {
     expect(dashboard.state.questions).toBeUndefined();
     const selected = dashboard.state.sidebar.getSelectedObject();
     expect(selected instanceof QuestionEdit && selected.state.questionIndex).toBe(1);
+  });
+
+  it.each([
+    { selection: 'nothing', getSelected: undefined, scope: 'dashboard' },
+    { selection: 'a row', getSelected: (row: RowItem) => row, scope: 'row' },
+  ])('reports adding a question to the $scope when $selection is selected', async ({ getSelected, scope }) => {
+    const report = jest.spyOn(DashboardInteractions, 'addQuestionButtonClicked');
+    renderAddQuestion(getSelected);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Question' }));
+
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith({ source: 'edit_pane', scope });
   });
 
   it.each<[string, boolean, 'v1' | 'v2']>([

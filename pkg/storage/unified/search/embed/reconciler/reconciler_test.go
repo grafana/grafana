@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -238,11 +239,13 @@ func TestReconciler_ObservesProcessDuration(t *testing.T) {
 }
 
 func TestReconciler_RecordEmbeddingCounts(t *testing.T) {
-	m := resource.ProvideVectorMetrics(prometheus.NewPedanticRegistry())
+	reg := prometheus.NewPedanticRegistry()
+	m := resource.ProvideVectorMetrics(reg)
 	vec := newFakeVector()
 	vec.counts = []vector.EmbeddingCount{
-		{Resource: "dashboards", Model: testModel, Count: 7},
+		{Resource: "dashboards", Model: testModel, Count: 7, APIGroup: dashGroup, APIResource: dashRes},
 		{Resource: "folders", Model: testModel, Count: 3},
+		{Resource: "opaque-generated-key", Model: testModel, Count: 3},
 	}
 	s, err := New(Options{
 		Storage:       &fakeStorage{},
@@ -254,21 +257,40 @@ func TestReconciler_RecordEmbeddingCounts(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	const metricName = "grafana_vector_storage_embeddings_stored"
+	const expositionHeader = "# HELP grafana_vector_storage_embeddings_stored Number of stored embedding rows by partition key (resource), model, api_group, and api_resource. The API labels are empty for partitions without a catalog entry. Sampled by the replica holding the reconciler lock.\n# TYPE grafana_vector_storage_embeddings_stored gauge\n"
+	expectStored := func(samples string) {
+		t.Helper()
+		require.NoError(t, testutil.GatherAndCompare(reg, strings.NewReader(expositionHeader+samples), metricName))
+	}
 	s.recordEmbeddingCounts(t.Context())
-	assert.Equal(t, 7.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel)))
-	assert.Equal(t, 3.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("folders", testModel)))
+	expectStored(`grafana_vector_storage_embeddings_stored{api_group="dashboard.grafana.app",api_resource="dashboards",model="test-model",resource="dashboards"} 7
+grafana_vector_storage_embeddings_stored{api_group="",api_resource="",model="test-model",resource="folders"} 3
+grafana_vector_storage_embeddings_stored{api_group="",api_resource="",model="test-model",resource="opaque-generated-key"} 3
+`)
+	vec.counts[2].APIGroup = "widgets.example.com"
+	vec.counts[2].APIResource = "widgets"
+	s.recordEmbeddingCounts(t.Context())
+	expectStored(`grafana_vector_storage_embeddings_stored{api_group="dashboard.grafana.app",api_resource="dashboards",model="test-model",resource="dashboards"} 7
+grafana_vector_storage_embeddings_stored{api_group="",api_resource="",model="test-model",resource="folders"} 3
+grafana_vector_storage_embeddings_stored{api_group="widgets.example.com",api_resource="widgets",model="test-model",resource="opaque-generated-key"} 3
+`)
 
 	// A label pair that disappears must stop being exported, not linger at
 	// its last value.
-	vec.counts = []vector.EmbeddingCount{{Resource: "dashboards", Model: testModel, Count: 9}}
+	vec.counts = []vector.EmbeddingCount{{Resource: "dashboards", Model: testModel, Count: 9, APIGroup: dashGroup, APIResource: dashRes}}
 	s.recordEmbeddingCounts(t.Context())
 	assert.Equal(t, 1, testutil.CollectAndCount(m.EmbeddingsStored, "grafana_vector_storage_embeddings_stored"))
-	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel)))
+	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel, dashGroup, dashRes)))
 
 	// A backend error leaves the last good sample in place.
 	vec.counts, vec.countsErr = nil, errors.New("boom")
 	s.recordEmbeddingCounts(t.Context())
-	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel)))
+	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel, dashGroup, dashRes)))
+	vec.countsErr = nil
+	vec.counts = nil
+	s.recordEmbeddingCounts(t.Context())
+	assert.Zero(t, testutil.CollectAndCount(m.EmbeddingsStored, "grafana_vector_storage_embeddings_stored"))
 }
 
 func TestReconciler_HappyPath_PerDashboardEmbed(t *testing.T) {

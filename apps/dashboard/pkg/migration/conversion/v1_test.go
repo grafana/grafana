@@ -18,7 +18,7 @@ func newNilDSScheme(t *testing.T) *runtime.Scheme {
 	t.Helper()
 	leProvider := migrationtestutil.NewLibraryElementProvider()
 	scheme := runtime.NewScheme()
-	require.NoError(t, RegisterConversions(scheme, nil, leProvider))
+	require.NoError(t, RegisterConversions(scheme, nil, leProvider, nil))
 	return scheme
 }
 

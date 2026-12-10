@@ -1,11 +1,5 @@
 import { expect, test } from './fixtures';
 
-test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
-
 const PAGE_UNDER_TEST = 'edediimbjhdz4b/a-tall-dashboard';
 
 test.describe(

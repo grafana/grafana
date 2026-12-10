@@ -183,7 +183,7 @@ func TestAggregatedDiscoveryMatchesAPIServer(t *testing.T) {
 	} {
 		t.Run(accept, func(t *testing.T) {
 			serve := func(handler func(http.ResponseWriter, *http.Request), etag string) *httptest.ResponseRecorder {
-				req := newAuthenticatedRequest(http.MethodGet, apisPrefix, nil)
+				req := newAuthenticatedRequest(http.MethodGet, APIsPrefix, nil)
 				req.Header.Set("Accept", accept)
 				if etag != "" {
 					req.Header.Set("If-None-Match", etag)
@@ -206,7 +206,7 @@ func TestAggregatedDiscoveryMatchesAPIServer(t *testing.T) {
 	}
 
 	// Only v2 is served aggregated; a v2beta1 client gets the legacy format.
-	req := newAuthenticatedRequest(http.MethodGet, apisPrefix, nil)
+	req := newAuthenticatedRequest(http.MethodGet, APIsPrefix, nil)
 	req.Header.Set("Accept", "application/json;g=apidiscovery.k8s.io;v=v2beta1;as=APIGroupDiscoveryList")
 	rec := httptest.NewRecorder()
 	svc.router.HandleFunc(rec, req)

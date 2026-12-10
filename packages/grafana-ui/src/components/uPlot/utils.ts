@@ -80,7 +80,7 @@ export function getStackingBands(group: StackingGroup) {
       bands.push({
         series: [si, nextIdx],
         // fill direction is inverted from stack direction
-        dir: (-1 * dir) as 1 | -1,
+        dir: dir === 1 ? -1 : 1,
       });
     }
   });
@@ -424,7 +424,10 @@ export const getDisplayValuesForCalcs = (calcs: string[], field: Field, theme: G
     return [];
   }
 
-  const defaultFormatter = (v: any) => (v == null ? '-' : v.toFixed(1));
+  const defaultFormatter = (v: number | null | undefined): DisplayValue => ({
+    text: v == null ? '-' : v.toFixed(1),
+    numeric: v ?? NaN,
+  });
   const fmt = field.display ?? defaultFormatter;
   let countFormatter: DisplayProcessor | null = null;
 

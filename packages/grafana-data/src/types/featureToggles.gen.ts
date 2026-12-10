@@ -280,11 +280,6 @@ export interface FeatureToggles {
   */
   disableScriptedDashboards?: boolean;
   /**
-  * Enables undo/redo in dynamic dashboards
-  * @default true
-  */
-  dashboardUndoRedo?: boolean;
-  /**
   * Enables viewing non-applicable drilldowns on a panel level
   * @default false
   */
@@ -459,11 +454,6 @@ export interface FeatureToggles {
   * @default false
   */
   alertingAlertListPanelEnhancements?: boolean;
-  /**
-  * Enables the new Alerting navigation structure with improved menu grouping
-  * @default true
-  */
-  alertingNavigationV2?: boolean;
   /**
   * Disables the ability to send alerts to an external Alertmanager datasource.
   * @default false
