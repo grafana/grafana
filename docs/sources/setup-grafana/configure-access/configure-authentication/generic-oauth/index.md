@@ -317,6 +317,33 @@ Config:
 role_attribute_path = contains(groups[*], 'admin') && 'Admin' || contains(groups[*], 'editor') && 'Editor' || 'Viewer'
 ```
 
+When you pass an array to `contains`, it checks for an exact match with an array element.
+For example, the group name `team-admin` doesn't match `'admin'`.
+Use single quotes around role names such as `'Admin'` to return a string literal.
+Without quotes, `Admin` refers to a field in the payload.
+
+##### Map a role from nested group objects
+
+Match the expression to the structure of the payload returned by your identity provider.
+In this example, `profile.groups` is an array of objects, and each object's `name` field contains a group name:
+
+```json
+{
+  "profile": {
+    "groups": [{ "name": "engineer" }, { "name": "admin" }]
+  }
+}
+```
+
+Use `profile.groups[*].name` to extract an array of group names before checking membership:
+
+```ini
+role_attribute_path = contains(profile.groups[*].name, 'admin') && 'Admin' || 'Viewer'
+```
+
+This expression returns `Admin` for the example payload and `Viewer` when the array doesn't contain a group named `admin`.
+The expression must return a Grafana role as a string, rather than the array of matching groups.
+
 ##### Map server administrator role
 
 In the following example, the user is granted the Grafana server administrator role.
